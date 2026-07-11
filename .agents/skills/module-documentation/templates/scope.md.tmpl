@@ -194,16 +194,16 @@ enum <ENUM_NAME> {
 }
 ```
 
-Lokasi: `prisma/schema.prisma`. FE wajib re-derive dari `@/shared/types` — **jangan duplikasi literal**.
+Lokasi: `prisma/schema.prisma`. FE impor dari `@erp/shared` — **jangan duplikasi literal**.
 
 ### 3.6 Catatan integrasi FE
 
-Schema di atas adalah kontrak. FE mirror di:
+Schema di atas adalah kontrak di `@erp/shared`. FE impor langsung dari `@erp/shared/<path>/<scope>.schema` — tidak ada mirror lokal.
 
-- Schema: `apps/web/src/features/<module>/<scope>/<scope>.schema.ts` (leaf-prefix — nama folder daun saja)
-- DTO export: `Request<Scope>DTO`, `Response<Scope>DTO`, `Query<Scope>DTO`
+- DTO: `Request<Scope>DTO`, `Response<Scope>DTO`, `Query<Scope>DTO` (dari shared)
+- FE-only field: pakai `.extend()` di file lokal hanya bila perlu (lihat `frontend-schema-dto`)
 
-Detail mirror, naming leaf-prefix, dan rules `z.input`/`z.infer` ada di [../frontend-integration.md](../frontend-integration.md).
+Detail dan rules `z.input`/`z.infer` ada di [../frontend-integration.md](../frontend-integration.md).
 
 ---
 

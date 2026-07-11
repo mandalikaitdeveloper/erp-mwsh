@@ -194,7 +194,7 @@ function [Module]ListPage() {
 ## Checklist Sebelum Commit
 
 - [ ] **Feature path mirror backend** — `features/[module]/[sub]/` ↔ `api/modules/application/[module]/[sub]/`; route di `app/(application)/[module]/`
-- [ ] **Schema sinkron backend** — field, enum, default value persis sama dengan `api/.../[sub].schema.ts` (detail: `frontend-schema-dto`)
+- [ ] **Schema dari `@erp/shared`** — field, enum, default value dari shared schema; FE import langsung, tidak ada mirror/salin (detail: `frontend-schema-dto`)
 - [ ] File naming sub-module: leaf-prefix (`[sub].schema.ts`, `[sub].queries.ts`, `use.[sub].ts`) — nama folder daun saja, tanpa prefix parent
 - [ ] Schema: Request/Response/Query DTOs lengkap, diekspor (`frontend-schema-dto`)
 - [ ] Service: fungsi terekspor one-liner `apiFetch` (tanpa try/catch — apiFetch lempar `ApiClientError`); SSR cookie forwarding & Bearer diurus apiFetch (`frontend-service`)
@@ -225,7 +225,7 @@ function [Module]ListPage() {
 
 ## Cross-References
 
-- `frontend-schema-dto` — Step 1: Zod schema & DTO mirror backend (data layer)
+- `frontend-schema-dto` — Step 1: Zod schema & DTO (import langsung dari `@erp/shared`) (data layer)
 - `frontend-service` — Step 2: service `apiFetch` SSR-safe + API client + Bearer auth + error handling (data layer)
 - `frontend-query-hooks` — Step 3-4: `queryOptions` factory + query/mutation hooks (data layer)
 - `frontend-ui-design` — Step 6-9 + design tokens (UI canonical)
