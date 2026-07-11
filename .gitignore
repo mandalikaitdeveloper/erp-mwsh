@@ -1,0 +1,12 @@
+# Root-level ignores. Nested apps/api & apps/web .gitignore files still apply
+# within their trees (node_modules, .env, dist, etc.).
+node_modules/
+.turbo/
+dist/
+.output/
+.DS_Store
+
+# Belt-and-suspenders: never commit env secrets from anywhere.
+**/.env
+**/.env.*
+!**/.env.example
