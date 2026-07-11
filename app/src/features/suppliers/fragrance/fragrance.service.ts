@@ -1,0 +1,76 @@
+import { apiFetch, apiFetchBlob } from "@/lib/api";
+import type {
+    RequestFragranceDTO,
+    ResponseFragranceDTO,
+    QueryFragranceDTO,
+} from "./fragrance.schema";
+
+// The fragrance sub-module is mounted under the supplier route:
+// `/api/app/suppliers/fragrance`. Same contract as the supplier master, scoped
+// to `is_fragrance:true` rows on the BE side.
+const BASE = "/suppliers/fragrance";
+
+export type FragranceListResult = {
+    items: ResponseFragranceDTO[];
+    total: number;
+    page: number;
+    take: number;
+};
+
+// Project a QueryFragranceDTO down to primitives apiFetch can serialise. Nullish
+// values are dropped by apiFetch; `trash:false` never reaches the wire so the
+// active-list intent stays explicit.
+type QueryParams = Record<string, string | number | boolean | null | undefined>;
+const toParams = (q: QueryFragranceDTO = {}): QueryParams => ({
+    search: q.search,
+    sortBy: q.sortBy,
+    sortOrder: q.sortOrder,
+    trash: q.trash ? true : undefined,
+    page: q.page,
+    take: q.take,
+});
+
+// ─── READ ──────────────────────────────────────────────────────────
+export const list = (params: QueryFragranceDTO = {}): Promise<FragranceListResult> =>
+    apiFetch(BASE, { searchParams: toParams(params) });
+
+export const detail = (slug: string): Promise<ResponseFragranceDTO> =>
+    apiFetch(`${BASE}/${slug}`);
+
+// ─── WRITE ─────────────────────────────────────────────────────────
+export const create = (body: RequestFragranceDTO): Promise<ResponseFragranceDTO> =>
+    apiFetch(BASE, { method: "POST", json: body });
+
+// PUT on the slug; the BE applies RequestFragranceSchema.partial(). A `name`
+// change re-slugs the row, so callers must adopt the slug from the response.
+export const update = (
+    slug: string,
+    body: Partial<RequestFragranceDTO>,
+): Promise<ResponseFragranceDTO> =>
+    apiFetch(`${BASE}/${slug}`, { method: "PUT", json: body });
+
+// ─── ACTION (trash lifecycle) ──────────────────────────────────────
+// Endpoint shapes follow the BE fragrance route/controller SOURCE (identical to
+// the supplier master): soft-delete returns `{deleted:true}`, restore is
+// `POST /:slug/restore` → `{restored:true}`, clean is `DELETE /trash/clean`.
+export const softDelete = (slug: string): Promise<{ deleted: boolean }> =>
+    apiFetch(`${BASE}/${slug}`, { method: "DELETE" });
+
+export const restore = (slug: string): Promise<{ restored: boolean }> =>
+    apiFetch(`${BASE}/${slug}/restore`, { method: "POST" });
+
+// Permanently delete every trashed fragrance supplier (purge). Gated
+// `supplier:fragrance:delete`.
+export const clean = (): Promise<{ deleted: number }> =>
+    apiFetch(`${BASE}/trash/clean`, { method: "DELETE" });
+
+// ─── EXPORT ────────────────────────────────────────────────────────
+// Raw CSV blob (identical shape to the supplier master export). BE
+// `GET /suppliers/fragrance/export` (perm `supplier:fragrance:read`) exports
+// ALL is_fragrance rows matching the current filter, capping at 50k. page/take
+// are dropped; `visibleColumns` is unused → every column is exported.
+export const exportCsv = (params: QueryFragranceDTO = {}): Promise<Blob> =>
+    apiFetchBlob(`${BASE}/export`, {
+        searchParams: toParams({ ...params, page: undefined, take: undefined }),
+        headers: { Accept: "text/csv" },
+    });

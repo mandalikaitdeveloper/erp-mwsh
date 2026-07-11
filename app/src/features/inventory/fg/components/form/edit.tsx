@@ -1,0 +1,236 @@
+import { useForm, type SubmitHandler } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { Loader2, RefreshCw } from "lucide-react";
+import { useEffect } from "react";
+
+import { Button } from "@/components/ui/button";
+import { Form } from "@/components/ui/form/main";
+import { InputForm } from "@/components/ui/form/input";
+import { SelectForm } from "@/components/ui/form/select";
+import { TextareaForm } from "@/components/ui/form/text.area";
+import { handleApiFormError } from "@/lib/utils/error";
+import { Can } from "@/components/auth/can";
+import { usePermissions } from "@/features/auth/use.permissions";
+import { PERMISSIONS } from "@/shared/permissions";
+import { GENDER, FG_STATUS } from "@/shared/types";
+
+import { RequestFGSchema, type RequestFGDTO, type ResponseFGDTO } from "../../fg.schema";
+import { useFormInventoryFG, useInventoryFG } from "../../use.fg";
+
+interface Props {
+    slug: string;
+    onSuccess?: (data: ResponseFGDTO) => void;
+    onCancel?: () => void;
+}
+
+export function EditFGBody({ slug, onSuccess, onCancel }: Props) {
+    const { fg, isLoading } = useInventoryFG(undefined, slug);
+    const { update } = useFormInventoryFG();
+    const { has } = usePermissions();
+    const canEditForecast = has(PERMISSIONS.inventory.fgForecastWrite);
+
+    const form = useForm<RequestFGDTO>({
+        resolver: zodResolver(RequestFGSchema),
+        defaultValues: {
+            code: "",
+            name: "",
+            gender: "UNISEX",
+            status: "ACTIVE",
+            category: "",
+            unit: "",
+            description: "",
+            z_value: 1.65,
+            lead_time: 14,
+            distribution_percentage: 0,
+            safety_percentage: 0,
+        },
+    });
+
+    useEffect(() => {
+        if (fg) {
+            // Planning fields are nested under forecast_param (null when the BE
+            // stripped them for lack of fg-forecast:read) — fall back to defaults.
+            form.reset({
+                code: fg.code,
+                name: fg.name,
+                gender: fg.gender,
+                status: fg.status,
+                size: fg.size ?? undefined,
+                category: fg.category,
+                unit: fg.unit,
+                description: fg.description ?? "",
+                z_value: fg.forecast_param?.z_value ?? 1.65,
+                lead_time: fg.forecast_param?.lead_time ?? 14,
+                distribution_percentage: fg.forecast_param?.distribution_percentage ?? 0,
+                safety_percentage: fg.forecast_param?.safety_percentage ?? 0,
+            });
+        }
+    }, [fg, form]);
+
+    const onSubmit: SubmitHandler<RequestFGDTO> = async (data) => {
+        try {
+            // Without fg-forecast:write the BE strips forecast_param from the
+            // response (null), so the form holds only fallback defaults — never
+            // send them back or we'd silently overwrite the stored params.
+            const {
+                z_value,
+                lead_time,
+                distribution_percentage,
+                safety_percentage,
+                ...rest
+            } = data;
+            const body = canEditForecast ? data : rest;
+            const res = await update.mutateAsync({ slug, body });
+            onSuccess?.(res);
+        } catch (error) {
+            handleApiFormError(error, form.setError);
+        }
+    };
+
+    if (isLoading) {
+        return (
+            <div className="flex flex-col items-center justify-center py-20 gap-3">
+                <Loader2 className="h-8 w-8 animate-spin text-primary" />
+                <span className="text-sm font-medium text-slate-400">Memuat data produk...</span>
+            </div>
+        );
+    }
+
+    return (
+        <Form methods={form} onSubmit={form.handleSubmit(onSubmit)}>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 py-4">
+                <div className="space-y-4">
+                    <InputForm
+                        required
+                        control={form.control}
+                        name="code"
+                        label="KODE PRODUK"
+                        placeholder="Contoh: FG_PERFUME_01"
+                        error={form.formState.errors.code}
+                    />
+                    <InputForm
+                        required
+                        control={form.control}
+                        name="name"
+                        label="NAMA PRODUK"
+                        placeholder="Nama produk lengkap"
+                        error={form.formState.errors.name}
+                    />
+                    <div className="grid grid-cols-2 gap-3">
+                        <InputForm
+                            required
+                            type="number"
+                            control={form.control}
+                            name="size"
+                            label="UKURAN (ML)"
+                            placeholder="mis. 60"
+                            error={form.formState.errors.size}
+                        />
+                        <SelectForm
+                            control={form.control as any}
+                            name="gender"
+                            label="GENDER"
+                            options={GENDER.map((g) => ({ value: g, label: g }))}
+                            error={form.formState.errors.gender}
+                        />
+                    </div>
+                    <div className="grid grid-cols-2 gap-3">
+                        <InputForm
+                            control={form.control}
+                            name="category"
+                            label="TIPE / KATEGORI"
+                            placeholder="mis. Parfum"
+                            error={form.formState.errors.category}
+                        />
+                        <InputForm
+                            control={form.control}
+                            name="unit"
+                            label="UOM (SATUAN)"
+                            placeholder="mis. ML, Pcs, Sak"
+                            error={form.formState.errors.unit}
+                        />
+                    </div>
+                    <SelectForm
+                        control={form.control as any}
+                        name="status"
+                        label="STATUS"
+                        options={FG_STATUS.map((s) => ({ value: s, label: s }))}
+                        error={form.formState.errors.status}
+                    />
+                    <TextareaForm
+                        control={form.control}
+                        name="description"
+                        label="DESKRIPSI"
+                        placeholder="Keterangan tambahan..."
+                        error={form.formState.errors.description}
+                        className="h-[96px]"
+                    />
+                </div>
+
+                <Can perm={PERMISSIONS.inventory.fgForecastWrite}>
+                    <div className="space-y-4">
+                        <p className="uppercase text-[10px] font-extrabold text-muted-foreground">
+                            Parameter Perencanaan
+                        </p>
+                        <div className="grid grid-cols-2 gap-3">
+                            <InputForm
+                                type="number"
+                                step="0.01"
+                                control={form.control}
+                                name="z_value"
+                                label="Z-VALUE"
+                                placeholder="1.65"
+                                error={form.formState.errors.z_value}
+                            />
+                            <InputForm
+                                type="number"
+                                control={form.control}
+                                name="lead_time"
+                                label="LEAD TIME (HARI)"
+                                placeholder="14"
+                                error={form.formState.errors.lead_time}
+                            />
+                            <InputForm
+                                type="number"
+                                step="0.01"
+                                control={form.control}
+                                name="distribution_percentage"
+                                label="DISTRIBUSI (%)"
+                                placeholder="0"
+                                error={form.formState.errors.distribution_percentage}
+                            />
+                            <InputForm
+                                type="number"
+                                step="0.01"
+                                control={form.control}
+                                name="safety_percentage"
+                                label="SAFETY (%)"
+                                placeholder="0"
+                                error={form.formState.errors.safety_percentage}
+                            />
+                        </div>
+                    </div>
+                </Can>
+            </div>
+
+            <div className="flex gap-2 pt-4 justify-end border-t mt-4">
+                <Button variant="ghost" size="sm" type="button" onClick={onCancel} className="font-bold text-slate-500">
+                    Batal
+                </Button>
+                <Button size="sm" type="submit" disabled={update.isPending} className="min-w-[140px] font-black uppercase tracking-widest bg-blue-600 hover:bg-blue-700 text-white transition-all shadow-none">
+                    {update.isPending ? (
+                        <>
+                            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                            Proses...
+                        </>
+                    ) : (
+                        <>
+                            <RefreshCw className="mr-2 h-4 w-4" />
+                            Update Produk
+                        </>
+                    )}
+                </Button>
+            </div>
+        </Form>
+    );
+}

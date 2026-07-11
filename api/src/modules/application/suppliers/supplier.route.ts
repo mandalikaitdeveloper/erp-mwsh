@@ -1,0 +1,89 @@
+import { Hono } from "hono";
+import { requirePerm } from "../../../middleware/permission.js";
+import { validate } from "../../../lib/validator.js";
+import {
+    RequestSupplierSchema,
+    QuerySupplierSchema,
+    ParamSupplierSchema,
+} from "./supplier.schema.js";
+import {
+    listHandler,
+    detailHandler,
+    createHandler,
+    updateHandler,
+    softDeleteHandler,
+    restoreHandler,
+    cleanTrashHandler,
+    exportHandler,
+} from "./supplier.controller.js";
+import fragranceRoute from "./fragrance/fragrance.route.js";
+import importRoute from "./import/import.route.js";
+import sheetRoute from "./sheet/sheet.route.js";
+import type { RequestUser } from "../../../types/index.js";
+
+const supplierRoute = new Hono<{ Variables: { user: RequestUser } }>();
+
+// Fragrance sub-module — mount sebelum dynamic /:slug routes
+supplierRoute.route("/fragrance", fragranceRoute);
+supplierRoute.route("/import", importRoute);
+supplierRoute.route("/sheet", sheetRoute);
+
+supplierRoute.get(
+    "/",
+    requirePerm("supplier:read"),
+    validate("query", QuerySupplierSchema),
+    listHandler,
+);
+
+supplierRoute.post(
+    "/",
+    requirePerm("supplier:create"),
+    validate("json", RequestSupplierSchema),
+    createHandler,
+);
+
+// Static routes MUST be registered before dynamic /:slug
+supplierRoute.delete(
+    "/trash/clean",
+    requirePerm("supplier:delete"),
+    cleanTrashHandler,
+);
+
+supplierRoute.get(
+    "/export",
+    requirePerm("supplier:read"),
+    validate("query", QuerySupplierSchema.omit({ page: true, take: true })),
+    exportHandler,
+);
+
+// Dynamic /:slug routes
+supplierRoute.get(
+    "/:slug",
+    requirePerm("supplier:read"),
+    validate("param", ParamSupplierSchema),
+    detailHandler,
+);
+
+supplierRoute.put(
+    "/:slug",
+    requirePerm("supplier:update"),
+    validate("param", ParamSupplierSchema),
+    validate("json", RequestSupplierSchema.partial()),
+    updateHandler,
+);
+
+supplierRoute.delete(
+    "/:slug",
+    requirePerm("supplier:delete"),
+    validate("param", ParamSupplierSchema),
+    softDeleteHandler,
+);
+
+supplierRoute.post(
+    "/:slug/restore",
+    requirePerm("supplier:restore"),
+    validate("param", ParamSupplierSchema),
+    restoreHandler,
+);
+
+export default supplierRoute;

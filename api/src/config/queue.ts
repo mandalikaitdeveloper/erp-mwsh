@@ -1,0 +1,25 @@
+import type { RedisOptions } from "ioredis";
+import { env } from "./env.js";
+
+export const bullConnection: RedisOptions = {
+  host:     env.REDIS_HOST,
+  port:     env.REDIS_PORT,
+  password: env.REDIS_PASSWORD || undefined,
+  db:       env.REDIS_DB,
+};
+
+const prefix = env.NODE_ENV === "test" ? "test-" : "";
+
+export const QUEUES = {
+  EXAMPLE:                   `${prefix}example`,
+  FX_RATE:                   `${prefix}fx-rate-refresh`,
+  ACTIVITY_LOG:              `${prefix}activity-log-cleanup`,
+  FG_SHEET_SYNC:             `${prefix}fg-sheet-sync`,
+  FG_IMPORT:                 `${prefix}fg-import`,
+  RM_IMPORT:                 `${prefix}rm-import`,
+  SUPPLIER_IMPORT:           `${prefix}supplier-import`,
+  SUPPLIER_FRAGRANCE_IMPORT: `${prefix}supplier-fragrance-import`,
+  SUPPLIER_SHEET_SYNC:       `${prefix}supplier-sheet-sync`,
+  SUPPLIER_FRAGRANCE_SHEET_SYNC: `${prefix}supplier-fragrance-sheet-sync`,
+  RM_SHEET_SYNC:                 `${prefix}rm-sheet-sync`,
+} as const;

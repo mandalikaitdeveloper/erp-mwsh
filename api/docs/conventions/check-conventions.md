@@ -1,0 +1,76 @@
+# check-conventions (semantic linter)
+
+> Design-time counterpart: [sop-design-rules.md](./sop-design-rules.md) makes specs/plans address these rules before code is written.
+
+ts-morph linter for SOP rules that inspect function bodies. Run:
+
+    bun run check:conventions            # all rules
+    bun run check:conventions --rule R002
+
+Exit code 1 if any `error`-severity violation; `warn` never fails.
+
+| ID | Severity | Rule |
+|----|----------|------|
+| R002 | error | mutation handlers (POST/PUT/PATCH/DELETE) must call logActivity |
+| R003 | error | >=2 prisma/tx mutations in one service fn require $transaction |
+| R004 | error | controllers use ApiResponse.sendSuccess, not c.json |
+| R005 | error | each XSchema has XDTO; no RequestCreate*/RequestUpdate* exports |
+| R006 | error | *.route.ts has a default export |
+| R007 | warn  | single update/delete/upsert needs try/catch (P2025/P2002) |
+
+Each rule lives in `scripts/conventions/<id>-*.ts` and is registered in
+`scripts/conventions/index.ts`. Add a rule: create the file, register it, add
+a unit test under `src/test/conventions/`.
+
+## Implementation notes
+
+- Rules receive a ts-morph `Project` and return `Violation[]`. Unit tests build
+  in-memory projects (`new Project({ useInMemoryFileSystem: true })`) — no
+  fixtures on disk.
+- `exportedFns` in `_shared.ts` returns BOTH `export const x = async () => {}`
+  (arrow const, SOP template) and `export async function x() {}` (function
+  declaration, e.g. auth). R002/R003/R007 use it so neither style is missed.
+- R003/R007 are heuristics: they match call receivers starting with `prisma`
+  or `tx`. Acceptable for a lint; tighten only if false positives appear.
+
+## Exceptions
+
+R002 keeps an allowlist (`R002_EXEMPT`) for mutation-verb handlers that
+legitimately do not audit-log. Current entries:
+
+- `refreshHandler` — token rotation; no `LogActivities` enum value fits
+  (CREATE/UPDATE/DELETE/CLEAN/LOGIN/LOGOUT). Session events are audited at
+  login/logout instead.
+
+Each exemption must carry a one-line reason in the code.
+
+## R007 warnings
+
+R007 is advisory (`warn`, exit 0). It flags single-record `update`/`delete`/
+`upsert` calls outside a try/catch. Review each: add try/catch mapping
+P2025/P2002 via `src/lib/prisma-errors.ts` where a missing row or unique clash
+should surface as a clean `ApiError`, or leave it if the bubbling default is
+acceptable.
+
+## Auto-gates (wired)
+
+Local git hooks (lefthook, `lefthook.yml`) + server-side CI. Hooks install via
+the `prepare` script on `bun install`; emergency bypass `--no-verify`.
+
+| Stage | Hook / job | Runs |
+|-------|-----------|------|
+| **pre-commit** | lefthook | `check:conventions` + `check:arch` |
+| **commit-msg** | lefthook → `scripts/check-commit-msg.ts` | Conventional Commits format (block on bad type/format) |
+| **pre-push** | lefthook | `bun run gate` (conventions + arch + typecheck) |
+| **CI** | GitHub Actions `.github/workflows/sop-gate.yml` | `check:conventions` + `check:arch` + `typecheck` on push/PR to dev/staging/main (hard gate, can't bypass) |
+
+CI does not run the full `bun test` suite (tracked separately). One local
+hook manager only — **do not add Husky**; it would fight lefthook over
+`.git/hooks`.
+
+Run the same gate locally in one shot:
+```bash
+bun run gate   # check:conventions && check:arch && typecheck
+```
+
+`warn`-severity (R007) never blocks; only `error` rules (R002-R006) fail the gate.

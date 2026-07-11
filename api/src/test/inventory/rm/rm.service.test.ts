@@ -1,0 +1,402 @@
+import { describe, test, expect, beforeEach, afterEach } from "bun:test";
+import prisma from "../../../config/prisma.js";
+import * as rmService from "../../../modules/application/inventory/rm/rm.service.js";
+import * as importService from "../../../modules/application/inventory/rm/import/import.service.js";
+
+const ACTOR = "rm.test@test.local";
+
+const BASE_RM = {
+    name:             "RM-TEST-Patchouli Oil",
+    unit:             "RM-Unit-KG",
+    raw_mat_category: "RM-Cat-Fragrance",
+};
+
+async function cleanupRM() {
+    await prisma.rawMaterial.deleteMany({ where: { name: { startsWith: "RM-TEST-" } } });
+    await prisma.rawMatCategories.deleteMany({ where: { name: { startsWith: "RM-Cat-" } } });
+    await prisma.supplier.deleteMany({ where: { name: { startsWith: "RM-Supp-" } } });
+    await prisma.unit.deleteMany({ where: { name: { startsWith: "RM-Unit-" } } });
+}
+
+async function createTestRM(overrides: Partial<{ name: string; min_stock: number; deleted_at: Date | null; category_slug: string }> = {}) {
+    const unit = await prisma.unit.upsert({
+        where: { slug: "rm-unit-kg" },
+        create: { name: "RM-Unit-KG", slug: "rm-unit-kg" },
+        update: {},
+    });
+    const catSlug = overrides.category_slug ?? "rm-cat-fragrance";
+    const catName = catSlug === "rm-cat-fragrance" ? "RM-Cat-Fragrance" : `RM-Cat-${catSlug}`;
+    const cat = await prisma.rawMatCategories.upsert({
+        where: { slug: catSlug },
+        create: { name: catName, slug: catSlug },
+        update: {},
+    });
+    const name = overrides.name ?? "RM-TEST-Patchouli Oil";
+    const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+    return prisma.rawMaterial.create({
+        data: {
+            name,
+            slug,
+            barcode: `BC-${slug}`,
+            min_stock: overrides.min_stock ?? null,
+            unit_id: unit.id,
+            raw_mat_categories_id: cat.id,
+            updated_by: ACTOR,
+            deleted_at: overrides.deleted_at ?? null,
+        },
+        include: {
+            unit: true,
+            raw_mat_category: true,
+            supplier_materials: { include: { supplier: true } },
+        },
+    });
+}
+
+beforeEach(cleanupRM);
+afterEach(cleanupRM);
+
+describe("rmService.list", () => {
+    test("returns paginated list with items/total/page/take/query shape", async () => {
+        await createTestRM();
+        const result = await rmService.list({});
+        expect(Array.isArray(result.items)).toBe(true);
+        expect(typeof result.total).toBe("number");
+        expect(result.page).toBe(1);
+        expect(result.take).toBe(25);
+        expect(result.query).toBeDefined();
+    });
+
+    test("excludes soft-deleted by default", async () => {
+        const rm = await createTestRM({ deleted_at: new Date() });
+        const result = await rmService.list({});
+        expect(result.items.find((i) => i.slug === rm.slug)).toBeUndefined();
+    });
+
+    test("includes soft-deleted when trash=true", async () => {
+        const rm = await createTestRM({ deleted_at: new Date() });
+        const result = await rmService.list({ trash: true });
+        expect(result.items.find((i) => i.slug === rm.slug)).toBeDefined();
+    });
+
+    test("filter by category_slug", async () => {
+        const rm = await createTestRM({ category_slug: "rm-cat-fragrance" });
+        const result = await rmService.list({ category_slug: "rm-cat-fragrance" });
+        expect(result.items.find((i) => i.slug === rm.slug)).toBeDefined();
+        const resultOther = await rmService.list({ category_slug: "rm-cat-nonexistent" });
+        expect(resultOther.items.find((i) => i.slug === rm.slug)).toBeUndefined();
+    });
+
+    test("Decimal fields returned as number", async () => {
+        const rm = await createTestRM({ min_stock: 10.5 });
+        const result = await rmService.list({});
+        const found = result.items.find((i) => i.slug === rm.slug)!;
+        expect(typeof found.min_stock).toBe("number");
+        expect(found.min_stock).toBe(10.5);
+    });
+});
+
+describe("rmService.detail", () => {
+    test("returns RM with unit, category, suppliers", async () => {
+        const rm = await createTestRM();
+        const result = await rmService.detail(rm.slug);
+        expect(result.slug).toBe(rm.slug);
+        expect(result.name).toBe("RM-TEST-Patchouli Oil");
+        expect(result.unit).toBe("RM-Unit-KG");
+        expect(result.raw_mat_category?.name).toBe("RM-Cat-Fragrance");
+        expect(Array.isArray(result.suppliers)).toBe(true);
+    });
+
+    test("throws 404 for unknown slug", async () => {
+        await expect(rmService.detail("slug-does-not-exist-999")).rejects.toMatchObject({
+            statusCode: 404,
+        });
+    });
+});
+
+describe("rmService.create", () => {
+    test("creates RM with slug from name", async () => {
+        const result = await rmService.create(BASE_RM, ACTOR);
+        expect(result.name).toBe("RM-TEST-Patchouli Oil");
+        expect(result.slug).toBe("rm-test-patchouli-oil");
+        expect(result.unit).toBe("RM-Unit-KG");
+        expect(result.raw_mat_category?.name).toBe("RM-Cat-Fragrance");
+        expect(result.updated_by).toBe(ACTOR);
+    });
+
+    test("slug collision appends -2 suffix", async () => {
+        await rmService.create(BASE_RM, ACTOR);
+        const result2 = await rmService.create(BASE_RM, ACTOR);
+        expect(result2.slug).toBe("rm-test-patchouli-oil-2");
+    });
+
+    test("inline-creates unit and category on first use", async () => {
+        await rmService.create(BASE_RM, ACTOR);
+        const unit = await prisma.unit.findFirst({ where: { name: "RM-Unit-KG" } });
+        const cat  = await prisma.rawMatCategories.findFirst({ where: { name: "RM-Cat-Fragrance" } });
+        expect(unit).not.toBeNull();
+        expect(cat).not.toBeNull();
+    });
+
+    test("reuses existing unit on second RM", async () => {
+        await rmService.create(BASE_RM, ACTOR);
+        await rmService.create({ ...BASE_RM, name: "RM-TEST-Rose Oil" }, ACTOR);
+        const units = await prisma.unit.findMany({ where: { name: "RM-Unit-KG" } });
+        expect(units.length).toBe(1);
+    });
+
+    test("links existing supplier via supplier_slug", async () => {
+        const supplier = await prisma.supplier.create({
+            data: { code: "SUP-RM-ALPH", name: "RM-Supp-Alpha", slug: "rm-supp-alpha", country: "ID", source: "LOCAL", currency: "IDR" },
+        });
+        const result = await rmService.create({
+            ...BASE_RM,
+            suppliers: [{ supplier_slug: supplier.slug, unit_price: 50000 }],
+        }, ACTOR);
+        expect(result.suppliers[0]!.supplier_name).toBe("RM-Supp-Alpha");
+        expect(result.suppliers[0]!.unit_price).toBe(50000);
+    });
+
+    test("inline-creates supplier via supplier object", async () => {
+        const result = await rmService.create({
+            ...BASE_RM,
+            suppliers: [{
+                supplier: { name: "RM-Supp-Beta", country: "SG", source: "IMPORT", currency: "CNY" },
+                unit_price: 75000,
+                is_preferred: true,
+            }],
+        }, ACTOR);
+        expect(result.suppliers[0]!.supplier_name).toBe("RM-Supp-Beta");
+        expect(result.suppliers[0]!.supplier_currency).toBe("CNY");
+        expect(result.suppliers[0]!.is_preferred).toBe(true);
+    });
+
+    test("throws 400 on duplicate barcode", async () => {
+        await rmService.create({ ...BASE_RM, barcode: "RM-TEST-BC-001" }, ACTOR);
+        await expect(
+            rmService.create({ ...BASE_RM, name: "RM-TEST-Other", barcode: "RM-TEST-BC-001" }, ACTOR),
+        ).rejects.toMatchObject({ statusCode: 400 });
+    });
+
+    test("throws 404 when supplier_slug not found", async () => {
+        await expect(
+            rmService.create({
+                ...BASE_RM,
+                suppliers: [{ supplier_slug: "nonexistent-supplier-999", unit_price: 100 }],
+            }, ACTOR),
+        ).rejects.toMatchObject({ statusCode: 404 });
+    });
+
+    test("throws 400 when supplier_slug points to soft-deleted supplier", async () => {
+        await prisma.supplier.create({
+            data: {
+                code: "SUP-RM-DEL",
+                name: "RM-Supp-Deleted", slug: "rm-supp-deleted",
+                country: "ID", source: "LOCAL", currency: "IDR",
+                deleted_at: new Date(),
+            },
+        });
+        await expect(
+            rmService.create({
+                ...BASE_RM,
+                suppliers: [{ supplier_slug: "rm-supp-deleted", unit_price: 100 }],
+            }, ACTOR),
+        ).rejects.toMatchObject({ statusCode: 400 });
+    });
+
+    test("race condition: parallel creates with same barcode result in 1 success and 1 error 400", async () => {
+        const results = await Promise.allSettled([
+            rmService.create({ ...BASE_RM, name: "RM-TEST-Race 1", barcode: "RM-TEST-RACE-BC" }, ACTOR),
+            rmService.create({ ...BASE_RM, name: "RM-TEST-Race 2", barcode: "RM-TEST-RACE-BC" }, ACTOR),
+        ]);
+        const fulfilled = results.filter((r) => r.status === "fulfilled");
+        const rejected  = results.filter((r) => r.status === "rejected");
+        expect(fulfilled.length).toBe(1);
+        expect(rejected.length).toBe(1);
+        expect((rejected[0]! as PromiseRejectedResult).reason).toMatchObject({ statusCode: 400 });
+    });
+});
+
+describe("rmService.update", () => {
+    test("partial update — absent fields not changed", async () => {
+        const rm = await rmService.create({ ...BASE_RM, barcode: "RM-TEST-BC-UPD" }, ACTOR);
+        const result = await rmService.update(rm.slug, { name: "RM-TEST-Updated Oil" }, ACTOR);
+        expect(result.name).toBe("RM-TEST-Updated Oil");
+        expect(result.barcode).toBe("RM-TEST-BC-UPD");
+        expect(result.unit).toBe("RM-Unit-KG");
+        expect(result.updated_by).toBe(ACTOR);
+    });
+
+    test("suppliers absent → relasi tidak disentuh", async () => {
+        const supplier = await prisma.supplier.create({
+            data: { code: "SUP-RM-KEEP", name: "RM-Supp-Keep", slug: "rm-supp-keep", country: "ID", source: "LOCAL", currency: "IDR" },
+        });
+        const rm = await rmService.create({
+            ...BASE_RM,
+            suppliers: [{ supplier_slug: supplier.slug, unit_price: 10000 }],
+        }, ACTOR);
+        const result = await rmService.update(rm.slug, { name: "RM-TEST-Updated Keep" }, ACTOR);
+        expect(result.suppliers.length).toBe(1);
+        expect(result.suppliers[0]!.supplier_name).toBe("RM-Supp-Keep");
+    });
+
+    test("suppliers [] → clears all supplier relations", async () => {
+        const supplier = await prisma.supplier.create({
+            data: { code: "SUP-RM-CLR", name: "RM-Supp-Clear", slug: "rm-supp-clear", country: "ID", source: "LOCAL", currency: "IDR" },
+        });
+        const rm = await rmService.create({
+            ...BASE_RM,
+            suppliers: [{ supplier_slug: supplier.slug, unit_price: 10000 }],
+        }, ACTOR);
+        const result = await rmService.update(rm.slug, { suppliers: [] }, ACTOR);
+        expect(result.suppliers.length).toBe(0);
+    });
+
+    test("throws 400 on barcode duplicate", async () => {
+        await rmService.create({ ...BASE_RM, barcode: "RM-TEST-BC-DUP1" }, ACTOR);
+        const rm2 = await rmService.create({ ...BASE_RM, name: "RM-TEST-Oil 2", barcode: "RM-TEST-BC-DUP2" }, ACTOR);
+        await expect(
+            rmService.update(rm2.slug, { barcode: "RM-TEST-BC-DUP1" }, ACTOR),
+        ).rejects.toMatchObject({ statusCode: 400 });
+    });
+
+    test("throws 404 for unknown slug", async () => {
+        await expect(
+            rmService.update("rm-unknown-9999", { name: "RM-TEST-X" }, ACTOR),
+        ).rejects.toMatchObject({ statusCode: 404 });
+    });
+});
+
+describe("rmService.softDelete", () => {
+    test("sets deleted_at and updated_by on RM", async () => {
+        const rm = await rmService.create(BASE_RM, ACTOR);
+        await rmService.softDelete(rm.slug, "deleter@test.local");
+        const row = await prisma.rawMaterial.findFirst({ where: { slug: rm.slug } });
+        expect(row?.deleted_at).not.toBeNull();
+        expect(row?.updated_by).toBe("deleter@test.local");
+    });
+
+    test("throws 400 if already deleted", async () => {
+        const rm = await rmService.create(BASE_RM, ACTOR);
+        await rmService.softDelete(rm.slug, ACTOR);
+        await expect(rmService.softDelete(rm.slug, ACTOR)).rejects.toMatchObject({ statusCode: 400 });
+    });
+
+    test("throws 404 for unknown slug", async () => {
+        await expect(rmService.softDelete("unknown-slug-999", ACTOR)).rejects.toMatchObject({ statusCode: 404 });
+    });
+});
+
+describe("rmService.restore", () => {
+    test("clears deleted_at and sets updated_by", async () => {
+        const rm = await rmService.create(BASE_RM, ACTOR);
+        await rmService.softDelete(rm.slug, ACTOR);
+        await rmService.restore(rm.slug, "restorer@test.local");
+        const row = await prisma.rawMaterial.findFirst({ where: { slug: rm.slug } });
+        expect(row?.deleted_at).toBeNull();
+        expect(row?.updated_by).toBe("restorer@test.local");
+    });
+
+    test("throws 400 if not deleted", async () => {
+        const rm = await rmService.create(BASE_RM, ACTOR);
+        await expect(rmService.restore(rm.slug, ACTOR)).rejects.toMatchObject({ statusCode: 400 });
+    });
+
+    test("throws 404 for unknown slug", async () => {
+        await expect(rmService.restore("unknown-slug-999", ACTOR)).rejects.toMatchObject({ statusCode: 404 });
+    });
+});
+
+describe("rmService.forceDelete", () => {
+    test("permanently deletes RM from trash; SupplierMaterial cascades", async () => {
+        const supplier = await prisma.supplier.create({
+            data: { code: "SUP-RM-FRC", name: "RM-Supp-Force", slug: "rm-supp-force", country: "ID", source: "LOCAL", currency: "IDR" },
+        });
+        const rm = await rmService.create({
+            ...BASE_RM,
+            suppliers: [{ supplier_slug: supplier.slug, unit_price: 10000 }],
+        }, ACTOR);
+        await rmService.softDelete(rm.slug, ACTOR);
+        await rmService.forceDelete(rm.slug, ACTOR);
+        const row  = await prisma.rawMaterial.findFirst({ where: { slug: rm.slug } });
+        const pivs = await prisma.supplierMaterial.findMany({ where: { supplier_id: supplier.id } });
+        expect(row).toBeNull();
+        expect(pivs.length).toBe(0);
+    });
+
+    test("throws 400 if not in trash", async () => {
+        const rm = await rmService.create(BASE_RM, ACTOR);
+        await expect(rmService.forceDelete(rm.slug, ACTOR)).rejects.toMatchObject({ statusCode: 400 });
+    });
+
+    test("throws 404 for unknown slug", async () => {
+        await expect(rmService.forceDelete("unknown-slug-999", ACTOR)).rejects.toMatchObject({ statusCode: 404 });
+    });
+});
+
+describe("rmService.clean", () => {
+    test("permanently deletes all soft-deleted RMs", async () => {
+        const rm1 = await rmService.create(BASE_RM, ACTOR);
+        const rm2 = await rmService.create({ ...BASE_RM, name: "RM-TEST-Oil 2" }, ACTOR);
+        await rmService.softDelete(rm1.slug, ACTOR);
+        await rmService.softDelete(rm2.slug, ACTOR);
+        const result = await rmService.clean(ACTOR);
+        expect(result.deleted).toBe(2);
+        expect(await prisma.rawMaterial.findFirst({ where: { slug: rm1.slug } })).toBeNull();
+    });
+
+    test("throws 400 if no soft-deleted RMs exist", async () => {
+        await rmService.create(BASE_RM, ACTOR);
+        await expect(rmService.clean(ACTOR)).rejects.toMatchObject({ statusCode: 400 });
+    });
+});
+
+// ── Shared mock rates ──────────────────────────────────────────────────────
+const MOCK_RATES = { USD: 16_000, CNY: 2_200, EUR: 17_500 };
+
+describe("rmService.exportCsv", () => {
+    test("returns Buffer with UTF-8 BOM as first 3 bytes", async () => {
+        await createTestRM();
+        const buf = await rmService.exportCsv({}, MOCK_RATES);
+        expect(Buffer.isBuffer(buf)).toBe(true);
+        expect(buf[0]).toBe(0xef);
+        expect(buf[1]).toBe(0xbb);
+        expect(buf[2]).toBe(0xbf);
+    });
+
+    test("CSV header includes CURRENCY and PRICE IDR", async () => {
+        await createTestRM();
+        const buf  = await rmService.exportCsv({}, MOCK_RATES);
+        const text = buf.toString("utf8").replace(/^﻿/, "");
+        const header = text.split("\n")[0];
+        expect(header).toContain("CURRENCY");
+        expect(header).toContain("PRICE IDR");
+    });
+
+    test("visibleColumns filters to only requested columns", async () => {
+        await createTestRM();
+        const buf  = await rmService.exportCsv({ visibleColumns: "slug,name" }, MOCK_RATES);
+        const text = buf.toString("utf8").replace(/^﻿/, "");
+        const header = text.split("\n")[0];
+        expect(header).toContain("SLUG");
+        expect(header).toContain("MATERIAL NAME");
+        expect(header).not.toContain("CATEGORY");
+        expect(header).not.toContain("CURRENCY");
+    });
+
+    test("visibleColumns invalid keys are silently ignored", async () => {
+        await createTestRM();
+        const buf  = await rmService.exportCsv({ visibleColumns: "slug,__invalid__" }, MOCK_RATES);
+        const text = buf.toString("utf8").replace(/^﻿/, "");
+        const header = text.split("\n")[0];
+        expect(header).toContain("SLUG");
+        expect(header).not.toContain("__invalid__");
+    });
+
+    test("round-trip: exported CSV passes import preview with 0 invalid", async () => {
+        await createTestRM();
+        const buf    = await rmService.exportCsv({}, MOCK_RATES);
+        const result = await importService.preview(buf, ACTOR);
+        expect(result.total).toBeGreaterThanOrEqual(1);
+        expect(result.invalid).toBe(0);
+    });
+});

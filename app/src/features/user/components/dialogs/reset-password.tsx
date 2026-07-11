@@ -1,0 +1,113 @@
+import { useState } from "react";
+import { Check, Copy, KeyRound } from "lucide-react";
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+} from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { useActionUser } from "../../use.user";
+import type { ResponseUserDTO } from "../../user.schema";
+
+type Props = { user: ResponseUserDTO; open: boolean; onClose: () => void };
+
+export function ResetPasswordDialog({ user, open, onClose }: Props) {
+    const { resetPassword } = useActionUser(user.id);
+    // Held only in local state and wiped on close — never persisted anywhere.
+    const [tempPassword, setTempPassword] = useState<string | null>(null);
+    const [copied, setCopied] = useState(false);
+
+    const close = () => {
+        // Wipe the mutation result first so the temp password never lingers.
+        resetPassword.reset();
+        setTempPassword(null);
+        setCopied(false);
+        onClose();
+    };
+
+    const submit = () => {
+        resetPassword.mutate(undefined, {
+            onSuccess: (data) => setTempPassword(data.temp_password),
+        });
+    };
+
+    const copy = async () => {
+        if (!tempPassword) return;
+        await navigator.clipboard.writeText(tempPassword);
+        setCopied(true);
+        setTimeout(() => setCopied(false), 1500);
+    };
+
+    return (
+        <Dialog open={open} onOpenChange={(v) => !v && close()}>
+            <DialogContent className="max-w-md">
+                <DialogHeader>
+                    <DialogTitle className="flex items-center gap-2">
+                        <KeyRound className="size-5 text-amber-500" /> Reset Password
+                    </DialogTitle>
+                    <DialogDescription>
+                        {tempPassword ? (
+                            <>
+                                Password sementara untuk <strong>{user.email}</strong> dibuat.
+                                Salin dan komunikasikan ke user{" "}
+                                <strong>sekarang juga</strong> — password ini tidak akan
+                                ditampilkan lagi.
+                            </>
+                        ) : (
+                            <>
+                                Buat password sementara baru untuk <strong>{user.email}</strong>.
+                                Sesi aktif user akan dicabut dan password lama tidak berlaku lagi.
+                            </>
+                        )}
+                    </DialogDescription>
+                </DialogHeader>
+
+                {tempPassword ? (
+                    <div className="flex items-center gap-2 rounded-md border border-amber-300 bg-amber-50 p-3">
+                        <code className="flex-1 break-all font-mono text-sm font-bold text-amber-900">
+                            {tempPassword}
+                        </code>
+                        <Button
+                            type="button"
+                            size="icon"
+                            variant="ghost"
+                            onClick={copy}
+                            aria-label="Salin password"
+                        >
+                            {copied ? (
+                                <Check className="size-4 text-emerald-600" />
+                            ) : (
+                                <Copy className="size-4" />
+                            )}
+                        </Button>
+                    </div>
+                ) : null}
+
+                <DialogFooter>
+                    {tempPassword ? (
+                        <Button type="button" onClick={close}>
+                            Selesai
+                        </Button>
+                    ) : (
+                        <>
+                            <Button type="button" variant="ghost" onClick={close}>
+                                Batal
+                            </Button>
+                            <Button
+                                type="button"
+                                variant="destructive"
+                                onClick={submit}
+                                disabled={resetPassword.isPending}
+                            >
+                                Reset Password
+                            </Button>
+                        </>
+                    )}
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
+    );
+}

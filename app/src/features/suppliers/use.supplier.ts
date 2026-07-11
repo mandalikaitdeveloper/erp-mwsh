@@ -1,0 +1,209 @@
+import { useState, useEffect, useCallback, useMemo } from "react";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useSearch, useNavigate } from "@tanstack/react-router";
+import { useSetAtom } from "jotai";
+import { useDebounce } from "@/shared/hooks";
+import { notificationAtom, errorAtom } from "@/shared/store";
+import type { ApiClientError } from "@/lib/api";
+import { supplierQueries } from "./supplier.queries";
+import * as supplierService from "./supplier.service";
+import type {
+    RequestSupplierDTO,
+    ResponseSupplierDTO,
+    QuerySupplierDTO,
+} from "./supplier.schema";
+
+// `useSearch` resolves `from` against the route ID (group included);
+// `useNavigate` resolves `from` against the fullPath (group stripped).
+const ROUTE_ID = "/(application)/inventory/rm/suppliers/";
+const ROUTE_PATH = "/inventory/rm/suppliers/";
+
+export function useSupplier(params?: QuerySupplierDTO, slug?: string) {
+    const list = useQuery({
+        ...supplierQueries.list(params as QuerySupplierDTO),
+        enabled: !!params && !slug,
+    });
+    const detail = useQuery({
+        ...supplierQueries.detail(slug ?? ""),
+        enabled: !!slug && !params,
+    });
+    return {
+        suppliers: list.data,
+        supplier: detail.data,
+        isLoading: list.isLoading || detail.isLoading,
+        isError: list.isError || detail.isError,
+        isFetching: list.isFetching || detail.isFetching,
+        refetch: async () => {
+            await Promise.all([list.refetch(), detail.refetch()]);
+        },
+    };
+}
+
+export function useSupplierForm() {
+    const setNotif = useSetAtom(notificationAtom);
+    const qc = useQueryClient();
+    const invalidate = () => qc.invalidateQueries({ queryKey: ["suppliers"], type: "all" });
+
+    const create = useMutation<ResponseSupplierDTO, ApiClientError, RequestSupplierDTO>({
+        mutationKey: ["suppliers", "create"],
+        mutationFn: (body) => supplierService.create(body),
+        onSuccess: () => {
+            setNotif({ title: "Tambah Supplier", message: "Supplier berhasil ditambahkan" });
+            invalidate();
+        },
+    });
+
+    const update = useMutation<
+        ResponseSupplierDTO,
+        ApiClientError,
+        { slug: string; body: Partial<RequestSupplierDTO> }
+    >({
+        mutationKey: ["suppliers", "update"],
+        mutationFn: ({ slug, body }) => supplierService.update(slug, body),
+        onSuccess: () => {
+            setNotif({ title: "Ubah Supplier", message: "Supplier berhasil diperbarui" });
+            invalidate();
+        },
+    });
+
+    return { create, update };
+}
+
+export function useSupplierActions() {
+    const setNotif = useSetAtom(notificationAtom);
+    const setError = useSetAtom(errorAtom);
+    const qc = useQueryClient();
+    const invalidate = () => qc.invalidateQueries({ queryKey: ["suppliers"], type: "all" });
+
+    // Soft-delete moves the supplier to trash (recoverable via restore).
+    const remove = useMutation<{ deleted: boolean }, ApiClientError, string>({
+        mutationFn: (slug) => supplierService.softDelete(slug),
+        onSuccess: () => {
+            setNotif({ title: "Hapus Supplier", message: "Supplier dipindah ke trash" });
+            invalidate();
+        },
+        onError: (err) => {
+            setError({ message: err.message || "Gagal menghapus supplier" });
+        },
+    });
+
+    const restore = useMutation<{ restored: boolean }, ApiClientError, string>({
+        mutationFn: (slug) => supplierService.restore(slug),
+        onSuccess: () => {
+            setNotif({ title: "Restore Supplier", message: "Supplier dipulihkan" });
+            invalidate();
+        },
+        onError: (err) => {
+            setError({ message: err.message || "Gagal memulihkan supplier" });
+        },
+    });
+
+    const clean = useMutation<{ deleted: number }, ApiClientError, void>({
+        mutationFn: () => supplierService.clean(),
+        onSuccess: (data) => {
+            setNotif({
+                title: "Bersihkan Trash",
+                message: `${data.deleted} supplier dihapus permanen`,
+            });
+            invalidate();
+        },
+        onError: (err) => {
+            setError({ message: err.message || "Gagal membersihkan trash" });
+        },
+    });
+
+    // Export CSV of the current filter view. onSuccess turns the raw Blob into a
+    // browser download; a BadRequestError (>50k rows) surfaces via errorAtom.
+    const exportCsv = useMutation<Blob, ApiClientError, QuerySupplierDTO>({
+        mutationFn: (params) => supplierService.exportCsv(params),
+        onSuccess: (blob) => {
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement("a");
+            link.href = url;
+            link.download = "data-supplier.csv";
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+            setNotif({ title: "Export Supplier", message: "Data berhasil diunduh" });
+        },
+        onError: (err) => {
+            setError({ message: err.message || "Gagal mengunduh data" });
+        },
+    });
+
+    return { remove, restore, clean, exportCsv };
+}
+
+export function useSupplierTableState() {
+    const navigate = useNavigate({ from: ROUTE_PATH });
+    const search = useSearch({ from: ROUTE_ID });
+    const patch = useCallback(
+        (next: Partial<QuerySupplierDTO>) =>
+            navigate({
+                from: ROUTE_PATH,
+                search: (prev: QuerySupplierDTO) => ({ ...prev, ...next }),
+            }),
+        [navigate],
+    );
+
+    const [searchInput, setSearchInput] = useState(search.search ?? "");
+    const debouncedSearch = useDebounce(searchInput, 500);
+    useEffect(() => {
+        patch({ search: debouncedSearch || undefined, page: 1 });
+    }, [debouncedSearch, patch]);
+
+    const sortBy = search.sortBy ?? "updated_at";
+    const sortOrder = search.sortOrder ?? "desc";
+    const onSort = useCallback(
+        (key: string) => {
+            patch({
+                sortBy: key as QuerySupplierDTO["sortBy"],
+                sortOrder: sortBy === key && sortOrder === "asc" ? "desc" : "asc",
+                page: 1,
+            });
+        },
+        [sortBy, sortOrder, patch],
+    );
+
+    // "Trash" mode === viewing soft-deleted rows (BE `trash=true`).
+    const isTrashMode = search.trash === true;
+    const toggleTrashMode = () => patch({ trash: isTrashMode ? undefined : true, page: 1 });
+
+    const resetFilters = () => {
+        setSearchInput("");
+        patch({ search: undefined, sortBy: undefined, sortOrder: undefined, page: 1 });
+    };
+
+    const queryParams = useMemo<QuerySupplierDTO>(
+        () => ({
+            take: search.take ?? 25,
+            page: search.page ?? 1,
+            search: search.search ?? undefined,
+            sortBy,
+            sortOrder,
+            trash: search.trash,
+        }),
+        [search, sortBy, sortOrder],
+    );
+
+    return {
+        search: searchInput,
+        setSearch: setSearchInput,
+        sortBy,
+        sortOrder,
+        onSort,
+        isTrashMode,
+        toggleTrashMode,
+        resetFilters,
+        queryParams,
+        setPage: (p: number) => patch({ page: p }),
+        setPageSize: (t: number) => patch({ take: t, page: 1 }),
+        patch,
+    };
+}
+
+export function useSupplierQuery(params: QuerySupplierDTO) {
+    const q = useSupplier(params);
+    return { data: q.suppliers?.items ?? [], meta: q.suppliers, ...q };
+}

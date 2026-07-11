@@ -1,0 +1,46 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("@/lib/api", () => ({ apiFetch: vi.fn() }));
+
+import { apiFetch } from "@/lib/api";
+import * as svc from "@/features/exchange-rate/exchange-rate.service";
+import { ResponseExchangeRateSchema } from "@/features/exchange-rate/exchange-rate.schema";
+
+const apiFetchMock = vi.mocked(apiFetch);
+afterEach(() => apiFetchMock.mockReset());
+
+// A mandalika /master/exchange-rates row (id uuid, USD/CNY/EUR — no JPY).
+const sample = {
+    id: "3f1a6c2e-9b4d-4a8e-8c11-2f7b9e0a1c33",
+    base: "IDR",
+    rates: { USD: 16250, CNY: 2240, EUR: 17600 },
+    fetched_at: "2026-06-22T06:00:00.000Z",
+    stale: false,
+};
+
+describe("exchangeRateService", () => {
+    it("GETs /master/exchange-rates (not /exchange-rates)", async () => {
+        apiFetchMock.mockResolvedValueOnce(sample as never);
+        await svc.getRates();
+        expect(apiFetchMock).toHaveBeenCalledWith("/master/exchange-rates");
+    });
+
+    it("POSTs /master/exchange-rates/refresh", async () => {
+        apiFetchMock.mockResolvedValueOnce(sample as never);
+        await svc.refreshRates();
+        expect(apiFetchMock).toHaveBeenCalledWith("/master/exchange-rates/refresh", { method: "POST" });
+    });
+});
+
+describe("ResponseExchangeRateSchema", () => {
+    it("parses the mandalika shape (id + USD/CNY/EUR, coerces fetched_at)", () => {
+        const parsed = ResponseExchangeRateSchema.parse(sample);
+        expect(parsed.id).toBe(sample.id);
+        expect(parsed.rates).toEqual({ USD: 16250, CNY: 2240, EUR: 17600 });
+        expect(parsed.fetched_at).toBeInstanceOf(Date);
+    });
+
+    it("does not require JPY (BE never returns it)", () => {
+        expect("JPY" in ResponseExchangeRateSchema.shape.rates.shape).toBe(false);
+    });
+});

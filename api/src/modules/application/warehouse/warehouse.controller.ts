@@ -1,0 +1,57 @@
+import type { Context } from "hono";
+import { sendSuccess } from "../../../lib/api.response.js";
+import { getValidated } from "../../../lib/validator.js";
+import { logActivity } from "../../../lib/activity-logger.js";
+import * as warehouseService from "./warehouse.service.js";
+import type { RequestWarehouseDTO, QueryWarehouseDTO, ParamWarehouseDTO } from "./warehouse.schema.js";
+import type { RequestUser } from "../../../types/index.js";
+
+export const listHandler = async (c: Context) => {
+    const query = getValidated<QueryWarehouseDTO>(c, "query");
+    return sendSuccess(c, await warehouseService.list(query), 200);
+};
+
+export const detailHandler = async (c: Context) => {
+    const { slug } = getValidated<ParamWarehouseDTO>(c, "param");
+    return sendSuccess(c, await warehouseService.detail(slug), 200);
+};
+
+export const createHandler = async (c: Context) => {
+    const body       = getValidated<RequestWarehouseDTO>(c, "json");
+    const actorEmail = (c.get("user") as RequestUser).email;
+    const data       = await warehouseService.create(body, actorEmail);
+    await logActivity(c, "CREATE", `Warehouse: ${data.name}`);
+    return sendSuccess(c, data, 201);
+};
+
+export const updateHandler = async (c: Context) => {
+    const { slug }   = getValidated<ParamWarehouseDTO>(c, "param");
+    const body       = getValidated<Partial<RequestWarehouseDTO>>(c, "json");
+    const actorEmail = (c.get("user") as RequestUser).email;
+    const data       = await warehouseService.update(slug, body, actorEmail);
+    await logActivity(c, "UPDATE", `Warehouse #${slug}: ${data.name}`);
+    return sendSuccess(c, data, 200);
+};
+
+export const softDeleteHandler = async (c: Context) => {
+    const { slug }   = getValidated<ParamWarehouseDTO>(c, "param");
+    const actorEmail = (c.get("user") as RequestUser).email;
+    const data       = await warehouseService.softDelete(slug, actorEmail);
+    await logActivity(c, "DELETE", `Soft-delete Warehouse #${slug}`);
+    return sendSuccess(c, data, 200);
+};
+
+export const restoreHandler = async (c: Context) => {
+    const { slug }   = getValidated<ParamWarehouseDTO>(c, "param");
+    const actorEmail = (c.get("user") as RequestUser).email;
+    const data       = await warehouseService.restore(slug, actorEmail);
+    await logActivity(c, "UPDATE", `Restore Warehouse #${slug}`);
+    return sendSuccess(c, data, 200);
+};
+
+export const cleanHandler = async (c: Context) => {
+    const actorEmail = (c.get("user") as RequestUser).email;
+    const data       = await warehouseService.clean(actorEmail);
+    await logActivity(c, "CLEAN", "Warehouse");
+    return sendSuccess(c, data, 200);
+};

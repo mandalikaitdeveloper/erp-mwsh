@@ -1,0 +1,30 @@
+# SOP auto-gate — runs the backend convention checks before each commit.
+# Mirrors the GitHub Actions "SOP Gate" workflow for fast local feedback.
+# Emergency bypass: git commit --no-verify
+pre-commit:
+  parallel: true
+  jobs:
+    - name: conventions
+      # Semantic rules R002-R007 (exit 1 on any error-severity violation).
+      run: bun run check:conventions
+    - name: arch-tests
+      # Structural rules (layers, cycles, naming, DB-isolation, slices).
+      # Uses check:arch (ARCH_ONLY=1 — no DB preload — + 60s timeout) so the
+      # hook matches CI and never flakes on the slow ts-morph load.
+      run: bun run check:arch
+
+commit-msg:
+  jobs:
+    - name: conventional-commit
+      # Enforce Conventional Commits on the message ({1} = message file path).
+      run: bun scripts/check-commit-msg.ts {1}
+
+pre-push:
+  jobs:
+    - name: protect-branches
+      # Block direct push to main/staging/dev — must go through PR.
+      # Emergency bypass: git push --no-verify
+      run: bun scripts/check-protected-branch.ts
+    - name: gate
+      # Heavier gate before code leaves the machine: conventions + arch + tsc.
+      run: bun run gate

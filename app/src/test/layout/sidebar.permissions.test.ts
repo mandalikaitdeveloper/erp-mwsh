@@ -1,0 +1,108 @@
+import { describe, expect, it } from "vitest";
+import {
+    SIDEBAR_GROUPS,
+    filterSidebarGroups,
+    type SidebarGroupConfig,
+    type SidebarItemConfig,
+    type PermPredicate,
+} from "@/components/layout/sidebar.config";
+import { PERMISSIONS } from "@/shared/permissions";
+
+/**
+ * Build the same predicate `sidebar-nav.tsx` feeds `filterSidebarGroups`:
+ * a super-admin passes everything; otherwise the user must hold at least one
+ * of the required keys (`hasAny` semantics). `perm` may be a single key or array.
+ */
+function canFrom(perms: string[], isSuperAdmin = false): PermPredicate {
+    const set = new Set(perms);
+    return (perm) => {
+        if (isSuperAdmin) return true;
+        const keys = Array.isArray(perm) ? perm : [perm];
+        return keys.some((k) => set.has(k));
+    };
+}
+
+/** Collect every leaf/branch title present in the filtered tree. */
+function titlesOf(groups: SidebarGroupConfig[]): Set<string> {
+    const titles = new Set<string>();
+    const walk = (items: SidebarItemConfig[]) => {
+        for (const item of items) {
+            if (item.title) titles.add(item.title);
+            if (item.items) walk(item.items);
+        }
+    };
+    groups.forEach((g) => walk(g.items));
+    return titles;
+}
+
+const GATED = [
+    "Inventory",
+    "Gudang",
+    "Toko / Outlet",
+    "Pengaturan",
+    "Manajemen User",
+    "Log Aktivitas",
+] as const;
+const UNGATED = ["Dashboard", "Purchasing", "Finance", "Kurs Valuta", "Akun Saya"] as const;
+
+describe("sidebar permission filtering", () => {
+    it("hides every gated section for a user with no permissions (staff)", () => {
+        const titles = titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, canFrom([])));
+        for (const t of GATED) expect(titles.has(t), `${t} should be hidden`).toBe(false);
+        // Sections without a permission key stay visible until BE adds keys.
+        for (const t of UNGATED) expect(titles.has(t), `${t} should be visible`).toBe(true);
+    });
+
+    it("shows the full tree for a super-admin (developer) via bypass", () => {
+        const titles = titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, canFrom([], true)));
+        for (const t of [...GATED, ...UNGATED]) expect(titles.has(t), `${t} should be visible`).toBe(true);
+    });
+
+    it("shows inventory but not admin surfaces for an inventory:view-only user", () => {
+        const can = canFrom([PERMISSIONS.inventory.view]);
+        const titles = titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, can));
+        expect(titles.has("Inventory")).toBe(true);
+        // Gudang and Toko / Outlet migrated to dedicated warehouse:* / outlet:*
+        // groups, so the legacy inventory:view key alone no longer reveals them.
+        expect(titles.has("Gudang")).toBe(false);
+        expect(titles.has("Toko / Outlet")).toBe(false);
+        expect(titles.has("Pengaturan")).toBe(false);
+        expect(titles.has("Manajemen User")).toBe(false);
+    });
+
+    it("shows Gudang only for a holder of warehouse:read", () => {
+        const can = canFrom([PERMISSIONS.warehouse.read]);
+        const titles = titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, can));
+        expect(titles.has("Gudang")).toBe(true);
+        // Distinct permission domain from the outlet.
+        expect(titles.has("Toko / Outlet")).toBe(false);
+        expect(titles.has("Pengaturan")).toBe(false);
+    });
+
+    it("shows Toko / Outlet only for a holder of outlet:read", () => {
+        const can = canFrom([PERMISSIONS.outlet.read]);
+        const titles = titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, can));
+        expect(titles.has("Toko / Outlet")).toBe(true);
+        expect(titles.has("Gudang")).toBe(false);
+        expect(titles.has("Pengaturan")).toBe(false);
+    });
+
+    it("unlocks admin surfaces for a user holding any system management permission", () => {
+        const can = canFrom([PERMISSIONS.system.positionManage]);
+        const titles = titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, can));
+        expect(titles.has("Pengaturan")).toBe(true);
+        expect(titles.has("Manajemen User")).toBe(true);
+        // ...but inventory stays gated — distinct permission domain.
+        expect(titles.has("Inventory")).toBe(false);
+        // Log Aktivitas needs its own key (activity_log:read), not a system perm.
+        expect(titles.has("Log Aktivitas")).toBe(false);
+    });
+
+    it("shows Log Aktivitas only for a holder of activity_log:read", () => {
+        const can = canFrom([PERMISSIONS.activityLog.read]);
+        const titles = titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, can));
+        expect(titles.has("Log Aktivitas")).toBe(true);
+        expect(titles.has("Manajemen User")).toBe(false);
+        expect(titles.has("Inventory")).toBe(false);
+    });
+});

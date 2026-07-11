@@ -1,0 +1,55 @@
+{
+  "name": "api",
+  "type": "module",
+  "prisma": {
+    "seed": "bun prisma/seed.ts"
+  },
+  "scripts": {
+    "dev": "bun --hot src/server.ts",
+    "start": "bun src/server.ts",
+    "seed": "bun prisma/seed.ts",
+    "db:seed": "bun prisma/seed.ts",
+    "worker": "bun src/worker.ts",
+    "worker:dev": "bun --hot src/worker.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "NODE_ENV=test bun test --serial",
+    "test:setup": "bunx prisma generate && DATABASE_URL=\"postgresql://mandalika@localhost:5432/erp_v1_test?schema=public\" bunx prisma migrate deploy",
+    "postman:validate": "bun scripts/sync-postman.ts validate",
+    "postman:push": "bun scripts/sync-postman.ts push",
+    "check:conventions": "bun scripts/check-conventions.ts",
+    "check:arch": "NODE_ENV=test ARCH_ONLY=1 bun test --timeout 60000 src/test/arch/",
+    "gate": "bun run check:conventions && bun run check:arch && bun run typecheck",
+    "gen:feature": "bun scripts/gen-feature.ts",
+    "prepare": "lefthook install"
+  },
+  "dependencies": {
+    "@prisma/adapter-pg": "^7.8.0",
+    "@prisma/client": "^7.8.0",
+    "bullmq": "^5.78.0",
+    "csv-parse": "^6.2.1",
+    "envalid": "^8.2.0",
+    "exceljs": "^4.4.0",
+    "fast-xml-parser": "^5.9.1",
+    "googleapis": "^173.0.0",
+    "hono": "^4.12.25",
+    "ioredis": "^5.11.1",
+    "paseto": "^3.1.4",
+    "pg": "^8.21.0",
+    "sharp": "^0.35.1",
+    "slugify": "^1.6.9",
+    "uuid": "^14.0.0",
+    "winston": "^3.19.0",
+    "zod": "^4.4.3"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "@types/node": "^25.9.3",
+    "@types/pg": "^8.20.0",
+    "@types/uuid": "^11.0.0",
+    "archunit": "^2.3.0",
+    "lefthook": "^2.1.9",
+    "prisma": "^7.8.0",
+    "ts-morph": "^28.0.0",
+    "typescript": "^6.0.3"
+  }
+}

@@ -1,0 +1,398 @@
+# Module: User Management
+
+**Base path**: `/api/app/users`
+**Source**: `src/modules/application/user/`
+**Tests**: `src/test/user/`
+**Prisma models**: `Account`, `User`, `Position`
+
+Modul administrasi akun ERP: Developer dan position is_system mengelola seluruh siklus akun — buat, ubah profil, ganti posisi, kelola status, reset password, dan hapus. Dirancang terpisah dari self-service `/me` (user kelola data sendiri).
+
+> **Auth guard**: Seluruh endpoint hanya dapat diakses oleh token dengan `role === "developer"` ATAU `is_system === true`. Middleware `requireSystem` menangani ini. Lihat §0.1.
+
+---
+
+## 0. Meta
+
+| Key | Value |
+|---|---|
+| Base path | `/api/app/users` |
+| Source | `src/modules/application/user/` |
+| Tests | `src/test/user/` |
+| Prisma models | `Account`, `User`, `Position` |
+| Middleware | `authenticate` → `requireActive` → `requireSystem` |
+| Middleware baru | `src/middleware/system.ts` (`requireSystem`) |
+
+### 0.1 Token Payload Change (Approach 1)
+
+Fitur ini membutuhkan field `is_system` di PASETO access token. Perubahan dilakukan di:
+
+| File | Perubahan |
+|---|---|
+| `src/lib/paseto.ts` | Tambah `is_system: boolean` ke `AccessClaims` |
+| `src/types/index.ts` | Tambah `is_system: boolean` ke `RequestUser` |
+| `src/modules/auth/auth.service.ts` | Include `is_system` dari `position` saat `encryptAccess` |
+| `src/middleware/system.ts` | Middleware baru: `requireSystem` |
+
+```ts
+// src/middleware/system.ts
+export const requireSystem: MiddlewareHandler<{ Variables: { user: RequestUser } }> =
+  async (c, next) => {
+    const user = c.get('user');
+    if (user.role !== 'developer' && !user.is_system) {
+      throw new ForbiddenError('Akses terbatas untuk Developer atau System position');
+    }
+    await next();
+  };
+```
+
+> **Breaking change ringan**: token lama tidak punya `is_system`. Existing sessions akan mendapatkannya otomatis saat refresh token berikutnya.
+
+---
+
+## 1. Scope & Fitur
+
+| Fitur | Method | Endpoint | Catatan |
+|---|---|---|---|
+| List & filter user | GET | `/api/app/users` | Paginated, search name/email |
+| Detail user | GET | `/api/app/users/:id` | Account + User + Position |
+| Buat user baru | POST | `/api/app/users` | Account + User dalam satu request |
+| Update profil user | PATCH | `/api/app/users/:id/profile` | first_name, last_name |
+| Ganti posisi user | PATCH | `/api/app/users/:id/position` | Revoke token otomatis |
+| Ubah status user | PATCH | `/api/app/users/:id/status` | ACTIVE/PENDING/SUSPENDED |
+| Reset password | POST | `/api/app/users/:id/reset-password` | Admin set password baru; server tidak generate/kembalikan password (sejak 2026-07-09) |
+| Soft delete | DELETE | `/api/app/users/:id` | Set deleted_at, revoke token |
+| Hard delete | DELETE | `/api/app/users/:id/hard` | Cascade via Prisma |
+
+### Out of scope
+
+- Edit email user — perlu verifikasi unik + email flow, belum diimplementasi.
+- Upload foto profil user lain — operator mengelola foto melalui modul terpisah (iterasi mendatang).
+- Self-service (ganti password sendiri, update profil sendiri) → [`me` module](../me/README.md).
+- RBAC (kelola posisi & divisi) → [`rbac` module](../rbac/README.md).
+- **Bukan untuk form selector.** `GET /api/app/users` adalah list admin **berat** (`requireSystem` — developer/`is_system` only, payload penuh position+profile). Untuk memilih user di form mana pun, gunakan **thin master/user selector** (`GET /api/app/master/users`, perm `master:user:read`). Lihat [master/user](../master/user/README.md).
+
+---
+
+## 2. Arsitektur & Flow
+
+### Layer map
+
+```
+user.route.ts
+  authenticate → requireActive → requireSystem
+  validate("query" | "json", Schema)
+  └─ user.controller.ts
+        └─ user.service.ts
+              └─ prisma (Account, User, Position, RefreshToken)
+              └─ src/lib/password.ts   (hashPassword)
+              └─ src/lib/activity-logger.ts (logActivity)
+```
+
+### Privilege guard (dalam service)
+
+Setiap mutating operation (selain list/detail) wajib:
+1. Fetch `target.position` dari DB
+2. Jika `target.position.slug === 'developer' || target.position.is_system` → throw `ForbiddenError`
+
+### Mermaid: Create flow
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor FE as Frontend
+    participant R as user.route
+    participant C as UserController
+    participant S as UserService
+    participant DB as Prisma/PG
+
+    FE->>R: POST /api/app/users (Bearer)
+    R->>R: requireSystem — cek role/is_system
+    R->>R: validate(json, RequestUserSchema.omit({ status: true }))
+    R->>C: createUserHandler(c)
+    C->>S: UserService.create(data)
+    S->>DB: position.findUnique(position_id) — verify exists
+    S->>DB: BEGIN TX
+    S->>DB: account.create(email, hash(password), ACTIVE, position_id)
+    S->>DB: user.create(account_id, first_name, last_name)
+    DB-->>S: { account, user } | P2002
+    alt sukses
+        S-->>C: ResponseUserDTO
+        C->>DB: logActivity(CREATE)
+        C-->>FE: 201 { status:"success", data: ResponseUserDTO }
+    else email duplikat (P2002)
+        S-->>C: throw ConflictError("Email sudah digunakan")
+        C-->>FE: 409
+    end
+```
+
+### Mermaid: Reset password flow
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor FE as Frontend
+    participant S as UserService
+    participant DB as Prisma/PG
+
+    FE->>S: POST /api/app/users/:id/reset-password { password } (Bearer)
+    S->>DB: account.findUnique(id) + position
+    S->>DB: if position.is_system || developer → 403
+    S->>S: Bun.password.hash(password) — password disuplai admin, bukan digenerate server
+    S->>DB: account.update(password = hash)
+    S->>DB: refreshToken.updateMany(revoked_at = now)
+    S-->>FE: 200 { data: { success: true } }
+```
+
+---
+
+## 3. DTO / Schemas (SSOT)
+
+**Source**: `src/modules/application/user/user.schema.ts`
+
+> **Iron Law**: Schema file hanya ekspor base schema. Route layer terapkan `.omit()` / `.pick()` / `.partial()`. Tidak ada `RequestCreate...` / `RequestUpdate...` / `RequestChange...` di schema file.
+
+### 3.1 `RequestUserSchema` — Base Request (semua field yang mungkin)
+
+```ts
+export const RequestUserSchema = z.object({
+  email:       z.string({ message: 'Email harus berupa teks' }).email('Format email tidak valid').max(100, 'Email maksimal 100 karakter').transform((v) => v.toLowerCase()),
+  password:    z.string({ message: 'Password harus berupa teks' }).min(8, 'Password minimal 8 karakter').max(128, 'Password maksimal 128 karakter').regex(/[A-Z]/, 'Password harus memiliki setidaknya satu huruf besar').regex(/[a-z]/, 'Password harus memiliki setidaknya satu huruf kecil').regex(/[0-9]/, 'Password harus memiliki setidaknya satu angka').regex(/[^A-Za-z0-9]/, 'Password harus memiliki setidaknya satu karakter spesial'),
+  position_id: z.string({ message: 'Position ID harus berupa teks' }).uuid('ID posisi tidak valid'),
+  first_name:  z.string({ message: 'Nama depan harus berupa teks' }).min(1, 'Nama depan tidak boleh kosong').max(100, 'Nama depan maksimal 100 karakter'),
+  last_name:   z.string({ message: 'Nama belakang harus berupa teks' }).max(100, 'Nama belakang maksimal 100 karakter').nullable().optional(),
+  status:      z.enum(['ACTIVE', 'PENDING', 'SUSPENDED'], { message: 'Status tidak valid' }),
+});
+export type RequestUserDTO = z.input<typeof RequestUserSchema>;
+```
+
+| Field | Type | Required | Constraint | Dipakai oleh |
+|---|---|---|---|---|
+| `email` | `string` | ✅ | email format, max 100, lowercase | create |
+| `password` | `string` | ✅ | min 8, max 128, huruf besar, kecil, angka, spesial | create, reset-password |
+| `position_id` | `string` | ✅ | UUID | create, change position |
+| `first_name` | `string` | ✅ | min 1, max 100 | create, update profile |
+| `last_name` | `string \| null` | ❌ | max 100; `null` = hapus | create, update profile |
+| `status` | `enum` | ✅ | ACTIVE/PENDING/SUSPENDED | change status |
+
+**Consumer-side usage (di `user.route.ts` — bukan di schema file)**:
+```ts
+// Create — semua kecuali status
+validate("json", RequestUserSchema.omit({ status: true }))
+// Update profile — first_name/last_name partial + min 1 field
+validate("json", RequestUserSchema.pick({ first_name: true, last_name: true }).partial()
+  .refine((d) => Object.keys(d).some((k) => d[k as keyof typeof d] !== undefined), { message: 'Minimal satu field harus diisi' }))
+// Change position
+validate("json", RequestUserSchema.pick({ position_id: true }))
+// Change status
+validate("json", RequestUserSchema.pick({ status: true }))
+// Reset password — reuses the same password validation rule as create (sejak 2026-07-09)
+validate("json", RequestResetPasswordSchema) // = RequestUserSchema.pick({ password: true })
+```
+
+### 3.2 `ResponseUserSchema`
+
+```ts
+export const ResponseUserSchema = z.object({
+  id:            z.string({ message: 'ID harus berupa teks' }).uuid(),
+  email:         z.string({ message: 'Email harus berupa teks' }),
+  status:        z.enum(['PENDING', 'ACTIVE', 'SUSPENDED'], { message: 'Status tidak valid' }),
+  is_restricted: z.boolean({ message: 'is_restricted harus berupa boolean' }),
+  position:      z.object({ id: z.string().uuid(), name: z.string(), slug: z.string(), is_system: z.boolean() }),
+  profile:       z.object({ first_name: z.string(), last_name: z.string().nullable(), photo: z.string().nullable(), phone: z.string().nullable(), whatsapp: z.string().nullable() }),
+  created_at:    z.coerce.date(),
+  updated_at:    z.coerce.date(),
+});
+export type ResponseUserDTO = z.infer<typeof ResponseUserSchema>;
+```
+
+### 3.3 `QueryUserSchema`
+
+```ts
+export const QueryUserSchema = z.object({
+  search:      z.string({ message: 'Pencarian harus berupa teks' }).optional(),
+  position_id: z.string({ message: 'Position ID harus berupa teks' }).uuid('ID posisi tidak valid').optional(),
+  status:      z.enum(['ACTIVE', 'PENDING', 'SUSPENDED'], { message: 'Status tidak valid' }).optional(),
+  page:        z.coerce.number({ message: 'Halaman harus berupa angka' }).int('Halaman harus berupa angka bulat').min(1, 'Halaman minimal 1').default(1).optional(),
+  take:        z.coerce.number({ message: 'Jumlah data harus berupa angka' }).int('Jumlah data harus berupa angka bulat').min(1, 'Jumlah data minimal 1').max(100, 'Jumlah data maksimal 100').default(20).optional(),
+});
+export type QueryUserDTO = z.input<typeof QueryUserSchema>;
+```
+
+| Param | Type | Default | Constraint | Catatan |
+|---|---|---|---|---|
+| `search` | `string` | — | — | ILIKE pada `first_name`, `last_name`, `email` |
+| `position_id` | `string` | — | UUID | Filter eksak |
+| `status` | `enum` | — | ACTIVE/PENDING/SUSPENDED | |
+| `page` | `number` | `1` | min 1 | |
+| `take` | `number` | `20` | 1–100 | |
+
+### 3.4 `ParamUserSchema`
+
+```ts
+export const ParamUserSchema = z.object({
+  id: z.string({ message: 'ID harus berupa teks' }).uuid('ID tidak valid'),
+});
+export type ParamUserDTO = z.input<typeof ParamUserSchema>;
+```
+
+### 3.5 Enum referensi
+
+```prisma
+enum STATUS {
+  PENDING
+  ACTIVE
+  SUSPENDED
+}
+```
+
+---
+
+## 4. Routing
+
+Semua endpoint di-guard: `authenticate` → `requireActive` → `requireSystem`.
+
+| # | Method | Path | Body/Query | Body type | Response | Error utama |
+|---|---|---|---|---|---|---|
+| 1 | GET | `/api/app/users` | `QueryUserDTO` | — | paginated list (**200**) | 422 |
+| 2 | GET | `/api/app/users/:id` | — | — | user detail (**200**) | 404 |
+| 3 | POST | `/api/app/users` | `Omit<RequestUserDTO, 'status'>` | JSON | user detail (**201**) | 409, 422 |
+| 4 | PATCH | `/api/app/users/:id/profile` | `Partial<Pick<RequestUserDTO, 'first_name'\|'last_name'>>` | JSON | updated profile (**200**) | 403, 404, 422 |
+| 5 | PATCH | `/api/app/users/:id/position` | `Pick<RequestUserDTO, 'position_id'>` | JSON | updated position (**200**) | 403, 404, 422 |
+| 6 | PATCH | `/api/app/users/:id/status` | `Pick<RequestUserDTO, 'status'>` | JSON | updated status (**200**) | 403, 404, 422 |
+| 7 | POST | `/api/app/users/:id/reset-password` | `RequestResetPasswordDTO` (`{ password }`) | JSON | `{ success: true }` (**200**) | 403, 404, 422 |
+| 8 | DELETE | `/api/app/users/:id` | — | — | soft delete (**200**) | 403, 404 |
+| 9 | DELETE | `/api/app/users/:id/hard` | — | — | permanent delete (**200**) | 403, 404 |
+
+### Konvensi response
+
+```jsonc
+// sukses
+{ "status": "success", "data": <payload> }
+
+// error
+{ "status": "error", "message": "<pesan>", "code": "<CODE>" }
+```
+
+---
+
+## 5. Database / Indexes
+
+Tidak ada migration baru. Modul menggunakan model existing:
+
+```prisma
+model Account {
+  id          String   @id @default(uuid())
+  email       String   @unique @db.VarChar(100)
+  password    String   @db.Text
+  status      STATUS   @default(PENDING)
+  position_id String
+  position    Position @relation(fields: [position_id], references: [id])
+  deleted_at  DateTime?
+  user        User?
+  // ...
+  @@index([position_id])
+  @@index([email, status])
+  @@index([deleted_at])
+}
+
+model User {
+  id         String    @id @default(uuid())
+  account_id String    @unique
+  first_name String    @db.VarChar(100)
+  last_name  String?   @db.VarChar(100)
+  // ...
+  @@index([first_name])
+  @@index([first_name, last_name])
+  @@index([deleted_at])
+}
+
+model Position {
+  id          String    @id @default(uuid())
+  slug        String    @unique @db.VarChar(100)
+  name        String    @db.VarChar(100)
+  permissions String[]
+  is_system   Boolean   @default(false)
+  // ...
+}
+```
+
+**Query list** menggunakan `ILIKE` pada `user.first_name`, `user.last_name`, `account.email` — index `[first_name]`, `[first_name, last_name]` sudah cukup untuk name search. Email search memanfaatkan `[email, status]`.
+
+---
+
+## 6. Error Catalog
+
+| HTTP | Code | Pesan | Trigger |
+|---|---|---|---|
+| 403 | `FORBIDDEN` | `"Akses terbatas untuk Developer atau System position"` | Bukan Developer/is_system |
+| 403 | `FORBIDDEN` | `"Tidak dapat mengelola user dengan posisi Developer atau System"` | Target adalah Developer/is_system |
+| 404 | `NOT_FOUND` | `"User tidak ditemukan"` | Account tidak ada / soft-deleted |
+| 404 | `NOT_FOUND` | `"Posisi tidak ditemukan"` | position_id tidak valid |
+| 409 | `CONFLICT` | `"Email sudah digunakan"` | Prisma P2002 pada `account.email` |
+| 422 | `VALIDATION_ERROR` | `"Validation failed"` | Zod parse fail — `details` array |
+
+---
+
+## 7. Testing
+
+Lokasi: `src/test/user/`
+
+### 7.1 Service test (`user.service.test.ts`)
+
+| Suite | Test cases |
+|---|---|
+| `list` | paginated default, search by name, search by email, filter by position, filter by status |
+| `getById` | found, not found, soft-deleted |
+| `create` | sukses (Account+User tx), email duplikat → 409, position tidak ada → 404 |
+| `update` | sukses, target Developer → 403, target not found → 404, no field → 422 |
+| `changePosition` | sukses + token revoke, target Developer → 403, new position not found → 404 |
+| `changeStatus` | sukses SUSPENDED + token revoke, target Developer → 403 |
+| `resetPassword` | sukses (admin-supplied password) + token revoke, target Developer → 403, password gagal validasi → 422 |
+| `softDelete` | sukses + token revoke, target Developer → 403 |
+| `hardDelete` | sukses cascade, target Developer → 403 |
+
+### 7.2 Route test (`user.route.test.ts`)
+
+`app.request()` simulate HTTP. Mencakup: auth guard (401 tanpa token, 403 bukan Developer/is_system), validation (422 body invalid), happy path per endpoint.
+
+### 7.3 Menjalankan test
+
+```bash
+rtk bun test src/test/user/
+```
+
+---
+
+## 8. Activity Log
+
+| Operasi | LogActivity | Deskripsi |
+|---|---|---|
+| Create user | `CREATE` | `User created: <email>` |
+| Update profil | `UPDATE` | `User profile updated: <email>` |
+| Ganti posisi | `UPDATE` | `User position changed: <email> → <position.name>` |
+| Ubah status | `UPDATE` | `User status changed: <email> → <STATUS>` |
+| Reset password | `UPDATE` | `User password reset: <email>` |
+| Soft delete | `DELETE` | `User soft-deleted: <email>` |
+| Hard delete | `CLEAN` | `User hard-deleted: <email>` |
+
+---
+
+## 9. Checklist saat menambah fitur
+
+- [ ] Tambah field di schema Zod yang relevan.
+- [ ] Tulis test **sebelum** implementasi (TDD).
+- [ ] Update endpoint table §4 + Postman.
+- [ ] Update doc ini (DTO §3, error catalog §6).
+- [ ] `rtk tsc --noEmit` clean.
+- [ ] `rtk bun test src/test/user/` semua pass.
+
+---
+
+## 10. Referensi
+
+- Konvensi global: [`docs/CONVENTIONS.md`](../../CONVENTIONS.md)
+- Error format: [`docs/ERROR_HANDLING.md`](../../ERROR_HANDLING.md)
+- Auth (PASETO Bearer + refresh): [`docs/auth/README.md`](../../auth/README.md)
+- Self-service: [`docs/application/me/README.md`](../me/README.md)
+- RBAC (posisi & divisi): [`docs/application/rbac/README.md`](../rbac/README.md)
+- FE contract: [`frontend-integration.md`](frontend-integration.md)

@@ -1,0 +1,90 @@
+import type { Context } from "hono";
+import { sendSuccess } from "../../../../lib/api.response.js";
+import { logActivity } from "../../../../lib/activity-logger.js";
+import { getValidated, hasPerm } from "../../../../lib/validator.js";
+import * as fgService from "./fg.service.js";
+import type { RequestFGDTO, QueryFGDTO, ParamFGDTO, ResponseFGDTO } from "./fg.schema.js";
+import type { RequestUser } from "../../../../types/index.js";
+import type { FGStatus } from "@prisma/client";
+
+const stripForecast = (item: ResponseFGDTO, can: boolean): ResponseFGDTO => ({
+    ...item,
+    forecast_param: can ? item.forecast_param : null,
+});
+
+export const listHandler = async (c: Context) => {
+    const query = getValidated<QueryFGDTO>(c, "query");
+    const can = hasPerm(c, "inventory:fg-forecast:read");
+    const data = await fgService.list(query);
+    return sendSuccess(c, { ...data, items: data.items.map(item => stripForecast(item, can)) }, 200);
+};
+
+export const detailHandler = async (c: Context) => {
+    const { slug } = getValidated<ParamFGDTO>(c, "param");
+    const can = hasPerm(c, "inventory:fg-forecast:read");
+    const data = await fgService.detail(slug);
+    return sendSuccess(c, stripForecast(data, can), 200);
+};
+
+export const createHandler = async (c: Context) => {
+    const body = getValidated<RequestFGDTO>(c, "json");
+    const actorEmail = (c.get("user") as RequestUser).email;
+    const can = hasPerm(c, "inventory:fg-forecast:read");
+    const data = await fgService.create(body, actorEmail);
+    await logActivity(c, "CREATE", `Created FG ${data.code}`);
+    return sendSuccess(c, stripForecast(data, can), 201);
+};
+
+export const updateHandler = async (c: Context) => {
+    const { slug } = getValidated<ParamFGDTO>(c, "param");
+    const body = getValidated<Partial<RequestFGDTO>>(c, "json");
+    const actorEmail = (c.get("user") as RequestUser).email;
+    const can = hasPerm(c, "inventory:fg-forecast:read");
+    const data = await fgService.update(slug, body, actorEmail);
+    await logActivity(c, "UPDATE", `Updated FG ${slug}`);
+    return sendSuccess(c, stripForecast(data, can), 200);
+};
+
+export const changeStatusHandler = async (c: Context) => {
+    const { slug } = getValidated<ParamFGDTO>(c, "param");
+    const { status } = getValidated<{ status: FGStatus }>(c, "query");
+    const actorEmail = (c.get("user") as RequestUser).email;
+    const data = await fgService.changeStatus(slug, status, actorEmail);
+    await logActivity(c, "UPDATE", `Changed FG ${slug} status to ${status}`);
+    return sendSuccess(c, data, 200);
+};
+
+export const softDeleteHandler = async (c: Context) => {
+    const { slug } = getValidated<ParamFGDTO>(c, "param");
+    const actorEmail = (c.get("user") as RequestUser).email;
+    await fgService.softDelete(slug, actorEmail);
+    await logActivity(c, "DELETE", `Soft deleted FG ${slug}`);
+    return sendSuccess(c, { slug }, 200);
+};
+
+export const restoreHandler = async (c: Context) => {
+    const { slug } = getValidated<ParamFGDTO>(c, "param");
+    const actorEmail = (c.get("user") as RequestUser).email;
+    const data = await fgService.restore(slug, actorEmail);
+    await logActivity(c, "UPDATE", `Restored FG ${slug}`);
+    return sendSuccess(c, data, 200);
+};
+
+export const cleanHandler = async (c: Context) => {
+    const { count } = await fgService.clean();
+    await logActivity(c, "CLEAN", `Cleaned ${count} deleted FG records`);
+    return sendSuccess(c, { count }, 200);
+};
+
+export const exportCsvHandler = async (c: Context) => {
+    const query = getValidated<QueryFGDTO>(c, "query");
+    const includeForecast = hasPerm(c, "inventory:fg-forecast:read");
+    const buffer = await fgService.exportCsv(query, { includeForecast });
+    return new Response(buffer as unknown as BodyInit, {
+        status: 200,
+        headers: {
+            "Content-Type": "text/csv; charset=utf-8",
+            "Content-Disposition": `attachment; filename="fg-export-${Date.now()}.csv"`,
+        },
+    });
+};

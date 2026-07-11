@@ -1,0 +1,380 @@
+# Inventory: Finish Goods (FG)
+
+## 0. Meta
+
+| | |
+|---|---|
+| **Base path** | `/api/app/inventory/fg` |
+| **Source** | `src/modules/application/inventory/fg/` |
+| **Tests** | `src/test/inventory/fg/` |
+| **Prisma models** | `FinishGood`, `FinishGoodForecastParam`, `FinishGoodSize`, `FinishGoodCategory`, `Unit` |
+| **Spec** | `docs/superpowers/specs/2026-06-25-inventory-fg-design.md` |
+| **Plan** | `docs/superpowers/plans/2026-06-25-inventory-fg.md` |
+
+Modul inti manajemen produk jadi (Finish Good). Menyediakan CRUD, status lifecycle (`PENDING → ACTIVE → FAVOURITE`), soft-delete / restore / clean trash, dan tabel 1:1 `FinishGoodForecastParam` yang di-gate oleh RBAC terpisah. Tiga endpoint master read-only (`/master/size`, `/master/fg-category`, `/master/unit`) melayani `EnhancedCreatableCombobox` di FE.
+
+---
+
+## 1. Scope & Features
+
+### Dalam scope
+
+| Feature | Endpoint |
+|---|---|
+| List FG (aktif / trash) | `GET /` |
+| Detail FG | `GET /:slug` |
+| Create FG + ForecastParam | `POST /` |
+| Update FG + ForecastParam | `PATCH /:slug` |
+| Change status FG | `PATCH /status/:slug` |
+| Soft delete | `DELETE /:slug` |
+| Restore dari trash | `PATCH /restore/:slug` |
+| Bersihkan semua trash | `DELETE /clean` |
+| Master sizes (paginated) | `GET /master/size` |
+| Master categories (paginated) | `GET /master/fg-category` |
+| Master units (paginated) | `GET /master/unit` |
+
+### Di luar scope (sesi ini)
+
+- Export CSV FG
+- Import / bulk upsert
+- Bulk status change / bulk delete
+- Force delete (hard delete per-record)
+- Sub-modul BOM / produksi
+- Manajemen Size / Category / Unit (CRUD admin) — hanya read di sesi ini
+
+---
+
+## 2. Architecture & Flow
+
+```
+HTTP Request
+  └─ authenticate (PASETO Bearer)
+  └─ requireActive
+  └─ requirePerm("inventory:fg:<action>")
+  └─ validate (Zod)
+  └─ fg.controller.ts
+       ├─ getValidated<T>()      ← payload
+       ├─ hasPerm(c, "...")      ← forecast gate
+       ├─ fgService.*()
+       └─ logActivity()
+            └─ fg.service.ts
+                 ├─ prisma.$transaction()
+                 │    ├─ getOrCreateSize(tx, size)
+                 │    ├─ getOrCreateCategory(tx, name)
+                 │    ├─ getOrCreateUnit(tx, name)
+                 │    ├─ finishGood.create / update
+                 │    └─ finishGoodForecastParam.create / upsert
+                 └─ mapFGResponse() → ResponseFGDTO
+```
+
+```mermaid
+sequenceDiagram
+    participant FE
+    participant Route
+    participant Controller
+    participant Service
+    participant DB
+
+    FE->>Route: POST /api/app/inventory/fg
+    Route->>Route: requirePerm + validate(json, RequestFGSchema)
+    Route->>Controller: createHandler(c)
+    Controller->>Service: create(body, actorEmail)
+    Service->>DB: $transaction { getOrCreate*, fg.create, forecastParam.create }
+    DB-->>Service: FinishGood + ForecastParam
+    Service-->>Controller: ResponseFGDTO
+    Controller->>Controller: hasPerm("inventory:fg-forecast:read") → stripForecast
+    Controller->>Controller: logActivity(CREATE)
+    Controller-->>FE: 201 { status:"success", data: ResponseFGDTO }
+```
+
+### Soft-delete lifecycle
+
+```mermaid
+stateDiagram-v2
+    [*] --> ACTIVE : create (default)
+    ACTIVE --> PENDING : PATCH /status/:slug?status=PENDING
+    ACTIVE --> FAVOURITE : PATCH /status/:slug?status=FAVOURITE
+    PENDING --> ACTIVE : PATCH /status/:slug?status=ACTIVE
+    FAVOURITE --> ACTIVE : PATCH /status/:slug?status=ACTIVE
+    ACTIVE --> Trash : DELETE /:slug (soft delete)
+    PENDING --> Trash : DELETE /:slug
+    FAVOURITE --> Trash : DELETE /:slug
+    Trash --> ACTIVE : PATCH /restore/:slug (status kembali ke nilai sebelum delete)
+    Trash --> [*] : DELETE /clean (permanent)
+```
+
+---
+
+## 3. DTO / Schema (SSOT)
+
+**File:** `src/modules/application/inventory/fg/fg.schema.ts`
+
+```ts
+import { z } from "zod";
+import { FGStatus, GENDER } from "@prisma/client";
+
+export const RequestFGSchema = z.object({
+    code:                    z.string().min(1).max(100),
+    name:                    z.string().min(1).max(100),
+    size:                    z.coerce.number().int().min(1),
+    gender:                  z.nativeEnum(GENDER).default("UNISEX"),
+    status:                  z.nativeEnum(FGStatus).default("ACTIVE"),
+    category:                z.string().min(1),
+    unit:                    z.string().min(1).default("PCS"),
+    description:             z.string().optional(),
+    z_value:                 z.coerce.number().positive().default(1.65),
+    lead_time:               z.coerce.number().int().min(0).default(14),
+    distribution_percentage: z.coerce.number().min(0).max(100).default(0),
+    safety_percentage:       z.coerce.number().min(0).max(100).default(0),
+});
+export type RequestFGDTO = z.input<typeof RequestFGSchema>;
+
+export const ResponseFGSchema = z.object({
+    code:        z.string(),
+    slug:        z.string(),
+    name:        z.string(),
+    gender:      z.nativeEnum(GENDER),
+    status:      z.nativeEnum(FGStatus),
+    size:        z.number().nullable(),
+    category:    z.string().nullable(),
+    unit:        z.string().nullable(),
+    description: z.string().nullable(),
+    updated_by:  z.string().nullable(),
+    created_at:  z.string().datetime(),
+    updated_at:  z.string().datetime(),
+    deleted_at:  z.string().datetime().nullable(),
+    forecast_param: z.object({
+        z_value:                 z.number(),
+        lead_time:               z.number(),
+        distribution_percentage: z.number(),
+        safety_percentage:       z.number(),
+    }).nullable(),
+});
+export type ResponseFGDTO = z.infer<typeof ResponseFGSchema>;
+
+export const QueryFGSchema = z.object({
+    category_id: z.coerce.number().int().positive().optional(),
+    size_id:     z.coerce.number().int().positive().optional(),
+    unit_id:     z.coerce.number().int().positive().optional(),
+    gender:      z.nativeEnum(GENDER).optional(),
+    status:      z.nativeEnum(FGStatus).optional(),
+    trash:       z.coerce.boolean().optional(),
+    page:        z.coerce.number().int().min(1).default(1),
+    take:        z.coerce.number().int().min(1).max(100).default(20),
+    search:      z.string().optional(),
+    sortBy:      z.enum(["name", "code", "created_at", "updated_at"]).default("updated_at"),
+    sortOrder:   z.enum(["asc", "desc"]).default("desc"),
+});
+export type QueryFGDTO = z.input<typeof QueryFGSchema>;
+
+export const ParamFGSchema = z.object({
+    slug: z.string().min(1),
+});
+export type ParamFGDTO = z.input<typeof ParamFGSchema>;
+
+```
+
+### Field table — Request
+
+| Field | Type | Required | Default | Notes |
+|---|---|---|---|---|
+| `code` | `string` | ✅ | — | Max 100 char. Immutable setelah create. Sumber slug |
+| `name` | `string` | ✅ | — | Max 100 char |
+| `size` | `number (int)` | ✅ | — | Min 1. Numeric (ml/gr), untuk kalkulasi BOM/SO |
+| `gender` | `WOMEN\|MEN\|UNISEX` | — | `UNISEX` | |
+| `status` | `PENDING\|ACTIVE\|FAVOURITE` | — | `ACTIVE` | |
+| `category` | `string` | ✅ | — | Nama kategori → getOrCreate |
+| `unit` | `string` | — | `"PCS"` | Nama unit (UOM) → getOrCreate |
+| `description` | `string` | — | — | Optional |
+| `z_value` | `number` | — | `1.65` | ForecastParam: z-score distribusi |
+| `lead_time` | `number (int)` | — | `14` | ForecastParam: hari lead time |
+| `distribution_percentage` | `number` | — | `0` | ForecastParam: 0–100 |
+| `safety_percentage` | `number` | — | `0` | ForecastParam: 0–100 |
+
+### Field table — Response
+
+| Field | Type | Nullable | Notes |
+|---|---|---|---|
+| `code` | `string` | ❌ | Kode unik FG |
+| `slug` | `string` | ❌ | URL-safe, immutable, dari `code` |
+| `name` | `string` | ❌ | |
+| `gender` | `GENDER` | ❌ | |
+| `status` | `FGStatus` | ❌ | |
+| `size` | `number` | ✅ | Nilai size (bukan ID) |
+| `category` | `string` | ✅ | Nama kategori (bukan ID) |
+| `unit` | `string` | ✅ | Nama unit (bukan ID) |
+| `description` | `string` | ✅ | |
+| `updated_by` | `string` | ✅ | Email aktor terakhir mutasi |
+| `created_at` | `string (ISO 8601)` | ❌ | |
+| `updated_at` | `string (ISO 8601)` | ❌ | |
+| `deleted_at` | `string (ISO 8601)` | ✅ | Non-null = di trash |
+| `forecast_param` | `object\|null` | ✅ | `null` jika tidak punya perm `inventory:fg-forecast:read` |
+| `forecast_param.z_value` | `number` | — | |
+| `forecast_param.lead_time` | `number` | — | Hari |
+| `forecast_param.distribution_percentage` | `number` | — | 0–100 |
+| `forecast_param.safety_percentage` | `number` | — | 0–100 |
+
+### Enums
+
+```ts
+// Prisma enum — available from @prisma/client
+enum GENDER   { WOMEN, MEN, UNISEX }
+enum FGStatus { PENDING, ACTIVE, FAVOURITE }
+```
+
+---
+
+## 4. Routing
+
+| Method | Path | Permission | Body / Query | Status | Main errors |
+|---|---|---|---|---|---|
+| GET | `/` | `inventory:fg:read` | `QueryFGSchema` | 200 | 401, 403, 422 |
+| POST | `/` | `inventory:fg:write` | `RequestFGSchema` | 201 | 400 dup code, 401, 403, 422 |
+| GET | `/:slug` | `inventory:fg:read` | — | 200 | 404, 401, 403 |
+| PATCH | `/:slug` | `inventory:fg:write` | `RequestFGSchema.partial()` | 200 | 404, 401, 403, 422 |
+| PATCH | `/status/:slug` | `inventory:fg:write` | query `?status=FGStatus` | 200 | 404, 401, 403, 422 |
+| DELETE | `/:slug` | `inventory:fg:delete` | — | 200 | 404, 401, 403 |
+| PATCH | `/restore/:slug` | `inventory:fg:write` | — | 200 | 404, 401, 403 |
+| DELETE | `/clean` | `inventory:fg:delete` | — | 200 | 401, 403 |
+
+**Route ordering (critical):** `/status/:slug`, `/restore/:slug`, `/clean` harus didaftarkan SEBELUM `/:slug` di Hono. Hono match top-down; kalau urutan terbalik, `/clean` tidak akan pernah tercapai.
+
+### Master endpoints (no RBAC, Bearer required)
+
+| Method | Path | Query | Response |
+|---|---|---|---|
+| GET | `/master/size` | — | `{ size: number }[]` |
+| GET | `/master/fg-category` | `?search=<string>` | `{ name: string }[]` |
+| GET | `/master/unit` | `?search=<string>` | `{ name: string }[]` |
+
+---
+
+## 5. Database / Index
+
+```prisma
+model FinishGood {
+  id          String    @id @default(uuid())
+  code        String    @unique @db.VarChar(100)
+  slug        String    @unique @db.VarChar(150)
+  name        String    @db.VarChar(100)
+  gender      GENDER    @default(UNISEX)
+  status      FGStatus  @default(ACTIVE)
+  category_id String?
+  size_id     String?
+  unit_id     String?
+  description String?
+  updated_by  String?
+  created_at  DateTime  @default(now())
+  updated_at  DateTime  @updatedAt
+  deleted_at  DateTime?
+
+  category       FinishGoodCategory?
+  size           FinishGoodSize?
+  unit           Unit?
+  forecast_param FinishGoodForecastParam?
+
+  @@index([category_id])
+  @@index([size_id])
+  @@index([unit_id])
+  @@index([status])
+  @@index([updated_at])
+  @@index([gender, status])
+  @@index([deleted_at])
+  @@map("finish_goods")
+}
+
+model FinishGoodForecastParam {
+  fg_id                   String   @id         -- PK sekaligus FK
+  z_value                 Decimal  @default(1.65) @db.Decimal(5, 2)
+  lead_time               Int      @default(14)
+  distribution_percentage Decimal  @default(0) @db.Decimal(5, 2)
+  safety_percentage       Decimal  @default(0) @db.Decimal(5, 2)
+  created_at              DateTime @default(now())
+  updated_at              DateTime @updatedAt
+
+  fg FinishGood @relation(onDelete: Cascade)
+  @@map("finish_good_forecast_params")
+}
+
+model FinishGoodSize     { size Int @unique ... @@map("finish_good_sizes") }
+model FinishGoodCategory { slug String @unique ... @@map("finish_good_categories") }
+model Unit               { slug String @unique ... @@map("units") }
+```
+
+**Migration:** `inventory_fg_init`
+
+**Index rationale:**
+- `@@index([deleted_at])` — filter trash/aktif
+- `@@index([status])` — filter by status
+- `@@index([gender, status])` — composite filter common di list
+- `@@index([updated_at])` — default sort kolom
+
+---
+
+## 6. Error Catalog
+
+| HTTP | Code | Message | Trigger |
+|---|---|---|---|
+| 400 | `BAD_REQUEST` | `Kode FG sudah digunakan` | P2002 — `code` duplikat saat create |
+| 404 | `NOT_FOUND` | `Finish Good tidak ditemukan` | slug tidak ada, atau record sudah di-hard-delete |
+| 404 | `NOT_FOUND` | `Finish Good tidak ditemukan atau sudah dihapus` | slug ada tapi `deleted_at` tidak null saat softDelete |
+| 404 | `NOT_FOUND` | `Finish Good tidak ditemukan atau tidak ada di trash` | slug ada tapi `deleted_at` null saat restore |
+| 401 | `UNAUTHORIZED` | `Bearer token required` | Tidak ada header Authorization |
+| 403 | `FORBIDDEN` | `Permission required: inventory:fg:<action>` | Tidak punya permission yang dibutuhkan |
+| 422 | `VALIDATION_ERROR` | _(Zod issues)_ | Payload tidak valid |
+
+---
+
+## 7. Testing
+
+**Unit tests (service):** `src/test/inventory/fg/fg.service.test.ts`
+
+```bash
+bun test src/test/inventory/fg/fg.service.test.ts
+```
+
+Suite:
+- `fgService.create` — happy path, auto slug, dup code (400), inline-create category
+- `fgService.update` — update name, slug immutable, forecast update, 404
+- `fgService.changeStatus` — status change, 404
+- `fgService.softDelete / restore` — deleted_at, restore, trash list
+- `fgService.clean` — deleteMany count, empty count = 0
+- `fgService race condition` — `Promise.all([create, create])` → 1 success + 1 BadRequest
+
+**Integration tests (routes):** `src/test/inventory/fg/fg.routes.test.ts`
+
+```bash
+bun test src/test/inventory/fg/fg.routes.test.ts
+```
+
+Suite: semua endpoint + 401/403 gating + `forecast_param` null tanpa `inventory:fg-forecast:read`.
+
+---
+
+## 8. Add-Feature Checklist
+
+Saat menambah endpoint atau field baru ke modul ini:
+
+- [ ] Tambah field ke `RequestFGSchema` / `ResponseFGSchema` di `fg.schema.ts`
+- [ ] Tulis failing test dulu (TDD)
+- [ ] Update service — pastikan tidak ada N+1, gunakan `$transaction` jika ≥2 mutasi
+- [ ] Tambah `@@index` di schema jika field baru dipakai di `where` / `orderBy`
+- [ ] Update migration: `bunx prisma migrate dev --name <desc>`
+- [ ] Update controller — tetap thin, pastikan `logActivity` terpanggil
+- [ ] Update route — `validate()` pada setiap mutating route
+- [ ] `bunx tsc --noEmit` — zero errors
+- [ ] `bun test` — semua pass
+- [ ] Update `frontend-integration.md` (field table + FE mirror schema)
+- [ ] Update Postman collection
+
+---
+
+## 9. Cross-references
+
+- [Global conventions](../../../CONVENTIONS.md)
+- [Error handling](../../../ERROR_HANDLING.md)
+- [Spec](../../../superpowers/specs/2026-06-25-inventory-fg-design.md)
+- [Implementation plan](../../../superpowers/plans/2026-06-25-inventory-fg.md)
+- [Frontend integration](./frontend-integration.md)
+- [Master module](../../master/README.md)
+- Postman: folder `Inventory > FG`

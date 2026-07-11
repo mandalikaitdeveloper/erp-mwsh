@@ -1,0 +1,188 @@
+import { useEffect, useMemo, useState } from "react";
+import { Link, useRouterState } from "@tanstack/react-router";
+import { ChevronDown } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { usePermissions } from "@/features/auth/use.permissions";
+import {
+    type SidebarItemConfig,
+    SIDEBAR_GROUPS,
+    filterSidebarGroups,
+    isPathActive,
+} from "./sidebar.config";
+
+function branchIsActive(item: SidebarItemConfig, pathname: string): boolean {
+    if (item.url && isPathActive(pathname, item.url)) return true;
+    if (item.match?.some((m) => isPathActive(pathname, m))) return true;
+    return item.items?.some((child) => branchIsActive(child, pathname)) ?? false;
+}
+
+const activeItemClass =
+    "bg-gold-soft text-gold shadow-[inset_2px_0_0_var(--gold)] font-semibold";
+const idleItemClass =
+    "text-sidebar-foreground/65 hover:bg-white/[0.04] hover:text-sidebar-foreground hover:translate-x-[2px]";
+
+function LeafItem({
+    item,
+    pathname,
+    depth,
+    onNavigate,
+}: {
+    item: SidebarItemConfig;
+    pathname: string;
+    depth: number;
+    onNavigate?: () => void;
+}) {
+    if (!item.url) return null;
+    const active =
+        isPathActive(pathname, item.url) ||
+        (item.match?.some((m) => isPathActive(pathname, m)) ?? false);
+    const Icon = item.icon;
+
+    return (
+        <Link
+            to={item.url}
+            onClick={onNavigate}
+            className={cn(
+                "group relative flex items-center gap-3 rounded-md px-3 py-2 text-[13px] transition-all duration-200",
+                depth > 0 && "text-[12px]",
+                active ? activeItemClass : idleItemClass,
+            )}
+        >
+            {Icon && (
+                <Icon
+                    className={cn(
+                        "size-4 shrink-0 transition-transform",
+                        active ? "text-gold" : "group-hover:scale-110",
+                    )}
+                />
+            )}
+            <span className="truncate">{item.title}</span>
+            {item.badge ? (
+                <span className="ml-auto rounded-full bg-primary/15 px-1.5 text-[10px] font-bold text-gold">
+                    {item.badge}
+                </span>
+            ) : null}
+        </Link>
+    );
+}
+
+function BranchItem({
+    item,
+    pathname,
+    depth,
+    onNavigate,
+}: {
+    item: SidebarItemConfig;
+    pathname: string;
+    depth: number;
+    onNavigate?: () => void;
+}) {
+    const active = branchIsActive(item, pathname);
+    const [open, setOpen] = useState(active);
+    const Icon = item.icon;
+
+    useEffect(() => {
+        if (active) setOpen(true);
+    }, [active]);
+
+    return (
+        <Collapsible open={open} onOpenChange={setOpen}>
+            <CollapsibleTrigger
+                className={cn(
+                    "group flex w-full items-center gap-3 rounded-md px-3 py-2 text-[13px] transition-all duration-200",
+                    depth > 0 && "text-[12px]",
+                    active ? "text-gold" : idleItemClass,
+                )}
+            >
+                {Icon && <Icon className={cn("size-4 shrink-0", active && "text-gold")} />}
+                <span className="flex-1 truncate text-left">{item.title}</span>
+                <ChevronDown
+                    className={cn(
+                        "size-3.5 shrink-0 transition-transform duration-200",
+                        open ? "rotate-180 text-gold" : "text-sidebar-foreground/40",
+                    )}
+                />
+            </CollapsibleTrigger>
+            <CollapsibleContent>
+                <div className="ml-3 mt-1 space-y-0.5 border-l border-white/10 pl-2">
+                    <NavItems items={item.items ?? []} pathname={pathname} depth={depth + 1} onNavigate={onNavigate} />
+                </div>
+            </CollapsibleContent>
+        </Collapsible>
+    );
+}
+
+function NavItems({
+    items,
+    pathname,
+    depth,
+    onNavigate,
+}: {
+    items: SidebarItemConfig[];
+    pathname: string;
+    depth: number;
+    onNavigate?: () => void;
+}) {
+    return (
+        <>
+            {items.map((item, idx) => {
+                if (item.label) {
+                    return (
+                        <span
+                            key={`label-${idx}`}
+                            className="block px-3 pb-1 pt-3 text-[10px] font-extrabold uppercase tracking-[0.15em] text-sidebar-foreground/35"
+                        >
+                            {item.label}
+                        </span>
+                    );
+                }
+                if (item.items?.length) {
+                    return (
+                        <BranchItem
+                            key={item.title ?? idx}
+                            item={item}
+                            pathname={pathname}
+                            depth={depth}
+                            onNavigate={onNavigate}
+                        />
+                    );
+                }
+                return (
+                    <LeafItem
+                        key={item.title ?? idx}
+                        item={item}
+                        pathname={pathname}
+                        depth={depth}
+                        onNavigate={onNavigate}
+                    />
+                );
+            })}
+        </>
+    );
+}
+
+export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
+    const pathname = useRouterState({ select: (s) => s.location.pathname });
+    const { hasAny } = usePermissions();
+
+    const groups = useMemo(
+        () => filterSidebarGroups(SIDEBAR_GROUPS, (perm) => hasAny(Array.isArray(perm) ? perm : [perm])),
+        [hasAny],
+    );
+
+    return (
+        <nav className="flex flex-1 flex-col gap-5 overflow-y-auto px-3 py-5">
+            {groups.map((group, idx) => (
+                <div key={group.label ?? idx} className="flex flex-col gap-0.5">
+                    {group.label && (
+                        <span className="px-3 pb-1 text-[10px] font-bold uppercase tracking-[0.2em] text-sidebar-foreground/35">
+                            {group.label}
+                        </span>
+                    )}
+                    <NavItems items={group.items} pathname={pathname} depth={0} onNavigate={onNavigate} />
+                </div>
+            ))}
+        </nav>
+    );
+}

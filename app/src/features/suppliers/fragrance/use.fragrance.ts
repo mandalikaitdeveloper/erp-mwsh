@@ -1,0 +1,223 @@
+import { useState, useEffect, useCallback, useMemo } from "react";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useSearch, useNavigate } from "@tanstack/react-router";
+import { useSetAtom } from "jotai";
+import { useDebounce } from "@/shared/hooks";
+import { notificationAtom, errorAtom } from "@/shared/store";
+import type { ApiClientError } from "@/lib/api";
+import { fragranceQueries } from "./fragrance.queries";
+import * as fragranceService from "./fragrance.service";
+import type {
+    RequestFragranceDTO,
+    ResponseFragranceDTO,
+    QueryFragranceDTO,
+} from "./fragrance.schema";
+
+// `useSearch` resolves `from` against the route ID (group included);
+// `useNavigate` resolves `from` against the fullPath (group stripped).
+const ROUTE_ID = "/(application)/inventory/rm/suppliers/fragrance/";
+const ROUTE_PATH = "/inventory/rm/suppliers/fragrance/";
+
+export function useFragrance(params?: QueryFragranceDTO, slug?: string) {
+    const list = useQuery({
+        ...fragranceQueries.list(params as QueryFragranceDTO),
+        enabled: !!params && !slug,
+    });
+    const detail = useQuery({
+        ...fragranceQueries.detail(slug ?? ""),
+        enabled: !!slug && !params,
+    });
+    return {
+        fragrances: list.data,
+        fragrance: detail.data,
+        isLoading: list.isLoading || detail.isLoading,
+        isError: list.isError || detail.isError,
+        isFetching: list.isFetching || detail.isFetching,
+        refetch: async () => {
+            await Promise.all([list.refetch(), detail.refetch()]);
+        },
+    };
+}
+
+export function useFragranceForm() {
+    const setNotif = useSetAtom(notificationAtom);
+    const qc = useQueryClient();
+    const invalidate = () =>
+        qc.invalidateQueries({ queryKey: ["fragrance-suppliers"], type: "all" });
+
+    const create = useMutation<ResponseFragranceDTO, ApiClientError, RequestFragranceDTO>({
+        mutationKey: ["fragrance-suppliers", "create"],
+        mutationFn: (body) => fragranceService.create(body),
+        onSuccess: () => {
+            setNotif({
+                title: "Tambah Supplier Fragrance",
+                message: "Supplier fragrance berhasil ditambahkan",
+            });
+            invalidate();
+        },
+    });
+
+    const update = useMutation<
+        ResponseFragranceDTO,
+        ApiClientError,
+        { slug: string; body: Partial<RequestFragranceDTO> }
+    >({
+        mutationKey: ["fragrance-suppliers", "update"],
+        mutationFn: ({ slug, body }) => fragranceService.update(slug, body),
+        onSuccess: () => {
+            setNotif({
+                title: "Ubah Supplier Fragrance",
+                message: "Supplier fragrance berhasil diperbarui",
+            });
+            invalidate();
+        },
+    });
+
+    return { create, update };
+}
+
+export function useFragranceActions() {
+    const setNotif = useSetAtom(notificationAtom);
+    const setError = useSetAtom(errorAtom);
+    const qc = useQueryClient();
+    const invalidate = () =>
+        qc.invalidateQueries({ queryKey: ["fragrance-suppliers"], type: "all" });
+
+    // Soft-delete moves the fragrance supplier to trash (recoverable via restore).
+    const remove = useMutation<{ deleted: boolean }, ApiClientError, string>({
+        mutationFn: (slug) => fragranceService.softDelete(slug),
+        onSuccess: () => {
+            setNotif({
+                title: "Hapus Supplier Fragrance",
+                message: "Supplier fragrance dipindah ke trash",
+            });
+            invalidate();
+        },
+        onError: (err) => {
+            setError({ message: err.message || "Gagal menghapus supplier fragrance" });
+        },
+    });
+
+    const restore = useMutation<{ restored: boolean }, ApiClientError, string>({
+        mutationFn: (slug) => fragranceService.restore(slug),
+        onSuccess: () => {
+            setNotif({
+                title: "Restore Supplier Fragrance",
+                message: "Supplier fragrance dipulihkan",
+            });
+            invalidate();
+        },
+        onError: (err) => {
+            setError({ message: err.message || "Gagal memulihkan supplier fragrance" });
+        },
+    });
+
+    const clean = useMutation<{ deleted: number }, ApiClientError, void>({
+        mutationFn: () => fragranceService.clean(),
+        onSuccess: (data) => {
+            setNotif({
+                title: "Bersihkan Trash",
+                message: `${data.deleted} supplier fragrance dihapus permanen`,
+            });
+            invalidate();
+        },
+        onError: (err) => {
+            setError({ message: err.message || "Gagal membersihkan trash" });
+        },
+    });
+
+    // Export CSV of the current filter view. onSuccess turns the raw Blob into a
+    // browser download; a BadRequestError (>50k rows) surfaces via errorAtom.
+    const exportCsv = useMutation<Blob, ApiClientError, QueryFragranceDTO>({
+        mutationFn: (params) => fragranceService.exportCsv(params),
+        onSuccess: (blob) => {
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement("a");
+            link.href = url;
+            link.download = "data-supplier-fragrance.csv";
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+            setNotif({ title: "Export Supplier Fragrance", message: "Data berhasil diunduh" });
+        },
+        onError: (err) => {
+            setError({ message: err.message || "Gagal mengunduh data" });
+        },
+    });
+
+    return { remove, restore, clean, exportCsv };
+}
+
+export function useFragranceTableState() {
+    const navigate = useNavigate({ from: ROUTE_PATH });
+    const search = useSearch({ from: ROUTE_ID });
+    const patch = useCallback(
+        (next: Partial<QueryFragranceDTO>) =>
+            navigate({
+                from: ROUTE_PATH,
+                search: (prev: QueryFragranceDTO) => ({ ...prev, ...next }),
+            }),
+        [navigate],
+    );
+
+    const [searchInput, setSearchInput] = useState(search.search ?? "");
+    const debouncedSearch = useDebounce(searchInput, 500);
+    useEffect(() => {
+        patch({ search: debouncedSearch || undefined, page: 1 });
+    }, [debouncedSearch, patch]);
+
+    const sortBy = search.sortBy ?? "updated_at";
+    const sortOrder = search.sortOrder ?? "desc";
+    const onSort = useCallback(
+        (key: string) => {
+            patch({
+                sortBy: key as QueryFragranceDTO["sortBy"],
+                sortOrder: sortBy === key && sortOrder === "asc" ? "desc" : "asc",
+                page: 1,
+            });
+        },
+        [sortBy, sortOrder, patch],
+    );
+
+    // "Trash" mode === viewing soft-deleted rows (BE `trash=true`).
+    const isTrashMode = search.trash === true;
+    const toggleTrashMode = () => patch({ trash: isTrashMode ? undefined : true, page: 1 });
+
+    const resetFilters = () => {
+        setSearchInput("");
+        patch({ search: undefined, sortBy: undefined, sortOrder: undefined, page: 1 });
+    };
+
+    const queryParams = useMemo<QueryFragranceDTO>(
+        () => ({
+            take: search.take ?? 25,
+            page: search.page ?? 1,
+            search: search.search ?? undefined,
+            sortBy,
+            sortOrder,
+            trash: search.trash,
+        }),
+        [search, sortBy, sortOrder],
+    );
+
+    return {
+        search: searchInput,
+        setSearch: setSearchInput,
+        sortBy,
+        sortOrder,
+        onSort,
+        isTrashMode,
+        toggleTrashMode,
+        resetFilters,
+        queryParams,
+        setPage: (p: number) => patch({ page: p }),
+        setPageSize: (t: number) => patch({ take: t, page: 1 }),
+        patch,
+    };
+}
+
+export function useFragranceQuery(params: QueryFragranceDTO) {
+    const q = useFragrance(params);
+    return { data: q.fragrances?.items ?? [], meta: q.fragrances, ...q };
+}

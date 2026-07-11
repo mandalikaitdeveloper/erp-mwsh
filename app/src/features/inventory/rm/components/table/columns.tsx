@@ -1,0 +1,230 @@
+import type { ColumnDef } from "@tanstack/react-table";
+import { Pencil, Trash2, History, RefreshCw } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { SortableHeader } from "@/components/ui/table/sortable";
+import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
+import { ParseDate } from "@/lib/utils";
+import type { ResponseRMDTO } from "../../rm.schema";
+
+interface Props {
+    sortBy?: string;
+    sortOrder?: "asc" | "desc";
+    onSort: (key: string) => void;
+    onEdit?: (slug: string) => void;
+    onDelete?: (slug: string) => void;
+    onRestore?: (slug: string) => void;
+    onHardDelete?: (slug: string) => void;
+    onResync?: (slug: string) => void;
+    canSync?: boolean;
+    syncDisabled?: boolean;
+    isTrashMode?: boolean;
+}
+
+export const RMColumns = ({
+    sortBy,
+    sortOrder,
+    onSort,
+    onEdit,
+    onDelete,
+    onRestore,
+    onHardDelete,
+    onResync,
+    canSync,
+    syncDisabled,
+    isTrashMode,
+}: Props): ColumnDef<ResponseRMDTO>[] => [
+    {
+        id: "barcode",
+        header: () => (
+            <SortableHeader
+                label="BARCODE"
+                sortKey="barcode"
+                activeSortBy={sortBy}
+                activeSortOrder={sortOrder}
+                onSort={onSort}
+            />
+        ),
+        cell: ({ row }) =>
+            row.original.barcode ? (
+                <span className="font-mono text-[10px] font-bold text-muted-foreground bg-muted px-1.5 py-0.5 rounded-sm border border-border">
+                    {row.original.barcode}
+                </span>
+            ) : (
+                <span className="text-[10px] text-muted-foreground/50">—</span>
+            ),
+    },
+    {
+        id: "name",
+        header: () => (
+            <SortableHeader
+                label="NAMA"
+                sortKey="name"
+                activeSortBy={sortBy}
+                activeSortOrder={sortOrder}
+                onSort={onSort}
+            />
+        ),
+        cell: ({ row }) => (
+            <div className="flex flex-col">
+                <span className="text-sm font-bold text-foreground leading-tight">
+                    {row.original.name}
+                </span>
+                <span className="text-[10px] text-muted-foreground font-medium uppercase tracking-tight">
+                    {row.original.raw_mat_category?.name ?? "Tanpa kategori"}
+                </span>
+            </div>
+        ),
+    },
+    {
+        id: "unit",
+        header: () => <span className="text-[9px] font-black uppercase">UOM</span>,
+        cell: ({ row }) => (
+            <span className="text-[10px] text-muted-foreground font-medium uppercase">
+                {row.original.unit ?? "—"}
+            </span>
+        ),
+    },
+    {
+        id: "suppliers",
+        header: () => <span className="text-[9px] font-black uppercase">SUPPLIERS</span>,
+        cell: ({ row }) => {
+            const list = row.original.suppliers ?? [];
+            const preferred = list.find((s) => s.is_preferred);
+            return (
+                <Tooltip>
+                    <TooltipTrigger asChild>
+                        <span className="text-xs font-medium cursor-help">
+                            {list.length === 0
+                                ? "—"
+                                : preferred
+                                  ? `${preferred.supplier_name} (${list.length})`
+                                  : `${list.length} supplier`}
+                        </span>
+                    </TooltipTrigger>
+                    {list.length > 0 && (
+                        <TooltipContent>
+                            <ul className="space-y-1 text-xs">
+                                {list.map((s) => (
+                                    <li key={s.supplier_slug}>
+                                        <span className={s.is_preferred ? "font-bold" : ""}>
+                                            {s.supplier_name}
+                                        </span>
+                                        {" — "}
+                                        {s.unit_price.toLocaleString()} {s.supplier_currency}
+                                    </li>
+                                ))}
+                            </ul>
+                        </TooltipContent>
+                    )}
+                </Tooltip>
+            );
+        },
+    },
+    {
+        id: "updated_at",
+        header: () => (
+            <SortableHeader
+                label="DIPERBARUI"
+                sortKey="updated_at"
+                activeSortBy={sortBy}
+                activeSortOrder={sortOrder}
+                onSort={onSort}
+            />
+        ),
+        cell: ({ row }) => (
+            <span className="text-[10px] text-muted-foreground font-medium whitespace-nowrap uppercase">
+                {row.original.updated_at ? ParseDate(row.original.updated_at) : "—"}
+            </span>
+        ),
+    },
+    {
+        id: "actions",
+        header: () => <span className="text-[9px] font-black uppercase">AKSI</span>,
+        cell: ({ row }) => {
+            if (isTrashMode) {
+                return (
+                    <div className="flex items-center gap-1">
+                        <ConfirmDialog
+                            trigger={
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    className="h-7 text-[10px] py-0 px-2 font-black uppercase bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border-emerald-200"
+                                >
+                                    <History className="h-3.5 w-3.5 mr-1" /> Pulihkan
+                                </Button>
+                            }
+                            title="Pulihkan Raw Material"
+                            description={`Pulihkan raw material "${row.original.name}" dari trash kembali ke daftar aktif?`}
+                            confirmLabel="Ya, Pulihkan"
+                            onConfirm={() => onRestore?.(row.original.slug)}
+                        />
+                        <ConfirmDialog
+                            trigger={
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    className="h-7 text-[10px] py-0 px-2 font-black uppercase text-destructive hover:bg-destructive/10 border-destructive/30"
+                                >
+                                    <Trash2 className="h-3.5 w-3.5 mr-1" /> Permanen
+                                </Button>
+                            }
+                            title="Hapus Permanen"
+                            description="Hapus permanen RM ini? Tidak bisa dibatalkan."
+                            confirmLabel="Ya, Hapus Permanen"
+                            variant="destructive"
+                            onConfirm={() => onHardDelete?.(row.original.slug)}
+                        />
+                    </div>
+                );
+            }
+            return (
+                <div className="flex items-center gap-1">
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        className="h-7 text-[10px] py-0 px-2 font-black uppercase text-blue-600 hover:bg-blue-50 border-blue-200"
+                        onClick={() => onEdit?.(row.original.slug)}
+                    >
+                        <Pencil className="h-3.5 w-3.5 mr-1" /> Edit
+                    </Button>
+                    {canSync && onResync && (
+                        <ConfirmDialog
+                            trigger={
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    disabled={syncDisabled}
+                                    className="h-7 text-[10px] py-0 px-2 font-black uppercase text-amber-700 hover:bg-amber-50 border-amber-200"
+                                >
+                                    <RefreshCw className="h-3.5 w-3.5 mr-1" /> Sync
+                                </Button>
+                            }
+                            title="Sync ke Google Sheet"
+                            description={`Jadwalkan ulang sync ke sheet untuk raw material "${row.original.name}"?`}
+                            confirmLabel="Ya, Sync"
+                            onConfirm={() => onResync?.(row.original.slug)}
+                        />
+                    )}
+                    <ConfirmDialog
+                        trigger={
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                className="h-7 text-[10px] py-0 px-2 font-black uppercase text-destructive hover:bg-destructive/10 border-destructive/30"
+                            >
+                                <Trash2 className="h-3.5 w-3.5 mr-1" /> Hapus
+                            </Button>
+                        }
+                        title="Hapus Raw Material"
+                        description={`Pindahkan raw material "${row.original.name}" ke trash? Data masih bisa dipulihkan dari menu Trash.`}
+                        confirmLabel="Ya, Hapus"
+                        variant="destructive"
+                        onConfirm={() => onDelete?.(row.original.slug)}
+                    />
+                </div>
+            );
+        },
+    },
+];

@@ -1,0 +1,369 @@
+import { describe, test, expect, beforeAll, afterEach, afterAll, spyOn } from "bun:test";
+import app from "../../../app.js";
+import prisma from "../../../config/prisma.js";
+import * as fgService from "../../../modules/application/inventory/fg/fg.service.js";
+import { BadRequestError } from "../../../lib/errors.js";
+import { encryptAccess } from "../../../lib/paseto.js";
+import { getAllPermissions } from "../../../lib/permissions.js";
+import { TEST_SUPERADMIN_ID, TEST_STAFF_ID } from "../../setup.js";
+
+const ALL_PERMS = getAllPermissions().map((p) => p.key);
+const FG_PERMS_NO_FORECAST = ALL_PERMS.filter((p) => !p.startsWith("inventory:fg-forecast"));
+
+let superToken: string;
+let noPermToken: string;
+let noFcstToken: string;
+
+async function cleanupRouteFG() {
+    await prisma.finishGood.deleteMany({ where: { code: { startsWith: "RT-" } } });
+    await prisma.finishGoodCategory.deleteMany({ where: { name: { startsWith: "RT-" } } });
+    await prisma.finishGoodSize.deleteMany({ where: { size: { in: [88801, 88802] } } });
+}
+
+beforeAll(async () => {
+    superToken = await encryptAccess({
+        sub: TEST_SUPERADMIN_ID,
+        role: "superadmin",
+        perms: ALL_PERMS,
+        is_system: true,
+        email: "superadmin@test.local",
+    });
+    noPermToken = await encryptAccess({
+        sub: TEST_STAFF_ID,
+        role: "staff",
+        perms: [],
+        is_system: false,
+        email: "staff@test.local",
+    });
+    noFcstToken = await encryptAccess({
+        sub: TEST_SUPERADMIN_ID,
+        role: "superadmin",
+        perms: FG_PERMS_NO_FORECAST,
+        is_system: true,
+        email: "superadmin@test.local",
+    });
+    await cleanupRouteFG();
+});
+
+afterEach(cleanupRouteFG);
+
+const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
+const json = (t: string) => ({ ...auth(t), "content-type": "application/json" });
+
+const BASE_BODY = {
+    code:     "RT-FG-001",
+    name:     "Route Test FG",
+    size:     88801,
+    category: "RT-Category",
+    unit:     "PCS",
+};
+
+async function createFG(overrides = {}) {
+    const res = await app.request("/api/app/inventory/fg", {
+        method:  "POST",
+        headers: json(superToken),
+        body:    JSON.stringify({ ...BASE_BODY, ...overrides }),
+    });
+    const body = (await res.json()) as { data: { slug: string } };
+    return body.data;
+}
+
+describe("GET /api/app/inventory/fg", () => {
+    test("401 without token", async () => {
+        expect((await app.request("/api/app/inventory/fg")).status).toBe(401);
+    });
+
+    test("403 without inventory:fg:read", async () => {
+        expect((await app.request("/api/app/inventory/fg", { headers: auth(noPermToken) })).status).toBe(403);
+    });
+
+    test("200 returns paginated list shape", async () => {
+        await createFG();
+        const res = await app.request("/api/app/inventory/fg", { headers: auth(superToken) });
+        expect(res.status).toBe(200);
+        const body = (await res.json()) as {
+            data: { items: unknown[]; total: number; page: number; take: number };
+        };
+        expect(Array.isArray(body.data.items)).toBe(true);
+        expect(typeof body.data.total).toBe("number");
+        expect(body.data.page).toBe(1);
+    });
+
+    test("forecast_param present with inventory:fg-forecast:read", async () => {
+        await createFG();
+        const res = await app.request("/api/app/inventory/fg", { headers: auth(superToken) });
+        const body = (await res.json()) as {
+            data: { items: Array<{ code: string; forecast_param: unknown }> };
+        };
+        const item = body.data.items.find((i) => i.code === "RT-FG-001");
+        expect(item?.forecast_param).not.toBeNull();
+    });
+
+    test("forecast_param null without inventory:fg-forecast:read", async () => {
+        await createFG();
+        const res = await app.request("/api/app/inventory/fg", { headers: auth(noFcstToken) });
+        const body = (await res.json()) as {
+            data: { items: Array<{ code: string; forecast_param: unknown }> };
+        };
+        const item = body.data.items.find((i) => i.code === "RT-FG-001");
+        expect(item?.forecast_param).toBeNull();
+    });
+
+    test("trash=true returns only soft-deleted", async () => {
+        const { slug } = await createFG({ code: "RT-FG-TRASH" });
+        await app.request(`/api/app/inventory/fg/${slug}`, { method: "DELETE", headers: auth(superToken) });
+
+        const res = await app.request("/api/app/inventory/fg?trash=true", { headers: auth(superToken) });
+        const body = (await res.json()) as { data: { items: Array<{ slug: string }> } };
+        expect(body.data.items.some((i) => i.slug === slug)).toBe(true);
+    });
+});
+
+describe("POST /api/app/inventory/fg", () => {
+    test("201 creates FG", async () => {
+        const res = await app.request("/api/app/inventory/fg", {
+            method:  "POST",
+            headers: json(superToken),
+            body:    JSON.stringify(BASE_BODY),
+        });
+        expect(res.status).toBe(201);
+        const body = (await res.json()) as { data: { code: string; slug: string } };
+        expect(body.data.code).toBe("RT-FG-001");
+        expect(body.data.slug).toBe("rt-fg-001");
+    });
+
+    test("400 on duplicate code", async () => {
+        await createFG();
+        const res = await app.request("/api/app/inventory/fg", {
+            method:  "POST",
+            headers: json(superToken),
+            body:    JSON.stringify(BASE_BODY),
+        });
+        expect(res.status).toBe(400);
+    });
+
+    test("403 without inventory:fg:write", async () => {
+        const res = await app.request("/api/app/inventory/fg", {
+            method:  "POST",
+            headers: json(noPermToken),
+            body:    JSON.stringify(BASE_BODY),
+        });
+        expect(res.status).toBe(403);
+    });
+
+    test("422 on missing required field", async () => {
+        const res = await app.request("/api/app/inventory/fg", {
+            method:  "POST",
+            headers: json(superToken),
+            body:    JSON.stringify({ name: "No Code" }),
+        });
+        expect(res.status).toBe(422);
+    });
+});
+
+describe("GET /api/app/inventory/fg/:slug", () => {
+    test("200 returns FG detail", async () => {
+        await createFG();
+        const res = await app.request("/api/app/inventory/fg/rt-fg-001", { headers: auth(superToken) });
+        expect(res.status).toBe(200);
+        const body = (await res.json()) as { data: { code: string } };
+        expect(body.data.code).toBe("RT-FG-001");
+    });
+
+    test("404 on unknown slug", async () => {
+        const res = await app.request("/api/app/inventory/fg/does-not-exist", { headers: auth(superToken) });
+        expect(res.status).toBe(404);
+    });
+});
+
+describe("PATCH /api/app/inventory/fg/:slug", () => {
+    test("200 updates FG", async () => {
+        await createFG();
+        const res = await app.request("/api/app/inventory/fg/rt-fg-001", {
+            method:  "PATCH",
+            headers: json(superToken),
+            body:    JSON.stringify({ name: "Updated Name" }),
+        });
+        expect(res.status).toBe(200);
+        const body = (await res.json()) as { data: { name: string } };
+        expect(body.data.name).toBe("Updated Name");
+    });
+
+    test("404 on unknown slug", async () => {
+        const res = await app.request("/api/app/inventory/fg/ghost", {
+            method:  "PATCH",
+            headers: json(superToken),
+            body:    JSON.stringify({ name: "x" }),
+        });
+        expect(res.status).toBe(404);
+    });
+});
+
+describe("PATCH /api/app/inventory/fg/status/:slug", () => {
+    test("200 changes status", async () => {
+        await createFG();
+        const res = await app.request("/api/app/inventory/fg/status/rt-fg-001?status=FAVOURITE", {
+            method:  "PATCH",
+            headers: json(superToken),
+        });
+        expect(res.status).toBe(200);
+        const body = (await res.json()) as { data: { status: string } };
+        expect(body.data.status).toBe("FAVOURITE");
+    });
+
+    test("422 on invalid status value", async () => {
+        await createFG();
+        const res = await app.request("/api/app/inventory/fg/status/rt-fg-001?status=INVALID", {
+            method:  "PATCH",
+            headers: json(superToken),
+        });
+        expect(res.status).toBe(422);
+    });
+});
+
+describe("DELETE /api/app/inventory/fg/:slug", () => {
+    test("200 soft deletes", async () => {
+        await createFG();
+        const res = await app.request("/api/app/inventory/fg/rt-fg-001", {
+            method:  "DELETE",
+            headers: auth(superToken),
+        });
+        expect(res.status).toBe(200);
+    });
+
+    test("deleted FG returns 404 on detail", async () => {
+        await createFG();
+        await app.request("/api/app/inventory/fg/rt-fg-001", { method: "DELETE", headers: auth(superToken) });
+        const res = await app.request("/api/app/inventory/fg/rt-fg-001", { headers: auth(superToken) });
+        expect(res.status).toBe(404);
+    });
+
+    test("403 without inventory:fg:delete", async () => {
+        await createFG();
+        const res = await app.request("/api/app/inventory/fg/rt-fg-001", {
+            method:  "DELETE",
+            headers: auth(noPermToken),
+        });
+        expect(res.status).toBe(403);
+    });
+});
+
+describe("PATCH /api/app/inventory/fg/restore/:slug", () => {
+    test("200 restores soft-deleted FG", async () => {
+        await createFG();
+        await app.request("/api/app/inventory/fg/rt-fg-001", { method: "DELETE", headers: auth(superToken) });
+
+        const res = await app.request("/api/app/inventory/fg/restore/rt-fg-001", {
+            method:  "PATCH",
+            headers: auth(superToken),
+        });
+        expect(res.status).toBe(200);
+        const body = (await res.json()) as { data: { deleted_at: null } };
+        expect(body.data.deleted_at).toBeNull();
+    });
+});
+
+describe("DELETE /api/app/inventory/fg/clean", () => {
+    test("200 cleans trash and returns count", async () => {
+        await createFG();
+        await app.request("/api/app/inventory/fg/rt-fg-001", { method: "DELETE", headers: auth(superToken) });
+
+        const res = await app.request("/api/app/inventory/fg/clean", {
+            method:  "DELETE",
+            headers: auth(superToken),
+        });
+        expect(res.status).toBe(200);
+        const body = (await res.json()) as { data: { count: number } };
+        expect(body.data.count).toBeGreaterThanOrEqual(1);
+    });
+
+    test("200 with count 0 when no trash", async () => {
+        const res = await app.request("/api/app/inventory/fg/clean", {
+            method:  "DELETE",
+            headers: auth(superToken),
+        });
+        expect(res.status).toBe(200);
+        const body = (await res.json()) as { data: { count: number } };
+        expect(body.data.count).toBe(0);
+    });
+});
+
+describe("Master endpoints", () => {
+    test("GET /api/app/master/size returns paginated shape", async () => {
+        const res = await app.request("/api/app/master/size", { headers: auth(superToken) });
+        expect(res.status).toBe(200);
+        const body = (await res.json()) as { data: { items: Array<{ size: number }> } };
+        expect(Array.isArray(body.data.items)).toBe(true);
+    });
+
+    test("GET /api/app/master/fg-category returns paginated shape & filters", async () => {
+        await createFG();
+        const res = await app.request("/api/app/master/fg-category?search=RT", { headers: auth(superToken) });
+        expect(res.status).toBe(200);
+        const body = (await res.json()) as { data: { items: Array<{ name: string }> } };
+        expect(Array.isArray(body.data.items)).toBe(true);
+        expect(body.data.items.some((c) => c.name.includes("RT"))).toBe(true);
+    });
+
+    test("GET /api/app/master/unit returns paginated shape", async () => {
+        const res = await app.request("/api/app/master/unit", { headers: auth(superToken) });
+        expect(res.status).toBe(200);
+        const body = (await res.json()) as { data: { items: Array<{ name: string }> } };
+        expect(Array.isArray(body.data.items)).toBe(true);
+    });
+});
+
+describe("GET /api/app/inventory/fg/export", () => {
+    const exportSpy = spyOn(fgService, "exportCsv");
+
+    afterEach(() => {
+        exportSpy.mockReset();
+    });
+
+    afterAll(() => {
+        exportSpy.mockRestore();
+    });
+
+    test("200 — returns text/csv with valid Bearer token", async () => {
+        exportSpy.mockResolvedValue(Buffer.from("CODE,NAME\nEXP-001,Test FG"));
+        const res = await app.request("/api/app/inventory/fg/export", {
+            headers: auth(superToken),
+        });
+        expect(res.status).toBe(200);
+        expect(res.headers.get("Content-Type")).toContain("text/csv");
+    });
+
+    test("200 — Content-Disposition header includes attachment and .csv", async () => {
+        exportSpy.mockResolvedValue(Buffer.from("CODE\nEXP-001"));
+        const res = await app.request("/api/app/inventory/fg/export", {
+            headers: auth(superToken),
+        });
+        const cd = res.headers.get("Content-Disposition") ?? "";
+        expect(cd).toContain("attachment");
+        expect(cd).toContain(".csv");
+    });
+
+    test("401 — without Bearer token", async () => {
+        const res = await app.request("/api/app/inventory/fg/export");
+        expect(res.status).toBe(401);
+    });
+
+    test("400 — when exportCsv throws BadRequestError (too many rows)", async () => {
+        exportSpy.mockRejectedValue(new BadRequestError("Data terlalu besar"));
+        const res = await app.request("/api/app/inventory/fg/export", {
+            headers: auth(superToken),
+        });
+        expect(res.status).toBe(400);
+    });
+
+    test("passes visibleColumns query param through to service", async () => {
+        exportSpy.mockResolvedValue(Buffer.from("CODE,NAME\nEXP-001,Test"));
+        await app.request("/api/app/inventory/fg/export?visibleColumns=code,name", {
+            headers: auth(superToken),
+        });
+        expect(exportSpy).toHaveBeenCalledWith(
+            expect.objectContaining({ visibleColumns: "code,name" }),
+            expect.any(Object),
+        );
+    });
+});

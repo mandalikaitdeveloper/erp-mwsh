@@ -1,0 +1,35 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { exchangeRateQueries } from "./exchange-rate.queries";
+import * as exchangeRateService from "./exchange-rate.service";
+
+export function useExchangeRates() {
+    const q = useQuery(exchangeRateQueries.rates());
+    return {
+        rates: q.data,
+        isLoading: q.isLoading,
+        isFetching: q.isFetching,
+        error: q.error,
+    };
+}
+
+// `currency` accepts any supplier currency (incl. JPY). The rate source only
+// covers USD/CNY/EUR — currencies with no rate convert to null (unconvertible).
+export function useConvertToIdr(amount: number, currency: string | null | undefined) {
+    const { rates } = useExchangeRates();
+    if (currency == null || !Number.isFinite(amount)) return { idr: null, rate: null, fetched_at: null, stale: false };
+    if (currency === "IDR") return { idr: amount, rate: 1, fetched_at: rates?.fetched_at ?? null, stale: rates?.stale ?? false };
+    if (!rates) return { idr: null, rate: null, fetched_at: null, stale: false };
+    const rate = (rates.rates as Record<string, number>)[currency];
+    if (rate == null) return { idr: null, rate: null, fetched_at: rates.fetched_at, stale: rates.stale };
+    return { idr: amount * rate, rate, fetched_at: rates.fetched_at, stale: rates.stale };
+}
+
+export function useRefreshExchangeRates() {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: () => exchangeRateService.refreshRates(),
+        onSuccess: (data) => {
+            queryClient.setQueryData(exchangeRateQueries.rates().queryKey, data);
+        },
+    });
+}

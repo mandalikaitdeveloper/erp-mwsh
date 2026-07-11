@@ -1,0 +1,195 @@
+/**
+ * API client untuk backend Hono (api/), endpoint core feature di `/api/app/*`.
+ *
+ * Auth = PASETO v3.local Bearer (TANPA CSRF). Access token diinjeksi via
+ * `authBridge` (didaftarkan oleh fitur auth saat startup) supaya file ini
+ * tetap bebas dependensi ke `features/`. Pada 401, client mencoba refresh
+ * sekali lalu retry; gagal → `onAuthFail` (clear session) + throw.
+ *
+ * Sukses dibungkus `{ status:"success", data }` (ApiResponse.sendSuccess) dan
+ * di-unwrap di sini. Error non-2xx → ApiClientError (cek `res.ok`, jangan
+ * andalkan discriminator — lihat api/docs/ERROR_HANDLING.md §1).
+ */
+
+import { backendOrigin, forwardedCookieHeader } from './ssr'
+
+const API_PREFIX = import.meta.env.VITE_API_PREFIX ?? '/api/app'
+
+/** Base URL lengkap, di-resolve per-call: absolut di server, relatif ("/api/app") di dev proxy client. */
+function apiBase(): string {
+  return `${backendOrigin()}${API_PREFIX}`
+}
+
+/** Envelope sukses standar backend. */
+export interface ApiEnvelope<T> {
+  status: 'success'
+  data: T
+  query?: unknown
+}
+
+export class ApiClientError extends Error {
+  constructor(
+    public readonly status: number,
+    message: string,
+    public readonly body?: unknown,
+  ) {
+    super(message)
+    this.name = 'ApiClientError'
+  }
+}
+
+/**
+ * Jembatan ke fitur auth. Didaftarkan sekali via `setAuthBridge` di startup.
+ * `lib/api` TIDAK meng-import `features/auth` — dependensi diinjeksi (approach A).
+ */
+export interface AuthBridge {
+  getToken: () => string | null
+  refresh: () => Promise<void>
+  onAuthFail: () => void
+  /** Backend `requireActive` rejected a non-ACTIVE account (403). Clear session + redirect. */
+  onAccountInactive: () => void
+}
+
+let authBridge: AuthBridge | null = null
+export function setAuthBridge(bridge: AuthBridge): void {
+  authBridge = bridge
+}
+
+/**
+ * Pesan persis dari middleware `requireActive` BE saat account non-ACTIVE (403).
+ * Dipakai untuk membedakan dari 403 `requirePerm` ("Permission required: …") yang
+ * TIDAK boleh memicu logout. Kedua error sama-sama code "FORBIDDEN", jadi message
+ * adalah satu-satunya diskriminator.
+ */
+const ACCOUNT_INACTIVE_MESSAGE = 'Account is not active'
+
+/** Picu handler inactive bila respons 403 berasal dari `requireActive`. */
+function handleInactive(status: number, message: string): void {
+  if (status === 403 && message === ACCOUNT_INACTIVE_MESSAGE) {
+    authBridge?.onAccountInactive()
+  }
+}
+
+export interface RequestOptions extends Omit<RequestInit, 'body'> {
+  /** Body JSON; di-stringify otomatis. Lewati untuk GET/DELETE. */
+  json?: unknown
+  /** Body FormData; untuk upload file. Jangan gunakan bersama `json`. */
+  formData?: FormData
+  /** Query params; nilai null/undefined diabaikan. */
+  searchParams?: Record<string, string | number | boolean | null | undefined>
+}
+
+function buildUrl(path: string, searchParams?: RequestOptions['searchParams']): string {
+  const base = apiBase()
+  const url = new URL(`${base}${path.startsWith('/') ? path : `/${path}`}`, 'http://_')
+  if (searchParams) {
+    for (const [key, value] of Object.entries(searchParams)) {
+      if (value !== null && value !== undefined) url.searchParams.set(key, String(value))
+    }
+  }
+  // base bisa relatif ("/api/app") di dev proxy client → kembalikan path+query relatif.
+  return base.startsWith('http') ? url.toString() : `${url.pathname}${url.search}`
+}
+
+function doFetch(
+  url: string,
+  options: RequestOptions,
+  token: string | null,
+  cookie: string | null,
+): Promise<Response> {
+  const { json, formData, searchParams: _ignored, headers, ...init } = options
+
+  const fetchHeaders: Record<string, string> = {
+    Accept: 'application/json',
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...(cookie ? { Cookie: cookie } : {}),
+    ...(headers as Record<string, string>),
+  }
+
+  if (json !== undefined) {
+    fetchHeaders['Content-Type'] = 'application/json'
+  }
+  // Note: Jika pakai FormData, browser otomatis set Content-Type + boundary.
+  // JANGAN set Content-Type manual untuk FormData.
+
+  return fetch(url, {
+    ...init,
+    credentials: init.credentials ?? 'include',
+    headers: fetchHeaders,
+    body: json !== undefined ? JSON.stringify(json) : (formData ?? undefined),
+  })
+}
+
+/**
+ * Request bertipe ke backend. Mengembalikan field `data` dari envelope.
+ *
+ * @example
+ * const products = await apiFetch<ProductDTO[]>('/products', { searchParams: { page: 1 } })
+ */
+async function requestWithAuth(path: string, options: RequestOptions): Promise<Response> {
+  const url = buildUrl(path, options.searchParams)
+  const cookie = forwardedCookieHeader()
+
+  let res = await doFetch(url, options, authBridge?.getToken() ?? null, cookie)
+
+  // 401 → refresh sekali → retry sekali. Gagal total → onAuthFail.
+  if (res.status === 401 && authBridge) {
+    let refreshed = false
+    try {
+      await authBridge.refresh()
+      refreshed = true
+    } catch {
+      // refresh gagal — ditangani di pengecekan status di bawah
+    }
+    if (refreshed) {
+      res = await doFetch(url, options, authBridge.getToken(), cookie)
+    }
+    if (res.status === 401) {
+      authBridge.onAuthFail()
+    }
+  }
+
+  return res
+}
+
+export async function apiFetch<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const res = await requestWithAuth(path, options)
+
+  const payload: unknown = res.status === 204 ? null : await res.json().catch(() => null)
+
+  if (!res.ok) {
+    const message =
+      payload && typeof payload === 'object' && 'message' in payload
+        ? String((payload as { message: unknown }).message)
+        : `Request gagal (${res.status})`
+    handleInactive(res.status, message)
+    throw new ApiClientError(res.status, message, payload)
+  }
+
+  if (payload && typeof payload === 'object' && 'data' in payload) {
+    return (payload as ApiEnvelope<T>).data
+  }
+  return payload as T
+}
+
+/**
+ * Varian apiFetch untuk respons non-JSON (mis. export CSV/Excel). Memakai
+ * pipeline auth yang sama (Bearer + refresh 401 + cookie), tapi mengembalikan
+ * Blob mentah alih-alih meng-unwrap envelope. Error backend dikembalikan
+ * sebagai JSON, jadi tetap di-parse jadi ApiClientError saat non-2xx.
+ */
+export async function apiFetchBlob(path: string, options: RequestOptions = {}): Promise<Blob> {
+  const res = await requestWithAuth(path, options)
+
+  if (!res.ok) {
+    const payload: unknown = await res.json().catch(() => null)
+    const message =
+      payload && typeof payload === 'object' && 'message' in payload
+        ? String((payload as { message: unknown }).message)
+        : `Request gagal (${res.status})`
+    handleInactive(res.status, message)
+    throw new ApiClientError(res.status, message, payload)
+  }
+
+  return res.blob()
+}

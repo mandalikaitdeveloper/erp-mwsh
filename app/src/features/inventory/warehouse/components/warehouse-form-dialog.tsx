@@ -1,0 +1,263 @@
+import { useEffect } from "react";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { Warehouse, Pencil, Save, Loader2 } from "lucide-react";
+import {
+    Dialog,
+    DialogContent,
+    DialogHeader,
+    DialogTitle,
+    DialogFooter,
+} from "@/components/ui/dialog";
+import { useSetAtom } from "jotai";
+import { Button } from "@/components/ui/button";
+import { Form } from "@/components/ui/form/main";
+import { InputForm } from "@/components/ui/form/input";
+import { TextareaForm } from "@/components/ui/form/text.area";
+import { cn } from "@/lib/utils";
+import { ApiClientError } from "@/lib/api";
+import { errorAtom } from "@/shared/store";
+import { handleApiFormError } from "@/lib/utils/error";
+import { WAREHOUSE_TYPE, type WarehouseTypeDTO } from "@/shared/types";
+import { useWarehouseForm } from "../use.warehouse";
+import {
+    RequestWarehouseSchema,
+    WAREHOUSE_TYPE_LABELS,
+    type RequestWarehouseDTO,
+    type ResponseWarehouseDTO,
+} from "../warehouse.schema";
+
+interface Props {
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+    /** Null/undefined → create mode; a warehouse → edit mode. */
+    warehouse?: ResponseWarehouseDTO | null;
+    onSuccess?: (data: ResponseWarehouseDTO) => void;
+}
+
+const DEFAULTS: RequestWarehouseDTO = {
+    name: "",
+    type: [],
+    address: "",
+    latitude: "",
+    longitude: "",
+};
+
+export function WarehouseFormDialog({ open, onOpenChange, warehouse, onSuccess }: Props) {
+    const { create, update } = useWarehouseForm();
+    const setError = useSetAtom(errorAtom);
+    const isEdit = !!warehouse;
+    const isPending = create.isPending || update.isPending;
+
+    const form = useForm<RequestWarehouseDTO>({
+        resolver: zodResolver(RequestWarehouseSchema),
+        defaultValues: DEFAULTS,
+    });
+
+    // Re-seed on open so the dialog reflects the current row (or a clean slate).
+    useEffect(() => {
+        if (!open) return;
+        form.reset(
+            warehouse
+                ? {
+                      name: warehouse.name,
+                      type: warehouse.type,
+                      address: warehouse.address ?? "",
+                      latitude: warehouse.latitude ?? "",
+                      longitude: warehouse.longitude ?? "",
+                  }
+                : DEFAULTS,
+        );
+    }, [open, warehouse, form]);
+
+    const onSubmit = async (data: RequestWarehouseDTO) => {
+        try {
+            const res = isEdit
+                ? await update.mutateAsync({ slug: warehouse.slug, body: data })
+                : await create.mutateAsync(data);
+            form.reset(DEFAULTS);
+            onSuccess?.(res);
+            onOpenChange(false);
+        } catch (error) {
+            // handleApiFormError only wires 400-with-details onto fields; any
+            // other failure (400 duplicate name, 500, network) returns false and
+            // would otherwise vanish — surface it as a toast so the form never
+            // fails silently with the dialog stuck open.
+            const handled = handleApiFormError(error, form.setError);
+            if (!handled) {
+                setError({
+                    message:
+                        error instanceof ApiClientError
+                            ? error.message
+                            : "Gagal menyimpan gudang",
+                });
+            }
+        }
+    };
+
+    // `type` is a non-empty array; toggle values in/out of the selection.
+    const selectedTypes = (form.watch("type") ?? []) as WarehouseTypeDTO[];
+    const toggleType = (t: WarehouseTypeDTO) => {
+        const next = selectedTypes.includes(t)
+            ? selectedTypes.filter((x) => x !== t)
+            : [...selectedTypes, t];
+        form.setValue("type", next, { shouldDirty: true, shouldValidate: true });
+    };
+
+    return (
+        <Dialog
+            open={open}
+            onOpenChange={(v) => {
+                if (!v) form.reset(DEFAULTS);
+                onOpenChange(v);
+            }}
+        >
+            <DialogContent className="sm:max-w-lg">
+                <DialogHeader className="flex flex-row items-center gap-3">
+                    <div
+                        className={cn(
+                            "p-2.5 rounded-md",
+                            isEdit ? "bg-blue-50" : "bg-primary/10",
+                        )}
+                    >
+                        {isEdit ? (
+                            <Pencil className="w-5 h-5 text-blue-600" />
+                        ) : (
+                            <Warehouse className="w-5 h-5 text-primary" />
+                        )}
+                    </div>
+                    <div>
+                        <DialogTitle className="text-base font-bold text-slate-800">
+                            {isEdit ? "Edit Gudang" : "Tambah Gudang Baru"}
+                        </DialogTitle>
+                        <p className="text-[11px] text-slate-500 font-medium">
+                            {isEdit
+                                ? "Perbarui data master gudang."
+                                : "Daftarkan gudang baru ke dalam sistem."}
+                        </p>
+                    </div>
+                </DialogHeader>
+
+                <Form methods={form} onSubmit={form.handleSubmit(onSubmit)}>
+                    <div className="py-2 flex flex-col gap-3">
+                        <InputForm
+                            required
+                            control={form.control}
+                            name="name"
+                            label="NAMA GUDANG"
+                            placeholder="Gudang Pusat Jakarta"
+                            error={form.formState.errors.name}
+                        />
+
+                        <div>
+                            <label className="text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground mb-1 block">
+                                TIPE GUDANG <span className="text-red-500">*</span>
+                            </label>
+                            <div className="grid grid-cols-2 gap-2">
+                                {WAREHOUSE_TYPE.map((t) => {
+                                    const active = selectedTypes.includes(t);
+                                    return (
+                                        <button
+                                            key={t}
+                                            type="button"
+                                            aria-pressed={active}
+                                            className={cn(
+                                                "py-2 text-[10px] font-black uppercase tracking-widest rounded-md border transition-all",
+                                                active
+                                                    ? "bg-primary text-primary-foreground border-primary"
+                                                    : "bg-card text-muted-foreground border-border hover:border-primary/40",
+                                            )}
+                                            onClick={() => toggleType(t)}
+                                        >
+                                            {WAREHOUSE_TYPE_LABELS[t]}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                            {form.formState.errors.type && (
+                                <p className="text-[11px] font-medium text-red-500 mt-1">
+                                    {form.formState.errors.type.message as string}
+                                </p>
+                            )}
+                        </div>
+
+                        <TextareaForm
+                            control={form.control}
+                            name="address"
+                            label="ALAMAT"
+                            placeholder="Jl. Industri No. 1, Jakarta"
+                            error={form.formState.errors.address}
+                            className="h-[72px]"
+                        />
+
+                        {/*
+                          Geo inputs are deliberately type="text" (inputMode="decimal"),
+                          NOT type="number". InputForm coerces an emptied number field to
+                          `0` before RHF sees it, which would defeat the schema's
+                          `emptyToNull` preprocess and persist 0 (a valid equator coord)
+                          for a blank field. Keeping them text lets the "" → null path run.
+                          Do not "fix" these to type="number".
+                        */}
+                        <div className="grid grid-cols-2 gap-3">
+                            <InputForm
+                                type="text"
+                                inputMode="decimal"
+                                control={form.control}
+                                name="latitude"
+                                label="LATITUDE (opsional)"
+                                placeholder="-6.2088"
+                                error={form.formState.errors.latitude}
+                            />
+                            <InputForm
+                                type="text"
+                                inputMode="decimal"
+                                control={form.control}
+                                name="longitude"
+                                label="LONGITUDE (opsional)"
+                                placeholder="106.8456"
+                                error={form.formState.errors.longitude}
+                            />
+                        </div>
+                    </div>
+
+                    <DialogFooter className="mt-4 gap-2 sm:gap-0">
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            type="button"
+                            className="font-bold"
+                            onClick={() => {
+                                form.reset(DEFAULTS);
+                                onOpenChange(false);
+                            }}
+                        >
+                            Batal
+                        </Button>
+                        <Button
+                            size="sm"
+                            type="submit"
+                            disabled={isPending}
+                            className={cn(
+                                "min-w-[130px] font-black uppercase tracking-widest text-white transition-all shadow-none",
+                                isEdit
+                                    ? "bg-blue-600 hover:bg-blue-700"
+                                    : "bg-emerald-600 hover:bg-emerald-700",
+                            )}
+                        >
+                            {isPending ? (
+                                <>
+                                    <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Proses...
+                                </>
+                            ) : (
+                                <>
+                                    <Save className="mr-2 h-4 w-4" />
+                                    {isEdit ? "Update" : "Simpan"}
+                                </>
+                            )}
+                        </Button>
+                    </DialogFooter>
+                </Form>
+            </DialogContent>
+        </Dialog>
+    );
+}

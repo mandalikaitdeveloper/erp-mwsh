@@ -1,0 +1,1187 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model SuspiciousActivity {
+  id         String   @id @db.VarChar(255)
+  ip         String   @db.VarChar(100)
+  user_agent String   @db.VarChar(255)
+  reason     String
+  severity   String?  @db.VarChar(20)
+  created_at DateTime @default(now())
+
+  @@index([ip])
+  @@index([created_at])
+  @@map("suspicious_activities")
+}
+
+enum STATUS {
+  PENDING
+  ACTIVE
+  SUSPENDED
+}
+
+model Account {
+  id               String         @id @default(uuid())
+  email            String         @unique @db.VarChar(100)
+  password         String         @db.Text
+  status           STATUS         @default(PENDING)
+  role_id          String
+  role             Role           @relation(fields: [role_id], references: [id])
+  created_at       DateTime       @default(now())
+  updated_at       DateTime       @updatedAt
+  deleted_at       DateTime?
+  user             User?
+  refreshTokens    RefreshToken[]
+  warehouse_counts_as_pic WarehouseCount[] @relation("WarehouseCountPIC")
+  outlet_counts_as_pic    OutletCount[]    @relation("OutletCountPIC")
+  iam_audit_as_actor      IAMAuditLog[]    @relation("IAMAuditActor")
+  iam_audit_as_target     IAMAuditLog[]    @relation("IAMAuditTargetAccount")
+
+  @@index([role_id])
+  @@index([deleted_at])
+  @@map("accounts")
+}
+
+model User {
+  id         String    @id @default(uuid())
+  account_id String    @unique
+  first_name String    @db.VarChar(100)
+  last_name  String?   @db.VarChar(100)
+  photo      String?
+  phone      String?
+  whatsapp   String?
+  created_at DateTime  @default(now())
+  updated_at DateTime  @updatedAt
+  deleted_at DateTime?
+  addresses  Address[]
+  account    Account   @relation(fields: [account_id], references: [id], onDelete: Cascade)
+
+  @@index([deleted_at])
+  @@map("users")
+}
+
+model Role {
+  id          String           @id @default(uuid())
+  name        String           @db.VarChar(50)
+  slug        String           @unique @db.VarChar(50)
+  is_system   Boolean          @default(false)
+  created_at  DateTime         @default(now())
+  updated_at  DateTime         @updatedAt
+  accounts    Account[]
+  permissions RolePermission[]
+  iam_audit_as_target IAMAuditLog[]
+
+  @@map("roles")
+}
+
+model Permission {
+  id          String           @id @default(uuid())
+  key         String           @unique @db.VarChar(100)
+  description String?          @db.VarChar(255)
+  is_system   Boolean          @default(false)
+  created_at  DateTime         @default(now())
+  roles       RolePermission[]
+  iam_audit_as_target IAMAuditLog[]
+
+  @@map("permissions")
+}
+
+model RolePermission {
+  role_id       String
+  permission_id String
+  role          Role       @relation(fields: [role_id], references: [id], onDelete: Cascade)
+  permission    Permission @relation(fields: [permission_id], references: [id], onDelete: Cascade)
+
+  @@id([role_id, permission_id])
+  @@index([permission_id])
+  @@map("role_permissions")
+}
+
+model Address {
+  id          String   @id @default(uuid())
+  user_id     String
+  user        User     @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  label       String?  @db.VarChar(50)
+  line1       String   @db.VarChar(255)
+  line2       String?  @db.VarChar(255)
+  city        String   @db.VarChar(100)
+  province    String?  @db.VarChar(100)
+  postal_code String?  @db.VarChar(20)
+  country     String   @default("Indonesia") @db.VarChar(100)
+  is_primary  Boolean  @default(false)
+  created_at  DateTime @default(now())
+  updated_at  DateTime @updatedAt
+
+  @@index([user_id])
+  @@index([user_id, is_primary])
+  @@map("addresses")
+}
+
+model RefreshToken {
+  id             String    @id @default(cuid())
+  jti            String    @unique @db.VarChar(64)
+  family_id      String    @db.VarChar(32)
+  account_id     String
+  account        Account   @relation(fields: [account_id], references: [id], onDelete: Cascade)
+  expires_at     DateTime
+  revoked_at     DateTime?
+  replaced_by_id String?
+  user_agent     String?   @db.VarChar(500)
+  ip             String?   @db.VarChar(45)
+  created_at     DateTime  @default(now())
+
+  @@index([account_id])
+  @@index([family_id])
+  @@index([expires_at])
+  @@map("refresh_tokens")
+}
+
+enum LogActivities {
+  CREATE
+  UPDATE
+  DELETE
+  CLEAN
+  LOGIN
+  LOGOUT
+}
+
+model LoggingActivity {
+  id          Int           @id @default(autoincrement())
+  email       String
+  activity    LogActivities
+  description String        @db.VarChar(255)
+  created_at  DateTime      @default(now())
+
+  @@index([email, activity])
+  @@index([created_at])
+  @@map("logging_activities")
+}
+
+enum GENDER {
+  WOMEN
+  MEN
+  UNISEX
+}
+
+enum FGStatus {
+  PENDING
+  ACTIVE
+  FAVOURITE
+}
+
+model FinishGood {
+  id                      Int       @id @default(autoincrement())
+  code                    String    @unique @db.VarChar(100)
+  name                    String    @db.VarChar(100)
+  gender                  GENDER    @default(UNISEX)
+  status                  FGStatus  @default(PENDING)
+  type_id                 Int?
+  size_id                 Int?
+  unit_id                 Int?
+  z_value                 Decimal   @default(1.65) @db.Decimal(5, 2)
+  lead_time               Int       @default(14)
+  distribution_percentage Decimal?  @default(0) @db.Decimal(5, 2)
+  safety_percentage       Decimal?  @default(0) @db.Decimal(5, 2)
+  description             String?   @db.Text
+  last_modified_by        String?   @db.VarChar(100)
+  created_at              DateTime  @default(now())
+  updated_at              DateTime  @updatedAt
+  deleted_at              DateTime?
+
+  type FinishGoodType? @relation(fields: [type_id], references: [id])
+  size FinishGoodSize? @relation(fields: [size_id], references: [id])
+  unit Unit?           @relation(fields: [unit_id], references: [id], onDelete: SetNull)
+
+  fg_stocks          FGStock[]
+  fg_transfer_items  FGTransferItem[]
+  fg_issuances       FGIssuance[]
+  outlet_count_items OutletCountItem[]
+
+  @@index([type_id])
+  @@index([size_id])
+  @@index([unit_id])
+  @@index([status])
+  @@index([updated_at])
+  @@index([gender, status])
+  @@index([deleted_at])
+  @@index([deleted_at, updated_at])
+  @@map("finish_goods")
+}
+
+model FinishGoodType {
+  id           Int          @id @default(autoincrement())
+  slug         String       @unique @db.VarChar(100)
+  name         String       @db.VarChar(100)
+  finish_goods FinishGood[]
+
+  @@index([name])
+  @@map("finish_good_types")
+}
+
+model FinishGoodSize {
+  id           Int          @id @default(autoincrement())
+  size         Int          @unique
+  finish_goods FinishGood[]
+
+  @@map("finish_good_sizes")
+}
+
+// ─────────────────────────────────────────────────────────────
+// Location: Warehouse & Outlet flat (no StockLocation parent)
+// ─────────────────────────────────────────────────────────────
+
+enum WarehouseType {
+  FINISH_GOODS
+  RAW_MATERIAL
+}
+
+model Warehouse {
+  id             Int           @id @default(autoincrement())
+  code           String        @unique @db.VarChar(50)
+  name           String        @db.VarChar(100)
+  warehouse_type WarehouseType @default(FINISH_GOODS)
+  created_at     DateTime      @default(now())
+  updated_at     DateTime      @updatedAt
+  deleted_at     DateTime?
+
+  address              WarehouseAddress?
+  outlet_supply_routes OutletWarehouse[]
+
+  // Polymorphic location_id (FGStock/StockMovement/InventoryPeriod/Adjustment/FGTransfer.dest)
+  // TIDAK punya FK ke warehouse — resolusi di app layer (lihat ERD: "no FK"). Hanya relasi
+  // single-FK (rm_stocks, fg/rm transfer source/dest warehouse, warehouse_counts) yang di-FK.
+  rm_stocks RMStock[]
+
+  fg_transfers_as_source FGTransfer[] @relation("FGTransferSource")
+  rm_transfers_as_source RMTransfer[] @relation("RMTransferSource")
+  rm_transfers_as_dest   RMTransfer[] @relation("RMTransferDest")
+
+  warehouse_counts WarehouseCount[]
+
+  @@index([warehouse_type])
+  @@index([deleted_at])
+  @@index([updated_at])
+  @@index([warehouse_type, deleted_at])
+  @@map("warehouses")
+}
+
+enum OutletType {
+  RETAIL
+  ONLINE
+  POPUP
+}
+
+model Outlet {
+  id          Int        @id @default(autoincrement())
+  code        String     @unique @db.VarChar(50)
+  name        String     @db.VarChar(100)
+  outlet_type OutletType @default(RETAIL)
+  phone       String?    @db.VarChar(20)
+  created_at  DateTime   @default(now())
+  updated_at  DateTime   @updatedAt
+  deleted_at  DateTime?
+
+  address              OutletAddress?
+  warehouse_supply_routes OutletWarehouse[]
+
+  // Polymorphic location_id (FGStock/StockMovement/InventoryPeriod/Adjustment/FGTransfer.dest)
+  // TIDAK punya FK ke outlet — resolusi di app layer. Hanya outlet_counts (single FK) yang di-FK.
+  outlet_counts OutletCount[]
+
+  @@index([outlet_type])
+  @@index([deleted_at])
+  @@index([updated_at])
+  @@index([outlet_type, deleted_at])
+  @@map("outlets")
+}
+
+model WarehouseAddress {
+  warehouse_id    Int      @id
+  street          String?  @db.VarChar(255)
+  city            String?  @db.VarChar(100)
+  province        String?  @db.VarChar(100)
+  country         String?  @default("Indonesia") @db.VarChar(100)
+  postal_code     String?  @db.VarChar(20)
+  url_google_maps String?
+  created_at      DateTime @default(now())
+  updated_at      DateTime @updatedAt
+
+  warehouse Warehouse @relation(fields: [warehouse_id], references: [id], onDelete: Cascade)
+
+  @@index([city])
+  @@index([province])
+  @@map("warehouse_addresses")
+}
+
+model OutletAddress {
+  outlet_id       Int      @id
+  street          String?  @db.VarChar(255)
+  city            String?  @db.VarChar(100)
+  province        String?  @db.VarChar(100)
+  country         String?  @default("Indonesia") @db.VarChar(100)
+  postal_code     String?  @db.VarChar(20)
+  url_google_maps String?
+  created_at      DateTime @default(now())
+  updated_at      DateTime @updatedAt
+
+  outlet Outlet @relation(fields: [outlet_id], references: [id], onDelete: Cascade)
+
+  @@index([city])
+  @@index([province])
+  @@map("outlet_addresses")
+}
+
+model OutletWarehouse {
+  id           Int      @id @default(autoincrement())
+  outlet_id    Int
+  warehouse_id Int
+  priority     Int      @default(1)
+  created_at   DateTime @default(now())
+  updated_at   DateTime @updatedAt
+
+  outlet    Outlet    @relation(fields: [outlet_id], references: [id], onDelete: Cascade)
+  warehouse Warehouse @relation(fields: [warehouse_id], references: [id], onDelete: Cascade)
+
+  @@unique([outlet_id, warehouse_id])
+  @@index([outlet_id, priority])
+  @@index([warehouse_id])
+  @@map("outlet_warehouses")
+}
+
+// ─────────────────────────────────────────────────────────────
+// Raw Material & Supplier
+// ─────────────────────────────────────────────────────────────
+
+enum SupplierSource {
+  LOCAL
+  IMPORT
+}
+
+enum SupplierCurrency {
+  IDR
+  USD
+  CNY
+  EUR
+  JPY
+}
+
+model RawMaterial {
+  id                    Int       @id @default(autoincrement())
+  barcode               String?   @unique @db.VarChar(50)
+  name                  String    @db.VarChar(255)
+  min_stock             Decimal?  @db.Decimal(18, 2)
+  unit_id               Int?
+  raw_mat_categories_id Int?
+  created_at            DateTime  @default(now())
+  updated_at            DateTime  @updatedAt
+  deleted_at            DateTime?
+
+  // FK-guard di sub-module unit cek dipakai FG atau RM sebelum delete. SetNull = mirror FG,
+  // konsisten dual-consumer; app-level guard tetap utama, DB SetNull sebagai safety net.
+  unit               Unit?              @relation(fields: [unit_id], references: [id], onDelete: SetNull)
+  raw_mat_category   RawMatCategories?  @relation(fields: [raw_mat_categories_id], references: [id], onDelete: Restrict)
+  supplier_materials SupplierMaterial[]
+  rm_stocks          RMStock[]
+  rm_transfer_items  RMTransferItem[]
+
+  @@index([deleted_at])
+  @@index([unit_id])
+  @@index([raw_mat_categories_id])
+  @@index([updated_at])
+  @@index([name])
+  @@index([deleted_at, updated_at])
+  @@map("raw_materials")
+}
+
+model Unit {
+  id            Int           @id @default(autoincrement())
+  slug          String        @unique @db.VarChar(100)
+  name          String        @db.VarChar(100)
+  raw_materials RawMaterial[]
+  finish_goods  FinishGood[]
+
+  @@index([name])
+  @@map("units")
+}
+
+model RawMatCategories {
+  id         Int           @id @default(autoincrement())
+  name       String        @db.VarChar(255)
+  slug       String        @unique @db.VarChar(255)
+  created_at DateTime      @default(now())
+  updated_at DateTime      @updatedAt
+  raw_mat    RawMaterial[]
+
+  @@index([name])
+  @@index([updated_at])
+  @@map("raw_mat_categories")
+}
+
+model Supplier {
+  id                    Int                @id @default(autoincrement())
+  name                  String             @db.VarChar(100)
+  addresses             String
+  country               String             @db.VarChar(100)
+  phone                 String?            @unique @db.VarChar(20)
+  slug                  String?            @unique
+  source                SupplierSource     @default(LOCAL)
+  currency              SupplierCurrency?
+  needs_currency_review Boolean            @default(false)
+  created_at            DateTime           @default(now())
+  updated_at            DateTime           @updatedAt
+  supplier_materials    SupplierMaterial[]
+
+  @@index([name])
+  @@index([country])
+  @@index([updated_at])
+  @@index([source])
+  @@index([currency])
+  @@map("suppliers")
+}
+
+model SupplierMaterial {
+  id                     Int         @id @default(autoincrement())
+  supplier_id            Int
+  raw_material_id        Int
+  unit_price             Decimal     @db.Decimal(18, 2)
+  unit_price_idr         Decimal     @db.Decimal(18, 2)
+  exchange_rate_snapshot Decimal     @db.Decimal(18, 6)
+  rate_snapshot_at       DateTime
+  min_buy                Decimal?    @db.Decimal(18, 2)
+  lead_time              Int?
+  is_preferred           Boolean     @default(false)
+  created_at             DateTime    @default(now())
+  updated_at             DateTime    @updatedAt
+  // supplier Restrict: supplier tak boleh dihapus selama punya pivot (proteksi DB + FK-guard service).
+  // raw_material Cascade: hard-delete/clean RawMaterial ikut menghapus pivot-nya (perilaku diinginkan).
+  supplier               Supplier    @relation(fields: [supplier_id], references: [id], onDelete: Restrict)
+  raw_material           RawMaterial @relation(fields: [raw_material_id], references: [id], onDelete: Cascade)
+
+  @@unique([supplier_id, raw_material_id])
+  @@index([raw_material_id])
+  @@map("supplier_materials")
+}
+
+// ─────────────────────────────────────────────────────────────
+// Stock Movement (polymorphic entity_type: FG | RM)
+// location_id → Warehouse.id ATAU Outlet.id (resolusi di app layer)
+// ─────────────────────────────────────────────────────────────
+
+enum MovementEntityType {
+  FG
+  RM
+}
+
+enum MovementType {
+  IN
+  OUT
+  CORRECTION
+}
+
+enum MovementRefType {
+  FG_TRANSFER
+  RM_TRANSFER
+  WAREHOUSE_COUNT
+  OUTLET_COUNT
+  ADJUSTMENT
+}
+
+enum AdjustmentEntityType {
+  RM
+  FG
+}
+
+enum AdjustmentStatus {
+  DRAFT
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+enum AdjustmentItemStatus {
+  PENDING
+  SUBMITTED
+  APPROVED
+  REJECTED
+}
+
+model Adjustment {
+  id              Int                 @id @default(autoincrement())
+  code            String              @unique @db.VarChar(50)
+  entity_type     AdjustmentEntityType
+  location_id     Int
+  status          AdjustmentStatus    @default(DRAFT)
+  reason          String              @db.VarChar(255)
+  notes           String?             @db.Text
+
+  created_by      String              @db.VarChar(100)
+
+  submitted_at    DateTime?
+  submitted_by    String?             @db.VarChar(100)
+  approved_at     DateTime?
+  approved_by     String?             @db.VarChar(100)
+  rejected_at     DateTime?
+  rejected_by     String?             @db.VarChar(100)
+  reject_reason   String?             @db.VarChar(255)
+  cancelled_at    DateTime?
+  cancelled_by    String?             @db.VarChar(100)
+  cancel_reason   String?             @db.VarChar(255)
+
+  revision_count  Int                 @default(0)
+
+  created_at      DateTime            @default(now())
+  updated_at      DateTime            @updatedAt
+
+  // location_id → Warehouse.id ATAU Outlet.id (resolusi di app layer, NO FK).
+  // Tidak ada @relation: FK ganda warehouse+outlet mustahil dipenuhi sekaligus.
+  items           AdjustmentItem[]
+
+  @@index([entity_type, status])
+  @@index([location_id, status])
+  @@index([status, created_at])
+  @@index([entity_type, location_id, status])
+  @@map("adjustments")
+}
+
+model AdjustmentItem {
+  id              Int                     @id @default(autoincrement())
+  adjustment_id   Int
+  entity_type     AdjustmentEntityType
+  entity_id       Int
+  qty_before      Decimal                 @db.Decimal(18, 2)
+  qty_after       Decimal                 @db.Decimal(18, 2)
+  delta           Decimal                 @db.Decimal(18, 2)
+  mode            MovementType
+  item_reason     String?                 @db.VarChar(255)
+  status          AdjustmentItemStatus    @default(PENDING)
+  movement_id     Int?                    @unique
+
+  created_at      DateTime                @default(now())
+  updated_at      DateTime                @updatedAt
+
+  adjustment      Adjustment              @relation(fields: [adjustment_id], references: [id], onDelete: Cascade)
+
+  @@unique([adjustment_id, entity_type, entity_id])
+  @@index([adjustment_id])
+  @@index([entity_type, entity_id])
+  @@index([adjustment_id, status])
+  @@map("adjustment_items")
+}
+
+enum TransferStatus {
+  PENDING
+  APPROVED
+  SHIPMENT
+  RECEIVED
+  FULFILLMENT
+  COMPLETED
+  PARTIAL
+  MISSING
+  REJECTED
+  CANCELLED
+}
+
+enum TransferDestKind {
+  WAREHOUSE
+  OUTLET
+}
+
+enum TransferPhotoStage {
+  PACKED
+  RECEIVED
+  FULFILLED
+}
+
+// ─────────────────────────────────────────────────────────────
+// FG Stock & Transfer
+// FGStock.location_id → Warehouse.id ATAU Outlet.id (resolusi di app layer)
+// ─────────────────────────────────────────────────────────────
+
+model FGStock {
+  id          Int      @id @default(autoincrement())
+  fg_id       Int
+  location_id Int
+  qty         Int      @default(0)
+  updated_at  DateTime @updatedAt
+
+  fg        FinishGood @relation(fields: [fg_id], references: [id], onDelete: Cascade)
+  // location_id → Warehouse.id ATAU Outlet.id (resolusi di app layer, NO FK).
+
+  @@unique([fg_id, location_id])
+  @@index([location_id])
+  @@map("fg_stocks")
+}
+
+model RMStock {
+  id          Int      @id @default(autoincrement())
+  rm_id       Int
+  location_id Int
+  qty         Decimal  @default(0) @db.Decimal(18, 2)
+  updated_at  DateTime @updatedAt
+
+  rm        RawMaterial @relation(fields: [rm_id], references: [id], onDelete: Cascade)
+  warehouse Warehouse   @relation(fields: [location_id], references: [id], onDelete: Cascade)
+
+  @@unique([rm_id, location_id])
+  @@index([location_id])
+  @@map("rm_stocks")
+}
+
+model StockMovement {
+  id               Int                @id @default(autoincrement())
+  entity_type      MovementEntityType
+  entity_id        Int
+  location_id      Int
+  type             MovementType
+  qty              Decimal            @db.Decimal(18, 2)
+  qty_before       Decimal            @db.Decimal(18, 2)
+  qty_after        Decimal            @db.Decimal(18, 2)
+  reason           String             @db.VarChar(255)
+  ref_type         MovementRefType?
+  ref_id           Int?
+  correction_of_id Int?
+  created_by       String             @db.VarChar(100)
+  created_at       DateTime           @default(now())
+
+  // location_id → Warehouse.id ATAU Outlet.id (resolusi di app layer, NO FK).
+  correction_of StockMovement?  @relation("MovementCorrection", fields: [correction_of_id], references: [id])
+  corrections   StockMovement[] @relation("MovementCorrection")
+
+  @@index([entity_type, entity_id])
+  @@index([entity_type, entity_id, created_at])
+  @@index([location_id])
+  @@index([correction_of_id])
+  @@index([ref_type, ref_id])
+  @@map("stock_movements")
+}
+
+model InventoryPeriod {
+  id          Int          @id @default(autoincrement())
+  location_id Int
+  year        Int
+  month       Int
+  closed_at   DateTime?
+  closed_by   String?      @db.VarChar(100)
+  created_at  DateTime     @default(now())
+
+  // location_id → Warehouse.id ATAU Outlet.id (resolusi di app layer, NO FK).
+  snapshots StockSnapshot[]
+
+  @@unique([location_id, year, month])
+  @@index([location_id])
+  @@map("inventory_periods")
+}
+
+model StockSnapshot {
+  id          Int                @id @default(autoincrement())
+  period_id   Int
+  entity_type MovementEntityType
+  entity_id   Int
+  qty         Decimal            @db.Decimal(18, 2)
+  created_at  DateTime           @default(now())
+
+  period InventoryPeriod @relation(fields: [period_id], references: [id], onDelete: Cascade)
+
+  @@unique([period_id, entity_type, entity_id])
+  @@index([period_id, entity_type])
+  @@map("stock_snapshots")
+}
+
+// ─────────────────────────────────────────────────────────────
+// FG Transfer
+// source_id → Warehouse.id, dest_id → Warehouse.id ATAU Outlet.id
+// ─────────────────────────────────────────────────────────────
+
+model FGTransfer {
+  id            Int              @id @default(autoincrement())
+  doc_number    String           @unique @db.VarChar(50)
+  doc_barcode   String           @unique @db.VarChar(100)
+  source_id     Int
+  dest_id       Int
+  dest_kind     TransferDestKind
+  status        TransferStatus   @default(PENDING)
+  notes         String?          @db.Text
+  approved_at   DateTime?
+  approved_by   String?          @db.VarChar(100)
+  shipped_at    DateTime?
+  shipped_by    String?          @db.VarChar(100)
+  received_at   DateTime?
+  received_by   String?          @db.VarChar(100)
+  fulfilled_at  DateTime?
+  fulfilled_by  String?          @db.VarChar(100)
+  cancelled_at  DateTime?
+  cancelled_by  String?          @db.VarChar(100)
+  cancel_reason String?          @db.VarChar(255)
+  created_by    String           @db.VarChar(100)
+  created_at    DateTime         @default(now())
+  updated_at    DateTime         @updatedAt
+
+  source      Warehouse          @relation("FGTransferSource", fields: [source_id], references: [id], onDelete: Restrict)
+  // dest_id → Warehouse.id ATAU Outlet.id (dibedakan dest_kind, resolusi app layer, NO FK).
+  items       FGTransferItem[]
+  photos      FGTransferPhoto[]
+
+  @@index([status])
+  @@index([source_id])
+  @@index([dest_id])
+  @@index([created_at])
+  @@index([status, created_at])
+  @@map("fg_transfers")
+}
+
+model FGTransferItem {
+  id            Int     @id @default(autoincrement())
+  transfer_id   Int
+  fg_id         Int
+  qty_requested Int
+  qty_packed    Int     @default(0)
+  qty_fulfilled Int     @default(0)
+  qty_missing   Int     @default(0)
+  qty_rejected  Int     @default(0)
+  reject_reason String? @db.VarChar(255)
+
+  transfer FGTransfer @relation(fields: [transfer_id], references: [id], onDelete: Cascade)
+  fg       FinishGood @relation(fields: [fg_id], references: [id], onDelete: Restrict)
+
+  @@unique([transfer_id, fg_id])
+  @@index([fg_id])
+  @@map("fg_transfer_items")
+}
+
+model FGTransferPhoto {
+  id          Int                @id @default(autoincrement())
+  transfer_id Int
+  stage       TransferPhotoStage
+  url         String             @db.VarChar(500)
+  uploaded_by String             @db.VarChar(100)
+  uploaded_at DateTime           @default(now())
+
+  transfer FGTransfer @relation(fields: [transfer_id], references: [id], onDelete: Cascade)
+
+  @@index([transfer_id, stage])
+  @@map("fg_transfer_photos")
+}
+
+// ─────────────────────────────────────────────────────────────
+// Warehouse Count (polymorphic entity_type: FG | RM)
+// Replaces separate FGCount + RMCount
+// ─────────────────────────────────────────────────────────────
+
+enum WarehouseCountEntityType {
+  FG
+  RM
+}
+
+enum WarehouseCountStatus {
+  DRAFT
+  COUNTING
+  REVIEW
+  APPROVED
+  CANCELLED
+}
+
+enum WarehouseCountItemStatus {
+  PENDING
+  COUNTED
+  APPROVED
+  REJECTED
+}
+
+model WarehouseCount {
+  id          Int                      @id @default(autoincrement())
+  doc_number  String                   @unique @db.VarChar(50)
+  doc_barcode String                   @unique @db.VarChar(100)
+  location_id Int
+  entity_type WarehouseCountEntityType
+  status      WarehouseCountStatus     @default(DRAFT)
+  notes       String?                  @db.Text
+
+  counting_started_at DateTime?
+  counting_started_by String?   @db.VarChar(100)
+  submitted_at        DateTime?
+  submitted_by        String?   @db.VarChar(100)
+  approved_at         DateTime?
+  approved_by         String?   @db.VarChar(100)
+  cancelled_at        DateTime?
+  cancelled_by        String?   @db.VarChar(100)
+  cancel_reason       String?   @db.VarChar(255)
+
+  scheduled_for  DateTime? @db.Date
+  pic_account_id String?
+  revision_count Int       @default(0)
+  accuracy_rate  Float?
+
+  created_by String   @db.VarChar(100)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  location    Warehouse @relation(fields: [location_id], references: [id], onDelete: Restrict)
+  pic_account Account?  @relation("WarehouseCountPIC", fields: [pic_account_id], references: [id], onDelete: SetNull)
+  items       WarehouseCountItem[]
+
+  @@index([status])
+  @@index([location_id])
+  @@index([location_id, status])
+  @@index([entity_type, status])
+  @@index([entity_type, location_id, status])
+  @@index([created_at])
+  @@index([status, created_at])
+  @@index([scheduled_for, status])
+  @@index([pic_account_id])
+  @@index([pic_account_id, status])
+  @@map("warehouse_counts")
+}
+
+model WarehouseCountItem {
+  id          Int @id @default(autoincrement())
+  count_id    Int
+  entity_type WarehouseCountEntityType
+  entity_id   Int
+
+  qty_system   Decimal                   @db.Decimal(18, 2)
+  qty_physical Decimal?                  @db.Decimal(18, 2)
+  variance     Decimal?                  @db.Decimal(18, 2)
+  status       WarehouseCountItemStatus  @default(PENDING)
+  note         String?                   @db.VarChar(255)
+
+  counted_by  String?   @db.VarChar(100)
+  counted_at  DateTime?
+  approved_by String?   @db.VarChar(100)
+  approved_at DateTime?
+
+  movement_id Int? @unique
+
+  count WarehouseCount @relation(fields: [count_id], references: [id], onDelete: Cascade)
+  // entity_id → finish_goods.id (entity_type=FG) ATAU raw_materials.id (entity_type=RM)
+  // Polymorphic: no FK constraint, resolusi di app layer
+
+  @@unique([count_id, entity_type, entity_id])
+  @@index([count_id])
+  @@index([entity_type, entity_id])
+  @@index([count_id, status])
+  @@map("warehouse_count_items")
+}
+
+// ─────────────────────────────────────────────────────────────
+// Outlet Count (FG only)
+// ─────────────────────────────────────────────────────────────
+
+enum OutletCountStatus {
+  DRAFT
+  COUNTING
+  RECONCILING
+  REVIEW
+  APPROVED
+  CANCELLED
+}
+
+enum OutletCountItemStatus {
+  PENDING
+  COUNTED
+  RECONCILED
+  APPROVED
+  REJECTED
+}
+
+model OutletCount {
+  id          Int               @id @default(autoincrement())
+  doc_number  String            @unique @db.VarChar(50)
+  doc_barcode String            @unique @db.VarChar(100)
+  location_id Int
+  status      OutletCountStatus @default(DRAFT)
+  notes       String?           @db.Text
+
+  counting_started_at    DateTime?
+  counting_started_by    String?   @db.VarChar(100)
+  reconciling_started_at DateTime?
+  reconciling_started_by String?   @db.VarChar(100)
+  submitted_at           DateTime?
+  submitted_by           String?   @db.VarChar(100)
+  approved_at            DateTime?
+  approved_by            String?   @db.VarChar(100)
+  cancelled_at           DateTime?
+  cancelled_by           String?   @db.VarChar(100)
+  cancel_reason          String?   @db.VarChar(255)
+
+  scheduled_for  DateTime? @db.Date
+  period         String    @db.VarChar(7)
+  pic_account_id String?
+  revision_count Int       @default(0)
+
+  pos_import_period_start    DateTime?
+  pos_import_period_end      DateTime?
+  pos_import_row_count       Int?
+  pos_import_matched_count   Int?
+  pos_import_unmatched_count Int?
+  pos_import_applied_at      DateTime?
+  pos_import_applied_by      String?   @db.VarChar(100)
+
+  accuracy_rate Float?
+
+  created_by String   @db.VarChar(100)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  location    Outlet            @relation(fields: [location_id], references: [id], onDelete: Restrict)
+  pic_account Account?          @relation("OutletCountPIC", fields: [pic_account_id], references: [id], onDelete: SetNull)
+  items       OutletCountItem[]
+
+  @@index([status])
+  @@index([location_id])
+  @@index([location_id, status])
+  @@index([created_at])
+  @@index([status, created_at])
+  @@index([scheduled_for, status])
+  @@index([pic_account_id])
+  @@index([pic_account_id, status])
+  @@index([period])
+  @@index([location_id, period])
+  @@map("outlet_counts")
+}
+
+model OutletCountItem {
+  id       Int @id @default(autoincrement())
+  count_id Int
+  fg_id    Int
+
+  qty_system_start Int
+  qty_physical     Int?
+  qty_pos_sold     Int                   @default(0)
+  qty_expected     Int?
+  qty_variance     Int?
+  status           OutletCountItemStatus @default(PENDING)
+  note             String?               @db.VarChar(255)
+
+  counted_by    String?   @db.VarChar(100)
+  counted_at    DateTime?
+  approved_by   String?   @db.VarChar(100)
+  approved_at   DateTime?
+  rejected_at   DateTime?
+  reject_reason String?   @db.VarChar(255)
+
+  movement_id Int? @unique
+
+  count OutletCount @relation(fields: [count_id], references: [id], onDelete: Cascade)
+  fg    FinishGood  @relation(fields: [fg_id], references: [id], onDelete: Restrict)
+
+  @@unique([count_id, fg_id])
+  @@index([count_id])
+  @@index([fg_id])
+  @@index([count_id, status])
+  @@map("outlet_count_items")
+}
+
+// ─────────────────────────────────────────────────────────────
+// RM Transfer (source/dest → Warehouse only)
+// ─────────────────────────────────────────────────────────────
+
+model RMTransfer {
+  id            Int            @id @default(autoincrement())
+  doc_number    String         @unique @db.VarChar(50)
+  doc_barcode   String         @unique @db.VarChar(100)
+  source_id     Int
+  dest_id       Int
+  status        TransferStatus @default(PENDING)
+  notes         String?        @db.Text
+  approved_at   DateTime?
+  approved_by   String?        @db.VarChar(100)
+  shipped_at    DateTime?
+  shipped_by    String?        @db.VarChar(100)
+  received_at   DateTime?
+  received_by   String?        @db.VarChar(100)
+  fulfilled_at  DateTime?
+  fulfilled_by  String?        @db.VarChar(100)
+  cancelled_at  DateTime?
+  cancelled_by  String?        @db.VarChar(100)
+  cancel_reason String?        @db.VarChar(255)
+  created_by    String         @db.VarChar(100)
+  created_at    DateTime       @default(now())
+  updated_at    DateTime       @updatedAt
+
+  source Warehouse         @relation("RMTransferSource", fields: [source_id], references: [id], onDelete: Restrict)
+  dest   Warehouse         @relation("RMTransferDest", fields: [dest_id], references: [id], onDelete: Restrict)
+  items  RMTransferItem[]
+  photos RMTransferPhoto[]
+
+  @@index([status])
+  @@index([source_id])
+  @@index([dest_id])
+  @@index([created_at])
+  @@index([status, created_at])
+  @@map("rm_transfers")
+}
+
+model RMTransferItem {
+  id            Int     @id @default(autoincrement())
+  transfer_id   Int
+  rm_id         Int
+  qty_requested Decimal @db.Decimal(18, 2)
+  qty_packed    Decimal @default(0) @db.Decimal(18, 2)
+  qty_fulfilled Decimal @default(0) @db.Decimal(18, 2)
+  qty_missing   Decimal @default(0) @db.Decimal(18, 2)
+  qty_rejected  Decimal @default(0) @db.Decimal(18, 2)
+  reject_reason String? @db.VarChar(255)
+
+  transfer RMTransfer  @relation(fields: [transfer_id], references: [id], onDelete: Cascade)
+  rm       RawMaterial @relation(fields: [rm_id], references: [id], onDelete: Restrict)
+
+  @@unique([transfer_id, rm_id])
+  @@index([rm_id])
+  @@map("rm_transfer_items")
+}
+
+model RMTransferPhoto {
+  id          Int                @id @default(autoincrement())
+  transfer_id Int
+  stage       TransferPhotoStage
+  url         String             @db.VarChar(500)
+  uploaded_by String             @db.VarChar(100)
+  uploaded_at DateTime           @default(now())
+
+  transfer RMTransfer @relation(fields: [transfer_id], references: [id], onDelete: Cascade)
+
+  @@index([transfer_id, stage])
+  @@map("rm_transfer_photos")
+}
+
+// ─────────────────────────────────────────────────────────────
+// FG Issuance
+// ─────────────────────────────────────────────────────────────
+
+model FGIssuance {
+  id    Int          @id @default(autoincrement())
+  fg_id Int
+  year  Int          @db.SmallInt
+  month Int          @db.SmallInt
+  type  IssuanceType @default(ALL)
+  qty   Int          @default(0)
+
+  // lock semantics — NULL = editable (default), NOT NULL = locked (admin via POST /lock)
+  locked_at DateTime?
+  locked_by String?   @db.VarChar(100)
+
+  // audit (BUKAN soft-delete — hard delete dengan lock guard)
+  created_by String   @db.VarChar(100)
+  updated_by String?  @db.VarChar(100)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  fg FinishGood @relation(fields: [fg_id], references: [id], onDelete: Restrict)
+
+  @@unique([fg_id, year, month, type])
+  @@index([year, month])
+  @@index([fg_id, year, month])
+  @@map("fg_issuances")
+}
+
+enum IssuanceType {
+  ALL
+  OFFLINE
+  ONLINE
+  SPIN_WHEEL
+  GARANSI_OUT
+  B2B
+  LAIN_LAIN
+  BAGI_VIAL
+}
+
+// ─────────────────────────────────────────────────────────────
+// IAM Audit Log
+// ─────────────────────────────────────────────────────────────
+
+enum IAMAuditAction {
+  ACCOUNT_CREATE
+  ACCOUNT_UPDATE_PROFILE
+  ACCOUNT_UPDATE_EMAIL
+  ACCOUNT_UPDATE_ROLE
+  ACCOUNT_PASSWORD_RESET
+  ACCOUNT_SUSPEND
+  ACCOUNT_ACTIVATE
+  ACCOUNT_SOFT_DELETE
+  ACCOUNT_RESTORE
+  ACCOUNT_HARD_DELETE
+  ROLE_CREATE
+  ROLE_UPDATE
+  ROLE_DELETE
+  PERMISSION_CREATE
+  PERMISSION_UPDATE
+  PERMISSION_DELETE
+}
+
+model IAMAuditLog {
+  id                   String          @id @default(uuid())
+
+  actor_account_id     String?
+  actor_email          String          @db.VarChar(100)
+  actor_role_slug      String          @db.VarChar(50)
+
+  action               IAMAuditAction
+
+  target_account_id    String?
+  target_role_id       String?
+  target_permission_id String?
+
+  before_json          Json?
+  after_json           Json?
+  reason               String?         @db.VarChar(500)
+
+  ip                   String?         @db.VarChar(45)
+  user_agent           String?         @db.VarChar(500)
+  created_at           DateTime        @default(now())
+
+  actor_account     Account?    @relation("IAMAuditActor",         fields: [actor_account_id],     references: [id], onDelete: SetNull)
+  target_account    Account?    @relation("IAMAuditTargetAccount", fields: [target_account_id],    references: [id], onDelete: SetNull)
+  target_role       Role?       @relation(                         fields: [target_role_id],       references: [id], onDelete: SetNull)
+  target_permission Permission? @relation(                         fields: [target_permission_id], references: [id], onDelete: SetNull)
+
+  @@index([actor_account_id, created_at])
+  @@index([target_account_id, created_at])
+  @@index([target_role_id, created_at])
+  @@index([target_permission_id, created_at])
+  @@index([action, created_at])
+  @@index([created_at])
+  @@map("iam_audit_logs")
+}
+
+// ─────────────────────────────────────────────────────────────
+// Sheet Sync Failures (operational)
+// ─────────────────────────────────────────────────────────────
+
+model RawMaterialSheetSyncFailure {
+  id                Int       @id @default(autoincrement())
+  raw_material_id   Int
+  action            String    @db.VarChar(16)
+  error_message     String    @db.VarChar(4000)
+  attempt_count     Int
+  last_attempted_at DateTime
+  resolved_at       DateTime?
+  created_at        DateTime  @default(now())
+
+  @@index([raw_material_id])
+  @@index([resolved_at])
+  @@index([raw_material_id, resolved_at])
+  @@map("raw_material_sheet_sync_failures")
+}
+
+model FGSheetSyncFailure {
+  id                Int       @id @default(autoincrement())
+  fg_id             Int
+  action            String    @db.VarChar(16)
+  error_message     String    @db.VarChar(4000)
+  attempt_count     Int
+  last_attempted_at DateTime
+  resolved_at       DateTime?
+  created_at        DateTime  @default(now())
+
+  @@index([fg_id])
+  @@index([resolved_at])
+  @@index([fg_id, resolved_at])
+  @@map("fg_sheet_sync_failures")
+}

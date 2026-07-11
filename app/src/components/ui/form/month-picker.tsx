@@ -1,0 +1,104 @@
+
+import * as React from "react";
+import { format, setMonth, setYear } from "date-fns";
+import { CalendarIcon, ChevronLeft, ChevronRight } from "lucide-react";
+import { id } from "date-fns/locale";
+
+import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+
+interface MonthPickerProps {
+    value?: { month: number; year: number };
+    onChange: (value: { month: number; year: number }) => void;
+    placeholder?: string;
+    className?: string;
+    disabled?: boolean;
+}
+
+export function MonthPicker({
+    value,
+    onChange,
+    placeholder = "Pilih Bulan",
+    className,
+    disabled,
+}: MonthPickerProps) {
+    const [viewYear, setViewYear] = React.useState(value?.year || new Date().getFullYear());
+
+    const months = [
+        "Januari", "Februari", "Maret", "April", "Mei", "Juni",
+        "Juli", "Agustus", "September", "Oktober", "November", "Desember"
+    ];
+
+    const handleMonthClick = (monthIndex: number) => {
+        onChange({ month: monthIndex + 1, year: viewYear });
+    };
+
+    const selectedDate = value ? setYear(setMonth(new Date(), value.month - 1), value.year) : null;
+
+    return (
+        <Popover>
+            <PopoverTrigger asChild>
+                <Button
+                    variant={"outline"}
+                    className={cn(
+                        "w-full justify-start text-left font-medium h-9 px-3 text-[11px] border-slate-200 bg-white hover:bg-slate-50 transition-colors shadow-none",
+                        !value && "text-slate-400",
+                        className
+                    )}
+                    disabled={disabled}
+                >
+                    <CalendarIcon className="mr-2 h-3.5 w-3.5 text-slate-400" />
+                    {selectedDate ? (
+                        <span className="text-slate-900 capitalize">
+                            {format(selectedDate, "MMMM yyyy", { locale: id })}
+                        </span>
+                    ) : (
+                        <span>{placeholder}</span>
+                    )}
+                </Button>
+            </PopoverTrigger>
+            <PopoverContent className="w-64 p-3" align="start">
+                <div className="flex flex-col space-y-4">
+                    <div className="flex items-center justify-between">
+                        <Button
+                            variant="outline"
+                            size="icon"
+                            className="h-7 w-7"
+                            onClick={() => setViewYear(prev => prev - 1)}
+                        >
+                            <ChevronLeft className="h-4 w-4" />
+                        </Button>
+                        <div className="text-sm font-bold">{viewYear}</div>
+                        <Button
+                            variant="outline"
+                            size="icon"
+                            className="h-7 w-7"
+                            onClick={() => setViewYear(prev => prev + 1)}
+                        >
+                            <ChevronRight className="h-4 w-4" />
+                        </Button>
+                    </div>
+                    <div className="grid grid-cols-3 gap-2">
+                        {months.map((month, index) => {
+                            const isSelected = value?.month === index + 1 && value?.year === viewYear;
+                            return (
+                                <Button
+                                    key={month}
+                                    variant={isSelected ? "default" : "ghost"}
+                                    className={cn(
+                                        "h-9 text-[11px] font-medium p-0",
+                                        isSelected && "bg-primary text-primary-foreground font-bold"
+                                    )}
+                                    onClick={() => handleMonthClick(index)}
+                                >
+                                    {month.substring(0, 3)}
+                                </Button>
+                            );
+                        })}
+                    </div>
+                </div>
+            </PopoverContent>
+        </Popover>
+    );
+}

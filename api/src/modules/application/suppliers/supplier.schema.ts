@@ -1,0 +1,51 @@
+import { z } from "zod";
+import { SupplierSource, SupplierCurrency } from "@prisma/client";
+
+export const RequestSupplierSchema = z.object({
+    code:      z.string().trim().min(1).max(15)
+                 .regex(/^[A-Za-z0-9-]+$/, "Code hanya boleh huruf, angka, dan tanda hubung")
+                 .optional(),
+    name:      z.string().trim().min(1, "Nama supplier wajib diisi").max(100),
+    addresses: z.string().trim().nullable().optional(),
+    country:   z.string().trim().max(100).nullable().optional(),
+    phone:     z.string().trim().max(20).nullable().optional(),
+    source:    z.enum(SupplierSource).default("LOCAL"),
+    currency:  z.enum(SupplierCurrency).default("IDR"),
+});
+export type RequestSupplierDTO = z.input<typeof RequestSupplierSchema>;
+
+export const ResponseSupplierSchema = z.object({
+    code:       z.string(),
+    name:       z.string(),
+    slug:       z.string(),
+    addresses:  z.string().nullable(),
+    country:    z.string().nullable(),
+    phone:      z.string().nullable(),
+    source:     z.enum(SupplierSource),
+    currency:   z.enum(SupplierCurrency),
+    updated_by: z.string().nullable(),
+    deleted_at: z.coerce.date().nullable(),
+    created_at: z.coerce.date(),
+    updated_at: z.coerce.date(),
+});
+export type ResponseSupplierDTO = z.infer<typeof ResponseSupplierSchema>;
+
+export const SUPPLIER_SORT_KEYS = ["name", "country", "updated_at", "created_at"] as const;
+
+export const QuerySupplierSchema = z.object({
+    page:           z.coerce.number().int().positive().default(1).optional(),
+    take:           z.coerce.number().int().positive().max(100).default(25).optional(),
+    search:         z.string().trim().optional(),
+    sortBy:         z.enum(SUPPLIER_SORT_KEYS).default("updated_at").optional(),
+    sortOrder:      z.enum(["asc", "desc"]).default("desc").optional(),
+    trash:          z.coerce.boolean().default(false).optional(),
+    visibleColumns: z.string().optional(),
+});
+export type QuerySupplierDTO = z.input<typeof QuerySupplierSchema>;
+
+export const ParamSupplierSchema = z.object({
+    slug: z.string().trim().min(1, "Slug supplier tidak valid"),
+});
+export type ParamSupplierDTO = z.input<typeof ParamSupplierSchema>;
+
+

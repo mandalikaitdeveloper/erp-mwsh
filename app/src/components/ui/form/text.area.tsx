@@ -1,0 +1,59 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+// src/components/ui/form/textarea.tsx
+import { Textarea } from "@/components/ui/textarea";
+import { Controller } from "react-hook-form";
+import { cn } from "@/lib/utils";
+
+type PropsTextareaForm = {
+    name: string;
+    control?: any;
+    label?: string;
+    error?: { message?: string };
+    className?: string;
+    maxLength?: number; // Add new maxLength prop
+};
+
+export function TextareaForm({
+    name,
+    control,
+    label,
+    error,
+    className,
+    maxLength = 1000, // Set default maxLength to 1000
+    ...props
+}: React.ComponentProps<"textarea"> & PropsTextareaForm) {
+    return (
+        <Controller
+            name={name}
+            control={control}
+            render={({ field }) => (
+                <div className="w-full space-y-2">
+                    {label && (
+                        <label htmlFor={name} className="block uppercase text-[10px] font-extrabold text-muted-foreground mb-1.5">
+                            {label}
+                            {props.required && <span className="text-red-500 ml-1">*</span>}
+                        </label>
+                    )}
+                    <div className="relative">
+                        <Textarea
+                            {...field}
+                            {...props}
+                            id={name}
+                            maxLength={maxLength} // Pass maxLength to the Textarea component
+                            className={cn(
+                                "min-h-25 border-border shadow-none text-sm pr-12 focus-visible:ring-1 focus-visible:ring-primary/40",
+                                className,
+                                error && "border-red-500",
+                            )}
+                        />
+                        {/* Display character count */}
+                        <div className="absolute bottom-2 right-2 text-xs text-muted-foreground">
+                            {field.value?.length || 0}/{maxLength}
+                        </div>
+                    </div>
+                    {error?.message && <p className="text-red-500 text-xs mt-1">{error.message}</p>}
+                </div>
+            )}
+        />
+    );
+}

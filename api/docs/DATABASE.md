@@ -1,0 +1,221 @@
+# Database — ERP Mandalika
+
+Sumber kebenaran tunggal untuk ER diagram dan struktur tabel. Diperbarui setiap ada model baru / migrasi skema besar.
+
+**Prisma schema:** `api/prisma/schema.prisma`
+
+---
+
+## Enums
+
+| Enum | Nilai |
+|---|---|
+| `STATUS` | `PENDING`, `ACTIVE`, `SUSPENDED` |
+| `GENDER` | `WOMEN`, `MEN`, `UNISEX` |
+| `FGStatus` | `PENDING`, `ACTIVE`, `FAVOURITE` |
+| `LogActivities` | `CREATE`, `UPDATE`, `DELETE`, `CLEAN`, `LOGIN`, `LOGOUT` |
+| `SupplierSource` | `LOCAL`, `IMPORT` — *(direncanakan: Task 1 implementation plan)* |
+| `SupplierCurrency` | `IDR`, `USD`, `CNY`, `EUR` — *(direncanakan)* |
+
+---
+
+## ER Diagram
+
+```mermaid
+erDiagram
+    Division {
+        uuid   id PK
+        string name
+        string slug UK
+        datetime deleted_at "nullable"
+        datetime created_at
+        datetime updated_at
+    }
+    Position {
+        uuid     id PK
+        uuid     division_id FK
+        string   name
+        string   slug UK
+        string[] permissions "array of perm keys"
+        bool     is_system
+        datetime deleted_at "nullable"
+        datetime created_at
+        datetime updated_at
+    }
+    Account {
+        uuid     id PK
+        string   email UK
+        string   password
+        STATUS   status
+        uuid     position_id FK
+        datetime deleted_at "nullable"
+        datetime created_at
+        datetime updated_at
+    }
+    User {
+        uuid     id PK
+        uuid     account_id UK
+        string   first_name
+        string   last_name "nullable"
+        string   photo "nullable"
+        string   phone "nullable"
+        string   whatsapp "nullable"
+        datetime deleted_at "nullable"
+        datetime created_at
+        datetime updated_at
+    }
+    Address {
+        uuid     id PK
+        uuid     user_id FK
+        string   label
+        string   address
+        datetime created_at
+        datetime updated_at
+    }
+    RefreshToken {
+        uuid     id PK
+        uuid     account_id FK
+        string   token_hash UK
+        string   family_id
+        bool     is_used
+        datetime expires_at
+        datetime created_at
+    }
+    SuspiciousActivity {
+        int      id PK
+        uuid     account_id FK
+        string   reason
+        datetime created_at
+    }
+    LoggingActivity {
+        int          id PK
+        uuid         account_id FK "nullable"
+        LogActivities activity
+        string       description
+        datetime     created_at
+    }
+    ExchangeRateHistory {
+        uuid    id PK
+        decimal usd_sell
+        decimal cny_sell
+        decimal eur_sell
+        datetime fetched_at
+        datetime created_at
+    }
+    Unit {
+        uuid   id PK
+        string slug UK
+        string name
+    }
+    FinishGoodSize {
+        uuid id PK
+        int  size UK
+    }
+    FinishGoodCategory {
+        uuid   id PK
+        string slug UK
+        string name
+    }
+    FinishGood {
+        uuid       id PK
+        string     code UK
+        string     slug UK
+        string     name
+        GENDER     gender
+        FGStatus   status
+        uuid       category_id FK "nullable"
+        uuid       size_id FK "nullable"
+        uuid       unit_id FK "nullable"
+        string     description "nullable"
+        string     updated_by "nullable, email aktor"
+        datetime   deleted_at "nullable"
+        datetime   created_at
+        datetime   updated_at
+    }
+    FinishGoodForecastParam {
+        uuid    fg_id PK
+        decimal z_value
+        int     lead_time
+        decimal distribution_percentage
+        decimal safety_percentage
+        datetime created_at
+        datetime updated_at
+    }
+    FGSheetSyncFailure {
+        int      id PK
+        string   fg_id
+        string   action
+        string   error_message
+        int      attempt_count
+        datetime last_attempted_at
+        datetime resolved_at "nullable"
+        datetime created_at
+    }
+    Supplier {
+        int              id PK "tidak di-expose via API"
+        string           name
+        string           slug UK "public identifier"
+        string           addresses
+        string           country "nullable"
+        string           phone UK "nullable"
+        SupplierSource   source
+        SupplierCurrency currency
+        string           updated_by "nullable, email aktor"
+        datetime         deleted_at "nullable, soft-delete"
+        datetime         created_at
+        datetime         updated_at
+    }
+
+    Division ||--o{ Position : "has many"
+    Position ||--o{ Account : "has many"
+    Account  ||--o| User    : "has one"
+    User     ||--o{ Address : "has many"
+    Account  ||--o{ RefreshToken : "has many"
+    Account  ||--o{ SuspiciousActivity : "has many"
+
+    FinishGoodCategory ||--o{ FinishGood : "has many"
+    FinishGoodSize     ||--o{ FinishGood : "has many"
+    Unit               ||--o{ FinishGood : "has many"
+    FinishGood         ||--o| FinishGoodForecastParam : "has one"
+```
+
+> **Supplier** ditambahkan pada implementasi plan `docs/superpowers/plans/2026-06-27-suppliers.md` (Task 1). Tidak ada FK ke modul lain — consuming module (RM, Accounting, dll) yang membuat tabel junction ke `suppliers.id`.
+
+---
+
+## Soft-Delete Convention
+
+Model dengan `deleted_at DateTime?`:
+- `Division`, `Position`, `Account`, `User`, `FinishGood`, `Supplier` *(direncanakan)*
+
+Soft-delete berarti: `deleted_at = null` = aktif; `deleted_at = not null` = di trash.
+
+---
+
+## Currency Link (Conceptual, Bukan FK)
+
+`Supplier.currency` (`SupplierCurrency` enum) bukan FK ke `ExchangeRateHistory`. Consuming module lookup kurs dari `ExchangeRateHistory` terbaru berdasarkan `Supplier.currency`:
+
+| SupplierCurrency | ExchangeRateHistory field |
+|---|---|
+| IDR | basis (1:1, tidak perlu lookup) |
+| USD | `usd_sell` |
+| CNY | `cny_sell` |
+| EUR | `eur_sell` |
+
+---
+
+## Index Design Notes
+
+- Setiap kolom dalam `where`/`orderBy`/`join` wajib punya index
+- ILIKE fulltext search → GIN trigram (`pg_trgm`) via raw SQL migration
+- Soft-delete filter `where: { deleted_at: null }` → `@@index([deleted_at])` wajib ada
+- Composite index untuk query `status + updated_at`: `@@index([status, updated_at])`
+
+---
+
+## Cross-references
+
+- [`docs/CONVENTIONS.md`](CONVENTIONS.md) — response casing, pagination, null rules
+- [`docs/ERROR_HANDLING.md`](ERROR_HANDLING.md) — error shape
+- [`docs/AUTH.md`](AUTH.md) — auth model (`Account`, `Position`, `permissions`)

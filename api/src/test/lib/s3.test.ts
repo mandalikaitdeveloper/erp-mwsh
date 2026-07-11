@@ -1,0 +1,136 @@
+import { describe, test, expect, mock, beforeEach } from "bun:test";
+import { StorageError } from "../../lib/errors.js";
+
+// --- Mock setup MUST come before any import of s3.ts ---
+const mockWrite = mock(() => Promise.resolve());
+const mockDelete = mock(() => Promise.resolve());
+const mockPresign = mock(
+    () => "https://bucket.r2.dev/test/id/uuid.webp?sig=abc",
+);
+
+import { S3Client } from "bun";
+import { spyOn } from "bun:test";
+import {
+    generateKey,
+    putObject,
+    deleteObject,
+    presignUrl,
+    presignPutUrl,
+    keyFromUrl,
+} from "../../lib/s3.js";
+
+spyOn(S3Client.prototype, "file").mockImplementation((_key: string) => {
+    return { write: mockWrite, delete: mockDelete, presign: mockPresign } as any;
+});
+
+beforeEach(() => {
+    mockWrite.mockClear();
+    mockDelete.mockClear();
+    mockPresign.mockClear();
+});
+
+describe("generateKey", () => {
+    test("returns module/entityId/uuid.ext format", () => {
+        const key = generateKey("accounts", "entity-123", "webp");
+        expect(key).toMatch(/^accounts\/entity-123\/[0-9a-f-]{36}\.webp$/);
+    });
+
+    test("strips leading dot from extension", () => {
+        const key = generateKey("docs", "id1", ".pdf");
+        expect(key).toMatch(/^docs\/id1\/[0-9a-f-]{36}\.pdf$/);
+    });
+
+    test("each call produces a unique key", () => {
+        const a = generateKey("m", "e", "webp");
+        const b = generateKey("m", "e", "webp");
+        expect(a).not.toBe(b);
+    });
+});
+
+describe("putObject", () => {
+    test("calls file.write with buffer and content-type", async () => {
+        const buf = Buffer.from("data");
+        await putObject("accounts/id/uuid.webp", buf, "image/webp");
+        expect(mockWrite).toHaveBeenCalledTimes(1);
+        expect(mockWrite).toHaveBeenCalledWith(buf, { type: "image/webp" });
+    });
+
+    test("throws StorageError on S3 failure", async () => {
+        mockWrite.mockImplementationOnce(() =>
+            Promise.reject(new Error("network")),
+        );
+        await expect(
+            putObject("k", Buffer.from("x"), "image/webp"),
+        ).rejects.toThrow(StorageError);
+    });
+});
+
+describe("deleteObject", () => {
+    test("calls file.delete", async () => {
+        await deleteObject("accounts/id/uuid.webp");
+        expect(mockDelete).toHaveBeenCalledTimes(1);
+    });
+
+    test("throws StorageError on S3 failure", async () => {
+        mockDelete.mockImplementationOnce(() =>
+            Promise.reject(new Error("forbidden")),
+        );
+        await expect(deleteObject("k")).rejects.toThrow(StorageError);
+    });
+});
+
+describe("presignUrl", () => {
+    test("calls file.presign with method GET and expiresIn", () => {
+        presignUrl("accounts/id/uuid.webp");
+        expect(mockPresign).toHaveBeenCalledWith({
+            method: "GET",
+            expiresIn: 3600,
+        });
+    });
+
+    test("accepts custom expiresIn", () => {
+        presignUrl("accounts/id/uuid.webp", 900);
+        expect(mockPresign).toHaveBeenCalledWith({
+            method: "GET",
+            expiresIn: 900,
+        });
+    });
+
+    test("returns the signed URL string", () => {
+        const url = presignUrl("accounts/id/uuid.webp");
+        expect(url).toBe("https://bucket.r2.dev/test/id/uuid.webp?sig=abc");
+    });
+});
+
+describe("presignPutUrl", () => {
+    test("calls file.presign with method PUT, type, and expiresIn", () => {
+        presignPutUrl("docs/id/uuid.pdf", "application/pdf");
+        expect(mockPresign).toHaveBeenCalledWith({
+            method: "PUT",
+            type: "application/pdf",
+            expiresIn: 3600,
+        });
+    });
+
+    test("accepts custom expiresIn", () => {
+        presignPutUrl("docs/id/uuid.pdf", "application/pdf", 1800);
+        expect(mockPresign).toHaveBeenCalledWith({
+            method: "PUT",
+            type: "application/pdf",
+            expiresIn: 1800,
+        });
+    });
+});
+
+describe("keyFromUrl", () => {
+    test("extracts key from virtual-hosted presigned URL", () => {
+        const url =
+            "https://bucket.r2.dev/accounts/abc123/uuid.webp?X-Amz-Credential=xxx";
+        expect(keyFromUrl(url)).toBe("accounts/abc123/uuid.webp");
+    });
+
+    test("strips leading slash", () => {
+        const url = "https://bucket.r2.dev/docs/id/file.pdf";
+        expect(keyFromUrl(url)).toBe("docs/id/file.pdf");
+    });
+});

@@ -1,0 +1,50 @@
+import type { Context } from "hono";
+import { randomUUID } from "node:crypto";
+import { sendSuccess } from "../../../lib/api.response.js";
+import { getValidated } from "../../../lib/validator.js";
+import { redisClient } from "../../../config/redis.js";
+import { ConflictError, NotFoundError } from "../../../lib/errors.js";
+import { listActivityLogs } from "./activity-log.service.js";
+import { getCleanupQueue, CLEAN_LOCK_KEY } from "../../../queues/activity-log.queue.js";
+import type {
+  QueryActivityLogDTO,
+  RequestActivityLogDTO,
+  ParamActivityLogDTO,
+} from "./activity-log.schema.js";
+
+export const listActivityLogsHandler = async (c: Context) => {
+  const query = getValidated<QueryActivityLogDTO>(c, "query");
+  return sendSuccess(c, await listActivityLogs(query), 200);
+};
+
+function isCleanResult(v: unknown): v is { deleted: number } {
+  return typeof v === "object" && v !== null && typeof (v as { deleted?: unknown }).deleted === "number";
+}
+
+export const enqueueCleanHandler = async (c: Context) => {
+  const body = getValidated<RequestActivityLogDTO>(c, "json");
+  const user = c.get("user");
+  const actorEmail = user?.email ?? "system@system.local";
+
+  const locked = await redisClient.set(CLEAN_LOCK_KEY, "1", "EX", 600, "NX");
+  if (!locked) throw new ConflictError("Pembersihan log sedang berjalan");
+
+  try {
+    const jobId = randomUUID();
+    await getCleanupQueue().add("clean", { ...body, actorEmail }, { jobId });
+    return sendSuccess(c, { jobId }, 202);
+  } catch (e) {
+    await redisClient.del(CLEAN_LOCK_KEY); // release on enqueue failure
+    throw e;
+  }
+};
+
+export const cleanStatusHandler = async (c: Context) => {
+  const { jobId } = getValidated<ParamActivityLogDTO>(c, "param");
+  const job = await getCleanupQueue().getJob(jobId);
+  if (!job) throw new NotFoundError("Job tidak ditemukan");
+
+  const state = await job.getState();
+  const deleted = isCleanResult(job.returnvalue) ? job.returnvalue.deleted : undefined;
+  return sendSuccess(c, { jobId, status: state, deleted }, 200);
+};

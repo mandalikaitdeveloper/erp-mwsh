@@ -1,0 +1,208 @@
+import { Prisma, type Warehouse } from "@prisma/client";
+import prisma from "../../../config/prisma.js";
+import { normalizeSlug } from "../../../lib/utils/normalize-slug.js";
+import { GetPagination } from "../../../lib/utils/pagination.js";
+import { NotFoundError, BadRequestError, ConflictError } from "../../../lib/errors.js";
+import { isPrismaUniqueError, isPrismaNotFoundError } from "../../../lib/prisma-errors.js";
+import type { PaginatedResponse } from "../../../types/index.js";
+import type {
+    RequestWarehouseDTO,
+    ResponseWarehouseDTO,
+    QueryWarehouseDTO,
+} from "./warehouse.schema.js";
+
+const mapResponse = (w: Warehouse): Omit<ResponseWarehouseDTO, "outlets"> => ({
+    slug:       w.slug,
+    name:       w.name,
+    type:       w.type,
+    address:    w.address,
+    latitude:   w.latitude   != null ? Number(w.latitude)   : null,
+    longitude:  w.longitude  != null ? Number(w.longitude)  : null,
+    updated_by: w.updated_by,
+    created_at: w.created_at,
+    updated_at: w.updated_at,
+    deleted_at: w.deleted_at,
+});
+
+const outletsInclude = {
+    outlet_supplies: {
+        where:   { outlet: { deleted_at: null } },
+        include: { outlet: true },
+    },
+};
+
+type WarehouseWithOutlets = Prisma.WarehouseGetPayload<{ include: typeof outletsInclude }>;
+
+const mapDetail = (w: WarehouseWithOutlets): ResponseWarehouseDTO => ({
+    ...mapResponse(w),
+    outlets: w.outlet_supplies
+        .map((s) => ({
+            slug:     s.outlet.slug,
+            code:     s.outlet.code,
+            name:     s.outlet.name,
+            type:     s.outlet.type,
+            priority: s.priority,
+        }))
+        .sort((a, b) => a.name.localeCompare(b.name)),
+});
+
+const generateWarehouseSlug = async (name: string): Promise<string> => {
+    const base = normalizeSlug(name);
+    let slug = base;
+    let counter = 2;
+    while (await prisma.warehouse.findFirst({ where: { slug }, select: { id: true } })) {
+        slug = `${base}-${counter++}`;
+    }
+    return slug;
+};
+
+export const list = async (
+    query: QueryWarehouseDTO,
+): Promise<PaginatedResponse<Omit<ResponseWarehouseDTO, "outlets">, QueryWarehouseDTO>> => {
+    const { skip, take } = GetPagination(Number(query.page ?? 1), Number(query.take ?? 25));
+
+    const where: Prisma.WarehouseWhereInput = {
+        deleted_at: query.trash ? { not: null } : null,
+        ...(query.search && { name: { contains: query.search, mode: "insensitive" } }),
+        ...(query.type && { type: { has: query.type } }),
+    };
+
+    const sortBy    = query.sortBy    ?? "updated_at";
+    const sortOrder = query.sortOrder ?? "desc";
+
+    const [items, total] = await Promise.all([
+        prisma.warehouse.findMany({ where, skip, take, orderBy: { [sortBy]: sortOrder } }),
+        prisma.warehouse.count({ where }),
+    ]);
+
+    return {
+        items: items.map(mapResponse),
+        total,
+        page: Number(query.page ?? 1),
+        take,
+        query,
+    };
+};
+
+export const detail = async (slug: string): Promise<ResponseWarehouseDTO> => {
+    const w = await prisma.warehouse.findFirst({ where: { slug }, include: outletsInclude });
+    if (!w) throw new NotFoundError("Gudang tidak ditemukan");
+    return mapDetail(w);
+};
+
+export const create = async (
+    data: RequestWarehouseDTO,
+    actorEmail: string,
+): Promise<ResponseWarehouseDTO> => {
+    try {
+        const slug = await generateWarehouseSlug(data.name);
+        const created = await prisma.warehouse.create({
+            data: {
+                slug,
+                name:       data.name,
+                type:       data.type,
+                address:    data.address   ?? null,
+                latitude:   data.latitude  != null ? Number(data.latitude)  : null,
+                longitude:  data.longitude != null ? Number(data.longitude) : null,
+                updated_by: actorEmail,
+            },
+        });
+        return { ...mapResponse(created), outlets: [] };
+    } catch (err) {
+        if (isPrismaUniqueError(err)) throw new BadRequestError("Nama/slug gudang sudah digunakan");
+        throw err;
+    }
+};
+
+export const update = async (
+    slug: string,
+    data: Partial<RequestWarehouseDTO>,
+    actorEmail: string,
+): Promise<ResponseWarehouseDTO> => {
+    const existing = await prisma.warehouse.findFirst({ where: { slug } });
+    if (!existing) throw new NotFoundError("Gudang tidak ditemukan");
+    try {
+        await prisma.warehouse.update({
+            where: { id: existing.id },
+            data: {
+                ...(data.name      !== undefined && { name:      data.name }),
+                ...(data.type      !== undefined && { type:      data.type }),
+                ...(data.address   !== undefined && { address:   data.address   ?? null }),
+                ...(data.latitude  !== undefined && { latitude:  data.latitude  != null ? Number(data.latitude)  : null }),
+                ...(data.longitude !== undefined && { longitude: data.longitude != null ? Number(data.longitude) : null }),
+                updated_by: actorEmail,
+            },
+        });
+        const withOutlets = await prisma.warehouse.findUniqueOrThrow({
+            where: { id: existing.id },
+            include: outletsInclude,
+        });
+        return mapDetail(withOutlets);
+    } catch (err) {
+        if (isPrismaNotFoundError(err)) throw new NotFoundError("Gudang tidak ditemukan");
+        throw err;
+    }
+};
+
+export const softDelete = async (slug: string, actorEmail: string): Promise<{ deleted: boolean }> => {
+    const w = await prisma.warehouse.findFirst({ where: { slug } });
+    if (!w)            throw new NotFoundError("Gudang tidak ditemukan");
+    if (w.deleted_at)  throw new BadRequestError("Gudang sudah berada di trash");
+
+    const activeSupplies = await prisma.outletWarehouse.findMany({
+        where: { warehouse_id: w.id, outlet: { deleted_at: null } },
+        select: { outlet: { select: { code: true } } },
+    });
+    if (activeSupplies.length > 0) {
+        const codes = activeSupplies.map((s) => s.outlet.code).join(", ");
+        throw new BadRequestError(
+            `Gudang masih menjadi pemasok outlet aktif: ${codes}. Lepas dulu di edit outlet.`,
+        );
+    }
+
+    try {
+        await prisma.warehouse.update({
+            where: { id: w.id },
+            data:  { deleted_at: new Date(), updated_by: actorEmail },
+        });
+        return { deleted: true };
+    } catch (err) {
+        if (isPrismaNotFoundError(err)) throw new NotFoundError("Gudang tidak ditemukan");
+        throw err;
+    }
+};
+
+export const restore = async (slug: string, actorEmail: string): Promise<{ restored: boolean }> => {
+    const w = await prisma.warehouse.findFirst({ where: { slug } });
+    if (!w)             throw new NotFoundError("Gudang tidak ditemukan");
+    if (!w.deleted_at)  throw new BadRequestError("Gudang tidak di trash");
+    try {
+        await prisma.warehouse.update({
+            where: { id: w.id },
+            data:  { deleted_at: null, updated_by: actorEmail },
+        });
+        return { restored: true };
+    } catch (err) {
+        if (isPrismaNotFoundError(err)) throw new NotFoundError("Gudang tidak ditemukan");
+        throw err;
+    }
+};
+
+export const clean = async (_actorEmail: string): Promise<{ deleted: number }> => {
+    const count = await prisma.warehouse.count({ where: { deleted_at: { not: null } } });
+    if (count === 0) throw new BadRequestError("Tidak ada gudang di trash");
+
+    const referenced = await prisma.warehouse.findMany({
+        where: { deleted_at: { not: null }, outlet_supplies: { some: {} } },
+        select: { slug: true },
+    });
+    if (referenced.length > 0) {
+        throw new ConflictError(
+            `Gudang masih direferensikan outlet: ${referenced.map((r) => r.slug).join(", ")}`,
+        );
+    }
+
+    const result = await prisma.warehouse.deleteMany({ where: { deleted_at: { not: null } } });
+    return { deleted: result.count };
+};
+

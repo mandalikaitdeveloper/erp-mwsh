@@ -1,0 +1,112 @@
+import { useMemo, useState } from "react";
+import { Plus, Search } from "lucide-react";
+import { usePageTitle } from "@/components/providers/page-title";
+import { Card, CardHeader, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
+import { DataTable } from "@/components/ui/table/data";
+import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
+import {
+    useInventoryUnitQuery,
+    useInventoryUnitTableState,
+    useActionInventoryUnit,
+} from "../use.unit";
+import { UnitColumns } from "./table/columns";
+import { UnitFormDialog } from "./unit-form-dialog";
+import type { ResponseUnitDTO } from "../unit.schema";
+
+export function UnitList() {
+    usePageTitle("Satuan UOM");
+    const table = useInventoryUnitTableState();
+    const [formOpen, setFormOpen] = useState(false);
+    const [editId, setEditId] = useState<number | null>(null);
+
+    const { data, meta, isLoading, isFetching } = useInventoryUnitQuery(table.queryParams);
+    const { deleteUnit } = useActionInventoryUnit();
+
+    const columns = useMemo(
+        () =>
+            UnitColumns({
+                sortBy: table.sortBy,
+                sortOrder: table.sortOrder,
+                onSort: table.onSort,
+                onEdit: (id) => {
+                    setEditId(id);
+                    setFormOpen(true);
+                },
+                onDelete: (id) => deleteUnit.mutate(id),
+            }),
+        [table.sortBy, table.sortOrder, table.onSort, deleteUnit],
+    );
+
+    const isTableLoading = isLoading || isFetching;
+
+    return (
+        <div className="flex flex-col gap-5">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div>
+                    <h1 className="text-2xl font-bold tracking-tight bg-linear-to-r from-primary to-primary/60 bg-clip-text text-transparent uppercase">
+                        Satuan UOM
+                    </h1>
+                    <p className="text-sm text-muted-foreground font-medium">
+                        Master satuan ukur shared antara FG dan RM.
+                    </p>
+                </div>
+                <Button
+                    size="sm"
+                    className="font-bold bg-primary hover:bg-primary/90 text-primary-foreground shadow-none"
+                    onClick={() => {
+                        setEditId(null);
+                        setFormOpen(true);
+                    }}
+                >
+                    <Plus className="h-4 w-4 mr-2" /> Tambah Unit
+                </Button>
+            </div>
+
+            <Card className="rounded-md border-border shadow-none">
+                <CardHeader className="p-4 md:p-6">
+                    <InputGroup className="w-full md:w-72 bg-white">
+                        <InputGroupAddon>
+                            <Search className="h-4 w-4 text-slate-400" />
+                        </InputGroupAddon>
+                        <InputGroupInput
+                            placeholder="Cari nama atau slug..."
+                            value={table.search}
+                            className="h-9 text-xs font-medium"
+                            onChange={(e) => table.setSearch(e.target.value)}
+                        />
+                    </InputGroup>
+                </CardHeader>
+                <CardContent className="p-6 border-t border-border">
+                    {isTableLoading ? (
+                        <div className="p-6">
+                            <TableSkeleton />
+                        </div>
+                    ) : (
+                        <DataTable
+                            tableId="unit-table"
+                            columns={columns}
+                            data={data}
+                            page={table.queryParams.page || 1}
+                            pageSize={table.queryParams.take || 25}
+                            total={meta?.len ?? 0}
+                            onPageChange={table.setPage}
+                            onPageSizeChange={table.setPageSize}
+                            getRowId={(row: ResponseUnitDTO) => String(row.id)}
+                        />
+                    )}
+                </CardContent>
+            </Card>
+
+            <UnitFormDialog
+                id={editId}
+                open={formOpen}
+                onOpenChange={(open) => {
+                    setFormOpen(open);
+                    if (!open) setEditId(null);
+                }}
+            />
+        </div>
+    );
+}

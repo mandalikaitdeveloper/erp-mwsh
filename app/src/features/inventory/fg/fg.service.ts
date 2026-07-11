@@ -1,0 +1,75 @@
+import { apiFetch, apiFetchBlob } from "@/lib/api";
+import type { RequestFGDTO, ResponseFGDTO, QueryFGDTO } from "./fg.schema";
+import type { FGStatusEnumDTO } from "@/shared/types";
+
+const BASE = "/inventory/fg";
+
+export type FGListResult = {
+    items: ResponseFGDTO[];
+    total: number;
+    page: number;
+    take: number;
+};
+
+// Project a QueryFGDTO down to the primitive params the BE understands. Nullish
+// values are dropped by `apiFetch`; FE-only/undefined fields and `trash:false`
+// never reach the wire.
+type QueryParams = Record<string, string | number | boolean | null | undefined>;
+const toParams = (q: QueryFGDTO = {}): QueryParams => ({
+    category_id: q.category_id,
+    size_id: q.size_id,
+    unit_id: q.unit_id,
+    gender: q.gender,
+    status: q.status,
+    trash: q.trash ? true : undefined,
+    search: q.search,
+    sortBy: q.sortBy,
+    sortOrder: q.sortOrder,
+    page: q.page,
+    take: q.take,
+    visibleColumns: q.visibleColumns,
+});
+
+export const list = (params: QueryFGDTO = {}): Promise<FGListResult> =>
+    apiFetch(BASE, { searchParams: toParams(params) });
+
+export const detail = (slug: string): Promise<ResponseFGDTO> =>
+    apiFetch(`${BASE}/${slug}`);
+
+export const create = (body: RequestFGDTO): Promise<ResponseFGDTO> =>
+    apiFetch(BASE, { method: "POST", json: body });
+
+// Update is a PATCH on the slug; the BE applies `RequestFGSchema.partial()`.
+export const update = (slug: string, body: Partial<RequestFGDTO>): Promise<ResponseFGDTO> =>
+    apiFetch(`${BASE}/${slug}`, { method: "PATCH", json: body });
+
+// Lifecycle is a status enum (PENDING/ACTIVE/FAVOURITE). The BE takes the target
+// status as a query param on PATCH /status/:slug and returns the updated FG.
+export const changeStatus = (
+    slug: string,
+    status: FGStatusEnumDTO,
+): Promise<ResponseFGDTO> =>
+    apiFetch(`${BASE}/status/${slug}`, {
+        method: "PATCH",
+        searchParams: { status },
+    });
+
+// Soft-delete → trash (BE returns the slug). Restore brings it back to active.
+export const softDelete = (slug: string): Promise<{ slug: string }> =>
+    apiFetch(`${BASE}/${slug}`, { method: "DELETE" });
+
+export const restore = (slug: string): Promise<ResponseFGDTO> =>
+    apiFetch(`${BASE}/restore/${slug}`, { method: "PATCH" });
+
+// Permanently delete every trashed FG (purge). Gated `inventory:fg:delete`.
+export const clean = (): Promise<{ count: number }> =>
+    apiFetch(`${BASE}/clean`, { method: "DELETE" });
+
+// Export CSV: raw blob through the apiFetch auth pipeline (401 refresh + cookie).
+// BE `GET /export` exports ALL rows matching the filter (ignores pagination,
+// caps at 50k); page/take are dropped so the all-rows intent is explicit.
+export const exportCsv = (params: QueryFGDTO = {}): Promise<Blob> =>
+    apiFetchBlob(`${BASE}/export`, {
+        searchParams: toParams({ ...params, page: undefined, take: undefined }),
+        headers: { Accept: "text/csv" },
+    });

@@ -1,0 +1,95 @@
+import { cleanEnv, str, port, url, num, bool } from "envalid";
+
+const _env = cleanEnv(process.env, {
+    NODE_ENV: str({ choices: ["development", "test", "production"], default: "development" }),
+    APP_NAME: str({ default: "Mandalika" }),
+    BASE_URL: url({ default: "http://localhost" }),
+    PORT: port({ default: 3000 }),
+    HOSTNAME: str({ default: "localhost" }),
+    COOKIE_DOMAIN: str({ default: "" }),
+
+    // Database
+    DATABASE_URL: url(),
+
+    // Log
+    LOG_LEVEL: str({
+        choices: ["error", "warn", "info", "http", "verbose", "debug", "silly"],
+        default: "info",
+    }),
+
+    // Redis
+    REDIS_HOST: str({ default: "127.0.0.1" }),
+    REDIS_PORT: port({ default: 6379 }),
+    REDIS_PASSWORD: str({ default: "" }),
+    REDIS_DB: num({ default: 0 }),
+
+    // Auth
+    PASETO_LOCAL_KEY: str({ devDefault: "" }),
+    ACCESS_TOKEN_TTL_SEC: num({ default: 900 }),
+    REFRESH_TOKEN_TTL_SEC: num({ default: 2592000 }),
+    REFRESH_COOKIE_NAME: str({ default: "REFRESH-TOKEN" }),
+
+    // CORS
+    CORS_ORIGINS: str({ default: "http://localhost:3001,http://localhost:3002" }),
+    CORS_METHODS: str({ default: "GET,POST,PUT,DELETE,PATCH" }),
+    CORS_ALLOWED_HEADERS: str({ default: "Content-Type,Authorization" }),
+    CORS_EXPOSED_HEADERS: str({ default: "Content-Length" }),
+    CORS_MAX_AGE: num({ default: 86400 }),
+
+    // S3
+    S3_BUCKET: str({ default: "erp-mandalika" }),
+    S3_REGION: str({ default: "auto" }),
+    S3_ACCESS_KEY_ID: str({ default: "" }),
+    S3_SECRET_ACCESS_KEY: str({ default: "" }),
+    S3_ENDPOINT: str({ default: "" }),
+    S3_PUBLIC_URL: url({ default: "https://cdn.example.com" }),
+    S3_PRESIGNED_TTL_SEC: num({ default: 3600 }),
+
+    // Postman
+    POSTMAN_API_KEY: str({ default: "" }),
+    POSTMAN_COLLECTION_UID: str({ default: "" }),
+
+    GOOGLE_SERVICE_ACCOUNT_EMAIL: str({ default: "" }),
+    GOOGLE_PRIVATE_KEY: str({ default: "" }),
+
+    // RM
+    RM_SHEET_SYNC_ENABLED: bool({ default: false }),
+    GOOGLE_RM_SHEET_ID: str({ default: "" }),
+    GOOGLE_RM_TAB_NAME: str({ default: "RM" }),
+
+    // FG sheet sync
+    FG_SHEET_SYNC_ENABLED: bool({ default: false }),
+    GOOGLE_FG_SHEET_ID: str({ default: "" }),
+    GOOGLE_FG_TAB_NAME: str({ default: "FG" }),
+
+    // Supplier sheet sync
+    SUPPLIER_SHEET_SYNC_ENABLED: bool({ default: false }),
+    GOOGLE_SUPPLIER_SHEET_ID: str({ default: "" }),
+    GOOGLE_SUPPLIER_TAB_NAME: str({ default: "SUPPLIERS" }),
+
+    // Supplier fragrance sheet sync
+    SUPPLIER_FRAGRANCE_SHEET_SYNC_ENABLED: bool({ default: false }),
+    GOOGLE_SUPPLIER_FRAGRANCE_SHEET_ID: str({ default: "" }),
+    GOOGLE_SUPPLIER_FRAGRANCE_TAB_NAME: str({ default: "FRAGRANCE" }),
+});
+
+const split = (s: string) =>
+    s
+        .split(",")
+        .map((v) => v.trim())
+        .filter(Boolean);
+
+export const corsConfig = {
+    origins: split(_env.CORS_ORIGINS),
+    methods: split(_env.CORS_METHODS),
+    allowedHeaders: split(_env.CORS_ALLOWED_HEADERS),
+    exposedHeaders: split(_env.CORS_EXPOSED_HEADERS),
+    maxAge: _env.CORS_MAX_AGE,
+};
+
+export const env = {
+    ..._env,
+    isDevelopment: _env.NODE_ENV === "development",
+    isProduction: _env.NODE_ENV === "production",
+    isTest: _env.NODE_ENV === "test",
+};

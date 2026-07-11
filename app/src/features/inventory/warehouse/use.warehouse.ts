@@ -1,0 +1,196 @@
+import { useState, useEffect, useCallback, useMemo } from "react";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useSearch, useNavigate } from "@tanstack/react-router";
+import { useSetAtom } from "jotai";
+import { useDebounce } from "@/shared/hooks";
+import { notificationAtom, errorAtom } from "@/shared/store";
+import type { ApiClientError } from "@/lib/api";
+import { warehouseQueries } from "./warehouse.queries";
+import * as warehouseService from "./warehouse.service";
+import type {
+    RequestWarehouseDTO,
+    ResponseWarehouseDTO,
+    QueryWarehouseDTO,
+} from "./warehouse.schema";
+
+// `useSearch` resolves `from` against the route ID (group included);
+// `useNavigate` resolves `from` against the fullPath (group stripped).
+const ROUTE_ID = "/(application)/warehouses/";
+const ROUTE_PATH = "/warehouses/";
+
+export function useWarehouse(params?: QueryWarehouseDTO, slug?: string) {
+    const list = useQuery({
+        ...warehouseQueries.list(params as QueryWarehouseDTO),
+        enabled: !!params && !slug,
+    });
+    const detail = useQuery({
+        ...warehouseQueries.detail(slug ?? ""),
+        enabled: !!slug && !params,
+    });
+    return {
+        warehouses: list.data,
+        warehouse: detail.data,
+        isLoading: list.isLoading || detail.isLoading,
+        isError: list.isError || detail.isError,
+        isFetching: list.isFetching || detail.isFetching,
+        refetch: async () => {
+            await Promise.all([list.refetch(), detail.refetch()]);
+        },
+    };
+}
+
+export function useWarehouseForm() {
+    const setNotif = useSetAtom(notificationAtom);
+    const qc = useQueryClient();
+    const invalidate = () => qc.invalidateQueries({ queryKey: ["warehouses"], type: "all" });
+
+    const create = useMutation<ResponseWarehouseDTO, ApiClientError, RequestWarehouseDTO>({
+        mutationKey: ["warehouses", "create"],
+        mutationFn: (body) => warehouseService.create(body),
+        onSuccess: () => {
+            setNotif({ title: "Tambah Gudang", message: "Gudang berhasil ditambahkan" });
+            invalidate();
+        },
+    });
+
+    const update = useMutation<
+        ResponseWarehouseDTO,
+        ApiClientError,
+        { slug: string; body: Partial<RequestWarehouseDTO> }
+    >({
+        mutationKey: ["warehouses", "update"],
+        mutationFn: ({ slug, body }) => warehouseService.update(slug, body),
+        onSuccess: () => {
+            setNotif({ title: "Ubah Gudang", message: "Gudang berhasil diperbarui" });
+            invalidate();
+        },
+    });
+
+    return { create, update };
+}
+
+export function useWarehouseActions() {
+    const setNotif = useSetAtom(notificationAtom);
+    const setError = useSetAtom(errorAtom);
+    const qc = useQueryClient();
+    const invalidate = () => qc.invalidateQueries({ queryKey: ["warehouses"], type: "all" });
+
+    // Soft-delete moves the warehouse to trash (recoverable via restore).
+    const remove = useMutation<{ deleted: boolean }, ApiClientError, string>({
+        mutationFn: (slug) => warehouseService.softDelete(slug),
+        onSuccess: () => {
+            setNotif({ title: "Hapus Gudang", message: "Gudang dipindah ke trash" });
+            invalidate();
+        },
+        onError: (err) => {
+            setError({ message: err.message || "Gagal menghapus gudang" });
+        },
+    });
+
+    const restore = useMutation<{ restored: boolean }, ApiClientError, string>({
+        mutationFn: (slug) => warehouseService.restore(slug),
+        onSuccess: () => {
+            setNotif({ title: "Restore Gudang", message: "Gudang dipulihkan" });
+            invalidate();
+        },
+        onError: (err) => {
+            setError({ message: err.message || "Gagal memulihkan gudang" });
+        },
+    });
+
+    const clean = useMutation<{ deleted: number }, ApiClientError, void>({
+        mutationFn: () => warehouseService.clean(),
+        onSuccess: (data) => {
+            setNotif({
+                title: "Bersihkan Trash",
+                message: `${data.deleted} gudang dihapus permanen`,
+            });
+            invalidate();
+        },
+        onError: (err) => {
+            setError({ message: err.message || "Gagal membersihkan trash" });
+        },
+    });
+
+    return { remove, restore, clean };
+}
+
+export function useWarehouseTableState() {
+    const navigate = useNavigate({ from: ROUTE_PATH });
+    const search = useSearch({ from: ROUTE_ID });
+    const patch = useCallback(
+        (next: Partial<QueryWarehouseDTO>) =>
+            navigate({
+                from: ROUTE_PATH,
+                search: (prev: QueryWarehouseDTO) => ({ ...prev, ...next }),
+            }),
+        [navigate],
+    );
+
+    const [searchInput, setSearchInput] = useState(search.search ?? "");
+    const debouncedSearch = useDebounce(searchInput, 500);
+    useEffect(() => {
+        patch({ search: debouncedSearch || undefined, page: 1 });
+    }, [debouncedSearch, patch]);
+
+    const sortBy = search.sortBy ?? "updated_at";
+    const sortOrder = search.sortOrder ?? "desc";
+    const onSort = useCallback(
+        (key: string) => {
+            patch({
+                sortBy: key as QueryWarehouseDTO["sortBy"],
+                sortOrder: sortBy === key && sortOrder === "asc" ? "desc" : "asc",
+                page: 1,
+            });
+        },
+        [sortBy, sortOrder, patch],
+    );
+
+    // Single-value type membership filter (BE `type: { has }`); undefined = all.
+    const typeFilter = search.type;
+    const setTypeFilter = (type: QueryWarehouseDTO["type"]) => patch({ type, page: 1 });
+
+    // "Trash" mode === viewing soft-deleted rows (BE `trash=true`).
+    const isTrashMode = search.trash === true;
+    const toggleTrashMode = () => patch({ trash: isTrashMode ? undefined : true, page: 1 });
+
+    const resetFilters = () => {
+        setSearchInput("");
+        patch({ search: undefined, sortBy: undefined, sortOrder: undefined, type: undefined, page: 1 });
+    };
+
+    const queryParams = useMemo<QueryWarehouseDTO>(
+        () => ({
+            take: search.take ?? 25,
+            page: search.page ?? 1,
+            search: search.search ?? undefined,
+            type: search.type,
+            sortBy,
+            sortOrder,
+            trash: search.trash,
+        }),
+        [search, sortBy, sortOrder],
+    );
+
+    return {
+        search: searchInput,
+        setSearch: setSearchInput,
+        sortBy,
+        sortOrder,
+        onSort,
+        typeFilter,
+        setTypeFilter,
+        isTrashMode,
+        toggleTrashMode,
+        resetFilters,
+        queryParams,
+        setPage: (p: number) => patch({ page: p }),
+        setPageSize: (t: number) => patch({ take: t, page: 1 }),
+        patch,
+    };
+}
+
+export function useWarehouseQuery(params: QueryWarehouseDTO) {
+    const q = useWarehouse(params);
+    return { data: q.warehouses?.items ?? [], meta: q.warehouses, ...q };
+}

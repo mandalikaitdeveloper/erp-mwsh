@@ -1,0 +1,229 @@
+import { Prisma, type PrismaClient } from "@prisma/client";
+import { normalizeSlug } from "../../../../../../lib/utils/normalize-slug.js";
+import type { ImportMode, RMImportPreviewRow } from "../import.schema.js";
+
+export function chunkArray<T>(arr: T[], size: number): T[][] {
+    const chunks: T[][] = [];
+    for (let i = 0; i < arr.length; i += size) {
+        chunks.push(arr.slice(i, i + size));
+    }
+    return chunks;
+}
+
+type UpsertedRM = { id: string; barcode: string; op: "insert" | "update" };
+
+export type BulkUpsertRMResult = {
+    upserted:      UpsertedRM[];
+    skipped:       number;
+    restored:      number;
+    chunkWarnings: string[];
+};
+
+export async function bulkUpsertRawMaterials(
+    db: PrismaClient | Prisma.TransactionClient,
+    chunk: RMImportPreviewRow[],
+    mode: ImportMode,
+    categoryMap: Record<string, number>,
+    unitMap: Record<string, number>,
+    actorEmail: string,
+): Promise<BulkUpsertRMResult> {
+    if (chunk.length === 0) return { upserted: [], skipped: 0, restored: 0, chunkWarnings: [] };
+
+    const now          = new Date();
+    const slugRows     = chunk.filter((r) => r.slug != null);
+    const barcodeRows  = chunk.filter((r) => r.slug == null);
+    const upserted:      UpsertedRM[] = [];
+    const chunkWarnings: string[]     = [];
+    let restored = 0;
+
+    // ── Phase U — rows with slug; mode=update only ───────────────────────────
+    if (mode === "update" && slugRows.length > 0) {
+        const slugs = slugRows.map((r) => r.slug!);
+
+        // Pre-select to detect restores (inside same tx = consistent read)
+        const phaseUExisting = await db.$queryRaw<Array<{ slug: string; deleted_at: Date | null }>>`
+            SELECT slug, deleted_at FROM raw_materials
+            WHERE slug IN (${Prisma.join(slugs)})
+        `;
+        const phaseUDeletedSet = new Set(
+            phaseUExisting.filter((r) => r.deleted_at !== null).map((r) => r.slug),
+        );
+
+        const updateValues = slugRows.map((r) =>
+            Prisma.sql`(
+                ${r.slug!},
+                ${r.barcode},
+                ${r.name},
+                ${r.min_stock},
+                ${unitMap[r.unit] ?? null},
+                ${categoryMap[r.category] ?? null},
+                ${actorEmail}
+            )`,
+        );
+
+        const phaseUResult = await db.$queryRaw<
+            Array<{ id: string; barcode: string; slug: string }>
+        >`
+            UPDATE raw_materials SET
+                barcode               = CAST(v.barcode AS VARCHAR(50)),
+                name                  = v.name,
+                min_stock             = CAST(v.min_stock AS NUMERIC),
+                unit_id               = CAST(v.unit_id AS INTEGER),
+                raw_mat_categories_id = CAST(v.cat_id AS INTEGER),
+                updated_by            = v.updated_by,
+                updated_at            = NOW(),
+                deleted_at            = NULL
+            FROM (VALUES ${Prisma.join(updateValues)})
+                AS v(slug, barcode, name, min_stock, unit_id, cat_id, updated_by)
+            WHERE raw_materials.slug = v.slug
+            RETURNING raw_materials.id, raw_materials.barcode, raw_materials.slug
+        `;
+
+        for (const row of phaseUResult) {
+            if (phaseUDeletedSet.has(row.slug)) {
+                restored++;
+                chunkWarnings.push(`Raw material "${row.barcode}" dipulihkan dari trash`);
+            }
+            upserted.push({ id: row.id, barcode: row.barcode, op: "update" });
+        }
+    }
+    // mode=skip + slug rows: dilewati seluruhnya (slug rows = existing; skip = don't touch existing)
+
+    // ── Phase I — rows without slug ───────────────────────────────────────────
+    if (barcodeRows.length > 0) {
+        const phaseIBarcodes = barcodeRows.map((r) => r.barcode);
+
+        // Pre-select for accurate created/updated/restored classification
+        const phaseIExisting = await db.$queryRaw<
+            Array<{ barcode: string; deleted_at: Date | null }>
+        >`
+            SELECT barcode, deleted_at FROM raw_materials
+            WHERE barcode IN (${Prisma.join(phaseIBarcodes)})
+        `;
+        const phaseIExistingMap = new Map(
+            phaseIExisting.map((r) => [r.barcode, r.deleted_at]),
+        );
+
+        const insertValues = barcodeRows.map((r) =>
+            Prisma.sql`(
+                ${crypto.randomUUID()},
+                ${r.barcode},
+                ${`${normalizeSlug(r.name).slice(0, 200)}-${normalizeSlug(r.barcode)}`},
+                ${r.name},
+                ${r.min_stock},
+                ${unitMap[r.unit] ?? null},
+                ${categoryMap[r.category] ?? null},
+                ${actorEmail},
+                ${now},
+                ${now}
+            )`,
+        );
+
+        if (mode === "update") {
+            const phaseIResult = await db.$queryRaw<Array<{ id: string; barcode: string }>>`
+                INSERT INTO raw_materials
+                    (id, barcode, slug, name, min_stock, unit_id, raw_mat_categories_id, updated_by, created_at, updated_at)
+                VALUES ${Prisma.join(insertValues)}
+                ON CONFLICT (barcode) DO UPDATE SET
+                    name                  = EXCLUDED.name,
+                    min_stock             = EXCLUDED.min_stock,
+                    unit_id               = EXCLUDED.unit_id,
+                    raw_mat_categories_id = EXCLUDED.raw_mat_categories_id,
+                    updated_by            = EXCLUDED.updated_by,
+                    updated_at            = NOW(),
+                    deleted_at            = NULL
+                RETURNING id, barcode
+            `;
+
+            for (const row of phaseIResult) {
+                const prevDeletedAt = phaseIExistingMap.get(row.barcode);
+                if (prevDeletedAt === undefined) {
+                    upserted.push({ id: row.id, barcode: row.barcode, op: "insert" });
+                } else if (prevDeletedAt !== null) {
+                    restored++;
+                    chunkWarnings.push(`Raw material "${row.barcode}" dipulihkan dari trash`);
+                    upserted.push({ id: row.id, barcode: row.barcode, op: "update" });
+                } else {
+                    upserted.push({ id: row.id, barcode: row.barcode, op: "update" });
+                }
+            }
+        } else {
+            // mode=skip — only insert brand-new barcodes
+            const phaseIResult = await db.$queryRaw<Array<{ id: string; barcode: string }>>`
+                INSERT INTO raw_materials
+                    (id, barcode, slug, name, min_stock, unit_id, raw_mat_categories_id, updated_by, created_at, updated_at)
+                VALUES ${Prisma.join(insertValues)}
+                ON CONFLICT (barcode) DO NOTHING
+                RETURNING id, barcode
+            `;
+
+            for (const row of phaseIResult) {
+                upserted.push({ id: row.id, barcode: row.barcode, op: "insert" });
+            }
+        }
+    }
+
+    // skipped: barcodeRows not in RETURNING (mode=skip) + slugRows entirely skipped (mode=skip)
+    const phaseUSkipped    = mode === "skip" ? slugRows.length : 0;
+    const phaseIInserted   = upserted.filter((u) => barcodeRows.some((r) => r.barcode === u.barcode)).length;
+    const phaseISkipped    = mode === "skip" ? barcodeRows.length - phaseIInserted : 0;
+    const skipped          = phaseUSkipped + phaseISkipped;
+
+    return { upserted, skipped, restored, chunkWarnings };
+}
+
+export async function bulkUpsertSupplierMaterials(
+    db: PrismaClient | Prisma.TransactionClient,
+    upserted: UpsertedRM[],
+    chunk: RMImportPreviewRow[],
+    supplierMap: Record<string, number>,
+): Promise<void> {
+    if (upserted.length === 0) return;
+
+    const rowMap = new Map(chunk.map((r) => [r.barcode, r]));
+
+    // Only process upserted rows that have a supplier
+    const withSupplier = upserted.filter((u) => {
+        const row = rowMap.get(u.barcode);
+        return row?.supplier != null && supplierMap[row.supplier] != null;
+    });
+
+    if (withSupplier.length === 0) return;
+
+    const rmIds = withSupplier.map((u) => u.id);
+
+    // Reset is_preferred for all supplier materials of these RMs
+    await db.$executeRaw`
+        UPDATE supplier_materials
+        SET is_preferred = FALSE
+        WHERE raw_material_id IN (${Prisma.join(rmIds)})
+    `;
+
+    const now = new Date();
+    const smValues = withSupplier.map((u) => {
+        const row = rowMap.get(u.barcode)!;
+        const supplierId = supplierMap[row.supplier!]!;
+        return Prisma.sql`(
+            ${supplierId},
+            ${u.id},
+            ${row.price},
+            ${row.min_buy},
+            ${row.lead_time},
+            TRUE,
+            ${now},
+            ${now}
+        )`;
+    });
+
+    await db.$executeRaw`
+        INSERT INTO supplier_materials
+            (supplier_id, raw_material_id, unit_price, min_buy, lead_time, is_preferred, created_at, updated_at)
+        VALUES ${Prisma.join(smValues)}
+        ON CONFLICT (supplier_id, raw_material_id) DO UPDATE SET
+            unit_price   = EXCLUDED.unit_price,
+            min_buy      = EXCLUDED.min_buy,
+            lead_time    = EXCLUDED.lead_time,
+            is_preferred = TRUE,
+            updated_at   = NOW()
+    `;
+}

@@ -1,0 +1,76 @@
+import { Hono } from "hono";
+import { requirePerm } from "../../../../middleware/permission.js";
+import { validate } from "../../../../lib/validator.js";
+import { RequestRMSchema, QueryRMSchema, ParamRMSchema } from "./rm.schema.js";
+import {
+    listHandler, detailHandler, createHandler, updateHandler,
+    softDeleteHandler, restoreHandler, forceDeleteHandler, cleanHandler,
+    exportCsvHandler,
+} from "./rm.controller.js";
+import importRoute from "./import/import.route.js";
+import sheetRoute from "./sheet/sheet.route.js";
+import type { RequestUser } from "../../../../types/index.js";
+
+const rmRoute = new Hono<{ Variables: { user: RequestUser } }>();
+
+// Specific paths — MUST come before /:slug
+rmRoute.route("/import", importRoute);
+rmRoute.route("/sheet", sheetRoute);
+
+rmRoute.get("/export",
+    requirePerm("inventory:rm:read"),
+    validate("query", QueryRMSchema),
+    exportCsvHandler,
+);
+
+rmRoute.delete("/clean",
+    requirePerm("inventory:rm:delete"),
+    cleanHandler,
+);
+
+rmRoute.patch("/restore/:slug",
+    requirePerm("inventory:rm:delete"),
+    validate("param", ParamRMSchema),
+    restoreHandler,
+);
+
+rmRoute.delete("/force/:slug",
+    requirePerm("inventory:rm:delete"),
+    validate("param", ParamRMSchema),
+    forceDeleteHandler,
+);
+
+// Collection routes
+rmRoute.get("/",
+    requirePerm("inventory:rm:read"),
+    validate("query", QueryRMSchema),
+    listHandler,
+);
+
+rmRoute.post("/",
+    requirePerm("inventory:rm:write"),
+    validate("json", RequestRMSchema),
+    createHandler,
+);
+
+// Resource routes — /:slug last
+rmRoute.put("/:slug",
+    requirePerm("inventory:rm:write"),
+    validate("param", ParamRMSchema),
+    validate("json", RequestRMSchema.partial()),
+    updateHandler,
+);
+
+rmRoute.get("/:slug",
+    requirePerm("inventory:rm:read"),
+    validate("param", ParamRMSchema),
+    detailHandler,
+);
+
+rmRoute.delete("/:slug",
+    requirePerm("inventory:rm:delete"),
+    validate("param", ParamRMSchema),
+    softDeleteHandler,
+);
+
+export default rmRoute;

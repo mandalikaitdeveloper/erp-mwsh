@@ -1,0 +1,77 @@
+import { describe, expect, it } from "vitest";
+import {
+    QueryActivityLogSchema,
+    RequestActivityLogSchema,
+    ResponseActivityLogSchema,
+    LOG_ACTIVITIES,
+} from "@/features/activity-log/activity-log.schema";
+
+describe("QueryActivityLogSchema", () => {
+    it("coerces numeric strings and dates", () => {
+        const parsed = QueryActivityLogSchema.parse({
+            page: "3",
+            take: "10",
+            date_from: "2026-01-01",
+        });
+        expect(parsed.page).toBe(3);
+        expect(parsed.take).toBe(10);
+        expect(parsed.date_from).toBeInstanceOf(Date);
+    });
+
+    it("rejects take above 100", () => {
+        expect(QueryActivityLogSchema.safeParse({ take: 101 }).success).toBe(false);
+    });
+
+    it("rejects an unknown activity", () => {
+        expect(QueryActivityLogSchema.safeParse({ activity: "PRINT" }).success).toBe(false);
+    });
+
+    it("accepts every known activity", () => {
+        for (const a of LOG_ACTIVITIES) {
+            expect(QueryActivityLogSchema.safeParse({ activity: a }).success).toBe(true);
+        }
+    });
+});
+
+describe("ResponseActivityLogSchema", () => {
+    it("coerces created_at from an ISO string", () => {
+        const parsed = ResponseActivityLogSchema.parse({
+            id: 1,
+            email: "a@b.com",
+            activity: "LOGIN",
+            description: "Login berhasil",
+            created_at: "2026-06-20T03:00:00.000Z",
+        });
+        expect(parsed.created_at).toBeInstanceOf(Date);
+    });
+
+    it("rejects a non-integer id", () => {
+        expect(
+            ResponseActivityLogSchema.safeParse({
+                id: 1.5,
+                email: "a@b.com",
+                activity: "LOGIN",
+                description: "x",
+                created_at: new Date(),
+            }).success,
+        ).toBe(false);
+    });
+});
+
+describe("RequestActivityLogSchema", () => {
+    it("accepts olderThan with positive days", () => {
+        expect(RequestActivityLogSchema.safeParse({ mode: "olderThan", days: 7 }).success).toBe(true);
+    });
+
+    it("rejects olderThan with days < 1", () => {
+        expect(RequestActivityLogSchema.safeParse({ mode: "olderThan", days: 0 }).success).toBe(false);
+    });
+
+    it("accepts the all purge", () => {
+        expect(RequestActivityLogSchema.safeParse({ mode: "all" }).success).toBe(true);
+    });
+
+    it("rejects an unknown mode", () => {
+        expect(RequestActivityLogSchema.safeParse({ mode: "everything" }).success).toBe(false);
+    });
+});

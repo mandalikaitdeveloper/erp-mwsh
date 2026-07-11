@@ -1,0 +1,213 @@
+import { useFieldArray, useFormContext, Controller, useWatch } from "react-hook-form";
+import { Plus, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { SupplierPicker } from "./supplier-picker";
+import { useSupplierQuery } from "@/features/suppliers/use.supplier";
+import { useConvertToIdr } from "@/features/exchange-rate/use.exchange-rate";
+import type { ResponseSupplierDTO } from "@/features/suppliers/supplier.schema";
+import type { RequestRMDTO, RequestSupplierMaterialDTO } from "../rm.schema";
+
+const EMPTY_SUPPLIER_ROW: RequestSupplierMaterialDTO = {
+    supplier_slug: undefined,
+    unit_price: 0,
+    min_buy: null,
+    lead_time: null,
+    is_preferred: false,
+};
+
+const formatIDR = (n: number) =>
+    n.toLocaleString("id-ID", { maximumFractionDigits: 0 });
+
+export function RMSupplierTable() {
+    const form = useFormContext<RequestRMDTO>();
+    const { fields, append, remove } = useFieldArray({
+        control: form.control,
+        name: "suppliers",
+    });
+    // The top-level supplier master powers the picker + currency lookup.
+    const { data: supplierList } = useSupplierQuery({ take: 100 });
+
+    const setPreferred = (index: number) => {
+        const current = form.getValues("suppliers") ?? [];
+        const next = current.map((r, i) => ({ ...r, is_preferred: i === index }));
+        form.setValue("suppliers", next, { shouldDirty: true });
+    };
+
+    return (
+        <div className="flex flex-col gap-2">
+            <span className="text-[10px] font-extrabold uppercase tracking-widest text-muted-foreground">
+                Suppliers
+            </span>
+            <div className="overflow-x-auto rounded-md border border-border">
+                <table className="w-full text-xs">
+                    <thead className="bg-muted">
+                        <tr>
+                            <th className="text-left p-2 font-bold uppercase text-[10px] min-w-[220px]">Supplier</th>
+                            <th className="text-left p-2 font-bold uppercase text-[10px] min-w-[170px]">Harga (Native)</th>
+                            <th className="text-left p-2 font-bold uppercase text-[10px] w-[100px]">MoQ</th>
+                            <th className="text-left p-2 font-bold uppercase text-[10px] w-[110px]">Lead (hari)</th>
+                            <th className="text-center p-2 font-bold uppercase text-[10px] w-[60px]">Utama</th>
+                            <th className="w-10"></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {fields.length === 0 && (
+                            <tr>
+                                <td colSpan={6} className="text-center p-4 text-muted-foreground">
+                                    Belum ada supplier. Klik "+ Tambah supplier" untuk menambah.
+                                </td>
+                            </tr>
+                        )}
+                        {fields.map((field, index) => (
+                            <SupplierRow
+                                key={field.id}
+                                index={index}
+                                supplierList={supplierList}
+                                onRemove={() => remove(index)}
+                                onSetPreferred={() => setPreferred(index)}
+                            />
+                        ))}
+                    </tbody>
+                </table>
+            </div>
+            <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="self-start font-bold"
+                onClick={() => append(EMPTY_SUPPLIER_ROW)}
+            >
+                <Plus className="h-4 w-4 mr-2" /> Tambah supplier
+            </Button>
+        </div>
+    );
+}
+
+interface SupplierRowProps {
+    index: number;
+    supplierList: ResponseSupplierDTO[];
+    onRemove: () => void;
+    onSetPreferred: () => void;
+}
+
+function SupplierRow({ index, supplierList, onRemove, onSetPreferred }: SupplierRowProps) {
+    const form = useFormContext<RequestRMDTO>();
+    const supplierSlug = useWatch({
+        control: form.control,
+        name: `suppliers.${index}.supplier_slug`,
+    }) as string | null | undefined;
+    const unitPrice = useWatch({
+        control: form.control,
+        name: `suppliers.${index}.unit_price`,
+    }) as number | string | null | undefined;
+
+    const selectedSupplier = supplierList.find((s) => s.slug === supplierSlug);
+    const currency = selectedSupplier?.currency ?? null;
+    const numericPrice = Number(unitPrice);
+    const { idr, rate, stale } = useConvertToIdr(
+        Number.isFinite(numericPrice) ? numericPrice : 0,
+        currency,
+    );
+
+    const showLive =
+        currency != null &&
+        currency !== "IDR" &&
+        Number.isFinite(numericPrice) &&
+        numericPrice > 0 &&
+        idr != null;
+
+    return (
+        <tr className="border-t border-border align-top">
+            <td className="p-1">
+                <Controller
+                    control={form.control}
+                    name={`suppliers.${index}.supplier_slug`}
+                    render={({ field: f }) => (
+                        <SupplierPicker
+                            value={(f.value as string | null | undefined) ?? null}
+                            onChange={(slug) => f.onChange(slug ?? undefined)}
+                            suppliers={supplierList}
+                        />
+                    )}
+                />
+            </td>
+            <td className="p-1">
+                <div className="relative">
+                    <Input
+                        type="number"
+                        step="0.01"
+                        min={0}
+                        className="h-8 text-xs pr-14 font-mono"
+                        {...form.register(`suppliers.${index}.unit_price`)}
+                    />
+                    {currency && (
+                        <span className="absolute right-1.5 top-1/2 -translate-y-1/2 text-[9px] font-black uppercase text-muted-foreground bg-muted px-1.5 py-0.5 rounded border border-border pointer-events-none">
+                            {currency}
+                        </span>
+                    )}
+                </div>
+                {showLive && (
+                    <p className="mt-0.5 text-[9px] font-mono text-muted-foreground">
+                        ≈ {formatIDR(idr!)} IDR
+                        {rate != null && (
+                            <span className="ml-1 text-muted-foreground/60">
+                                @ {rate.toLocaleString("id-ID", { maximumFractionDigits: 2 })}
+                            </span>
+                        )}
+                        {stale && <span className="ml-1 text-amber-700">⚠ stale</span>}
+                    </p>
+                )}
+            </td>
+            <td className="p-1">
+                <Input
+                    type="number"
+                    step="0.01"
+                    min={0}
+                    className="h-8 text-xs"
+                    {...form.register(`suppliers.${index}.min_buy`)}
+                />
+            </td>
+            <td className="p-1">
+                <Input
+                    type="number"
+                    min={1}
+                    className="h-8 text-xs"
+                    {...form.register(`suppliers.${index}.lead_time`)}
+                />
+            </td>
+            <td className="p-1">
+                <div className="flex items-center justify-center h-8">
+                    <Controller
+                        control={form.control}
+                        name={`suppliers.${index}.is_preferred`}
+                        render={({ field: f }) => (
+                            <input
+                                type="radio"
+                                name="rm-supplier-preferred"
+                                aria-label={`Set supplier row ${index + 1} as preferred`}
+                                checked={!!f.value}
+                                onChange={onSetPreferred}
+                                className="h-4 w-4 cursor-pointer accent-primary"
+                            />
+                        )}
+                    />
+                </div>
+            </td>
+            <td className="p-1">
+                <div className="flex items-center justify-center h-8">
+                    <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="h-7 w-7 p-0 text-destructive hover:bg-destructive/10"
+                        aria-label="Hapus row supplier"
+                        onClick={onRemove}
+                    >
+                        <X className="h-3.5 w-3.5" />
+                    </Button>
+                </div>
+            </td>
+        </tr>
+    );
+}

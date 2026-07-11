@@ -1,0 +1,289 @@
+import prisma from "../../../config/prisma.js";
+import { Prisma, type Supplier } from "@prisma/client";
+import { GetPagination } from "../../../lib/utils/pagination.js";
+import { normalizeSlug } from "../../../lib/utils/normalize-slug.js";
+import { BadRequestError, NotFoundError } from "../../../lib/errors.js";
+import type { PaginatedResponse } from "../../../types/index.js";
+import type {
+    RequestSupplierDTO,
+    ResponseSupplierDTO,
+    QuerySupplierDTO,
+} from "./supplier.schema.js";
+import ExcelJS from "exceljs";
+import {
+    SUPPLIER_EXPORT_ALL_HEADERS,
+    SUPPLIER_EXPORT_COLUMN_KEYS,
+    SUPPLIER_EXPORT_MAX_ROWS,
+} from "./import/import.schema.js";
+import { enqueueSupplierSheetSync } from "./sheet/sheet.queue.js";
+
+// ── Private helpers ──────────────────────────────────────────────────────────
+
+const isUniqueConflict = (err: Prisma.PrismaClientKnownRequestError, field: string): boolean => {
+    const target = err.meta?.target;
+    if (
+        (Array.isArray(target) && target.includes(field)) ||
+        (typeof target === "string" && target.includes(field))
+    ) {
+        return true;
+    }
+    if (typeof err.message === "string") {
+        return (
+            err.message.includes(`(\`${field}\`)`) ||
+            err.message.includes(`(${field})`) ||
+            err.message.includes(`_${field}_key`)
+        );
+    }
+    return false;
+};
+
+export const buildCode = async (
+    name: string,
+    client: Prisma.TransactionClient | typeof prisma = prisma,
+): Promise<string> => {
+    const prefix = name
+        .replace(/[^A-Za-z0-9]/g, "")
+        .slice(0, 5)
+        .padEnd(5, "X")
+        .toUpperCase();
+    const existing = await client.supplier.findMany({
+        where:  { code: { startsWith: `SUP-${prefix}-` } },
+        select: { code: true },
+    });
+    const maxSeq = existing.reduce((max, s) => {
+        const seq = parseInt(s.code.slice(-4), 10);
+        return isNaN(seq) ? max : Math.max(max, seq);
+    }, 0);
+    return `SUP-${prefix}-${String(maxSeq + 1).padStart(4, "0")}`;
+};
+
+const mapResponse = (row: Supplier): ResponseSupplierDTO => ({
+    code:       row.code,
+    name:       row.name,
+    slug:       row.slug,
+    addresses:  row.addresses,
+    country:    row.country,
+    phone:      row.phone,
+    source:     row.source,
+    currency:   row.currency,
+    updated_by: row.updated_by,
+    deleted_at: row.deleted_at,
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+});
+
+// ── Exported service functions ───────────────────────────────────────────────
+
+export const list = async (
+    query: QuerySupplierDTO,
+): Promise<PaginatedResponse<ResponseSupplierDTO, QuerySupplierDTO>> => {
+    const { skip, take } = GetPagination(Number(query.page ?? 1), Number(query.take ?? 25));
+
+    const where: Prisma.SupplierWhereInput = {
+        is_fragrance: false,
+        deleted_at: query.trash ? { not: null } : null,
+        ...(query.search && {
+            OR: [
+                { code:    { contains: query.search, mode: "insensitive" } },
+                { name:    { contains: query.search, mode: "insensitive" } },
+                { country: { contains: query.search, mode: "insensitive" } },
+                { phone:   { contains: query.search, mode: "insensitive" } },
+            ],
+        }),
+    };
+
+    const sortBy    = query.sortBy    ?? "updated_at";
+    const sortOrder = query.sortOrder ?? "desc";
+    const orderBy: Prisma.SupplierOrderByWithRelationInput = { [sortBy]: sortOrder };
+
+    const [items, total] = await Promise.all([
+        prisma.supplier.findMany({ where, skip, take, orderBy }),
+        prisma.supplier.count({ where }),
+    ]);
+
+    return {
+        items: items.map(mapResponse),
+        total,
+        page: Number(query.page ?? 1),
+        take,
+        query,
+    };
+};
+
+export const detail = async (slug: string): Promise<ResponseSupplierDTO> => {
+    const row = await prisma.supplier.findUnique({ where: { slug } });
+    if (!row || row.deleted_at !== null || row.is_fragrance) throw new NotFoundError("Supplier tidak ditemukan");
+    return mapResponse(row);
+};
+
+export const create = async (
+    data: RequestSupplierDTO,
+    actorEmail: string,
+): Promise<ResponseSupplierDTO> => {
+    const slug = normalizeSlug(data.name);
+    const code = data.code?.toUpperCase() ?? await buildCode(data.name);
+
+    try {
+        const row = await prisma.supplier.create({
+            data: { ...data, code, slug, is_fragrance: false, updated_by: actorEmail },
+        });
+        void enqueueSupplierSheetSync({ action: "upsert", supplierId: row.id, slug: row.slug });
+        return mapResponse(row);
+    } catch (err: unknown) {
+        if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
+            if (isUniqueConflict(err, "code"))
+                throw new BadRequestError(
+                    data.code ? "Code supplier sudah digunakan" : "Gagal generate code unik, coba lagi",
+                );
+            if (isUniqueConflict(err, "phone"))
+                throw new BadRequestError("Nomor telepon supplier sudah digunakan");
+            throw new BadRequestError("Nama supplier sudah digunakan");
+        }
+        throw err;
+    }
+};
+
+export const update = async (
+    slug: string,
+    data: Partial<RequestSupplierDTO>,
+    actorEmail: string,
+): Promise<ResponseSupplierDTO> => {
+    const existing = await prisma.supplier.findUnique({
+        where: { slug },
+        select: { is_fragrance: true, deleted_at: true },
+    });
+    if (!existing || existing.deleted_at !== null || existing.is_fragrance)
+        throw new NotFoundError("Supplier tidak ditemukan");
+
+    const { code: rawCode, ...restData } = data;
+    const normalizedCode = rawCode?.toUpperCase();
+
+    try {
+        const row = await prisma.supplier.update({
+            where: { slug },
+            data:  {
+                ...restData,
+                ...(normalizedCode !== undefined && { code: normalizedCode }),
+                // slug TIDAK pernah diubah — immutable after create
+                updated_by: actorEmail,
+            },
+        });
+        void enqueueSupplierSheetSync({ action: "upsert", supplierId: row.id, slug: row.slug });
+        return mapResponse(row);
+    } catch (err: unknown) {
+        if (err instanceof Prisma.PrismaClientKnownRequestError) {
+            if (err.code === "P2025") throw new NotFoundError("Supplier tidak ditemukan");
+            if (err.code === "P2002") {
+                if (isUniqueConflict(err, "code"))  throw new BadRequestError("Code supplier sudah digunakan");
+                if (isUniqueConflict(err, "phone")) throw new BadRequestError("Nomor telepon supplier sudah digunakan");
+                throw new BadRequestError("Nama supplier sudah digunakan");
+            }
+        }
+        throw err;
+    }
+};
+
+export const softDelete = async (
+    slug: string,
+    actorEmail: string,
+): Promise<{ deleted: boolean }> => {
+    const existing = await prisma.supplier.findUnique({ where: { slug } });
+    if (!existing || existing.is_fragrance) throw new NotFoundError("Supplier tidak ditemukan");
+    if (existing.deleted_at !== null) throw new BadRequestError("Supplier sudah ada di trash");
+
+    const result = await prisma.supplier.updateMany({
+        where: { slug, deleted_at: null, is_fragrance: false },
+        data:  { deleted_at: new Date(), updated_by: actorEmail },
+    });
+    if (result.count === 0) throw new BadRequestError("Supplier sudah ada di trash");
+    void enqueueSupplierSheetSync({ action: "delete", supplierId: existing.id, slug });
+    return { deleted: true };
+};
+
+export const restore = async (
+    slug: string,
+    actorEmail: string,
+): Promise<{ restored: boolean }> => {
+    const existing = await prisma.supplier.findUnique({ where: { slug } });
+    if (!existing || existing.is_fragrance) throw new NotFoundError("Supplier tidak ditemukan");
+    if (existing.deleted_at === null) throw new BadRequestError("Supplier tidak ada di trash");
+
+    const result = await prisma.supplier.updateMany({
+        where: { slug, deleted_at: { not: null }, is_fragrance: false },
+        data:  { deleted_at: null, updated_by: actorEmail },
+    });
+    if (result.count === 0) throw new BadRequestError("Supplier tidak ada di trash");
+    void enqueueSupplierSheetSync({ action: "upsert", supplierId: existing.id, slug });
+    return { restored: true };
+};
+
+export const cleanTrash = async (
+    _actorEmail: string,
+): Promise<{ deleted: number }> => {
+    const result = await prisma.supplier.deleteMany({ where: { deleted_at: { not: null }, is_fragrance: false } });
+    return { deleted: result.count };
+};
+
+export const exportCsv = async (query: QuerySupplierDTO): Promise<Buffer> => {
+    const allKeys    = [...SUPPLIER_EXPORT_COLUMN_KEYS];
+    const allowedKeys = query.visibleColumns
+        ? query.visibleColumns
+              .split(",")
+              .map((k) => k.trim())
+              .filter((k): k is keyof typeof SUPPLIER_EXPORT_ALL_HEADERS =>
+                  Object.hasOwn(SUPPLIER_EXPORT_ALL_HEADERS, k),
+              )
+        : allKeys;
+
+    const where: Prisma.SupplierWhereInput = {
+        is_fragrance: false,
+        deleted_at: query.trash ? { not: null } : null,
+        ...(query.search && {
+            OR: [
+                { code:    { contains: query.search, mode: "insensitive" } },
+                { name:    { contains: query.search, mode: "insensitive" } },
+                { country: { contains: query.search, mode: "insensitive" } },
+                { phone:   { contains: query.search, mode: "insensitive" } },
+            ],
+        }),
+    };
+
+    const total = await prisma.supplier.count({ where });
+    if (total > SUPPLIER_EXPORT_MAX_ROWS)
+        throw new BadRequestError(
+            `Data terlalu besar (${total} baris). Gunakan filter. Maks ${SUPPLIER_EXPORT_MAX_ROWS} baris.`,
+        );
+
+    const sortBy    = query.sortBy    ?? "updated_at";
+    const sortOrder = query.sortOrder ?? "desc";
+    const orderBy: Prisma.SupplierOrderByWithRelationInput = { [sortBy]: sortOrder };
+
+    const items = await prisma.supplier.findMany({ where, orderBy });
+
+    const wb    = new ExcelJS.Workbook();
+    const sheet = wb.addWorksheet("Suppliers");
+    sheet.columns = allowedKeys.map((key) => ({
+        header: SUPPLIER_EXPORT_ALL_HEADERS[key],
+        key,
+        width: 20,
+    }));
+
+    items.forEach((row) => {
+        sheet.addRow({
+            slug:       row.slug,
+            code:       row.code,
+            name:       row.name,
+            country:    row.country    ?? "",
+            phone:      row.phone      ?? "",
+            currency:   row.currency,
+            source:     row.source,
+            addresses:  row.addresses  ?? "",
+            updated_by: row.updated_by ?? "",
+            created_at: row.created_at.toISOString(),
+            updated_at: row.updated_at.toISOString(),
+        });
+    });
+
+    // reason: ExcelJS types declare writeBuffer() → CsvStream, tapi runtime value adalah Buffer
+    return wb.csv.writeBuffer() as unknown as Promise<Buffer>;
+};

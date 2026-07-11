@@ -1,0 +1,127 @@
+# Mandalika ERP — API
+
+<p align="center">
+  Backend service for Mandalika ERP. A stateless REST API built with Bun, Hono, and Prisma, featuring PASETO-based authentication and table-driven Role-Based Access Control (RBAC).
+</p>
+
+---
+
+## 🚀 Features
+
+- **Blazing Fast**: Powered by [Bun](https://bun.sh) and [Hono](https://hono.dev).
+- **Type-Safe ORM**: Database interactions handled securely and cleanly with [Prisma](https://www.prisma.io).
+- **Secure Authentication**: Implementation of PASETO v3.local tokens + Refresh Token Rotation.
+- **Table-Driven RBAC**: Advanced Role-Based Access Control using divisions, positions, and permission keys.
+- **Background Processing**: Reliable background tasks via Redis and BullMQ.
+- **Strict Architecture**: Domain-driven directory structure with enforced architectural boundaries (Gate checks).
+
+## 🛠️ Tech Stack
+
+| Layer | Technology | Description |
+|---|---|---|
+| **Runtime** | [Bun](https://bun.sh) | Lightning-fast JavaScript runtime & package manager |
+| **Framework** | [Hono](https://hono.dev) | Ultrafast web framework for the Edges |
+| **ORM** | [Prisma](https://www.prisma.io) | Next-generation Node.js and TypeScript ORM |
+| **Database** | PostgreSQL | Robust relational database |
+| **Cache / Queue** | Redis + BullMQ | Message broker and background job processing |
+| **Validation** | [Zod](https://zod.dev) | TypeScript-first schema validation |
+| **Authentication** | PASETO | Platform-Agnostic Security Tokens (v3.local) |
+
+## 📋 Prerequisites
+
+Ensure you have the following installed on your machine:
+
+- **[Bun](https://bun.sh)** >= 1.x
+- **PostgreSQL** >= 14
+- **Redis** >= 7
+
+## 🚀 Quick Start
+
+Follow these steps to get the project up and running locally:
+
+1. **Clone the repository:**
+   ```sh
+   git clone https://github.com/mandalikaitdeveloper/api-erp.git
+   cd api-erp
+   ```
+
+2. **Set up environment variables:**
+   ```sh
+   cp .env.example .env
+   # Open .env and fill in your database and Redis credentials
+   ```
+
+3. **Install dependencies:**
+   ```sh
+   bun install
+   ```
+
+4. **Initialize the database:**
+   ```sh
+   bunx prisma db push
+   bun run seed # Seed initial data like divisions and positions
+   ```
+
+5. **Start the development server:**
+   ```sh
+   bun run dev
+   ```
+   *The server will be running at `http://localhost:3000`.*
+
+6. **Start the background worker (Optional, for queue processing):**
+   ```sh
+   bun run worker:dev
+   ```
+
+## 📂 Project Structure
+
+The project follows a modular, feature-based architecture to maintain separation of concerns:
+
+```text
+src/
+├── config/           # Centralized configuration (env, constants)
+├── lib/              # Shared utilities (logger, error handling, etc.)
+├── middleware/       # Global HTTP middlewares (auth, validation, etc.)
+├── modules/          # Feature modules (Domain-Driven)
+│   ├── application/  # Core ERP modules (e.g., master, me, rbac, user)
+│   └── auth/         # Authentication and session management
+├── queues/           # BullMQ queue definitions and workers
+├── test/             # Test setup and architectural tests
+├── types/            # Global TypeScript definitions
+├── app.ts            # Hono application instance and route registration
+├── server.ts         # HTTP Server entry point
+└── worker.ts         # Background worker entry point
+```
+
+### Module Architecture
+
+Each feature module is completely self-contained with the following layer flow:
+1. **Database (`schema.prisma`)**: Define tables and relationships.
+2. **Schema & DTO (`*.schema.ts`)**: Zod validation rules and type exports.
+3. **Service (`*.service.ts`)**: Core business logic and Prisma calls.
+4. **Controller & Routes (`*.controller.ts` & `*.routes.ts`)**: HTTP handlers and Hono route wiring.
+
+## 💻 Commands
+
+| Command | Description |
+|---|---|
+| `bun run dev` | Start development server with hot reload |
+| `bun run start` | Start production server |
+| `bun run worker` | Start background worker |
+| `bun run worker:dev` | Start background worker with hot reload |
+| `bun run typecheck` | Run TypeScript type-checking without emitting files |
+| `bun test` | Run all tests sequentially with a test database |
+| `bun run gate` | Run all checks (conventions, arch, typecheck) before committing |
+| `bun run seed` | Seed the database with initial required data |
+| `bun run gen:feature` | Scaffold a new feature module interactively |
+| `bun run postman:push` | Sync the generated Postman collection to the cloud |
+
+## 📚 Documentation
+
+Detailed documentation on API contracts, conventions, and error catalogs can be found in the `docs/` directory.
+
+- **[Authentication Flow](docs/auth/README.md)**
+- **[RBAC & Permissions](docs/application/rbac/README.md)**
+
+---
+*Built by the Mandalika IT Developer Team.*

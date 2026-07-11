@@ -1,0 +1,299 @@
+import type { ColumnDef } from "@tanstack/react-table";
+import { Pencil, Trash2, History, RefreshCw, ChevronDown, Star, CircleDot, Clock } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { StatusPill } from "@/components/ui/status-pill";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { SortableHeader } from "@/components/ui/table/sortable";
+import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { ParseDate, cn } from "@/lib/utils";
+import { FG_STATUS, type FGStatusEnumDTO } from "@/shared/types";
+import type { ResponseFGDTO } from "../../fg.schema";
+import { formatFGSize } from "../../format";
+
+interface Props {
+    sortBy?: string;
+    sortOrder?: "asc" | "desc";
+    onSort: (key: string) => void;
+    onEdit?: (slug: string) => void;
+    onStatus?: (slug: string, status: FGStatusEnumDTO) => void;
+    onDelete?: (slug: string) => void;
+    onRestore?: (slug: string) => void;
+    onResync?: (slug: string) => void;
+    resyncDisabled?: boolean;
+    isTrashMode?: boolean;
+}
+
+const STATUS_META: Record<
+    FGStatusEnumDTO,
+    { label: string; className: string; icon: typeof Star }
+> = {
+    PENDING: {
+        label: "Pending",
+        className: "bg-amber-50 text-amber-700 border-amber-200",
+        icon: Clock,
+    },
+    ACTIVE: {
+        label: "Aktif",
+        className: "bg-emerald-50 text-emerald-700 border-emerald-200",
+        icon: CircleDot,
+    },
+    FAVOURITE: {
+        label: "Favorit",
+        className: "bg-amber-100 text-amber-800 border-amber-300",
+        icon: Star,
+    },
+};
+
+export const FGColumns = ({
+    sortBy,
+    sortOrder,
+    onSort,
+    onEdit,
+    onStatus,
+    onDelete,
+    onRestore,
+    onResync,
+    resyncDisabled,
+    isTrashMode,
+}: Props): ColumnDef<ResponseFGDTO>[] => [
+    {
+        id: "code",
+        accessorKey: "code",
+        enableHiding: false,
+        header: () => (
+            <SortableHeader
+                label="KODE"
+                sortKey="code"
+                activeSortBy={sortBy}
+                activeSortOrder={sortOrder}
+                onSort={onSort}
+            />
+        ),
+        cell: ({ row }) => (
+            <span className="font-mono text-[11px] font-black text-slate-800 bg-slate-100 px-2 py-0.5 rounded-md border border-slate-200">
+                {row.original.code}
+            </span>
+        ),
+    },
+    {
+        id: "name",
+        accessorKey: "name",
+        enableHiding: false,
+        header: () => (
+            <SortableHeader
+                label="NAMA PRODUK"
+                sortKey="name"
+                activeSortBy={sortBy}
+                activeSortOrder={sortOrder}
+                onSort={onSort}
+            />
+        ),
+        cell: ({ row }) => (
+            <div className="flex flex-col">
+                <span className="text-sm font-bold text-foreground leading-tight">
+                    {row.original.name}
+                </span>
+                <span className="text-[10px] text-muted-foreground font-medium uppercase tracking-tight">
+                    {row.original.category ?? "General"}
+                </span>
+            </div>
+        ),
+    },
+    {
+        id: "size",
+        accessorKey: "size",
+        header: () => (
+            <span className="text-[9px] font-black uppercase">UKURAN</span>
+        ),
+        cell: ({ row }) => (
+            <span className="font-mono text-sm font-bold text-foreground">
+                {formatFGSize(row.original.size, row.original.category)}
+            </span>
+        ),
+    },
+    {
+        id: "unit",
+        accessorKey: "unit",
+        header: () => <span className="text-[9px] font-black uppercase">UOM</span>,
+        cell: ({ row }) => (
+            <span className="text-[10px] text-muted-foreground font-medium uppercase">
+                {row.original.unit ?? "—"}
+            </span>
+        ),
+    },
+    {
+        id: "gender",
+        accessorKey: "gender",
+        header: () => (
+            <span className="text-[9px] font-black uppercase">GENDER</span>
+        ),
+        cell: ({ row }) => (
+            <StatusPill
+                className={cn(
+                    row.original.gender === "MEN" && "bg-blue-50 text-blue-700 border-blue-200",
+                    row.original.gender === "WOMEN" && "bg-rose-50 text-rose-700 border-rose-200",
+                    row.original.gender === "UNISEX" && "bg-slate-100 text-slate-600 border-slate-200"
+                )}
+            >
+                {row.original.gender}
+            </StatusPill>
+        ),
+    },
+    {
+        id: "status",
+        header: () => <span className="text-[9px] font-black uppercase">STATUS</span>,
+        cell: ({ row }) => {
+            const status = row.original.status;
+            const meta = STATUS_META[status];
+            const Icon = meta.icon;
+            const pill = (
+                <StatusPill className={cn("gap-1", meta.className)}>
+                    <Icon className="h-3 w-3" />
+                    {meta.label}
+                </StatusPill>
+            );
+
+            // No status changer in trash mode or without write access.
+            if (isTrashMode || !onStatus) return pill;
+
+            return (
+                <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                        <button
+                            type="button"
+                            className="inline-flex items-center gap-1 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+                            aria-label="Ubah status produk"
+                        >
+                            {pill}
+                            <ChevronDown className="h-3 w-3 text-slate-400" />
+                        </button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="start" className="w-40">
+                        {FG_STATUS.map((s) => {
+                            const m = STATUS_META[s];
+                            const ItemIcon = m.icon;
+                            return (
+                                <DropdownMenuItem
+                                    key={s}
+                                    disabled={s === status}
+                                    className="cursor-pointer text-xs font-bold"
+                                    onClick={() => onStatus(row.original.slug, s)}
+                                >
+                                    <ItemIcon className="h-3.5 w-3.5 mr-2" />
+                                    {m.label}
+                                </DropdownMenuItem>
+                            );
+                        })}
+                    </DropdownMenuContent>
+                </DropdownMenu>
+            );
+        },
+    },
+    {
+        id: "updated_at",
+        header: () => (
+            <SortableHeader
+                label="DIPERBARUI"
+                sortKey="updated_at"
+                activeSortBy={sortBy}
+                activeSortOrder={sortOrder}
+                onSort={onSort}
+            />
+        ),
+        cell: ({ row }) => (
+            <Tooltip>
+                <TooltipTrigger asChild>
+                    <span className="text-[10px] text-muted-foreground font-medium whitespace-nowrap uppercase cursor-help">
+                        {ParseDate(row.original.updated_at)}
+                    </span>
+                </TooltipTrigger>
+                <TooltipContent>
+                    <p className="text-xs">
+                        Diubah oleh:{" "}
+                        <span className="font-mono font-bold">
+                            {row.original.updated_by ?? "—"}
+                        </span>
+                    </p>
+                </TooltipContent>
+            </Tooltip>
+        ),
+    },
+    {
+        id: "actions",
+        header: () => <span className="text-[9px] font-black uppercase">AKSI</span>,
+        cell: ({ row }) => {
+            if (isTrashMode) {
+                return (
+                    <div className="flex items-center gap-1">
+                        <ConfirmDialog
+                            trigger={
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    className="h-7 text-[10px] py-0 px-2 font-black uppercase bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border-emerald-200 transition-all"
+                                >
+                                    <History className="h-3.5 w-3.5 mr-1" /> Pulihkan
+                                </Button>
+                            }
+                            title="Pulihkan Produk"
+                            description={`Pulihkan produk "${row.original.name}" dari trash kembali ke daftar aktif?`}
+                            confirmLabel="Ya, Pulihkan"
+                            onConfirm={() => onRestore?.(row.original.slug)}
+                        />
+                    </div>
+                );
+            }
+
+            return (
+                <div className="flex items-center gap-1">
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        className="h-7 text-[10px] py-0 px-2 font-black uppercase text-blue-600 hover:bg-blue-50 border-blue-200 transition-all"
+                        onClick={() => onEdit?.(row.original.slug)}
+                    >
+                        <Pencil className="h-3.5 w-3.5 mr-1" /> Edit
+                    </Button>
+                    <ConfirmDialog
+                        trigger={
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                disabled={resyncDisabled}
+                                className="h-7 text-[10px] py-0 px-2 font-black uppercase text-amber-700 hover:bg-amber-50 border-amber-200 transition-all"
+                            >
+                                <RefreshCw className="h-3.5 w-3.5 mr-1" /> Resync
+                            </Button>
+                        }
+                        title="Resync ke Google Sheet"
+                        description={`Enqueue ulang job sync untuk FG ${row.original.code}?`}
+                        confirmLabel="Ya, Resync"
+                        onConfirm={() => onResync?.(row.original.slug)}
+                    />
+                    <ConfirmDialog
+                        trigger={
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                className="h-7 text-[10px] py-0 px-2 font-black uppercase text-destructive hover:bg-destructive/10 border-destructive/30 transition-all"
+                            >
+                                <Trash2 className="h-3.5 w-3.5 mr-1" /> Hapus
+                            </Button>
+                        }
+                        title="Hapus Produk"
+                        description={`Pindahkan produk "${row.original.name}" ke trash? Data masih bisa dipulihkan dari menu Trash.`}
+                        confirmLabel="Ya, Hapus"
+                        variant="destructive"
+                        onConfirm={() => onDelete?.(row.original.slug)}
+                    />
+                </div>
+            );
+        },
+    },
+];

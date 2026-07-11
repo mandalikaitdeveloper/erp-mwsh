@@ -1,0 +1,68 @@
+import { clsx, type ClassValue } from "clsx";
+import { twMerge } from "tailwind-merge";
+
+export function cn(...inputs: ClassValue[]) {
+    return twMerge(clsx(inputs));
+}
+
+export function ParseDate(data: Date | string) {
+    return new Intl.DateTimeFormat("id-ID", {
+        timeZone: "Asia/Jakarta",
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+    }).format(new Date(data));
+}
+
+export function formatWib(data: Date | string) {
+    return `${ParseDate(data)} WIB`;
+}
+
+export function formatCurrency(
+    value?: number | null,
+    options?: {
+        fallback?: string;
+        minimumFractionDigits?: number;
+        maximumFractionDigits?: number;
+    },
+) {
+    if (value === null || value === undefined || Number.isNaN(value)) {
+        return options?.fallback ?? "—";
+    }
+
+    const minDigits = options?.minimumFractionDigits ?? 0;
+    const maxDigits = Math.max(minDigits, options?.maximumFractionDigits ?? minDigits);
+
+    return new Intl.NumberFormat("id-ID", {
+        style: "currency",
+        currency: "IDR",
+        minimumFractionDigits: minDigits,
+        maximumFractionDigits: maxDigits,
+    }).format(value);
+}
+
+export function formatNumber(value?: number | null) {
+    if (value === null || value === undefined || Number.isNaN(value)) {
+        return "—";
+    }
+
+    return new Intl.NumberFormat("id-ID", {
+        minimumFractionDigits: 0,
+        maximumFractionDigits: 0,
+    }).format(value);
+}
+
+export function formatQuantity(value?: number | null, decimals = 2) {
+    if (value === null || value === undefined || Number.isNaN(value)) {
+        return "—";
+    }
+
+    return new Intl.NumberFormat("id-ID", {
+        minimumFractionDigits: 0,
+        maximumFractionDigits: decimals,
+    }).format(value);
+}
+
+export * from "./password";

@@ -1,0 +1,163 @@
+import { describe, expect, test, beforeEach, afterEach, vi } from "bun:test";
+import { createFGImportWorker, processFGImportJob } from "../../../../modules/application/inventory/fg/import/queue/import.worker.js";
+import { ImportCacheService } from "../../../../lib/utils/import.cache.js";
+import { prisma } from "../../../../config/prisma.js";
+import { normalizeSlug } from "../../../../lib/utils/normalize-slug.js";
+import type { FGImportPreviewRow } from "../../../../modules/application/inventory/fg/import/import.schema.js";
+
+const IMPORT_ID = "11111111-2222-4333-8444-555555555555"; // valid RFC 4122 (worker Zod-parses payload)
+
+async function cleanupIWK() {
+    await prisma.finishGoodForecastParam.deleteMany({ where: { fg: { code: { startsWith: "IWK-" } } } });
+    await prisma.finishGood.deleteMany({ where: { code: { startsWith: "IWK-" } } });
+    await prisma.finishGoodCategory.deleteMany({ where: { name: { startsWith: "IWK-" } } });
+}
+
+async function createTestFG(opts: { code: string; slug?: string; deleted_at?: Date | null }) {
+    return prisma.finishGood.create({
+        data: {
+            code: opts.code,
+            slug: opts.slug ?? normalizeSlug(opts.code),
+            name: `Test FG ${opts.code}`,
+            gender: "UNISEX",
+            ...(opts.deleted_at !== undefined ? { deleted_at: opts.deleted_at } : {}),
+        },
+    });
+}
+
+function row(overrides: Partial<FGImportPreviewRow> = {}): FGImportPreviewRow {
+    return {
+        slug: overrides.slug ?? null,
+        code: overrides.code ?? `IWK-${crypto.randomUUID()}`,
+        name: overrides.name ?? "Test Finished Good",
+        gender: overrides.gender ?? "UNISEX",
+        size: overrides.size ?? 40,
+        category: overrides.category ?? "IWK-Cat",
+        uom: overrides.uom ?? "PCS",
+        distribution_percentage: overrides.distribution_percentage ?? 50,
+        safety_percentage: overrides.safety_percentage ?? 10,
+        z_value: overrides.z_value ?? 1.65,
+        lead_time: overrides.lead_time ?? 14,
+        errors: [],
+        warnings: [],
+        ...overrides,
+    };
+}
+
+function fakeJob(opts: { mode: "skip" | "update" }) {
+    return {
+        data: { import_id: IMPORT_ID, mode: opts.mode, actorEmail: "owner@test.local" },
+        updateProgress: vi.fn(),
+    } as any;
+}
+
+function seedCache(rows: FGImportPreviewRow[]) {
+    vi.spyOn(ImportCacheService, "get").mockResolvedValueOnce({
+        rows,
+        total: rows.length,
+        valid: rows.length,
+        invalid: 0,
+    });
+    vi.spyOn(ImportCacheService, "extendTTL").mockResolvedValueOnce();
+    vi.spyOn(ImportCacheService, "remove").mockResolvedValueOnce();
+}
+
+describe("FG Import Worker (Task 4 & 7)", () => {
+    beforeEach(async () => {
+        await cleanupIWK();
+    });
+
+    afterEach(async () => {
+        await cleanupIWK();
+    });
+
+    test("createFGImportWorker returns a Worker instance", () => {
+        const worker = createFGImportWorker();
+        expect(worker).toBeDefined();
+        expect(typeof worker.close).toBe("function");
+        void worker.close();
+    });
+
+    test("processFGImportJob throws error when cache is missing", async () => {
+        vi.spyOn(ImportCacheService, "get").mockResolvedValueOnce(null);
+
+        const mockJob = {
+            data: { import_id: IMPORT_ID, mode: "update", actorEmail: "owner@test.local" },
+            updateProgress: vi.fn(),
+        } as any;
+
+        await expect(processFGImportJob(mockJob)).rejects.toThrow(/cache/i);
+    });
+
+    test("processFGImportJob throws error when valid rows <= 0", async () => {
+        vi.spyOn(ImportCacheService, "get").mockResolvedValueOnce({
+            rows: [],
+            total: 5,
+            valid: 0,
+            invalid: 5,
+        });
+
+        const mockJob = {
+            data: { import_id: IMPORT_ID, mode: "update", actorEmail: "owner@test.local" },
+            updateProgress: vi.fn(),
+        } as any;
+
+        await expect(processFGImportJob(mockJob)).rejects.toThrow(/valid/i);
+    });
+
+    test("processFGImportJob processes valid rows and returns result", async () => {
+        const uniqueCode = `IWK-W-${crypto.randomUUID()}`;
+        const mockRows = [
+            row({ code: uniqueCode }),
+        ];
+
+        seedCache(mockRows);
+
+        const res = await processFGImportJob(fakeJob({ mode: "skip" }));
+
+        expect(res.total).toBe(1);
+        expect(res.created).toBe(1);
+    });
+
+    test("counter akurat: mix create + update + slug row", async () => {
+        await createTestFG({ code: "IWK-OLD" });
+        const fgOld2 = await createTestFG({ code: "IWK-SLG" });
+        seedCache([
+            row({ code: "IWK-OLD", slug: null }),                 // update by code
+            row({ code: "IWK-NEW", slug: null }),                 // create
+            row({ code: "IWK-REN", slug: fgOld2.slug }),          // update by slug
+        ]);
+        const result = await processFGImportJob(fakeJob({ mode: "update" }));
+        expect(result.created).toBe(1);
+        expect(result.updated).toBe(2);
+    });
+
+    test("mode=skip: slug rows dilewati", async () => {
+        const fg = await createTestFG({ code: "IWK-SKIP" });
+        seedCache([row({ code: "IWK-SKIP2", slug: fg.slug })]);
+        const result = await processFGImportJob(fakeJob({ mode: "skip" }));
+        expect(result.updated).toBe(0);
+        expect(result.skipped).toBeGreaterThanOrEqual(1);
+    });
+
+    test("restore-from-trash: restored++ dan warning", async () => {
+        const fg = await createTestFG({ code: "IWK-TRASH" });
+        await prisma.finishGood.update({ where: { id: fg.id }, data: { deleted_at: new Date() } });
+        seedCache([row({ code: "IWK-TRASH", slug: null })]);
+        const result = await processFGImportJob(fakeJob({ mode: "update" }));
+        expect(result.restored).toBe(1);
+        expect(result.warnings.some((w) => w.includes("dipulihkan dari trash"))).toBe(true);
+        const after = await prisma.finishGood.findUnique({ where: { id: fg.id } });
+        expect(after!.deleted_at).toBeNull();
+    });
+
+    test("rename code via slug: code berubah, slug tetap", async () => {
+        const fg = await createTestFG({ code: "IWK-R1" });
+        seedCache([row({ code: "IWK-R2", slug: fg.slug })]);
+        await processFGImportJob(fakeJob({ mode: "update" }));
+        const after = await prisma.finishGood.findUnique({ where: { id: fg.id } });
+        expect(after!.code).toBe("IWK-R2");
+        expect(after!.slug).toBe(fg.slug); // write-once
+    });
+});
+

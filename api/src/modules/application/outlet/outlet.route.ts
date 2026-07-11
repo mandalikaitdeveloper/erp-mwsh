@@ -1,0 +1,58 @@
+import { Hono } from "hono";
+import { requirePerm } from "../../../middleware/permission.js";
+import { validate } from "../../../lib/validator.js";
+import { RequestOutletSchema, QueryOutletSchema, ParamOutletSchema } from "./outlet.schema.js";
+import {
+    listHandler, detailHandler, createHandler, updateHandler,
+    softDeleteHandler, restoreHandler, cleanHandler,
+} from "./outlet.controller.js";
+import type { RequestUser } from "../../../types/index.js";
+
+const outletRoute = new Hono<{ Variables: { user: RequestUser } }>();
+
+// Specific paths — MUST come before /:slug
+outletRoute.delete("/clean",
+    requirePerm("outlet:delete"),
+    cleanHandler,
+);
+
+outletRoute.patch("/restore/:slug",
+    requirePerm("outlet:restore"),
+    validate("param", ParamOutletSchema),
+    restoreHandler,
+);
+
+// Collection routes
+outletRoute.get("/",
+    requirePerm("outlet:read"),
+    validate("query", QueryOutletSchema),
+    listHandler,
+);
+
+outletRoute.post("/",
+    requirePerm("outlet:create"),
+    validate("json", RequestOutletSchema),
+    createHandler,
+);
+
+// Resource routes — /:slug last
+outletRoute.put("/:slug",
+    requirePerm("outlet:update"),
+    validate("param", ParamOutletSchema),
+    validate("json", RequestOutletSchema.partial()),
+    updateHandler,
+);
+
+outletRoute.get("/:slug",
+    requirePerm("outlet:read"),
+    validate("param", ParamOutletSchema),
+    detailHandler,
+);
+
+outletRoute.delete("/:slug",
+    requirePerm("outlet:delete"),
+    validate("param", ParamOutletSchema),
+    softDeleteHandler,
+);
+
+export default outletRoute;

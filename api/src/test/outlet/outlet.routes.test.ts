@@ -1,0 +1,169 @@
+import { describe, test, expect, beforeAll, afterAll, afterEach } from "bun:test";
+import app from "../../app.js";
+import prisma from "../../config/prisma.js";
+import { encryptAccess } from "../../lib/paseto.js";
+import { getAllPermissions } from "../../lib/permissions.js";
+import { ResponseOutletSchema } from "../../modules/application/outlet/outlet.schema.js";
+import { TEST_SUPERADMIN_ID, TEST_STAFF_ID } from "../setup.js";
+
+const ALL_PERMS = getAllPermissions().map((p) => p.key);
+
+let superToken: string;
+let noPermToken: string;
+let fgSlug: string;
+let rmSlug: string;
+
+async function cleanup() {
+    await prisma.outlet.deleteMany({ where: { name: { startsWith: "RT-OUT-" } } });
+}
+
+beforeAll(async () => {
+    superToken = await encryptAccess({
+        sub: TEST_SUPERADMIN_ID, role: "superadmin",
+        perms: ALL_PERMS, is_system: true, email: "superadmin@test.local",
+    });
+    noPermToken = await encryptAccess({
+        sub: TEST_STAFF_ID, role: "staff",
+        perms: [], is_system: false, email: "staff@test.local",
+    });
+    await cleanup();
+    await prisma.warehouse.deleteMany({ where: { slug: { startsWith: "outrt-wh-" } } });
+    const fg = await prisma.warehouse.create({
+        data: { slug: "outrt-wh-fg", name: "OUTRT WH FG", type: ["FINISH_GOODS"], updated_by: "superadmin@test.local" },
+    });
+    const rm = await prisma.warehouse.create({
+        data: { slug: "outrt-wh-rm", name: "OUTRT WH RM", type: ["RAW_MATERIAL"], updated_by: "superadmin@test.local" },
+    });
+    fgSlug = fg.slug;
+    rmSlug = rm.slug;
+});
+
+afterEach(cleanup);
+
+afterAll(async () => {
+    await cleanup();
+    await prisma.warehouse.deleteMany({ where: { slug: { startsWith: "outrt-wh-" } } });
+});
+
+const auth = (t: string) => ({ Authorization: `Bearer ${t}`, "Content-Type": "application/json" });
+
+describe("outlet routes integration", () => {
+    test("RBAC: staff without outlet:read → 403 on GET; without outlet:create → 403 on POST", async () => {
+        const getRes = await app.request("/api/app/outlet", { headers: auth(noPermToken) });
+        expect(getRes.status).toBe(403);
+
+        const postRes = await app.request("/api/app/outlet", {
+            method: "POST",
+            headers: auth(noPermToken),
+            body: JSON.stringify({ name: "RT-OUT-NoPerm", supply_warehouse_slugs: [fgSlug] }),
+        });
+        expect(postRes.status).toBe(403);
+    });
+
+    test("Validation: POST empty supplies → 422; unknown warehouse slug → 400; non-FG warehouse slug → 400", async () => {
+        const emptyRes = await app.request("/api/app/outlet", {
+            method: "POST",
+            headers: auth(superToken),
+            body: JSON.stringify({ name: "RT-OUT-Empty", supply_warehouse_slugs: [] }),
+        });
+        expect(emptyRes.status).toBe(422);
+
+        const unknownRes = await app.request("/api/app/outlet", {
+            method: "POST",
+            headers: auth(superToken),
+            body: JSON.stringify({ name: "RT-OUT-Unknown", supply_warehouse_slugs: ["unknown-wh"] }),
+        });
+        expect(unknownRes.status).toBe(400);
+
+        const nonFgRes = await app.request("/api/app/outlet", {
+            method: "POST",
+            headers: auth(superToken),
+            body: JSON.stringify({ name: "RT-OUT-NonFG", supply_warehouse_slugs: [rmSlug] }),
+        });
+        expect(nonFgRes.status).toBe(400);
+    });
+
+    test("CRUD happy path: POST 201 → GET detail 200 → PUT 200 → DELETE 200 → PATCH restore 200 → DELETE clean 200", async () => {
+        // 1. POST create
+        const createRes = await app.request("/api/app/outlet", {
+            method: "POST",
+            headers: auth(superToken),
+            body: JSON.stringify({ name: "RT-OUT-Surabaya", type: "RETAIL", supply_warehouse_slugs: [fgSlug] }),
+        });
+        expect(createRes.status).toBe(201);
+        const createBody = await createRes.json();
+        expect(ResponseOutletSchema.safeParse(createBody.data).success).toBe(true);
+        const slug = createBody.data.slug;
+
+        // 2. GET detail
+        const detailRes = await app.request(`/api/app/outlet/${slug}`, { headers: auth(superToken) });
+        expect(detailRes.status).toBe(200);
+
+        // 3. PUT update
+        const updateRes = await app.request(`/api/app/outlet/${slug}`, {
+            method: "PUT",
+            headers: auth(superToken),
+            body: JSON.stringify({ name: "RT-OUT-Surabaya Pusat" }),
+        });
+        expect(updateRes.status).toBe(200);
+        const updateBody = await updateRes.json();
+        expect(updateBody.data.name).toBe("RT-OUT-Surabaya Pusat");
+
+        // 4. DELETE softDelete
+        const delRes = await app.request(`/api/app/outlet/${slug}`, {
+            method: "DELETE",
+            headers: auth(superToken),
+        });
+        expect(delRes.status).toBe(200);
+
+        // 5. PATCH restore
+        const restoreRes = await app.request(`/api/app/outlet/restore/${slug}`, {
+            method: "PATCH",
+            headers: auth(superToken),
+        });
+        expect(restoreRes.status).toBe(200);
+
+        // Soft delete again for clean
+        await app.request(`/api/app/outlet/${slug}`, { method: "DELETE", headers: auth(superToken) });
+
+        // 6. DELETE clean
+        const cleanRes = await app.request("/api/app/outlet/clean", {
+            method: "DELETE",
+            headers: auth(superToken),
+        });
+        expect(cleanRes.status).toBe(200);
+    });
+
+    test("Concurrency: 2 parallel POST with same manual code → 1 x 201 + 1 x 400", async () => {
+        const results = await Promise.all([
+            app.request("/api/app/outlet", {
+                method: "POST",
+                headers: auth(superToken),
+                body: JSON.stringify({ name: "RT-OUT-Race 1", code: "OUT_RACE_RT", supply_warehouse_slugs: [fgSlug] }),
+            }),
+            app.request("/api/app/outlet", {
+                method: "POST",
+                headers: auth(superToken),
+                body: JSON.stringify({ name: "RT-OUT-Race 2", code: "OUT_RACE_RT", supply_warehouse_slugs: [fgSlug] }),
+            }),
+        ]);
+        const statuses = results.map((r) => r.status);
+        expect(statuses).toContain(201);
+        expect(statuses).toContain(400);
+    });
+
+    test("Route ordering: DELETE /api/app/outlet/clean does NOT match /:slug handler when trash is empty → 400 not 404", async () => {
+        // Ensure trash is empty
+        await prisma.outlet.deleteMany({ where: { deleted_at: { not: null } } });
+
+        const cleanRes = await app.request("/api/app/outlet/clean", {
+            method: "DELETE",
+            headers: auth(superToken),
+        });
+        // If it matched /:slug, it would look for slug="clean" and return 404 "Outlet tidak ditemukan".
+        // Since it correctly matches /clean, it checks trash count === 0 and throws BadRequestError -> 400 "Tidak ada outlet di trash".
+        expect(cleanRes.status).toBe(400);
+        const body = await cleanRes.json();
+        expect(body.message).toContain("Tidak ada outlet di trash");
+    });
+});

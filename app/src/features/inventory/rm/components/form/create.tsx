@@ -1,0 +1,103 @@
+import { FormProvider, useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useSetAtom } from "jotai";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { DialogFooter } from "@/components/ui/dialog";
+import { errorAtom } from "@/shared/store";
+import { handleApiFormError } from "@/lib/utils/error";
+import type { ApiClientError } from "@/lib/api";
+import { RequestRMSchema, type RequestRMDTO } from "../../rm.schema";
+import { useFormInventoryRM } from "../../use.rm";
+import { RMSupplierTable } from "../rm-supplier-table";
+
+export function CreateRMBody({
+    onSuccess,
+    onCancel,
+}: {
+    onSuccess?: () => void;
+    onCancel?: () => void;
+}) {
+    const { create } = useFormInventoryRM();
+    const setError = useSetAtom(errorAtom);
+    const form = useForm<RequestRMDTO>({
+        resolver: zodResolver(RequestRMSchema) as never,
+        defaultValues: {
+            name: "",
+            barcode: null,
+            min_stock: null,
+            unit: "",
+            raw_mat_category: "",
+            suppliers: [],
+        },
+    });
+
+    const onSubmit = async (body: RequestRMDTO) => {
+        try {
+            await create.mutateAsync(body);
+            onSuccess?.();
+        } catch (e) {
+            // 400-with-field-details → form fields; everything else (422/500/
+            // network) → toast so the failure is never silent.
+            if (!handleApiFormError(e, form.setError)) {
+                setError({ message: (e as ApiClientError).message || "Gagal menambah RM" });
+            }
+        }
+    };
+
+    return (
+        <FormProvider {...form}>
+            <form onSubmit={form.handleSubmit(onSubmit)} className="flex flex-col gap-4">
+                <div className="grid grid-cols-2 gap-3">
+                    <Field label="Nama Material" error={form.formState.errors.name?.message}>
+                        <Input {...form.register("name")} placeholder="Fragrance Oil Rose" />
+                    </Field>
+                    <Field label="Barcode (opsional)">
+                        <Input {...form.register("barcode")} placeholder="RM-0001" />
+                    </Field>
+                </div>
+                <div className="grid grid-cols-3 gap-3">
+                    <Field label="Min Stock">
+                        <Input type="number" step="0.01" {...form.register("min_stock")} />
+                    </Field>
+                    <Field label="Unit (UOM)" error={form.formState.errors.unit?.message}>
+                        <Input {...form.register("unit")} placeholder="Kilogram" />
+                    </Field>
+                    <Field label="Kategori (opsional)">
+                        <Input {...form.register("raw_mat_category")} placeholder="Fragrance Oil" />
+                    </Field>
+                </div>
+                <RMSupplierTable />
+                <DialogFooter>
+                    <Button type="button" variant="outline" onClick={onCancel}>
+                        Batal
+                    </Button>
+                    <Button type="submit" disabled={create.isPending}>
+                        {create.isPending ? "Menyimpan..." : "Tambah"}
+                    </Button>
+                </DialogFooter>
+            </form>
+        </FormProvider>
+    );
+}
+
+function Field({
+    label,
+    error,
+    children,
+}: {
+    label: string;
+    error?: string;
+    children: React.ReactNode;
+}) {
+    return (
+        <div className="flex flex-col gap-1.5">
+            <Label className="text-[10px] font-extrabold uppercase text-muted-foreground">
+                {label}
+            </Label>
+            {children}
+            {error && <span className="text-xs text-destructive">{error}</span>}
+        </div>
+    );
+}
