@@ -122,8 +122,9 @@ app.get("/health", async (c) => {
 
 // Auth & infra: /api/auth (di luar /api/app, infra). Semua modul application digrup
 // di app.routes.ts dan di-mount sekali di /api/app (tambah modul baru di sana, bukan di sini).
-app.route("/api/auth", authRoute);
-app.route("/api/app", appRoutes);
+const routes = app.route("/api/auth", authRoute).route("/api/app", appRoutes);
+
+export type AppType = typeof routes;
 
 app.notFound((c) =>
     c.json(

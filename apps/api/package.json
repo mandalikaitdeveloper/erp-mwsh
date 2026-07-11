@@ -1,6 +1,9 @@
 {
-  "name": "api",
+  "name": "@erp/api",
   "type": "module",
+  "exports": {
+    "./client": "./src/rpc.ts"
+  },
   "prisma": {
     "seed": "bun prisma/seed.ts"
   },
@@ -18,11 +21,12 @@
     "postman:push": "bun scripts/sync-postman.ts push",
     "check:conventions": "bun scripts/check-conventions.ts",
     "check:arch": "NODE_ENV=test ARCH_ONLY=1 bun test --timeout 60000 src/test/arch/",
+    "check": "bun run check:conventions && bun run check:arch",
     "gate": "bun run check:conventions && bun run check:arch && bun run typecheck",
-    "gen:feature": "bun scripts/gen-feature.ts",
-    "prepare": "lefthook install"
+    "gen:feature": "bun scripts/gen-feature.ts"
   },
   "dependencies": {
+    "@erp/shared": "workspace:*",
     "@prisma/adapter-pg": "^7.8.0",
     "@prisma/client": "^7.8.0",
     "bullmq": "^5.78.0",
