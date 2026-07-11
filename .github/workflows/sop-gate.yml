@@ -2,8 +2,7 @@ name: SOP Gate
 
 # Enforces the backend SOP automatically on every push / PR to the main lines.
 # Structural rules (ArchUnitTS) + semantic rules (R002-R007) + typecheck.
-# Does NOT run the full `bun test` suite (tracked separately) so this gate
-# stays green and focused on architecture/convention compliance.
+# Runs backend checks with the api workspace as the working directory.
 
 on:
   push:
@@ -14,6 +13,9 @@ on:
 jobs:
   sop-gate:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/api
     steps:
       - uses: actions/checkout@v5
 
@@ -21,12 +23,11 @@ jobs:
         with:
           bun-version: latest
 
-      - name: Install dependencies
+      - name: Install dependencies (root workspace)
+        working-directory: .
         run: bun install --frozen-lockfile
 
       - name: Generate Prisma client
-        # Needed for the arch tests (test preload imports @prisma/client) and
-        # for typecheck. `generate` reads the schema only — no DB connection.
         run: bunx prisma generate
         env:
           DATABASE_URL: postgresql://user:pass@localhost:5432/db
