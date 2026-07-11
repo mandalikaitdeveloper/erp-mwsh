@@ -1,6 +1,6 @@
 ---
 name: backend-code-review
-description: Use when the user requests a review, analysis, or improvement of backend files (e.g., `.ts`) under the `api/` directory. Do NOT use for frontend files (e.g., `.tsx`). Supports pending-change review, code snippets review, and file-focused review.
+description: Use when the user requests a review, analysis, or improvement of backend files (e.g., `.ts`) under the `apps/api/` directory. Do NOT use for frontend files (e.g., `.tsx`). Supports pending-change review, code snippets review, and file-focused review.
 ---
 
 # Backend Code Review
@@ -9,9 +9,9 @@ description: Use when the user requests a review, analysis, or improvement of ba
 
 - **Pending-change**: review staged/working-tree files before commit
 - **Code snippet**: user pastes a function/class/module excerpt
-- **File-focused**: user points to specific files under `api/`
+- **File-focused**: user points to specific files under `apps/api/`
 
-Do NOT use for frontend code (`.tsx`, `web/`) or code outside `api/`.
+Do NOT use for frontend code (`.tsx`, `web/`) or code outside `apps/api/`.
 
 ## How to use
 

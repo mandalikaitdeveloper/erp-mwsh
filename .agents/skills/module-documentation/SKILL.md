@@ -1,11 +1,11 @@
 ---
 name: module-documentation
-description: Use when designing a new feature or module in ERP Mandalika BEFORE writing backend or frontend code — to lock the BE→FE contract (schema, endpoints, errors, auth) and prevent contract drift when api/ and app/ are built separately. Also use when asked to document a module/scope, generate Postman collection, or bootstrap global convention docs.
+description: Use when designing a new feature or module in ERP Mandalika BEFORE writing backend or frontend code — to lock the BE→FE contract (schema, endpoints, errors, auth) and prevent contract drift when apps/api and apps/web are built separately. Also use when asked to document a module/scope, generate Postman collection, or bootstrap global convention docs.
 ---
 
 # Module / Contract Documentation (Design-First)
 
-Lock the data contract before coding starts. Schema mirroring between `api/` and `app/` is 1:1 — this doc is the source of truth both sides mirror.
+Lock the data contract before coding starts. Schema mirroring between `apps/api/` and `apps/web/` is 1:1 — this doc is the source of truth both sides mirror.
 
 **Order:** `superpowers:brainstorming` (what & why) → **`module-documentation`** (contract) → `backend-dev-flow` → `frontend-dev-flow`
 
