@@ -21,6 +21,7 @@ const config = defineConfig({
   },
   plugins: [
     devtools(),
+    // @ts-expect-error nitro-nightly types omit rollupConfig (valid at runtime)
     nitro({ rollupConfig: { external: [/^@sentry\//] } }),
     tailwindcss(),
     tanstackStart({

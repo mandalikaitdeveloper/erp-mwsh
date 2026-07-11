@@ -2,7 +2,10 @@
   "name": "@erp/api",
   "type": "module",
   "exports": {
-    "./client": "./src/rpc.ts"
+    "./client": {
+      "types": "./dist/rpc.d.ts",
+      "default": "./src/rpc.ts"
+    }
   },
   "prisma": {
     "seed": "bun prisma/seed.ts"
@@ -15,6 +18,7 @@
     "worker": "bun src/worker.ts",
     "worker:dev": "bun --hot src/worker.ts",
     "typecheck": "tsc --noEmit",
+    "build": "prisma generate && tsc -p tsconfig.build.json",
     "test": "NODE_ENV=test bun test --serial",
     "test:setup": "bunx prisma generate && DATABASE_URL=\"postgresql://mandalika@localhost:5432/erp_v1_test?schema=public\" bunx prisma migrate deploy",
     "postman:validate": "bun scripts/sync-postman.ts validate",

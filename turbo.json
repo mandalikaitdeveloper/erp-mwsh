@@ -1,10 +1,10 @@
 {
   "$schema": "https://turbo.build/schema.json",
   "tasks": {
-    "typecheck": { "dependsOn": ["^typecheck"] },
-    "check": { "dependsOn": ["^typecheck"] },
-    "test": { "dependsOn": ["^typecheck"] },
-    "gate": { "dependsOn": ["^typecheck"] },
+    "typecheck": { "dependsOn": ["^build"] },
+    "check": { "dependsOn": ["^build"] },
+    "test": { "dependsOn": ["^build"] },
+    "gate": { "dependsOn": ["^build"] },
     "build": { "dependsOn": ["^build"], "outputs": ["dist/**", ".output/**"] },
     "dev": { "cache": false, "persistent": true }
   }
