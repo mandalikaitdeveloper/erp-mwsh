@@ -25,6 +25,14 @@
 !/skills/compress/**
 !/skills/feature-context-load
 !/skills/feature-context-load/**
+!/skills/frontend-dev-flow
+!/skills/frontend-dev-flow/**
+!/skills/frontend-query-hooks
+!/skills/frontend-query-hooks/**
+!/skills/frontend-schema-dto
+!/skills/frontend-schema-dto/**
+!/skills/frontend-service
+!/skills/frontend-service/**
 !/skills/module-documentation
 !/skills/module-documentation/**
 !/skills/start-feature

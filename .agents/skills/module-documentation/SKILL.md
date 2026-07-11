@@ -5,7 +5,7 @@ description: Use when designing a new feature or module in ERP Mandalika BEFORE 
 
 # Module / Contract Documentation (Design-First)
 
-Lock the data contract before coding starts. Schema mirroring between `apps/api/` and `apps/web/` is 1:1 — this doc is the source of truth both sides mirror.
+Lock the data contract before coding starts. The schema itself is a single source in `@erp/shared` (both sides import it); this doc captures the surrounding contract — endpoints, errors, auth, flows — not a schema to mirror.
 
 **Order:** `superpowers:brainstorming` (what & why) → **`module-documentation`** (contract) → `backend-dev-flow` → `frontend-dev-flow`
 
@@ -58,7 +58,7 @@ apps/api/docs/postman/erp-mandalika.postman_collection.json  # single global col
 | 0 | Meta | Base path, source folder, tests path, Prisma model, 1-2 sentence description |
 | 1 | Scope & Features | Feature→endpoint table; explicit Out of scope list |
 | 2 | Architecture & Flow | Layer map + ≥1 Mermaid flow diagram |
-| 3 | DTO / Schema (SSOT) | **Verbatim Zod block** from `.schema.ts` + field table + `z.input`/`z.infer` DTOs + Prisma enums. No fabrication. |
+| 3 | DTO / Schema (SSOT) | **Verbatim Zod block** from `packages/shared/src/<path>/[feature].schema.ts` (the source; BE re-exports it) + field table + `z.input`/`z.infer` DTOs + `@erp/shared` enums. No fabrication. |
 | 4 | Routing | Method, Path, Body/Query, status codes (201 create, 202 enqueue, 200 read), main errors |
 | 5 | Database / Index | Prisma model snippet + `@@index` + special migrations |
 | 6 | Error catalog | HTTP code → message → trigger, verbatim from `ApiError(...)` |
@@ -68,7 +68,7 @@ apps/api/docs/postman/erp-mandalika.postman_collection.json  # single global col
 
 ### Per-scope `frontend-integration.md` — BE→FE contract
 
-Include: BE Zod schema verbatim + field table; FE mirror schema (`z.input`/`z.infer`, `z.coerce.date()`, enums from `@/shared/types`); endpoint table with status codes matching controller; **full service code** (exported functions, not class); **5 hooks full code** (READ/WRITE/ACTION/TableState/QueryWrapper) with queryKey + invalidation; Mermaid CRUD flows; BE edge cases (debounce, trash mode, FK pre-check, import wizard).
+Include: the shared Zod schema location (`@erp/shared/<path>/[feature].schema`) + field table (no FE mirror to restate — both sides import it); enums from `@erp/shared`; endpoint table with status codes matching controller; **full service code** (exported functions, not class); **5 hooks full code** (READ/WRITE/ACTION/TableState/QueryWrapper) with queryKey + invalidation; Mermaid CRUD flows; BE edge cases (debounce, trash mode, FK pre-check, import wizard).
 
 **Exclude:** React/JSX components → `frontend-dev-flow`; FE tests → `frontend-testing`; styling → `frontend-ui-design`. Global conventions → link, don't duplicate.
 
@@ -77,8 +77,8 @@ Include: BE Zod schema verbatim + field table; FE mirror schema (`z.input`/`z.in
 An endpoint is not ready for frontend until ALL are met:
 
 1. **Documented** — request + response schema in `frontend-integration.md` (verbatim BE Zod + FE mirror)
-2. **Diff = 0** — fields, enums, optional/required, defaults are identical BE↔FE. State explicitly: "diff vs BE = empty"
-3. **Parse test passes** — real BE response passes `ResponseSchema.safeParse()` in `bun test`
+2. **Single source** — BE and FE import the same `@erp/shared/<path>/[feature].schema`. There is no mirror to diff (drift is impossible by construction).
+3. **Parse test passes** — a real BE response passes `@erp/shared` `ResponseSchema.safeParse()` in `bun test` (validates the shared schema against actual serialized output)
 4. **Postman entry** — scope folder + endpoint items in the collection
 5. *(Optional)* FE mock — if FE must run before BE: mock with same schema shape
 
@@ -88,7 +88,7 @@ Never fabricate. Unknown field → write `TBD <!-- verify -->`.
 
 | Source | For |
 |---|---|
-| `apps/api/src/modules/application/<scope>/*.schema.ts` | Verbatim Zod → §B #3 |
+| `packages/shared/src/<path>/*.schema.ts` (source; BE `apps/api/.../*.schema.ts` re-exports) | Verbatim Zod → §B #3 |
 | `*.service.ts` | Business logic, error catalog, limits → #6 |
 | `*.controller.ts` | Status codes from `ApiResponse.sendSuccess(c, data, <code>)` → #4 |
 | `*.route.ts` | Endpoint list + middleware → #4 |
@@ -109,7 +109,7 @@ Single file: `apps/api/docs/postman/erp-mandalika.postman_collection.json` (v2.1
 | Missing endpoints in routing table | Grep `\.(get\|post\|put\|patch\|delete)\(` in `*.route.ts` |
 | Global conventions duplicated per scope | Write once in `CONVENTIONS.md`; per-scope links only |
 | FE doc includes React components or tests | Out of scope — remove; delegate to `frontend-dev-flow`/`frontend-testing` |
-| FE schema not diffed against BE | §C #2: diff fields+enums+defaults; diff = bug |
+| FE re-declaring a schema instead of importing `@erp/shared` | Import the shared schema directly; there is no mirror to diff |
 | Postman root rewritten (other scopes lost) | Upsert per folder, never replace root `item` array |
 
 ## Cross-references

@@ -94,17 +94,17 @@ enum <ENUM> {
 }
 ```
 
-Lokasi BE: `prisma/schema.prisma`. FE import via `@/shared/types` — **JANGAN duplikasi literal**.
+Lokasi BE: `prisma/schema.prisma`. FE import via `@erp/shared` — **JANGAN duplikasi literal**.
 
 ---
 
-## 2. FE Schema Mirror
+## 2. FE Schema (Impor Langsung dari `@erp/shared`)
 
-**File**: `apps/web/src/features/<module>/<scope>/<scope>.schema.ts` 🚧 TBD
+**Import**: `@erp/shared/<path>/<scope>.schema` — tidak ada mirror lokal.
 
 ```ts
 import { z } from "zod";
-import { <ENUM> } from "@/shared/types";
+import { <ENUM> } from "@erp/shared";
 
 export const Request<Scope>Schema = z.object({
     field_1: z.string().min(1).max(100, "Maksimal 100 karakter"),
@@ -180,7 +180,7 @@ Error:
 
 ```ts
 import { apiFetch } from "@/lib/api"; // fetch wrapper: Bearer + 401-refresh + unwrap envelope
-import { STATUS } from "@/shared/types";
+import { STATUS } from "@erp/shared";
 import type {
     Request<Scope>DTO,
     Response<Scope>DTO,
@@ -281,7 +281,7 @@ import type {
     Query<Scope>DTO,
     RequestBulkStatus<Scope>DTO,
 } from "./<scope>.schema";
-import type { STATUS } from "@/shared/types";
+import type { STATUS } from "@erp/shared";
 
 const ROUTE = "/(application)/<module>/<scope>/";
 

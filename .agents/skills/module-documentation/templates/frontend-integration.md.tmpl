@@ -23,9 +23,9 @@ Frontend module path **WAJIB** cermin backend. Diff struktur = sinkronisasi rusa
 | Route agg   | `<module>.route.ts` (mount sub-route di app.ts)          | route file `index.tsx` (`createFileRoute` + loader prefetch)         |
 | Components  | —                                                        | `apps/web/src/features/<module>/components/` atau route co-located         |
 
-**Naming sub-module (leaf-prefix — nama folder daun saja, mirror backend `[leaf].schema.ts`)**:
+**Naming sub-module (leaf-prefix — nama folder daun saja, impor dari `@erp/shared`)**:
 
-- Schema: `<scope>.schema.ts` (Request/Response/Query + DTO, mirror 1:1 BE).
+- Schema: import langsung dari `@erp/shared/<path>/<scope>.schema` — tidak ada mirror lokal.
 - Service: `<scope>.service.ts` — **fungsi terekspor** (bukan class); import `import * as <scope>Service from "..."`.
 - Queries: `<scope>.queries.ts` — queryOptions factory (single source queryKey+queryFn).
 - Hook: `use.<scope>.ts` — export `use<Scope>`, `useForm<Scope>`, `useAction<Scope>`, `use<Scope>TableState`, `use<Scope>Query`.
@@ -48,7 +48,7 @@ Berlaku untuk **SEMUA** scope di bawah `<module>`. Detail lengkap di [frontend-s
 - **Debounce + URL state**: `useDebounce(search, 500)` (`@/shared/hooks`) + sync URL via TanStack Router `useSearch`/`navigate({ search })` (type-safe `validateSearch`) — bukan `URLSearchParams`/`useQueryParams` manual.
 - **Hook split**: WAJIB 5 hook per scope — READ / WRITE / ACTION / TableState / Query-wrapper. Campur = SOP dilanggar.
 - **Design system**: Gold/Zinc — `bg-primary` (#D4AF37), Plus Jakarta Sans, IBM Plex Mono untuk SKU/kode, `rounded-xl` card, label `uppercase text-[10px] font-extrabold text-muted-foreground`.
-- **Thin client**: tidak ada business logic di FE — semua hitung/validasi domain di backend. FE hanya validasi format input via Zod (mirror BE).
+- **Thin client**: tidak ada business logic di FE — semua hitung/validasi domain di backend. FE validasi format input via Zod (impor langsung dari `@erp/shared`).
 
 ---
 
