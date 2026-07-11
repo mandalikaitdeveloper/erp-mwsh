@@ -1,7 +1,7 @@
 # SOP Design Rules — Design-Time Checklist
 
 Load this when brainstorming, or writing a spec/plan, for backend work under
-`api/src/modules/**`. Every backend spec MUST include the **SOP Compliance**
+`apps/api/src/modules/**`. Every backend spec MUST include the **SOP Compliance**
 section (template at the bottom) addressing each applicable rule. The gate ID in
 each rule links to its commit-time enforcer in
 [architecture-tests.md](./architecture-tests.md) /
