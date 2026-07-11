@@ -7,14 +7,14 @@ description: "Use when starting a new backend feature or adding endpoints in ERP
 
 Stack: Hono + Prisma v6 (PostgreSQL) + Bun. Auth: PASETO Bearer + httpOnly refresh cookie. Async: BullMQ + Redis. Tests: `bun test`.
 
-Always build backend first (bottom-up: Database → Routes), then frontend (`frontend-dev-flow`).
+Build order is **contract-first, then parallel**: do Layer A (Database) → Layer B (Schema, authored in `packages/shared`) in order — they decide the shape. **Once Layer B is committed, `frontend-dev-flow` can start in parallel** (it imports the same `@erp/shared` schema) while the backend continues Layer C (Service) → D/E (Controller/Routes) → F (Testing).
 
 ## Layer → Skill Map
 
 | Step | Layer | Skill |
 |------|-------|-------|
 | A | Prisma model + index | `backend-database` |
-| B | Zod Schema & DTO | `backend-schema-dto` |
+| B | Zod Schema & DTO (source in `packages/shared`, BE re-exports) | `backend-schema-dto` |
 | C | Service / business logic | `backend-service` |
 | D | Controller (HTTP handler) | `backend-controller-routes` |
 | E | Routes (Hono + validate) | `backend-controller-routes` |
