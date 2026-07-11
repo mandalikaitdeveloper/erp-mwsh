@@ -200,7 +200,7 @@ Lokasi: `prisma/schema.prisma`. FE wajib re-derive dari `@/shared/types` — **j
 
 Schema di atas adalah kontrak. FE mirror di:
 
-- Schema: `app/src/features/<module>/<scope>/<scope>.schema.ts` (leaf-prefix — nama folder daun saja)
+- Schema: `apps/web/src/features/<module>/<scope>/<scope>.schema.ts` (leaf-prefix — nama folder daun saja)
 - DTO export: `Request<Scope>DTO`, `Response<Scope>DTO`, `Query<Scope>DTO`
 
 Detail mirror, naming leaf-prefix, dan rules `z.input`/`z.infer` ada di [../frontend-integration.md](../frontend-integration.md).

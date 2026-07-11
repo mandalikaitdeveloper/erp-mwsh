@@ -3,7 +3,7 @@
 **Kontrak BE→FE** untuk scope ini: schema, endpoint routing, service (fungsi terekspor), queryOptions factory, hook layer, dan flow Mermaid. **Komponen React/JSX** → [frontend-dev-flow](../../../../.claude/skills/frontend-dev-flow/SKILL.md). **Testing FE** → [frontend-testing](../../../../.claude/skills/frontend-testing/SKILL.md).
 
 **Backend scope path**: `apps/api/src/modules/application/<scope-path>/`
-**Frontend feature path**: `app/src/features/<module>/` (schema/service/queries/hooks) — route entry di `app/src/app/(application)/<module>/<scope>/`
+**Frontend feature path**: `apps/web/src/features/<module>/` (schema/service/queries/hooks) — route entry di `apps/web/src/app/(application)/<module>/<scope>/`
 **Endpoint base**: `/api/app/<base-path>/<scope-path>`
 **Status FE**: 🚧 TBD <!-- ubah ke ✅ Ready setelah file FE dibuat -->
 
@@ -100,7 +100,7 @@ Lokasi BE: `prisma/schema.prisma`. FE import via `@/shared/types` — **JANGAN d
 
 ## 2. FE Schema Mirror
 
-**File**: `app/src/features/<module>/<scope>/<scope>.schema.ts` 🚧 TBD
+**File**: `apps/web/src/features/<module>/<scope>/<scope>.schema.ts` 🚧 TBD
 
 ```ts
 import { z } from "zod";
@@ -176,7 +176,7 @@ Error:
 
 ## 4. Service — FULL CODE (fungsi terekspor, bukan class)
 
-**File**: `app/src/features/<module>/<scope>/<scope>.service.ts` 🚧 TBD
+**File**: `apps/web/src/features/<module>/<scope>/<scope>.service.ts` 🚧 TBD
 
 ```ts
 import { apiFetch } from "@/lib/api"; // fetch wrapper: Bearer + 401-refresh + unwrap envelope
@@ -222,7 +222,7 @@ export const bulkStatus = (body: RequestBulkStatus<Scope>DTO): Promise<void> =>
 
 ## 5. queryOptions Factory + Route Loader
 
-**File**: `app/src/features/<module>/<scope>/<scope>.queries.ts` 🚧 TBD — single source `queryKey`+`queryFn`, dikonsumsi BOTH route loader (SSR prefetch) DAN READ hook.
+**File**: `apps/web/src/features/<module>/<scope>/<scope>.queries.ts` 🚧 TBD — single source `queryKey`+`queryFn`, dikonsumsi BOTH route loader (SSR prefetch) DAN READ hook.
 
 ```ts
 import { queryOptions } from "@tanstack/react-query";
@@ -243,7 +243,7 @@ export const <scope>Queries = {
 };
 ```
 
-**Route loader** (`app/src/app/(application)/<module>/<scope>/index.tsx`):
+**Route loader** (`apps/web/src/app/(application)/<module>/<scope>/index.tsx`):
 
 ```ts
 import { createFileRoute } from "@tanstack/react-router";
@@ -263,7 +263,7 @@ export const Route = createFileRoute("/(application)/<module>/<scope>/")({
 
 ## 6. Hooks — 5 Hook Split FULL CODE
 
-**File**: `app/src/features/<module>/<scope>/use.<scope>.ts` 🚧 TBD. queryKey/queryFn HANYA dari factory §5 — jangan re-declare inline.
+**File**: `apps/web/src/features/<module>/<scope>/use.<scope>.ts` 🚧 TBD. queryKey/queryFn HANYA dari factory §5 — jangan re-declare inline.
 
 ```ts
 import { useState, useEffect, useCallback, useMemo } from "react";

@@ -93,7 +93,7 @@ Never fabricate. Unknown field → write `TBD <!-- verify -->`.
 | `*.controller.ts` | Status codes from `ApiResponse.sendSuccess(c, data, <code>)` → #4 |
 | `*.route.ts` | Endpoint list + middleware → #4 |
 | `apps/api/prisma/schema.prisma` | Fields, indexes, relations, enums → #5 |
-| `app/src/features/<module>/**` | Diff FE schema vs BE → §C #2 |
+| `apps/web/src/features/<module>/**` | Diff FE schema vs BE → §C #2 |
 
 ## Postman Rules
 

@@ -5,8 +5,8 @@
 Mengikuti SOP canonical [frontend-dev-flow](../../../../.claude/skills/frontend-dev-flow/SKILL.md) (stack: TanStack Start + TanStack Router/Query).
 
 **Backend base path**: `/api/app/<base-path>`
-**Frontend feature logic**: `app/src/features/<module>/`
-**Frontend route entry**: `app/src/app/(application)/<module>/`
+**Frontend feature logic**: `apps/web/src/features/<module>/`
+**Frontend route entry**: `apps/web/src/app/(application)/<module>/`
 
 > **Status FE**: <ringkas — mis. "🚧 belum implementasi (per YYYY-MM-DD); BE sudah lengkap untuk N scope">. Per-scope FE doc menyiapkan rencana lengkap mengikuti SOP `frontend-dev-flow`.
 
@@ -18,10 +18,10 @@ Frontend module path **WAJIB** cermin backend. Diff struktur = sinkronisasi rusa
 
 | Layer       | Backend                                                  | Frontend                                                              |
 | :---------- | :------------------------------------------------------- | :------------------------------------------------------------------- |
-| Module      | `apps/api/src/modules/application/<module>/`                  | logic: `app/src/features/<module>/` · route: `app/src/app/(application)/<module>/` |
-| Scope `<a>` | `apps/api/src/modules/application/<module>/<a>/`              | files `app/src/features/<module>/<module>.<a>.*` · route `app/src/app/(application)/<module>/<a>/` |
+| Module      | `apps/api/src/modules/application/<module>/`                  | logic: `apps/web/src/features/<module>/` · route: `apps/web/src/app/(application)/<module>/` |
+| Scope `<a>` | `apps/api/src/modules/application/<module>/<a>/`              | files `apps/web/src/features/<module>/<module>.<a>.*` · route `apps/web/src/app/(application)/<module>/<a>/` |
 | Route agg   | `<module>.route.ts` (mount sub-route di app.ts)          | route file `index.tsx` (`createFileRoute` + loader prefetch)         |
-| Components  | —                                                        | `app/src/features/<module>/components/` atau route co-located         |
+| Components  | —                                                        | `apps/web/src/features/<module>/components/` atau route co-located         |
 
 **Naming sub-module (leaf-prefix — nama folder daun saja, mirror backend `[leaf].schema.ts`)**:
 
