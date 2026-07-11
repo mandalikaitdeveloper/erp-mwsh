@@ -12,9 +12,8 @@ Default to using Bun instead of Node.js.
 ## APIs
 
 - `Bun.serve()` supports WebSockets, HTTPS, and routes. Don't use `express`.
-- `bun:sqlite` for SQLite. Don't use `better-sqlite3`.
-- `Bun.redis` for Redis. Don't use `ioredis`.
-- `Bun.sql` for Postgres. Don't use `pg` or `postgres.js`.
+- Postgres access goes through **Prisma 7** with `@prisma/adapter-pg` (`pg`). Do not swap this for `Bun.sql`.
+- Redis / queues use **ioredis + BullMQ** in `apps/api`. Do not swap this for `Bun.redis`.
 - `WebSocket` is built-in. Don't use `ws`.
 - Prefer `Bun.file` over `node:fs`'s readFile/writeFile
 - Bun.$`ls` instead of execa.
@@ -33,7 +32,7 @@ test("hello world", () => {
 
 ## Frontend
 
-Use HTML imports with `Bun.serve()`. Don't use `vite`. HTML imports fully support React, CSS, Tailwind.
+The frontend (`apps/web`) uses **Vite 8 + TanStack Start + React 19**. Do not replace Vite with Bun HTML imports.
 
 Server:
 
@@ -114,10 +113,10 @@ the `start-feature` skill. It checks that a `feature/*`, `bugfix/*`, or
 **No exceptions.** Design commits on `dev`/`main`/`staging` bypass the PR
 workflow. Branch first, then brainstorm.
 
-## Backend SOP — design-time enforcement (`api/src/modules/**`)
+## Backend SOP — design-time enforcement (`apps/api/src/modules/**`)
 
 When brainstorming, or writing a spec/plan, for backend work under
-`api/src/modules/**`, you MUST:
+`apps/api/src/modules/**`, you MUST:
 
 1. Load `docs/conventions/sop-design-rules.md` and apply it.
 2. Apply the relevant `backend-*` skills (`backend-dev-flow`, `backend-schema-dto`,
@@ -130,4 +129,4 @@ When brainstorming, or writing a spec/plan, for backend work under
 4. Do NOT finalize a backend spec or plan until that section is complete (every
    row filled).
 
-Frontend (`app/`, `web/`) and non-`api/` work are exempt.
+Frontend (`apps/web/`) and non-`api/` work are exempt.
