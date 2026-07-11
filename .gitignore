@@ -10,3 +10,10 @@ dist/
 **/.env
 **/.env.*
 !**/.env.example
+
+# External AI tooling (Google Antigravity/Gemini, OpenCode) — local, not part
+# of the monorepo source. Managed by those tools, kept out of git.
+.opencode/
+GEMINI.md
+.gemini/config.json
+.gemini/settings.json
