@@ -48,9 +48,9 @@ const mapFGResponse = (fg: FGWithRelations): ResponseFGDTO => ({
     unit: fg.unit?.name ?? null,
     description: fg.description ?? null,
     updated_by: fg.updated_by ?? null,
-    created_at: fg.created_at.toISOString(),
-    updated_at: fg.updated_at.toISOString(),
-    deleted_at: fg.deleted_at?.toISOString() ?? null,
+    created_at: fg.created_at,
+    updated_at: fg.updated_at,
+    deleted_at: fg.deleted_at,
     forecast_param: fg.forecast_param
         ? {
               z_value: fg.forecast_param.z_value.toNumber(),
