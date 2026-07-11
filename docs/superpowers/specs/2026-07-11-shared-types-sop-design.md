@@ -76,9 +76,9 @@ Per feature — **exactly 4 pairs**, authored in `@erp/shared`:
 | `Param[F]Schema` + `Param[F]DTO` | `z.input<>` | route params (`/:id`, `/:slug`) |
 | `Response[F]Schema` + `Response[F]DTO` | `z.infer<>` | **wire (serialized) shape** |
 
-1. **Response = wire shape.** Dates as `z.iso.datetime()` (string); decimals as the BE-serialized primitive (number/string) — never `z.date()`/`Date`. A single schema works both sides because BE already serializes to string.
+1. **Response dates use `z.coerce.date()`.** Works both sides by construction: BE returns `Date` → Hono serializes to ISO string → FE parses the same schema → `z.coerce.date()` coerces string back to `Date`. (Correction to an earlier draft that said string dates — actual BE code already uses `z.coerce.date()`.) Decimals as the BE-serialized primitive (number/string).
 2. **Base schema only.** No `RequestCreate*`/`RequestUpdate*` variants in the file — consumers apply `.partial()`/`.pick()`/`.omit()` at their layer (BE route, FE form).
-3. **Enums from `@erp/shared/enums`** — canonical source; never redefine inline; never `import from "@prisma/client"` into shared.
+3. **Enums are canonical const-arrays in `@erp/shared/enums`, value-matched to Prisma.** The enum **source of truth is the Prisma schema** (the DB), not the FE hand-list (which is incomplete — e.g. missing `SupplierCurrency`). `@erp/shared/enums.ts` re-declares each as a `const [...] as const` array whose values exactly match the Prisma enum. **6 of 28 BE schemas** currently `import { X } from "@prisma/client"` and do `z.enum(PrismaEnum)`; migrating them **rewrites** those to `z.enum(SHARED_ENUM)` so `@erp/shared` stays zod-only (no Prisma import leaks to FE). Enum↔Prisma value parity is (re)checked by SP3. Never `import from "@prisma/client"` into shared.
 4. **`@erp/shared` is zod-only.** No Prisma, no Hono, no framework/runtime imports (existing package constraint, preserved).
 5. **FE-only needs extend locally.** Form-only fields not in the contract → FE does `SharedRequestSchema.extend({...})` in the feature; the shared schema stays the pure contract.
 6. **BE-internal schemas stay in the BE module file** (service-only validation that never crosses the wire) — not shared.
@@ -90,7 +90,7 @@ Per feature — **exactly 4 pairs**, authored in `@erp/shared`:
 **Scope: BE-backed modules only** (the contract set, ~19). FE-only modules with no BE counterpart (`bom, finance, forecasts, manufacturing-v2, purchase, recipes, consolidation, recomendation-v2`, `inventory/{monitoring,period,transaction}`, `master/account`) are **untouched here** — deleted in SP4. Migrating their schemas would be wasted work.
 
 **Order (per-module tasks, parallel-safe within a phase):**
-1. **Scaffold shared:** create `enums.ts` (move FE-local enums verbatim), `http.ts` (envelope), add the `"./*"` wildcard export, keep zod-only. Verify `@erp/shared` typecheck + existing tests.
+1. **Scaffold shared:** create `enums.ts` — the union of the FE-local enum const-arrays **plus** every Prisma enum used by BE schemas (`FGStatus`, `GENDER`, `OutletType`, `SupplierCurrency`, `SupplierSource`, `WarehouseType`), each authored as a `const [...] as const` whose values match the Prisma schema (audit `apps/api/prisma/schema.prisma`). Add `http.ts` (envelope), the `"./*"` wildcard export, keep zod-only. Verify `@erp/shared` typecheck + existing tests.
 2. **Per BE-backed feature** (parallel batches):
    a. Author `@erp/shared/[path]/[f].schema.ts` from the **BE schema as source** (reconcile FE drift → BE wins; move deliberate FE extensions to local `.extend()`).
    b. Switch BE `[f].schema.ts` to `export * from "@erp/shared/[path]/[f].schema"` (+ retain BE-internal schemas).
