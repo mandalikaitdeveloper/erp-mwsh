@@ -7,7 +7,13 @@ description: Use when creating or modifying Zod validation schemas and DTOs in `
 
 Static type contract layer. Schema = single source of truth for request/response shapes used by service, controller, and frontend.
 
-**Location:** `apps/api/src/modules/application/[feature]/[feature].schema.ts`
+**Location (source):** `packages/shared/src/<path>/[feature].schema.ts` (`<path>` mirrors the BE module tree, minus `application/`).
+**BE module file** `apps/api/src/modules/application/[feature]/[feature].schema.ts` re-exports the contract:
+```ts
+export * from "@erp/shared/<path>/[feature].schema";
+// + BE-internal schemas here (service/worker payloads that never cross the wire)
+```
+The frontend imports the same `@erp/shared/<path>/[feature].schema` directly — no mirror.
 
 ## Iron Law: Base Schema Only in Schema File
 
@@ -37,6 +43,8 @@ export type RequestUserDTO = z.input<typeof RequestUserSchema>;
 
 Use `z.input<>` for Request/Query/Param (pre-transform values). Use `z.infer<>` for Response.
 
+**Enums:** import canonical arrays from `@erp/shared/enums` (value-matched to Prisma). Never redefine inline; never `import { X } from "@prisma/client"` — that would leak Prisma into `@erp/shared` and the frontend. Example: `import { SupplierSource } from "@erp/shared/enums"; source: z.enum(SupplierSource)`.
+
 ## Complete Example
 
 ```ts
@@ -55,7 +63,7 @@ export const ResponseUserSchema = z.object({
     name:       z.string(),
     email:      z.string(),
     is_active:  z.boolean(),
-    created_at: z.string().datetime(),
+    created_at: z.coerce.date(),
 });
 export type ResponseUserDTO = z.infer<typeof ResponseUserSchema>;
 
@@ -75,7 +83,7 @@ export type ParamUserDTO = z.input<typeof ParamUserSchema>;
 ## Rules
 
 - List type = `Array<ResponseFeatureDTO>` at consumer — no `ResponseListFeatureSchema`
-- Frontend mirrors schema 1:1 — field changes = API contract change, sync both
+- Frontend imports the same schema from `@erp/shared` — one source, no mirror to drift (see `frontend-schema-dto`)
 - Validate in route via `validate("json", RequestUserSchema)` — don't duplicate in controller/service
 - Linter R005 enforces: every exported `XSchema` must have matching `XDTO`
 
@@ -92,4 +100,4 @@ export type ParamUserDTO = z.input<typeof ParamUserSchema>;
 - `backend-database` — Prisma model (previous layer)
 - `backend-service` — consumes `RequestFeatureDTO` / `Partial<RequestFeatureDTO>`
 - `backend-controller-routes` — `validate("json", RequestFeatureSchema.partial())` inline in route
-- `frontend-schema-dto` — frontend must mirror this schema 1:1
+- `frontend-schema-dto` — frontend imports this schema directly from `@erp/shared`
