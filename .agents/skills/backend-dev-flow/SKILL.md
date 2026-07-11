@@ -1,6 +1,6 @@
 ---
 name: backend-dev-flow
-description: "Use when starting a new backend feature or adding endpoints in ERP Mandalika (api/src/modules/application/[module]/[feature]/ — Hono + Prisma + Bun). Orchestrator for the end-to-end backend SOP: Database → Schema → Service → Controller/Routes → Testing."
+description: "Use when starting a new backend feature or adding endpoints in ERP Mandalika (apps/api/src/modules/application/[module]/[feature]/ — Hono + Prisma + Bun). Orchestrator for the end-to-end backend SOP: Database → Schema → Service → Controller/Routes → Testing."
 ---
 
 # Backend Dev Flow (SOP Orchestrator)
@@ -26,7 +26,7 @@ Always build backend first (bottom-up: Database → Routes), then frontend (`fro
 ## Directory Structure
 
 ```
-api/src/modules/application/[module]/[feature]/
+apps/api/src/modules/application/[module]/[feature]/
 ├── [feature].schema.ts       # Zod Request/Response/Query + DTO
 ├── [feature].service.ts      # business logic, Prisma, raw SQL
 ├── [feature].controller.ts   # thin HTTP handler
@@ -39,11 +39,11 @@ api/src/modules/application/[module]/[feature]/
     ├── queue/{[feature]-import.queue.ts, [feature]-import.worker.ts}
     └── bulk/bulk.upsert.ts
 
-api/prisma/schema.prisma
-api/src/test/[feature]/       # tests — separate from module
+apps/api/prisma/schema.prisma
+apps/api/src/test/[feature]/       # tests — separate from module
 ```
 
-> Auth/infra modules (auth, health) live at `api/src/modules/[name]/` — outside `application/`.
+> Auth/infra modules (auth, health) live at `apps/api/src/modules/[name]/` — outside `application/`.
 
 ## Cross-Cutting Rules (all steps)
 

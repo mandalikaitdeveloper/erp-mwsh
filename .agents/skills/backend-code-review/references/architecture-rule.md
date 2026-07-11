@@ -66,15 +66,15 @@
 
 - Category: maintainability
 - Severity: critical
-- Description: Modules under `api/src/lib/` should remain reusable, business-agnostic building blocks. They must not encode product/domain-specific rules or business decisions.
+- Description: Modules under `apps/api/src/lib/` should remain reusable, business-agnostic building blocks. They must not encode product/domain-specific rules or business decisions.
 - Suggested fix:
-  - If business logic appears in `api/src/lib/`, extract it into the appropriate `service.ts` module.
+  - If business logic appears in `apps/api/src/lib/`, extract it into the appropriate `service.ts` module.
   - Keep `lib` dependencies clean: avoid importing services or application-specific models into `lib`.
 - Example:
   - Bad:
 
     ```typescript
-    // api/src/lib/formatter.ts
+    // apps/api/src/lib/formatter.ts
     import { UserService } from "../module/application/user/user.service";
 
     export const formatUserName = async (userId: string) => {
@@ -86,11 +86,11 @@
   - Good:
 
     ```typescript
-    // api/src/lib/string-utils.ts
+    // apps/api/src/lib/string-utils.ts
     export const capitalize = (str: string) =>
       str.charAt(0).toUpperCase() + str.slice(1);
 
-    // api/src/module/application/user/user.service.ts
+    // apps/api/src/module/application/user/user.service.ts
     import { capitalize } from "../../../lib/string-utils";
     export const detail = async (id: string) => {
       const user = await prisma.user.findUnique({ where: { id } });

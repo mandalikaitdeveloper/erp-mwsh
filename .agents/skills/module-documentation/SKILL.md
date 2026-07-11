@@ -31,7 +31,7 @@ digraph flow {
 
 ## §A. Global Docs (once per project)
 
-Write once, referenced by every scope doc — never duplicated per scope. Location: `api/docs/`.
+Write once, referenced by every scope doc — never duplicated per scope. Location: `apps/api/docs/`.
 
 | File | Content |
 |---|---|
@@ -42,13 +42,13 @@ Write once, referenced by every scope doc — never duplicated per scope. Locati
 
 ## §B. Per-Scope Contract (main deliverable)
 
-File structure mirrors `api/src/modules/`:
+File structure mirrors `apps/api/src/modules/`:
 
 ```
-api/docs/application/<module>/<scope>/
+apps/api/docs/application/<module>/<scope>/
   README.md                  # BE scope doc
   frontend-integration.md    # BE→FE contract
-api/docs/postman/erp-mandalika.postman_collection.json  # single global collection
+apps/api/docs/postman/erp-mandalika.postman_collection.json  # single global collection
 ```
 
 ### BE Scope README — required sections (in order)
@@ -88,16 +88,16 @@ Never fabricate. Unknown field → write `TBD <!-- verify -->`.
 
 | Source | For |
 |---|---|
-| `api/src/modules/application/<scope>/*.schema.ts` | Verbatim Zod → §B #3 |
+| `apps/api/src/modules/application/<scope>/*.schema.ts` | Verbatim Zod → §B #3 |
 | `*.service.ts` | Business logic, error catalog, limits → #6 |
 | `*.controller.ts` | Status codes from `ApiResponse.sendSuccess(c, data, <code>)` → #4 |
 | `*.route.ts` | Endpoint list + middleware → #4 |
-| `api/prisma/schema.prisma` | Fields, indexes, relations, enums → #5 |
+| `apps/api/prisma/schema.prisma` | Fields, indexes, relations, enums → #5 |
 | `app/src/features/<module>/**` | Diff FE schema vs BE → §C #2 |
 
 ## Postman Rules
 
-Single file: `api/docs/postman/erp-mandalika.postman_collection.json` (v2.1). Structure: root → Module folder → Scope folder → endpoint items. Variables: `base_url`, `access_token`, `refresh_token` (auto-set by Tests script in Login/Refresh). Header: `Authorization: Bearer {{access_token}}`, no CSRF. **Upsert by folder name — never rewrite root** (other scopes would be lost). Validate JSON after edit.
+Single file: `apps/api/docs/postman/erp-mandalika.postman_collection.json` (v2.1). Structure: root → Module folder → Scope folder → endpoint items. Variables: `base_url`, `access_token`, `refresh_token` (auto-set by Tests script in Login/Refresh). Header: `Authorization: Bearer {{access_token}}`, no CSRF. **Upsert by folder name — never rewrite root** (other scopes would be lost). Validate JSON after edit.
 
 ## Common Mistakes
 

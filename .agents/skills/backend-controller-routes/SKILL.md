@@ -7,11 +7,11 @@ description: Use when creating or modifying `[feature].controller.ts` or `[featu
 
 Thin HTTP layer: reads validated payload → calls service → wraps response. No business logic here.
 
-**Location:** `api/src/modules/application/[feature]/[feature].controller.ts` + `[feature].route.ts`
+**Location:** `apps/api/src/modules/application/[feature]/[feature].controller.ts` + `[feature].route.ts`
 
 ## Before Writing Code
 
-1. Read spec: `api/docs/superpowers/specs/<topic>-design.md`
+1. Read spec: `apps/api/docs/superpowers/specs/<topic>-design.md`
 2. Read one neighbor `.controller.ts` + `.route.ts` pair as reference
 3. State contract: method, path, request DTO, response DTO, status codes, logActivity action
 

@@ -9,8 +9,8 @@ Only layer that imports `config/prisma`. Functional exports (not static class). 
 
 ## Before writing any service code
 
-1. Read spec in `api/docs/superpowers/specs/<topic>-design.md`
-2. Read one neighbor `.service.ts` from `api/docs/conventions/reference-features.md`
+1. Read spec in `apps/api/docs/superpowers/specs/<topic>-design.md`
+2. Read one neighbor `.service.ts` from `docs/conventions/reference-features.md`
 3. Identify: needs `$transaction`? needs P2025/P2002 mapping? needs `SELECT FOR UPDATE`?
 
 ## Signature pattern

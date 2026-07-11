@@ -2,7 +2,7 @@
 
 **Kontrak BE→FE** untuk scope ini: schema, endpoint routing, service (fungsi terekspor), queryOptions factory, hook layer, dan flow Mermaid. **Komponen React/JSX** → [frontend-dev-flow](../../../../.claude/skills/frontend-dev-flow/SKILL.md). **Testing FE** → [frontend-testing](../../../../.claude/skills/frontend-testing/SKILL.md).
 
-**Backend scope path**: `api/src/modules/application/<scope-path>/`
+**Backend scope path**: `apps/api/src/modules/application/<scope-path>/`
 **Frontend feature path**: `app/src/features/<module>/` (schema/service/queries/hooks) — route entry di `app/src/app/(application)/<module>/<scope>/`
 **Endpoint base**: `/api/app/<base-path>/<scope-path>`
 **Status FE**: 🚧 TBD <!-- ubah ke ✅ Ready setelah file FE dibuat -->
@@ -19,7 +19,7 @@
 
 ## 1. Schema BE (verbatim)
 
-**Source**: `api/src/modules/application/<scope-path>/<scope>.schema.ts`. FE mirror WAJIB 1:1 (lihat §2). Konvensi nama SOP: `Request<Scope>Schema` / `Response<Scope>Schema` / `Query<Scope>Schema` + DTO.
+**Source**: `apps/api/src/modules/application/<scope-path>/<scope>.schema.ts`. FE mirror WAJIB 1:1 (lihat §2). Konvensi nama SOP: `Request<Scope>Schema` / `Response<Scope>Schema` / `Query<Scope>Schema` + DTO.
 
 ### 1.1 `Request<Scope>Schema`
 
@@ -480,4 +480,4 @@ sequenceDiagram
 - **Service/queries/hooks SOP**: [frontend-service](../../../../.claude/skills/frontend-service/SKILL.md) · [frontend-query-hooks](../../../../.claude/skills/frontend-query-hooks/SKILL.md)
 - **Komponen (List/Form/Dialog/Columns)**: [frontend-dev-flow](../../../../.claude/skills/frontend-dev-flow/SKILL.md)
 - **Testing FE (Vitest + RTL)**: [frontend-testing](../../../../.claude/skills/frontend-testing/SKILL.md)
-- Postman folder: `<Module> → <Scope>` di `api/docs/postman/erp-mandalika.postman_collection.json`.
+- Postman folder: `<Module> → <Scope>` di `apps/api/docs/postman/erp-mandalika.postman_collection.json`.

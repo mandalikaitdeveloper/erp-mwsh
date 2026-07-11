@@ -317,7 +317,7 @@ rtk npm test -- --run src/tests/<scope-path>/
 
 ## 8. Postman testing
 
-Import koleksi `api/docs/postman/erp-mandalika.postman_collection.json` ke Postman. Set environment variables:
+Import koleksi `apps/api/docs/postman/erp-mandalika.postman_collection.json` ke Postman. Set environment variables:
 
 | Var            | Value contoh                          |
 | :------------- | :------------------------------------ |
@@ -380,7 +380,7 @@ Lihat tabel `logging_activities` (model `LoggingActivity`).
 - [ ] Tulis test unit **sebelum** implementasi (TDD).
 - [ ] Tambah `@@index` / migration baru kalau ada filter/sort baru di kolom belum ter-index.
 - [ ] Update dokumen ini (DTO, endpoint table, Postman).
-- [ ] Update folder Postman scope di `api/docs/postman/erp-mandalika.postman_collection.json`.
+- [ ] Update folder Postman scope di `apps/api/docs/postman/erp-mandalika.postman_collection.json`.
 - [ ] `rtk tsc --noEmit` clean.
 - [ ] `rtk bun test src/test/<scope-path>/` semua pass (bukan npm/vitest).
 

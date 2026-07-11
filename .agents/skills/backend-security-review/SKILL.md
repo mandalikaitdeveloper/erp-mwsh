@@ -1,6 +1,6 @@
 ---
 name: backend-security-review
-description: Use when a backend feature in api/src/modules/application/ is done (after backend-dev-flow Step E) and needs a security gate before commit — especially when the feature adds new routes, file imports, raw SQL, or queue workers. Catches authorization gaps, SQL injection, data exposure, and file upload abuse in the Hono + Prisma + Bun stack.
+description: Use when a backend feature in apps/api/src/modules/application/ is done (after backend-dev-flow Step E) and needs a security gate before commit — especially when the feature adds new routes, file imports, raw SQL, or queue workers. Catches authorization gaps, SQL injection, data exposure, and file upload abuse in the Hono + Prisma + Bun stack.
 ---
 
 # Backend Security Review

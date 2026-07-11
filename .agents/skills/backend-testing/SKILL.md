@@ -10,7 +10,7 @@ Runtime: **Bun**. Use `bun test` (not vitest/jest). Import from `bun:test`, not 
 ## Folder structure
 
 ```
-api/src/
+apps/api/src/
 ├── modules/application/[feature]/    ← source
 └── test/[feature]/
     ├── [feature].service.test.ts     ← unit: business logic

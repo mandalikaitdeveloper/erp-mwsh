@@ -7,11 +7,11 @@ description: Use when defining or modifying Prisma models in `schema.prisma` for
 
 Foundation layer of `backend-dev-flow`. Wrong model/index design causes N+1, full table scans, or expensive future migrations.
 
-**Location:** `api/prisma/schema.prisma`
+**Location:** `apps/api/prisma/schema.prisma`
 
 ## Before Writing Code
 
-1. Read spec: `api/docs/superpowers/specs/<topic>-design.md`
+1. Read spec: `apps/api/docs/superpowers/specs/<topic>-design.md`
 2. Read one neighbor model block as reference (e.g., `Outlet*` for master data)
 3. Identify index needs: which columns appear in `where`/`orderBy`/`join`?
 4. State contract: fields, relations, enums, soft-delete, composite key

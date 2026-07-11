@@ -7,7 +7,7 @@ description: Use when creating or modifying Zod validation schemas and DTOs in `
 
 Static type contract layer. Schema = single source of truth for request/response shapes used by service, controller, and frontend.
 
-**Location:** `api/src/modules/application/[feature]/[feature].schema.ts`
+**Location:** `apps/api/src/modules/application/[feature]/[feature].schema.ts`
 
 ## Iron Law: Base Schema Only in Schema File
 

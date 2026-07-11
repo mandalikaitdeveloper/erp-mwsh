@@ -18,8 +18,8 @@ Frontend module path **WAJIB** cermin backend. Diff struktur = sinkronisasi rusa
 
 | Layer       | Backend                                                  | Frontend                                                              |
 | :---------- | :------------------------------------------------------- | :------------------------------------------------------------------- |
-| Module      | `api/src/modules/application/<module>/`                  | logic: `app/src/features/<module>/` · route: `app/src/app/(application)/<module>/` |
-| Scope `<a>` | `api/src/modules/application/<module>/<a>/`              | files `app/src/features/<module>/<module>.<a>.*` · route `app/src/app/(application)/<module>/<a>/` |
+| Module      | `apps/api/src/modules/application/<module>/`                  | logic: `app/src/features/<module>/` · route: `app/src/app/(application)/<module>/` |
+| Scope `<a>` | `apps/api/src/modules/application/<module>/<a>/`              | files `app/src/features/<module>/<module>.<a>.*` · route `app/src/app/(application)/<module>/<a>/` |
 | Route agg   | `<module>.route.ts` (mount sub-route di app.ts)          | route file `index.tsx` (`createFileRoute` + loader prefetch)         |
 | Components  | —                                                        | `app/src/features/<module>/components/` atau route co-located         |
 
@@ -97,11 +97,11 @@ Setiap scope punya `<scope>/frontend-integration.md` sendiri dengan schema verba
 
 ## 5. Checklist saat menambah scope baru ke modul `<Module>`
 
-1. Generate BE scope README via skill `module-documentation` (`api/docs/application/<module>/<new_scope>/README.md`).
-2. Generate per-scope `frontend-integration.md` via skill yang sama (`api/docs/application/<module>/<new_scope>/frontend-integration.md`).
+1. Generate BE scope README via skill `module-documentation` (`apps/api/docs/application/<module>/<new_scope>/README.md`).
+2. Generate per-scope `frontend-integration.md` via skill yang sama (`apps/api/docs/application/<module>/<new_scope>/frontend-integration.md`).
 3. Update tabel §1 (path mirror) dan §4 (index) di dokumen ini — **hanya** tambah baris, jangan rewrite konvensi.
 4. Update tabel sub-modul di `./README.md` (index modul).
-5. Update folder Postman scope di `api/docs/postman/erp-mandalika.postman_collection.json`.
+5. Update folder Postman scope di `apps/api/docs/postman/erp-mandalika.postman_collection.json`.
 6. Setelah FE diimplementasi:
    - Update Status FE di §4 dari `🚧 TBD` → `✅ Ready`.
    - Update tag `🚧 TBD` di per-scope FE doc (di setiap code block) ke `✅ Ready` + tambah link file path.
@@ -115,4 +115,4 @@ Setiap scope punya `<scope>/frontend-integration.md` sendiri dengan schema verba
 - SOP BE canonical: [backend-dev-flow](../../../../.claude/skills/backend-dev-flow/SKILL.md)
 - Auth (Bearer + refresh): [`AUTH.md`](../../../AUTH.md)
 - Module index: [./README.md](./README.md)
-- Postman collection: [`api/docs/postman/erp-mandalika.postman_collection.json`](../../postman/erp-mandalika.postman_collection.json) — folder `<Module>`.
+- Postman collection: [`apps/api/docs/postman/erp-mandalika.postman_collection.json`](../../postman/erp-mandalika.postman_collection.json) — folder `<Module>`.

@@ -1,6 +1,6 @@
 ---
 name: feature-context-load
-description: Use when starting work on an existing or new feature in api/src/modules/ — loads the design spec, relevant Prisma model, a neighbor reference, module README, and gotchas into context BEFORE coding begins. Reduces AI hallucination and SOP drift by anchoring to actual project artifacts.
+description: Use when starting work on an existing or new feature in apps/api/src/modules/ — loads the design spec, relevant Prisma model, a neighbor reference, module README, and gotchas into context BEFORE coding begins. Reduces AI hallucination and SOP drift by anchoring to actual project artifacts.
 ---
 
 # Feature Context Load (Primer Skill)
@@ -16,11 +16,11 @@ Load all relevant context before writing code for a feature. Reduces hallucinati
 
 Input: `<feature path>` e.g. `inventory/transaction/wip`, optional `<reference neighbor>`.
 
-1. **Find spec.** Search `api/docs/superpowers/specs/` for filenames matching the feature keyword. Read the most recent relevant spec. If not found → output: "Spec not found for this feature. Run brainstorming first, or confirm this is a minor change without a spec." and stop.
+1. **Find spec.** Search `apps/api/docs/superpowers/specs/` for filenames matching the feature keyword. Read the most recent relevant spec. If not found → output: "Spec not found for this feature. Run brainstorming first, or confirm this is a minor change without a spec." and stop.
 
-2. **Extract Prisma model.** Open `api/prisma/schema.prisma`, find model(s) matching the feature prefix (e.g. `Wip*` for `wip`). Quote the full model block(s).
+2. **Extract Prisma model.** Open `apps/api/prisma/schema.prisma`, find model(s) matching the feature prefix (e.g. `Wip*` for `wip`). Quote the full model block(s).
 
-3. **Pick neighbor reference.** Check `api/docs/conventions/reference-features.md` — choose by kind:
+3. **Pick neighbor reference.** Check `docs/conventions/reference-features.md` — choose by kind:
    - Feature in `transaction/` → reference another `transaction/` feature (e.g. `transfer/fg/`)
    - Master data → `outlet/`
    - Import feature → existing import feature
@@ -28,9 +28,9 @@ Input: `<feature path>` e.g. `inventory/transaction/wip`, optional `<reference n
 
    Read 4 files from neighbor: `.schema.ts`, `.service.ts`, `.controller.ts`, `.route.ts`. Quote briefly (function signatures + key patterns).
 
-4. **Module README.** Check `api/docs/application/<module>/README.md`. If present, quote relevant sections.
+4. **Module README.** Check `apps/api/docs/application/<module>/README.md`. If present, quote relevant sections.
 
-5. **Gotchas.** Quote `api/docs/conventions/gotchas.md` in full (~200 lines max).
+5. **Gotchas.** Quote `docs/conventions/gotchas.md` in full (~200 lines max).
 
 ## Output Format
 
@@ -40,7 +40,7 @@ Single message:
 ## Feature Context: `<feature-path>`
 
 ### Spec
-> Source: `api/docs/superpowers/specs/<filename>.md`
+> Source: `apps/api/docs/superpowers/specs/<filename>.md`
 > [Quote spec — focus on §Scope, §Architecture, §Data Flow]
 
 ### Prisma Model
@@ -56,7 +56,7 @@ Single message:
 [Quote if available, else "N/A"]
 
 ### Gotchas (active)
-[Full quote of api/docs/conventions/gotchas.md]
+[Full quote of docs/conventions/gotchas.md]
 
 ---
 
@@ -79,6 +79,6 @@ Ready to invoke `backend-dev-flow` to scaffold the feature.
 ## Cross-references
 
 - `backend-dev-flow` — orchestrator usually invoked after this primer
-- `api/docs/conventions/reference-features.md` — gold-standard reference list
-- `api/docs/conventions/gotchas.md` — anti-pattern reminders
-- `api/docs/conventions/linter-rules.md` — rules enforced at pre-commit
+- `docs/conventions/reference-features.md` — gold-standard reference list
+- `docs/conventions/gotchas.md` — anti-pattern reminders
+- `docs/conventions/linter-rules.md` — rules enforced at pre-commit

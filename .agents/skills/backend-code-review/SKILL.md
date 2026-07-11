@@ -25,7 +25,7 @@ Always include actionable fixes. Use `File:Line` references when available.
 
 | Scope | Rule file |
 |---|---|
-| `api/prisma/` (DB schema) | [references/db-schema-rule.md](references/db-schema-rule.md) |
+| `apps/api/prisma/` (DB schema) | [references/db-schema-rule.md](references/db-schema-rule.md) |
 | Controller/service/schema/routes layering | [references/architecture-rule.md](references/architecture-rule.md) |
 | DB operations outside service methods | [references/repositories-rule.md](references/repositories-rule.md) |
 | Prisma Client usage, `$transaction`, raw SQL | [references/sqlalchemy-rule.md](references/sqlalchemy-rule.md) |
