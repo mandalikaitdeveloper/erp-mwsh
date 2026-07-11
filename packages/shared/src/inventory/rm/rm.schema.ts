@@ -1,0 +1,83 @@
+import { z } from "zod";
+import { SupplierSource, SupplierCurrency } from "../../enums.js";
+
+export const SupplierRefSchema = z.object({
+  name: z.string().trim().min(1, "Nama supplier wajib diisi").max(100),
+  country: z.string().trim().min(1, "Negara supplier wajib diisi").max(100),
+  source: z.enum(SupplierSource).default("LOCAL"),
+  currency: z.enum(SupplierCurrency).default("IDR"),
+  addresses: z.string().trim().nullable().optional(),
+  phone: z.string().trim().max(20).nullable().optional(),
+});
+export type SupplierRefDTO = z.input<typeof SupplierRefSchema>;
+
+export const RequestSupplierMaterialSchema = z.object({
+  supplier_slug: z.string().trim().min(1).optional(),
+  supplier: SupplierRefSchema.optional(),
+  unit_price: z.coerce.number().min(0),
+  min_buy: z.coerce.number().min(0).nullable().optional(),
+  lead_time: z.coerce.number().int().positive().nullable().optional(),
+  is_preferred: z.boolean().default(false),
+}).refine((v) => v.supplier_slug != null || v.supplier != null, {
+  message: "Tiap entry butuh `supplier_slug` (existing) atau objek `supplier` (inline-create)",
+});
+export type RequestSupplierMaterialDTO = z.input<typeof RequestSupplierMaterialSchema>;
+
+export const RequestRMSchema = z.object({
+  barcode: z.string().trim().max(50, "Barcode tidak boleh lebih dari 50 karakter").nullable().optional(),
+  name: z.string().trim().min(1, "Nama material wajib diisi").max(255, "Nama material tidak boleh lebih dari 255 karakter"),
+  min_stock: z.coerce.number().min(0).nullable().optional(),
+  unit: z.string().trim().min(1, "Unit tidak boleh kosong"),
+  raw_mat_category: z.string().trim().optional(),
+  suppliers: z.array(RequestSupplierMaterialSchema).optional(),
+});
+export type RequestRMDTO = z.input<typeof RequestRMSchema>;
+
+export const ResponseSupplierMaterialSchema = z.object({
+  supplier_slug: z.string(),
+  supplier_name: z.string(),
+  supplier_country: z.string().nullable(),
+  supplier_source: z.enum(SupplierSource),
+  supplier_currency: z.enum(SupplierCurrency),
+  unit_price: z.number(),
+  min_buy: z.number().nullable(),
+  lead_time: z.number().nullable(),
+  is_preferred: z.boolean(),
+});
+export type ResponseSupplierMaterialDTO = z.infer<typeof ResponseSupplierMaterialSchema>;
+
+export const ResponseRMSchema = z.object({
+  slug: z.string(),
+  barcode: z.string().nullable(),
+  name: z.string(),
+  min_stock: z.number().nullable(),
+  unit: z.string().nullable(),
+  raw_mat_category: z.object({ slug: z.string(), name: z.string() }).nullable(),
+  suppliers: z.array(ResponseSupplierMaterialSchema).default([]),
+  updated_by: z.string().nullable(),
+  created_at: z.coerce.date(),
+  updated_at: z.coerce.date().nullable(),
+  deleted_at: z.coerce.date().nullable(),
+});
+export type ResponseRMDTO = z.infer<typeof ResponseRMSchema>;
+
+export const RM_SORT_KEYS = ["barcode", "name", "updated_at", "created_at", "category"] as const;
+
+export const QueryRMSchema = z.object({
+  category_slug: z.string().trim().optional(),
+  unit_slug: z.string().trim().optional(),
+  supplier_slug: z.string().trim().optional(),
+  trash: z.coerce.boolean().default(false).optional(),
+  page: z.coerce.number().int().positive().default(1).optional(),
+  take: z.coerce.number().int().positive().max(100).default(25).optional(),
+  search: z.string().trim().optional(),
+  sortBy: z.enum(RM_SORT_KEYS).default("updated_at").optional(),
+  sortOrder: z.enum(["asc", "desc"]).default("desc").optional(),
+  visibleColumns: z.string().trim().optional(),
+});
+export type QueryRMDTO = z.input<typeof QueryRMSchema>;
+
+export const ParamRMSchema = z.object({
+  slug: z.string().trim().min(1, "Slug raw material tidak valid"),
+});
+export type ParamRMDTO = z.input<typeof ParamRMSchema>;
