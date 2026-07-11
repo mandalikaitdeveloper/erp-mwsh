@@ -64,18 +64,23 @@ const mapFGResponse = (fg: FGWithRelations): ResponseFGDTO => ({
 
 const buildFGWhere = (query: QueryFGDTO): Prisma.FinishGoodWhereInput => ({
     deleted_at: query.trash ? { not: null } : null,
-    ...(query.status      && { status:      query.status as FGStatus }),
-    ...(query.gender      && { gender:      query.gender as GENDER }),
+    ...(query.status && { status: query.status as FGStatus }),
+    ...(query.gender && { gender: query.gender as GENDER }),
     ...(query.category_id && { category_id: query.category_id }),
-    ...(query.size_id     && { size_id:     query.size_id }),
-    ...(query.unit_id     && { unit_id:     query.unit_id }),
-    ...(query.search      && { name: { contains: String(query.search), mode: "insensitive" } }),
+    ...(query.size_id && { size_id: query.size_id }),
+    ...(query.unit_id && { unit_id: query.unit_id }),
+    ...(query.search && {
+        name: { contains: String(query.search), mode: "insensitive" },
+    }),
 });
 
 export const list = async (
     query: QueryFGDTO,
 ): Promise<PaginatedResponse<ResponseFGDTO, QueryFGDTO>> => {
-    const { skip, take } = GetPagination(Number(query.page ?? 1), Number(query.take ?? 20));
+    const { skip, take } = GetPagination(
+        Number(query.page ?? 1),
+        Number(query.take ?? 20),
+    );
     const where = buildFGWhere(query);
 
     const [items, total] = await Promise.all([
@@ -132,7 +137,10 @@ export const create = async (
                 tx,
                 String(data.category),
             );
-            const unitRec = await getOrCreateUnit(tx, String(data.unit ?? "PCS"));
+            const unitRec = await getOrCreateUnit(
+                tx,
+                String(data.unit ?? "PCS"),
+            );
 
             const fg = await tx.finishGood.create({
                 data: {
@@ -173,7 +181,10 @@ export const create = async (
                 },
             });
 
-            return { response: mapFGResponse(full as FGWithRelations), id: full.id };
+            return {
+                response: mapFGResponse(full as FGWithRelations),
+                id: full.id,
+            };
         });
         void enqueueFGSheetSync({ action: "upsert", fgId: result.id });
         return result.response;
@@ -282,7 +293,10 @@ export const update = async (
             },
         });
 
-        return { response: mapFGResponse(full as FGWithRelations), id: full.id };
+        return {
+            response: mapFGResponse(full as FGWithRelations),
+            id: full.id,
+        };
     });
     void enqueueFGSheetSync({ action: "upsert", fgId: result.id });
     return result.response;
@@ -372,9 +386,7 @@ export const clean = async (): Promise<{ count: number }> => {
 };
 
 export const EXPORT_MAX_ROWS = 50_000;
-
 const FORECAST_KEYS = new Set(["distribution", "safety", "zValue", "leadTime"]);
-
 export const exportCsv = async (
     query: QueryFGDTO,
     options: { includeForecast: boolean },
@@ -384,7 +396,9 @@ export const exportCsv = async (
         ? query.visibleColumns
               .split(",")
               .map((k) => k.trim())
-              .filter((k) => allKeys.includes(k as keyof typeof EXPORT_ALL_HEADERS))
+              .filter((k) =>
+                  allKeys.includes(k as keyof typeof EXPORT_ALL_HEADERS),
+              )
         : allKeys;
     const allowedKeys = options.includeForecast
         ? requestedKeys
@@ -399,9 +413,16 @@ export const exportCsv = async (
 
     const items = await prisma.finishGood.findMany({
         where,
-        include: { size: true, category: true, unit: true, forecast_param: true },
+        include: {
+            size: true,
+            category: true,
+            unit: true,
+            forecast_param: true,
+        },
         orderBy: {
-            [String(query.sortBy ?? "updated_at")]: String(query.sortOrder ?? "desc"),
+            [String(query.sortBy ?? "updated_at")]: String(
+                query.sortOrder ?? "desc",
+            ),
         },
     });
 
@@ -415,19 +436,20 @@ export const exportCsv = async (
 
     (items as FGWithRelations[]).forEach((fg) => {
         const row: Record<string, unknown> = {
-            slug:         fg.slug,                                               // identity — round-trip via slug
-            code:         fg.code,
-            name:         fg.name,
-            category:     fg.category?.name ?? "",
-            gender:       fg.gender,                                             // enum token: UNISEX/MEN/WOMEN
-            size:         fg.size?.size ?? "",                                   // raw number — NOT "60 ML"
-            uom:          fg.unit?.name ?? "",
-            distribution: fg.forecast_param?.distribution_percentage?.toNumber() ?? 0,
-            safety:       fg.forecast_param?.safety_percentage?.toNumber() ?? 0,
-            zValue:       fg.forecast_param?.z_value?.toNumber() ?? "",
-            leadTime:     fg.forecast_param?.lead_time ?? "",
-            status:       fg.status,                                             // display-only
-            updatedBy:    fg.updated_by ?? "",                                   // display-only
+            slug: fg.slug, // identity — round-trip via slug
+            code: fg.code,
+            name: fg.name,
+            category: fg.category?.name ?? "",
+            gender: fg.gender, // enum token: UNISEX/MEN/WOMEN
+            size: fg.size?.size ?? "", // raw number — NOT "60 ML"
+            uom: fg.unit?.name ?? "",
+            distribution:
+                fg.forecast_param?.distribution_percentage?.toNumber() ?? 0,
+            safety: fg.forecast_param?.safety_percentage?.toNumber() ?? 0,
+            zValue: fg.forecast_param?.z_value?.toNumber() ?? "",
+            leadTime: fg.forecast_param?.lead_time ?? "",
+            status: fg.status, // display-only
+            updatedBy: fg.updated_by ?? "", // display-only
         };
         sheet.addRow(row);
     });
