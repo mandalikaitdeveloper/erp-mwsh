@@ -18,7 +18,7 @@ import { cn } from "@/lib/utils";
 import { ApiClientError } from "@/lib/api";
 import { errorAtom } from "@/shared/store";
 import { handleApiFormError } from "@/lib/utils/error";
-import { WAREHOUSE_TYPE, type WarehouseTypeDTO } from "@/shared/types";
+import { WAREHOUSE_TYPE, type WarehouseTypeDTO } from "@erp/shared";
 import { useWarehouseForm } from "../use.warehouse";
 import {
     RequestWarehouseSchema,

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { WAREHOUSE_TYPE, OUTLET_TYPE, type WarehouseTypeDTO } from "@/shared/types";
+import { WAREHOUSE_TYPE, OUTLET_TYPE, type WarehouseTypeDTO } from "@erp/shared";
 
 // 1:1 mirror of api-erp-mandalika `warehouse/warehouse.schema.ts` (origin/staging
 // 190c124). Warehouse (Gudang) is a lean master CRUD identified by `slug` (the BE

@@ -5,7 +5,7 @@ import { useSetAtom } from "jotai";
 import { useDebounce } from "@/shared/hooks";
 import { notificationAtom, errorAtom } from "@/shared/store";
 import type { ApiClientError } from "@/lib/api";
-import type { FGStatusEnumDTO } from "@/shared/types";
+import type { FGStatusEnumDTO } from "@erp/shared";
 import { inventoryFgQueries } from "./fg.queries";
 import * as fgService from "./fg.service";
 import type {

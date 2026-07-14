@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { WAREHOUSE_TYPE } from "@/shared/types";
+import { WAREHOUSE_TYPE } from "@erp/shared";
 
 export const ResponseWarehouseSchema = z.object({
     id: z.number(),

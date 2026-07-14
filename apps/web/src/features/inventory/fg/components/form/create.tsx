@@ -10,7 +10,7 @@ import { TextareaForm } from "@/components/ui/form/text.area";
 import { handleApiFormError } from "@/lib/utils/error";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
-import { GENDER, FG_STATUS } from "@/shared/types";
+import { GENDER, FG_STATUS } from "@erp/shared";
 
 import { RequestFGSchema, type RequestFGDTO, type ResponseFGDTO } from "../../fg.schema";
 import { useFormInventoryFG } from "../../use.fg";

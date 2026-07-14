@@ -11,7 +11,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { SelectFilter } from "@/components/ui/form/select";
-import { GENDER, FG_STATUS, type FGStatusEnumDTO } from "@/shared/types";
+import { GENDER, FG_STATUS, type FGStatusEnumDTO } from "@erp/shared";
 
 interface Option {
     value: string | number;

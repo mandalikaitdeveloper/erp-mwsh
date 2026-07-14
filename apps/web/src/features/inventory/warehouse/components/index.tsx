@@ -10,7 +10,7 @@ import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { Can } from "@/components/auth/can";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
-import { WAREHOUSE_TYPE } from "@/shared/types";
+import { WAREHOUSE_TYPE } from "@erp/shared";
 import { cn } from "@/lib/utils";
 
 import {

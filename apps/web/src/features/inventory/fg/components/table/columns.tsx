@@ -12,7 +12,7 @@ import {
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { ParseDate, cn } from "@/lib/utils";
-import { FG_STATUS, type FGStatusEnumDTO } from "@/shared/types";
+import { FG_STATUS, type FGStatusEnumDTO } from "@erp/shared";
 import type { ResponseFGDTO } from "../../fg.schema";
 import { formatFGSize } from "../../format";
 

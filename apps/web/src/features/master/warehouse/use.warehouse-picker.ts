@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useDebounce } from "@/shared/hooks";
 import { warehouseMasterQueries } from "./warehouse.queries";
-import type { WarehouseTypeDTO } from "@/shared/types";
+import type { WarehouseTypeDTO } from "@erp/shared";
 
 export function useWarehousePicker(opts?: { take?: number; type?: WarehouseTypeDTO }) {
     const [search, setSearchRaw] = useState("");

@@ -18,7 +18,7 @@ import { cn } from "@/lib/utils";
 import { ApiClientError } from "@/lib/api";
 import { errorAtom } from "@/shared/store";
 import { handleApiFormError } from "@/lib/utils/error";
-import { OUTLET_TYPE } from "@/shared/types";
+import { OUTLET_TYPE } from "@erp/shared";
 import { useOutletForm } from "../use.outlet";
 import { SupplyWarehousePicker } from "./supply-warehouse-picker";
 import {

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { OUTLET_TYPE, type OutletTypeDTO } from "@/shared/types";
+import { OUTLET_TYPE, type OutletTypeDTO } from "@erp/shared";
 
 // 1:1 mirror of api-erp-mandalika `outlet/outlet.schema.ts` (origin/staging
 // 496581e). Outlet is a slug-identified master CRUD mounted top-level at

@@ -1,6 +1,6 @@
 import { apiFetch, apiFetchBlob } from "@/lib/api";
 import type { RequestFGDTO, ResponseFGDTO, QueryFGDTO } from "./fg.schema";
-import type { FGStatusEnumDTO } from "@/shared/types";
+import type { FGStatusEnumDTO } from "@erp/shared";
 
 const BASE = "/inventory/fg";
 

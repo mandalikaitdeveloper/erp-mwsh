@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { GENDER } from "@/shared/types";
+import { GENDER } from "@erp/shared";
 
 export const ResponseFGSchema = z.object({
     id: z.number(),

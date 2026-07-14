@@ -12,7 +12,7 @@ import { handleApiFormError } from "@/lib/utils/error";
 import { Can } from "@/components/auth/can";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
-import { GENDER, FG_STATUS } from "@/shared/types";
+import { GENDER, FG_STATUS } from "@erp/shared";
 
 import { RequestFGSchema, type RequestFGDTO, type ResponseFGDTO } from "../../fg.schema";
 import { useFormInventoryFG, useInventoryFG } from "../../use.fg";

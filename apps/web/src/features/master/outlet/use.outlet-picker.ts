@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useDebounce } from "@/shared/hooks";
 import { outletMasterQueries } from "./outlet.queries";
-import type { OutletTypeDTO } from "@/shared/types";
+import type { OutletTypeDTO } from "@erp/shared";
 
 export function useOutletPicker(opts?: { take?: number; type?: OutletTypeDTO }) {
     const [search, setSearchRaw] = useState("");

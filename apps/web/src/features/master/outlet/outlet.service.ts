@@ -1,5 +1,5 @@
 import { apiFetch } from "@/lib/api";
-import type { OutletTypeDTO } from "@/shared/types";
+import type { OutletTypeDTO } from "@erp/shared";
 
 const BASE = "/master/outlet";
 

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { GENDER, FG_STATUS } from "@/shared/types";
+import { GENDER, FG_STATUS } from "@erp/shared";
 
 // 1:1 mirror of api-erp-mandalika `inventory/fg/fg.schema.ts` (origin/staging
 // d94278e). The mandalika FG model is a flat master CRUD: `category`/`unit` are
