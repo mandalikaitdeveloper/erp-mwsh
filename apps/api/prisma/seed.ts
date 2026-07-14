@@ -6,6 +6,7 @@ import {
     getOrCreateUnit,
 } from "../src/lib/get-or-create.js";
 import { normalizeSlug } from "../src/lib/utils/normalize-slug.js";
+import { hashPassword } from "../src/lib/password.js";
 import { GENDER } from "@prisma/client";
 
 const ALL_PERM_KEYS = getAllPermissions().map((p) => p.key);
@@ -33,7 +34,7 @@ async function main() {
 
     await prisma.position.upsert({
         where: { slug: "developer" },
-        update: { permissions: ALL_PERM_KEYS },
+        update: { permissions: ALL_PERM_KEYS, is_system: true },
         create: {
             division_id: systemDiv.id,
             name: "Developer",
@@ -51,7 +52,7 @@ async function main() {
             name: "Staff",
             slug: "staff",
             permissions: [],
-            is_system: true,
+            is_system: false,
         },
     });
 
@@ -73,6 +74,28 @@ async function main() {
     //       create: ch,
     //     });
     //   }
+
+    console.log("Seeding Developer account...");
+    const devPosition = await prisma.position.findUniqueOrThrow({
+        where: { slug: "developer" },
+    });
+    const devEmail = "mikaeladityan.99@gmail.com";
+    const devPassword = await hashPassword("@Laborare11");
+    await prisma.account.upsert({
+        where: { email: devEmail },
+        update: { password: devPassword, status: "ACTIVE", position_id: devPosition.id },
+        create: {
+            email: devEmail,
+            password: devPassword,
+            status: "ACTIVE",
+            position_id: devPosition.id,
+            user: {
+                create: {
+                    first_name: "Developer",
+                },
+            },
+        },
+    });
 
     console.log("Seeding Finish Goods...");
     const sampleFGs = [
