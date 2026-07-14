@@ -43,4 +43,4 @@ jobs:
 
       - name: BE-FE parity gate
         working-directory: .
-        run: bun scripts/check-parity.ts
+        run: bun scripts/check-parity.ts --strict
