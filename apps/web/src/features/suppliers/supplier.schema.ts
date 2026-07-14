@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { SupplierSource } from "@/shared/types";
+import { SupplierSource } from "@erp/shared";
 
 // 1:1 mirror of api-erp-mandalika `suppliers/supplier.schema.ts` (origin/staging
 // 489b4d0). The mandalika Supplier is a lean master CRUD identified by `slug`
