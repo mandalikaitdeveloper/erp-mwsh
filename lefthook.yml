@@ -4,6 +4,8 @@
 
 pre-commit:
   jobs:
+    - name: parity
+      run: bun scripts/check-parity.ts
     - name: check-affected
       # Only the packages touched vs HEAD. Falls back to all packages on the
       # very first commit (no HEAD / no merge-base yet).
@@ -24,6 +26,8 @@ pre-push:
     - name: protect-branches
       # Block direct push to main/staging/dev — PR-only.
       run: bun scripts/check-protected-branch.ts
+    - name: parity
+      run: bun scripts/check-parity.ts
     - name: gate
       # Heavier gate before code leaves the machine: conventions + arch + tsc (+ web tests).
       run: bunx turbo run gate
