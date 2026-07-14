@@ -3,8 +3,8 @@ import { Link } from "@tanstack/react-router";
 import { ArrowRight } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { DataTable } from "@/components/ui/table/data";
-import { fgMovementQueries } from "@/features/inventory/monitoring/fg/movement/movement.queries";
-import { rmMovementQueries } from "@/features/inventory/monitoring/rm/movement/movement.queries";
+import { fgMovementQueries } from "@/features/inventory/fg/movement/movement.queries";
+import { rmMovementQueries } from "@/features/inventory/rm/movement/movement.queries";
 import { recentColumns, type RecentRow } from "./recent-columns";
 
 const RECENT_LIMIT = 8;

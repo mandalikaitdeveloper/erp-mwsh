@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { fgMovementQueries } from "@/features/inventory/monitoring/fg/movement/movement.queries";
-import { QueryFGMovementSchema } from "@/features/inventory/monitoring/fg/movement/movement.schema";
-import { FGMovementList } from "@/features/inventory/monitoring/fg/movement/components";
+import { fgMovementQueries } from "@/features/inventory/fg/movement/movement.queries";
+import { QueryFGMovementSchema } from "@/features/inventory/fg/movement/movement.schema";
+import { FGMovementList } from "@/features/inventory/fg/movement/components";
 
 export const Route = createFileRoute("/(application)/inventory/fg/movement/")({
     validateSearch: (s) => QueryFGMovementSchema.parse(s),

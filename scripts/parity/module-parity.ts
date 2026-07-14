@@ -36,9 +36,10 @@ export const discoverFEEntries = (webSrcDir: string): FEEntry[] => {
 
   const collect = (base: string, kind: "route" | "feature", prefix: string) => {
     for (const l1 of dirsIn(base)) {
+      if (l1.startsWith("_")) continue;
       out.push({ kind, display: `${prefix}/${l1}`, moduleRelPath: l1, leaf: l1 });
       for (const l2 of dirsIn(join(base, l1))) {
-        if (l2 === "components") continue;
+        if (l2 === "components" || l2.startsWith("_")) continue;
         out.push({ kind, display: `${prefix}/${l1}/${l2}`, moduleRelPath: `${l1}/${l2}`, leaf: l2 });
       }
     }
