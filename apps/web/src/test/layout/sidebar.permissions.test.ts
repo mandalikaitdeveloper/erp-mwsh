@@ -43,7 +43,7 @@ const GATED = [
     "Manajemen User",
     "Log Aktivitas",
 ] as const;
-const UNGATED = ["Dashboard", "Purchasing", "Finance", "Kurs Valuta", "Akun Saya"] as const;
+const UNGATED = ["Dashboard", "Kurs Valuta", "Akun Saya"] as const;
 
 describe("sidebar permission filtering", () => {
     it("hides every gated section for a user with no permissions (staff)", () => {

@@ -42,13 +42,6 @@ export const PERMISSIONS = {
         delete: "inventory:delete",
         forceDelete: "inventory:force_delete",
     },
-    hr: {
-        employeeView: "hr:employee:view",
-        employeeCreate: "hr:employee:create",
-        employeeUpdate: "hr:employee:update",
-        leaveApprove: "hr:leave:approve",
-        payrollView: "hr:payroll:view",
-    },
     system: {
         divisionManage: "system:division:manage",
         positionManage: "system:position:manage",
