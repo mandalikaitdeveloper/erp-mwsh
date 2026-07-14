@@ -1,13 +1,6 @@
 // src/lib/permissions.ts
 
 const _PERMISSIONS = {
-  HR: {
-    EMPLOYEE_VIEW:   { key: 'hr:employee:view',    description: 'Lihat data karyawan' },
-    EMPLOYEE_CREATE: { key: 'hr:employee:create',  description: 'Tambah karyawan' },
-    EMPLOYEE_UPDATE: { key: 'hr:employee:update',  description: 'Edit data karyawan' },
-    LEAVE_APPROVE:   { key: 'hr:leave:approve',    description: 'Approve permohonan cuti' },
-    PAYROLL_VIEW:    { key: 'hr:payroll:view',      description: 'Lihat data payroll' },
-  },
   SYSTEM: {
     DIVISION_MANAGE: { key: 'system:division:manage', description: 'Kelola divisi' },
     POSITION_MANAGE: { key: 'system:position:manage', description: 'Kelola posisi & permissions' },

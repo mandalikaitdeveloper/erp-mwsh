@@ -105,11 +105,11 @@ describe("PUT /api/app/rbac/positions/:id/permissions", () => {
         const res = await app.request(`/api/app/rbac/positions/${pos.id}/permissions`, {
             method: "PUT",
             headers: { ...auth(superToken), ...json },
-            body: JSON.stringify({ permissions: ["hr:employee:view"] }),
+            body: JSON.stringify({ permissions: ["system:division:manage"] }),
         });
         expect(res.status).toBe(200);
         const body = (await res.json()) as { data: { permissions: string[] } };
-        expect(body.data.permissions).toContain("hr:employee:view");
+        expect(body.data.permissions).toContain("system:division:manage");
         await prisma.position.delete({ where: { id: pos.id } });
         await prisma.division.delete({ where: { id: div.id } });
     });

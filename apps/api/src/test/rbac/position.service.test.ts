@@ -32,11 +32,11 @@ describe("createPosition", () => {
         const pos = await createPosition({
             division_id: divisionId,
             name,
-            permissions: ["hr:employee:view"],
+            permissions: ["system:division:manage"],
         });
         expect(pos.name).toBe(name);
         expect(pos.slug).toBe(`${PREFIX}-admin-test`);
-        expect(pos.permissions).toContain("hr:employee:view");
+        expect(pos.permissions).toContain("system:division:manage");
         expect(pos.deleted_at).toBeNull();
     });
 
@@ -134,10 +134,10 @@ describe("updatePositionPermissions", () => {
             permissions: [],
         });
         const updated = await updatePositionPermissions(pos.id, [
-            "hr:employee:view",
-            "hr:employee:create",
+            "system:division:manage",
+            "system:position:manage",
         ]);
-        expect(updated.permissions).toEqual(["hr:employee:view", "hr:employee:create"]);
+        expect(updated.permissions).toEqual(["system:division:manage", "system:position:manage"]);
     });
 
     test("throws ValidationError on invalid permission key", async () => {
