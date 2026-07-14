@@ -3,7 +3,7 @@ import {
     RequestWarehouseSchema,
     QueryWarehouseSchema,
     ResponseWarehouseSchema,
-} from "@/features/inventory/warehouse/warehouse.schema";
+} from "@/features/warehouse/warehouse.schema";
 
 describe("RequestWarehouseSchema", () => {
     it("accepts a minimal valid warehouse (name + one type)", () => {

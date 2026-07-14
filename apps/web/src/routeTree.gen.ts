@@ -13,15 +13,15 @@ import { Route as applicationRouteRouteImport } from './app/(application)/route'
 import { Route as applicationIndexRouteImport } from './app/(application)/index'
 import { Route as authRegisterRouteImport } from './app/(auth)/register'
 import { Route as authLoginRouteImport } from './app/(auth)/login'
-import { Route as applicationWarehousesIndexRouteImport } from './app/(application)/warehouses/index'
+import { Route as applicationWarehouseIndexRouteImport } from './app/(application)/warehouse/index'
 import { Route as applicationUserIndexRouteImport } from './app/(application)/user/index'
 import { Route as applicationSettingsIndexRouteImport } from './app/(application)/settings/index'
-import { Route as applicationOutletsIndexRouteImport } from './app/(application)/outlets/index'
+import { Route as applicationOutletIndexRouteImport } from './app/(application)/outlet/index'
 import { Route as applicationMeIndexRouteImport } from './app/(application)/me/index'
-import { Route as applicationExchangeRateIndexRouteImport } from './app/(application)/exchange-rate/index'
 import { Route as applicationActivityLogIndexRouteImport } from './app/(application)/activity-log/index'
 import { Route as applicationMeAddressIndexRouteImport } from './app/(application)/me/address/index'
-import { Route as applicationInventoryUnitsIndexRouteImport } from './app/(application)/inventory/units/index'
+import { Route as applicationMasterUnitIndexRouteImport } from './app/(application)/master/unit/index'
+import { Route as applicationMasterExchangeRateIndexRouteImport } from './app/(application)/master/exchange-rate/index'
 import { Route as applicationInventoryRmIndexRouteImport } from './app/(application)/inventory/rm/index'
 import { Route as applicationInventoryFgIndexRouteImport } from './app/(application)/inventory/fg/index'
 import { Route as applicationInventoryRmSuppliersIndexRouteImport } from './app/(application)/inventory/rm/suppliers/index'
@@ -56,10 +56,10 @@ const authLoginRoute = authLoginRouteImport.update({
   path: '/login',
   getParentRoute: () => rootRouteImport,
 } as any)
-const applicationWarehousesIndexRoute =
-  applicationWarehousesIndexRouteImport.update({
-    id: '/warehouses/',
-    path: '/warehouses/',
+const applicationWarehouseIndexRoute =
+  applicationWarehouseIndexRouteImport.update({
+    id: '/warehouse/',
+    path: '/warehouse/',
     getParentRoute: () => applicationRouteRoute,
   } as any)
 const applicationUserIndexRoute = applicationUserIndexRouteImport.update({
@@ -73,9 +73,9 @@ const applicationSettingsIndexRoute =
     path: '/settings/',
     getParentRoute: () => applicationRouteRoute,
   } as any)
-const applicationOutletsIndexRoute = applicationOutletsIndexRouteImport.update({
-  id: '/outlets/',
-  path: '/outlets/',
+const applicationOutletIndexRoute = applicationOutletIndexRouteImport.update({
+  id: '/outlet/',
+  path: '/outlet/',
   getParentRoute: () => applicationRouteRoute,
 } as any)
 const applicationMeIndexRoute = applicationMeIndexRouteImport.update({
@@ -83,12 +83,6 @@ const applicationMeIndexRoute = applicationMeIndexRouteImport.update({
   path: '/me/',
   getParentRoute: () => applicationRouteRoute,
 } as any)
-const applicationExchangeRateIndexRoute =
-  applicationExchangeRateIndexRouteImport.update({
-    id: '/exchange-rate/',
-    path: '/exchange-rate/',
-    getParentRoute: () => applicationRouteRoute,
-  } as any)
 const applicationActivityLogIndexRoute =
   applicationActivityLogIndexRouteImport.update({
     id: '/activity-log/',
@@ -101,10 +95,16 @@ const applicationMeAddressIndexRoute =
     path: '/me/address/',
     getParentRoute: () => applicationRouteRoute,
   } as any)
-const applicationInventoryUnitsIndexRoute =
-  applicationInventoryUnitsIndexRouteImport.update({
-    id: '/inventory/units/',
-    path: '/inventory/units/',
+const applicationMasterUnitIndexRoute =
+  applicationMasterUnitIndexRouteImport.update({
+    id: '/master/unit/',
+    path: '/master/unit/',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationMasterExchangeRateIndexRoute =
+  applicationMasterExchangeRateIndexRouteImport.update({
+    id: '/master/exchange-rate/',
+    path: '/master/exchange-rate/',
     getParentRoute: () => applicationRouteRoute,
   } as any)
 const applicationInventoryRmIndexRoute =
@@ -197,15 +197,15 @@ export interface FileRoutesByFullPath {
   '/register': typeof authRegisterRoute
   '/': typeof applicationIndexRoute
   '/activity-log/': typeof applicationActivityLogIndexRoute
-  '/exchange-rate/': typeof applicationExchangeRateIndexRoute
   '/me/': typeof applicationMeIndexRoute
-  '/outlets/': typeof applicationOutletsIndexRoute
+  '/outlet/': typeof applicationOutletIndexRoute
   '/settings/': typeof applicationSettingsIndexRoute
   '/user/': typeof applicationUserIndexRoute
-  '/warehouses/': typeof applicationWarehousesIndexRoute
+  '/warehouse/': typeof applicationWarehouseIndexRoute
   '/inventory/fg/': typeof applicationInventoryFgIndexRoute
   '/inventory/rm/': typeof applicationInventoryRmIndexRoute
-  '/inventory/units/': typeof applicationInventoryUnitsIndexRoute
+  '/master/exchange-rate/': typeof applicationMasterExchangeRateIndexRoute
+  '/master/unit/': typeof applicationMasterUnitIndexRoute
   '/me/address/': typeof applicationMeAddressIndexRoute
   '/inventory/fg/import/': typeof applicationInventoryFgImportIndexRoute
   '/inventory/fg/movement/': typeof applicationInventoryFgMovementIndexRoute
@@ -225,15 +225,15 @@ export interface FileRoutesByTo {
   '/register': typeof authRegisterRoute
   '/': typeof applicationIndexRoute
   '/activity-log': typeof applicationActivityLogIndexRoute
-  '/exchange-rate': typeof applicationExchangeRateIndexRoute
   '/me': typeof applicationMeIndexRoute
-  '/outlets': typeof applicationOutletsIndexRoute
+  '/outlet': typeof applicationOutletIndexRoute
   '/settings': typeof applicationSettingsIndexRoute
   '/user': typeof applicationUserIndexRoute
-  '/warehouses': typeof applicationWarehousesIndexRoute
+  '/warehouse': typeof applicationWarehouseIndexRoute
   '/inventory/fg': typeof applicationInventoryFgIndexRoute
   '/inventory/rm': typeof applicationInventoryRmIndexRoute
-  '/inventory/units': typeof applicationInventoryUnitsIndexRoute
+  '/master/exchange-rate': typeof applicationMasterExchangeRateIndexRoute
+  '/master/unit': typeof applicationMasterUnitIndexRoute
   '/me/address': typeof applicationMeAddressIndexRoute
   '/inventory/fg/import': typeof applicationInventoryFgImportIndexRoute
   '/inventory/fg/movement': typeof applicationInventoryFgMovementIndexRoute
@@ -255,15 +255,15 @@ export interface FileRoutesById {
   '/(auth)/register': typeof authRegisterRoute
   '/(application)/': typeof applicationIndexRoute
   '/(application)/activity-log/': typeof applicationActivityLogIndexRoute
-  '/(application)/exchange-rate/': typeof applicationExchangeRateIndexRoute
   '/(application)/me/': typeof applicationMeIndexRoute
-  '/(application)/outlets/': typeof applicationOutletsIndexRoute
+  '/(application)/outlet/': typeof applicationOutletIndexRoute
   '/(application)/settings/': typeof applicationSettingsIndexRoute
   '/(application)/user/': typeof applicationUserIndexRoute
-  '/(application)/warehouses/': typeof applicationWarehousesIndexRoute
+  '/(application)/warehouse/': typeof applicationWarehouseIndexRoute
   '/(application)/inventory/fg/': typeof applicationInventoryFgIndexRoute
   '/(application)/inventory/rm/': typeof applicationInventoryRmIndexRoute
-  '/(application)/inventory/units/': typeof applicationInventoryUnitsIndexRoute
+  '/(application)/master/exchange-rate/': typeof applicationMasterExchangeRateIndexRoute
+  '/(application)/master/unit/': typeof applicationMasterUnitIndexRoute
   '/(application)/me/address/': typeof applicationMeAddressIndexRoute
   '/(application)/inventory/fg/import/': typeof applicationInventoryFgImportIndexRoute
   '/(application)/inventory/fg/movement/': typeof applicationInventoryFgMovementIndexRoute
@@ -285,15 +285,15 @@ export interface FileRouteTypes {
     | '/register'
     | '/'
     | '/activity-log/'
-    | '/exchange-rate/'
     | '/me/'
-    | '/outlets/'
+    | '/outlet/'
     | '/settings/'
     | '/user/'
-    | '/warehouses/'
+    | '/warehouse/'
     | '/inventory/fg/'
     | '/inventory/rm/'
-    | '/inventory/units/'
+    | '/master/exchange-rate/'
+    | '/master/unit/'
     | '/me/address/'
     | '/inventory/fg/import/'
     | '/inventory/fg/movement/'
@@ -313,15 +313,15 @@ export interface FileRouteTypes {
     | '/register'
     | '/'
     | '/activity-log'
-    | '/exchange-rate'
     | '/me'
-    | '/outlets'
+    | '/outlet'
     | '/settings'
     | '/user'
-    | '/warehouses'
+    | '/warehouse'
     | '/inventory/fg'
     | '/inventory/rm'
-    | '/inventory/units'
+    | '/master/exchange-rate'
+    | '/master/unit'
     | '/me/address'
     | '/inventory/fg/import'
     | '/inventory/fg/movement'
@@ -342,15 +342,15 @@ export interface FileRouteTypes {
     | '/(auth)/register'
     | '/(application)/'
     | '/(application)/activity-log/'
-    | '/(application)/exchange-rate/'
     | '/(application)/me/'
-    | '/(application)/outlets/'
+    | '/(application)/outlet/'
     | '/(application)/settings/'
     | '/(application)/user/'
-    | '/(application)/warehouses/'
+    | '/(application)/warehouse/'
     | '/(application)/inventory/fg/'
     | '/(application)/inventory/rm/'
-    | '/(application)/inventory/units/'
+    | '/(application)/master/exchange-rate/'
+    | '/(application)/master/unit/'
     | '/(application)/me/address/'
     | '/(application)/inventory/fg/import/'
     | '/(application)/inventory/fg/movement/'
@@ -402,11 +402,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof authLoginRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/(application)/warehouses/': {
-      id: '/(application)/warehouses/'
-      path: '/warehouses'
-      fullPath: '/warehouses/'
-      preLoaderRoute: typeof applicationWarehousesIndexRouteImport
+    '/(application)/warehouse/': {
+      id: '/(application)/warehouse/'
+      path: '/warehouse'
+      fullPath: '/warehouse/'
+      preLoaderRoute: typeof applicationWarehouseIndexRouteImport
       parentRoute: typeof applicationRouteRoute
     }
     '/(application)/user/': {
@@ -423,11 +423,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof applicationSettingsIndexRouteImport
       parentRoute: typeof applicationRouteRoute
     }
-    '/(application)/outlets/': {
-      id: '/(application)/outlets/'
-      path: '/outlets'
-      fullPath: '/outlets/'
-      preLoaderRoute: typeof applicationOutletsIndexRouteImport
+    '/(application)/outlet/': {
+      id: '/(application)/outlet/'
+      path: '/outlet'
+      fullPath: '/outlet/'
+      preLoaderRoute: typeof applicationOutletIndexRouteImport
       parentRoute: typeof applicationRouteRoute
     }
     '/(application)/me/': {
@@ -435,13 +435,6 @@ declare module '@tanstack/react-router' {
       path: '/me'
       fullPath: '/me/'
       preLoaderRoute: typeof applicationMeIndexRouteImport
-      parentRoute: typeof applicationRouteRoute
-    }
-    '/(application)/exchange-rate/': {
-      id: '/(application)/exchange-rate/'
-      path: '/exchange-rate'
-      fullPath: '/exchange-rate/'
-      preLoaderRoute: typeof applicationExchangeRateIndexRouteImport
       parentRoute: typeof applicationRouteRoute
     }
     '/(application)/activity-log/': {
@@ -458,11 +451,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof applicationMeAddressIndexRouteImport
       parentRoute: typeof applicationRouteRoute
     }
-    '/(application)/inventory/units/': {
-      id: '/(application)/inventory/units/'
-      path: '/inventory/units'
-      fullPath: '/inventory/units/'
-      preLoaderRoute: typeof applicationInventoryUnitsIndexRouteImport
+    '/(application)/master/unit/': {
+      id: '/(application)/master/unit/'
+      path: '/master/unit'
+      fullPath: '/master/unit/'
+      preLoaderRoute: typeof applicationMasterUnitIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/master/exchange-rate/': {
+      id: '/(application)/master/exchange-rate/'
+      path: '/master/exchange-rate'
+      fullPath: '/master/exchange-rate/'
+      preLoaderRoute: typeof applicationMasterExchangeRateIndexRouteImport
       parentRoute: typeof applicationRouteRoute
     }
     '/(application)/inventory/rm/': {
@@ -569,15 +569,15 @@ declare module '@tanstack/react-router' {
 interface applicationRouteRouteChildren {
   applicationIndexRoute: typeof applicationIndexRoute
   applicationActivityLogIndexRoute: typeof applicationActivityLogIndexRoute
-  applicationExchangeRateIndexRoute: typeof applicationExchangeRateIndexRoute
   applicationMeIndexRoute: typeof applicationMeIndexRoute
-  applicationOutletsIndexRoute: typeof applicationOutletsIndexRoute
+  applicationOutletIndexRoute: typeof applicationOutletIndexRoute
   applicationSettingsIndexRoute: typeof applicationSettingsIndexRoute
   applicationUserIndexRoute: typeof applicationUserIndexRoute
-  applicationWarehousesIndexRoute: typeof applicationWarehousesIndexRoute
+  applicationWarehouseIndexRoute: typeof applicationWarehouseIndexRoute
   applicationInventoryFgIndexRoute: typeof applicationInventoryFgIndexRoute
   applicationInventoryRmIndexRoute: typeof applicationInventoryRmIndexRoute
-  applicationInventoryUnitsIndexRoute: typeof applicationInventoryUnitsIndexRoute
+  applicationMasterExchangeRateIndexRoute: typeof applicationMasterExchangeRateIndexRoute
+  applicationMasterUnitIndexRoute: typeof applicationMasterUnitIndexRoute
   applicationMeAddressIndexRoute: typeof applicationMeAddressIndexRoute
   applicationInventoryFgImportIndexRoute: typeof applicationInventoryFgImportIndexRoute
   applicationInventoryFgMovementIndexRoute: typeof applicationInventoryFgMovementIndexRoute
@@ -596,15 +596,16 @@ interface applicationRouteRouteChildren {
 const applicationRouteRouteChildren: applicationRouteRouteChildren = {
   applicationIndexRoute: applicationIndexRoute,
   applicationActivityLogIndexRoute: applicationActivityLogIndexRoute,
-  applicationExchangeRateIndexRoute: applicationExchangeRateIndexRoute,
   applicationMeIndexRoute: applicationMeIndexRoute,
-  applicationOutletsIndexRoute: applicationOutletsIndexRoute,
+  applicationOutletIndexRoute: applicationOutletIndexRoute,
   applicationSettingsIndexRoute: applicationSettingsIndexRoute,
   applicationUserIndexRoute: applicationUserIndexRoute,
-  applicationWarehousesIndexRoute: applicationWarehousesIndexRoute,
+  applicationWarehouseIndexRoute: applicationWarehouseIndexRoute,
   applicationInventoryFgIndexRoute: applicationInventoryFgIndexRoute,
   applicationInventoryRmIndexRoute: applicationInventoryRmIndexRoute,
-  applicationInventoryUnitsIndexRoute: applicationInventoryUnitsIndexRoute,
+  applicationMasterExchangeRateIndexRoute:
+    applicationMasterExchangeRateIndexRoute,
+  applicationMasterUnitIndexRoute: applicationMasterUnitIndexRoute,
   applicationMeAddressIndexRoute: applicationMeAddressIndexRoute,
   applicationInventoryFgImportIndexRoute:
     applicationInventoryFgImportIndexRoute,

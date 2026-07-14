@@ -5,7 +5,7 @@ vi.mock("@/lib/api", () => ({
 }));
 
 import { apiFetch } from "@/lib/api";
-import * as outletService from "@/features/inventory/outlet/outlet.service";
+import * as outletService from "@/features/outlet/outlet.service";
 
 const apiFetchMock = vi.mocked(apiFetch);
 

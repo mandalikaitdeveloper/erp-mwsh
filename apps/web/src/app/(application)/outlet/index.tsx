@@ -1,9 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { outletQueries } from "@/features/inventory/outlet/outlet.queries";
-import { QueryOutletSchema } from "@/features/inventory/outlet/outlet.schema";
-import { OutletList } from "@/features/inventory/outlet/components";
+import { outletQueries } from "@/features/outlet/outlet.queries";
+import { QueryOutletSchema } from "@/features/outlet/outlet.schema";
+import { OutletList } from "@/features/outlet/components";
 
-export const Route = createFileRoute("/(application)/outlets/")({
+export const Route = createFileRoute("/(application)/outlet/")({
     validateSearch: (search) => QueryOutletSchema.parse(search),
     loaderDeps: ({ search }) => ({ search }),
     loader: ({ context, deps }) =>

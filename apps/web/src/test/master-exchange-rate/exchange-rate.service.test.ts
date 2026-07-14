@@ -3,8 +3,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/api", () => ({ apiFetch: vi.fn() }));
 
 import { apiFetch } from "@/lib/api";
-import * as svc from "@/features/exchange-rate/exchange-rate.service";
-import { ResponseExchangeRateSchema } from "@/features/exchange-rate/exchange-rate.schema";
+import * as svc from "@/features/master/exchange-rate/exchange-rate.service";
+import { ResponseExchangeRateSchema } from "@/features/master/exchange-rate/exchange-rate.schema";
 
 const apiFetchMock = vi.mocked(apiFetch);
 afterEach(() => apiFetchMock.mockReset());

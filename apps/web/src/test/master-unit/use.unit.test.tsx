@@ -6,7 +6,7 @@ import { Provider as JotaiProvider } from "jotai";
 import { createStore } from "jotai/vanilla";
 import type { ReactNode } from "react";
 
-vi.mock("@/features/inventory/unit/unit.service", () => ({
+vi.mock("@/features/master/unit/unit.service", () => ({
     list: vi.fn(),
     detail: vi.fn(),
     create: vi.fn(),
@@ -15,8 +15,8 @@ vi.mock("@/features/inventory/unit/unit.service", () => ({
     bulkDelete: vi.fn(),
 }));
 
-import * as unitService from "@/features/inventory/unit/unit.service";
-import { useInventoryUnit } from "@/features/inventory/unit/use.unit";
+import * as unitService from "@/features/master/unit/unit.service";
+import { useInventoryUnit } from "@/features/master/unit/use.unit";
 
 const listMock = vi.mocked(unitService.list);
 

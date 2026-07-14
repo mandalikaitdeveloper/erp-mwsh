@@ -1,9 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { inventoryUnitQueries } from "@/features/inventory/unit/unit.queries";
-import { QueryUnitSchema } from "@/features/inventory/unit/unit.schema";
-import { UnitList } from "@/features/inventory/unit/components";
+import { inventoryUnitQueries } from "@/features/master/unit/unit.queries";
+import { QueryUnitSchema } from "@/features/master/unit/unit.schema";
+import { UnitList } from "@/features/master/unit/components";
 
-export const Route = createFileRoute("/(application)/inventory/units/")({
+export const Route = createFileRoute("/(application)/master/unit/")({
     validateSearch: (search) => QueryUnitSchema.parse(search),
     loaderDeps: ({ search }) => ({ search }),
     loader: ({ context, deps }) =>

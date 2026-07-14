@@ -5,7 +5,7 @@ import { useSetAtom } from "jotai";
 import { useDebounce } from "@/shared/hooks";
 import { notificationAtom, errorAtom } from "@/shared/store";
 import type { ApiClientError } from "@/lib/api";
-import { warehouseQueries } from "@/features/inventory/warehouse/warehouse.queries";
+import { warehouseQueries } from "@/features/warehouse/warehouse.queries";
 import { outletQueries } from "./outlet.queries";
 import * as outletService from "./outlet.service";
 import type {
@@ -16,8 +16,8 @@ import type {
 
 // `useSearch` resolves `from` against the route ID (group included);
 // `useNavigate` resolves `from` against the fullPath (group stripped).
-const ROUTE_ID = "/(application)/outlets/";
-const ROUTE_PATH = "/outlets/";
+const ROUTE_ID = "/(application)/outlet/";
+const ROUTE_PATH = "/outlet/";
 
 export function useOutlet(params?: QueryOutletDTO, slug?: string) {
     const list = useQuery({

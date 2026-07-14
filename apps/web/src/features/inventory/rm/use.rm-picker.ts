@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useDebounce } from "@/shared/hooks";
-import { rmMasterQueries } from "./rm.queries";
+import { rmMasterQueries } from "./rm-picker.queries";
 
 export function useRMPicker(opts?: { take?: number }) {
     const [search, setSearchRaw] = useState("");

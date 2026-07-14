@@ -25,7 +25,7 @@ import {
     useInventoryRMTableState,
     useActionInventoryRM,
 } from "../use.rm";
-import { useUnitSelector } from "@/features/master/unit/use.unit";
+import { useUnitSelector } from "@/features/master/unit/use.unit-picker";
 import { useRMCategorySelector } from "@/features/master/rm-category/use.rm-category";
 import { useSupplierQuery } from "@/features/suppliers/use.supplier";
 import { useRMSheetSync } from "../sheet/use.sheet";

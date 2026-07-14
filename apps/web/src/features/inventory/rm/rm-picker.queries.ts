@@ -1,6 +1,9 @@
 import { queryOptions, keepPreviousData } from "@tanstack/react-query";
-import { listRM } from "./rm.service";
-import type { QueryRMDTO } from "./rm.schema";
+import { apiFetch } from "@/lib/api";
+import type { QueryRMDTO, ResponseRMDTO } from "./rm.schema";
+
+type ListRMData = { data: ResponseRMDTO[]; len: number };
+const listRM = (query: QueryRMDTO = {}): Promise<ListRMData> => apiFetch("/master/rm", { searchParams: query });
 
 export const rmMasterQueries = {
     list: (query: QueryRMDTO) =>

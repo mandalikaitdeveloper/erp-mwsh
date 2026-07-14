@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SupplierPicker } from "./supplier-picker";
 import { useSupplierQuery } from "@/features/suppliers/use.supplier";
-import { useConvertToIdr } from "@/features/exchange-rate/use.exchange-rate";
+import { useConvertToIdr } from "@/features/master/exchange-rate/use.exchange-rate";
 import type { ResponseSupplierDTO } from "@/features/suppliers/supplier.schema";
 import type { RequestRMDTO, RequestSupplierMaterialDTO } from "../rm.schema";
 

@@ -87,8 +87,8 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
                 icon: Database,
                 items: [
                     { label: "FOUNDATION" },
-                    { title: "Gudang", url: "/warehouses", icon: Warehouse, perm: PERMISSIONS.warehouse.read },
-                    { title: "Toko / Outlet", url: "/outlets", icon: Store, perm: PERMISSIONS.outlet.read },
+                    { title: "Gudang", url: "/warehouse", icon: Warehouse, perm: PERMISSIONS.warehouse.read },
+                    { title: "Toko / Outlet", url: "/outlet", icon: Store, perm: PERMISSIONS.outlet.read },
                     { label: "FORMULASI" },
                     { title: "Resep", url: "/recipes", icon: FlaskConical },
                     { title: "BOM", url: "/bom", icon: Flame },
@@ -127,7 +127,7 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
                             { title: "Vendor Fragrance", url: "/inventory/rm/suppliers/fragrance", icon: FlaskConical, perm: PERMISSIONS.supplier.fragranceRead },
                         ],
                     },
-                    { title: "Satuan UOM", url: "/inventory/units", icon: Database },
+                    { title: "Satuan UOM", url: "/master/unit", icon: Database },
                     { label: "MONITORING" },
                     {
                         title: "Stok",
@@ -297,7 +297,7 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
     {
         label: "System",
         items: [
-            { title: "Kurs Valuta", url: "/exchange-rate", icon: TrendingUp },
+            { title: "Kurs Valuta", url: "/master/exchange-rate", icon: TrendingUp },
             { title: "Pengaturan", url: "/settings", icon: Settings, perm: SYSTEM_ADMIN_PERMS },
         ],
     },

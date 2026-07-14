@@ -1,13 +1,13 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useExchangeRates } from "@/features/exchange-rate/use.exchange-rate";
-import { exchangeRateQueries } from "@/features/exchange-rate/exchange-rate.queries";
+import { useExchangeRates } from "@/features/master/exchange-rate/use.exchange-rate";
+import { exchangeRateQueries } from "@/features/master/exchange-rate/exchange-rate.queries";
 import { usePageTitle } from "@/components/providers/page-title";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AlertTriangle, RefreshCw, TrendingUp } from "lucide-react";
 
-export const Route = createFileRoute("/(application)/exchange-rate/")({
+export const Route = createFileRoute("/(application)/master/exchange-rate/")({
     loader: ({ context }) => context.queryClient.ensureQueryData(exchangeRateQueries.rates()),
     component: ExchangeRatePage,
 });
