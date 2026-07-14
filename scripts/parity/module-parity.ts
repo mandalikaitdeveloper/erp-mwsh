@@ -49,7 +49,7 @@ export const discoverFEEntries = (webSrcDir: string): FEEntry[] => {
   return out;
 };
 
-export const checkModuleParity = (be: BEModule[], fe: FEEntry[]): ParityWarn[] => {
+export const checkModuleParity = (be: BEModule[], fe: FEEntry[], allowlist: readonly string[] = []): ParityWarn[] => {
   const byLeaf = new Map<string, BEModule[]>();
   for (const m of be) {
     const a = byLeaf.get(m.leaf) ?? [];
@@ -58,6 +58,7 @@ export const checkModuleParity = (be: BEModule[], fe: FEEntry[]): ParityWarn[] =
   }
   const warns: ParityWarn[] = [];
   for (const e of fe) {
+    if (allowlist.includes(e.display)) continue;
     const matches = byLeaf.get(e.leaf);
     if (!matches || matches.length === 0) {
       warns.push({ kind: "orphan", fe: e.display });

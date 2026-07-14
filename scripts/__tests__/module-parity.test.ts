@@ -29,6 +29,15 @@ test("match: FE path mirrors BE => no warning", () => {
   expect(checkModuleParity(be, fe)).toEqual([]);
 });
 
+test("allowlist: exact display match is skipped; others still warn", () => {
+  const fe: FEEntry[] = [
+    { kind: "route", display: "(application)/settings", moduleRelPath: "settings", leaf: "settings" },
+    { kind: "route", display: "(application)/bom", moduleRelPath: "bom", leaf: "bom" },
+  ];
+  const w = checkModuleParity(be, fe, ["(application)/settings"]);
+  expect(w).toEqual([{ kind: "orphan", fe: "(application)/bom" }]);
+});
+
 import { discoverBEModules, discoverFEEntries } from "../parity/module-parity.ts";
 import { mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { join } from "node:path";

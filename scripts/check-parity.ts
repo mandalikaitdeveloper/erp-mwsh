@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { checkEnumParity, parsePrismaEnums } from "./parity/enum-parity.ts";
 import { checkModuleParity, discoverBEModules, discoverFEEntries } from "./parity/module-parity.ts";
+import { FE_ALLOWLIST } from "./parity/allowlist.ts";
 
 const ROOT = join(import.meta.dir, "..");
 const strict = process.argv.includes("--strict");
@@ -19,7 +20,7 @@ const enumResult = checkEnumParity(sharedArrays, prismaEnums);
 // --- module-parity (WARN unless --strict) ---
 const be = discoverBEModules(join(ROOT, "apps/api/src/modules"));
 const fe = discoverFEEntries(join(ROOT, "apps/web/src"));
-const warns = checkModuleParity(be, fe);
+const warns = checkModuleParity(be, fe, FE_ALLOWLIST);
 
 // --- report ---
 console.log(`enum-parity: ${enumResult.mismatches.length} error`);
