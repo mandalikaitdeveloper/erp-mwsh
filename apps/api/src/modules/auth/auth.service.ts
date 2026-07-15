@@ -10,62 +10,10 @@ import {
 } from "../../lib/paseto.js";
 import { ConflictError, UnauthorizedError, TooManyRequestsError } from "../../lib/errors.js";
 import { redisClient } from "../../config/redis.js";
-import type { RequestRegisterDTO, RequestLoginDTO, DeviceMeta } from "./auth.schema.js";
+import type { RequestLoginDTO, DeviceMeta } from "./auth.schema.js";
 
 const LOGIN_ATTEMPT_MAX = 10;
 const LOGIN_ATTEMPT_WINDOW_SEC = 900; // 15 minutes
-
-const DEFAULT_POSITION_SLUG = "staff";
-
-export async function register(input: RequestRegisterDTO) {
-    const hashed = await hashPassword(input.password);
-
-    const position = await prisma.position.findUniqueOrThrow({ where: { slug: DEFAULT_POSITION_SLUG } });
-
-    try {
-        const account = await prisma.$transaction(async (tx) => {
-            const acc = await tx.account.create({
-                data: {
-                    email: input.email,
-                    password: hashed,
-                    status: "ACTIVE",
-                    position_id: position.id,
-                },
-            });
-            const user = await tx.user.create({
-                data: {
-                    account_id: acc.id,
-                    first_name: input.first_name,
-                    last_name: input.last_name ?? null,
-                },
-            });
-            return { acc, user };
-        });
-
-        return {
-            account: {
-                id: account.acc.id,
-                email: account.acc.email,
-                status: account.acc.status,
-                created_at: account.acc.created_at.toISOString(),
-                user: {
-                    first_name: account.user.first_name,
-                    last_name: account.user.last_name,
-                },
-            },
-        };
-    } catch (err: unknown) {
-        if (
-            typeof err === "object" &&
-            err !== null &&
-            "code" in err &&
-            (err as { code: string }).code === "P2002"
-        ) {
-            throw new ConflictError("Email already registered");
-        }
-        throw err;
-    }
-}
 
 export async function login(input: RequestLoginDTO, device: DeviceMeta) {
     // H1: Per-email brute-force protection

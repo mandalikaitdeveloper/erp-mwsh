@@ -1,7 +1,18 @@
 import { describe, test, expect, beforeAll } from 'bun:test';
 import app from '../../app.js';
+import prisma from '../../config/prisma.js';
+import { hashPassword } from '../../lib/password.js';
 
 const BASE = '/api/auth';
+const PASSWORD = 'Password1!';
+
+let staffPosId: string;
+
+beforeAll(async () => {
+  const staff = await prisma.position.findUnique({ where: { slug: 'staff' } });
+  if (!staff) throw new Error('STAFF position not found — run seed first');
+  staffPosId = staff.id;
+});
 
 async function post(path: string, body: unknown, headers: Record<string, string> = {}) {
   return app.request(`${BASE}${path}`, {
@@ -18,45 +29,39 @@ async function get(path: string, token: string) {
   });
 }
 
-async function registerUser(email = 'route1@example.com') {
-  return post('/register', { email, password: 'Password1!', first_name: 'Route' });
+/** Register endpoint is gone — seed accounts directly. */
+async function createAccount(email: string) {
+  const acc = await prisma.account.create({
+    data: {
+      email,
+      password: await hashPassword(PASSWORD),
+      status: 'ACTIVE',
+      position_id: staffPosId,
+    },
+  });
+  await prisma.user.create({
+    data: { account_id: acc.id, first_name: 'Route' },
+  });
+  return acc;
 }
 
-async function loginUser(email = 'route1@example.com') {
-  return post('/login', { email, password: 'Password1!' });
-}
-
-// ── POST /register ────────────────────────────────────────────────────
+// ── POST /register (removed) ──────────────────────────────────────────
 describe('POST /api/auth/register', () => {
-  test('201 with account data', async () => {
-    const res = await registerUser('rr1@example.com');
-    expect(res.status).toBe(201);
-    const body = await res.json();
-    expect(body.status).toBe('success');
-    expect(body.data.account.email).toBe('rr1@example.com');
-  });
-
-  test('422 on invalid body', async () => {
-    const res = await post('/register', { email: 'bad' });
-    expect(res.status).toBe(422);
-    const body = await res.json();
-    expect(body.success).toBe(false);
-    expect(body.error).toBe('ValidationError');
-    expect(Array.isArray(body.details)).toBe(true);
-  });
-
-  test('409 on duplicate email', async () => {
-    await registerUser('dup-route@example.com');
-    const res = await registerUser('dup-route@example.com');
-    expect(res.status).toBe(409);
+  test('404 — endpoint removed (internal app, accounts are created via Management User)', async () => {
+    const res = await post('/register', {
+      email: 'gone@example.com',
+      password: PASSWORD,
+      first_name: 'Gone',
+    });
+    expect(res.status).toBe(404);
   });
 });
 
 // ── POST /login ───────────────────────────────────────────────────────
 describe('POST /api/auth/login', () => {
   test('200 with tokens and Set-Cookie header', async () => {
-    await registerUser('login-r@example.com');
-    const res = await post('/login', { email: 'login-r@example.com', password: 'Password1!' });
+    await createAccount('login-r@example.com');
+    const res = await post('/login', { email: 'login-r@example.com', password: PASSWORD });
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.data.accessToken).toMatch(/^v3\.local\./);
@@ -69,7 +74,7 @@ describe('POST /api/auth/login', () => {
   });
 
   test('401 on wrong password', async () => {
-    await registerUser('login-w@example.com');
+    await createAccount('login-w@example.com');
     const res = await post('/login', { email: 'login-w@example.com', password: 'WrongPass2@' });
     expect(res.status).toBe(401);
   });
@@ -83,8 +88,8 @@ describe('POST /api/auth/login', () => {
 // ── POST /refresh ─────────────────────────────────────────────────────
 describe('POST /api/auth/refresh', () => {
   test('200 with new token pair', async () => {
-    await registerUser('ref-r@example.com');
-    const loginRes = await post('/login', { email: 'ref-r@example.com', password: 'Password1!' });
+    await createAccount('ref-r@example.com');
+    const loginRes = await post('/login', { email: 'ref-r@example.com', password: PASSWORD });
     const loginBody = await loginRes.json();
     const { refreshToken } = loginBody.data;
 
@@ -106,8 +111,8 @@ describe('POST /api/auth/refresh', () => {
 // ── POST /logout ──────────────────────────────────────────────────────
 describe('POST /api/auth/logout', () => {
   test('200 ok and clears cookie', async () => {
-    await registerUser('lo-r@example.com');
-    const loginRes = await post('/login', { email: 'lo-r@example.com', password: 'Password1!' });
+    await createAccount('lo-r@example.com');
+    const loginRes = await post('/login', { email: 'lo-r@example.com', password: PASSWORD });
     const { refreshToken } = (await loginRes.json()).data;
 
     const res = await post('/logout', { refreshToken });
@@ -128,8 +133,8 @@ describe('POST /api/auth/logout', () => {
 // ── GET /me ───────────────────────────────────────────────────────────
 describe('GET /api/auth/me', () => {
   test('200 with account data', async () => {
-    await registerUser('me-r@example.com');
-    const loginRes = await post('/login', { email: 'me-r@example.com', password: 'Password1!' });
+    await createAccount('me-r@example.com');
+    const loginRes = await post('/login', { email: 'me-r@example.com', password: PASSWORD });
     const { accessToken } = (await loginRes.json()).data;
 
     const res = await get('/me', accessToken);
