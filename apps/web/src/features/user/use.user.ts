@@ -115,7 +115,16 @@ export function useActionUser(id: string) {
         onError: (err) => FetchError(err, setErr),
     });
 
-    return { changePosition, changeStatus, resetPassword, softDelete, hardDelete };
+    const restore = useMutation<unknown, ResponseError, void>({
+        mutationFn: () => userService.restore(id),
+        onSuccess: () => {
+            setNotif({ title: "Pulihkan User", message: "User berhasil dipulihkan" });
+            invalidate();
+        },
+        onError: (err) => FetchError(err, setErr),
+    });
+
+    return { changePosition, changeStatus, resetPassword, softDelete, hardDelete, restore };
 }
 
 // 6.4 TableState — URL state via TanStack Router
@@ -144,6 +153,7 @@ export function useUserTableState() {
             search: search.search,
             position_id: search.position_id,
             status: search.status,
+            deleted: search.deleted,
         }),
         [search],
     );
@@ -153,6 +163,7 @@ export function useUserTableState() {
         setSearch: setSearchInput,
         status: search.status,
         positionId: search.position_id,
+        deleted: search.deleted ?? false,
         page: search.page ?? 1,
         take: search.take ?? 20,
         queryParams,
@@ -160,6 +171,7 @@ export function useUserTableState() {
         setPageSize: (t: number) => patch({ take: t, page: 1 }),
         setStatus: (s?: QueryUserOutputDTO["status"]) => patch({ status: s, page: 1 }),
         setPosition: (pid?: string) => patch({ position_id: pid, page: 1 }),
+        setDeleted: (v: boolean) => patch({ deleted: v || undefined, page: 1 }),
     };
 }
 

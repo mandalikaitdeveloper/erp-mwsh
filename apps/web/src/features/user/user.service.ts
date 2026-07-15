@@ -19,6 +19,7 @@ export const list = (params: QueryUserDTO = {}): Promise<ResponseUserListDTO> =>
             search: params.search,
             position_id: params.position_id,
             status: params.status,
+            deleted: params.deleted,
             page: params.page as number | undefined,
             take: params.take as number | undefined,
         },
@@ -56,3 +57,6 @@ export const softDelete = (id: string): Promise<{ id: string; deleted_at: string
 
 export const hardDelete = (id: string): Promise<{ message: string }> =>
     apiFetch(`${BASE}/${id}/hard`, { method: "DELETE" });
+
+export const restore = (id: string): Promise<ResponseUserDTO> =>
+    apiFetch<ResponseUserDTO>(`${BASE}/${id}/restore`, { method: "PATCH" });
