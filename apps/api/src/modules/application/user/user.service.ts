@@ -4,7 +4,7 @@ import {
     ForbiddenError,
     ConflictError,
 } from "../../../lib/errors.js";
-import { isPrismaUniqueError } from "../../../lib/prisma-errors.js";
+import { isPrismaUniqueError, isPrismaNotFoundError } from "../../../lib/prisma-errors.js";
 import { hashPassword } from "../../../lib/password.js";
 import type { Prisma } from "@prisma/client";
 import type {
@@ -413,15 +413,20 @@ export async function unsuspend(id: string): Promise<ResponseUserDTO> {
         );
     }
 
-    const result = await prisma.account.update({
-        where: { id },
-        data: { status: "ACTIVE", updated_at: new Date() },
-        include: {
-            position: { select: POSITION_SELECT },
-            user: { select: PROFILE_SELECT },
-        },
-    });
-    return mapResponse(result);
+    try {
+        const result = await prisma.account.update({
+            where: { id },
+            data: { status: "ACTIVE", updated_at: new Date() },
+            include: {
+                position: { select: POSITION_SELECT },
+                user: { select: PROFILE_SELECT },
+            },
+        });
+        return mapResponse(result);
+    } catch (err) {
+        if (isPrismaNotFoundError(err)) throw new NotFoundError("User tidak ditemukan");
+        throw err;
+    }
 }
 
 // ── private helpers ───────────────────────────────────────────────────────────
