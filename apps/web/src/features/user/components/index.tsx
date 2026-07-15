@@ -5,7 +5,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SelectFilter } from "@/components/ui/form/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { DataTable } from "@/components/ui/table/data";
 import { usePageTitle } from "@/components/providers/page-title";
 import { useUserQuery, useUserTableState } from "../use.user";
@@ -17,9 +16,9 @@ import { EditProfileDialog } from "./dialogs/edit-profile";
 import { ChangePositionDialog } from "./dialogs/change-position";
 import { ChangeStatusDialog } from "./dialogs/change-status";
 import { ResetPasswordDialog } from "./dialogs/reset-password";
-import { SoftDeleteDialog } from "./dialogs/soft-delete";
 import { HardDeleteDialog } from "./dialogs/hard-delete";
-import { RestoreDialog } from "./dialogs/restore";
+import { SuspendDialog } from "./dialogs/suspend";
+import { UnsuspendDialog } from "./dialogs/unsuspend";
 
 type ActiveAction = { user: ResponseUserDTO; action: UserRowAction } | null;
 
@@ -34,10 +33,9 @@ export function UserManagementPage() {
     const [active, setActive] = useState<ActiveAction>(null);
     const closeAction = () => setActive(null);
 
-    const view = table.deleted ? "deleted" : "active";
     const columns = useMemo(
-        () => UserColumns({ onAction: (user, action) => setActive({ user, action }), view }),
-        [setActive, view],
+        () => UserColumns({ onAction: (user, action) => setActive({ user, action }) }),
+        [setActive],
     );
 
     const hasActiveFilters =
@@ -64,13 +62,6 @@ export function UserManagementPage() {
                     <Plus className="size-4" /> Tambah User
                 </Button>
             </div>
-
-            <Tabs value={view} onValueChange={(v) => table.setDeleted(v === "deleted")}>
-                <TabsList>
-                    <TabsTrigger value="active">Aktif</TabsTrigger>
-                    <TabsTrigger value="deleted">Terhapus</TabsTrigger>
-                </TabsList>
-            </Tabs>
 
             <Card className="border-border rounded-md shadow-none">
                 <CardContent className="flex flex-col gap-4 p-4 md:p-6">
@@ -148,14 +139,14 @@ export function UserManagementPage() {
             {active?.action === "reset" ? (
                 <ResetPasswordDialog user={active.user} open onClose={closeAction} />
             ) : null}
-            {active?.action === "soft-delete" ? (
-                <SoftDeleteDialog user={active.user} open onClose={closeAction} />
+            {active?.action === "suspend" ? (
+                <SuspendDialog user={active.user} open onClose={closeAction} />
+            ) : null}
+            {active?.action === "unsuspend" ? (
+                <UnsuspendDialog user={active.user} open onClose={closeAction} />
             ) : null}
             {active?.action === "hard-delete" ? (
                 <HardDeleteDialog user={active.user} open onClose={closeAction} />
-            ) : null}
-            {active?.action === "restore" ? (
-                <RestoreDialog user={active.user} open onClose={closeAction} />
             ) : null}
         </div>
     );

@@ -8,6 +8,7 @@ import {
     ShieldCheck,
     Trash2,
     UserCog,
+    UserX,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -28,20 +29,18 @@ export type UserRowAction =
     | "position"
     | "status"
     | "reset"
-    | "soft-delete"
     | "hard-delete"
-    | "restore";
+    | "suspend"
+    | "unsuspend";
 
 const statusVariant = (s: UserStatusDTO) =>
     s === "ACTIVE" ? "default" : s === "SUSPENDED" ? "destructive" : ("secondary" as const);
 
 type ColumnsOptions = {
     onAction: (user: ResponseUserDTO, action: UserRowAction) => void;
-    /** Active list vs trash — decides which row actions are offered. */
-    view: "active" | "deleted";
 };
 
-export const UserColumns = ({ onAction, view }: ColumnsOptions): ColumnDef<ResponseUserDTO>[] => [
+export const UserColumns = ({ onAction }: ColumnsOptions): ColumnDef<ResponseUserDTO>[] => [
     {
         id: "email",
         accessorKey: "email",
@@ -116,7 +115,20 @@ export const UserColumns = ({ onAction, view }: ColumnsOptions): ColumnDef<Respo
                             <DropdownMenuLabel className="text-[10px] uppercase tracking-wider text-muted-foreground">
                                 Aksi
                             </DropdownMenuLabel>
-                            {view === "active" ? (
+                            {user.status === "SUSPENDED" ? (
+                                <>
+                                    <DropdownMenuItem onClick={() => onAction(user, "unsuspend")}>
+                                        <ArchiveRestore className="size-4" /> Aktifkan Kembali
+                                    </DropdownMenuItem>
+                                    <DropdownMenuSeparator />
+                                    <DropdownMenuItem
+                                        onClick={() => onAction(user, "hard-delete")}
+                                        className="text-destructive focus:text-destructive"
+                                    >
+                                        <Trash2 className="size-4" /> Hapus Permanen
+                                    </DropdownMenuItem>
+                                </>
+                            ) : (
                                 <>
                                     <DropdownMenuItem onClick={() => onAction(user, "edit")}>
                                         <Pencil className="size-4" /> Edit Profil
@@ -132,23 +144,10 @@ export const UserColumns = ({ onAction, view }: ColumnsOptions): ColumnDef<Respo
                                     </DropdownMenuItem>
                                     <DropdownMenuSeparator />
                                     <DropdownMenuItem
-                                        onClick={() => onAction(user, "soft-delete")}
+                                        onClick={() => onAction(user, "suspend")}
                                         className="text-amber-600 focus:text-amber-600"
                                     >
-                                        <Trash2 className="size-4" /> Hapus
-                                    </DropdownMenuItem>
-                                </>
-                            ) : (
-                                <>
-                                    <DropdownMenuItem onClick={() => onAction(user, "restore")}>
-                                        <ArchiveRestore className="size-4" /> Pulihkan
-                                    </DropdownMenuItem>
-                                    <DropdownMenuSeparator />
-                                    <DropdownMenuItem
-                                        onClick={() => onAction(user, "hard-delete")}
-                                        className="text-destructive focus:text-destructive"
-                                    >
-                                        <Trash2 className="size-4" /> Hapus Permanen
+                                        <UserX className="size-4" /> Suspend
                                     </DropdownMenuItem>
                                 </>
                             )}

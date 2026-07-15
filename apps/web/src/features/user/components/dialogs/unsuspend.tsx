@@ -1,4 +1,4 @@
-import { Trash2 } from "lucide-react";
+import { ArchiveRestore } from "lucide-react";
 import {
     Dialog,
     DialogContent,
@@ -13,11 +13,11 @@ import type { ResponseUserDTO } from "../../user.schema";
 
 type Props = { user: ResponseUserDTO; open: boolean; onClose: () => void };
 
-export function SoftDeleteDialog({ user, open, onClose }: Props) {
-    const { softDelete } = useActionUser(user.id);
+export function UnsuspendDialog({ user, open, onClose }: Props) {
+    const { unsuspend } = useActionUser(user.id);
 
     const submit = () => {
-        softDelete.mutate(undefined, { onSuccess: onClose });
+        unsuspend.mutate(undefined, { onSuccess: onClose });
     };
 
     return (
@@ -25,24 +25,19 @@ export function SoftDeleteDialog({ user, open, onClose }: Props) {
             <DialogContent className="max-w-md">
                 <DialogHeader>
                     <DialogTitle className="flex items-center gap-2">
-                        <Trash2 className="size-5 text-amber-500" /> Hapus User
+                        <ArchiveRestore className="size-5 text-primary" /> Aktifkan Kembali
                     </DialogTitle>
                     <DialogDescription>
-                        User <strong>{user.email}</strong> akan dihapus (soft delete) dan semua
-                        sesi aktifnya dicabut. Data masih bisa dipulihkan oleh admin.
+                        User <strong>{user.email}</strong> akan diaktifkan kembali dan bisa login
+                        seperti biasa.
                     </DialogDescription>
                 </DialogHeader>
                 <DialogFooter>
                     <Button type="button" variant="ghost" onClick={onClose}>
                         Batal
                     </Button>
-                    <Button
-                        type="button"
-                        variant="destructive"
-                        onClick={submit}
-                        disabled={softDelete.isPending}
-                    >
-                        Hapus
+                    <Button type="button" onClick={submit} disabled={unsuspend.isPending}>
+                        Aktifkan
                     </Button>
                 </DialogFooter>
             </DialogContent>

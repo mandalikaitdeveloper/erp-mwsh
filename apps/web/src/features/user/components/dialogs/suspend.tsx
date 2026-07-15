@@ -1,4 +1,4 @@
-import { ArchiveRestore } from "lucide-react";
+import { UserX } from "lucide-react";
 import {
     Dialog,
     DialogContent,
@@ -13,11 +13,11 @@ import type { ResponseUserDTO } from "../../user.schema";
 
 type Props = { user: ResponseUserDTO; open: boolean; onClose: () => void };
 
-export function RestoreDialog({ user, open, onClose }: Props) {
-    const { restore } = useActionUser(user.id);
+export function SuspendDialog({ user, open, onClose }: Props) {
+    const { suspend } = useActionUser(user.id);
 
     const submit = () => {
-        restore.mutate(undefined, { onSuccess: onClose });
+        suspend.mutate(undefined, { onSuccess: onClose });
     };
 
     return (
@@ -25,19 +25,24 @@ export function RestoreDialog({ user, open, onClose }: Props) {
             <DialogContent className="max-w-md">
                 <DialogHeader>
                     <DialogTitle className="flex items-center gap-2">
-                        <ArchiveRestore className="size-5 text-primary" /> Pulihkan User
+                        <UserX className="size-5 text-amber-500" /> Suspend User
                     </DialogTitle>
                     <DialogDescription>
-                        Akun <strong>{user.email}</strong> akan dipulihkan dan kembali muncul di
-                        daftar user aktif.
+                        User <strong>{user.email}</strong> akan di-suspend dan semua sesi aktifnya
+                        dicabut. User tetap bisa diaktifkan kembali atau dihapus permanen.
                     </DialogDescription>
                 </DialogHeader>
                 <DialogFooter>
                     <Button type="button" variant="ghost" onClick={onClose}>
                         Batal
                     </Button>
-                    <Button type="button" onClick={submit} disabled={restore.isPending}>
-                        Pulihkan
+                    <Button
+                        type="button"
+                        variant="destructive"
+                        onClick={submit}
+                        disabled={suspend.isPending}
+                    >
+                        Suspend
                     </Button>
                 </DialogFooter>
             </DialogContent>
