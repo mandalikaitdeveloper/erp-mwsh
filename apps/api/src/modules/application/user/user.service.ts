@@ -4,7 +4,7 @@ import {
     ForbiddenError,
     ConflictError,
 } from "../../../lib/errors.js";
-import { isPrismaUniqueError, isPrismaNotFoundError } from "../../../lib/prisma-errors.js";
+import { isPrismaUniqueError } from "../../../lib/prisma-errors.js";
 import { hashPassword } from "../../../lib/password.js";
 import type { Prisma } from "@prisma/client";
 import type {
@@ -375,12 +375,12 @@ export async function hardDelete(id: string): Promise<{ message: string }> {
         );
     }
 
-    try {
-        await prisma.account.delete({ where: { id } });
-    } catch (err) {
-        if (isPrismaNotFoundError(err)) throw new NotFoundError("User tidak ditemukan");
-        throw err;
-    }
+    // Re-check status atomically — a concurrent unsuspend between the guard
+    // above and this delete must not purge an active account (TOCTOU).
+    const deleted = await prisma.account.deleteMany({
+        where: { id, status: "SUSPENDED" },
+    });
+    if (deleted.count === 0) throw new NotFoundError("User tidak ditemukan");
     return { message: "User permanently deleted" };
 }
 
