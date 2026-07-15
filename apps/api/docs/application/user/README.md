@@ -7,7 +7,7 @@
 
 Modul administrasi akun ERP: Developer dan position is_system mengelola seluruh siklus akun — buat, ubah profil, ganti posisi, kelola status, reset password, dan hapus. Dirancang terpisah dari self-service `/me` (user kelola data sendiri).
 
-> **Auth guard**: Seluruh endpoint hanya dapat diakses oleh token dengan `role === "developer"` ATAU `is_system === true`. Middleware `requireSystem` menangani ini. Lihat §0.1.
+> **Auth guard**: Setiap endpoint memiliki permission-specific guard — `user:read`, `user:create`, `user:update`, `user:delete`. Middleware `requirePerm` menangani granular authorization per route (lihat §0).
 
 ---
 
@@ -19,33 +19,24 @@ Modul administrasi akun ERP: Developer dan position is_system mengelola seluruh 
 | Source | `src/modules/application/user/` |
 | Tests | `src/test/user/` |
 | Prisma models | `Account`, `User`, `Position` |
-| Middleware | `authenticate` → `requireActive` → `requireSystem` |
-| Middleware baru | `src/middleware/system.ts` (`requireSystem`) |
+| Middleware | `authenticate` → `requireActive` → `requirePerm(<key>)` per route |
 
-### 0.1 Token Payload Change (Approach 1)
+### 0.1 Permission Guard (sejak 2026-07-15)
 
-Fitur ini membutuhkan field `is_system` di PASETO access token. Perubahan dilakukan di:
+Sejak migrasi `requireSystem` → `requirePerm`, setiap endpoint user punya permission key sendiri:
 
-| File | Perubahan |
+| Endpoint | Permission key |
 |---|---|
-| `src/lib/paseto.ts` | Tambah `is_system: boolean` ke `AccessClaims` |
-| `src/types/index.ts` | Tambah `is_system: boolean` ke `RequestUser` |
-| `src/modules/auth/auth.service.ts` | Include `is_system` dari `position` saat `encryptAccess` |
-| `src/middleware/system.ts` | Middleware baru: `requireSystem` |
+| `GET /` (list) | `user:read` |
+| `GET /:id` (detail) | `user:read` |
+| `POST /` (create) | `user:create` |
+| `PATCH /:id/profile` | `user:update` |
+| `PATCH /:id/position` | `user:update` |
+| `PATCH /:id/status` | `user:update` |
+| `POST /:id/reset-password` | `user:update` |
+| `DELETE /:id/hard` | `user:delete` |
 
-```ts
-// src/middleware/system.ts
-export const requireSystem: MiddlewareHandler<{ Variables: { user: RequestUser } }> =
-  async (c, next) => {
-    const user = c.get('user');
-    if (user.role !== 'developer' && !user.is_system) {
-      throw new ForbiddenError('Akses terbatas untuk Developer atau System position');
-    }
-    await next();
-  };
-```
-
-> **Breaking change ringan**: token lama tidak punya `is_system`. Existing sessions akan mendapatkannya otomatis saat refresh token berikutnya.
+Permission key didaftarkan di `src/lib/permissions.ts` sebagai `USER.READ`, `USER.CREATE`, `USER.UPDATE`, `USER.DELETE`. Guard di-enforce oleh `requirePerm(key)` middleware — token tanpa permission key akan mendapat 403.
 
 ---
 
@@ -78,7 +69,7 @@ export const requireSystem: MiddlewareHandler<{ Variables: { user: RequestUser }
 
 ```
 user.route.ts
-  authenticate → requireActive → requireSystem
+  authenticate → requireActive → requirePerm(key)
   validate("query" | "json", Schema)
   └─ user.controller.ts
         └─ user.service.ts
@@ -248,7 +239,7 @@ enum STATUS {
 
 ## 4. Routing
 
-Semua endpoint di-guard: `authenticate` → `requireActive` → `requireSystem`.
+Semua endpoint di-guard: `authenticate` → `requireActive` → `requirePerm(key)`.
 
 | # | Method | Path | Body/Query | Body type | Response | Error utama |
 |---|---|---|---|---|---|---|
@@ -321,7 +312,7 @@ model Position {
 
 | HTTP | Code | Pesan | Trigger |
 |---|---|---|---|
-| 403 | `FORBIDDEN` | `"Akses terbatas untuk Developer atau System position"` | Bukan Developer/is_system |
+| 403 | `FORBIDDEN` | `"Permission required: user:read"` dll | Token tidak punya permission key yang sesuai |
 | 403 | `FORBIDDEN` | `"Tidak dapat mengelola user dengan posisi Developer atau System"` | Target adalah Developer/is_system |
 | 404 | `NOT_FOUND` | `"User tidak ditemukan"` | Account tidak ada |
 | 404 | `NOT_FOUND` | `"Posisi tidak ditemukan"` | position_id tidak valid |
@@ -348,9 +339,14 @@ Lokasi: `src/test/user/`
 | `resetPassword` | sukses (admin/FE-supplied password, hashed) + token revoke, target Developer → 403 |
 | `hardDelete` | purge SUSPENDED + cascade, non-SUSPENDED → 409, target protected → 403, unknown → 404. Delete via `deleteMany` guard `status: "SUSPENDED"` (anti-TOCTOU vs unsuspend konkuren) |
 
-### 7.2 Route test
+### 7.2 Route test (`user.route.test.ts`)
 
-Belum ada `user.route.test.ts` — coverage saat ini service-level. Guard `authenticate`/`requireActive`/`requireSystem` diverifikasi via middleware + arch tests.
+| Suite | Test cases |
+|---|---|
+| `GET /api/app/users` | 401 tanpa token, 403 tanpa `user:read`, 200 list |
+| `PATCH /:id/status (suspend)` | 200 suspend user ACTIVE, 403 tanpa `user:update`, 401 tanpa token |
+| `PATCH /:id/status (unsuspend)` | 200 unsuspend user SUSPENDED, 200 idempoten (ACTIVE→ACTIVE) |
+| `DELETE /:id/hard` | 200 delete user SUSPENDED, 409 user ACTIVE, 403 tanpa `user:delete` |
 
 ### 7.3 Menjalankan test
 

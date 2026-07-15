@@ -140,10 +140,9 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
     {
         label: "Administrasi",
         items: [
-            // Mandalika account admin (`/api/app/users`, gated by `requireSystem`).
-            // No dedicated permission key exists for it, so SYSTEM_ADMIN_PERMS is
-            // the closest FE proxy (super-admins/developers always pass).
-            { title: "Manajemen User", url: "/user", icon: Users, perm: SYSTEM_ADMIN_PERMS },
+            // Mandalika account admin (`/api/app/users`) — per-route requirePerm
+            // since 2026-07-15; the list page needs `user:read`.
+            { title: "Manajemen User", url: "/user", icon: Users, perm: PERMISSIONS.user.read },
             {
                 title: "Log Aktivitas",
                 url: "/activity-log",

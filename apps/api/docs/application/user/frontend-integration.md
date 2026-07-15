@@ -12,7 +12,7 @@
 - BE scope doc: [`./README.md`](./README.md) — Zod schema source, error catalog.
 - Auth global: [`docs/auth/README.md`](../../auth/README.md) — PASETO Bearer + 401-refresh (TANPA CSRF).
 
-Modul administrasi akun ERP untuk Developer dan System position: buat, ubah, kelola status, reset password, dan hapus user lain. Seluruh endpoint terproteksi `requireSystem` (token `role === "developer"` ATAU `is_system === true`).
+Modul administrasi akun ERP untuk Developer dan System position: buat, ubah, kelola status, reset password, dan hapus user lain. Seluruh endpoint terproteksi `requirePerm` (token harus punya permission key `user:read`/`user:create`/`user:update`/`user:delete`).
 
 ---
 
@@ -177,7 +177,7 @@ export type QueryUserOutputDTO = z.infer<typeof QueryUserSchema>;
 
 ## 3. Routing — Endpoint Table
 
-Semua endpoint terproteksi `authenticate` → `requireActive` → `requireSystem`. Path prefix `/api/app/users`.
+Semua endpoint terproteksi `authenticate` → `requireActive` → `requirePerm(key)`. Path prefix `/api/app/users`.
 
 | # | Method | Path | Body / Query | Body type | Response (status) | Error utama |
 |---|---|---|---|---|---|---|

@@ -91,11 +91,21 @@ describe("sidebar permission filtering", () => {
         const can = canFrom([PERMISSIONS.system.positionManage]);
         const titles = titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, can));
         expect(titles.has("Pengaturan")).toBe(true);
-        expect(titles.has("Manajemen User")).toBe(true);
+        // Manajemen User gates on its own user:read key since the per-route
+        // requirePerm migration — a system perm alone no longer unlocks it.
+        expect(titles.has("Manajemen User")).toBe(false);
         // ...but inventory stays gated — distinct permission domain.
         expect(titles.has("Inventory")).toBe(false);
         // Log Aktivitas needs its own key (activity_log:read), not a system perm.
         expect(titles.has("Log Aktivitas")).toBe(false);
+    });
+
+    it("shows Manajemen User only for a holder of user:read", () => {
+        const can = canFrom([PERMISSIONS.user.read]);
+        const titles = titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, can));
+        expect(titles.has("Manajemen User")).toBe(true);
+        expect(titles.has("Pengaturan")).toBe(false);
+        expect(titles.has("Inventory")).toBe(false);
     });
 
     it("shows Log Aktivitas only for a holder of activity_log:read", () => {

@@ -10,6 +10,8 @@ import { expectNoViolations } from "./_helpers.js";
 const ALLOWED_SUFFIX =
     /\.(schema|service|controller|route|routes|shared|utils|worker|queue|upsert)\.ts$/;
 
+// archunit scans the whole tree — slower than bun's 5s default when the full
+// suite shares the process, so give it the same budget as check:arch (60s).
 test("N1: files in src/modules/** use an approved suffix", async () => {
     await expectNoViolations(
         projectFiles()
@@ -17,7 +19,7 @@ test("N1: files in src/modules/** use an approved suffix", async () => {
             .should()
             .haveName(ALLOWED_SUFFIX),
     );
-});
+}, 60_000);
 
 // N2 — the four canonical layer suffixes only live under src/modules/**
 // (no stray service/controller/schema/route files in lib/config/middleware).

@@ -47,6 +47,15 @@ export const PERMISSIONS = {
         positionManage: "system:position:manage",
         accountAssign: "system:account:assign",
     },
+    // ── User Management (/api/app/users, per-route requirePerm sejak 2026-07-15) ──
+    // Replaces the old requireSystem gate; `update` covers profile, position,
+    // status (suspend/unsuspend), and reset-password.
+    user: {
+        read: "user:read",
+        create: "user:create",
+        update: "user:update",
+        delete: "user:delete",
+    },
     master: {
         exchangeRateRefresh: "master:exchange_rate:refresh",
         userRead: "master:user:read",

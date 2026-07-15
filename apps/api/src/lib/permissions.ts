@@ -56,6 +56,12 @@ const _PERMISSIONS = {
     DELETE:  { key: 'outlet:delete',  description: 'Soft-delete / clean outlet' },
     RESTORE: { key: 'outlet:restore', description: 'Restore outlet dari trash' },
   },
+  USER: {
+    READ:   { key: 'user:read',   description: 'Lihat daftar & detail user' },
+    CREATE: { key: 'user:create', description: 'Tambah user baru' },
+    UPDATE: { key: 'user:update', description: 'Edit profil, posisi, status, reset password, suspend user' },
+    DELETE: { key: 'user:delete', description: 'Hapus permanen user' },
+  },
 } as const;
 
 export const PERMISSIONS = _PERMISSIONS;

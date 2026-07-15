@@ -6,6 +6,8 @@ import {
 } from "../../../lib/errors.js";
 import { isPrismaUniqueError } from "../../../lib/prisma-errors.js";
 import { hashPassword } from "../../../lib/password.js";
+import { GetPagination } from "../../../lib/utils/pagination.js";
+import type { PaginatedResponse } from "../../../types/index.js";
 import type { Prisma } from "@prisma/client";
 import type {
     QueryUserDTO,
@@ -34,14 +36,9 @@ const PROFILE_SELECT = {
 export async function list(
     query: QueryUserDTO,
     actorId: string,
-): Promise<{
-    items: Array<ResponseUserDTO>;
-    total: number;
-    page: number;
-    take: number;
-}> {
-    const page = (query.page as number) ?? 1;
-    const take = (query.take as number) ?? 20;
+): Promise<PaginatedResponse<ResponseUserDTO, QueryUserDTO>> {
+    const page = Number(query.page ?? 1);
+    const { skip, take } = GetPagination(page, Number(query.take ?? 20));
     const search = query.search;
     const position_id = query.position_id;
     const status = query.status;
@@ -71,7 +68,7 @@ export async function list(
         prisma.account.findMany({
             where,
             orderBy: { created_at: "desc" },
-            skip: (page - 1) * take,
+            skip,
             take,
             include: {
                 position: { select: POSITION_SELECT },
@@ -106,6 +103,7 @@ export async function list(
         total,
         page,
         take,
+        query, // echo-back — FE uses this to restore filter state (list SOP)
     };
 }
 
@@ -302,9 +300,15 @@ export async function changeStatus(
     await fetchManageable(id);
 
     const result = await prisma.$transaction(async (tx) => {
+        const current = await tx.account.findUnique({
+            where: { id },
+            select: { id: true, status: true },
+        });
+        if (!current) throw new NotFoundError("User tidak ditemukan");
+
         const acc = await tx.account.update({
             where: { id },
-            data: { status: data.status },
+            data: { status: data.status, updated_at: new Date() },
             include: {
                 position: { select: POSITION_SELECT },
                 user: { select: PROFILE_SELECT },
