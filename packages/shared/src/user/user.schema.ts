@@ -40,6 +40,7 @@ export const QueryUserSchema = z.object({
   search: z.string({ message: "Pencarian harus berupa teks" }).optional(),
   position_id: z.string({ message: "Position ID harus berupa teks" }).uuid("ID posisi tidak valid").optional(),
   status: z.enum(["ACTIVE", "PENDING", "SUSPENDED"], { message: "Status tidak valid" }).optional(),
+  deleted: z.stringbool().optional(),
   page: z.coerce.number({ message: "Halaman harus berupa angka" }).int("Halaman harus berupa angka bulat").min(1, "Halaman minimal 1").default(1).optional(),
   take: z.coerce.number({ message: "Jumlah data harus berupa angka" }).int("Jumlah data harus berupa angka bulat").min(1, "Jumlah data minimal 1").max(100, "Jumlah data maksimal 100").default(20).optional(),
 });
