@@ -17,44 +17,45 @@ Sync data FG dari DB ke Google Sheet secara otomatis saat user melakukan mutasi 
 
 ## 2. Keputusan Desain
 
-| Keputusan | Value |
-|---|---|
-| Timing sync | Async — BullMQ + Redis (eventual consistent) |
-| Lookup key di sheet | UUID (`fg.id`) — kolom A |
-| oldCode handling | Tidak perlu — UUID tidak pernah berubah |
-| Trigger mutations | create / update / softDelete / restore / clean |
-| No-emit | changeStatus / bulk operations |
+| Keputusan           | Value                                                  |
+| ------------------- | ------------------------------------------------------ |
+| Timing sync         | Async — BullMQ + Redis (eventual consistent)           |
+| Lookup key di sheet | UUID (`fg.id`) — kolom A                               |
+| oldCode handling    | Tidak perlu — UUID tidak pernah berubah                |
+| Trigger mutations   | create / update / softDelete / restore / clean         |
+| No-emit             | changeStatus / bulk operations                         |
 | z_value / lead_time | Tidak masuk sheet; import module baca sebagai optional |
-| Off-by-default | `FG_SHEET_SYNC_ENABLED=false` |
+| Off-by-default      | `FG_SHEET_SYNC_ENABLED=false`                          |
 
 ---
 
 ## 3. Column Layout (SSOT)
 
-| Col | Header | Source | Format |
-|---|---|---|---|
-| A | *(UUID — managed sync)* | `finish_goods.id` | UUID string; write saat append, tidak disentuh saat update |
-| B | `CODE` | `finish_goods.code` | string |
-| C | `SAFETY` | `fg_forecast_params.safety_percentage` | raw Decimal string; `"0"` bila null |
-| D | `NAME` | `finish_goods.name` | string |
-| E | `CATEGORY` | `finish_good_categories.name` | string; `""` bila null |
-| F | `GENDER` | `finish_goods.gender` | enum verbatim (`UNISEX`/`MEN`/`WOMEN`) |
-| G | `SIZE` | `finish_good_sizes.size` | integer string; `""` bila null |
-| H | `UOM` | `units.name` | string; `""` bila null |
-| I | `DISTRIBUTION` | `fg_forecast_params.distribution_percentage` | raw Decimal string; `"0"` bila null |
+| Col | Header                  | Source                                       | Format                                                     |
+| --- | ----------------------- | -------------------------------------------- | ---------------------------------------------------------- |
+| A   | _(UUID — managed sync)_ | `finish_goods.id`                            | UUID string; write saat append, tidak disentuh saat update |
+| B   | `CODE`                  | `finish_goods.code`                          | string                                                     |
+| C   | `SAFETY`                | `fg_forecast_params.safety_percentage`       | raw Decimal string; `"0"` bila null                        |
+| D   | `NAME`                  | `finish_goods.name`                          | string                                                     |
+| E   | `CATEGORY`              | `finish_good_categories.name`                | string; `""` bila null                                     |
+| F   | `GENDER`                | `finish_goods.gender`                        | enum verbatim (`UNISEX`/`MEN`/`WOMEN`)                     |
+| G   | `SIZE`                  | `finish_good_sizes.size`                     | integer string; `""` bila null                             |
+| H   | `UOM`                   | `units.name`                                 | string; `""` bila null                                     |
+| I   | `DISTRIBUTION`          | `fg_forecast_params.distribution_percentage` | raw Decimal string; `"0"` bila null                        |
 
 **Anchor ranges (SSOT constants):**
 
 ```ts
-const HEADER_RANGE      = "B1:I1"
-const UUID_COLUMN_RANGE = "A2:A"
-const APPEND_ANCHOR     = "A:I"
-const rowDataRange = (n: number) => `B${n}:I${n}`
+const HEADER_RANGE = "B1:I1";
+const UUID_COLUMN_RANGE = "A2:A";
+const APPEND_ANCHOR = "A:I";
+const rowDataRange = (n: number) => `B${n}:I${n}`;
 ```
 
 **Expected headers:**
+
 ```ts
-["CODE", "SAFETY", "NAME", "CATEGORY", "GENDER", "SIZE", "UOM", "DISTRIBUTION"]
+["CODE", "SAFETY", "NAME", "CATEGORY", "GENDER", "SIZE", "UOM", "DISTRIBUTION"];
 ```
 
 ---
@@ -158,27 +159,27 @@ model FGSheetSyncFailure {
 ```ts
 // Job payload (BullMQ)
 export const FGSheetSyncJobSchema = z.discriminatedUnion("action", [
-  z.object({ action: z.literal("upsert"), fgId: z.string().uuid() }),
-  z.object({ action: z.literal("delete"), fgId: z.string().uuid() }),
+    z.object({ action: z.literal("upsert"), fgId: z.string().guid() }),
+    z.object({ action: z.literal("delete"), fgId: z.string().guid() }),
 ]);
 export type FGSheetSyncJobDTO = z.infer<typeof FGSheetSyncJobSchema>;
 
 // Endpoint param
 export const ParamResyncFGSheetSchema = z.object({
-  id: z.string().uuid(),
+    id: z.string().guid(),
 });
 export type ParamResyncFGSheetDTO = z.input<typeof ParamResyncFGSheetSchema>;
 
 // Responses
 export type ResponseEnqueueFGSheetSyncDTO = {
-  fgId:  string;
-  jobId: string;   // "${action}:${fgId}" — BullMQ dedup key
-  state: "queued";
+    fgId: string;
+    jobId: string; // "${action}:${fgId}" — BullMQ dedup key
+    state: "queued";
 };
 
 export type ResponseResyncFailedFGSheetDTO = {
-  enqueued: number;
-  total:    number;
+    enqueued: number;
+    total: number;
 };
 ```
 
@@ -188,10 +189,10 @@ export type ResponseResyncFailedFGSheetDTO = {
 
 Auth diwarisi dari `fg.route.ts` (Bearer + ACTIVE).
 
-| # | Method | Path | Param | Response | Status |
-|---|---|---|---|---|---|
-| 1 | POST | `/inventory/fg/sheet/resync/:id` | `id` UUID | `ResponseEnqueueFGSheetSyncDTO` | 202 |
-| 2 | POST | `/inventory/fg/sheet/resync-failed` | — | `ResponseResyncFailedFGSheetDTO` | 202 |
+| #   | Method | Path                                | Param     | Response                         | Status |
+| --- | ------ | ----------------------------------- | --------- | -------------------------------- | ------ |
+| 1   | POST   | `/inventory/fg/sheet/resync/:id`    | `id` UUID | `ResponseEnqueueFGSheetSyncDTO`  | 202    |
+| 2   | POST   | `/inventory/fg/sheet/resync-failed` | —         | `ResponseResyncFailedFGSheetDTO` | 202    |
 
 > **Urutan registrasi:** `fgRoute.route("/sheet", sheetRoute)` **sebelum** `/:id` di `fg.route.ts`.
 
@@ -202,6 +203,7 @@ Auth diwarisi dari `fg.route.ts` (Bearer + ACTIVE).
 ### `handle(job: FGSheetSyncJobDTO)`
 
 **Upsert:**
+
 1. `prisma.finishGood.findUnique({ include: category/size/unit/forecast_param })`
 2. Validate `B1:I1` vs `EXPECTED_HEADERS` → throw jika mismatch
 3. Scan `A2:A` cari row dengan value = `job.fgId`
@@ -210,18 +212,21 @@ Auth diwarisi dari `fg.route.ts` (Bearer + ACTIVE).
 6. `FGSheetSyncFailure.updateMany({ fg_id, resolved_at: now })`
 
 **Delete:**
+
 1. Scan `A2:A` cari row = `job.fgId`
 2. Tidak ditemukan → no-op (idempoten)
 3. Ditemukan → `deleteRow(n)`
 4. Auto-resolve failures untuk fg_id ini
 
 ### `resyncOne(id, actorEmail)`
+
 - `FG_SHEET_SYNC_ENABLED=false` → throw 503
 - `findFirst({ where: { id } })` → 404 jika tidak ada
 - `deleted_at !== null` → enqueue delete; `deleted_at === null` → enqueue upsert
 - Return `ResponseEnqueueFGSheetSyncDTO`
 
 ### `resyncFailed()`
+
 - `FG_SHEET_SYNC_ENABLED=false` → throw 503
 - Query `FGSheetSyncFailure` where `resolved_at IS NULL` limit 1000
 - Per failure: cek FG di DB → tidak ada → auto-resolve (orphan); ada → enqueue
@@ -236,14 +241,14 @@ Auth diwarisi dari `fg.route.ts` (Bearer + ACTIVE).
 
 // Returns 8 values (B-I only). Caller prepends UUID for append.
 export const fgToDataRow = (fg: FGWithRelations): string[] => [
-  fg.code,                                                       // B: CODE
-  fg.forecast_param?.safety_percentage.toString() ?? "0",       // C: SAFETY
-  fg.name,                                                       // D: NAME
-  fg.category?.name ?? "",                                       // E: CATEGORY
-  fg.gender,                                                     // F: GENDER
-  fg.size?.size?.toString() ?? "",                               // G: SIZE
-  fg.unit?.name ?? "",                                           // H: UOM
-  fg.forecast_param?.distribution_percentage.toString() ?? "0", // I: DISTRIBUTION
+    fg.code, // B: CODE
+    fg.forecast_param?.safety_percentage.toString() ?? "0", // C: SAFETY
+    fg.name, // D: NAME
+    fg.category?.name ?? "", // E: CATEGORY
+    fg.gender, // F: GENDER
+    fg.size?.size?.toString() ?? "", // G: SIZE
+    fg.unit?.name ?? "", // H: UOM
+    fg.forecast_param?.distribution_percentage.toString() ?? "0", // I: DISTRIBUTION
 ];
 
 // Usage in service:
@@ -278,15 +283,15 @@ FGSheetSyncFailure.updateMany({ where: { fg_id }, data: { resolved_at: now } })
 
 ## 11. fg.service.ts Hooks
 
-| Fungsi | Emit | Payload |
-|---|---|---|
-| `create` | ✅ | `{ action: "upsert", fgId: fg.id }` |
-| `update` | ✅ | `{ action: "upsert", fgId: fg.id }` |
-| `softDelete` | ✅ | `{ action: "delete", fgId: fg.id }` |
-| `restore` | ✅ | `{ action: "upsert", fgId: fg.id }` |
-| `clean` | ✅ | `{ action: "delete", fgId: fg.id }` |
-| `changeStatus` | ❌ | — (STATUS tidak di sheet) |
-| bulk ops | ❌ | — pakai resync-failed jika drift |
+| Fungsi         | Emit | Payload                             |
+| -------------- | ---- | ----------------------------------- |
+| `create`       | ✅   | `{ action: "upsert", fgId: fg.id }` |
+| `update`       | ✅   | `{ action: "upsert", fgId: fg.id }` |
+| `softDelete`   | ✅   | `{ action: "delete", fgId: fg.id }` |
+| `restore`      | ✅   | `{ action: "upsert", fgId: fg.id }` |
+| `clean`        | ✅   | `{ action: "delete", fgId: fg.id }` |
+| `changeStatus` | ❌   | — (STATUS tidak di sheet)           |
+| bulk ops       | ❌   | — pakai resync-failed jika drift    |
 
 ---
 
@@ -294,9 +299,9 @@ FGSheetSyncFailure.updateMany({ where: { fg_id }, data: { resolved_at: now } })
 
 ```ts
 // api/src/config/env.ts — tambah:
-FG_SHEET_SYNC_ENABLED: z.coerce.boolean().default(false)
-GOOGLE_FG_SHEET_ID:    z.string().default("")
-GOOGLE_FG_TAB_NAME:    z.string().default("FG")
+FG_SHEET_SYNC_ENABLED: z.coerce.boolean().default(false);
+GOOGLE_FG_SHEET_ID: z.string().default("");
+GOOGLE_FG_TAB_NAME: z.string().default("FG");
 // reuse existing: GOOGLE_SERVICE_ACCOUNT_EMAIL, GOOGLE_PRIVATE_KEY
 ```
 
@@ -306,30 +311,30 @@ GOOGLE_FG_TAB_NAME:    z.string().default("FG")
 
 ### HTTP (endpoints)
 
-| HTTP | Trigger | Message |
-|---|---|---|
-| 400 | `:id` bukan UUID valid | `"Validation failed"` |
-| 404 | FG.id tidak ditemukan | `"Finish Goods tidak ditemukan"` |
-| 503 | `FG_SHEET_SYNC_ENABLED=false` | `"Sheet sync nonaktif"` |
-| 401/403 | token absen / non-ACTIVE | auth gate |
+| HTTP    | Trigger                       | Message                          |
+| ------- | ----------------------------- | -------------------------------- |
+| 400     | `:id` bukan UUID valid        | `"Validation failed"`            |
+| 404     | FG.id tidak ditemukan         | `"Finish Goods tidak ditemukan"` |
+| 503     | `FG_SHEET_SYNC_ENABLED=false` | `"Sheet sync nonaktif"`          |
+| 401/403 | token absen / non-ACTIVE      | auth gate                        |
 
 ### Worker-only (`FGSheetSyncFailure.error_message`)
 
-| Message | Trigger | Resolution |
-|---|---|---|
-| `Sheet header mismatch. Expected: [...] Got: [...]` | drift manual row 1 | ops betulkan header → `resync-failed` |
-| `Finish Good ${id} not found in DB` | FG di-clean sebelum worker proses | auto-resolve via `resyncFailed` |
-| Google API 429/5xx/network | rate limit / outage | retry 3× → failure → resync |
-| Google API 401/403 | SA kehilangan akses | re-share sheet ke SA email |
+| Message                                             | Trigger                           | Resolution                            |
+| --------------------------------------------------- | --------------------------------- | ------------------------------------- |
+| `Sheet header mismatch. Expected: [...] Got: [...]` | drift manual row 1                | ops betulkan header → `resync-failed` |
+| `Finish Good ${id} not found in DB`                 | FG di-clean sebelum worker proses | auto-resolve via `resyncFailed`       |
+| Google API 429/5xx/network                          | rate limit / outage               | retry 3× → failure → resync           |
+| Google API 401/403                                  | SA kehilangan akses               | re-share sheet ke SA email            |
 
 ---
 
 ## 14. Activity Log
 
-| Operasi | `activity` | `description` |
-|---|---|---|
-| `POST /sheet/resync/:id` | `CREATE` | `` `Resync FG sheet #${id}` `` |
-| `POST /sheet/resync-failed` | `CREATE` | `` `Resync FG sheet failures (${enqueued}/${total})` `` |
+| Operasi                     | `activity` | `description`                                           |
+| --------------------------- | ---------- | ------------------------------------------------------- |
+| `POST /sheet/resync/:id`    | `CREATE`   | `` `Resync FG sheet #${id}` ``                          |
+| `POST /sheet/resync-failed` | `CREATE`   | `` `Resync FG sheet failures (${enqueued}/${total})` `` |
 
 Worker mutasi sheet → tidak `logActivity` (tanpa request context).
 
@@ -339,14 +344,14 @@ Worker mutasi sheet → tidak `logActivity` (tanpa request context).
 
 **Lokasi:** `src/test/inventory/fg/sheet/`
 
-| File | Cakupan |
-|---|---|
-| `sheet.mapper.test.ts` | null category/size/uom → `""`, null forecast → `"0"`, urutan A-I persis |
-| `sheet.service.handle.test.ts` | upsert row baru (append), upsert existing (update B-I only, tidak sentuh A), delete found, delete not found (no-op), header mismatch throw, FG not found throw |
-| `sheet.service.resync.test.ts` | resyncOne: 503/404/upsert(non-trash)/delete(trash); resyncFailed: empty/orphan auto-resolve/cap 1000 |
-| `sheet.worker.test.ts` | `on(failed)` hanya saat attempts exhausted, truncate 4000; `on(completed)` resolve fg_id only |
-| `sheet.route.test.ts` | 202 resync/:id, 202 resync-failed, 404, 503, 401 gate |
-| `fg.service.sheet-hook.test.ts` | create/update/softDelete/restore/clean → emit benar; changeStatus/bulk → tidak emit |
+| File                            | Cakupan                                                                                                                                                        |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sheet.mapper.test.ts`          | null category/size/uom → `""`, null forecast → `"0"`, urutan A-I persis                                                                                        |
+| `sheet.service.handle.test.ts`  | upsert row baru (append), upsert existing (update B-I only, tidak sentuh A), delete found, delete not found (no-op), header mismatch throw, FG not found throw |
+| `sheet.service.resync.test.ts`  | resyncOne: 503/404/upsert(non-trash)/delete(trash); resyncFailed: empty/orphan auto-resolve/cap 1000                                                           |
+| `sheet.worker.test.ts`          | `on(failed)` hanya saat attempts exhausted, truncate 4000; `on(completed)` resolve fg_id only                                                                  |
+| `sheet.route.test.ts`           | 202 resync/:id, 202 resync-failed, 404, 503, 401 gate                                                                                                          |
+| `fg.service.sheet-hook.test.ts` | create/update/softDelete/restore/clean → emit benar; changeStatus/bulk → tidak emit                                                                            |
 
 **Global mock:** stub `lib/google-sheets.ts` di `src/test/setup.ts`, `FG_SHEET_SYNC_ENABLED=true` default test env, `fgSheetSyncFailure.deleteMany()` di `resetDatabase`.
 
@@ -354,30 +359,30 @@ Worker mutasi sheet → tidak `logActivity` (tanpa request context).
 
 ## 16. SOP Compliance
 
-| Rule (ID) | Applies? | How the design satisfies it |
-|---|---|---|
-| Schema 4-pair + Iron Law (R005) | Yes | `ParamResyncFGSheetSchema`+DTO, 2 Response types. Tidak ada `RequestCreate*`/`RequestUpdate*` |
-| Mutation handler logActivity (R002) | Yes | `resyncOneHandler` dan `resyncFailedHandler` keduanya call `logActivity(CREATE, ...)` |
-| ≥2 mutations → $transaction (R003) | N/A | Tidak ada multi-table write dalam satu fungsi |
-| Single mutation try/catch (R007) | Yes | `FGSheetSyncFailure.create` dan `updateMany` di worker event handlers |
-| ApiResponse not c.json (R004) | Yes | `sendSuccess(c, data, 202)` di semua handler |
-| Route default export (R006) | Yes | `export default sheetRoute` |
-| DB-isolation — only service touches prisma (D1) | Yes | `sheet.service.ts` satu-satunya yang import prisma |
-| Layer direction / naming / cycles (L1-L3, N1/N2, B1, C1, C2, S1) | Yes | route→controller→service→queue; `lib/google-sheets.ts` tidak import modules; tidak ada cross-feature import |
-| Index design (backend-database) | Yes | `(fg_id)`, `(resolved_at)`, `(fg_id, resolved_at)` — semua dipakai di query aktif |
-| Raw SQL safety (backend-service §B) | N/A | Semua via Prisma ORM |
-| HTTP status codes (backend-controller-routes) | Yes | 202 async, 404 not found, 503 disabled, 400 validation |
-| Type safety — no any (backend-type-safety) | Yes | `fgId: string` UUID typed, discriminated union job schema |
-| Testing — unit + integration (backend-testing) | Yes | Unit: mapper/service/worker; Integration: route via `app.request()` |
-| Import pipeline (backend-import-pipeline) | Yes | BullMQ + Redis, worker di `src/worker.ts`, retry 3× exp backoff |
-| Export CSV (backend-export-csv) | N/A | Tidak ada CSV export |
+| Rule (ID)                                                        | Applies? | How the design satisfies it                                                                                 |
+| ---------------------------------------------------------------- | -------- | ----------------------------------------------------------------------------------------------------------- |
+| Schema 4-pair + Iron Law (R005)                                  | Yes      | `ParamResyncFGSheetSchema`+DTO, 2 Response types. Tidak ada `RequestCreate*`/`RequestUpdate*`               |
+| Mutation handler logActivity (R002)                              | Yes      | `resyncOneHandler` dan `resyncFailedHandler` keduanya call `logActivity(CREATE, ...)`                       |
+| ≥2 mutations → $transaction (R003)                               | N/A      | Tidak ada multi-table write dalam satu fungsi                                                               |
+| Single mutation try/catch (R007)                                 | Yes      | `FGSheetSyncFailure.create` dan `updateMany` di worker event handlers                                       |
+| ApiResponse not c.json (R004)                                    | Yes      | `sendSuccess(c, data, 202)` di semua handler                                                                |
+| Route default export (R006)                                      | Yes      | `export default sheetRoute`                                                                                 |
+| DB-isolation — only service touches prisma (D1)                  | Yes      | `sheet.service.ts` satu-satunya yang import prisma                                                          |
+| Layer direction / naming / cycles (L1-L3, N1/N2, B1, C1, C2, S1) | Yes      | route→controller→service→queue; `lib/google-sheets.ts` tidak import modules; tidak ada cross-feature import |
+| Index design (backend-database)                                  | Yes      | `(fg_id)`, `(resolved_at)`, `(fg_id, resolved_at)` — semua dipakai di query aktif                           |
+| Raw SQL safety (backend-service §B)                              | N/A      | Semua via Prisma ORM                                                                                        |
+| HTTP status codes (backend-controller-routes)                    | Yes      | 202 async, 404 not found, 503 disabled, 400 validation                                                      |
+| Type safety — no any (backend-type-safety)                       | Yes      | `fgId: string` UUID typed, discriminated union job schema                                                   |
+| Testing — unit + integration (backend-testing)                   | Yes      | Unit: mapper/service/worker; Integration: route via `app.request()`                                         |
+| Import pipeline (backend-import-pipeline)                        | Yes      | BullMQ + Redis, worker di `src/worker.ts`, retry 3× exp backoff                                             |
+| Export CSV (backend-export-csv)                                  | N/A      | Tidak ada CSV export                                                                                        |
 
 ---
 
 ## 17. Referensi
 
 - **RM sheet pattern:** `_temp/inventory/rm/sheet/README.md`
-- **FG sheet _temp spec:** `_temp/inventory/fg/sheet/README.md`
+- **FG sheet \_temp spec:** `_temp/inventory/fg/sheet/README.md`
 - **FG module:** `src/modules/application/inventory/fg/`
 - **GoogleSheetsClient:** `src/lib/google-sheets.ts`
 - **Worker entry:** `src/worker.ts`

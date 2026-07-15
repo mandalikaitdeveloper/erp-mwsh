@@ -17,29 +17,65 @@ Block `RM_IMPORT_HEADERS` + `RMImportRowSchema` + DTO ada di [`./README.md`](./R
 import { SupplierSource } from "@/shared/types";
 
 export const RequestExecuteRMImportSchema = z.object({
-    import_id: z.string().uuid("Import ID tidak valid"),
+    import_id: z.string().guid("Import ID tidak valid"),
     mode: z.enum(["skip", "update"]).optional().default("update"),
 });
 
 // Response types (mirror dari BE — bukan Zod karena tak ada parse balik di FE selain status)
 export type RMImportPreviewRow = {
-    barcode: string; name: string; category: string; unit: string;
-    min_buy: number; min_stock: number; lead_time: number;
-    supplier: string | null; source: SupplierSource; country: string; price: number;
+    barcode: string;
+    name: string;
+    category: string;
+    unit: string;
+    min_buy: number;
+    min_stock: number;
+    lead_time: number;
+    supplier: string | null;
+    source: SupplierSource;
+    country: string;
+    price: number;
     errors: string[];
 };
-export type ResponseRMImport = { import_id: string; total: number; valid: number; invalid: number };
-export type ResponseRMImportPreview = ResponseRMImport & { rows: RMImportPreviewRow[]; createdAt: number };
-export type ResponseEnqueueRMImport = { import_id: string; jobId: string; state: "queued" };
-export type ImportJobState = "queued" | "active" | "completed" | "failed" | "delayed" | "waiting-children" | "prioritized" | "unknown";
+export type ResponseRMImport = {
+    import_id: string;
+    total: number;
+    valid: number;
+    invalid: number;
+};
+export type ResponseRMImportPreview = ResponseRMImport & {
+    rows: RMImportPreviewRow[];
+    createdAt: number;
+};
+export type ResponseEnqueueRMImport = {
+    import_id: string;
+    jobId: string;
+    state: "queued";
+};
+export type ImportJobState =
+    | "queued"
+    | "active"
+    | "completed"
+    | "failed"
+    | "delayed"
+    | "waiting-children"
+    | "prioritized"
+    | "unknown";
 export type RMImportJobResult = {
-    import_id: string; total: number;
-    created: number; updated: number; skipped: number; restored: number;
+    import_id: string;
+    total: number;
+    created: number;
+    updated: number;
+    skipped: number;
+    restored: number;
     warnings: string[];
 };
 export type ResponseRMImportStatus = {
-    import_id: string; state: ImportJobState; progress: number;
-    result?: RMImportJobResult; failedReason?: string; attemptsMade?: number;
+    import_id: string;
+    state: ImportJobState;
+    progress: number;
+    result?: RMImportJobResult;
+    failedReason?: string;
+    attemptsMade?: number;
 };
 export type ImportMode = "skip" | "update";
 ```
@@ -58,12 +94,12 @@ export type ImportMode = "skip" | "update";
 
 Semua protected (Bearer). Prefix `/api/app/inventory/rm/import`.
 
-| # | Method | Path | Body / Query | Response (status) |
-| :- | :--- | :--- | :--- | :--- |
-| 1 | POST | `/preview` | multipart `file` (CSV/XLSX) | `ResponseRMImport` (**201**) |
-| 2 | GET | `/preview/:import_id` | — | `ResponseRMImportPreview` (200) |
-| 3 | POST | `/execute` | `{ import_id }` | `ResponseEnqueueRMImport` (**202**) |
-| 4 | GET | `/status/:import_id` | — | `ResponseRMImportStatus` (200) |
+| #   | Method | Path                  | Body / Query                | Response (status)                   |
+| :-- | :----- | :-------------------- | :-------------------------- | :---------------------------------- |
+| 1   | POST   | `/preview`            | multipart `file` (CSV/XLSX) | `ResponseRMImport` (**201**)        |
+| 2   | GET    | `/preview/:import_id` | —                           | `ResponseRMImportPreview` (200)     |
+| 3   | POST   | `/execute`            | `{ import_id }`             | `ResponseEnqueueRMImport` (**202**) |
+| 4   | GET    | `/status/:import_id`  | —                           | `ResponseRMImportStatus` (200)      |
 
 **Header**: `Authorization: Bearer <accessToken>`. Preview = `multipart/form-data` (field `file`); execute = `application/json`.
 
@@ -91,11 +127,18 @@ export const preview = (file: File): Promise<ResponseRMImport> => {
     return apiFetch(`${BASE}/preview`, { method: "POST", body: fd });
 };
 
-export const getPreview = (importId: string): Promise<ResponseRMImportPreview> =>
-    apiFetch(`${BASE}/preview/${importId}`);
+export const getPreview = (
+    importId: string,
+): Promise<ResponseRMImportPreview> => apiFetch(`${BASE}/preview/${importId}`);
 
-export const execute = (importId: string, mode: ImportMode = "update"): Promise<ResponseEnqueueRMImport> =>
-    apiFetch(`${BASE}/execute`, { method: "POST", json: { import_id: importId, mode } });
+export const execute = (
+    importId: string,
+    mode: ImportMode = "update",
+): Promise<ResponseEnqueueRMImport> =>
+    apiFetch(`${BASE}/execute`, {
+        method: "POST",
+        json: { import_id: importId, mode },
+    });
 
 export const getStatus = (importId: string): Promise<ResponseRMImportStatus> =>
     apiFetch(`${BASE}/status/${importId}`);
@@ -150,7 +193,10 @@ import { notificationAtom } from "@/shared/store";
 import type { ApiClientError } from "@/lib/api";
 import { inventoryRmImportQueries } from "./import.queries";
 import * as rmImportService from "./import.service";
-import type { ResponseRMImport, ResponseEnqueueRMImport } from "./import.schema";
+import type {
+    ResponseRMImport,
+    ResponseEnqueueRMImport,
+} from "./import.schema";
 
 // 6.1 ACTION — upload preview + execute
 export function useRMImportActions() {
@@ -160,15 +206,32 @@ export function useRMImportActions() {
     const preview = useMutation<ResponseRMImport, ApiClientError, File>({
         mutationKey: ["inventory.rm.import", "preview"],
         mutationFn: (file) => rmImportService.preview(file),
-        onSuccess: (r) => setNotif({ title: "Preview Import", message: `${r.valid}/${r.total} baris valid` }),
+        onSuccess: (r) =>
+            setNotif({
+                title: "Preview Import",
+                message: `${r.valid}/${r.total} baris valid`,
+            }),
     });
 
-    const execute = useMutation<ResponseEnqueueRMImport, ApiClientError, string>({
+    const execute = useMutation<
+        ResponseEnqueueRMImport,
+        ApiClientError,
+        string
+    >({
         mutationKey: ["inventory.rm.import", "execute"],
         mutationFn: (importId) => rmImportService.execute(importId),
-        onSuccess: () => setNotif({ title: "Import", message: "Import diproses di latar belakang" }),
+        onSuccess: () =>
+            setNotif({
+                title: "Import",
+                message: "Import diproses di latar belakang",
+            }),
     });
-    return { preview, execute, invalidateRM: () => qc.invalidateQueries({ queryKey: ["inventory.rm"], type: "all" }) };
+    return {
+        preview,
+        execute,
+        invalidateRM: () =>
+            qc.invalidateQueries({ queryKey: ["inventory.rm"], type: "all" }),
+    };
 }
 
 // 6.2 READ — preview rows ter-cache (tinjau sebelum execute)
@@ -181,7 +244,12 @@ export function useRMImportStatus(importId: string, onDone?: () => void) {
     const q = useQuery(inventoryRmImportQueries.status(importId));
     const done = q.data?.state === "completed";
     // panggil onDone() (mis. invalidateRM) di useEffect komponen saat `done` true.
-    return { ...q, done, failed: q.data?.state === "failed", progress: q.data?.progress ?? 0 };
+    return {
+        ...q,
+        done,
+        failed: q.data?.state === "failed",
+        progress: q.data?.progress ?? 0,
+    };
 }
 ```
 
@@ -237,12 +305,12 @@ sequenceDiagram
 
 ## 9. Integration-ready gate (§C)
 
-| Endpoint | Doc | BE impl | Diff FE↔BE | Contract test | Postman | Ready? |
-| :--- | :-: | :-: | :-: | :-: | :-: | :-: |
-| POST `/preview` | ✅ | ✅ | n/a (FE TBD) | ✅ | ✅ | 🚧 FE TBD |
-| GET `/preview/:id` | ✅ | ⛔ | n/a | ⛔ | ✅ | 🚧 TBD |
-| POST `/execute` | ✅ | ⛔ | n/a | ⛔ | ✅ | 🚧 TBD |
-| GET `/status/:id` | ✅ | ⛔ | n/a | ⛔ | ✅ | 🚧 TBD |
+| Endpoint           | Doc | BE impl |  Diff FE↔BE  | Contract test | Postman |  Ready?   |
+| :----------------- | :-: | :-----: | :----------: | :-----------: | :-----: | :-------: |
+| POST `/preview`    | ✅  |   ✅    | n/a (FE TBD) |      ✅       |   ✅    | 🚧 FE TBD |
+| GET `/preview/:id` | ✅  |   ⛔    |     n/a      |      ⛔       |   ✅    |  🚧 TBD   |
+| POST `/execute`    | ✅  |   ⛔    |     n/a      |      ⛔       |   ✅    |  🚧 TBD   |
+| GET `/status/:id`  | ✅  |   ⛔    |     n/a      |      ⛔       |   ✅    |  🚧 TBD   |
 
 > **BE selesai & terverifikasi** (13 test hijau). Ready menunggu Fase FE.
 
@@ -254,4 +322,4 @@ sequenceDiagram
 - Parent RM: [`../README.md`](../README.md) · [`../frontend-integration.md`](../frontend-integration.md)
 - Skill: `frontend-service` · `frontend-query-hooks` · `frontend-dev-flow` (dropzone/preview table/progress) · `frontend-testing`
 - Postman: `Inventory → RM → Import`.
-</content>
+  </content>

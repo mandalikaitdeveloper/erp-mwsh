@@ -34,6 +34,7 @@
 ## File Map
 
 **New files:**
+
 - `src/modules/application/suppliers/import/import.schema.ts`
 - `src/modules/application/suppliers/import/import.service.ts`
 - `src/modules/application/suppliers/import/import.controller.ts`
@@ -52,6 +53,7 @@
 - `src/test/suppliers/fragrance/import/import.service.test.ts`
 
 **Modified files:**
+
 - `src/config/queue.ts` — add `SUPPLIER_IMPORT` + `SUPPLIER_FRAGRANCE_IMPORT`
 - `src/worker.ts` — register both new workers
 - `src/modules/application/suppliers/supplier.route.ts` — mount `/import` before `/:slug`
@@ -62,13 +64,15 @@
 ### Task 1: Queue Config + Non-Fragrance Schema
 
 **Files:**
+
 - Modify: `src/config/queue.ts`
 - Create: `src/modules/application/suppliers/import/import.schema.ts`
 
 **Interfaces:**
+
 - Produces:
-  - `QUEUES.SUPPLIER_IMPORT`, `QUEUES.SUPPLIER_FRAGRANCE_IMPORT` from `config/queue.ts`
-  - `SUPPLIER_IMPORT_HEADERS`, `SupplierImportRowSchema`, `RequestSupplierImportSchema`, `ParamSupplierImportSchema`, `SupplierImportJobPayloadSchema`, `ImportMode`, `SupplierImportJobPayload`, `SupplierImportPreviewRow`, `ResponseSupplierImportPreviewDTO`, `ResponseEnqueueSupplierImportDTO`, `ResponseSupplierImportStatusDTO`, `SupplierImportJobResult` from `import.schema.ts`
+    - `QUEUES.SUPPLIER_IMPORT`, `QUEUES.SUPPLIER_FRAGRANCE_IMPORT` from `config/queue.ts`
+    - `SUPPLIER_IMPORT_HEADERS`, `SupplierImportRowSchema`, `RequestSupplierImportSchema`, `ParamSupplierImportSchema`, `SupplierImportJobPayloadSchema`, `ImportMode`, `SupplierImportJobPayload`, `SupplierImportPreviewRow`, `ResponseSupplierImportPreviewDTO`, `ResponseEnqueueSupplierImportDTO`, `ResponseSupplierImportStatusDTO`, `SupplierImportJobResult` from `import.schema.ts`
 
 - [ ] **Step 1: Add queue keys to config/queue.ts**
 
@@ -77,14 +81,14 @@ Current file ends with `RM_IMPORT: \`${prefix}rm-import\`` — append two new ke
 ```ts
 // src/config/queue.ts
 export const QUEUES = {
-  EXAMPLE:                   `${prefix}example`,
-  FX_RATE:                   `${prefix}fx-rate-refresh`,
-  ACTIVITY_LOG:              `${prefix}activity-log-cleanup`,
-  FG_SHEET_SYNC:             `${prefix}fg-sheet-sync`,
-  FG_IMPORT:                 `${prefix}fg-import`,
-  RM_IMPORT:                 `${prefix}rm-import`,
-  SUPPLIER_IMPORT:           `${prefix}supplier-import`,
-  SUPPLIER_FRAGRANCE_IMPORT: `${prefix}supplier-fragrance-import`,
+    EXAMPLE: `${prefix}example`,
+    FX_RATE: `${prefix}fx-rate-refresh`,
+    ACTIVITY_LOG: `${prefix}activity-log-cleanup`,
+    FG_SHEET_SYNC: `${prefix}fg-sheet-sync`,
+    FG_IMPORT: `${prefix}fg-import`,
+    RM_IMPORT: `${prefix}rm-import`,
+    SUPPLIER_IMPORT: `${prefix}supplier-import`,
+    SUPPLIER_FRAGRANCE_IMPORT: `${prefix}supplier-fragrance-import`,
 } as const;
 ```
 
@@ -96,14 +100,14 @@ import { z } from "zod";
 
 // ── Header map ─────────────────────────────────────────────────────────────────
 export const SUPPLIER_IMPORT_HEADERS = {
-    slug:     "SLUG",
-    code:     "CODE",
-    name:     "NAME",
-    country:  "COUNTRY",
-    phone:    "PHONE",
+    slug: "SLUG",
+    code: "CODE",
+    name: "NAME",
+    country: "COUNTRY",
+    phone: "PHONE",
     currency: "CURRENCY",
-    source:   "SOURCE",
-    address:  "ADDRESS",
+    source: "SOURCE",
+    address: "ADDRESS",
 } as const;
 
 // ── Sanitizers ─────────────────────────────────────────────────────────────────
@@ -117,11 +121,27 @@ const sanitizeString = (val: unknown): unknown => {
 
 // ── Row schema ─────────────────────────────────────────────────────────────────
 export const SupplierImportRowSchema = z.object({
-    [SUPPLIER_IMPORT_HEADERS.slug]:     z.preprocess(sanitizeString, z.string().max(255).optional()),
-    [SUPPLIER_IMPORT_HEADERS.code]:     z.preprocess(sanitizeString, z.string().max(15).toUpperCase().optional()),
-    [SUPPLIER_IMPORT_HEADERS.name]:     z.string().trim().min(1, "Nama supplier wajib diisi").max(100),
-    [SUPPLIER_IMPORT_HEADERS.country]:  z.preprocess(sanitizeString, z.string().max(100).optional()),
-    [SUPPLIER_IMPORT_HEADERS.phone]:    z.preprocess(sanitizeString, z.string().max(20).optional()),
+    [SUPPLIER_IMPORT_HEADERS.slug]: z.preprocess(
+        sanitizeString,
+        z.string().max(255).optional(),
+    ),
+    [SUPPLIER_IMPORT_HEADERS.code]: z.preprocess(
+        sanitizeString,
+        z.string().max(15).toUpperCase().optional(),
+    ),
+    [SUPPLIER_IMPORT_HEADERS.name]: z
+        .string()
+        .trim()
+        .min(1, "Nama supplier wajib diisi")
+        .max(100),
+    [SUPPLIER_IMPORT_HEADERS.country]: z.preprocess(
+        sanitizeString,
+        z.string().max(100).optional(),
+    ),
+    [SUPPLIER_IMPORT_HEADERS.phone]: z.preprocess(
+        sanitizeString,
+        z.string().max(20).optional(),
+    ),
     [SUPPLIER_IMPORT_HEADERS.currency]: z.preprocess(
         sanitizeString,
         z.enum(["IDR", "USD", "CNY", "EUR"]).optional().default("IDR"),
@@ -130,16 +150,21 @@ export const SupplierImportRowSchema = z.object({
         sanitizeString,
         z.enum(["LOCAL", "IMPORT"]).optional().default("LOCAL"),
     ),
-    [SUPPLIER_IMPORT_HEADERS.address]: z.preprocess(sanitizeString, z.string().optional()),
+    [SUPPLIER_IMPORT_HEADERS.address]: z.preprocess(
+        sanitizeString,
+        z.string().optional(),
+    ),
 });
 export type SupplierImportRowDTO = z.input<typeof SupplierImportRowSchema>;
 
 // ── Execute body ───────────────────────────────────────────────────────────────
 export const RequestSupplierImportSchema = z.object({
-    import_id: z.string().uuid("Import ID tidak valid"),
-    mode:      z.enum(["skip", "update"]).default("update"),
+    import_id: z.string().guid("Import ID tidak valid"),
+    mode: z.enum(["skip", "update"]).default("update"),
 });
-export type RequestSupplierImportDTO = z.input<typeof RequestSupplierImportSchema>;
+export type RequestSupplierImportDTO = z.input<
+    typeof RequestSupplierImportSchema
+>;
 
 // ── Param ──────────────────────────────────────────────────────────────────────
 export const ParamSupplierImportSchema = z.object({
@@ -149,63 +174,71 @@ export type ParamSupplierImportDTO = z.input<typeof ParamSupplierImportSchema>;
 
 // ── Worker job payload ─────────────────────────────────────────────────────────
 export const SupplierImportJobPayloadSchema = z.object({
-    import_id: z.string().uuid(),
-    mode:      z.enum(["skip", "update"]),
+    import_id: z.string().guid(),
+    mode: z.enum(["skip", "update"]),
 });
-export type SupplierImportJobPayloadDTO = z.infer<typeof SupplierImportJobPayloadSchema>;
+export type SupplierImportJobPayloadDTO = z.infer<
+    typeof SupplierImportJobPayloadSchema
+>;
 export type SupplierImportJobPayload = SupplierImportJobPayloadDTO;
 
 // ── Response / job types ───────────────────────────────────────────────────────
 export type ImportMode = "skip" | "update";
 export type ImportJobState =
-    | "queued" | "active" | "completed" | "failed"
-    | "delayed" | "waiting-children" | "prioritized" | "unknown";
+    | "queued"
+    | "active"
+    | "completed"
+    | "failed"
+    | "delayed"
+    | "waiting-children"
+    | "prioritized"
+    | "unknown";
 
 export type SupplierImportPreviewRow = {
-    slug:     string | null;
-    code:     string | null;
-    name:     string;
-    country:  string | null;
-    phone:    string | null;
+    slug: string | null;
+    code: string | null;
+    name: string;
+    country: string | null;
+    phone: string | null;
     currency: "IDR" | "USD" | "CNY" | "EUR";
-    source:   "LOCAL" | "IMPORT";
-    address:  string | null;
-    errors:   string[];
+    source: "LOCAL" | "IMPORT";
+    address: string | null;
+    errors: string[];
 };
 
 export type ResponseSupplierImportDTO = {
     import_id: string;
-    total:     number;
-    valid:     number;
-    invalid:   number;
+    total: number;
+    valid: number;
+    invalid: number;
 };
 
 export type ResponseSupplierImportPreviewDTO = ResponseSupplierImportDTO & {
-    rows:      SupplierImportPreviewRow[];
+    rows: SupplierImportPreviewRow[];
     createdAt: number;
 };
 
 export type ResponseEnqueueSupplierImportDTO = {
     import_id: string;
-    jobId:     string;
-    state:     "queued";
+    jobId: string;
+    state: "queued";
 };
 
 export type SupplierImportJobResult = {
     import_id: string;
-    total:     number;
-    created:   number;
-    updated:   number;
-    skipped:   number;
-    restored:  number;
-    warnings:  string[];
+    total: number;
+    created: number;
+    updated: number;
+    skipped: number;
+    restored: number;
+    warnings: string[];
 };
 
 export type ResponseSupplierImportStatusDTO = {
-    import_id:     string;
-    state:         ImportJobState;
-    progress:      number;
-    result?:       SupplierImportJobResult;
+    import_id: string;
+    state: ImportJobState;
+    progress: number;
+    result?: SupplierImportJobResult;
     failedReason?: string;
     attemptsMade?: number;
 };
@@ -231,17 +264,20 @@ rtk git commit -m "feat(supplier-import): add queue keys + schema/DTO types"
 ### Task 2: Non-Fragrance Bulk Upsert
 
 **Files:**
+
 - Create: `src/modules/application/suppliers/import/bulk/bulk.upsert.ts`
 
 **Interfaces:**
+
 - Consumes: `SupplierImportPreviewRow`, `ImportMode` from `../import.schema.js`
 - Produces:
-  - `chunkArray<T>(arr: T[], size: number): T[][]`
-  - `BulkSupplierRow` type
-  - `BulkUpsertSupplierResult` type
-  - `bulkUpsertSuppliers(db, chunk, mode, isFragrance): Promise<BulkUpsertSupplierResult>`
+    - `chunkArray<T>(arr: T[], size: number): T[][]`
+    - `BulkSupplierRow` type
+    - `BulkUpsertSupplierResult` type
+    - `bulkUpsertSuppliers(db, chunk, mode, isFragrance): Promise<BulkUpsertSupplierResult>`
 
 **Key decisions:**
+
 - Dedup key: `slug` — `ON CONFLICT (slug) DO UPDATE`
 - Phone: NOT in DO UPDATE (INSERT-only to avoid P2002 race; preview validates uniqueness)
 - Code: NOT in DO UPDATE (immutable after insert)
@@ -270,16 +306,16 @@ export function chunkArray<T>(arr: T[], size: number): T[][] {
 }
 
 export type BulkSupplierRow = Omit<SupplierImportPreviewRow, "errors"> & {
-    code: string;   // guaranteed non-null; worker resolves before calling bulk
-    slug: string;   // guaranteed non-null; worker resolves before calling bulk
+    code: string; // guaranteed non-null; worker resolves before calling bulk
+    slug: string; // guaranteed non-null; worker resolves before calling bulk
 };
 
 type UpsertedSupplier = { id: number; slug: string; op: "insert" | "update" };
 
 export type BulkUpsertSupplierResult = {
-    upserted:      UpsertedSupplier[];
-    skipped:       number;
-    restored:      number;
+    upserted: UpsertedSupplier[];
+    skipped: number;
+    restored: number;
     chunkWarnings: string[];
 };
 
@@ -303,8 +339,9 @@ export async function bulkUpsertSuppliers(
         `;
         const softDeletedSet = new Set(softDeleted.map((r) => r.slug));
 
-        const values = chunk.map((r) =>
-            Prisma.sql`(
+        const values = chunk.map(
+            (r) =>
+                Prisma.sql`(
                 ${r.code},
                 ${r.name},
                 ${r.slug},
@@ -320,7 +357,9 @@ export async function bulkUpsertSuppliers(
             )`,
         );
 
-        const rawResult = await db.$queryRaw<Array<{ id: number; slug: string; is_insert: boolean }>>`
+        const rawResult = await db.$queryRaw<
+            Array<{ id: number; slug: string; is_insert: boolean }>
+        >`
             INSERT INTO suppliers
                 (code, name, slug, addresses, country, phone, source, currency, is_fragrance, updated_by, created_at, updated_at)
             VALUES ${Prisma.join(values)}
@@ -343,17 +382,24 @@ export async function bulkUpsertSuppliers(
             const isInsert = Boolean(row.is_insert);
             if (!isInsert && softDeletedSet.has(row.slug)) {
                 restored++;
-                chunkWarnings.push(`Supplier "${row.slug}" dipulihkan dari trash`);
+                chunkWarnings.push(
+                    `Supplier "${row.slug}" dipulihkan dari trash`,
+                );
             }
-            return { id: row.id, slug: row.slug, op: isInsert ? "insert" : "update" };
+            return {
+                id: row.id,
+                slug: row.slug,
+                op: isInsert ? "insert" : "update",
+            };
         });
 
         return { upserted, skipped: 0, restored, chunkWarnings };
     }
 
     // mode === "skip"
-    const values = chunk.map((r) =>
-        Prisma.sql`(
+    const values = chunk.map(
+        (r) =>
+            Prisma.sql`(
             ${r.code},
             ${r.name},
             ${r.slug},
@@ -378,12 +424,17 @@ export async function bulkUpsertSuppliers(
     `;
 
     const upserted: UpsertedSupplier[] = rawResult.map((row) => ({
-        id:   row.id,
+        id: row.id,
         slug: row.slug,
-        op:   "insert",
+        op: "insert",
     }));
 
-    return { upserted, skipped: chunk.length - upserted.length, restored: 0, chunkWarnings: [] };
+    return {
+        upserted,
+        skipped: chunk.length - upserted.length,
+        restored: 0,
+        chunkWarnings: [],
+    };
 }
 ```
 
@@ -407,15 +458,18 @@ rtk git commit -m "feat(supplier-import): add bulk upsert (slug conflict, phone 
 ### Task 3: Non-Fragrance Queue + Worker + worker.ts Registration
 
 **Files:**
+
 - Create: `src/modules/application/suppliers/import/queue/supplier-import.queue.ts`
 - Create: `src/modules/application/suppliers/import/queue/supplier-import.worker.ts`
 - Modify: `src/worker.ts`
 
 **Interfaces:**
+
 - Consumes: `QUEUES.SUPPLIER_IMPORT` from `config/queue.ts`, `BulkSupplierRow`, `bulkUpsertSuppliers`, `chunkArray` from `../bulk/bulk.upsert.js`, `SupplierImportJobPayloadSchema`, `SupplierImportJobPayload`, `SupplierImportJobResult`, `SupplierImportPreviewRow` from `../import.schema.js`
 - Produces: `supplierImportQueue`, `enqueueSupplierImport`, `createSupplierImportWorker`, `processSupplierImportJob`
 
 **Key decisions:**
+
 - `processSupplierImportJob` exported (test harness calls it directly)
 - `is_fragrance = false` hardcoded in worker (not from job payload)
 - `buildCode` batch: group rows-needing-code by prefix, N_prefix queries, assign sequentially
@@ -432,20 +486,26 @@ import { Queue } from "bullmq";
 import { bullConnection, QUEUES } from "../../../../../../config/queue.js";
 import type { SupplierImportJobPayload, ImportMode } from "../import.schema.js";
 
-export const supplierImportQueue = new Queue<SupplierImportJobPayload>(QUEUES.SUPPLIER_IMPORT, {
-    connection: bullConnection,
-});
+export const supplierImportQueue = new Queue<SupplierImportJobPayload>(
+    QUEUES.SUPPLIER_IMPORT,
+    {
+        connection: bullConnection,
+    },
+);
 
-export const enqueueSupplierImport = async (importId: string, mode: ImportMode): Promise<void> => {
+export const enqueueSupplierImport = async (
+    importId: string,
+    mode: ImportMode,
+): Promise<void> => {
     await supplierImportQueue.add(
         "supplier-import",
         { import_id: importId, mode },
         {
-            jobId:            importId,
-            attempts:         3,
-            backoff:          { type: "exponential", delay: 5000 },
+            jobId: importId,
+            attempts: 3,
+            backoff: { type: "exponential", delay: 5000 },
             removeOnComplete: { age: 3600, count: 100 },
-            removeOnFail:     false,
+            removeOnFail: false,
         },
     );
 };
@@ -462,7 +522,11 @@ import { redisClient } from "../../../../../../config/redis.js";
 import { logger } from "../../../../../../lib/logger.js";
 import { ImportCacheService } from "../../../../../../lib/utils/import.cache.js";
 import { normalizeSlug } from "../../../../../../lib/utils/normalize-slug.js";
-import { bulkUpsertSuppliers, chunkArray, type BulkSupplierRow } from "../bulk/bulk.upsert.js";
+import {
+    bulkUpsertSuppliers,
+    chunkArray,
+    type BulkSupplierRow,
+} from "../bulk/bulk.upsert.js";
 import {
     SupplierImportJobPayloadSchema,
     type SupplierImportJobPayload,
@@ -481,19 +545,23 @@ export async function processSupplierImportJob(
     await job.updateProgress(5);
 
     const cache = await ImportCacheService.get<{
-        rows:    SupplierImportPreviewRow[];
-        total:   number;
-        valid:   number;
+        rows: SupplierImportPreviewRow[];
+        total: number;
+        valid: number;
         invalid: number;
     }>(PREFIX, import_id);
 
-    if (!cache) throw new Error("Cache tidak ditemukan — sesi import mungkin sudah kadaluarsa");
+    if (!cache)
+        throw new Error(
+            "Cache tidak ditemukan — sesi import mungkin sudah kadaluarsa",
+        );
     await ImportCacheService.extendTTL(PREFIX, import_id, 1800);
 
     await job.updateProgress(10);
 
     const validRows = cache.rows.filter((r) => r.errors.length === 0);
-    if (validRows.length === 0) throw new Error("Tidak ada baris valid dalam cache");
+    if (validRows.length === 0)
+        throw new Error("Tidak ada baris valid dalam cache");
 
     // Dedup by slug (last occurrence wins)
     const rowMap = new Map<string | null, SupplierImportPreviewRow>();
@@ -524,7 +592,7 @@ export async function processSupplierImportJob(
 
     for (const [prefix, group] of prefixGroups) {
         const existing = await prisma.supplier.findMany({
-            where:  { code: { startsWith: `SUP-${prefix}-` } },
+            where: { code: { startsWith: `SUP-${prefix}-` } },
             select: { code: true },
         });
         let maxSeq = existing.reduce((max, s) => {
@@ -539,14 +607,14 @@ export async function processSupplierImportJob(
 
     // Map to BulkSupplierRow (code + slug guaranteed non-null now)
     const bulkRows: BulkSupplierRow[] = rowsToProcess.map((r) => ({
-        slug:     r.slug!,
-        code:     r.code!,
-        name:     r.name,
-        country:  r.country,
-        phone:    r.phone,
+        slug: r.slug!,
+        code: r.code!,
+        name: r.name,
+        country: r.country,
+        phone: r.phone,
         currency: r.currency,
-        source:   r.source,
-        address:  r.address,
+        source: r.source,
+        address: r.address,
         addresses: r.address ?? null,
     }));
 
@@ -560,17 +628,20 @@ export async function processSupplierImportJob(
         const chunk = chunks[i]!;
         const { upserted, skipped, restored, chunkWarnings } =
             await prisma.$transaction(
-                async (tx) => bulkUpsertSuppliers(tx, chunk, mode, IS_FRAGRANCE),
+                async (tx) =>
+                    bulkUpsertSuppliers(tx, chunk, mode, IS_FRAGRANCE),
                 { maxWait: 60_000, timeout: 120_000 },
             );
 
-        counters.created  += upserted.filter((r) => r.op === "insert").length;
-        counters.updated  += upserted.filter((r) => r.op === "update").length;
-        counters.skipped  += skipped;
+        counters.created += upserted.filter((r) => r.op === "insert").length;
+        counters.updated += upserted.filter((r) => r.op === "update").length;
+        counters.skipped += skipped;
         counters.restored += restored;
         warnings.push(...chunkWarnings);
 
-        await job.updateProgress(35 + Math.floor(((i + 1) / chunks.length) * 55));
+        await job.updateProgress(
+            35 + Math.floor(((i + 1) / chunks.length) * 55),
+        );
     }
 
     await ImportCacheService.remove(PREFIX, import_id);
@@ -578,25 +649,26 @@ export async function processSupplierImportJob(
 
     return {
         import_id,
-        total:    cache.total,
+        total: cache.total,
         ...counters,
         warnings: warnings.slice(0, 100),
     };
 }
 
 export const createSupplierImportWorker = () => {
-    const worker = new Worker<SupplierImportJobPayload, SupplierImportJobResult>(
-        QUEUES.SUPPLIER_IMPORT,
-        async (job) => processSupplierImportJob(job),
-        {
-            connection:   bullConnection,
-            concurrency:  1,
-            lockDuration: 60_000,
-        },
-    );
+    const worker = new Worker<
+        SupplierImportJobPayload,
+        SupplierImportJobResult
+    >(QUEUES.SUPPLIER_IMPORT, async (job) => processSupplierImportJob(job), {
+        connection: bullConnection,
+        concurrency: 1,
+        lockDuration: 60_000,
+    });
 
     worker.on("error", (err) => {
-        logger.error(`Worker error on queue '${QUEUES.SUPPLIER_IMPORT}'`, { error: err.message });
+        logger.error(`Worker error on queue '${QUEUES.SUPPLIER_IMPORT}'`, {
+            error: err.message,
+        });
     });
 
     return worker;
@@ -614,43 +686,47 @@ In `SupplierImportPreviewRow`, use `addresses: string | null` (not `address`). T
 Edit `src/modules/application/suppliers/import/import.schema.ts`:
 
 Change `SupplierImportPreviewRow`:
+
 ```ts
 export type SupplierImportPreviewRow = {
-    slug:      string | null;
-    code:      string | null;
-    name:      string;
-    country:   string | null;
-    phone:     string | null;
-    currency:  "IDR" | "USD" | "CNY" | "EUR";
-    source:    "LOCAL" | "IMPORT";
-    addresses: string | null;   // ← was "address", matches DB column
-    errors:    string[];
+    slug: string | null;
+    code: string | null;
+    name: string;
+    country: string | null;
+    phone: string | null;
+    currency: "IDR" | "USD" | "CNY" | "EUR";
+    source: "LOCAL" | "IMPORT";
+    addresses: string | null; // ← was "address", matches DB column
+    errors: string[];
 };
 ```
 
 - [ ] **Step 4: Fix worker mapping to use `addresses`**
 
 In `supplier-import.worker.ts`, update the `bulkRows` map:
+
 ```ts
 const bulkRows: BulkSupplierRow[] = rowsToProcess.map((r) => ({
-    slug:      r.slug!,
-    code:      r.code!,
-    name:      r.name,
-    country:   r.country,
-    phone:     r.phone,
-    currency:  r.currency,
-    source:    r.source,
+    slug: r.slug!,
+    code: r.code!,
+    name: r.name,
+    country: r.country,
+    phone: r.phone,
+    currency: r.currency,
+    source: r.source,
     addresses: r.addresses,
 }));
 ```
 
 And fix `BulkSupplierRow` in `bulk/bulk.upsert.ts`:
+
 ```ts
 export type BulkSupplierRow = Omit<SupplierImportPreviewRow, "errors"> & {
-    code: string;   // guaranteed non-null
-    slug: string;   // guaranteed non-null
+    code: string; // guaranteed non-null
+    slug: string; // guaranteed non-null
 };
 ```
+
 (`SupplierImportPreviewRow` now uses `addresses`, so `BulkSupplierRow` inherits it correctly.)
 
 - [ ] **Step 5: Register workers in src/worker.ts**
@@ -658,23 +734,28 @@ export type BulkSupplierRow = Omit<SupplierImportPreviewRow, "errors"> & {
 Add after the `rmImportWorker` block (before `bootstrapActivityLogCleanup`):
 
 ```ts
-import { createSupplierImportWorker } from './modules/application/suppliers/import/queue/supplier-import.worker.js';
-import { createSupplierFragranceImportWorker } from './modules/application/suppliers/fragrance/import/queue/supplier-fragrance-import.worker.js';
+import { createSupplierImportWorker } from "./modules/application/suppliers/import/queue/supplier-import.worker.js";
+import { createSupplierFragranceImportWorker } from "./modules/application/suppliers/fragrance/import/queue/supplier-fragrance-import.worker.js";
 ```
 
 And at the bottom (before `bootstrapActivityLogCleanup`):
 
 ```ts
 const supplierImportWorker = createSupplierImportWorker();
-supplierImportWorker.on('error', (err) =>
-    logger.error(`Worker error on queue '${QUEUES.SUPPLIER_IMPORT}'`, { error: err.message }),
+supplierImportWorker.on("error", (err) =>
+    logger.error(`Worker error on queue '${QUEUES.SUPPLIER_IMPORT}'`, {
+        error: err.message,
+    }),
 );
 workers.push(supplierImportWorker);
 logger.info(`Registered worker for queue: ${QUEUES.SUPPLIER_IMPORT}`);
 
 const supplierFragranceImportWorker = createSupplierFragranceImportWorker();
-supplierFragranceImportWorker.on('error', (err) =>
-    logger.error(`Worker error on queue '${QUEUES.SUPPLIER_FRAGRANCE_IMPORT}'`, { error: err.message }),
+supplierFragranceImportWorker.on("error", (err) =>
+    logger.error(
+        `Worker error on queue '${QUEUES.SUPPLIER_FRAGRANCE_IMPORT}'`,
+        { error: err.message },
+    ),
 );
 workers.push(supplierFragranceImportWorker);
 logger.info(`Registered worker for queue: ${QUEUES.SUPPLIER_FRAGRANCE_IMPORT}`);
@@ -683,14 +764,17 @@ logger.info(`Registered worker for queue: ${QUEUES.SUPPLIER_FRAGRANCE_IMPORT}`);
 **Note:** `createSupplierFragranceImportWorker` is created in Task 6. Because `worker.ts` imports it, TypeScript will error until Task 6 is complete. Either create a stub in Task 3 or skip the fragrance import in worker.ts until Task 6. Recommended: add only the supplier (non-fragrance) worker in Task 3, add fragrance worker in Task 6.
 
 So in Task 3 only add:
+
 ```ts
 // In worker.ts imports section:
-import { createSupplierImportWorker } from './modules/application/suppliers/import/queue/supplier-import.worker.js';
+import { createSupplierImportWorker } from "./modules/application/suppliers/import/queue/supplier-import.worker.js";
 
 // After rmImportWorker block:
 const supplierImportWorker = createSupplierImportWorker();
-supplierImportWorker.on('error', (err) =>
-    logger.error(`Worker error on queue '${QUEUES.SUPPLIER_IMPORT}'`, { error: err.message }),
+supplierImportWorker.on("error", (err) =>
+    logger.error(`Worker error on queue '${QUEUES.SUPPLIER_IMPORT}'`, {
+        error: err.message,
+    }),
 );
 workers.push(supplierImportWorker);
 logger.info(`Registered worker for queue: ${QUEUES.SUPPLIER_IMPORT}`);
@@ -721,19 +805,22 @@ rtk git commit -m "feat(supplier-import): add queue, worker, bulk upsert + regis
 ### Task 4: Non-Fragrance Service (TDD)
 
 **Files:**
+
 - Create: `src/modules/application/suppliers/import/import.service.ts`
 - Create: `src/test/suppliers/import/import.service.test.ts`
 
 **Interfaces:**
+
 - Consumes: `SUPPLIER_IMPORT_HEADERS`, `SupplierImportRowSchema`, `ResponseSupplierImportPreviewDTO`, `ResponseEnqueueSupplierImportDTO`, `ResponseSupplierImportStatusDTO` from `./import.schema.js`; `ParseXLSX` from `lib/excel.js`; `ImportCacheService` from `lib/utils/import.cache.js`; `redisClient` from `config/redis.js`; `enqueueSupplierImport`, `supplierImportQueue` from `./queue/supplier-import.queue.js`
 - Produces:
-  - `preview(buffer: Buffer): Promise<ResponseSupplierImportPreviewDTO>`
-  - `getPreview(importId: string): Promise<ResponseSupplierImportPreviewDTO>`
-  - `execute(importId: string, mode: ImportMode): Promise<ResponseEnqueueSupplierImportDTO>`
-  - `getStatus(importId: string): Promise<ResponseSupplierImportStatusDTO>`
-  - `IMPORT_MAX_ROWS: number` (exported for test)
+    - `preview(buffer: Buffer): Promise<ResponseSupplierImportPreviewDTO>`
+    - `getPreview(importId: string): Promise<ResponseSupplierImportPreviewDTO>`
+    - `execute(importId: string, mode: ImportMode): Promise<ResponseEnqueueSupplierImportDTO>`
+    - `getStatus(importId: string): Promise<ResponseSupplierImportStatusDTO>`
+    - `IMPORT_MAX_ROWS: number` (exported for test)
 
 **Preview logic:**
+
 1. ParseXLSX → rawRows; if ≤ 1 row → throw BadRequestError
 2. Extract headers (row 0), validate required headers (SLUG, NAME) present
 3. If rows > IMPORT_MAX_ROWS → throw PayloadTooLargeError
@@ -776,11 +863,31 @@ describe("Supplier Import Service", () => {
 
     test("preview happy path: parses buffer, validates rows, caches result", async () => {
         const mockRows = [
-            ["SLUG", "CODE", "NAME", "COUNTRY", "PHONE", "CURRENCY", "SOURCE", "ADDRESS"],
-            ["supplier-abc", "SUP-ABCDE-0001", "PT ABC", "Indonesia", "0811111111", "IDR", "LOCAL", "Jl. Test 1"],
+            [
+                "SLUG",
+                "CODE",
+                "NAME",
+                "COUNTRY",
+                "PHONE",
+                "CURRENCY",
+                "SOURCE",
+                "ADDRESS",
+            ],
+            [
+                "supplier-abc",
+                "SUP-ABCDE-0001",
+                "PT ABC",
+                "Indonesia",
+                "0811111111",
+                "IDR",
+                "LOCAL",
+                "Jl. Test 1",
+            ],
         ];
         spyOn(excel, "ParseXLSX").mockResolvedValueOnce(mockRows);
-        const saveSpy = spyOn(ImportCacheService, "save").mockResolvedValueOnce(undefined);
+        const saveSpy = spyOn(ImportCacheService, "save").mockResolvedValueOnce(
+            undefined,
+        );
 
         const res = await preview(Buffer.from("dummy"));
 
@@ -810,7 +917,9 @@ describe("Supplier Import Service", () => {
 
     test("preview throws BadRequestError when file is empty or header only", async () => {
         spyOn(excel, "ParseXLSX").mockResolvedValueOnce([["SLUG", "NAME"]]);
-        await expect(preview(Buffer.from("dummy"))).rejects.toThrow(/hanya berisi header/i);
+        await expect(preview(Buffer.from("dummy"))).rejects.toThrow(
+            /hanya berisi header/i,
+        );
     });
 
     test("preview throws BadRequestError when required header NAME is missing", async () => {
@@ -818,7 +927,9 @@ describe("Supplier Import Service", () => {
             ["SLUG", "CODE", "COUNTRY"],
             ["supplier-abc", "SUP-ABCDE-0001", "Indonesia"],
         ]);
-        await expect(preview(Buffer.from("dummy"))).rejects.toThrow(/Header wajib 'NAME'/i);
+        await expect(preview(Buffer.from("dummy"))).rejects.toThrow(
+            /Header wajib 'NAME'/i,
+        );
     });
 
     test("preview throws PayloadTooLargeError when rows > IMPORT_MAX_ROWS", async () => {
@@ -828,7 +939,9 @@ describe("Supplier Import Service", () => {
             dummyRows.push([`supplier-${i}`, `Supplier ${i}`]);
         }
         spyOn(excel, "ParseXLSX").mockResolvedValueOnce(dummyRows);
-        await expect(preview(Buffer.from("dummy"))).rejects.toThrow(/Maksimal data import/i);
+        await expect(preview(Buffer.from("dummy"))).rejects.toThrow(
+            /Maksimal data import/i,
+        );
     });
 
     test("preview marks duplicate SLUG within file as error", async () => {
@@ -841,7 +954,9 @@ describe("Supplier Import Service", () => {
         spyOn(ImportCacheService, "save").mockResolvedValueOnce(undefined);
 
         const res = await preview(Buffer.from("dummy"));
-        const dupRow = res.rows.find((r) => r.errors.some((e) => /duplikat/i.test(e)));
+        const dupRow = res.rows.find((r) =>
+            r.errors.some((e) => /duplikat/i.test(e)),
+        );
         expect(dupRow).toBeDefined();
     });
 
@@ -855,14 +970,20 @@ describe("Supplier Import Service", () => {
         spyOn(ImportCacheService, "save").mockResolvedValueOnce(undefined);
 
         const res = await preview(Buffer.from("dummy"));
-        const dupRow = res.rows.find((r) => r.errors.some((e) => /telepon.*duplikat/i.test(e)));
+        const dupRow = res.rows.find((r) =>
+            r.errors.some((e) => /telepon.*duplikat/i.test(e)),
+        );
         expect(dupRow).toBeDefined();
     });
 
     test("getPreview returns cached preview DTO", async () => {
         const mockCache = {
-            import_id: IMPORT_ID, total: 1, valid: 1, invalid: 0,
-            rows: [], createdAt: Date.now(),
+            import_id: IMPORT_ID,
+            total: 1,
+            valid: 1,
+            invalid: 0,
+            rows: [],
+            createdAt: Date.now(),
         };
         spyOn(ImportCacheService, "get").mockResolvedValueOnce(mockCache);
 
@@ -877,7 +998,9 @@ describe("Supplier Import Service", () => {
 
     test("execute acquires lock, checks cache, enqueues job", async () => {
         spyOn(redisClient, "set").mockResolvedValueOnce("OK");
-        spyOn(ImportCacheService, "get").mockResolvedValueOnce({ valid: 3 } as any);
+        spyOn(ImportCacheService, "get").mockResolvedValueOnce({
+            valid: 3,
+        } as any);
         spyOn(supplierImportQueue, "add").mockResolvedValueOnce({} as any);
 
         const res = await execute(IMPORT_ID, "update");
@@ -896,7 +1019,9 @@ describe("Supplier Import Service", () => {
         spyOn(ImportCacheService, "get").mockResolvedValueOnce(null);
         const delSpy = spyOn(redisClient, "del").mockResolvedValueOnce(1);
 
-        await expect(execute(IMPORT_ID, "update")).rejects.toThrow(/tidak valid/i);
+        await expect(execute(IMPORT_ID, "update")).rejects.toThrow(
+            /tidak valid/i,
+        );
         expect(delSpy).toHaveBeenCalled();
     });
 
@@ -904,7 +1029,15 @@ describe("Supplier Import Service", () => {
         const mockJob = {
             getState: () => Promise.resolve("completed"),
             progress: 100,
-            returnvalue: { import_id: IMPORT_ID, total: 5, created: 5, updated: 0, skipped: 0, restored: 0, warnings: [] },
+            returnvalue: {
+                import_id: IMPORT_ID,
+                total: 5,
+                created: 5,
+                updated: 0,
+                skipped: 0,
+                restored: 0,
+                warnings: [],
+            },
             failedReason: undefined,
             attemptsMade: 1,
         } as any;
@@ -944,7 +1077,10 @@ import {
     ConflictError,
     PayloadTooLargeError,
 } from "../../../../../lib/errors.js";
-import { enqueueSupplierImport, supplierImportQueue } from "./queue/supplier-import.queue.js";
+import {
+    enqueueSupplierImport,
+    supplierImportQueue,
+} from "./queue/supplier-import.queue.js";
 import {
     SUPPLIER_IMPORT_HEADERS,
     SupplierImportRowSchema,
@@ -959,7 +1095,9 @@ import {
 const PREFIX = "supplier:import";
 export const IMPORT_MAX_ROWS = 10_000;
 
-export const preview = async (buffer: Buffer): Promise<ResponseSupplierImportPreviewDTO> => {
+export const preview = async (
+    buffer: Buffer,
+): Promise<ResponseSupplierImportPreviewDTO> => {
     const rawRows = await ParseXLSX(buffer);
     if (rawRows.length <= 1) {
         throw new BadRequestError("File kosong atau hanya berisi header");
@@ -974,38 +1112,48 @@ export const preview = async (buffer: Buffer): Promise<ResponseSupplierImportPre
     }
 
     const colIdx = {
-        slug:     headers.indexOf(SUPPLIER_IMPORT_HEADERS.slug),
-        code:     headers.indexOf(SUPPLIER_IMPORT_HEADERS.code),
-        name:     headers.indexOf(SUPPLIER_IMPORT_HEADERS.name),
-        country:  headers.indexOf(SUPPLIER_IMPORT_HEADERS.country),
-        phone:    headers.indexOf(SUPPLIER_IMPORT_HEADERS.phone),
+        slug: headers.indexOf(SUPPLIER_IMPORT_HEADERS.slug),
+        code: headers.indexOf(SUPPLIER_IMPORT_HEADERS.code),
+        name: headers.indexOf(SUPPLIER_IMPORT_HEADERS.name),
+        country: headers.indexOf(SUPPLIER_IMPORT_HEADERS.country),
+        phone: headers.indexOf(SUPPLIER_IMPORT_HEADERS.phone),
         currency: headers.indexOf(SUPPLIER_IMPORT_HEADERS.currency),
-        source:   headers.indexOf(SUPPLIER_IMPORT_HEADERS.source),
-        address:  headers.indexOf(SUPPLIER_IMPORT_HEADERS.address),
+        source: headers.indexOf(SUPPLIER_IMPORT_HEADERS.source),
+        address: headers.indexOf(SUPPLIER_IMPORT_HEADERS.address),
     };
 
     const dataRows = rawRows.slice(1);
     if (dataRows.length > IMPORT_MAX_ROWS) {
-        throw new PayloadTooLargeError(`Maksimal data import adalah ${IMPORT_MAX_ROWS} baris`);
+        throw new PayloadTooLargeError(
+            `Maksimal data import adalah ${IMPORT_MAX_ROWS} baris`,
+        );
     }
 
     const previewRows: SupplierImportPreviewRow[] = [];
-    const slugSeenAt = new Map<string, number>();     // slug → first row index
-    const phoneToSlug = new Map<string, string>();    // phone → slug of first occurrence
+    const slugSeenAt = new Map<string, number>(); // slug → first row index
+    const phoneToSlug = new Map<string, string>(); // phone → slug of first occurrence
 
     for (const r of dataRows) {
         const cells = r as string[];
         if (cells.every((c) => !String(c ?? "").trim())) continue;
 
         const rowObj = {
-            [SUPPLIER_IMPORT_HEADERS.slug]:     colIdx.slug     >= 0 ? cells[colIdx.slug]     : undefined,
-            [SUPPLIER_IMPORT_HEADERS.code]:     colIdx.code     >= 0 ? cells[colIdx.code]     : undefined,
-            [SUPPLIER_IMPORT_HEADERS.name]:     colIdx.name     >= 0 ? cells[colIdx.name]     : "",
-            [SUPPLIER_IMPORT_HEADERS.country]:  colIdx.country  >= 0 ? cells[colIdx.country]  : undefined,
-            [SUPPLIER_IMPORT_HEADERS.phone]:    colIdx.phone    >= 0 ? cells[colIdx.phone]    : undefined,
-            [SUPPLIER_IMPORT_HEADERS.currency]: colIdx.currency >= 0 ? cells[colIdx.currency] : undefined,
-            [SUPPLIER_IMPORT_HEADERS.source]:   colIdx.source   >= 0 ? cells[colIdx.source]   : undefined,
-            [SUPPLIER_IMPORT_HEADERS.address]:  colIdx.address  >= 0 ? cells[colIdx.address]  : undefined,
+            [SUPPLIER_IMPORT_HEADERS.slug]:
+                colIdx.slug >= 0 ? cells[colIdx.slug] : undefined,
+            [SUPPLIER_IMPORT_HEADERS.code]:
+                colIdx.code >= 0 ? cells[colIdx.code] : undefined,
+            [SUPPLIER_IMPORT_HEADERS.name]:
+                colIdx.name >= 0 ? cells[colIdx.name] : "",
+            [SUPPLIER_IMPORT_HEADERS.country]:
+                colIdx.country >= 0 ? cells[colIdx.country] : undefined,
+            [SUPPLIER_IMPORT_HEADERS.phone]:
+                colIdx.phone >= 0 ? cells[colIdx.phone] : undefined,
+            [SUPPLIER_IMPORT_HEADERS.currency]:
+                colIdx.currency >= 0 ? cells[colIdx.currency] : undefined,
+            [SUPPLIER_IMPORT_HEADERS.source]:
+                colIdx.source >= 0 ? cells[colIdx.source] : undefined,
+            [SUPPLIER_IMPORT_HEADERS.address]:
+                colIdx.address >= 0 ? cells[colIdx.address] : undefined,
         };
 
         const parsed = SupplierImportRowSchema.safeParse(rowObj);
@@ -1016,28 +1164,37 @@ export const preview = async (buffer: Buffer): Promise<ResponseSupplierImportPre
         if (!parsed.success) {
             errors.push(...parsed.error.issues.map((i) => i.message));
             previewRow = {
-                slug:      (rowObj[SUPPLIER_IMPORT_HEADERS.slug] as string | undefined) ?? null,
-                code:      (rowObj[SUPPLIER_IMPORT_HEADERS.code] as string | undefined) ?? null,
-                name:      (rowObj[SUPPLIER_IMPORT_HEADERS.name] as string | undefined) ?? "",
-                country:   null,
-                phone:     null,
-                currency:  "IDR",
-                source:    "LOCAL",
+                slug:
+                    (rowObj[SUPPLIER_IMPORT_HEADERS.slug] as
+                        | string
+                        | undefined) ?? null,
+                code:
+                    (rowObj[SUPPLIER_IMPORT_HEADERS.code] as
+                        | string
+                        | undefined) ?? null,
+                name:
+                    (rowObj[SUPPLIER_IMPORT_HEADERS.name] as
+                        | string
+                        | undefined) ?? "",
+                country: null,
+                phone: null,
+                currency: "IDR",
+                source: "LOCAL",
                 addresses: null,
                 errors,
             };
         } else {
             const d = parsed.data;
             previewRow = {
-                slug:      d[SUPPLIER_IMPORT_HEADERS.slug]     ?? null,
-                code:      d[SUPPLIER_IMPORT_HEADERS.code]     ?? null,
-                name:      d[SUPPLIER_IMPORT_HEADERS.name],
-                country:   d[SUPPLIER_IMPORT_HEADERS.country]  ?? null,
-                phone:     d[SUPPLIER_IMPORT_HEADERS.phone]    ?? null,
-                currency:  d[SUPPLIER_IMPORT_HEADERS.currency] ?? "IDR",
-                source:    d[SUPPLIER_IMPORT_HEADERS.source]   ?? "LOCAL",
-                addresses: d[SUPPLIER_IMPORT_HEADERS.address]  ?? null,
-                errors:    [],
+                slug: d[SUPPLIER_IMPORT_HEADERS.slug] ?? null,
+                code: d[SUPPLIER_IMPORT_HEADERS.code] ?? null,
+                name: d[SUPPLIER_IMPORT_HEADERS.name],
+                country: d[SUPPLIER_IMPORT_HEADERS.country] ?? null,
+                phone: d[SUPPLIER_IMPORT_HEADERS.phone] ?? null,
+                currency: d[SUPPLIER_IMPORT_HEADERS.currency] ?? "IDR",
+                source: d[SUPPLIER_IMPORT_HEADERS.source] ?? "LOCAL",
+                addresses: d[SUPPLIER_IMPORT_HEADERS.address] ?? null,
+                errors: [],
             };
         }
 
@@ -1049,7 +1206,9 @@ export const preview = async (buffer: Buffer): Promise<ResponseSupplierImportPre
         const row = previewRows[i]!;
         if (!row.slug) continue;
         if (slugSeenAt.has(row.slug)) {
-            row.errors.push(`SLUG "${row.slug}" duplikat dalam file (baris ${(slugSeenAt.get(row.slug)! + 2)} sudah menggunakan slug ini)`);
+            row.errors.push(
+                `SLUG "${row.slug}" duplikat dalam file (baris ${slugSeenAt.get(row.slug)! + 2} sudah menggunakan slug ini)`,
+            );
         } else {
             slugSeenAt.set(row.slug, i);
         }
@@ -1067,34 +1226,40 @@ export const preview = async (buffer: Buffer): Promise<ResponseSupplierImportPre
     }
 
     // DB phone conflict check: phones in file already used by different supplier in DB
-    const phonesInFile = [...new Set(previewRows.filter((r) => r.phone).map((r) => r.phone!))];
+    const phonesInFile = [
+        ...new Set(previewRows.filter((r) => r.phone).map((r) => r.phone!)),
+    ];
     if (phonesInFile.length > 0) {
         const existingByPhone = await prisma.supplier.findMany({
-            where:  { phone: { in: phonesInFile }, deleted_at: null },
+            where: { phone: { in: phonesInFile }, deleted_at: null },
             select: { phone: true, slug: true },
         });
-        const phoneToDbSlug = new Map(existingByPhone.map((s) => [s.phone!, s.slug]));
+        const phoneToDbSlug = new Map(
+            existingByPhone.map((s) => [s.phone!, s.slug]),
+        );
 
         for (const row of previewRows) {
             if (!row.phone) continue;
             const dbSlug = phoneToDbSlug.get(row.phone);
             if (dbSlug && dbSlug !== row.slug) {
-                row.errors.push(`Nomor telepon "${row.phone}" sudah digunakan supplier lain (slug: ${dbSlug})`);
+                row.errors.push(
+                    `Nomor telepon "${row.phone}" sudah digunakan supplier lain (slug: ${dbSlug})`,
+                );
             }
         }
     }
 
-    const totalCount   = previewRows.length;
-    const validCount   = previewRows.filter((r) => r.errors.length === 0).length;
+    const totalCount = previewRows.length;
+    const validCount = previewRows.filter((r) => r.errors.length === 0).length;
     const invalidCount = totalCount - validCount;
 
     const importId = crypto.randomUUID();
     const result: ResponseSupplierImportPreviewDTO = {
         import_id: importId,
-        total:     totalCount,
-        valid:     validCount,
-        invalid:   invalidCount,
-        rows:      previewRows,
+        total: totalCount,
+        valid: validCount,
+        invalid: invalidCount,
+        rows: previewRows,
         createdAt: Date.now(),
     };
 
@@ -1102,10 +1267,18 @@ export const preview = async (buffer: Buffer): Promise<ResponseSupplierImportPre
     return result;
 };
 
-export const getPreview = async (importId: string): Promise<ResponseSupplierImportPreviewDTO> => {
-    const cache = await ImportCacheService.get<ResponseSupplierImportPreviewDTO>(PREFIX, importId);
+export const getPreview = async (
+    importId: string,
+): Promise<ResponseSupplierImportPreviewDTO> => {
+    const cache =
+        await ImportCacheService.get<ResponseSupplierImportPreviewDTO>(
+            PREFIX,
+            importId,
+        );
     if (!cache) {
-        throw new NotFoundError("Sesi import tidak ditemukan atau sudah kadaluwarsa");
+        throw new NotFoundError(
+            "Sesi import tidak ditemukan atau sudah kadaluwarsa",
+        );
     }
     return cache;
 };
@@ -1115,15 +1288,21 @@ export const execute = async (
     mode: ImportMode,
 ): Promise<ResponseEnqueueSupplierImportDTO> => {
     const lockKey = `${PREFIX}:lock:${importId}`;
-    const locked  = await redisClient.set(lockKey, "1", "EX", 1800, "NX");
+    const locked = await redisClient.set(lockKey, "1", "EX", 1800, "NX");
     if (!locked) {
         throw new ConflictError("Proses import sedang berjalan");
     }
 
     try {
-        const cache = await ImportCacheService.get<ResponseSupplierImportPreviewDTO>(PREFIX, importId);
+        const cache =
+            await ImportCacheService.get<ResponseSupplierImportPreviewDTO>(
+                PREFIX,
+                importId,
+            );
         if (!cache || cache.valid <= 0) {
-            throw new BadRequestError("Data preview tidak valid atau sudah kadaluwarsa");
+            throw new BadRequestError(
+                "Data preview tidak valid atau sudah kadaluwarsa",
+            );
         }
 
         await enqueueSupplierImport(importId, mode);
@@ -1135,15 +1314,17 @@ export const execute = async (
     }
 };
 
-export const getStatus = async (importId: string): Promise<ResponseSupplierImportStatusDTO> => {
+export const getStatus = async (
+    importId: string,
+): Promise<ResponseSupplierImportStatusDTO> => {
     const job = await supplierImportQueue.getJob(importId);
     if (!job) {
         throw new NotFoundError("Job import tidak ditemukan");
     }
 
-    const state        = (await job.getState()) as ImportJobState;
-    const progress     = Number(job.progress ?? 0);
-    const result       = job.returnvalue;
+    const state = (await job.getState()) as ImportJobState;
+    const progress = Number(job.progress ?? 0);
+    const result = job.returnvalue;
     const failedReason = job.failedReason;
     const attemptsMade = job.attemptsMade;
 
@@ -1151,8 +1332,8 @@ export const getStatus = async (importId: string): Promise<ResponseSupplierImpor
         import_id: importId,
         state,
         progress,
-        ...(result        && { result }),
-        ...(failedReason  && { failedReason }),
+        ...(result && { result }),
+        ...(failedReason && { failedReason }),
         ...(attemptsMade !== undefined && { attemptsMade }),
     };
 };
@@ -1188,15 +1369,18 @@ rtk git commit -m "feat(supplier-import): add import service + unit tests (TDD)"
 ### Task 5: Non-Fragrance Controller + Route + Mount
 
 **Files:**
+
 - Create: `src/modules/application/suppliers/import/import.controller.ts`
 - Create: `src/modules/application/suppliers/import/import.route.ts`
 - Modify: `src/modules/application/suppliers/supplier.route.ts`
 
 **Interfaces:**
+
 - Consumes: `preview`, `getPreview`, `execute`, `getStatus` from `./import.service.js`; `RequestSupplierImportSchema`, `ParamSupplierImportSchema` from `./import.schema.js`
 - Produces: HTTP endpoints mounted at `/api/app/suppliers/import/*`
 
 **Perm mapping:**
+
 - POST /preview → `supplier:read`
 - GET /preview/:import_id → `supplier:read`
 - POST /execute → `supplier:create`
@@ -1212,7 +1396,10 @@ import { getValidated } from "../../../../../lib/validator.js";
 import { logActivity } from "../../../../../lib/activity-logger.js";
 import { BadRequestError } from "../../../../../lib/errors.js";
 import * as importService from "./import.service.js";
-import type { RequestSupplierImportDTO, ParamSupplierImportDTO } from "./import.schema.js";
+import type {
+    RequestSupplierImportDTO,
+    ParamSupplierImportDTO,
+} from "./import.schema.js";
 
 const ALLOWED_XLSX_MIME = [
     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -1224,16 +1411,20 @@ export const previewHandler = async (c: Context) => {
     const body = await c.req.parseBody();
     const file = body["file"];
     if (!file || !(file instanceof File)) {
-        throw new BadRequestError("File wajib diunggah dalam form-data dengan key 'file'");
+        throw new BadRequestError(
+            "File wajib diunggah dalam form-data dengan key 'file'",
+        );
     }
     if (!ALLOWED_XLSX_MIME.includes(file.type)) {
-        throw new BadRequestError("Format file tidak valid. Hanya .xlsx yang diterima");
+        throw new BadRequestError(
+            "Format file tidak valid. Hanya .xlsx yang diterima",
+        );
     }
     if (file.size > MAX_FILE_BYTES) {
         throw new BadRequestError("Ukuran file melebihi batas 10 MB");
     }
     const buffer = Buffer.from(await file.arrayBuffer());
-    const data   = await importService.preview(buffer);
+    const data = await importService.preview(buffer);
     return sendSuccess(c, data, 201);
 };
 
@@ -1244,9 +1435,16 @@ export const getPreviewHandler = async (c: Context) => {
 };
 
 export const executeHandler = async (c: Context) => {
-    const { import_id, mode } = getValidated<RequestSupplierImportDTO>(c, "json");
+    const { import_id, mode } = getValidated<RequestSupplierImportDTO>(
+        c,
+        "json",
+    );
     const data = await importService.execute(import_id, mode ?? "update");
-    await logActivity(c, "CREATE", `Enqueued supplier import ${import_id} mode=${mode ?? "update"}`);
+    await logActivity(
+        c,
+        "CREATE",
+        `Enqueued supplier import ${import_id} mode=${mode ?? "update"}`,
+    );
     return sendSuccess(c, data, 202);
 };
 
@@ -1264,7 +1462,10 @@ export const getStatusHandler = async (c: Context) => {
 import { Hono } from "hono";
 import { requirePerm } from "../../../../../middleware/permission.js";
 import { validate } from "../../../../../lib/validator.js";
-import { RequestSupplierImportSchema, ParamSupplierImportSchema } from "./import.schema.js";
+import {
+    RequestSupplierImportSchema,
+    ParamSupplierImportSchema,
+} from "./import.schema.js";
 import {
     previewHandler,
     getPreviewHandler,
@@ -1275,11 +1476,7 @@ import type { RequestUser } from "../../../../../types/index.js";
 
 const importRoute = new Hono<{ Variables: { user: RequestUser } }>();
 
-importRoute.post(
-    "/preview",
-    requirePerm("supplier:read"),
-    previewHandler,
-);
+importRoute.post("/preview", requirePerm("supplier:read"), previewHandler);
 
 importRoute.get(
     "/preview/:import_id",
@@ -1318,6 +1515,7 @@ supplierRoute.route("/import", importRoute);
 ```
 
 Final route registration order in `supplier.route.ts`:
+
 1. `/fragrance` (already there)
 2. `/import` (new)
 3. `/` GET list
@@ -1351,6 +1549,7 @@ rtk git commit -m "feat(supplier-import): add controller + route + mount at /sup
 ### Task 6: Fragrance Import — Schema + Bulk + Queue + Worker
 
 **Files:**
+
 - Create: `src/modules/application/suppliers/fragrance/import/import.schema.ts`
 - Create: `src/modules/application/suppliers/fragrance/import/bulk/bulk.upsert.ts`
 - Create: `src/modules/application/suppliers/fragrance/import/queue/supplier-fragrance-import.queue.ts`
@@ -1358,6 +1557,7 @@ rtk git commit -m "feat(supplier-import): add controller + route + mount at /sup
 - Modify: `src/worker.ts` (add fragrance worker)
 
 **Key difference from non-fragrance:**
+
 - Queue: `QUEUES.SUPPLIER_FRAGRANCE_IMPORT`
 - PREFIX: `"supplier:fragrance:import"`
 - IS_FRAGRANCE: `true` hardcoded in worker
@@ -1399,8 +1599,14 @@ Logic is identical — `isFragrance` is passed as param so same function handles
 
 ```ts
 // src/modules/application/suppliers/fragrance/import/bulk/bulk.upsert.ts
-export { chunkArray, bulkUpsertSuppliers } from "../../../import/bulk/bulk.upsert.js";
-export type { BulkSupplierRow, BulkUpsertSupplierResult } from "../../../import/bulk/bulk.upsert.js";
+export {
+    chunkArray,
+    bulkUpsertSuppliers,
+} from "../../../import/bulk/bulk.upsert.js";
+export type {
+    BulkSupplierRow,
+    BulkUpsertSupplierResult,
+} from "../../../import/bulk/bulk.upsert.js";
 ```
 
 - [ ] **Step 3: Create fragrance queue file**
@@ -1424,11 +1630,11 @@ export const enqueueSupplierFragranceImport = async (
         "supplier-fragrance-import",
         { import_id: importId, mode },
         {
-            jobId:            importId,
-            attempts:         3,
-            backoff:          { type: "exponential", delay: 5000 },
+            jobId: importId,
+            attempts: 3,
+            backoff: { type: "exponential", delay: 5000 },
             removeOnComplete: { age: 3600, count: 100 },
-            removeOnFail:     false,
+            removeOnFail: false,
         },
     );
 };
@@ -1445,7 +1651,11 @@ import { redisClient } from "../../../../../../../config/redis.js";
 import { logger } from "../../../../../../../lib/logger.js";
 import { ImportCacheService } from "../../../../../../../lib/utils/import.cache.js";
 import { normalizeSlug } from "../../../../../../../lib/utils/normalize-slug.js";
-import { bulkUpsertSuppliers, chunkArray, type BulkSupplierRow } from "../bulk/bulk.upsert.js";
+import {
+    bulkUpsertSuppliers,
+    chunkArray,
+    type BulkSupplierRow,
+} from "../bulk/bulk.upsert.js";
 import {
     SupplierImportJobPayloadSchema,
     type SupplierImportJobPayload,
@@ -1453,7 +1663,7 @@ import {
     type SupplierImportPreviewRow,
 } from "../import.schema.js";
 
-const PREFIX      = "supplier:fragrance:import";
+const PREFIX = "supplier:fragrance:import";
 const IS_FRAGRANCE = true;
 
 export async function processSupplierFragranceImportJob(
@@ -1464,19 +1674,23 @@ export async function processSupplierFragranceImportJob(
     await job.updateProgress(5);
 
     const cache = await ImportCacheService.get<{
-        rows:    SupplierImportPreviewRow[];
-        total:   number;
-        valid:   number;
+        rows: SupplierImportPreviewRow[];
+        total: number;
+        valid: number;
         invalid: number;
     }>(PREFIX, import_id);
 
-    if (!cache) throw new Error("Cache tidak ditemukan — sesi import mungkin sudah kadaluarsa");
+    if (!cache)
+        throw new Error(
+            "Cache tidak ditemukan — sesi import mungkin sudah kadaluarsa",
+        );
     await ImportCacheService.extendTTL(PREFIX, import_id, 1800);
 
     await job.updateProgress(10);
 
     const validRows = cache.rows.filter((r) => r.errors.length === 0);
-    if (validRows.length === 0) throw new Error("Tidak ada baris valid dalam cache");
+    if (validRows.length === 0)
+        throw new Error("Tidak ada baris valid dalam cache");
 
     // Dedup by slug (last occurrence wins)
     const rowMap = new Map<string | null, SupplierImportPreviewRow>();
@@ -1504,7 +1718,7 @@ export async function processSupplierFragranceImportJob(
 
     for (const [prefix, group] of prefixGroups) {
         const existing = await prisma.supplier.findMany({
-            where:  { code: { startsWith: `SUP-${prefix}-` } },
+            where: { code: { startsWith: `SUP-${prefix}-` } },
             select: { code: true },
         });
         let maxSeq = existing.reduce((max, s) => {
@@ -1518,13 +1732,13 @@ export async function processSupplierFragranceImportJob(
     }
 
     const bulkRows: BulkSupplierRow[] = rowsToProcess.map((r) => ({
-        slug:      r.slug!,
-        code:      r.code!,
-        name:      r.name,
-        country:   r.country,
-        phone:     r.phone,
-        currency:  r.currency,
-        source:    r.source,
+        slug: r.slug!,
+        code: r.code!,
+        name: r.name,
+        country: r.country,
+        phone: r.phone,
+        currency: r.currency,
+        source: r.source,
         addresses: r.addresses,
     }));
 
@@ -1538,17 +1752,20 @@ export async function processSupplierFragranceImportJob(
         const chunk = chunks[i]!;
         const { upserted, skipped, restored, chunkWarnings } =
             await prisma.$transaction(
-                async (tx) => bulkUpsertSuppliers(tx, chunk, mode, IS_FRAGRANCE),
+                async (tx) =>
+                    bulkUpsertSuppliers(tx, chunk, mode, IS_FRAGRANCE),
                 { maxWait: 60_000, timeout: 120_000 },
             );
 
-        counters.created  += upserted.filter((r) => r.op === "insert").length;
-        counters.updated  += upserted.filter((r) => r.op === "update").length;
-        counters.skipped  += skipped;
+        counters.created += upserted.filter((r) => r.op === "insert").length;
+        counters.updated += upserted.filter((r) => r.op === "update").length;
+        counters.skipped += skipped;
         counters.restored += restored;
         warnings.push(...chunkWarnings);
 
-        await job.updateProgress(35 + Math.floor(((i + 1) / chunks.length) * 55));
+        await job.updateProgress(
+            35 + Math.floor(((i + 1) / chunks.length) * 55),
+        );
     }
 
     await ImportCacheService.remove(PREFIX, import_id);
@@ -1556,19 +1773,22 @@ export async function processSupplierFragranceImportJob(
 
     return {
         import_id,
-        total:    cache.total,
+        total: cache.total,
         ...counters,
         warnings: warnings.slice(0, 100),
     };
 }
 
 export const createSupplierFragranceImportWorker = () => {
-    const worker = new Worker<SupplierImportJobPayload, SupplierImportJobResult>(
+    const worker = new Worker<
+        SupplierImportJobPayload,
+        SupplierImportJobResult
+    >(
         QUEUES.SUPPLIER_FRAGRANCE_IMPORT,
         async (job) => processSupplierFragranceImportJob(job),
         {
-            connection:   bullConnection,
-            concurrency:  1,
+            connection: bullConnection,
+            concurrency: 1,
             lockDuration: 60_000,
         },
     );
@@ -1587,15 +1807,20 @@ export const createSupplierFragranceImportWorker = () => {
 - [ ] **Step 5: Add fragrance worker to src/worker.ts**
 
 Add import (alongside the non-fragrance import added in Task 3):
+
 ```ts
-import { createSupplierFragranceImportWorker } from './modules/application/suppliers/fragrance/import/queue/supplier-fragrance-import.worker.js';
+import { createSupplierFragranceImportWorker } from "./modules/application/suppliers/fragrance/import/queue/supplier-fragrance-import.worker.js";
 ```
 
 Add after `supplierImportWorker` block:
+
 ```ts
 const supplierFragranceImportWorker = createSupplierFragranceImportWorker();
-supplierFragranceImportWorker.on('error', (err) =>
-    logger.error(`Worker error on queue '${QUEUES.SUPPLIER_FRAGRANCE_IMPORT}'`, { error: err.message }),
+supplierFragranceImportWorker.on("error", (err) =>
+    logger.error(
+        `Worker error on queue '${QUEUES.SUPPLIER_FRAGRANCE_IMPORT}'`,
+        { error: err.message },
+    ),
 );
 workers.push(supplierFragranceImportWorker);
 logger.info(`Registered worker for queue: ${QUEUES.SUPPLIER_FRAGRANCE_IMPORT}`);
@@ -1626,6 +1851,7 @@ rtk git commit -m "feat(supplier-fragrance-import): add schema, bulk, queue, wor
 ### Task 7: Fragrance Service + Controller + Route + Mount (TDD)
 
 **Files:**
+
 - Create: `src/modules/application/suppliers/fragrance/import/import.service.ts`
 - Create: `src/modules/application/suppliers/fragrance/import/import.controller.ts`
 - Create: `src/modules/application/suppliers/fragrance/import/import.route.ts`
@@ -1633,6 +1859,7 @@ rtk git commit -m "feat(supplier-fragrance-import): add schema, bulk, queue, wor
 - Create: `src/test/suppliers/fragrance/import/import.service.test.ts`
 
 **Key differences from non-fragrance:**
+
 - PREFIX: `"supplier:fragrance:import"`
 - Queue: `supplierFragranceImportQueue`, `enqueueSupplierFragranceImport`
 - Perms: `supplier:fragrance:read` (preview/status), `supplier:fragrance:create` (execute)
@@ -1676,7 +1903,9 @@ describe("Supplier Fragrance Import Service", () => {
             ["frag-supplier-a", "PT Fragrance A", "0822222222"],
         ];
         spyOn(excel, "ParseXLSX").mockResolvedValueOnce(mockRows);
-        const saveSpy = spyOn(ImportCacheService, "save").mockResolvedValueOnce(undefined);
+        const saveSpy = spyOn(ImportCacheService, "save").mockResolvedValueOnce(
+            undefined,
+        );
 
         const res = await preview(Buffer.from("dummy"));
 
@@ -1688,13 +1917,19 @@ describe("Supplier Fragrance Import Service", () => {
 
     test("preview throws BadRequestError for header-only file", async () => {
         spyOn(excel, "ParseXLSX").mockResolvedValueOnce([["SLUG", "NAME"]]);
-        await expect(preview(Buffer.from("dummy"))).rejects.toThrow(/hanya berisi header/i);
+        await expect(preview(Buffer.from("dummy"))).rejects.toThrow(
+            /hanya berisi header/i,
+        );
     });
 
     test("execute acquires lock, checks cache, enqueues job", async () => {
         spyOn(redisClient, "set").mockResolvedValueOnce("OK");
-        spyOn(ImportCacheService, "get").mockResolvedValueOnce({ valid: 2 } as any);
-        spyOn(supplierFragranceImportQueue, "add").mockResolvedValueOnce({} as any);
+        spyOn(ImportCacheService, "get").mockResolvedValueOnce({
+            valid: 2,
+        } as any);
+        spyOn(supplierFragranceImportQueue, "add").mockResolvedValueOnce(
+            {} as any,
+        );
 
         const res = await execute(IMPORT_ID, "update");
         expect(res.state).toBe("queued");
@@ -1710,12 +1945,16 @@ describe("Supplier Fragrance Import Service", () => {
         spyOn(ImportCacheService, "get").mockResolvedValueOnce(null);
         const delSpy = spyOn(redisClient, "del").mockResolvedValueOnce(1);
 
-        await expect(execute(IMPORT_ID, "update")).rejects.toThrow(/tidak valid/i);
+        await expect(execute(IMPORT_ID, "update")).rejects.toThrow(
+            /tidak valid/i,
+        );
         expect(delSpy).toHaveBeenCalled();
     });
 
     test("getStatus throws NotFoundError when job missing", async () => {
-        spyOn(supplierFragranceImportQueue, "getJob").mockResolvedValueOnce(undefined);
+        spyOn(supplierFragranceImportQueue, "getJob").mockResolvedValueOnce(
+            undefined,
+        );
         await expect(getStatus(IMPORT_ID)).rejects.toThrow(/tidak ditemukan/i);
     });
 });
@@ -1763,7 +2002,9 @@ import {
 const PREFIX = "supplier:fragrance:import";
 export const IMPORT_MAX_ROWS = 10_000;
 
-export const preview = async (buffer: Buffer): Promise<ResponseSupplierImportPreviewDTO> => {
+export const preview = async (
+    buffer: Buffer,
+): Promise<ResponseSupplierImportPreviewDTO> => {
     const rawRows = await ParseXLSX(buffer);
     if (rawRows.length <= 1) {
         throw new BadRequestError("File kosong atau hanya berisi header");
@@ -1778,23 +2019,25 @@ export const preview = async (buffer: Buffer): Promise<ResponseSupplierImportPre
     }
 
     const colIdx = {
-        slug:     headers.indexOf(SUPPLIER_IMPORT_HEADERS.slug),
-        code:     headers.indexOf(SUPPLIER_IMPORT_HEADERS.code),
-        name:     headers.indexOf(SUPPLIER_IMPORT_HEADERS.name),
-        country:  headers.indexOf(SUPPLIER_IMPORT_HEADERS.country),
-        phone:    headers.indexOf(SUPPLIER_IMPORT_HEADERS.phone),
+        slug: headers.indexOf(SUPPLIER_IMPORT_HEADERS.slug),
+        code: headers.indexOf(SUPPLIER_IMPORT_HEADERS.code),
+        name: headers.indexOf(SUPPLIER_IMPORT_HEADERS.name),
+        country: headers.indexOf(SUPPLIER_IMPORT_HEADERS.country),
+        phone: headers.indexOf(SUPPLIER_IMPORT_HEADERS.phone),
         currency: headers.indexOf(SUPPLIER_IMPORT_HEADERS.currency),
-        source:   headers.indexOf(SUPPLIER_IMPORT_HEADERS.source),
-        address:  headers.indexOf(SUPPLIER_IMPORT_HEADERS.address),
+        source: headers.indexOf(SUPPLIER_IMPORT_HEADERS.source),
+        address: headers.indexOf(SUPPLIER_IMPORT_HEADERS.address),
     };
 
     const dataRows = rawRows.slice(1);
     if (dataRows.length > IMPORT_MAX_ROWS) {
-        throw new PayloadTooLargeError(`Maksimal data import adalah ${IMPORT_MAX_ROWS} baris`);
+        throw new PayloadTooLargeError(
+            `Maksimal data import adalah ${IMPORT_MAX_ROWS} baris`,
+        );
     }
 
     const previewRows: SupplierImportPreviewRow[] = [];
-    const slugSeenAt  = new Map<string, number>();
+    const slugSeenAt = new Map<string, number>();
     const phoneToSlug = new Map<string, string>();
 
     for (const r of dataRows) {
@@ -1802,14 +2045,22 @@ export const preview = async (buffer: Buffer): Promise<ResponseSupplierImportPre
         if (cells.every((c) => !String(c ?? "").trim())) continue;
 
         const rowObj = {
-            [SUPPLIER_IMPORT_HEADERS.slug]:     colIdx.slug     >= 0 ? cells[colIdx.slug]     : undefined,
-            [SUPPLIER_IMPORT_HEADERS.code]:     colIdx.code     >= 0 ? cells[colIdx.code]     : undefined,
-            [SUPPLIER_IMPORT_HEADERS.name]:     colIdx.name     >= 0 ? cells[colIdx.name]     : "",
-            [SUPPLIER_IMPORT_HEADERS.country]:  colIdx.country  >= 0 ? cells[colIdx.country]  : undefined,
-            [SUPPLIER_IMPORT_HEADERS.phone]:    colIdx.phone    >= 0 ? cells[colIdx.phone]    : undefined,
-            [SUPPLIER_IMPORT_HEADERS.currency]: colIdx.currency >= 0 ? cells[colIdx.currency] : undefined,
-            [SUPPLIER_IMPORT_HEADERS.source]:   colIdx.source   >= 0 ? cells[colIdx.source]   : undefined,
-            [SUPPLIER_IMPORT_HEADERS.address]:  colIdx.address  >= 0 ? cells[colIdx.address]  : undefined,
+            [SUPPLIER_IMPORT_HEADERS.slug]:
+                colIdx.slug >= 0 ? cells[colIdx.slug] : undefined,
+            [SUPPLIER_IMPORT_HEADERS.code]:
+                colIdx.code >= 0 ? cells[colIdx.code] : undefined,
+            [SUPPLIER_IMPORT_HEADERS.name]:
+                colIdx.name >= 0 ? cells[colIdx.name] : "",
+            [SUPPLIER_IMPORT_HEADERS.country]:
+                colIdx.country >= 0 ? cells[colIdx.country] : undefined,
+            [SUPPLIER_IMPORT_HEADERS.phone]:
+                colIdx.phone >= 0 ? cells[colIdx.phone] : undefined,
+            [SUPPLIER_IMPORT_HEADERS.currency]:
+                colIdx.currency >= 0 ? cells[colIdx.currency] : undefined,
+            [SUPPLIER_IMPORT_HEADERS.source]:
+                colIdx.source >= 0 ? cells[colIdx.source] : undefined,
+            [SUPPLIER_IMPORT_HEADERS.address]:
+                colIdx.address >= 0 ? cells[colIdx.address] : undefined,
         };
 
         const parsed = SupplierImportRowSchema.safeParse(rowObj);
@@ -1819,28 +2070,37 @@ export const preview = async (buffer: Buffer): Promise<ResponseSupplierImportPre
         if (!parsed.success) {
             errors.push(...parsed.error.issues.map((i) => i.message));
             previewRow = {
-                slug:      (rowObj[SUPPLIER_IMPORT_HEADERS.slug] as string | undefined) ?? null,
-                code:      (rowObj[SUPPLIER_IMPORT_HEADERS.code] as string | undefined) ?? null,
-                name:      (rowObj[SUPPLIER_IMPORT_HEADERS.name] as string | undefined) ?? "",
-                country:   null,
-                phone:     null,
-                currency:  "IDR",
-                source:    "LOCAL",
+                slug:
+                    (rowObj[SUPPLIER_IMPORT_HEADERS.slug] as
+                        | string
+                        | undefined) ?? null,
+                code:
+                    (rowObj[SUPPLIER_IMPORT_HEADERS.code] as
+                        | string
+                        | undefined) ?? null,
+                name:
+                    (rowObj[SUPPLIER_IMPORT_HEADERS.name] as
+                        | string
+                        | undefined) ?? "",
+                country: null,
+                phone: null,
+                currency: "IDR",
+                source: "LOCAL",
                 addresses: null,
                 errors,
             };
         } else {
             const d = parsed.data;
             previewRow = {
-                slug:      d[SUPPLIER_IMPORT_HEADERS.slug]     ?? null,
-                code:      d[SUPPLIER_IMPORT_HEADERS.code]     ?? null,
-                name:      d[SUPPLIER_IMPORT_HEADERS.name],
-                country:   d[SUPPLIER_IMPORT_HEADERS.country]  ?? null,
-                phone:     d[SUPPLIER_IMPORT_HEADERS.phone]    ?? null,
-                currency:  d[SUPPLIER_IMPORT_HEADERS.currency] ?? "IDR",
-                source:    d[SUPPLIER_IMPORT_HEADERS.source]   ?? "LOCAL",
-                addresses: d[SUPPLIER_IMPORT_HEADERS.address]  ?? null,
-                errors:    [],
+                slug: d[SUPPLIER_IMPORT_HEADERS.slug] ?? null,
+                code: d[SUPPLIER_IMPORT_HEADERS.code] ?? null,
+                name: d[SUPPLIER_IMPORT_HEADERS.name],
+                country: d[SUPPLIER_IMPORT_HEADERS.country] ?? null,
+                phone: d[SUPPLIER_IMPORT_HEADERS.phone] ?? null,
+                currency: d[SUPPLIER_IMPORT_HEADERS.currency] ?? "IDR",
+                source: d[SUPPLIER_IMPORT_HEADERS.source] ?? "LOCAL",
+                addresses: d[SUPPLIER_IMPORT_HEADERS.address] ?? null,
+                errors: [],
             };
         }
 
@@ -1852,7 +2112,9 @@ export const preview = async (buffer: Buffer): Promise<ResponseSupplierImportPre
         const row = previewRows[i]!;
         if (!row.slug) continue;
         if (slugSeenAt.has(row.slug)) {
-            row.errors.push(`SLUG "${row.slug}" duplikat dalam file (baris ${(slugSeenAt.get(row.slug)! + 2)} sudah menggunakan slug ini)`);
+            row.errors.push(
+                `SLUG "${row.slug}" duplikat dalam file (baris ${slugSeenAt.get(row.slug)! + 2} sudah menggunakan slug ini)`,
+            );
         } else {
             slugSeenAt.set(row.slug, i);
         }
@@ -1870,34 +2132,44 @@ export const preview = async (buffer: Buffer): Promise<ResponseSupplierImportPre
     }
 
     // DB phone conflict check — fragrance scope only (cross-contamination prevention)
-    const phonesInFile = [...new Set(previewRows.filter((r) => r.phone).map((r) => r.phone!))];
+    const phonesInFile = [
+        ...new Set(previewRows.filter((r) => r.phone).map((r) => r.phone!)),
+    ];
     if (phonesInFile.length > 0) {
         const existingByPhone = await prisma.supplier.findMany({
-            where:  { phone: { in: phonesInFile }, is_fragrance: true, deleted_at: null },
+            where: {
+                phone: { in: phonesInFile },
+                is_fragrance: true,
+                deleted_at: null,
+            },
             select: { phone: true, slug: true },
         });
-        const phoneToDbSlug = new Map(existingByPhone.map((s) => [s.phone!, s.slug]));
+        const phoneToDbSlug = new Map(
+            existingByPhone.map((s) => [s.phone!, s.slug]),
+        );
 
         for (const row of previewRows) {
             if (!row.phone) continue;
             const dbSlug = phoneToDbSlug.get(row.phone);
             if (dbSlug && dbSlug !== row.slug) {
-                row.errors.push(`Nomor telepon "${row.phone}" sudah digunakan supplier fragrance lain (slug: ${dbSlug})`);
+                row.errors.push(
+                    `Nomor telepon "${row.phone}" sudah digunakan supplier fragrance lain (slug: ${dbSlug})`,
+                );
             }
         }
     }
 
-    const totalCount   = previewRows.length;
-    const validCount   = previewRows.filter((r) => r.errors.length === 0).length;
+    const totalCount = previewRows.length;
+    const validCount = previewRows.filter((r) => r.errors.length === 0).length;
     const invalidCount = totalCount - validCount;
 
     const importId = crypto.randomUUID();
     const result: ResponseSupplierImportPreviewDTO = {
         import_id: importId,
-        total:     totalCount,
-        valid:     validCount,
-        invalid:   invalidCount,
-        rows:      previewRows,
+        total: totalCount,
+        valid: validCount,
+        invalid: invalidCount,
+        rows: previewRows,
         createdAt: Date.now(),
     };
 
@@ -1905,9 +2177,18 @@ export const preview = async (buffer: Buffer): Promise<ResponseSupplierImportPre
     return result;
 };
 
-export const getPreview = async (importId: string): Promise<ResponseSupplierImportPreviewDTO> => {
-    const cache = await ImportCacheService.get<ResponseSupplierImportPreviewDTO>(PREFIX, importId);
-    if (!cache) throw new NotFoundError("Sesi import tidak ditemukan atau sudah kadaluwarsa");
+export const getPreview = async (
+    importId: string,
+): Promise<ResponseSupplierImportPreviewDTO> => {
+    const cache =
+        await ImportCacheService.get<ResponseSupplierImportPreviewDTO>(
+            PREFIX,
+            importId,
+        );
+    if (!cache)
+        throw new NotFoundError(
+            "Sesi import tidak ditemukan atau sudah kadaluwarsa",
+        );
     return cache;
 };
 
@@ -1916,13 +2197,19 @@ export const execute = async (
     mode: ImportMode,
 ): Promise<ResponseEnqueueSupplierImportDTO> => {
     const lockKey = `${PREFIX}:lock:${importId}`;
-    const locked  = await redisClient.set(lockKey, "1", "EX", 1800, "NX");
+    const locked = await redisClient.set(lockKey, "1", "EX", 1800, "NX");
     if (!locked) throw new ConflictError("Proses import sedang berjalan");
 
     try {
-        const cache = await ImportCacheService.get<ResponseSupplierImportPreviewDTO>(PREFIX, importId);
+        const cache =
+            await ImportCacheService.get<ResponseSupplierImportPreviewDTO>(
+                PREFIX,
+                importId,
+            );
         if (!cache || cache.valid <= 0) {
-            throw new BadRequestError("Data preview tidak valid atau sudah kadaluwarsa");
+            throw new BadRequestError(
+                "Data preview tidak valid atau sudah kadaluwarsa",
+            );
         }
         await enqueueSupplierFragranceImport(importId, mode);
         return { import_id: importId, jobId: importId, state: "queued" };
@@ -1932,13 +2219,15 @@ export const execute = async (
     }
 };
 
-export const getStatus = async (importId: string): Promise<ResponseSupplierImportStatusDTO> => {
+export const getStatus = async (
+    importId: string,
+): Promise<ResponseSupplierImportStatusDTO> => {
     const job = await supplierFragranceImportQueue.getJob(importId);
     if (!job) throw new NotFoundError("Job import tidak ditemukan");
 
-    const state        = (await job.getState()) as ImportJobState;
-    const progress     = Number(job.progress ?? 0);
-    const result       = job.returnvalue;
+    const state = (await job.getState()) as ImportJobState;
+    const progress = Number(job.progress ?? 0);
+    const result = job.returnvalue;
     const failedReason = job.failedReason;
     const attemptsMade = job.attemptsMade;
 
@@ -1946,8 +2235,8 @@ export const getStatus = async (importId: string): Promise<ResponseSupplierImpor
         import_id: importId,
         state,
         progress,
-        ...(result        && { result }),
-        ...(failedReason  && { failedReason }),
+        ...(result && { result }),
+        ...(failedReason && { failedReason }),
         ...(attemptsMade !== undefined && { attemptsMade }),
     };
 };
@@ -1971,7 +2260,10 @@ import { getValidated } from "../../../../../../lib/validator.js";
 import { logActivity } from "../../../../../../lib/activity-logger.js";
 import { BadRequestError } from "../../../../../../lib/errors.js";
 import * as importService from "./import.service.js";
-import type { RequestSupplierImportDTO, ParamSupplierImportDTO } from "./import.schema.js";
+import type {
+    RequestSupplierImportDTO,
+    ParamSupplierImportDTO,
+} from "./import.schema.js";
 
 const ALLOWED_XLSX_MIME = [
     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -1983,16 +2275,20 @@ export const previewHandler = async (c: Context) => {
     const body = await c.req.parseBody();
     const file = body["file"];
     if (!file || !(file instanceof File)) {
-        throw new BadRequestError("File wajib diunggah dalam form-data dengan key 'file'");
+        throw new BadRequestError(
+            "File wajib diunggah dalam form-data dengan key 'file'",
+        );
     }
     if (!ALLOWED_XLSX_MIME.includes(file.type)) {
-        throw new BadRequestError("Format file tidak valid. Hanya .xlsx yang diterima");
+        throw new BadRequestError(
+            "Format file tidak valid. Hanya .xlsx yang diterima",
+        );
     }
     if (file.size > MAX_FILE_BYTES) {
         throw new BadRequestError("Ukuran file melebihi batas 10 MB");
     }
     const buffer = Buffer.from(await file.arrayBuffer());
-    const data   = await importService.preview(buffer);
+    const data = await importService.preview(buffer);
     return sendSuccess(c, data, 201);
 };
 
@@ -2003,9 +2299,16 @@ export const getPreviewHandler = async (c: Context) => {
 };
 
 export const executeHandler = async (c: Context) => {
-    const { import_id, mode } = getValidated<RequestSupplierImportDTO>(c, "json");
+    const { import_id, mode } = getValidated<RequestSupplierImportDTO>(
+        c,
+        "json",
+    );
     const data = await importService.execute(import_id, mode ?? "update");
-    await logActivity(c, "CREATE", `Enqueued supplier fragrance import ${import_id} mode=${mode ?? "update"}`);
+    await logActivity(
+        c,
+        "CREATE",
+        `Enqueued supplier fragrance import ${import_id} mode=${mode ?? "update"}`,
+    );
     return sendSuccess(c, data, 202);
 };
 
@@ -2023,7 +2326,10 @@ export const getStatusHandler = async (c: Context) => {
 import { Hono } from "hono";
 import { requirePerm } from "../../../../../../middleware/permission.js";
 import { validate } from "../../../../../../lib/validator.js";
-import { RequestSupplierImportSchema, ParamSupplierImportSchema } from "./import.schema.js";
+import {
+    RequestSupplierImportSchema,
+    ParamSupplierImportSchema,
+} from "./import.schema.js";
 import {
     previewHandler,
     getPreviewHandler,
@@ -2077,6 +2383,7 @@ fragranceRoute.route("/import", fragImportRoute);
 ```
 
 Final route order in `fragrance.route.ts`:
+
 1. GET `/` list
 2. POST `/` create
 3. DELETE `/trash/clean`
@@ -2158,39 +2465,39 @@ If any unstaged changes: stage and commit. Otherwise nothing to do.
 
 **Spec coverage check:**
 
-| Spec requirement | Task |
-|---|---|
-| 4-endpoint async pattern (preview/get-preview/execute/status) | Tasks 4,5,7 |
-| Slug dedup key (ON CONFLICT slug) | Task 2 |
-| Phone INSERT-only (not in DO UPDATE) | Task 2 |
-| Code immutable (not in DO UPDATE) | Task 2 |
-| Within-file slug dedup | Tasks 4,7 |
-| Within-file phone dedup | Tasks 4,7 |
-| DB phone conflict check (preview-time) | Tasks 4,7 |
-| Fragrance phone check scoped to is_fragrance=true | Task 7 |
-| Redis lock EX 1800, release on success in worker | Tasks 3,6 |
-| Lock release on enqueue error (catch, not finally) | Tasks 4,7 |
-| BullMQ job options (attempts:3, exponential, removeOnComplete) | Tasks 3,6 |
-| Worker concurrency:1, lockDuration:60_000 | Tasks 3,6 |
-| buildCode batch by prefix | Tasks 3,6 |
-| is_fragrance hardcoded in worker | Tasks 3,6 |
-| updated_by: "SYSTEM_IMPORT" | Tasks 3,6 (via bulk) |
-| Chunk 500, per-chunk $transaction 120s | Tasks 3,6 |
-| xmax=(0) IS is_insert, Boolean() coerce | Task 2 |
-| SupplierImportJobPayloadSchema.parse() in worker | Tasks 3,6 |
-| ENUM CAST in raw SQL | Task 2 |
-| Prisma.sql + Prisma.join (no string concat) | Task 2 |
-| c.req.parseBody() inline (not GetUploadedFile) | Tasks 5,7 |
-| MIME + size check before parsing | Tasks 5,7 |
-| requirePerm explicit on every route | Tasks 5,7 |
-| Non-fragrance perms: supplier:read/create | Task 5 |
-| Fragrance perms: supplier:fragrance:read/create | Task 7 |
-| Two isolated queues + workers | Tasks 3,6 |
-| Worker registered in worker.ts | Tasks 3,6 |
-| logActivity on executeHandler | Tasks 5,7 |
-| SUPPLIER_IMPORT_HEADERS exported (SSOT) | Task 1 |
-| Unit tests: preview/getPreview/execute/lock/cache/status | Tasks 4,7 |
-| tsc clean | Task 8 |
+| Spec requirement                                               | Task                 |
+| -------------------------------------------------------------- | -------------------- |
+| 4-endpoint async pattern (preview/get-preview/execute/status)  | Tasks 4,5,7          |
+| Slug dedup key (ON CONFLICT slug)                              | Task 2               |
+| Phone INSERT-only (not in DO UPDATE)                           | Task 2               |
+| Code immutable (not in DO UPDATE)                              | Task 2               |
+| Within-file slug dedup                                         | Tasks 4,7            |
+| Within-file phone dedup                                        | Tasks 4,7            |
+| DB phone conflict check (preview-time)                         | Tasks 4,7            |
+| Fragrance phone check scoped to is_fragrance=true              | Task 7               |
+| Redis lock EX 1800, release on success in worker               | Tasks 3,6            |
+| Lock release on enqueue error (catch, not finally)             | Tasks 4,7            |
+| BullMQ job options (attempts:3, exponential, removeOnComplete) | Tasks 3,6            |
+| Worker concurrency:1, lockDuration:60_000                      | Tasks 3,6            |
+| buildCode batch by prefix                                      | Tasks 3,6            |
+| is_fragrance hardcoded in worker                               | Tasks 3,6            |
+| updated_by: "SYSTEM_IMPORT"                                    | Tasks 3,6 (via bulk) |
+| Chunk 500, per-chunk $transaction 120s                         | Tasks 3,6            |
+| xmax=(0) IS is_insert, Boolean() coerce                        | Task 2               |
+| SupplierImportJobPayloadSchema.parse() in worker               | Tasks 3,6            |
+| ENUM CAST in raw SQL                                           | Task 2               |
+| Prisma.sql + Prisma.join (no string concat)                    | Task 2               |
+| c.req.parseBody() inline (not GetUploadedFile)                 | Tasks 5,7            |
+| MIME + size check before parsing                               | Tasks 5,7            |
+| requirePerm explicit on every route                            | Tasks 5,7            |
+| Non-fragrance perms: supplier:read/create                      | Task 5               |
+| Fragrance perms: supplier:fragrance:read/create                | Task 7               |
+| Two isolated queues + workers                                  | Tasks 3,6            |
+| Worker registered in worker.ts                                 | Tasks 3,6            |
+| logActivity on executeHandler                                  | Tasks 5,7            |
+| SUPPLIER_IMPORT_HEADERS exported (SSOT)                        | Task 1               |
+| Unit tests: preview/getPreview/execute/lock/cache/status       | Tasks 4,7            |
+| tsc clean                                                      | Task 8               |
 
 **Placeholder scan:** None found — all steps have full code.
 

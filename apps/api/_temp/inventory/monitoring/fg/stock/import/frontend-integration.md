@@ -19,11 +19,13 @@ Block lengkap (header constants + `FGStockImportRowSchema` + DTO) ada di [`./REA
 import { z } from "zod";
 
 export const RequestExecuteFGStockImportSchema = z.object({
-    import_id: z.string().uuid("Import ID tidak valid"),
+    import_id: z.string().guid("Import ID tidak valid"),
     location_id: z.number().int().positive(),
 });
 
-export type RequestExecuteFGStockImportDTO = z.infer<typeof RequestExecuteFGStockImportSchema>;
+export type RequestExecuteFGStockImportDTO = z.infer<
+    typeof RequestExecuteFGStockImportSchema
+>;
 
 // Response shapes (mirror manual; tidak ada Zod parse balik di FE selain Request).
 export type FGStockImportPreviewRow = {
@@ -48,8 +50,14 @@ export type ResponseEnqueueFGStockImport = {
     state: "queued";
 };
 export type ImportJobState =
-    | "queued" | "active" | "completed" | "failed"
-    | "delayed" | "waiting-children" | "prioritized" | "unknown";
+    | "queued"
+    | "active"
+    | "completed"
+    | "failed"
+    | "delayed"
+    | "waiting-children"
+    | "prioritized"
+    | "unknown";
 export type FGStockImportJobResult = {
     import_id: string;
     total: number;
@@ -82,12 +90,12 @@ export type ResponseFGStockImportStatus = {
 
 Semua protected (Bearer). Prefix `/api/app/inventory/monitoring/fg/stock/import`.
 
-| # | Method | Path | Body / Query | Response (status) |
-| :- | :--- | :--- | :--- | :--- |
-| 1 | POST | `/preview` | multipart `file` (CSV/XLSX) | `ResponseFGStockImport` (**201**) |
-| 2 | GET | `/preview/:import_id` | — | `ResponseFGStockImportPreview` (200) |
-| 3 | POST | `/execute` | `{ import_id, location_id }` | `ResponseEnqueueFGStockImport` (**202**) |
-| 4 | GET | `/status/:import_id` | — | `ResponseFGStockImportStatus` (200) |
+| #   | Method | Path                  | Body / Query                 | Response (status)                        |
+| :-- | :----- | :-------------------- | :--------------------------- | :--------------------------------------- |
+| 1   | POST   | `/preview`            | multipart `file` (CSV/XLSX)  | `ResponseFGStockImport` (**201**)        |
+| 2   | GET    | `/preview/:import_id` | —                            | `ResponseFGStockImportPreview` (200)     |
+| 3   | POST   | `/execute`            | `{ import_id, location_id }` | `ResponseEnqueueFGStockImport` (**202**) |
+| 4   | GET    | `/status/:import_id`  | —                            | `ResponseFGStockImportStatus` (200)      |
 
 **Header**: `Authorization: Bearer <accessToken>`. Preview = `multipart/form-data` (field `file`); execute = `application/json`.
 
@@ -115,7 +123,9 @@ export const preview = (file: File): Promise<ResponseFGStockImport> => {
     return apiFetch(`${BASE}/preview`, { method: "POST", body: fd });
 };
 
-export const getPreview = (importId: string): Promise<ResponseFGStockImportPreview> =>
+export const getPreview = (
+    importId: string,
+): Promise<ResponseFGStockImportPreview> =>
     apiFetch(`${BASE}/preview/${importId}`);
 
 export const execute = (
@@ -127,7 +137,9 @@ export const execute = (
         json: { import_id: importId, location_id: locationId },
     });
 
-export const getStatus = (importId: string): Promise<ResponseFGStockImportStatus> =>
+export const getStatus = (
+    importId: string,
+): Promise<ResponseFGStockImportStatus> =>
     apiFetch(`${BASE}/status/${importId}`);
 ```
 
@@ -187,7 +199,14 @@ export const useFGStockImportPreview = () => {
         mutationFn: svc.preview,
         onSuccess: (data) => setImportId(data.import_id),
     });
-    return { ...mutation, importId, reset: () => { setImportId(null); mutation.reset(); } };
+    return {
+        ...mutation,
+        importId,
+        reset: () => {
+            setImportId(null);
+            mutation.reset();
+        },
+    };
 };
 
 // (b) GET PREVIEW — query, hanya enabled kalau ada importId
@@ -198,9 +217,17 @@ export const useFGStockImportPreviewDetail = (importId: string | null) =>
 export const useFGStockImportExecute = () => {
     const qc = useQueryClient();
     return useMutation({
-        mutationFn: ({ importId, locationId }: { importId: string; locationId: number }) =>
-            svc.execute(importId, locationId),
-        onSuccess: (data) => qc.invalidateQueries({ queryKey: fgStockImportKeys.status(data.import_id) }),
+        mutationFn: ({
+            importId,
+            locationId,
+        }: {
+            importId: string;
+            locationId: number;
+        }) => svc.execute(importId, locationId),
+        onSuccess: (data) =>
+            qc.invalidateQueries({
+                queryKey: fgStockImportKeys.status(data.import_id),
+            }),
     });
 };
 
@@ -219,13 +246,13 @@ export const useFGStockImportStatus = (importId: string | null) => {
 
 Hook FE 5-split mapping (untuk konsistensi referensi):
 
-| Slot | Mapping | Catatan |
-| :--- | :--- | :--- |
-| READ | `useFGStockImportPreviewDetail` + `useFGStockImportStatus` | dua query (preview + polling) |
-| WRITE | `useFGStockImportPreview` + `useFGStockImportExecute` | dua mutation (multipart + JSON) |
-| ACTION | N/A | tidak ada bulk/single action ledger pattern |
-| TableState | N/A | wizard linear, bukan list |
-| QueryWrapper | wizard component (out of scope; `frontend-dev-flow`) | state mesin step di komponen, bukan hook generik |
+| Slot         | Mapping                                                    | Catatan                                          |
+| :----------- | :--------------------------------------------------------- | :----------------------------------------------- |
+| READ         | `useFGStockImportPreviewDetail` + `useFGStockImportStatus` | dua query (preview + polling)                    |
+| WRITE        | `useFGStockImportPreview` + `useFGStockImportExecute`      | dua mutation (multipart + JSON)                  |
+| ACTION       | N/A                                                        | tidak ada bulk/single action ledger pattern      |
+| TableState   | N/A                                                        | wizard linear, bukan list                        |
+| QueryWrapper | wizard component (out of scope; `frontend-dev-flow`)       | state mesin step di komponen, bukan hook generik |
 
 ---
 
@@ -249,30 +276,30 @@ stateDiagram-v2
 
 ## 8. Edge cases dari BE
 
-| Kasus | Behaviour BE | FE handling |
-| :--- | :--- | :--- |
-| Cache expired antara preview→execute | 400 `Import session tidak ditemukan` | Toast + reset wizard ke step Upload |
-| Cache expired saat polling getPreview | 404 `Import preview tidak ditemukan` | Reset wizard |
-| Lokasi tidak ada / soft-deleted | 404 `Lokasi tidak ditemukan` | Inline error di location picker, allow re-select |
-| Lokasi bukan WH FG / Outlet | 400 `Lokasi bukan WH FG atau Outlet` | Pre-filter dropdown lokasi (kind=WAREHOUSE+FINISH_GOODS \| kind=OUTLET) — defensive |
-| Execute dobel cepat | 409 `Import sedang diproses` | Disable tombol Execute saat mutation pending; toast bila ke-trigger ulang |
-| Worker fail (location lock) | `status.state="failed"`, `failedReason="Lokasi sedang diimport..."` | Tampilkan dengan tombol Retry (re-execute id sama) |
-| Worker fail (cache expired di worker) | `status.state="failed"` | Reset wizard ke Upload |
-| File > 5000 baris | 413 | Toast eksplisit + minta split file |
-| File tipe salah | 400 (`Tipe file tidak didukung`) | Toast; dropzone batasi `.csv`/`.xlsx` |
-| Master FG dihapus antara preview→execute | `result.skipped++` + warning, lainnya tetap apply | Tampilkan list warnings di hasil; tombol "View report" |
-| Round-trip (re-import payload sama) | `applied=0, unchanged=total, no new movement` | Tampilkan "Tidak ada perubahan" — tidak menumpuk ledger |
+| Kasus                                    | Behaviour BE                                                        | FE handling                                                                         |
+| :--------------------------------------- | :------------------------------------------------------------------ | :---------------------------------------------------------------------------------- |
+| Cache expired antara preview→execute     | 400 `Import session tidak ditemukan`                                | Toast + reset wizard ke step Upload                                                 |
+| Cache expired saat polling getPreview    | 404 `Import preview tidak ditemukan`                                | Reset wizard                                                                        |
+| Lokasi tidak ada / soft-deleted          | 404 `Lokasi tidak ditemukan`                                        | Inline error di location picker, allow re-select                                    |
+| Lokasi bukan WH FG / Outlet              | 400 `Lokasi bukan WH FG atau Outlet`                                | Pre-filter dropdown lokasi (kind=WAREHOUSE+FINISH_GOODS \| kind=OUTLET) — defensive |
+| Execute dobel cepat                      | 409 `Import sedang diproses`                                        | Disable tombol Execute saat mutation pending; toast bila ke-trigger ulang           |
+| Worker fail (location lock)              | `status.state="failed"`, `failedReason="Lokasi sedang diimport..."` | Tampilkan dengan tombol Retry (re-execute id sama)                                  |
+| Worker fail (cache expired di worker)    | `status.state="failed"`                                             | Reset wizard ke Upload                                                              |
+| File > 5000 baris                        | 413                                                                 | Toast eksplisit + minta split file                                                  |
+| File tipe salah                          | 400 (`Tipe file tidak didukung`)                                    | Toast; dropzone batasi `.csv`/`.xlsx`                                               |
+| Master FG dihapus antara preview→execute | `result.skipped++` + warning, lainnya tetap apply                   | Tampilkan list warnings di hasil; tombol "View report"                              |
+| Round-trip (re-import payload sama)      | `applied=0, unchanged=total, no new movement`                       | Tampilkan "Tidak ada perubahan" — tidak menumpuk ledger                             |
 
 ---
 
 ## 9. Integration-ready gate (§C DoD)
 
-| # | Endpoint | Terdokumentasi | Diff vs BE | Parse test | Postman | Status |
-| :- | :--- | :---: | :---: | :---: | :---: | :--- |
-| 1 | `POST /preview` | ✅ | — (no Zod request) | 🚧 TBD | ✅ | 🚧 FE TBD |
-| 2 | `GET /preview/:id` | ✅ | n/a (response only) | 🚧 TBD | ✅ | 🚧 FE TBD |
-| 3 | `POST /execute` | ✅ | empty (mirror 1:1) | 🚧 TBD | ✅ | 🚧 FE TBD |
-| 4 | `GET /status/:id` | ✅ | n/a (response only) | 🚧 TBD | ✅ | 🚧 FE TBD |
+| #   | Endpoint           | Terdokumentasi |     Diff vs BE      | Parse test | Postman | Status    |
+| :-- | :----------------- | :------------: | :-----------------: | :--------: | :-----: | :-------- |
+| 1   | `POST /preview`    |       ✅       | — (no Zod request)  |   🚧 TBD   |   ✅    | 🚧 FE TBD |
+| 2   | `GET /preview/:id` |       ✅       | n/a (response only) |   🚧 TBD   |   ✅    | 🚧 FE TBD |
+| 3   | `POST /execute`    |       ✅       | empty (mirror 1:1)  |   🚧 TBD   |   ✅    | 🚧 FE TBD |
+| 4   | `GET /status/:id`  |       ✅       | n/a (response only) |   🚧 TBD   |   ✅    | 🚧 FE TBD |
 
 **Cara cek diff:** buka `app/src/features/inventory/monitoring/fg/stock/import/import.schema.ts` (kalau sudah ada) → bandingkan `RequestExecuteFGStockImportSchema` field-by-field dengan BE [`./README.md`](./README.md) §3.3. Tulis "diff vs BE = empty" di sini saat lolos.
 

@@ -24,11 +24,13 @@
 ### Task 1: Strip source/country/currency from schema and service
 
 **Files:**
+
 - Modify: `src/modules/application/inventory/rm/import/import.schema.ts`
 - Modify: `src/modules/application/inventory/rm/import/import.service.ts`
 - Modify: `src/test/inventory/rm/import/import.service.test.ts`
 
 **Interfaces:**
+
 - Produces: `RM_IMPORT_HEADERS` (9 keys: barcode, name, category, unit, moq, minStock, leadTime, supplier, price)
 - Produces: `RMImportPreviewRow` (no `source`, `country`, `currency` fields)
 - Produces: `RMImportRowSchema` (9 fields, `supplier` = optional string max 15 chars, `price` replaces required `currency`)
@@ -44,11 +46,23 @@ Replace the happy path test and invalid-row test with new 9-column mock data:
 ```ts
 test("preview happy path: parses buffer, validates rows, caches result", async () => {
     const mockRows = [
-        ["BARCODE", "MATERIAL NAME", "CATEGORY", "UOM", "MOQ", "MIN STOCK", "LEAD TIME", "SUPPLIER", "PRICE"],
+        [
+            "BARCODE",
+            "MATERIAL NAME",
+            "CATEGORY",
+            "UOM",
+            "MOQ",
+            "MIN STOCK",
+            "LEAD TIME",
+            "SUPPLIER",
+            "PRICE",
+        ],
         ["RM-001", "Kain Katun", "Kain", "Meter", "10", "50", "7", "", "25000"],
     ];
     spyOn(excel, "ParseXLSX").mockResolvedValueOnce(mockRows);
-    const saveSpy = spyOn(ImportCacheService, "save").mockResolvedValueOnce(undefined);
+    const saveSpy = spyOn(ImportCacheService, "save").mockResolvedValueOnce(
+        undefined,
+    );
 
     const res = await preview(Buffer.from("dummy"));
 
@@ -62,7 +76,17 @@ test("preview happy path: parses buffer, validates rows, caches result", async (
 
 test("preview handles invalid rows and identifies error messages", async () => {
     const mockRows = [
-        ["BARCODE", "MATERIAL NAME", "CATEGORY", "UOM", "MOQ", "MIN STOCK", "LEAD TIME", "SUPPLIER", "PRICE"],
+        [
+            "BARCODE",
+            "MATERIAL NAME",
+            "CATEGORY",
+            "UOM",
+            "MOQ",
+            "MIN STOCK",
+            "LEAD TIME",
+            "SUPPLIER",
+            "PRICE",
+        ],
         ["", "", "Kain", "Meter", "10", "50", "7", "", "25000"],
     ];
     spyOn(excel, "ParseXLSX").mockResolvedValueOnce(mockRows);
@@ -94,15 +118,15 @@ import { z } from "zod";
 
 // ── Header map ────────────────────────────────────────────────────────────────
 export const RM_IMPORT_HEADERS = {
-    barcode:  "BARCODE",
-    name:     "MATERIAL NAME",
+    barcode: "BARCODE",
+    name: "MATERIAL NAME",
     category: "CATEGORY",
-    unit:     "UOM",
-    moq:      "MOQ",
+    unit: "UOM",
+    moq: "MOQ",
     minStock: "MIN STOCK",
     leadTime: "LEAD TIME",
     supplier: "SUPPLIER",
-    price:    "PRICE",
+    price: "PRICE",
 } as const;
 
 // ── Sanitizers ────────────────────────────────────────────────────────────────
@@ -126,24 +150,56 @@ const sanitizeString = (val: unknown): unknown => {
 
 // ── Row schema ────────────────────────────────────────────────────────────────
 export const RMImportRowSchema = z.object({
-    [RM_IMPORT_HEADERS.barcode]:  z.string().trim().min(1, "Barcode wajib diisi").max(50),
-    [RM_IMPORT_HEADERS.name]:     z.string().trim().min(1, "Material name wajib diisi").max(255),
-    [RM_IMPORT_HEADERS.category]: z.string().trim().min(1, "Kategori wajib diisi").max(255),
-    [RM_IMPORT_HEADERS.unit]:     z.preprocess(sanitizeString, z.string().min(1, "UOM wajib diisi").max(100)),
-    [RM_IMPORT_HEADERS.moq]:      z.preprocess(sanitizeNumber, z.coerce.number().min(0).default(0)),
-    [RM_IMPORT_HEADERS.minStock]: z.preprocess(sanitizeNumber, z.coerce.number().min(0).default(0)),
-    [RM_IMPORT_HEADERS.leadTime]: z.preprocess(sanitizeNumber, z.coerce.number().int().min(0).default(0)),
-    [RM_IMPORT_HEADERS.supplier]: z.preprocess(sanitizeString, z.string().max(15).optional()),
-    [RM_IMPORT_HEADERS.price]:    z.preprocess(sanitizeNumber, z.coerce.number().min(0).default(0)),
+    [RM_IMPORT_HEADERS.barcode]: z
+        .string()
+        .trim()
+        .min(1, "Barcode wajib diisi")
+        .max(50),
+    [RM_IMPORT_HEADERS.name]: z
+        .string()
+        .trim()
+        .min(1, "Material name wajib diisi")
+        .max(255),
+    [RM_IMPORT_HEADERS.category]: z
+        .string()
+        .trim()
+        .min(1, "Kategori wajib diisi")
+        .max(255),
+    [RM_IMPORT_HEADERS.unit]: z.preprocess(
+        sanitizeString,
+        z.string().min(1, "UOM wajib diisi").max(100),
+    ),
+    [RM_IMPORT_HEADERS.moq]: z.preprocess(
+        sanitizeNumber,
+        z.coerce.number().min(0).default(0),
+    ),
+    [RM_IMPORT_HEADERS.minStock]: z.preprocess(
+        sanitizeNumber,
+        z.coerce.number().min(0).default(0),
+    ),
+    [RM_IMPORT_HEADERS.leadTime]: z.preprocess(
+        sanitizeNumber,
+        z.coerce.number().int().min(0).default(0),
+    ),
+    [RM_IMPORT_HEADERS.supplier]: z.preprocess(
+        sanitizeString,
+        z.string().max(15).optional(),
+    ),
+    [RM_IMPORT_HEADERS.price]: z.preprocess(
+        sanitizeNumber,
+        z.coerce.number().min(0).default(0),
+    ),
 });
 export type RMImportRowDTO = z.input<typeof RMImportRowSchema>;
 
 // ── Execute body ──────────────────────────────────────────────────────────────
 export const RequestExecuteRMImportSchema = z.object({
-    import_id: z.string().uuid("Import ID tidak valid"),
-    mode:      z.enum(["skip", "update"]).default("update"),
+    import_id: z.string().guid("Import ID tidak valid"),
+    mode: z.enum(["skip", "update"]).default("update"),
 });
-export type RequestExecuteRMImportDTO = z.input<typeof RequestExecuteRMImportSchema>;
+export type RequestExecuteRMImportDTO = z.input<
+    typeof RequestExecuteRMImportSchema
+>;
 
 // ── Param ─────────────────────────────────────────────────────────────────────
 export const ParamRMImportSchema = z.object({
@@ -153,8 +209,8 @@ export type ParamRMImportDTO = z.input<typeof ParamRMImportSchema>;
 
 // ── Worker job payload ────────────────────────────────────────────────────────
 export const RMImportJobPayloadSchema = z.object({
-    import_id: z.string().uuid(),
-    mode:      z.enum(["skip", "update"]),
+    import_id: z.string().guid(),
+    mode: z.enum(["skip", "update"]),
 });
 export type RMImportJobPayloadDTO = z.infer<typeof RMImportJobPayloadSchema>;
 export type RMImportJobPayload = RMImportJobPayloadDTO;
@@ -162,55 +218,61 @@ export type RMImportJobPayload = RMImportJobPayloadDTO;
 // ── Response / job types ──────────────────────────────────────────────────────
 export type ImportMode = "skip" | "update";
 export type ImportJobState =
-    | "queued" | "active" | "completed" | "failed"
-    | "delayed" | "waiting-children" | "prioritized" | "unknown";
+    | "queued"
+    | "active"
+    | "completed"
+    | "failed"
+    | "delayed"
+    | "waiting-children"
+    | "prioritized"
+    | "unknown";
 
 export type RMImportPreviewRow = {
-    barcode:   string;
-    name:      string;
-    category:  string;
-    unit:      string;
-    min_buy:   number;
+    barcode: string;
+    name: string;
+    category: string;
+    unit: string;
+    min_buy: number;
     min_stock: number;
     lead_time: number;
-    supplier:  string | null;
-    price:     number;
-    errors:    string[];
+    supplier: string | null;
+    price: number;
+    errors: string[];
 };
 
 export type ResponseRMImportDTO = {
     import_id: string;
-    total:     number;
-    valid:     number;
-    invalid:   number;
+    total: number;
+    valid: number;
+    invalid: number;
 };
 
 export type ResponseRMImportPreviewDTO = ResponseRMImportDTO & {
-    rows:      RMImportPreviewRow[];
+    rows: RMImportPreviewRow[];
     createdAt: number;
 };
 
 export type ResponseEnqueueRMImportDTO = {
     import_id: string;
-    jobId:     string;
-    state:     "queued";
+    jobId: string;
+    state: "queued";
 };
 
 export type RMImportJobResult = {
     import_id: string;
-    total:     number;
-    created:   number;
-    updated:   number;
-    skipped:   number;
-    restored:  number;
-    warnings:  string[];
+    total: number;
+    created: number;
+    updated: number;
+    skipped: number;
+    restored: number;
+    warnings: string[];
 };
 
 export type ResponseRMImportStatusDTO = {
-    import_id:     string;
-    state:         ImportJobState;
-    progress:      number;
-    result?:       RMImportJobResult;
+    import_id: string;
+    state: ImportJobState;
+    progress: number;
+    result?: RMImportJobResult;
     failedReason?: string;
     attemptsMade?: number;
 };
@@ -219,6 +281,7 @@ export type ResponseRMImportStatusDTO = {
 - [ ] **Step 4: Update `import.service.ts` — strip removed columns**
 
 Replace the entire file with the version below. Key changes from original:
+
 - Removed `SupplierSource`/`SupplierCurrency` import
 - Removed `source`/`country`/`currency` from `requiredKeys`, `colIdx`, `rowObj`
 - Removed `source`/`country`/`currency` from both `previewRows.push()` calls
@@ -248,7 +311,9 @@ import {
 const PREFIX = "rm:import";
 export const IMPORT_MAX_ROWS = 10_000;
 
-export const preview = async (buffer: Buffer): Promise<ResponseRMImportPreviewDTO> => {
+export const preview = async (
+    buffer: Buffer,
+): Promise<ResponseRMImportPreviewDTO> => {
     const rawRows = await ParseXLSX(buffer);
     if (rawRows.length <= 1) {
         throw new BadRequestError("File kosong atau hanya berisi header");
@@ -268,20 +333,22 @@ export const preview = async (buffer: Buffer): Promise<ResponseRMImportPreviewDT
     }
 
     const colIdx = {
-        barcode:  headers.indexOf(RM_IMPORT_HEADERS.barcode),
-        name:     headers.indexOf(RM_IMPORT_HEADERS.name),
+        barcode: headers.indexOf(RM_IMPORT_HEADERS.barcode),
+        name: headers.indexOf(RM_IMPORT_HEADERS.name),
         category: headers.indexOf(RM_IMPORT_HEADERS.category),
-        unit:     headers.indexOf(RM_IMPORT_HEADERS.unit),
-        moq:      headers.indexOf(RM_IMPORT_HEADERS.moq),
+        unit: headers.indexOf(RM_IMPORT_HEADERS.unit),
+        moq: headers.indexOf(RM_IMPORT_HEADERS.moq),
         minStock: headers.indexOf(RM_IMPORT_HEADERS.minStock),
         leadTime: headers.indexOf(RM_IMPORT_HEADERS.leadTime),
         supplier: headers.indexOf(RM_IMPORT_HEADERS.supplier),
-        price:    headers.indexOf(RM_IMPORT_HEADERS.price),
+        price: headers.indexOf(RM_IMPORT_HEADERS.price),
     };
 
     const dataRows = rawRows.slice(1);
     if (dataRows.length > IMPORT_MAX_ROWS) {
-        throw new PayloadTooLargeError(`Maksimal data import adalah ${IMPORT_MAX_ROWS} baris`);
+        throw new PayloadTooLargeError(
+            `Maksimal data import adalah ${IMPORT_MAX_ROWS} baris`,
+        );
     }
 
     const previewRows: RMImportPreviewRow[] = [];
@@ -290,15 +357,22 @@ export const preview = async (buffer: Buffer): Promise<ResponseRMImportPreviewDT
         if (r.every((c) => !c.trim())) continue;
 
         const rowObj = {
-            [RM_IMPORT_HEADERS.barcode]:  colIdx.barcode  >= 0 ? r[colIdx.barcode]  : "",
-            [RM_IMPORT_HEADERS.name]:     colIdx.name     >= 0 ? r[colIdx.name]     : "",
-            [RM_IMPORT_HEADERS.category]: colIdx.category >= 0 ? r[colIdx.category] : "",
-            [RM_IMPORT_HEADERS.unit]:     colIdx.unit     >= 0 ? r[colIdx.unit]     : "",
-            [RM_IMPORT_HEADERS.moq]:      colIdx.moq      >= 0 ? r[colIdx.moq]      : undefined,
-            [RM_IMPORT_HEADERS.minStock]: colIdx.minStock >= 0 ? r[colIdx.minStock] : undefined,
-            [RM_IMPORT_HEADERS.leadTime]: colIdx.leadTime >= 0 ? r[colIdx.leadTime] : undefined,
-            [RM_IMPORT_HEADERS.supplier]: colIdx.supplier >= 0 ? r[colIdx.supplier] : undefined,
-            [RM_IMPORT_HEADERS.price]:    colIdx.price    >= 0 ? r[colIdx.price]    : undefined,
+            [RM_IMPORT_HEADERS.barcode]:
+                colIdx.barcode >= 0 ? r[colIdx.barcode] : "",
+            [RM_IMPORT_HEADERS.name]: colIdx.name >= 0 ? r[colIdx.name] : "",
+            [RM_IMPORT_HEADERS.category]:
+                colIdx.category >= 0 ? r[colIdx.category] : "",
+            [RM_IMPORT_HEADERS.unit]: colIdx.unit >= 0 ? r[colIdx.unit] : "",
+            [RM_IMPORT_HEADERS.moq]:
+                colIdx.moq >= 0 ? r[colIdx.moq] : undefined,
+            [RM_IMPORT_HEADERS.minStock]:
+                colIdx.minStock >= 0 ? r[colIdx.minStock] : undefined,
+            [RM_IMPORT_HEADERS.leadTime]:
+                colIdx.leadTime >= 0 ? r[colIdx.leadTime] : undefined,
+            [RM_IMPORT_HEADERS.supplier]:
+                colIdx.supplier >= 0 ? r[colIdx.supplier] : undefined,
+            [RM_IMPORT_HEADERS.price]:
+                colIdx.price >= 0 ? r[colIdx.price] : undefined,
         };
 
         const parsed = RMImportRowSchema.safeParse(rowObj);
@@ -307,45 +381,45 @@ export const preview = async (buffer: Buffer): Promise<ResponseRMImportPreviewDT
         if (!parsed.success) {
             errors.push(...parsed.error.issues.map((iss) => iss.message));
             previewRows.push({
-                barcode:   rowObj[RM_IMPORT_HEADERS.barcode]  ?? "",
-                name:      rowObj[RM_IMPORT_HEADERS.name]     ?? "",
-                category:  rowObj[RM_IMPORT_HEADERS.category] ?? "",
-                unit:      rowObj[RM_IMPORT_HEADERS.unit]     ?? "",
-                min_buy:   0,
+                barcode: rowObj[RM_IMPORT_HEADERS.barcode] ?? "",
+                name: rowObj[RM_IMPORT_HEADERS.name] ?? "",
+                category: rowObj[RM_IMPORT_HEADERS.category] ?? "",
+                unit: rowObj[RM_IMPORT_HEADERS.unit] ?? "",
+                min_buy: 0,
                 min_stock: 0,
                 lead_time: 0,
-                supplier:  rowObj[RM_IMPORT_HEADERS.supplier] || null,
-                price:     0,
+                supplier: rowObj[RM_IMPORT_HEADERS.supplier] || null,
+                price: 0,
                 errors,
             });
         } else {
             const data = parsed.data;
             previewRows.push({
-                barcode:   data[RM_IMPORT_HEADERS.barcode],
-                name:      data[RM_IMPORT_HEADERS.name],
-                category:  data[RM_IMPORT_HEADERS.category],
-                unit:      data[RM_IMPORT_HEADERS.unit],
-                min_buy:   data[RM_IMPORT_HEADERS.moq],
+                barcode: data[RM_IMPORT_HEADERS.barcode],
+                name: data[RM_IMPORT_HEADERS.name],
+                category: data[RM_IMPORT_HEADERS.category],
+                unit: data[RM_IMPORT_HEADERS.unit],
+                min_buy: data[RM_IMPORT_HEADERS.moq],
                 min_stock: data[RM_IMPORT_HEADERS.minStock],
                 lead_time: data[RM_IMPORT_HEADERS.leadTime],
-                supplier:  data[RM_IMPORT_HEADERS.supplier] ?? null,
-                price:     data[RM_IMPORT_HEADERS.price],
-                errors:    [],
+                supplier: data[RM_IMPORT_HEADERS.supplier] ?? null,
+                price: data[RM_IMPORT_HEADERS.price],
+                errors: [],
             });
         }
     }
 
-    const totalCount  = previewRows.length;
-    const validCount  = previewRows.filter((r) => r.errors.length === 0).length;
+    const totalCount = previewRows.length;
+    const validCount = previewRows.filter((r) => r.errors.length === 0).length;
     const invalidCount = totalCount - validCount;
 
     const importId = crypto.randomUUID();
     const result: ResponseRMImportPreviewDTO = {
         import_id: importId,
-        total:     totalCount,
-        valid:     validCount,
-        invalid:   invalidCount,
-        rows:      previewRows,
+        total: totalCount,
+        valid: validCount,
+        invalid: invalidCount,
+        rows: previewRows,
         createdAt: Date.now(),
     };
 
@@ -353,10 +427,17 @@ export const preview = async (buffer: Buffer): Promise<ResponseRMImportPreviewDT
     return result;
 };
 
-export const getPreview = async (importId: string): Promise<ResponseRMImportPreviewDTO> => {
-    const cache = await ImportCacheService.get<ResponseRMImportPreviewDTO>(PREFIX, importId);
+export const getPreview = async (
+    importId: string,
+): Promise<ResponseRMImportPreviewDTO> => {
+    const cache = await ImportCacheService.get<ResponseRMImportPreviewDTO>(
+        PREFIX,
+        importId,
+    );
     if (!cache) {
-        throw new NotFoundError("Sesi import tidak ditemukan atau sudah kadaluwarsa");
+        throw new NotFoundError(
+            "Sesi import tidak ditemukan atau sudah kadaluwarsa",
+        );
     }
     return cache;
 };
@@ -372,17 +453,22 @@ export const execute = async (
     }
 
     try {
-        const cache = await ImportCacheService.get<ResponseRMImportPreviewDTO>(PREFIX, importId);
+        const cache = await ImportCacheService.get<ResponseRMImportPreviewDTO>(
+            PREFIX,
+            importId,
+        );
         if (!cache || cache.valid <= 0) {
-            throw new BadRequestError("Data preview tidak valid atau sudah kadaluwarsa");
+            throw new BadRequestError(
+                "Data preview tidak valid atau sudah kadaluwarsa",
+            );
         }
 
         await enqueueRMImport(importId, mode);
 
         return {
             import_id: importId,
-            jobId:     importId,
-            state:     "queued",
+            jobId: importId,
+            state: "queued",
         };
     } catch (err) {
         await redisClient.del(lockKey);
@@ -390,15 +476,17 @@ export const execute = async (
     }
 };
 
-export const getStatus = async (importId: string): Promise<ResponseRMImportStatusDTO> => {
+export const getStatus = async (
+    importId: string,
+): Promise<ResponseRMImportStatusDTO> => {
     const job = await rmImportQueue.getJob(importId);
     if (!job) {
         throw new NotFoundError("Job import tidak ditemukan");
     }
 
-    const state        = (await job.getState()) as ImportJobState;
-    const progress     = Number(job.progress ?? 0);
-    const result       = job.returnvalue;
+    const state = (await job.getState()) as ImportJobState;
+    const progress = Number(job.progress ?? 0);
+    const result = job.returnvalue;
     const failedReason = job.failedReason;
     const attemptsMade = job.attemptsMade;
 
@@ -406,8 +494,8 @@ export const getStatus = async (importId: string): Promise<ResponseRMImportStatu
         import_id: importId,
         state,
         progress,
-        ...(result        && { result }),
-        ...(failedReason  && { failedReason }),
+        ...(result && { result }),
+        ...(failedReason && { failedReason }),
         ...(attemptsMade !== undefined && { attemptsMade }),
     };
 };
@@ -443,10 +531,12 @@ rtk git commit -m "refactor(rm-import): strip source/country/currency from schem
 ### Task 2: Add supplier code DB validation in preview
 
 **Files:**
+
 - Modify: `src/modules/application/inventory/rm/import/import.service.ts`
 - Modify: `src/test/inventory/rm/import/import.service.test.ts`
 
 **Interfaces:**
+
 - Consumes: `RMImportPreviewRow.supplier` (string | null) — now a supplier `code`
 - Consumes: `prisma.supplier.findMany` — looks up by `code`, filters `deleted_at: null`
 - Produces: rows with supplier code errors appended before valid/invalid count is computed
@@ -512,7 +602,9 @@ test("preview: unknown supplier code marks row as invalid", async () => {
 
     expect(res.valid).toBe(0);
     expect(res.invalid).toBe(1);
-    expect(res.rows[0]!.errors).toContain('Supplier code "NOTEXIST" tidak ditemukan di sistem');
+    expect(res.rows[0]!.errors).toContain(
+        'Supplier code "NOTEXIST" tidak ditemukan di sistem',
+    );
 });
 
 test("preview: soft-deleted supplier code marks row as invalid", async () => {
@@ -530,7 +622,9 @@ test("preview: soft-deleted supplier code marks row as invalid", async () => {
 
     expect(res.valid).toBe(0);
     expect(res.invalid).toBe(1);
-    expect(res.rows[0]!.errors).toContain('Supplier code "SUP-DEL" sudah dihapus, restore dulu via halaman Supplier');
+    expect(res.rows[0]!.errors).toContain(
+        'Supplier code "SUP-DEL" sudah dihapus, restore dulu via halaman Supplier',
+    );
 });
 
 test("preview: rows without supplier skip DB validation", async () => {
@@ -568,45 +662,51 @@ import prisma from "../../../../../config/prisma.js";
 In the `preview` function, replace the count + cache block at the end:
 
 ```ts
-    // Before (current):
-    const totalCount = previewRows.length;
-    const validCount = previewRows.filter((r) => r.errors.length === 0).length;
-    const invalidCount = totalCount - validCount;
+// Before (current):
+const totalCount = previewRows.length;
+const validCount = previewRows.filter((r) => r.errors.length === 0).length;
+const invalidCount = totalCount - validCount;
 ```
 
 with:
 
 ```ts
-    // Batch-validate supplier codes against DB
-    const codesInFile = [
-        ...new Set(
-            previewRows
-                .filter((r) => r.supplier != null)
-                .map((r) => r.supplier!)
-        ),
-    ];
+// Batch-validate supplier codes against DB
+const codesInFile = [
+    ...new Set(
+        previewRows.filter((r) => r.supplier != null).map((r) => r.supplier!),
+    ),
+];
 
-    if (codesInFile.length > 0) {
-        const found = await prisma.supplier.findMany({
-            where:  { code: { in: codesInFile } },
-            select: { code: true, deleted_at: true },
-        });
-        const activeSet  = new Set(found.filter((s) => s.deleted_at === null).map((s) => s.code));
-        const deletedSet = new Set(found.filter((s) => s.deleted_at !== null).map((s) => s.code));
+if (codesInFile.length > 0) {
+    const found = await prisma.supplier.findMany({
+        where: { code: { in: codesInFile } },
+        select: { code: true, deleted_at: true },
+    });
+    const activeSet = new Set(
+        found.filter((s) => s.deleted_at === null).map((s) => s.code),
+    );
+    const deletedSet = new Set(
+        found.filter((s) => s.deleted_at !== null).map((s) => s.code),
+    );
 
-        for (const row of previewRows) {
-            if (row.supplier == null) continue;
-            if (deletedSet.has(row.supplier)) {
-                row.errors.push(`Supplier code "${row.supplier}" sudah dihapus, restore dulu via halaman Supplier`);
-            } else if (!activeSet.has(row.supplier)) {
-                row.errors.push(`Supplier code "${row.supplier}" tidak ditemukan di sistem`);
-            }
+    for (const row of previewRows) {
+        if (row.supplier == null) continue;
+        if (deletedSet.has(row.supplier)) {
+            row.errors.push(
+                `Supplier code "${row.supplier}" sudah dihapus, restore dulu via halaman Supplier`,
+            );
+        } else if (!activeSet.has(row.supplier)) {
+            row.errors.push(
+                `Supplier code "${row.supplier}" tidak ditemukan di sistem`,
+            );
         }
     }
+}
 
-    const totalCount   = previewRows.length;
-    const validCount   = previewRows.filter((r) => r.errors.length === 0).length;
-    const invalidCount = totalCount - validCount;
+const totalCount = previewRows.length;
+const validCount = previewRows.filter((r) => r.errors.length === 0).length;
+const invalidCount = totalCount - validCount;
 ```
 
 The rest of the function (importId, result construction, cache save, return) stays unchanged.
@@ -640,10 +740,12 @@ rtk git commit -m "feat(rm-import): validate supplier code against DB in preview
 ### Task 3: Refactor worker to resolve suppliers by code
 
 **Files:**
+
 - Modify: `src/modules/application/inventory/rm/import/queue/rm-import.worker.ts`
 - Modify: `src/test/inventory/rm/import/import.worker.test.ts`
 
 **Interfaces:**
+
 - Consumes: `RMImportPreviewRow.supplier` (string | null) — supplier code
 - Consumes: `prisma.supplier.findMany({ where: { code: { in: [...] }, deleted_at: null } })`
 - Produces: `supplierMap: Record<code, id>` — used by `bulkUpsertSupplierMaterials` (unchanged interface)
@@ -672,8 +774,12 @@ const makeJob = (mode: "skip" | "update" = "update") =>
 
 afterAll(async () => {
     await rmImportQueue.close();
-    await prisma.supplierMaterial.deleteMany({ where: { raw_material: { barcode: { startsWith: "TEST-" } } } });
-    await prisma.rawMaterial.deleteMany({ where: { barcode: { startsWith: "TEST-" } } });
+    await prisma.supplierMaterial.deleteMany({
+        where: { raw_material: { barcode: { startsWith: "TEST-" } } },
+    });
+    await prisma.rawMaterial.deleteMany({
+        where: { barcode: { startsWith: "TEST-" } },
+    });
     const keys = await redisClient.keys("*rm-import*");
     if (keys.length > 0) await redisClient.del(...keys);
 });
@@ -690,9 +796,15 @@ describe("processRMImportJob — cache guard", () => {
 
     test("throws when valid rows = 0", async () => {
         vi.spyOn(ImportCacheService, "get").mockResolvedValueOnce({
-            rows: [], total: 3, valid: 0, invalid: 3, createdAt: Date.now(),
+            rows: [],
+            total: 3,
+            valid: 0,
+            invalid: 3,
+            createdAt: Date.now(),
         });
-        vi.spyOn(ImportCacheService, "extendTTL").mockResolvedValueOnce(undefined);
+        vi.spyOn(ImportCacheService, "extendTTL").mockResolvedValueOnce(
+            undefined,
+        );
         await expect(processRMImportJob(makeJob())).rejects.toThrow(/valid/i);
     });
 });
@@ -708,67 +820,85 @@ describe("processRMImportJob — DB integration", () => {
             invalid: 0,
             createdAt: Date.now(),
         });
-        vi.spyOn(ImportCacheService, "extendTTL").mockResolvedValueOnce(undefined);
+        vi.spyOn(ImportCacheService, "extendTTL").mockResolvedValueOnce(
+            undefined,
+        );
         vi.spyOn(ImportCacheService, "remove").mockResolvedValueOnce(undefined);
         vi.spyOn(redisClient, "del").mockResolvedValueOnce(1);
     };
 
     const makeRow = (overrides: object = {}) => ({
-        barcode:   barcode(),
-        name:      "Test Material",
-        category:  "Test Category",
-        unit:      "KG",
-        min_buy:   10,
+        barcode: barcode(),
+        name: "Test Material",
+        category: "Test Category",
+        unit: "KG",
+        min_buy: 10,
         min_stock: 5,
         lead_time: 7,
-        supplier:  null,
-        price:     50000,
-        errors:    [],
+        supplier: null,
+        price: 50000,
+        errors: [],
         ...overrides,
     });
 
     test("creates category, unit and inserts raw material (no supplier)", async () => {
-        const bc  = barcode();
+        const bc = barcode();
         const cat = `Cat-${bc}`;
-        const u   = `Unit-${bc}`;
-        mockCacheWithRows([makeRow({ barcode: bc, category: cat, unit: u, supplier: null })]);
+        const u = `Unit-${bc}`;
+        mockCacheWithRows([
+            makeRow({ barcode: bc, category: cat, unit: u, supplier: null }),
+        ]);
 
         const result = await processRMImportJob(makeJob("update"));
 
         expect(result.created).toBe(1);
         expect(result.updated).toBe(0);
 
-        const rm   = await prisma.rawMaterial.findUnique({ where: { barcode: bc } });
+        const rm = await prisma.rawMaterial.findUnique({
+            where: { barcode: bc },
+        });
         const unit = await prisma.unit.findFirst({ where: { name: u } });
-        const c    = await prisma.rawMatCategories.findFirst({ where: { name: cat } });
+        const c = await prisma.rawMatCategories.findFirst({
+            where: { name: cat },
+        });
         expect(rm).not.toBeNull();
         expect(unit).not.toBeNull();
         expect(c).not.toBeNull();
     });
 
     test("links existing supplier by code and sets is_preferred", async () => {
-        const bc      = barcode();
+        const bc = barcode();
         const supCode = `S${bc.slice(-5).toUpperCase()}`;
         const sup = await prisma.supplier.create({
-            data: { code: supCode, name: `Sup-${bc}`, slug: `sup-${bc}`, addresses: "" },
+            data: {
+                code: supCode,
+                name: `Sup-${bc}`,
+                slug: `sup-${bc}`,
+                addresses: "",
+            },
         });
 
         mockCacheWithRows([makeRow({ barcode: bc, supplier: supCode })]);
         const result = await processRMImportJob(makeJob("update"));
 
         expect(result.created).toBe(1);
-        const sm = await prisma.supplierMaterial.findFirst({ where: { supplier_id: sup.id } });
+        const sm = await prisma.supplierMaterial.findFirst({
+            where: { supplier_id: sup.id },
+        });
         expect(sm).not.toBeNull();
         expect(sm!.is_preferred).toBe(true);
     });
 
     test("soft-deleted supplier code → warning, no supplier_material created", async () => {
-        const bc      = barcode();
+        const bc = barcode();
         const supCode = `D${bc.slice(-5).toUpperCase()}`;
         await prisma.supplier.create({
             data: {
-                code: supCode, name: `SoftDel-${bc}`,
-                slug: `softdel-${bc.toLowerCase()}`, deleted_at: new Date(), addresses: "",
+                code: supCode,
+                name: `SoftDel-${bc}`,
+                slug: `softdel-${bc.toLowerCase()}`,
+                deleted_at: new Date(),
+                addresses: "",
             },
         });
 
@@ -780,7 +910,9 @@ describe("processRMImportJob — DB integration", () => {
             where: { raw_material: { barcode: bc } },
         });
         expect(sm).toBeNull();
-        const stillDeleted = await prisma.supplier.findFirst({ where: { code: supCode } });
+        const stillDeleted = await prisma.supplier.findFirst({
+            where: { code: supCode },
+        });
         expect(stillDeleted?.deleted_at).not.toBeNull();
     });
 
@@ -796,7 +928,9 @@ describe("processRMImportJob — DB integration", () => {
 
         expect(result.updated).toBe(1);
         expect(result.created).toBe(0);
-        const rm = await prisma.rawMaterial.findUnique({ where: { barcode: bc } });
+        const rm = await prisma.rawMaterial.findUnique({
+            where: { barcode: bc },
+        });
         expect(rm?.name).toBe("Updated Name");
     });
 
@@ -807,12 +941,16 @@ describe("processRMImportJob — DB integration", () => {
 
         vi.restoreAllMocks();
 
-        mockCacheWithRows([makeRow({ barcode: bc, name: "Should Not Update" })]);
+        mockCacheWithRows([
+            makeRow({ barcode: bc, name: "Should Not Update" }),
+        ]);
         const result = await processRMImportJob(makeJob("skip"));
 
         expect(result.skipped).toBe(1);
         expect(result.created).toBe(0);
-        const rm = await prisma.rawMaterial.findUnique({ where: { barcode: bc } });
+        const rm = await prisma.rawMaterial.findUnique({
+            where: { barcode: bc },
+        });
         expect(rm?.name).toBe("Original");
     });
 
@@ -824,21 +962,30 @@ describe("processRMImportJob — DB integration", () => {
         ]);
         await processRMImportJob(makeJob("update"));
 
-        const rm = await prisma.rawMaterial.findUnique({ where: { barcode: bc } });
+        const rm = await prisma.rawMaterial.findUnique({
+            where: { barcode: bc },
+        });
         expect(rm?.name).toBe("Second");
     });
 
     test("restores soft-deleted raw material (mode=update)", async () => {
         const bc = barcode();
         await prisma.rawMaterial.create({
-            data: { barcode: bc, slug: `test-${bc}`, name: "Deleted RM", deleted_at: new Date() },
+            data: {
+                barcode: bc,
+                slug: `test-${bc}`,
+                name: "Deleted RM",
+                deleted_at: new Date(),
+            },
         });
 
         mockCacheWithRows([makeRow({ barcode: bc, supplier: null })]);
         const result = await processRMImportJob(makeJob("update"));
 
         expect(result.restored).toBe(1);
-        const rm = await prisma.rawMaterial.findUnique({ where: { barcode: bc } });
+        const rm = await prisma.rawMaterial.findUnique({
+            where: { barcode: bc },
+        });
         expect(rm?.deleted_at).toBeNull();
     });
 
@@ -848,15 +995,30 @@ describe("processRMImportJob — DB integration", () => {
             data: { barcode: bc, slug: `pref-${bc}`, name: "Pref Test" },
         });
         const sup1 = await prisma.supplier.create({
-            data: { code: `O${bc.slice(-5).toUpperCase()}`, name: `OtherSup-${bc}`, slug: `othersup-${bc}`, addresses: "" },
+            data: {
+                code: `O${bc.slice(-5).toUpperCase()}`,
+                name: `OtherSup-${bc}`,
+                slug: `othersup-${bc}`,
+                addresses: "",
+            },
         });
         await prisma.supplierMaterial.create({
-            data: { supplier_id: sup1.id, raw_material_id: rm.id, unit_price: 1000, is_preferred: true },
+            data: {
+                supplier_id: sup1.id,
+                raw_material_id: rm.id,
+                unit_price: 1000,
+                is_preferred: true,
+            },
         });
 
         const sup2Code = `I${bc.slice(-5).toUpperCase()}`;
         await prisma.supplier.create({
-            data: { code: sup2Code, name: `ImportSup-${bc}`, slug: `importsup-${bc}`, addresses: "" },
+            data: {
+                code: sup2Code,
+                name: `ImportSup-${bc}`,
+                slug: `importsup-${bc}`,
+                addresses: "",
+            },
         });
 
         mockCacheWithRows([makeRow({ barcode: bc, supplier: sup2Code })]);
@@ -867,7 +1029,9 @@ describe("processRMImportJob — DB integration", () => {
         });
         expect(old?.is_preferred).toBe(false);
 
-        const sup2 = await prisma.supplier.findFirst({ where: { code: sup2Code } });
+        const sup2 = await prisma.supplier.findFirst({
+            where: { code: sup2Code },
+        });
         const newSm = await prisma.supplierMaterial.findFirst({
             where: { supplier_id: sup2!.id, raw_material_id: rm.id },
         });
@@ -940,13 +1104,17 @@ export async function processRMImportJob(
         invalid: number;
     }>(PREFIX, import_id);
 
-    if (!cache) throw new Error("Cache tidak ditemukan — session import mungkin sudah kadaluarsa");
+    if (!cache)
+        throw new Error(
+            "Cache tidak ditemukan — session import mungkin sudah kadaluarsa",
+        );
     await ImportCacheService.extendTTL(PREFIX, import_id, 1800);
 
     await job.updateProgress(10);
 
     const validRows = cache.rows.filter((r) => r.errors.length === 0);
-    if (validRows.length === 0) throw new Error("Tidak ada baris valid dalam cache");
+    if (validRows.length === 0)
+        throw new Error("Tidak ada baris valid dalam cache");
 
     // Deduplicate by barcode (last occurrence wins)
     const rowMap = new Map<string, RMImportPreviewRow>();
@@ -955,7 +1123,7 @@ export async function processRMImportJob(
 
     // Collect unique master data keys
     const categoryNames = new Set<string>();
-    const unitNames     = new Set<string>();
+    const unitNames = new Set<string>();
     const supplierCodes = new Set<string>();
 
     for (const r of rowsToProcess) {
@@ -968,32 +1136,37 @@ export async function processRMImportJob(
 
     // Resolve category and unit IDs via transaction (getOrCreate writes)
     const categoryMap: Record<string, number> = {};
-    const unitMap:     Record<string, number> = {};
+    const unitMap: Record<string, number> = {};
     const supplierMap: Record<string, number> = {};
-    const warnings:    string[]               = [];
+    const warnings: string[] = [];
 
-    await prisma.$transaction(async (tx) => {
-        for (const name of categoryNames) {
-            const { id } = await getOrCreateRMCategory(tx, name);
-            categoryMap[name] = id;
-        }
-        for (const name of unitNames) {
-            const { id } = await getOrCreateUnit(tx, name);
-            unitMap[name] = id;
-        }
-    }, { maxWait: 60000, timeout: 120000 });
+    await prisma.$transaction(
+        async (tx) => {
+            for (const name of categoryNames) {
+                const { id } = await getOrCreateRMCategory(tx, name);
+                categoryMap[name] = id;
+            }
+            for (const name of unitNames) {
+                const { id } = await getOrCreateUnit(tx, name);
+                unitMap[name] = id;
+            }
+        },
+        { maxWait: 60000, timeout: 120000 },
+    );
 
     // Resolve supplier IDs by code — lookup only, never create
     if (supplierCodes.size > 0) {
         const found = await prisma.supplier.findMany({
-            where:  { code: { in: [...supplierCodes] }, deleted_at: null },
+            where: { code: { in: [...supplierCodes] }, deleted_at: null },
             select: { id: true, code: true },
         });
         for (const s of found) supplierMap[s.code] = s.id;
 
         for (const code of supplierCodes) {
             if (!supplierMap[code]) {
-                warnings.push(`Supplier code "${code}" tidak ditemukan, diabaikan`);
+                warnings.push(
+                    `Supplier code "${code}" tidak ditemukan, diabaikan`,
+                );
             }
         }
     }
@@ -1002,22 +1175,30 @@ export async function processRMImportJob(
 
     // Chunk and upsert
     const counters = { created: 0, updated: 0, skipped: 0, restored: 0 };
-    const chunks   = chunkArray(rowsToProcess, 500);
+    const chunks = chunkArray(rowsToProcess, 500);
 
     for (let i = 0; i < chunks.length; i++) {
         const chunk = chunks[i]!;
         const { upserted, skipped, restored, chunkWarnings } =
-            await bulkUpsertRawMaterials(prisma, chunk, mode, categoryMap, unitMap);
+            await bulkUpsertRawMaterials(
+                prisma,
+                chunk,
+                mode,
+                categoryMap,
+                unitMap,
+            );
 
         await bulkUpsertSupplierMaterials(prisma, upserted, chunk, supplierMap);
 
-        counters.created  += upserted.filter((r) => r.op === "insert").length;
-        counters.updated  += upserted.filter((r) => r.op === "update").length;
-        counters.skipped  += skipped;
+        counters.created += upserted.filter((r) => r.op === "insert").length;
+        counters.updated += upserted.filter((r) => r.op === "update").length;
+        counters.skipped += skipped;
         counters.restored += restored;
         warnings.push(...chunkWarnings);
 
-        await job.updateProgress(35 + Math.floor(((i + 1) / chunks.length) * 55));
+        await job.updateProgress(
+            35 + Math.floor(((i + 1) / chunks.length) * 55),
+        );
     }
 
     // Cleanup
@@ -1026,7 +1207,7 @@ export async function processRMImportJob(
 
     return {
         import_id,
-        total:    cache.total,
+        total: cache.total,
         ...counters,
         warnings: warnings.slice(0, 100),
     };
@@ -1037,14 +1218,16 @@ export const createRMImportWorker = () => {
         QUEUES.RM_IMPORT,
         async (job) => processRMImportJob(job),
         {
-            connection:   bullConnection,
-            concurrency:  1,
+            connection: bullConnection,
+            concurrency: 1,
             lockDuration: 60_000,
         },
     );
 
     worker.on("error", (err) => {
-        logger.error(`Worker error on queue '${QUEUES.RM_IMPORT}'`, { error: err.message });
+        logger.error(`Worker error on queue '${QUEUES.RM_IMPORT}'`, {
+            error: err.message,
+        });
     });
 
     return worker;
@@ -1080,9 +1263,11 @@ rtk git commit -m "feat(rm-import): resolve supplier by code via findMany, remov
 ### Task 4: Remove orphaned getOrCreateSupplier from lib
 
 **Files:**
+
 - Modify: `src/lib/get-or-create.ts`
 
 **Interfaces:**
+
 - This task removes a function. No new interfaces.
 - Verify: `getOrCreateSupplier` is not imported anywhere after removal.
 
@@ -1142,7 +1327,7 @@ export const getOrCreateRMCategory = async (
 ): Promise<{ id: number }> => {
     const slug = normalizeSlug(name);
     return tx.rawMatCategories.upsert({
-        where:  { slug },
+        where: { slug },
         create: { slug, name },
         update: {},
     });

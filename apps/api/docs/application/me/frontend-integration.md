@@ -14,35 +14,37 @@ Konvensi global → [`docs/CONVENTIONS.md`](../../CONVENTIONS.md) · [`docs/ERRO
 ### 1.1 Shared — AddressSchema
 
 **BE (`me.schema.ts`):**
+
 ```ts
 export const AddressSchema = z.object({
-    id:          z.string().uuid(),
-    label:       z.string(),
-    street:      z.string(),
-    city:        z.string(),
-    province:    z.string(),
+    id: z.string().guid(),
+    label: z.string(),
+    street: z.string(),
+    city: z.string(),
+    province: z.string(),
     postal_code: z.string().nullable(),
-    is_default:  z.boolean(),
-    created_at:  z.string(),
-    updated_at:  z.string(),
+    is_default: z.boolean(),
+    created_at: z.string(),
+    updated_at: z.string(),
 });
 export type AddressDTO = z.infer<typeof AddressSchema>;
 ```
 
 **FE mirror (`features/me/me.schema.ts`):**
+
 ```ts
 import { z } from "zod";
 
 export const AddressSchema = z.object({
-    id:          z.string().uuid(),
-    label:       z.string(),
-    street:      z.string(),
-    city:        z.string(),
-    province:    z.string(),
+    id: z.string().guid(),
+    label: z.string(),
+    street: z.string(),
+    city: z.string(),
+    province: z.string(),
     postal_code: z.string().nullable(),
-    is_default:  z.boolean(),
-    created_at:  z.coerce.date(),
-    updated_at:  z.coerce.date(),
+    is_default: z.boolean(),
+    created_at: z.coerce.date(),
+    updated_at: z.coerce.date(),
 });
 export type AddressDTO = z.infer<typeof AddressSchema>;
 ```
@@ -52,50 +54,52 @@ export type AddressDTO = z.infer<typeof AddressSchema>;
 ### 1.2 ResponseMeProfileSchema
 
 **BE:**
+
 ```ts
 export const ResponseMeProfileSchema = z.object({
     account: z.object({
-        id:         z.string().uuid(),
-        email:      z.string().email(),
-        status:     z.enum(["PENDING", "ACTIVE", "SUSPENDED"]),
-        position:   z.object({
-            name:     z.string(),
-            slug:     z.string(),
+        id: z.string().guid(),
+        email: z.string().email(),
+        status: z.enum(["PENDING", "ACTIVE", "SUSPENDED"]),
+        position: z.object({
+            name: z.string(),
+            slug: z.string(),
             division: z.object({ name: z.string() }),
         }),
         created_at: z.string(),
     }),
     profile: z.object({
         first_name: z.string(),
-        last_name:  z.string().nullable(),
-        photo:      z.string().nullable(),
-        phone:      z.string().nullable(),
-        whatsapp:   z.string().nullable(),
+        last_name: z.string().nullable(),
+        photo: z.string().nullable(),
+        phone: z.string().nullable(),
+        whatsapp: z.string().nullable(),
     }),
 });
 export type ResponseMeProfileDTO = z.infer<typeof ResponseMeProfileSchema>;
 ```
 
 **FE mirror:**
+
 ```ts
 export const ResponseMeProfileSchema = z.object({
     account: z.object({
-        id:         z.string().uuid(),
-        email:      z.string().email(),
-        status:     z.enum(["PENDING", "ACTIVE", "SUSPENDED"]),
-        position:   z.object({
-            name:     z.string(),
-            slug:     z.string(),
+        id: z.string().guid(),
+        email: z.string().email(),
+        status: z.enum(["PENDING", "ACTIVE", "SUSPENDED"]),
+        position: z.object({
+            name: z.string(),
+            slug: z.string(),
             division: z.object({ name: z.string() }),
         }),
         created_at: z.coerce.date(),
     }),
     profile: z.object({
         first_name: z.string(),
-        last_name:  z.string().nullable(),
-        photo:      z.string().nullable(), // presigned URL (TTL ~1h) atau null
-        phone:      z.string().nullable(),
-        whatsapp:   z.string().nullable(),
+        last_name: z.string().nullable(),
+        photo: z.string().nullable(), // presigned URL (TTL ~1h) atau null
+        phone: z.string().nullable(),
+        whatsapp: z.string().nullable(),
     }),
 });
 export type ResponseMeProfileDTO = z.infer<typeof ResponseMeProfileSchema>;
@@ -109,27 +113,27 @@ export type ResponseMeProfileDTO = z.infer<typeof ResponseMeProfileSchema>;
 // PATCH /api/app/me
 export const UpdateProfileSchema = z.object({
     first_name: z.string().min(1).max(100).optional(),
-    last_name:  z.string().min(1).max(100).nullable().optional(),
-    phone:      z.string().min(1).max(20).nullable().optional(),
-    whatsapp:   z.string().min(1).max(20).nullable().optional(),
+    last_name: z.string().min(1).max(100).nullable().optional(),
+    phone: z.string().min(1).max(20).nullable().optional(),
+    whatsapp: z.string().min(1).max(20).nullable().optional(),
 });
 export type UpdateProfileInput = z.input<typeof UpdateProfileSchema>;
 
 // PATCH /api/app/me/password
 export const ChangePasswordSchema = z.object({
     current_password: z.string().min(1).max(128),
-    new_password:     z.string().min(8).max(128),
+    new_password: z.string().min(8).max(128),
 });
 export type ChangePasswordInput = z.input<typeof ChangePasswordSchema>;
 
 // POST /api/app/me/addresses
 export const CreateAddressSchema = z.object({
-    label:       z.string().min(1).max(100),
-    street:      z.string().min(1).max(255),
-    city:        z.string().min(1).max(100),
-    province:    z.string().min(1).max(100),
+    label: z.string().min(1).max(100),
+    street: z.string().min(1).max(255),
+    city: z.string().min(1).max(100),
+    province: z.string().min(1).max(100),
     postal_code: z.string().min(1).max(10).nullable().optional(),
-    is_default:  z.boolean().default(false),
+    is_default: z.boolean().default(false),
 });
 export type CreateAddressInput = z.input<typeof CreateAddressSchema>;
 
@@ -146,18 +150,18 @@ export type UpdateAddressInput = z.input<typeof UpdateAddressSchema>;
 
 ## 2. Endpoint Table
 
-| # | Method | Path | Body | Status sukses | Error utama |
-|---|---|---|---|---|---|
-| 1 | GET | `/api/app/me` | — | 200 | 401, 403 |
-| 2 | PATCH | `/api/app/me` | `UpdateProfileInput` (JSON) | 200 | 401, 403, 422 |
-| 3 | POST | `/api/app/me/photo` | `FormData` field `file` | 200 | 400, 401, 403, 413, 502 |
-| 4 | DELETE | `/api/app/me/photo` | — | 200 | 401, 403, 502 |
-| 5 | PATCH | `/api/app/me/password` | `ChangePasswordInput` (JSON) | 200 | 401, 403, 422 |
-| 6 | GET | `/api/app/me/addresses` | — | 200 | 401, 403 |
-| 7 | POST | `/api/app/me/addresses` | `CreateAddressInput` (JSON) | 201 | 401, 403, 422 |
-| 8 | PATCH | `/api/app/me/addresses/:id` | `UpdateAddressInput` (JSON) | 200 | 401, 403, 404, 422 |
-| 9 | DELETE | `/api/app/me/addresses/:id` | — | 200 | 401, 403, 404 |
-| 10 | PATCH | `/api/app/me/addresses/:id/default` | — | 200 | 401, 403, 404 |
+| #   | Method | Path                                | Body                         | Status sukses | Error utama             |
+| --- | ------ | ----------------------------------- | ---------------------------- | ------------- | ----------------------- |
+| 1   | GET    | `/api/app/me`                       | —                            | 200           | 401, 403                |
+| 2   | PATCH  | `/api/app/me`                       | `UpdateProfileInput` (JSON)  | 200           | 401, 403, 422           |
+| 3   | POST   | `/api/app/me/photo`                 | `FormData` field `file`      | 200           | 400, 401, 403, 413, 502 |
+| 4   | DELETE | `/api/app/me/photo`                 | —                            | 200           | 401, 403, 502           |
+| 5   | PATCH  | `/api/app/me/password`              | `ChangePasswordInput` (JSON) | 200           | 401, 403, 422           |
+| 6   | GET    | `/api/app/me/addresses`             | —                            | 200           | 401, 403                |
+| 7   | POST   | `/api/app/me/addresses`             | `CreateAddressInput` (JSON)  | 201           | 401, 403, 422           |
+| 8   | PATCH  | `/api/app/me/addresses/:id`         | `UpdateAddressInput` (JSON)  | 200           | 401, 403, 404, 422      |
+| 9   | DELETE | `/api/app/me/addresses/:id`         | —                            | 200           | 401, 403, 404           |
+| 10  | PATCH  | `/api/app/me/addresses/:id/default` | —                            | 200           | 401, 403, 404           |
 
 Response envelope: `{ status: "success", data: T }`. Error: `{ status: "error", message, code }`.
 
@@ -179,10 +183,7 @@ import type {
 
 const BASE = "/api/app/me";
 
-async function apiFetch<T>(
-    path: string,
-    opts?: RequestInit,
-): Promise<T> {
+async function apiFetch<T>(path: string, opts?: RequestInit): Promise<T> {
     const res = await fetch(path, opts);
     const body = await res.json();
     if (!res.ok) throw body; // { status:"error", message, code }
@@ -191,10 +192,11 @@ async function apiFetch<T>(
 
 // --- Profil ---
 
-export const getProfile = (): Promise<ResponseMeProfileDTO> =>
-    apiFetch(BASE);
+export const getProfile = (): Promise<ResponseMeProfileDTO> => apiFetch(BASE);
 
-export const updateProfile = (data: UpdateProfileInput): Promise<ResponseMeProfileDTO> =>
+export const updateProfile = (
+    data: UpdateProfileInput,
+): Promise<ResponseMeProfileDTO> =>
     apiFetch(BASE, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
@@ -210,7 +212,9 @@ export const uploadPhoto = (file: File): Promise<{ photo: string }> => {
 export const deletePhoto = (): Promise<{ ok: true }> =>
     apiFetch(`${BASE}/photo`, { method: "DELETE" });
 
-export const changePassword = (data: ChangePasswordInput): Promise<{ ok: true }> =>
+export const changePassword = (
+    data: ChangePasswordInput,
+): Promise<{ ok: true }> =>
     apiFetch(`${BASE}/password`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
@@ -222,14 +226,19 @@ export const changePassword = (data: ChangePasswordInput): Promise<{ ok: true }>
 export const getAddresses = (): Promise<ResponseAddressListDTO> =>
     apiFetch(`${BASE}/addresses`);
 
-export const createAddress = (data: CreateAddressInput): Promise<ResponseAddressItemDTO> =>
+export const createAddress = (
+    data: CreateAddressInput,
+): Promise<ResponseAddressItemDTO> =>
     apiFetch(`${BASE}/addresses`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(data),
     });
 
-export const updateAddress = (id: string, data: UpdateAddressInput): Promise<ResponseAddressItemDTO> =>
+export const updateAddress = (
+    id: string,
+    data: UpdateAddressInput,
+): Promise<ResponseAddressItemDTO> =>
     apiFetch(`${BASE}/addresses/${id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
@@ -239,7 +248,9 @@ export const updateAddress = (id: string, data: UpdateAddressInput): Promise<Res
 export const deleteAddress = (id: string): Promise<{ ok: true }> =>
     apiFetch(`${BASE}/addresses/${id}`, { method: "DELETE" });
 
-export const setDefaultAddress = (id: string): Promise<ResponseAddressItemDTO> =>
+export const setDefaultAddress = (
+    id: string,
+): Promise<ResponseAddressItemDTO> =>
     apiFetch(`${BASE}/addresses/${id}/default`, { method: "PATCH" });
 ```
 
@@ -314,9 +325,7 @@ import { useMutation } from "@tanstack/react-query";
 import { changePassword } from "../me.service";
 import type { ChangePasswordInput } from "../me.schema";
 
-export function useChangePasswordMutation(opts?: {
-    onSuccess?: () => void;
-}) {
+export function useChangePasswordMutation(opts?: { onSuccess?: () => void }) {
     return useMutation({
         mutationFn: (data: ChangePasswordInput) => changePassword(data),
         onSuccess: () => {
@@ -464,16 +473,16 @@ sequenceDiagram
 
 ## 6. Edge Cases & Catatan BE
 
-| Case | Perilaku BE | Catatan FE |
-|---|---|---|
-| `photo` di profil adalah presigned URL | URL expire setelah `S3_PRESIGNED_TTL_SEC` (default 3600s) | Jangan cache URL lebih dari 1 jam; re-fetch profil untuk URL baru |
-| Upload foto — foto lama | BE delete old key best-effort (non-blocking) — tidak throw kalau gagal delete | Tidak ada aksi FE |
-| PATCH profil — absent field | Field tidak diubah di DB | Kirim hanya field yang berubah; jangan kirim semua field |
-| PATCH profil — `null` | Field di-clear ke NULL | Kirim `null` eksplisit untuk hapus nilai |
-| Ganti password — 401 | `current_password` salah → 401, bukan 422 | Handle `err.code === "UNAUTHORIZED"` khusus untuk password error (bukan session expired) |
-| Ganti password sukses | BE revoke semua refresh token | FE wajib clear session + redirect login |
-| Address ownership | PATCH/DELETE address orang lain → 404 (bukan 403) | Tidak bedakan "tidak ada" vs "bukan milik sendiri" |
-| Set-default saat belum ada address lain | Boleh — tidak ada constraint minimum address | |
-| Address `is_default` saat create | `is_default: true` unset semua is_default lain dalam tx | Dijamin atomic |
-| Account non-ACTIVE | `requireActive` di `app.routes.ts` → 403 `"Account is not active"` | Tampilkan pesan + redirect logout |
-| Token valid tapi account terhapus | `requireActive` → 401 `"Account not found"` | FE re-login |
+| Case                                    | Perilaku BE                                                                   | Catatan FE                                                                               |
+| --------------------------------------- | ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `photo` di profil adalah presigned URL  | URL expire setelah `S3_PRESIGNED_TTL_SEC` (default 3600s)                     | Jangan cache URL lebih dari 1 jam; re-fetch profil untuk URL baru                        |
+| Upload foto — foto lama                 | BE delete old key best-effort (non-blocking) — tidak throw kalau gagal delete | Tidak ada aksi FE                                                                        |
+| PATCH profil — absent field             | Field tidak diubah di DB                                                      | Kirim hanya field yang berubah; jangan kirim semua field                                 |
+| PATCH profil — `null`                   | Field di-clear ke NULL                                                        | Kirim `null` eksplisit untuk hapus nilai                                                 |
+| Ganti password — 401                    | `current_password` salah → 401, bukan 422                                     | Handle `err.code === "UNAUTHORIZED"` khusus untuk password error (bukan session expired) |
+| Ganti password sukses                   | BE revoke semua refresh token                                                 | FE wajib clear session + redirect login                                                  |
+| Address ownership                       | PATCH/DELETE address orang lain → 404 (bukan 403)                             | Tidak bedakan "tidak ada" vs "bukan milik sendiri"                                       |
+| Set-default saat belum ada address lain | Boleh — tidak ada constraint minimum address                                  |                                                                                          |
+| Address `is_default` saat create        | `is_default: true` unset semua is_default lain dalam tx                       | Dijamin atomic                                                                           |
+| Account non-ACTIVE                      | `requireActive` di `app.routes.ts` → 403 `"Account is not active"`            | Tampilkan pesan + redirect logout                                                        |
+| Token valid tapi account terhapus       | `requireActive` → 401 `"Account not found"`                                   | FE re-login                                                                              |

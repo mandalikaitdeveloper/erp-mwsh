@@ -8,6 +8,7 @@
 **Status FE**: ✅ implemented (`apps/web/src/features/user/` + route `/user`)
 
 **Dependencies**:
+
 - Konvensi global: [`docs/CONVENTIONS.md`](../../CONVENTIONS.md) — casing, pagination, date, null semantics.
 - BE scope doc: [`./README.md`](./README.md) — Zod schema source, error catalog.
 - Auth global: [`docs/auth/README.md`](../../auth/README.md) — PASETO Bearer + 401-refresh (TANPA CSRF).
@@ -26,43 +27,86 @@ SOP Iron Law: schema file hanya ekspor **base schema**. Consumer (route) terapka
 
 ```ts
 export const RequestUserSchema = z.object({
-  email:       z.string({ message: 'Email harus berupa teks' }).email('Format email tidak valid').max(100, 'Email maksimal 100 karakter').transform((v) => v.toLowerCase()),
-  password:    z.string({ message: 'Password harus berupa teks' }).min(8, 'Password minimal 8 karakter').max(128, 'Password maksimal 128 karakter').regex(/[A-Z]/, 'Password harus memiliki setidaknya satu huruf besar').regex(/[a-z]/, 'Password harus memiliki setidaknya satu huruf kecil').regex(/[0-9]/, 'Password harus memiliki setidaknya satu angka').regex(/[^A-Za-z0-9]/, 'Password harus memiliki setidaknya satu karakter spesial'),
-  position_id: z.string({ message: 'Position ID harus berupa teks' }).uuid('ID posisi tidak valid'),
-  first_name:  z.string({ message: 'Nama depan harus berupa teks' }).min(1, 'Nama depan tidak boleh kosong').max(100, 'Nama depan maksimal 100 karakter'),
-  last_name:   z.string({ message: 'Nama belakang harus berupa teks' }).max(100, 'Nama belakang maksimal 100 karakter').nullable().optional(),
-  status:      z.enum(['ACTIVE', 'PENDING', 'SUSPENDED'], { message: 'Status tidak valid' }),
+    email: z
+        .string({ message: "Email harus berupa teks" })
+        .email("Format email tidak valid")
+        .max(100, "Email maksimal 100 karakter")
+        .transform((v) => v.toLowerCase()),
+    password: z
+        .string({ message: "Password harus berupa teks" })
+        .min(8, "Password minimal 8 karakter")
+        .max(128, "Password maksimal 128 karakter")
+        .regex(/[A-Z]/, "Password harus memiliki setidaknya satu huruf besar")
+        .regex(/[a-z]/, "Password harus memiliki setidaknya satu huruf kecil")
+        .regex(/[0-9]/, "Password harus memiliki setidaknya satu angka")
+        .regex(
+            /[^A-Za-z0-9]/,
+            "Password harus memiliki setidaknya satu karakter spesial",
+        ),
+    position_id: z
+        .string({ message: "Position ID harus berupa teks" })
+        .guid("ID posisi tidak valid"),
+    first_name: z
+        .string({ message: "Nama depan harus berupa teks" })
+        .min(1, "Nama depan tidak boleh kosong")
+        .max(100, "Nama depan maksimal 100 karakter"),
+    last_name: z
+        .string({ message: "Nama belakang harus berupa teks" })
+        .max(100, "Nama belakang maksimal 100 karakter")
+        .nullable()
+        .optional(),
+    status: z.enum(["ACTIVE", "PENDING", "SUSPENDED"], {
+        message: "Status tidak valid",
+    }),
 });
 export type RequestUserDTO = z.input<typeof RequestUserSchema>;
 ```
 
-| Field | Type | Required | Constraint | Error msg |
-|---|---|---|---|---|
-| `email` | `string` | ✅ | email format, max 100, lowercase | `"Format email tidak valid"` |
-| `password` | `string` | ✅ | min 8, max 128, regex spesifik | `"Password minimal 8 karakter"` dll |
-| `position_id` | `string` | ✅ | UUID | `"ID posisi tidak valid"` |
-| `first_name` | `string` | ✅ | min 1, max 100 | `"Nama depan tidak boleh kosong"` |
-| `last_name` | `string \| null` | ❌ | max 100, nullable | `"Nama belakang maksimal 100 karakter"` |
-| `status` | `enum` | ✅ | ACTIVE\|PENDING\|SUSPENDED | `"Status tidak valid"` |
+| Field         | Type             | Required | Constraint                       | Error msg                               |
+| ------------- | ---------------- | -------- | -------------------------------- | --------------------------------------- |
+| `email`       | `string`         | ✅       | email format, max 100, lowercase | `"Format email tidak valid"`            |
+| `password`    | `string`         | ✅       | min 8, max 128, regex spesifik   | `"Password minimal 8 karakter"` dll     |
+| `position_id` | `string`         | ✅       | UUID                             | `"ID posisi tidak valid"`               |
+| `first_name`  | `string`         | ✅       | min 1, max 100                   | `"Nama depan tidak boleh kosong"`       |
+| `last_name`   | `string \| null` | ❌       | max 100, nullable                | `"Nama belakang maksimal 100 karakter"` |
+| `status`      | `enum`           | ✅       | ACTIVE\|PENDING\|SUSPENDED       | `"Status tidak valid"`                  |
 
 **Consumer (route) usage:**
 
-| Endpoint | Schema applied |
-|---|---|
-| `POST /` | `RequestUserSchema.omit({ status: true })` |
-| `PATCH /:id/profile` | `RequestUserSchema.pick({ first_name: true, last_name: true }).partial().refine((d) => Object.keys(d).some((k) => d[k as keyof typeof d] !== undefined), { message: 'Minimal satu field harus diisi' })` |
-| `PATCH /:id/position` | `RequestUserSchema.pick({ position_id: true })` |
-| `PATCH /:id/status` | `RequestUserSchema.pick({ status: true })` |
+| Endpoint              | Schema applied                                                                                                                                                                                           |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /`              | `RequestUserSchema.omit({ status: true })`                                                                                                                                                               |
+| `PATCH /:id/profile`  | `RequestUserSchema.pick({ first_name: true, last_name: true }).partial().refine((d) => Object.keys(d).some((k) => d[k as keyof typeof d] !== undefined), { message: 'Minimal satu field harus diisi' })` |
+| `PATCH /:id/position` | `RequestUserSchema.pick({ position_id: true })`                                                                                                                                                          |
+| `PATCH /:id/status`   | `RequestUserSchema.pick({ status: true })`                                                                                                                                                               |
 
 ### 1.2 `QueryUserSchema`
 
 ```ts
 export const QueryUserSchema = z.object({
-  search:      z.string({ message: 'Pencarian harus berupa teks' }).optional(),
-  position_id: z.string({ message: 'Position ID harus berupa teks' }).uuid('ID posisi tidak valid').optional(),
-  status:      z.enum(['ACTIVE', 'PENDING', 'SUSPENDED'], { message: 'Status tidak valid' }).optional(),
-  page:        z.coerce.number({ message: 'Halaman harus berupa angka' }).int().min(1).default(1).optional(),
-  take:        z.coerce.number({ message: 'Jumlah data harus berupa angka' }).int().min(1).max(100).default(20).optional(),
+    search: z.string({ message: "Pencarian harus berupa teks" }).optional(),
+    position_id: z
+        .string({ message: "Position ID harus berupa teks" })
+        .guid("ID posisi tidak valid")
+        .optional(),
+    status: z
+        .enum(["ACTIVE", "PENDING", "SUSPENDED"], {
+            message: "Status tidak valid",
+        })
+        .optional(),
+    page: z.coerce
+        .number({ message: "Halaman harus berupa angka" })
+        .int()
+        .min(1)
+        .default(1)
+        .optional(),
+    take: z.coerce
+        .number({ message: "Jumlah data harus berupa angka" })
+        .int()
+        .min(1)
+        .max(100)
+        .default(20)
+        .optional(),
 });
 export type QueryUserDTO = z.input<typeof QueryUserSchema>;
 ```
@@ -71,7 +115,7 @@ export type QueryUserDTO = z.input<typeof QueryUserSchema>;
 
 ```ts
 export const ParamUserSchema = z.object({
-  id: z.string({ message: 'ID harus berupa teks' }).uuid('ID tidak valid'),
+    id: z.string({ message: "ID harus berupa teks" }).guid("ID tidak valid"),
 });
 export type ParamUserDTO = z.input<typeof ParamUserSchema>;
 ```
@@ -80,14 +124,25 @@ export type ParamUserDTO = z.input<typeof ParamUserSchema>;
 
 ```ts
 export const ResponseUserSchema = z.object({
-  id:            z.string().uuid(),
-  email:         z.string(),
-  status:        z.enum(['PENDING', 'ACTIVE', 'SUSPENDED']),
-  is_restricted: z.boolean(),
-  position:      z.object({ id: z.string().uuid(), name: z.string(), slug: z.string(), is_system: z.boolean() }),
-  profile:       z.object({ first_name: z.string(), last_name: z.string().nullable(), photo: z.string().nullable(), phone: z.string().nullable(), whatsapp: z.string().nullable() }),
-  created_at:    z.coerce.date(),
-  updated_at:    z.coerce.date(),
+    id: z.string().guid(),
+    email: z.string(),
+    status: z.enum(["PENDING", "ACTIVE", "SUSPENDED"]),
+    is_restricted: z.boolean(),
+    position: z.object({
+        id: z.string().guid(),
+        name: z.string(),
+        slug: z.string(),
+        is_system: z.boolean(),
+    }),
+    profile: z.object({
+        first_name: z.string(),
+        last_name: z.string().nullable(),
+        photo: z.string().nullable(),
+        phone: z.string().nullable(),
+        whatsapp: z.string().nullable(),
+    }),
+    created_at: z.coerce.date(),
+    updated_at: z.coerce.date(),
 });
 export type ResponseUserDTO = z.infer<typeof ResponseUserSchema>;
 ```
@@ -146,7 +201,9 @@ export const UpdateProfileSchema = RequestUserSchema.pick({
     });
 export type UpdateProfileDTO = z.input<typeof UpdateProfileSchema>;
 
-export const ChangePositionSchema = RequestUserSchema.pick({ position_id: true });
+export const ChangePositionSchema = RequestUserSchema.pick({
+    position_id: true,
+});
 export type ChangePositionDTO = z.input<typeof ChangePositionSchema>;
 
 export const ChangeStatusSchema = RequestUserSchema.pick({ status: true });
@@ -182,16 +239,16 @@ export type QueryUserOutputDTO = z.infer<typeof QueryUserSchema>;
 
 Semua endpoint terproteksi `authenticate` → `requireActive` → `requirePerm(key)`. Path prefix `/api/app/users`.
 
-| # | Method | Path | Body / Query | Body type | Response (status) | Error utama |
-|---|---|---|---|---|---|---|
-| 1 | GET | `/` | `QueryUserDTO` | — | `{ items: Array<ResponseUserDTO>; total: number; page: number; take: number; query: QueryUserDTO }` (**200**) | 422 |
-| 2 | GET | `/:id` | — | — | `ResponseUserDTO` (**200**) | 404 |
-| 3 | POST | `/` | — | `Omit<RequestUserDTO, 'status'>` | `ResponseUserDTO` (**201**) | 409, 422 |
-| 4 | PATCH | `/:id/profile` | — | `Partial<Pick<RequestUserDTO, 'first_name'\|'last_name'>>` | `{ id, profile, updated_at }` (**200**) | 403, 404, 422 |
-| 5 | PATCH | `/:id/position` | — | `Pick<RequestUserDTO, 'position_id'>` | `{ id, position, updated_at }` (**200**) | 403, 404, 422 |
-| 6 | PATCH | `/:id/status` | — | `Pick<RequestUserDTO, 'status'>` | `{ id, status, updated_at }` (**200**) | 403, 404, 422 |
-| 7 | POST | `/:id/reset-password` | — | `RequestResetPasswordDTO` (`{ password }`) | `{ success: true }` (**200**) | 403, 404, 422 |
-| 8 | DELETE | `/:id/hard` | — | — | `{ message: string }` (**200**) | 403, 404, 409 |
+| #   | Method | Path                  | Body / Query   | Body type                                                  | Response (status)                                                                                             | Error utama   |
+| --- | ------ | --------------------- | -------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- | ------------- |
+| 1   | GET    | `/`                   | `QueryUserDTO` | —                                                          | `{ items: Array<ResponseUserDTO>; total: number; page: number; take: number; query: QueryUserDTO }` (**200**) | 422           |
+| 2   | GET    | `/:id`                | —              | —                                                          | `ResponseUserDTO` (**200**)                                                                                   | 404           |
+| 3   | POST   | `/`                   | —              | `Omit<RequestUserDTO, 'status'>`                           | `ResponseUserDTO` (**201**)                                                                                   | 409, 422      |
+| 4   | PATCH  | `/:id/profile`        | —              | `Partial<Pick<RequestUserDTO, 'first_name'\|'last_name'>>` | `{ id, profile, updated_at }` (**200**)                                                                       | 403, 404, 422 |
+| 5   | PATCH  | `/:id/position`       | —              | `Pick<RequestUserDTO, 'position_id'>`                      | `{ id, position, updated_at }` (**200**)                                                                      | 403, 404, 422 |
+| 6   | PATCH  | `/:id/status`         | —              | `Pick<RequestUserDTO, 'status'>`                           | `{ id, status, updated_at }` (**200**)                                                                        | 403, 404, 422 |
+| 7   | POST   | `/:id/reset-password` | —              | `RequestResetPasswordDTO` (`{ password }`)                 | `{ success: true }` (**200**)                                                                                 | 403, 404, 422 |
+| 8   | DELETE | `/:id/hard`           | —              | —                                                          | `{ message: string }` (**200**)                                                                               | 403, 404, 409 |
 
 > Suspend/unsuspend = endpoint #6 `PATCH /:id/status` dengan body `{ "status": "SUSPENDED" }` / `{ "status": "ACTIVE" }`. Endpoint terpisah sudah dihapus.
 
@@ -252,7 +309,10 @@ export const changeStatus = (
 ): Promise<Pick<ResponseUserDTO, "id" | "status"> & { updated_at: string }> =>
     apiFetch(`${BASE}/${id}/status`, { method: "PATCH", json: body });
 
-export const resetPassword = (id: string, password: string): Promise<{ success: true }> =>
+export const resetPassword = (
+    id: string,
+    password: string,
+): Promise<{ success: true }> =>
     apiFetch<{ success: true }>(`${BASE}/${id}/reset-password`, {
         method: "POST",
         json: { password },
@@ -274,16 +334,16 @@ import * as userService from "./user.service";
 import type { QueryUserDTO } from "./user.schema";
 
 export const userQueries = {
-  list: (params: QueryUserDTO) =>
-    queryOptions({
-      queryKey: ["user.list", params],
-      queryFn: () => userService.list(params),
-    }),
-  detail: (id: string) =>
-    queryOptions({
-      queryKey: ["user.detail", id],
-      queryFn: () => userService.detail(id),
-    }),
+    list: (params: QueryUserDTO) =>
+        queryOptions({
+            queryKey: ["user.list", params],
+            queryFn: () => userService.list(params),
+        }),
+    detail: (id: string) =>
+        queryOptions({
+            queryKey: ["user.detail", id],
+            queryFn: () => userService.detail(id),
+        }),
 };
 ```
 
@@ -295,11 +355,11 @@ import { userQueries } from "@/features/user/user.queries";
 import { QueryUserSchema } from "@/features/user/user.schema";
 
 export const Route = createFileRoute("/(application)/user/")({
-  validateSearch: (search) => QueryUserSchema.parse(search),
-  loaderDeps: ({ search }) => ({ search }),
-  loader: ({ context, deps }) =>
-    context.queryClient.ensureQueryData(userQueries.list(deps.search)),
-  component: UserManagementPage,
+    validateSearch: (search) => QueryUserSchema.parse(search),
+    loaderDeps: ({ search }) => ({ search }),
+    loader: ({ context, deps }) =>
+        context.queryClient.ensureQueryData(userQueries.list(deps.search)),
+    component: UserManagementPage,
 });
 ```
 
@@ -373,7 +433,10 @@ export function useFormUser(id?: string) {
             return userService.updateProfile(id, body);
         },
         onSuccess: () => {
-            setNotif({ title: "Update Profil", message: "Profil berhasil diperbarui" });
+            setNotif({
+                title: "Update Profil",
+                message: "Profil berhasil diperbarui",
+            });
             if (id) qc.invalidateQueries({ queryKey: ["user.detail", id] });
             invalidate();
         },
@@ -400,7 +463,10 @@ export function useActionUser(id: string) {
     >({
         mutationFn: (body) => userService.changePosition(id, body),
         onSuccess: () => {
-            setNotif({ title: "Ganti Posisi", message: "Posisi berhasil diubah" });
+            setNotif({
+                title: "Ganti Posisi",
+                message: "Posisi berhasil diubah",
+            });
             invalidate();
         },
         onError: (err) => FetchError(err, setErr),
@@ -413,14 +479,21 @@ export function useActionUser(id: string) {
     >({
         mutationFn: (body) => userService.changeStatus(id, body),
         onSuccess: () => {
-            setNotif({ title: "Ubah Status", message: "Status berhasil diubah" });
+            setNotif({
+                title: "Ubah Status",
+                message: "Status berhasil diubah",
+            });
             invalidate();
         },
         onError: (err) => FetchError(err, setErr),
     });
 
     // Caller generates the temp password, shows it ONCE; intentionally no notif here.
-    const resetPassword = useMutation<{ success: true }, ApiClientError, string>({
+    const resetPassword = useMutation<
+        { success: true },
+        ApiClientError,
+        string
+    >({
         mutationFn: (password) => userService.resetPassword(id, password),
         onError: (err) => FetchError(err, setErr),
     });
@@ -428,7 +501,10 @@ export function useActionUser(id: string) {
     const hardDelete = useMutation<{ message: string }, ApiClientError, void>({
         mutationFn: () => userService.hardDelete(id),
         onSuccess: () => {
-            setNotif({ title: "Hapus Permanen", message: "User dihapus secara permanen" });
+            setNotif({
+                title: "Hapus Permanen",
+                message: "User dihapus secara permanen",
+            });
             invalidate();
         },
         onError: (err) => FetchError(err, setErr),
@@ -477,7 +553,8 @@ export function useUserTableState() {
         queryParams,
         setPage: (p: number) => patch({ page: p }),
         setPageSize: (t: number) => patch({ take: t, page: 1 }),
-        setStatus: (s?: QueryUserOutputDTO["status"]) => patch({ status: s, page: 1 }),
+        setStatus: (s?: QueryUserOutputDTO["status"]) =>
+            patch({ status: s, page: 1 }),
         setPosition: (pid?: string) => patch({ position_id: pid, page: 1 }),
     };
 }
@@ -494,7 +571,6 @@ export function useUserQuery(params: QueryUserDTO) {
     };
 }
 ```
-
 
 ## 7. End-to-End Flow per Operasi
 

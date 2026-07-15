@@ -21,6 +21,7 @@ Consumers that need a user-picker (first concrete one: RBAC **position-assign**,
 Add a **master-data thin user list**: a single, searchable, paginated, read-only endpoint returning exactly `{ id, email, first_name, last_name }`, usable as the canonical user-selector across the app (form select / typeahead / combobox). Deliver as a documented BE→FE contract (no code this cycle).
 
 ### Out of scope
+
 - Backend/frontend implementation (next cycle).
 - Mutations (create/update/delete user) → stays in `user` module.
 - Hydration-by-id (`?ids=`) and status override params — YAGNI; revisit if a consumer needs them.
@@ -28,12 +29,12 @@ Add a **master-data thin user list**: a single, searchable, paginated, read-only
 
 ## 3. Decisions (locked)
 
-| Decision | Choice | Rationale |
-|---|---|---|
-| Access policy | `authenticate → requireActive → requirePerm('master:user:read')` | Permission-gated. New key `master:user:read` granted to any Position that operates a user-picker. |
-| List filter | `status = ACTIVE` AND non-restricted (`position.is_system = false` AND `position.slug != 'developer'`) | Selector only offers valid, selectable users. |
-| Cycle scope | Docs/contract only | Implementation deferred to `backend-dev-flow`. |
-| Entity naming | `MasterUser` (`ResponseMasterUserSchema`/`DTO`, `QueryMasterUserSchema`/`DTO`) | Avoid DTO name collision with heavy `user` module when a form imports both selector + admin types. |
+| Decision      | Choice                                                                                                 | Rationale                                                                                          |
+| ------------- | ------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------- |
+| Access policy | `authenticate → requireActive → requirePerm('master:user:read')`                                       | Permission-gated. New key `master:user:read` granted to any Position that operates a user-picker.  |
+| List filter   | `status = ACTIVE` AND non-restricted (`position.is_system = false` AND `position.slug != 'developer'`) | Selector only offers valid, selectable users.                                                      |
+| Cycle scope   | Docs/contract only                                                                                     | Implementation deferred to `backend-dev-flow`.                                                     |
+| Entity naming | `MasterUser` (`ResponseMasterUserSchema`/`DTO`, `QueryMasterUserSchema`/`DTO`)                         | Avoid DTO name collision with heavy `user` module when a form imports both selector + admin types. |
 
 ## 4. Architecture & Placement
 
@@ -63,9 +64,9 @@ Layer flow: `route → controller → service → schema → prisma (Account ⋈
 
 ### 5.1 Endpoint
 
-| Method | Path | Middleware | Query | Response (status) | Error |
-|---|---|---|---|---|---|
-| GET | `/api/app/master/users` | `authenticate → requireActive → requirePerm('master:user:read')` | `QueryMasterUserDTO` | `{ items: Array<ResponseMasterUserDTO>; total; page; take }` (**200**) | 401, 403, 422 |
+| Method | Path                    | Middleware                                                       | Query                | Response (status)                                                      | Error         |
+| ------ | ----------------------- | ---------------------------------------------------------------- | -------------------- | ---------------------------------------------------------------------- | ------------- |
+| GET    | `/api/app/master/users` | `authenticate → requireActive → requirePerm('master:user:read')` | `QueryMasterUserDTO` | `{ items: Array<ResponseMasterUserDTO>; total; page; take }` (**200**) | 401, 403, 422 |
 
 Read-only single endpoint. No `:id` detail, no body — so **no** `Request*`/`Param*` schema.
 
@@ -76,31 +77,29 @@ import { z } from "zod";
 
 // ─── Query ────────────────────────────────────────────────────────
 export const QueryMasterUserSchema = z.object({
-  search: z
-    .string({ message: "Pencarian harus berupa teks" })
-    .optional(), // ILIKE pada first_name, last_name, email
-  page: z.coerce
-    .number({ message: "Halaman harus berupa angka" })
-    .int("Halaman harus berupa angka bulat")
-    .min(1, "Halaman minimal 1")
-    .default(1)
-    .optional(),
-  take: z.coerce
-    .number({ message: "Jumlah data harus berupa angka" })
-    .int("Jumlah data harus berupa angka bulat")
-    .min(1, "Jumlah data minimal 1")
-    .max(100, "Jumlah data maksimal 100")
-    .default(20)
-    .optional(),
+    search: z.string({ message: "Pencarian harus berupa teks" }).optional(), // ILIKE pada first_name, last_name, email
+    page: z.coerce
+        .number({ message: "Halaman harus berupa angka" })
+        .int("Halaman harus berupa angka bulat")
+        .min(1, "Halaman minimal 1")
+        .default(1)
+        .optional(),
+    take: z.coerce
+        .number({ message: "Jumlah data harus berupa angka" })
+        .int("Jumlah data harus berupa angka bulat")
+        .min(1, "Jumlah data minimal 1")
+        .max(100, "Jumlah data maksimal 100")
+        .default(20)
+        .optional(),
 });
 export type QueryMasterUserDTO = z.input<typeof QueryMasterUserSchema>;
 
 // ─── Response (thin) ──────────────────────────────────────────────
 export const ResponseMasterUserSchema = z.object({
-  id:         z.string().uuid(),
-  email:      z.string(),
-  first_name: z.string(),
-  last_name:  z.string().nullable(),
+    id: z.string().guid(),
+    email: z.string(),
+    first_name: z.string(),
+    last_name: z.string().nullable(),
 });
 export type ResponseMasterUserDTO = z.infer<typeof ResponseMasterUserSchema>;
 ```
@@ -109,12 +108,12 @@ List shape at consumer: `{ items: Array<ResponseMasterUserDTO>; total: number; p
 
 ### 5.3 Field table
 
-| Field | Type | Source | Notes |
-|---|---|---|---|
-| `id` | uuid | `Account.id` | selector value |
-| `email` | string | `Account.email` | secondary label / disambiguator |
-| `first_name` | string | `User.first_name` | primary label |
-| `last_name` | string \| null | `User.last_name` | `null` allowed |
+| Field        | Type           | Source            | Notes                           |
+| ------------ | -------------- | ----------------- | ------------------------------- |
+| `id`         | uuid           | `Account.id`      | selector value                  |
+| `email`      | string         | `Account.email`   | secondary label / disambiguator |
+| `first_name` | string         | `User.first_name` | primary label                   |
+| `last_name`  | string \| null | `User.last_name`  | `null` allowed                  |
 
 ## 6. Service logic (intent for impl cycle)
 
@@ -152,11 +151,11 @@ Add `master:user:read` to `src/lib/permissions.ts` (catalog) at implementation t
 
 ## 7. Error catalog
 
-| HTTP | Code | Trigger |
-|---|---|---|
-| 401 | `UNAUTHORIZED` | No/invalid token |
-| 403 | `FORBIDDEN` | Missing `master:user:read` |
-| 422 | `VALIDATION_ERROR` | Bad query param (e.g. `take > 100`) |
+| HTTP | Code               | Trigger                             |
+| ---- | ------------------ | ----------------------------------- |
+| 401  | `UNAUTHORIZED`     | No/invalid token                    |
+| 403  | `FORBIDDEN`        | Missing `master:user:read`          |
+| 422  | `VALIDATION_ERROR` | Bad query param (e.g. `take > 100`) |
 
 ## 8. Testing plan (impl cycle)
 
@@ -166,42 +165,44 @@ Add `master:user:read` to `src/lib/permissions.ts` (catalog) at implementation t
 ## 9. Doc deliverables (this cycle)
 
 ### NEW
-| File | Content |
-|---|---|
-| `docs/application/master/README.md` | Module index: sub-module table (`exchange-rate`, `user`), module conventions, cross-links. |
-| `docs/application/master/frontend-integration.md` | Module-level thin FE doc (≤200 lines): path mirror, queryKey naming `["master.user", …]`, per-scope index, auth Bearer note. No Zod/service/hook full code. |
-| `docs/application/master/user/README.md` | BE scope contract §0–9 (meta, scope→endpoint, Mermaid flow, Zod verbatim, routing 200, DB/index no-migration, error catalog, testing, checklist, cross-refs). |
+
+| File                                                   | Content                                                                                                                                                                                                                                     |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `docs/application/master/README.md`                    | Module index: sub-module table (`exchange-rate`, `user`), module conventions, cross-links.                                                                                                                                                  |
+| `docs/application/master/frontend-integration.md`      | Module-level thin FE doc (≤200 lines): path mirror, queryKey naming `["master.user", …]`, per-scope index, auth Bearer note. No Zod/service/hook full code.                                                                                 |
+| `docs/application/master/user/README.md`               | BE scope contract §0–9 (meta, scope→endpoint, Mermaid flow, Zod verbatim, routing 200, DB/index no-migration, error catalog, testing, checklist, cross-refs).                                                                               |
 | `docs/application/master/user/frontend-integration.md` | BE→FE contract: schema mirror (diff vs BE = empty), endpoint table, **service full code** (`list()` only), queryOptions factory + route loader, READ + TableState hooks. WRITE/ACTION = `N/A (read-only)`. Mermaid select flow, edge cases. |
 
 ### UPDATE
-| File | Change |
-|---|---|
-| `docs/application/rbac/frontend-integration.md` | Convention note: user-picker (position-assign) → `master/user` selector, NOT `GET /api/app/users`. Cross-link. |
-| `docs/application/rbac/position/README.md` | Note assign-position user-select sources thin `master/user` list; assign handler exists (`position.controller.ts:71`), route not yet wired. |
-| `docs/application/rbac/position/frontend-integration.md` | Same cross-link in FE context — user-picker for assign sources `master/user` selector. |
-| `docs/application/user/README.md` | Boundary note: `/api/app/users` = admin-only heavy list (`requireSystem`), NOT for generic form selection → `master/user`. |
-| `docs/application/user/frontend-integration.md` | Same boundary note + cross-link. |
-| `docs/postman/erp-mandalika.postman_collection.json` | Upsert `Master` folder → `User` → `List` item: `GET {{base_url}}/api/app/master/users?search=`, header `Authorization: Bearer {{access_token}}`. Validate JSON, do not rewrite root. |
+
+| File                                                     | Change                                                                                                                                                                               |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `docs/application/rbac/frontend-integration.md`          | Convention note: user-picker (position-assign) → `master/user` selector, NOT `GET /api/app/users`. Cross-link.                                                                       |
+| `docs/application/rbac/position/README.md`               | Note assign-position user-select sources thin `master/user` list; assign handler exists (`position.controller.ts:71`), route not yet wired.                                          |
+| `docs/application/rbac/position/frontend-integration.md` | Same cross-link in FE context — user-picker for assign sources `master/user` selector.                                                                                               |
+| `docs/application/user/README.md`                        | Boundary note: `/api/app/users` = admin-only heavy list (`requireSystem`), NOT for generic form selection → `master/user`.                                                           |
+| `docs/application/user/frontend-integration.md`          | Same boundary note + cross-link.                                                                                                                                                     |
+| `docs/postman/erp-mandalika.postman_collection.json`     | Upsert `Master` folder → `User` → `List` item: `GET {{base_url}}/api/app/master/users?search=`, header `Authorization: Bearer {{access_token}}`. Validate JSON, do not rewrite root. |
 
 ## 10. SOP Compliance
 
-| Rule (ID) | Applies? | How the design satisfies it |
-|-----------|----------|-----------------------------|
-| Schema 4-pair + Iron Law (R005) | partial | Read-only list → `Query`+`Response` pair only. `Request*`/`Param*` = N/A (no body, no `:id`). No derived `RequestCreate*`/`RequestUpdate*` exports. |
-| Mutation handler logActivity (R002) | N/A | GET only — no mutations. |
-| ≥2 mutations → $transaction (R003) | N/A | Read-only. |
-| Single mutation try/catch (R007) | N/A | Read-only. |
-| ApiResponse not c.json (R004) | yes | Controller returns `ApiResponse.sendSuccess(c, data, 200)`. |
-| Route default export (R006) | yes | `user.route.ts` → `export default` Hono instance; mounted in `master.route.ts`. |
-| DB-isolation — only service touches prisma (D1) | yes | Only `user.service.ts` imports `config/prisma`. |
-| Layer direction / naming / cycles (L1-L3, N1/N2, B1, C1, C2, S1) | yes | route→controller→service→schema; approved suffixes; no repository layer; no cross-feature service import; `master:user:read` lives in `lib/permissions.ts` (business-agnostic, no `modules/**` import). |
-| Index design (backend-database) | yes | Reuses existing indexes; spec names the columns; no new migration. |
-| Raw SQL safety (backend-service §B) | N/A | Prisma query builder (`where` + relation `select`), no `$queryRaw`. |
-| HTTP status codes (backend-controller-routes) | yes | 200 read only. |
-| Type safety — no any (backend-type-safety) | yes | DTOs from Zod; Prisma generated types for join; no `any`/`unknown`. |
-| Testing — unit + integration (backend-testing) | yes (documented) | §8 names service unit (filter/search/paginate) + route integration (200/401/403/422); impl in BE cycle. |
-| Import pipeline (backend-import-pipeline) | N/A | No import. |
-| Export CSV (backend-export-csv) | N/A | No export. |
+| Rule (ID)                                                        | Applies?         | How the design satisfies it                                                                                                                                                                             |
+| ---------------------------------------------------------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Schema 4-pair + Iron Law (R005)                                  | partial          | Read-only list → `Query`+`Response` pair only. `Request*`/`Param*` = N/A (no body, no `:id`). No derived `RequestCreate*`/`RequestUpdate*` exports.                                                     |
+| Mutation handler logActivity (R002)                              | N/A              | GET only — no mutations.                                                                                                                                                                                |
+| ≥2 mutations → $transaction (R003)                               | N/A              | Read-only.                                                                                                                                                                                              |
+| Single mutation try/catch (R007)                                 | N/A              | Read-only.                                                                                                                                                                                              |
+| ApiResponse not c.json (R004)                                    | yes              | Controller returns `ApiResponse.sendSuccess(c, data, 200)`.                                                                                                                                             |
+| Route default export (R006)                                      | yes              | `user.route.ts` → `export default` Hono instance; mounted in `master.route.ts`.                                                                                                                         |
+| DB-isolation — only service touches prisma (D1)                  | yes              | Only `user.service.ts` imports `config/prisma`.                                                                                                                                                         |
+| Layer direction / naming / cycles (L1-L3, N1/N2, B1, C1, C2, S1) | yes              | route→controller→service→schema; approved suffixes; no repository layer; no cross-feature service import; `master:user:read` lives in `lib/permissions.ts` (business-agnostic, no `modules/**` import). |
+| Index design (backend-database)                                  | yes              | Reuses existing indexes; spec names the columns; no new migration.                                                                                                                                      |
+| Raw SQL safety (backend-service §B)                              | N/A              | Prisma query builder (`where` + relation `select`), no `$queryRaw`.                                                                                                                                     |
+| HTTP status codes (backend-controller-routes)                    | yes              | 200 read only.                                                                                                                                                                                          |
+| Type safety — no any (backend-type-safety)                       | yes              | DTOs from Zod; Prisma generated types for join; no `any`/`unknown`.                                                                                                                                     |
+| Testing — unit + integration (backend-testing)                   | yes (documented) | §8 names service unit (filter/search/paginate) + route integration (200/401/403/422); impl in BE cycle.                                                                                                 |
+| Import pipeline (backend-import-pipeline)                        | N/A              | No import.                                                                                                                                                                                              |
+| Export CSV (backend-export-csv)                                  | N/A              | No export.                                                                                                                                                                                              |
 
 ## 11. Open questions
 

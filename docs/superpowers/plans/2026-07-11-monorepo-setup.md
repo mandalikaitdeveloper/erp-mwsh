@@ -24,6 +24,7 @@
 ## File Structure
 
 **Created:**
+
 - `.gitignore` (root) — root-level ignores (`.turbo/`, root `node_modules/`, belt-and-suspenders `**/.env`).
 - `package.json` (root) — private, `workspaces`, turbo scripts, `prepare: lefthook install`.
 - `turbo.json` — task graph.
@@ -37,6 +38,7 @@
 - `apps/web/src/lib/api-client.ts` — typed Hono client.
 
 **Modified:**
+
 - `apps/api/package.json` — name `@erp/api`, `exports["./client"]`, `@erp/shared` dep, `check` script, remove `prepare`.
 - `apps/api/src/app.ts` — chain the two top-level `.route()` mounts; export `AppType`.
 - `apps/web/package.json` — name `@erp/web`, `@erp/shared` + `@erp/api` + `hono` deps, `typecheck`/`check`/`gate` scripts.
@@ -53,6 +55,7 @@
 ### Task 1: Root .gitignore + import existing code
 
 **Files:**
+
 - Create: `.gitignore`
 
 - [ ] **Step 1: Write the root `.gitignore`**
@@ -97,9 +100,10 @@ Expected: `0`
 
 ---
 
-### Task 2: Physical restructure to apps/*
+### Task 2: Physical restructure to apps/\*
 
 **Files:**
+
 - Moved: `api/` → `apps/api/`, `app/` → `apps/web/`
 
 - [ ] **Step 1: Create the workspace folders and move both projects**
@@ -122,6 +126,7 @@ rm -f apps/api/bun.lock apps/web/bun.lock
 
 Run: `ls apps && echo "---" && test -f apps/api/package.json && test -f apps/web/package.json && echo OK`
 Expected:
+
 ```
 api
 web
@@ -143,9 +148,11 @@ Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>"
 ### Task 3: Root workspace + Turborepo config
 
 **Files:**
+
 - Create: `package.json` (root), `turbo.json`, `tsconfig.base.json`
 
 **Interfaces:**
+
 - Produces: root scripts `dev/build/typecheck/test/check/gate` → `turbo run *`; turbo tasks `typecheck/check/test/gate/build/dev`.
 
 - [ ] **Step 1: Write root `package.json`**
@@ -227,9 +234,11 @@ Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>"
 ### Task 4: packages/shared (zod source of truth)
 
 **Files:**
+
 - Create: `packages/shared/package.json`, `packages/shared/tsconfig.json`, `packages/shared/src/index.ts`, `packages/shared/src/index.test.ts`
 
 **Interfaces:**
+
 - Produces: `@erp/shared` exporting `idParamSchema`, `IdParam`, `paginationQuerySchema`, `PaginationQuery`.
 
 - [ ] **Step 1: Write `packages/shared/package.json`**
@@ -275,7 +284,9 @@ import { test, expect } from "bun:test";
 import { idParamSchema, paginationQuerySchema } from "./index.ts";
 
 test("idParamSchema accepts a valid uuid", () => {
-  const r = idParamSchema.safeParse({ id: "3f2504e0-4f89-41d3-9a0c-0305e82c3301" });
+  const r = idParamSchema.safeParse({
+    id: "3f2504e0-4f89-41d3-9a0c-0305e82c3301",
+  });
   expect(r.success).toBe(true);
 });
 
@@ -302,7 +313,7 @@ import { z } from "zod";
 
 /** UUID path param, e.g. GET /resource/:id */
 export const idParamSchema = z.object({
-  id: z.uuid(),
+  id: z.guid(),
 });
 export type IdParam = z.infer<typeof idParamSchema>;
 
@@ -333,16 +344,19 @@ Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>"
 ### Task 5: Wire @erp/api + RPC AppType surface
 
 **Files:**
+
 - Modify: `apps/api/package.json`, `apps/api/src/app.ts`
 - Create: `apps/api/src/rpc.ts`
 
 **Interfaces:**
+
 - Consumes: nothing new.
 - Produces: package `@erp/api` with `exports["./client"] → ./src/rpc.ts`; `AppType` = `typeof routes` (top-level chained mounts).
 
 - [ ] **Step 1: Rename the api package + add client export, shared dep, `check` script; drop `prepare`**
 
 In `apps/api/package.json`:
+
 - Change `"name": "api"` → `"name": "@erp/api"`.
 - Add top-level `"exports": { "./client": "./src/rpc.ts" }`.
 - Under `dependencies` add `"@erp/shared": "workspace:*"`.
@@ -397,16 +411,19 @@ Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>"
 ### Task 6: Wire @erp/web + typed Hono client
 
 **Files:**
+
 - Modify: `apps/web/package.json`
 - Create: `apps/web/src/lib/api-client.ts`
 
 **Interfaces:**
+
 - Consumes: `AppType` from `@erp/api/client`; schemas from `@erp/shared`.
 - Produces: `api` typed client (`export const api = hc<AppType>("/")`).
 
 - [ ] **Step 1: Rename web package + add deps + scripts**
 
 In `apps/web/package.json`:
+
 - Change `"name": "app"` → `"name": "@erp/web"`.
 - Under `dependencies` add:
   - `"@erp/shared": "workspace:*"`
@@ -451,6 +468,7 @@ Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>"
 ### Task 7: Hoist SOP docs to root
 
 **Files:**
+
 - Moved: `apps/api/docs/conventions` → `docs/conventions`
 
 - [ ] **Step 1: Move the conventions docs to the root**
@@ -479,6 +497,7 @@ Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>"
 ### Task 8: Move + rewrite CI workflow
 
 **Files:**
+
 - Moved: `apps/api/.github` → `.github`
 - Modify: `.github/workflows/sop-gate.yml`
 
@@ -554,6 +573,7 @@ Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>"
 ### Task 9: Hoist global hook scripts
 
 **Files:**
+
 - Moved: `apps/api/scripts/check-commit-msg.ts` → `scripts/check-commit-msg.ts`
 - Moved: `apps/api/scripts/check-protected-branch.ts` → `scripts/check-protected-branch.ts`
 
@@ -584,6 +604,7 @@ Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>"
 ### Task 10: Unified root lefthook gate
 
 **Files:**
+
 - Create: `lefthook.yml` (root)
 - Delete: `apps/api/lefthook.yml`
 
@@ -640,6 +661,7 @@ git add apps/web/src/lib/.gate-probe.ts
 bunx lefthook run pre-commit
 git reset -q apps/web/src/lib/.gate-probe.ts && rm -f apps/web/src/lib/.gate-probe.ts
 ```
+
 Expected: lefthook runs `turbo run check`; the web `check` (tsc) executes and passes.
 
 - [ ] **Step 5: Commit**
@@ -656,6 +678,7 @@ Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>"
 ### Task 11: Rewrite instruction/config files
 
 **Files:**
+
 - Modify: `./CLAUDE.md`, `./.claude/CLAUDE.md`, `.agents/prompt.txt`, `.claude/prompt.txt`
 - Delete: `apps/web/.gemini`
 
@@ -673,22 +696,28 @@ sed -i '' 's#api/src/modules/\*\*#apps/api/src/modules/**#g' .claude/CLAUDE.md
 Open `./CLAUDE.md`. In the `## APIs` section, replace the two lines that contradict the real stack:
 
 Replace:
+
 ```
 - `bun:sqlite` for SQLite. Don't use `better-sqlite3`.
 - `Bun.redis` for Redis. Don't use `ioredis`.
 - `Bun.sql` for Postgres. Don't use `pg` or `postgres.js`.
 ```
+
 With:
+
 ```
 - Postgres access goes through **Prisma 7** with `@prisma/adapter-pg` (`pg`). Do not swap this for `Bun.sql`.
 - Redis / queues use **ioredis + BullMQ** in `apps/api`. Do not swap this for `Bun.redis`.
 ```
 
 In the `## Frontend` section, replace the opening line:
+
 ```
 Use HTML imports with `Bun.serve()`. Don't use `vite`. HTML imports fully support React, CSS, Tailwind.
 ```
+
 With:
+
 ```
 The frontend (`apps/web`) uses **Vite 8 + TanStack Start + React 19**. Do not replace Vite with Bun HTML imports.
 ```
@@ -727,6 +756,7 @@ Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>"
 ### Task 12: Rewrite skill paths + dedupe via symlinks
 
 **Files:**
+
 - Modify: `.agents/skills/**` (path rewrites)
 - Modify: `.claude/skills/*` (replace 22 dirs with symlinks)
 

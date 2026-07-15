@@ -11,6 +11,7 @@
 Import massal Finished Goods dari file **CSV/XLSX**. Alur **3 langkah async**: upload→preview (validasi per-baris), tinjau, lalu execute (enqueue BullMQ) + poll status. Pemrosesan berat (getOrCreate master type/size + bulk upsert chunked) dijalankan **worker terpisah** agar request HTTP tidak nge-block.
 
 > **Catatan khusus (baca sebelum integrasi):**
+>
 > 1. **Async, bukan sinkron.** `execute` mengembalikan **202** + `jobId`; hasil nyata didapat lewat polling `GET /status/:import_id`. FE harus implement wizard preview→execute→poll.
 > 2. **Redis cache + lock.** Preview disimpan di Redis (`fg:import:<id>`, TTL 300s; diperpanjang 30 menit saat worker jalan). `execute` ambil lock `NX` 60s → tolak **409** bila dobel.
 > 3. **Mode konflik dipilih klien.** Body `execute` punya `mode: "skip" | "update"` (default **`update`**). `update` = upsert `ON CONFLICT (code) DO UPDATE`; `skip` = hanya insert code baru (existing dilewati & dihitung `skipped`).
@@ -23,14 +24,15 @@ Import massal Finished Goods dari file **CSV/XLSX**. Alur **3 langkah async**: u
 
 ## 1. Scope & Fitur
 
-| Fitur | Endpoint | Catatan |
-| :--- | :--- | :--- |
-| Preview upload | `POST /api/app/inventory/fg/import/preview` | multipart CSV/XLSX → parse + validasi → cache → **201** `{import_id,total,valid,invalid}` |
-| Ambil preview | `GET /api/app/inventory/fg/import/preview/:import_id` | rows ter-cache untuk ditinjau (+ errors per baris) |
-| Execute (enqueue) | `POST /api/app/inventory/fg/import/execute` | `{import_id, mode?}` → lock + enqueue BullMQ → **202** `{import_id,jobId,state:"queued"}` |
-| Status job | `GET /api/app/inventory/fg/import/status/:import_id` | state/progress (+ result `{created,updated,skipped,restored,warnings}`/failedReason) |
+| Fitur             | Endpoint                                              | Catatan                                                                                   |
+| :---------------- | :---------------------------------------------------- | :---------------------------------------------------------------------------------------- |
+| Preview upload    | `POST /api/app/inventory/fg/import/preview`           | multipart CSV/XLSX → parse + validasi → cache → **201** `{import_id,total,valid,invalid}` |
+| Ambil preview     | `GET /api/app/inventory/fg/import/preview/:import_id` | rows ter-cache untuk ditinjau (+ errors per baris)                                        |
+| Execute (enqueue) | `POST /api/app/inventory/fg/import/execute`           | `{import_id, mode?}` → lock + enqueue BullMQ → **202** `{import_id,jobId,state:"queued"}` |
+| Status job        | `GET /api/app/inventory/fg/import/status/:import_id`  | state/progress (+ result `{created,updated,skipped,restored,warnings}`/failedReason)      |
 
 ### Out of scope
+
 - **Penulisan DB sinkron** — semua via worker async.
 - **Rollback parsial** — chunk yang sudah commit tidak di-rollback bila chunk lain gagal (retry job ulang dari awal; upsert idempoten by code).
 - **Preview-time impact tagging** (NEW/WILL_UPDATE/WILL_RESTORE) — deteksi konflik/trash terjadi di **worker** (Approach A); bisa ditambah nanti bila FE butuh.
@@ -152,56 +154,116 @@ export const FG_IMPORT_HEADERS = {
 // sanitizeNumber: "" / null / undefined → fallback; buang "%, ,\s"; NaN → fallback.
 // sanitizeString: trim; "" → undefined.
 export const FGImportRowSchema = z.object({
-    [FG_IMPORT_HEADERS.code]: z.string().min(1, "Code wajib diisi").regex(/^\S+$/, "Code tidak boleh mengandung spasi"),
-    [FG_IMPORT_HEADERS.name]: z.string().min(5, "Nama minimal 5 karakter").max(100),
-    [FG_IMPORT_HEADERS.type]: z.preprocess(sanitizeString, z.string().max(100).optional()),
-    [FG_IMPORT_HEADERS.gender]: z.preprocess(sanitizeString, z.string().max(20).optional()),
-    [FG_IMPORT_HEADERS.size]: z.preprocess(sanitizeNumber, z.coerce.number().int().min(1, "Ukuran minimal 1")),
-    [FG_IMPORT_HEADERS.distribution]: z.preprocess(sanitizeNumber, z.coerce.number().min(0).optional().default(0)),
-    [FG_IMPORT_HEADERS.safety]: z.preprocess(sanitizeNumber, z.coerce.number().min(0).optional().default(0)),
-    [FG_IMPORT_HEADERS.zValue]: z.preprocess(sanitizeNumber, z.coerce.number().min(0).optional().default(1.65)),
-    [FG_IMPORT_HEADERS.leadTime]: z.preprocess(sanitizeNumber, z.coerce.number().int().min(1).optional().default(14)),
+    [FG_IMPORT_HEADERS.code]: z
+        .string()
+        .min(1, "Code wajib diisi")
+        .regex(/^\S+$/, "Code tidak boleh mengandung spasi"),
+    [FG_IMPORT_HEADERS.name]: z
+        .string()
+        .min(5, "Nama minimal 5 karakter")
+        .max(100),
+    [FG_IMPORT_HEADERS.type]: z.preprocess(
+        sanitizeString,
+        z.string().max(100).optional(),
+    ),
+    [FG_IMPORT_HEADERS.gender]: z.preprocess(
+        sanitizeString,
+        z.string().max(20).optional(),
+    ),
+    [FG_IMPORT_HEADERS.size]: z.preprocess(
+        sanitizeNumber,
+        z.coerce.number().int().min(1, "Ukuran minimal 1"),
+    ),
+    [FG_IMPORT_HEADERS.distribution]: z.preprocess(
+        sanitizeNumber,
+        z.coerce.number().min(0).optional().default(0),
+    ),
+    [FG_IMPORT_HEADERS.safety]: z.preprocess(
+        sanitizeNumber,
+        z.coerce.number().min(0).optional().default(0),
+    ),
+    [FG_IMPORT_HEADERS.zValue]: z.preprocess(
+        sanitizeNumber,
+        z.coerce.number().min(0).optional().default(1.65),
+    ),
+    [FG_IMPORT_HEADERS.leadTime]: z.preprocess(
+        sanitizeNumber,
+        z.coerce.number().int().min(1).optional().default(14),
+    ),
 });
 
 export const RequestExecuteFGImportSchema = z.object({
-    import_id: z.string().uuid("Import ID tidak valid"),
+    import_id: z.string().guid("Import ID tidak valid"),
     mode: z.enum(["skip", "update"]).optional().default("update"),
 });
-export type RequestExecuteFGImportDTO = z.infer<typeof RequestExecuteFGImportSchema>;
+export type RequestExecuteFGImportDTO = z.infer<
+    typeof RequestExecuteFGImportSchema
+>;
 ```
 
-| Kolom (header file) | Wajib | Default | Catatan |
-| :--- | :--- | :--- | :--- |
-| `CODE` | ✅ | — | unik; key dedupe + `ON CONFLICT` |
-| `NAME` | ✅ | — | 5–100 char |
-| `TYPE` | ❌ | — | nama; inline getOrCreate `FinishGoodType` (slug) |
-| `GENDER` | ❌ | UNISEX | `woman/women`→WOMEN, `man/men`→MEN, lainnya→UNISEX |
-| `SIZE` | ✅ | — | int ≥1; inline getOrCreate `FinishGoodSize` |
-| `DISTRIBUTION %` | ❌ | 0 | → `finish_goods.distribution_percentage` |
-| `SAFETY %` | ❌ | 0 | → `finish_goods.safety_percentage` |
-| `Z VALUE` | ❌ | 1.65 | → `finish_goods.z_value` |
-| `LEAD TIME` | ❌ | 14 | int; → `finish_goods.lead_time` |
+| Kolom (header file) | Wajib | Default | Catatan                                            |
+| :------------------ | :---- | :------ | :------------------------------------------------- |
+| `CODE`              | ✅    | —       | unik; key dedupe + `ON CONFLICT`                   |
+| `NAME`              | ✅    | —       | 5–100 char                                         |
+| `TYPE`              | ❌    | —       | nama; inline getOrCreate `FinishGoodType` (slug)   |
+| `GENDER`            | ❌    | UNISEX  | `woman/women`→WOMEN, `man/men`→MEN, lainnya→UNISEX |
+| `SIZE`              | ✅    | —       | int ≥1; inline getOrCreate `FinishGoodSize`        |
+| `DISTRIBUTION %`    | ❌    | 0       | → `finish_goods.distribution_percentage`           |
+| `SAFETY %`          | ❌    | 0       | → `finish_goods.safety_percentage`                 |
+| `Z VALUE`           | ❌    | 1.65    | → `finish_goods.z_value`                           |
+| `LEAD TIME`         | ❌    | 14      | int; → `finish_goods.lead_time`                    |
 
 ### 3.2 Response DTO (verbatim rancangan)
 
 ```ts
 export type FGImportPreviewDTO = {
-    code: string; name: string; gender: GENDER; size: number; type: string | null;
-    distribution_percentage: number; safety_percentage: number; z_value: number; lead_time: number;
+    code: string;
+    name: string;
+    gender: GENDER;
+    size: number;
+    type: string | null;
+    distribution_percentage: number;
+    safety_percentage: number;
+    z_value: number;
+    lead_time: number;
     errors: string[];
 };
-export type ResponseFGImportDTO = { import_id: string; total: number; valid: number; invalid: number };
-export type ResponseEnqueueFGImportDTO = { import_id: string; jobId: string; state: "queued" };
-export type ImportJobState = "queued" | "active" | "completed" | "failed" | "delayed" | "waiting-children" | "prioritized" | "unknown";
+export type ResponseFGImportDTO = {
+    import_id: string;
+    total: number;
+    valid: number;
+    invalid: number;
+};
+export type ResponseEnqueueFGImportDTO = {
+    import_id: string;
+    jobId: string;
+    state: "queued";
+};
+export type ImportJobState =
+    | "queued"
+    | "active"
+    | "completed"
+    | "failed"
+    | "delayed"
+    | "waiting-children"
+    | "prioritized"
+    | "unknown";
 export type FGImportJobResult = {
-    import_id: string; total: number;
-    created: number; updated: number; skipped: number; restored: number;
-    warnings: string[];   // di-cap 100 pertama
+    import_id: string;
+    total: number;
+    created: number;
+    updated: number;
+    skipped: number;
+    restored: number;
+    warnings: string[]; // di-cap 100 pertama
 };
 export type ResponseFGImportStatusDTO = {
-    import_id: string; state: ImportJobState; progress: number;
+    import_id: string;
+    state: ImportJobState;
+    progress: number;
     result?: FGImportJobResult;
-    failedReason?: string; attemptsMade?: number;
+    failedReason?: string;
+    attemptsMade?: number;
 };
 ```
 
@@ -215,12 +277,12 @@ Semua protected (Bearer + ACTIVE, gate diwarisi via `fg.route.ts`).
 
 > **Status code (match controller):** preview = **201**, execute = **202** (enqueue async), getPreview/status = **200**.
 
-| # | Method | Path | Body / Query | Resp (status) | Error utama |
-| :- | :--- | :--- | :--- | :--- | :--- |
-| 1 | POST | `/inventory/fg/import/preview` | multipart `file` | `ResponseFGImportDTO` (**201**) | 413 too many rows / 400 file |
-| 2 | GET | `/inventory/fg/import/preview/:import_id` | — | `{…, rows[], createdAt}` (**200**) | 404 expired |
-| 3 | POST | `/inventory/fg/import/execute` | `RequestExecuteFGImportDTO` | `ResponseEnqueueFGImportDTO` (**202**) | 400 / 409 lock |
-| 4 | GET | `/inventory/fg/import/status/:import_id` | — | `ResponseFGImportStatusDTO` (**200**) | 404 job |
+| #   | Method | Path                                      | Body / Query                | Resp (status)                          | Error utama                  |
+| :-- | :----- | :---------------------------------------- | :-------------------------- | :------------------------------------- | :--------------------------- |
+| 1   | POST   | `/inventory/fg/import/preview`            | multipart `file`            | `ResponseFGImportDTO` (**201**)        | 413 too many rows / 400 file |
+| 2   | GET    | `/inventory/fg/import/preview/:import_id` | —                           | `{…, rows[], createdAt}` (**200**)     | 404 expired                  |
+| 3   | POST   | `/inventory/fg/import/execute`            | `RequestExecuteFGImportDTO` | `ResponseEnqueueFGImportDTO` (**202**) | 400 / 409 lock               |
+| 4   | GET    | `/inventory/fg/import/status/:import_id`  | —                           | `ResponseFGImportStatusDTO` (**200**)  | 404 job                      |
 
 > **Urutan registrasi:** `import.route.ts` mendaftarkan `/preview/:import_id` & `/preview` & `/execute` & `/status/:import_id`; `fg.route.ts` mount `fgRoute.route("/import", importRoute)` **sebelum** `/:id`.
 
@@ -233,8 +295,8 @@ Semua protected (Bearer + ACTIVE, gate diwarisi via `fg.route.ts`).
 Tidak ada model/migration baru — memakai `FinishGood`/`FinishGoodType`/`FinishGoodSize` (dari `inventory_fg_init`). Worker pakai **raw SQL** (`Prisma.sql` + `ON CONFLICT`):
 
 - `finish_goods`:
-  - **mode=update** → `ON CONFLICT (code) DO UPDATE SET name, gender, type_id, size_id, z_value, lead_time, distribution_percentage, safety_percentage, updated_at=NOW(), deleted_at=NULL`. Kolom `status` **tidak** di-`SET` (status lama dipertahankan; baris baru default `PENDING`).
-  - **mode=skip** → `ON CONFLICT (code) DO NOTHING`.
+    - **mode=update** → `ON CONFLICT (code) DO UPDATE SET name, gender, type_id, size_id, z_value, lead_time, distribution_percentage, safety_percentage, updated_at=NOW(), deleted_at=NULL`. Kolom `status` **tidak** di-`SET` (status lama dipertahankan; baris baru default `PENDING`).
+    - **mode=skip** → `ON CONFLICT (code) DO NOTHING`.
 - Master inline: `getOrCreateSlug(tx.finishGoodType, name)` (slug), `getOrCreateSize(tx, size)` (size unik) — keduanya atomic upsert.
 
 Index yang dimanfaatkan: `finish_goods.code @unique`, `finish_good_types.slug @unique`, `finish_good_sizes.size @unique`, `finish_goods @@index([deleted_at])`. Chunk 500 dalam `$transaction(maxWait 60s, timeout 120s)`.
@@ -243,17 +305,17 @@ Index yang dimanfaatkan: `finish_goods.code @unique`, `finish_good_types.slug @u
 
 ## 6. Error catalog
 
-| HTTP | Class | Message | Trigger |
-| :--- | :--- | :--- | :--- |
-| 400 | `ValidationError` | `"Validation failed"` + issues | `execute` body gagal (`import_id` bukan uuid / `mode` invalid) |
-| 400 | `ApiError(400)` | `"Import ID wajib dilampirkan"` | param `import_id` kosong (status/getPreview) |
-| 400 | `ApiError(400)` | `"Import session tidak ditemukan atau sudah kadaluarsa"` | `execute` cache hilang |
-| 400 | `ApiError(400)` | `"Tidak ada baris valid untuk diimport"` | `execute` `valid<=0` |
-| 409 | `ApiError(409)` | `"Import sedang diproses, coba lagi sebentar"` | lock `NX` gagal |
-| 413 | `ApiError(413)` | `` `File melebihi batas maksimum ${MAX_ROWS} baris` `` | rows > `MAX_ROWS` (5000) |
-| 404 | `ApiError(404)` | `"Import job tidak ditemukan"` | `getStatus` job tak ada |
-| 404 | `ApiError(404)` | `"Import preview tidak ditemukan atau sudah kadaluarsa"` | `getPreview` cache hilang |
-| 401/403 | — | auth gate | tanpa Bearer / non-ACTIVE |
+| HTTP    | Class             | Message                                                  | Trigger                                                        |
+| :------ | :---------------- | :------------------------------------------------------- | :------------------------------------------------------------- |
+| 400     | `ValidationError` | `"Validation failed"` + issues                           | `execute` body gagal (`import_id` bukan uuid / `mode` invalid) |
+| 400     | `ApiError(400)`   | `"Import ID wajib dilampirkan"`                          | param `import_id` kosong (status/getPreview)                   |
+| 400     | `ApiError(400)`   | `"Import session tidak ditemukan atau sudah kadaluarsa"` | `execute` cache hilang                                         |
+| 400     | `ApiError(400)`   | `"Tidak ada baris valid untuk diimport"`                 | `execute` `valid<=0`                                           |
+| 409     | `ApiError(409)`   | `"Import sedang diproses, coba lagi sebentar"`           | lock `NX` gagal                                                |
+| 413     | `ApiError(413)`   | `` `File melebihi batas maksimum ${MAX_ROWS} baris` ``   | rows > `MAX_ROWS` (5000)                                       |
+| 404     | `ApiError(404)`   | `"Import job tidak ditemukan"`                           | `getStatus` job tak ada                                        |
+| 404     | `ApiError(404)`   | `"Import preview tidak ditemukan atau sudah kadaluarsa"` | `getPreview` cache hilang                                      |
+| 401/403 | —                 | auth gate                                                | tanpa Bearer / non-ACTIVE                                      |
 
 > Validasi file (mime/ukuran): `GetUploadedFile` → 400/413 (mis. `MAX_FILE_SIZE` 10MB, hanya CSV/XLSX). Worker error (job): tertangkap BullMQ → `state:"failed"` + `failedReason` (retry 3× exponential backoff 5s). Pesan verbatim **TBD saat implementasi** <!-- verify: samakan dgn rm/import setelah kode ditulis -->.
 
@@ -264,15 +326,16 @@ Index yang dimanfaatkan: `finish_goods.code @unique`, `finish_good_types.slug @u
 **Lokasi:** `api/src/test/inventory/fg/import/{import.service,import.worker}.test.ts`. Pakai `bun test` + Redis (queue test `test-fg-import`).
 
 **Cakupan minimum:**
+
 - `preview`: hitung total/valid/invalid; baris invalid → `errors[]`; cache tersimpan.
 - `getPreview`: ambil rows; expired → 404.
 - `execute`: lock + enqueue (jobId=import_id, bawa `mode`); cache hilang → 400; `valid<=0` → 400; lock dobel → 409; `mode` default `update`.
 - `getStatus`: map state BullMQ → `ImportJobState`; job tak ada → 404.
 - `processFGImportJob` **dipanggil langsung** (tanpa worker E2E): getOrCreate type/size, bulk upsert `finish_goods`, dedupe code, idempoten (import dua kali → update bukan duplikat).
-  - **mode=skip**: code existing dilewati, `skipped` benar, hanya `created` untuk code baru.
-  - **mode=update**: code existing ditimpa, `updated` benar.
-  - **restore-from-trash**: code yang match FG ter-trash → `deleted_at` di-clear, `restored`++ & `warnings[]` terisi.
-  - batas chunk (>500 baris).
+    - **mode=skip**: code existing dilewati, `skipped` benar, hanya `created` untuk code baru.
+    - **mode=update**: code existing ditimpa, `updated` benar.
+    - **restore-from-trash**: code yang match FG ter-trash → `deleted_at` di-clear, `restored`++ & `warnings[]` terisi.
+    - batas chunk (>500 baris).
 - **Penting:** tutup queue/worker (`queue.close()`) di `afterAll` agar test tidak hang; bersihkan key Redis (`flushRedis`).
 
 ```bash
@@ -294,9 +357,9 @@ cd api && bun test src/test/inventory/fg/import
 
 ## 9. Activity log
 
-| Operasi | `activity` | `description` |
-| :--- | :--- | :--- |
-| execute (enqueue) | `CREATE` | `` `Import FG enqueued #${import_id} (mode=${mode})` `` |
+| Operasi           | `activity` | `description`                                           |
+| :---------------- | :--------- | :------------------------------------------------------ |
+| execute (enqueue) | `CREATE`   | `` `Import FG enqueued #${import_id} (mode=${mode})` `` |
 
 > Mutasi data nyata terjadi di **worker** (tanpa request context) → tidak ber-`logActivity` per baris. Hanya enqueue yang dicatat di controller.
 

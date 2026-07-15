@@ -31,11 +31,22 @@ export const FGCountItemStatusSchema = z.enum(FGCountItemStatus);
 ```ts
 import { z } from "zod";
 
-export const FG_COUNT_STATUS = ["DRAFT", "COUNTING", "REVIEW", "APPROVED", "CANCELLED"] as const;
+export const FG_COUNT_STATUS = [
+    "DRAFT",
+    "COUNTING",
+    "REVIEW",
+    "APPROVED",
+    "CANCELLED",
+] as const;
 export const FGCountStatusSchema = z.enum(FG_COUNT_STATUS);
 export type FGCountStatusDTO = z.infer<typeof FGCountStatusSchema>;
 
-export const FG_COUNT_ITEM_STATUS = ["PENDING", "COUNTED", "APPROVED", "REJECTED"] as const;
+export const FG_COUNT_ITEM_STATUS = [
+    "PENDING",
+    "COUNTED",
+    "APPROVED",
+    "REJECTED",
+] as const;
 export const FGCountItemStatusSchema = z.enum(FG_COUNT_ITEM_STATUS);
 export type FGCountItemStatusDTO = z.infer<typeof FGCountItemStatusSchema>;
 ```
@@ -49,7 +60,7 @@ export const RequestFGCountSchema = z.object({
     location_id: z.number().int().positive("Lokasi wajib diisi"),
     notes: z.string().max(1000).optional(),
     scheduled_for: z.coerce.date().optional(),
-    pic_account_id: z.string().uuid("PIC wajib dipilih"),
+    pic_account_id: z.string().guid("PIC wajib dipilih"),
 });
 export type RequestFGCountDTO = z.input<typeof RequestFGCountSchema>;
 
@@ -77,7 +88,13 @@ export type RequestReasonDTO = z.input<typeof RequestReasonSchema>;
 ### 1.3 Query schema (list)
 
 ```ts
-export const FG_COUNT_SORT_KEYS = ["created_at", "updated_at", "approved_at", "doc_number", "scheduled_for"] as const;
+export const FG_COUNT_SORT_KEYS = [
+    "created_at",
+    "updated_at",
+    "approved_at",
+    "doc_number",
+    "scheduled_for",
+] as const;
 
 export const QueryFGCountSchema = z.object({
     page: z.coerce.number().int().positive().default(1).optional(),
@@ -85,8 +102,11 @@ export const QueryFGCountSchema = z.object({
     search: z.string().trim().min(1).optional(),
     status: FGCountStatusSchema.optional(),
     location_id: z.coerce.number().int().positive().optional(),
-    pic_account_id: z.string().uuid().optional(),
-    period: z.string().regex(/^\d{4}-\d{2}$/, "Format YYYY-MM").optional(),
+    pic_account_id: z.string().guid().optional(),
+    period: z
+        .string()
+        .regex(/^\d{4}-\d{2}$/, "Format YYYY-MM")
+        .optional(),
     sortBy: z.enum(FG_COUNT_SORT_KEYS).default("created_at").optional(),
     sortOrder: z.enum(["asc", "desc"]).default("desc").optional(),
 });
@@ -122,7 +142,7 @@ export type ResponseFGCountItemDTO = z.infer<typeof ResponseFGCountItemSchema>;
 export const InlinePICAccountSchema = z.object({
     id: z.string(),
     email: z.string(),
-    name: z.string(),  // BE concat: first_name + last_name fallback ke email
+    name: z.string(), // BE concat: first_name + last_name fallback ke email
 });
 
 export const ResponseFGCountListItemSchema = z.object({
@@ -142,7 +162,9 @@ export const ResponseFGCountListItemSchema = z.object({
     accuracy_qty: z.number().nullable(),
     accuracy_item: z.number().nullable(),
 });
-export type ResponseFGCountListItemDTO = z.infer<typeof ResponseFGCountListItemSchema>;
+export type ResponseFGCountListItemDTO = z.infer<
+    typeof ResponseFGCountListItemSchema
+>;
 
 export const ResponseFGCountSchema = ResponseFGCountListItemSchema.extend({
     notes: z.string().nullable(),
@@ -163,6 +185,7 @@ export type ResponseFGCountDTO = z.infer<typeof ResponseFGCountSchema>;
 ```
 
 **Catatan derived fields di response list**:
+
 - `items_count` = jumlah row di `items`
 - `counted_count` = jumlah item dengan `qty_physical != null`
 - `variance_total` = `sum(abs(variance))` di semua items
@@ -204,11 +227,11 @@ Doc detail: [`docs/application/master/account/frontend-integration.md`](../../..
 
 ### Tabel ringkas
 
-| Form field | Endpoint | Hook | Doc |
-|---|---|---|---|
+| Form field                         | Endpoint                                  | Hook                                           | Doc                                                                   |
+| ---------------------------------- | ----------------------------------------- | ---------------------------------------------- | --------------------------------------------------------------------- |
 | Warehouse location (Create dialog) | `GET /master/warehouse?type=FINISH_GOODS` | `useWarehousePicker({ type: "FINISH_GOODS" })` | [warehouse picker](../../../master/warehouse/frontend-integration.md) |
-| PIC assignee (Create dialog) | `GET /master/account?status=ACTIVE` | `useAccountPicker({ status: "ACTIVE" })` | [account picker](../../../master/account/frontend-integration.md) |
-| FG row (Add Item Row di COUNTING) | `GET /master/fg` | `useFGPicker()` | [fg picker](../../../master/fg/frontend-integration.md) |
+| PIC assignee (Create dialog)       | `GET /master/account?status=ACTIVE`       | `useAccountPicker({ status: "ACTIVE" })`       | [account picker](../../../master/account/frontend-integration.md)     |
+| FG row (Add Item Row di COUNTING)  | `GET /master/fg`                          | `useFGPicker()`                                | [fg picker](../../../master/fg/frontend-integration.md)               |
 
 **Anti-pattern:** ❌ Jangan hardcode list location/PIC di FE; ❌ jangan call `inventory/fg` atau endpoint manajemen penuh untuk picker (payload berat); ❌ jangan bikin endpoint lookup duplikat di count module.
 
@@ -218,21 +241,21 @@ Doc detail: [`docs/application/master/account/frontend-integration.md`](../../..
 
 Semua endpoint **butuh Bearer**. Status code mengikuti controller verbatim.
 
-| # | Method | Path | Body / Param | Response | Status | Auth note |
-|---|---|---|---|---|---|---|
-| 1 | GET | `/` | Query `QueryFGCountDTO` | `{ data: ResponseFGCountListItemDTO[], len: number }` | 200 | authed |
-| 2 | GET | `/:id` | — | `ResponseFGCountDTO` | 200 | authed |
-| 3 | POST | `/` | `RequestFGCountDTO` | `ResponseFGCountDTO` (DRAFT + auto-snapshot items) | 201 | authed |
-| 4 | POST | `/:id/start` | — | `ResponseFGCountDTO` (COUNTING + re-snapshot) | 200 | authed |
-| 5 | PUT | `/:id/items/:item_id` | `RequestSetItemQtyDTO` | `ResponseFGCountItemDTO` | 200 | authed |
-| 6 | POST | `/:id/items/add` | `RequestAddItemRowDTO` | `ResponseFGCountItemDTO` | 201 | authed |
-| 7 | POST | `/:id/submit` | — | `ResponseFGCountDTO` (REVIEW) | 200 | authed |
-| 8 | POST | `/:id/items/:item_id/approve` | — | `ResponseFGCountItemDTO` | 200 | authed |
-| 9 | POST | `/:id/items/:item_id/reject` | `RequestRejectItemDTO` | `ResponseFGCountItemDTO` | 200 | authed |
-| 10 | POST | `/:id/approve-all` | — | `ResponseFGCountDTO` (APPROVED + commit batch) | 200 | authed |
-| 11 | POST | `/:id/return-for-recount` | — (no body) | `ResponseFGCountDTO` (back to COUNTING, revision++) | 200 | **MANAGER only** |
-| 12 | POST | `/:id/cancel` | `RequestReasonDTO` | `ResponseFGCountDTO` (CANCELLED) | 200 | **MANAGER only** |
-| 13 | GET | `/:id/export` | — | `Buffer` (`text/csv; charset=utf-8`) | 200 | authenticated + assignment |
+| #   | Method | Path                          | Body / Param            | Response                                              | Status | Auth note                  |
+| --- | ------ | ----------------------------- | ----------------------- | ----------------------------------------------------- | ------ | -------------------------- |
+| 1   | GET    | `/`                           | Query `QueryFGCountDTO` | `{ data: ResponseFGCountListItemDTO[], len: number }` | 200    | authed                     |
+| 2   | GET    | `/:id`                        | —                       | `ResponseFGCountDTO`                                  | 200    | authed                     |
+| 3   | POST   | `/`                           | `RequestFGCountDTO`     | `ResponseFGCountDTO` (DRAFT + auto-snapshot items)    | 201    | authed                     |
+| 4   | POST   | `/:id/start`                  | —                       | `ResponseFGCountDTO` (COUNTING + re-snapshot)         | 200    | authed                     |
+| 5   | PUT    | `/:id/items/:item_id`         | `RequestSetItemQtyDTO`  | `ResponseFGCountItemDTO`                              | 200    | authed                     |
+| 6   | POST   | `/:id/items/add`              | `RequestAddItemRowDTO`  | `ResponseFGCountItemDTO`                              | 201    | authed                     |
+| 7   | POST   | `/:id/submit`                 | —                       | `ResponseFGCountDTO` (REVIEW)                         | 200    | authed                     |
+| 8   | POST   | `/:id/items/:item_id/approve` | —                       | `ResponseFGCountItemDTO`                              | 200    | authed                     |
+| 9   | POST   | `/:id/items/:item_id/reject`  | `RequestRejectItemDTO`  | `ResponseFGCountItemDTO`                              | 200    | authed                     |
+| 10  | POST   | `/:id/approve-all`            | —                       | `ResponseFGCountDTO` (APPROVED + commit batch)        | 200    | authed                     |
+| 11  | POST   | `/:id/return-for-recount`     | — (no body)             | `ResponseFGCountDTO` (back to COUNTING, revision++)   | 200    | **MANAGER only**           |
+| 12  | POST   | `/:id/cancel`                 | `RequestReasonDTO`      | `ResponseFGCountDTO` (CANCELLED)                      | 200    | **MANAGER only**           |
+| 13  | GET    | `/:id/export`                 | —                       | `Buffer` (`text/csv; charset=utf-8`)                  | 200    | authenticated + assignment |
 
 **Response envelope**: sukses → `{ status: "success", data: <T>, query?: <QueryDTO> }`. Error → `{ status: "error", message: <string> }`.
 
@@ -299,15 +322,24 @@ export const rejectItem = (
     itemId: number,
     body: RequestRejectItemDTO,
 ): Promise<ResponseFGCountItemDTO> =>
-    apiFetch(`${BASE}/${id}/items/${itemId}/reject`, { method: "POST", json: body });
+    apiFetch(`${BASE}/${id}/items/${itemId}/reject`, {
+        method: "POST",
+        json: body,
+    });
 
 export const approveAll = (id: number): Promise<ResponseFGCountDTO> =>
     apiFetch(`${BASE}/${id}/approve-all`, { method: "POST" });
 
-export const reopen = (id: number, body: RequestReasonDTO): Promise<ResponseFGCountDTO> =>
+export const reopen = (
+    id: number,
+    body: RequestReasonDTO,
+): Promise<ResponseFGCountDTO> =>
     apiFetch(`${BASE}/${id}/reopen`, { method: "POST", json: body });
 
-export const cancel = (id: number, body: RequestReasonDTO): Promise<ResponseFGCountDTO> =>
+export const cancel = (
+    id: number,
+    body: RequestReasonDTO,
+): Promise<ResponseFGCountDTO> =>
     apiFetch(`${BASE}/${id}/cancel`, { method: "POST", json: body });
 
 export const exportCsv = (id: number): Promise<Blob> =>
@@ -347,7 +379,12 @@ export const inventoryFgCountQueries = {
 
 ```ts
 import { useState, useEffect, useCallback, useMemo } from "react";
-import { useQuery, useMutation, useQueryClient, skipToken } from "@tanstack/react-query";
+import {
+    useQuery,
+    useMutation,
+    useQueryClient,
+    skipToken,
+} from "@tanstack/react-query";
 import { useSearch, useNavigate } from "@tanstack/react-router";
 import { useSetAtom } from "jotai";
 import { useDebounce } from "@/shared/hooks";
@@ -374,7 +411,8 @@ export function useInventoryFgCount(params?: QueryFGCountDTO, id?: number) {
     const validId = typeof id === "number" && Number.isFinite(id) && id > 0;
     const list = useQuery({
         queryKey: ["inventory.transaction.count.fg", params],
-        queryFn: params && !validId ? () => countService.list(params) : skipToken,
+        queryFn:
+            params && !validId ? () => countService.list(params) : skipToken,
     });
     const detail = useQuery({
         queryKey: ["inventory.transaction.count.fg", validId ? id : "noop"],
@@ -392,12 +430,20 @@ export function useInventoryFgCount(params?: QueryFGCountDTO, id?: number) {
 export function useFormInventoryFgCount() {
     const setNotif = useSetAtom(notificationAtom);
     const qc = useQueryClient();
-    const invalidate = () => qc.invalidateQueries({ queryKey: QK_LIST, type: "all" });
+    const invalidate = () =>
+        qc.invalidateQueries({ queryKey: QK_LIST, type: "all" });
 
-    const create = useMutation<ResponseFGCountDTO, ApiClientError, RequestFGCountDTO>({
+    const create = useMutation<
+        ResponseFGCountDTO,
+        ApiClientError,
+        RequestFGCountDTO
+    >({
         mutationFn: (body) => countService.create(body),
         onSuccess: (data) => {
-            setNotif({ title: "Opname Dibuat", message: `Session ${data.doc_number} (DRAFT)` });
+            setNotif({
+                title: "Opname Dibuat",
+                message: `Session ${data.doc_number} (DRAFT)`,
+            });
             invalidate();
         },
     });
@@ -407,7 +453,8 @@ export function useFormInventoryFgCount() {
         ApiClientError,
         { id: number; itemId: number; body: RequestSetItemQtyDTO }
     >({
-        mutationFn: ({ id, itemId, body }) => countService.setItemQty(id, itemId, body),
+        mutationFn: ({ id, itemId, body }) =>
+            countService.setItemQty(id, itemId, body),
         onSuccess: invalidate,
     });
 
@@ -418,7 +465,10 @@ export function useFormInventoryFgCount() {
     >({
         mutationFn: ({ id, body }) => countService.addItemRow(id, body),
         onSuccess: () => {
-            setNotif({ title: "Item Ditambah", message: "FG ditambahkan ke session" });
+            setNotif({
+                title: "Item Ditambah",
+                message: "FG ditambahkan ke session",
+            });
             invalidate();
         },
     });
@@ -439,7 +489,10 @@ export function useActionInventoryFgCount() {
     const start = useMutation<ResponseFGCountDTO, ApiClientError, number>({
         mutationFn: (id) => countService.start(id),
         onSuccess: () => {
-            setNotif({ title: "Counting Dimulai", message: "Session berstatus COUNTING" });
+            setNotif({
+                title: "Counting Dimulai",
+                message: "Session berstatus COUNTING",
+            });
             invalidate();
         },
     });
@@ -447,7 +500,10 @@ export function useActionInventoryFgCount() {
     const submit = useMutation<ResponseFGCountDTO, ApiClientError, number>({
         mutationFn: (id) => countService.submit(id),
         onSuccess: () => {
-            setNotif({ title: "Submitted", message: "Session menunggu review admin" });
+            setNotif({
+                title: "Submitted",
+                message: "Session menunggu review admin",
+            });
             invalidate();
         },
     });
@@ -466,7 +522,8 @@ export function useActionInventoryFgCount() {
         ApiClientError,
         { id: number; itemId: number; body: RequestRejectItemDTO }
     >({
-        mutationFn: ({ id, itemId, body }) => countService.rejectItem(id, itemId, body),
+        mutationFn: ({ id, itemId, body }) =>
+            countService.rejectItem(id, itemId, body),
         onSuccess: invalidate,
     });
 
@@ -488,7 +545,10 @@ export function useActionInventoryFgCount() {
     >({
         mutationFn: ({ id, body }) => countService.reopen(id, body),
         onSuccess: () => {
-            setNotif({ title: "Reopened", message: "Session kembali ke COUNTING" });
+            setNotif({
+                title: "Reopened",
+                message: "Session kembali ke COUNTING",
+            });
             invalidate();
         },
     });
@@ -500,12 +560,23 @@ export function useActionInventoryFgCount() {
     >({
         mutationFn: ({ id, body }) => countService.cancel(id, body),
         onSuccess: () => {
-            setNotif({ title: "Opname Dibatalkan", message: "Stock tidak ter-mutate" });
+            setNotif({
+                title: "Opname Dibatalkan",
+                message: "Stock tidak ter-mutate",
+            });
             invalidate();
         },
     });
 
-    return { start, submit, approveItem, rejectItem, approveAll, reopen, cancel };
+    return {
+        start,
+        submit,
+        approveItem,
+        rejectItem,
+        approveAll,
+        reopen,
+        cancel,
+    };
 }
 
 // ── TableState ──────────────────────────────────────────────────────────
@@ -514,7 +585,10 @@ export function useInventoryFgCountTableState() {
     const search = useSearch({ from: ROUTE_ID });
     const patch = useCallback(
         (next: Partial<QueryFGCountDTO>) =>
-            navigate({ from: ROUTE_PATH, search: (prev: QueryFGCountDTO) => ({ ...prev, ...next }) }),
+            navigate({
+                from: ROUTE_PATH,
+                search: (prev: QueryFGCountDTO) => ({ ...prev, ...next }),
+            }),
         [navigate],
     );
 
@@ -530,7 +604,8 @@ export function useInventoryFgCountTableState() {
         (key: string) =>
             patch({
                 sortBy: key as QueryFGCountDTO["sortBy"],
-                sortOrder: sortBy === key && sortOrder === "asc" ? "desc" : "asc",
+                sortOrder:
+                    sortBy === key && sortOrder === "asc" ? "desc" : "asc",
                 page: 1,
             }),
         [sortBy, sortOrder, patch],
@@ -538,7 +613,12 @@ export function useInventoryFgCountTableState() {
 
     const resetFilters = () => {
         setSearchInput("");
-        patch({ search: undefined, status: undefined, location_id: undefined, page: 1 });
+        patch({
+            search: undefined,
+            status: undefined,
+            location_id: undefined,
+            page: 1,
+        });
     };
 
     const queryParams = useMemo<QueryFGCountDTO>(
@@ -564,8 +644,10 @@ export function useInventoryFgCountTableState() {
         queryParams,
         setPage: (p: number) => patch({ page: p }),
         setPageSize: (t: number) => patch({ take: t, page: 1 }),
-        setStatus: (s: QueryFGCountDTO["status"]) => patch({ status: s, page: 1 }),
-        setLocationId: (id: number | undefined) => patch({ location_id: id, page: 1 }),
+        setStatus: (s: QueryFGCountDTO["status"]) =>
+            patch({ status: s, page: 1 }),
+        setLocationId: (id: number | undefined) =>
+            patch({ location_id: id, page: 1 }),
         patch,
     };
 }
@@ -603,36 +685,36 @@ stateDiagram-v2
 
 ## 7. Error catalog (verbatim dari `ApiError(...)`)
 
-| HTTP | Message | Trigger / FE handling |
-|---|---|---|
-| 404 | `Lokasi tidak ditemukan` | create dengan location_id invalid |
-| 404 | `Session opname tidak ditemukan` | semua action dengan id invalid |
-| 404 | `Item opname tidak ditemukan` | per-item ops dengan item_id invalid |
-| 404 | `FG tidak ditemukan` | addItemRow dengan fg_id invalid |
-| 409 | `Lokasi sedang opname (#<doc_number>)` | create di lokasi yang sudah ada session aktif; juga thrown saat Transfer FG menargetkan lokasi opname |
-| 400 | `Tidak ada FG dengan stok > 0 di lokasi ini` | startCount tanpa items |
-| 409 | `Hanya session DRAFT yang dapat di-start` | start di non-DRAFT |
-| 409 | `Session bukan dalam status counting` | setItemQty/addItemRow di non-COUNTING |
-| 400 | `Qty fisik harus >= 0` | qty_physical negatif (Zod + service defensive) |
-| 409 | `FG sudah ada di session ini` | addItemRow duplikat (P2002) |
-| 409 | `Hanya session COUNTING yang dapat di-submit` | submit di non-COUNTING |
-| 400 | `Masih ada <N> item belum ter-count` | submit dengan PENDING items |
-| 409 | `Session bukan dalam status review` | approveItem/rejectItem di non-REVIEW |
-| 409 | `Item tidak dalam status yang bisa di-approve` | approveItem di item ≠ COUNTED/REJECTED |
-| 409 | `Hanya item COUNTED yang bisa di-reject` | rejectItem di item ≠ COUNTED |
-| 400 | `Alasan reject wajib diisi` | rejectItem dengan note kosong |
-| 409 | `Hanya session REVIEW yang dapat di-approve` | approveAll di non-REVIEW |
-| 400 | `Masih ada item REJECTED, kirim untuk recount dahulu` | approveAll dengan item REJECTED tersisa (BREAKING — sebelumnya bisa approve REJECTED) |
-| 400 | `Masih ada <N> item belum ter-approve / ter-reject` | approveAll dengan COUNTED tersisa |
-| 400 | `Item APPROVED tanpa qty_physical (data corrupt)` | approveAll guard defensif |
-| 409 | `Hanya session REVIEW yang bisa dikirim untuk recount` | returnForRecount di non-REVIEW |
-| 400 | `Tidak ada item yang ditolak` | returnForRecount tanpa item REJECTED |
-| 409 | `Item terkunci — sudah di-approve manager` | setItemQty di item APPROVED (revisi cycle) |
-| 404 | `Session opname tidak ditemukan` | non-MANAGER/non-DEV akses session bukan miliknya (sengaja tidak leak) |
-| 404 | `PIC tidak ditemukan atau tidak aktif` | create dengan pic_account_id invalid/inactive |
-| 403 | (middleware) | non-MANAGER ke endpoint MANAGER-only |
-| 409 | `Session sudah final, tidak bisa dibatalkan` | cancel di APPROVED/CANCELLED |
-| 400 | `Alasan cancel wajib diisi` | cancel dengan reason kosong |
+| HTTP | Message                                                | Trigger / FE handling                                                                                 |
+| ---- | ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------- |
+| 404  | `Lokasi tidak ditemukan`                               | create dengan location_id invalid                                                                     |
+| 404  | `Session opname tidak ditemukan`                       | semua action dengan id invalid                                                                        |
+| 404  | `Item opname tidak ditemukan`                          | per-item ops dengan item_id invalid                                                                   |
+| 404  | `FG tidak ditemukan`                                   | addItemRow dengan fg_id invalid                                                                       |
+| 409  | `Lokasi sedang opname (#<doc_number>)`                 | create di lokasi yang sudah ada session aktif; juga thrown saat Transfer FG menargetkan lokasi opname |
+| 400  | `Tidak ada FG dengan stok > 0 di lokasi ini`           | startCount tanpa items                                                                                |
+| 409  | `Hanya session DRAFT yang dapat di-start`              | start di non-DRAFT                                                                                    |
+| 409  | `Session bukan dalam status counting`                  | setItemQty/addItemRow di non-COUNTING                                                                 |
+| 400  | `Qty fisik harus >= 0`                                 | qty_physical negatif (Zod + service defensive)                                                        |
+| 409  | `FG sudah ada di session ini`                          | addItemRow duplikat (P2002)                                                                           |
+| 409  | `Hanya session COUNTING yang dapat di-submit`          | submit di non-COUNTING                                                                                |
+| 400  | `Masih ada <N> item belum ter-count`                   | submit dengan PENDING items                                                                           |
+| 409  | `Session bukan dalam status review`                    | approveItem/rejectItem di non-REVIEW                                                                  |
+| 409  | `Item tidak dalam status yang bisa di-approve`         | approveItem di item ≠ COUNTED/REJECTED                                                                |
+| 409  | `Hanya item COUNTED yang bisa di-reject`               | rejectItem di item ≠ COUNTED                                                                          |
+| 400  | `Alasan reject wajib diisi`                            | rejectItem dengan note kosong                                                                         |
+| 409  | `Hanya session REVIEW yang dapat di-approve`           | approveAll di non-REVIEW                                                                              |
+| 400  | `Masih ada item REJECTED, kirim untuk recount dahulu`  | approveAll dengan item REJECTED tersisa (BREAKING — sebelumnya bisa approve REJECTED)                 |
+| 400  | `Masih ada <N> item belum ter-approve / ter-reject`    | approveAll dengan COUNTED tersisa                                                                     |
+| 400  | `Item APPROVED tanpa qty_physical (data corrupt)`      | approveAll guard defensif                                                                             |
+| 409  | `Hanya session REVIEW yang bisa dikirim untuk recount` | returnForRecount di non-REVIEW                                                                        |
+| 400  | `Tidak ada item yang ditolak`                          | returnForRecount tanpa item REJECTED                                                                  |
+| 409  | `Item terkunci — sudah di-approve manager`             | setItemQty di item APPROVED (revisi cycle)                                                            |
+| 404  | `Session opname tidak ditemukan`                       | non-MANAGER/non-DEV akses session bukan miliknya (sengaja tidak leak)                                 |
+| 404  | `PIC tidak ditemukan atau tidak aktif`                 | create dengan pic_account_id invalid/inactive                                                         |
+| 403  | (middleware)                                           | non-MANAGER ke endpoint MANAGER-only                                                                  |
+| 409  | `Session sudah final, tidak bisa dibatalkan`           | cancel di APPROVED/CANCELLED                                                                          |
+| 400  | `Alasan cancel wajib diisi`                            | cancel dengan reason kosong                                                                           |
 
 Pakai `handleApiFormError(err, form.setError)` di komponen form untuk wire ke field error react-hook-form jika applicable.
 
@@ -643,6 +725,7 @@ Pakai `handleApiFormError(err, form.setError)` di komponen form untuk wire ke fi
 ### 8.1 Lock-conflict UX
 
 Saat user mencoba create transfer ke lokasi yang sedang opname, BE return 409 dengan `Lokasi sedang opname (#OPN-FG-202606-XXXX)`. FE harus:
+
 - Parse error message → extract doc_number (regex `#(OPN-FG-[\w-]+)`).
 - Show notification dengan link ke detail session opname terkait.
 
@@ -670,21 +753,21 @@ Detail page section "History" tampilkan StockMovement rows dengan `ref_type=FG_C
 
 ## 9. Integration-ready gate (§C)
 
-| Endpoint | Documented | FE schema mirror diff = 0 | Parse-test green | Postman | Status |
-|---|---|---|---|---|---|
-| GET `/` | ✅ | 🚧 (FE belum) | 🚧 | ✅ | 🚧 TBD |
-| GET `/:id` | ✅ | 🚧 | 🚧 | ✅ | 🚧 TBD |
-| POST `/` | ✅ | 🚧 | 🚧 | ✅ | 🚧 TBD |
-| POST `/:id/start` | ✅ | 🚧 | 🚧 | ✅ | 🚧 TBD |
-| PUT `/:id/items/:item_id` | ✅ | 🚧 | 🚧 | ✅ | 🚧 TBD |
-| POST `/:id/items/add` | ✅ | 🚧 | 🚧 | ✅ | 🚧 TBD |
-| POST `/:id/submit` | ✅ | 🚧 | 🚧 | ✅ | 🚧 TBD |
-| POST `/:id/items/:item_id/approve` | ✅ | 🚧 | 🚧 | ✅ | 🚧 TBD |
-| POST `/:id/items/:item_id/reject` | ✅ | 🚧 | 🚧 | ✅ | 🚧 TBD |
-| POST `/:id/approve-all` | ✅ | 🚧 | 🚧 | ✅ | 🚧 TBD |
-| POST `/:id/reopen` | ✅ | 🚧 | 🚧 | ✅ | 🚧 TBD |
-| POST `/:id/cancel` | ✅ | 🚧 | 🚧 | ✅ | 🚧 TBD |
-| GET `/:id/export` | ✅ | 🚧 | 🚧 | ✅ | 🚧 TBD |
+| Endpoint                           | Documented | FE schema mirror diff = 0 | Parse-test green | Postman | Status |
+| ---------------------------------- | ---------- | ------------------------- | ---------------- | ------- | ------ |
+| GET `/`                            | ✅         | 🚧 (FE belum)             | 🚧               | ✅      | 🚧 TBD |
+| GET `/:id`                         | ✅         | 🚧                        | 🚧               | ✅      | 🚧 TBD |
+| POST `/`                           | ✅         | 🚧                        | 🚧               | ✅      | 🚧 TBD |
+| POST `/:id/start`                  | ✅         | 🚧                        | 🚧               | ✅      | 🚧 TBD |
+| PUT `/:id/items/:item_id`          | ✅         | 🚧                        | 🚧               | ✅      | 🚧 TBD |
+| POST `/:id/items/add`              | ✅         | 🚧                        | 🚧               | ✅      | 🚧 TBD |
+| POST `/:id/submit`                 | ✅         | 🚧                        | 🚧               | ✅      | 🚧 TBD |
+| POST `/:id/items/:item_id/approve` | ✅         | 🚧                        | 🚧               | ✅      | 🚧 TBD |
+| POST `/:id/items/:item_id/reject`  | ✅         | 🚧                        | 🚧               | ✅      | 🚧 TBD |
+| POST `/:id/approve-all`            | ✅         | 🚧                        | 🚧               | ✅      | 🚧 TBD |
+| POST `/:id/reopen`                 | ✅         | 🚧                        | 🚧               | ✅      | 🚧 TBD |
+| POST `/:id/cancel`                 | ✅         | 🚧                        | 🚧               | ✅      | 🚧 TBD |
+| GET `/:id/export`                  | ✅         | 🚧                        | 🚧               | ✅      | 🚧 TBD |
 
 Gate selesai (✅ Ready) saat FE schema file ada di `app/src/features/inventory/transaction/count/fg/fg-count.schema.ts` dan diff vs BE = empty, plus contract test `Response*.safeParse()` lulus di `bun test`.
 
@@ -693,24 +776,29 @@ Gate selesai (✅ Ready) saat FE schema file ada di `app/src/features/inventory/
 ## 10. Role-aware UI guidance (revamp 2026-06-09)
 
 ### Manager (planner)
+
 - **Create dialog**: dropdown PIC dari `GET /api/app/master/account?status=ACTIVE&exclude_role=DEVELOPER` (lihat [master/account FE integration](../../../master/account/frontend-integration.md)). PIC field wajib + tanggal `scheduled_for` (default today).
 - **List view**: tampil **semua session** lintas-PIC. Filter `?period=YYYY-MM` untuk planning bulanan dan `?pic_account_id=<uuid>` untuk drill ke PIC tertentu.
 - **REVIEW page**: Approve/Reject per-item. Saat ada item REJECTED → tombol **"Kirim ke PIC untuk Recount"** muncul (panggil `POST /:id/return-for-recount`). Approve All hanya aktif bila semua items APPROVED **dan** tidak ada REJECTED tersisa.
 
 ### PIC ditunjuk (non-MANAGER)
+
 - **List view**: BE auto-filter ke session miliknya saja. Tidak ada toggle "tampil semua".
 - **Detail/action endpoint** session bukan miliknya → 404 (tidak leak). UI: kalau navigasi ke URL session orang lain, treat as "not found".
 - **COUNTING page**: input qty per item. Item dengan **🔒 Terkunci** (badge) = sudah APPROVED Manager di siklus sebelumnya, qty input disabled.
 - **Submit** hanya aktif kalau semua item PENDING sudah counted (item APPROVED di-skip dari guard).
 
 ### DEVELOPER
+
 - Read-only oversight. Lihat semua session, tapi tidak punya action khusus FG Count.
 
 ### Accuracy display
+
 - KPI panel: render `accuracy_qty` (by qty) + `accuracy_item` (by item). Color threshold rekomendasi: ≥95% hijau, 80–94% kuning, <80% merah.
 - Field nullable saat belum ada item ter-count.
 
 ### Revision badge
+
 - Tampil di header detail kalau `revision_count > 0`: "Revisi #N". Membantu audit & UX (tahu sesi pernah bolak-balik).
 
 ---

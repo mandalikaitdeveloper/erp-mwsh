@@ -11,6 +11,7 @@
 Import massal **stok FG awal** per lokasi dari file **CSV/XLSX**. Semantik **SET (replace)**: qty di-overwrite ke nilai dari file, dan satu `StockMovement` (IN/OUT) di-rekam per row dengan delta != 0. Use case utama: stock opname / initial stock seeding ke lokasi baru.
 
 > **Catatan khusus (baca sebelum integrasi):**
+>
 > 1. **SET, bukan ADD.** Qty di file = qty final di stok lokasi tersebut. Untuk top-up incremental, pakai `POST /stock/adjust` (per row).
 > 2. **Async, bukan sinkron.** `execute` mengembalikan **202** + `jobId`; hasil nyata didapat lewat polling `GET /status/:import_id`. FE harus implement wizard preview→execute→poll.
 > 3. **Redis cache + ganda lock.** Preview disimpan di Redis (`fg:stock:import:<id>`, TTL 300s; diperpanjang 30 menit saat worker jalan). `execute` ambil lock NX 60s per `import_id` → tolak **409** bila dobel. Worker juga ambil lock NX 120s per `location_id` → mencegah dua import paralel ke lokasi sama (anti-TOCTOU ledger).
@@ -24,14 +25,15 @@ Import massal **stok FG awal** per lokasi dari file **CSV/XLSX**. Semantik **SET
 
 ## 1. Scope & Fitur
 
-| Fitur | Endpoint | Catatan |
-| :--- | :--- | :--- |
-| Preview upload | `POST /api/app/inventory/monitoring/fg/stock/import/preview` | multipart CSV/XLSX → parse + validasi master → cache → **201** `{import_id,total,valid,invalid}` |
-| Ambil preview | `GET /api/app/inventory/monitoring/fg/stock/import/preview/:import_id` | rows ter-cache + meta (`name`) untuk ditinjau (+ errors per baris) |
-| Execute (enqueue) | `POST /api/app/inventory/monitoring/fg/stock/import/execute` | `{import_id, location_id}` → validate location → lock + enqueue BullMQ → **202** `{import_id,jobId,state:"queued"}` |
-| Status job | `GET /api/app/inventory/monitoring/fg/stock/import/status/:import_id` | state/progress (+ result `{applied,unchanged,skipped,warnings}`/failedReason) |
+| Fitur             | Endpoint                                                               | Catatan                                                                                                             |
+| :---------------- | :--------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------ |
+| Preview upload    | `POST /api/app/inventory/monitoring/fg/stock/import/preview`           | multipart CSV/XLSX → parse + validasi master → cache → **201** `{import_id,total,valid,invalid}`                    |
+| Ambil preview     | `GET /api/app/inventory/monitoring/fg/stock/import/preview/:import_id` | rows ter-cache + meta (`name`) untuk ditinjau (+ errors per baris)                                                  |
+| Execute (enqueue) | `POST /api/app/inventory/monitoring/fg/stock/import/execute`           | `{import_id, location_id}` → validate location → lock + enqueue BullMQ → **202** `{import_id,jobId,state:"queued"}` |
+| Status job        | `GET /api/app/inventory/monitoring/fg/stock/import/status/:import_id`  | state/progress (+ result `{applied,unchanged,skipped,warnings}`/failedReason)                                       |
 
 ### Out of scope
+
 - **Mode ADD (delta).** Hanya SET. Untuk delta per row gunakan `POST /stock/adjust`.
 - **Multi-lokasi dalam 1 file.** Satu execute = satu `location_id`.
 - **Template download** — FE generate dari `FG_STOCK_IMPORT_HEADERS`.
@@ -176,7 +178,10 @@ const sanitizeNumber = (val: unknown): number => {
 };
 
 export const FGStockImportRowSchema = z.object({
-    [FG_STOCK_IMPORT_HEADERS.code]: z.string().min(1, "FG code wajib diisi").max(50),
+    [FG_STOCK_IMPORT_HEADERS.code]: z
+        .string()
+        .min(1, "FG code wajib diisi")
+        .max(50),
     [FG_STOCK_IMPORT_HEADERS.qty]: z.preprocess(
         sanitizeNumber,
         z.coerce.number().int("Qty harus integer").min(0, "Qty harus >= 0"),
@@ -184,35 +189,37 @@ export const FGStockImportRowSchema = z.object({
 });
 ```
 
-| Field (header) | Tipe Zod | Required | Constraint | Catatan |
-| :--- | :--- | :--- | :--- | :--- |
-| `FG CODE` | `z.string()` | ✅ | min 1, max 50 | Match `FinishGood.code` |
-| `CURRENT STOCK` | `z.preprocess(sanitize, z.coerce.number().int().min(0))` | ✅ | integer ≥ 0 | Decimal/string angka di-coerce; non-numeric → 0 |
+| Field (header)  | Tipe Zod                                                 | Required | Constraint    | Catatan                                         |
+| :-------------- | :------------------------------------------------------- | :------- | :------------ | :---------------------------------------------- |
+| `FG CODE`       | `z.string()`                                             | ✅       | min 1, max 50 | Match `FinishGood.code`                         |
+| `CURRENT STOCK` | `z.preprocess(sanitize, z.coerce.number().int().min(0))` | ✅       | integer ≥ 0   | Decimal/string angka di-coerce; non-numeric → 0 |
 
 ### 3.3 `RequestExecuteFGStockImportSchema`
 
 ```ts
 export const RequestExecuteFGStockImportSchema = z.object({
-    import_id: z.string().uuid("Import ID tidak valid"),
+    import_id: z.string().guid("Import ID tidak valid"),
     location_id: z.number().int().positive(),
 });
 
-export type RequestExecuteFGStockImportDTO = z.infer<typeof RequestExecuteFGStockImportSchema>;
+export type RequestExecuteFGStockImportDTO = z.infer<
+    typeof RequestExecuteFGStockImportSchema
+>;
 ```
 
-| Field | Tipe | Required | Catatan |
-| :--- | :--- | :--- | :--- |
-| `import_id` | `string` (UUID v4) | ✅ | Dari response `/preview`. |
-| `location_id` | `number` int positive | ✅ | StockLocation aktif; kind=WAREHOUSE/FINISH_GOODS atau OUTLET. RM → 400. |
+| Field         | Tipe                  | Required | Catatan                                                                 |
+| :------------ | :-------------------- | :------- | :---------------------------------------------------------------------- |
+| `import_id`   | `string` (UUID v4)    | ✅       | Dari response `/preview`.                                               |
+| `location_id` | `number` int positive | ✅       | StockLocation aktif; kind=WAREHOUSE/FINISH_GOODS atau OUTLET. RM → 400. |
 
 ### 3.4 `FGStockImportPreviewDTO` (item dalam `rows[]` response `GET /preview/:id`)
 
 ```ts
 export type FGStockImportPreviewDTO = {
     code: string;
-    name: string;          // dari FinishGood.name; "" kalau master miss
+    name: string; // dari FinishGood.name; "" kalau master miss
     qty: number;
-    errors: string[];      // [] kalau valid; non-empty kalau ada validasi gagal
+    errors: string[]; // [] kalau valid; non-empty kalau ada validasi gagal
 };
 ```
 
@@ -232,7 +239,7 @@ export type ResponseFGStockImportDTO = {
 ```ts
 export type ResponseEnqueueFGStockImportDTO = {
     import_id: string;
-    jobId: string;     // = import_id (jobId idempoten)
+    jobId: string; // = import_id (jobId idempoten)
     state: "queued";
 };
 ```
@@ -242,11 +249,11 @@ export type ResponseEnqueueFGStockImportDTO = {
 ```ts
 export type FGStockImportJobResult = {
     import_id: string;
-    total: number;     // # baris valid yang diproses worker (= cache.valid)
-    applied: number;   // delta != 0; movement dibuat
+    total: number; // # baris valid yang diproses worker (= cache.valid)
+    applied: number; // delta != 0; movement dibuat
     unchanged: number; // delta == 0; tidak ada movement
-    skipped: number;   // master FG hilang antara preview→execute (race)
-    warnings: string[];// list pesan diagnostik (max 100)
+    skipped: number; // master FG hilang antara preview→execute (race)
+    warnings: string[]; // list pesan diagnostik (max 100)
 };
 ```
 
@@ -254,16 +261,22 @@ export type FGStockImportJobResult = {
 
 ```ts
 export type ImportJobState =
-    | "queued" | "active" | "completed" | "failed"
-    | "delayed" | "waiting-children" | "prioritized" | "unknown";
+    | "queued"
+    | "active"
+    | "completed"
+    | "failed"
+    | "delayed"
+    | "waiting-children"
+    | "prioritized"
+    | "unknown";
 
 export type ResponseFGStockImportStatusDTO = {
     import_id: string;
     state: ImportJobState;
-    progress: number;              // 0..100
-    result?: FGStockImportJobResult;   // hanya kalau state=completed
-    failedReason?: string;             // hanya kalau state=failed
-    attemptsMade?: number;             // hanya kalau state=failed
+    progress: number; // 0..100
+    result?: FGStockImportJobResult; // hanya kalau state=completed
+    failedReason?: string; // hanya kalau state=failed
+    attemptsMade?: number; // hanya kalau state=failed
 };
 ```
 
@@ -273,12 +286,12 @@ export type ResponseFGStockImportStatusDTO = {
 
 Semua endpoint terproteksi `authMiddleware + requireActive` (warisi dari `app.routes.ts`).
 
-| # | Method | Path | Body / Param | Status | Error utama |
-| :--- | :--- | :--- | :--- | :---: | :--- |
-| 1 | POST | `/preview` | multipart `file` (CSV/XLSX) | **201** | 400 (bad file type), 413 (>5000 baris) |
-| 2 | GET | `/preview/:import_id` | `import_id` param | **200** | 404 (cache expired) |
-| 3 | POST | `/execute` | `RequestExecuteFGStockImportSchema` | **202** | 400/404/409 (lihat §6) |
-| 4 | GET | `/status/:import_id` | `import_id` param | **200** | 404 (job tidak ada) |
+| #   | Method | Path                  | Body / Param                        | Status  | Error utama                            |
+| :-- | :----- | :-------------------- | :---------------------------------- | :-----: | :------------------------------------- |
+| 1   | POST   | `/preview`            | multipart `file` (CSV/XLSX)         | **201** | 400 (bad file type), 413 (>5000 baris) |
+| 2   | GET    | `/preview/:import_id` | `import_id` param                   | **200** | 404 (cache expired)                    |
+| 3   | POST   | `/execute`            | `RequestExecuteFGStockImportSchema` | **202** | 400/404/409 (lihat §6)                 |
+| 4   | GET    | `/status/:import_id`  | `import_id` param                   | **200** | 404 (job tidak ada)                    |
 
 > Status response shape (envelope) → [`../../../../../../CONVENTIONS.md`](../../../../../../CONVENTIONS.md). Error envelope → [`../../../../../../ERROR_HANDLING.md`](../../../../../../ERROR_HANDLING.md). Auth header → [`../../../../../../AUTH.md`](../../../../../../AUTH.md).
 
@@ -327,6 +340,7 @@ model StockMovement {
 ```
 
 **Index usage worker:**
+
 - `FGStock @@unique([fg_id, location_id])` → upsert `ON CONFLICT` target.
 - `FGStock @@index([fg_id])` → batch `SELECT FOR UPDATE WHERE fg_id IN (...)`.
 - `StockMovement @@index([entity_type, entity_id])` → log + reverse lookup.
@@ -347,22 +361,23 @@ Tidak ada migration baru — semua model sudah ada dari fitur stock monitoring.
 
 ## 6. Error catalog
 
-| HTTP | Pesan | Trigger | Sumber |
-| :--- | :--- | :--- | :--- |
-| 400 | `Validation Error` (envelope) | Zod fail pada `RequestExecuteFGStockImportSchema` | `validate("json", ...)` middleware |
-| 400 | `Tipe file tidak didukung — hanya CSV / XLSX` | `GetUploadedFile` | `lib/get.file.ts` |
-| 400 | `Ukuran file melebihi batas 10MB` | `GetUploadedFile` | `lib/get.file.ts` |
-| 400 | `Import session tidak ditemukan atau sudah kadaluarsa` | Cache miss saat `execute` (TTL 300s lewat) | `import.service.ts:145` |
-| 400 | `Tidak ada baris valid untuk diimport` | `cache.valid === 0` saat execute | `import.service.ts:148` |
-| 400 | `Lokasi bukan WH FG atau Outlet` | `location.kind === "WAREHOUSE" && warehouse_type !== "FINISH_GOODS"` | `import.service.ts:161` |
-| 400 | `Import ID wajib dilampirkan` | Path param kosong (defensive) | `import.controller.ts` |
-| 404 | `Lokasi tidak ditemukan` | `location_id` miss / `deleted_at` set | `import.service.ts:156` |
-| 404 | `Import job tidak ditemukan` | `BullMQ.getJob(import_id)` null | `import.service.ts:173` |
-| 404 | `Import preview tidak ditemukan atau sudah kadaluarsa` | Cache miss saat `getPreview` | `import.service.ts:190` |
-| 409 | `Import sedang diproses, coba lagi sebentar` | Redis NX lock per-import_id sudah dipakai | `import.service.ts:139` |
-| 413 | `File melebihi batas maksimum 5000 baris` | `rows.length > MAX_ROWS` (5000) | `import.controller.ts` |
+| HTTP | Pesan                                                  | Trigger                                                              | Sumber                             |
+| :--- | :----------------------------------------------------- | :------------------------------------------------------------------- | :--------------------------------- |
+| 400  | `Validation Error` (envelope)                          | Zod fail pada `RequestExecuteFGStockImportSchema`                    | `validate("json", ...)` middleware |
+| 400  | `Tipe file tidak didukung — hanya CSV / XLSX`          | `GetUploadedFile`                                                    | `lib/get.file.ts`                  |
+| 400  | `Ukuran file melebihi batas 10MB`                      | `GetUploadedFile`                                                    | `lib/get.file.ts`                  |
+| 400  | `Import session tidak ditemukan atau sudah kadaluarsa` | Cache miss saat `execute` (TTL 300s lewat)                           | `import.service.ts:145`            |
+| 400  | `Tidak ada baris valid untuk diimport`                 | `cache.valid === 0` saat execute                                     | `import.service.ts:148`            |
+| 400  | `Lokasi bukan WH FG atau Outlet`                       | `location.kind === "WAREHOUSE" && warehouse_type !== "FINISH_GOODS"` | `import.service.ts:161`            |
+| 400  | `Import ID wajib dilampirkan`                          | Path param kosong (defensive)                                        | `import.controller.ts`             |
+| 404  | `Lokasi tidak ditemukan`                               | `location_id` miss / `deleted_at` set                                | `import.service.ts:156`            |
+| 404  | `Import job tidak ditemukan`                           | `BullMQ.getJob(import_id)` null                                      | `import.service.ts:173`            |
+| 404  | `Import preview tidak ditemukan atau sudah kadaluarsa` | Cache miss saat `getPreview`                                         | `import.service.ts:190`            |
+| 409  | `Import sedang diproses, coba lagi sebentar`           | Redis NX lock per-import_id sudah dipakai                            | `import.service.ts:139`            |
+| 413  | `File melebihi batas maksimum 5000 baris`              | `rows.length > MAX_ROWS` (5000)                                      | `import.controller.ts`             |
 
 **Worker-side errors** (tidak HTTP, masuk ke `status.failedReason`):
+
 - `"Import session tidak ditemukan atau sudah kadaluarsa"` — cache TTL expired sebelum worker pick up
 - `"Tidak ada baris valid untuk diimport"` — semua row error (race vs preview)
 - `"Lokasi sedang diimport oleh job lain, coba lagi sebentar"` — location lock contention
@@ -373,12 +388,12 @@ Tidak ada migration baru — semua model sudah ada dari fitur stock monitoring.
 
 **Lokasi:** `api/src/test/inventory/monitoring/fg/stock/import/`
 
-| File | Test | Suite |
-| :--- | :---: | :--- |
-| `bulk.test.ts` | 7 | `applyFGStockImport` — SET semantics, delta=0, OUT, dedup, missing master, no-stock upsert, empty input |
-| `service.test.ts` | 8 | `preview`/`getPreview` valid-invalid + 404, `execute` validate location (404/400 RM), enqueue, dobel 409, valid=0 400, import_id miss 400 |
-| `route.test.ts` | 5 | HTTP via `app.request()`: 401 unauth, 201 preview, 202 execute, 400 validation, 200 getPreview |
-| `worker.test.ts` | 4 | `processFGStockImportJob` — end-to-end, round-trip (re-import → unchanged), invalid-only throws, partial valid |
+| File              | Test | Suite                                                                                                                                     |
+| :---------------- | :--: | :---------------------------------------------------------------------------------------------------------------------------------------- |
+| `bulk.test.ts`    |  7   | `applyFGStockImport` — SET semantics, delta=0, OUT, dedup, missing master, no-stock upsert, empty input                                   |
+| `service.test.ts` |  8   | `preview`/`getPreview` valid-invalid + 404, `execute` validate location (404/400 RM), enqueue, dobel 409, valid=0 400, import_id miss 400 |
+| `route.test.ts`   |  5   | HTTP via `app.request()`: 401 unauth, 201 preview, 202 execute, 400 validation, 200 getPreview                                            |
+| `worker.test.ts`  |  4   | `processFGStockImportJob` — end-to-end, round-trip (re-import → unchanged), invalid-only throws, partial valid                            |
 
 **Perintah:** `rtk bun test src/test/inventory/monitoring/fg/stock/import/` — 24 tests, ~1s.
 

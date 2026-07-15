@@ -19,6 +19,7 @@ api/src/modules/application/me/
     ├── address.controller.ts # handler address
     └── address.route.ts      # routes /addresses/* (gate diwarisi dari me.route)
 ```
+
 **Prisma models**: `Account`, `User`, `Address`, `RefreshToken`
 **Lib baru**: `sharp` (image → webp), `Bun.s3` (storage, built-in)
 
@@ -30,18 +31,18 @@ Modul self-service: user yang login mengelola **datanya sendiri** — profil (`f
 
 ## 1. Scope & Fitur
 
-| Fitur | Endpoint | Catatan |
-| :--- | :--- | :--- |
-| Lihat profil sendiri | `GET /api/app/me` | account + user fields lengkap |
-| Update profil | `PATCH /api/app/me` | partial: `first_name`, `last_name`, `phone`, `whatsapp` |
-| Upload foto | `POST /api/app/me/photo` | multipart → compress → webp → S3 |
-| Hapus foto | `DELETE /api/app/me/photo` | hapus objek S3 + `photo=null` |
-| Ganti password | `PATCH /api/app/me/password` | verifikasi password lama → revoke **semua** refresh token |
-| List address | `GET /api/app/me/addresses` | address milik sendiri |
-| Tambah address | `POST /api/app/me/addresses` | 201 |
-| Update address | `PATCH /api/app/me/addresses/:id` | cek ownership |
-| Hapus address | `DELETE /api/app/me/addresses/:id` | **hard delete** + cek ownership |
-| Set address utama | `PATCH /api/app/me/addresses/:id/primary` | set primary, unset lain (transaksi) |
+| Fitur                | Endpoint                                  | Catatan                                                   |
+| :------------------- | :---------------------------------------- | :-------------------------------------------------------- |
+| Lihat profil sendiri | `GET /api/app/me`                         | account + user fields lengkap                             |
+| Update profil        | `PATCH /api/app/me`                       | partial: `first_name`, `last_name`, `phone`, `whatsapp`   |
+| Upload foto          | `POST /api/app/me/photo`                  | multipart → compress → webp → S3                          |
+| Hapus foto           | `DELETE /api/app/me/photo`                | hapus objek S3 + `photo=null`                             |
+| Ganti password       | `PATCH /api/app/me/password`              | verifikasi password lama → revoke **semua** refresh token |
+| List address         | `GET /api/app/me/addresses`               | address milik sendiri                                     |
+| Tambah address       | `POST /api/app/me/addresses`              | 201                                                       |
+| Update address       | `PATCH /api/app/me/addresses/:id`         | cek ownership                                             |
+| Hapus address        | `DELETE /api/app/me/addresses/:id`        | **hard delete** + cek ownership                           |
+| Set address utama    | `PATCH /api/app/me/addresses/:id/primary` | set primary, unset lain (transaksi)                       |
 
 ### Out of scope (tidak dihandle di sini)
 
@@ -171,15 +172,17 @@ export const RequestUpdateProfileSchema = z.object({
     phone: z.string().min(1).max(30).nullable().optional(),
     whatsapp: z.string().min(1).max(30).nullable().optional(),
 });
-export type RequestUpdateProfileDTO = z.infer<typeof RequestUpdateProfileSchema>;
+export type RequestUpdateProfileDTO = z.infer<
+    typeof RequestUpdateProfileSchema
+>;
 ```
 
-| Field | Type | Required | Konstrain | Catatan |
-| :--- | :--- | :--- | :--- | :--- |
-| `first_name` | `string` | ❌ | `min(1)`, `max(100)` | absent = tak diubah |
-| `last_name` | `string \| null` | ❌ | `min(1)`, `max(100)` | `null` = clear; absent = tak diubah |
-| `phone` | `string \| null` | ❌ | `min(1)`, `max(30)` | `null` = clear |
-| `whatsapp` | `string \| null` | ❌ | `min(1)`, `max(30)` | `null` = clear |
+| Field        | Type             | Required | Konstrain            | Catatan                             |
+| :----------- | :--------------- | :------- | :------------------- | :---------------------------------- |
+| `first_name` | `string`         | ❌       | `min(1)`, `max(100)` | absent = tak diubah                 |
+| `last_name`  | `string \| null` | ❌       | `min(1)`, `max(100)` | `null` = clear; absent = tak diubah |
+| `phone`      | `string \| null` | ❌       | `min(1)`, `max(30)`  | `null` = clear                      |
+| `whatsapp`   | `string \| null` | ❌       | `min(1)`, `max(30)`  | `null` = clear                      |
 
 > Konvensi PATCH: **absent = tidak diubah**, `null` = clear eksplisit (`CONVENTIONS.md §6`). `first_name` tak boleh `null` (kolom NOT NULL).
 
@@ -190,13 +193,15 @@ export const RequestChangePasswordSchema = z.object({
     current_password: z.string().min(1).max(128),
     new_password: z.string().min(8).max(128),
 });
-export type RequestChangePasswordDTO = z.infer<typeof RequestChangePasswordSchema>;
+export type RequestChangePasswordDTO = z.infer<
+    typeof RequestChangePasswordSchema
+>;
 ```
 
-| Field | Type | Required | Konstrain | Catatan |
-| :--- | :--- | :--- | :--- | :--- |
-| `current_password` | `string` | ✅ | `min(1)`, `max(128)` | `min(1)` longgar — salah → 401, bukan 400 |
-| `new_password` | `string` | ✅ | `min(8)`, `max(128)` | argon2id sebelum simpan |
+| Field              | Type     | Required | Konstrain            | Catatan                                   |
+| :----------------- | :------- | :------- | :------------------- | :---------------------------------------- |
+| `current_password` | `string` | ✅       | `min(1)`, `max(128)` | `min(1)` longgar — salah → 401, bukan 400 |
+| `new_password`     | `string` | ✅       | `min(8)`, `max(128)` | argon2id sebelum simpan                   |
 
 ### 3.3 `RequestCreateAddressSchema` — POST /api/app/me/addresses
 
@@ -211,30 +216,35 @@ export const RequestCreateAddressSchema = z.object({
     country: z.string().min(1).max(100).default("Indonesia"),
     is_primary: z.boolean().default(false),
 });
-export type RequestCreateAddressDTO = z.infer<typeof RequestCreateAddressSchema>;
+export type RequestCreateAddressDTO = z.infer<
+    typeof RequestCreateAddressSchema
+>;
 ```
 
-| Field | Type | Required | Default | Konstrain |
-| :--- | :--- | :--- | :--- | :--- |
-| `label` | `string \| null` | ❌ | — | `max(50)` |
-| `line1` | `string` | ✅ | — | `min(1)`, `max(255)` |
-| `line2` | `string \| null` | ❌ | — | `max(255)` |
-| `city` | `string` | ✅ | — | `min(1)`, `max(100)` |
-| `province` | `string \| null` | ❌ | — | `max(100)` |
-| `postal_code` | `string \| null` | ❌ | — | `max(20)` |
-| `country` | `string` | ❌ | `"Indonesia"` | `max(100)` |
-| `is_primary` | `boolean` | ❌ | `false` | `true` → unset primary lain (transaksi) |
+| Field         | Type             | Required | Default       | Konstrain                               |
+| :------------ | :--------------- | :------- | :------------ | :-------------------------------------- |
+| `label`       | `string \| null` | ❌       | —             | `max(50)`                               |
+| `line1`       | `string`         | ✅       | —             | `min(1)`, `max(255)`                    |
+| `line2`       | `string \| null` | ❌       | —             | `max(255)`                              |
+| `city`        | `string`         | ✅       | —             | `min(1)`, `max(100)`                    |
+| `province`    | `string \| null` | ❌       | —             | `max(100)`                              |
+| `postal_code` | `string \| null` | ❌       | —             | `max(20)`                               |
+| `country`     | `string`         | ❌       | `"Indonesia"` | `max(100)`                              |
+| `is_primary`  | `boolean`        | ❌       | `false`       | `true` → unset primary lain (transaksi) |
 
 ### 3.4 `RequestUpdateAddressSchema` — PATCH /api/app/me/addresses/:id
 
 ```ts
 // `country`/`is_primary` di-override TANPA .default agar field absen tidak menyuntik
 // nilai default (yang akan menimpa data eksisting saat PATCH parsial — CONVENTIONS §6).
-export const RequestUpdateAddressSchema = RequestCreateAddressSchema.partial().extend({
-    country: z.string().min(1).max(100).optional(),
-    is_primary: z.boolean().optional(),
-});
-export type RequestUpdateAddressDTO = z.infer<typeof RequestUpdateAddressSchema>;
+export const RequestUpdateAddressSchema =
+    RequestCreateAddressSchema.partial().extend({
+        country: z.string().min(1).max(100).optional(),
+        is_primary: z.boolean().optional(),
+    });
+export type RequestUpdateAddressDTO = z.infer<
+    typeof RequestUpdateAddressSchema
+>;
 ```
 
 Semua field optional (partial update), **tanpa default** — absent = tidak diubah. `is_primary: true` → unset primary lain dalam transaksi (lihat juga endpoint khusus §3.5).
@@ -244,7 +254,7 @@ Semua field optional (partial update), **tanpa default** — absent = tidak diub
 Source: `address/address.schema.ts`. Divalidasi via `validate("param", RequestAddressParamSchema)` (bukan uuid → 400).
 
 ```ts
-export const RequestAddressParamSchema = z.object({ id: z.uuid() }); // Zod v4 top-level
+export const RequestAddressParamSchema = z.object({ id: z.guid() }); // Zod v4 top-level
 export type RequestAddressParamDTO = z.infer<typeof RequestAddressParamSchema>;
 ```
 
@@ -259,13 +269,13 @@ type MeAccount = {
     id: string;
     email: string;
     status: "PENDING" | "ACTIVE" | "SUSPENDED";
-    role: string;            // Role.slug
-    created_at: string;      // ISO 8601 UTC
+    role: string; // Role.slug
+    created_at: string; // ISO 8601 UTC
 };
 type MeProfileFields = {
     first_name: string;
     last_name: string | null;
-    photo: string | null;    // URL publik S3
+    photo: string | null; // URL publik S3
     phone: string | null;
     whatsapp: string | null;
 };
@@ -306,18 +316,18 @@ type ResponseAddressItemDTO = { address: AddressData };
 
 Semua endpoint protected (Bearer) + account harus `ACTIVE`. Envelope & error contract → `CONVENTIONS.md` / `ERROR_HANDLING.md` (jangan duplikasi).
 
-| # | Method | Path | Body / Param | Resp (status) | Error utama |
-| :- | :--- | :--- | :--- | :--- | :--- |
-| 1 | GET | `/api/app/me` | — | `200 ResponseMeProfileDTO` | `401`, `403` not active |
-| 2 | PATCH | `/api/app/me` | `RequestUpdateProfileDTO` | `200 ResponseMeProfileDTO` | `400`, `401`, `403` |
-| 3 | POST | `/api/app/me/photo` | multipart `file` | `200 ResponsePhotoDTO` | `400` tipe/ukuran, `401`, `413` |
-| 4 | DELETE | `/api/app/me/photo` | — | `200 ResponseOkDTO` | `401` |
-| 5 | PATCH | `/api/app/me/password` | `RequestChangePasswordDTO` | `200 ResponseOkDTO` | `400`, `401` wrong current |
-| 6 | GET | `/api/app/me/addresses` | — | `200 ResponseAddressListDTO` | `401` |
-| 7 | POST | `/api/app/me/addresses` | `RequestCreateAddressDTO` | `201 ResponseAddressItemDTO` | `400`, `401` |
-| 8 | PATCH | `/api/app/me/addresses/:id` | `RequestUpdateAddressDTO` | `200 ResponseAddressItemDTO` | `400`, `401`, `404` |
-| 9 | DELETE | `/api/app/me/addresses/:id` | — | `200 ResponseOkDTO` | `401`, `404` |
-| 10 | PATCH | `/api/app/me/addresses/:id/primary` | — | `200 ResponseAddressItemDTO` | `401`, `404` |
+| #   | Method | Path                                | Body / Param               | Resp (status)                | Error utama                     |
+| :-- | :----- | :---------------------------------- | :------------------------- | :--------------------------- | :------------------------------ |
+| 1   | GET    | `/api/app/me`                       | —                          | `200 ResponseMeProfileDTO`   | `401`, `403` not active         |
+| 2   | PATCH  | `/api/app/me`                       | `RequestUpdateProfileDTO`  | `200 ResponseMeProfileDTO`   | `400`, `401`, `403`             |
+| 3   | POST   | `/api/app/me/photo`                 | multipart `file`           | `200 ResponsePhotoDTO`       | `400` tipe/ukuran, `401`, `413` |
+| 4   | DELETE | `/api/app/me/photo`                 | —                          | `200 ResponseOkDTO`          | `401`                           |
+| 5   | PATCH  | `/api/app/me/password`              | `RequestChangePasswordDTO` | `200 ResponseOkDTO`          | `400`, `401` wrong current      |
+| 6   | GET    | `/api/app/me/addresses`             | —                          | `200 ResponseAddressListDTO` | `401`                           |
+| 7   | POST   | `/api/app/me/addresses`             | `RequestCreateAddressDTO`  | `201 ResponseAddressItemDTO` | `400`, `401`                    |
+| 8   | PATCH  | `/api/app/me/addresses/:id`         | `RequestUpdateAddressDTO`  | `200 ResponseAddressItemDTO` | `400`, `401`, `404`             |
+| 9   | DELETE | `/api/app/me/addresses/:id`         | —                          | `200 ResponseOkDTO`          | `401`, `404`                    |
+| 10  | PATCH  | `/api/app/me/addresses/:id/primary` | —                          | `200 ResponseAddressItemDTO` | `401`, `404`                    |
 
 **Status code (match controller):** create address = **201**; sisanya **200**. Tidak ada 202 (tak ada async).
 
@@ -354,14 +364,14 @@ model Address {
 
 **Pemetaan query → index (semua ter-cover, tanpa index baru):**
 
-| Query (service) | `where` | Index |
-| :--- | :--- | :--- |
-| `user.findUnique({ account_id })` | `User.account_id` | `@unique` ✅ |
-| `address.findMany({ user_id })` | `Address.user_id` | `@@index([user_id])` ✅ |
-| `address.findFirst({ id, user_id })` (ownership) | PK + `user_id` | `@id` ✅ |
-| `address.updateMany({ user_id, is_primary:true })` (unset) | `[user_id, is_primary]` | `@@index([user_id, is_primary])` ✅ |
-| `account.findUnique({ id })` / `update` | PK | `@id` ✅ |
-| `refreshToken.updateMany({ account_id, revoked_at:null })` | `RefreshToken.account_id` | `@@index([account_id])` ✅ |
+| Query (service)                                            | `where`                   | Index                               |
+| :--------------------------------------------------------- | :------------------------ | :---------------------------------- |
+| `user.findUnique({ account_id })`                          | `User.account_id`         | `@unique` ✅                        |
+| `address.findMany({ user_id })`                            | `Address.user_id`         | `@@index([user_id])` ✅             |
+| `address.findFirst({ id, user_id })` (ownership)           | PK + `user_id`            | `@id` ✅                            |
+| `address.updateMany({ user_id, is_primary:true })` (unset) | `[user_id, is_primary]`   | `@@index([user_id, is_primary])` ✅ |
+| `account.findUnique({ id })` / `update`                    | PK                        | `@id` ✅                            |
+| `refreshToken.updateMany({ account_id, revoked_at:null })` | `RefreshToken.account_id` | `@@index([account_id])` ✅          |
 
 **Konvensi yang berubah:** `CONVENTIONS.md §3` — keluarkan `addresses` dari daftar soft-delete (jadi `accounts`, `users` saja). `DATABASE.md` — hapus `deleted_at` dari node `Address` di ERD.
 
@@ -369,16 +379,16 @@ model Address {
 
 ## 6. Error catalog
 
-| HTTP | Class | Message | Trigger |
-| :--- | :--- | :--- | :--- |
-| 400 | `ValidationError` | `"Validation failed"` + `details.issues[]` | Body tidak match Zod |
-| 400 | `ValidationError` | `"Unsupported image type"` | Foto bukan jpeg/png/webp |
-| 401 | `UnauthorizedError` | `"Bearer token required"` / `"Invalid or expired access token"` | authMiddleware |
-| 401 | `UnauthorizedError` | `"Current password is incorrect"` | Ganti password, `current_password` salah |
-| 401 | `UnauthorizedError` | `"Account not found"` | Account/user dari token (stateless) tak ada di DB (mis. akun terhapus) → FE re-login |
-| 403 | `ForbiddenError` | `"Account is not active"` | Status bukan `ACTIVE` |
-| 404 | `NotFoundError` | `"Address not found"` | Address `:id` tidak ada **atau** bukan milik user (tidak bedakan → hindari enumeration) |
-| 413 | `ApiError(413)` | `"Image too large"` | File foto > 5MB |
+| HTTP | Class               | Message                                                         | Trigger                                                                                 |
+| :--- | :------------------ | :-------------------------------------------------------------- | :-------------------------------------------------------------------------------------- |
+| 400  | `ValidationError`   | `"Validation failed"` + `details.issues[]`                      | Body tidak match Zod                                                                    |
+| 400  | `ValidationError`   | `"Unsupported image type"`                                      | Foto bukan jpeg/png/webp                                                                |
+| 401  | `UnauthorizedError` | `"Bearer token required"` / `"Invalid or expired access token"` | authMiddleware                                                                          |
+| 401  | `UnauthorizedError` | `"Current password is incorrect"`                               | Ganti password, `current_password` salah                                                |
+| 401  | `UnauthorizedError` | `"Account not found"`                                           | Account/user dari token (stateless) tak ada di DB (mis. akun terhapus) → FE re-login    |
+| 403  | `ForbiddenError`    | `"Account is not active"`                                       | Status bukan `ACTIVE`                                                                   |
+| 404  | `NotFoundError`     | `"Address not found"`                                           | Address `:id` tidak ada **atau** bukan milik user (tidak bedakan → hindari enumeration) |
+| 413  | `ApiError(413)`     | `"Image too large"`                                             | File foto > 5MB                                                                         |
 
 > Wrong `current_password` = **401** (bukan 400) supaya konsisten dengan semantik kredensial gagal dan tidak bocor lewat shape ValidationError.
 
@@ -389,6 +399,7 @@ model Address {
 **Lokasi:** profil/foto/password → `api/src/test/me/{me.service,me.route}.test.ts`; address → `api/src/test/me/address/{address.service,address.route}.test.ts`. Real-DB (reset per test); S3 & sharp di-mock di `src/test/setup.ts` (`s3Mocks`/`imageMocks`, lihat `backend-testing`).
 
 **Cakupan minimum:**
+
 - Profile: update happy, partial (absent vs null), reject `first_name:null`.
 - Password: happy + revoke semua refresh token; wrong current → 401.
 - Photo: webp conversion dipanggil, S3 put key benar, replace hapus objek lama, mime/size invalid → 400/413.
@@ -409,14 +420,14 @@ cd api && bun test src/test/me
 
 **Env (`api/.env*`, divalidasi di `src/config/env.ts`):**
 
-| Key | Contoh | Catatan |
-| :--- | :--- | :--- |
-| `S3_BUCKET` | `erp-mandalika` | nama bucket |
-| `S3_REGION` | `ap-southeast-1` | region (atau `auto` utk R2) |
-| `S3_ACCESS_KEY_ID` | … | kredensial |
-| `S3_SECRET_ACCESS_KEY` | … | kredensial |
-| `S3_ENDPOINT` | `https://…r2.cloudflarestorage.com` | opsional (non-AWS / R2 / MinIO) |
-| `S3_PUBLIC_URL` | `https://cdn.example.com` | prefix URL publik objek → disimpan di `User.photo` |
+| Key                    | Contoh                              | Catatan                                            |
+| :--------------------- | :---------------------------------- | :------------------------------------------------- |
+| `S3_BUCKET`            | `erp-mandalika`                     | nama bucket                                        |
+| `S3_REGION`            | `ap-southeast-1`                    | region (atau `auto` utk R2)                        |
+| `S3_ACCESS_KEY_ID`     | …                                   | kredensial                                         |
+| `S3_SECRET_ACCESS_KEY` | …                                   | kredensial                                         |
+| `S3_ENDPOINT`          | `https://…r2.cloudflarestorage.com` | opsional (non-AWS / R2 / MinIO)                    |
+| `S3_PUBLIC_URL`        | `https://cdn.example.com`           | prefix URL publik objek → disimpan di `User.photo` |
 
 **Aturan foto:** input jpeg/png/webp, max **5MB**; output **webp** (quality 80), resize max **512×512** (avatar); key `users/{user_id}/avatar-{timestamp}.webp`; `User.photo = ${S3_PUBLIC_URL}/${key}`. Replace/delete → derive key dari URL → `Bun.s3` delete.
 

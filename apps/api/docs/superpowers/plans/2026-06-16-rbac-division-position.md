@@ -63,25 +63,55 @@ Create:
 const _PERMISSIONS = {
     INVENTORY: {
         VIEW: { key: "inventory:view", description: "Lihat data inventory" },
-        CREATE: { key: "inventory:create", description: "Tambah data inventory" },
+        CREATE: {
+            key: "inventory:create",
+            description: "Tambah data inventory",
+        },
         UPDATE: { key: "inventory:update", description: "Edit data inventory" },
-        DELETE: { key: "inventory:delete", description: "Soft delete inventory" },
-        FORCE_DELETE: { key: "inventory:force_delete", description: "Hard delete inventory" },
+        DELETE: {
+            key: "inventory:delete",
+            description: "Soft delete inventory",
+        },
+        FORCE_DELETE: {
+            key: "inventory:force_delete",
+            description: "Hard delete inventory",
+        },
     },
     HR: {
-        EMPLOYEE_VIEW: { key: "hr:employee:view", description: "Lihat data karyawan" },
-        EMPLOYEE_CREATE: { key: "hr:employee:create", description: "Tambah karyawan" },
-        EMPLOYEE_UPDATE: { key: "hr:employee:update", description: "Edit data karyawan" },
-        LEAVE_APPROVE: { key: "hr:leave:approve", description: "Approve permohonan cuti" },
-        PAYROLL_VIEW: { key: "hr:payroll:view", description: "Lihat data payroll" },
+        EMPLOYEE_VIEW: {
+            key: "hr:employee:view",
+            description: "Lihat data karyawan",
+        },
+        EMPLOYEE_CREATE: {
+            key: "hr:employee:create",
+            description: "Tambah karyawan",
+        },
+        EMPLOYEE_UPDATE: {
+            key: "hr:employee:update",
+            description: "Edit data karyawan",
+        },
+        LEAVE_APPROVE: {
+            key: "hr:leave:approve",
+            description: "Approve permohonan cuti",
+        },
+        PAYROLL_VIEW: {
+            key: "hr:payroll:view",
+            description: "Lihat data payroll",
+        },
     },
     SYSTEM: {
-        DIVISION_MANAGE: { key: "system:division:manage", description: "Kelola divisi" },
+        DIVISION_MANAGE: {
+            key: "system:division:manage",
+            description: "Kelola divisi",
+        },
         POSITION_MANAGE: {
             key: "system:position:manage",
             description: "Kelola posisi & permissions",
         },
-        ACCOUNT_ASSIGN: { key: "system:account:assign", description: "Assign posisi ke akun" },
+        ACCOUNT_ASSIGN: {
+            key: "system:account:assign",
+            description: "Assign posisi ke akun",
+        },
     },
 } as const;
 
@@ -90,9 +120,17 @@ export const PERMISSIONS = _PERMISSIONS;
 export type PermissionKey =
     (typeof _PERMISSIONS)[keyof typeof _PERMISSIONS][keyof (typeof _PERMISSIONS)[keyof typeof _PERMISSIONS]]["key"];
 
-export function getAllPermissions(): Array<{ key: string; description: string; module: string }> {
+export function getAllPermissions(): Array<{
+    key: string;
+    description: string;
+    module: string;
+}> {
     return Object.entries(_PERMISSIONS).flatMap(([module, perms]) =>
-        Object.values(perms).map((p) => ({ key: p.key, description: p.description, module })),
+        Object.values(perms).map((p) => ({
+            key: p.key,
+            description: p.description,
+            module,
+        })),
     );
 }
 
@@ -606,7 +644,9 @@ Dengan:
 let staffPositionId: string;
 
 beforeAll(async () => {
-    const position = await prisma.position.findUnique({ where: { slug: "staff" } });
+    const position = await prisma.position.findUnique({
+        where: { slug: "staff" },
+    });
     if (!position) throw new Error("staff position not found — run seed first");
     staffPositionId = position.id;
 });
@@ -689,7 +729,11 @@ const slugRegex = /^[a-z0-9-]+$/;
 
 export const RequestDivisionSchema = z.object({
     name: z.string().min(1, "Nama wajib diisi").max(100),
-    slug: z.string().min(1).max(100).regex(slugRegex, "Slug: huruf kecil, angka, dan tanda -"),
+    slug: z
+        .string()
+        .min(1)
+        .max(100)
+        .regex(slugRegex, "Slug: huruf kecil, angka, dan tanda -"),
 });
 // Update = RequestDivisionSchema.partial() — langsung di route, tidak perlu schema baru
 
@@ -700,7 +744,7 @@ export const QueryDivisionSchema = z.object({
 });
 
 export const ResponseDivisionSchema = RequestDivisionSchema.extend({
-    id: z.string().uuid(),
+    id: z.string().guid(),
     created_at: z.coerce.date(),
     updated_at: z.coerce.date(),
     deleted_at: z.coerce.date().nullable(),
@@ -713,7 +757,9 @@ export const ChangeVisibilityQuerySchema = z.object({
 export type RequestDivisionDTO = z.infer<typeof RequestDivisionSchema>;
 export type QueryDivisionDTO = z.infer<typeof QueryDivisionSchema>;
 export type ResponseDivisionDTO = z.infer<typeof ResponseDivisionSchema>;
-export type ChangeVisibilityQueryDTO = z.infer<typeof ChangeVisibilityQuerySchema>;
+export type ChangeVisibilityQueryDTO = z.infer<
+    typeof ChangeVisibilityQuerySchema
+>;
 ```
 
 - [ ] **Step 2: Tulis failing tests**
@@ -735,12 +781,17 @@ import { ConflictError, NotFoundError } from "../../lib/errors.js";
 const SLUG_PREFIX = `test-div-${Date.now()}`;
 
 afterAll(async () => {
-    await prisma.division.deleteMany({ where: { slug: { startsWith: "test-div-" } } });
+    await prisma.division.deleteMany({
+        where: { slug: { startsWith: "test-div-" } },
+    });
 });
 
 describe("createDivision", () => {
     test("creates division and returns it", async () => {
-        const div = await createDivision({ name: "Test Finance", slug: `${SLUG_PREFIX}-finance` });
+        const div = await createDivision({
+            name: "Test Finance",
+            slug: `${SLUG_PREFIX}-finance`,
+        });
         expect(div.name).toBe("Test Finance");
         expect(div.slug).toBe(`${SLUG_PREFIX}-finance`);
         expect(div.deleted_at).toBeNull();
@@ -749,7 +800,9 @@ describe("createDivision", () => {
     test("throws ConflictError on duplicate slug", async () => {
         const slug = `${SLUG_PREFIX}-dup`;
         await createDivision({ name: "Dup1", slug });
-        await expect(createDivision({ name: "Dup2", slug })).rejects.toThrow(ConflictError);
+        await expect(createDivision({ name: "Dup2", slug })).rejects.toThrow(
+            ConflictError,
+        );
     });
 });
 
@@ -764,42 +817,62 @@ describe("listDivisions", () => {
 
 describe("getDivision", () => {
     test("returns division by id", async () => {
-        const created = await createDivision({ name: "Get Test", slug: `${SLUG_PREFIX}-get` });
+        const created = await createDivision({
+            name: "Get Test",
+            slug: `${SLUG_PREFIX}-get`,
+        });
         const found = await getDivision(created.id);
         expect(found.id).toBe(created.id);
     });
 
     test("throws NotFoundError if not found", async () => {
-        await expect(getDivision("00000000-0000-0000-0000-000000000000")).rejects.toThrow(
-            NotFoundError,
-        );
+        await expect(
+            getDivision("00000000-0000-0000-0000-000000000000"),
+        ).rejects.toThrow(NotFoundError);
     });
 });
 
 describe("updateDivision", () => {
     test("updates division name", async () => {
-        const div = await createDivision({ name: "Old Name", slug: `${SLUG_PREFIX}-upd` });
+        const div = await createDivision({
+            name: "Old Name",
+            slug: `${SLUG_PREFIX}-upd`,
+        });
         const updated = await updateDivision(div.id, { name: "New Name" });
         expect(updated.name).toBe("New Name");
     });
 
     test("throws ConflictError on duplicate slug", async () => {
-        const a = await createDivision({ name: "A", slug: `${SLUG_PREFIX}-conf-a` });
-        const b = await createDivision({ name: "B", slug: `${SLUG_PREFIX}-conf-b` });
-        await expect(updateDivision(b.id, { slug: a.slug })).rejects.toThrow(ConflictError);
+        const a = await createDivision({
+            name: "A",
+            slug: `${SLUG_PREFIX}-conf-a`,
+        });
+        const b = await createDivision({
+            name: "B",
+            slug: `${SLUG_PREFIX}-conf-b`,
+        });
+        await expect(updateDivision(b.id, { slug: a.slug })).rejects.toThrow(
+            ConflictError,
+        );
     });
 });
 
 describe("changeVisibilitiesDivision", () => {
     test("hide: sets deleted_at", async () => {
-        const div = await createDivision({ name: "ToHide", slug: `${SLUG_PREFIX}-hide` });
+        const div = await createDivision({
+            name: "ToHide",
+            slug: `${SLUG_PREFIX}-hide`,
+        });
         await changeVisibilitiesDivision(div.id, "hide");
         const raw = await prisma.division.findUnique({ where: { id: div.id } });
         expect(raw?.deleted_at).not.toBeNull();
     });
 
     test("show: clears deleted_at on hidden division", async () => {
-        const div = await createDivision({ name: "ToShow", slug: `${SLUG_PREFIX}-show` });
+        const div = await createDivision({
+            name: "ToShow",
+            slug: `${SLUG_PREFIX}-show`,
+        });
         await changeVisibilitiesDivision(div.id, "hide");
         await changeVisibilitiesDivision(div.id, "show");
         const raw = await prisma.division.findUnique({ where: { id: div.id } });
@@ -807,29 +880,50 @@ describe("changeVisibilitiesDivision", () => {
     });
 
     test("hide: throws ConflictError if already hidden", async () => {
-        const div = await createDivision({ name: "AlreadyHidden", slug: `${SLUG_PREFIX}-ahide` });
+        const div = await createDivision({
+            name: "AlreadyHidden",
+            slug: `${SLUG_PREFIX}-ahide`,
+        });
         await changeVisibilitiesDivision(div.id, "hide");
-        await expect(changeVisibilitiesDivision(div.id, "hide")).rejects.toThrow(ConflictError);
+        await expect(
+            changeVisibilitiesDivision(div.id, "hide"),
+        ).rejects.toThrow(ConflictError);
     });
 
     test("show: throws ConflictError if already visible", async () => {
-        const div = await createDivision({ name: "AlreadyVisible", slug: `${SLUG_PREFIX}-ashow` });
-        await expect(changeVisibilitiesDivision(div.id, "show")).rejects.toThrow(ConflictError);
+        const div = await createDivision({
+            name: "AlreadyVisible",
+            slug: `${SLUG_PREFIX}-ashow`,
+        });
+        await expect(
+            changeVisibilitiesDivision(div.id, "show"),
+        ).rejects.toThrow(ConflictError);
     });
 });
 
 describe("hardDeleteDivision", () => {
     test("deletes division when no positions exist", async () => {
-        const div = await createDivision({ name: "ToHardDel", slug: `${SLUG_PREFIX}-hdel` });
+        const div = await createDivision({
+            name: "ToHardDel",
+            slug: `${SLUG_PREFIX}-hdel`,
+        });
         await hardDeleteDivision(div.id);
         const raw = await prisma.division.findUnique({ where: { id: div.id } });
         expect(raw).toBeNull();
     });
 
     test("throws ConflictError when positions still exist", async () => {
-        const div = await createDivision({ name: "WithPos", slug: `${SLUG_PREFIX}-wpos` });
+        const div = await createDivision({
+            name: "WithPos",
+            slug: `${SLUG_PREFIX}-wpos`,
+        });
         await prisma.position.create({
-            data: { division_id: div.id, name: "P", slug: `${SLUG_PREFIX}-p`, permissions: [] },
+            data: {
+                division_id: div.id,
+                name: "P",
+                slug: `${SLUG_PREFIX}-p`,
+                permissions: [],
+            },
         });
         await expect(hardDeleteDivision(div.id)).rejects.toThrow(ConflictError);
     });
@@ -851,13 +945,17 @@ Expected: `Cannot find module '../../modules/application/rbac/division/division.
 import prisma from "../../../../config/prisma.js";
 import { ConflictError, NotFoundError } from "../../../../lib/errors.js";
 import { isPrismaUniqueError } from "../../../../lib/prisma-errors.js";
-import type { RequestDivisionDTO, QueryDivisionDTO } from "./division.schema.js";
+import type {
+    RequestDivisionDTO,
+    QueryDivisionDTO,
+} from "./division.schema.js";
 
 export async function createDivision(data: RequestDivisionDTO) {
     try {
         return await prisma.division.create({ data });
     } catch (err: unknown) {
-        if (isPrismaUniqueError(err)) throw new ConflictError("Slug sudah digunakan");
+        if (isPrismaUniqueError(err))
+            throw new ConflictError("Slug sudah digunakan");
         throw err;
     }
 }
@@ -866,7 +964,9 @@ export async function listDivisions(query: QueryDivisionDTO) {
     const { page, take, search } = query;
     const where = {
         deleted_at: null,
-        ...(search && { name: { contains: search, mode: "insensitive" as const } }),
+        ...(search && {
+            name: { contains: search, mode: "insensitive" as const },
+        }),
     };
     const [items, total] = await Promise.all([
         prisma.division.findMany({
@@ -881,17 +981,23 @@ export async function listDivisions(query: QueryDivisionDTO) {
 }
 
 export async function getDivision(id: string) {
-    const div = await prisma.division.findFirst({ where: { id, deleted_at: null } });
+    const div = await prisma.division.findFirst({
+        where: { id, deleted_at: null },
+    });
     if (!div) throw new NotFoundError("Division tidak ditemukan");
     return div;
 }
 
-export async function updateDivision(id: string, data: Partial<RequestDivisionDTO>) {
+export async function updateDivision(
+    id: string,
+    data: Partial<RequestDivisionDTO>,
+) {
     await getDivision(id);
     try {
         return await prisma.division.update({ where: { id }, data });
     } catch (err: unknown) {
-        if (isPrismaUniqueError(err)) throw new ConflictError("Slug sudah digunakan");
+        if (isPrismaUniqueError(err))
+            throw new ConflictError("Slug sudah digunakan");
         throw err;
     }
 }
@@ -913,7 +1019,9 @@ export async function changeVisibilitiesDivision(
             where: { position: { division_id: id }, deleted_at: null },
         });
         if (activeAccounts > 0)
-            throw new ConflictError(`Divisi memiliki ${activeAccounts} akun aktif`);
+            throw new ConflictError(
+                `Divisi memiliki ${activeAccounts} akun aktif`,
+            );
     }
 
     return prisma.division.update({
@@ -925,9 +1033,13 @@ export async function changeVisibilitiesDivision(
 export async function hardDeleteDivision(id: string) {
     await getDivision(id);
 
-    const positionCount = await prisma.position.count({ where: { division_id: id } });
+    const positionCount = await prisma.position.count({
+        where: { division_id: id },
+    });
     if (positionCount > 0)
-        throw new ConflictError(`Hapus ${positionCount} position dulu sebelum hapus divisi`);
+        throw new ConflictError(
+            `Hapus ${positionCount} position dulu sebelum hapus divisi`,
+        );
 
     return prisma.division.delete({ where: { id } });
 }
@@ -969,9 +1081,13 @@ import { z } from "zod";
 const slugRegex = /^[a-z0-9-]+$/;
 
 export const RequestPositionSchema = z.object({
-    division_id: z.string().uuid("division_id harus UUID"),
+    division_id: z.string().guid("division_id harus UUID"),
     name: z.string().min(1, "Nama wajib diisi").max(100),
-    slug: z.string().min(1).max(100).regex(slugRegex, "Slug: huruf kecil, angka, dan tanda -"),
+    slug: z
+        .string()
+        .min(1)
+        .max(100)
+        .regex(slugRegex, "Slug: huruf kecil, angka, dan tanda -"),
     permissions: z.array(z.string().max(100)).default([]),
 });
 // Update = RequestPositionSchema.omit({ permissions: true }).partial() — langsung di route
@@ -981,7 +1097,7 @@ export const RequestPositionPermissionSchema = z.object({
 });
 
 export const ResponsePositionSchema = RequestPositionSchema.extend({
-    id: z.string().uuid(),
+    id: z.string().guid(),
     is_system: z.boolean(),
     created_at: z.coerce.date(),
     updated_at: z.coerce.date(),
@@ -992,11 +1108,11 @@ export const QueryPositionSchema = z.object({
     page: z.coerce.number().int().min(1).default(1),
     take: z.coerce.number().int().min(1).max(100).default(20),
     search: z.string().optional(),
-    division_id: z.string().uuid().optional(),
+    division_id: z.string().guid().optional(),
 });
 
 export const RequestPositionAssignSchema = z.object({
-    position_id: z.string().uuid("position_id harus UUID"),
+    position_id: z.string().guid("position_id harus UUID"),
 });
 
 export type RequestPositionDTO = z.infer<typeof RequestPositionSchema>;
@@ -1005,7 +1121,9 @@ export type RequestPositionPermissionDTO = z.infer<
 >;
 export type ResponsePositionDTO = z.infer<typeof ResponsePositionSchema>;
 export type QueryPositionDTO = z.infer<typeof QueryPositionSchema>;
-export type RequestPositionAssignDTO = z.infer<typeof RequestPositionAssignSchema>;
+export type RequestPositionAssignDTO = z.infer<
+    typeof RequestPositionAssignSchema
+>;
 ```
 
 - [ ] **Step 2: Tulis failing tests**
@@ -1023,7 +1141,12 @@ import {
     softDeletePosition,
     hardDeletePosition,
 } from "../../modules/application/rbac/position/position.service.js";
-import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../../lib/errors.js";
+import {
+    ConflictError,
+    ForbiddenError,
+    NotFoundError,
+    ValidationError,
+} from "../../lib/errors.js";
 
 const PREFIX = `test-pos-${Date.now()}`;
 let divisionId: string;
@@ -1036,8 +1159,12 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-    await prisma.position.deleteMany({ where: { slug: { startsWith: "test-pos-" } } });
-    await prisma.division.deleteMany({ where: { slug: { startsWith: "test-pos-" } } });
+    await prisma.position.deleteMany({
+        where: { slug: { startsWith: "test-pos-" } },
+    });
+    await prisma.division.deleteMany({
+        where: { slug: { startsWith: "test-pos-" } },
+    });
 });
 
 describe("createPosition", () => {
@@ -1055,9 +1182,19 @@ describe("createPosition", () => {
 
     test("throws ConflictError on duplicate slug", async () => {
         const slug = `${PREFIX}-dup`;
-        await createPosition({ division_id: divisionId, name: "Dup1", slug, permissions: [] });
+        await createPosition({
+            division_id: divisionId,
+            name: "Dup1",
+            slug,
+            permissions: [],
+        });
         await expect(
-            createPosition({ division_id: divisionId, name: "Dup2", slug, permissions: [] }),
+            createPosition({
+                division_id: divisionId,
+                name: "Dup2",
+                slug,
+                permissions: [],
+            }),
         ).rejects.toThrow(ConflictError);
     });
 });
@@ -1069,8 +1206,14 @@ describe("listPositions", () => {
     });
 
     test("filters by division_id", async () => {
-        const result = await listPositions({ page: 1, take: 50, division_id: divisionId });
-        expect(result.items.every((p) => p.division_id === divisionId)).toBe(true);
+        const result = await listPositions({
+            page: 1,
+            take: 50,
+            division_id: divisionId,
+        });
+        expect(result.items.every((p) => p.division_id === divisionId)).toBe(
+            true,
+        );
     });
 });
 
@@ -1087,9 +1230,9 @@ describe("getPosition", () => {
     });
 
     test("throws NotFoundError", async () => {
-        await expect(getPosition("00000000-0000-0000-0000-000000000000")).rejects.toThrow(
-            NotFoundError,
-        );
+        await expect(
+            getPosition("00000000-0000-0000-0000-000000000000"),
+        ).rejects.toThrow(NotFoundError);
     });
 });
 
@@ -1105,7 +1248,10 @@ describe("updatePositionPermissions", () => {
             "inventory:view",
             "inventory:create",
         ]);
-        expect(updated.permissions).toEqual(["inventory:view", "inventory:create"]);
+        expect(updated.permissions).toEqual([
+            "inventory:view",
+            "inventory:create",
+        ]);
     });
 
     test("throws ValidationError on invalid permission key", async () => {
@@ -1115,9 +1261,9 @@ describe("updatePositionPermissions", () => {
             slug: `${PREFIX}-badperm`,
             permissions: [],
         });
-        await expect(updatePositionPermissions(pos.id, ["this:is:invalid"])).rejects.toThrow(
-            ValidationError,
-        );
+        await expect(
+            updatePositionPermissions(pos.id, ["this:is:invalid"]),
+        ).rejects.toThrow(ValidationError);
     });
 });
 
@@ -1135,9 +1281,13 @@ describe("softDeletePosition", () => {
     });
 
     test("throws ForbiddenError on is_system position", async () => {
-        const sysPos = await prisma.position.findFirst({ where: { is_system: true } });
+        const sysPos = await prisma.position.findFirst({
+            where: { is_system: true },
+        });
         if (!sysPos) throw new Error("no system position — run seed");
-        await expect(softDeletePosition(sysPos.id)).rejects.toThrow(ForbiddenError);
+        await expect(softDeletePosition(sysPos.id)).rejects.toThrow(
+            ForbiddenError,
+        );
     });
 });
 
@@ -1150,7 +1300,9 @@ describe("hardDeletePosition", () => {
             permissions: [],
         });
         await hardDeletePosition(pos.id);
-        expect(await prisma.position.findUnique({ where: { id: pos.id } })).toBeNull();
+        expect(
+            await prisma.position.findUnique({ where: { id: pos.id } }),
+        ).toBeNull();
     });
 });
 ```
@@ -1176,13 +1328,20 @@ import {
 } from "../../../../lib/errors.js";
 import { isPrismaUniqueError } from "../../../../lib/prisma-errors.js";
 import { isValidPermissionKey } from "../../../../lib/permissions.js";
-import type { RequestPositionDTO, QueryPositionDTO } from "./position.schema.js";
+import type {
+    RequestPositionDTO,
+    QueryPositionDTO,
+} from "./position.schema.js";
 
 export async function createPosition(data: RequestPositionDTO) {
     try {
-        return await prisma.position.create({ data, include: { division: true } });
+        return await prisma.position.create({
+            data,
+            include: { division: true },
+        });
     } catch (err: unknown) {
-        if (isPrismaUniqueError(err)) throw new ConflictError("Slug sudah digunakan");
+        if (isPrismaUniqueError(err))
+            throw new ConflictError("Slug sudah digunakan");
         throw err;
     }
 }
@@ -1192,7 +1351,9 @@ export async function listPositions(query: QueryPositionDTO) {
     const where = {
         deleted_at: null,
         ...(division_id && { division_id }),
-        ...(search && { name: { contains: search, mode: "insensitive" as const } }),
+        ...(search && {
+            name: { contains: search, mode: "insensitive" as const },
+        }),
     };
     const [items, total] = await Promise.all([
         prisma.position.findMany({
@@ -1222,18 +1383,28 @@ export async function updatePosition(
 ) {
     await getPosition(id);
     try {
-        return await prisma.position.update({ where: { id }, data, include: { division: true } });
+        return await prisma.position.update({
+            where: { id },
+            data,
+            include: { division: true },
+        });
     } catch (err: unknown) {
-        if (isPrismaUniqueError(err)) throw new ConflictError("Slug sudah digunakan");
+        if (isPrismaUniqueError(err))
+            throw new ConflictError("Slug sudah digunakan");
         throw err;
     }
 }
 
-export async function updatePositionPermissions(id: string, permissions: string[]) {
+export async function updatePositionPermissions(
+    id: string,
+    permissions: string[],
+) {
     await getPosition(id);
     const invalidKeys = permissions.filter((k) => !isValidPermissionKey(k));
     if (invalidKeys.length > 0)
-        throw new ValidationError(`Permission key tidak valid: ${invalidKeys.join(", ")}`);
+        throw new ValidationError(
+            `Permission key tidak valid: ${invalidKeys.join(", ")}`,
+        );
 
     return prisma.position.update({
         where: { id },
@@ -1244,35 +1415,49 @@ export async function updatePositionPermissions(id: string, permissions: string[
 
 export async function softDeletePosition(id: string) {
     const pos = await getPosition(id);
-    if (pos.is_system) throw new ForbiddenError("System position tidak bisa dihapus");
+    if (pos.is_system)
+        throw new ForbiddenError("System position tidak bisa dihapus");
 
     const activeAccounts = await prisma.account.count({
         where: { position_id: id, deleted_at: null },
     });
     if (activeAccounts > 0)
-        throw new ConflictError(`Position digunakan oleh ${activeAccounts} akun aktif`);
+        throw new ConflictError(
+            `Position digunakan oleh ${activeAccounts} akun aktif`,
+        );
 
-    return prisma.position.update({ where: { id }, data: { deleted_at: new Date() } });
+    return prisma.position.update({
+        where: { id },
+        data: { deleted_at: new Date() },
+    });
 }
 
 export async function hardDeletePosition(id: string) {
     const pos = await getPosition(id);
-    if (pos.is_system) throw new ForbiddenError("System position tidak bisa dihapus");
+    if (pos.is_system)
+        throw new ForbiddenError("System position tidak bisa dihapus");
 
     const activeAccounts = await prisma.account.count({
         where: { position_id: id, deleted_at: null },
     });
     if (activeAccounts > 0)
-        throw new ConflictError(`Position digunakan oleh ${activeAccounts} akun aktif`);
+        throw new ConflictError(
+            `Position digunakan oleh ${activeAccounts} akun aktif`,
+        );
 
     return prisma.position.delete({ where: { id } });
 }
 
-export async function assignPositionToAccount(accountId: string, positionId: string) {
+export async function assignPositionToAccount(
+    accountId: string,
+    positionId: string,
+) {
     const pos = await getPosition(positionId);
     if (!pos) throw new NotFoundError("Position tidak ditemukan");
 
-    const account = await prisma.account.findFirst({ where: { id: accountId, deleted_at: null } });
+    const account = await prisma.account.findFirst({
+        where: { id: accountId, deleted_at: null },
+    });
     if (!account) throw new NotFoundError("Account tidak ditemukan");
 
     return prisma.account.update({
@@ -1323,7 +1508,11 @@ import { sendSuccess } from "../../../../lib/api.response.js";
 import { getValidated } from "../../../../lib/validator.js";
 import { logActivity } from "../../../../lib/activity.js";
 import * as svc from "./division.service.js";
-import type { RequestDivisionDTO, QueryDivisionDTO, ChangeVisibilityQueryDTO } from "./division.schema.js";
+import type {
+    RequestDivisionDTO,
+    QueryDivisionDTO,
+    ChangeVisibilityQueryDTO,
+} from "./division.schema.js";
 
 export async function listDivisionsHandler(c: Context) {
     const query = getValidated<QueryDivisionDTO>(c, "query");
@@ -1385,7 +1574,11 @@ export async function hardDeleteDivisionHandler(c: Context) {
 import { Hono } from "hono";
 import { requirePerm } from "../../../../middleware/permission.js";
 import { validate } from "../../../../lib/validator.js";
-import { RequestDivisionSchema, QueryDivisionSchema, ChangeVisibilityQuerySchema } from "./division.schema.js";
+import {
+    RequestDivisionSchema,
+    QueryDivisionSchema,
+    ChangeVisibilityQuerySchema,
+} from "./division.schema.js";
 import {
     listDivisionsHandler,
     createDivisionHandler,
@@ -1410,7 +1603,11 @@ divisionRoute.post(
     validate("json", RequestDivisionSchema),
     createDivisionHandler,
 );
-divisionRoute.get("/:id", requirePerm("system:division:manage"), getDivisionHandler);
+divisionRoute.get(
+    "/:id",
+    requirePerm("system:division:manage"),
+    getDivisionHandler,
+);
 divisionRoute.patch(
     "/:id",
     requirePerm("system:division:manage"),
@@ -1423,7 +1620,11 @@ divisionRoute.patch(
     validate("query", ChangeVisibilityQuerySchema),
     changeVisibilitiesDivisionHandler,
 );
-divisionRoute.delete("/:id/hard", requirePerm("system:division:manage"), hardDeleteDivisionHandler);
+divisionRoute.delete(
+    "/:id/hard",
+    requirePerm("system:division:manage"),
+    hardDeleteDivisionHandler,
+);
 
 export default divisionRoute;
 ```
@@ -1463,7 +1664,10 @@ export async function getPositionHandler(c: Context) {
 
 export async function updatePositionHandler(c: Context) {
     const { id } = c.req.param();
-    const body = getValidated<Partial<Omit<RequestPositionDTO, "permissions">>>(c, "json");
+    const body = getValidated<Partial<Omit<RequestPositionDTO, "permissions">>>(
+        c,
+        "json",
+    );
     const result = await svc.updatePosition(id, body);
     await logActivity(c, "UPDATE", `Position "${result.name}" diperbarui`);
     return sendSuccess(c, result);
@@ -1473,7 +1677,11 @@ export async function updatePositionPermissionsHandler(c: Context) {
     const { id } = c.req.param();
     const body = getValidated<RequestPositionPermissionDTO>(c, "json");
     const result = await svc.updatePositionPermissions(id, body.permissions);
-    await logActivity(c, "UPDATE", `Permissions Position "${result.name}" diperbarui`);
+    await logActivity(
+        c,
+        "UPDATE",
+        `Permissions Position "${result.name}" diperbarui`,
+    );
     return sendSuccess(c, result);
 }
 
@@ -1497,7 +1705,11 @@ export async function assignPositionHandler(c: Context) {
     const { id } = c.req.param();
     const body = getValidated<RequestPositionAssignDTO>(c, "json");
     const result = await svc.assignPositionToAccount(id, body.position_id);
-    await logActivity(c, "UPDATE", `Account ${id} di-assign ke position ${body.position_id}`);
+    await logActivity(
+        c,
+        "UPDATE",
+        `Account ${id} di-assign ke position ${body.position_id}`,
+    );
     return sendSuccess(c, result);
 }
 ```
@@ -1539,11 +1751,18 @@ positionRoute.post(
     validate("json", RequestPositionSchema),
     createPositionHandler,
 );
-positionRoute.get("/:id", requirePerm("system:position:manage"), getPositionHandler);
+positionRoute.get(
+    "/:id",
+    requirePerm("system:position:manage"),
+    getPositionHandler,
+);
 positionRoute.patch(
     "/:id",
     requirePerm("system:position:manage"),
-    validate("json", RequestPositionSchema.omit({ permissions: true }).partial()),
+    validate(
+        "json",
+        RequestPositionSchema.omit({ permissions: true }).partial(),
+    ),
     updatePositionHandler,
 );
 positionRoute.put(
@@ -1552,8 +1771,16 @@ positionRoute.put(
     validate("json", RequestPositionPermissionSchema),
     updatePositionPermissionsHandler,
 );
-positionRoute.delete("/:id", requirePerm("system:position:manage"), softDeletePositionHandler);
-positionRoute.delete("/:id/hard", requirePerm("system:position:manage"), hardDeletePositionHandler);
+positionRoute.delete(
+    "/:id",
+    requirePerm("system:position:manage"),
+    softDeletePositionHandler,
+);
+positionRoute.delete(
+    "/:id/hard",
+    requirePerm("system:position:manage"),
+    hardDeletePositionHandler,
+);
 
 export default positionRoute;
 ```
@@ -1582,7 +1809,11 @@ import type { RequestUser } from "../../../../types/index.js";
 
 const permissionRoute = new Hono<{ Variables: { user: RequestUser } }>();
 
-permissionRoute.get("/", requirePerm("system:position:manage"), listPermissionsHandler);
+permissionRoute.get(
+    "/",
+    requirePerm("system:position:manage"),
+    listPermissionsHandler,
+);
 
 export default permissionRoute;
 ```
@@ -1704,17 +1935,29 @@ let superToken: string;
 let noPermToken: string;
 
 beforeAll(async () => {
-    superToken = await encryptAccess({ sub: "test-admin", role: "superadmin", perms: ALL_PERMS });
-    noPermToken = await encryptAccess({ sub: "test-staff", role: "staff", perms: [] });
+    superToken = await encryptAccess({
+        sub: "test-admin",
+        role: "superadmin",
+        perms: ALL_PERMS,
+    });
+    noPermToken = await encryptAccess({
+        sub: "test-staff",
+        role: "staff",
+        perms: [],
+    });
 });
 
 const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
 
 describe("GET /api/app/rbac/permissions", () => {
     test("200 with all permission items", async () => {
-        const res = await app.request("/api/app/rbac/permissions", { headers: auth(superToken) });
+        const res = await app.request("/api/app/rbac/permissions", {
+            headers: auth(superToken),
+        });
         expect(res.status).toBe(200);
-        const body = (await res.json()) as { data: Array<{ key: string; module: string }> };
+        const body = (await res.json()) as {
+            data: Array<{ key: string; module: string }>;
+        };
         expect(body.data.length).toBeGreaterThan(0);
         expect(body.data[0]).toHaveProperty("key");
         expect(body.data[0]).toHaveProperty("module");
@@ -1726,7 +1969,9 @@ describe("GET /api/app/rbac/permissions", () => {
     });
 
     test("403 without permission", async () => {
-        const res = await app.request("/api/app/rbac/permissions", { headers: auth(noPermToken) });
+        const res = await app.request("/api/app/rbac/permissions", {
+            headers: auth(noPermToken),
+        });
         expect(res.status).toBe(403);
     });
 });
@@ -1747,7 +1992,11 @@ const PREFIX = `rdtst-${Date.now()}`;
 let superToken: string;
 
 beforeAll(async () => {
-    superToken = await encryptAccess({ sub: "test-admin", role: "superadmin", perms: ALL_PERMS });
+    superToken = await encryptAccess({
+        sub: "test-admin",
+        role: "superadmin",
+        perms: ALL_PERMS,
+    });
 });
 
 const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
@@ -1758,10 +2007,15 @@ describe("POST /api/app/rbac/divisions", () => {
         const res = await app.request("/api/app/rbac/divisions", {
             method: "POST",
             headers: { ...auth(superToken), ...json },
-            body: JSON.stringify({ name: "Route Test Div", slug: `${PREFIX}-div` }),
+            body: JSON.stringify({
+                name: "Route Test Div",
+                slug: `${PREFIX}-div`,
+            }),
         });
         expect(res.status).toBe(201);
-        const body = (await res.json()) as { data: { id: string; slug: string } };
+        const body = (await res.json()) as {
+            data: { id: string; slug: string };
+        };
         expect(body.data.slug).toBe(`${PREFIX}-div`);
         await prisma.division.delete({ where: { id: body.data.id } });
     });
@@ -1781,9 +2035,13 @@ describe("POST /api/app/rbac/divisions", () => {
 
 describe("GET /api/app/rbac/divisions", () => {
     test("200 returns paginated list", async () => {
-        const res = await app.request("/api/app/rbac/divisions", { headers: auth(superToken) });
+        const res = await app.request("/api/app/rbac/divisions", {
+            headers: auth(superToken),
+        });
         expect(res.status).toBe(200);
-        const body = (await res.json()) as { data: { items: unknown[]; total: number } };
+        const body = (await res.json()) as {
+            data: { items: unknown[]; total: number };
+        };
         expect(body.data).toHaveProperty("items");
         expect(body.data).toHaveProperty("total");
     });
@@ -1805,7 +2063,11 @@ const PREFIX = `rptst-${Date.now()}`;
 let superToken: string;
 
 beforeAll(async () => {
-    superToken = await encryptAccess({ sub: "test-admin", role: "superadmin", perms: ALL_PERMS });
+    superToken = await encryptAccess({
+        sub: "test-admin",
+        role: "superadmin",
+        perms: ALL_PERMS,
+    });
 });
 
 const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
@@ -1839,13 +2101,21 @@ describe("PUT /api/app/rbac/positions/:id/permissions", () => {
             data: { name: "PermRouteDiv", slug: `${PREFIX}-prd2` },
         });
         const pos = await prisma.position.create({
-            data: { division_id: div.id, name: "PP", slug: `${PREFIX}-pp`, permissions: [] },
+            data: {
+                division_id: div.id,
+                name: "PP",
+                slug: `${PREFIX}-pp`,
+                permissions: [],
+            },
         });
-        const res = await app.request(`/api/app/rbac/positions/${pos.id}/permissions`, {
-            method: "PUT",
-            headers: { ...auth(superToken), ...json },
-            body: JSON.stringify({ permissions: ["inventory:view"] }),
-        });
+        const res = await app.request(
+            `/api/app/rbac/positions/${pos.id}/permissions`,
+            {
+                method: "PUT",
+                headers: { ...auth(superToken), ...json },
+                body: JSON.stringify({ permissions: ["inventory:view"] }),
+            },
+        );
         expect(res.status).toBe(200);
         const body = (await res.json()) as { data: { permissions: string[] } };
         expect(body.data.permissions).toContain("inventory:view");
@@ -1858,13 +2128,21 @@ describe("PUT /api/app/rbac/positions/:id/permissions", () => {
             data: { name: "BadPermDiv", slug: `${PREFIX}-bpd` },
         });
         const pos = await prisma.position.create({
-            data: { division_id: div.id, name: "BP", slug: `${PREFIX}-bp`, permissions: [] },
+            data: {
+                division_id: div.id,
+                name: "BP",
+                slug: `${PREFIX}-bp`,
+                permissions: [],
+            },
         });
-        const res = await app.request(`/api/app/rbac/positions/${pos.id}/permissions`, {
-            method: "PUT",
-            headers: { ...auth(superToken), ...json },
-            body: JSON.stringify({ permissions: ["invalid:key:xxx"] }),
-        });
+        const res = await app.request(
+            `/api/app/rbac/positions/${pos.id}/permissions`,
+            {
+                method: "PUT",
+                headers: { ...auth(superToken), ...json },
+                body: JSON.stringify({ permissions: ["invalid:key:xxx"] }),
+            },
+        );
         expect(res.status).toBe(400);
         await prisma.position.delete({ where: { id: pos.id } });
         await prisma.division.delete({ where: { id: div.id } });

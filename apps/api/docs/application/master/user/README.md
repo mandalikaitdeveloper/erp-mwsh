@@ -4,19 +4,19 @@ Modul read-only untuk memilih user di form aplikasi. **Status: Contract only, BE
 
 ## 0. Meta
 
-| Key | Value |
-|---|---|
-| Base path | `/api/app/master/users` |
-| Source | `src/modules/application/master/user/` (planned) |
-| Tests | `src/test/master/user/` (planned) |
-| Prisma models | `Account`, `User`, `Position` |
-| Middleware | `authenticate` → `requireActive` → `requirePerm('master:user:read')` |
+| Key           | Value                                                                |
+| ------------- | -------------------------------------------------------------------- |
+| Base path     | `/api/app/master/users`                                              |
+| Source        | `src/modules/application/master/user/` (planned)                     |
+| Tests         | `src/test/master/user/` (planned)                                    |
+| Prisma models | `Account`, `User`, `Position`                                        |
+| Middleware    | `authenticate` → `requireActive` → `requirePerm('master:user:read')` |
 
 ## 1. Scope & Fitur
 
-| Fitur | Method | Endpoint |
-|---|---|---|
-| List & search users (selector) | GET | `/api/app/master/users` |
+| Fitur                          | Method | Endpoint                |
+| ------------------------------ | ------ | ----------------------- |
+| List & search users (selector) | GET    | `/api/app/master/users` |
 
 **Out of scope:** Mutations (create/update/delete) diurus di modul `user`, self-service di modul `me`, hydration-by-id/status override tidak diperlukan (YAGNI).
 
@@ -50,51 +50,49 @@ import { z } from "zod";
 
 // ─── Query ────────────────────────────────────────────────────────
 export const QueryMasterUserSchema = z.object({
-  search: z
-    .string({ message: "Pencarian harus berupa teks" })
-    .optional(), // ILIKE pada first_name, last_name, email
-  page: z.coerce
-    .number({ message: "Halaman harus berupa angka" })
-    .int("Halaman harus berupa angka bulat")
-    .min(1, "Halaman minimal 1")
-    .default(1)
-    .optional(),
-  take: z.coerce
-    .number({ message: "Jumlah data harus berupa angka" })
-    .int("Jumlah data harus berupa angka bulat")
-    .min(1, "Jumlah data minimal 1")
-    .max(100, "Jumlah data maksimal 100")
-    .default(20)
-    .optional(),
+    search: z.string({ message: "Pencarian harus berupa teks" }).optional(), // ILIKE pada first_name, last_name, email
+    page: z.coerce
+        .number({ message: "Halaman harus berupa angka" })
+        .int("Halaman harus berupa angka bulat")
+        .min(1, "Halaman minimal 1")
+        .default(1)
+        .optional(),
+    take: z.coerce
+        .number({ message: "Jumlah data harus berupa angka" })
+        .int("Jumlah data harus berupa angka bulat")
+        .min(1, "Jumlah data minimal 1")
+        .max(100, "Jumlah data maksimal 100")
+        .default(20)
+        .optional(),
 });
 export type QueryMasterUserDTO = z.input<typeof QueryMasterUserSchema>;
 
 // ─── Response (thin) ──────────────────────────────────────────────
 export const ResponseMasterUserSchema = z.object({
-  id:         z.string().uuid(),
-  email:      z.string(),
-  first_name: z.string(),
-  last_name:  z.string().nullable(),
+    id: z.string().guid(),
+    email: z.string(),
+    first_name: z.string(),
+    last_name: z.string().nullable(),
 });
 export type ResponseMasterUserDTO = z.infer<typeof ResponseMasterUserSchema>;
 ```
 
 ### Field Table
 
-| Field | Type | Source | Notes |
-|---|---|---|---|
-| `id` | uuid | `Account.id` | selector value |
-| `email` | string | `Account.email` | secondary label / disambiguator |
-| `first_name` | string | `User.first_name` | primary label |
-| `last_name` | string \| null | `User.last_name` | `null` allowed |
+| Field        | Type           | Source            | Notes                           |
+| ------------ | -------------- | ----------------- | ------------------------------- |
+| `id`         | uuid           | `Account.id`      | selector value                  |
+| `email`      | string         | `Account.email`   | secondary label / disambiguator |
+| `first_name` | string         | `User.first_name` | primary label                   |
+| `last_name`  | string \| null | `User.last_name`  | `null` allowed                  |
 
 ## 4. Routing
 
-| Method | Path | Request Body | Query | Response | Middleware | Error |
-|---|---|---|---|---|---|---|
-| GET | `/` | — | `QueryMasterUserDTO` | `{ items, total, page, take }` (200) | `authenticate` → `requireActive` → `requirePerm('master:user:read')` | 401, 403, 422 |
+| Method | Path | Request Body | Query                | Response                             | Middleware                                                           | Error         |
+| ------ | ---- | ------------ | -------------------- | ------------------------------------ | -------------------------------------------------------------------- | ------------- |
+| GET    | `/`  | —            | `QueryMasterUserDTO` | `{ items, total, page, take }` (200) | `authenticate` → `requireActive` → `requirePerm('master:user:read')` | 401, 403, 422 |
 
-*Response wrapper:* `{ status: "success", data: ... }`
+_Response wrapper:_ `{ status: "success", data: ... }`
 
 ## 5. Database / Index
 
@@ -143,11 +141,11 @@ model Position {
 
 ## 6. Error Catalog
 
-| HTTP | Code | Trigger |
-|---|---|---|
-| 401 | `UNAUTHORIZED` | No/invalid token |
-| 403 | `FORBIDDEN` | Missing `master:user:read` |
-| 422 | `VALIDATION_ERROR` | Bad query param (e.g. `take > 100`) |
+| HTTP | Code               | Trigger                             |
+| ---- | ------------------ | ----------------------------------- |
+| 401  | `UNAUTHORIZED`     | No/invalid token                    |
+| 403  | `FORBIDDEN`        | Missing `master:user:read`          |
+| 422  | `VALIDATION_ERROR` | Bad query param (e.g. `take > 100`) |
 
 ## 7. Testing
 

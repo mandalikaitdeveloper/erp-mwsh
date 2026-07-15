@@ -11,10 +11,12 @@
 Import massal Supplier dan Fragrance Supplier dari file **CSV/XLSX**. Alur **3 langkah async**: upload → preview (validasi per baris) → execute (enqueue BullMQ) → poll status.
 
 **Dua endpoint terpisah:**
+
 - `/api/app/suppliers/import` — non-fragrance (`is_fragrance: false`)
 - `/api/app/suppliers/fragrance/import` — fragrance (`is_fragrance: true`)
 
 ### Out of scope
+
 - Penulisan DB sinkron — semua via worker async
 - Rollback parsial — chunk yang sudah commit tidak di-rollback (upsert idempoten by slug)
 - Template download — FE generate dari `SUPPLIER_IMPORT_HEADERS`
@@ -92,26 +94,33 @@ suppliers/
 ### Infra changes
 
 **`src/config/queue.ts`** — tambah dua entries:
+
 ```ts
 SUPPLIER_IMPORT:           `${prefix}supplier-import`,
 SUPPLIER_FRAGRANCE_IMPORT: `${prefix}supplier-fragrance-import`,
 ```
 
 **`src/worker.ts`** — tambah dua worker registrations:
+
 ```ts
-import { createSupplierImportWorker }          from "./modules/application/suppliers/import/queue/supplier-import.worker.js";
+import { createSupplierImportWorker } from "./modules/application/suppliers/import/queue/supplier-import.worker.js";
 import { createSupplierFragranceImportWorker } from "./modules/application/suppliers/fragrance/import/queue/supplier-fragrance-import.worker.js";
 
 const supplierImportWorker = createSupplierImportWorker();
 supplierImportWorker.on("error", (err) =>
-    logger.error(`Worker error on queue '${QUEUES.SUPPLIER_IMPORT}'`, { error: err.message }),
+    logger.error(`Worker error on queue '${QUEUES.SUPPLIER_IMPORT}'`, {
+        error: err.message,
+    }),
 );
 workers.push(supplierImportWorker);
 logger.info(`Registered worker for queue: ${QUEUES.SUPPLIER_IMPORT}`);
 
 const supplierFragranceImportWorker = createSupplierFragranceImportWorker();
 supplierFragranceImportWorker.on("error", (err) =>
-    logger.error(`Worker error on queue '${QUEUES.SUPPLIER_FRAGRANCE_IMPORT}'`, { error: err.message }),
+    logger.error(
+        `Worker error on queue '${QUEUES.SUPPLIER_FRAGRANCE_IMPORT}'`,
+        { error: err.message },
+    ),
 );
 workers.push(supplierFragranceImportWorker);
 logger.info(`Registered worker for queue: ${QUEUES.SUPPLIER_FRAGRANCE_IMPORT}`);
@@ -125,13 +134,13 @@ logger.info(`Registered worker for queue: ${QUEUES.SUPPLIER_FRAGRANCE_IMPORT}`);
 
 ```ts
 export const SUPPLIER_IMPORT_HEADERS = {
-    slug:      "SLUG",
-    code:      "CODE",
-    name:      "NAME",
-    country:   "COUNTRY",
-    phone:     "PHONE",
-    currency:  "CURRENCY",
-    source:    "SOURCE",
+    slug: "SLUG",
+    code: "CODE",
+    name: "NAME",
+    country: "COUNTRY",
+    phone: "PHONE",
+    currency: "CURRENCY",
+    source: "SOURCE",
     addresses: "ADDRESS",
 } as const;
 ```
@@ -141,10 +150,12 @@ export const SUPPLIER_IMPORT_HEADERS = {
 **Required:** `NAME` saja. Semua kolom lain opsional.
 
 **Dedup key logic:**
+
 - `SLUG` ada di file → pakai langsung (round-trip export compatible)
 - `SLUG` kosong / tidak ada → `normalizeSlug(NAME)` → derive otomatis
 
 **Default values:**
+
 - `SOURCE` kosong → `"LOCAL"`
 - `CURRENCY` kosong → `"IDR"`
 
@@ -155,19 +166,26 @@ export const SUPPLIER_IMPORT_HEADERS = {
 // sanitizeNumber: "" / null / undefined → 0; strip "%,\s"; NaN → 0
 
 export const SupplierImportRowSchema = z.object({
-    [H.slug]:      z.preprocess(sanitizeString,
-                     z.string().max(255).optional()),         // "" → undefined via sanitizeString
-    [H.code]:      z.preprocess(sanitizeString,
-                     z.string().max(15)
-                       .regex(/^[A-Za-z0-9-]+$/, "Code hanya huruf, angka, tanda hubung")
-                       .optional()),
-    [H.name]:      z.string().trim().min(1, "Nama wajib diisi").max(100),
-    [H.country]:   z.preprocess(sanitizeString, z.string().max(100).optional()),
-    [H.phone]:     z.preprocess(sanitizeString, z.string().max(20).optional()),
-    [H.currency]:  z.preprocess(sanitizeString,
-                     z.enum(["IDR", "USD", "CNY", "EUR"]).default("IDR").optional()),
-    [H.source]:    z.preprocess(sanitizeString,
-                     z.enum(["LOCAL", "IMPORT"]).default("LOCAL").optional()),
+    [H.slug]: z.preprocess(sanitizeString, z.string().max(255).optional()), // "" → undefined via sanitizeString
+    [H.code]: z.preprocess(
+        sanitizeString,
+        z
+            .string()
+            .max(15)
+            .regex(/^[A-Za-z0-9-]+$/, "Code hanya huruf, angka, tanda hubung")
+            .optional(),
+    ),
+    [H.name]: z.string().trim().min(1, "Nama wajib diisi").max(100),
+    [H.country]: z.preprocess(sanitizeString, z.string().max(100).optional()),
+    [H.phone]: z.preprocess(sanitizeString, z.string().max(20).optional()),
+    [H.currency]: z.preprocess(
+        sanitizeString,
+        z.enum(["IDR", "USD", "CNY", "EUR"]).default("IDR").optional(),
+    ),
+    [H.source]: z.preprocess(
+        sanitizeString,
+        z.enum(["LOCAL", "IMPORT"]).default("LOCAL").optional(),
+    ),
     [H.addresses]: z.preprocess(sanitizeString, z.string().optional()),
 });
 export type SupplierImportRowDTO = z.input<typeof SupplierImportRowSchema>;
@@ -180,19 +198,23 @@ export type SupplierImportRowDTO = z.input<typeof SupplierImportRowSchema>;
 ```ts
 // REQUEST — execute body
 export const RequestSupplierImportSchema = z.object({
-    import_id: z.string().uuid("Import ID tidak valid"),
-    mode:      z.enum(["skip", "update"]).default("update"),
+    import_id: z.string().guid("Import ID tidak valid"),
+    mode: z.enum(["skip", "update"]).default("update"),
 });
-export type RequestSupplierImportDTO = z.input<typeof RequestSupplierImportSchema>;
+export type RequestSupplierImportDTO = z.input<
+    typeof RequestSupplierImportSchema
+>;
 
 // RESPONSE — preview meta (base shape)
 export const ResponseSupplierImportSchema = z.object({
     import_id: z.string(),
-    total:     z.number(),
-    valid:     z.number(),
-    invalid:   z.number(),
+    total: z.number(),
+    valid: z.number(),
+    invalid: z.number(),
 });
-export type ResponseSupplierImportDTO = z.infer<typeof ResponseSupplierImportSchema>;
+export type ResponseSupplierImportDTO = z.infer<
+    typeof ResponseSupplierImportSchema
+>;
 
 // PARAM — route params untuk GET endpoints
 export const ParamSupplierImportSchema = z.object({
@@ -204,10 +226,12 @@ export type ParamSupplierImportDTO = z.input<typeof ParamSupplierImportSchema>;
 
 // JOB PAYLOAD — BullMQ job
 export const SupplierImportJobPayloadSchema = z.object({
-    import_id: z.string().uuid(),
-    mode:      z.enum(["skip", "update"]),
+    import_id: z.string().guid(),
+    mode: z.enum(["skip", "update"]),
 });
-export type SupplierImportJobPayloadDTO = z.infer<typeof SupplierImportJobPayloadSchema>;
+export type SupplierImportJobPayloadDTO = z.infer<
+    typeof SupplierImportJobPayloadSchema
+>;
 ```
 
 ### Plain types (response shapes yang terlalu beragam untuk satu Zod schema)
@@ -215,47 +239,53 @@ export type SupplierImportJobPayloadDTO = z.infer<typeof SupplierImportJobPayloa
 ```ts
 export type ImportMode = "skip" | "update";
 export type ImportJobState =
-    | "queued" | "active" | "completed" | "failed"
-    | "delayed" | "waiting-children" | "prioritized" | "unknown";
+    | "queued"
+    | "active"
+    | "completed"
+    | "failed"
+    | "delayed"
+    | "waiting-children"
+    | "prioritized"
+    | "unknown";
 
 export type SupplierImportPreviewRow = {
-    slug:      string;         // provided OR derived — user lihat dedup key
-    code:      string | null;  // provided OR null (auto-generate saat execute)
-    name:      string;
-    country:   string | null;
-    phone:     string | null;
-    currency:  "IDR" | "USD" | "CNY" | "EUR";
-    source:    "LOCAL" | "IMPORT";
+    slug: string; // provided OR derived — user lihat dedup key
+    code: string | null; // provided OR null (auto-generate saat execute)
+    name: string;
+    country: string | null;
+    phone: string | null;
+    currency: "IDR" | "USD" | "CNY" | "EUR";
+    source: "LOCAL" | "IMPORT";
     addresses: string | null;
-    errors:    string[];
+    errors: string[];
 };
 
 export type ResponseSupplierImportPreviewDTO = ResponseSupplierImportDTO & {
-    rows:      SupplierImportPreviewRow[];
+    rows: SupplierImportPreviewRow[];
     createdAt: number;
 };
 
 export type ResponseEnqueueSupplierImportDTO = {
     import_id: string;
-    jobId:     string;
-    state:     "queued";
+    jobId: string;
+    state: "queued";
 };
 
 export type SupplierImportJobResult = {
     import_id: string;
-    total:     number;
-    created:   number;
-    updated:   number;
-    skipped:   number;
-    restored:  number;
-    warnings:  string[];   // capped 100 pertama
+    total: number;
+    created: number;
+    updated: number;
+    skipped: number;
+    restored: number;
+    warnings: string[]; // capped 100 pertama
 };
 
 export type ResponseSupplierImportStatusDTO = {
-    import_id:     string;
-    state:         ImportJobState;
-    progress:      number;
-    result?:       SupplierImportJobResult;
+    import_id: string;
+    state: ImportJobState;
+    progress: number;
+    result?: SupplierImportJobResult;
     failedReason?: string;
     attemptsMade?: number;
 };
@@ -267,19 +297,20 @@ export type ResponseSupplierImportStatusDTO = {
 
 ### Dedup key: `slug`
 
-| Kondisi | Slug yang dipakai |
-|---------|------------------|
-| SLUG ada di file | Dipakai langsung |
+| Kondisi                 | Slug yang dipakai     |
+| ----------------------- | --------------------- |
+| SLUG ada di file        | Dipakai langsung      |
 | SLUG kosong / tidak ada | `normalizeSlug(NAME)` |
 
 ### ON CONFLICT behavior
 
-| mode | SQL | Kolom yang di-update |
-|------|-----|----------------------|
+| mode     | SQL                                | Kolom yang di-update                                                                        |
+| -------- | ---------------------------------- | ------------------------------------------------------------------------------------------- |
 | `update` | `ON CONFLICT (slug) DO UPDATE SET` | `name, country, source, currency, addresses, updated_by, updated_at=NOW(), deleted_at=NULL` |
-| `skip` | `ON CONFLICT (slug) DO NOTHING` | — |
+| `skip`   | `ON CONFLICT (slug) DO NOTHING`    | —                                                                                           |
 
 **Tidak pernah di-update via import (immutable):**
+
 - `slug` — write-once, juga merupakan conflict key
 - `code` — immutable setelah insert (analog slug)
 - `phone` — INSERT-only; tidak di-DO UPDATE untuk menghindari P2002 race condition
@@ -310,14 +341,17 @@ export type ResponseSupplierImportStatusDTO = {
 ```
 
 **Batch phone check detail:**
+
 ```ts
 // Collect unique phones dari file
-const phonesInFile = [...new Set(previewRows.filter(r => r.phone).map(r => r.phone!))];
+const phonesInFile = [
+    ...new Set(previewRows.filter((r) => r.phone).map((r) => r.phone!)),
+];
 const existing = await prisma.supplier.findMany({
-    where:  { phone: { in: phonesInFile } },
+    where: { phone: { in: phonesInFile } },
     select: { phone: true, slug: true },
 });
-const phoneToSlugMap = new Map(existing.map(s => [s.phone!, s.slug]));
+const phoneToSlugMap = new Map(existing.map((s) => [s.phone!, s.slug]));
 
 for (const row of previewRows) {
     if (!row.phone) continue;
@@ -341,11 +375,14 @@ if (!locked) throw new ConflictError("Proses import sedang berjalan");
 
 try {
     const cache = await ImportCacheService.get(PREFIX, importId);
-    if (!cache || cache.valid <= 0) throw new BadRequestError("Data preview tidak valid atau sudah kadaluwarsa");
+    if (!cache || cache.valid <= 0)
+        throw new BadRequestError(
+            "Data preview tidak valid atau sudah kadaluwarsa",
+        );
     await enqueueSupplierImport(importId, mode);
     return { import_id: importId, jobId: importId, state: "queued" };
 } catch (err) {
-    await redisClient.del(lockKey);  // release pada enqueue error only
+    await redisClient.del(lockKey); // release pada enqueue error only
     throw err;
 }
 // Lock stays active — worker release saat job selesai
@@ -360,16 +397,19 @@ export const supplierImportQueue = new Queue<SupplierImportJobPayloadDTO>(
     { connection: bullConnection },
 );
 
-export const enqueueSupplierImport = async (importId: string, mode: ImportMode): Promise<void> => {
+export const enqueueSupplierImport = async (
+    importId: string,
+    mode: ImportMode,
+): Promise<void> => {
     await supplierImportQueue.add(
         "supplier-import",
         { import_id: importId, mode },
         {
-            jobId:            importId,    // idempotency — double execute tidak bikin duplikat
-            attempts:         3,
-            backoff:          { type: "exponential", delay: 5000 },
+            jobId: importId, // idempotency — double execute tidak bikin duplikat
+            attempts: 3,
+            backoff: { type: "exponential", delay: 5000 },
             removeOnComplete: { age: 3600, count: 100 },
-            removeOnFail:     false,
+            removeOnFail: false,
         },
     );
 };
@@ -379,13 +419,18 @@ export const enqueueSupplierImport = async (importId: string, mode: ImportMode):
 
 ```ts
 export const createSupplierImportWorker = () => {
-    const worker = new Worker<SupplierImportJobPayloadDTO, SupplierImportJobResult>(
-        QUEUES.SUPPLIER_IMPORT,
-        async (job) => processSupplierImportJob(job),
-        { connection: bullConnection, concurrency: 1, lockDuration: 60_000 },
-    );
+    const worker = new Worker<
+        SupplierImportJobPayloadDTO,
+        SupplierImportJobResult
+    >(QUEUES.SUPPLIER_IMPORT, async (job) => processSupplierImportJob(job), {
+        connection: bullConnection,
+        concurrency: 1,
+        lockDuration: 60_000,
+    });
     worker.on("error", (err) =>
-        logger.error(`Worker error on queue '${QUEUES.SUPPLIER_IMPORT}'`, { error: err.message }),
+        logger.error(`Worker error on queue '${QUEUES.SUPPLIER_IMPORT}'`, {
+            error: err.message,
+        }),
     );
     return worker;
 };
@@ -425,34 +470,35 @@ success:
 
 ```ts
 export type BulkSupplierRow = {
-    slug:         string;
-    code:         string;       // selalu terisi setelah batch buildCode
-    name:         string;
-    country:      string | null;
-    source:       "LOCAL" | "IMPORT";
-    currency:     "IDR" | "USD" | "CNY" | "EUR";
-    addresses:    string | null;
-    phone:        string | null; // INSERT-only; tidak di DO UPDATE
+    slug: string;
+    code: string; // selalu terisi setelah batch buildCode
+    name: string;
+    country: string | null;
+    source: "LOCAL" | "IMPORT";
+    currency: "IDR" | "USD" | "CNY" | "EUR";
+    addresses: string | null;
+    phone: string | null; // INSERT-only; tidak di DO UPDATE
     is_fragrance: boolean;
-    updated_by:   string;        // "SYSTEM_IMPORT" — tidak ada request context di worker
+    updated_by: string; // "SYSTEM_IMPORT" — tidak ada request context di worker
 };
 
 export type BulkUpsertSupplierResult = {
-    upserted:      Array<{ id: number; slug: string; op: "insert" | "update" }>;
-    skipped:       number;
-    restored:      number;
+    upserted: Array<{ id: number; slug: string; op: "insert" | "update" }>;
+    skipped: number;
+    restored: number;
     chunkWarnings: string[];
 };
 ```
 
 **mode=update:**
+
 ```ts
 // Pre-fetch soft-deleted slugs untuk detect restored
 const softDeleted = await db.$queryRaw<Array<{ slug: string }>>`
     SELECT slug FROM suppliers
     WHERE slug IN (${Prisma.join(slugs)}) AND deleted_at IS NOT NULL
 `;
-const softDeletedSet = new Set(softDeleted.map(r => r.slug));
+const softDeletedSet = new Set(softDeleted.map((r) => r.slug));
 
 // Bulk upsert dengan xmax trick untuk detect insert vs update
 const rawResult = await db.$queryRaw<
@@ -478,14 +524,15 @@ const rawResult = await db.$queryRaw<
 `;
 
 // Boolean coerce wajib — Prisma driver bisa return boolean | string (T1)
-const upserted = rawResult.map(row => ({
+const upserted = rawResult.map((row) => ({
     id: row.id,
     slug: row.slug,
-    op: Boolean(row.is_insert) ? "insert" as const : "update" as const,
+    op: Boolean(row.is_insert) ? ("insert" as const) : ("update" as const),
 }));
 ```
 
 **mode=skip:**
+
 ```ts
 const rawResult = await db.$queryRaw<Array<{ id: number; slug: string }>>`
     INSERT INTO suppliers (...) VALUES ${Prisma.join(values)}
@@ -518,10 +565,14 @@ export const getPreviewHandler = async (c: Context) => {
 
 // POST /execute → 202 + logActivity (enqueue = meaningful action)
 export const executeHandler = async (c: Context) => {
-    const body       = getValidated<RequestSupplierImportDTO>(c, "json");
+    const body = getValidated<RequestSupplierImportDTO>(c, "json");
     const actorEmail = (c.get("user") as RequestUser).email;
-    const data       = await importService.execute(body.import_id, body.mode);
-    await logActivity(c, "CREATE", `Import supplier enqueued #${body.import_id} (mode=${body.mode})`);
+    const data = await importService.execute(body.import_id, body.mode);
+    await logActivity(
+        c,
+        "CREATE",
+        `Import supplier enqueued #${body.import_id} (mode=${body.mode})`,
+    );
     return sendSuccess(c, data, 202);
 };
 
@@ -553,7 +604,7 @@ importRoute.get(
 importRoute.post(
     "/execute",
     requirePerm("supplier:create"),
-    requirePerm("supplier:update"),   // S1: execute bisa mutasi existing suppliers
+    requirePerm("supplier:update"), // S1: execute bisa mutasi existing suppliers
     validate("json", RequestSupplierImportSchema),
     executeHandler,
 );
@@ -568,6 +619,7 @@ export default importRoute;
 ```
 
 **Mount (wajib sebelum `/:slug`):**
+
 ```ts
 // supplier.route.ts
 supplierRoute.route("/import", importRoute);
@@ -578,37 +630,37 @@ fragranceRoute.route("/import", fragImportRoute);
 
 ### Endpoint table
 
-| # | Method | Path | Body/Param | Status | Perm |
-|---|--------|------|-----------|--------|------|
-| 1 | POST | `/suppliers/import/preview` | multipart `file` | 201 | `supplier:create` |
-| 2 | GET | `/suppliers/import/preview/:import_id` | param | 200 | `supplier:create` |
-| 3 | POST | `/suppliers/import/execute` | `{import_id, mode}` | 202 | `supplier:create` + `supplier:update` |
-| 4 | GET | `/suppliers/import/status/:import_id` | param | 200 | `supplier:create` |
-| 5–8 | same | `/suppliers/fragrance/import/...` | same | same | same |
+| #   | Method | Path                                   | Body/Param          | Status | Perm                                  |
+| --- | ------ | -------------------------------------- | ------------------- | ------ | ------------------------------------- |
+| 1   | POST   | `/suppliers/import/preview`            | multipart `file`    | 201    | `supplier:create`                     |
+| 2   | GET    | `/suppliers/import/preview/:import_id` | param               | 200    | `supplier:create`                     |
+| 3   | POST   | `/suppliers/import/execute`            | `{import_id, mode}` | 202    | `supplier:create` + `supplier:update` |
+| 4   | GET    | `/suppliers/import/status/:import_id`  | param               | 200    | `supplier:create`                     |
+| 5–8 | same   | `/suppliers/fragrance/import/...`      | same                | same   | same                                  |
 
 ---
 
 ## 8. Error Catalog
 
-| HTTP | Class | Message | Trigger |
-|------|-------|---------|---------|
-| 400 | `ValidationError` | `"Validation failed"` + issues | execute body invalid (import_id bukan uuid, mode invalid) |
-| 400 | `BadRequestError` | `"File kosong atau hanya berisi header"` | file tanpa data rows |
-| 400 | `BadRequestError` | `"Header wajib 'NAME' tidak ditemukan"` | kolom NAME tidak ada di file |
-| 400 | `BadRequestError` | `"Data preview tidak valid atau sudah kadaluwarsa"` | execute: cache tidak ada atau valid=0 |
-| 404 | `NotFoundError` | `"Sesi import tidak ditemukan atau sudah kadaluwarsa"` | getPreview: cache expired |
-| 404 | `NotFoundError` | `"Job import tidak ditemukan"` | getStatus: job tidak ada di queue |
-| 409 | `ConflictError` | `"Proses import sedang berjalan"` | execute: Redis lock NX gagal |
-| 413 | `PayloadTooLargeError` | `` `Maksimal data import adalah ${IMPORT_MAX_ROWS} baris` `` | rows > 10_000 |
-| 400/413 | `GetUploadedFile` | mime / ukuran | bukan CSV/XLSX / file > 10MB |
+| HTTP    | Class                  | Message                                                      | Trigger                                                   |
+| ------- | ---------------------- | ------------------------------------------------------------ | --------------------------------------------------------- |
+| 400     | `ValidationError`      | `"Validation failed"` + issues                               | execute body invalid (import_id bukan uuid, mode invalid) |
+| 400     | `BadRequestError`      | `"File kosong atau hanya berisi header"`                     | file tanpa data rows                                      |
+| 400     | `BadRequestError`      | `"Header wajib 'NAME' tidak ditemukan"`                      | kolom NAME tidak ada di file                              |
+| 400     | `BadRequestError`      | `"Data preview tidak valid atau sudah kadaluwarsa"`          | execute: cache tidak ada atau valid=0                     |
+| 404     | `NotFoundError`        | `"Sesi import tidak ditemukan atau sudah kadaluwarsa"`       | getPreview: cache expired                                 |
+| 404     | `NotFoundError`        | `"Job import tidak ditemukan"`                               | getStatus: job tidak ada di queue                         |
+| 409     | `ConflictError`        | `"Proses import sedang berjalan"`                            | execute: Redis lock NX gagal                              |
+| 413     | `PayloadTooLargeError` | `` `Maksimal data import adalah ${IMPORT_MAX_ROWS} baris` `` | rows > 10_000                                             |
+| 400/413 | `GetUploadedFile`      | mime / ukuran                                                | bukan CSV/XLSX / file > 10MB                              |
 
 ---
 
 ## 9. Activity Log
 
-| Operasi | `activity` | `description` |
-|---------|-----------|---------------|
-| execute (enqueue) | `CREATE` | `` `Import supplier enqueued #${import_id} (mode=${mode})` `` |
+| Operasi           | `activity` | `description`                                                 |
+| ----------------- | ---------- | ------------------------------------------------------------- |
+| execute (enqueue) | `CREATE`   | `` `Import supplier enqueued #${import_id} (mode=${mode})` `` |
 
 Mutasi nyata terjadi di worker (tanpa request context) → tidak logActivity per baris. Hanya enqueue dicatat.
 
@@ -631,59 +683,59 @@ api/src/test/suppliers/fragrance/
 
 ### Cakupan minimum — `import.service.test.ts`
 
-| Scenario | Assert |
-|----------|--------|
-| preview: file valid | `{import_id, total, valid, invalid}`, cache tersimpan |
-| preview: file kosong | throws 400 |
-| preview: header NAME tidak ada | throws 400 |
-| preview: baris invalid Zod | row.errors[] terisi, invalid++ |
-| preview: phone conflict DB (supplier lain) | row.errors[] → invalid |
-| preview: phone duplikat dalam file | baris kedua → invalid |
-| preview: slug duplikat dalam file | baris kedua → invalid |
-| preview: CODE conflict DB (new row) | row.errors[] → invalid |
-| preview: rows > 10_000 | throws 413 |
-| getPreview: cache hit | returns rows + createdAt |
-| getPreview: cache miss | throws 404 |
-| execute: happy path | lock acquired, enqueued, 202 payload |
-| execute: lock conflict | throws 409 |
-| execute: cache miss | throws 400, lock released |
-| execute: valid=0 | throws 400, lock released |
-| execute: lock released on enqueue error | verify `redisClient.del` dipanggil dalam catch |
-| getStatus: job found | `{state, progress}` |
-| getStatus: job tidak ada | throws 404 |
+| Scenario                                   | Assert                                                |
+| ------------------------------------------ | ----------------------------------------------------- |
+| preview: file valid                        | `{import_id, total, valid, invalid}`, cache tersimpan |
+| preview: file kosong                       | throws 400                                            |
+| preview: header NAME tidak ada             | throws 400                                            |
+| preview: baris invalid Zod                 | row.errors[] terisi, invalid++                        |
+| preview: phone conflict DB (supplier lain) | row.errors[] → invalid                                |
+| preview: phone duplikat dalam file         | baris kedua → invalid                                 |
+| preview: slug duplikat dalam file          | baris kedua → invalid                                 |
+| preview: CODE conflict DB (new row)        | row.errors[] → invalid                                |
+| preview: rows > 10_000                     | throws 413                                            |
+| getPreview: cache hit                      | returns rows + createdAt                              |
+| getPreview: cache miss                     | throws 404                                            |
+| execute: happy path                        | lock acquired, enqueued, 202 payload                  |
+| execute: lock conflict                     | throws 409                                            |
+| execute: cache miss                        | throws 400, lock released                             |
+| execute: valid=0                           | throws 400, lock released                             |
+| execute: lock released on enqueue error    | verify `redisClient.del` dipanggil dalam catch        |
+| getStatus: job found                       | `{state, progress}`                                   |
+| getStatus: job tidak ada                   | throws 404                                            |
 
 ### Cakupan minimum — `import.worker.test.ts`
 
 `processSupplierImportJob` dipanggil langsung (tanpa worker E2E):
 
-| Scenario | Assert |
-|----------|--------|
-| mode=update: slug baru | created++ |
-| mode=update: slug existing active | updated++, is_insert=false |
-| mode=update: slug trashed | restored++, warnings[] terisi, deleted_at=NULL |
-| mode=skip: slug existing | skipped++ |
-| mode=skip: slug trashed | skipped++ |
-| batch code generation | rows tanpa CODE dapat `SUP-XXXXX-NNNN` |
-| dedupe slug dalam file | last occurrence wins |
-| idempoten: import dua kali | tidak duplikat |
-| cache tidak ada | throws Error |
-| lock released setelah success | verify `redisClient.del` dipanggil |
-| warnings capped 100 | `warnings.length <= 100` |
-| is_fragrance benar | non-fragrance worker: `is_fragrance=false` |
+| Scenario                          | Assert                                         |
+| --------------------------------- | ---------------------------------------------- |
+| mode=update: slug baru            | created++                                      |
+| mode=update: slug existing active | updated++, is_insert=false                     |
+| mode=update: slug trashed         | restored++, warnings[] terisi, deleted_at=NULL |
+| mode=skip: slug existing          | skipped++                                      |
+| mode=skip: slug trashed           | skipped++                                      |
+| batch code generation             | rows tanpa CODE dapat `SUP-XXXXX-NNNN`         |
+| dedupe slug dalam file            | last occurrence wins                           |
+| idempoten: import dua kali        | tidak duplikat                                 |
+| cache tidak ada                   | throws Error                                   |
+| lock released setelah success     | verify `redisClient.del` dipanggil             |
+| warnings capped 100               | `warnings.length <= 100`                       |
+| is_fragrance benar                | non-fragrance worker: `is_fragrance=false`     |
 
 ### Cakupan minimum — `import.routes.test.ts`
 
-| Scenario | Status |
-|----------|--------|
-| POST /preview valid file | 201 |
-| POST /preview tanpa token | 401 |
-| POST /preview tanpa perm | 403 |
-| GET /preview/:id hit | 200 |
-| GET /preview/:id expired | 404 |
-| POST /execute happy | 202 |
-| POST /execute lock conflict | 409 |
-| GET /status/:id found | 200 |
-| GET /status/:id not found | 404 |
+| Scenario                    | Status |
+| --------------------------- | ------ |
+| POST /preview valid file    | 201    |
+| POST /preview tanpa token   | 401    |
+| POST /preview tanpa perm    | 403    |
+| GET /preview/:id hit        | 200    |
+| GET /preview/:id expired    | 404    |
+| POST /execute happy         | 202    |
+| POST /execute lock conflict | 409    |
+| GET /status/:id found       | 200    |
+| GET /status/:id not found   | 404    |
 
 ### Race condition test (wajib)
 
@@ -745,6 +797,7 @@ Auto-generate code harus selesai sebelum chunk loop dimulai, di luar `$transacti
 Tidak ada model atau migration baru. Reuse model `Supplier` yang sudah ada.
 
 **Index yang dimanfaatkan:**
+
 - `slug @unique` — conflict key untuk ON CONFLICT
 - `code @unique` — uniqueness check di preview
 - `phone @unique` — uniqueness check di preview
@@ -757,23 +810,23 @@ Tidak ada model atau migration baru. Reuse model `Supplier` yang sudah ada.
 
 ## 13. SOP Compliance
 
-| Rule (ID) | Applies? | How design satisfies it |
-|-----------|----------|------------------------|
-| Schema 4-pair + Iron Law (R005) | Yes | `Request/Response/ParamSupplierImportSchema` + DTO; `Query` N/A (tidak ada list endpoint — terdokumentasi). `SupplierImportRowSchema+DTO`, `SupplierImportJobPayloadSchema+DTO` supplementary, tiap Schema ada DTO. Tidak ada derived variants. |
-| Mutation handler logActivity (R002) | Yes | Hanya `executeHandler` log `"CREATE"`. `previewHandler` = Redis cache write, bukan DB mutation. Worker = no request context, tidak log per baris. |
-| ≥2 mutations → $transaction (R003) | Yes | Per-chunk `$transaction(maxWait:60_000, timeout:120_000)` di `bulkUpsertSuppliers`. |
-| Single mutation try/catch (R007) | N/A | Tidak ada single ORM update/delete/upsert di luar $transaction. |
-| ApiResponse not c.json (R004) | Yes | Semua handler pakai `sendSuccess(c, data, status)`. |
-| Route default export (R006) | Yes | `export default importRoute` di kedua `import.route.ts`. |
-| DB-isolation — only service touches prisma (D1) | Yes (accepted deviation) | `bulk.upsert.ts` import prisma — accepted per `backend-import-pipeline` SOP. HTTP layer tidak pernah import prisma. |
-| Layer direction / naming / cycles (L1-L3, N1/N2, B1, C1, C2, S1) | Yes | route→controller→service→schema. Fragrance import module terpisah (no S1 violation). Tidak ada cycles. File naming ikut konvensi. |
-| Index design (backend-database) | N/A | Tidak ada model baru. Existing indexes cover semua query patterns. |
-| Raw SQL safety (backend-service §B) | Yes | `Prisma.sql` tagged templates. `Prisma.join()` untuk array params. Explicit row types (`Array<{id, slug, is_insert}>`). Semua raw SQL di dalam `$transaction`. |
-| HTTP status codes (backend-controller-routes) | Yes | 201 preview, 202 execute, 200 getPreview/status, 409 lock, 413 baris, 400 validasi/cache. |
-| Type safety — no any (backend-type-safety) | Yes | `SupplierImportJobPayloadSchema.parse(job.data)` di worker. Explicit types pada `$queryRaw`. `Boolean(row.is_insert)` untuk xmax. `tx: Prisma.TransactionClient`. Tidak ada `any`. |
-| Testing — unit + integration (backend-testing) | Yes | Unit: `processSupplierImportJob` dipanggil langsung. Integration: routes via `app.request`. Race condition test: 2 parallel execute. |
-| Import pipeline (backend-import-pipeline) | Yes | BullMQ + Redis lock NX EX:1800. `jobId=importId`. `concurrency:1`, `lockDuration:60_000`. `attempts:3`, backoff exponential 5s. Per-chunk `$transaction`. Worker di `src/worker.ts`. `SUPPLIER_IMPORT_HEADERS` = SSOT untuk round-trip export. |
-| Export CSV (backend-export-csv) | N/A | Tidak ada export dalam module ini. `SUPPLIER_IMPORT_HEADERS` adalah SSOT bila export ditambah di masa depan. |
+| Rule (ID)                                                        | Applies?                 | How design satisfies it                                                                                                                                                                                                                         |
+| ---------------------------------------------------------------- | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Schema 4-pair + Iron Law (R005)                                  | Yes                      | `Request/Response/ParamSupplierImportSchema` + DTO; `Query` N/A (tidak ada list endpoint — terdokumentasi). `SupplierImportRowSchema+DTO`, `SupplierImportJobPayloadSchema+DTO` supplementary, tiap Schema ada DTO. Tidak ada derived variants. |
+| Mutation handler logActivity (R002)                              | Yes                      | Hanya `executeHandler` log `"CREATE"`. `previewHandler` = Redis cache write, bukan DB mutation. Worker = no request context, tidak log per baris.                                                                                               |
+| ≥2 mutations → $transaction (R003)                               | Yes                      | Per-chunk `$transaction(maxWait:60_000, timeout:120_000)` di `bulkUpsertSuppliers`.                                                                                                                                                             |
+| Single mutation try/catch (R007)                                 | N/A                      | Tidak ada single ORM update/delete/upsert di luar $transaction.                                                                                                                                                                                 |
+| ApiResponse not c.json (R004)                                    | Yes                      | Semua handler pakai `sendSuccess(c, data, status)`.                                                                                                                                                                                             |
+| Route default export (R006)                                      | Yes                      | `export default importRoute` di kedua `import.route.ts`.                                                                                                                                                                                        |
+| DB-isolation — only service touches prisma (D1)                  | Yes (accepted deviation) | `bulk.upsert.ts` import prisma — accepted per `backend-import-pipeline` SOP. HTTP layer tidak pernah import prisma.                                                                                                                             |
+| Layer direction / naming / cycles (L1-L3, N1/N2, B1, C1, C2, S1) | Yes                      | route→controller→service→schema. Fragrance import module terpisah (no S1 violation). Tidak ada cycles. File naming ikut konvensi.                                                                                                               |
+| Index design (backend-database)                                  | N/A                      | Tidak ada model baru. Existing indexes cover semua query patterns.                                                                                                                                                                              |
+| Raw SQL safety (backend-service §B)                              | Yes                      | `Prisma.sql` tagged templates. `Prisma.join()` untuk array params. Explicit row types (`Array<{id, slug, is_insert}>`). Semua raw SQL di dalam `$transaction`.                                                                                  |
+| HTTP status codes (backend-controller-routes)                    | Yes                      | 201 preview, 202 execute, 200 getPreview/status, 409 lock, 413 baris, 400 validasi/cache.                                                                                                                                                       |
+| Type safety — no any (backend-type-safety)                       | Yes                      | `SupplierImportJobPayloadSchema.parse(job.data)` di worker. Explicit types pada `$queryRaw`. `Boolean(row.is_insert)` untuk xmax. `tx: Prisma.TransactionClient`. Tidak ada `any`.                                                              |
+| Testing — unit + integration (backend-testing)                   | Yes                      | Unit: `processSupplierImportJob` dipanggil langsung. Integration: routes via `app.request`. Race condition test: 2 parallel execute.                                                                                                            |
+| Import pipeline (backend-import-pipeline)                        | Yes                      | BullMQ + Redis lock NX EX:1800. `jobId=importId`. `concurrency:1`, `lockDuration:60_000`. `attempts:3`, backoff exponential 5s. Per-chunk `$transaction`. Worker di `src/worker.ts`. `SUPPLIER_IMPORT_HEADERS` = SSOT untuk round-trip export.  |
+| Export CSV (backend-export-csv)                                  | N/A                      | Tidak ada export dalam module ini. `SUPPLIER_IMPORT_HEADERS` adalah SSOT bila export ditambah di masa depan.                                                                                                                                    |
 
 ---
 

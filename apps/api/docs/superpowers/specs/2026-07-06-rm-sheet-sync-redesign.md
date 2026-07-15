@@ -15,6 +15,7 @@ Module RM Sheet Sync pernah dirancang di Juni 2026 (`_temp/inventory/rm/sheet/RE
 2. **RM Export Redesign (2026-07-06)** — tambah CURRENCY + PRICE IDR display columns, BOM, visibleColumns filter, exchange rate injection.
 
 Akibatnya design sheet sync Juni sudah tidak valid:
+
 - Col A = UID managed → harus SLUG (SOP backend-sheet-sync + konsisten import)
 - BARCODE-required error → tidak relevan (SLUG identity, barcode opsional)
 - `oldBarcode` handling → tidak perlu (worker cari row by SLUG, bukan barcode)
@@ -27,22 +28,22 @@ Akibatnya design sheet sync Juni sudah tidak valid:
 
 ## 2. Scope
 
-| Item | In Scope | Out of Scope |
-|---|---|---|
-| DB model `RawMaterialSheetSyncFailure` | ✅ | |
-| `sheet.schema.ts` | ✅ | |
-| `sheet.utils.ts` — mapper | ✅ | |
-| `sheet.queue.ts` + `sheet.worker.ts` | ✅ | |
-| `sheet.service.ts` — handle, resync*, processResyncAll | ✅ | |
-| `sheet.controller.ts` + `sheet.route.ts` | ✅ | |
-| Hooks di `rm.service.ts` (create/update/softDelete/restore/forceDelete) | ✅ | |
-| Worker registered di `src/worker.ts` | ✅ | |
-| Env vars di `config/env.ts` | ✅ | |
-| Tests (utils + service + route + hooks) | ✅ | |
-| PRICE IDR column di sheet | ❌ | No exchange rate dependency in worker |
-| Sheet → DB (reverse import) | ❌ | One-way mirror only |
-| Emit dari bulk/clean/import worker | ❌ | Pakai resync-all setelah bulk ops |
-| Frontend | ❌ | Fase FE terpisah |
+| Item                                                                    | In Scope | Out of Scope                          |
+| ----------------------------------------------------------------------- | -------- | ------------------------------------- |
+| DB model `RawMaterialSheetSyncFailure`                                  | ✅       |                                       |
+| `sheet.schema.ts`                                                       | ✅       |                                       |
+| `sheet.utils.ts` — mapper                                               | ✅       |                                       |
+| `sheet.queue.ts` + `sheet.worker.ts`                                    | ✅       |                                       |
+| `sheet.service.ts` — handle, resync\*, processResyncAll                 | ✅       |                                       |
+| `sheet.controller.ts` + `sheet.route.ts`                                | ✅       |                                       |
+| Hooks di `rm.service.ts` (create/update/softDelete/restore/forceDelete) | ✅       |                                       |
+| Worker registered di `src/worker.ts`                                    | ✅       |                                       |
+| Env vars di `config/env.ts`                                             | ✅       |                                       |
+| Tests (utils + service + route + hooks)                                 | ✅       |                                       |
+| PRICE IDR column di sheet                                               | ❌       | No exchange rate dependency in worker |
+| Sheet → DB (reverse import)                                             | ❌       | One-way mirror only                   |
+| Emit dari bulk/clean/import worker                                      | ❌       | Pakai resync-all setelah bulk ops     |
+| Frontend                                                                | ❌       | Fase FE terpisah                      |
 
 ---
 
@@ -62,6 +63,7 @@ GET  /sheet/resync-all/status    → 200 / 404
 ```
 
 **Layer map:**
+
 ```
 rm.route.ts → rmRoute.route("/sheet", sheetRoute)  [sebelum /:slug]
   sheet.route.ts
@@ -77,31 +79,32 @@ rm.route.ts → rmRoute.route("/sheet", sheetRoute)  [sebelum /:slug]
 
 ## 4. Sheet Column Layout (A..L, 12 kolom)
 
-| Col | Header (row 1) | Source | Notes |
-|---|---|---|---|
-| A | *(SLUG — identity)* | `raw_materials.slug` | Write-once, append-only; tidak disentuh saat update |
-| B | `BARCODE` | `raw_materials.barcode` | `""` bila null |
-| C | `CATEGORY` | `raw_mat_categories.name` | `""` bila null |
-| D | `MATERIAL NAME` | `raw_materials.name` | |
-| E | `UOM` | `units.name` | `""` bila null |
-| F | `SUPPLIER` | preferred `supplier.code` | `""` bila no supplier |
-| G | `CURRENCY` | preferred `supplier.currency` | `""` bila no supplier |
-| H | `PRICE` | preferred `unit_price` | Decimal stringified; `""` bila no supplier |
-| I | `MOQ` | preferred `min_buy` | Decimal stringified; `""` bila null |
-| J | `LEAD TIME` | preferred `lead_time` | integer stringified; `""` bila null |
-| K | `MIN STOCK` | `raw_materials.min_stock` | Decimal stringified; `"0"` bila null |
-| L | `LOCAL/IMPORT` | preferred `supplier.source` | `LOCAL`/`IMPORT` verbatim; `""` bila no supplier |
+| Col | Header (row 1)      | Source                        | Notes                                               |
+| --- | ------------------- | ----------------------------- | --------------------------------------------------- |
+| A   | _(SLUG — identity)_ | `raw_materials.slug`          | Write-once, append-only; tidak disentuh saat update |
+| B   | `BARCODE`           | `raw_materials.barcode`       | `""` bila null                                      |
+| C   | `CATEGORY`          | `raw_mat_categories.name`     | `""` bila null                                      |
+| D   | `MATERIAL NAME`     | `raw_materials.name`          |                                                     |
+| E   | `UOM`               | `units.name`                  | `""` bila null                                      |
+| F   | `SUPPLIER`          | preferred `supplier.code`     | `""` bila no supplier                               |
+| G   | `CURRENCY`          | preferred `supplier.currency` | `""` bila no supplier                               |
+| H   | `PRICE`             | preferred `unit_price`        | Decimal stringified; `""` bila no supplier          |
+| I   | `MOQ`               | preferred `min_buy`           | Decimal stringified; `""` bila null                 |
+| J   | `LEAD TIME`         | preferred `lead_time`         | integer stringified; `""` bila null                 |
+| K   | `MIN STOCK`         | `raw_materials.min_stock`     | Decimal stringified; `"0"` bila null                |
+| L   | `LOCAL/IMPORT`      | preferred `supplier.source`   | `LOCAL`/`IMPORT` verbatim; `""` bila no supplier    |
 
 **Anchor ranges:**
 
-| Konstanta | Range |
-|---|---|
-| `HEADER_RANGE` | `B1:L1` |
-| `SLUG_COLUMN_RANGE` | `A2:A` |
-| `APPEND_ANCHOR_RANGE` | `A:L` |
-| `rowDataRange(n)` | `B${n}:L${n}` |
+| Konstanta             | Range         |
+| --------------------- | ------------- |
+| `HEADER_RANGE`        | `B1:L1`       |
+| `SLUG_COLUMN_RANGE`   | `A2:A`        |
+| `APPEND_ANCHOR_RANGE` | `A:L`         |
+| `rowDataRange(n)`     | `B${n}:L${n}` |
 
 **Preferred supplier picker** (`sheet.utils.ts`):
+
 1. `supplier_materials.find(s => s.is_preferred === true)` → kalau ada, return
 2. Fallback: entry dengan `id` terkecil (autoincrement)
 3. Empty list → semua kolom F..L = `""`
@@ -153,50 +156,63 @@ import { z } from "zod";
 
 // ── Job payload ───────────────────────────────────────────────────────────────
 export const RMSheetSyncJobSchema = z.discriminatedUnion("action", [
-  z.object({
-    action:        z.literal("upsert"),
-    rawMaterialId: z.string().uuid(),
-  }),
-  z.object({
-    action:        z.literal("delete"),
-    rawMaterialId: z.string().uuid(),
-    slug:          z.string().min(1),   // pass pre-deletion (hardDelete hapus record)
-  }),
-  z.object({ action: z.literal("resync_all") }),
+    z.object({
+        action: z.literal("upsert"),
+        rawMaterialId: z.string().guid(),
+    }),
+    z.object({
+        action: z.literal("delete"),
+        rawMaterialId: z.string().guid(),
+        slug: z.string().min(1), // pass pre-deletion (hardDelete hapus record)
+    }),
+    z.object({ action: z.literal("resync_all") }),
 ]);
-export type RMSheetSyncJobDTO     = z.infer<typeof RMSheetSyncJobSchema>;
-export type RMSheetRecordSyncJobDTO = Exclude<RMSheetSyncJobDTO, { action: "resync_all" }>;
+export type RMSheetSyncJobDTO = z.infer<typeof RMSheetSyncJobSchema>;
+export type RMSheetRecordSyncJobDTO = Exclude<
+    RMSheetSyncJobDTO,
+    { action: "resync_all" }
+>;
 
 // ── Param ─────────────────────────────────────────────────────────────────────
 export const ParamResyncRMSheetSchema = z.object({
-  slug: z.string().min(1),
+    slug: z.string().min(1),
 });
 export type ParamResyncRMSheetDTO = z.input<typeof ParamResyncRMSheetSchema>;
 
 // ── Response types (TS-only — consistent dengan FG reference pattern) ─────────
 export type ResponseEnqueueRMSheetSyncDTO = {
-  rawMaterialId: string;
-  jobId:         string;
-  state:         "queued";
+    rawMaterialId: string;
+    jobId: string;
+    state: "queued";
 };
 export type ResponseResyncFailedRMSheetDTO = {
-  enqueued: number;
-  total:    number;
+    enqueued: number;
+    total: number;
 };
 export type ResponseResyncAllRMSheetDTO = {
-  jobId: string;
-  state: "queued";
+    jobId: string;
+    state: "queued";
 };
 export type RMSheetResyncState =
-  | "queued" | "active" | "completed" | "failed"
-  | "delayed" | "waiting-children" | "prioritized" | "unknown";
-export type ResyncAllProgress = { synced: number; total: number; percent: number };
+    | "queued"
+    | "active"
+    | "completed"
+    | "failed"
+    | "delayed"
+    | "waiting-children"
+    | "prioritized"
+    | "unknown";
+export type ResyncAllProgress = {
+    synced: number;
+    total: number;
+    percent: number;
+};
 export type ResponseRMSheetResyncAllStatusDTO = {
-  jobId:   string;
-  state:   RMSheetResyncState;
-  synced:  number;
-  total:   number;
-  percent: number;
+    jobId: string;
+    state: RMSheetResyncState;
+    synced: number;
+    total: number;
+    percent: number;
 };
 ```
 
@@ -246,13 +262,14 @@ export type ResponseRMSheetResyncAllStatusDTO = {
 ### `resyncOne(slug)` → `ResponseEnqueueRMSheetSyncDTO`
 
 ```ts
-if (!env.RM_SHEET_SYNC_ENABLED) throw ServiceUnavailableError
+if (!env.RM_SHEET_SYNC_ENABLED) throw ServiceUnavailableError;
 const rm = await prisma.rawMaterial.findFirst({ where: { slug } });
 if (!rm) throw NotFoundError("Raw material tidak ditemukan");
 const action = rm.deleted_at !== null ? "delete" : "upsert";
-const payload = action === "delete"
-  ? { action, rawMaterialId: rm.id, slug: rm.slug }
-  : { action, rawMaterialId: rm.id };
+const payload =
+    action === "delete"
+        ? { action, rawMaterialId: rm.id, slug: rm.slug }
+        : { action, rawMaterialId: rm.id };
 await enqueueRMSheetSync(payload);
 return { rawMaterialId: rm.id, jobId: `${action}-${rm.id}`, state: "queued" };
 ```
@@ -283,14 +300,14 @@ Fixed `jobId = "rm-sheet-resync-all"`. Dedupe: getJob → state check → remove
 
 Post-commit, fire-and-forget — sheet failure tidak fail business mutation.
 
-| Function | Hook |
-|---|---|
-| `create` | `void enqueueRMSheetSync({ action: "upsert", rawMaterialId: rm.id })` |
-| `update` | `void enqueueRMSheetSync({ action: "upsert", rawMaterialId: updated.id })` |
-| `softDelete` | `void enqueueRMSheetSync({ action: "delete", rawMaterialId: rm.id, slug: rm.slug })` |
-| `restore` | `void enqueueRMSheetSync({ action: "upsert", rawMaterialId: rm.id })` |
-| `forceDelete` | `void enqueueRMSheetSync({ action: "delete", rawMaterialId: rm.id, slug: rm.slug })` ← ambil SEBELUM delete |
-| `clean`, bulk ops | **no hook** — pakai resync-all |
+| Function          | Hook                                                                                                        |
+| ----------------- | ----------------------------------------------------------------------------------------------------------- |
+| `create`          | `void enqueueRMSheetSync({ action: "upsert", rawMaterialId: rm.id })`                                       |
+| `update`          | `void enqueueRMSheetSync({ action: "upsert", rawMaterialId: updated.id })`                                  |
+| `softDelete`      | `void enqueueRMSheetSync({ action: "delete", rawMaterialId: rm.id, slug: rm.slug })`                        |
+| `restore`         | `void enqueueRMSheetSync({ action: "upsert", rawMaterialId: rm.id })`                                       |
+| `forceDelete`     | `void enqueueRMSheetSync({ action: "delete", rawMaterialId: rm.id, slug: rm.slug })` ← ambil SEBELUM delete |
+| `clean`, bulk ops | **no hook** — pakai resync-all                                                                              |
 
 ---
 
@@ -316,53 +333,72 @@ getResyncAllStatusHandler: sheetService.getResyncAllStatus() → sendSuccess 200
 
 ```ts
 // Urutan: spesifik sebelum dinamis
-sheetRoute.post("/resync-all",        requirePerm("inventory:rm:write"), resyncAllHandler)
-sheetRoute.get("/resync-all/status",  requirePerm("inventory:rm:read"),  getResyncAllStatusHandler)
-sheetRoute.post("/resync-failed",     requirePerm("inventory:rm:write"), resyncFailedHandler)
-sheetRoute.post("/resync/:slug",      requirePerm("inventory:rm:write"), validate("param", ParamResyncRMSheetSchema), resyncOneHandler)
+sheetRoute.post(
+    "/resync-all",
+    requirePerm("inventory:rm:write"),
+    resyncAllHandler,
+);
+sheetRoute.get(
+    "/resync-all/status",
+    requirePerm("inventory:rm:read"),
+    getResyncAllStatusHandler,
+);
+sheetRoute.post(
+    "/resync-failed",
+    requirePerm("inventory:rm:write"),
+    resyncFailedHandler,
+);
+sheetRoute.post(
+    "/resync/:slug",
+    requirePerm("inventory:rm:write"),
+    validate("param", ParamResyncRMSheetSchema),
+    resyncOneHandler,
+);
 
 export default sheetRoute;
 ```
 
 Mount di `rm.route.ts` **sebelum** `/:slug`:
+
 ```ts
 rmRoute.route("/sheet", sheetRoute);
 ```
 
 **Endpoint summary:**
 
-| # | Method | Path | Perm | Status |
-|---|---|---|---|---|
-| 1 | POST | `/inventory/rm/sheet/resync/:slug` | `inventory:rm:write` | 202 / 404 / 503 |
-| 2 | POST | `/inventory/rm/sheet/resync-failed` | `inventory:rm:write` | 202 / 503 |
-| 3 | POST | `/inventory/rm/sheet/resync-all` | `inventory:rm:write` | 202 / 409 / 503 |
-| 4 | GET | `/inventory/rm/sheet/resync-all/status` | `inventory:rm:read` | 200 / 404 |
+| #   | Method | Path                                    | Perm                 | Status          |
+| --- | ------ | --------------------------------------- | -------------------- | --------------- |
+| 1   | POST   | `/inventory/rm/sheet/resync/:slug`      | `inventory:rm:write` | 202 / 404 / 503 |
+| 2   | POST   | `/inventory/rm/sheet/resync-failed`     | `inventory:rm:write` | 202 / 503       |
+| 3   | POST   | `/inventory/rm/sheet/resync-all`        | `inventory:rm:write` | 202 / 409 / 503 |
+| 4   | GET    | `/inventory/rm/sheet/resync-all/status` | `inventory:rm:read`  | 200 / 404       |
 
 ---
 
 ## 10. Error Catalog
 
-| HTTP | Class | Message | Trigger |
-|---|---|---|---|
-| 404 | `NotFoundError` | `"Raw material tidak ditemukan"` | resyncOne — slug tidak ada |
-| 409 | `ConflictError` | `"Resync sedang berjalan"` | resyncAll — job active/waiting |
-| 503 | `ServiceUnavailableError` | `"Sheet sync nonaktif"` | `RM_SHEET_SYNC_ENABLED=false` |
-| 401/403 | — | auth gate | tanpa Bearer / non-ACTIVE |
+| HTTP    | Class                     | Message                          | Trigger                        |
+| ------- | ------------------------- | -------------------------------- | ------------------------------ |
+| 404     | `NotFoundError`           | `"Raw material tidak ditemukan"` | resyncOne — slug tidak ada     |
+| 409     | `ConflictError`           | `"Resync sedang berjalan"`       | resyncAll — job active/waiting |
+| 503     | `ServiceUnavailableError` | `"Sheet sync nonaktif"`          | `RM_SHEET_SYNC_ENABLED=false`  |
+| 401/403 | —                         | auth gate                        | tanpa Bearer / non-ACTIVE      |
 
 **Worker-only errors** (masuk `RawMaterialSheetSyncFailure.error_message`):
 
-| Message | Trigger | Resolution |
-|---|---|---|
-| `Sheet header mismatch. Expected: ... Got: ...` | Drift manual baris 1 | Ops betulkan header → resync-failed |
-| `Raw material {id} not found in DB` | Race: hard-deleted sebelum worker upsert | Auto-resolve via resyncFailed orphan branch |
-| Google API 429/5xx | Rate limit / outage | Retry 3× exp 5s → failure table → resync setelah outage |
-| Google API 401/403 | SA hilang akses | Re-share sheet ke SA → resync |
+| Message                                         | Trigger                                  | Resolution                                              |
+| ----------------------------------------------- | ---------------------------------------- | ------------------------------------------------------- |
+| `Sheet header mismatch. Expected: ... Got: ...` | Drift manual baris 1                     | Ops betulkan header → resync-failed                     |
+| `Raw material {id} not found in DB`             | Race: hard-deleted sebelum worker upsert | Auto-resolve via resyncFailed orphan branch             |
+| Google API 429/5xx                              | Rate limit / outage                      | Retry 3× exp 5s → failure table → resync setelah outage |
+| Google API 401/403                              | SA hilang akses                          | Re-share sheet ke SA → resync                           |
 
 ---
 
 ## 11. Testing
 
 **Lokasi:**
+
 ```
 api/src/test/inventory/rm/sheet/
 ├── sheet.utils.test.ts
@@ -374,12 +410,12 @@ api/src/test/inventory/rm/
 
 **Coverage per file:**
 
-| File | Cases |
-|---|---|
-| `sheet.utils.test.ts` | `pickPreferredSupplier` (preferred wins, fallback min-id, empty list); `rmToDataRow` (null barcode→"", null unit→"", null category→"", no supplier→all"", source verbatim LOCAL/IMPORT) |
-| `sheet.service.test.ts` | upsert append (new slug), upsert update (existing slug), delete found, delete not-found (no-op), header mismatch throws ServiceUnavailableError, rm not-found throws NotFoundError; resyncOne (404/upsert/delete/slug); resyncFailed (empty, orphan auto-resolve, re-enqueue); resyncAll (202/409/503); getResyncAllStatus |
-| `sheet.route.test.ts` | 202 resync/:slug happy, 404 rm not found, 503 disabled, 202 resync-failed, 202 resync-all, 409 already running, 200 resync-all/status, 401 unauth |
-| `rm.service.sheet-hook.test.ts` | create→upsert emitted; update→upsert emitted; softDelete→delete+slug emitted; restore→upsert emitted; forceDelete→delete+slug emitted (pre-deletion); clean→no emit; bulkDelete→no emit |
+| File                            | Cases                                                                                                                                                                                                                                                                                                                      |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sheet.utils.test.ts`           | `pickPreferredSupplier` (preferred wins, fallback min-id, empty list); `rmToDataRow` (null barcode→"", null unit→"", null category→"", no supplier→all"", source verbatim LOCAL/IMPORT)                                                                                                                                    |
+| `sheet.service.test.ts`         | upsert append (new slug), upsert update (existing slug), delete found, delete not-found (no-op), header mismatch throws ServiceUnavailableError, rm not-found throws NotFoundError; resyncOne (404/upsert/delete/slug); resyncFailed (empty, orphan auto-resolve, re-enqueue); resyncAll (202/409/503); getResyncAllStatus |
+| `sheet.route.test.ts`           | 202 resync/:slug happy, 404 rm not found, 503 disabled, 202 resync-failed, 202 resync-all, 409 already running, 200 resync-all/status, 401 unauth                                                                                                                                                                          |
+| `rm.service.sheet-hook.test.ts` | create→upsert emitted; update→upsert emitted; softDelete→delete+slug emitted; restore→upsert emitted; forceDelete→delete+slug emitted (pre-deletion); clean→no emit; bulkDelete→no emit                                                                                                                                    |
 
 **Mock strategy:** `spyOn(GoogleSheetsClient.prototype, ...)` — tidak hit real API. Auth: `encryptAccess` dengan `TEST_SUPERADMIN_ID`/`TEST_STAFF_ID`.
 
@@ -387,11 +423,11 @@ api/src/test/inventory/rm/
 
 ## 12. Activity Log
 
-| Operasi | `activity` | `description` |
-|---|---|---|
-| `POST /sheet/resync/:slug` | `CREATE` | `` `Resync RM sheet ${slug}` `` |
-| `POST /sheet/resync-failed` | `CREATE` | `` `Resync RM sheet failures (${enqueued}/${total})` `` |
-| `POST /sheet/resync-all` | `CREATE` | `` `Resync all RM sheet` `` |
+| Operasi                     | `activity` | `description`                                           |
+| --------------------------- | ---------- | ------------------------------------------------------- |
+| `POST /sheet/resync/:slug`  | `CREATE`   | `` `Resync RM sheet ${slug}` ``                         |
+| `POST /sheet/resync-failed` | `CREATE`   | `` `Resync RM sheet failures (${enqueued}/${total})` `` |
+| `POST /sheet/resync-all`    | `CREATE`   | `` `Resync all RM sheet` ``                             |
 
 Worker mutations → tidak `logActivity` (tanpa request context).
 
@@ -399,48 +435,48 @@ Worker mutations → tidak `logActivity` (tanpa request context).
 
 ## 13. SOP Compliance
 
-| Rule (ID) | Applies? | How the design satisfies it |
-|---|---|---|
-| Schema 4-pair + Iron Law (R005) | Yes | `ParamResyncRMSheetSchema`+DTO (`z.input`); Response types TS-only (consistent dengan FG reference pattern, no request body); no derived variants |
-| Mutation handler logActivity (R002) | Yes | Semua POST handler call `logActivity`; GET /status exempt |
-| ≥2 mutations → $transaction (R003) | N/A | Tidak ada ≥2 DB mutations dalam satu service call |
-| Single mutation try/catch (R007) | Yes | `resyncFailed` updateMany + `processResyncAll` updateMany → single mutations, try/catch via global error handler |
-| ApiResponse not c.json (R004) | Yes | Semua handler pakai `sendSuccess(c, data, status)` |
-| Route default export (R006) | Yes | `export default sheetRoute` |
-| DB isolation — only service touches prisma (D1) | Yes | Hanya `sheet.service.ts` import prisma; controller tidak |
-| Layer direction / naming / cycles (L1-L3, N1/N2, B1, C1, C2, S1) | Yes | route→controller→service→schema; `sheet.utils.ts` pure (no prisma); tidak ada cross-feature import |
-| Index design (backend-database) | Yes | `@@index([raw_material_id])`, `@@index([resolved_at])`, `@@index([raw_material_id, resolved_at])` — semua kolom used in `where` |
-| Raw SQL safety (backend-service §B) | N/A | Tidak ada raw SQL di sheet service |
-| HTTP status codes | Yes | 202 async; 200 GET; 404 not found; 409 lock conflict; 503 disabled |
-| Type safety — no any (backend-type-safety) | Yes | Job payload typed via `RMSheetSyncJobSchema.parse()`; `BullMQ returnvalue` di-cast dengan `// reason:` comment |
-| Testing — unit + integration (backend-testing) | Yes | Unit: utils + service (spyOn Google Sheets); integration: route via `app.request`; hook tests di `rm.service.sheet-hook.test.ts` |
-| Import pipeline (backend-import-pipeline) | N/A | Bukan import pipeline; BullMQ queue/worker pattern via `backend-sheet-sync` SOP |
-| Export CSV (backend-export-csv) | N/A | Tidak ada export CSV |
-| Sheet sync (backend-sheet-sync) | Yes | Col A = business slug (write-once); header contract fail-fast; bulk = ONE job chunked writeRange 5000; kill-switch env; fire-and-forget from CRUD; fixed jobId dedupe resync-all; `removeOnComplete: { age: 3600 }` |
+| Rule (ID)                                                        | Applies? | How the design satisfies it                                                                                                                                                                                         |
+| ---------------------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Schema 4-pair + Iron Law (R005)                                  | Yes      | `ParamResyncRMSheetSchema`+DTO (`z.input`); Response types TS-only (consistent dengan FG reference pattern, no request body); no derived variants                                                                   |
+| Mutation handler logActivity (R002)                              | Yes      | Semua POST handler call `logActivity`; GET /status exempt                                                                                                                                                           |
+| ≥2 mutations → $transaction (R003)                               | N/A      | Tidak ada ≥2 DB mutations dalam satu service call                                                                                                                                                                   |
+| Single mutation try/catch (R007)                                 | Yes      | `resyncFailed` updateMany + `processResyncAll` updateMany → single mutations, try/catch via global error handler                                                                                                    |
+| ApiResponse not c.json (R004)                                    | Yes      | Semua handler pakai `sendSuccess(c, data, status)`                                                                                                                                                                  |
+| Route default export (R006)                                      | Yes      | `export default sheetRoute`                                                                                                                                                                                         |
+| DB isolation — only service touches prisma (D1)                  | Yes      | Hanya `sheet.service.ts` import prisma; controller tidak                                                                                                                                                            |
+| Layer direction / naming / cycles (L1-L3, N1/N2, B1, C1, C2, S1) | Yes      | route→controller→service→schema; `sheet.utils.ts` pure (no prisma); tidak ada cross-feature import                                                                                                                  |
+| Index design (backend-database)                                  | Yes      | `@@index([raw_material_id])`, `@@index([resolved_at])`, `@@index([raw_material_id, resolved_at])` — semua kolom used in `where`                                                                                     |
+| Raw SQL safety (backend-service §B)                              | N/A      | Tidak ada raw SQL di sheet service                                                                                                                                                                                  |
+| HTTP status codes                                                | Yes      | 202 async; 200 GET; 404 not found; 409 lock conflict; 503 disabled                                                                                                                                                  |
+| Type safety — no any (backend-type-safety)                       | Yes      | Job payload typed via `RMSheetSyncJobSchema.parse()`; `BullMQ returnvalue` di-cast dengan `// reason:` comment                                                                                                      |
+| Testing — unit + integration (backend-testing)                   | Yes      | Unit: utils + service (spyOn Google Sheets); integration: route via `app.request`; hook tests di `rm.service.sheet-hook.test.ts`                                                                                    |
+| Import pipeline (backend-import-pipeline)                        | N/A      | Bukan import pipeline; BullMQ queue/worker pattern via `backend-sheet-sync` SOP                                                                                                                                     |
+| Export CSV (backend-export-csv)                                  | N/A      | Tidak ada export CSV                                                                                                                                                                                                |
+| Sheet sync (backend-sheet-sync)                                  | Yes      | Col A = business slug (write-once); header contract fail-fast; bulk = ONE job chunked writeRange 5000; kill-switch env; fire-and-forget from CRUD; fixed jobId dedupe resync-all; `removeOnComplete: { age: 3600 }` |
 
 ---
 
 ## 14. File Map
 
-| File | Action |
-|---|---|
-| `prisma/schema.prisma` | Add `RawMaterialSheetSyncFailure` model + migration |
-| `src/config/env.ts` | Add `RM_SHEET_SYNC_ENABLED`, `GOOGLE_RM_SHEET_ID`, `GOOGLE_RM_TAB_NAME` |
-| `src/modules/application/inventory/rm/sheet/sheet.schema.ts` | New |
-| `src/modules/application/inventory/rm/sheet/sheet.utils.ts` | New |
-| `src/modules/application/inventory/rm/sheet/sheet.queue.ts` | New |
-| `src/modules/application/inventory/rm/sheet/sheet.worker.ts` | New |
-| `src/modules/application/inventory/rm/sheet/sheet.service.ts` | New |
-| `src/modules/application/inventory/rm/sheet/sheet.controller.ts` | New |
-| `src/modules/application/inventory/rm/sheet/sheet.route.ts` | New |
-| `src/modules/application/inventory/rm/rm.service.ts` | Modify — add 5 hooks |
-| `src/modules/application/inventory/rm/rm.route.ts` | Modify — mount `/sheet` subroute |
-| `src/worker.ts` | Modify — register `createRMSheetSyncWorker` |
-| `src/test/inventory/rm/sheet/sheet.utils.test.ts` | New |
-| `src/test/inventory/rm/sheet/sheet.service.test.ts` | New |
-| `src/test/inventory/rm/sheet/sheet.route.test.ts` | New |
-| `src/test/inventory/rm/rm.service.sheet-hook.test.ts` | New |
-| `src/test/setup.ts` | Modify — add `rawMaterialSheetSyncFailure.deleteMany` to resetDatabase |
+| File                                                             | Action                                                                  |
+| ---------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `prisma/schema.prisma`                                           | Add `RawMaterialSheetSyncFailure` model + migration                     |
+| `src/config/env.ts`                                              | Add `RM_SHEET_SYNC_ENABLED`, `GOOGLE_RM_SHEET_ID`, `GOOGLE_RM_TAB_NAME` |
+| `src/modules/application/inventory/rm/sheet/sheet.schema.ts`     | New                                                                     |
+| `src/modules/application/inventory/rm/sheet/sheet.utils.ts`      | New                                                                     |
+| `src/modules/application/inventory/rm/sheet/sheet.queue.ts`      | New                                                                     |
+| `src/modules/application/inventory/rm/sheet/sheet.worker.ts`     | New                                                                     |
+| `src/modules/application/inventory/rm/sheet/sheet.service.ts`    | New                                                                     |
+| `src/modules/application/inventory/rm/sheet/sheet.controller.ts` | New                                                                     |
+| `src/modules/application/inventory/rm/sheet/sheet.route.ts`      | New                                                                     |
+| `src/modules/application/inventory/rm/rm.service.ts`             | Modify — add 5 hooks                                                    |
+| `src/modules/application/inventory/rm/rm.route.ts`               | Modify — mount `/sheet` subroute                                        |
+| `src/worker.ts`                                                  | Modify — register `createRMSheetSyncWorker`                             |
+| `src/test/inventory/rm/sheet/sheet.utils.test.ts`                | New                                                                     |
+| `src/test/inventory/rm/sheet/sheet.service.test.ts`              | New                                                                     |
+| `src/test/inventory/rm/sheet/sheet.route.test.ts`                | New                                                                     |
+| `src/test/inventory/rm/rm.service.sheet-hook.test.ts`            | New                                                                     |
+| `src/test/setup.ts`                                              | Modify — add `rawMaterialSheetSyncFailure.deleteMany` to resetDatabase  |
 
 ---
 

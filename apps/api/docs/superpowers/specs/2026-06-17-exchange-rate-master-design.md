@@ -23,18 +23,18 @@ Dokumen ini merupakan port + redesign dari project lama, disesuaikan dengan stac
 
 ### Keputusan utama
 
-| Aspek | Keputusan | Alasan |
-|---|---|---|
-| Source kurs | Bank Indonesia SOAP (`wskursbi.asmx`) | Rate resmi pemerintah, gratis, authoritative untuk dokumen formal/pajak |
-| Tipe rate | Sell rate (kurs jual BI) | Impor = beli valas dari BI, pakai kurs jual |
-| Currencies | USD, CNY, EUR | Sesuai supplier aktif; tidak butuh JPY untuk saat ini |
-| Persistence | DB-primary (`exchange_rate_history`), no Redis cache | Rate berubah sekali sehari; DB query latest < 1ms dengan index; Redis masih ada untuk BullMQ |
-| Refresh schedule | `15 8 * * 1-5` Asia/Jakarta | BI publish ~08:00 WIB hari kerja; 15 menit buffer |
-| Weekend/libur | Stale-fallback dari DB (record terakhir) | BI tidak publish di hari non-kerja; `stale: true` jika `fetched_at > 26h` |
-| Stale detection | `fetched_at > 26 jam` | Sederhana, tidak butuh kalender libur nasional |
-| PO integration | Snapshot rate di PO: FK ke `exchange_rate_history.id` + salin nilai | Audit trail: PO selalu bisa reconstruct "rate berapa waktu PO dibuat" |
-| Path | `/api/app/master/exchange-rates` | Master data shared, dikelompokkan di bawah `/master/` bersama master data lain |
-| XML parsing | `fast-xml-parser` | BI SOAP return XML; Bun tidak punya built-in XML parser |
+| Aspek            | Keputusan                                                           | Alasan                                                                                       |
+| ---------------- | ------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| Source kurs      | Bank Indonesia SOAP (`wskursbi.asmx`)                               | Rate resmi pemerintah, gratis, authoritative untuk dokumen formal/pajak                      |
+| Tipe rate        | Sell rate (kurs jual BI)                                            | Impor = beli valas dari BI, pakai kurs jual                                                  |
+| Currencies       | USD, CNY, EUR                                                       | Sesuai supplier aktif; tidak butuh JPY untuk saat ini                                        |
+| Persistence      | DB-primary (`exchange_rate_history`), no Redis cache                | Rate berubah sekali sehari; DB query latest < 1ms dengan index; Redis masih ada untuk BullMQ |
+| Refresh schedule | `15 8 * * 1-5` Asia/Jakarta                                         | BI publish ~08:00 WIB hari kerja; 15 menit buffer                                            |
+| Weekend/libur    | Stale-fallback dari DB (record terakhir)                            | BI tidak publish di hari non-kerja; `stale: true` jika `fetched_at > 26h`                    |
+| Stale detection  | `fetched_at > 26 jam`                                               | Sederhana, tidak butuh kalender libur nasional                                               |
+| PO integration   | Snapshot rate di PO: FK ke `exchange_rate_history.id` + salin nilai | Audit trail: PO selalu bisa reconstruct "rate berapa waktu PO dibuat"                        |
+| Path             | `/api/app/master/exchange-rates`                                    | Master data shared, dikelompokkan di bawah `/master/` bersama master data lain               |
+| XML parsing      | `fast-xml-parser`                                                   | BI SOAP return XML; Bun tidak punya built-in XML parser                                      |
 
 ---
 
@@ -55,6 +55,7 @@ model ExchangeRateHistory {
 ```
 
 **Catatan schema:**
+
 - Tidak ada `updated_at` — append-only log, record tidak pernah diupdate
 - Tidak ada `deleted_at` — immutable audit data, tidak boleh dihapus
 - `Decimal(12,2)` — presisi kalkulasi keuangan (float bisa drift); contoh: `16250.50`
@@ -69,24 +70,27 @@ model ExchangeRateHistory {
 
 ```ts
 // exchange-rate.schema.ts
-import { z } from 'zod';
+import { z } from "zod";
 
 export const ResponseExchangeRateSchema = z.object({
-  id: z.string().uuid(),
-  base: z.literal("IDR"),
-  rates: z.object({
-    USD: z.number(),
-    CNY: z.number(),
-    EUR: z.number(),
-  }),
-  fetched_at: z.coerce.date(),
-  stale: z.boolean(),
+    id: z.string().guid(),
+    base: z.literal("IDR"),
+    rates: z.object({
+        USD: z.number(),
+        CNY: z.number(),
+        EUR: z.number(),
+    }),
+    fetched_at: z.coerce.date(),
+    stale: z.boolean(),
 });
 
-export type ResponseExchangeRateDTO = z.infer<typeof ResponseExchangeRateSchema>;
+export type ResponseExchangeRateDTO = z.infer<
+    typeof ResponseExchangeRateSchema
+>;
 ```
 
 **Catatan schema:**
+
 - Tidak ada `RequestExchangeRateSchema` — kedua endpoint tidak punya request body
 - Tidak ada `QueryExchangeRateSchema` — `GET /` tidak butuh filter/pagination
 - `stale` = computed di service layer, tidak disimpan di DB
@@ -101,21 +105,22 @@ export type ResponseExchangeRateDTO = z.infer<typeof ResponseExchangeRateSchema>
 **Base path:** `/api/app/master/exchange-rates`  
 Auth middleware diwarisi dari `appRoutes`.
 
-| Method | Path | Auth | Response | Status |
-|---|---|---|---|---|
-| `GET` | `/` | semua role | `ResponseExchangeRateDTO` | 200 |
-| `POST` | `/refresh` | `master:exchange_rate:refresh` | `ResponseExchangeRateDTO` | 200 |
+| Method | Path       | Auth                           | Response                  | Status |
+| ------ | ---------- | ------------------------------ | ------------------------- | ------ |
+| `GET`  | `/`        | semua role                     | `ResponseExchangeRateDTO` | 200    |
+| `POST` | `/refresh` | `master:exchange_rate:refresh` | `ResponseExchangeRateDTO` | 200    |
 
 **Error catalog:**
 
-| HTTP | Message | Trigger |
-|---|---|---|
-| 401 | `UNAUTHORIZED` | Bearer absent/expired |
-| 403 | `FORBIDDEN` | Non-authorized hit `POST /refresh` |
-| 503 | `Exchange rate unavailable, please try again later` | DB kosong + BI down (cold start) |
-| 502 | `Failed to fetch rate from Bank Indonesia` | BI SOAP error saat `POST /refresh` — return stale dari DB |
+| HTTP | Message                                             | Trigger                                                   |
+| ---- | --------------------------------------------------- | --------------------------------------------------------- |
+| 401  | `UNAUTHORIZED`                                      | Bearer absent/expired                                     |
+| 403  | `FORBIDDEN`                                         | Non-authorized hit `POST /refresh`                        |
+| 503  | `Exchange rate unavailable, please try again later` | DB kosong + BI down (cold start)                          |
+| 502  | `Failed to fetch rate from Bank Indonesia`          | BI SOAP error saat `POST /refresh` — return stale dari DB |
 
 **Flow `GET /`:**
+
 ```
 DB findFirst(orderBy: { fetched_at: 'desc' })
   → found  → return DTO, stale = (now - fetched_at) > 26h
@@ -123,6 +128,7 @@ DB findFirst(orderBy: { fetched_at: 'desc' })
 ```
 
 **Flow `POST /refresh`:**
+
 ```
 fetch BI SOAP (3 parallel: USD, CNY, EUR)
   → success → DB insert → return DTO (stale: false)
@@ -131,6 +137,7 @@ fetch BI SOAP (3 parallel: USD, CNY, EUR)
 ```
 
 **Log activity (SOP wajib):**
+
 - `GET /` — tidak di-log (read-only)
 - `POST /refresh` — `logActivity(c, 'CREATE', 'Force refreshed exchange rate from Bank Indonesia')`
 
@@ -161,21 +168,22 @@ Seed ke position `DEVELOPER` di `prisma/seed.ts`.
 // exchange-rate.service.ts
 
 // getLatest(): ambil record terbaru dari DB
-async function getLatest(): Promise<ResponseExchangeRateDTO>
+async function getLatest(): Promise<ResponseExchangeRateDTO>;
 
 // refresh(): fetch BI SOAP → insert DB → return DTO
-async function refresh(): Promise<ResponseExchangeRateDTO>
+async function refresh(): Promise<ResponseExchangeRateDTO>;
 
 // isStale(fetchedAt: Date): boolean
 // true jika (now - fetchedAt) > 26 jam
-function isStale(fetchedAt: Date): boolean
+function isStale(fetchedAt: Date): boolean;
 
 // mapToDTO(record): ResponseExchangeRateDTO
 // Decimal → number, computed stale
-function mapToDTO(record: ExchangeRateHistory): ResponseExchangeRateDTO
+function mapToDTO(record: ExchangeRateHistory): ResponseExchangeRateDTO;
 ```
 
 **Anti-pattern yang wajib dihindari (SOP `backend-service`):**
+
 - Tidak ada N+1 — `getLatest` = satu query saja
 - Tidak ada floating promise di processor
 - BI SOAP 3 calls dijalankan `Promise.all` (parallel, bukan sequential)
@@ -199,19 +207,27 @@ function mapToDTO(record: ExchangeRateHistory): ResponseExchangeRateDTO
 ```
 
 **Bootstrap saat worker init (`worker.ts`):**
+
 ```ts
 // 1. Register repeatable cron (idempotent via stable jobId)
-await queue.add('refresh', {}, {
-  repeat: { cron: '15 8 * * 1-5', tz: 'Asia/Jakarta' },
-  jobId: 'fx-rate-refresh-cron',
-});
+await queue.add(
+    "refresh",
+    {},
+    {
+        repeat: { cron: "15 8 * * 1-5", tz: "Asia/Jakarta" },
+        jobId: "fx-rate-refresh-cron",
+    },
+);
 
 // 2. Cold start: DB kosong → langsung fetch sekali
-const latest = await prisma.exchangeRateHistory.findFirst({ orderBy: { fetched_at: 'desc' } });
-if (!latest) await queue.add('refresh-bootstrap', {});
+const latest = await prisma.exchangeRateHistory.findFirst({
+    orderBy: { fetched_at: "desc" },
+});
+if (!latest) await queue.add("refresh-bootstrap", {});
 ```
 
 **BI SOAP endpoint:**
+
 ```
 GET https://www.bi.go.id/biwebservice/wskursbi.asmx/getSubKursLokal3
 params: mts={USD|CNY|EUR}, startdate={yyyy-mm-dd}, enddate={yyyy-mm-dd}
@@ -227,15 +243,16 @@ params: mts={USD|CNY|EUR}, startdate={yyyy-mm-dd}, enddate={yyyy-mm-dd}
 export type SupportedCurrency = "USD" | "CNY" | "EUR";
 
 export function convertToIdr(
-  amount: number,
-  currency: SupportedCurrency,
-  rates: Record<SupportedCurrency, number>
+    amount: number,
+    currency: SupportedCurrency,
+    rates: Record<SupportedCurrency, number>,
 ): number {
-  return Math.round(amount * rates[currency]);
+    return Math.round(amount * rates[currency]);
 }
 ```
 
 **Usage di PO module (nanti):**
+
 ```ts
 import { convertToIdr } from "../master/exchange-rate/exchange-rate.utils.js";
 
@@ -277,17 +294,18 @@ src/lib/
 ```
 
 **Perubahan `app.routes.ts`:**
+
 ```ts
 appRoutes.route("/rbac", rbacRoute);
-appRoutes.route("/master", masterRoute);   // baru
+appRoutes.route("/master", masterRoute); // baru
 ```
 
 ---
 
 ## Dependencies Baru
 
-| Package | Alasan |
-|---|---|
+| Package           | Alasan                                                               |
+| ----------------- | -------------------------------------------------------------------- |
 | `fast-xml-parser` | Parse XML response dari BI SOAP; Bun tidak punya built-in XML parser |
 
 Install: `bun add fast-xml-parser`
@@ -297,6 +315,7 @@ Install: `bun add fast-xml-parser`
 ## Testing Plan
 
 **Unit (`src/test/master/exchange-rate/service.test.ts`):**
+
 - `getLatest()` return DTO dengan `stale: false` jika `fetched_at` < 26h
 - `getLatest()` return DTO dengan `stale: true` jika `fetched_at` > 26h
 - `getLatest()` throw 503 jika DB kosong
@@ -306,6 +325,7 @@ Install: `bun add fast-xml-parser`
 - `convertToIdr(500, 'USD', { USD: 16000, CNY: 2200, EUR: 17500 })` = `8000000`
 
 **Integration (`src/test/master/exchange-rate/route.test.ts`):**
+
 - `GET /api/app/master/exchange-rates` → 200 + DTO shape valid
 - `GET /api/app/master/exchange-rates` tanpa auth → 401
 - `POST /api/app/master/exchange-rates/refresh` tanpa permission → 403

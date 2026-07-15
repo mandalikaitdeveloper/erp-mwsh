@@ -11,6 +11,7 @@
 Import massal outlet dari file **CSV/XLSX** dengan **long format** — 1 baris = 1 pasangan `(outlet_code, supply_warehouse_code)`. Alur **3 langkah async**: upload→preview (group + validate), tinjau, lalu execute (enqueue BullMQ) + poll status. Pemrosesan berat (bulk upsert StockLocation + Outlet + junction replace) dijalankan **worker terpisah**.
 
 > **Catatan khusus (baca sebelum integrasi):**
+>
 > 1. **Long format**: 1 outlet bisa muncul banyak baris (1 per supply warehouse). Metadata (NAME/TYPE/PHONE) ambil dari **baris pertama** outlet; baris lanjutan boleh kosong (inherit) atau wajib sama.
 > 2. **Async, bukan sinkron.** `execute` → **202** + `jobId`; hasil via polling `GET /status/:import_id`.
 > 3. **Redis cache + lock.** Preview disimpan `outlet:import:<id>` (TTL 300s; diperpanjang 30 menit saat worker jalan). `execute` ambil lock `NX` 60s → tolak **409** bila dobel.
@@ -23,12 +24,12 @@ Import massal outlet dari file **CSV/XLSX** dengan **long format** — 1 baris =
 
 ## 1. Scope & Fitur
 
-| Fitur | Endpoint | Catatan |
-| :--- | :--- | :--- |
-| Preview upload | `POST /api/app/outlet/import/preview` | multipart CSV/XLSX → group by CODE + validate → cache → **201** `{import_id,total,valid,invalid}` |
-| Ambil preview | `GET /api/app/outlet/import/preview/:import_id` | rows + errors per group |
-| Execute (enqueue) | `POST /api/app/outlet/import/execute` | `{import_id, mode?}` → lock + enqueue → **202** `{import_id,jobId,state:"queued"}` |
-| Status job | `GET /api/app/outlet/import/status/:import_id` | state/progress + result `{created,updated,skipped,restored,warnings}` |
+| Fitur             | Endpoint                                        | Catatan                                                                                           |
+| :---------------- | :---------------------------------------------- | :------------------------------------------------------------------------------------------------ |
+| Preview upload    | `POST /api/app/outlet/import/preview`           | multipart CSV/XLSX → group by CODE + validate → cache → **201** `{import_id,total,valid,invalid}` |
+| Ambil preview     | `GET /api/app/outlet/import/preview/:import_id` | rows + errors per group                                                                           |
+| Execute (enqueue) | `POST /api/app/outlet/import/execute`           | `{import_id, mode?}` → lock + enqueue → **202** `{import_id,jobId,state:"queued"}`                |
+| Status job        | `GET /api/app/outlet/import/status/:import_id`  | state/progress + result `{created,updated,skipped,restored,warnings}`                             |
 
 ### Out of scope
 
@@ -187,22 +188,24 @@ export const OutletImportRowSchema = z.object({
 });
 
 export const RequestExecuteOutletImportSchema = z.object({
-    import_id: z.string().uuid("Import ID tidak valid"),
+    import_id: z.string().guid("Import ID tidak valid"),
     mode: z.enum(["skip", "update"]).optional().default("update"),
 });
-export type RequestExecuteOutletImportDTO = z.infer<typeof RequestExecuteOutletImportSchema>;
+export type RequestExecuteOutletImportDTO = z.infer<
+    typeof RequestExecuteOutletImportSchema
+>;
 export type OutletImportMode = "skip" | "update";
 ```
 
 **Catatan long-format:** `OutletImportRowSchema` memvalidasi **satu baris CSV**. Grouping by CODE dan validasi konsistensi NAME/TYPE/PHONE antar-baris dilakukan `importService.preview()` setelah Zod per-baris.
 
-| Kolom (header file) | Wajib | Tipe | Catatan |
-| :--- | :--- | :--- | :--- |
-| `CODE` | ✅ | string ≤50, no-space | Outlet code. Boleh berulang di baris berikut untuk supply tambahan. |
-| `NAME` | ✅ baris pertama | string 2–100 | Wajib di baris pertama; baris lanjut kosong=inherit, beda=error. |
-| `TYPE` | ❌ | `RETAIL`/`ONLINE`/`POPUP` | Default `RETAIL` (case-insensitive). Konsistensi sama dgn NAME. |
-| `PHONE` | ❌ | string ≤20 | Optional. Konsistensi sama dgn NAME. |
-| `SUPPLY_WAREHOUSE_CODE` | ✅ | string ≤50 | Kode Warehouse FG existing. Order = priority (first row = 1). |
+| Kolom (header file)     | Wajib            | Tipe                      | Catatan                                                             |
+| :---------------------- | :--------------- | :------------------------ | :------------------------------------------------------------------ |
+| `CODE`                  | ✅               | string ≤50, no-space      | Outlet code. Boleh berulang di baris berikut untuk supply tambahan. |
+| `NAME`                  | ✅ baris pertama | string 2–100              | Wajib di baris pertama; baris lanjut kosong=inherit, beda=error.    |
+| `TYPE`                  | ❌               | `RETAIL`/`ONLINE`/`POPUP` | Default `RETAIL` (case-insensitive). Konsistensi sama dgn NAME.     |
+| `PHONE`                 | ❌               | string ≤20                | Optional. Konsistensi sama dgn NAME.                                |
+| `SUPPLY_WAREHOUSE_CODE` | ✅               | string ≤50                | Kode Warehouse FG existing. Order = priority (first row = 1).       |
 
 ### 3.2 Response DTO (verbatim)
 
@@ -215,8 +218,8 @@ export type OutletImportPreviewDTO = {
     name: string;
     type: OutletType;
     phone: string | null;
-    supply_warehouse_codes: string[];   // urut by priority (idx+1)
-    errors: string[];                    // non-empty = invalid
+    supply_warehouse_codes: string[]; // urut by priority (idx+1)
+    errors: string[]; // non-empty = invalid
 };
 
 export type ResponseOutletImportDTO = {
@@ -272,12 +275,12 @@ Semua protected (Bearer + ACTIVE, gate diwarisi dari `app.routes.ts`).
 
 > **Status code (match controller):** preview = **201**, execute = **202** (enqueue async), getPreview/status = **200**.
 
-| # | Method | Path | Body / Query | Resp (status) | Error utama |
-| :- | :--- | :--- | :--- | :--- | :--- |
-| 1 | POST | `/outlet/import/preview` | multipart `file` | `ResponseOutletImportDTO` (**201**) | 413 too many rows / 400 file |
-| 2 | GET | `/outlet/import/preview/:import_id` | — | `{…, rows[], createdAt}` (**200**) | 404 expired |
-| 3 | POST | `/outlet/import/execute` | `RequestExecuteOutletImportDTO` | `ResponseEnqueueOutletImportDTO` (**202**) | 400 / 409 lock |
-| 4 | GET | `/outlet/import/status/:import_id` | — | `ResponseOutletImportStatusDTO` (**200**) | 404 job |
+| #   | Method | Path                                | Body / Query                    | Resp (status)                              | Error utama                  |
+| :-- | :----- | :---------------------------------- | :------------------------------ | :----------------------------------------- | :--------------------------- |
+| 1   | POST   | `/outlet/import/preview`            | multipart `file`                | `ResponseOutletImportDTO` (**201**)        | 413 too many rows / 400 file |
+| 2   | GET    | `/outlet/import/preview/:import_id` | —                               | `{…, rows[], createdAt}` (**200**)         | 404 expired                  |
+| 3   | POST   | `/outlet/import/execute`            | `RequestExecuteOutletImportDTO` | `ResponseEnqueueOutletImportDTO` (**202**) | 400 / 409 lock               |
+| 4   | GET    | `/outlet/import/status/:import_id`  | —                               | `ResponseOutletImportStatusDTO` (**200**)  | 404 job                      |
 
 > **Urutan registrasi:** `import.route.ts` mendaftarkan `/preview/:import_id` & `/preview` & `/execute` & `/status/:import_id`; `outlet.route.ts` mount `outletRoute.route("/import", importRoute)` **sebelum** `/:id`.
 
@@ -361,19 +364,20 @@ Chunk size 200 outlet dalam `$transaction({ maxWait: 60_000, timeout: 120_000 })
 
 ## 6. Error catalog
 
-| HTTP | Class | Message | Trigger |
-| :--- | :--- | :--- | :--- |
-| 400 | `ValidationError` | `"Validation failed"` + issues | `execute` body gagal (`import_id` bukan uuid / `mode` invalid) |
-| 400 | `ApiError(400)` | `"Import ID wajib dilampirkan"` | param `import_id` kosong (status/getPreview) |
-| 400 | `ApiError(400)` | `"Import session tidak ditemukan atau sudah kadaluarsa"` | `execute` cache hilang |
-| 400 | `ApiError(400)` | `"Tidak ada baris valid untuk diimport"` | `execute` `valid<=0` |
-| 409 | `ApiError(409)` | `"Import sedang diproses, coba lagi sebentar"` | lock `NX` gagal |
-| 413 | `ApiError(413)` | `` `File melebihi batas maksimum 5000 baris` `` | rows > `MAX_ROWS` (5000) |
-| 404 | `ApiError(404)` | `"Import job tidak ditemukan"` | `getStatus` job tak ada |
-| 404 | `ApiError(404)` | `"Import preview tidak ditemukan atau sudah kadaluarsa"` | `getPreview` cache hilang |
-| 401/403 | — | auth gate | tanpa Bearer / non-ACTIVE |
+| HTTP    | Class             | Message                                                  | Trigger                                                        |
+| :------ | :---------------- | :------------------------------------------------------- | :------------------------------------------------------------- |
+| 400     | `ValidationError` | `"Validation failed"` + issues                           | `execute` body gagal (`import_id` bukan uuid / `mode` invalid) |
+| 400     | `ApiError(400)`   | `"Import ID wajib dilampirkan"`                          | param `import_id` kosong (status/getPreview)                   |
+| 400     | `ApiError(400)`   | `"Import session tidak ditemukan atau sudah kadaluarsa"` | `execute` cache hilang                                         |
+| 400     | `ApiError(400)`   | `"Tidak ada baris valid untuk diimport"`                 | `execute` `valid<=0`                                           |
+| 409     | `ApiError(409)`   | `"Import sedang diproses, coba lagi sebentar"`           | lock `NX` gagal                                                |
+| 413     | `ApiError(413)`   | `` `File melebihi batas maksimum 5000 baris` ``          | rows > `MAX_ROWS` (5000)                                       |
+| 404     | `ApiError(404)`   | `"Import job tidak ditemukan"`                           | `getStatus` job tak ada                                        |
+| 404     | `ApiError(404)`   | `"Import preview tidak ditemukan atau sudah kadaluarsa"` | `getPreview` cache hilang                                      |
+| 401/403 | —                 | auth gate                                                | tanpa Bearer / non-ACTIVE                                      |
 
 Error baris (group-level) di preview response (`errors[]`):
+
 - `CODE wajib diisi` / `CODE tidak boleh mengandung spasi`
 - `NAME wajib diisi (baris pertama outlet "X")`
 - `Outlet "X" baris ke-N: NAME/TYPE/PHONE berbeda dari baris pertama`
@@ -389,15 +393,16 @@ Error baris (group-level) di preview response (`errors[]`):
 Lokasi: `api/src/test/outlet/import/{import.service,import.worker}.test.ts`. Pakai `bun test` + Redis (queue test `test-outlet-import`).
 
 **Cakupan minimum:**
+
 - `preview`: hitung total/valid/invalid; group multi-row jadi 1 entri; NAME inherit baris pertama; konflik NAME/TYPE/PHONE → error; TYPE invalid → error; >20 supply → error; supply duplikat → dedup; warehouse tidak ditemukan → error; CODE kolisi warehouse → error; cache tersimpan.
 - `getPreview`: ambil rows; expired → 404.
 - `execute`: lock + enqueue (jobId=import_id, bawa `mode`); cache hilang → 400; `valid<=0` → 400; lock dobel → 409; `mode` default `update`.
 - `getStatus`: map state BullMQ → `OutletImportJobState`; job tak ada → 404.
 - `processOutletImportJob` **dipanggil langsung** (tanpa worker E2E): bulk upsert `stock_locations`+`outlets`+`outlet_warehouses`, dedupe code, idempoten.
-  - **mode=skip**: outlet existing dilewati, `skipped` benar, hanya `created` untuk outlet baru.
-  - **mode=update**: outlet existing ditimpa + junction replace, `updated` benar.
-  - **restore-from-trash**: outlet ter-trash → `deleted_at` di-clear, `restored++` + `warnings[]`.
-  - **chunking**: >200 outlet → multiple chunk; progress monotonic.
+    - **mode=skip**: outlet existing dilewati, `skipped` benar, hanya `created` untuk outlet baru.
+    - **mode=update**: outlet existing ditimpa + junction replace, `updated` benar.
+    - **restore-from-trash**: outlet ter-trash → `deleted_at` di-clear, `restored++` + `warnings[]`.
+    - **chunking**: >200 outlet → multiple chunk; progress monotonic.
 - **Penting:** tutup queue/worker (`queue.close()`) di `afterAll`; bersihkan Redis (`flushRedis`).
 
 ```bash
@@ -419,9 +424,9 @@ cd api && bun test src/test/outlet/import
 
 ## 9. Activity log
 
-| Operasi | `activity` | `description` |
-| :--- | :--- | :--- |
-| execute (enqueue) | `CREATE` | `` `Import Outlet enqueued #${import_id} (mode=${mode})` `` |
+| Operasi           | `activity` | `description`                                               |
+| :---------------- | :--------- | :---------------------------------------------------------- |
+| execute (enqueue) | `CREATE`   | `` `Import Outlet enqueued #${import_id} (mode=${mode})` `` |
 
 > Mutasi data nyata terjadi di **worker** (tanpa request context) → tidak ber-`logActivity` per baris. Hanya enqueue yang dicatat di controller.
 

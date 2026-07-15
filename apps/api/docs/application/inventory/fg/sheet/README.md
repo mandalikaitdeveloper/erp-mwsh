@@ -2,16 +2,16 @@
 
 ## 0. Meta
 
-| | |
-|---|---|
-| **Base path** | `/api/app/inventory/fg/sheet` |
-| **Source** | `src/modules/application/inventory/fg/sheet/` |
-| **Tests** | `src/test/inventory/fg/sheet/` |
-| **Prisma models** | `FGSheetSyncFailure` |
-| **Queue** | `QUEUES.FG_SHEET_SYNC` (`(test-)fg-sheet-sync`) |
-| **Spec** | `docs/superpowers/specs/2026-06-25-inventory-fg-sheets-design.md` |
-| **Plan** | `docs/superpowers/plans/2026-06-25-inventory-fg-sheets.md` |
-| **Parent module** | [`docs/application/inventory/fg/README.md`](../README.md) |
+|                   |                                                                   |
+| ----------------- | ----------------------------------------------------------------- |
+| **Base path**     | `/api/app/inventory/fg/sheet`                                     |
+| **Source**        | `src/modules/application/inventory/fg/sheet/`                     |
+| **Tests**         | `src/test/inventory/fg/sheet/`                                    |
+| **Prisma models** | `FGSheetSyncFailure`                                              |
+| **Queue**         | `QUEUES.FG_SHEET_SYNC` (`(test-)fg-sheet-sync`)                   |
+| **Spec**          | `docs/superpowers/specs/2026-06-25-inventory-fg-sheets-design.md` |
+| **Plan**          | `docs/superpowers/plans/2026-06-25-inventory-fg-sheets.md`        |
+| **Parent module** | [`docs/application/inventory/fg/README.md`](../README.md)         |
 
 Async DB→Google Sheets sync untuk Finish Goods. Setiap mutasi FG (create / update / softDelete / restore / hardDelete) mengantre BullMQ job yang menulis ke Google Sheet kolom A(`SLUG`)–I(`DISTRIBUTION`). Sync satu arah: DB→Sheet saja. `fg.slug` di kolom A adalah kunci lookup write-once — identik dengan kolom SLUG di CSV export/import. Resync-all batch untuk rekonsiliasi penuh (mis. setelah import).
 
@@ -21,12 +21,12 @@ Async DB→Google Sheets sync untuk Finish Goods. Setiap mutasi FG (create / upd
 
 ### Dalam scope
 
-| Feature | Endpoint |
-|---|---|
-| Manual resync satu FG | `POST /resync/:slug` |
-| Batch resync semua failure yang belum resolved | `POST /resync-failed` |
-| Resync-all (tulis ulang seluruh sheet) | `POST /resync-all` |
-| Progress resync-all | `GET /resync-all/status` |
+| Feature                                        | Endpoint                 |
+| ---------------------------------------------- | ------------------------ |
+| Manual resync satu FG                          | `POST /resync/:slug`     |
+| Batch resync semua failure yang belum resolved | `POST /resync-failed`    |
+| Resync-all (tulis ulang seluruh sheet)         | `POST /resync-all`       |
+| Progress resync-all                            | `GET /resync-all/status` |
 
 ### Di luar scope
 
@@ -132,25 +132,38 @@ src/test/inventory/fg/
 import { z } from "zod";
 
 export const FGSheetSyncJobSchema = z.discriminatedUnion("action", [
-    z.object({ action: z.literal("upsert"),    fgId: z.string().uuid() }),
-    z.object({ action: z.literal("delete"),    fgId: z.string().uuid() }),
+    z.object({ action: z.literal("upsert"), fgId: z.string().guid() }),
+    z.object({ action: z.literal("delete"), fgId: z.string().guid() }),
     z.object({ action: z.literal("resync_all") }),
 ]);
 export type FGSheetSyncJobDTO = z.infer<typeof FGSheetSyncJobSchema>;
-export type FGSheetRecordSyncJobDTO = Exclude<FGSheetSyncJobDTO, { action: "resync_all" }>;
+export type FGSheetRecordSyncJobDTO = Exclude<
+    FGSheetSyncJobDTO,
+    { action: "resync_all" }
+>;
 
 export type FGSheetResyncState =
-    | "queued" | "active" | "completed" | "failed"
-    | "delayed" | "waiting-children" | "prioritized" | "unknown";
+    | "queued"
+    | "active"
+    | "completed"
+    | "failed"
+    | "delayed"
+    | "waiting-children"
+    | "prioritized"
+    | "unknown";
 
-export type ResyncAllProgress = { synced: number; total: number; percent: number };
+export type ResyncAllProgress = {
+    synced: number;
+    total: number;
+    percent: number;
+};
 
-export type ResponseResyncAllFGSheetDTO    = { jobId: string; state: "queued" };
+export type ResponseResyncAllFGSheetDTO = { jobId: string; state: "queued" };
 export type ResponseFGSheetResyncAllStatusDTO = {
-    jobId:   string;
-    state:   FGSheetResyncState;
-    synced:  number;
-    total:   number;
+    jobId: string;
+    state: FGSheetResyncState;
+    synced: number;
+    total: number;
     percent: number;
 };
 
@@ -160,14 +173,14 @@ export const ParamResyncFGSheetSchema = z.object({
 export type ParamResyncFGSheetDTO = z.input<typeof ParamResyncFGSheetSchema>;
 
 export type ResponseEnqueueFGSheetSyncDTO = {
-    fgId:  string;
-    jobId: string;   // "${action}-${fgId}" — BullMQ dedup
+    fgId: string;
+    jobId: string; // "${action}-${fgId}" — BullMQ dedup
     state: "queued";
 };
 
 export type ResponseResyncFailedFGSheetDTO = {
     enqueued: number;
-    total:    number;
+    total: number;
 };
 ```
 
@@ -175,42 +188,42 @@ export type ResponseResyncFailedFGSheetDTO = {
 
 #### `FGSheetSyncJobSchema`
 
-| Field | Type | Constraint |
-|---|---|---|
+| Field    | Type                   | Constraint          |
+| -------- | ---------------------- | ------------------- |
 | `action` | `"upsert" \| "delete"` | discriminated union |
-| `fgId` | `string` | UUID v4 |
+| `fgId`   | `string`               | UUID v4             |
 
 #### `ParamResyncFGSheetSchema`
 
-| Field | Type | Constraint |
-|---|---|---|
+| Field  | Type     | Constraint                                    |
+| ------ | -------- | --------------------------------------------- |
 | `slug` | `string` | min 1 char — `fg.slug` (identifier publik FG) |
 
 #### `ResponseEnqueueFGSheetSyncDTO`
 
-| Field | Type | Keterangan |
-|---|---|---|
-| `fgId` | `string` | UUID FG yang di-resync |
-| `jobId` | `string` | `"upsert:<uuid>"` atau `"delete:<uuid>"` |
-| `state` | `"queued"` | Selalu `"queued"` (202) |
+| Field   | Type       | Keterangan                               |
+| ------- | ---------- | ---------------------------------------- |
+| `fgId`  | `string`   | UUID FG yang di-resync                   |
+| `jobId` | `string`   | `"upsert:<uuid>"` atau `"delete:<uuid>"` |
+| `state` | `"queued"` | Selalu `"queued"` (202)                  |
 
 #### `ResponseResyncFailedFGSheetDTO`
 
-| Field | Type | Keterangan |
-|---|---|---|
-| `enqueued` | `number` | Jumlah job yang berhasil diantrean |
-| `total` | `number` | Total failure yang ditemukan (termasuk orphan) |
+| Field      | Type     | Keterangan                                     |
+| ---------- | -------- | ---------------------------------------------- |
+| `enqueued` | `number` | Jumlah job yang berhasil diantrean             |
+| `total`    | `number` | Total failure yang ditemukan (termasuk orphan) |
 
 ---
 
 ## 4. Routing
 
-| # | Method | Full Path | Auth perm | Body / Param | Status | Error utama |
-|---|---|---|---|---|---|---|
-| 1 | `POST` | `/api/app/inventory/fg/sheet/resync-failed` | `inventory:fg:write` | — | `202` | `401`, `403`, `503` |
-| 2 | `POST` | `/api/app/inventory/fg/sheet/resync-all` | `inventory:fg:write` | — | `202` | `401`, `403`, `409` (sedang berjalan), `503` |
-| 3 | `GET` | `/api/app/inventory/fg/sheet/resync-all/status` | `inventory:fg:read` | — | `200` | `401`, `403`, `404` (expired >1 jam) |
-| 4 | `POST` | `/api/app/inventory/fg/sheet/resync/:slug` | `inventory:fg:write` | param: `slug` (string, min 1) | `202` | `401`, `403`, `404` (FG tidak ada), `503` |
+| #   | Method | Full Path                                       | Auth perm            | Body / Param                  | Status | Error utama                                  |
+| --- | ------ | ----------------------------------------------- | -------------------- | ----------------------------- | ------ | -------------------------------------------- |
+| 1   | `POST` | `/api/app/inventory/fg/sheet/resync-failed`     | `inventory:fg:write` | —                             | `202`  | `401`, `403`, `503`                          |
+| 2   | `POST` | `/api/app/inventory/fg/sheet/resync-all`        | `inventory:fg:write` | —                             | `202`  | `401`, `403`, `409` (sedang berjalan), `503` |
+| 3   | `GET`  | `/api/app/inventory/fg/sheet/resync-all/status` | `inventory:fg:read`  | —                             | `200`  | `401`, `403`, `404` (expired >1 jam)         |
+| 4   | `POST` | `/api/app/inventory/fg/sheet/resync/:slug`      | `inventory:fg:write` | param: `slug` (string, min 1) | `202`  | `401`, `403`, `404` (FG tidak ada), `503`    |
 
 ### Catatan routing
 
@@ -261,46 +274,47 @@ model FGSheetSyncFailure {
 
 ### Index design
 
-| Index | Kolom | Tujuan |
-|---|---|---|
-| `@@index([fg_id])` | `fg_id` | Lookup per-FG (resolve on success) |
-| `@@index([resolved_at])` | `resolved_at` | Filter `{ resolved_at: null }` pada resyncFailed |
-| `@@index([fg_id, resolved_at])` | composite | Combined filter di `updateMany` |
+| Index                           | Kolom         | Tujuan                                           |
+| ------------------------------- | ------------- | ------------------------------------------------ |
+| `@@index([fg_id])`              | `fg_id`       | Lookup per-FG (resolve on success)               |
+| `@@index([resolved_at])`        | `resolved_at` | Filter `{ resolved_at: null }` pada resyncFailed |
+| `@@index([fg_id, resolved_at])` | composite     | Combined filter di `updateMany`                  |
 
 ---
 
 ## 6. Error Catalog
 
-| HTTP | Code | Pesan | Trigger |
-|---|---|---|---|
-| `401` | `UNAUTHORIZED` | Token tidak ada atau expired | Header `Authorization` absen / invalid |
-| `403` | `FORBIDDEN` | Tidak punya izin | Tidak punya perm |
-| `404` | `NOT_FOUND` | `"Finish Goods tidak ditemukan"` | `resyncOne` slug tidak ada di DB |
-| `404` | `NOT_FOUND` | `"Job resync tidak ditemukan"` | `GET /resync-all/status` — belum pernah / expired (>1 jam) |
-| `409` | `CONFLICT` | `"Resync sedang berjalan"` | `POST /resync-all` saat job masih `waiting/active` |
-| `503` | `SERVICE_UNAVAILABLE` | `"Sheet sync nonaktif"` | `FG_SHEET_SYNC_ENABLED=false` di env |
+| HTTP  | Code                  | Pesan                            | Trigger                                                    |
+| ----- | --------------------- | -------------------------------- | ---------------------------------------------------------- |
+| `401` | `UNAUTHORIZED`        | Token tidak ada atau expired     | Header `Authorization` absen / invalid                     |
+| `403` | `FORBIDDEN`           | Tidak punya izin                 | Tidak punya perm                                           |
+| `404` | `NOT_FOUND`           | `"Finish Goods tidak ditemukan"` | `resyncOne` slug tidak ada di DB                           |
+| `404` | `NOT_FOUND`           | `"Job resync tidak ditemukan"`   | `GET /resync-all/status` — belum pernah / expired (>1 jam) |
+| `409` | `CONFLICT`            | `"Resync sedang berjalan"`       | `POST /resync-all` saat job masih `waiting/active`         |
+| `503` | `SERVICE_UNAVAILABLE` | `"Sheet sync nonaktif"`          | `FG_SHEET_SYNC_ENABLED=false` di env                       |
 
 ### Error yang dilempar oleh `handle` (worker retry)
 
-| Error message | Trigger | Dampak |
-|---|---|---|
-| `"Finish Good <uuid> not found in DB"` | FG hilang dari DB saat job diproses | Worker retry; jika exhausted → `FGSheetSyncFailure` |
-| `"Sheet header mismatch. Expected: [...] Got: [...]"` | Header row A1:I1 tidak cocok `EXPECTED_HEADERS` (semua aksi termasuk delete) | Worker retry → failure record |
+| Error message                                         | Trigger                                                                      | Dampak                                              |
+| ----------------------------------------------------- | ---------------------------------------------------------------------------- | --------------------------------------------------- |
+| `"Finish Good <uuid> not found in DB"`                | FG hilang dari DB saat job diproses                                          | Worker retry; jika exhausted → `FGSheetSyncFailure` |
+| `"Sheet header mismatch. Expected: [...] Got: [...]"` | Header row A1:I1 tidak cocok `EXPECTED_HEADERS` (semua aksi termasuk delete) | Worker retry → failure record                       |
 
 ---
 
 ## 7. Testing
 
-| File | Suite | Command |
-|---|---|---|
-| `sheet.utils.test.ts` | `fgToDataRow` mapper | `bun test src/test/inventory/fg/sheet/sheet.utils.test.ts` |
-| `sheet.service.handle.test.ts` | `handle` — upsert/delete/header-mismatch | `bun test src/test/inventory/fg/sheet/sheet.service.handle.test.ts` |
-| `sheet.service.resync.test.ts` | `resyncOne` / `resyncFailed` | `bun test src/test/inventory/fg/sheet/sheet.service.resync.test.ts` |
-| `sheet.worker.test.ts` | `handleWorkerFailed` / `handleWorkerCompleted` | `bun test src/test/inventory/fg/sheet/sheet.worker.test.ts` |
-| `sheet.route.test.ts` | HTTP integration | `bun test src/test/inventory/fg/sheet/sheet.route.test.ts` |
-| `fg.service.sheet-hook.test.ts` | Post-commit hooks fg.service.ts | `bun test src/test/inventory/fg/fg.service.sheet-hook.test.ts` |
+| File                            | Suite                                          | Command                                                             |
+| ------------------------------- | ---------------------------------------------- | ------------------------------------------------------------------- |
+| `sheet.utils.test.ts`           | `fgToDataRow` mapper                           | `bun test src/test/inventory/fg/sheet/sheet.utils.test.ts`          |
+| `sheet.service.handle.test.ts`  | `handle` — upsert/delete/header-mismatch       | `bun test src/test/inventory/fg/sheet/sheet.service.handle.test.ts` |
+| `sheet.service.resync.test.ts`  | `resyncOne` / `resyncFailed`                   | `bun test src/test/inventory/fg/sheet/sheet.service.resync.test.ts` |
+| `sheet.worker.test.ts`          | `handleWorkerFailed` / `handleWorkerCompleted` | `bun test src/test/inventory/fg/sheet/sheet.worker.test.ts`         |
+| `sheet.route.test.ts`           | HTTP integration                               | `bun test src/test/inventory/fg/sheet/sheet.route.test.ts`          |
+| `fg.service.sheet-hook.test.ts` | Post-commit hooks fg.service.ts                | `bun test src/test/inventory/fg/fg.service.sheet-hook.test.ts`      |
 
 **Key test cases (handle):**
+
 - Header check guarding DELETE: `deleteRowSpy` tidak dipanggil bila header mismatch
 - `throws on header mismatch before deleting anything` — Iron Rule 2
 

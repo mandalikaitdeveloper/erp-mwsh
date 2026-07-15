@@ -56,12 +56,14 @@ export const OutletImportRowSchema = z.object({
 });
 
 export const RequestExecuteOutletImportSchema = z.object({
-    import_id: z.string().uuid("Import ID tidak valid"),
+    import_id: z.string().guid("Import ID tidak valid"),
     mode: z.enum(["skip", "update"]).optional().default("update"),
 });
 
 export type OutletImportRow = z.infer<typeof OutletImportRowSchema>;
-export type RequestExecuteOutletImportDTO = z.infer<typeof RequestExecuteOutletImportSchema>;
+export type RequestExecuteOutletImportDTO = z.infer<
+    typeof RequestExecuteOutletImportSchema
+>;
 export type OutletImportMode = "skip" | "update";
 
 export type OutletImportPreviewDTO = {
@@ -69,8 +71,8 @@ export type OutletImportPreviewDTO = {
     name: string;
     type: OutletType;
     phone: string | null;
-    supply_warehouse_codes: string[];   // urut by priority
-    errors: string[];                    // non-empty = invalid
+    supply_warehouse_codes: string[]; // urut by priority
+    errors: string[]; // non-empty = invalid
 };
 
 export type ResponseOutletImportDTO = {
@@ -130,10 +132,12 @@ import { z } from "zod";
 import { OutletType } from "@/shared/types";
 
 export const RequestExecuteOutletImportSchema = z.object({
-    import_id: z.string().uuid("Import ID tidak valid"),
+    import_id: z.string().guid("Import ID tidak valid"),
     mode: z.enum(["skip", "update"]).optional().default("update"),
 });
-export type RequestExecuteOutletImportDTO = z.infer<typeof RequestExecuteOutletImportSchema>;
+export type RequestExecuteOutletImportDTO = z.infer<
+    typeof RequestExecuteOutletImportSchema
+>;
 export type OutletImportMode = "skip" | "update";
 
 // Response types — mirror manual (tidak ada Zod parse balik di FE selain validasi status)
@@ -145,18 +149,46 @@ export type OutletImportPreviewRow = {
     supply_warehouse_codes: string[];
     errors: string[];
 };
-export type ResponseOutletImport = { import_id: string; total: number; valid: number; invalid: number };
-export type ResponseOutletImportPreview = ResponseOutletImport & { rows: OutletImportPreviewRow[]; createdAt: number };
-export type ResponseEnqueueOutletImport = { import_id: string; jobId: string; state: "queued" };
-export type OutletImportJobState = "queued" | "active" | "completed" | "failed" | "delayed" | "waiting-children" | "prioritized" | "unknown";
+export type ResponseOutletImport = {
+    import_id: string;
+    total: number;
+    valid: number;
+    invalid: number;
+};
+export type ResponseOutletImportPreview = ResponseOutletImport & {
+    rows: OutletImportPreviewRow[];
+    createdAt: number;
+};
+export type ResponseEnqueueOutletImport = {
+    import_id: string;
+    jobId: string;
+    state: "queued";
+};
+export type OutletImportJobState =
+    | "queued"
+    | "active"
+    | "completed"
+    | "failed"
+    | "delayed"
+    | "waiting-children"
+    | "prioritized"
+    | "unknown";
 export type OutletImportJobResult = {
-    import_id: string; total: number;
-    created: number; updated: number; skipped: number; restored: number;
+    import_id: string;
+    total: number;
+    created: number;
+    updated: number;
+    skipped: number;
+    restored: number;
     warnings: string[];
 };
 export type ResponseOutletImportStatus = {
-    import_id: string; state: OutletImportJobState; progress: number;
-    result?: OutletImportJobResult; failedReason?: string; attemptsMade?: number;
+    import_id: string;
+    state: OutletImportJobState;
+    progress: number;
+    result?: OutletImportJobResult;
+    failedReason?: string;
+    attemptsMade?: number;
 };
 ```
 
@@ -168,12 +200,12 @@ export type ResponseOutletImportStatus = {
 
 Semua protected (Bearer). Prefix `/api/app/outlet/import`.
 
-| # | Method | Path | Body / Query | Response (status) |
-| :- | :--- | :--- | :--- | :--- |
-| 1 | POST | `/preview` | multipart `file` (CSV/XLSX, field `file`) | `ResponseOutletImport` (**201**) |
-| 2 | GET | `/preview/:import_id` | — | `ResponseOutletImportPreview` (**200**) |
-| 3 | POST | `/execute` | `{ import_id, mode? }` (`application/json`) | `ResponseEnqueueOutletImport` (**202**) |
-| 4 | GET | `/status/:import_id` | — | `ResponseOutletImportStatus` (**200**) |
+| #   | Method | Path                  | Body / Query                                | Response (status)                       |
+| :-- | :----- | :-------------------- | :------------------------------------------ | :-------------------------------------- |
+| 1   | POST   | `/preview`            | multipart `file` (CSV/XLSX, field `file`)   | `ResponseOutletImport` (**201**)        |
+| 2   | GET    | `/preview/:import_id` | —                                           | `ResponseOutletImportPreview` (**200**) |
+| 3   | POST   | `/execute`            | `{ import_id, mode? }` (`application/json`) | `ResponseEnqueueOutletImport` (**202**) |
+| 4   | GET    | `/status/:import_id`  | —                                           | `ResponseOutletImportStatus` (**200**)  |
 
 **Header**: `Authorization: Bearer <accessToken>`. Preview = `multipart/form-data` (field `file`); execute = `application/json`.
 
@@ -196,13 +228,17 @@ import type {
 const BASE = "/outlet/import";
 
 // Upload multipart: JANGAN set Content-Type manual (browser set boundary otomatis).
-export const previewOutletImport = (file: File): Promise<ResponseOutletImport> => {
+export const previewOutletImport = (
+    file: File,
+): Promise<ResponseOutletImport> => {
     const fd = new FormData();
     fd.append("file", file);
     return api.post(`${BASE}/preview`, { body: fd });
 };
 
-export const getOutletImportPreview = (importId: string): Promise<ResponseOutletImportPreview> =>
+export const getOutletImportPreview = (
+    importId: string,
+): Promise<ResponseOutletImportPreview> =>
     api.get(`${BASE}/preview/${importId}`);
 
 export const executeOutletImport = (
@@ -211,8 +247,9 @@ export const executeOutletImport = (
 ): Promise<ResponseEnqueueOutletImport> =>
     api.post(`${BASE}/execute`, { json: { import_id: importId, mode } });
 
-export const getOutletImportStatus = (importId: string): Promise<ResponseOutletImportStatus> =>
-    api.get(`${BASE}/status/${importId}`);
+export const getOutletImportStatus = (
+    importId: string,
+): Promise<ResponseOutletImportStatus> => api.get(`${BASE}/status/${importId}`);
 ```
 
 **Aturan**: fungsi terekspor; `import * as outletImportService from "./outlet-import.service"`. Upload pakai `FormData` (bukan `json`). `executeOutletImport` kirim `mode` (default `update`).
@@ -278,7 +315,10 @@ export function useOutletImportPreviewMutation() {
         mutationKey: ["master.outlet.import", "preview"],
         mutationFn: (file) => outletImportService.previewOutletImport(file),
         onSuccess: (r) =>
-            setNotif({ title: "Preview Import", message: `${r.valid}/${r.total} outlet valid` }),
+            setNotif({
+                title: "Preview Import",
+                message: `${r.valid}/${r.total} outlet valid`,
+            }),
     });
 }
 
@@ -290,12 +330,19 @@ export function useOutletImportPreviewQuery(importId: string) {
 // 6.3 ACTION — enqueue execute (long-format)
 export function useExecuteOutletImportMutation() {
     const setNotif = useSetAtom(notificationAtom);
-    return useMutation<ResponseEnqueueOutletImport, ApiClientError, { importId: string; mode: OutletImportMode }>({
+    return useMutation<
+        ResponseEnqueueOutletImport,
+        ApiClientError,
+        { importId: string; mode: OutletImportMode }
+    >({
         mutationKey: ["master.outlet.import", "execute"],
         mutationFn: ({ importId, mode }) =>
             outletImportService.executeOutletImport(importId, mode),
         onSuccess: () =>
-            setNotif({ title: "Import", message: "Import outlet diproses di latar belakang" }),
+            setNotif({
+                title: "Import",
+                message: "Import outlet diproses di latar belakang",
+            }),
     });
 }
 
@@ -377,12 +424,12 @@ sequenceDiagram
 
 ## 9. Integration-ready gate (§C)
 
-| Endpoint | Documented | Diff FE↔BE | Parse-test | Postman | Ready? |
-| :--- | :-: | :-: | :-: | :-: | :-: |
-| POST `/preview` | ✅ | 🚧 TBD | 🚧 TBD | 🚧 TBD | 🚧 FE TBD |
-| GET `/preview/:id` | ✅ | 🚧 TBD | 🚧 TBD | 🚧 TBD | 🚧 FE TBD |
-| POST `/execute` | ✅ | 🚧 TBD | 🚧 TBD | 🚧 TBD | 🚧 FE TBD |
-| GET `/status/:id` | ✅ | 🚧 TBD | 🚧 TBD | 🚧 TBD | 🚧 FE TBD |
+| Endpoint           | Documented | Diff FE↔BE | Parse-test | Postman |  Ready?   |
+| :----------------- | :--------: | :--------: | :--------: | :-----: | :-------: |
+| POST `/preview`    |     ✅     |   🚧 TBD   |   🚧 TBD   | 🚧 TBD  | 🚧 FE TBD |
+| GET `/preview/:id` |     ✅     |   🚧 TBD   |   🚧 TBD   | 🚧 TBD  | 🚧 FE TBD |
+| POST `/execute`    |     ✅     |   🚧 TBD   |   🚧 TBD   | 🚧 TBD  | 🚧 FE TBD |
+| GET `/status/:id`  |     ✅     |   🚧 TBD   |   🚧 TBD   | 🚧 TBD  | 🚧 FE TBD |
 
 > **BE selesai & terverifikasi** (test hijau, `tsc` bersih). Ready menunggu Fase FE (mirror schema + service + hooks + wizard).
 

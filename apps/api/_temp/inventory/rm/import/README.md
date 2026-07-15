@@ -11,6 +11,7 @@
 Import massal RM dari file **CSV/XLSX**. Alur **3 langkah async**: upload→preview (validasi per-baris), tinjau, lalu execute (enqueue BullMQ) + poll status. Pemrosesan berat (getOrCreate master + bulk upsert chunked) dijalankan **worker terpisah** agar request HTTP tidak nge-block.
 
 > **Catatan khusus (baca sebelum integrasi):**
+>
 > 1. **Async, bukan sinkron.** `execute` mengembalikan **202** + `jobId`; hasil nyata didapat lewat polling `GET /status/:import_id`. FE harus implement wizard preview→execute→poll.
 > 2. **Redis cache + lock.** Preview disimpan di Redis (`rm:import:<id>`, TTL 300s; diperpanjang 30 menit saat worker jalan). `execute` ambil lock `NX` 60s → tolak **409** bila dobel.
 > 3. **Round-trip dengan export.** `RM_IMPORT_HEADERS` (English) = **single source of truth**; **export RM core (`rm.service.ts`) memakai header yang sama** → file hasil export bisa langsung di-import balik tanpa edit header.
@@ -22,14 +23,15 @@ Import massal RM dari file **CSV/XLSX**. Alur **3 langkah async**: upload→prev
 
 ## 1. Scope & Fitur
 
-| Fitur | Endpoint | Catatan |
-| :--- | :--- | :--- |
-| Preview upload | `POST /api/app/inventory/rm/import/preview` | multipart CSV/XLSX → parse + validasi → cache → **201** `{import_id,total,valid,invalid}` |
-| Ambil preview | `GET /api/app/inventory/rm/import/preview/:import_id` | rows ter-cache untuk ditinjau (+ errors per baris) |
-| Execute (enqueue) | `POST /api/app/inventory/rm/import/execute` | `{import_id, mode?}` (`mode` default `update`) → lock + enqueue BullMQ → **202** `{import_id,jobId,state:"queued"}` |
-| Status job | `GET /api/app/inventory/rm/import/status/:import_id` | state/progress (+ result/failedReason) |
+| Fitur             | Endpoint                                              | Catatan                                                                                                             |
+| :---------------- | :---------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------ |
+| Preview upload    | `POST /api/app/inventory/rm/import/preview`           | multipart CSV/XLSX → parse + validasi → cache → **201** `{import_id,total,valid,invalid}`                           |
+| Ambil preview     | `GET /api/app/inventory/rm/import/preview/:import_id` | rows ter-cache untuk ditinjau (+ errors per baris)                                                                  |
+| Execute (enqueue) | `POST /api/app/inventory/rm/import/execute`           | `{import_id, mode?}` (`mode` default `update`) → lock + enqueue BullMQ → **202** `{import_id,jobId,state:"queued"}` |
+| Status job        | `GET /api/app/inventory/rm/import/status/:import_id`  | state/progress (+ result/failedReason)                                                                              |
 
 ### Out of scope
+
 - **Penulisan DB sinkron** — semua via worker async.
 - **Rollback parsial** — chunk yang sudah commit tidak di-rollback bila chunk lain gagal (retry job ulang dari awal; upsert idempoten by barcode).
 - **Template download** — FE generate dari `RM_IMPORT_HEADERS` (atau pakai hasil export RM).
@@ -150,62 +152,129 @@ export const RM_IMPORT_HEADERS = {
 // sanitizeNumber: "" / null / undefined → 0; buang "%, ,\s"; NaN → 0.
 // sanitizeString: trim; "" → undefined.
 export const RMImportRowSchema = z.object({
-    [RM_IMPORT_HEADERS.barcode]: z.string().min(1, "Barcode wajib diisi").max(50),
-    [RM_IMPORT_HEADERS.name]: z.string().min(1, "Material name wajib diisi").max(255),
-    [RM_IMPORT_HEADERS.category]: z.string().min(1, "Kategori wajib diisi").max(255),
-    [RM_IMPORT_HEADERS.unit]: z.preprocess(sanitizeString, z.string().min(1, "UOM wajib diisi").max(100)),
-    [RM_IMPORT_HEADERS.moq]: z.preprocess(sanitizeNumber, z.coerce.number().min(0).optional().default(0)),
-    [RM_IMPORT_HEADERS.minStock]: z.preprocess(sanitizeNumber, z.coerce.number().min(0).optional().default(0)),
-    [RM_IMPORT_HEADERS.leadTime]: z.preprocess(sanitizeNumber, z.coerce.number().int().min(0).optional().default(0)),
-    [RM_IMPORT_HEADERS.supplier]: z.preprocess(sanitizeString, z.string().max(100).optional()),
-    [RM_IMPORT_HEADERS.source]: z.preprocess(sanitizeString, z.string().max(20).optional()),
-    [RM_IMPORT_HEADERS.country]: z.preprocess(sanitizeString, z.string().max(100).optional()),
-    [RM_IMPORT_HEADERS.price]: z.preprocess(sanitizeNumber, z.coerce.number().min(0).optional().default(0)),
+    [RM_IMPORT_HEADERS.barcode]: z
+        .string()
+        .min(1, "Barcode wajib diisi")
+        .max(50),
+    [RM_IMPORT_HEADERS.name]: z
+        .string()
+        .min(1, "Material name wajib diisi")
+        .max(255),
+    [RM_IMPORT_HEADERS.category]: z
+        .string()
+        .min(1, "Kategori wajib diisi")
+        .max(255),
+    [RM_IMPORT_HEADERS.unit]: z.preprocess(
+        sanitizeString,
+        z.string().min(1, "UOM wajib diisi").max(100),
+    ),
+    [RM_IMPORT_HEADERS.moq]: z.preprocess(
+        sanitizeNumber,
+        z.coerce.number().min(0).optional().default(0),
+    ),
+    [RM_IMPORT_HEADERS.minStock]: z.preprocess(
+        sanitizeNumber,
+        z.coerce.number().min(0).optional().default(0),
+    ),
+    [RM_IMPORT_HEADERS.leadTime]: z.preprocess(
+        sanitizeNumber,
+        z.coerce.number().int().min(0).optional().default(0),
+    ),
+    [RM_IMPORT_HEADERS.supplier]: z.preprocess(
+        sanitizeString,
+        z.string().max(100).optional(),
+    ),
+    [RM_IMPORT_HEADERS.source]: z.preprocess(
+        sanitizeString,
+        z.string().max(20).optional(),
+    ),
+    [RM_IMPORT_HEADERS.country]: z.preprocess(
+        sanitizeString,
+        z.string().max(100).optional(),
+    ),
+    [RM_IMPORT_HEADERS.price]: z.preprocess(
+        sanitizeNumber,
+        z.coerce.number().min(0).optional().default(0),
+    ),
 });
 
 export const RequestExecuteRMImportSchema = z.object({
-    import_id: z.string().uuid("Import ID tidak valid"),
+    import_id: z.string().guid("Import ID tidak valid"),
     mode: z.enum(["skip", "update"]).optional().default("update"),
 });
-export type RequestExecuteRMImportDTO = z.infer<typeof RequestExecuteRMImportSchema>;
+export type RequestExecuteRMImportDTO = z.infer<
+    typeof RequestExecuteRMImportSchema
+>;
 export type ImportMode = "skip" | "update";
 ```
 
-| Kolom (header file) | Wajib | Default | Catatan |
-| :--- | :--- | :--- | :--- |
-| `BARCODE` | ✅ | — | unik; key dedupe + `ON CONFLICT` |
-| `MATERIAL NAME` | ✅ | — | — |
-| `CATEGORY` | ✅ | — | getOrCreate → `RawMatCategories` (upper-cased) |
-| `UOM` | ✅ | — | getOrCreate → `UnitRawMaterial` (upper-cased) |
-| `MOQ` | ❌ | 0 | → `supplier_materials.min_buy` |
-| `MIN STOCK` | ❌ | 0 | → `raw_materials.min_stock` |
-| `LEAD TIME` | ❌ | 0 | int; → `supplier_materials.lead_time` |
-| `SUPPLIER` | ❌ | — | nama; inline getOrCreate `Supplier` |
-| `LOCAL/IMPORT` | ❌ | LOCAL | map → `SupplierSource` |
-| `COUNTRY` | ❌ | "" | `Supplier.country` |
-| `PRICE` | ❌ | 0 | → `supplier_materials.unit_price` |
+| Kolom (header file) | Wajib | Default | Catatan                                        |
+| :------------------ | :---- | :------ | :--------------------------------------------- |
+| `BARCODE`           | ✅    | —       | unik; key dedupe + `ON CONFLICT`               |
+| `MATERIAL NAME`     | ✅    | —       | —                                              |
+| `CATEGORY`          | ✅    | —       | getOrCreate → `RawMatCategories` (upper-cased) |
+| `UOM`               | ✅    | —       | getOrCreate → `UnitRawMaterial` (upper-cased)  |
+| `MOQ`               | ❌    | 0       | → `supplier_materials.min_buy`                 |
+| `MIN STOCK`         | ❌    | 0       | → `raw_materials.min_stock`                    |
+| `LEAD TIME`         | ❌    | 0       | int; → `supplier_materials.lead_time`          |
+| `SUPPLIER`          | ❌    | —       | nama; inline getOrCreate `Supplier`            |
+| `LOCAL/IMPORT`      | ❌    | LOCAL   | map → `SupplierSource`                         |
+| `COUNTRY`           | ❌    | ""      | `Supplier.country`                             |
+| `PRICE`             | ❌    | 0       | → `supplier_materials.unit_price`              |
 
 ### 3.2 Response DTO (verbatim)
 
 ```ts
 export type RMImportPreviewDTO = {
-    barcode: string; name: string; category: string; unit: string;
-    min_buy: number; min_stock: number; lead_time: number;
-    supplier: string | null; source: SupplierSource; country: string; price: number;
+    barcode: string;
+    name: string;
+    category: string;
+    unit: string;
+    min_buy: number;
+    min_stock: number;
+    lead_time: number;
+    supplier: string | null;
+    source: SupplierSource;
+    country: string;
+    price: number;
     errors: string[];
 };
-export type ResponseRMImportDTO = { import_id: string; total: number; valid: number; invalid: number };
-export type ResponseEnqueueRMImportDTO = { import_id: string; jobId: string; state: "queued" };
-export type ImportJobState = "queued" | "active" | "completed" | "failed" | "delayed" | "waiting-children" | "prioritized" | "unknown";
+export type ResponseRMImportDTO = {
+    import_id: string;
+    total: number;
+    valid: number;
+    invalid: number;
+};
+export type ResponseEnqueueRMImportDTO = {
+    import_id: string;
+    jobId: string;
+    state: "queued";
+};
+export type ImportJobState =
+    | "queued"
+    | "active"
+    | "completed"
+    | "failed"
+    | "delayed"
+    | "waiting-children"
+    | "prioritized"
+    | "unknown";
 export type RMImportJobResult = {
-    import_id: string; total: number;
-    created: number; updated: number; skipped: number; restored: number;
-    warnings: string[];   // di-cap 100 pertama (mis. "Barcode <x> dipulihkan dari trash")
+    import_id: string;
+    total: number;
+    created: number;
+    updated: number;
+    skipped: number;
+    restored: number;
+    warnings: string[]; // di-cap 100 pertama (mis. "Barcode <x> dipulihkan dari trash")
 };
 export type ResponseRMImportStatusDTO = {
-    import_id: string; state: ImportJobState; progress: number;
+    import_id: string;
+    state: ImportJobState;
+    progress: number;
     result?: RMImportJobResult;
-    failedReason?: string; attemptsMade?: number;
+    failedReason?: string;
+    attemptsMade?: number;
 };
 ```
 
@@ -219,12 +288,12 @@ Semua protected (Bearer + ACTIVE, gate diwarisi via `rm.route.ts`).
 
 > **Status code (match controller):** preview = **201**, execute = **202** (enqueue async), getPreview/status = **200**.
 
-| # | Method | Path | Body / Query | Resp (status) | Error utama |
-| :- | :--- | :--- | :--- | :--- | :--- |
-| 1 | POST | `/inventory/rm/import/preview` | multipart `file` | `ResponseRMImportDTO` (**201**) | 413 too many rows / 400 file |
-| 2 | GET | `/inventory/rm/import/preview/:import_id` | — | `{…, rows[], createdAt}` (**200**) | 404 expired |
-| 3 | POST | `/inventory/rm/import/execute` | `RequestExecuteRMImportDTO` | `ResponseEnqueueRMImportDTO` (**202**) | 400 / 409 lock |
-| 4 | GET | `/inventory/rm/import/status/:import_id` | — | `ResponseRMImportStatusDTO` (**200**) | 404 job |
+| #   | Method | Path                                      | Body / Query                | Resp (status)                          | Error utama                  |
+| :-- | :----- | :---------------------------------------- | :-------------------------- | :------------------------------------- | :--------------------------- |
+| 1   | POST   | `/inventory/rm/import/preview`            | multipart `file`            | `ResponseRMImportDTO` (**201**)        | 413 too many rows / 400 file |
+| 2   | GET    | `/inventory/rm/import/preview/:import_id` | —                           | `{…, rows[], createdAt}` (**200**)     | 404 expired                  |
+| 3   | POST   | `/inventory/rm/import/execute`            | `RequestExecuteRMImportDTO` | `ResponseEnqueueRMImportDTO` (**202**) | 400 / 409 lock               |
+| 4   | GET    | `/inventory/rm/import/status/:import_id`  | —                           | `ResponseRMImportStatusDTO` (**200**)  | 404 job                      |
 
 > **Urutan registrasi:** `import.route.ts` mendaftarkan `/preview/:import_id` & `/preview` & `/execute` & `/status/:import_id`; `rm.route.ts` mount `rmRoute.route("/import", importRoute)` **sebelum** `/:id`.
 
@@ -246,17 +315,17 @@ Index yang dimanfaatkan: `raw_materials.barcode @unique`, `supplier_materials @@
 
 ## 6. Error catalog
 
-| HTTP | Class | Message | Trigger |
-| :--- | :--- | :--- | :--- |
-| 400 | `ValidationError` | `"Validation failed"` + issues | `execute` body gagal (`import_id` bukan uuid) |
-| 400 | `ApiError(400)` | `"Import ID wajib dilampirkan"` | param `import_id` kosong (status/getPreview) |
-| 400 | `ApiError(400)` | `"Import session tidak ditemukan atau sudah kadaluarsa"` | `execute` cache hilang |
-| 400 | `ApiError(400)` | `"Tidak ada baris valid untuk diimport"` | `execute` `valid<=0` |
-| 409 | `ApiError(409)` | `"Import sedang diproses, coba lagi sebentar"` | lock `NX` gagal |
-| 413 | `ApiError(413)` | `` `File melebihi batas maksimum ${MAX_ROWS} baris` `` | rows > `MAX_ROWS` (5000) |
-| 404 | `ApiError(404)` | `"Import job tidak ditemukan"` | `getStatus` job tak ada |
-| 404 | `ApiError(404)` | `"Import preview tidak ditemukan atau sudah kadaluarsa"` | `getPreview` cache hilang |
-| 401/403 | — | auth gate | tanpa Bearer / non-ACTIVE |
+| HTTP    | Class             | Message                                                  | Trigger                                       |
+| :------ | :---------------- | :------------------------------------------------------- | :-------------------------------------------- |
+| 400     | `ValidationError` | `"Validation failed"` + issues                           | `execute` body gagal (`import_id` bukan uuid) |
+| 400     | `ApiError(400)`   | `"Import ID wajib dilampirkan"`                          | param `import_id` kosong (status/getPreview)  |
+| 400     | `ApiError(400)`   | `"Import session tidak ditemukan atau sudah kadaluarsa"` | `execute` cache hilang                        |
+| 400     | `ApiError(400)`   | `"Tidak ada baris valid untuk diimport"`                 | `execute` `valid<=0`                          |
+| 409     | `ApiError(409)`   | `"Import sedang diproses, coba lagi sebentar"`           | lock `NX` gagal                               |
+| 413     | `ApiError(413)`   | `` `File melebihi batas maksimum ${MAX_ROWS} baris` ``   | rows > `MAX_ROWS` (5000)                      |
+| 404     | `ApiError(404)`   | `"Import job tidak ditemukan"`                           | `getStatus` job tak ada                       |
+| 404     | `ApiError(404)`   | `"Import preview tidak ditemukan atau sudah kadaluarsa"` | `getPreview` cache hilang                     |
+| 401/403 | —                 | auth gate                                                | tanpa Bearer / non-ACTIVE                     |
 
 > Validasi file (mime/ukuran): `GetUploadedFile` → 400/413 (mis. `MAX_FILE_SIZE` 10MB, hanya CSV/XLSX). Worker error (job): tertangkap BullMQ → `state:"failed"` + `failedReason` (retry 3× exponential backoff 5s).
 
@@ -267,6 +336,7 @@ Index yang dimanfaatkan: `raw_materials.barcode @unique`, `supplier_materials @@
 **Lokasi:** `api/src/test/inventory/rm/import/{import.service,import.worker}.test.ts`. Pakai `bun test` + Redis (queue test `test-rm-import`).
 
 **Cakupan minimum:**
+
 - `preview`: hitung total/valid/invalid; baris invalid → `errors[]`; cache tersimpan.
 - `getPreview`: ambil rows; expired → 404.
 - `execute`: lock + enqueue (jobId=import_id); cache hilang → 400; `valid<=0` → 400; lock dobel → 409.
@@ -292,9 +362,9 @@ cd api && bun test src/test/inventory/rm/import
 
 ## 9. Activity log
 
-| Operasi | `activity` | `description` |
-| :--- | :--- | :--- |
-| execute (enqueue) | `CREATE` | `` `Import RM enqueued #${import_id} (mode=${mode})` `` |
+| Operasi           | `activity` | `description`                                           |
+| :---------------- | :--------- | :------------------------------------------------------ |
+| execute (enqueue) | `CREATE`   | `` `Import RM enqueued #${import_id} (mode=${mode})` `` |
 
 > Mutasi data nyata terjadi di **worker** (tanpa request context) → tidak ber-`logActivity` per baris. Hanya enqueue yang dicatat di controller.
 
@@ -314,4 +384,4 @@ Lihat **[`./TODO.md`](./TODO.md)**.
 - **Konvensi global:** [`../../../../CONVENTIONS.md`](../../../../CONVENTIONS.md) · [`../../../../ERROR_HANDLING.md`](../../../../ERROR_HANDLING.md) · [`../../../../AUTH.md`](../../../../AUTH.md) · [`../../../../DATABASE.md`](../../../../DATABASE.md)
 - **Skill:** `backend-import-pipeline` (pipeline BullMQ/Redis), `backend-dev-flow`, `backend-export-csv` (round-trip), `backend-testing`, `module-documentation`.
 - **Arsitektur referensi (porting):** `api_temp/src/module/application/inventory/rm/import/` + `api_temp/src/worker.ts`.
-</content>
+  </content>

@@ -17,28 +17,63 @@ Block `FG_IMPORT_HEADERS` + `FGImportRowSchema` + DTO ada di [`./README.md`](./R
 import { GENDER } from "@/shared/types";
 
 export const RequestExecuteFGImportSchema = z.object({
-    import_id: z.string().uuid("Import ID tidak valid"),
+    import_id: z.string().guid("Import ID tidak valid"),
     mode: z.enum(["skip", "update"]).optional().default("update"),
 });
 
 // Response types (mirror dari BE — bukan Zod karena tak ada parse balik di FE selain status)
 export type FGImportPreviewRow = {
-    code: string; name: string; gender: GENDER; size: number; type: string | null;
-    distribution_percentage: number; safety_percentage: number; z_value: number; lead_time: number;
+    code: string;
+    name: string;
+    gender: GENDER;
+    size: number;
+    type: string | null;
+    distribution_percentage: number;
+    safety_percentage: number;
+    z_value: number;
+    lead_time: number;
     errors: string[];
 };
-export type ResponseFGImport = { import_id: string; total: number; valid: number; invalid: number };
-export type ResponseFGImportPreview = ResponseFGImport & { rows: FGImportPreviewRow[]; createdAt: number };
-export type ResponseEnqueueFGImport = { import_id: string; jobId: string; state: "queued" };
-export type ImportJobState = "queued" | "active" | "completed" | "failed" | "delayed" | "waiting-children" | "prioritized" | "unknown";
+export type ResponseFGImport = {
+    import_id: string;
+    total: number;
+    valid: number;
+    invalid: number;
+};
+export type ResponseFGImportPreview = ResponseFGImport & {
+    rows: FGImportPreviewRow[];
+    createdAt: number;
+};
+export type ResponseEnqueueFGImport = {
+    import_id: string;
+    jobId: string;
+    state: "queued";
+};
+export type ImportJobState =
+    | "queued"
+    | "active"
+    | "completed"
+    | "failed"
+    | "delayed"
+    | "waiting-children"
+    | "prioritized"
+    | "unknown";
 export type FGImportJobResult = {
-    import_id: string; total: number;
-    created: number; updated: number; skipped: number; restored: number;
+    import_id: string;
+    total: number;
+    created: number;
+    updated: number;
+    skipped: number;
+    restored: number;
     warnings: string[];
 };
 export type ResponseFGImportStatus = {
-    import_id: string; state: ImportJobState; progress: number;
-    result?: FGImportJobResult; failedReason?: string; attemptsMade?: number;
+    import_id: string;
+    state: ImportJobState;
+    progress: number;
+    result?: FGImportJobResult;
+    failedReason?: string;
+    attemptsMade?: number;
 };
 export type ImportMode = "skip" | "update";
 ```
@@ -57,12 +92,12 @@ export type ImportMode = "skip" | "update";
 
 Semua protected (Bearer). Prefix `/api/app/inventory/fg/import`.
 
-| # | Method | Path | Body / Query | Response (status) |
-| :- | :--- | :--- | :--- | :--- |
-| 1 | POST | `/preview` | multipart `file` (CSV/XLSX) | `ResponseFGImport` (**201**) |
-| 2 | GET | `/preview/:import_id` | — | `ResponseFGImportPreview` (200) |
-| 3 | POST | `/execute` | `{ import_id, mode? }` | `ResponseEnqueueFGImport` (**202**) |
-| 4 | GET | `/status/:import_id` | — | `ResponseFGImportStatus` (200) |
+| #   | Method | Path                  | Body / Query                | Response (status)                   |
+| :-- | :----- | :-------------------- | :-------------------------- | :---------------------------------- |
+| 1   | POST   | `/preview`            | multipart `file` (CSV/XLSX) | `ResponseFGImport` (**201**)        |
+| 2   | GET    | `/preview/:import_id` | —                           | `ResponseFGImportPreview` (200)     |
+| 3   | POST   | `/execute`            | `{ import_id, mode? }`      | `ResponseEnqueueFGImport` (**202**) |
+| 4   | GET    | `/status/:import_id`  | —                           | `ResponseFGImportStatus` (200)      |
 
 **Header**: `Authorization: Bearer <accessToken>`. Preview = `multipart/form-data` (field `file`); execute = `application/json`.
 
@@ -91,11 +126,18 @@ export const preview = (file: File): Promise<ResponseFGImport> => {
     return apiFetch(`${BASE}/preview`, { method: "POST", body: fd });
 };
 
-export const getPreview = (importId: string): Promise<ResponseFGImportPreview> =>
-    apiFetch(`${BASE}/preview/${importId}`);
+export const getPreview = (
+    importId: string,
+): Promise<ResponseFGImportPreview> => apiFetch(`${BASE}/preview/${importId}`);
 
-export const execute = (importId: string, mode: ImportMode = "update"): Promise<ResponseEnqueueFGImport> =>
-    apiFetch(`${BASE}/execute`, { method: "POST", json: { import_id: importId, mode } });
+export const execute = (
+    importId: string,
+    mode: ImportMode = "update",
+): Promise<ResponseEnqueueFGImport> =>
+    apiFetch(`${BASE}/execute`, {
+        method: "POST",
+        json: { import_id: importId, mode },
+    });
 
 export const getStatus = (importId: string): Promise<ResponseFGImportStatus> =>
     apiFetch(`${BASE}/status/${importId}`);
@@ -149,7 +191,11 @@ import { notificationAtom } from "@/shared/store";
 import type { ApiClientError } from "@/lib/api";
 import { inventoryFgImportQueries } from "./import.queries";
 import * as fgImportService from "./import.service";
-import type { ResponseFGImport, ResponseEnqueueFGImport, ImportMode } from "./import.schema";
+import type {
+    ResponseFGImport,
+    ResponseEnqueueFGImport,
+    ImportMode,
+} from "./import.schema";
 
 // 6.1 ACTION — upload preview + execute (dgn mode)
 export function useFGImportActions() {
@@ -159,15 +205,33 @@ export function useFGImportActions() {
     const preview = useMutation<ResponseFGImport, ApiClientError, File>({
         mutationKey: ["inventory.fg.import", "preview"],
         mutationFn: (file) => fgImportService.preview(file),
-        onSuccess: (r) => setNotif({ title: "Preview Import", message: `${r.valid}/${r.total} baris valid` }),
+        onSuccess: (r) =>
+            setNotif({
+                title: "Preview Import",
+                message: `${r.valid}/${r.total} baris valid`,
+            }),
     });
 
-    const execute = useMutation<ResponseEnqueueFGImport, ApiClientError, { importId: string; mode: ImportMode }>({
+    const execute = useMutation<
+        ResponseEnqueueFGImport,
+        ApiClientError,
+        { importId: string; mode: ImportMode }
+    >({
         mutationKey: ["inventory.fg.import", "execute"],
-        mutationFn: ({ importId, mode }) => fgImportService.execute(importId, mode),
-        onSuccess: () => setNotif({ title: "Import", message: "Import diproses di latar belakang" }),
+        mutationFn: ({ importId, mode }) =>
+            fgImportService.execute(importId, mode),
+        onSuccess: () =>
+            setNotif({
+                title: "Import",
+                message: "Import diproses di latar belakang",
+            }),
     });
-    return { preview, execute, invalidateFG: () => qc.invalidateQueries({ queryKey: ["inventory.fg"], type: "all" }) };
+    return {
+        preview,
+        execute,
+        invalidateFG: () =>
+            qc.invalidateQueries({ queryKey: ["inventory.fg"], type: "all" }),
+    };
 }
 
 // 6.2 READ — preview rows ter-cache (tinjau sebelum execute)
@@ -181,7 +245,13 @@ export function useFGImportStatus(importId: string) {
     const done = q.data?.state === "completed";
     // panggil invalidateFG() di useEffect komponen saat `done` true.
     // tampilkan q.data.result.warnings[] (restore-from-trash) bila ada.
-    return { ...q, done, failed: q.data?.state === "failed", progress: q.data?.progress ?? 0, result: q.data?.result };
+    return {
+        ...q,
+        done,
+        failed: q.data?.state === "failed",
+        progress: q.data?.progress ?? 0,
+        result: q.data?.result,
+    };
 }
 ```
 
@@ -238,12 +308,12 @@ sequenceDiagram
 
 ## 9. Integration-ready gate (§C)
 
-| Endpoint | Doc | BE impl | Diff FE↔BE | Contract test | Postman | Ready? |
-| :--- | :-: | :-: | :-: | :-: | :-: | :-: |
-| POST `/preview` | ✅ | ✅ | n/a (FE TBD) | ⛔ | ✅ | 🚧 FE TBD |
-| GET `/preview/:id` | ✅ | ✅ | n/a | ⛔ | ✅ | 🚧 FE TBD |
-| POST `/execute` | ✅ | ✅ | n/a | ⛔ | ✅ | 🚧 FE TBD |
-| GET `/status/:id` | ✅ | ✅ | n/a | ⛔ | ✅ | 🚧 FE TBD |
+| Endpoint           | Doc | BE impl |  Diff FE↔BE  | Contract test | Postman |  Ready?   |
+| :----------------- | :-: | :-----: | :----------: | :-----------: | :-----: | :-------: |
+| POST `/preview`    | ✅  |   ✅    | n/a (FE TBD) |      ⛔       |   ✅    | 🚧 FE TBD |
+| GET `/preview/:id` | ✅  |   ✅    |     n/a      |      ⛔       |   ✅    | 🚧 FE TBD |
+| POST `/execute`    | ✅  |   ✅    |     n/a      |      ⛔       |   ✅    | 🚧 FE TBD |
+| GET `/status/:id`  | ✅  |   ✅    |     n/a      |      ⛔       |   ✅    | 🚧 FE TBD |
 
 > **BE selesai & terverifikasi** (14 test hijau, `tsc` bersih). Ready menunggu Fase FE (mirror schema + service + hooks).
 

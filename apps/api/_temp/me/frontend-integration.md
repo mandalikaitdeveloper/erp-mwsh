@@ -48,10 +48,11 @@ export const RequestCreateAddressSchema = z.object({
 });
 
 // country/is_primary di-override tanpa .default → absent = tidak diubah (CONVENTIONS §6)
-export const RequestUpdateAddressSchema = RequestCreateAddressSchema.partial().extend({
-    country: z.string().min(1).max(100).optional(),
-    is_primary: z.boolean().optional(),
-});
+export const RequestUpdateAddressSchema =
+    RequestCreateAddressSchema.partial().extend({
+        country: z.string().min(1).max(100).optional(),
+        is_primary: z.boolean().optional(),
+    });
 ```
 
 ---
@@ -87,15 +88,24 @@ export const RequestCreateAddressSchema = z.object({
 });
 
 // country/is_primary di-override tanpa .default → absent = tidak diubah (CONVENTIONS §6)
-export const RequestUpdateAddressSchema = RequestCreateAddressSchema.partial().extend({
-    country: z.string().min(1).max(100).optional(),
-    is_primary: z.boolean().optional(),
-});
+export const RequestUpdateAddressSchema =
+    RequestCreateAddressSchema.partial().extend({
+        country: z.string().min(1).max(100).optional(),
+        is_primary: z.boolean().optional(),
+    });
 
-export type RequestUpdateProfileDTO = z.input<typeof RequestUpdateProfileSchema>;
-export type RequestChangePasswordDTO = z.input<typeof RequestChangePasswordSchema>;
-export type RequestCreateAddressDTO = z.input<typeof RequestCreateAddressSchema>;
-export type RequestUpdateAddressDTO = z.input<typeof RequestUpdateAddressSchema>;
+export type RequestUpdateProfileDTO = z.input<
+    typeof RequestUpdateProfileSchema
+>;
+export type RequestChangePasswordDTO = z.input<
+    typeof RequestChangePasswordSchema
+>;
+export type RequestCreateAddressDTO = z.input<
+    typeof RequestCreateAddressSchema
+>;
+export type RequestUpdateAddressDTO = z.input<
+    typeof RequestUpdateAddressSchema
+>;
 
 // Response DTO (mirror README §3.6)
 export interface MeAccount {
@@ -126,7 +136,10 @@ export interface AddressData {
     updated_at: string;
 }
 
-export type ResponseMeProfileDTO = { account: MeAccount; profile: MeProfileFields };
+export type ResponseMeProfileDTO = {
+    account: MeAccount;
+    profile: MeProfileFields;
+};
 export type ResponsePhotoDTO = { photo: string };
 export type ResponseOkDTO = { ok: true };
 export type ResponseAddressListDTO = { addresses: AddressData[] };
@@ -141,18 +154,18 @@ export type ResponseAddressItemDTO = { address: AddressData };
 
 Path **tanpa** prefix manual — `apiFetch` sudah menambah `/api/app`. Jadi service pakai path relatif `/me/...`.
 
-| # | Method | Path (relatif `apiFetch`) | Body | Response (status) | Error |
-| :- | :--- | :--- | :--- | :--- | :--- |
-| 1 | GET | `/me` | — | `200 ResponseMeProfileDTO` | `401`,`403` |
-| 2 | PATCH | `/me` | `RequestUpdateProfileDTO` | `200 ResponseMeProfileDTO` | `400`,`401`,`403` |
-| 3 | POST | `/me/photo` | `FormData(file)` | `200 ResponsePhotoDTO` | `400`,`413`,`401` |
-| 4 | DELETE | `/me/photo` | — | `200 ResponseOkDTO` | `401` |
-| 5 | PATCH | `/me/password` | `RequestChangePasswordDTO` | `200 ResponseOkDTO` | `400`,`401` wrong current |
-| 6 | GET | `/me/addresses` | — | `200 ResponseAddressListDTO` | `401` |
-| 7 | POST | `/me/addresses` | `RequestCreateAddressDTO` | `201 ResponseAddressItemDTO` | `400`,`401` |
-| 8 | PATCH | `/me/addresses/:id` | `RequestUpdateAddressDTO` | `200 ResponseAddressItemDTO` | `400`,`401`,`404` |
-| 9 | DELETE | `/me/addresses/:id` | — | `200 ResponseOkDTO` | `401`,`404` |
-| 10 | PATCH | `/me/addresses/:id/primary` | — | `200 ResponseAddressItemDTO` | `401`,`404` |
+| #   | Method | Path (relatif `apiFetch`)   | Body                       | Response (status)            | Error                     |
+| :-- | :----- | :-------------------------- | :------------------------- | :--------------------------- | :------------------------ |
+| 1   | GET    | `/me`                       | —                          | `200 ResponseMeProfileDTO`   | `401`,`403`               |
+| 2   | PATCH  | `/me`                       | `RequestUpdateProfileDTO`  | `200 ResponseMeProfileDTO`   | `400`,`401`,`403`         |
+| 3   | POST   | `/me/photo`                 | `FormData(file)`           | `200 ResponsePhotoDTO`       | `400`,`413`,`401`         |
+| 4   | DELETE | `/me/photo`                 | —                          | `200 ResponseOkDTO`          | `401`                     |
+| 5   | PATCH  | `/me/password`              | `RequestChangePasswordDTO` | `200 ResponseOkDTO`          | `400`,`401` wrong current |
+| 6   | GET    | `/me/addresses`             | —                          | `200 ResponseAddressListDTO` | `401`                     |
+| 7   | POST   | `/me/addresses`             | `RequestCreateAddressDTO`  | `201 ResponseAddressItemDTO` | `400`,`401`               |
+| 8   | PATCH  | `/me/addresses/:id`         | `RequestUpdateAddressDTO`  | `200 ResponseAddressItemDTO` | `400`,`401`,`404`         |
+| 9   | DELETE | `/me/addresses/:id`         | —                          | `200 ResponseOkDTO`          | `401`,`404`               |
+| 10  | PATCH  | `/me/addresses/:id/primary` | —                          | `200 ResponseAddressItemDTO` | `401`,`404`               |
 
 ---
 
@@ -178,17 +191,24 @@ import type {
 export const getProfile = (): Promise<ResponseMeProfileDTO> =>
     apiFetch<ResponseMeProfileDTO>("/me");
 
-export const updateProfile = (input: RequestUpdateProfileDTO): Promise<ResponseMeProfileDTO> =>
+export const updateProfile = (
+    input: RequestUpdateProfileDTO,
+): Promise<ResponseMeProfileDTO> =>
     apiFetch<ResponseMeProfileDTO>("/me", { method: "PATCH", json: input });
 
-export const changePassword = (input: RequestChangePasswordDTO): Promise<ResponseOkDTO> =>
+export const changePassword = (
+    input: RequestChangePasswordDTO,
+): Promise<ResponseOkDTO> =>
     apiFetch<ResponseOkDTO>("/me/password", { method: "PATCH", json: input });
 
 /** Upload foto — butuh opsi `formData` di apiFetch (lihat §0). */
 export const uploadPhoto = (file: File): Promise<ResponsePhotoDTO> => {
     const fd = new FormData();
     fd.append("file", file);
-    return apiFetch<ResponsePhotoDTO>("/me/photo", { method: "POST", formData: fd });
+    return apiFetch<ResponsePhotoDTO>("/me/photo", {
+        method: "POST",
+        formData: fd,
+    });
 };
 
 export const deletePhoto = (): Promise<ResponseOkDTO> =>
@@ -197,20 +217,32 @@ export const deletePhoto = (): Promise<ResponseOkDTO> =>
 export const listAddresses = (): Promise<ResponseAddressListDTO> =>
     apiFetch<ResponseAddressListDTO>("/me/addresses");
 
-export const createAddress = (input: RequestCreateAddressDTO): Promise<ResponseAddressItemDTO> =>
-    apiFetch<ResponseAddressItemDTO>("/me/addresses", { method: "POST", json: input });
+export const createAddress = (
+    input: RequestCreateAddressDTO,
+): Promise<ResponseAddressItemDTO> =>
+    apiFetch<ResponseAddressItemDTO>("/me/addresses", {
+        method: "POST",
+        json: input,
+    });
 
 export const updateAddress = (
     id: string,
     input: RequestUpdateAddressDTO,
 ): Promise<ResponseAddressItemDTO> =>
-    apiFetch<ResponseAddressItemDTO>(`/me/addresses/${id}`, { method: "PATCH", json: input });
+    apiFetch<ResponseAddressItemDTO>(`/me/addresses/${id}`, {
+        method: "PATCH",
+        json: input,
+    });
 
 export const deleteAddress = (id: string): Promise<ResponseOkDTO> =>
     apiFetch<ResponseOkDTO>(`/me/addresses/${id}`, { method: "DELETE" });
 
-export const setPrimaryAddress = (id: string): Promise<ResponseAddressItemDTO> =>
-    apiFetch<ResponseAddressItemDTO>(`/me/addresses/${id}/primary`, { method: "PATCH" });
+export const setPrimaryAddress = (
+    id: string,
+): Promise<ResponseAddressItemDTO> =>
+    apiFetch<ResponseAddressItemDTO>(`/me/addresses/${id}/primary`, {
+        method: "PATCH",
+    });
 ```
 
 ---
@@ -247,6 +279,7 @@ export const meQueries = {
 Lokasi: `app/src/features/me/use.me.ts`.
 
 ### 6.1 `useMe` (READ)
+
 ```ts
 export const useMe = () => useQuery(meQueries.profile());
 export const useMyAddresses = () => useQuery(meQueries.addresses());
@@ -255,6 +288,7 @@ export const useMyAddresses = () => useQuery(meQueries.addresses());
 ### 6.2 `useMeDetail` — N/A (data tunggal milik sendiri; `useMe` sudah cover).
 
 ### 6.3 `useMeForm` (WRITE) — profil, password, address create/update
+
 ```ts
 export const useMeForm = () => {
     const qc = useQueryClient();
@@ -263,19 +297,31 @@ export const useMeForm = () => {
     const invalidateAddresses = () =>
         qc.invalidateQueries({ queryKey: ["me", "addresses"], type: "all" });
 
-    const updateProfile = useMutation<ResponseMeProfileDTO, ApiClientError, RequestUpdateProfileDTO>({
+    const updateProfile = useMutation<
+        ResponseMeProfileDTO,
+        ApiClientError,
+        RequestUpdateProfileDTO
+    >({
         mutationKey: ["me.updateProfile"],
         mutationFn: (input) => meService.updateProfile(input),
         onSuccess: invalidateProfile,
     });
 
-    const changePassword = useMutation<ResponseOkDTO, ApiClientError, RequestChangePasswordDTO>({
+    const changePassword = useMutation<
+        ResponseOkDTO,
+        ApiClientError,
+        RequestChangePasswordDTO
+    >({
         mutationKey: ["me.changePassword"],
         mutationFn: (input) => meService.changePassword(input),
         // semua sesi di-revoke server-side → FE paksa logout (lihat §8.2)
     });
 
-    const createAddress = useMutation<ResponseAddressItemDTO, ApiClientError, RequestCreateAddressDTO>({
+    const createAddress = useMutation<
+        ResponseAddressItemDTO,
+        ApiClientError,
+        RequestCreateAddressDTO
+    >({
         mutationKey: ["me.createAddress"],
         mutationFn: (input) => meService.createAddress(input),
         onSuccess: invalidateAddresses,
@@ -296,6 +342,7 @@ export const useMeForm = () => {
 ```
 
 ### 6.4 `useMeAction` (ACTION) — foto, delete & set-primary address
+
 ```ts
 export const useMeAction = () => {
     const qc = useQueryClient();
@@ -319,7 +366,11 @@ export const useMeAction = () => {
         mutationFn: (id) => meService.deleteAddress(id),
         onSuccess: invalidateAddresses,
     });
-    const setPrimary = useMutation<ResponseAddressItemDTO, ApiClientError, string>({
+    const setPrimary = useMutation<
+        ResponseAddressItemDTO,
+        ApiClientError,
+        string
+    >({
         mutationKey: ["me.setPrimaryAddress"],
         mutationFn: (id) => meService.setPrimaryAddress(id),
         onSuccess: invalidateAddresses,
@@ -332,6 +383,7 @@ export const useMeAction = () => {
 ### 6.5 `useMeTableState` — N/A (address = list pendek, tanpa server pagination/filter).
 
 ### 6.6 `useMeQuery` (Query-wrapper)
+
 ```ts
 export const useMeQuery = () => {
     const profile = useMe();
@@ -348,12 +400,13 @@ export const useMeQuery = () => {
 ```
 
 ### 6.7 Invalidation matrix
-| Action | mutationKey | Invalidates |
-| :--- | :--- | :--- |
-| Update profil | `["me.updateProfile"]` | `["me","profile"]` |
-| Upload/Delete foto | `["me.uploadPhoto"]`/`["me.deletePhoto"]` | `["me","profile"]` |
-| Ganti password | `["me.changePassword"]` | — (paksa logout, §8.2) |
-| Create/Update/Delete/Primary address | `["me.*Address"]` | `["me","addresses"]` |
+
+| Action                               | mutationKey                               | Invalidates            |
+| :----------------------------------- | :---------------------------------------- | :--------------------- |
+| Update profil                        | `["me.updateProfile"]`                    | `["me","profile"]`     |
+| Upload/Delete foto                   | `["me.uploadPhoto"]`/`["me.deletePhoto"]` | `["me","profile"]`     |
+| Ganti password                       | `["me.changePassword"]`                   | — (paksa logout, §8.2) |
+| Create/Update/Delete/Primary address | `["me.*Address"]`                         | `["me","addresses"]`   |
 
 ---
 
@@ -387,21 +440,27 @@ sequenceDiagram
 ## 8. Edge cases
 
 ### 8.1 Optimistic vs invalidate
+
 Default: `invalidateQueries` post-mutasi (server-state stale → refetch). Optimistic update opsional untuk set-primary (toggle cepat) — tidak wajib.
 
 ### 8.2 Ganti password → paksa re-login
+
 Server me-**revoke semua** refresh token. Access token in-memory lama masih valid sampai `exp`, tapi refresh berikutnya gagal. **FE:** setelah `changePassword` sukses, tampilkan notif sukses lalu **clear session + redirect `/login`** (jangan biarkan user "menggantung"). Lihat auth `clearSessionAtom`.
 
 ### 8.3 Upload foto — preview & batas
+
 Validasi sisi klien sebelum kirim: tipe `image/jpeg|png|webp`, ukuran ≤5MB (cermin batas BE). Tampilkan preview via `URL.createObjectURL`. BE tetap re-validasi + konversi webp — FE **tidak** perlu convert sendiri.
 
 ### 8.4 401 mid-flight
+
 Ditangani `apiFetch` (refresh sekali → retry → `onAuthFail`). Hook cukup `onError` untuk pesan; tidak perlu logika refresh manual.
 
 ### 8.5 Single primary
+
 Set-primary lewat endpoint khusus (`PATCH …/:id/primary`); server jamin tepat satu primary dalam transaksi. FE cukup invalidate `["me","addresses"]` — jangan toggle `is_primary` lokal di beberapa item.
 
 ### 8.6 Address bukan milik sendiri
+
 BE balas `404` (bukan 403) untuk `:id` tak dikenal/bukan milik user. FE: treat sebagai "tidak ditemukan", refresh list.
 
 ---
@@ -410,18 +469,19 @@ BE balas `404` (bukan 403) untuk `:id` tak dikenal/bukan milik user. FE: treat s
 
 Semua kolom ✅ — endpoint **integration-ready**. Diff FE↔BE diverifikasi 0 (FE: `app/src/features/me/me.schema.ts` + `address/address.schema.ts`).
 
-| Endpoint | Terdokumentasi | Parse test (BE) | Postman | Diff 1:1 (FE) | Status |
-| :--- | :---: | :---: | :---: | :---: | :--- |
-| GET/PATCH `/me` | ✅ | ✅ | ✅ | ✅ | ✅ Ready |
-| `/me/photo` (POST/DELETE) | ✅ | ✅ | ✅ | ✅ | ✅ Ready |
-| `/me/password` | ✅ | ✅ | ✅ | ✅ | ✅ Ready |
-| `/me/addresses*` | ✅ | ✅ | ✅ | ✅ | ✅ Ready |
+| Endpoint                  | Terdokumentasi | Parse test (BE) | Postman | Diff 1:1 (FE) | Status   |
+| :------------------------ | :------------: | :-------------: | :-----: | :-----------: | :------- |
+| GET/PATCH `/me`           |       ✅       |       ✅        |   ✅    |      ✅       | ✅ Ready |
+| `/me/photo` (POST/DELETE) |       ✅       |       ✅        |   ✅    |      ✅       | ✅ Ready |
+| `/me/password`            |       ✅       |       ✅        |   ✅    |      ✅       | ✅ Ready |
+| `/me/addresses*`          |       ✅       |       ✅        |   ✅    |      ✅       | ✅ Ready |
 
-Catatan diff: hanya beda kosmetik `RequestAddressParamSchema` — FE `z.string().uuid()` vs BE `z.uuid()` (validasi identik, param tak lintas-wire). Bukan contract drift.
+Catatan diff: hanya beda kosmetik `RequestAddressParamSchema` — FE `z.string().guid()` vs BE `z.guid()` (validasi identik, param tak lintas-wire). Bukan contract drift.
 
 ---
 
 ## 10. Cross-link
+
 - BE scope: [`./README.md`](./README.md)
 - FE utilities: `app/src/lib/api.ts` (`apiFetch`, `ApiClientError`, `ApiEnvelope`), `app/src/features/auth/*` (pola session/clear).
 - Konvensi global: [`../../../api/docs/CONVENTIONS.md`](../../../api/docs/CONVENTIONS.md), [`ERROR_HANDLING.md`](../../../api/docs/ERROR_HANDLING.md), [`AUTH.md`](../../../api/docs/AUTH.md).

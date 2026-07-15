@@ -30,6 +30,7 @@
 ## File Map
 
 **New files:**
+
 - `src/lib/excel.ts` — `ParseXLSX(buffer): Promise<string[][]>`
 - `src/modules/application/inventory/fg/import/import.schema.ts` — headers SSOT + Zod schemas + DTOs
 - `src/modules/application/inventory/fg/import/import.service.ts` — preview, getPreview, execute, getStatus
@@ -43,6 +44,7 @@
 - `src/test/inventory/fg/import/import.routes.test.ts`
 
 **Modified files:**
+
 - `src/modules/application/inventory/fg/sheet/sheet.utils.ts` — fgToDataRow +2 kolom
 - `src/modules/application/inventory/fg/sheet/sheet.service.ts` — constants update
 - `src/test/inventory/fg/sheet/sheet.utils.test.ts` — update length + assertions
@@ -56,12 +58,14 @@
 ## Task 1: Sheet Sync Extension
 
 **Files:**
+
 - Modify: `src/modules/application/inventory/fg/sheet/sheet.utils.ts`
 - Modify: `src/modules/application/inventory/fg/sheet/sheet.service.ts`
 - Modify: `src/test/inventory/fg/sheet/sheet.utils.test.ts`
 - Modify: `src/test/inventory/fg/sheet/sheet.service.handle.test.ts`
 
 **Interfaces:**
+
 - Produces: `fgToDataRow` returns 10 items; sheet service expects 10-column headers `B1:K1`
 
 - [ ] **Step 1: Update sheet.utils.test.ts to fail (expect 10 items)**
@@ -73,16 +77,16 @@ In `src/test/inventory/fg/sheet/sheet.utils.test.ts`, change the length assertio
 test("returns 10 values in correct order B-K", () => {
     const row = fgToDataRow(makeFG());
     expect(row).toHaveLength(10);
-    expect(row[0]).toBe("FG-001");          // B: CODE
-    expect(row[1]).toBe("15.25");           // C: SAFETY
-    expect(row[2]).toBe("Test FG");         // D: NAME
-    expect(row[3]).toBe("T-Shirt");         // E: CATEGORY
-    expect(row[4]).toBe("UNISEX");          // F: GENDER
-    expect(row[5]).toBe("40");              // G: SIZE
-    expect(row[6]).toBe("PCS");             // H: UOM
-    expect(row[7]).toBe("30.5");            // I: DISTRIBUTION
-    expect(row[8]).toBe("1.65");            // J: Z VALUE
-    expect(row[9]).toBe("14");              // K: LEAD TIME
+    expect(row[0]).toBe("FG-001"); // B: CODE
+    expect(row[1]).toBe("15.25"); // C: SAFETY
+    expect(row[2]).toBe("Test FG"); // D: NAME
+    expect(row[3]).toBe("T-Shirt"); // E: CATEGORY
+    expect(row[4]).toBe("UNISEX"); // F: GENDER
+    expect(row[5]).toBe("40"); // G: SIZE
+    expect(row[6]).toBe("PCS"); // H: UOM
+    expect(row[7]).toBe("30.5"); // I: DISTRIBUTION
+    expect(row[8]).toBe("1.65"); // J: Z VALUE
+    expect(row[9]).toBe("14"); // K: LEAD TIME
 });
 
 // Add new null forecast tests after existing ones:
@@ -111,16 +115,16 @@ Expected: FAIL — `toHaveLength(10)` received 8
 // src/modules/application/inventory/fg/sheet/sheet.utils.ts
 // Returns 10 values (B-K). Caller prepends fg.id for append: [fg.id, ...fgToDataRow(fg)]
 export const fgToDataRow = (fg: FGWithRelations): string[] => [
-    fg.code,                                                              // B: CODE
-    fg.forecast_param?.safety_percentage.toString()        ?? "0",       // C: SAFETY
-    fg.name,                                                              // D: NAME
-    fg.category?.name                                      ?? "",        // E: CATEGORY
-    fg.gender,                                                            // F: GENDER
-    fg.size?.size?.toString()                              ?? "",        // G: SIZE
-    fg.unit?.name                                          ?? "",        // H: UOM
-    fg.forecast_param?.distribution_percentage.toString()  ?? "0",      // I: DISTRIBUTION
-    fg.forecast_param?.z_value?.toString()                 ?? "",       // J: Z VALUE
-    fg.forecast_param?.lead_time?.toString()               ?? "",       // K: LEAD TIME
+    fg.code, // B: CODE
+    fg.forecast_param?.safety_percentage.toString() ?? "0", // C: SAFETY
+    fg.name, // D: NAME
+    fg.category?.name ?? "", // E: CATEGORY
+    fg.gender, // F: GENDER
+    fg.size?.size?.toString() ?? "", // G: SIZE
+    fg.unit?.name ?? "", // H: UOM
+    fg.forecast_param?.distribution_percentage.toString() ?? "0", // I: DISTRIBUTION
+    fg.forecast_param?.z_value?.toString() ?? "", // J: Z VALUE
+    fg.forecast_param?.lead_time?.toString() ?? "", // K: LEAD TIME
 ];
 ```
 
@@ -137,10 +141,21 @@ Expected: All tests PASS
 In `src/modules/application/inventory/fg/sheet/sheet.service.ts`, replace the 4 constants at the top:
 
 ```ts
-const EXPECTED_HEADERS = ["CODE", "SAFETY", "NAME", "CATEGORY", "GENDER", "SIZE", "UOM", "DISTRIBUTION", "Z VALUE", "LEAD TIME"];
-const HEADER_RANGE      = "B1:K1";
+const EXPECTED_HEADERS = [
+    "CODE",
+    "SAFETY",
+    "NAME",
+    "CATEGORY",
+    "GENDER",
+    "SIZE",
+    "UOM",
+    "DISTRIBUTION",
+    "Z VALUE",
+    "LEAD TIME",
+];
+const HEADER_RANGE = "B1:K1";
 const UUID_COLUMN_RANGE = "A2:A";
-const APPEND_ANCHOR     = "A:K";
+const APPEND_ANCHOR = "A:K";
 const rowDataRange = (n: number) => `B${n}:K${n}`;
 ```
 
@@ -150,7 +165,18 @@ In `src/test/inventory/fg/sheet/sheet.service.handle.test.ts`:
 
 ```ts
 // Change at top:
-const EXPECTED_HEADERS = ["CODE", "SAFETY", "NAME", "CATEGORY", "GENDER", "SIZE", "UOM", "DISTRIBUTION", "Z VALUE", "LEAD TIME"];
+const EXPECTED_HEADERS = [
+    "CODE",
+    "SAFETY",
+    "NAME",
+    "CATEGORY",
+    "GENDER",
+    "SIZE",
+    "UOM",
+    "DISTRIBUTION",
+    "Z VALUE",
+    "LEAD TIME",
+];
 
 // In beforeEach mock implementation, change the header range:
 readRangeSpy.mockImplementation(async (range: string) => {
@@ -188,21 +214,23 @@ cd api && rtk git add src/modules/application/inventory/fg/sheet/sheet.utils.ts 
 ## Task 2: Import Foundation (Schema + Queue + ParseXLSX)
 
 **Files:**
+
 - Create: `src/lib/excel.ts`
 - Create: `src/modules/application/inventory/fg/import/import.schema.ts`
 - Create: `src/modules/application/inventory/fg/import/queue/queue.ts`
 - Modify: `src/config/queue.ts`
 
 **Interfaces:**
+
 - Produces:
-  - `ParseXLSX(buffer: Buffer): Promise<string[][]>`
-  - `FG_IMPORT_HEADERS`, `FGImportRowSchema`, `FGImportRowDTO`
-  - `RequestFGImportSchema`, `RequestFGImportDTO`
-  - `ResponseFGImportSchema`, `ResponseFGImportDTO`
-  - `ParamFGImportSchema`, `ParamFGImportDTO`
-  - All TS-only types: `FGImportPreviewRow`, `ResponseFGImportPreviewDTO`, `ResponseEnqueueFGImportDTO`, `ImportJobState`, `FGImportJobResult`, `ResponseFGImportStatusDTO`
-  - `fgImportQueue`, `enqueueFGImport(importId, mode)`
-  - `QUEUES.FG_IMPORT`
+    - `ParseXLSX(buffer: Buffer): Promise<string[][]>`
+    - `FG_IMPORT_HEADERS`, `FGImportRowSchema`, `FGImportRowDTO`
+    - `RequestFGImportSchema`, `RequestFGImportDTO`
+    - `ResponseFGImportSchema`, `ResponseFGImportDTO`
+    - `ParamFGImportSchema`, `ParamFGImportDTO`
+    - All TS-only types: `FGImportPreviewRow`, `ResponseFGImportPreviewDTO`, `ResponseEnqueueFGImportDTO`, `ImportJobState`, `FGImportJobResult`, `ResponseFGImportStatusDTO`
+    - `fgImportQueue`, `enqueueFGImport(importId, mode)`
+    - `QUEUES.FG_IMPORT`
 
 - [ ] **Step 1: Create ParseXLSX utility**
 
@@ -225,7 +253,9 @@ export async function ParseXLSX(buffer: Buffer): Promise<string[][]> {
             } else if (typeof v === "object" && "richText" in v) {
                 cells.push(v.richText.map((r) => r.text).join(""));
             } else if (typeof v === "object" && "result" in v) {
-                cells.push(String((v as ExcelJS.CellFormulaValue).result ?? ""));
+                cells.push(
+                    String((v as ExcelJS.CellFormulaValue).result ?? ""),
+                );
             } else {
                 cells.push(String(v));
             }
@@ -238,8 +268,10 @@ export async function ParseXLSX(buffer: Buffer): Promise<string[][]> {
 export function isXlsx(buffer: Buffer): boolean {
     return (
         buffer.length >= 4 &&
-        buffer[0] === 0x50 && buffer[1] === 0x4b &&
-        buffer[2] === 0x03 && buffer[3] === 0x04
+        buffer[0] === 0x50 &&
+        buffer[1] === 0x4b &&
+        buffer[2] === 0x03 &&
+        buffer[3] === 0x04
     );
 }
 ```
@@ -249,11 +281,11 @@ export function isXlsx(buffer: Buffer): boolean {
 ```ts
 // src/config/queue.ts — add FG_IMPORT to the QUEUES object:
 export const QUEUES = {
-  EXAMPLE:       `${prefix}example`,
-  FX_RATE:       `${prefix}fx-rate-refresh`,
-  ACTIVITY_LOG:  `${prefix}activity-log-cleanup`,
-  FG_SHEET_SYNC: `${prefix}fg-sheet-sync`,
-  FG_IMPORT:     `${prefix}fg-import`,
+    EXAMPLE: `${prefix}example`,
+    FX_RATE: `${prefix}fx-rate-refresh`,
+    ACTIVITY_LOG: `${prefix}activity-log-cleanup`,
+    FG_SHEET_SYNC: `${prefix}fg-sheet-sync`,
+    FG_IMPORT: `${prefix}fg-import`,
 } as const;
 ```
 
@@ -264,17 +296,17 @@ export const QUEUES = {
 import { z } from "zod";
 
 export const FG_IMPORT_HEADERS = {
-    uid:          "UID",
-    code:         "CODE",
-    safety:       "SAFETY",
-    name:         "NAME",
-    category:     "CATEGORY",
-    gender:       "GENDER",
-    size:         "SIZE",
-    uom:          "UOM",
+    uid: "UID",
+    code: "CODE",
+    safety: "SAFETY",
+    name: "NAME",
+    category: "CATEGORY",
+    gender: "GENDER",
+    size: "SIZE",
+    uom: "UOM",
     distribution: "DISTRIBUTION",
-    zValue:       "Z VALUE",
-    leadTime:     "LEAD TIME",
+    zValue: "Z VALUE",
+    leadTime: "LEAD TIME",
 } as const;
 
 const sanitizeString = (val: unknown): unknown => {
@@ -303,37 +335,67 @@ const normalizeGender = (val: unknown): unknown => {
 };
 
 export const FGImportRowSchema = z.object({
-    [FG_IMPORT_HEADERS.uid]:          z.preprocess(sanitizeString, z.string().optional()),
-    [FG_IMPORT_HEADERS.code]:         z.string().min(1, "CODE wajib diisi").regex(/^\S+$/, "CODE tidak boleh ada spasi"),
-    [FG_IMPORT_HEADERS.name]:         z.string().min(1, "NAME wajib diisi").max(100),
-    [FG_IMPORT_HEADERS.category]:     z.preprocess(sanitizeString, z.string().max(100).optional()),
-    [FG_IMPORT_HEADERS.gender]:       z.preprocess(normalizeGender, z.enum(["UNISEX", "MEN", "WOMEN"]).default("UNISEX")),
-    [FG_IMPORT_HEADERS.size]:         z.preprocess(sanitizeNumber, z.coerce.number().int().min(1, "SIZE minimal 1")),
-    [FG_IMPORT_HEADERS.uom]:          z.preprocess(sanitizeString, z.string().max(50).optional()),
-    [FG_IMPORT_HEADERS.distribution]: z.preprocess(sanitizeNumber, z.coerce.number().min(0).optional().default(0)),
-    [FG_IMPORT_HEADERS.safety]:       z.preprocess(sanitizeNumber, z.coerce.number().min(0).optional().default(0)),
-    [FG_IMPORT_HEADERS.zValue]:       z.preprocess(sanitizeNumber, z.coerce.number().min(0).optional()),
-    [FG_IMPORT_HEADERS.leadTime]:     z.preprocess(sanitizeNumber, z.coerce.number().int().min(1).optional()),
+    [FG_IMPORT_HEADERS.uid]: z.preprocess(
+        sanitizeString,
+        z.string().optional(),
+    ),
+    [FG_IMPORT_HEADERS.code]: z
+        .string()
+        .min(1, "CODE wajib diisi")
+        .regex(/^\S+$/, "CODE tidak boleh ada spasi"),
+    [FG_IMPORT_HEADERS.name]: z.string().min(1, "NAME wajib diisi").max(100),
+    [FG_IMPORT_HEADERS.category]: z.preprocess(
+        sanitizeString,
+        z.string().max(100).optional(),
+    ),
+    [FG_IMPORT_HEADERS.gender]: z.preprocess(
+        normalizeGender,
+        z.enum(["UNISEX", "MEN", "WOMEN"]).default("UNISEX"),
+    ),
+    [FG_IMPORT_HEADERS.size]: z.preprocess(
+        sanitizeNumber,
+        z.coerce.number().int().min(1, "SIZE minimal 1"),
+    ),
+    [FG_IMPORT_HEADERS.uom]: z.preprocess(
+        sanitizeString,
+        z.string().max(50).optional(),
+    ),
+    [FG_IMPORT_HEADERS.distribution]: z.preprocess(
+        sanitizeNumber,
+        z.coerce.number().min(0).optional().default(0),
+    ),
+    [FG_IMPORT_HEADERS.safety]: z.preprocess(
+        sanitizeNumber,
+        z.coerce.number().min(0).optional().default(0),
+    ),
+    [FG_IMPORT_HEADERS.zValue]: z.preprocess(
+        sanitizeNumber,
+        z.coerce.number().min(0).optional(),
+    ),
+    [FG_IMPORT_HEADERS.leadTime]: z.preprocess(
+        sanitizeNumber,
+        z.coerce.number().int().min(1).optional(),
+    ),
 });
 export type FGImportRowDTO = z.input<typeof FGImportRowSchema>;
 
 // 4-pair base schemas (R005)
 export const RequestFGImportSchema = z.object({
-    import_id: z.string().uuid("Import ID tidak valid"),
-    mode:      z.enum(["skip", "update"]).default("update"),
+    import_id: z.string().guid("Import ID tidak valid"),
+    mode: z.enum(["skip", "update"]).default("update"),
 });
 export type RequestFGImportDTO = z.input<typeof RequestFGImportSchema>;
 
 export const ResponseFGImportSchema = z.object({
     import_id: z.string(),
-    total:     z.number(),
-    valid:     z.number(),
-    invalid:   z.number(),
+    total: z.number(),
+    valid: z.number(),
+    invalid: z.number(),
 });
 export type ResponseFGImportDTO = z.infer<typeof ResponseFGImportSchema>;
 
 export const ParamFGImportSchema = z.object({
-    import_id: z.string().uuid("Import ID tidak valid"),
+    import_id: z.string().guid("Import ID tidak valid"),
 });
 export type ParamFGImportDTO = z.input<typeof ParamFGImportSchema>;
 
@@ -350,8 +412,8 @@ export type FGImportPreviewRow = {
     z_value: number | null;
     lead_time: number | null;
     uid: string | null;
-    errors: string[];    // Zod failures — row skipped by worker if non-empty
-    warnings: string[];  // non-fatal (UID-CODE mismatch) — row still processed
+    errors: string[]; // Zod failures — row skipped by worker if non-empty
+    warnings: string[]; // non-fatal (UID-CODE mismatch) — row still processed
 };
 
 export type ResponseFGImportPreviewDTO = ResponseFGImportDTO & {
@@ -366,8 +428,14 @@ export type ResponseEnqueueFGImportDTO = {
 };
 
 export type ImportJobState =
-    | "queued" | "active" | "completed" | "failed"
-    | "delayed" | "waiting-children" | "prioritized" | "unknown";
+    | "queued"
+    | "active"
+    | "completed"
+    | "failed"
+    | "delayed"
+    | "waiting-children"
+    | "prioritized"
+    | "unknown";
 
 export type FGImportJobResult = {
     import_id: string;
@@ -390,8 +458,8 @@ export type ResponseFGImportStatusDTO = {
 
 // Job payload (used by queue + worker)
 export const FGImportJobPayloadSchema = z.object({
-    import_id: z.string().uuid(),
-    mode:      z.enum(["skip", "update"]),
+    import_id: z.string().guid(),
+    mode: z.enum(["skip", "update"]),
 });
 export type FGImportJobPayload = z.infer<typeof FGImportJobPayloadSchema>;
 ```
@@ -399,6 +467,7 @@ export type FGImportJobPayload = z.infer<typeof FGImportJobPayloadSchema>;
 - [ ] **Step 4: Create queue/queue.ts**
 
 First create the directory:
+
 ```bash
 mkdir -p /path-to-api/src/modules/application/inventory/fg/import/queue
 mkdir -p /path-to-api/src/modules/application/inventory/fg/import/bulk
@@ -422,11 +491,11 @@ export const enqueueFGImport = async (
         "fg-import",
         { import_id: importId, mode },
         {
-            jobId:           importId,
-            attempts:        3,
-            backoff:         { type: "exponential", delay: 5000 },
+            jobId: importId,
+            attempts: 3,
+            backoff: { type: "exponential", delay: 5000 },
             removeOnComplete: { age: 3600, count: 100 },
-            removeOnFail:    false,
+            removeOnFail: false,
         },
     );
 };
@@ -451,14 +520,16 @@ cd api && rtk git add src/lib/excel.ts src/config/queue.ts src/modules/applicati
 ## Task 3: Bulk Upsert
 
 **Files:**
+
 - Create: `src/modules/application/inventory/fg/import/bulk/bulk.upsert.ts`
 
 **Interfaces:**
+
 - Consumes: `Prisma.TransactionClient`, `normalizeSlug` from `lib/utils/normalize-slug.js`
 - Produces:
-  - `chunkArray<T>(arr: T[], size: number): T[][]`
-  - `BulkFGRow` type
-  - `bulkUpsertFG(tx, rows, mode): Promise<Array<{ id: string; code: string }>>`
+    - `chunkArray<T>(arr: T[], size: number): T[][]`
+    - `BulkFGRow` type
+    - `bulkUpsertFG(tx, rows, mode): Promise<Array<{ id: string; code: string }>>`
 
 - [ ] **Step 1: Create bulk.upsert.ts**
 
@@ -476,17 +547,17 @@ export function chunkArray<T>(arr: T[], size: number): T[][] {
 }
 
 export type BulkFGRow = {
-    code:                    string;
-    name:                    string;
-    gender:                  "UNISEX" | "MEN" | "WOMEN";
-    category_id:             string | null;
-    size_id:                 string;
-    unit_id:                 string;
-    safety_percentage:       number;
+    code: string;
+    name: string;
+    gender: "UNISEX" | "MEN" | "WOMEN";
+    category_id: string | null;
+    size_id: string;
+    unit_id: string;
+    safety_percentage: number;
     distribution_percentage: number;
-    z_value:                 number | null;
-    lead_time:               number | null;
-    updated_by:              string;
+    z_value: number | null;
+    lead_time: number | null;
+    updated_by: string;
 };
 
 type UpsertedRow = { id: string; code: string };
@@ -500,8 +571,9 @@ export async function bulkUpsertFG(
 
     const now = new Date();
 
-    const fgValues = rows.map((row) =>
-        Prisma.sql`(
+    const fgValues = rows.map(
+        (row) =>
+            Prisma.sql`(
             ${crypto.randomUUID()},
             ${row.code},
             ${normalizeSlug(row.code)},
@@ -596,11 +668,13 @@ cd api && rtk git add src/modules/application/inventory/fg/import/bulk/bulk.upse
 ## Task 4: Worker + Worker Tests (TDD)
 
 **Files:**
+
 - Create: `src/modules/application/inventory/fg/import/queue/worker.ts`
 - Modify: `src/worker.ts`
 - Create: `src/test/inventory/fg/import/import.worker.test.ts`
 
 **Interfaces:**
+
 - Consumes: `bulkUpsertFG`, `chunkArray`, `BulkFGRow` from `bulk/bulk.upsert.js`; `ImportCacheService` from `lib/utils/import.cache.js`; `getOrCreateSize`, `getOrCreateCategory`, `getOrCreateUnit` from `lib/get-or-create.js`; `fgImportQueue` from `queue/queue.js`; `FGImportJobPayloadSchema` from `import.schema.js`
 - Produces: `processFGImportJob(job)`, `createFGImportWorker()`
 
@@ -772,23 +846,31 @@ import prisma from "../../../../../config/prisma.js";
 import { redisClient } from "../../../../../config/redis.js";
 import { bullConnection, QUEUES } from "../../../../../config/queue.js";
 import { logger } from "../../../../../lib/logger.js";
-import { getOrCreateSize, getOrCreateCategory, getOrCreateUnit } from "../../../../../lib/get-or-create.js";
+import {
+    getOrCreateSize,
+    getOrCreateCategory,
+    getOrCreateUnit,
+} from "../../../../../lib/get-or-create.js";
 import { ImportCacheService } from "../../../../../lib/utils/import.cache.js";
 import { FGImportJobPayloadSchema } from "../import.schema.js";
-import type { FGImportPreviewRow, FGImportJobResult, FGImportJobPayload } from "../import.schema.js";
+import type {
+    FGImportPreviewRow,
+    FGImportJobResult,
+    FGImportJobPayload,
+} from "../import.schema.js";
 import { bulkUpsertFG, chunkArray } from "../bulk/bulk.upsert.js";
 import type { BulkFGRow } from "../bulk/bulk.upsert.js";
 
 const CACHE_PREFIX = "fg:import";
-const LOCK_KEY     = (id: string) => `fg:import:lock:${id}`;
-const WORKER_TTL   = 1800;
-const CHUNK_SIZE   = 500;
+const LOCK_KEY = (id: string) => `fg:import:lock:${id}`;
+const WORKER_TTL = 1800;
+const CHUNK_SIZE = 500;
 
 type CachedImport = {
-    rows:     FGImportPreviewRow[];
-    total:    number;
-    valid:    number;
-    invalid:  number;
+    rows: FGImportPreviewRow[];
+    total: number;
+    valid: number;
+    invalid: number;
     createdAt: number;
 };
 
@@ -797,7 +879,10 @@ export async function processFGImportJob(
 ): Promise<FGImportJobResult> {
     const { import_id, mode } = FGImportJobPayloadSchema.parse(job.data);
 
-    const cache = await ImportCacheService.get<CachedImport>(CACHE_PREFIX, import_id);
+    const cache = await ImportCacheService.get<CachedImport>(
+        CACHE_PREFIX,
+        import_id,
+    );
     if (!cache) throw new Error(`Cache not found for import_id=${import_id}`);
     await ImportCacheService.extendTTL(CACHE_PREFIX, import_id, WORKER_TTL);
 
@@ -810,13 +895,16 @@ export async function processFGImportJob(
     // Pre-scan existing FGs
     const allCodes = rows.map((r) => r.code);
     const existing = await prisma.finishGood.findMany({
-        where:  { code: { in: allCodes } },
+        where: { code: { in: allCodes } },
         select: { code: true, deleted_at: true },
     });
     const existingMap = new Map(existing.map((e) => [e.code, e]));
 
     // Classify
-    let created = 0, updated = 0, skipped = 0, restored = 0;
+    let created = 0,
+        updated = 0,
+        skipped = 0,
+        restored = 0;
     const warnings: string[] = [];
 
     for (const row of rows) {
@@ -827,21 +915,24 @@ export async function processFGImportJob(
             skipped++;
         } else if (ex.deleted_at !== null) {
             restored++;
-            if (warnings.length < 100) warnings.push(`Code ${row.code} dipulihkan dari trash`);
+            if (warnings.length < 100)
+                warnings.push(`Code ${row.code} dipulihkan dari trash`);
         } else {
             updated++;
         }
     }
 
     // Collect unique masters
-    const uniqueCategories = [...new Set(rows.map((r) => r.category).filter(Boolean))] as string[];
-    const uniqueSizes      = [...new Set(rows.map((r) => r.size))];
-    const uniqueUoms       = [...new Set(rows.map((r) => r.uom ?? "PCS"))];
+    const uniqueCategories = [
+        ...new Set(rows.map((r) => r.category).filter(Boolean)),
+    ] as string[];
+    const uniqueSizes = [...new Set(rows.map((r) => r.size))];
+    const uniqueUoms = [...new Set(rows.map((r) => r.uom ?? "PCS"))];
 
     // Chunk + upsert
-    const chunks        = chunkArray(rows, CHUNK_SIZE);
-    const totalChunks   = chunks.length;
-    const actorEmail    = "system-import@erp";
+    const chunks = chunkArray(rows, CHUNK_SIZE);
+    const totalChunks = chunks.length;
+    const actorEmail = "system-import@erp";
 
     try {
         for (let i = 0; i < chunks.length; i++) {
@@ -850,7 +941,7 @@ export async function processFGImportJob(
             await prisma.$transaction(
                 async (tx) => {
                     // getOrCreate masters
-                    const catMap  = new Map<string, string>();
+                    const catMap = new Map<string, string>();
                     for (const name of uniqueCategories) {
                         const rec = await getOrCreateCategory(tx, name);
                         catMap.set(name, rec.id);
@@ -867,19 +958,25 @@ export async function processFGImportJob(
                     }
 
                     const bulkRows: BulkFGRow[] = chunk
-                        .filter((row) => mode === "update" || !existingMap.has(row.code))
+                        .filter(
+                            (row) =>
+                                mode === "update" || !existingMap.has(row.code),
+                        )
                         .map((row) => ({
-                            code:                    row.code,
-                            name:                    row.name,
-                            gender:                  row.gender,
-                            category_id:             row.category ? (catMap.get(row.category) ?? null) : null,
-                            size_id:                 sizeMap.get(row.size)!,
-                            unit_id:                 uomMap.get(row.uom ?? "PCS")!,
-                            safety_percentage:       row.safety_percentage,
-                            distribution_percentage: row.distribution_percentage,
-                            z_value:                 row.z_value ?? null,
-                            lead_time:               row.lead_time ?? null,
-                            updated_by:              actorEmail,
+                            code: row.code,
+                            name: row.name,
+                            gender: row.gender,
+                            category_id: row.category
+                                ? (catMap.get(row.category) ?? null)
+                                : null,
+                            size_id: sizeMap.get(row.size)!,
+                            unit_id: uomMap.get(row.uom ?? "PCS")!,
+                            safety_percentage: row.safety_percentage,
+                            distribution_percentage:
+                                row.distribution_percentage,
+                            z_value: row.z_value ?? null,
+                            lead_time: row.lead_time ?? null,
+                            updated_by: actorEmail,
                         }));
 
                     await bulkUpsertFG(tx, bulkRows, mode);
@@ -890,7 +987,15 @@ export async function processFGImportJob(
             await job.updateProgress(Math.round(((i + 1) / totalChunks) * 100));
         }
 
-        return { import_id, total: rows.length, created, updated, skipped, restored, warnings };
+        return {
+            import_id,
+            total: rows.length,
+            created,
+            updated,
+            skipped,
+            restored,
+            warnings,
+        };
     } finally {
         await ImportCacheService.remove(CACHE_PREFIX, import_id);
         await redisClient.del(LOCK_KEY(import_id));
@@ -902,8 +1007,8 @@ export function createFGImportWorker(): Worker<FGImportJobPayload> {
         QUEUES.FG_IMPORT,
         async (job) => processFGImportJob(job),
         {
-            connection:   bullConnection,
-            concurrency:  1,
+            connection: bullConnection,
+            concurrency: 1,
             lockDuration: 60_000,
         },
     );
@@ -915,11 +1020,13 @@ export function createFGImportWorker(): Worker<FGImportJobPayload> {
 Add the following to `src/worker.ts` after the existing fgSheetWorker block:
 
 ```ts
-import { createFGImportWorker } from './modules/application/inventory/fg/import/queue/worker.js';
+import { createFGImportWorker } from "./modules/application/inventory/fg/import/queue/worker.js";
 
 const fgImportWorker = createFGImportWorker();
-fgImportWorker.on('error', (err) =>
-    logger.error(`Worker error on queue '${QUEUES.FG_IMPORT}'`, { error: err.message }),
+fgImportWorker.on("error", (err) =>
+    logger.error(`Worker error on queue '${QUEUES.FG_IMPORT}'`, {
+        error: err.message,
+    }),
 );
 workers.push(fgImportWorker);
 logger.info(`Registered worker for queue: ${QUEUES.FG_IMPORT}`);
@@ -928,6 +1035,7 @@ logger.info(`Registered worker for queue: ${QUEUES.FG_IMPORT}`);
 - [ ] **Step 5: Fix typo in test (Step 1 had a typo "processF GImportJob")**
 
 In `import.worker.test.ts`, fix the COALESCE preserve test:
+
 ```ts
     test("COALESCE preserves z_value when null in CSV", async () => {
         await processFGImportJob(makeJob()); // set z_value=1.65
@@ -952,10 +1060,12 @@ cd api && rtk git add src/modules/application/inventory/fg/import/queue/worker.t
 ## Task 5: Import Service + Service Tests (TDD)
 
 **Files:**
+
 - Create: `src/modules/application/inventory/fg/import/import.service.ts`
 - Create: `src/test/inventory/fg/import/import.service.test.ts`
 
 **Interfaces:**
+
 - Consumes: `ImportCacheService`, `redisClient`, `fgImportQueue`, `enqueueFGImport`, `FGImportJobPayloadSchema`, all schema types
 - Produces: `preview(rawRows, headers?)`, `getPreview(import_id)`, `execute(import_id, mode)`, `getStatus(import_id)`
 
@@ -963,7 +1073,15 @@ cd api && rtk git add src/modules/application/inventory/fg/import/queue/worker.t
 
 ```ts
 // src/test/inventory/fg/import/import.service.test.ts
-import { describe, test, expect, mock, spyOn, beforeEach, afterAll } from "bun:test";
+import {
+    describe,
+    test,
+    expect,
+    mock,
+    spyOn,
+    beforeEach,
+    afterAll,
+} from "bun:test";
 import prisma from "../../../../config/prisma.js";
 import { flushRedis } from "../../setup.js";
 import { fgImportQueue } from "../../../../modules/application/inventory/fg/import/queue/queue.js";
@@ -972,19 +1090,50 @@ import { ImportCacheService } from "../../../../lib/utils/import.cache.js";
 import { redisClient } from "../../../../config/redis.js";
 import { FG_IMPORT_HEADERS } from "../../../../modules/application/inventory/fg/import/import.schema.js";
 
-const IMPORT_ID  = "22222222-2222-2222-2222-222222222222";
-const CACHE_KEY  = "fg:import";
-const LOCK_KEY   = `fg:import:lock:${IMPORT_ID}`;
+const IMPORT_ID = "22222222-2222-2222-2222-222222222222";
+const CACHE_KEY = "fg:import";
+const LOCK_KEY = `fg:import:lock:${IMPORT_ID}`;
 
 // Valid CSV header row + 1 data row
 const VALID_HEADERS = [
-    FG_IMPORT_HEADERS.uid, FG_IMPORT_HEADERS.code, FG_IMPORT_HEADERS.safety,
-    FG_IMPORT_HEADERS.name, FG_IMPORT_HEADERS.category, FG_IMPORT_HEADERS.gender,
-    FG_IMPORT_HEADERS.size, FG_IMPORT_HEADERS.uom, FG_IMPORT_HEADERS.distribution,
-    FG_IMPORT_HEADERS.zValue, FG_IMPORT_HEADERS.leadTime,
+    FG_IMPORT_HEADERS.uid,
+    FG_IMPORT_HEADERS.code,
+    FG_IMPORT_HEADERS.safety,
+    FG_IMPORT_HEADERS.name,
+    FG_IMPORT_HEADERS.category,
+    FG_IMPORT_HEADERS.gender,
+    FG_IMPORT_HEADERS.size,
+    FG_IMPORT_HEADERS.uom,
+    FG_IMPORT_HEADERS.distribution,
+    FG_IMPORT_HEADERS.zValue,
+    FG_IMPORT_HEADERS.leadTime,
 ];
-const VALID_DATA_ROW  = ["", "SVC-FG-001", "10", "Service Test FG", "SVC-Cat", "UNISEX", "40", "PCS", "20", "1.65", "14"];
-const INVALID_DATA_ROW = ["", "", "bad", "X", "", "UNISEX", "0", "PCS", "bad", "", ""];
+const VALID_DATA_ROW = [
+    "",
+    "SVC-FG-001",
+    "10",
+    "Service Test FG",
+    "SVC-Cat",
+    "UNISEX",
+    "40",
+    "PCS",
+    "20",
+    "1.65",
+    "14",
+];
+const INVALID_DATA_ROW = [
+    "",
+    "",
+    "bad",
+    "X",
+    "",
+    "UNISEX",
+    "0",
+    "PCS",
+    "bad",
+    "",
+    "",
+];
 
 const rawRows = (dataRows: string[][]) => [VALID_HEADERS, ...dataRows];
 
@@ -999,7 +1148,9 @@ afterAll(async () => {
 
 describe("preview", () => {
     test("counts total/valid/invalid correctly", async () => {
-        const result = await importService.preview(rawRows([VALID_DATA_ROW, INVALID_DATA_ROW]));
+        const result = await importService.preview(
+            rawRows([VALID_DATA_ROW, INVALID_DATA_ROW]),
+        );
         expect(result.total).toBe(2);
         expect(result.valid).toBe(1);
         expect(result.invalid).toBe(1);
@@ -1008,14 +1159,19 @@ describe("preview", () => {
 
     test("saves rows to cache", async () => {
         const result = await importService.preview(rawRows([VALID_DATA_ROW]));
-        const cached = await ImportCacheService.get<any>(CACHE_KEY, result.import_id);
+        const cached = await ImportCacheService.get<any>(
+            CACHE_KEY,
+            result.import_id,
+        );
         expect(cached).not.toBeNull();
         expect(cached!.rows).toHaveLength(1);
     });
 
     test("throws 413 when rows exceed MAX_ROWS (5000)", async () => {
         const manyRows = Array(5001).fill(VALID_DATA_ROW);
-        await expect(importService.preview(rawRows(manyRows))).rejects.toMatchObject({ status: 413 });
+        await expect(
+            importService.preview(rawRows(manyRows)),
+        ).rejects.toMatchObject({ status: 413 });
     });
 
     test("UID-CODE mismatch goes to warnings[], not errors[]", async () => {
@@ -1023,17 +1179,35 @@ describe("preview", () => {
         const fg = await prisma.finishGood.create({
             data: {
                 id: "33333333-3333-3333-3333-333333333333",
-                code: "SVC-REAL-CODE", slug: "svc-real-code",
-                name: "Real FG", gender: "UNISEX", status: "ACTIVE",
+                code: "SVC-REAL-CODE",
+                slug: "svc-real-code",
+                name: "Real FG",
+                gender: "UNISEX",
+                status: "ACTIVE",
                 updated_by: "test",
             },
         });
         // Row with UID pointing to that FG but different CODE
-        const mismatchRow = ["33333333-3333-3333-3333-333333333333", "SVC-DIFFERENT-CODE", "10", "Test", "Cat", "UNISEX", "40", "PCS", "20", "", ""];
+        const mismatchRow = [
+            "33333333-3333-3333-3333-333333333333",
+            "SVC-DIFFERENT-CODE",
+            "10",
+            "Test",
+            "Cat",
+            "UNISEX",
+            "40",
+            "PCS",
+            "20",
+            "",
+            "",
+        ];
         const result = await importService.preview(rawRows([mismatchRow]));
-        expect(result.valid).toBe(1);   // still valid
+        expect(result.valid).toBe(1); // still valid
         expect(result.invalid).toBe(0);
-        const cached = await ImportCacheService.get<any>(CACHE_KEY, result.import_id);
+        const cached = await ImportCacheService.get<any>(
+            CACHE_KEY,
+            result.import_id,
+        );
         const row = cached!.rows[0];
         expect(row.warnings.length).toBeGreaterThan(0);
         expect(row.errors.length).toBe(0);
@@ -1044,20 +1218,26 @@ describe("preview", () => {
 
 describe("getPreview", () => {
     test("returns cached rows", async () => {
-        const { import_id } = await importService.preview(rawRows([VALID_DATA_ROW]));
+        const { import_id } = await importService.preview(
+            rawRows([VALID_DATA_ROW]),
+        );
         const result = await importService.getPreview(import_id);
         expect(result.rows).toHaveLength(1);
         expect(result.import_id).toBe(import_id);
     });
 
     test("throws 404 when cache expired", async () => {
-        await expect(importService.getPreview(IMPORT_ID)).rejects.toMatchObject({ status: 404 });
+        await expect(importService.getPreview(IMPORT_ID)).rejects.toMatchObject(
+            { status: 404 },
+        );
     });
 });
 
 describe("execute", () => {
     test("happy path returns jobId and queued state", async () => {
-        const { import_id } = await importService.preview(rawRows([VALID_DATA_ROW]));
+        const { import_id } = await importService.preview(
+            rawRows([VALID_DATA_ROW]),
+        );
         const result = await importService.execute(import_id, "update");
         expect(result.state).toBe("queued");
         expect(result.jobId).toBe(import_id);
@@ -1067,32 +1247,50 @@ describe("execute", () => {
     });
 
     test("throws 409 on lock conflict", async () => {
-        const { import_id } = await importService.preview(rawRows([VALID_DATA_ROW]));
+        const { import_id } = await importService.preview(
+            rawRows([VALID_DATA_ROW]),
+        );
         await redisClient.set(`fg:import:lock:${import_id}`, "1", "EX", 60);
-        await expect(importService.execute(import_id, "update")).rejects.toMatchObject({ status: 409 });
+        await expect(
+            importService.execute(import_id, "update"),
+        ).rejects.toMatchObject({ status: 409 });
     });
 
     test("throws 400 and releases lock when cache missing", async () => {
-        await expect(importService.execute(IMPORT_ID, "update")).rejects.toMatchObject({ status: 400 });
-        const lockExists = await redisClient.exists(`fg:import:lock:${IMPORT_ID}`);
+        await expect(
+            importService.execute(IMPORT_ID, "update"),
+        ).rejects.toMatchObject({ status: 400 });
+        const lockExists = await redisClient.exists(
+            `fg:import:lock:${IMPORT_ID}`,
+        );
         expect(lockExists).toBe(0);
     });
 
     test("throws 400 when valid = 0 and releases lock", async () => {
-        const { import_id } = await importService.preview(rawRows([INVALID_DATA_ROW]));
-        await expect(importService.execute(import_id, "update")).rejects.toMatchObject({ status: 400 });
-        const lockExists = await redisClient.exists(`fg:import:lock:${import_id}`);
+        const { import_id } = await importService.preview(
+            rawRows([INVALID_DATA_ROW]),
+        );
+        await expect(
+            importService.execute(import_id, "update"),
+        ).rejects.toMatchObject({ status: 400 });
+        const lockExists = await redisClient.exists(
+            `fg:import:lock:${import_id}`,
+        );
         expect(lockExists).toBe(0);
     });
 });
 
 describe("getStatus", () => {
     test("throws 404 when job not found", async () => {
-        await expect(importService.getStatus(IMPORT_ID)).rejects.toMatchObject({ status: 404 });
+        await expect(importService.getStatus(IMPORT_ID)).rejects.toMatchObject({
+            status: 404,
+        });
     });
 
     test("returns queued state for enqueued job", async () => {
-        const { import_id } = await importService.preview(rawRows([VALID_DATA_ROW]));
+        const { import_id } = await importService.preview(
+            rawRows([VALID_DATA_ROW]),
+        );
         await importService.execute(import_id, "update");
         const status = await importService.getStatus(import_id);
         expect(["queued", "active", "waiting"]).toContain(status.state);
@@ -1119,42 +1317,57 @@ import { randomUUID } from "crypto";
 import prisma from "../../../../config/prisma.js";
 import { redisClient } from "../../../../config/redis.js";
 import { ImportCacheService } from "../../../../lib/utils/import.cache.js";
-import { BadRequestError, NotFoundError, ConflictError, PayloadTooLargeError } from "../../../../lib/errors.js";
+import {
+    BadRequestError,
+    NotFoundError,
+    ConflictError,
+    PayloadTooLargeError,
+} from "../../../../lib/errors.js";
 import { FGImportRowSchema, FG_IMPORT_HEADERS } from "./import.schema.js";
 import type {
-    FGImportPreviewRow, ResponseFGImportDTO, ResponseFGImportPreviewDTO,
-    ResponseEnqueueFGImportDTO, ResponseFGImportStatusDTO, ImportJobState,
+    FGImportPreviewRow,
+    ResponseFGImportDTO,
+    ResponseFGImportPreviewDTO,
+    ResponseEnqueueFGImportDTO,
+    ResponseFGImportStatusDTO,
+    ImportJobState,
 } from "./import.schema.js";
 import { fgImportQueue, enqueueFGImport } from "./queue/queue.js";
 
-const CACHE_PREFIX  = "fg:import";
-const LOCK_KEY      = (id: string) => `fg:import:lock:${id}`;
-const MAX_ROWS      = 5000;
-const LOCK_TTL      = 60;
-const CACHE_TTL     = 300;
+const CACHE_PREFIX = "fg:import";
+const LOCK_KEY = (id: string) => `fg:import:lock:${id}`;
+const MAX_ROWS = 5000;
+const LOCK_TTL = 60;
+const CACHE_TTL = 300;
 
 type CachedImport = {
-    rows:      FGImportPreviewRow[];
-    total:     number;
-    valid:     number;
-    invalid:   number;
+    rows: FGImportPreviewRow[];
+    total: number;
+    valid: number;
+    invalid: number;
     createdAt: number;
 };
 
 const HEADER_KEYS = Object.values(FG_IMPORT_HEADERS);
 
-export const preview = async (rawRows: string[][]): Promise<ResponseFGImportDTO> => {
+export const preview = async (
+    rawRows: string[][],
+): Promise<ResponseFGImportDTO> => {
     const [headerRow, ...dataRows] = rawRows;
-    if (!headerRow) throw new BadRequestError("File kosong atau tidak memiliki header");
+    if (!headerRow)
+        throw new BadRequestError("File kosong atau tidak memiliki header");
 
     if (dataRows.length > MAX_ROWS) {
-        throw new PayloadTooLargeError(`File melebihi batas maksimum ${MAX_ROWS} baris`);
+        throw new PayloadTooLargeError(
+            `File melebihi batas maksimum ${MAX_ROWS} baris`,
+        );
     }
 
     // Build header index map
     const headerIndex = new Map<string, number>();
     headerRow.forEach((h, i) => headerIndex.set(h.trim(), i));
-    const col = (key: string, row: string[]): string => row[headerIndex.get(key) ?? -1] ?? "";
+    const col = (key: string, row: string[]): string =>
+        row[headerIndex.get(key) ?? -1] ?? "";
 
     // Parse rows
     const rows: FGImportPreviewRow[] = [];
@@ -1184,19 +1397,26 @@ export const preview = async (rawRows: string[][]): Promise<ResponseFGImportDTO>
         } else {
             const d = parsed.data;
             rows.push({
-                code:                    d[FG_IMPORT_HEADERS.code],
-                name:                    d[FG_IMPORT_HEADERS.name],
-                gender:                  d[FG_IMPORT_HEADERS.gender],
-                size:                    d[FG_IMPORT_HEADERS.size] as number,
-                category:                (d[FG_IMPORT_HEADERS.category] as string | undefined) ?? null,
-                uom:                     (d[FG_IMPORT_HEADERS.uom] as string | undefined) ?? null,
-                distribution_percentage: d[FG_IMPORT_HEADERS.distribution] as number,
-                safety_percentage:       d[FG_IMPORT_HEADERS.safety] as number,
-                z_value:                 (d[FG_IMPORT_HEADERS.zValue] as number | undefined) ?? null,
-                lead_time:               (d[FG_IMPORT_HEADERS.leadTime] as number | undefined) ?? null,
-                uid:                     (d[FG_IMPORT_HEADERS.uid] as string | undefined) ?? null,
-                errors:                  [],
-                warnings:                [],
+                code: d[FG_IMPORT_HEADERS.code],
+                name: d[FG_IMPORT_HEADERS.name],
+                gender: d[FG_IMPORT_HEADERS.gender],
+                size: d[FG_IMPORT_HEADERS.size] as number,
+                category:
+                    (d[FG_IMPORT_HEADERS.category] as string | undefined) ??
+                    null,
+                uom: (d[FG_IMPORT_HEADERS.uom] as string | undefined) ?? null,
+                distribution_percentage: d[
+                    FG_IMPORT_HEADERS.distribution
+                ] as number,
+                safety_percentage: d[FG_IMPORT_HEADERS.safety] as number,
+                z_value:
+                    (d[FG_IMPORT_HEADERS.zValue] as number | undefined) ?? null,
+                lead_time:
+                    (d[FG_IMPORT_HEADERS.leadTime] as number | undefined) ??
+                    null,
+                uid: (d[FG_IMPORT_HEADERS.uid] as string | undefined) ?? null,
+                errors: [],
+                warnings: [],
             });
         }
     }
@@ -1205,7 +1425,7 @@ export const preview = async (rawRows: string[][]): Promise<ResponseFGImportDTO>
     const uids = rows.map((r) => r.uid).filter((u): u is string => !!u);
     if (uids.length > 0) {
         const dbFGs = await prisma.finishGood.findMany({
-            where:  { id: { in: uids } },
+            where: { id: { in: uids } },
             select: { id: true, code: true },
         });
         const uidCodeMap = new Map(dbFGs.map((fg) => [fg.id, fg.code]));
@@ -1213,18 +1433,21 @@ export const preview = async (rawRows: string[][]): Promise<ResponseFGImportDTO>
             if (row.uid && uidCodeMap.has(row.uid)) {
                 const dbCode = uidCodeMap.get(row.uid)!;
                 if (dbCode !== row.code) {
-                    row.warnings.push(`UID ${row.uid} ditemukan di DB tapi CODE tidak sesuai (DB: ${dbCode})`);
+                    row.warnings.push(
+                        `UID ${row.uid} ditemukan di DB tapi CODE tidak sesuai (DB: ${dbCode})`,
+                    );
                 }
             }
         }
     }
 
-    const valid   = rows.filter((r) => r.errors.length === 0).length;
+    const valid = rows.filter((r) => r.errors.length === 0).length;
     const invalid = rows.length - valid;
     const import_id = randomUUID();
 
     await ImportCacheService.save<CachedImport>(
-        CACHE_PREFIX, import_id,
+        CACHE_PREFIX,
+        import_id,
         { rows, total: rows.length, valid, invalid, createdAt: Date.now() },
         CACHE_TTL,
     );
@@ -1232,9 +1455,17 @@ export const preview = async (rawRows: string[][]): Promise<ResponseFGImportDTO>
     return { import_id, total: rows.length, valid, invalid };
 };
 
-export const getPreview = async (import_id: string): Promise<ResponseFGImportPreviewDTO> => {
-    const cache = await ImportCacheService.get<CachedImport>(CACHE_PREFIX, import_id);
-    if (!cache) throw new NotFoundError("Import preview tidak ditemukan atau sudah kadaluarsa");
+export const getPreview = async (
+    import_id: string,
+): Promise<ResponseFGImportPreviewDTO> => {
+    const cache = await ImportCacheService.get<CachedImport>(
+        CACHE_PREFIX,
+        import_id,
+    );
+    if (!cache)
+        throw new NotFoundError(
+            "Import preview tidak ditemukan atau sudah kadaluarsa",
+        );
     return { import_id, ...cache };
 };
 
@@ -1242,13 +1473,27 @@ export const execute = async (
     import_id: string,
     mode: "skip" | "update",
 ): Promise<ResponseEnqueueFGImportDTO> => {
-    const locked = await redisClient.set(LOCK_KEY(import_id), "1", "EX", LOCK_TTL, "NX");
-    if (!locked) throw new ConflictError("Import sedang diproses, coba lagi sebentar");
+    const locked = await redisClient.set(
+        LOCK_KEY(import_id),
+        "1",
+        "EX",
+        LOCK_TTL,
+        "NX",
+    );
+    if (!locked)
+        throw new ConflictError("Import sedang diproses, coba lagi sebentar");
 
     try {
-        const cache = await ImportCacheService.get<CachedImport>(CACHE_PREFIX, import_id);
-        if (!cache) throw new BadRequestError("Import session tidak ditemukan atau sudah kadaluarsa");
-        if (cache.valid <= 0) throw new BadRequestError("Tidak ada baris valid untuk diimport");
+        const cache = await ImportCacheService.get<CachedImport>(
+            CACHE_PREFIX,
+            import_id,
+        );
+        if (!cache)
+            throw new BadRequestError(
+                "Import session tidak ditemukan atau sudah kadaluarsa",
+            );
+        if (cache.valid <= 0)
+            throw new BadRequestError("Tidak ada baris valid untuk diimport");
         await enqueueFGImport(import_id, mode);
         return { import_id, jobId: import_id, state: "queued" };
     } catch (e) {
@@ -1258,25 +1503,30 @@ export const execute = async (
 };
 
 const BQ_STATE_MAP: Record<string, ImportJobState> = {
-    waiting:          "queued",
+    waiting: "queued",
     "waiting-children": "waiting-children",
-    active:           "active",
-    completed:        "completed",
-    failed:           "failed",
-    delayed:          "delayed",
-    prioritized:      "prioritized",
+    active: "active",
+    completed: "completed",
+    failed: "failed",
+    delayed: "delayed",
+    prioritized: "prioritized",
 };
 
-export const getStatus = async (import_id: string): Promise<ResponseFGImportStatusDTO> => {
+export const getStatus = async (
+    import_id: string,
+): Promise<ResponseFGImportStatusDTO> => {
     const job = await fgImportQueue.getJob(import_id);
     if (!job) throw new NotFoundError("Import job tidak ditemukan");
 
     const rawState = await job.getState();
     const state: ImportJobState = BQ_STATE_MAP[rawState] ?? "unknown";
-    const progress   = typeof job.progress === "number" ? job.progress : 0;
-    const result     = state === "completed" ? (job.returnvalue as import("./import.schema.js").FGImportJobResult) : undefined;
-    const failedReason  = job.failedReason ?? undefined;
-    const attemptsMade  = job.attemptsMade;
+    const progress = typeof job.progress === "number" ? job.progress : 0;
+    const result =
+        state === "completed"
+            ? (job.returnvalue as import("./import.schema.js").FGImportJobResult)
+            : undefined;
+    const failedReason = job.failedReason ?? undefined;
+    const attemptsMade = job.attemptsMade;
 
     return { import_id, state, progress, result, failedReason, attemptsMade };
 };
@@ -1309,11 +1559,13 @@ cd api && rtk git add src/modules/application/inventory/fg/import/import.service
 ## Task 6: Controller + Route + Mount
 
 **Files:**
+
 - Create: `src/modules/application/inventory/fg/import/import.controller.ts`
 - Create: `src/modules/application/inventory/fg/import/import.route.ts`
 - Modify: `src/modules/application/inventory/fg/fg.route.ts`
 
 **Interfaces:**
+
 - Consumes: all service functions, `GetUploadedFile`, `ParseCSV`, `ParseXLSX`, `isXlsx`, `getValidated`, `validate`, `requirePerm`, `sendSuccess`, `logActivity`
 - Produces: `importRoute` (default export)
 
@@ -1337,11 +1589,17 @@ const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB
 export const previewHandler = async (c: Context) => {
     const buffer = await GetUploadedFile(c);
     if (buffer.byteLength > MAX_FILE_SIZE) {
-        throw new (await import("../../../../lib/errors.js")).PayloadTooLargeError("File melebihi batas 10MB");
+        throw new (
+            await import("../../../../lib/errors.js")
+        ).PayloadTooLargeError("File melebihi batas 10MB");
     }
     const rawRows = isXlsx(buffer) ? await ParseXLSX(buffer) : ParseCSV(buffer);
-    const data    = await importService.preview(rawRows);
-    await logActivity(c, "CREATE", `FG import preview uploaded #${data.import_id}`);
+    const data = await importService.preview(rawRows);
+    await logActivity(
+        c,
+        "CREATE",
+        `FG import preview uploaded #${data.import_id}`,
+    );
     return sendSuccess(c, data, 201);
 };
 
@@ -1354,7 +1612,11 @@ export const getPreviewHandler = async (c: Context) => {
 export const executeHandler = async (c: Context) => {
     const { import_id, mode } = getValidated<RequestFGImportDTO>(c, "json");
     const data = await importService.execute(import_id, mode);
-    await logActivity(c, "CREATE", `Import FG enqueued #${import_id} (mode=${mode})`);
+    await logActivity(
+        c,
+        "CREATE",
+        `Import FG enqueued #${import_id} (mode=${mode})`,
+    );
     return sendSuccess(c, data, 202);
 };
 
@@ -1383,11 +1645,7 @@ import type { RequestUser } from "../../../../types/index.js";
 
 const importRoute = new Hono<{ Variables: { user: RequestUser } }>();
 
-importRoute.post(
-    "/preview",
-    requirePerm("inventory:fg:write"),
-    previewHandler,
-);
+importRoute.post("/preview", requirePerm("inventory:fg:write"), previewHandler);
 
 importRoute.get(
     "/preview/:import_id",
@@ -1444,13 +1702,22 @@ cd api && rtk git add src/modules/application/inventory/fg/import/import.control
 ## Task 7: Route Integration Tests + Final Verification
 
 **Files:**
+
 - Create: `src/test/inventory/fg/import/import.routes.test.ts`
 
 - [ ] **Step 1: Create import.routes.test.ts**
 
 ```ts
 // src/test/inventory/fg/import/import.routes.test.ts
-import { describe, test, expect, spyOn, beforeAll, afterAll, afterEach } from "bun:test";
+import {
+    describe,
+    test,
+    expect,
+    spyOn,
+    beforeAll,
+    afterAll,
+    afterEach,
+} from "bun:test";
 import app from "../../../../app.js";
 import { encryptAccess } from "../../../../lib/paseto.js";
 import { getAllPermissions } from "../../../../lib/permissions.js";
@@ -1461,17 +1728,20 @@ import { fgImportQueue } from "../../../../modules/application/inventory/fg/impo
 const ALL_PERMS = getAllPermissions().map((p) => p.key);
 let superToken: string;
 
-const previewSpy   = spyOn(importService, "preview");
+const previewSpy = spyOn(importService, "preview");
 const getPreviewSpy = spyOn(importService, "getPreview");
-const executeSpy   = spyOn(importService, "execute");
+const executeSpy = spyOn(importService, "execute");
 const getStatusSpy = spyOn(importService, "getStatus");
 
 const VALID_IMPORT_ID = "44444444-4444-4444-4444-444444444444";
 
 beforeAll(async () => {
     superToken = await encryptAccess({
-        sub: TEST_SUPERADMIN_ID, role: "superadmin", perms: ALL_PERMS,
-        is_system: true, email: "superadmin@test.local",
+        sub: TEST_SUPERADMIN_ID,
+        role: "superadmin",
+        perms: ALL_PERMS,
+        is_system: true,
+        email: "superadmin@test.local",
     });
 });
 
@@ -1499,32 +1769,52 @@ function makeMultipartCSV(content: string): FormData {
 }
 
 const PREVIEW_RESPONSE = {
-    import_id: VALID_IMPORT_ID, total: 1, valid: 1, invalid: 0,
+    import_id: VALID_IMPORT_ID,
+    total: 1,
+    valid: 1,
+    invalid: 0,
 };
 const PREVIEW_ROW_RESPONSE = {
     ...PREVIEW_RESPONSE,
-    rows: [{ code: "FG-001", name: "Test", gender: "UNISEX", size: 40, category: null, uom: "PCS",
-        distribution_percentage: 0, safety_percentage: 0, z_value: null, lead_time: null,
-        uid: null, errors: [], warnings: [] }],
+    rows: [
+        {
+            code: "FG-001",
+            name: "Test",
+            gender: "UNISEX",
+            size: 40,
+            category: null,
+            uom: "PCS",
+            distribution_percentage: 0,
+            safety_percentage: 0,
+            z_value: null,
+            lead_time: null,
+            uid: null,
+            errors: [],
+            warnings: [],
+        },
+    ],
     createdAt: Date.now(),
 };
 
 describe("POST /api/app/inventory/fg/import/preview", () => {
     test("201 happy path", async () => {
         previewSpy.mockResolvedValue(PREVIEW_RESPONSE);
-        const csv = "UID,CODE,SAFETY,NAME,CATEGORY,GENDER,SIZE,UOM,DISTRIBUTION,Z VALUE,LEAD TIME\n,FG-001,0,Test,,UNISEX,40,PCS,0,,";
+        const csv =
+            "UID,CODE,SAFETY,NAME,CATEGORY,GENDER,SIZE,UOM,DISTRIBUTION,Z VALUE,LEAD TIME\n,FG-001,0,Test,,UNISEX,40,PCS,0,,";
         const res = await app.request("/api/app/inventory/fg/import/preview", {
             method: "POST",
             headers: auth(superToken),
             body: makeMultipartCSV(csv),
         });
         expect(res.status).toBe(201);
-        const body = await res.json() as any;
+        const body = (await res.json()) as any;
         expect(body.data.import_id).toBe(VALID_IMPORT_ID);
     });
 
     test("401 without token", async () => {
-        const res = await app.request("/api/app/inventory/fg/import/preview", { method: "POST" });
+        const res = await app.request("/api/app/inventory/fg/import/preview", {
+            method: "POST",
+        });
         expect(res.status).toBe(401);
     });
 
@@ -1541,44 +1831,67 @@ describe("POST /api/app/inventory/fg/import/preview", () => {
 describe("GET /api/app/inventory/fg/import/preview/:import_id", () => {
     test("200 returns rows", async () => {
         getPreviewSpy.mockResolvedValue(PREVIEW_ROW_RESPONSE);
-        const res = await app.request(`/api/app/inventory/fg/import/preview/${VALID_IMPORT_ID}`, {
-            headers: auth(superToken),
-        });
+        const res = await app.request(
+            `/api/app/inventory/fg/import/preview/${VALID_IMPORT_ID}`,
+            {
+                headers: auth(superToken),
+            },
+        );
         expect(res.status).toBe(200);
     });
 
     test("404 cache miss", async () => {
-        getPreviewSpy.mockRejectedValue(Object.assign(new Error("not found"), { status: 404 }));
-        const res = await app.request(`/api/app/inventory/fg/import/preview/${VALID_IMPORT_ID}`, {
-            headers: auth(superToken),
-        });
+        getPreviewSpy.mockRejectedValue(
+            Object.assign(new Error("not found"), { status: 404 }),
+        );
+        const res = await app.request(
+            `/api/app/inventory/fg/import/preview/${VALID_IMPORT_ID}`,
+            {
+                headers: auth(superToken),
+            },
+        );
         expect(res.status).toBe(404);
     });
 
     test("400 invalid UUID param", async () => {
-        const res = await app.request("/api/app/inventory/fg/import/preview/not-a-uuid", {
-            headers: auth(superToken),
-        });
+        const res = await app.request(
+            "/api/app/inventory/fg/import/preview/not-a-uuid",
+            {
+                headers: auth(superToken),
+            },
+        );
         expect(res.status).toBe(400);
     });
 });
 
 describe("POST /api/app/inventory/fg/import/execute", () => {
     test("202 happy path", async () => {
-        executeSpy.mockResolvedValue({ import_id: VALID_IMPORT_ID, jobId: VALID_IMPORT_ID, state: "queued" as const });
+        executeSpy.mockResolvedValue({
+            import_id: VALID_IMPORT_ID,
+            jobId: VALID_IMPORT_ID,
+            state: "queued" as const,
+        });
         const res = await app.request("/api/app/inventory/fg/import/execute", {
             method: "POST",
-            headers: { ...auth(superToken), "Content-Type": "application/json" },
+            headers: {
+                ...auth(superToken),
+                "Content-Type": "application/json",
+            },
             body: JSON.stringify({ import_id: VALID_IMPORT_ID }),
         });
         expect(res.status).toBe(202);
     });
 
     test("409 lock conflict", async () => {
-        executeSpy.mockRejectedValue(Object.assign(new Error("conflict"), { status: 409 }));
+        executeSpy.mockRejectedValue(
+            Object.assign(new Error("conflict"), { status: 409 }),
+        );
         const res = await app.request("/api/app/inventory/fg/import/execute", {
             method: "POST",
-            headers: { ...auth(superToken), "Content-Type": "application/json" },
+            headers: {
+                ...auth(superToken),
+                "Content-Type": "application/json",
+            },
             body: JSON.stringify({ import_id: VALID_IMPORT_ID }),
         });
         expect(res.status).toBe(409);
@@ -1587,7 +1900,10 @@ describe("POST /api/app/inventory/fg/import/execute", () => {
     test("400 Zod — import_id not UUID", async () => {
         const res = await app.request("/api/app/inventory/fg/import/execute", {
             method: "POST",
-            headers: { ...auth(superToken), "Content-Type": "application/json" },
+            headers: {
+                ...auth(superToken),
+                "Content-Type": "application/json",
+            },
             body: JSON.stringify({ import_id: "not-a-uuid" }),
         });
         expect(res.status).toBe(400);
@@ -1596,8 +1912,14 @@ describe("POST /api/app/inventory/fg/import/execute", () => {
     test("400 Zod — mode invalid", async () => {
         const res = await app.request("/api/app/inventory/fg/import/execute", {
             method: "POST",
-            headers: { ...auth(superToken), "Content-Type": "application/json" },
-            body: JSON.stringify({ import_id: VALID_IMPORT_ID, mode: "invalid" }),
+            headers: {
+                ...auth(superToken),
+                "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+                import_id: VALID_IMPORT_ID,
+                mode: "invalid",
+            }),
         });
         expect(res.status).toBe(400);
     });
@@ -1615,24 +1937,36 @@ describe("POST /api/app/inventory/fg/import/execute", () => {
 describe("GET /api/app/inventory/fg/import/status/:import_id", () => {
     test("200 returns state", async () => {
         getStatusSpy.mockResolvedValue({
-            import_id: VALID_IMPORT_ID, state: "queued" as const, progress: 0,
+            import_id: VALID_IMPORT_ID,
+            state: "queued" as const,
+            progress: 0,
         });
-        const res = await app.request(`/api/app/inventory/fg/import/status/${VALID_IMPORT_ID}`, {
-            headers: auth(superToken),
-        });
+        const res = await app.request(
+            `/api/app/inventory/fg/import/status/${VALID_IMPORT_ID}`,
+            {
+                headers: auth(superToken),
+            },
+        );
         expect(res.status).toBe(200);
     });
 
     test("404 job not found", async () => {
-        getStatusSpy.mockRejectedValue(Object.assign(new Error("not found"), { status: 404 }));
-        const res = await app.request(`/api/app/inventory/fg/import/status/${VALID_IMPORT_ID}`, {
-            headers: auth(superToken),
-        });
+        getStatusSpy.mockRejectedValue(
+            Object.assign(new Error("not found"), { status: 404 }),
+        );
+        const res = await app.request(
+            `/api/app/inventory/fg/import/status/${VALID_IMPORT_ID}`,
+            {
+                headers: auth(superToken),
+            },
+        );
         expect(res.status).toBe(404);
     });
 
     test("401 without token", async () => {
-        const res = await app.request(`/api/app/inventory/fg/import/status/${VALID_IMPORT_ID}`);
+        const res = await app.request(
+            `/api/app/inventory/fg/import/status/${VALID_IMPORT_ID}`,
+        );
         expect(res.status).toBe(401);
     });
 });

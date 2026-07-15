@@ -24,6 +24,7 @@ RM import saat ini tidak memenuhi rules 1–5. Selain itu, RM belum punya export
 ## 2. Scope
 
 ### Dalam Scope
+
 - Tambah `SLUG` ke `RM_IMPORT_HEADERS` + `RMImportRowSchema`
 - Tambah `warnings[]` ke `RMImportPreviewRow`
 - 6-case identity matrix di `preview()` service
@@ -39,6 +40,7 @@ RM import saat ini tidak memenuhi rules 1–5. Selain itu, RM belum punya export
 - Update semua tests
 
 ### Luar Scope
+
 - Perubahan Prisma schema / migration (tidak ada model baru)
 - Frontend wizard (fase FE terpisah)
 - Supplier import pipeline (modul berbeda)
@@ -84,13 +86,13 @@ rm.route.ts
 
 Tidak ada model/migration baru. Tabel yang dipakai:
 
-| Tabel | Key | Keterangan |
-|---|---|---|
-| `raw_materials` | `slug @unique`, `barcode @unique` | SLUG = identity; BARCODE = user-facing |
-| `raw_mat_categories` | `slug @unique` | getOrCreate by name |
-| `units` (UnitRawMaterial) | `slug @unique` | getOrCreate by name |
-| `suppliers` | `code @unique`, `deleted_at` | lookup-only (tidak dibuat inline) |
-| `supplier_materials` | `@@unique([supplier_id, raw_material_id])` | upsert + is_preferred reset |
+| Tabel                     | Key                                        | Keterangan                             |
+| ------------------------- | ------------------------------------------ | -------------------------------------- |
+| `raw_materials`           | `slug @unique`, `barcode @unique`          | SLUG = identity; BARCODE = user-facing |
+| `raw_mat_categories`      | `slug @unique`                             | getOrCreate by name                    |
+| `units` (UnitRawMaterial) | `slug @unique`                             | getOrCreate by name                    |
+| `suppliers`               | `code @unique`, `deleted_at`               | lookup-only (tidak dibuat inline)      |
+| `supplier_materials`      | `@@unique([supplier_id, raw_material_id])` | upsert + is_preferred reset            |
 
 Indexes yang dimanfaatkan: semua sudah ada dari migration sebelumnya.
 
@@ -102,16 +104,16 @@ Indexes yang dimanfaatkan: semua sudah ada dari migration sebelumnya.
 
 ```ts
 export const RM_IMPORT_HEADERS = {
-    slug:     "SLUG",           // ← BARU — write-once identity column
-    barcode:  "BARCODE",
-    name:     "MATERIAL NAME",
+    slug: "SLUG", // ← BARU — write-once identity column
+    barcode: "BARCODE",
+    name: "MATERIAL NAME",
     category: "CATEGORY",
-    unit:     "UOM",
-    moq:      "MOQ",
+    unit: "UOM",
+    moq: "MOQ",
     minStock: "MIN STOCK",
     leadTime: "LEAD TIME",
-    supplier: "SUPPLIER",       // supplier.code (max 15), bukan nama
-    price:    "PRICE",
+    supplier: "SUPPLIER", // supplier.code (max 15), bukan nama
+    price: "PRICE",
 } as const;
 ```
 
@@ -119,16 +121,49 @@ export const RM_IMPORT_HEADERS = {
 
 ```ts
 export const RMImportRowSchema = z.object({
-    [RM_IMPORT_HEADERS.slug]:     z.preprocess(sanitizeString, z.string().optional()),
-    [RM_IMPORT_HEADERS.barcode]:  z.string().trim().min(1, "Barcode wajib diisi").max(50),
-    [RM_IMPORT_HEADERS.name]:     z.string().trim().min(1, "Material name wajib diisi").max(255),
-    [RM_IMPORT_HEADERS.category]: z.string().trim().min(1, "Kategori wajib diisi").max(255),
-    [RM_IMPORT_HEADERS.unit]:     z.preprocess(sanitizeString, z.string().min(1, "UOM wajib diisi").max(100)),
-    [RM_IMPORT_HEADERS.moq]:      z.preprocess(sanitizeNumber, z.coerce.number().min(0).default(0)),
-    [RM_IMPORT_HEADERS.minStock]: z.preprocess(sanitizeNumber, z.coerce.number().min(0).default(0)),
-    [RM_IMPORT_HEADERS.leadTime]: z.preprocess(sanitizeNumber, z.coerce.number().int().min(0).default(0)),
-    [RM_IMPORT_HEADERS.supplier]: z.preprocess(sanitizeString, z.string().max(15).optional()),
-    [RM_IMPORT_HEADERS.price]:    z.preprocess(sanitizeNumber, z.coerce.number().min(0).default(0)),
+    [RM_IMPORT_HEADERS.slug]: z.preprocess(
+        sanitizeString,
+        z.string().optional(),
+    ),
+    [RM_IMPORT_HEADERS.barcode]: z
+        .string()
+        .trim()
+        .min(1, "Barcode wajib diisi")
+        .max(50),
+    [RM_IMPORT_HEADERS.name]: z
+        .string()
+        .trim()
+        .min(1, "Material name wajib diisi")
+        .max(255),
+    [RM_IMPORT_HEADERS.category]: z
+        .string()
+        .trim()
+        .min(1, "Kategori wajib diisi")
+        .max(255),
+    [RM_IMPORT_HEADERS.unit]: z.preprocess(
+        sanitizeString,
+        z.string().min(1, "UOM wajib diisi").max(100),
+    ),
+    [RM_IMPORT_HEADERS.moq]: z.preprocess(
+        sanitizeNumber,
+        z.coerce.number().min(0).default(0),
+    ),
+    [RM_IMPORT_HEADERS.minStock]: z.preprocess(
+        sanitizeNumber,
+        z.coerce.number().min(0).default(0),
+    ),
+    [RM_IMPORT_HEADERS.leadTime]: z.preprocess(
+        sanitizeNumber,
+        z.coerce.number().int().min(0).default(0),
+    ),
+    [RM_IMPORT_HEADERS.supplier]: z.preprocess(
+        sanitizeString,
+        z.string().max(15).optional(),
+    ),
+    [RM_IMPORT_HEADERS.price]: z.preprocess(
+        sanitizeNumber,
+        z.coerce.number().min(0).default(0),
+    ),
 });
 ```
 
@@ -138,18 +173,18 @@ export const RMImportRowSchema = z.object({
 
 ```ts
 export type RMImportPreviewRow = {
-    slug:      string | null;   // ← BARU
-    barcode:   string;
-    name:      string;
-    category:  string;
-    unit:      string;
-    min_buy:   number;
+    slug: string | null; // ← BARU
+    barcode: string;
+    name: string;
+    category: string;
+    unit: string;
+    min_buy: number;
     min_stock: number;
     lead_time: number;
-    supplier:  string | null;
-    price:     number;
-    errors:    string[];        // fatal → row dilewati worker
-    warnings:  string[];        // ← BARU — non-fatal, row tetap diproses
+    supplier: string | null;
+    price: number;
+    errors: string[]; // fatal → row dilewati worker
+    warnings: string[]; // ← BARU — non-fatal, row tetap diproses
 };
 ```
 
@@ -157,12 +192,12 @@ export type RMImportPreviewRow = {
 
 ```ts
 export const RMImportJobPayloadSchema = z.object({
-    import_id:  z.string().uuid(),
-    mode:       z.enum(["skip", "update"]),
-    actorEmail: z.string().email(),   // ← BARU — untuk updated_by
+    import_id: z.string().guid(),
+    mode: z.enum(["skip", "update"]),
+    actorEmail: z.string().email(), // ← BARU — untuk updated_by
 });
 export type RMImportJobPayloadDTO = z.infer<typeof RMImportJobPayloadSchema>;
-export type RMImportJobPayload    = RMImportJobPayloadDTO;
+export type RMImportJobPayload = RMImportJobPayloadDTO;
 ```
 
 ### 5.5 Export Constants (baru)
@@ -218,14 +253,14 @@ export const RM_EXPORT_MAX_ROWS = 50_000;
 
 ### 6.2 Identity Matrix (6 Case)
 
-| # | Kondisi | Hasil |
-|---|---|---|
-| 1 | SLUG kosong, BARCODE ada di DB | `warnings.push("Barcode sudah ada — akan di-update")` |
-| 2 | SLUG kosong, BARCODE baru | `warnings.push("Barcode baru — akan di-create")` |
-| 3 | SLUG ada, BARCODE sama dengan record di DB | Update by slug — no warning |
-| 4 | SLUG ada, BARCODE beda, barcode bebas di DB | `warnings.push("BARCODE berubah dari X ke Y")` |
-| 5 | SLUG ada, BARCODE ditempati RM lain | `errors.push("BARCODE sudah dipakai RM lain")` |
-| 6 | SLUG tidak dikenal di DB | `errors.push("SLUG tidak dikenal. Hapus nilai SLUG di baris ini lalu upload ulang — sistem akan match by BARCODE.")` |
+| #   | Kondisi                                     | Hasil                                                                                                                |
+| --- | ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| 1   | SLUG kosong, BARCODE ada di DB              | `warnings.push("Barcode sudah ada — akan di-update")`                                                                |
+| 2   | SLUG kosong, BARCODE baru                   | `warnings.push("Barcode baru — akan di-create")`                                                                     |
+| 3   | SLUG ada, BARCODE sama dengan record di DB  | Update by slug — no warning                                                                                          |
+| 4   | SLUG ada, BARCODE beda, barcode bebas di DB | `warnings.push("BARCODE berubah dari X ke Y")`                                                                       |
+| 5   | SLUG ada, BARCODE ditempati RM lain         | `errors.push("BARCODE sudah dipakai RM lain")`                                                                       |
+| 6   | SLUG tidak dikenal di DB                    | `errors.push("SLUG tidak dikenal. Hapus nilai SLUG di baris ini lalu upload ulang — sistem akan match by BARCODE.")` |
 
 Tambahan restore notice (case 1, 3, 4): jika `deleted_at != null` → `warnings.push("RM di trash — akan di-restore saat mode update")`.
 
@@ -247,7 +282,7 @@ Setelah loop matrix:
 export const execute = async (
     importId: string,
     mode: "skip" | "update",
-    actorEmail: string,   // ← BARU
+    actorEmail: string, // ← BARU
 ): Promise<ResponseEnqueueRMImportDTO> => {
     const lockKey = `${PREFIX}:lock:${importId}`;
     // Lock TTL 1800s (intentional — worker bisa jalan sampai 30 menit untuk file besar).
@@ -257,11 +292,16 @@ export const execute = async (
     if (!locked) throw new ConflictError("Proses import sedang berjalan");
 
     try {
-        const cache = await ImportCacheService.get<ResponseRMImportPreviewDTO>(PREFIX, importId);
+        const cache = await ImportCacheService.get<ResponseRMImportPreviewDTO>(
+            PREFIX,
+            importId,
+        );
         if (!cache || cache.valid <= 0)
-            throw new BadRequestError("Data preview tidak valid atau sudah kadaluwarsa");
+            throw new BadRequestError(
+                "Data preview tidak valid atau sudah kadaluwarsa",
+            );
 
-        await enqueueRMImport(importId, mode, actorEmail);   // ← pass actorEmail
+        await enqueueRMImport(importId, mode, actorEmail); // ← pass actorEmail
         return { import_id: importId, jobId: importId, state: "queued" };
     } catch (err) {
         await redisClient.del(lockKey);
@@ -276,10 +316,21 @@ export const execute = async (
 
 ```ts
 export const executeHandler = async (c: Context) => {
-    const { import_id, mode } = getValidated<RequestExecuteRMImportDTO>(c, "json");
-    const actorEmail = (c.get("user") as RequestUser).email;   // ← BARU
-    const data = await importService.execute(import_id, mode ?? "update", actorEmail);
-    await logActivity(c, "CREATE", `Enqueued RM import ${import_id} in mode ${mode ?? "update"}`);
+    const { import_id, mode } = getValidated<RequestExecuteRMImportDTO>(
+        c,
+        "json",
+    );
+    const actorEmail = (c.get("user") as RequestUser).email; // ← BARU
+    const data = await importService.execute(
+        import_id,
+        mode ?? "update",
+        actorEmail,
+    );
+    await logActivity(
+        c,
+        "CREATE",
+        `Enqueued RM import ${import_id} in mode ${mode ?? "update"}`,
+    );
     return sendSuccess(c, data, 202);
 };
 ```
@@ -292,17 +343,17 @@ export const executeHandler = async (c: Context) => {
 export const enqueueRMImport = async (
     importId: string,
     mode: ImportMode,
-    actorEmail: string,   // ← BARU
+    actorEmail: string, // ← BARU
 ): Promise<void> => {
     await rmImportQueue.add(
         "rm-import",
         { import_id: importId, mode, actorEmail },
         {
-            jobId:            importId,
-            attempts:         3,
-            backoff:          { type: "exponential", delay: 5000 },
+            jobId: importId,
+            attempts: 3,
+            backoff: { type: "exponential", delay: 5000 },
             removeOnComplete: { age: 3600, count: 100 },
-            removeOnFail:     false,
+            removeOnFail: false,
         },
     );
 };
@@ -347,7 +398,7 @@ processRMImportJob(job):
 
 ```ts
 export type BulkRMRow = RMImportPreviewRow & {
-    updated_by: string;   // ← BARU
+    updated_by: string; // ← BARU
 };
 ```
 
@@ -373,6 +424,7 @@ RETURNING id, barcode
 ### 10.3 Phase I — rows tanpa slug
 
 **mode=update:**
+
 ```sql
 INSERT INTO raw_materials
     (id, barcode, slug, name, min_stock, unit_id, raw_mat_categories_id, updated_by, created_at, updated_at)
@@ -389,6 +441,7 @@ RETURNING id, barcode
 ```
 
 **mode=skip:**
+
 ```sql
 INSERT INTO raw_materials (...)
 VALUES (...)
@@ -399,6 +452,7 @@ RETURNING id, barcode
 > **Slug generation (INSERT baru Phase I):** setiap baris yang masuk Phase I dan barcodenya belum ada di DB akan di-INSERT dengan `slug = normalizeSlug(name).slice(0, 200) + "-" + normalizeSlug(barcode)`. Slug tidak pernah masuk SET di Phase U maupun Phase I ON CONFLICT DO UPDATE — write-once invariant.
 
 > **mode=skip semantics:**
+>
 > - **Phase U** (slug rows): dilewati seluruhnya. Slug rows pasti existing di DB (unknown slug di-error di preview via case 6, tidak sampai ke worker). Jadi mode=skip → skip semua slug rows → `skipped += slugRows.length`.
 > - **Phase I** (barcode rows): `DO NOTHING` untuk barcode yang sudah ada → `skipped++`. Barcode **baru tetap di-INSERT** (create) — semantik "skip" = "skip existing, create new" bukan "skip everything".
 > - `supplier_materials` hanya diupdate untuk baris yang benar-benar di-upsert/insert; slug rows yang di-skip → supplier_materials mereka tidak disentuh.
@@ -406,16 +460,22 @@ RETURNING id, barcode
 ### 10.4 Accurate Counters
 
 Pre-select sebelum chunk tx:
+
 ```ts
-const existing = await db.$queryRaw<{ barcode: string; deleted_at: Date | null }[]>`
+const existing = await db.$queryRaw<
+    { barcode: string; deleted_at: Date | null }[]
+>`
     SELECT barcode, deleted_at FROM raw_materials
     WHERE barcode IN (${Prisma.join(barcodes)})
 `;
-const existingSet  = new Set(existing.map(r => r.barcode));
-const deletedSet   = new Set(existing.filter(r => r.deleted_at !== null).map(r => r.barcode));
+const existingSet = new Set(existing.map((r) => r.barcode));
+const deletedSet = new Set(
+    existing.filter((r) => r.deleted_at !== null).map((r) => r.barcode),
+);
 ```
 
 Setelah RETURNING: classify dari set (bukan `xmax=0` heuristic atau mode-heuristic):
+
 - `barcode` tidak di `existingSet` → `created++`
 - `barcode` di `existingSet` dan di `deletedSet` (mode=update) → `restored++`, warning
 - `barcode` di `existingSet` dan bukan `deletedSet` → `updated++`
@@ -467,6 +527,7 @@ Lihat §5.5 — `RM_EXPORT_ALL_HEADERS`, `RM_EXPORT_COLUMN_KEYS`, `RM_EXPORT_MAX
 ### 11.3 Controller & Route
 
 **`rm.controller.ts`** — tambah:
+
 ```ts
 export const exportCsvHandler = async (c: Context) => {
     const query = getValidated<QueryRMDTO>(c, "query");
@@ -478,6 +539,7 @@ export const exportCsvHandler = async (c: Context) => {
 ```
 
 **`rm.route.ts`** — tambah sebelum `/:slug`:
+
 ```ts
 rmRoute.get(
     "/export",
@@ -491,30 +553,31 @@ rmRoute.get(
 
 ## 12. Routes — Ringkasan Endpoint
 
-| # | Method | Path | Auth | Body/Query | Resp | Keterangan |
-|---|---|---|---|---|---|---|
-| 1 | GET | `/inventory/rm/export` | `inventory:rm:read` | `QueryRMSchema` | `text/csv` 200 | **BARU** |
-| 2 | POST | `/inventory/rm/import/preview` | `inventory:rm:read` | `multipart file` | 201 | Update: tambah SLUG col |
-| 3 | GET | `/inventory/rm/import/preview/:import_id` | `inventory:rm:read` | — | 200 | Update: rows punya `warnings[]` |
-| 4 | POST | `/inventory/rm/import/execute` | `inventory:rm:write` | `{ import_id, mode }` | 202 | actorEmail dari request context |
-| 5 | GET | `/inventory/rm/import/status/:import_id` | `inventory:rm:read` | — | 200 | Tidak berubah |
+| #   | Method | Path                                      | Auth                 | Body/Query            | Resp           | Keterangan                      |
+| --- | ------ | ----------------------------------------- | -------------------- | --------------------- | -------------- | ------------------------------- |
+| 1   | GET    | `/inventory/rm/export`                    | `inventory:rm:read`  | `QueryRMSchema`       | `text/csv` 200 | **BARU**                        |
+| 2   | POST   | `/inventory/rm/import/preview`            | `inventory:rm:read`  | `multipart file`      | 201            | Update: tambah SLUG col         |
+| 3   | GET    | `/inventory/rm/import/preview/:import_id` | `inventory:rm:read`  | —                     | 200            | Update: rows punya `warnings[]` |
+| 4   | POST   | `/inventory/rm/import/execute`            | `inventory:rm:write` | `{ import_id, mode }` | 202            | actorEmail dari request context |
+| 5   | GET    | `/inventory/rm/import/status/:import_id`  | `inventory:rm:read`  | —                     | 200            | Tidak berubah                   |
 
 ---
 
 ## 13. Error Catalog
 
-| HTTP | Trigger | Message |
-|---|---|---|
-| 400 | File kosong / header only | "File kosong atau hanya berisi header" |
-| 400 | Header wajib hilang | "Header wajib 'X' tidak ditemukan" |
-| 400 | execute — cache hilang / valid=0 | "Data preview tidak valid atau sudah kadaluwarsa" |
-| 400 | export — > MAX_ROWS | "Data terlalu besar (N baris). Gunakan filter. Maks 50000 baris." |
-| 404 | getPreview — cache expired | "Sesi import tidak ditemukan atau sudah kadaluwarsa" |
-| 404 | getStatus — job tidak ada | "Job import tidak ditemukan" |
-| 409 | execute — lock NX gagal | "Proses import sedang berjalan" |
-| 413 | preview — > IMPORT_MAX_ROWS | "Maksimal data import adalah N baris" |
+| HTTP | Trigger                          | Message                                                           |
+| ---- | -------------------------------- | ----------------------------------------------------------------- |
+| 400  | File kosong / header only        | "File kosong atau hanya berisi header"                            |
+| 400  | Header wajib hilang              | "Header wajib 'X' tidak ditemukan"                                |
+| 400  | execute — cache hilang / valid=0 | "Data preview tidak valid atau sudah kadaluwarsa"                 |
+| 400  | export — > MAX_ROWS              | "Data terlalu besar (N baris). Gunakan filter. Maks 50000 baris." |
+| 404  | getPreview — cache expired       | "Sesi import tidak ditemukan atau sudah kadaluwarsa"              |
+| 404  | getStatus — job tidak ada        | "Job import tidak ditemukan"                                      |
+| 409  | execute — lock NX gagal          | "Proses import sedang berjalan"                                   |
+| 413  | preview — > IMPORT_MAX_ROWS      | "Maksimal data import adalah N baris"                             |
 
 Preview row errors (non-HTTP, masuk `errors[]`):
+
 - Zod validation failures
 - Supplier code tidak ditemukan / deleted
 - SLUG tidak dikenal (case 6)
@@ -522,6 +585,7 @@ Preview row errors (non-HTTP, masuk `errors[]`):
 - BARCODE duplikat di file
 
 Preview row warnings (masuk `warnings[]`, row tetap diproses):
+
 - Case 1: "Barcode sudah ada — akan di-update"
 - Case 2: "Barcode baru — akan di-create"
 - Case 4: "BARCODE berubah dari X ke Y"
@@ -536,11 +600,13 @@ Preview row warnings (masuk `warnings[]`, row tetap diproses):
 ### 14.1 `import.service.test.ts` — Update + Tambah
 
 Update existing:
+
 - Semua mock row header tambah kolom `"SLUG"` (atau pastikan index masih valid)
 - Semua preview row assertions tambah `warnings: []` check
 - Happy path: `res.rows[0].slug` = null (file tanpa SLUG)
 
 Tambah baru:
+
 ```
 Identity matrix (6 case):
   case 1: SLUG kosong + BARCODE ada di DB → warning "akan di-update"
@@ -588,23 +654,23 @@ GET /export:
 
 ## 15. SOP Compliance
 
-| Rule (ID) | Applies? | How the design satisfies it |
-|---|---|---|
-| Schema 4-pair + Iron Law (R005) | Yes | `RequestExecuteRMImportSchema`+DTO, `ParamRMImportSchema`+DTO, `RMImportJobPayloadSchema`+DTO; response types TS-only (no derived Request* variants) |
-| Mutation handler logActivity (R002) | Yes | `executeHandler` calls `logActivity(c, "CREATE", ...)` setelah enqueue; `exportCsvHandler` adalah GET → exempt |
-| ≥2 mutations → $transaction (R003) | Yes | Semua chunk upsert (raw_materials + supplier_materials) dibungkus `$transaction`; master data getOrCreate dalam tx tersendiri |
-| Single mutation try/catch (R007) | N/A | Tidak ada `update`/`delete`/`upsert` ORM tunggal di service layer; semua via raw SQL dalam tx |
-| ApiResponse not c.json (R004) | Yes | Semua handler pakai `sendSuccess(c, data, status)`; export handler pakai `c.body(buffer)` dengan explicit header (non-JSON response, dikecualikan) |
-| Route default export (R006) | Yes | `export default importRoute` sudah ada; `rmRoute` sudah ada |
-| DB-isolation — only service touches prisma (D1) | Yes | Prisma hanya di `import.service.ts`, `rm.service.ts`, dan worker; controller tidak import prisma |
-| Layer direction / naming / cycles (L1-L3, N1/N2, B1, C1, C2, S1) | Yes | route → controller → service → schema; bulk.upsert.ts tidak import service layer; tidak ada cross-feature service import |
-| Index design (backend-database) | Yes | Tidak ada kolom where/orderBy baru; semua index sudah ada (`slug @unique`, `barcode @unique`, `deleted_at`) |
-| Raw SQL safety (backend-service §B) | Yes | Semua SQL via `Prisma.sql` + `Prisma.join(values)`; row types explicit (no `any[]`); tidak ada `$queryRawUnsafe`; multi-statement dalam `$transaction` |
-| HTTP status codes (backend-controller-routes) | Yes | preview=201, execute=202, export/getPreview/getStatus=200; 409 lock, 413 too large, 404 not found |
-| Type safety — no any (backend-type-safety) | Yes | `RMImportJobPayload` typed; bulk upsert row types explicit; worker job payload parsed via Zod; no `any[]` in `$queryRaw` |
-| Testing — unit + integration (backend-testing) | Yes | Unit: service business logic (6-case matrix, lock, counters); integration: route via `app.request`; worker: `processRMImportJob` called directly |
-| Import pipeline (backend-import-pipeline) | Yes | BullMQ + Redis lock NX; lock released in catch + worker finally; chunk 500 per tx; P2002 per-chunk catch; worker registered `src/worker.ts`; `jobId=import_id` idempotent; `actorEmail` di payload |
-| Export CSV (backend-export-csv) | Yes | `text/csv` + ExcelJS `wb.csv.writeBuffer()`; header identik dengan `RM_IMPORT_HEADERS` (round-trip); `RM_EXPORT_MAX_ROWS` cap; `Content-Disposition` attachment |
+| Rule (ID)                                                        | Applies? | How the design satisfies it                                                                                                                                                                        |
+| ---------------------------------------------------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Schema 4-pair + Iron Law (R005)                                  | Yes      | `RequestExecuteRMImportSchema`+DTO, `ParamRMImportSchema`+DTO, `RMImportJobPayloadSchema`+DTO; response types TS-only (no derived Request\* variants)                                              |
+| Mutation handler logActivity (R002)                              | Yes      | `executeHandler` calls `logActivity(c, "CREATE", ...)` setelah enqueue; `exportCsvHandler` adalah GET → exempt                                                                                     |
+| ≥2 mutations → $transaction (R003)                               | Yes      | Semua chunk upsert (raw_materials + supplier_materials) dibungkus `$transaction`; master data getOrCreate dalam tx tersendiri                                                                      |
+| Single mutation try/catch (R007)                                 | N/A      | Tidak ada `update`/`delete`/`upsert` ORM tunggal di service layer; semua via raw SQL dalam tx                                                                                                      |
+| ApiResponse not c.json (R004)                                    | Yes      | Semua handler pakai `sendSuccess(c, data, status)`; export handler pakai `c.body(buffer)` dengan explicit header (non-JSON response, dikecualikan)                                                 |
+| Route default export (R006)                                      | Yes      | `export default importRoute` sudah ada; `rmRoute` sudah ada                                                                                                                                        |
+| DB-isolation — only service touches prisma (D1)                  | Yes      | Prisma hanya di `import.service.ts`, `rm.service.ts`, dan worker; controller tidak import prisma                                                                                                   |
+| Layer direction / naming / cycles (L1-L3, N1/N2, B1, C1, C2, S1) | Yes      | route → controller → service → schema; bulk.upsert.ts tidak import service layer; tidak ada cross-feature service import                                                                           |
+| Index design (backend-database)                                  | Yes      | Tidak ada kolom where/orderBy baru; semua index sudah ada (`slug @unique`, `barcode @unique`, `deleted_at`)                                                                                        |
+| Raw SQL safety (backend-service §B)                              | Yes      | Semua SQL via `Prisma.sql` + `Prisma.join(values)`; row types explicit (no `any[]`); tidak ada `$queryRawUnsafe`; multi-statement dalam `$transaction`                                             |
+| HTTP status codes (backend-controller-routes)                    | Yes      | preview=201, execute=202, export/getPreview/getStatus=200; 409 lock, 413 too large, 404 not found                                                                                                  |
+| Type safety — no any (backend-type-safety)                       | Yes      | `RMImportJobPayload` typed; bulk upsert row types explicit; worker job payload parsed via Zod; no `any[]` in `$queryRaw`                                                                           |
+| Testing — unit + integration (backend-testing)                   | Yes      | Unit: service business logic (6-case matrix, lock, counters); integration: route via `app.request`; worker: `processRMImportJob` called directly                                                   |
+| Import pipeline (backend-import-pipeline)                        | Yes      | BullMQ + Redis lock NX; lock released in catch + worker finally; chunk 500 per tx; P2002 per-chunk catch; worker registered `src/worker.ts`; `jobId=import_id` idempotent; `actorEmail` di payload |
+| Export CSV (backend-export-csv)                                  | Yes      | `text/csv` + ExcelJS `wb.csv.writeBuffer()`; header identik dengan `RM_IMPORT_HEADERS` (round-trip); `RM_EXPORT_MAX_ROWS` cap; `Content-Disposition` attachment                                    |
 
 ---
 

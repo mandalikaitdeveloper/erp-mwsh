@@ -17,25 +17,26 @@
 
 Workflow opname fisik FG per lokasi: snapshot system stock → counter input physical → admin review → batch commit CORRECTION ke `fg_stocks` + StockMovement. Loop recount via `return-for-recount` saat Manager menolak item.
 
-| # | Fitur | Endpoint | Permission | Status |
-|---|---|---|---|---|
-| 1 | List sessions | `GET /` | Authenticated (scoped) | 200 |
-| 2 | Detail session | `GET /:id` | Authenticated + assignment | 200 |
-| 3 | Create session (auto-snapshot items) | `POST /` | **MANAGER only** | 201 |
-| 4 | Start counting (re-snapshot) | `POST /:id/start` | Authenticated + assignment | 200 |
-| 5 | Set qty fisik per item | `PUT /:id/items/:item_id` | Authenticated + assignment | 200 |
-| 6 | Add row manual (FG extra) | `POST /:id/items/add` | Authenticated + assignment | 201 |
-| 7 | Submit ke REVIEW | `POST /:id/submit` | Authenticated + assignment | 200 |
-| 8 | Approve item | `POST /:id/items/:item_id/approve` | **MANAGER only** | 200 |
-| 9 | Reject item | `POST /:id/items/:item_id/reject` | **MANAGER only** | 200 |
-| 10 | Approve-all (commit batch) | `POST /:id/approve-all` | **MANAGER only** | 200 |
-| 11 | **Return for recount** | `POST /:id/return-for-recount` | **MANAGER only** | 200 |
-| 12 | Cancel | `POST /:id/cancel` | **MANAGER only** | 200 |
-| 13 | Export CSV | `GET /:id/export` | Authenticated + assignment | 200 (text/csv) |
+| #   | Fitur                                | Endpoint                           | Permission                 | Status         |
+| --- | ------------------------------------ | ---------------------------------- | -------------------------- | -------------- |
+| 1   | List sessions                        | `GET /`                            | Authenticated (scoped)     | 200            |
+| 2   | Detail session                       | `GET /:id`                         | Authenticated + assignment | 200            |
+| 3   | Create session (auto-snapshot items) | `POST /`                           | **MANAGER only**           | 201            |
+| 4   | Start counting (re-snapshot)         | `POST /:id/start`                  | Authenticated + assignment | 200            |
+| 5   | Set qty fisik per item               | `PUT /:id/items/:item_id`          | Authenticated + assignment | 200            |
+| 6   | Add row manual (FG extra)            | `POST /:id/items/add`              | Authenticated + assignment | 201            |
+| 7   | Submit ke REVIEW                     | `POST /:id/submit`                 | Authenticated + assignment | 200            |
+| 8   | Approve item                         | `POST /:id/items/:item_id/approve` | **MANAGER only**           | 200            |
+| 9   | Reject item                          | `POST /:id/items/:item_id/reject`  | **MANAGER only**           | 200            |
+| 10  | Approve-all (commit batch)           | `POST /:id/approve-all`            | **MANAGER only**           | 200            |
+| 11  | **Return for recount**               | `POST /:id/return-for-recount`     | **MANAGER only**           | 200            |
+| 12  | Cancel                               | `POST /:id/cancel`                 | **MANAGER only**           | 200            |
+| 13  | Export CSV                           | `GET /:id/export`                  | Authenticated + assignment | 200 (text/csv) |
 
 **Permission semantics:**
-- *MANAGER only* = route gate `requireRole("MANAGER")`.
-- *Authenticated + assignment* = `authMiddleware` saja di route; service-level `assertPICAccess` melempar **404** (sengaja, no leak) untuk non-MANAGER/non-DEVELOPER yang `session.pic_account_id !== currentUser.id`. MANAGER/DEVELOPER bypassed (audit/oversight).
+
+- _MANAGER only_ = route gate `requireRole("MANAGER")`.
+- _Authenticated + assignment_ = `authMiddleware` saja di route; service-level `assertPICAccess` melempar **404** (sengaja, no leak) untuk non-MANAGER/non-DEVELOPER yang `session.pic_account_id !== currentUser.id`. MANAGER/DEVELOPER bypassed (audit/oversight).
 - PIC **bukan role** di RBAC — Manager menunjuk siapa pun (role apa pun) sebagai PIC saat create. Lihat spec revamp §6 untuk detail.
 
 ### Out of scope (phase 1)
@@ -76,12 +77,14 @@ State machine (revised):
 Item: `PENDING → COUNTED → APPROVED | REJECTED`. **`REJECTED` tidak bisa di-approve langsung** — wajib lewat `return-for-recount` → PIC ubah qty → status balik `COUNTED` → Manager review lagi.
 
 `approveAll()` flow (commit batch dalam `$transaction`):
+
 1. Validate session=REVIEW, **tidak ada item REJECTED**, semua items=APPROVED.
 2. Per item: hitung `delta = qty_physical - qty_current_in_stock`.
 3. Bila delta ≠ 0: INSERT StockMovement (CORRECTION, ref_type=FG_COUNT, `correction_of_id=item.movement_id` untuk chained correction di siklus revisi) → UPDATE fg_stocks → set item.movement_id.
 4. UPDATE FGCount status=APPROVED.
 
 `returnForRecount()` flow (dalam `$transaction`):
+
 1. Validate session=REVIEW, ada ≥1 item REJECTED.
 2. Item REJECTED → status COUNTED (qty_physical & note dipertahankan).
 3. Item APPROVED tetap APPROVED → terkunci di setItemQty.
@@ -107,8 +110,8 @@ Request:
 export const RequestFGCountSchema = z.object({
     location_id: z.number().int().positive("Lokasi wajib diisi"),
     notes: z.string().max(1000).optional(),
-    scheduled_for: z.coerce.date().optional(),         // NEW: default today bila kosong
-    pic_account_id: z.string().uuid("PIC wajib dipilih"), // NEW: WAJIB
+    scheduled_for: z.coerce.date().optional(), // NEW: default today bila kosong
+    pic_account_id: z.string().guid("PIC wajib dipilih"), // NEW: WAJIB
 });
 
 export const RequestSetItemQtySchema = z.object({
@@ -132,19 +135,31 @@ Query (list):
 
 ```ts
 export const FG_COUNT_SORT_KEYS = [
-    "created_at", "updated_at", "approved_at", "doc_number", "scheduled_for",
+    "created_at",
+    "updated_at",
+    "approved_at",
+    "doc_number",
+    "scheduled_for",
 ] as const;
 
 export const QueryFGCountSchema = z.object({
-    page, take, search, status, location_id,
-    pic_account_id: z.string().uuid().optional(),     // NEW
-    period: z.string().regex(/^\d{4}-\d{2}$/).optional(), // NEW: YYYY-MM
+    page,
+    take,
+    search,
+    status,
+    location_id,
+    pic_account_id: z.string().guid().optional(), // NEW
+    period: z
+        .string()
+        .regex(/^\d{4}-\d{2}$/)
+        .optional(), // NEW: YYYY-MM
     sortBy: z.enum(FG_COUNT_SORT_KEYS).default("created_at").optional(),
     sortOrder: z.enum(["asc", "desc"]).default("desc").optional(),
 });
 ```
 
 Response — field tambahan revamp di `ResponseFGCountListItemSchema` dan `ResponseFGCountSchema`:
+
 - `scheduled_for: Date | null`
 - `pic_account: { id, email, name } | null` (`name` = first_name + last_name fallback ke email)
 - `revision_count: number`
@@ -160,6 +175,7 @@ Dihapus dari Response: `reopened_at`, `reopened_by`.
 Semua endpoint `authMiddleware + requireActive` (parent appRoutes).
 
 Permission per endpoint:
+
 - **MANAGER-only**: `POST /` (create), `POST /:id/items/:item_id/approve`, `POST /:id/items/:item_id/reject`, `POST /:id/approve-all`, `POST /:id/return-for-recount`, `POST /:id/cancel`.
 - **Authenticated + assignment** (no route gate; service-level 404): `GET /`, `GET /:id`, `POST /:id/start`, `PUT /:id/items/:item_id`, `POST /:id/items/add`, `POST /:id/submit`, `GET /:id/export`.
 
@@ -211,46 +227,46 @@ Migration: `prisma/migrations/20260609084449_fg_count_workflow_revamp/migration.
 
 ## 6. Error Catalog
 
-| HTTP | Trigger | Message |
-|---|---|---|
-| 404 | Lokasi/Session/Item/FG not found | "Lokasi/Session opname/Item opname/FG tidak ditemukan" |
-| 404 | PIC tidak terdaftar atau tidak aktif | "PIC tidak ditemukan atau tidak aktif" |
-| 404 | Non-MANAGER/non-DEV akses session bukan miliknya | "Session opname tidak ditemukan" (sengaja tidak leak) |
-| 409 | Lokasi punya session aktif (DRAFT/COUNTING/REVIEW) | `Lokasi sedang opname (#${doc_number})` |
-| 409 | Transfer create/SHIPMENT/FULFILLMENT vs lokasi terkunci | sama (re-raised dari `assertNoActiveFGCount`) |
-| 400 | startCount dengan 0 items | "Tidak ada FG dengan stok > 0 di lokasi ini" |
-| 409 | setItemQty session ≠ COUNTING | "Session bukan dalam status counting" |
-| 409 | setItemQty di item status=APPROVED (terkunci) | "Item terkunci — sudah di-approve manager" |
-| 400 | submit dengan PENDING tersisa (skip APPROVED) | `Masih ada ${pending} item belum ter-count` |
-| 409 | approveItem item ≠ COUNTED | "Hanya item COUNTED yang bisa di-approve" |
-| 409 | rejectItem item ≠ COUNTED | "Hanya item COUNTED yang bisa di-reject" |
-| 400 | approveAll dengan item REJECTED | "Masih ada item REJECTED, kirim untuk recount dahulu" |
-| 400 | approveAll masih ada COUNTED tersisa | `Masih ada ${N} item belum ter-approve / ter-reject` |
-| 400 | approveAll: item APPROVED tapi qty_physical null (guard) | "Item APPROVED tanpa qty_physical (data corrupt)" |
-| 409 | returnForRecount di non-REVIEW | "Hanya session REVIEW yang bisa dikirim untuk recount" |
-| 400 | returnForRecount tanpa item REJECTED | "Tidak ada item yang ditolak" |
-| 409 | cancel APPROVED/CANCELLED | "Session sudah final, tidak bisa dibatalkan" |
-| 409 | addItemRow duplicate fg (P2002) | "FG sudah ada di session ini" |
-| 400 | qty_physical < 0 | "Qty fisik harus >= 0" |
-| 403 | non-MANAGER ke endpoint MANAGER-only | (middleware `requireRole`) |
+| HTTP | Trigger                                                  | Message                                                |
+| ---- | -------------------------------------------------------- | ------------------------------------------------------ |
+| 404  | Lokasi/Session/Item/FG not found                         | "Lokasi/Session opname/Item opname/FG tidak ditemukan" |
+| 404  | PIC tidak terdaftar atau tidak aktif                     | "PIC tidak ditemukan atau tidak aktif"                 |
+| 404  | Non-MANAGER/non-DEV akses session bukan miliknya         | "Session opname tidak ditemukan" (sengaja tidak leak)  |
+| 409  | Lokasi punya session aktif (DRAFT/COUNTING/REVIEW)       | `Lokasi sedang opname (#${doc_number})`                |
+| 409  | Transfer create/SHIPMENT/FULFILLMENT vs lokasi terkunci  | sama (re-raised dari `assertNoActiveFGCount`)          |
+| 400  | startCount dengan 0 items                                | "Tidak ada FG dengan stok > 0 di lokasi ini"           |
+| 409  | setItemQty session ≠ COUNTING                            | "Session bukan dalam status counting"                  |
+| 409  | setItemQty di item status=APPROVED (terkunci)            | "Item terkunci — sudah di-approve manager"             |
+| 400  | submit dengan PENDING tersisa (skip APPROVED)            | `Masih ada ${pending} item belum ter-count`            |
+| 409  | approveItem item ≠ COUNTED                               | "Hanya item COUNTED yang bisa di-approve"              |
+| 409  | rejectItem item ≠ COUNTED                                | "Hanya item COUNTED yang bisa di-reject"               |
+| 400  | approveAll dengan item REJECTED                          | "Masih ada item REJECTED, kirim untuk recount dahulu"  |
+| 400  | approveAll masih ada COUNTED tersisa                     | `Masih ada ${N} item belum ter-approve / ter-reject`   |
+| 400  | approveAll: item APPROVED tapi qty_physical null (guard) | "Item APPROVED tanpa qty_physical (data corrupt)"      |
+| 409  | returnForRecount di non-REVIEW                           | "Hanya session REVIEW yang bisa dikirim untuk recount" |
+| 400  | returnForRecount tanpa item REJECTED                     | "Tidak ada item yang ditolak"                          |
+| 409  | cancel APPROVED/CANCELLED                                | "Session sudah final, tidak bisa dibatalkan"           |
+| 409  | addItemRow duplicate fg (P2002)                          | "FG sudah ada di session ini"                          |
+| 400  | qty_physical < 0                                         | "Qty fisik harus >= 0"                                 |
+| 403  | non-MANAGER ke endpoint MANAGER-only                     | (middleware `requireRole`)                             |
 
 ---
 
 ## 7. Testing
 
-| File | Coverage |
-|---|---|
-| `lock-helper.test.ts` (4) | `assertNoActiveFGCount` logic |
-| `lifecycle.test.ts` (10) | create + startCount + detail + list (Manager view) |
-| `items.test.ts` (8) | setItemQty + addItemRow + approveItem + rejectItem |
-| `approve.test.ts` (5) | approveAll commit + variance=0 + guards (REJECTED reject) |
-| `return-for-recount.test.ts` (6) | happy loop, guards, idempotent, locked items preserved |
-| `locked-item.test.ts` (3) | APPROVED items immutable during revision cycle |
-| `pic-access.test.ts` (6) | non-MANAGER auto-scoped, Manager all, 404 untuk session orang lain |
-| `period-filter.test.ts` (4) | `?period=YYYY-MM` regex + AND with status |
-| `accuracy.test.ts` (4) | perfect, half, empty, clamp |
-| `lock.test.ts` (3) | transfer block when count active |
-| `route.test.ts` (3) | HTTP smoke (auth, Manager create, STAFF 403) |
+| File                             | Coverage                                                           |
+| -------------------------------- | ------------------------------------------------------------------ |
+| `lock-helper.test.ts` (4)        | `assertNoActiveFGCount` logic                                      |
+| `lifecycle.test.ts` (10)         | create + startCount + detail + list (Manager view)                 |
+| `items.test.ts` (8)              | setItemQty + addItemRow + approveItem + rejectItem                 |
+| `approve.test.ts` (5)            | approveAll commit + variance=0 + guards (REJECTED reject)          |
+| `return-for-recount.test.ts` (6) | happy loop, guards, idempotent, locked items preserved             |
+| `locked-item.test.ts` (3)        | APPROVED items immutable during revision cycle                     |
+| `pic-access.test.ts` (6)         | non-MANAGER auto-scoped, Manager all, 404 untuk session orang lain |
+| `period-filter.test.ts` (4)      | `?period=YYYY-MM` regex + AND with status                          |
+| `accuracy.test.ts` (4)           | perfect, half, empty, clamp                                        |
+| `lock.test.ts` (3)               | transfer block when count active                                   |
+| `route.test.ts` (3)              | HTTP smoke (auth, Manager create, STAFF 403)                       |
 
 Total: **57 tests pass / 0 fail**.
 

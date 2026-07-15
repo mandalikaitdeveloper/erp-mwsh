@@ -27,15 +27,18 @@ CRUD divisi organisasi. Division adalah grouping untuk Position (jabatan).
 import { z } from "zod";
 
 export const RequestDivisionSchema = z.object({
-    name: z.string({ message: "Nama wajib diisi" }).min(1, "Nama wajib diisi").max(100, "Nama maksimal 100 karakter"),
+    name: z
+        .string({ message: "Nama wajib diisi" })
+        .min(1, "Nama wajib diisi")
+        .max(100, "Nama maksimal 100 karakter"),
 });
 ```
 
 **Field detail**:
 
-| Field  | Type     | Required | Default | Constraint              | Error msg                             | Catatan |
-| :----- | :------- | :------- | :------ | :---------------------- | :------------------------------------ | :------ |
-| `name` | `string` | ✅       | —       | `min(1)`, `max(100)`    | `"Nama wajib diisi"`                  | Tidak ada `slug` di body — server-generated, immutable. |
+| Field  | Type     | Required | Default | Constraint           | Error msg            | Catatan                                                 |
+| :----- | :------- | :------- | :------ | :------------------- | :------------------- | :------------------------------------------------------ |
+| `name` | `string` | ✅       | —       | `min(1)`, `max(100)` | `"Nama wajib diisi"` | Tidak ada `slug` di body — server-generated, immutable. |
 
 > **`slug` tidak pernah ada di request** (create maupun update). FE **tidak boleh** menampilkan field slug sebagai input form — hanya tampil read-only dari response.
 
@@ -43,7 +46,7 @@ export const RequestDivisionSchema = z.object({
 
 ```ts
 export const ResponseDivisionSchema = RequestDivisionSchema.extend({
-    id: z.string().uuid(),
+    id: z.string().guid(),
     slug: z.string(),
     created_at: z.coerce.date(),
     updated_at: z.coerce.date(),
@@ -89,13 +92,16 @@ export type ChangeVisibilityQueryDTO = z.infer<
 import { z } from "zod";
 
 export const RequestDivisionSchema = z.object({
-    name: z.string({ message: "Nama wajib diisi" }).min(1, "Nama wajib diisi").max(100, "Nama maksimal 100 karakter"),
+    name: z
+        .string({ message: "Nama wajib diisi" })
+        .min(1, "Nama wajib diisi")
+        .max(100, "Nama maksimal 100 karakter"),
 });
 
 export type RequestDivisionDTO = z.input<typeof RequestDivisionSchema>;
 
 export const ResponseDivisionSchema = RequestDivisionSchema.extend({
-    id: z.string().uuid(),
+    id: z.string().guid(),
     slug: z.string(),
     created_at: z.coerce.date(),
     updated_at: z.coerce.date(),
@@ -127,14 +133,14 @@ export type ChangeVisibilityQueryDTO = z.infer<
 
 ## 3. Routing — Endpoint Table
 
-| #   | Method | Path              | Body / Query                       | Body type | Response (status)                            | Error utama     |
-| :-- | :----- | :---------------- | :--------------------------------- | :-------- | :------------------------------------------- | :-------------- |
-| 1   | GET    | `/`               | `QueryDivisionDTO`                 | —         | `{ data: ResponseDivisionDTO[]; len }` (200) | 422             |
+| #   | Method | Path              | Body / Query                       | Body type | Response (status)                            | Error utama                           |
+| :-- | :----- | :---------------- | :--------------------------------- | :-------- | :------------------------------------------- | :------------------------------------ |
+| 1   | GET    | `/`               | `QueryDivisionDTO`                 | —         | `{ data: ResponseDivisionDTO[]; len }` (200) | 422                                   |
 | 2   | POST   | `/`               | `RequestDivisionDTO`               | JSON      | `ResponseDivisionDTO` (**201**)              | 422 / 401 / 403 / 409 (nama duplikat) |
-| 3   | GET    | `/:id`            | —                                  | —         | `ResponseDivisionDTO` (200)                  | 404             |
-| 4   | PATCH  | `/:id`            | `Partial<RequestDivisionDTO>`      | JSON      | `ResponseDivisionDTO` (200)                  | 422 / 404 / 409 (nama duplikat) |
-| 5   | PATCH  | `/:id/visibility` | `ChangeVisibilityQueryDTO` (query) | —         | `{ message }` (200)                          | 404 / 409       |
-| 6   | DELETE | `/:id/hard`       | —                                  | —         | `{ message }` (200)                          | 404 / 409       |
+| 3   | GET    | `/:id`            | —                                  | —         | `ResponseDivisionDTO` (200)                  | 404                                   |
+| 4   | PATCH  | `/:id`            | `Partial<RequestDivisionDTO>`      | JSON      | `ResponseDivisionDTO` (200)                  | 422 / 404 / 409 (nama duplikat)       |
+| 5   | PATCH  | `/:id/visibility` | `ChangeVisibilityQueryDTO` (query) | —         | `{ message }` (200)                          | 404 / 409                             |
+| 6   | DELETE | `/:id/hard`       | —                                  | —         | `{ message }` (200)                          | 404 / 409                             |
 
 **Header klien**: `Authorization: Bearer <accessToken>`.
 

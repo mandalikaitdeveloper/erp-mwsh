@@ -19,18 +19,20 @@ Block lengkap (header constants + `RMStockImportRowSchema` + DTO) ada di [`./REA
 import { z } from "zod";
 
 export const RequestExecuteRMStockImportSchema = z.object({
-    import_id: z.string().uuid("Import ID tidak valid"),
+    import_id: z.string().guid("Import ID tidak valid"),
     location_id: z.number().int().positive(),
 });
 
-export type RequestExecuteRMStockImportDTO = z.infer<typeof RequestExecuteRMStockImportSchema>;
+export type RequestExecuteRMStockImportDTO = z.infer<
+    typeof RequestExecuteRMStockImportSchema
+>;
 
 export type RMStockImportPreviewRow = {
     barcode: string;
     name: string;
     category: string | null;
     unit: string;
-    qty: number;              // Decimal as number (presisi 2 desimal — BE store Decimal(18,2))
+    qty: number; // Decimal as number (presisi 2 desimal — BE store Decimal(18,2))
     errors: string[];
 };
 export type ResponseRMStockImport = {
@@ -49,8 +51,14 @@ export type ResponseEnqueueRMStockImport = {
     state: "queued";
 };
 export type ImportJobState =
-    | "queued" | "active" | "completed" | "failed"
-    | "delayed" | "waiting-children" | "prioritized" | "unknown";
+    | "queued"
+    | "active"
+    | "completed"
+    | "failed"
+    | "delayed"
+    | "waiting-children"
+    | "prioritized"
+    | "unknown";
 export type RMStockImportJobResult = {
     import_id: string;
     total: number;
@@ -83,12 +91,12 @@ export type ResponseRMStockImportStatus = {
 
 Semua protected (Bearer). Prefix `/api/app/inventory/monitoring/rm/stock/import`.
 
-| # | Method | Path | Body / Query | Response (status) |
-| :- | :--- | :--- | :--- | :--- |
-| 1 | POST | `/preview` | multipart `file` (CSV/XLSX) | `ResponseRMStockImport` (**201**) |
-| 2 | GET | `/preview/:import_id` | — | `ResponseRMStockImportPreview` (200) |
-| 3 | POST | `/execute` | `{ import_id, location_id }` | `ResponseEnqueueRMStockImport` (**202**) |
-| 4 | GET | `/status/:import_id` | — | `ResponseRMStockImportStatus` (200) |
+| #   | Method | Path                  | Body / Query                 | Response (status)                        |
+| :-- | :----- | :-------------------- | :--------------------------- | :--------------------------------------- |
+| 1   | POST   | `/preview`            | multipart `file` (CSV/XLSX)  | `ResponseRMStockImport` (**201**)        |
+| 2   | GET    | `/preview/:import_id` | —                            | `ResponseRMStockImportPreview` (200)     |
+| 3   | POST   | `/execute`            | `{ import_id, location_id }` | `ResponseEnqueueRMStockImport` (**202**) |
+| 4   | GET    | `/status/:import_id`  | —                            | `ResponseRMStockImportStatus` (200)      |
 
 ---
 
@@ -113,7 +121,9 @@ export const preview = (file: File): Promise<ResponseRMStockImport> => {
     return apiFetch(`${BASE}/preview`, { method: "POST", body: fd });
 };
 
-export const getPreview = (importId: string): Promise<ResponseRMStockImportPreview> =>
+export const getPreview = (
+    importId: string,
+): Promise<ResponseRMStockImportPreview> =>
     apiFetch(`${BASE}/preview/${importId}`);
 
 export const execute = (
@@ -125,7 +135,9 @@ export const execute = (
         json: { import_id: importId, location_id: locationId },
     });
 
-export const getStatus = (importId: string): Promise<ResponseRMStockImportStatus> =>
+export const getStatus = (
+    importId: string,
+): Promise<ResponseRMStockImportStatus> =>
     apiFetch(`${BASE}/status/${importId}`);
 ```
 
@@ -185,13 +197,13 @@ Identik FG ([`../../../../fg/stock/import/frontend-integration.md §7`](../../..
 
 Sama pola dengan FG, dengan perbedaan validasi lokasi:
 
-| Kasus | Behaviour BE | FE handling |
-| :--- | :--- | :--- |
-| Lokasi bukan WH RM | 400 `Lokasi bukan WH RM` | Pre-filter dropdown lokasi (kind=WAREHOUSE + warehouse_type=RAW_MATERIAL) — **JANGAN** sertakan OUTLET di pilihan |
-| File qty decimal | Diproses normal (Decimal(18,2)) | Tampilkan dengan formatter angka 2 desimal di preview table |
-| File qty integer | OK | Tetap tampil tanpa desimal kalau utuh |
-| Master RM `deleted_at` set antara preview→execute | `result.skipped++` + warning | Tampilkan warnings di hasil |
-| Round-trip re-import payload sama | `applied=0, unchanged=total` | "Tidak ada perubahan" |
+| Kasus                                             | Behaviour BE                    | FE handling                                                                                                       |
+| :------------------------------------------------ | :------------------------------ | :---------------------------------------------------------------------------------------------------------------- |
+| Lokasi bukan WH RM                                | 400 `Lokasi bukan WH RM`        | Pre-filter dropdown lokasi (kind=WAREHOUSE + warehouse_type=RAW_MATERIAL) — **JANGAN** sertakan OUTLET di pilihan |
+| File qty decimal                                  | Diproses normal (Decimal(18,2)) | Tampilkan dengan formatter angka 2 desimal di preview table                                                       |
+| File qty integer                                  | OK                              | Tetap tampil tanpa desimal kalau utuh                                                                             |
+| Master RM `deleted_at` set antara preview→execute | `result.skipped++` + warning    | Tampilkan warnings di hasil                                                                                       |
+| Round-trip re-import payload sama                 | `applied=0, unchanged=total`    | "Tidak ada perubahan"                                                                                             |
 
 Lainnya identik FG ([`../../../../fg/stock/import/frontend-integration.md §8`](../../../fg/stock/import/frontend-integration.md#8-edge-cases-dari-be)).
 
@@ -199,12 +211,12 @@ Lainnya identik FG ([`../../../../fg/stock/import/frontend-integration.md §8`](
 
 ## 9. Integration-ready gate (§C DoD)
 
-| # | Endpoint | Terdokumentasi | Diff vs BE | Parse test | Postman | Status |
-| :- | :--- | :---: | :---: | :---: | :---: | :--- |
-| 1 | `POST /preview` | ✅ | — (no Zod request) | 🚧 TBD | ✅ | 🚧 FE TBD |
-| 2 | `GET /preview/:id` | ✅ | n/a (response only) | 🚧 TBD | ✅ | 🚧 FE TBD |
-| 3 | `POST /execute` | ✅ | empty (mirror 1:1) | 🚧 TBD | ✅ | 🚧 FE TBD |
-| 4 | `GET /status/:id` | ✅ | n/a (response only) | 🚧 TBD | ✅ | 🚧 FE TBD |
+| #   | Endpoint           | Terdokumentasi |     Diff vs BE      | Parse test | Postman | Status    |
+| :-- | :----------------- | :------------: | :-----------------: | :--------: | :-----: | :-------- |
+| 1   | `POST /preview`    |       ✅       | — (no Zod request)  |   🚧 TBD   |   ✅    | 🚧 FE TBD |
+| 2   | `GET /preview/:id` |       ✅       | n/a (response only) |   🚧 TBD   |   ✅    | 🚧 FE TBD |
+| 3   | `POST /execute`    |       ✅       | empty (mirror 1:1)  |   🚧 TBD   |   ✅    | 🚧 FE TBD |
+| 4   | `GET /status/:id`  |       ✅       | n/a (response only) |   🚧 TBD   |   ✅    | 🚧 FE TBD |
 
 ---
 

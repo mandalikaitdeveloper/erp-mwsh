@@ -15,7 +15,7 @@
 1. The 422 fires at `validate("param", ParamUserSchema)` in
    `apps/api/src/modules/application/user/user.route.ts` — **before** the body
    validator and the service. `user.service.ts` is not involved.
-2. `ParamUserSchema.id` uses `z.string().uuid()`. In **Zod 4**, `.uuid()` is
+2. `ParamUserSchema.id` uses `z.string().guid()`. In **Zod 4**, `.guid()` is
    strict RFC 9562: the version nibble must be `1–8` and the variant nibble
    `[89ab]` (nil/max UUIDs special-cased). The ID above has version `0` →
    rejected. Verified by direct `safeParse` test.
@@ -26,7 +26,7 @@
 4. **Contract mismatch:** Postgres `uuid` columns accept any hex
    `8-4-4-4-12` value with no version check. The API therefore rejects IDs the
    database legally holds. Every per-id route in every module that validates
-   with `.uuid()` is affected (user, rbac division/position, suppliers,
+   with `.guid()` is affected (user, rbac division/position, suppliers,
    master, me/address, inventory imports, …). For the leaked rows this is
    operationally dead-ended: they cannot be suspended or hard-deleted via the
    UI at all.
@@ -43,12 +43,12 @@ the user module.
 
 ## Design
 
-### 1. Schema layer — `.uuid()` → `.guid()`
+### 1. Schema layer — `.guid()` → `.guid()`
 
 Replace every ID-field validator:
 
-- `z.string(...).uuid("msg")` → `z.string(...).guid("msg")` (messages kept)
-- `z.uuid()` → `z.guid()`
+- `z.string(...).guid("msg")` → `z.string(...).guid("msg")` (messages kept)
+- `z.guid()` → `z.guid()`
 
 Zod 4's `guid` accepts any hex `8-4-4-4-12` (exactly Postgres `uuid`
 semantics) and still rejects malformed strings. Verified working on
@@ -113,19 +113,19 @@ unknown IDs fall through to the service and 404 (`NotFoundError`).
 
 ## SOP Compliance
 
-| Rule | Gate | How this design satisfies it |
-|------|------|------------------------------|
-| DB: new where/orderBy columns need index + migration | — | N/A — no schema.prisma change, no new columns. |
-| Schema: base pairs `Request/Response/Query/Param` + DTO only | R005 | Unchanged — only the string-format validator inside existing schemas changes; no new or derived exports. |
-| Schema: no derived `RequestCreate*`/`RequestUpdate*` exports | R005 | N/A — no new exports introduced. |
-| Schema: `z.input` for Request/Query/Param, `z.infer` for Response | — | Unchanged — existing type exports untouched. |
-| Service: functional exports, only layer importing prisma | D1 | N/A — service untouched (bug never reaches it). |
-| Service: ≥2 mutations → `$transaction` | R003 | N/A — no service change. Purge is a one-off script outside `src/`. |
-| Service: single update/delete → P2025/P2002 mapping | R007 | N/A — no service change. |
-| Raw SQL: parametrized, typed rows | — | N/A — purge script is throwaway, not app code; uses fixed literal IDs + email guard. |
-| Controller: thin, `logActivity`, `sendSuccess`, status codes | R002/R004 | N/A — controller untouched. |
-| Routes: `export default` Hono, `validate()` middleware | R006 | Unchanged — same `validate("param", ParamUserSchema)` middleware, schema internals relaxed. |
-| Structure: file naming, layer import direction | N1/N2, L1–L3, B1, S1, C1/C2 | Unchanged — edits stay inside existing schema files. |
-| Import pipeline / Export CSV | — | N/A. |
-| Type safety: no `any`, typed rows | — | Holds — validator change is string→string; no type changes. |
-| Testing: unit service + integration routes via `app.request` | — | Integration regression tests added to `user.route.test.ts` (404 for unknown GUID, 422 for malformed id) + shared schema unit test. |
+| Rule                                                              | Gate                        | How this design satisfies it                                                                                                       |
+| ----------------------------------------------------------------- | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| DB: new where/orderBy columns need index + migration              | —                           | N/A — no schema.prisma change, no new columns.                                                                                     |
+| Schema: base pairs `Request/Response/Query/Param` + DTO only      | R005                        | Unchanged — only the string-format validator inside existing schemas changes; no new or derived exports.                           |
+| Schema: no derived `RequestCreate*`/`RequestUpdate*` exports      | R005                        | N/A — no new exports introduced.                                                                                                   |
+| Schema: `z.input` for Request/Query/Param, `z.infer` for Response | —                           | Unchanged — existing type exports untouched.                                                                                       |
+| Service: functional exports, only layer importing prisma          | D1                          | N/A — service untouched (bug never reaches it).                                                                                    |
+| Service: ≥2 mutations → `$transaction`                            | R003                        | N/A — no service change. Purge is a one-off script outside `src/`.                                                                 |
+| Service: single update/delete → P2025/P2002 mapping               | R007                        | N/A — no service change.                                                                                                           |
+| Raw SQL: parametrized, typed rows                                 | —                           | N/A — purge script is throwaway, not app code; uses fixed literal IDs + email guard.                                               |
+| Controller: thin, `logActivity`, `sendSuccess`, status codes      | R002/R004                   | N/A — controller untouched.                                                                                                        |
+| Routes: `export default` Hono, `validate()` middleware            | R006                        | Unchanged — same `validate("param", ParamUserSchema)` middleware, schema internals relaxed.                                        |
+| Structure: file naming, layer import direction                    | N1/N2, L1–L3, B1, S1, C1/C2 | Unchanged — edits stay inside existing schema files.                                                                               |
+| Import pipeline / Export CSV                                      | —                           | N/A.                                                                                                                               |
+| Type safety: no `any`, typed rows                                 | —                           | Holds — validator change is string→string; no type changes.                                                                        |
+| Testing: unit service + integration routes via `app.request`      | —                           | Integration regression tests added to `user.route.test.ts` (404 for unknown GUID, 422 for malformed id) + shared schema unit test. |

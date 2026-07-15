@@ -11,14 +11,14 @@ Modul ini mengelola data Divisi (grouping tingkat teratas untuk organisasi). Set
 
 ## 1. Scope & Fitur
 
-| Fitur                          | Endpoint                                      | Catatan                                                                 |
-| :----------------------------- | :-------------------------------------------- | :---------------------------------------------------------------------- |
-| List Division                  | `GET /api/app/rbac/divisions`                 | Mendukung paginasi dan pencarian (name).                                |
-| Detail Division                | `GET /api/app/rbac/divisions/:id`             | Menampilkan detail berdasarkan UUID.                                    |
-| Create Division                | `POST /api/app/rbac/divisions`                | Slug **auto-generated** dari `name` (server-side, immutable). Validasi nama duplikat. |
-| Update Division                | `PATCH /api/app/rbac/divisions/:id`           | Edit `name` saja — slug tidak pernah berubah. Validasi nama duplikat.  |
-| Change Visibility              | `PATCH /api/app/rbac/divisions/:id/visibility` | `?action=hide` soft-delete; `?action=show` restore. 409 jika sudah dalam state tersebut atau masih ada akun aktif (hide only). |
-| Hard Delete Division           | `DELETE /api/app/rbac/divisions/:id/hard`     | Hapus fisik. Gagal (409) jika masih ada Position.                       |
+| Fitur                | Endpoint                                       | Catatan                                                                                                                        |
+| :------------------- | :--------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------- |
+| List Division        | `GET /api/app/rbac/divisions`                  | Mendukung paginasi dan pencarian (name).                                                                                       |
+| Detail Division      | `GET /api/app/rbac/divisions/:id`              | Menampilkan detail berdasarkan UUID.                                                                                           |
+| Create Division      | `POST /api/app/rbac/divisions`                 | Slug **auto-generated** dari `name` (server-side, immutable). Validasi nama duplikat.                                          |
+| Update Division      | `PATCH /api/app/rbac/divisions/:id`            | Edit `name` saja — slug tidak pernah berubah. Validasi nama duplikat.                                                          |
+| Change Visibility    | `PATCH /api/app/rbac/divisions/:id/visibility` | `?action=hide` soft-delete; `?action=show` restore. 409 jika sudah dalam state tersebut atau masih ada akun aktif (hide only). |
+| Hard Delete Division | `DELETE /api/app/rbac/divisions/:id/hard`      | Hapus fisik. Gagal (409) jika masih ada Position.                                                                              |
 
 ### Out of scope (tidak dihandle di sini)
 
@@ -94,15 +94,18 @@ sequenceDiagram
 
 ```ts
 export const RequestDivisionSchema = z.object({
-  name: z.string({ message: 'Nama wajib diisi' }).min(1, 'Nama wajib diisi').max(100, 'Nama maksimal 100 karakter'),
+    name: z
+        .string({ message: "Nama wajib diisi" })
+        .min(1, "Nama wajib diisi")
+        .max(100, "Nama maksimal 100 karakter"),
 });
 ```
 
 **Field detail**:
 
-| Field      | Type      | Required | Default       | Constraint                    | Error msg          | Catatan                         |
-| :--------- | :-------- | :------- | :------------ | :---------------------------- | :----------------- | :------------------------------ |
-| `name`     | `string`  | ✅       | —             | `min(1)`, `max(100)`          | `"Nama wajib diisi"` | Slug **tidak** ada di body — auto-generated di service, immutable. |
+| Field  | Type     | Required | Default | Constraint           | Error msg            | Catatan                                                            |
+| :----- | :------- | :------- | :------ | :------------------- | :------------------- | :----------------------------------------------------------------- |
+| `name` | `string` | ✅       | —       | `min(1)`, `max(100)` | `"Nama wajib diisi"` | Slug **tidak** ada di body — auto-generated di service, immutable. |
 
 > **`slug` write-once**: `slug` bukan input klien. Service men-generate dari `name` via `normalizeSlug()` saat `create`, dan tidak pernah menulis ulang `slug` saat `update` — jika klien tetap mengirim `slug` di body, field itu di-strip oleh Zod (unknown key) sebelum sampai ke service.
 
@@ -118,11 +121,11 @@ export type RequestDivisionDTO = z.input<typeof RequestDivisionSchema>;
 
 ```ts
 export const ResponseDivisionSchema = RequestDivisionSchema.extend({
-  id: z.string().uuid(),
-  slug: z.string(),
-  created_at: z.coerce.date(),
-  updated_at: z.coerce.date(),
-  deleted_at: z.coerce.date().nullable(),
+    id: z.string().guid(),
+    slug: z.string(),
+    created_at: z.coerce.date(),
+    updated_at: z.coerce.date(),
+    deleted_at: z.coerce.date().nullable(),
 });
 
 export type ResponseDivisionDTO = z.infer<typeof ResponseDivisionSchema>;
@@ -141,9 +144,9 @@ Untuk `Division`, `<DetailResponse>` bernilai sama dengan `ResponseDivisionDTO` 
 
 ```ts
 export const QueryDivisionSchema = z.object({
-  page: z.coerce.number().int().min(1).default(1).optional(),
-  take: z.coerce.number().int().min(1).max(100).default(20).optional(),
-  search: z.string().optional(),
+    page: z.coerce.number().int().min(1).default(1).optional(),
+    take: z.coerce.number().int().min(1).max(100).default(20).optional(),
+    search: z.string().optional(),
 });
 
 export type QueryDivisionDTO = z.infer<typeof QueryDivisionSchema>;
@@ -151,11 +154,11 @@ export type QueryDivisionDTO = z.infer<typeof QueryDivisionSchema>;
 
 **Field detail**:
 
-| Param          | Type     | Default       | Constraint        | Catatan                                          |
-| :------------- | :------- | :------------ | :---------------- | :----------------------------------------------- |
-| `page`         | `number` | `1`           | `> 0`             | —                                                |
-| `take`         | `number` | `20`          | `1..100`          | —                                                |
-| `search`       | `string` | —             | —                 | ILIKE pada `name`.                               |
+| Param    | Type     | Default | Constraint | Catatan            |
+| :------- | :------- | :------ | :--------- | :----------------- |
+| `page`   | `number` | `1`     | `> 0`      | —                  |
+| `take`   | `number` | `20`    | `1..100`   | —                  |
+| `search` | `string` | —       | —          | ILIKE pada `name`. |
 
 ### 3.5 `ChangeVisibilityQuerySchema` — PATCH /:id/visibility
 
@@ -163,17 +166,19 @@ export type QueryDivisionDTO = z.infer<typeof QueryDivisionSchema>;
 
 ```ts
 export const ChangeVisibilityQuerySchema = z.object({
-  action: z.enum(["hide", "show"]),
+    action: z.enum(["hide", "show"]),
 });
 
-export type ChangeVisibilityQueryDTO = z.infer<typeof ChangeVisibilityQuerySchema>;
+export type ChangeVisibilityQueryDTO = z.infer<
+    typeof ChangeVisibilityQuerySchema
+>;
 ```
 
 **Field detail**:
 
-| Param    | Type                 | Required | Catatan                                                      |
-| :------- | :------------------- | :------- | :----------------------------------------------------------- |
-| `action` | `"hide" \| "show"`   | ✅       | `hide` = soft-delete (set `deleted_at`); `show` = restore (`deleted_at = null`). |
+| Param    | Type               | Required | Catatan                                                                          |
+| :------- | :----------------- | :------- | :------------------------------------------------------------------------------- |
+| `action` | `"hide" \| "show"` | ✅       | `hide` = soft-delete (set `deleted_at`); `show` = restore (`deleted_at = null`). |
 
 ### 3.7 Enum referensi (Prisma)
 
@@ -196,14 +201,14 @@ Semua endpoint terproteksi `authMiddleware` (**PASETO Bearer, stateless**).
 
 ### 4.1 Daftar endpoint
 
-| #   | Method | Path                 | Body / Query                      | Body type | Response (status)               | Error utama                    |
-| :-- | :----- | :------------------- | :-------------------------------- | :-------- | :------------------------------ | :----------------------------- |
-| 1   | GET    | `/`                  | `QueryDivisionDTO`                | —         | `{ data, len }` (**200**)       | 422                            |
-| 2   | POST   | `/`                  | `RequestDivisionDTO`              | JSON      | `ResponseDivisionDTO` (**201**) | 422 / 409 (nama duplikat)      |
-| 3   | GET    | `/:id`               | —                                 | —         | `ResponseDivisionDTO` (**200**) | 404                            |
-| 4   | PATCH  | `/:id`               | `Partial<RequestDivisionDTO>`     | JSON      | `ResponseDivisionDTO` (**200**) | 422 / 404 / 409 (nama duplikat)|
-| 5   | PATCH  | `/:id/visibility`    | `ChangeVisibilityQueryDTO` (query)| —         | `{ message }` (**200**)         | 404 / 409 (state/akun aktif)   |
-| 6   | DELETE | `/:id/hard`          | —                                 | —         | `{ message }` (**200**)         | 404 / 409 (positions exist)    |
+| #   | Method | Path              | Body / Query                       | Body type | Response (status)               | Error utama                     |
+| :-- | :----- | :---------------- | :--------------------------------- | :-------- | :------------------------------ | :------------------------------ |
+| 1   | GET    | `/`               | `QueryDivisionDTO`                 | —         | `{ data, len }` (**200**)       | 422                             |
+| 2   | POST   | `/`               | `RequestDivisionDTO`               | JSON      | `ResponseDivisionDTO` (**201**) | 422 / 409 (nama duplikat)       |
+| 3   | GET    | `/:id`            | —                                  | —         | `ResponseDivisionDTO` (**200**) | 404                             |
+| 4   | PATCH  | `/:id`            | `Partial<RequestDivisionDTO>`      | JSON      | `ResponseDivisionDTO` (**200**) | 422 / 404 / 409 (nama duplikat) |
+| 5   | PATCH  | `/:id/visibility` | `ChangeVisibilityQueryDTO` (query) | —         | `{ message }` (**200**)         | 404 / 409 (state/akun aktif)    |
+| 6   | DELETE | `/:id/hard`       | —                                  | —         | `{ message }` (**200**)         | 404 / 409 (positions exist)     |
 
 ### 4.2 Konvensi response
 
@@ -251,17 +256,17 @@ model Division {
 
 ## 6. Error catalog
 
-| HTTP | Pesan                                             | Trigger                                                        |
-| :--- | :------------------------------------------------ | :------------------------------------------------------------- |
-| 422  | `Validation failed`                               | Body/query gagal Zod (`ValidationError`).                      |
-| 409  | `Nama Division sudah digunakan`                   | `create`/`update` — nama duplikat (case-insensitive), termasuk terhadap Division yang sudah di-hide (soft-deleted). Dicek **sebelum** slug digenerate. |
-| 409  | `Slug sudah digunakan`                            | Prisma `P2002` — race backstop kalau dua request paralel lolos cek nama lalu tabrakan slug (jarang terjadi setelah app-level guard). |
-| 404  | `Division tidak ditemukan`                        | ID tidak ada di DB (semua endpoint).                           |
-| 409  | `Divisi sudah disembunyikan`                      | `PATCH /:id/visibility?action=hide` saat `deleted_at` sudah ada. |
-| 409  | `Divisi sudah terlihat`                           | `PATCH /:id/visibility?action=show` saat `deleted_at` sudah null. |
-| 409  | `Divisi memiliki {n} akun aktif`                  | `PATCH /:id/visibility?action=hide` — ada akun aktif di division. |
-| 409  | `Hapus {n} position dulu sebelum hapus divisi`    | `DELETE /:id/hard` — masih ada Position (termasuk soft-deleted). |
-| 500  | `Internal Server Error`                           | Kesalahan backend tidak terduga.                               |
+| HTTP | Pesan                                          | Trigger                                                                                                                                                |
+| :--- | :--------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 422  | `Validation failed`                            | Body/query gagal Zod (`ValidationError`).                                                                                                              |
+| 409  | `Nama Division sudah digunakan`                | `create`/`update` — nama duplikat (case-insensitive), termasuk terhadap Division yang sudah di-hide (soft-deleted). Dicek **sebelum** slug digenerate. |
+| 409  | `Slug sudah digunakan`                         | Prisma `P2002` — race backstop kalau dua request paralel lolos cek nama lalu tabrakan slug (jarang terjadi setelah app-level guard).                   |
+| 404  | `Division tidak ditemukan`                     | ID tidak ada di DB (semua endpoint).                                                                                                                   |
+| 409  | `Divisi sudah disembunyikan`                   | `PATCH /:id/visibility?action=hide` saat `deleted_at` sudah ada.                                                                                       |
+| 409  | `Divisi sudah terlihat`                        | `PATCH /:id/visibility?action=show` saat `deleted_at` sudah null.                                                                                      |
+| 409  | `Divisi memiliki {n} akun aktif`               | `PATCH /:id/visibility?action=hide` — ada akun aktif di division.                                                                                      |
+| 409  | `Hapus {n} position dulu sebelum hapus divisi` | `DELETE /:id/hard` — masih ada Position (termasuk soft-deleted).                                                                                       |
+| 500  | `Internal Server Error`                        | Kesalahan backend tidak terduga.                                                                                                                       |
 
 ---
 
@@ -275,14 +280,14 @@ Mocking ENV, Prisma, Logger, dan Redis.
 
 ### 7.2 Service test (`division.service.test.ts`)
 
-| Suite                         | Test cases                                                                               |
-| :---------------------------- | :--------------------------------------------------------------------------------------- |
-| `createDivision`              | Insert OK + slug auto-generated dari `name`; duplicate name (case-insensitive) → ConflictError; duplicate name terhadap Division yang sudah di-hide → ConflictError. |
-| `listDivisions`               | Paginated, exclude soft-deleted.                                                         |
-| `getDivision`                 | Found by ID, NotFoundError.                                                              |
-| `updateDivision`              | Update name → slug **tidak berubah** (immutability assertion); rename ke nama yang sudah dipakai Division lain → ConflictError. |
-| `changeVisibilitiesDivision`  | hide sets deleted_at; show clears deleted_at; hide-again → ConflictError; show-visible → ConflictError. |
-| `hardDeleteDivision`          | Delete tanpa positions OK; ada positions → ConflictError.                                |
+| Suite                        | Test cases                                                                                                                                                           |
+| :--------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `createDivision`             | Insert OK + slug auto-generated dari `name`; duplicate name (case-insensitive) → ConflictError; duplicate name terhadap Division yang sudah di-hide → ConflictError. |
+| `listDivisions`              | Paginated, exclude soft-deleted.                                                                                                                                     |
+| `getDivision`                | Found by ID, NotFoundError.                                                                                                                                          |
+| `updateDivision`             | Update name → slug **tidak berubah** (immutability assertion); rename ke nama yang sudah dipakai Division lain → ConflictError.                                      |
+| `changeVisibilitiesDivision` | hide sets deleted_at; show clears deleted_at; hide-again → ConflictError; show-visible → ConflictError.                                                              |
+| `hardDeleteDivision`         | Delete tanpa positions OK; ada positions → ConflictError.                                                                                                            |
 
 ### 7.3 Routes test (`division.route.test.ts`)
 

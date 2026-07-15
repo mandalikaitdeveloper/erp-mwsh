@@ -10,12 +10,13 @@ Modul untuk mengambil dan menyimpan kurs valuta asing (USD, CNY, EUR) dari SOAP 
 
 ## 1. Scope & Fitur
 
-| Fitur | Method | Endpoint | Deskripsi |
-|---|---|---|---|
-| Baca Kurs | GET | `/` | Mengambil kurs terbaru (stale >26 jam ditandai flag `stale: true`) |
-| Force Refresh | POST | `/refresh` | Tarik kurs sekarang juga (membutuhkan permission `master:exchange_rate:refresh`) |
+| Fitur         | Method | Endpoint   | Deskripsi                                                                        |
+| ------------- | ------ | ---------- | -------------------------------------------------------------------------------- |
+| Baca Kurs     | GET    | `/`        | Mengambil kurs terbaru (stale >26 jam ditandai flag `stale: true`)               |
+| Force Refresh | POST   | `/refresh` | Tarik kurs sekarang juga (membutuhkan permission `master:exchange_rate:refresh`) |
 
 **Out of scope:**
+
 - API eksternal selain BI (saat ini hardcode ke endpoint BI).
 - Kurs currency selain USD, CNY, EUR.
 
@@ -61,37 +62,39 @@ export const RequestExchangeRateSchema = z.object({});
 export type RequestExchangeRateDTO = z.infer<typeof RequestExchangeRateSchema>;
 
 export const ResponseExchangeRateSchema = z.object({
-  id: z.string().uuid(),
-  base: z.string(), // "IDR"
-  rates: z.object({
-    USD: z.number(),
-    CNY: z.number(),
-    EUR: z.number(),
-  }),
-  fetched_at: z.date(),
-  stale: z.boolean(),
+    id: z.string().guid(),
+    base: z.string(), // "IDR"
+    rates: z.object({
+        USD: z.number(),
+        CNY: z.number(),
+        EUR: z.number(),
+    }),
+    fetched_at: z.date(),
+    stale: z.boolean(),
 });
-export type ResponseExchangeRateDTO = z.infer<typeof ResponseExchangeRateSchema>;
+export type ResponseExchangeRateDTO = z.infer<
+    typeof ResponseExchangeRateSchema
+>;
 ```
 
-| Field | Tipe | Contoh / Keterangan |
-|---|---|---|
-| `id` | uuid | PK |
-| `base` | string | `IDR` |
-| `rates.USD` | number | Nilai jual USD |
-| `rates.CNY` | number | Nilai jual CNY |
-| `rates.EUR` | number | Nilai jual EUR |
-| `fetched_at` | datetime | Waktu data ditarik dari BI |
-| `stale` | boolean | `true` jika usia data > 26 jam |
+| Field        | Tipe     | Contoh / Keterangan            |
+| ------------ | -------- | ------------------------------ |
+| `id`         | uuid     | PK                             |
+| `base`       | string   | `IDR`                          |
+| `rates.USD`  | number   | Nilai jual USD                 |
+| `rates.CNY`  | number   | Nilai jual CNY                 |
+| `rates.EUR`  | number   | Nilai jual EUR                 |
+| `fetched_at` | datetime | Waktu data ditarik dari BI     |
+| `stale`      | boolean  | `true` jika usia data > 26 jam |
 
 ---
 
 ## 4. Routing
 
-| Method | Path | Request Body | Response | Permission |
-|---|---|---|---|---|
-| GET | `/` | - | 200 `ResponseExchangeRateDTO` | `(Authenticated)` |
-| POST | `/refresh` | - | 200 `ResponseExchangeRateDTO` | `master:exchange_rate:refresh` |
+| Method | Path       | Request Body | Response                      | Permission                     |
+| ------ | ---------- | ------------ | ----------------------------- | ------------------------------ |
+| GET    | `/`        | -            | 200 `ResponseExchangeRateDTO` | `(Authenticated)`              |
+| POST   | `/refresh` | -            | 200 `ResponseExchangeRateDTO` | `master:exchange_rate:refresh` |
 
 ---
 
@@ -114,11 +117,11 @@ model ExchangeRateHistory {
 
 ## 6. Error Catalog
 
-| HTTP Status | Message | Trigger |
-|---|---|---|
-| 401 | Unauthorized | Token tidak valid |
-| 403 | Permission required: master:exchange_rate:refresh | User tidak punya hak untuk refresh manual |
-| 503 | Exchange rate unavailable, please try again later | Database kosong, dan fetch gagal (atau sedang tidak bisa ditarik) |
+| HTTP Status | Message                                           | Trigger                                                           |
+| ----------- | ------------------------------------------------- | ----------------------------------------------------------------- |
+| 401         | Unauthorized                                      | Token tidak valid                                                 |
+| 403         | Permission required: master:exchange_rate:refresh | User tidak punya hak untuk refresh manual                         |
+| 503         | Exchange rate unavailable, please try again later | Database kosong, dan fetch gagal (atau sedang tidak bisa ditarik) |
 
 ---
 
@@ -147,5 +150,6 @@ Unit test (Service):
 ---
 
 ## 9. Referensi Silang
+
 - `api/docs/CONVENTIONS.md`
 - `api/docs/ERROR_HANDLING.md`

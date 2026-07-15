@@ -13,13 +13,13 @@ Import massal Finished Goods dari file **CSV/XLSX** via async pipeline (BullMQ +
 
 ### Dalam scope
 
-| Fitur | Endpoint |
-|---|---|
-| Upload + preview | `POST /import/preview` |
-| Ambil preview rows | `GET /import/preview/:import_id` |
-| Execute (enqueue) | `POST /import/execute` |
-| Poll status | `GET /import/status/:import_id` |
-| Extend sheet sync | `sheet.utils.ts` + `sheet.service.ts` tambah kolom J (`Z VALUE`) + K (`LEAD TIME`) |
+| Fitur              | Endpoint                                                                           |
+| ------------------ | ---------------------------------------------------------------------------------- |
+| Upload + preview   | `POST /import/preview`                                                             |
+| Ambil preview rows | `GET /import/preview/:import_id`                                                   |
+| Execute (enqueue)  | `POST /import/execute`                                                             |
+| Poll status        | `GET /import/status/:import_id`                                                    |
+| Extend sheet sync  | `sheet.utils.ts` + `sheet.service.ts` tambah kolom J (`Z VALUE`) + K (`LEAD TIME`) |
 
 ### Di luar scope
 
@@ -35,19 +35,19 @@ Import massal Finished Goods dari file **CSV/XLSX** via async pipeline (BullMQ +
 
 **11 kolom, urutan A–K:**
 
-| Col | Header | Wajib | Default | Catatan |
-|---|---|---|---|---|
-| A | `UID` | ❌ | — | UUID dari DB (via sheet sync); preview cross-check saja, tidak ditulis ke DB |
-| B | `CODE` | ✅ | — | unik, no spasi; conflict key `ON CONFLICT(code)` |
-| C | `SAFETY` | ❌ | 0 | → `safety_percentage` |
-| D | `NAME` | ✅ | — | 1–100 char |
-| E | `CATEGORY` | ❌ | — | inline `getOrCreateCategory` |
-| F | `GENDER` | ❌ | UNISEX | `woman/women/wanita`→WOMEN, `man/men/pria`→MEN, lainnya→UNISEX |
-| G | `SIZE` | ✅ | — | int ≥1; inline `getOrCreateSize` |
-| H | `UOM` | ❌ | PCS | inline `getOrCreateUnit`; fallback `"PCS"` saat kosong |
-| I | `DISTRIBUTION` | ❌ | 0 | → `distribution_percentage` |
-| J | `Z VALUE` | ❌ | — | no default; kosong → COALESCE preserve nilai lama |
-| K | `LEAD TIME` | ❌ | — | int; no default; kosong → COALESCE preserve nilai lama |
+| Col | Header         | Wajib | Default | Catatan                                                                      |
+| --- | -------------- | ----- | ------- | ---------------------------------------------------------------------------- |
+| A   | `UID`          | ❌    | —       | UUID dari DB (via sheet sync); preview cross-check saja, tidak ditulis ke DB |
+| B   | `CODE`         | ✅    | —       | unik, no spasi; conflict key `ON CONFLICT(code)`                             |
+| C   | `SAFETY`       | ❌    | 0       | → `safety_percentage`                                                        |
+| D   | `NAME`         | ✅    | —       | 1–100 char                                                                   |
+| E   | `CATEGORY`     | ❌    | —       | inline `getOrCreateCategory`                                                 |
+| F   | `GENDER`       | ❌    | UNISEX  | `woman/women/wanita`→WOMEN, `man/men/pria`→MEN, lainnya→UNISEX               |
+| G   | `SIZE`         | ✅    | —       | int ≥1; inline `getOrCreateSize`                                             |
+| H   | `UOM`          | ❌    | PCS     | inline `getOrCreateUnit`; fallback `"PCS"` saat kosong                       |
+| I   | `DISTRIBUTION` | ❌    | 0       | → `distribution_percentage`                                                  |
+| J   | `Z VALUE`      | ❌    | —       | no default; kosong → COALESCE preserve nilai lama                            |
+| K   | `LEAD TIME`    | ❌    | —       | int; no default; kosong → COALESCE preserve nilai lama                       |
 
 **Round-trip note:** Header A–I selaras dengan sheet sync (kolom A=UUID, B–I=data). Setelah sheet sync extension (scope ini), kolom J=Z VALUE dan K=LEAD TIME juga ada di sheet → round-trip penuh.
 
@@ -74,6 +74,7 @@ api/src/test/inventory/fg/import/
 ```
 
 **Modified files:**
+
 - `api/src/config/queue.ts` — tambah `QUEUES.FG_IMPORT`
 - `api/src/worker.ts` — register `createFGImportWorker()`
 - `api/src/modules/application/inventory/fg/fg.route.ts` — mount `/import` sebelum `/:slug`
@@ -127,9 +128,17 @@ GET /status/:import_id
 
 ```ts
 export const FG_IMPORT_HEADERS = {
-    uid: "UID", code: "CODE", safety: "SAFETY", name: "NAME",
-    category: "CATEGORY", gender: "GENDER", size: "SIZE", uom: "UOM",
-    distribution: "DISTRIBUTION", zValue: "Z VALUE", leadTime: "LEAD TIME",
+    uid: "UID",
+    code: "CODE",
+    safety: "SAFETY",
+    name: "NAME",
+    category: "CATEGORY",
+    gender: "GENDER",
+    size: "SIZE",
+    uom: "UOM",
+    distribution: "DISTRIBUTION",
+    zValue: "Z VALUE",
+    leadTime: "LEAD TIME",
 } as const;
 
 // sanitizeNumber: strip "%", ",", whitespace; empty/""/null/undefined → undefined
@@ -137,17 +146,47 @@ export const FG_IMPORT_HEADERS = {
 // normalizeGender: "women/woman/wanita" → "WOMEN"; "men/man/pria" → "MEN"; lainnya → "UNISEX"
 
 export const FGImportRowSchema = z.object({
-    [FG_IMPORT_HEADERS.uid]:          z.preprocess(sanitizeString, z.string().optional()),
-    [FG_IMPORT_HEADERS.code]:         z.string().min(1, "CODE wajib").regex(/^\S+$/, "CODE tidak boleh ada spasi"),
-    [FG_IMPORT_HEADERS.name]:         z.string().min(1, "NAME wajib diisi").max(100),
-    [FG_IMPORT_HEADERS.category]:     z.preprocess(sanitizeString, z.string().max(100).optional()),
-    [FG_IMPORT_HEADERS.gender]:       z.preprocess(normalizeGender, z.enum(["UNISEX","MEN","WOMEN"]).default("UNISEX")),
-    [FG_IMPORT_HEADERS.size]:         z.preprocess(sanitizeNumber, z.coerce.number().int().min(1, "SIZE minimal 1")),
-    [FG_IMPORT_HEADERS.uom]:          z.preprocess(sanitizeString, z.string().max(50).optional()),
-    [FG_IMPORT_HEADERS.distribution]: z.preprocess(sanitizeNumber, z.coerce.number().min(0).optional().default(0)),
-    [FG_IMPORT_HEADERS.safety]:       z.preprocess(sanitizeNumber, z.coerce.number().min(0).optional().default(0)),
-    [FG_IMPORT_HEADERS.zValue]:       z.preprocess(sanitizeNumber, z.coerce.number().min(0).optional()),   // no default → COALESCE
-    [FG_IMPORT_HEADERS.leadTime]:     z.preprocess(sanitizeNumber, z.coerce.number().int().min(1).optional()), // no default → COALESCE
+    [FG_IMPORT_HEADERS.uid]: z.preprocess(
+        sanitizeString,
+        z.string().optional(),
+    ),
+    [FG_IMPORT_HEADERS.code]: z
+        .string()
+        .min(1, "CODE wajib")
+        .regex(/^\S+$/, "CODE tidak boleh ada spasi"),
+    [FG_IMPORT_HEADERS.name]: z.string().min(1, "NAME wajib diisi").max(100),
+    [FG_IMPORT_HEADERS.category]: z.preprocess(
+        sanitizeString,
+        z.string().max(100).optional(),
+    ),
+    [FG_IMPORT_HEADERS.gender]: z.preprocess(
+        normalizeGender,
+        z.enum(["UNISEX", "MEN", "WOMEN"]).default("UNISEX"),
+    ),
+    [FG_IMPORT_HEADERS.size]: z.preprocess(
+        sanitizeNumber,
+        z.coerce.number().int().min(1, "SIZE minimal 1"),
+    ),
+    [FG_IMPORT_HEADERS.uom]: z.preprocess(
+        sanitizeString,
+        z.string().max(50).optional(),
+    ),
+    [FG_IMPORT_HEADERS.distribution]: z.preprocess(
+        sanitizeNumber,
+        z.coerce.number().min(0).optional().default(0),
+    ),
+    [FG_IMPORT_HEADERS.safety]: z.preprocess(
+        sanitizeNumber,
+        z.coerce.number().min(0).optional().default(0),
+    ),
+    [FG_IMPORT_HEADERS.zValue]: z.preprocess(
+        sanitizeNumber,
+        z.coerce.number().min(0).optional(),
+    ), // no default → COALESCE
+    [FG_IMPORT_HEADERS.leadTime]: z.preprocess(
+        sanitizeNumber,
+        z.coerce.number().int().min(1).optional(),
+    ), // no default → COALESCE
 });
 export type FGImportRowDTO = z.input<typeof FGImportRowSchema>;
 ```
@@ -157,23 +196,23 @@ export type FGImportRowDTO = z.input<typeof FGImportRowSchema>;
 ```ts
 // REQUEST (execute body)
 export const RequestFGImportSchema = z.object({
-    import_id: z.string().uuid("Import ID tidak valid"),
-    mode:      z.enum(["skip", "update"]).default("update"),
+    import_id: z.string().guid("Import ID tidak valid"),
+    mode: z.enum(["skip", "update"]).default("update"),
 });
 export type RequestFGImportDTO = z.input<typeof RequestFGImportSchema>;
 
 // RESPONSE (preview upload result)
 export const ResponseFGImportSchema = z.object({
     import_id: z.string(),
-    total:     z.number(),
-    valid:     z.number(),
-    invalid:   z.number(),
+    total: z.number(),
+    valid: z.number(),
+    invalid: z.number(),
 });
 export type ResponseFGImportDTO = z.infer<typeof ResponseFGImportSchema>;
 
 // PARAM (import_id path param)
 export const ParamFGImportSchema = z.object({
-    import_id: z.string().uuid("Import ID tidak valid"),
+    import_id: z.string().guid("Import ID tidak valid"),
 });
 export type ParamFGImportDTO = z.input<typeof ParamFGImportSchema>;
 
@@ -184,31 +223,54 @@ export type ParamFGImportDTO = z.input<typeof ParamFGImportSchema>;
 
 ```ts
 export type FGImportPreviewRow = {
-    code: string; name: string; gender: "UNISEX" | "MEN" | "WOMEN";
-    size: number; category: string | null; uom: string | null;
-    distribution_percentage: number; safety_percentage: number;
-    z_value: number | null; lead_time: number | null;
+    code: string;
+    name: string;
+    gender: "UNISEX" | "MEN" | "WOMEN";
+    size: number;
+    category: string | null;
+    uom: string | null;
+    distribution_percentage: number;
+    safety_percentage: number;
+    z_value: number | null;
+    lead_time: number | null;
     uid: string | null;
-    errors: string[];    // Zod validation failures — baris di-skip worker bila ada
-    warnings: string[];  // non-fatal flags (mis. UID-CODE mismatch) — baris tetap valid & diproses
+    errors: string[]; // Zod validation failures — baris di-skip worker bila ada
+    warnings: string[]; // non-fatal flags (mis. UID-CODE mismatch) — baris tetap valid & diproses
 };
 export type ResponseFGImportPreviewDTO = ResponseFGImportDTO & {
-    rows: FGImportPreviewRow[]; createdAt: number;
+    rows: FGImportPreviewRow[];
+    createdAt: number;
 };
 export type ResponseEnqueueFGImportDTO = {
-    import_id: string; jobId: string; state: "queued";
+    import_id: string;
+    jobId: string;
+    state: "queued";
 };
 export type ImportJobState =
-    "queued" | "active" | "completed" | "failed" |
-    "delayed" | "waiting-children" | "prioritized" | "unknown";
+    | "queued"
+    | "active"
+    | "completed"
+    | "failed"
+    | "delayed"
+    | "waiting-children"
+    | "prioritized"
+    | "unknown";
 export type FGImportJobResult = {
-    import_id: string; total: number;
-    created: number; updated: number; skipped: number; restored: number;
+    import_id: string;
+    total: number;
+    created: number;
+    updated: number;
+    skipped: number;
+    restored: number;
     warnings: string[]; // capped 100 first
 };
 export type ResponseFGImportStatusDTO = {
-    import_id: string; state: ImportJobState; progress: number;
-    result?: FGImportJobResult; failedReason?: string; attemptsMade?: number;
+    import_id: string;
+    state: ImportJobState;
+    progress: number;
+    result?: FGImportJobResult;
+    failedReason?: string;
+    attemptsMade?: number;
 };
 ```
 
@@ -220,12 +282,12 @@ export type ResponseFGImportStatusDTO = {
 
 ```ts
 const CACHE_PREFIX = "fg:import";
-const LOCK_KEY     = (id: string) => `fg:import:lock:${id}`;
-const MAX_ROWS     = 5000;
+const LOCK_KEY = (id: string) => `fg:import:lock:${id}`;
+const MAX_ROWS = 5000;
 const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB
-const LOCK_TTL     = 60; // seconds
-const CACHE_TTL    = 300; // seconds
-const WORKER_TTL   = 1800; // 30 menit saat worker aktif
+const LOCK_TTL = 60; // seconds
+const CACHE_TTL = 300; // seconds
+const WORKER_TTL = 1800; // 30 menit saat worker aktif
 ```
 
 ### `preview(rawRows: string[][])`
@@ -234,8 +296,8 @@ const WORKER_TTL   = 1800; // 30 menit saat worker aktif
 2. Extract header row → build column index map
 3. Per-baris: map kolom → Zod `safeParse` → populate `errors[]` (Zod failures)
 4. Batch UID cross-check: kumpulkan UID yang tidak empty → `prisma.finishGood.findMany({ where: { id: { in: uids } }, select: { id, code } })` → `Map<uid, code>`
-   - UID ada di DB tapi code tidak cocok → push ke `warnings[]` baris: `"UID ${uid} ditemukan di DB tapi CODE tidak sesuai (DB: ${dbCode})"` — baris **tetap valid**, tetap diproses worker via `ON CONFLICT(code)`
-   - UID tidak ditemukan di DB → abaikan (FG baru atau UUID stale) — tidak ada warning
+    - UID ada di DB tapi code tidak cocok → push ke `warnings[]` baris: `"UID ${uid} ditemukan di DB tapi CODE tidak sesuai (DB: ${dbCode})"` — baris **tetap valid**, tetap diproses worker via `ON CONFLICT(code)`
+    - UID tidak ditemukan di DB → abaikan (FG baru atau UUID stale) — tidak ada warning
 5. `ImportCacheService.save(CACHE_PREFIX, uuid(), { rows, valid, invalid, total, createdAt }, CACHE_TTL)`
 6. Return `{ import_id, total, valid, invalid }`
 
@@ -247,11 +309,16 @@ const WORKER_TTL   = 1800; // 30 menit saat worker aktif
 
 ```ts
 const locked = await redis.set(LOCK_KEY(import_id), "1", "EX", LOCK_TTL, "NX");
-if (!locked) throw new ConflictError("Import sedang diproses, coba lagi sebentar");
+if (!locked)
+    throw new ConflictError("Import sedang diproses, coba lagi sebentar");
 try {
     const cache = await ImportCacheService.get(CACHE_PREFIX, import_id);
-    if (!cache)        throw new BadRequestError("Import session tidak ditemukan atau sudah kadaluarsa");
-    if (cache.valid <= 0) throw new BadRequestError("Tidak ada baris valid untuk diimport");
+    if (!cache)
+        throw new BadRequestError(
+            "Import session tidak ditemukan atau sudah kadaluarsa",
+        );
+    if (cache.valid <= 0)
+        throw new BadRequestError("Tidak ada baris valid untuk diimport");
     await enqueueFGImport(import_id, mode); // jobId = import_id (idempoten)
     return { import_id, jobId: import_id, state: "queued" };
 } catch (e) {
@@ -302,6 +369,7 @@ try {
 ```
 
 **Queue config:**
+
 ```ts
 attempts: 3
 backoff: { type: "exponential", delay: 5000 }
@@ -365,21 +433,21 @@ Row type eksplisit: `type UpsertedRow = { id: string; code: string }` — tidak 
 
 ### Endpoint Table
 
-| # | Method | Path | Body/Param | Status | logActivity |
-|---|---|---|---|---|---|
-| 1 | POST | `/import/preview` | multipart `file` | 201 | ✅ `CREATE` |
-| 2 | GET | `/import/preview/:import_id` | param UUID | 200 | ❌ |
-| 3 | POST | `/import/execute` | `{ import_id, mode? }` | 202 | ✅ `CREATE` |
-| 4 | GET | `/import/status/:import_id` | param UUID | 200 | ❌ |
+| #   | Method | Path                         | Body/Param             | Status | logActivity |
+| --- | ------ | ---------------------------- | ---------------------- | ------ | ----------- |
+| 1   | POST   | `/import/preview`            | multipart `file`       | 201    | ✅ `CREATE` |
+| 2   | GET    | `/import/preview/:import_id` | param UUID             | 200    | ❌          |
+| 3   | POST   | `/import/execute`            | `{ import_id, mode? }` | 202    | ✅ `CREATE` |
+| 4   | GET    | `/import/status/:import_id`  | param UUID             | 200    | ❌          |
 
 ### Permission Matrix
 
-| Route | Permission |
-|---|---|
-| POST /preview | `inventory:fg:write` |
-| GET /preview/:id | `inventory:fg:read` |
-| POST /execute | `inventory:fg:write` |
-| GET /status/:id | `inventory:fg:read` |
+| Route            | Permission           |
+| ---------------- | -------------------- |
+| POST /preview    | `inventory:fg:write` |
+| GET /preview/:id | `inventory:fg:read`  |
+| POST /execute    | `inventory:fg:write` |
+| GET /status/:id  | `inventory:fg:read`  |
 
 ### Mount di `fg.route.ts`
 
@@ -391,17 +459,17 @@ fgRoute.route("/import", importRoute); // SEBELUM /:slug
 
 ## 10. Error Catalog
 
-| HTTP | Trigger |
-|---|---|
-| 400 | `execute` body gagal Zod (import_id bukan UUID / mode invalid) |
-| 400 | `execute` cache tidak ditemukan (expired) |
-| 400 | `execute` `valid <= 0` |
-| 404 | `getStatus` job tidak ada |
-| 404 | `getPreview` cache miss |
-| 409 | `execute` Redis lock `NX` gagal (double-execute) |
-| 413 | rows > `MAX_ROWS` (5000) |
-| 413 | file > `MAX_FILE_SIZE` (10MB) |
-| 401/403 | tanpa Bearer / non-ACTIVE |
+| HTTP    | Trigger                                                        |
+| ------- | -------------------------------------------------------------- |
+| 400     | `execute` body gagal Zod (import_id bukan UUID / mode invalid) |
+| 400     | `execute` cache tidak ditemukan (expired)                      |
+| 400     | `execute` `valid <= 0`                                         |
+| 404     | `getStatus` job tidak ada                                      |
+| 404     | `getPreview` cache miss                                        |
+| 409     | `execute` Redis lock `NX` gagal (double-execute)               |
+| 413     | rows > `MAX_ROWS` (5000)                                       |
+| 413     | file > `MAX_FILE_SIZE` (10MB)                                  |
+| 401/403 | tanpa Bearer / non-ACTIVE                                      |
 
 ---
 
@@ -411,27 +479,27 @@ fgRoute.route("/import", importRoute); // SEBELUM /:slug
 
 **Column layout baru:**
 
-| Col | Header | Source |
-|---|---|---|
-| A | UUID | `finish_goods.id` |
-| B | CODE | `finish_goods.code` |
-| C | SAFETY | `forecast_params.safety_percentage` |
-| D | NAME | `finish_goods.name` |
-| E | CATEGORY | `finish_good_categories.name` |
-| F | GENDER | `finish_goods.gender` |
-| G | SIZE | `finish_good_sizes.size` |
-| H | UOM | `units.name` |
-| I | DISTRIBUTION | `forecast_params.distribution_percentage` |
-| **J** | **Z VALUE** | `forecast_params.z_value` |
-| **K** | **LEAD TIME** | `forecast_params.lead_time` |
+| Col   | Header        | Source                                    |
+| ----- | ------------- | ----------------------------------------- |
+| A     | UUID          | `finish_goods.id`                         |
+| B     | CODE          | `finish_goods.code`                       |
+| C     | SAFETY        | `forecast_params.safety_percentage`       |
+| D     | NAME          | `finish_goods.name`                       |
+| E     | CATEGORY      | `finish_good_categories.name`             |
+| F     | GENDER        | `finish_goods.gender`                     |
+| G     | SIZE          | `finish_good_sizes.size`                  |
+| H     | UOM           | `units.name`                              |
+| I     | DISTRIBUTION  | `forecast_params.distribution_percentage` |
+| **J** | **Z VALUE**   | `forecast_params.z_value`                 |
+| **K** | **LEAD TIME** | `forecast_params.lead_time`               |
 
 **Files yang diubah:**
 
-| File | Perubahan |
-|---|---|
-| `sheet.utils.ts` | `fgToDataRow` return 10 items (tambah z_value, lead_time) |
-| `sheet.service.ts` | `EXPECTED_HEADERS` 10 items; `HEADER_RANGE` `B1:K1`; `APPEND_ANCHOR` `A:K`; `rowDataRange(n)` `B${n}:K${n}` |
-| `sheet.service.test.ts` / `sheet.worker.test.ts` | Update expected headers array + row shape assertions |
+| File                                             | Perubahan                                                                                                   |
+| ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
+| `sheet.utils.ts`                                 | `fgToDataRow` return 10 items (tambah z_value, lead_time)                                                   |
+| `sheet.service.ts`                               | `EXPECTED_HEADERS` 10 items; `HEADER_RANGE` `B1:K1`; `APPEND_ANCHOR` `A:K`; `rowDataRange(n)` `B${n}:K${n}` |
+| `sheet.service.test.ts` / `sheet.worker.test.ts` | Update expected headers array + row shape assertions                                                        |
 
 ---
 
@@ -440,6 +508,7 @@ fgRoute.route("/import", importRoute); // SEBELUM /:slug
 ### File & Coverage
 
 **`import.service.test.ts`** — Unit service:
+
 - `preview`: valid/invalid count; cache di-save; > MAX_ROWS → 413
 - `preview` UID cross-check: UID cocok → tidak ada warning; UID ada di DB tapi code beda → `warnings[]` terisi, baris tetap `valid` (bukan `invalid`); UID tidak ditemukan di DB → abaikan
 - `getPreview`: hit cache; miss → 404
@@ -447,6 +516,7 @@ fgRoute.route("/import", importRoute); // SEBELUM /:slug
 - `getStatus`: state mapping; job not found → 404
 
 **`import.worker.test.ts`** — Unit worker (panggil `processFGImportJob` langsung):
+
 - mode=update: created, updated, restored (deleted_at=NULL + warning), COALESCE preserve/update
 - mode=skip: skipped existing, created new
 - Dedupe CODE — last wins
@@ -455,6 +525,7 @@ fgRoute.route("/import", importRoute); // SEBELUM /:slug
 - Idempoten: import dua kali → updated, bukan duplikat
 
 **`import.routes.test.ts`** — Integration via `app.request()`:
+
 - POST /preview: 201; 413 (> MAX_ROWS); 400 (no file)
 - GET /preview/:id: 200; 404
 - POST /execute: 202; 409; 400 cache miss; 400 Zod invalid
@@ -462,6 +533,7 @@ fgRoute.route("/import", importRoute); // SEBELUM /:slug
 - Semua endpoint tanpa token → 401
 
 **Cleanup:**
+
 ```ts
 afterAll(async () => {
     await fgImportQueue.close();
@@ -473,32 +545,32 @@ afterAll(async () => {
 
 ## 13. SOP Compliance
 
-| Rule (ID) | Applies? | How the design satisfies it |
-|---|---|---|
-| Schema 4-pair + Iron Law (R005) | ✅ | Request+Param+Response pair exported. Query N/A (no list). `FGImportRowSchema` bukan base-pair — tidak violate Iron Law. |
-| Mutation handler logActivity (R002) | ✅ | POST /preview → `CREATE`; POST /execute → `CREATE`. GET tidak log. |
-| ≥2 mutations → $transaction (R003) | ✅ | Worker: getOrCreate masters + bulkUpsertFG (pass 1+2) dalam `$transaction` per chunk. |
-| Single mutation try/catch (R007) | ✅ | `execute` release lock di `catch`; worker release di `finally`. |
-| ApiResponse not c.json (R004) | ✅ | Semua handler pakai `sendSuccess(c, data, status)`. |
-| Route default export (R006) | ✅ | `export default importRoute`. |
-| DB-isolation — only service touches prisma (D1) | ✅ | Service untuk sync path; worker adalah async service layer (pattern sama dengan sheet.worker). |
-| Layer direction / naming / cycles (L1-L3, N1/N2, B1, C1, C2, S1) | ✅ | route → controller → service → schema. `bulk/` subfolder, bukan cross-feature. `lib/` tidak import modules. |
-| Index design (backend-database) | ✅ | Tidak ada model/migration baru. Pakai existing: `finish_goods.code @unique`, `finish_good_sizes.size @unique`, `finish_good_categories.slug @unique`, `finish_goods @@index([deleted_at])`. |
-| Raw SQL safety (backend-service §B) | ✅ | `Prisma.sql` templates; `Prisma.join` untuk bulk params; explicit row type `Array<{ id: string; code: string }>`. |
-| HTTP status codes | ✅ | 201/202/200/400/404/409/413 semua terdokumentasi di error catalog. |
-| Type safety — no any (backend-type-safety) | ✅ | `$queryRaw<UpsertedRow[]>`; semua DTO via `z.input<>`/`z.infer<>`; tidak ada `any`. |
-| Testing — unit + integration (backend-testing) | ✅ | 3 file test: service unit, worker unit (direct call), routes integration. |
-| Import pipeline (backend-import-pipeline) | ✅ | BullMQ + Redis SET NX + release di finally; `jobId=import_id` idempoten; worker di `src/worker.ts`; `concurrency: 1`. |
-| Export CSV (backend-export-csv) | N/A | Import module. Export FG adalah feature terpisah. |
+| Rule (ID)                                                        | Applies? | How the design satisfies it                                                                                                                                                                 |
+| ---------------------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Schema 4-pair + Iron Law (R005)                                  | ✅       | Request+Param+Response pair exported. Query N/A (no list). `FGImportRowSchema` bukan base-pair — tidak violate Iron Law.                                                                    |
+| Mutation handler logActivity (R002)                              | ✅       | POST /preview → `CREATE`; POST /execute → `CREATE`. GET tidak log.                                                                                                                          |
+| ≥2 mutations → $transaction (R003)                               | ✅       | Worker: getOrCreate masters + bulkUpsertFG (pass 1+2) dalam `$transaction` per chunk.                                                                                                       |
+| Single mutation try/catch (R007)                                 | ✅       | `execute` release lock di `catch`; worker release di `finally`.                                                                                                                             |
+| ApiResponse not c.json (R004)                                    | ✅       | Semua handler pakai `sendSuccess(c, data, status)`.                                                                                                                                         |
+| Route default export (R006)                                      | ✅       | `export default importRoute`.                                                                                                                                                               |
+| DB-isolation — only service touches prisma (D1)                  | ✅       | Service untuk sync path; worker adalah async service layer (pattern sama dengan sheet.worker).                                                                                              |
+| Layer direction / naming / cycles (L1-L3, N1/N2, B1, C1, C2, S1) | ✅       | route → controller → service → schema. `bulk/` subfolder, bukan cross-feature. `lib/` tidak import modules.                                                                                 |
+| Index design (backend-database)                                  | ✅       | Tidak ada model/migration baru. Pakai existing: `finish_goods.code @unique`, `finish_good_sizes.size @unique`, `finish_good_categories.slug @unique`, `finish_goods @@index([deleted_at])`. |
+| Raw SQL safety (backend-service §B)                              | ✅       | `Prisma.sql` templates; `Prisma.join` untuk bulk params; explicit row type `Array<{ id: string; code: string }>`.                                                                           |
+| HTTP status codes                                                | ✅       | 201/202/200/400/404/409/413 semua terdokumentasi di error catalog.                                                                                                                          |
+| Type safety — no any (backend-type-safety)                       | ✅       | `$queryRaw<UpsertedRow[]>`; semua DTO via `z.input<>`/`z.infer<>`; tidak ada `any`.                                                                                                         |
+| Testing — unit + integration (backend-testing)                   | ✅       | 3 file test: service unit, worker unit (direct call), routes integration.                                                                                                                   |
+| Import pipeline (backend-import-pipeline)                        | ✅       | BullMQ + Redis SET NX + release di finally; `jobId=import_id` idempoten; worker di `src/worker.ts`; `concurrency: 1`.                                                                       |
+| Export CSV (backend-export-csv)                                  | N/A      | Import module. Export FG adalah feature terpisah.                                                                                                                                           |
 
 ---
 
 ## 14. Activity Log
 
-| Operasi | `activity` | `description` |
-|---|---|---|
-| Preview upload | `CREATE` | `` `FG import preview uploaded #${import_id}` `` |
-| Execute (enqueue) | `CREATE` | `` `Import FG enqueued #${import_id} (mode=${mode})` `` |
+| Operasi           | `activity` | `description`                                           |
+| ----------------- | ---------- | ------------------------------------------------------- |
+| Preview upload    | `CREATE`   | `` `FG import preview uploaded #${import_id}` ``        |
+| Execute (enqueue) | `CREATE`   | `` `Import FG enqueued #${import_id} (mode=${mode})` `` |
 
 Worker mutasi data tanpa request context → tidak ber-`logActivity` per-baris.
 

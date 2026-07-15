@@ -28,9 +28,11 @@
 ### Task 1: Header constants + preview row type (`import.schema.ts`)
 
 **Files:**
+
 - Modify: `src/modules/application/inventory/fg/import/import.schema.ts`
 
 **Interfaces:**
+
 - Produces: `FG_IMPORT_HEADERS.slug = "SLUG"` (key `uid` DIHAPUS), `FG_SHEET_HEADERS: readonly string[]` (9 kolom), `FGImportRowSchema` dengan key `SLUG`, `FGImportPreviewRow.slug: string | null` (field `uid` DIHAPUS).
 - Catatan: task ini MERUSAK kompilasi `import.service.ts` (masih pakai `UID`) — diperbaiki Task 2. Jangan jalankan full test suite di task ini, cukup pastikan edit sesuai. Commit digabung di Task 2.
 
@@ -40,17 +42,17 @@ Ganti blok `FG_IMPORT_HEADERS` (baris 3-15) menjadi:
 
 ```ts
 export const FG_IMPORT_HEADERS = {
-    slug:         "SLUG",
-    code:         "CODE",
-    safety:       "SAFETY",
-    name:         "NAME",
-    category:     "CATEGORY",
-    gender:       "GENDER",
-    size:         "SIZE",
-    uom:          "UOM",
+    slug: "SLUG",
+    code: "CODE",
+    safety: "SAFETY",
+    name: "NAME",
+    category: "CATEGORY",
+    gender: "GENDER",
+    size: "SIZE",
+    uom: "UOM",
     distribution: "DISTRIBUTION",
-    zValue:       "Z VALUE",
-    leadTime:     "LEAD TIME",
+    zValue: "Z VALUE",
+    leadTime: "LEAD TIME",
 } as const;
 
 // Google Sheet: A..I — 9 kolom pertama, tanpa Z VALUE / LEAD TIME
@@ -84,23 +86,25 @@ Di type `FGImportPreviewRow`, ganti `uid: string | null;` menjadi `slug: string 
 ### Task 2: Preview decision matrix (`import.service.ts`)
 
 **Files:**
+
 - Modify: `src/modules/application/inventory/fg/import/import.service.ts`
 - Test: `src/test/inventory/fg/import/import.service.test.ts`
 
 **Interfaces:**
+
 - Consumes: `FG_IMPORT_HEADERS`, `FGImportPreviewRow` (Task 1).
 - Produces: `preview(buffer)` menerapkan matrix case 1–6 spec §3; response rows punya `slug` (bukan `uid`).
 
 **Decision matrix (dari spec §3, CODE selalu wajib):**
 
-| # | SLUG file | Kondisi | Hasil |
-|---|---|---|---|
-| 1 | kosong | code ada di DB | warning `"Kode sudah ada di DB — akan di-update"` |
-| 2 | kosong | code tidak ada | warning `"Kode baru — akan di-create"` |
-| 3 | ketemu di DB | code DB = code file | tanpa warning |
-| 4 | ketemu di DB | code DB ≠ code file, code file belum dipakai FG lain | warning `` `CODE berubah dari ${target.code} ke ${pr.code}` `` |
-| 5 | ketemu di DB | code file dipakai FG lain | error `"CODE sudah dipakai produk lain"` |
-| 6 | tidak ketemu di DB | apapun | error `"SLUG tidak dikenal. Hapus nilai SLUG di baris ini lalu upload ulang — sistem akan match by CODE. Slug benar dari DB otomatis dipakai saat export & sheet sync berikutnya."` |
+| #   | SLUG file          | Kondisi                                              | Hasil                                                                                                                                                                               |
+| --- | ------------------ | ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | kosong             | code ada di DB                                       | warning `"Kode sudah ada di DB — akan di-update"`                                                                                                                                   |
+| 2   | kosong             | code tidak ada                                       | warning `"Kode baru — akan di-create"`                                                                                                                                              |
+| 3   | ketemu di DB       | code DB = code file                                  | tanpa warning                                                                                                                                                                       |
+| 4   | ketemu di DB       | code DB ≠ code file, code file belum dipakai FG lain | warning `` `CODE berubah dari ${target.code} ke ${pr.code}` ``                                                                                                                      |
+| 5   | ketemu di DB       | code file dipakai FG lain                            | error `"CODE sudah dipakai produk lain"`                                                                                                                                            |
+| 6   | tidak ketemu di DB | apapun                                               | error `"SLUG tidak dikenal. Hapus nilai SLUG di baris ini lalu upload ulang — sistem akan match by CODE. Slug benar dari DB otomatis dipakai saat export & sheet sync berikutnya."` |
 
 Tambahan: target match (case 1/3/4) yang `deleted_at != null` → warning `"FG di trash — akan di-restore saat mode update"`.
 
@@ -113,56 +117,67 @@ Di `preview()`: ganti `uid: headers.indexOf("UID")` → `slug: headers.indexOf("
 Hapus blok `if (allValidCodes.size > 0) { ... }` lama, juga `allValidCodes` (ganti pengumpulan set). Kode baru setelah loop parsing:
 
 ```ts
-    const validRows = previewRows.filter((r) => r.errors.length === 0);
-    const slugSet = new Set(validRows.map((r) => r.slug).filter((s): s is string => !!s));
-    const codeSet = new Set(validRows.map((r) => r.code));
+const validRows = previewRows.filter((r) => r.errors.length === 0);
+const slugSet = new Set(
+    validRows.map((r) => r.slug).filter((s): s is string => !!s),
+);
+const codeSet = new Set(validRows.map((r) => r.code));
 
-    type ExistingFG = { id: string; slug: string; code: string; deleted_at: Date | null };
-    let bySlug = new Map<string, ExistingFG>();
-    let byCode = new Map<string, ExistingFG>();
+type ExistingFG = {
+    id: string;
+    slug: string;
+    code: string;
+    deleted_at: Date | null;
+};
+let bySlug = new Map<string, ExistingFG>();
+let byCode = new Map<string, ExistingFG>();
 
-    if (codeSet.size > 0 || slugSet.size > 0) {
-        const existing = await prisma.finishGood.findMany({
-            where: {
-                OR: [
-                    { slug: { in: Array.from(slugSet) } },
-                    { code: { in: Array.from(codeSet) } },
-                ],
-            },
-            select: { id: true, slug: true, code: true, deleted_at: true },
-        });
-        bySlug = new Map(existing.map((fg) => [fg.slug, fg]));
-        byCode = new Map(existing.map((fg) => [fg.code, fg]));
-    }
+if (codeSet.size > 0 || slugSet.size > 0) {
+    const existing = await prisma.finishGood.findMany({
+        where: {
+            OR: [
+                { slug: { in: Array.from(slugSet) } },
+                { code: { in: Array.from(codeSet) } },
+            ],
+        },
+        select: { id: true, slug: true, code: true, deleted_at: true },
+    });
+    bySlug = new Map(existing.map((fg) => [fg.slug, fg]));
+    byCode = new Map(existing.map((fg) => [fg.code, fg]));
+}
 
-    for (const pr of validRows) {
-        if (pr.slug) {
-            const target = bySlug.get(pr.slug);
-            if (!target) {
-                pr.errors.push(
-                    "SLUG tidak dikenal. Hapus nilai SLUG di baris ini lalu upload ulang — sistem akan match by CODE. Slug benar dari DB otomatis dipakai saat export & sheet sync berikutnya.",
-                );
+for (const pr of validRows) {
+    if (pr.slug) {
+        const target = bySlug.get(pr.slug);
+        if (!target) {
+            pr.errors.push(
+                "SLUG tidak dikenal. Hapus nilai SLUG di baris ini lalu upload ulang — sistem akan match by CODE. Slug benar dari DB otomatis dipakai saat export & sheet sync berikutnya.",
+            );
+            continue;
+        }
+        if (target.code !== pr.code) {
+            const codeOwner = byCode.get(pr.code);
+            if (codeOwner && codeOwner.slug !== pr.slug) {
+                pr.errors.push("CODE sudah dipakai produk lain");
                 continue;
             }
-            if (target.code !== pr.code) {
-                const codeOwner = byCode.get(pr.code);
-                if (codeOwner && codeOwner.slug !== pr.slug) {
-                    pr.errors.push("CODE sudah dipakai produk lain");
-                    continue;
-                }
-                pr.warnings.push(`CODE berubah dari ${target.code} ke ${pr.code}`);
-            }
-            if (target.deleted_at) pr.warnings.push("FG di trash — akan di-restore saat mode update");
+            pr.warnings.push(`CODE berubah dari ${target.code} ke ${pr.code}`);
+        }
+        if (target.deleted_at)
+            pr.warnings.push("FG di trash — akan di-restore saat mode update");
+    } else {
+        const codeOwner = byCode.get(pr.code);
+        if (codeOwner) {
+            pr.warnings.push("Kode sudah ada di DB — akan di-update");
+            if (codeOwner.deleted_at)
+                pr.warnings.push(
+                    "FG di trash — akan di-restore saat mode update",
+                );
         } else {
-            const codeOwner = byCode.get(pr.code);
-            if (codeOwner) {
-                pr.warnings.push("Kode sudah ada di DB — akan di-update");
-                if (codeOwner.deleted_at) pr.warnings.push("FG di trash — akan di-restore saat mode update");
-            } else {
-                pr.warnings.push("Kode baru — akan di-create");
-            }
+            pr.warnings.push("Kode baru — akan di-create");
         }
     }
+}
 ```
 
 Catatan: `totalCount/validCount/invalidCount` dihitung SETELAH loop matrix (matrix bisa menambah errors → row jadi invalid). Pindahkan tiga baris perhitungan itu ke bawah loop matrix.
@@ -196,7 +211,11 @@ describe("preview — slug matching matrix", () => {
         ]);
         const res = await preview(buf);
         expect(res.valid).toBe(1);
-        expect(res.rows[0]!.warnings.some((w) => w.includes("CODE berubah dari IMP-OLD ke IMP-NEW"))).toBe(true);
+        expect(
+            res.rows[0]!.warnings.some((w) =>
+                w.includes("CODE berubah dari IMP-OLD ke IMP-NEW"),
+            ),
+        ).toBe(true);
     });
 
     test("case 5: slug valid + code dipakai FG lain → error", async () => {
@@ -245,14 +264,16 @@ rtk git commit -m "feat(fg-import): SLUG header replaces UID, preview slug match
 ### Task 3: Bulk upsert dua fase (`bulk.upsert.ts`)
 
 **Files:**
+
 - Modify: `src/modules/application/inventory/fg/import/bulk/bulk.upsert.ts`
 
 **Interfaces:**
+
 - Consumes: —
 - Produces:
-  - `BulkFGRow` + field `slug: string | null` (file slug; null = jalur CODE).
-  - `bulkUpsertFG(tx, rows, mode): Promise<UpsertedRow[]>` — signature tetap, `UpsertedRow = { id: string; code: string }`; internal: fase U (UPDATE by slug) + fase I (INSERT ON CONFLICT code). Fase U SKIP saat `mode === "skip"`.
-  - Slug TIDAK di-update di kedua fase (write-once).
+    - `BulkFGRow` + field `slug: string | null` (file slug; null = jalur CODE).
+    - `bulkUpsertFG(tx, rows, mode): Promise<UpsertedRow[]>` — signature tetap, `UpsertedRow = { id: string; code: string }`; internal: fase U (UPDATE by slug) + fase I (INSERT ON CONFLICT code). Fase U SKIP saat `mode === "skip"`.
+    - Slug TIDAK di-update di kedua fase (write-once).
 
 - [ ] **Step 1: Tambah `slug` ke `BulkFGRow`**
 
@@ -394,10 +415,12 @@ rtk git commit -m "feat(fg-import): two-phase bulk upsert — UPDATE by slug + I
 ### Task 4: Export slug (`fg.service.ts`)
 
 **Files:**
+
 - Modify: `src/modules/application/inventory/fg/fg.service.ts` (fungsi `exportCsv`, ±baris 416-431)
 - Test: `src/test/inventory/fg/fg.service.test.ts` (assertion export, bila ada)
 
 **Interfaces:**
+
 - Consumes: `EXPORT_ALL_HEADERS` (sudah otomatis memuat `slug: "SLUG"` dari Task 1).
 - Produces: CSV export kolom SLUG terisi `fg.slug`.
 
@@ -414,9 +437,11 @@ Di `exportCsv`, ganti `uid: "",` (dengan komentarnya) menjadi:
 Di `src/test/inventory/fg/fg.service.test.ts` cari assertion yang menyebut `UID`/`uid` pada exportCsv → ganti `SLUG`/`slug`; assertion nilai kolom pertama yang tadinya `""` → sekarang slug FG test. Tambah assertion header:
 
 ```ts
-        const csv = buffer.toString("utf-8");
-        const headerLine = csv.split("\n")[0]!;
-        expect(headerLine).toContain("SLUG,CODE,SAFETY,NAME,CATEGORY,GENDER,SIZE,UOM,DISTRIBUTION");
+const csv = buffer.toString("utf-8");
+const headerLine = csv.split("\n")[0]!;
+expect(headerLine).toContain(
+    "SLUG,CODE,SAFETY,NAME,CATEGORY,GENDER,SIZE,UOM,DISTRIBUTION",
+);
 ```
 
 - [ ] **Step 3: Run test**
@@ -436,9 +461,11 @@ rtk git commit -m "feat(fg-export): fill SLUG column with real slug"
 ### Task 5: `GoogleSheetsClient.clearRange` (`src/lib/google-sheets.ts`)
 
 **Files:**
+
 - Modify: `src/lib/google-sheets.ts`
 
 **Interfaces:**
+
 - Produces: `clearRange(range: string): Promise<void>` — `values.clear` pada `${tabName}!${range}`. Business-agnostic (B1 aman).
 
 - [ ] **Step 1: Tambah method setelah `appendRange`**
@@ -467,11 +494,13 @@ rtk git commit -m "feat(lib): GoogleSheetsClient.clearRange via values.clear"
 ### Task 6: Sheet per-record — kolom A slug, drop Z VALUE/LEAD TIME
 
 **Files:**
+
 - Modify: `src/modules/application/inventory/fg/sheet/sheet.service.ts` (konstanta + `handle`)
 - Modify: `src/modules/application/inventory/fg/sheet/sheet.utils.ts`
 - Test: `src/test/inventory/fg/sheet/sheet.service.handle.test.ts`, `src/test/inventory/fg/sheet/sheet.utils.test.ts`
 
 **Interfaces:**
+
 - Consumes: `FG_SHEET_HEADERS` (Task 1).
 - Produces: `fgToDataRow(fg): string[]` — 8 nilai (B–I); `handle(payload)` match baris by `fg.slug` di kolom A; konstanta `HEADER_RANGE = "A1:I1"`, `SLUG_COLUMN_RANGE = "A2:A"`, `APPEND_ANCHOR = "A:I"`, `rowDataRange = B{n}:I{n}` (dipakai lagi Task 7).
 
@@ -484,10 +513,10 @@ rtk git commit -m "feat(lib): GoogleSheetsClient.clearRange via values.clear"
 ```ts
 import { FG_SHEET_HEADERS } from "../import/import.schema.js";
 
-const EXPECTED_HEADERS   = [...FG_SHEET_HEADERS];
-const HEADER_RANGE       = "A1:I1";
-const SLUG_COLUMN_RANGE  = "A2:A";
-const APPEND_ANCHOR      = "A:I";
+const EXPECTED_HEADERS = [...FG_SHEET_HEADERS];
+const HEADER_RANGE = "A1:I1";
+const SLUG_COLUMN_RANGE = "A2:A";
+const APPEND_ANCHOR = "A:I";
 const rowDataRange = (n: number) => `B${n}:I${n}`;
 ```
 
@@ -498,16 +527,16 @@ const rowDataRange = (n: number) => `B${n}:I${n}`;
 Branch `upsert`: setelah header check, ganti blok pencarian:
 
 ```ts
-        const slugs    = await client.readRange(SLUG_COLUMN_RANGE);
-        const rowIndex = slugs.findIndex((row) => row[0] === fg.slug);
-        const dataRow  = fgToDataRow(fg as FGWithRelations);
+const slugs = await client.readRange(SLUG_COLUMN_RANGE);
+const rowIndex = slugs.findIndex((row) => row[0] === fg.slug);
+const dataRow = fgToDataRow(fg as FGWithRelations);
 
-        if (rowIndex === -1) {
-            await client.appendRange(APPEND_ANCHOR, [[fg.slug, ...dataRow]]);
-        } else {
-            const sheetRow = rowIndex + 2;
-            await client.writeRange(rowDataRange(sheetRow), [dataRow]);
-        }
+if (rowIndex === -1) {
+    await client.appendRange(APPEND_ANCHOR, [[fg.slug, ...dataRow]]);
+} else {
+    const sheetRow = rowIndex + 2;
+    await client.writeRange(rowDataRange(sheetRow), [dataRow]);
+}
 ```
 
 Branch `delete`: perlu fetch slug dulu (record soft-delete masih ada di DB):
@@ -529,6 +558,7 @@ Branch `delete`: perlu fetch slug dulu (record soft-delete masih ada di DB):
 `sheet.utils.test.ts`: assertion panjang array `10` → `8`; hapus assertion index 8/9 (z_value/lead_time).
 
 `sheet.service.handle.test.ts`:
+
 - `EXPECTED_HEADERS` konstanta test → `["SLUG","CODE","SAFETY","NAME","CATEGORY","GENDER","SIZE","UOM","DISTRIBUTION"]`.
 - Mock `readRange`: `if (range === "A1:I1") return [EXPECTED_HEADERS];`
 - Assertion append: `expect(range).toBe("A:I");` dan `expect(values[0]![0]).toBe(dbFG!.slug);` (bukan `.id`).
@@ -552,10 +582,12 @@ rtk git commit -m "feat(fg-sheet): column A = slug, drop Z VALUE/LEAD TIME, head
 ### Task 7: Import worker — per-chunk tx, counter akurat, dedupe slug
 
 **Files:**
+
 - Modify: `src/modules/application/inventory/fg/import/queue/import.worker.ts`
 - Test: `src/test/inventory/fg/import/import.worker.test.ts`
 
 **Interfaces:**
+
 - Consumes: `bulkUpsertFG` + `BulkFGRow.slug` (Task 3), `FGImportPreviewRow.slug` (Task 1).
 - Produces: `processFGImportJob(job): Promise<FGImportJobResult>` dengan counter `{created, updated, skipped, restored}` akurat. (Trigger resync-all ditambahkan Task 8 — BUKAN di task ini.)
 
@@ -569,58 +601,75 @@ Perubahan terhadap kode existing:
 4. Loop chunk — SATU `$transaction` PER CHUNK + pre-select untuk klasifikasi + catch P2002:
 
 ```ts
-    const chunks = chunkArray(bulkRows, 500);
-    let created = 0;
-    let updated = 0;
-    let restored = 0;
-    const warnings: string[] = validRows.flatMap((r) => r.warnings);
+const chunks = chunkArray(bulkRows, 500);
+let created = 0;
+let updated = 0;
+let restored = 0;
+const warnings: string[] = validRows.flatMap((r) => r.warnings);
 
-    let done = 0;
-    for (const chunk of chunks) {
-        try {
-            const res = await prisma.$transaction(async (tx) => {
-                const chunkSlugs = chunk.map((r) => r.slug).filter((s): s is string => !!s);
+let done = 0;
+for (const chunk of chunks) {
+    try {
+        const res = await prisma.$transaction(
+            async (tx) => {
+                const chunkSlugs = chunk
+                    .map((r) => r.slug)
+                    .filter((s): s is string => !!s);
                 const chunkCodes = chunk.map((r) => r.code);
                 const preExisting = await tx.finishGood.findMany({
-                    where: { OR: [{ slug: { in: chunkSlugs } }, { code: { in: chunkCodes } }] },
+                    where: {
+                        OR: [
+                            { slug: { in: chunkSlugs } },
+                            { code: { in: chunkCodes } },
+                        ],
+                    },
                     select: { slug: true, code: true, deleted_at: true },
                 });
                 const upserted = await bulkUpsertFG(tx, chunk, mode);
                 return { preExisting, upserted };
-            }, { maxWait: 10000, timeout: 60000 });
+            },
+            { maxWait: 10000, timeout: 60000 },
+        );
 
-            const preCodes = new Set(res.preExisting.map((p) => p.code));
-            const preSlugs = new Set(res.preExisting.map((p) => p.slug));
-            for (const u of res.upserted) {
-                // fase U mengubah code — cek keanggotaan via slug ATAU code lama/baru
-                if (preCodes.has(u.code)) updated++;
-                else {
-                    const row = chunk.find((r) => r.code === u.code);
-                    if (row?.slug && preSlugs.has(row.slug)) updated++;
-                    else created++;
-                }
-            }
-            if (mode === "update") {
-                const processedSlugs = new Set(chunk.map((r) => r.slug).filter(Boolean));
-                const processedCodes = new Set(chunk.map((r) => r.code));
-                for (const p of res.preExisting) {
-                    if (!p.deleted_at) continue;
-                    if (processedSlugs.has(p.slug) || processedCodes.has(p.code)) {
-                        restored++;
-                        warnings.push(`FG ${p.code} dipulihkan dari trash`);
-                    }
-                }
-            }
-        } catch (err) {
-            if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
-                warnings.push(`Chunk ${chunk.length} baris gagal: duplikasi CODE (race) — baris dilewati`);
-            } else {
-                throw err;
+        const preCodes = new Set(res.preExisting.map((p) => p.code));
+        const preSlugs = new Set(res.preExisting.map((p) => p.slug));
+        for (const u of res.upserted) {
+            // fase U mengubah code — cek keanggotaan via slug ATAU code lama/baru
+            if (preCodes.has(u.code)) updated++;
+            else {
+                const row = chunk.find((r) => r.code === u.code);
+                if (row?.slug && preSlugs.has(row.slug)) updated++;
+                else created++;
             }
         }
-        done += chunk.length;
-        await job.updateProgress(30 + Math.floor((done / bulkRows.length) * 60));
+        if (mode === "update") {
+            const processedSlugs = new Set(
+                chunk.map((r) => r.slug).filter(Boolean),
+            );
+            const processedCodes = new Set(chunk.map((r) => r.code));
+            for (const p of res.preExisting) {
+                if (!p.deleted_at) continue;
+                if (processedSlugs.has(p.slug) || processedCodes.has(p.code)) {
+                    restored++;
+                    warnings.push(`FG ${p.code} dipulihkan dari trash`);
+                }
+            }
+        }
+    } catch (err) {
+        if (
+            err instanceof Prisma.PrismaClientKnownRequestError &&
+            err.code === "P2002"
+        ) {
+            warnings.push(
+                `Chunk ${chunk.length} baris gagal: duplikasi CODE (race) — baris dilewati`,
+            );
+        } else {
+            throw err;
+        }
     }
+    done += chunk.length;
+    await job.updateProgress(30 + Math.floor((done / bulkRows.length) * 60));
+}
 ```
 
 Import tambahan di atas file: `import { Prisma } from "@prisma/client";`
@@ -628,15 +677,15 @@ Import tambahan di atas file: `import { Prisma } from "@prisma/client";`
 5. Return:
 
 ```ts
-    return {
-        import_id,
-        total: cache.total,
-        created,
-        updated,
-        skipped: cache.total - created - updated,
-        restored,
-        warnings,
-    };
+return {
+    import_id,
+    total: cache.total,
+    created,
+    updated,
+    skipped: cache.total - created - updated,
+    restored,
+    warnings,
+};
 ```
 
 - [ ] **Step 2: Update worker tests**
@@ -644,45 +693,50 @@ Import tambahan di atas file: `import { Prisma } from "@prisma/client";`
 Di `import.worker.test.ts`: sesuaikan assertion counter (sekarang akurat, bukan heuristik mode). Tambah:
 
 ```ts
-    test("counter akurat: mix create + update + slug row", async () => {
-        const fgOld = await createTestFG({ code: "IWK-OLD" });   // helper pola existing
-        seedCache([
-            row({ code: "IWK-OLD", slug: null }),                 // update by code
-            row({ code: "IWK-NEW", slug: null }),                 // create
-            row({ code: "IWK-REN", slug: fgOld2.slug }),          // update by slug (fgOld2 dibuat terpisah)
-        ]);
-        const result = await processFGImportJob(fakeJob({ mode: "update" }));
-        expect(result.created).toBe(1);
-        expect(result.updated).toBe(2);
-    });
+test("counter akurat: mix create + update + slug row", async () => {
+    const fgOld = await createTestFG({ code: "IWK-OLD" }); // helper pola existing
+    seedCache([
+        row({ code: "IWK-OLD", slug: null }), // update by code
+        row({ code: "IWK-NEW", slug: null }), // create
+        row({ code: "IWK-REN", slug: fgOld2.slug }), // update by slug (fgOld2 dibuat terpisah)
+    ]);
+    const result = await processFGImportJob(fakeJob({ mode: "update" }));
+    expect(result.created).toBe(1);
+    expect(result.updated).toBe(2);
+});
 
-    test("mode=skip: slug rows dilewati", async () => {
-        const fg = await createTestFG({ code: "IWK-SKIP" });
-        seedCache([row({ code: "IWK-SKIP2", slug: fg.slug })]);
-        const result = await processFGImportJob(fakeJob({ mode: "skip" }));
-        expect(result.updated).toBe(0);
-        expect(result.skipped).toBeGreaterThanOrEqual(1);
-    });
+test("mode=skip: slug rows dilewati", async () => {
+    const fg = await createTestFG({ code: "IWK-SKIP" });
+    seedCache([row({ code: "IWK-SKIP2", slug: fg.slug })]);
+    const result = await processFGImportJob(fakeJob({ mode: "skip" }));
+    expect(result.updated).toBe(0);
+    expect(result.skipped).toBeGreaterThanOrEqual(1);
+});
 
-    test("restore-from-trash: restored++ dan warning", async () => {
-        const fg = await createTestFG({ code: "IWK-TRASH" });
-        await prisma.finishGood.update({ where: { id: fg.id }, data: { deleted_at: new Date() } });
-        seedCache([row({ code: "IWK-TRASH", slug: null })]);
-        const result = await processFGImportJob(fakeJob({ mode: "update" }));
-        expect(result.restored).toBe(1);
-        expect(result.warnings.some((w) => w.includes("dipulihkan dari trash"))).toBe(true);
-        const after = await prisma.finishGood.findUnique({ where: { id: fg.id } });
-        expect(after!.deleted_at).toBeNull();
+test("restore-from-trash: restored++ dan warning", async () => {
+    const fg = await createTestFG({ code: "IWK-TRASH" });
+    await prisma.finishGood.update({
+        where: { id: fg.id },
+        data: { deleted_at: new Date() },
     });
+    seedCache([row({ code: "IWK-TRASH", slug: null })]);
+    const result = await processFGImportJob(fakeJob({ mode: "update" }));
+    expect(result.restored).toBe(1);
+    expect(
+        result.warnings.some((w) => w.includes("dipulihkan dari trash")),
+    ).toBe(true);
+    const after = await prisma.finishGood.findUnique({ where: { id: fg.id } });
+    expect(after!.deleted_at).toBeNull();
+});
 
-    test("rename code via slug: code berubah, slug tetap", async () => {
-        const fg = await createTestFG({ code: "IWK-R1" });
-        seedCache([row({ code: "IWK-R2", slug: fg.slug })]);
-        await processFGImportJob(fakeJob({ mode: "update" }));
-        const after = await prisma.finishGood.findUnique({ where: { id: fg.id } });
-        expect(after!.code).toBe("IWK-R2");
-        expect(after!.slug).toBe(fg.slug); // write-once
-    });
+test("rename code via slug: code berubah, slug tetap", async () => {
+    const fg = await createTestFG({ code: "IWK-R1" });
+    seedCache([row({ code: "IWK-R2", slug: fg.slug })]);
+    await processFGImportJob(fakeJob({ mode: "update" }));
+    const after = await prisma.finishGood.findUnique({ where: { id: fg.id } });
+    expect(after!.code).toBe("IWK-R2");
+    expect(after!.slug).toBe(fg.slug); // write-once
+});
 ```
 
 Sesuaikan helper (`seedCache`, `row`, `fakeJob`, `createTestFG`) dengan yang ada di file test existing — kalau namanya beda, ikuti nama existing; kalau belum ada, buat mengikuti pola setup existing di file itu (cache Redis di-seed via `ImportCacheService.save`).
@@ -704,6 +758,7 @@ rtk git commit -m "feat(fg-import): per-chunk tx, accurate counters, slug dedupe
 ### Task 8: Resync-all core — schema, queue, service, worker branch
 
 **Files:**
+
 - Modify: `src/modules/application/inventory/fg/sheet/sheet.schema.ts`
 - Modify: `src/modules/application/inventory/fg/sheet/sheet.queue.ts`
 - Modify: `src/modules/application/inventory/fg/sheet/sheet.service.ts`
@@ -712,28 +767,42 @@ rtk git commit -m "feat(fg-import): per-chunk tx, accurate counters, slug dedupe
 - Test: `src/test/inventory/fg/sheet/sheet.service.resync.test.ts` (tambah describe), `src/test/inventory/fg/sheet/sheet.worker.test.ts`
 
 **Interfaces:**
+
 - Consumes: `clearRange` (Task 5), `fgToDataRow` 8 kolom + `FG_SHEET_HEADERS` (Task 6), `chunkArray` (dari `../import/bulk/bulk.upsert.js`).
 - Produces:
-  - `RESYNC_ALL_JOB_ID = "fg-sheet-resync-all"` (export dari `sheet.queue.ts`).
-  - `enqueueFGSheetResyncAll(): Promise<"queued" | "already_running" | "disabled">`.
-  - `processResyncAll(job): Promise<ResyncAllProgress>`; `resyncAll(): Promise<ResponseResyncAllFGSheetDTO>`; `getResyncAllStatus(): Promise<ResponseFGSheetResyncAllStatusDTO>` (dipakai Task 9).
+    - `RESYNC_ALL_JOB_ID = "fg-sheet-resync-all"` (export dari `sheet.queue.ts`).
+    - `enqueueFGSheetResyncAll(): Promise<"queued" | "already_running" | "disabled">`.
+    - `processResyncAll(job): Promise<ResyncAllProgress>`; `resyncAll(): Promise<ResponseResyncAllFGSheetDTO>`; `getResyncAllStatus(): Promise<ResponseFGSheetResyncAllStatusDTO>` (dipakai Task 9).
 
 - [ ] **Step 1: `sheet.schema.ts` — union + DTO baru**
 
 ```ts
 export const FGSheetSyncJobSchema = z.discriminatedUnion("action", [
-    z.object({ action: z.literal("upsert"), fgId: z.string().uuid() }),
-    z.object({ action: z.literal("delete"), fgId: z.string().uuid() }),
+    z.object({ action: z.literal("upsert"), fgId: z.string().guid() }),
+    z.object({ action: z.literal("delete"), fgId: z.string().guid() }),
     z.object({ action: z.literal("resync_all") }),
 ]);
 export type FGSheetSyncJobDTO = z.infer<typeof FGSheetSyncJobSchema>;
-export type FGSheetRecordSyncJobDTO = Exclude<FGSheetSyncJobDTO, { action: "resync_all" }>;
+export type FGSheetRecordSyncJobDTO = Exclude<
+    FGSheetSyncJobDTO,
+    { action: "resync_all" }
+>;
 
 export type FGSheetResyncState =
-    | "queued" | "active" | "completed" | "failed"
-    | "delayed" | "waiting-children" | "prioritized" | "unknown";
+    | "queued"
+    | "active"
+    | "completed"
+    | "failed"
+    | "delayed"
+    | "waiting-children"
+    | "prioritized"
+    | "unknown";
 
-export type ResyncAllProgress = { synced: number; total: number; percent: number };
+export type ResyncAllProgress = {
+    synced: number;
+    total: number;
+    percent: number;
+};
 
 export type ResponseResyncAllFGSheetDTO = { jobId: string; state: "queued" };
 
@@ -753,7 +822,9 @@ export type ResponseFGSheetResyncAllStatusDTO = {
 ```ts
 export const RESYNC_ALL_JOB_ID = "fg-sheet-resync-all";
 
-export async function enqueueFGSheetResyncAll(): Promise<"queued" | "already_running" | "disabled"> {
+export async function enqueueFGSheetResyncAll(): Promise<
+    "queued" | "already_running" | "disabled"
+> {
     if (!env.FG_SHEET_SYNC_ENABLED) return "disabled";
     const q = getQueue();
     const existing = await q.getJob(RESYNC_ALL_JOB_ID);
@@ -765,13 +836,17 @@ export async function enqueueFGSheetResyncAll(): Promise<"queued" | "already_run
             return "already_running";
         }
     }
-    await q.add("resync-all", { action: "resync_all" }, {
-        jobId:    RESYNC_ALL_JOB_ID,
-        attempts: 3,
-        backoff:  { type: "exponential", delay: 5000 },
-        removeOnComplete: { age: 3600 }, // job bertahan 1 jam agar status endpoint bisa baca 100%
-        removeOnFail:     { age: 3600 },
-    });
+    await q.add(
+        "resync-all",
+        { action: "resync_all" },
+        {
+            jobId: RESYNC_ALL_JOB_ID,
+            attempts: 3,
+            backoff: { type: "exponential", delay: 5000 },
+            removeOnComplete: { age: 3600 }, // job bertahan 1 jam agar status endpoint bisa baca 100%
+            removeOnFail: { age: 3600 },
+        },
+    );
     return "queued";
 }
 ```
@@ -783,27 +858,41 @@ Import tambahan: `import type { Job } from "bullmq";`, `ConflictError` dari lib 
 ```ts
 const RESYNC_CHUNK = 5000;
 
-export const processResyncAll = async (job: Job): Promise<ResyncAllProgress> => {
+export const processResyncAll = async (
+    job: Job,
+): Promise<ResyncAllProgress> => {
     const client = getClient();
     const fgs = await prisma.finishGood.findMany({
-        where:   { deleted_at: null },
-        include: { size: true, category: true, unit: true, forecast_param: true },
+        where: { deleted_at: null },
+        include: {
+            size: true,
+            category: true,
+            unit: true,
+            forecast_param: true,
+        },
         orderBy: { code: "asc" },
     });
     const total = fgs.length;
 
     await client.writeRange("A1:I1", [[...FG_SHEET_HEADERS]]);
 
-    const matrix = (fgs as FGWithRelations[]).map((fg) => [fg.slug, ...fgToDataRow(fg)]);
+    const matrix = (fgs as FGWithRelations[]).map((fg) => [
+        fg.slug,
+        ...fgToDataRow(fg),
+    ]);
     const chunks = chunkArray(matrix, RESYNC_CHUNK);
 
     let synced = 0;
     let rowCursor = 2;
     for (const chunk of chunks) {
-        await client.writeRange(`A${rowCursor}:I${rowCursor + chunk.length - 1}`, chunk);
+        await client.writeRange(
+            `A${rowCursor}:I${rowCursor + chunk.length - 1}`,
+            chunk,
+        );
         rowCursor += chunk.length;
-        synced    += chunk.length;
-        const percent = total === 0 ? 100 : Math.round((synced / total) * 1000) / 10;
+        synced += chunk.length;
+        const percent =
+            total === 0 ? 100 : Math.round((synced / total) * 1000) / 10;
         await job.updateProgress({ synced, total, percent });
     }
 
@@ -812,7 +901,7 @@ export const processResyncAll = async (job: Job): Promise<ResyncAllProgress> => 
 
     await prisma.fGSheetSyncFailure.updateMany({
         where: { resolved_at: null },
-        data:  { resolved_at: new Date() },
+        data: { resolved_at: new Date() },
     });
 
     return { synced, total, percent: 100 };
@@ -820,26 +909,35 @@ export const processResyncAll = async (job: Job): Promise<ResyncAllProgress> => 
 
 export const resyncAll = async (): Promise<ResponseResyncAllFGSheetDTO> => {
     const result = await enqueueFGSheetResyncAll();
-    if (result === "disabled")        throw new ServiceUnavailableError("Sheet sync nonaktif");
-    if (result === "already_running") throw new ConflictError("Resync sedang berjalan");
+    if (result === "disabled")
+        throw new ServiceUnavailableError("Sheet sync nonaktif");
+    if (result === "already_running")
+        throw new ConflictError("Resync sedang berjalan");
     return { jobId: RESYNC_ALL_JOB_ID, state: "queued" };
 };
 
-export const getResyncAllStatus = async (): Promise<ResponseFGSheetResyncAllStatusDTO> => {
-    const job = await getQueue().getJob(RESYNC_ALL_JOB_ID);
-    if (!job) throw new NotFoundError("Job resync tidak ditemukan");
-    const rawState = await job.getState();
-    const state = (rawState === "waiting" ? "queued" : rawState) as FGSheetResyncState;
-    if (state === "completed" && job.returnvalue) {
-        return { jobId: RESYNC_ALL_JOB_ID, state, ...(job.returnvalue as ResyncAllProgress) };
-    }
-    const p = job.progress;
-    const progress: ResyncAllProgress =
-        typeof p === "object" && p !== null
-            ? (p as ResyncAllProgress)
-            : { synced: 0, total: 0, percent: 0 };
-    return { jobId: RESYNC_ALL_JOB_ID, state, ...progress };
-};
+export const getResyncAllStatus =
+    async (): Promise<ResponseFGSheetResyncAllStatusDTO> => {
+        const job = await getQueue().getJob(RESYNC_ALL_JOB_ID);
+        if (!job) throw new NotFoundError("Job resync tidak ditemukan");
+        const rawState = await job.getState();
+        const state = (
+            rawState === "waiting" ? "queued" : rawState
+        ) as FGSheetResyncState;
+        if (state === "completed" && job.returnvalue) {
+            return {
+                jobId: RESYNC_ALL_JOB_ID,
+                state,
+                ...(job.returnvalue as ResyncAllProgress),
+            };
+        }
+        const p = job.progress;
+        const progress: ResyncAllProgress =
+            typeof p === "object" && p !== null
+                ? (p as ResyncAllProgress)
+                : { synced: 0, total: 0, percent: 0 };
+        return { jobId: RESYNC_ALL_JOB_ID, state, ...progress };
+    };
 ```
 
 - [ ] **Step 4: `sheet.worker.ts` — branch + guard**
@@ -859,7 +957,7 @@ Processor:
 Guard di kedua handler (baris pertama fungsi):
 
 ```ts
-    if (job.data.action === "resync_all") return; // tidak punya fgId — bukan failure per-record
+if (job.data.action === "resync_all") return; // tidak punya fgId — bukan failure per-record
 ```
 
 (`handleWorkerFailed` dan `handleWorkerCompleted`.)
@@ -869,14 +967,16 @@ Guard di kedua handler (baris pertama fungsi):
 Di `import.worker.ts` `processFGImportJob`, SETELAH `ImportCacheService.remove(...)` dan sebelum `updateProgress(100)`:
 
 ```ts
-    // Sheet stale setelah bulk import — satu resync-all batch, bukan N job per-record
-    const trigger = await enqueueFGSheetResyncAll().catch((e: unknown) => {
-        logger.warn("FG import: gagal enqueue resync-all", { error: (e as Error).message });
-        return "disabled" as const;
+// Sheet stale setelah bulk import — satu resync-all batch, bukan N job per-record
+const trigger = await enqueueFGSheetResyncAll().catch((e: unknown) => {
+    logger.warn("FG import: gagal enqueue resync-all", {
+        error: (e as Error).message,
     });
-    if (trigger === "queued") {
-        warnings.push("Sheet resync-all di-enqueue otomatis setelah import");
-    }
+    return "disabled" as const;
+});
+if (trigger === "queued") {
+    warnings.push("Sheet resync-all di-enqueue otomatis setelah import");
+}
 ```
 
 Import: `import { enqueueFGSheetResyncAll } from "../../sheet/sheet.queue.js";`
@@ -889,21 +989,37 @@ Tambah ke `sheet.service.resync.test.ts` (pola spy `GoogleSheetsClient.prototype
 describe("processResyncAll", () => {
     test("writes header + data chunks + clears leftover + resolves failures", async () => {
         const fg = await createTestFG(); // FG dengan relasi lengkap
-        await prisma.fGSheetSyncFailure.create({ data: { fg_id: fg.id, action: "upsert",
-            error_message: "x", attempt_count: 3, last_attempted_at: new Date() } });
+        await prisma.fGSheetSyncFailure.create({
+            data: {
+                fg_id: fg.id,
+                action: "upsert",
+                error_message: "x",
+                attempt_count: 3,
+                last_attempted_at: new Date(),
+            },
+        });
 
         const progressCalls: unknown[] = [];
-        const fakeJob = { updateProgress: async (p: unknown) => { progressCalls.push(p); } } as any;
+        const fakeJob = {
+            updateProgress: async (p: unknown) => {
+                progressCalls.push(p);
+            },
+        } as any;
 
         const result = await processResyncAll(fakeJob);
 
         expect(writeRangeSpy.mock.calls[0]![0]).toBe("A1:I1"); // header dulu
-        const [dataRange, dataValues] = writeRangeSpy.mock.calls[1] as [string, string[][]];
+        const [dataRange, dataValues] = writeRangeSpy.mock.calls[1] as [
+            string,
+            string[][],
+        ];
         expect(dataRange).toBe(`A2:I${1 + result.total}`);
-        expect(dataValues[0]![0]).toBe(fg.slug ?? "");          // col A = slug
+        expect(dataValues[0]![0]).toBe(fg.slug ?? ""); // col A = slug
         expect(clearRangeSpy).toHaveBeenCalledWith(`A${result.total + 2}:I`);
         expect(progressCalls.at(-1)).toMatchObject({ percent: 100 });
-        const failure = await prisma.fGSheetSyncFailure.findFirst({ where: { fg_id: fg.id } });
+        const failure = await prisma.fGSheetSyncFailure.findFirst({
+            where: { fg_id: fg.id },
+        });
         expect(failure!.resolved_at).not.toBeNull();
     });
 
@@ -919,12 +1035,16 @@ describe("processResyncAll", () => {
 `sheet.worker.test.ts`: tambah test guard —
 
 ```ts
-    test("handleWorkerFailed ignores resync_all jobs", async () => {
-        const job = { data: { action: "resync_all" }, attemptsMade: 3, opts: { attempts: 3 } } as any;
-        await handleWorkerFailed(job, new Error("boom"));
-        const count = await prisma.fGSheetSyncFailure.count();
-        expect(count).toBe(0);
-    });
+test("handleWorkerFailed ignores resync_all jobs", async () => {
+    const job = {
+        data: { action: "resync_all" },
+        attemptsMade: 3,
+        opts: { attempts: 3 },
+    } as any;
+    await handleWorkerFailed(job, new Error("boom"));
+    const count = await prisma.fGSheetSyncFailure.count();
+    expect(count).toBe(0);
+});
 ```
 
 - [ ] **Step 7: Run tests**
@@ -944,11 +1064,13 @@ rtk git commit -m "feat(fg-sheet): resync-all batch job with progress + auto-tri
 ### Task 9: Endpoints resync-all + status
 
 **Files:**
+
 - Modify: `src/modules/application/inventory/fg/sheet/sheet.controller.ts`
 - Modify: `src/modules/application/inventory/fg/sheet/sheet.route.ts`
 - Test: `src/test/inventory/fg/sheet/sheet.route.test.ts`
 
 **Interfaces:**
+
 - Consumes: `resyncAll()`, `getResyncAllStatus()` (Task 8).
 - Produces: `POST /api/app/inventory/fg/sheet/resync-all` → 202; `GET /api/app/inventory/fg/sheet/resync-all/status` → 200.
 
@@ -962,7 +1084,11 @@ Pakai key read yang ada (mis. `inventory:fg:read`) untuk GET status; kalau tidak
 ```ts
 export const resyncAllHandler = async (c: Context) => {
     const data = await sheetService.resyncAll();
-    await logActivity(c, "CREATE", `Resync-all FG sheet enqueued #${data.jobId}`);
+    await logActivity(
+        c,
+        "CREATE",
+        `Resync-all FG sheet enqueued #${data.jobId}`,
+    );
     return sendSuccess(c, data, 202);
 };
 
@@ -991,30 +1117,49 @@ sheetRoute.get(
 - [ ] **Step 4: Integration tests (pola existing di `sheet.route.test.ts` — spy service)**
 
 ```ts
-const resyncAllSpy       = spyOn(sheetService, "resyncAll");
+const resyncAllSpy = spyOn(sheetService, "resyncAll");
 const resyncAllStatusSpy = spyOn(sheetService, "getResyncAllStatus");
 
 describe("POST /api/app/inventory/fg/sheet/resync-all", () => {
     test("202 happy path", async () => {
-        resyncAllSpy.mockImplementation(async () => ({ jobId: "fg-sheet-resync-all", state: "queued" as const }));
-        const res = await app.request("/api/app/inventory/fg/sheet/resync-all", { method: "POST", headers: auth(superToken) });
+        resyncAllSpy.mockImplementation(async () => ({
+            jobId: "fg-sheet-resync-all",
+            state: "queued" as const,
+        }));
+        const res = await app.request(
+            "/api/app/inventory/fg/sheet/resync-all",
+            { method: "POST", headers: auth(superToken) },
+        );
         expect(res.status).toBe(202);
     });
 
     test("409 saat sudah berjalan", async () => {
-        resyncAllSpy.mockImplementation(async () => { throw new ConflictError("Resync sedang berjalan"); });
-        const res = await app.request("/api/app/inventory/fg/sheet/resync-all", { method: "POST", headers: auth(superToken) });
+        resyncAllSpy.mockImplementation(async () => {
+            throw new ConflictError("Resync sedang berjalan");
+        });
+        const res = await app.request(
+            "/api/app/inventory/fg/sheet/resync-all",
+            { method: "POST", headers: auth(superToken) },
+        );
         expect(res.status).toBe(409);
     });
 
     test("503 saat sync nonaktif", async () => {
-        resyncAllSpy.mockImplementation(async () => { throw new ServiceUnavailableError("Sheet sync nonaktif"); });
-        const res = await app.request("/api/app/inventory/fg/sheet/resync-all", { method: "POST", headers: auth(superToken) });
+        resyncAllSpy.mockImplementation(async () => {
+            throw new ServiceUnavailableError("Sheet sync nonaktif");
+        });
+        const res = await app.request(
+            "/api/app/inventory/fg/sheet/resync-all",
+            { method: "POST", headers: auth(superToken) },
+        );
         expect(res.status).toBe(503);
     });
 
     test("403 tanpa permission", async () => {
-        const res = await app.request("/api/app/inventory/fg/sheet/resync-all", { method: "POST", headers: auth(noPermToken) });
+        const res = await app.request(
+            "/api/app/inventory/fg/sheet/resync-all",
+            { method: "POST", headers: auth(noPermToken) },
+        );
         expect(res.status).toBe(403);
     });
 });
@@ -1022,18 +1167,32 @@ describe("POST /api/app/inventory/fg/sheet/resync-all", () => {
 describe("GET /api/app/inventory/fg/sheet/resync-all/status", () => {
     test("200 dengan progress", async () => {
         resyncAllStatusSpy.mockImplementation(async () => ({
-            jobId: "fg-sheet-resync-all", state: "active" as const, synced: 7500, total: 12000, percent: 62.5,
+            jobId: "fg-sheet-resync-all",
+            state: "active" as const,
+            synced: 7500,
+            total: 12000,
+            percent: 62.5,
         }));
-        const res = await app.request("/api/app/inventory/fg/sheet/resync-all/status", { headers: auth(superToken) });
+        const res = await app.request(
+            "/api/app/inventory/fg/sheet/resync-all/status",
+            { headers: auth(superToken) },
+        );
         expect(res.status).toBe(200);
-        const body = await res.json() as { data: { synced: number; percent: number } };
+        const body = (await res.json()) as {
+            data: { synced: number; percent: number };
+        };
         expect(body.data.synced).toBe(7500);
         expect(body.data.percent).toBe(62.5);
     });
 
     test("404 saat job tidak ada", async () => {
-        resyncAllStatusSpy.mockImplementation(async () => { throw new NotFoundError("Job resync tidak ditemukan"); });
-        const res = await app.request("/api/app/inventory/fg/sheet/resync-all/status", { headers: auth(superToken) });
+        resyncAllStatusSpy.mockImplementation(async () => {
+            throw new NotFoundError("Job resync tidak ditemukan");
+        });
+        const res = await app.request(
+            "/api/app/inventory/fg/sheet/resync-all/status",
+            { headers: auth(superToken) },
+        );
         expect(res.status).toBe(404);
     });
 });
@@ -1056,16 +1215,19 @@ rtk git commit -m "feat(fg-sheet): resync-all + status endpoints"
 ### Task 10: Dokumentasi FE + Postman (`_temp/inventory/fg/`)
 
 **Files:**
+
 - Modify: `_temp/inventory/fg/import/README.md`, `_temp/inventory/fg/import/frontend-integration.md`
 - Modify/Create: dokumentasi sheet FG di `_temp/inventory/fg/` (ikuti struktur folder existing; kalau belum ada folder `sheet/`, buat `_temp/inventory/fg/sheet/README.md` + `frontend-integration.md` meniru struktur `import/`)
 - Modify: Postman collection tempat entri FG berada (cari: `rtk grep -rln "resync-failed" docs/ _temp/ --include="*.json"`)
 
 **Interfaces:**
+
 - Consumes: kontrak final Task 1–9.
 
 - [ ] **Step 1: Update dokumen import**
 
 Wajib termuat (spec §8):
+
 1. Header CSV baru: `SLUG, CODE, SAFETY, NAME, CATEGORY, GENDER, SIZE, UOM, DISTRIBUTION, Z VALUE, LEAD TIME` — SLUG menggantikan UID; export mengisi SLUG asli; STATUS/UPDATED BY hanya di export (diabaikan importer).
 2. Kolom SLUG: jangan diisi/diedit manual; datang dari export. Error `"SLUG tidak dikenal..."` → user hapus nilai SLUG di baris itu, upload ulang.
 3. Decision matrix 6 case (salin tabel dari spec §3) + teks warning/error verbatim untuk preview UI.
@@ -1075,6 +1237,7 @@ Wajib termuat (spec §8):
 - [ ] **Step 2: Update/buat dokumen sheet + resync-all progress**
 
 Wajib termuat:
+
 1. Endpoint tabel: `POST /api/app/inventory/fg/sheet/resync-all` → 202 `{jobId, state}`; 409 sedang berjalan; 503 nonaktif. `GET /api/app/inventory/fg/sheet/resync-all/status` → 200 `{jobId, state, synced, total, percent}`; 404 belum pernah/expired (>1 jam).
 2. Alur FE: POST → 202 → poll GET status tiap ±2 detik → progress bar dari `synced/total` + `percent` → stop saat `state ∈ {completed, failed}` → 409 saat POST berarti resync sudah jalan → langsung mulai poll.
 3. Contoh response JSON tiap state (queued/active/completed/failed).

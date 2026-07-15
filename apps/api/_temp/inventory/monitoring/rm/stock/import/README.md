@@ -11,6 +11,7 @@
 Import massal **stok RM awal** per gudang RM dari file **CSV/XLSX**. Semantik **SET (replace)**: qty di-overwrite ke nilai dari file, satu `StockMovement` (IN/OUT) di-rekam per row dengan delta != 0. Use case utama: stock opname / initial stock seeding. **Decimal qty supported** (RM bisa pakai satuan KG dengan presisi 2 desimal).
 
 > **Catatan khusus (baca sebelum integrasi):**
+>
 > 1. **SET, bukan ADD.** Qty di file = qty final di stok lokasi tersebut.
 > 2. **Async.** `execute` mengembalikan **202** + `jobId`; hasil via polling `GET /status/:id`.
 > 3. **Redis cache + ganda lock.** Preview di Redis (`rm:stock:import:<id>`, TTL 300s/30m). Lock NX per `import_id` (60s) di service + per `location_id` (120s) di worker.
@@ -24,14 +25,15 @@ Import massal **stok RM awal** per gudang RM dari file **CSV/XLSX**. Semantik **
 
 ## 1. Scope & Fitur
 
-| Fitur | Endpoint | Catatan |
-| :--- | :--- | :--- |
-| Preview upload | `POST /api/app/inventory/monitoring/rm/stock/import/preview` | multipart CSV/XLSX → parse + validasi master → cache → **201** `{import_id,total,valid,invalid}` |
-| Ambil preview | `GET /api/app/inventory/monitoring/rm/stock/import/preview/:import_id` | rows ter-cache + meta (`name`, `unit`, `category`) untuk ditinjau (+ errors per baris) |
-| Execute (enqueue) | `POST /api/app/inventory/monitoring/rm/stock/import/execute` | `{import_id, location_id}` → validate WH RM → lock + enqueue BullMQ → **202** |
-| Status job | `GET /api/app/inventory/monitoring/rm/stock/import/status/:import_id` | state/progress (+ result `{applied,unchanged,skipped,warnings}`/failedReason) |
+| Fitur             | Endpoint                                                               | Catatan                                                                                          |
+| :---------------- | :--------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------- |
+| Preview upload    | `POST /api/app/inventory/monitoring/rm/stock/import/preview`           | multipart CSV/XLSX → parse + validasi master → cache → **201** `{import_id,total,valid,invalid}` |
+| Ambil preview     | `GET /api/app/inventory/monitoring/rm/stock/import/preview/:import_id` | rows ter-cache + meta (`name`, `unit`, `category`) untuk ditinjau (+ errors per baris)           |
+| Execute (enqueue) | `POST /api/app/inventory/monitoring/rm/stock/import/execute`           | `{import_id, location_id}` → validate WH RM → lock + enqueue BullMQ → **202**                    |
+| Status job        | `GET /api/app/inventory/monitoring/rm/stock/import/status/:import_id`  | state/progress (+ result `{applied,unchanged,skipped,warnings}`/failedReason)                    |
 
 ### Out of scope
+
 - **Mode ADD (delta).** Hanya SET.
 - **Multi-lokasi dalam 1 file.** Satu execute = satu `location_id`.
 - **OUTLET location.** RM hanya di gudang RM.
@@ -89,6 +91,7 @@ Import massal **stok RM awal** per gudang RM dari file **CSV/XLSX**. Semantik **
 ### Mermaid: full lifecycle
 
 Identik FG ([`../../../fg/stock/import/README.md §2`](../../../fg/stock/import/README.md#mermaid-full-lifecycle)) — substitusi:
+
 - header `BARCODE` (bukan `FG CODE`)
 - lookup `prisma.rawMaterial` (bukan `finishGood`)
 - preview row include `unit`+`category` (bukan hanya `name`)
@@ -129,7 +132,10 @@ const sanitizeNumber = (val: unknown): number => {
 
 // RMStock.qty = Decimal(18,2) → tidak pakai .int().
 export const RMStockImportRowSchema = z.object({
-    [RM_STOCK_IMPORT_HEADERS.barcode]: z.string().min(1, "Barcode wajib diisi").max(50),
+    [RM_STOCK_IMPORT_HEADERS.barcode]: z
+        .string()
+        .min(1, "Barcode wajib diisi")
+        .max(50),
     [RM_STOCK_IMPORT_HEADERS.qty]: z.preprocess(
         sanitizeNumber,
         z.coerce.number().min(0, "Qty harus >= 0"),
@@ -137,37 +143,39 @@ export const RMStockImportRowSchema = z.object({
 });
 ```
 
-| Field (header) | Tipe Zod | Required | Constraint | Catatan |
-| :--- | :--- | :--- | :--- | :--- |
-| `BARCODE` | `z.string()` | ✅ | min 1, max 50 | Match `RawMaterial.barcode` (`@unique`, nullable di DB tapi import tolak null) |
-| `CURRENT STOCK` | `z.preprocess(sanitize, z.coerce.number().min(0))` | ✅ | ≥ 0 (decimal OK) | `12.5` valid; presisi disimpan ke `Decimal(18,2)` |
+| Field (header)  | Tipe Zod                                           | Required | Constraint       | Catatan                                                                        |
+| :-------------- | :------------------------------------------------- | :------- | :--------------- | :----------------------------------------------------------------------------- |
+| `BARCODE`       | `z.string()`                                       | ✅       | min 1, max 50    | Match `RawMaterial.barcode` (`@unique`, nullable di DB tapi import tolak null) |
+| `CURRENT STOCK` | `z.preprocess(sanitize, z.coerce.number().min(0))` | ✅       | ≥ 0 (decimal OK) | `12.5` valid; presisi disimpan ke `Decimal(18,2)`                              |
 
 ### 3.3 `RequestExecuteRMStockImportSchema`
 
 ```ts
 export const RequestExecuteRMStockImportSchema = z.object({
-    import_id: z.string().uuid("Import ID tidak valid"),
+    import_id: z.string().guid("Import ID tidak valid"),
     location_id: z.number().int().positive(),
 });
 
-export type RequestExecuteRMStockImportDTO = z.infer<typeof RequestExecuteRMStockImportSchema>;
+export type RequestExecuteRMStockImportDTO = z.infer<
+    typeof RequestExecuteRMStockImportSchema
+>;
 ```
 
-| Field | Tipe | Required | Catatan |
-| :--- | :--- | :--- | :--- |
-| `import_id` | `string` (UUID v4) | ✅ | Dari response `/preview`. |
-| `location_id` | `number` int positive | ✅ | StockLocation aktif, kind=WAREHOUSE + warehouse_type=RAW_MATERIAL. Selain itu → 400. |
+| Field         | Tipe                  | Required | Catatan                                                                              |
+| :------------ | :-------------------- | :------- | :----------------------------------------------------------------------------------- |
+| `import_id`   | `string` (UUID v4)    | ✅       | Dari response `/preview`.                                                            |
+| `location_id` | `number` int positive | ✅       | StockLocation aktif, kind=WAREHOUSE + warehouse_type=RAW_MATERIAL. Selain itu → 400. |
 
 ### 3.4 `RMStockImportPreviewDTO` (item dalam `rows[]` response `GET /preview/:id`)
 
 ```ts
 export type RMStockImportPreviewDTO = {
     barcode: string;
-    name: string;            // dari RawMaterial.name; "" kalau master miss
+    name: string; // dari RawMaterial.name; "" kalau master miss
     category: string | null; // raw_mat_category?.name ?? null
-    unit: string;            // unit_raw_material.name; "" kalau master miss
+    unit: string; // unit_raw_material.name; "" kalau master miss
     qty: number;
-    errors: string[];        // [] kalau valid
+    errors: string[]; // [] kalau valid
 };
 ```
 
@@ -181,12 +189,12 @@ Identik FG ([`../../../fg/stock/import/README.md §3.5-3.8`](../../../fg/stock/i
 
 Semua endpoint terproteksi `authMiddleware + requireActive`.
 
-| # | Method | Path | Body / Param | Status | Error utama |
-| :--- | :--- | :--- | :--- | :---: | :--- |
-| 1 | POST | `/preview` | multipart `file` (CSV/XLSX) | **201** | 400 (bad file), 413 (>5000 baris) |
-| 2 | GET | `/preview/:import_id` | param | **200** | 404 |
-| 3 | POST | `/execute` | `RequestExecuteRMStockImportSchema` | **202** | 400/404/409 |
-| 4 | GET | `/status/:import_id` | param | **200** | 404 |
+| #   | Method | Path                  | Body / Param                        | Status  | Error utama                       |
+| :-- | :----- | :-------------------- | :---------------------------------- | :-----: | :-------------------------------- |
+| 1   | POST   | `/preview`            | multipart `file` (CSV/XLSX)         | **201** | 400 (bad file), 413 (>5000 baris) |
+| 2   | GET    | `/preview/:import_id` | param                               | **200** | 404                               |
+| 3   | POST   | `/execute`            | `RequestExecuteRMStockImportSchema` | **202** | 400/404/409                       |
+| 4   | GET    | `/status/:import_id`  | param                               | **200** | 404                               |
 
 > Response envelope → [`../../../../../../CONVENTIONS.md`](../../../../../../CONVENTIONS.md). Error → [`../../../../../../ERROR_HANDLING.md`](../../../../../../ERROR_HANDLING.md).
 
@@ -236,9 +244,9 @@ Tidak ada migration baru.
 
 Sama struktur dengan FG ([`../../../fg/stock/import/README.md §6`](../../../fg/stock/import/README.md#6-error-catalog)), dengan substitusi:
 
-| HTTP | Pesan | Trigger | Sumber |
-| :--- | :--- | :--- | :--- |
-| 400 | `Lokasi bukan WH RM` | `location.kind !== "WAREHOUSE" \|\| warehouse_type !== "RAW_MATERIAL"` (termasuk OUTLET tolak) | `import.service.ts:188` |
+| HTTP | Pesan                | Trigger                                                                                        | Sumber                  |
+| :--- | :------------------- | :--------------------------------------------------------------------------------------------- | :---------------------- |
+| 400  | `Lokasi bukan WH RM` | `location.kind !== "WAREHOUSE" \|\| warehouse_type !== "RAW_MATERIAL"` (termasuk OUTLET tolak) | `import.service.ts:188` |
 
 Lainnya identik (400 file invalid, 400 session expired, 400 valid=0, 404 location, 404 job, 404 preview, 409 lock, 413 max rows).
 
@@ -248,12 +256,12 @@ Lainnya identik (400 file invalid, 400 session expired, 400 valid=0, 404 locatio
 
 **Lokasi:** `api/src/test/inventory/monitoring/rm/stock/import/`
 
-| File | Test | Suite |
-| :--- | :---: | :--- |
-| `bulk.test.ts` | 7 | `applyRMStockImport` — SET decimal preserve, delta=0, OUT, missing, dedup, no-stock upsert, empty input |
-| `service.test.ts` | 7 | `preview` + meta, `getPreview` 404, `execute` location validation (404/400 FG/400 OUTLET), enqueue, 409 lock, valid=0 400 |
-| `route.test.ts` | 6 | HTTP via `app.request()`: 401, 201 preview decimal, 202 execute, 400 validation, 200 getPreview |
-| `worker.test.ts` | 3 | `processRMStockImportJob` — e2e decimal, round-trip, invalid-only throws |
+| File              | Test | Suite                                                                                                                     |
+| :---------------- | :--: | :------------------------------------------------------------------------------------------------------------------------ |
+| `bulk.test.ts`    |  7   | `applyRMStockImport` — SET decimal preserve, delta=0, OUT, missing, dedup, no-stock upsert, empty input                   |
+| `service.test.ts` |  7   | `preview` + meta, `getPreview` 404, `execute` location validation (404/400 FG/400 OUTLET), enqueue, 409 lock, valid=0 400 |
+| `route.test.ts`   |  6   | HTTP via `app.request()`: 401, 201 preview decimal, 202 execute, 400 validation, 200 getPreview                           |
+| `worker.test.ts`  |  3   | `processRMStockImportJob` — e2e decimal, round-trip, invalid-only throws                                                  |
 
 **Perintah:** `rtk bun test src/test/inventory/monitoring/rm/stock/import/` — 23 tests, ~1s.
 

@@ -29,7 +29,7 @@ import { z } from "zod";
 export const RequestPositionSchema = z.object({
     division_id: z
         .string({ message: "Division ID wajib diisi" })
-        .uuid("Division ID tidak valid"),
+        .guid("Division ID tidak valid"),
     name: z
         .string({ message: "Nama wajib diisi" })
         .min(1, "Nama wajib diisi")
@@ -45,12 +45,12 @@ export const RequestPositionSchema = z.object({
 
 **Field detail**:
 
-| Field         | Type     | Required | Default | Constraint              | Error msg                             | Catatan                       |
-| :------------ | :------- | :------- | :------ | :---------------------- | :------------------------------------ | :---------------------------- |
-| `division_id` | `string` | ✅       | —       | `uuid()`                | `"Division ID tidak valid"`           | —                             |
-| `name`        | `string` | ✅       | —       | `min(1)`, `max(100)`    | `"Nama wajib diisi"`                  | Tidak ada `slug` di body — server-generated, immutable, **globally unique** (bukan per-division). |
-| `is_system`   | `boolean`| ❌       | `false` | —                        | —                                     | Position bawaan sistem.        |
-| `permissions` | `array`  | ❌       | `[]`    | —                       | —                                     | Disimpan sebagai string array |
+| Field         | Type      | Required | Default | Constraint           | Error msg                   | Catatan                                                                                           |
+| :------------ | :-------- | :------- | :------ | :------------------- | :-------------------------- | :------------------------------------------------------------------------------------------------ |
+| `division_id` | `string`  | ✅       | —       | `uuid()`             | `"Division ID tidak valid"` | —                                                                                                 |
+| `name`        | `string`  | ✅       | —       | `min(1)`, `max(100)` | `"Nama wajib diisi"`        | Tidak ada `slug` di body — server-generated, immutable, **globally unique** (bukan per-division). |
+| `is_system`   | `boolean` | ❌       | `false` | —                    | —                           | Position bawaan sistem.                                                                           |
+| `permissions` | `array`   | ❌       | `[]`    | —                    | —                           | Disimpan sebagai string array                                                                     |
 
 > **`slug` tidak pernah ada di request.** FE **tidak boleh** menampilkan field slug sebagai input form. Duplicate-name check bersifat **global** (bukan per `division_id`) — dua Position dengan nama sama ditolak 409 walau beda division.
 
@@ -58,7 +58,7 @@ export const RequestPositionSchema = z.object({
 
 ```ts
 export const ResponsePositionSchema = RequestPositionSchema.extend({
-    id: z.string().uuid(),
+    id: z.string().guid(),
     slug: z.string(),
     is_system: z.boolean(),
     created_at: z.coerce.date(),
@@ -74,7 +74,7 @@ export const QueryPositionSchema = z.object({
     page: z.coerce.number().int().min(1).default(1),
     take: z.coerce.number().int().min(1).max(100).default(20),
     search: z.string().optional(),
-    division_id: z.string().uuid().optional(),
+    division_id: z.string().guid().optional(),
 });
 ```
 
@@ -90,7 +90,7 @@ import { z } from "zod";
 export const RequestPositionSchema = z.object({
     division_id: z
         .string({ message: "Division ID wajib diisi" })
-        .uuid("Division ID tidak valid"),
+        .guid("Division ID tidak valid"),
     name: z
         .string({ message: "Nama wajib diisi" })
         .min(1, "Nama wajib diisi")
@@ -112,7 +112,7 @@ export type RequestPositionPermissionDTO = z.input<
 >;
 
 export const ResponsePositionSchema = RequestPositionSchema.extend({
-    id: z.string().uuid(),
+    id: z.string().guid(),
     slug: z.string(),
     is_system: z.boolean(),
     created_at: z.coerce.date(),
@@ -126,7 +126,7 @@ export const QueryPositionSchema = z.object({
     page: z.coerce.number().int().min(1).default(1),
     take: z.coerce.number().int().min(1).max(100).default(20),
     search: z.string().optional(),
-    division_id: z.string().uuid().optional(),
+    division_id: z.string().guid().optional(),
 });
 
 export type QueryPositionDTO = z.infer<typeof QueryPositionSchema>;
@@ -138,15 +138,15 @@ export type QueryPositionDTO = z.infer<typeof QueryPositionSchema>;
 
 ## 3. Routing — Endpoint Table
 
-| #   | Method | Path               | Body / Query                   | Body type | Response (status)                            | Error utama     |
-| :-- | :----- | :----------------- | :----------------------------- | :-------- | :------------------------------------------- | :-------------- |
-| 1   | GET    | `/`                | `QueryPositionDTO`             | —         | `{ data: ResponsePositionDTO[]; len }` (200) | 422             |
+| #   | Method | Path               | Body / Query                   | Body type | Response (status)                            | Error utama                                   |
+| :-- | :----- | :----------------- | :----------------------------- | :-------- | :------------------------------------------- | :-------------------------------------------- |
+| 1   | GET    | `/`                | `QueryPositionDTO`             | —         | `{ data: ResponsePositionDTO[]; len }` (200) | 422                                           |
 | 2   | POST   | `/`                | `RequestPositionDTO`           | JSON      | `ResponsePositionDTO` (**201**)              | 422 / 401 / 403 / 409 (nama duplikat, global) |
-| 3   | GET    | `/:id`             | —                              | —         | `ResponsePositionDTO` (200)                  | 404             |
-| 4   | PATCH  | `/:id`             | `Partial<RequestPositionDTO>`  | JSON      | `ResponsePositionDTO` (200)                  | 422 / 404 / 409 (nama duplikat) |
-| 5   | PUT    | `/:id/permissions` | `RequestPositionPermissionDTO` | JSON      | `ResponsePositionDTO` (200)                  | 422 / 404       |
-| 6   | DELETE | `/:id`             | —                              | —         | `{ message }` (200)                          | 404 / 409       |
-| 7   | DELETE | `/:id/hard`        | —                              | —         | `{ message }` (200)                          | 404 / 409       |
+| 3   | GET    | `/:id`             | —                              | —         | `ResponsePositionDTO` (200)                  | 404                                           |
+| 4   | PATCH  | `/:id`             | `Partial<RequestPositionDTO>`  | JSON      | `ResponsePositionDTO` (200)                  | 422 / 404 / 409 (nama duplikat)               |
+| 5   | PUT    | `/:id/permissions` | `RequestPositionPermissionDTO` | JSON      | `ResponsePositionDTO` (200)                  | 422 / 404                                     |
+| 6   | DELETE | `/:id`             | —                              | —         | `{ message }` (200)                          | 404 / 409                                     |
+| 7   | DELETE | `/:id/hard`        | —                              | —         | `{ message }` (200)                          | 404 / 409                                     |
 
 **Header klien**: `Authorization: Bearer <accessToken>`.
 

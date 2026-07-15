@@ -15,17 +15,28 @@
 ```ts
 import { z } from "zod";
 
-export const RM_COUNT_STATUS = ["DRAFT","COUNTING","REVIEW","APPROVED","CANCELLED"] as const;
+export const RM_COUNT_STATUS = [
+    "DRAFT",
+    "COUNTING",
+    "REVIEW",
+    "APPROVED",
+    "CANCELLED",
+] as const;
 export const RMCountStatusSchema = z.enum(RM_COUNT_STATUS);
 
-export const RM_COUNT_ITEM_STATUS = ["PENDING","COUNTED","APPROVED","REJECTED"] as const;
+export const RM_COUNT_ITEM_STATUS = [
+    "PENDING",
+    "COUNTED",
+    "APPROVED",
+    "REJECTED",
+] as const;
 export const RMCountItemStatusSchema = z.enum(RM_COUNT_ITEM_STATUS);
 
 export const RequestRMCountSchema = z.object({
     location_id: z.number().int().positive("Lokasi wajib diisi"),
     notes: z.string().max(1000).optional(),
     scheduled_for: z.coerce.date().optional(),
-    pic_account_id: z.string().uuid("PIC wajib dipilih"),
+    pic_account_id: z.string().guid("PIC wajib dipilih"),
 });
 export type RequestRMCountDTO = z.input<typeof RequestRMCountSchema>;
 
@@ -41,15 +52,26 @@ export type RequestSetItemQtyDTO = z.input<typeof RequestSetItemQtySchema>;
 // Other schemas (add row, reject, reason) — identical to FG.
 
 export const RM_COUNT_SORT_KEYS = [
-    "created_at","updated_at","approved_at","doc_number","scheduled_for",
+    "created_at",
+    "updated_at",
+    "approved_at",
+    "doc_number",
+    "scheduled_for",
 ] as const;
 
 export const QueryRMCountSchema = z.object({
-    page, take, search, status, location_id,
-    pic_account_id: z.string().uuid().optional(),
-    period: z.string().regex(/^\d{4}-\d{2}$/, "Format YYYY-MM").optional(),
+    page,
+    take,
+    search,
+    status,
+    location_id,
+    pic_account_id: z.string().guid().optional(),
+    period: z
+        .string()
+        .regex(/^\d{4}-\d{2}$/, "Format YYYY-MM")
+        .optional(),
     sortBy: z.enum(RM_COUNT_SORT_KEYS).default("created_at").optional(),
-    sortOrder: z.enum(["asc","desc"]).default("desc").optional(),
+    sortOrder: z.enum(["asc", "desc"]).default("desc").optional(),
 });
 
 export const InlineRMSchema = z.object({
@@ -68,7 +90,7 @@ export const InlinePICAccountSchema = z.object({
 export const ResponseRMCountItemSchema = z.object({
     id: z.number(),
     rm: InlineRMSchema,
-    qty_system: z.coerce.number(),       // dari Decimal → number
+    qty_system: z.coerce.number(), // dari Decimal → number
     qty_physical: z.coerce.number().nullable(),
     variance: z.coerce.number().nullable(),
     status: RMCountItemStatusSchema,
@@ -114,11 +136,11 @@ Query rekomendasi: `status=ACTIVE&take=200`. Siapa pun ACTIVE bisa ditunjuk PIC 
 
 ### Tabel ringkas
 
-| Form field | Endpoint | Hook | Doc |
-|---|---|---|---|
+| Form field                         | Endpoint                                  | Hook                                           | Doc                                                                   |
+| ---------------------------------- | ----------------------------------------- | ---------------------------------------------- | --------------------------------------------------------------------- |
 | Warehouse location (Create dialog) | `GET /master/warehouse?type=RAW_MATERIAL` | `useWarehousePicker({ type: "RAW_MATERIAL" })` | [warehouse picker](../../../master/warehouse/frontend-integration.md) |
-| PIC assignee (Create dialog) | `GET /master/account?status=ACTIVE` | `useAccountPicker({ status: "ACTIVE" })` | [account picker](../../../master/account/frontend-integration.md) |
-| RM row (Add Item Row di COUNTING) | `GET /master/rm` | `useRMPicker()` | [rm picker](../../../master/rm/frontend-integration.md) |
+| PIC assignee (Create dialog)       | `GET /master/account?status=ACTIVE`       | `useAccountPicker({ status: "ACTIVE" })`       | [account picker](../../../master/account/frontend-integration.md)     |
+| RM row (Add Item Row di COUNTING)  | `GET /master/rm`                          | `useRMPicker()`                                | [rm picker](../../../master/rm/frontend-integration.md)               |
 
 **Anti-pattern:** ❌ Jangan hardcode list location/PIC; ❌ jangan call `inventory/rm` untuk picker (payload berat); ❌ jangan bikin endpoint lookup duplikat.
 
@@ -145,6 +167,7 @@ const fmtDecimal = (n: number | null | undefined): string =>
 ```
 
 Input form harus pakai `step="0.01"` + `parseFloat` saat submit:
+
 ```tsx
 <input
     type="number"
@@ -156,6 +179,7 @@ Input form harus pakai `step="0.01"` + `parseFloat` saat submit:
 ```
 
 Round-trip:
+
 ```ts
 // FE → BE: kirim number (Zod accept), TIDAK perlu toFixed
 await rmCountService.setItemQty(sessionId, itemId, { qty_physical: 95.5 });
@@ -168,6 +192,7 @@ await rmCountService.setItemQty(sessionId, itemId, { qty_physical: 95.5 });
 ## 4. Lokasi: warehouse only
 
 Saat fetch list lokasi untuk dropdown create, **filter warehouse RM only**:
+
 - Panggil endpoint master/warehouse dengan filter `type=RAW_MATERIAL`
 - BE service `create()` throws 400 untuk lokasi OUTLET (defensive).
 
@@ -198,6 +223,7 @@ stateDiagram-v2
 ## 6. Error catalog
 
 Lihat [README §6](./README.md#6-error-catalog) untuk daftar lengkap. Highlights RM-specific:
+
 - 400 `"RM Count hanya untuk lokasi WAREHOUSE"` — disable submit pada UI kalau lokasi pilihan = OUTLET (defensive)
 - 400 `"Maks 2 desimal"` — show inline error pada qty input
 
@@ -208,6 +234,7 @@ Lihat [README §6](./README.md#6-error-catalog) untuk daftar lengkap. Highlights
 Sama dengan FG revamped — lihat [FG frontend-integration §10](../fg/frontend-integration.md#10-role-aware-ui-guidance-revamp-2026-06-09).
 
 Singkat:
+
 - **Manager**: Create + dropdown PIC via `master/account?status=ACTIVE&exclude_role=DEVELOPER` · review (Approve/Reject + Return for Recount tombol gold saat ada REJECTED) · Approve All saat semua APPROVED + tanpa REJECTED.
 - **PIC ditunjuk**: list auto-filter ke milikku · COUNTING page dengan input Decimal · item 🔒 locked tampil disabled.
 
@@ -215,9 +242,9 @@ Singkat:
 
 ## 8. Integration-ready gate
 
-| Endpoint | Docs | FE Mirror | Parse-test | Postman | Status |
-|---|:-:|:-:|:-:|:-:|:-:|
-| All 13 endpoints | ✅ | 🚧 (FE belum) | 🚧 | ✅ | 🚧 TBD |
+| Endpoint         | Docs |   FE Mirror   | Parse-test | Postman | Status |
+| ---------------- | :--: | :-----------: | :--------: | :-----: | :----: |
+| All 13 endpoints |  ✅  | 🚧 (FE belum) |     🚧     |   ✅    | 🚧 TBD |
 
 Gate ✅ saat FE schema mirror dibuat + parse-test pass.
 

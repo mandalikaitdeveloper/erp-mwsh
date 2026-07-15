@@ -28,6 +28,7 @@
 ## File Map
 
 **Create:**
+
 - `src/modules/application/inventory/fg/sheet/sheet.schema.ts`
 - `src/modules/application/inventory/fg/sheet/sheet.utils.ts`
 - `src/modules/application/inventory/fg/sheet/sheet.queue.ts`
@@ -43,6 +44,7 @@
 - `src/test/inventory/fg/fg.service.sheet-hook.test.ts`
 
 **Modify:**
+
 - `prisma/schema.prisma` — add `FGSheetSyncFailure` model
 - `src/config/env.ts` — add 3 FG sheet env vars
 - `src/config/queue.ts` — add `FG_SHEET_SYNC` to QUEUES
@@ -57,11 +59,13 @@
 ## Task 1: Database + Config
 
 **Files:**
+
 - Modify: `prisma/schema.prisma`
 - Modify: `src/config/env.ts`
 - Modify: `src/config/queue.ts`
 
 **Interfaces:**
+
 - Produces: `prisma.fGSheetSyncFailure` CRUD; `env.FG_SHEET_SYNC_ENABLED`, `env.GOOGLE_FG_SHEET_ID`, `env.GOOGLE_FG_TAB_NAME`; `QUEUES.FG_SHEET_SYNC`
 
 - [x] **Step 1: Add model to prisma/schema.prisma**
@@ -118,10 +122,10 @@ Add after the `// RM` block (after `GOOGLE_RM_TAB_NAME`):
 
 ```ts
 export const QUEUES = {
-  EXAMPLE:        `${prefix}example`,
-  FX_RATE:        `${prefix}fx-rate-refresh`,
-  ACTIVITY_LOG:   `${prefix}activity-log-cleanup`,
-  FG_SHEET_SYNC:  `${prefix}fg-sheet-sync`,
+    EXAMPLE: `${prefix}example`,
+    FX_RATE: `${prefix}fx-rate-refresh`,
+    ACTIVITY_LOG: `${prefix}activity-log-cleanup`,
+    FG_SHEET_SYNC: `${prefix}fg-sheet-sync`,
 } as const;
 ```
 
@@ -156,19 +160,24 @@ rtk git commit -m "feat(fg-sheet): add FGSheetSyncFailure model, env vars, and q
 ## Task 2: Export GoogleSheetsClient + Test Mock Setup
 
 **Files:**
+
 - Modify: `src/lib/google-sheets.ts`
 - Modify: `src/test/setup.ts`
 
 **Interfaces:**
+
 - Produces: `GoogleSheetsClient` as importable value; `resetDatabase` cleans `fGSheetSyncFailure` table
 
 - [x] **Step 1: Export the class in src/lib/google-sheets.ts**
 
 Change line 4 from:
+
 ```ts
 class GoogleSheetsClient {
 ```
+
 to:
+
 ```ts
 export class GoogleSheetsClient {
 ```
@@ -180,7 +189,7 @@ Remove the bottom `export type { GoogleSheetsClient };` line (no longer needed �
 In `resetDatabase()`, add before `await prisma.loggingActivity.deleteMany();`:
 
 ```ts
-  await prisma.fGSheetSyncFailure.deleteMany();
+await prisma.fGSheetSyncFailure.deleteMany();
 ```
 
 - [x] **Step 3: Verify existing tests still pass**
@@ -203,9 +212,11 @@ rtk git commit -m "feat(fg-sheet): export GoogleSheetsClient, add fGSheetSyncFai
 ## Task 3: Schema
 
 **Files:**
+
 - Create: `src/modules/application/inventory/fg/sheet/sheet.schema.ts`
 
 **Interfaces:**
+
 - Produces: `FGSheetSyncJobSchema`, `FGSheetSyncJobDTO`, `ParamResyncFGSheetSchema`, `ParamResyncFGSheetDTO`, `ResponseEnqueueFGSheetSyncDTO`, `ResponseResyncFailedFGSheetDTO`
 
 - [x] **Step 1: Create schema file**
@@ -215,25 +226,25 @@ rtk git commit -m "feat(fg-sheet): export GoogleSheetsClient, add fGSheetSyncFai
 import { z } from "zod";
 
 export const FGSheetSyncJobSchema = z.discriminatedUnion("action", [
-    z.object({ action: z.literal("upsert"), fgId: z.string().uuid() }),
-    z.object({ action: z.literal("delete"), fgId: z.string().uuid() }),
+    z.object({ action: z.literal("upsert"), fgId: z.string().guid() }),
+    z.object({ action: z.literal("delete"), fgId: z.string().guid() }),
 ]);
 export type FGSheetSyncJobDTO = z.infer<typeof FGSheetSyncJobSchema>;
 
 export const ParamResyncFGSheetSchema = z.object({
-    id: z.string().uuid(),
+    id: z.string().guid(),
 });
 export type ParamResyncFGSheetDTO = z.input<typeof ParamResyncFGSheetSchema>;
 
 export type ResponseEnqueueFGSheetSyncDTO = {
-    fgId:  string;
+    fgId: string;
     jobId: string;
     state: "queued";
 };
 
 export type ResponseResyncFailedFGSheetDTO = {
     enqueued: number;
-    total:    number;
+    total: number;
 };
 ```
 
@@ -257,10 +268,12 @@ rtk git commit -m "feat(fg-sheet): add sheet schema and DTOs"
 ## Task 4: Mapper (TDD)
 
 **Files:**
+
 - Create: `src/test/inventory/fg/sheet/sheet.utils.test.ts`
 - Create: `src/modules/application/inventory/fg/sheet/sheet.utils.ts`
 
 **Interfaces:**
+
 - Consumes: `FGWithRelations` (from fg.service.ts pattern: `FinishGood & { size, category, unit, forecast_param }`)
 - Produces: `fgToDataRow(fg): string[]` — 8 values [CODE, SAFETY, NAME, CATEGORY, GENDER, SIZE, UOM, DISTRIBUTION]
 
@@ -280,9 +293,11 @@ rtk git commit -m "feat(fg-sheet): add sheet utils (data row mapper) with TDD"
 ## Task 5: Queue
 
 **Files:**
+
 - Create: `src/modules/application/inventory/fg/sheet/sheet.queue.ts`
 
 **Interfaces:**
+
 - Consumes: `QUEUES.FG_SHEET_SYNC`, `env.FG_SHEET_SYNC_ENABLED`, `FGSheetSyncJobDTO`
 - Produces: `enqueueFGSheetSync(payload: FGSheetSyncJobDTO): Promise<void>`
 
@@ -300,10 +315,12 @@ rtk git commit -m "feat(fg-sheet): add BullMQ queue with dedup jobId"
 ## Task 6: Service — handle (TDD)
 
 **Files:**
+
 - Create: `src/test/inventory/fg/sheet/sheet.service.handle.test.ts`
 - Create: `src/modules/application/inventory/fg/sheet/sheet.service.ts`
 
 **Interfaces:**
+
 - Consumes: `GoogleSheetsClient` (spied), `prisma.finishGood`, `prisma.fGSheetSyncFailure`, `fgToDataRow`, `FGSheetSyncJobDTO`
 - Produces: `handle(job: FGSheetSyncJobDTO): Promise<void>`
 
@@ -316,26 +333,43 @@ import prisma from "../../../../config/prisma.js";
 import { GoogleSheetsClient } from "../../../../lib/google-sheets.js";
 import { handle } from "../../../../modules/application/inventory/fg/sheet/sheet.service.js";
 
-const EXPECTED_HEADERS = ["CODE", "SAFETY", "NAME", "CATEGORY", "GENDER", "SIZE", "UOM", "DISTRIBUTION"];
+const EXPECTED_HEADERS = [
+    "CODE",
+    "SAFETY",
+    "NAME",
+    "CATEGORY",
+    "GENDER",
+    "SIZE",
+    "UOM",
+    "DISTRIBUTION",
+];
 
-const readRangeSpy   = spyOn(GoogleSheetsClient.prototype, "readRange");
-const writeRangeSpy  = spyOn(GoogleSheetsClient.prototype, "writeRange");
+const readRangeSpy = spyOn(GoogleSheetsClient.prototype, "readRange");
+const writeRangeSpy = spyOn(GoogleSheetsClient.prototype, "writeRange");
 const appendRangeSpy = spyOn(GoogleSheetsClient.prototype, "appendRange");
-const deleteRowSpy   = spyOn(GoogleSheetsClient.prototype, "deleteRow");
+const deleteRowSpy = spyOn(GoogleSheetsClient.prototype, "deleteRow");
 
 const BASE_FG = {
-    code:     "SH-FG-001",
-    name:     "Sheet Test FG",
-    size:     77701,
+    code: "SH-FG-001",
+    name: "Sheet Test FG",
+    size: 77701,
     category: "SH-Category",
-    unit:     "PCS",
+    unit: "PCS",
 };
 
 async function cleanupSH() {
-    await prisma.finishGoodForecastParam.deleteMany({ where: { fg: { code: { startsWith: "SH-" } } } });
-    await prisma.finishGood.deleteMany({ where: { code: { startsWith: "SH-" } } });
-    await prisma.finishGoodCategory.deleteMany({ where: { name: { startsWith: "SH-" } } });
-    await prisma.finishGoodSize.deleteMany({ where: { size: { in: [77701] } } });
+    await prisma.finishGoodForecastParam.deleteMany({
+        where: { fg: { code: { startsWith: "SH-" } } },
+    });
+    await prisma.finishGood.deleteMany({
+        where: { code: { startsWith: "SH-" } },
+    });
+    await prisma.finishGoodCategory.deleteMany({
+        where: { name: { startsWith: "SH-" } },
+    });
+    await prisma.finishGoodSize.deleteMany({
+        where: { size: { in: [77701] } },
+    });
     await prisma.fGSheetSyncFailure.deleteMany();
 }
 
@@ -353,38 +387,51 @@ beforeEach(async () => {
 afterEach(cleanupSH);
 
 async function createTestFG(overrides = {}) {
-    const { create } = await import("../../../../modules/application/inventory/fg/fg.service.js");
+    const { create } =
+        await import("../../../../modules/application/inventory/fg/fg.service.js");
     return create({ ...BASE_FG, ...overrides }, "test@test.local");
 }
 
 describe("handle — upsert (new row)", () => {
     test("appends row when UUID not in sheet", async () => {
         await createTestFG();
-        const dbFG = await prisma.finishGood.findFirst({ where: { code: "SH-FG-001" } });
+        const dbFG = await prisma.finishGood.findFirst({
+            where: { code: "SH-FG-001" },
+        });
         expect(dbFG).not.toBeNull();
 
         await handle({ action: "upsert", fgId: dbFG!.id });
 
         expect(appendRangeSpy).toHaveBeenCalledTimes(1);
-        const [range, values] = appendRangeSpy.mock.calls[0] as [string, string[][]];
+        const [range, values] = appendRangeSpy.mock.calls[0] as [
+            string,
+            string[][],
+        ];
         expect(range).toBe("A:I");
-        expect(values[0][0]).toBe(dbFG!.id);    // UUID in col A
+        expect(values[0][0]).toBe(dbFG!.id); // UUID in col A
         expect(values[0][1]).toBe("SH-FG-001"); // CODE in col B
     });
 
     test("auto-resolves existing failures on successful upsert", async () => {
         const fg = await createTestFG();
-        const dbFG = await prisma.finishGood.findFirst({ where: { code: "SH-FG-001" } });
+        const dbFG = await prisma.finishGood.findFirst({
+            where: { code: "SH-FG-001" },
+        });
         await prisma.fGSheetSyncFailure.create({
             data: {
-                fg_id: dbFG!.id, action: "upsert", error_message: "old error",
-                attempt_count: 3, last_attempted_at: new Date(),
+                fg_id: dbFG!.id,
+                action: "upsert",
+                error_message: "old error",
+                attempt_count: 3,
+                last_attempted_at: new Date(),
             },
         });
 
         await handle({ action: "upsert", fgId: dbFG!.id });
 
-        const resolved = await prisma.fGSheetSyncFailure.findFirst({ where: { fg_id: dbFG!.id } });
+        const resolved = await prisma.fGSheetSyncFailure.findFirst({
+            where: { fg_id: dbFG!.id },
+        });
         expect(resolved?.resolved_at).not.toBeNull();
     });
 });
@@ -392,19 +439,24 @@ describe("handle — upsert (new row)", () => {
 describe("handle — upsert (existing row)", () => {
     test("updates B-I when UUID found in sheet at row n", async () => {
         await createTestFG();
-        const dbFG = await prisma.finishGood.findFirst({ where: { code: "SH-FG-001" } });
+        const dbFG = await prisma.finishGood.findFirst({
+            where: { code: "SH-FG-001" },
+        });
 
         // Mock: UUID found at index 0 of A2:A → sheet row 2
         readRangeSpy.mockImplementation(async (range: string) => {
             if (range === "B1:I1") return [EXPECTED_HEADERS];
-            if (range === "A2:A")  return [[dbFG!.id]];
+            if (range === "A2:A") return [[dbFG!.id]];
             return [];
         });
 
         await handle({ action: "upsert", fgId: dbFG!.id });
 
         expect(writeRangeSpy).toHaveBeenCalledTimes(1);
-        const [range, values] = writeRangeSpy.mock.calls[0] as [string, string[][]];
+        const [range, values] = writeRangeSpy.mock.calls[0] as [
+            string,
+            string[][],
+        ];
         expect(range).toBe("B2:I2");
         expect(values[0]).toHaveLength(8); // B-I only, no UUID
         expect(appendRangeSpy).not.toHaveBeenCalled();
@@ -414,7 +466,9 @@ describe("handle — upsert (existing row)", () => {
 describe("handle — delete", () => {
     test("deletes row when UUID found", async () => {
         await createTestFG();
-        const dbFG = await prisma.finishGood.findFirst({ where: { code: "SH-FG-001" } });
+        const dbFG = await prisma.finishGood.findFirst({
+            where: { code: "SH-FG-001" },
+        });
 
         readRangeSpy.mockImplementation(async (range: string) => {
             if (range === "A2:A") return [[dbFG!.id]];
@@ -427,7 +481,10 @@ describe("handle — delete", () => {
     });
 
     test("no-op when UUID not found", async () => {
-        await handle({ action: "delete", fgId: "00000000-0000-0000-0000-000000000001" });
+        await handle({
+            action: "delete",
+            fgId: "00000000-0000-0000-0000-000000000001",
+        });
         expect(deleteRowSpy).not.toHaveBeenCalled();
     });
 });
@@ -435,20 +492,27 @@ describe("handle — delete", () => {
 describe("handle — error cases", () => {
     test("throws on header mismatch", async () => {
         await createTestFG();
-        const dbFG = await prisma.finishGood.findFirst({ where: { code: "SH-FG-001" } });
+        const dbFG = await prisma.finishGood.findFirst({
+            where: { code: "SH-FG-001" },
+        });
 
         readRangeSpy.mockImplementation(async (range: string) => {
             if (range === "B1:I1") return [["WRONG", "HEADERS"]];
             return [];
         });
 
-        await expect(handle({ action: "upsert", fgId: dbFG!.id }))
-            .rejects.toThrow("Sheet header mismatch");
+        await expect(
+            handle({ action: "upsert", fgId: dbFG!.id }),
+        ).rejects.toThrow("Sheet header mismatch");
     });
 
     test("throws when FG not found in DB", async () => {
-        await expect(handle({ action: "upsert", fgId: "00000000-0000-0000-0000-000000000001" }))
-            .rejects.toThrow("not found in DB");
+        await expect(
+            handle({
+                action: "upsert",
+                fgId: "00000000-0000-0000-0000-000000000001",
+            }),
+        ).rejects.toThrow("not found in DB");
     });
 });
 ```
@@ -468,21 +532,40 @@ Expected: `Cannot find module` for `sheet.service.js`.
 import prisma from "../../../../config/prisma.js";
 import { env } from "../../../../config/env.js";
 import { GoogleSheetsClient } from "../../../../lib/google-sheets.js";
-import { NotFoundError, ServiceUnavailableError } from "../../../../lib/errors.js";
+import {
+    NotFoundError,
+    ServiceUnavailableError,
+} from "../../../../lib/errors.js";
 import { fgToDataRow } from "./sheet.utils.js";
 import { enqueueFGSheetSync } from "./sheet.queue.js";
 import { FGSheetSyncJobSchema } from "./sheet.schema.js";
-import type { FGSheetSyncJobDTO, ResponseEnqueueFGSheetSyncDTO, ResponseResyncFailedFGSheetDTO } from "./sheet.schema.js";
+import type {
+    FGSheetSyncJobDTO,
+    ResponseEnqueueFGSheetSyncDTO,
+    ResponseResyncFailedFGSheetDTO,
+} from "./sheet.schema.js";
 import type { FGWithRelations } from "./sheet.utils.js";
 
-const EXPECTED_HEADERS = ["CODE", "SAFETY", "NAME", "CATEGORY", "GENDER", "SIZE", "UOM", "DISTRIBUTION"];
-const HEADER_RANGE      = "B1:I1";
+const EXPECTED_HEADERS = [
+    "CODE",
+    "SAFETY",
+    "NAME",
+    "CATEGORY",
+    "GENDER",
+    "SIZE",
+    "UOM",
+    "DISTRIBUTION",
+];
+const HEADER_RANGE = "B1:I1";
 const UUID_COLUMN_RANGE = "A2:A";
-const APPEND_ANCHOR     = "A:I";
+const APPEND_ANCHOR = "A:I";
 const rowDataRange = (n: number) => `B${n}:I${n}`;
 
 function getClient(): GoogleSheetsClient {
-    return new GoogleSheetsClient(env.GOOGLE_FG_SHEET_ID, env.GOOGLE_FG_TAB_NAME);
+    return new GoogleSheetsClient(
+        env.GOOGLE_FG_SHEET_ID,
+        env.GOOGLE_FG_TAB_NAME,
+    );
 }
 
 export const handle = async (payload: FGSheetSyncJobDTO): Promise<void> => {
@@ -490,29 +573,37 @@ export const handle = async (payload: FGSheetSyncJobDTO): Promise<void> => {
 
     if (payload.action === "upsert") {
         const fg = await prisma.finishGood.findUnique({
-            where:   { id: payload.fgId },
-            include: { size: true, category: true, unit: true, forecast_param: true },
+            where: { id: payload.fgId },
+            include: {
+                size: true,
+                category: true,
+                unit: true,
+                forecast_param: true,
+            },
         });
         if (!fg) throw new Error(`Finish Good ${payload.fgId} not found in DB`);
 
         const headers = await client.readRange(HEADER_RANGE);
         const headerRow = (headers[0] ?? []) as string[];
         if (JSON.stringify(headerRow) !== JSON.stringify(EXPECTED_HEADERS))
-            throw new Error(`Sheet header mismatch. Expected: ${JSON.stringify(EXPECTED_HEADERS)} Got: ${JSON.stringify(headerRow)}`);
+            throw new Error(
+                `Sheet header mismatch. Expected: ${JSON.stringify(EXPECTED_HEADERS)} Got: ${JSON.stringify(headerRow)}`,
+            );
 
         const uuids = await client.readRange(UUID_COLUMN_RANGE);
         const rowIndex = uuids.findIndex((row) => row[0] === payload.fgId);
-        const dataRow  = fgToDataRow(fg as FGWithRelations);
+        const dataRow = fgToDataRow(fg as FGWithRelations);
 
         if (rowIndex === -1) {
-            await client.appendRange(APPEND_ANCHOR, [[payload.fgId, ...dataRow]]);
+            await client.appendRange(APPEND_ANCHOR, [
+                [payload.fgId, ...dataRow],
+            ]);
         } else {
             const sheetRow = rowIndex + 2;
             await client.writeRange(rowDataRange(sheetRow), [dataRow]);
         }
-
     } else {
-        const uuids    = await client.readRange(UUID_COLUMN_RANGE);
+        const uuids = await client.readRange(UUID_COLUMN_RANGE);
         const rowIndex = uuids.findIndex((row) => row[0] === payload.fgId);
         if (rowIndex === -1) return;
 
@@ -522,12 +613,15 @@ export const handle = async (payload: FGSheetSyncJobDTO): Promise<void> => {
 
     await prisma.fGSheetSyncFailure.updateMany({
         where: { fg_id: payload.fgId, resolved_at: null },
-        data:  { resolved_at: new Date() },
+        data: { resolved_at: new Date() },
     });
 };
 
-export const resyncOne = async (id: string): Promise<ResponseEnqueueFGSheetSyncDTO> => {
-    if (!env.FG_SHEET_SYNC_ENABLED) throw new ServiceUnavailableError("Sheet sync nonaktif");
+export const resyncOne = async (
+    id: string,
+): Promise<ResponseEnqueueFGSheetSyncDTO> => {
+    if (!env.FG_SHEET_SYNC_ENABLED)
+        throw new ServiceUnavailableError("Sheet sync nonaktif");
     const fg = await prisma.finishGood.findFirst({ where: { id } });
     if (!fg) throw new NotFoundError("Finish Goods tidak ditemukan");
     const action = fg.deleted_at !== null ? "delete" : "upsert";
@@ -535,30 +629,38 @@ export const resyncOne = async (id: string): Promise<ResponseEnqueueFGSheetSyncD
     return { fgId: id, jobId: `${action}:${id}`, state: "queued" };
 };
 
-export const resyncFailed = async (): Promise<ResponseResyncFailedFGSheetDTO> => {
-    if (!env.FG_SHEET_SYNC_ENABLED) throw new ServiceUnavailableError("Sheet sync nonaktif");
-    const failures = await prisma.fGSheetSyncFailure.findMany({
-        where:  { resolved_at: null },
-        take:   1000,
-        select: { fg_id: true, action: true },
-    });
-    const total = failures.length;
-    let enqueued = 0;
-    for (const f of failures) {
-        const exists = await prisma.finishGood.findFirst({ where: { id: f.fg_id }, select: { id: true } });
-        if (!exists) {
-            await prisma.fGSheetSyncFailure.updateMany({
-                where: { fg_id: f.fg_id, resolved_at: null },
-                data:  { resolved_at: new Date() },
+export const resyncFailed =
+    async (): Promise<ResponseResyncFailedFGSheetDTO> => {
+        if (!env.FG_SHEET_SYNC_ENABLED)
+            throw new ServiceUnavailableError("Sheet sync nonaktif");
+        const failures = await prisma.fGSheetSyncFailure.findMany({
+            where: { resolved_at: null },
+            take: 1000,
+            select: { fg_id: true, action: true },
+        });
+        const total = failures.length;
+        let enqueued = 0;
+        for (const f of failures) {
+            const exists = await prisma.finishGood.findFirst({
+                where: { id: f.fg_id },
+                select: { id: true },
             });
-            continue;
+            if (!exists) {
+                await prisma.fGSheetSyncFailure.updateMany({
+                    where: { fg_id: f.fg_id, resolved_at: null },
+                    data: { resolved_at: new Date() },
+                });
+                continue;
+            }
+            const payload = FGSheetSyncJobSchema.parse({
+                action: f.action,
+                fgId: f.fg_id,
+            });
+            await enqueueFGSheetSync(payload);
+            enqueued++;
         }
-        const payload = FGSheetSyncJobSchema.parse({ action: f.action, fgId: f.fg_id });
-        await enqueueFGSheetSync(payload);
-        enqueued++;
-    }
-    return { enqueued, total };
-};
+        return { enqueued, total };
+    };
 ```
 
 - [x] **Step 4: Run tests to verify pass**
@@ -581,9 +683,11 @@ rtk git commit -m "feat(fg-sheet): add service handle with TDD"
 ## Task 7: Service — resync (TDD)
 
 **Files:**
+
 - Create: `src/test/inventory/fg/sheet/sheet.service.resync.test.ts`
 
 **Interfaces:**
+
 - Consumes: `resyncOne`, `resyncFailed` (already in sheet.service.ts from Task 6)
 - Produces: verified resync logic via tests
 
@@ -593,24 +697,35 @@ rtk git commit -m "feat(fg-sheet): add service handle with TDD"
 // src/test/inventory/fg/sheet/sheet.service.resync.test.ts
 import { describe, test, expect, beforeEach, afterEach, spyOn } from "bun:test";
 import prisma from "../../../../config/prisma.js";
-import { resyncOne, resyncFailed } from "../../../../modules/application/inventory/fg/sheet/sheet.service.js";
+import {
+    resyncOne,
+    resyncFailed,
+} from "../../../../modules/application/inventory/fg/sheet/sheet.service.js";
 import * as sheetQueue from "../../../../modules/application/inventory/fg/sheet/sheet.queue.js";
 
 const enqueueSpy = spyOn(sheetQueue, "enqueueFGSheetSync");
 
 const BASE_FG = {
-    code:     "RS-FG-001",
-    name:     "Resync Test FG",
-    size:     77702,
+    code: "RS-FG-001",
+    name: "Resync Test FG",
+    size: 77702,
     category: "RS-Category",
-    unit:     "PCS",
+    unit: "PCS",
 };
 
 async function cleanupRS() {
-    await prisma.finishGoodForecastParam.deleteMany({ where: { fg: { code: { startsWith: "RS-" } } } });
-    await prisma.finishGood.deleteMany({ where: { code: { startsWith: "RS-" } } });
-    await prisma.finishGoodCategory.deleteMany({ where: { name: { startsWith: "RS-" } } });
-    await prisma.finishGoodSize.deleteMany({ where: { size: { in: [77702] } } });
+    await prisma.finishGoodForecastParam.deleteMany({
+        where: { fg: { code: { startsWith: "RS-" } } },
+    });
+    await prisma.finishGood.deleteMany({
+        where: { code: { startsWith: "RS-" } },
+    });
+    await prisma.finishGoodCategory.deleteMany({
+        where: { name: { startsWith: "RS-" } },
+    });
+    await prisma.finishGoodSize.deleteMany({
+        where: { size: { in: [77702] } },
+    });
     await prisma.fGSheetSyncFailure.deleteMany();
 }
 
@@ -627,7 +742,8 @@ afterEach(async () => {
 });
 
 async function createTestFG(softDeleted = false) {
-    const { create, softDelete } = await import("../../../../modules/application/inventory/fg/fg.service.js");
+    const { create, softDelete } =
+        await import("../../../../modules/application/inventory/fg/fg.service.js");
     const fg = await create({ ...BASE_FG }, "test@test.local");
     if (softDeleted) await softDelete(fg.slug, "test@test.local");
     return prisma.finishGood.findFirst({ where: { code: "RS-FG-001" } });
@@ -636,13 +752,15 @@ async function createTestFG(softDeleted = false) {
 describe("resyncOne", () => {
     test("throws 503 when sync disabled", async () => {
         delete (process.env as Record<string, string>).FG_SHEET_SYNC_ENABLED;
-        await expect(resyncOne("00000000-0000-0000-0000-000000000001"))
-            .rejects.toMatchObject({ statusCode: 503 });
+        await expect(
+            resyncOne("00000000-0000-0000-0000-000000000001"),
+        ).rejects.toMatchObject({ statusCode: 503 });
     });
 
     test("throws 404 when FG not found", async () => {
-        await expect(resyncOne("00000000-0000-0000-0000-000000000001"))
-            .rejects.toMatchObject({ statusCode: 404 });
+        await expect(
+            resyncOne("00000000-0000-0000-0000-000000000001"),
+        ).rejects.toMatchObject({ statusCode: 404 });
     });
 
     test("enqueues upsert for active FG", async () => {
@@ -651,13 +769,19 @@ describe("resyncOne", () => {
         expect(result.state).toBe("queued");
         expect(result.fgId).toBe(fg!.id);
         expect(result.jobId).toBe(`upsert:${fg!.id}`);
-        expect(enqueueSpy).toHaveBeenCalledWith({ action: "upsert", fgId: fg!.id });
+        expect(enqueueSpy).toHaveBeenCalledWith({
+            action: "upsert",
+            fgId: fg!.id,
+        });
     });
 
     test("enqueues delete for soft-deleted FG", async () => {
         const fg = await createTestFG(true);
         await resyncOne(fg!.id);
-        expect(enqueueSpy).toHaveBeenCalledWith({ action: "delete", fgId: fg!.id });
+        expect(enqueueSpy).toHaveBeenCalledWith({
+            action: "delete",
+            fgId: fg!.id,
+        });
     });
 });
 
@@ -670,8 +794,11 @@ describe("resyncFailed", () => {
     test("auto-resolves orphan failures (FG deleted from DB)", async () => {
         await prisma.fGSheetSyncFailure.create({
             data: {
-                fg_id: "00000000-dead-beef-cafe-000000000001", action: "upsert",
-                error_message: "orphan", attempt_count: 3, last_attempted_at: new Date(),
+                fg_id: "00000000-dead-beef-cafe-000000000001",
+                action: "upsert",
+                error_message: "orphan",
+                attempt_count: 3,
+                last_attempted_at: new Date(),
             },
         });
         const result = await resyncFailed();
@@ -687,21 +814,30 @@ describe("resyncFailed", () => {
         const fg = await createTestFG();
         await prisma.fGSheetSyncFailure.create({
             data: {
-                fg_id: fg!.id, action: "upsert",
-                error_message: "Google API error", attempt_count: 3, last_attempted_at: new Date(),
+                fg_id: fg!.id,
+                action: "upsert",
+                error_message: "Google API error",
+                attempt_count: 3,
+                last_attempted_at: new Date(),
             },
         });
         const result = await resyncFailed();
         expect(result.total).toBe(1);
         expect(result.enqueued).toBe(1);
-        expect(enqueueSpy).toHaveBeenCalledWith({ action: "upsert", fgId: fg!.id });
+        expect(enqueueSpy).toHaveBeenCalledWith({
+            action: "upsert",
+            fgId: fg!.id,
+        });
     });
 
     test("already-resolved failures are not re-enqueued", async () => {
         await prisma.fGSheetSyncFailure.create({
             data: {
-                fg_id: "00000000-0000-0000-0000-000000000002", action: "upsert",
-                error_message: "old", attempt_count: 3, last_attempted_at: new Date(),
+                fg_id: "00000000-0000-0000-0000-000000000002",
+                action: "upsert",
+                error_message: "old",
+                attempt_count: 3,
+                last_attempted_at: new Date(),
                 resolved_at: new Date(),
             },
         });
@@ -744,11 +880,13 @@ rtk git commit -m "test(fg-sheet): add resync service tests"
 ## Task 8: Worker (TDD) + Register in worker.ts
 
 **Files:**
+
 - Create: `src/test/inventory/fg/sheet/sheet.worker.test.ts`
 - Create: `src/modules/application/inventory/fg/sheet/sheet.worker.ts`
 - Modify: `src/worker.ts`
 
 **Interfaces:**
+
 - Consumes: `handle` (from sheet.service), `prisma.fGSheetSyncFailure`, `bullConnection`, `QUEUES.FG_SHEET_SYNC`
 - Produces: `createFGSheetSyncWorker(): Worker`
 
@@ -756,7 +894,15 @@ rtk git commit -m "test(fg-sheet): add resync service tests"
 
 ```ts
 // src/test/inventory/fg/sheet/sheet.worker.test.ts
-import { describe, test, expect, beforeEach, afterEach, mock, spyOn } from "bun:test";
+import {
+    describe,
+    test,
+    expect,
+    beforeEach,
+    afterEach,
+    mock,
+    spyOn,
+} from "bun:test";
 import prisma from "../../../../config/prisma.js";
 import * as sheetService from "../../../../modules/application/inventory/fg/sheet/sheet.service.js";
 
@@ -783,7 +929,10 @@ describe("createFGSheetSyncWorker", () => {
 });
 
 // Test failure recording logic (extracted as pure function for testability)
-import { handleWorkerFailed, handleWorkerCompleted } from "../../../../modules/application/inventory/fg/sheet/sheet.worker.js";
+import {
+    handleWorkerFailed,
+    handleWorkerCompleted,
+} from "../../../../modules/application/inventory/fg/sheet/sheet.worker.js";
 
 describe("handleWorkerFailed", () => {
     test("creates failure record only when attempts are exhausted (attemptsMade >= maxAttempts)", async () => {
@@ -795,7 +944,9 @@ describe("handleWorkerFailed", () => {
 
         await handleWorkerFailed(mockJob, new Error("Google API error"));
 
-        const record = await prisma.fGSheetSyncFailure.findFirst({ where: { fg_id: FG_UUID } });
+        const record = await prisma.fGSheetSyncFailure.findFirst({
+            where: { fg_id: FG_UUID },
+        });
         expect(record).not.toBeNull();
         expect(record?.action).toBe("upsert");
         expect(record?.attempt_count).toBe(3);
@@ -811,7 +962,9 @@ describe("handleWorkerFailed", () => {
 
         await handleWorkerFailed(mockJob, new Error("transient error"));
 
-        const record = await prisma.fGSheetSyncFailure.findFirst({ where: { fg_id: FG_UUID } });
+        const record = await prisma.fGSheetSyncFailure.findFirst({
+            where: { fg_id: FG_UUID },
+        });
         expect(record).toBeNull();
     });
 
@@ -825,7 +978,9 @@ describe("handleWorkerFailed", () => {
 
         await handleWorkerFailed(mockJob, new Error(longError));
 
-        const record = await prisma.fGSheetSyncFailure.findFirst({ where: { fg_id: FG_UUID } });
+        const record = await prisma.fGSheetSyncFailure.findFirst({
+            where: { fg_id: FG_UUID },
+        });
         expect(record?.error_message.length).toBe(4000);
     });
 });
@@ -835,21 +990,39 @@ describe("handleWorkerCompleted", () => {
         const OTHER_UUID = "aaaaaaaa-bbbb-cccc-dddd-000000000002";
         await prisma.fGSheetSyncFailure.createMany({
             data: [
-                { fg_id: FG_UUID,    action: "upsert", error_message: "e", attempt_count: 3, last_attempted_at: new Date() },
-                { fg_id: OTHER_UUID, action: "upsert", error_message: "e", attempt_count: 3, last_attempted_at: new Date() },
+                {
+                    fg_id: FG_UUID,
+                    action: "upsert",
+                    error_message: "e",
+                    attempt_count: 3,
+                    last_attempted_at: new Date(),
+                },
+                {
+                    fg_id: OTHER_UUID,
+                    action: "upsert",
+                    error_message: "e",
+                    attempt_count: 3,
+                    last_attempted_at: new Date(),
+                },
             ],
         });
 
         const mockJob = { data: { action: "upsert", fgId: FG_UUID } } as any;
         await handleWorkerCompleted(mockJob);
 
-        const resolved   = await prisma.fGSheetSyncFailure.findFirst({ where: { fg_id: FG_UUID } });
-        const unresolved = await prisma.fGSheetSyncFailure.findFirst({ where: { fg_id: OTHER_UUID } });
+        const resolved = await prisma.fGSheetSyncFailure.findFirst({
+            where: { fg_id: FG_UUID },
+        });
+        const unresolved = await prisma.fGSheetSyncFailure.findFirst({
+            where: { fg_id: OTHER_UUID },
+        });
 
         expect(resolved?.resolved_at).not.toBeNull();
         expect(unresolved?.resolved_at).toBeNull();
 
-        await prisma.fGSheetSyncFailure.deleteMany({ where: { fg_id: OTHER_UUID } });
+        await prisma.fGSheetSyncFailure.deleteMany({
+            where: { fg_id: OTHER_UUID },
+        });
     });
 });
 ```
@@ -883,19 +1056,21 @@ export async function handleWorkerFailed(
     if (job.attemptsMade < maxAttempts) return;
     await prisma.fGSheetSyncFailure.create({
         data: {
-            fg_id:             job.data.fgId,
-            action:            job.data.action,
-            error_message:     (err.message ?? "Unknown error").slice(0, 4000),
-            attempt_count:     job.attemptsMade,
+            fg_id: job.data.fgId,
+            action: job.data.action,
+            error_message: (err.message ?? "Unknown error").slice(0, 4000),
+            attempt_count: job.attemptsMade,
             last_attempted_at: new Date(),
         },
     });
 }
 
-export async function handleWorkerCompleted(job: Job<FGSheetSyncJobDTO>): Promise<void> {
+export async function handleWorkerCompleted(
+    job: Job<FGSheetSyncJobDTO>,
+): Promise<void> {
     await prisma.fGSheetSyncFailure.updateMany({
         where: { fg_id: job.data.fgId, resolved_at: null },
-        data:  { resolved_at: new Date() },
+        data: { resolved_at: new Date() },
     });
 }
 
@@ -909,8 +1084,12 @@ export function createFGSheetSyncWorker(): Worker {
         { connection: bullConnection, concurrency: 1 },
     );
 
-    worker.on("failed", (job, err) => { void handleWorkerFailed(job, err as Error); });
-    worker.on("completed", (job) => { void handleWorkerCompleted(job); });
+    worker.on("failed", (job, err) => {
+        void handleWorkerFailed(job, err as Error);
+    });
+    worker.on("completed", (job) => {
+        void handleWorkerCompleted(job);
+    });
 
     return worker;
 }
@@ -919,15 +1098,19 @@ export function createFGSheetSyncWorker(): Worker {
 - [x] **Step 4: Register in src/worker.ts**
 
 Add after the existing imports:
+
 ```ts
 import { createFGSheetSyncWorker } from "./modules/application/inventory/fg/sheet/sheet.worker.js";
 ```
 
 Add after `workers.push(activityLogWorker);` line and before `bootstrapActivityLogCleanup()`:
+
 ```ts
 const fgSheetWorker = createFGSheetSyncWorker();
 fgSheetWorker.on("error", (err) =>
-    logger.error(`Worker error on queue '${QUEUES.FG_SHEET_SYNC}'`, { error: err.message }),
+    logger.error(`Worker error on queue '${QUEUES.FG_SHEET_SYNC}'`, {
+        error: err.message,
+    }),
 );
 workers.push(fgSheetWorker);
 logger.info(`Registered worker for queue: ${QUEUES.FG_SHEET_SYNC}`);
@@ -953,12 +1136,14 @@ rtk git commit -m "feat(fg-sheet): add worker with failure/completion hooks and 
 ## Task 9: Controller + Routes (TDD) + Mount
 
 **Files:**
+
 - Create: `src/test/inventory/fg/sheet/sheet.route.test.ts`
 - Create: `src/modules/application/inventory/fg/sheet/sheet.controller.ts`
 - Create: `src/modules/application/inventory/fg/sheet/sheet.route.ts`
 - Modify: `src/modules/application/inventory/fg/fg.route.ts`
 
 **Interfaces:**
+
 - Consumes: `resyncOne`, `resyncFailed` from sheet.service; `ParamResyncFGSheetSchema`; `sendSuccess`; `logActivity`
 - Produces: `POST /api/app/inventory/fg/sheet/resync/:id` → 202; `POST /api/app/inventory/fg/sheet/resync-failed` → 202
 
@@ -979,17 +1164,23 @@ const ALL_PERMS = getAllPermissions().map((p) => p.key);
 let superToken: string;
 let noPermToken: string;
 
-const resyncOneSpy   = spyOn(sheetService, "resyncOne");
+const resyncOneSpy = spyOn(sheetService, "resyncOne");
 const resyncFailedSpy = spyOn(sheetService, "resyncFailed");
 
 beforeAll(async () => {
     superToken = await encryptAccess({
-        sub: TEST_SUPERADMIN_ID, role: "superadmin", perms: ALL_PERMS,
-        is_system: true, email: "superadmin@test.local",
+        sub: TEST_SUPERADMIN_ID,
+        role: "superadmin",
+        perms: ALL_PERMS,
+        is_system: true,
+        email: "superadmin@test.local",
     });
     noPermToken = await encryptAccess({
-        sub: TEST_STAFF_ID, role: "staff", perms: [],
-        is_system: false, email: "staff@test.local",
+        sub: TEST_STAFF_ID,
+        role: "staff",
+        perms: [],
+        is_system: false,
+        email: "staff@test.local",
     });
 });
 
@@ -998,81 +1189,113 @@ afterEach(() => {
     resyncFailedSpy.mockReset();
 });
 
-const auth  = (t: string) => ({ Authorization: `Bearer ${t}` });
+const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
 
 const VALID_UUID = "550e8400-e29b-41d4-a716-446655440000";
 
 describe("POST /api/app/inventory/fg/sheet/resync/:id", () => {
     test("202 happy path", async () => {
         resyncOneSpy.mockImplementation(async (id) => ({
-            fgId: id, jobId: `upsert:${id}`, state: "queued" as const,
+            fgId: id,
+            jobId: `upsert:${id}`,
+            state: "queued" as const,
         }));
 
-        const res = await app.request(`/api/app/inventory/fg/sheet/resync/${VALID_UUID}`, {
-            method:  "POST",
-            headers: auth(superToken),
-        });
+        const res = await app.request(
+            `/api/app/inventory/fg/sheet/resync/${VALID_UUID}`,
+            {
+                method: "POST",
+                headers: auth(superToken),
+            },
+        );
 
         expect(res.status).toBe(202);
-        const body = await res.json() as { data: { state: string } };
+        const body = (await res.json()) as { data: { state: string } };
         expect(body.data.state).toBe("queued");
     });
 
     test("400 when id is not a UUID", async () => {
-        const res = await app.request("/api/app/inventory/fg/sheet/resync/not-a-uuid", {
-            method:  "POST",
-            headers: auth(superToken),
-        });
+        const res = await app.request(
+            "/api/app/inventory/fg/sheet/resync/not-a-uuid",
+            {
+                method: "POST",
+                headers: auth(superToken),
+            },
+        );
         expect(res.status).toBe(400);
     });
 
     test("404 when FG not found", async () => {
-        resyncOneSpy.mockImplementation(async () => { throw Object.assign(new Error("not found"), { statusCode: 404 }); });
-
-        const res = await app.request(`/api/app/inventory/fg/sheet/resync/${VALID_UUID}`, {
-            method:  "POST",
-            headers: auth(superToken),
+        resyncOneSpy.mockImplementation(async () => {
+            throw Object.assign(new Error("not found"), { statusCode: 404 });
         });
+
+        const res = await app.request(
+            `/api/app/inventory/fg/sheet/resync/${VALID_UUID}`,
+            {
+                method: "POST",
+                headers: auth(superToken),
+            },
+        );
         expect(res.status).toBe(404);
     });
 
     test("401 without token", async () => {
-        const res = await app.request(`/api/app/inventory/fg/sheet/resync/${VALID_UUID}`, {
-            method: "POST",
-        });
+        const res = await app.request(
+            `/api/app/inventory/fg/sheet/resync/${VALID_UUID}`,
+            {
+                method: "POST",
+            },
+        );
         expect(res.status).toBe(401);
     });
 
     test("403 without permission", async () => {
         resyncOneSpy.mockImplementation(async (id) => ({
-            fgId: id, jobId: `upsert:${id}`, state: "queued" as const,
+            fgId: id,
+            jobId: `upsert:${id}`,
+            state: "queued" as const,
         }));
-        const res = await app.request(`/api/app/inventory/fg/sheet/resync/${VALID_UUID}`, {
-            method:  "POST",
-            headers: auth(noPermToken),
-        });
+        const res = await app.request(
+            `/api/app/inventory/fg/sheet/resync/${VALID_UUID}`,
+            {
+                method: "POST",
+                headers: auth(noPermToken),
+            },
+        );
         expect(res.status).toBe(403);
     });
 });
 
 describe("POST /api/app/inventory/fg/sheet/resync-failed", () => {
     test("202 happy path", async () => {
-        resyncFailedSpy.mockImplementation(async () => ({ enqueued: 5, total: 5 }));
+        resyncFailedSpy.mockImplementation(async () => ({
+            enqueued: 5,
+            total: 5,
+        }));
 
-        const res = await app.request("/api/app/inventory/fg/sheet/resync-failed", {
-            method:  "POST",
-            headers: auth(superToken),
-        });
+        const res = await app.request(
+            "/api/app/inventory/fg/sheet/resync-failed",
+            {
+                method: "POST",
+                headers: auth(superToken),
+            },
+        );
 
         expect(res.status).toBe(202);
-        const body = await res.json() as { data: { enqueued: number; total: number } };
+        const body = (await res.json()) as {
+            data: { enqueued: number; total: number };
+        };
         expect(body.data.enqueued).toBe(5);
     });
 
     test("401 without token", async () => {
-        const res = await app.request("/api/app/inventory/fg/sheet/resync-failed", {
-            method: "POST",
-        });
+        const res = await app.request(
+            "/api/app/inventory/fg/sheet/resync-failed",
+            {
+                method: "POST",
+            },
+        );
         expect(res.status).toBe(401);
     });
 });
@@ -1108,7 +1331,11 @@ export const resyncOneHandler = async (c: Context) => {
 
 export const resyncFailedHandler = async (c: Context) => {
     const data = await sheetService.resyncFailed();
-    await logActivity(c, "CREATE", `Resync FG sheet failures (${data.enqueued}/${data.total})`);
+    await logActivity(
+        c,
+        "CREATE",
+        `Resync FG sheet failures (${data.enqueued}/${data.total})`,
+    );
     return sendSuccess(c, data, 202);
 };
 ```
@@ -1145,11 +1372,13 @@ export default sheetRoute;
 - [x] **Step 5: Mount in fg.route.ts**
 
 Add import after existing imports:
+
 ```ts
 import sheetRoute from "./sheet/sheet.route.js";
 ```
 
 Add after `const fgRoute = new Hono<...>();` and BEFORE any other route registration:
+
 ```ts
 // Sheet sync sub-router — MUST be before /:slug
 fgRoute.route("/sheet", sheetRoute);
@@ -1183,10 +1412,12 @@ rtk git commit -m "feat(fg-sheet): add controller, routes, mount in fg.route.ts 
 ## Task 10: fg.service.ts Hooks (TDD)
 
 **Files:**
+
 - Create: `src/test/inventory/fg/fg.service.sheet-hook.test.ts`
 - Modify: `src/modules/application/inventory/fg/fg.service.ts`
 
 **Interfaces:**
+
 - Consumes: `enqueueFGSheetSync` from sheet.queue (spied); existing fg.service functions
 - Produces: `create/update/softDelete/restore/clean` emit correct BullMQ jobs post-commit
 
@@ -1202,18 +1433,26 @@ import * as sheetQueue from "../../../modules/application/inventory/fg/sheet/she
 const enqueueSpy = spyOn(sheetQueue, "enqueueFGSheetSync");
 
 const BASE_FG = {
-    code:     "HK-FG-001",
-    name:     "Hook Test FG",
-    size:     77703,
+    code: "HK-FG-001",
+    name: "Hook Test FG",
+    size: 77703,
     category: "HK-Category",
-    unit:     "PCS",
+    unit: "PCS",
 };
 
 async function cleanupHK() {
-    await prisma.finishGoodForecastParam.deleteMany({ where: { fg: { code: { startsWith: "HK-" } } } });
-    await prisma.finishGood.deleteMany({ where: { code: { startsWith: "HK-" } } });
-    await prisma.finishGoodCategory.deleteMany({ where: { name: { startsWith: "HK-" } } });
-    await prisma.finishGoodSize.deleteMany({ where: { size: { in: [77703] } } });
+    await prisma.finishGoodForecastParam.deleteMany({
+        where: { fg: { code: { startsWith: "HK-" } } },
+    });
+    await prisma.finishGood.deleteMany({
+        where: { code: { startsWith: "HK-" } },
+    });
+    await prisma.finishGoodCategory.deleteMany({
+        where: { name: { startsWith: "HK-" } },
+    });
+    await prisma.finishGoodSize.deleteMany({
+        where: { size: { in: [77703] } },
+    });
 }
 
 beforeEach(async () => {
@@ -1226,60 +1465,91 @@ afterEach(cleanupHK);
 describe("fg.service — sheet hooks", () => {
     test("create emits upsert job with fg.id", async () => {
         const fg = await fgService.create(BASE_FG, "test@test.local");
-        const dbFG = await prisma.finishGood.findFirst({ where: { code: "HK-FG-001" } });
+        const dbFG = await prisma.finishGood.findFirst({
+            where: { code: "HK-FG-001" },
+        });
 
         expect(enqueueSpy).toHaveBeenCalledTimes(1);
-        expect(enqueueSpy).toHaveBeenCalledWith({ action: "upsert", fgId: dbFG!.id });
+        expect(enqueueSpy).toHaveBeenCalledWith({
+            action: "upsert",
+            fgId: dbFG!.id,
+        });
     });
 
     test("update emits upsert job", async () => {
         await fgService.create(BASE_FG, "test@test.local");
         enqueueSpy.mockClear();
-        const dbFG = await prisma.finishGood.findFirst({ where: { code: "HK-FG-001" } });
+        const dbFG = await prisma.finishGood.findFirst({
+            where: { code: "HK-FG-001" },
+        });
 
-        await fgService.update(dbFG!.slug, { name: "Updated Hook FG" }, "editor@test.local");
+        await fgService.update(
+            dbFG!.slug,
+            { name: "Updated Hook FG" },
+            "editor@test.local",
+        );
 
         expect(enqueueSpy).toHaveBeenCalledTimes(1);
-        expect(enqueueSpy).toHaveBeenCalledWith({ action: "upsert", fgId: dbFG!.id });
+        expect(enqueueSpy).toHaveBeenCalledWith({
+            action: "upsert",
+            fgId: dbFG!.id,
+        });
     });
 
     test("softDelete emits delete job", async () => {
         await fgService.create(BASE_FG, "test@test.local");
         enqueueSpy.mockClear();
-        const dbFG = await prisma.finishGood.findFirst({ where: { code: "HK-FG-001" } });
+        const dbFG = await prisma.finishGood.findFirst({
+            where: { code: "HK-FG-001" },
+        });
 
         await fgService.softDelete(dbFG!.slug, "test@test.local");
 
         expect(enqueueSpy).toHaveBeenCalledTimes(1);
-        expect(enqueueSpy).toHaveBeenCalledWith({ action: "delete", fgId: dbFG!.id });
+        expect(enqueueSpy).toHaveBeenCalledWith({
+            action: "delete",
+            fgId: dbFG!.id,
+        });
     });
 
     test("restore emits upsert job", async () => {
         await fgService.create(BASE_FG, "test@test.local");
-        const dbFG = await prisma.finishGood.findFirst({ where: { code: "HK-FG-001" } });
+        const dbFG = await prisma.finishGood.findFirst({
+            where: { code: "HK-FG-001" },
+        });
         await fgService.softDelete(dbFG!.slug, "test@test.local");
         enqueueSpy.mockClear();
 
         await fgService.restore(dbFG!.slug, "test@test.local");
 
         expect(enqueueSpy).toHaveBeenCalledTimes(1);
-        expect(enqueueSpy).toHaveBeenCalledWith({ action: "upsert", fgId: dbFG!.id });
+        expect(enqueueSpy).toHaveBeenCalledWith({
+            action: "upsert",
+            fgId: dbFG!.id,
+        });
     });
 
     test("clean emits delete job per cleaned FG", async () => {
         await fgService.create(BASE_FG, "test@test.local");
-        const dbFG = await prisma.finishGood.findFirst({ where: { code: "HK-FG-001" } });
+        const dbFG = await prisma.finishGood.findFirst({
+            where: { code: "HK-FG-001" },
+        });
         await fgService.softDelete(dbFG!.slug, "test@test.local");
         enqueueSpy.mockClear();
 
         await fgService.clean();
 
-        expect(enqueueSpy).toHaveBeenCalledWith({ action: "delete", fgId: dbFG!.id });
+        expect(enqueueSpy).toHaveBeenCalledWith({
+            action: "delete",
+            fgId: dbFG!.id,
+        });
     });
 
     test("changeStatus does NOT emit", async () => {
         await fgService.create(BASE_FG, "test@test.local");
-        const dbFG = await prisma.finishGood.findFirst({ where: { code: "HK-FG-001" } });
+        const dbFG = await prisma.finishGood.findFirst({
+            where: { code: "HK-FG-001" },
+        });
         enqueueSpy.mockClear();
 
         await fgService.changeStatus(dbFG!.slug, "INACTIVE", "test@test.local");
@@ -1300,11 +1570,13 @@ Expected: tests run but `enqueueSpy` call assertions fail (no calls yet — hook
 - [x] **Step 3: Add hooks to fg.service.ts**
 
 Add import at the top (after existing imports):
+
 ```ts
 import { enqueueFGSheetSync } from "./sheet/sheet.queue.js";
 ```
 
 Modify `create` — add after `return mapFGResponse(full as FGWithRelations);` inside the transaction return, actually add AFTER the `prisma.$transaction` call returns the result. The function currently is:
+
 ```ts
 export const create = async (...): Promise<ResponseFGDTO> => {
     try {
@@ -1317,6 +1589,7 @@ export const create = async (...): Promise<ResponseFGDTO> => {
 ```
 
 Change to capture result and emit hook:
+
 ```ts
 export const create = async (
     data: RequestFGDTO,
@@ -1325,7 +1598,10 @@ export const create = async (
     try {
         const result = await prisma.$transaction(async (tx) => {
             // ... (unchanged transaction body) ...
-            return { response: mapFGResponse(full as FGWithRelations), id: full.id };
+            return {
+                response: mapFGResponse(full as FGWithRelations),
+                id: full.id,
+            };
         });
         void enqueueFGSheetSync({ action: "upsert", fgId: result.id });
         return result.response;
@@ -1338,6 +1614,7 @@ export const create = async (
 ```
 
 Modify `update` — after the existing `return mapFGResponse(full as FGWithRelations);` inside the transaction, capture `full.id` and emit. Change similar to create:
+
 ```ts
 export const update = async (
     slug: string,
@@ -1347,7 +1624,10 @@ export const update = async (
     // ... (unchanged code) ...
     const result = await prisma.$transaction(async (tx) => {
         // ... (unchanged transaction body, but change the return) ...
-        return { response: mapFGResponse(full as FGWithRelations), id: full.id };
+        return {
+            response: mapFGResponse(full as FGWithRelations),
+            id: full.id,
+        };
     });
     void enqueueFGSheetSync({ action: "upsert", fgId: result.id });
     return result.response;
@@ -1355,6 +1635,7 @@ export const update = async (
 ```
 
 Modify `softDelete` — capture the update result:
+
 ```ts
 export const softDelete = async (
     slug: string,
@@ -1363,18 +1644,21 @@ export const softDelete = async (
     try {
         const fg = await prisma.finishGood.update({
             where: { slug, deleted_at: null },
-            data:  { deleted_at: new Date(), updated_by: actorEmail },
+            data: { deleted_at: new Date(), updated_by: actorEmail },
         });
         void enqueueFGSheetSync({ action: "delete", fgId: fg.id });
     } catch (err) {
         if (isPrismaNotFoundError(err))
-            throw new NotFoundError("Finish Good tidak ditemukan atau sudah dihapus");
+            throw new NotFoundError(
+                "Finish Good tidak ditemukan atau sudah dihapus",
+            );
         throw err;
     }
 };
 ```
 
 Modify `restore` — add hook after the update result (already returns `fg`):
+
 ```ts
 export const restore = async (
     slug: string,
@@ -1382,25 +1666,33 @@ export const restore = async (
 ): Promise<ResponseFGDTO> => {
     try {
         const fg = await prisma.finishGood.update({
-            where:   { slug, deleted_at: { not: null } },
-            data:    { deleted_at: null, updated_by: actorEmail },
-            include: { size: true, category: true, unit: true, forecast_param: true },
+            where: { slug, deleted_at: { not: null } },
+            data: { deleted_at: null, updated_by: actorEmail },
+            include: {
+                size: true,
+                category: true,
+                unit: true,
+                forecast_param: true,
+            },
         });
         void enqueueFGSheetSync({ action: "upsert", fgId: fg.id });
         return mapFGResponse(fg as FGWithRelations);
     } catch (err) {
         if (isPrismaNotFoundError(err))
-            throw new NotFoundError("Finish Good tidak ditemukan atau tidak ada di trash");
+            throw new NotFoundError(
+                "Finish Good tidak ditemukan atau tidak ada di trash",
+            );
         throw err;
     }
 };
 ```
 
 Modify `clean` — query trashed FG ids before deleting:
+
 ```ts
 export const clean = async (): Promise<{ count: number }> => {
     const trashed = await prisma.finishGood.findMany({
-        where:  { deleted_at: { not: null } },
+        where: { deleted_at: { not: null } },
         select: { id: true },
     });
     const { count } = await prisma.finishGood.deleteMany({
