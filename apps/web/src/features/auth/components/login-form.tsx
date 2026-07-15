@@ -34,13 +34,12 @@ export function LoginForm({ next }: LoginFormProps) {
       await login.mutateAsync(data);
 
       // Default ke Dashboard. Hormati `next` hanya jika path internal yang aman
-      // dan bukan halaman auth (cegah balik ke /login atau /register).
+      // dan bukan halaman auth (cegah balik ke /login).
       const isSafeNext =
         !!next &&
         next.startsWith("/") &&
         !next.startsWith("//") &&
-        !next.startsWith("/login") &&
-        !next.startsWith("/register");
+        !next.startsWith("/login");
       const safeNext = isSafeNext ? next : "/";
 
       await router.invalidate();
