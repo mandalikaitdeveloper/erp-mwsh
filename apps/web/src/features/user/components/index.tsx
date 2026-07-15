@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Plus, RotateCcw, Search } from "lucide-react";
+import { FilterX, Plus, Search } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -64,66 +64,70 @@ export function UserManagementPage() {
             </div>
 
             <Card className="border-border rounded-md shadow-none">
-                <CardContent className="flex flex-col gap-4 p-4 md:p-6">
-                    <div className="grid grid-cols-1 gap-3 md:grid-cols-4">
-                        <div className="relative md:col-span-2">
-                            <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-                            <Input
-                                placeholder="Cari email atau nama..."
-                                value={table.search}
-                                onChange={(e) => table.setSearch(e.target.value)}
-                                className="pl-9"
+                <CardContent className="p-4 md:p-6 space-y-4">
+                    <div className="bg-slate-50/50 p-4 rounded-md border border-slate-100 space-y-3">
+                        <div className="grid grid-cols-2 gap-2 md:grid-cols-[1fr_auto_auto_auto] md:items-center">
+                            <div className="relative col-span-2 md:col-span-1">
+                                <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                                <Input
+                                    placeholder="Cari email atau nama..."
+                                    value={table.search}
+                                    onChange={(e) => table.setSearch(e.target.value)}
+                                    className="h-9 text-xs font-medium pl-9 bg-white"
+                                />
+                            </div>
+                            <SelectFilter
+                                value={table.status ?? null}
+                                onChange={(v) => table.setStatus(v as (typeof USER_STATUS)[number])}
+                                onReset={() => table.setStatus(undefined)}
+                                options={STATUS_OPTIONS}
+                                placeholder="Semua Status"
+                                className="min-w-[140px]"
                             />
+                            <SelectFilter
+                                value={table.positionId ?? null}
+                                onChange={(v) => table.setPosition(String(v))}
+                                onReset={() => table.setPosition(undefined)}
+                                options={positionOptions}
+                                isLoading={positionsLoading}
+                                canSearching
+                                placeholder="Semua Posisi"
+                                className="min-w-[140px]"
+                            />
+                            {hasActiveFilters && (
+                                <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={resetFilters}
+                                    className="h-9 px-3 font-bold text-muted-foreground hover:text-foreground"
+                                >
+                                    <FilterX className="h-4 w-4 mr-2" /> Reset
+                                </Button>
+                            )}
                         </div>
-                        <SelectFilter
-                            value={table.status ?? null}
-                            onChange={(v) => table.setStatus(v as (typeof USER_STATUS)[number])}
-                            onReset={() => table.setStatus(undefined)}
-                            options={STATUS_OPTIONS}
-                            placeholder="Semua Status"
-                        />
-                        <SelectFilter
-                            value={table.positionId ?? null}
-                            onChange={(v) => table.setPosition(String(v))}
-                            onReset={() => table.setPosition(undefined)}
-                            options={positionOptions}
-                            isLoading={positionsLoading}
-                            canSearching
-                            placeholder="Semua Posisi"
-                        />
                     </div>
-                    {hasActiveFilters ? (
-                        <div className="flex items-center">
-                            <Button
-                                variant="ghost"
-                                size="sm"
-                                onClick={resetFilters}
-                                className="text-xs"
-                            >
-                                <RotateCcw className="size-3" /> Reset filter
-                            </Button>
-                        </div>
-                    ) : null}
+
+                    <div className="border-t border-border pt-4">
+                        {isLoading ? (
+                            <Skeleton className="h-64 w-full rounded-md" />
+                        ) : (
+                            <DataTable
+                                tableId="user-management-list"
+                                columns={columns}
+                                data={items}
+                                page={table.page}
+                                pageSize={table.take}
+                                total={total}
+                                onPageChange={table.setPage}
+                                onPageSizeChange={table.setPageSize}
+                            />
+                        )}
+                        {isFetching && !isLoading ? (
+                            <p className="text-xs text-muted-foreground mt-2">Memperbarui data…</p>
+                        ) : null}
+                    </div>
                 </CardContent>
             </Card>
-
-            {isLoading ? (
-                <Skeleton className="h-64 w-full rounded-md" />
-            ) : (
-                <DataTable
-                    tableId="user-management-list"
-                    columns={columns}
-                    data={items}
-                    page={table.page}
-                    pageSize={table.take}
-                    total={total}
-                    onPageChange={table.setPage}
-                    onPageSizeChange={table.setPageSize}
-                />
-            )}
-            {isFetching && !isLoading ? (
-                <p className="text-xs text-muted-foreground">Memperbarui data…</p>
-            ) : null}
 
             <CreateUserDialog open={createOpen} onClose={() => setCreateOpen(false)} />
 
