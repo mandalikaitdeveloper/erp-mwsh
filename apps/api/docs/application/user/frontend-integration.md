@@ -163,6 +163,9 @@ export const ResponseUserListSchema = z.object({
     total: z.number().int().nonnegative(),
     page: z.number().int().positive(),
     take: z.number().int().positive(),
+    // Echo-back of the request query (BE list SOP) — FE state lives in the URL,
+    // so this is informational only.
+    query: z.record(z.string(), z.unknown()).optional(),
 });
 export type ResponseUserListDTO = z.infer<typeof ResponseUserListSchema>;
 
@@ -181,7 +184,7 @@ Semua endpoint terproteksi `authenticate` → `requireActive` → `requirePerm(k
 
 | # | Method | Path | Body / Query | Body type | Response (status) | Error utama |
 |---|---|---|---|---|---|---|
-| 1 | GET | `/` | `QueryUserDTO` | — | `{ items: Array<ResponseUserDTO>; total: number; page: number; take: number }` (**200**) | 422 |
+| 1 | GET | `/` | `QueryUserDTO` | — | `{ items: Array<ResponseUserDTO>; total: number; page: number; take: number; query: QueryUserDTO }` (**200**) | 422 |
 | 2 | GET | `/:id` | — | — | `ResponseUserDTO` (**200**) | 404 |
 | 3 | POST | `/` | — | `Omit<RequestUserDTO, 'status'>` | `ResponseUserDTO` (**201**) | 409, 422 |
 | 4 | PATCH | `/:id/profile` | — | `Partial<Pick<RequestUserDTO, 'first_name'\|'last_name'>>` | `{ id, profile, updated_at }` (**200**) | 403, 404, 422 |

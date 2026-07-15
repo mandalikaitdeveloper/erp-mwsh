@@ -48,6 +48,9 @@ export const ResponseUserListSchema = z.object({
     total: z.number().int().nonnegative(),
     page: z.number().int().positive(),
     take: z.number().int().positive(),
+    // Echo-back of the request query (BE list SOP) — FE state lives in the URL,
+    // so this is informational only.
+    query: z.record(z.string(), z.unknown()).optional(),
 });
 export type ResponseUserListDTO = z.infer<typeof ResponseUserListSchema>;
 
