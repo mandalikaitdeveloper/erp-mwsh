@@ -1,4 +1,4 @@
-import { Trash2 } from "lucide-react";
+import { UserX } from "lucide-react";
 import {
     Dialog,
     DialogContent,
@@ -13,11 +13,11 @@ import type { ResponseUserDTO } from "../../user.schema";
 
 type Props = { user: ResponseUserDTO; open: boolean; onClose: () => void };
 
-export function SoftDeleteDialog({ user, open, onClose }: Props) {
-    const { softDelete } = useActionUser(user.id);
+export function SuspendDialog({ user, open, onClose }: Props) {
+    const { changeStatus } = useActionUser(user.id);
 
     const submit = () => {
-        softDelete.mutate(undefined, { onSuccess: onClose });
+        changeStatus.mutate({ status: "SUSPENDED" }, { onSuccess: onClose });
     };
 
     return (
@@ -25,11 +25,11 @@ export function SoftDeleteDialog({ user, open, onClose }: Props) {
             <DialogContent className="max-w-md">
                 <DialogHeader>
                     <DialogTitle className="flex items-center gap-2">
-                        <Trash2 className="size-5 text-amber-500" /> Hapus User
+                        <UserX className="size-5 text-amber-500" /> Suspend User
                     </DialogTitle>
                     <DialogDescription>
-                        User <strong>{user.email}</strong> akan dihapus (soft delete) dan semua
-                        sesi aktifnya dicabut. Data masih bisa dipulihkan oleh admin.
+                        User <strong>{user.email}</strong> akan di-suspend dan semua sesi aktifnya
+                        dicabut. User tetap bisa diaktifkan kembali atau dihapus permanen.
                     </DialogDescription>
                 </DialogHeader>
                 <DialogFooter>
@@ -40,9 +40,9 @@ export function SoftDeleteDialog({ user, open, onClose }: Props) {
                         type="button"
                         variant="destructive"
                         onClick={submit}
-                        disabled={softDelete.isPending}
+                        disabled={changeStatus.isPending}
                     >
-                        Hapus
+                        Suspend
                     </Button>
                 </DialogFooter>
             </DialogContent>

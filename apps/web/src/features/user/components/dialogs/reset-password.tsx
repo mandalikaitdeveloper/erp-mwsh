@@ -14,6 +14,16 @@ import type { ResponseUserDTO } from "../../user.schema";
 
 type Props = { user: ResponseUserDTO; open: boolean; onClose: () => void };
 
+// No ambiguous chars (0/O, 1/l/I) — the admin reads this aloud or copies it.
+const ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789";
+
+/** Prefix guarantees the BE password policy (upper+lower+digit+special, ≥8). */
+function generateTempPassword(): string {
+    const bytes = crypto.getRandomValues(new Uint8Array(10));
+    const random = Array.from(bytes, (b) => ALPHABET[b % ALPHABET.length]).join("");
+    return `Tmp1!${random}`;
+}
+
 export function ResetPasswordDialog({ user, open, onClose }: Props) {
     const { resetPassword } = useActionUser(user.id);
     // Held only in local state and wiped on close — never persisted anywhere.
@@ -29,8 +39,9 @@ export function ResetPasswordDialog({ user, open, onClose }: Props) {
     };
 
     const submit = () => {
-        resetPassword.mutate(undefined, {
-            onSuccess: (data) => setTempPassword(data.temp_password),
+        const password = generateTempPassword();
+        resetPassword.mutate(password, {
+            onSuccess: () => setTempPassword(password),
         });
     };
 

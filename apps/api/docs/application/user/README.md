@@ -7,7 +7,7 @@
 
 Modul administrasi akun ERP: Developer dan position is_system mengelola seluruh siklus akun — buat, ubah profil, ganti posisi, kelola status, reset password, dan hapus. Dirancang terpisah dari self-service `/me` (user kelola data sendiri).
 
-> **Auth guard**: Seluruh endpoint hanya dapat diakses oleh token dengan `role === "developer"` ATAU `is_system === true`. Middleware `requireSystem` menangani ini. Lihat §0.1.
+> **Auth guard**: Setiap endpoint memiliki permission-specific guard — `user:read`, `user:create`, `user:update`, `user:delete`. Middleware `requirePerm` menangani granular authorization per route (lihat §0).
 
 ---
 
@@ -19,33 +19,24 @@ Modul administrasi akun ERP: Developer dan position is_system mengelola seluruh 
 | Source | `src/modules/application/user/` |
 | Tests | `src/test/user/` |
 | Prisma models | `Account`, `User`, `Position` |
-| Middleware | `authenticate` → `requireActive` → `requireSystem` |
-| Middleware baru | `src/middleware/system.ts` (`requireSystem`) |
+| Middleware | `authenticate` → `requireActive` → `requirePerm(<key>)` per route |
 
-### 0.1 Token Payload Change (Approach 1)
+### 0.1 Permission Guard (sejak 2026-07-15)
 
-Fitur ini membutuhkan field `is_system` di PASETO access token. Perubahan dilakukan di:
+Sejak migrasi `requireSystem` → `requirePerm`, setiap endpoint user punya permission key sendiri:
 
-| File | Perubahan |
+| Endpoint | Permission key |
 |---|---|
-| `src/lib/paseto.ts` | Tambah `is_system: boolean` ke `AccessClaims` |
-| `src/types/index.ts` | Tambah `is_system: boolean` ke `RequestUser` |
-| `src/modules/auth/auth.service.ts` | Include `is_system` dari `position` saat `encryptAccess` |
-| `src/middleware/system.ts` | Middleware baru: `requireSystem` |
+| `GET /` (list) | `user:read` |
+| `GET /:id` (detail) | `user:read` |
+| `POST /` (create) | `user:create` |
+| `PATCH /:id/profile` | `user:update` |
+| `PATCH /:id/position` | `user:update` |
+| `PATCH /:id/status` | `user:update` |
+| `POST /:id/reset-password` | `user:update` |
+| `DELETE /:id/hard` | `user:delete` |
 
-```ts
-// src/middleware/system.ts
-export const requireSystem: MiddlewareHandler<{ Variables: { user: RequestUser } }> =
-  async (c, next) => {
-    const user = c.get('user');
-    if (user.role !== 'developer' && !user.is_system) {
-      throw new ForbiddenError('Akses terbatas untuk Developer atau System position');
-    }
-    await next();
-  };
-```
-
-> **Breaking change ringan**: token lama tidak punya `is_system`. Existing sessions akan mendapatkannya otomatis saat refresh token berikutnya.
+Permission key didaftarkan di `src/lib/permissions.ts` sebagai `USER.READ`, `USER.CREATE`, `USER.UPDATE`, `USER.DELETE`. Guard di-enforce oleh `requirePerm(key)` middleware — token tanpa permission key akan mendapat 403.
 
 ---
 
@@ -53,15 +44,14 @@ export const requireSystem: MiddlewareHandler<{ Variables: { user: RequestUser }
 
 | Fitur | Method | Endpoint | Catatan |
 |---|---|---|---|
-| List & filter user | GET | `/api/app/users` | Paginated, search name/email |
+| List & filter user | GET | `/api/app/users` | Paginated, search name/email. **Exclude** akun aktor sendiri + semua akun posisi slug `developer` |
 | Detail user | GET | `/api/app/users/:id` | Account + User + Position |
 | Buat user baru | POST | `/api/app/users` | Account + User dalam satu request |
 | Update profil user | PATCH | `/api/app/users/:id/profile` | first_name, last_name |
 | Ganti posisi user | PATCH | `/api/app/users/:id/position` | Revoke token otomatis |
-| Ubah status user | PATCH | `/api/app/users/:id/status` | ACTIVE/PENDING/SUSPENDED |
-| Reset password | POST | `/api/app/users/:id/reset-password` | Admin set password baru; server tidak generate/kembalikan password (sejak 2026-07-09) |
-| Soft delete | DELETE | `/api/app/users/:id` | Set deleted_at, revoke token |
-| Hard delete | DELETE | `/api/app/users/:id/hard` | Cascade via Prisma |
+| Ubah status user (termasuk suspend/unsuspend) | PATCH | `/api/app/users/:id/status` | Body `{ status }`. `SUSPENDED` = suspend (+revoke semua token); `ACTIVE` = unsuspend. Tidak ada endpoint suspend/unsuspend terpisah. |
+| Reset password | POST | `/api/app/users/:id/reset-password` | Body `{ password }`; server tidak generate/kembalikan password. FE web men-generate temp password client-side dan menampilkannya sekali (lihat frontend-integration §7.3) |
+| Hard delete | DELETE | `/api/app/users/:id/hard` | Hanya jika status SUSPENDED (via `PATCH /:id/status`), cascade via Prisma. Guard atomik `deleteMany` (anti-TOCTOU) |
 
 ### Out of scope
 
@@ -79,7 +69,7 @@ export const requireSystem: MiddlewareHandler<{ Variables: { user: RequestUser }
 
 ```
 user.route.ts
-  authenticate → requireActive → requireSystem
+  authenticate → requireActive → requirePerm(key)
   validate("query" | "json", Schema)
   └─ user.controller.ts
         └─ user.service.ts
@@ -147,7 +137,7 @@ sequenceDiagram
 
 ## 3. DTO / Schemas (SSOT)
 
-**Source**: `src/modules/application/user/user.schema.ts`
+**Source**: `packages/shared/src/user/user.schema.ts` (single source di `@erp/shared`; BE `src/modules/application/user/user.schema.ts` hanya re-export, FE import langsung)
 
 > **Iron Law**: Schema file hanya ekspor base schema. Route layer terapkan `.omit()` / `.pick()` / `.partial()`. Tidak ada `RequestCreate...` / `RequestUpdate...` / `RequestChange...` di schema file.
 
@@ -249,7 +239,7 @@ enum STATUS {
 
 ## 4. Routing
 
-Semua endpoint di-guard: `authenticate` → `requireActive` → `requireSystem`.
+Semua endpoint di-guard: `authenticate` → `requireActive` → `requirePerm(key)`.
 
 | # | Method | Path | Body/Query | Body type | Response | Error utama |
 |---|---|---|---|---|---|---|
@@ -260,8 +250,9 @@ Semua endpoint di-guard: `authenticate` → `requireActive` → `requireSystem`.
 | 5 | PATCH | `/api/app/users/:id/position` | `Pick<RequestUserDTO, 'position_id'>` | JSON | updated position (**200**) | 403, 404, 422 |
 | 6 | PATCH | `/api/app/users/:id/status` | `Pick<RequestUserDTO, 'status'>` | JSON | updated status (**200**) | 403, 404, 422 |
 | 7 | POST | `/api/app/users/:id/reset-password` | `RequestResetPasswordDTO` (`{ password }`) | JSON | `{ success: true }` (**200**) | 403, 404, 422 |
-| 8 | DELETE | `/api/app/users/:id` | — | — | soft delete (**200**) | 403, 404 |
-| 9 | DELETE | `/api/app/users/:id/hard` | — | — | permanent delete (**200**) | 403, 404 |
+| 8 | DELETE | `/api/app/users/:id/hard` | — | — | permanent delete (**200**) | 403, 404, 409 |
+
+> Suspend/unsuspend memakai endpoint #6 (`PATCH /:id/status`) — body `{ "status": "SUSPENDED" }` (revoke semua token) / `{ "status": "ACTIVE" }`. Endpoint `/suspend` & `/unsuspend` terpisah sudah dihapus.
 
 ### Konvensi response
 
@@ -287,12 +278,10 @@ model Account {
   status      STATUS   @default(PENDING)
   position_id String
   position    Position @relation(fields: [position_id], references: [id])
-  deleted_at  DateTime?
   user        User?
   // ...
   @@index([position_id])
   @@index([email, status])
-  @@index([deleted_at])
 }
 
 model User {
@@ -303,7 +292,6 @@ model User {
   // ...
   @@index([first_name])
   @@index([first_name, last_name])
-  @@index([deleted_at])
 }
 
 model Position {
@@ -324,10 +312,11 @@ model Position {
 
 | HTTP | Code | Pesan | Trigger |
 |---|---|---|---|
-| 403 | `FORBIDDEN` | `"Akses terbatas untuk Developer atau System position"` | Bukan Developer/is_system |
+| 403 | `FORBIDDEN` | `"Permission required: user:read"` dll | Token tidak punya permission key yang sesuai |
 | 403 | `FORBIDDEN` | `"Tidak dapat mengelola user dengan posisi Developer atau System"` | Target adalah Developer/is_system |
-| 404 | `NOT_FOUND` | `"User tidak ditemukan"` | Account tidak ada / soft-deleted |
+| 404 | `NOT_FOUND` | `"User tidak ditemukan"` | Account tidak ada |
 | 404 | `NOT_FOUND` | `"Posisi tidak ditemukan"` | position_id tidak valid |
+| 409 | `CONFLICT` | `"User harus di-suspend terlebih dahulu"` | hardDelete target tidak SUSPENDED |
 | 409 | `CONFLICT` | `"Email sudah digunakan"` | Prisma P2002 pada `account.email` |
 | 422 | `VALIDATION_ERROR` | `"Validation failed"` | Zod parse fail — `details` array |
 
@@ -341,19 +330,23 @@ Lokasi: `src/test/user/`
 
 | Suite | Test cases |
 |---|---|
-| `list` | paginated default, search by name, search by email, filter by position, filter by status |
-| `getById` | found, not found, soft-deleted |
-| `create` | sukses (Account+User tx), email duplikat → 409, position tidak ada → 404 |
-| `update` | sukses, target Developer → 403, target not found → 404, no field → 422 |
+| `list` | paginated default, search by name, filter by position, filter by status, **exclude akun aktor**, **exclude posisi slug `developer`**, pagination shape |
+| `getById` | found (semua status), not found |
+| `create` | sukses (Account+User tx), email duplikat → 409, position tidak ada → 404, is_system position boleh dibuat |
+| `update` | sukses, target Developer → 403, target not found → 404 |
 | `changePosition` | sukses + token revoke, target Developer → 403, new position not found → 404 |
-| `changeStatus` | sukses SUSPENDED + token revoke, target Developer → 403 |
-| `resetPassword` | sukses (admin-supplied password) + token revoke, target Developer → 403, password gagal validasi → 422 |
-| `softDelete` | sukses + token revoke, target Developer → 403 |
-| `hardDelete` | sukses cascade, target Developer → 403 |
+| `changeStatus` | sukses SUSPENDED + token revoke, ACTIVE tanpa revoke, target Developer → 403 |
+| `resetPassword` | sukses (admin/FE-supplied password, hashed) + token revoke, target Developer → 403 |
+| `hardDelete` | purge SUSPENDED + cascade, non-SUSPENDED → 409, target protected → 403, unknown → 404. Delete via `deleteMany` guard `status: "SUSPENDED"` (anti-TOCTOU vs unsuspend konkuren) |
 
 ### 7.2 Route test (`user.route.test.ts`)
 
-`app.request()` simulate HTTP. Mencakup: auth guard (401 tanpa token, 403 bukan Developer/is_system), validation (422 body invalid), happy path per endpoint.
+| Suite | Test cases |
+|---|---|
+| `GET /api/app/users` | 401 tanpa token, 403 tanpa `user:read`, 200 list |
+| `PATCH /:id/status (suspend)` | 200 suspend user ACTIVE, 403 tanpa `user:update`, 401 tanpa token |
+| `PATCH /:id/status (unsuspend)` | 200 unsuspend user SUSPENDED, 200 idempoten (ACTIVE→ACTIVE) |
+| `DELETE /:id/hard` | 200 delete user SUSPENDED, 409 user ACTIVE, 403 tanpa `user:delete` |
 
 ### 7.3 Menjalankan test
 
@@ -370,10 +363,9 @@ rtk bun test src/test/user/
 | Create user | `CREATE` | `User created: <email>` |
 | Update profil | `UPDATE` | `User profile updated: <email>` |
 | Ganti posisi | `UPDATE` | `User position changed: <email> → <position.name>` |
-| Ubah status | `UPDATE` | `User status changed: <email> → <STATUS>` |
-| Reset password | `UPDATE` | `User password reset: <email>` |
-| Soft delete | `DELETE` | `User soft-deleted: <email>` |
-| Hard delete | `CLEAN` | `User hard-deleted: <email>` |
+| Ubah status (termasuk suspend/unsuspend) | `UPDATE` | `User status changed: <id> → <STATUS>` |
+| Reset password | `UPDATE` | `User password reset: <id>` |
+| Hard delete | `CLEAN` | `User hard-deleted: <id>` |
 
 ---
 

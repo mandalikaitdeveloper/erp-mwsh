@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { RequestLoginSchema, RequestRefreshSchema, RequestRegisterSchema } from "@/features/auth/auth.schema";
+import { RequestLoginSchema, RequestRefreshSchema } from "@/features/auth/auth.schema";
 
 describe("RequestLoginSchema", () => {
   it("accepts a valid email + password", () => {
@@ -14,31 +14,6 @@ describe("RequestLoginSchema", () => {
 
   it("rejects an empty password (min 1)", () => {
     const r = RequestLoginSchema.safeParse({ email: "a@b.com", password: "" });
-    expect(r.success).toBe(false);
-  });
-});
-
-describe("RequestRegisterSchema", () => {
-  it("accepts first_name without last_name (last_name optional)", () => {
-    const r = RequestRegisterSchema.safeParse({
-      email: "a@b.com",
-      password: "password123",
-      first_name: "Mika",
-    });
-    expect(r.success).toBe(true);
-  });
-
-  it("requires first_name (breaking change: no `name` field)", () => {
-    const r = RequestRegisterSchema.safeParse({ email: "a@b.com", password: "password123" });
-    expect(r.success).toBe(false);
-  });
-
-  it("rejects a password shorter than 8 chars", () => {
-    const r = RequestRegisterSchema.safeParse({
-      email: "a@b.com",
-      password: "short",
-      first_name: "Mika",
-    });
     expect(r.success).toBe(false);
   });
 });

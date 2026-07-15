@@ -83,7 +83,7 @@ export const preview = async (buffer: Buffer, ownerEmail: string): Promise<Respo
         if (!parsed.success) {
             errors.push(...parsed.error.issues.map((iss) => iss.message));
             previewRows.push({
-                slug:      rowObj[RM_IMPORT_HEADERS.slug]    ?? null,
+                slug:      rowObj[RM_IMPORT_HEADERS.slug]    || null,
                 barcode:   rowObj[RM_IMPORT_HEADERS.barcode]  ?? "",
                 name:      rowObj[RM_IMPORT_HEADERS.name]     ?? "",
                 category:  rowObj[RM_IMPORT_HEADERS.category] ?? "",
@@ -99,7 +99,9 @@ export const preview = async (buffer: Buffer, ownerEmail: string): Promise<Respo
         } else {
             const data = parsed.data;
             previewRows.push({
-                slug:      data[RM_IMPORT_HEADERS.slug]    ?? null,
+                // "" (empty cell) must mean "no value" — `??` would keep it and
+                // send "" into the supplier/slug DB validation below
+                slug:      data[RM_IMPORT_HEADERS.slug]    || null,
                 barcode:   data[RM_IMPORT_HEADERS.barcode],
                 name:      data[RM_IMPORT_HEADERS.name],
                 category:  data[RM_IMPORT_HEADERS.category],
@@ -107,7 +109,7 @@ export const preview = async (buffer: Buffer, ownerEmail: string): Promise<Respo
                 min_buy:   data[RM_IMPORT_HEADERS.moq],
                 min_stock: data[RM_IMPORT_HEADERS.minStock],
                 lead_time: data[RM_IMPORT_HEADERS.leadTime],
-                supplier:  data[RM_IMPORT_HEADERS.supplier] ?? null,
+                supplier:  data[RM_IMPORT_HEADERS.supplier] || null,
                 price:     data[RM_IMPORT_HEADERS.price],
                 errors:    [],
                 warnings:  [],

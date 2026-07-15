@@ -1,4 +1,5 @@
 import prisma from "../../../../config/prisma.js";
+import { GetPagination } from "../../../../lib/utils/pagination.js";
 import type { Prisma } from "@prisma/client";
 import type {
     QueryMasterUserDTO,
@@ -14,10 +15,11 @@ export async function listMasterUsers(
     take:  number;
     query: QueryMasterUserDTO;
 }> {
-    const { page = 1, take = 20, search } = query;
+    const { search } = query;
+    const page = Number(query.page ?? 1);
+    const { skip, take } = GetPagination(page, Number(query.take ?? 20));
 
     const where: Prisma.AccountWhereInput = {
-        deleted_at: null,
         status: "ACTIVE",
         position: { is_system: false, slug: { not: "developer" } },
         user: { isNot: null },
@@ -58,7 +60,7 @@ export async function listMasterUsers(
             user: { select: { first_name: true, last_name: true } },
         },
         orderBy: { user: { first_name: "asc" } },
-        skip: (page - 1) * take,
+        skip,
         take,
     });
 

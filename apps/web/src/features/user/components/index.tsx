@@ -16,8 +16,9 @@ import { EditProfileDialog } from "./dialogs/edit-profile";
 import { ChangePositionDialog } from "./dialogs/change-position";
 import { ChangeStatusDialog } from "./dialogs/change-status";
 import { ResetPasswordDialog } from "./dialogs/reset-password";
-import { SoftDeleteDialog } from "./dialogs/soft-delete";
 import { HardDeleteDialog } from "./dialogs/hard-delete";
+import { SuspendDialog } from "./dialogs/suspend";
+import { UnsuspendDialog } from "./dialogs/unsuspend";
 
 type ActiveAction = { user: ResponseUserDTO; action: UserRowAction } | null;
 
@@ -138,8 +139,11 @@ export function UserManagementPage() {
             {active?.action === "reset" ? (
                 <ResetPasswordDialog user={active.user} open onClose={closeAction} />
             ) : null}
-            {active?.action === "soft-delete" ? (
-                <SoftDeleteDialog user={active.user} open onClose={closeAction} />
+            {active?.action === "suspend" ? (
+                <SuspendDialog user={active.user} open onClose={closeAction} />
+            ) : null}
+            {active?.action === "unsuspend" ? (
+                <UnsuspendDialog user={active.user} open onClose={closeAction} />
             ) : null}
             {active?.action === "hard-delete" ? (
                 <HardDeleteDialog user={active.user} open onClose={closeAction} />

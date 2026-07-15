@@ -1,9 +1,11 @@
 import { describe, test, expect, beforeAll } from "bun:test";
 import prisma from "../../config/prisma.js";
+import { hashPassword } from "../../lib/password.js";
 import { decryptRefresh } from "../../lib/paseto.js";
-import { register, login, refresh, logout, me } from "../../modules/auth/auth.service.js";
+import { login, refresh, logout, me } from "../../modules/auth/auth.service.js";
 
 const device = { ip: "127.0.0.1", userAgent: "bun-test/1.0" };
+const PASSWORD = "Password1!";
 let staffRoleId: string;
 
 beforeAll(async () => {
@@ -12,47 +14,27 @@ beforeAll(async () => {
     staffRoleId = role.id;
 });
 
-// ── register ──────────────────────────────────────────────────────────
-describe("register", () => {
-    test("creates account + user and returns account data", async () => {
-        const result = await register({
-            email: "reg1@example.com",
-            password: "Password1!",
-            first_name: "Alice",
-        });
-        expect(result.account.email).toBe("reg1@example.com");
-        expect(result.account.status).toBe("ACTIVE");
-        expect(result.account.user.first_name).toBe("Alice");
-        expect(result.account.user.last_name).toBeNull();
+/** Register was removed — seed accounts directly via Prisma. */
+async function createAccount(email: string, firstName = "Svc") {
+    const acc = await prisma.account.create({
+        data: {
+            email,
+            password: await hashPassword(PASSWORD),
+            status: "ACTIVE",
+            position_id: staffRoleId,
+        },
     });
-
-    test("creates account with last_name", async () => {
-        const result = await register({
-            email: "reg2@example.com",
-            password: "Password1!",
-            first_name: "Bob",
-            last_name: "Smith",
-        });
-        expect(result.account.user.last_name).toBe("Smith");
+    await prisma.user.create({
+        data: { account_id: acc.id, first_name: firstName },
     });
-
-    test("throws ConflictError on duplicate email", async () => {
-        await register({ email: "dup@example.com", password: "Password1!", first_name: "Dup" });
-        expect(
-            register({ email: "dup@example.com", password: "Password1!", first_name: "Dup2" }),
-        ).rejects.toThrow("Email already registered");
-    });
-});
+    return acc;
+}
 
 // ── login ─────────────────────────────────────────────────────────────
 describe("login", () => {
     test("returns user + token pair on valid credentials", async () => {
-        await register({
-            email: "login1@example.com",
-            password: "Password1!",
-            first_name: "Login",
-        });
-        const result = await login({ email: "login1@example.com", password: "Password1!" }, device);
+        await createAccount("login1@example.com", "Login");
+        const result = await login({ email: "login1@example.com", password: PASSWORD }, device);
         expect(result.user.email).toBe("login1@example.com");
         expect(result.accessToken).toMatch(/^v3\.local\./);
         expect(result.refreshToken).toMatch(/^v3\.local\./);
@@ -61,7 +43,7 @@ describe("login", () => {
     });
 
     test("throws UnauthorizedError on wrong password", async () => {
-        await register({ email: "login2@example.com", password: "Password1!", first_name: "X" });
+        await createAccount("login2@example.com");
         expect(
             login({ email: "login2@example.com", password: "WrongPass2@" }, device),
         ).rejects.toThrow("Invalid credentials");
@@ -69,29 +51,29 @@ describe("login", () => {
 
     test("throws UnauthorizedError on unknown email", () => {
         expect(
-            login({ email: "nobody@example.com", password: "Password1!" }, device),
+            login({ email: "nobody@example.com", password: PASSWORD }, device),
         ).rejects.toThrow("Invalid credentials");
     });
 
     test("throws ForbiddenError when account is SUSPENDED", async () => {
-        await register({ email: "suspended@example.com", password: "Password1!", first_name: "S" });
+        await createAccount("suspended@example.com");
         await prisma.account.update({
             where: { email: "suspended@example.com" },
             data: { status: "SUSPENDED" },
         });
         expect(
-            login({ email: "suspended@example.com", password: "Password1!" }, device),
+            login({ email: "suspended@example.com", password: PASSWORD }, device),
         ).rejects.toThrow("Invalid credentials");
     });
 
-    test("throws UnauthorizedError when account is soft-deleted", async () => {
-        await register({ email: "deleted@example.com", password: "Password1!", first_name: "D" });
+    test("throws UnauthorizedError when account is suspended", async () => {
+        await createAccount("deleted@example.com");
         await prisma.account.update({
             where: { email: "deleted@example.com" },
-            data: { deleted_at: new Date() },
+            data: { status: "SUSPENDED" },
         });
         expect(
-            login({ email: "deleted@example.com", password: "Password1!" }, device),
+            login({ email: "deleted@example.com", password: PASSWORD }, device),
         ).rejects.toThrow("Invalid credentials");
     });
 });
@@ -99,9 +81,9 @@ describe("login", () => {
 // ── refresh ───────────────────────────────────────────────────────────
 describe("refresh", () => {
     test("rotates refresh token and returns new token pair", async () => {
-        await register({ email: "ref1@example.com", password: "Password1!", first_name: "R" });
+        await createAccount("ref1@example.com");
         const { refreshToken: rt1 } = await login(
-            { email: "ref1@example.com", password: "Password1!" },
+            { email: "ref1@example.com", password: PASSWORD },
             device,
         );
         const result = await refresh(rt1, device);
@@ -120,9 +102,9 @@ describe("refresh", () => {
     });
 
     test("throws on reuse detection and revokes entire family", async () => {
-        await register({ email: "reuse@example.com", password: "Password1!", first_name: "Reuse" });
+        await createAccount("reuse@example.com");
         const { refreshToken: rt1 } = await login(
-            { email: "reuse@example.com", password: "Password1!" },
+            { email: "reuse@example.com", password: PASSWORD },
             device,
         );
         const { refreshToken: rt2 } = await refresh(rt1, device);
@@ -133,9 +115,9 @@ describe("refresh", () => {
     });
 
     test("throws on expired refresh token", async () => {
-        await register({ email: "expired@example.com", password: "Password1!", first_name: "E" });
+        await createAccount("expired@example.com");
         const { refreshToken: rt } = await login(
-            { email: "expired@example.com", password: "Password1!" },
+            { email: "expired@example.com", password: PASSWORD },
             device,
         );
         // Force expire the token in DB
@@ -148,9 +130,9 @@ describe("refresh", () => {
     });
 
     test("throws UnauthorizedError when account is SUSPENDED and revokes family", async () => {
-        await register({ email: "ref_susp@example.com", password: "Password1!", first_name: "S" });
+        await createAccount("ref_susp@example.com");
         const { refreshToken: rt } = await login(
-            { email: "ref_susp@example.com", password: "Password1!" },
+            { email: "ref_susp@example.com", password: PASSWORD },
             device,
         );
         await prisma.account.update({
@@ -166,15 +148,15 @@ describe("refresh", () => {
         expect(tokens.length).toBe(0);
     });
 
-    test("throws UnauthorizedError when account is soft-deleted and revokes family", async () => {
-        await register({ email: "ref_del@example.com", password: "Password1!", first_name: "D" });
+    test("throws UnauthorizedError when account is suspended and revokes family", async () => {
+        await createAccount("ref_del@example.com");
         const { refreshToken: rt } = await login(
-            { email: "ref_del@example.com", password: "Password1!" },
+            { email: "ref_del@example.com", password: PASSWORD },
             device,
         );
         await prisma.account.update({
             where: { email: "ref_del@example.com" },
-            data: { deleted_at: new Date() },
+            data: { status: "SUSPENDED" },
         });
         await expect(refresh(rt, device)).rejects.toThrow("Invalid credentials");
         // Verify family is revoked
@@ -189,9 +171,9 @@ describe("refresh", () => {
 // ── logout ────────────────────────────────────────────────────────────
 describe("logout", () => {
     test("revokes all tokens in family", async () => {
-        await register({ email: "lo1@example.com", password: "Password1!", first_name: "L" });
+        await createAccount("lo1@example.com");
         const { refreshToken: rt } = await login(
-            { email: "lo1@example.com", password: "Password1!" },
+            { email: "lo1@example.com", password: PASSWORD },
             device,
         );
         await logout(rt);
@@ -210,12 +192,8 @@ describe("logout", () => {
 // ── me ────────────────────────────────────────────────────────────────
 describe("me", () => {
     test("returns account data for active account", async () => {
-        const reg = await register({
-            email: "me1@example.com",
-            password: "Password1!",
-            first_name: "Me",
-        });
-        const result = await me(reg.account.id);
+        const acc = await createAccount("me1@example.com", "Me");
+        const result = await me(acc.id);
         expect(result.account.email).toBe("me1@example.com");
         expect(result.account.profile.first_name).toBe("Me");
         expect(Array.isArray(result.account.permissions)).toBe(true);

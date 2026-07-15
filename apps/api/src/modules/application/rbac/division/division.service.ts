@@ -2,6 +2,7 @@ import prisma from "../../../../config/prisma.js";
 import { ConflictError, NotFoundError } from "../../../../lib/errors.js";
 import { isPrismaNotFoundError, isPrismaUniqueError } from "../../../../lib/prisma-errors.js";
 import { normalizeSlug } from "../../../../lib/utils/normalize-slug.js";
+import { GetPagination } from "../../../../lib/utils/pagination.js";
 import type {
     RequestDivisionDTO,
     QueryDivisionDTO,
@@ -32,8 +33,8 @@ export async function createDivision(data: RequestDivisionDTO) {
 }
 
 export async function listDivisions(query: QueryDivisionDTO) {
-    const page = query.page ?? 1;
-    const take = query.take ?? 20;
+    const page = Number(query.page ?? 1);
+    const { skip, take } = GetPagination(page, Number(query.take ?? 20));
     const search = query.search;
 
     const where = {
@@ -47,7 +48,7 @@ export async function listDivisions(query: QueryDivisionDTO) {
         prisma.division.findMany({
             where,
             orderBy: { name: "asc" },
-            skip: (page - 1) * take,
+            skip,
             take,
         }),
         prisma.division.count({ where }),
@@ -104,11 +105,13 @@ export async function changeVisibilitiesDivision(
         throw new ConflictError("Divisi sudah terlihat");
 
     if (action === "hide") {
-        const activeAccounts = await prisma.account.count({
-            where: { position: { division_id: id }, deleted_at: null },
+        // Account has no soft delete — every row (including SUSPENDED) still
+        // references its position, so any account blocks hiding the division.
+        const accounts = await prisma.account.count({
+            where: { position: { division_id: id } },
         });
-        if (activeAccounts > 0)
-            throw new ConflictError(`Divisi memiliki ${activeAccounts} akun aktif`);
+        if (accounts > 0)
+            throw new ConflictError(`Divisi memiliki ${accounts} akun aktif`);
     }
 
     try {

@@ -8,8 +8,6 @@ import type {
   ResponseMeDTO,
   ResponseRefreshDTO,
   RequestRefreshDTO,
-  ResponseRegisterDTO,
-  RequestRegisterDTO,
 } from "./auth.schema";
 
 // Client (dev): VITE_API_URL="" → same-origin "/api/auth" via Vite proxy.
@@ -53,9 +51,6 @@ async function authFetch<T>(path: string, options: RequestOptions = {}): Promise
   }
   return payload as T;
 }
-
-export const register = (input: RequestRegisterDTO): Promise<ResponseRegisterDTO> =>
-  authFetch<ResponseRegisterDTO>("/register", { method: "POST", json: input });
 
 export const login = (input: RequestLoginDTO): Promise<ResponseLoginDTO> =>
   authFetch<ResponseLoginDTO>("/login", { method: "POST", json: input });

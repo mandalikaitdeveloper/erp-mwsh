@@ -10,9 +10,9 @@ export const requireActive: MiddlewareHandler<{ Variables: { user: RequestUser }
     const accountId = c.get("user").id;
     const account = await prisma.account.findUnique({
         where: { id: accountId },
-        select: { status: true, deleted_at: true },
+        select: { status: true },
     });
-    if (!account || account.deleted_at !== null) {
+    if (!account) {
         throw new UnauthorizedError("Account not found");
     }
     if (account.status !== "ACTIVE") {

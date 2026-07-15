@@ -83,23 +83,21 @@ describe("userService.changeStatus", () => {
 });
 
 describe("userService.resetPassword", () => {
-    it("POSTs /users/:id/reset-password (no body)", async () => {
-        apiFetchMock.mockResolvedValueOnce({ temp_password: "x" } as never);
-        await userService.resetPassword("u1");
-        expect(apiFetchMock).toHaveBeenCalledWith("/users/u1/reset-password", { method: "POST" });
+    it("POSTs /users/:id/reset-password with the generated password", async () => {
+        apiFetchMock.mockResolvedValueOnce({ success: true } as never);
+        await userService.resetPassword("u1", "Tmp1!abcdef");
+        expect(apiFetchMock).toHaveBeenCalledWith("/users/u1/reset-password", {
+            method: "POST",
+            json: { password: "Tmp1!abcdef" },
+        });
     });
 });
 
-describe("userService.softDelete + hardDelete", () => {
-    it("DELETEs /users/:id (soft)", async () => {
-        apiFetchMock.mockResolvedValueOnce({} as never);
-        await userService.softDelete("u1");
-        expect(apiFetchMock).toHaveBeenCalledWith("/users/u1", { method: "DELETE" });
-    });
-
+describe("userService.hardDelete", () => {
     it("DELETEs /users/:id/hard (permanent)", async () => {
         apiFetchMock.mockResolvedValueOnce({} as never);
         await userService.hardDelete("u1");
         expect(apiFetchMock).toHaveBeenCalledWith("/users/u1/hard", { method: "DELETE" });
     });
 });
+

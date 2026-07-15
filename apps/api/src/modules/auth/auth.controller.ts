@@ -6,7 +6,7 @@ import { sendSuccess } from '../../lib/api.response.js';
 import { getValidated } from '../../lib/validator.js';
 import { logActivityFor } from '../../lib/activity-logger.js';
 import * as authService from './auth.service.js';
-import type { RequestRegisterDTO, RequestLoginDTO, RequestRefreshDTO } from './auth.schema.js';
+import type { RequestLoginDTO, RequestRefreshDTO } from './auth.schema.js';
 import type { RequestUser } from '../../types/index.js';
 
 type HonoVars = { Variables: { user: RequestUser } };
@@ -36,13 +36,6 @@ function getDevice(c: Context) {
 
 function getRefreshToken(c: Context, body: RequestRefreshDTO): string | undefined {
   return body.refreshToken ?? getCookie(c, env.REFRESH_COOKIE_NAME);
-}
-
-export async function registerHandler(c: Context) {
-  const input = getValidated<RequestRegisterDTO>(c, 'json');
-  const data = await authService.register(input);
-  await logActivityFor(input.email, 'CREATE', 'User registered account');
-  return sendSuccess(c, data, 201);
 }
 
 export async function loginHandler(c: Context) {

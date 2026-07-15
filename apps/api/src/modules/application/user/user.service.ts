@@ -4,8 +4,10 @@ import {
     ForbiddenError,
     ConflictError,
 } from "../../../lib/errors.js";
-import { isPrismaUniqueError, isPrismaNotFoundError } from "../../../lib/prisma-errors.js";
+import { isPrismaUniqueError } from "../../../lib/prisma-errors.js";
 import { hashPassword } from "../../../lib/password.js";
+import { GetPagination } from "../../../lib/utils/pagination.js";
+import type { PaginatedResponse } from "../../../types/index.js";
 import type { Prisma } from "@prisma/client";
 import type {
     QueryUserDTO,
@@ -33,19 +35,16 @@ const PROFILE_SELECT = {
 
 export async function list(
     query: QueryUserDTO,
-): Promise<{
-    items: Array<ResponseUserDTO>;
-    total: number;
-    page: number;
-    take: number;
-}> {
-    const page = (query.page as number) ?? 1;
-    const take = (query.take as number) ?? 20;
+    actorId: string,
+): Promise<PaginatedResponse<ResponseUserDTO, QueryUserDTO>> {
+    const page = Number(query.page ?? 1);
+    const { skip, take } = GetPagination(page, Number(query.take ?? 20));
     const search = query.search;
     const position_id = query.position_id;
     const status = query.status;
     const where: Prisma.AccountWhereInput = {
-        deleted_at: null,
+        id: { not: actorId },
+        position: { slug: { not: "developer" } },
         ...(status && { status: status as import("@prisma/client").STATUS }),
         ...(position_id && { position_id }),
         ...(search && {
@@ -69,7 +68,7 @@ export async function list(
         prisma.account.findMany({
             where,
             orderBy: { created_at: "desc" },
-            skip: (page - 1) * take,
+            skip,
             take,
             include: {
                 position: { select: POSITION_SELECT },
@@ -104,12 +103,13 @@ export async function list(
         total,
         page,
         take,
+        query, // echo-back — FE uses this to restore filter state (list SOP)
     };
 }
 
 export async function getById(id: string): Promise<ResponseUserDTO> {
     const account = await prisma.account.findFirst({
-        where: { id, deleted_at: null },
+        where: { id },
         include: {
             position: { select: POSITION_SELECT },
             user: { select: PROFILE_SELECT },
@@ -300,9 +300,15 @@ export async function changeStatus(
     await fetchManageable(id);
 
     const result = await prisma.$transaction(async (tx) => {
+        const current = await tx.account.findUnique({
+            where: { id },
+            select: { id: true, status: true },
+        });
+        if (!current) throw new NotFoundError("User tidak ditemukan");
+
         const acc = await tx.account.update({
             where: { id },
-            data: { status: data.status },
+            data: { status: data.status, updated_at: new Date() },
             include: {
                 position: { select: POSITION_SELECT },
                 user: { select: PROFILE_SELECT },
@@ -350,40 +356,35 @@ export async function resetPassword(id: string, newPassword: string): Promise<{ 
     return { success: true };
 }
 
-export async function softDelete(id: string): Promise<{ id: string; deleted_at: Date }> {
-    await fetchManageable(id);
-
-    const updated = await prisma.$transaction(async (tx) => {
-        const acc = await tx.account.update({
-            where: { id },
-            data: { deleted_at: new Date() },
-            select: { id: true, deleted_at: true },
-        });
-        await revokeAllTokens(tx, id);
-        return acc;
-    });
-
-    return { id: updated.id, deleted_at: updated.deleted_at! };
-}
-
 export async function hardDelete(id: string): Promise<{ message: string }> {
     const account = await prisma.account.findFirst({
-        where: { id, deleted_at: null },
+        where: { id, status: "SUSPENDED" },
         include: { position: { select: { slug: true, is_system: true } } },
     });
-    if (!account) throw new NotFoundError("User tidak ditemukan");
+    if (!account) {
+        const live = await prisma.account.findFirst({
+            where: { id },
+            select: { id: true },
+        });
+        if (live) {
+            throw new ConflictError(
+                "User harus di-suspend terlebih dahulu",
+            );
+        }
+        throw new NotFoundError("User tidak ditemukan");
+    }
     if (isProtected(account.position)) {
         throw new ForbiddenError(
             "Tidak dapat mengelola user dengan posisi Developer atau System",
         );
     }
 
-    try {
-        await prisma.account.delete({ where: { id } });
-    } catch (err) {
-        if (isPrismaNotFoundError(err)) throw new NotFoundError("User tidak ditemukan");
-        throw err;
-    }
+    // Re-check status atomically — a concurrent unsuspend between the guard
+    // above and this delete must not purge an active account (TOCTOU).
+    const deleted = await prisma.account.deleteMany({
+        where: { id, status: "SUSPENDED" },
+    });
+    if (deleted.count === 0) throw new NotFoundError("User tidak ditemukan");
     return { message: "User permanently deleted" };
 }
 
@@ -405,7 +406,7 @@ async function revokeAllTokens(
 
 async function fetchManageable(id: string) {
     const account = await prisma.account.findFirst({
-        where: { id, deleted_at: null },
+        where: { id },
         include: { position: { select: POSITION_SELECT } },
     });
     if (!account) throw new NotFoundError("User tidak ditemukan");

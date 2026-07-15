@@ -11,7 +11,6 @@
 import { Route as rootRouteImport } from './app/__root'
 import { Route as applicationRouteRouteImport } from './app/(application)/route'
 import { Route as applicationIndexRouteImport } from './app/(application)/index'
-import { Route as authRegisterRouteImport } from './app/(auth)/register'
 import { Route as authLoginRouteImport } from './app/(auth)/login'
 import { Route as applicationWarehouseIndexRouteImport } from './app/(application)/warehouse/index'
 import { Route as applicationUserIndexRouteImport } from './app/(application)/user/index'
@@ -45,11 +44,6 @@ const applicationIndexRoute = applicationIndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => applicationRouteRoute,
-} as any)
-const authRegisterRoute = authRegisterRouteImport.update({
-  id: '/(auth)/register',
-  path: '/register',
-  getParentRoute: () => rootRouteImport,
 } as any)
 const authLoginRoute = authLoginRouteImport.update({
   id: '/(auth)/login',
@@ -194,7 +188,6 @@ const applicationInventoryRmSuppliersFragranceImportIndexRoute =
 
 export interface FileRoutesByFullPath {
   '/login': typeof authLoginRoute
-  '/register': typeof authRegisterRoute
   '/': typeof applicationIndexRoute
   '/activity-log/': typeof applicationActivityLogIndexRoute
   '/me/': typeof applicationMeIndexRoute
@@ -222,7 +215,6 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/login': typeof authLoginRoute
-  '/register': typeof authRegisterRoute
   '/': typeof applicationIndexRoute
   '/activity-log': typeof applicationActivityLogIndexRoute
   '/me': typeof applicationMeIndexRoute
@@ -252,7 +244,6 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/(application)': typeof applicationRouteRouteWithChildren
   '/(auth)/login': typeof authLoginRoute
-  '/(auth)/register': typeof authRegisterRoute
   '/(application)/': typeof applicationIndexRoute
   '/(application)/activity-log/': typeof applicationActivityLogIndexRoute
   '/(application)/me/': typeof applicationMeIndexRoute
@@ -282,7 +273,6 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/login'
-    | '/register'
     | '/'
     | '/activity-log/'
     | '/me/'
@@ -310,7 +300,6 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/login'
-    | '/register'
     | '/'
     | '/activity-log'
     | '/me'
@@ -339,7 +328,6 @@ export interface FileRouteTypes {
     | '__root__'
     | '/(application)'
     | '/(auth)/login'
-    | '/(auth)/register'
     | '/(application)/'
     | '/(application)/activity-log/'
     | '/(application)/me/'
@@ -369,7 +357,6 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   applicationRouteRoute: typeof applicationRouteRouteWithChildren
   authLoginRoute: typeof authLoginRoute
-  authRegisterRoute: typeof authRegisterRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -387,13 +374,6 @@ declare module '@tanstack/react-router' {
       fullPath: '/'
       preLoaderRoute: typeof applicationIndexRouteImport
       parentRoute: typeof applicationRouteRoute
-    }
-    '/(auth)/register': {
-      id: '/(auth)/register'
-      path: '/register'
-      fullPath: '/register'
-      preLoaderRoute: typeof authRegisterRouteImport
-      parentRoute: typeof rootRouteImport
     }
     '/(auth)/login': {
       id: '/(auth)/login'
@@ -637,7 +617,6 @@ const applicationRouteRouteWithChildren =
 const rootRouteChildren: RootRouteChildren = {
   applicationRouteRoute: applicationRouteRouteWithChildren,
   authLoginRoute: authLoginRoute,
-  authRegisterRoute: authRegisterRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

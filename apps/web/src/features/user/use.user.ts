@@ -3,7 +3,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useSetAtom } from "jotai";
 import { errorAtom, notificationAtom } from "@/shared/store";
-import { FetchError, type ResponseError } from "@/lib/utils/error";
+import { FetchError } from "@/lib/utils/error";
+import type { ApiClientError } from "@/lib/api";
 import { useDebounce } from "@/shared/hooks";
 import { userQueries } from "./user.queries";
 import * as userService from "./user.service";
@@ -38,7 +39,7 @@ export function useFormUser(id?: string) {
     const qc = useQueryClient();
     const invalidate = () => qc.invalidateQueries({ queryKey: ["user.list"] });
 
-    const create = useMutation<ResponseUserDTO, ResponseError, CreateUserDTO>({
+    const create = useMutation<ResponseUserDTO, ApiClientError, CreateUserDTO>({
         mutationFn: (body) => userService.create(body),
         onSuccess: () => {
             setNotif({ title: "Tambah User", message: "User berhasil dibuat" });
@@ -47,7 +48,11 @@ export function useFormUser(id?: string) {
         onError: (err) => FetchError(err, setErr),
     });
 
-    const updateProfile = useMutation<unknown, ResponseError, UpdateProfileDTO>({
+    const updateProfile = useMutation<
+        Pick<ResponseUserDTO, "id" | "profile"> & { updated_at: string },
+        ApiClientError,
+        UpdateProfileDTO
+    >({
         mutationFn: (body) => {
             if (!id) throw new Error("id required");
             return userService.updateProfile(id, body);
@@ -63,7 +68,7 @@ export function useFormUser(id?: string) {
     return { create, updateProfile };
 }
 
-// 6.3 ACTION — changePosition, changeStatus, resetPassword, softDelete, hardDelete
+// 6.3 ACTION — changePosition, changeStatus, resetPassword, hardDelete
 export function useActionUser(id: string) {
     const setErr = useSetAtom(errorAtom);
     const setNotif = useSetAtom(notificationAtom);
@@ -73,7 +78,11 @@ export function useActionUser(id: string) {
         qc.invalidateQueries({ queryKey: ["user.detail", id] });
     };
 
-    const changePosition = useMutation<unknown, ResponseError, ChangePositionDTO>({
+    const changePosition = useMutation<
+        Pick<ResponseUserDTO, "id" | "position"> & { updated_at: string },
+        ApiClientError,
+        ChangePositionDTO
+    >({
         mutationFn: (body) => userService.changePosition(id, body),
         onSuccess: () => {
             setNotif({ title: "Ganti Posisi", message: "Posisi berhasil diubah" });
@@ -82,7 +91,11 @@ export function useActionUser(id: string) {
         onError: (err) => FetchError(err, setErr),
     });
 
-    const changeStatus = useMutation<unknown, ResponseError, ChangeStatusDTO>({
+    const changeStatus = useMutation<
+        Pick<ResponseUserDTO, "id" | "status"> & { updated_at: string },
+        ApiClientError,
+        ChangeStatusDTO
+    >({
         mutationFn: (body) => userService.changeStatus(id, body),
         onSuccess: () => {
             setNotif({ title: "Ubah Status", message: "Status berhasil diubah" });
@@ -91,22 +104,13 @@ export function useActionUser(id: string) {
         onError: (err) => FetchError(err, setErr),
     });
 
-    // Caller shows the returned temp_password ONCE; intentionally no notif here.
-    const resetPassword = useMutation<{ temp_password: string }, ResponseError, void>({
-        mutationFn: () => userService.resetPassword(id),
+    // Caller generates the temp password, shows it ONCE; intentionally no notif here.
+    const resetPassword = useMutation<{ success: true }, ApiClientError, string>({
+        mutationFn: (password) => userService.resetPassword(id, password),
         onError: (err) => FetchError(err, setErr),
     });
 
-    const softDelete = useMutation<unknown, ResponseError, void>({
-        mutationFn: () => userService.softDelete(id),
-        onSuccess: () => {
-            setNotif({ title: "Hapus User", message: "User berhasil dihapus" });
-            invalidate();
-        },
-        onError: (err) => FetchError(err, setErr),
-    });
-
-    const hardDelete = useMutation<unknown, ResponseError, void>({
+    const hardDelete = useMutation<{ message: string }, ApiClientError, void>({
         mutationFn: () => userService.hardDelete(id),
         onSuccess: () => {
             setNotif({ title: "Hapus Permanen", message: "User dihapus secara permanen" });
@@ -115,7 +119,7 @@ export function useActionUser(id: string) {
         onError: (err) => FetchError(err, setErr),
     });
 
-    return { changePosition, changeStatus, resetPassword, softDelete, hardDelete };
+    return { changePosition, changeStatus, resetPassword, hardDelete };
 }
 
 // 6.4 TableState — URL state via TanStack Router

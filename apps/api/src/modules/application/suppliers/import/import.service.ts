@@ -87,7 +87,8 @@ export const preview = async (buffer: Buffer, ownerEmail: string): Promise<Respo
         } else {
             const data = parsed.data;
             previewRows.push({
-                slug:      data[SUPPLIER_IMPORT_HEADERS.slug]      ?? null,
+                // "" (empty SLUG cell) must mean "no slug" — `??` would keep it
+                slug:      data[SUPPLIER_IMPORT_HEADERS.slug]      || null,
                 code:      data[SUPPLIER_IMPORT_HEADERS.code]      ?? null,
                 name:      data[SUPPLIER_IMPORT_HEADERS.name],
                 country:   data[SUPPLIER_IMPORT_HEADERS.country]   ?? null,

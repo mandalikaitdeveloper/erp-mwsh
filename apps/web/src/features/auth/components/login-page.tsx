@@ -45,16 +45,6 @@ export function LoginPage() {
         </Card>
 
         <div className="flex flex-col items-center space-y-4">
-          <div className="text-center text-[13px] text-muted-foreground">
-            Belum memiliki akun?{" "}
-            <Link
-              to="/register"
-              className="font-bold text-primary underline-offset-4 hover:underline transition-colors"
-            >
-              Daftar Sekarang
-            </Link>
-          </div>
-          
           <p className="text-[10px] text-muted-foreground/40 font-medium uppercase tracking-widest">
             © 2026 Mandalika Gold ERP &middot; v1.0.0
           </p>

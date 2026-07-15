@@ -9,10 +9,11 @@ import type {
   RequestResetPasswordDTO,
   ParamUserDTO,
 } from "./user.schema.js";
+import type { RequestUser } from "../../../types/index.js";
 
-export async function listUsersHandler(c: Context) {
+export async function listUsersHandler(c: Context<{ Variables: { user: RequestUser } }>) {
   const query = getValidated<QueryUserDTO>(c, "query");
-  return sendSuccess(c, await UserService.list(query));
+  return sendSuccess(c, await UserService.list(query, c.var.user.id));
 }
 
 export async function getUserHandler(c: Context) {
@@ -56,13 +57,6 @@ export async function resetUserPasswordHandler(c: Context) {
   const { password } = getValidated<RequestResetPasswordDTO>(c, "json");
   const result = await UserService.resetPassword(id, password);
   await logActivity(c, "UPDATE", `User password reset: ${id}`);
-  return sendSuccess(c, result);
-}
-
-export async function softDeleteUserHandler(c: Context) {
-  const { id } = getValidated<ParamUserDTO>(c, "param");
-  const result = await UserService.softDelete(id);
-  await logActivity(c, "DELETE", `User soft-deleted: ${id}`);
   return sendSuccess(c, result);
 }
 

@@ -21,8 +21,6 @@ import type {
   RequestLoginDTO,
   ResponseLogoutDTO,
   ResponseRefreshDTO,
-  ResponseRegisterDTO,
-  RequestRegisterDTO,
 } from "./auth.schema";
 
 /** READ — current user (/me), enabled when an access token exists. */
@@ -31,19 +29,10 @@ export const useAuth = () => {
   return useQuery(authQueries.me(accessToken));
 };
 
-/** WRITE — register + login. */
+/** WRITE — login. */
 export const useFormAuth = () => {
   const qc = useQueryClient();
   const setSession = useSetAtom(setSessionAtom);
-  const navigate = useNavigate();
-
-  const register = useMutation<ResponseRegisterDTO, ApiClientError, RequestRegisterDTO>({
-    mutationKey: ["auth.register"],
-    mutationFn: (input) => authService.register(input),
-    onSuccess: () => {
-      void navigate({ to: "/login" });
-    },
-  });
 
   const login = useMutation<ResponseLoginDTO, ApiClientError, RequestLoginDTO>({
     mutationKey: ["auth.login"],
@@ -65,7 +54,7 @@ export const useFormAuth = () => {
     },
   });
 
-  return { register, login };
+  return { login };
 };
 
 /** ACTION — refresh + logout. */

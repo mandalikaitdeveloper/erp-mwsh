@@ -8,6 +8,8 @@ const PREFIX = `test-user-${Date.now()}`;
 let divId: string;
 let regularPosId: string;
 let protectedPosId: string; // is_system: true
+let devPosId: string; // slug "developer" (global @unique — upsert)
+let actorId: string;  // the "current user" every list() call runs as
 
 async function createAccount(email: string, positionId: string, firstName = "Test") {
   const acc = await prisma.account.create({
@@ -34,6 +36,16 @@ beforeAll(async () => {
     data: { division_id: divId, name: "Protected", slug: `${PREFIX}-protected`, permissions: [], is_system: true },
   });
   protectedPosId = prot.id;
+
+  const dev = await prisma.position.upsert({
+    where: { slug: "developer" },
+    update: {},
+    create: { division_id: divId, name: "Developer", slug: "developer", permissions: [], is_system: true },
+  });
+  devPosId = dev.id;
+
+  const actor = await createAccount(`${PREFIX}-actor@t.com`, regularPosId, "Actor");
+  actorId = actor.id;
 });
 
 afterAll(async () => {
@@ -43,22 +55,19 @@ afterAll(async () => {
 });
 
 describe("list", () => {
-  test("returns paginated list excluding soft-deleted", async () => {
+  test("returns paginated list", async () => {
     const acc = await createAccount(`${PREFIX}-list1@t.com`, regularPosId);
-    const softDeleted = await createAccount(`${PREFIX}-list-del@t.com`, regularPosId);
-    await prisma.account.update({ where: { id: softDeleted.id }, data: { deleted_at: new Date() } });
 
-    const result = await UserService.list({ page: 1, take: 50 });
+    const result = await UserService.list({ page: 1, take: 50 }, actorId);
     const ids = result.items.map((i: any) => i.id);
     expect(ids).toContain(acc.id);
-    expect(ids).not.toContain(softDeleted.id);
   });
 
   test("marks protected accounts as is_restricted", async () => {
     const prot = await createAccount(`${PREFIX}-list-prot@t.com`, protectedPosId);
     const reg  = await createAccount(`${PREFIX}-list-reg@t.com`, regularPosId);
 
-    const result = await UserService.list({ page: 1, take: 50 });
+    const result = await UserService.list({ page: 1, take: 50 }, actorId);
     const protItem = result.items.find((i: any) => i.id === prot.id);
     const regItem  = result.items.find((i: any) => i.id === reg.id);
     expect(protItem?.is_restricted).toBe(true);
@@ -69,29 +78,40 @@ describe("list", () => {
     const suspended = await createAccount(`${PREFIX}-list-sus@t.com`, regularPosId);
     await prisma.account.update({ where: { id: suspended.id }, data: { status: "SUSPENDED" } });
 
-    const result = await UserService.list({ status: "SUSPENDED", page: 1, take: 50 });
+    const result = await UserService.list({ status: "SUSPENDED", page: 1, take: 50 }, actorId);
     expect(result.items.every((i: any) => i.status === "SUSPENDED")).toBe(true);
     expect(result.items.some((i: any) => i.id === suspended.id)).toBe(true);
   });
 
   test("filters by position_id", async () => {
     const acc = await createAccount(`${PREFIX}-list-pos@t.com`, regularPosId);
-    const result = await UserService.list({ position_id: regularPosId, page: 1, take: 50 });
+    const result = await UserService.list({ position_id: regularPosId, page: 1, take: 50 }, actorId);
     expect(result.items.every((i: any) => i.position.id === regularPosId)).toBe(true);
   });
 
   test("searches by first_name", async () => {
     await createAccount(`${PREFIX}-srch@t.com`, regularPosId, "Budi");
-    const result = await UserService.list({ search: "Budi", page: 1, take: 50 });
+    const result = await UserService.list({ search: "Budi", page: 1, take: 50 }, actorId);
     expect(result.items.length).toBeGreaterThan(0);
   });
 
   test("returns correct pagination shape", async () => {
-    const result = await UserService.list({ page: 1, take: 5 });
+    const result = await UserService.list({ page: 1, take: 5 }, actorId);
     expect(result).toHaveProperty("items");
     expect(result).toHaveProperty("total");
     expect(result.page).toBe(1);
     expect(result.take).toBe(5);
+  });
+
+  test("excludes the actor's own account", async () => {
+    const result = await UserService.list({ page: 1, take: 100 }, actorId);
+    expect(result.items.some((i: any) => i.id === actorId)).toBe(false);
+  });
+
+  test("excludes accounts with developer position slug", async () => {
+    const dev = await createAccount(`${PREFIX}-list-dev@t.com`, devPosId, "Dev");
+    const result = await UserService.list({ page: 1, take: 100 }, actorId);
+    expect(result.items.some((i: any) => i.id === dev.id)).toBe(false);
   });
 });
 
@@ -110,10 +130,11 @@ describe("getById", () => {
       .rejects.toThrow(NotFoundError);
   });
 
-  test("throws NotFoundError for soft-deleted account", async () => {
-    const acc = await createAccount(`${PREFIX}-get-del@t.com`, regularPosId);
-    await prisma.account.update({ where: { id: acc.id }, data: { deleted_at: new Date() } });
-    await expect(UserService.getById(acc.id)).rejects.toThrow(NotFoundError);
+  test("still returns suspended account", async () => {
+    const acc = await createAccount(`${PREFIX}-get-sus@t.com`, regularPosId);
+    await prisma.account.update({ where: { id: acc.id }, data: { status: "SUSPENDED" } });
+    const result = await UserService.getById(acc.id);
+    expect(result.status).toBe("SUSPENDED");
   });
 });
 
@@ -283,34 +304,11 @@ describe("resetPassword", () => {
   });
 });
 
-describe("softDelete", () => {
-  test("sets deleted_at and revokes tokens", async () => {
-    const acc = await createAccount(`${PREFIX}-soft@t.com`, regularPosId);
-    await prisma.refreshToken.create({
-      data: { jti: `jti-${Date.now()}-soft`, family_id: `fid-soft`, account_id: acc.id, expires_at: new Date(Date.now() + 86400_000) },
-    });
-
-    const result = await UserService.softDelete(acc.id);
-    expect(result.deleted_at).not.toBeNull();
-
-    const tokens = await prisma.refreshToken.findMany({ where: { account_id: acc.id, revoked_at: null } });
-    expect(tokens).toHaveLength(0);
-  });
-
-  test("throws ForbiddenError for protected target", async () => {
-    const acc = await createAccount(`${PREFIX}-soft-prot@t.com`, protectedPosId);
-    await expect(UserService.softDelete(acc.id)).rejects.toThrow(ForbiddenError);
-  });
-
-  test("throws NotFoundError for unknown id", async () => {
-    await expect(UserService.softDelete("00000000-0000-0000-0000-000000000099"))
-      .rejects.toThrow(NotFoundError);
-  });
-});
-
 describe("hardDelete", () => {
-  test("permanently deletes account and cascades", async () => {
+  test("permanently deletes a suspended account and cascades", async () => {
     const acc = await createAccount(`${PREFIX}-hard@t.com`, regularPosId);
+    await prisma.account.update({ where: { id: acc.id }, data: { status: "SUSPENDED" } });
+
     const result = await UserService.hardDelete(acc.id);
     expect(result.message).toBe("User permanently deleted");
 
@@ -321,8 +319,14 @@ describe("hardDelete", () => {
     expect(userGone).toBeNull();
   });
 
-  test("throws ForbiddenError for protected target", async () => {
+  test("throws ConflictError for a non-suspended account", async () => {
+    const acc = await createAccount(`${PREFIX}-hard-live@t.com`, regularPosId);
+    await expect(UserService.hardDelete(acc.id)).rejects.toThrow(ConflictError);
+  });
+
+  test("throws ForbiddenError for a suspended protected target", async () => {
     const acc = await createAccount(`${PREFIX}-hard-prot@t.com`, protectedPosId);
+    await prisma.account.update({ where: { id: acc.id }, data: { status: "SUSPENDED" } });
     await expect(UserService.hardDelete(acc.id)).rejects.toThrow(ForbiddenError);
   });
 
