@@ -111,7 +111,7 @@ export async function list(
 
 export async function getById(id: string): Promise<ResponseUserDTO> {
     const account = await prisma.account.findFirst({
-        where: { id, deleted_at: null },
+        where: { id },
         include: {
             position: { select: POSITION_SELECT },
             user: { select: PROFILE_SELECT },
