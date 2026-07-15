@@ -65,13 +65,11 @@ model Account {
   position      Position       @relation(fields: [position_id], references: [id])
   created_at    DateTime       @default(now())
   updated_at    DateTime       @updatedAt
-  deleted_at    DateTime?
   user          User?
   refreshTokens RefreshToken[]
 
   @@index([position_id])
   @@index([email, status])
-  @@index([deleted_at])
   @@map("accounts")
 }
 

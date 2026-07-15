@@ -32,7 +32,7 @@ export async function login(input: RequestLoginDTO, device: DeviceMeta) {
         },
     });
 
-    if (!account || account.deleted_at !== null) {
+    if (!account) {
         throw new UnauthorizedError("Invalid credentials");
     }
 
@@ -154,7 +154,7 @@ export async function refresh(rawToken: string | undefined, device: DeviceMeta) 
         include: { position: { select: { slug: true, permissions: true, is_system: true } } },
     });
 
-    if (account.deleted_at !== null || account.status !== "ACTIVE") {
+    if (account.status !== "ACTIVE") {
         await prisma.refreshToken.updateMany({
             where: { family_id: claims.fid, revoked_at: null },
             data: { revoked_at: new Date() },
@@ -204,7 +204,7 @@ export async function me(sub: string) {
         },
     });
 
-    if (!account || account.deleted_at !== null || account.status !== "ACTIVE") {
+    if (!account || account.status !== "ACTIVE") {
         throw new UnauthorizedError("Invalid credentials");
     }
 
