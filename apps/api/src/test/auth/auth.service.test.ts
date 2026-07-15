@@ -66,11 +66,11 @@ describe("login", () => {
         ).rejects.toThrow("Invalid credentials");
     });
 
-    test("throws UnauthorizedError when account is soft-deleted", async () => {
+    test("throws UnauthorizedError when account is suspended", async () => {
         await createAccount("deleted@example.com");
         await prisma.account.update({
             where: { email: "deleted@example.com" },
-            data: { deleted_at: new Date() },
+            data: { status: "SUSPENDED" },
         });
         expect(
             login({ email: "deleted@example.com", password: PASSWORD }, device),
@@ -148,7 +148,7 @@ describe("refresh", () => {
         expect(tokens.length).toBe(0);
     });
 
-    test("throws UnauthorizedError when account is soft-deleted and revokes family", async () => {
+    test("throws UnauthorizedError when account is suspended and revokes family", async () => {
         await createAccount("ref_del@example.com");
         const { refreshToken: rt } = await login(
             { email: "ref_del@example.com", password: PASSWORD },
@@ -156,7 +156,7 @@ describe("refresh", () => {
         );
         await prisma.account.update({
             where: { email: "ref_del@example.com" },
-            data: { deleted_at: new Date() },
+            data: { status: "SUSPENDED" },
         });
         await expect(refresh(rt, device)).rejects.toThrow("Invalid credentials");
         // Verify family is revoked
