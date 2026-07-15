@@ -91,9 +91,9 @@ export function useActionUser(id: string) {
         onError: (err) => FetchError(err, setErr),
     });
 
-    // Caller shows the returned temp_password ONCE; intentionally no notif here.
-    const resetPassword = useMutation<{ temp_password: string }, ResponseError, void>({
-        mutationFn: () => userService.resetPassword(id),
+    // Caller generates the temp password, shows it ONCE; intentionally no notif here.
+    const resetPassword = useMutation<{ success: true }, ResponseError, string>({
+        mutationFn: (password) => userService.resetPassword(id, password),
         onError: (err) => FetchError(err, setErr),
     });
 
@@ -115,7 +115,7 @@ export function useActionUser(id: string) {
         onError: (err) => FetchError(err, setErr),
     });
 
-    const restore = useMutation<unknown, ResponseError, void>({
+    const restore = useMutation<ResponseUserDTO, ResponseError, void>({
         mutationFn: () => userService.restore(id),
         onSuccess: () => {
             setNotif({ title: "Pulihkan User", message: "User berhasil dipulihkan" });

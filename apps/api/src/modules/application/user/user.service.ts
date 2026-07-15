@@ -392,12 +392,12 @@ export async function hardDelete(id: string): Promise<{ message: string }> {
         );
     }
 
-    try {
-        await prisma.account.delete({ where: { id } });
-    } catch (err) {
-        if (isPrismaNotFoundError(err)) throw new NotFoundError("User tidak ditemukan");
-        throw err;
-    }
+    // Re-check deleted_at atomically — a concurrent restore between the guard
+    // above and this delete must not purge a live account (TOCTOU).
+    const deleted = await prisma.account.deleteMany({
+        where: { id, deleted_at: { not: null } },
+    });
+    if (deleted.count === 0) throw new NotFoundError("User tidak ditemukan");
     return { message: "User permanently deleted" };
 }
 

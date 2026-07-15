@@ -1,6 +1,6 @@
 import prisma from "../../config/prisma.js";
 import { env } from "../../config/env.js";
-import { hashPassword, verifyPassword } from "../../lib/password.js";
+import { verifyPassword } from "../../lib/password.js";
 import {
     encryptAccess,
     encryptRefresh,
@@ -8,7 +8,7 @@ import {
     newJti,
     newFamilyId,
 } from "../../lib/paseto.js";
-import { ConflictError, UnauthorizedError, TooManyRequestsError } from "../../lib/errors.js";
+import { UnauthorizedError, TooManyRequestsError } from "../../lib/errors.js";
 import { redisClient } from "../../config/redis.js";
 import type { RequestLoginDTO, DeviceMeta } from "./auth.schema.js";
 

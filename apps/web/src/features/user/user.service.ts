@@ -49,8 +49,11 @@ export const changeStatus = (
 ): Promise<Pick<ResponseUserDTO, "id" | "status"> & { updated_at: string }> =>
     apiFetch(`${BASE}/${id}/status`, { method: "PATCH", json: body });
 
-export const resetPassword = (id: string): Promise<{ temp_password: string }> =>
-    apiFetch<{ temp_password: string }>(`${BASE}/${id}/reset-password`, { method: "POST" });
+export const resetPassword = (id: string, password: string): Promise<{ success: true }> =>
+    apiFetch<{ success: true }>(`${BASE}/${id}/reset-password`, {
+        method: "POST",
+        json: { password },
+    });
 
 export const softDelete = (id: string): Promise<{ id: string; deleted_at: string }> =>
     apiFetch(`${BASE}/${id}`, { method: "DELETE" });
