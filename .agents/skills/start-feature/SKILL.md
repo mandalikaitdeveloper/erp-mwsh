@@ -1,6 +1,6 @@
 ---
 name: start-feature
-description: Use when starting any new feature, design session, brainstorming, or planning work in this project. MUST be invoked before brainstorming or any spec/plan creation begins. Triggers on phrases like "mulai fitur", "rancang ulang", "brainstorm", "desain baru", "buat modul baru", "kita akan bangun".
+description: Use when starting any new feature, design session, brainstorming, or planning work in this project, or when unsure of the end-to-end development workflow / order of steps (with or without AI). MUST be invoked before brainstorming or any spec/plan creation begins. Triggers on phrases like "mulai fitur", "rancang ulang", "brainstorm", "desain baru", "buat modul baru", "kita akan bangun", "workflow development", "alur development", "mulai dari mana".
 ---
 
 # Start Feature — Branch First
@@ -61,6 +61,30 @@ Ready to start design.
 
 Then invoke `superpowers:brainstorming`.
 
+## After the Branch — Full Dev Flow
+
+The branch is step 0. The rest of the flow, run **with AI** (skills) or **manually**:
+
+| Phase | With AI (skill) | Manual |
+|-------|-----------------|--------|
+| Design | `superpowers:brainstorming` → spec in `docs/superpowers/specs/` | write the spec yourself |
+| Plan | `superpowers:writing-plans` → plan in `docs/superpowers/plans/` | break into bite-sized tasks |
+| Build | `superpowers:subagent-driven-development` (task → test → commit → review) | code each layer, commit per unit |
+| Review | `superpowers:requesting-code-review` | self-review + `backend-code-review` / `frontend-code-review` |
+| Finish | `superpowers:finishing-a-development-branch` → PR to `dev` | PR to `dev` |
+
+**Layer order + per-layer skills are NOT repeated here** — they live in `backend-dev-flow`
+(Database → Schema → Service → Controller/Routes → Testing) and `frontend-dev-flow`
+(Schema/DTO → Service → Query-hooks → UI). For BE↔FE sequencing and shared types, follow
+those dev-flow skills as written.
+
+Not a feature? Pick the right entry instead of brainstorming:
+- **Bug** → `superpowers:systematic-debugging` (root cause first, then fix).
+- **Trivial 1–2 file edit** → straight to the edit; still on a branch, still through the gate.
+
+The commit gate is automatic (lefthook): commit-msg = Conventional Commits; pre-commit =
+`turbo run check` on affected packages; pre-push = `turbo run gate` + protected-branch block.
+
 ## Naming Rules
 
 | Type | Prefix | Example |
@@ -93,6 +117,11 @@ These mean you're on `dev` and need to create a branch first:
 
 ## Cross-references
 
-- `superpowers:brainstorming` — invoke AFTER branch is active
+- `superpowers:brainstorming` — invoke AFTER branch is active (design → spec)
+- `superpowers:writing-plans` — spec → implementation plan
+- `superpowers:subagent-driven-development` — execute the plan task-by-task
+- `superpowers:requesting-code-review` — whole-branch review before finishing
 - `superpowers:finishing-a-development-branch` — when feature is done, PR to `dev`
+- `superpowers:systematic-debugging` — entry point for bugs (not brainstorming)
+- `backend-dev-flow` / `frontend-dev-flow` — per-layer build order + skills
 - `scripts/check-protected-branch.ts` — hook blocking direct push to `dev`/`staging`/`main`
