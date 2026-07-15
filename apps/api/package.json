@@ -11,7 +11,7 @@
     "seed": "bun prisma/seed.ts"
   },
   "scripts": {
-    "dev": "bun --hot src/server.ts",
+    "dev": "bun --hot src/server.ts & bun --hot src/worker.ts & wait",
     "start": "bun src/server.ts",
     "seed": "bun prisma/seed.ts",
     "db:seed": "bun prisma/seed.ts",
