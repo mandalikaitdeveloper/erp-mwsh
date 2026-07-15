@@ -60,8 +60,9 @@ export const requireSystem: MiddlewareHandler<{ Variables: { user: RequestUser }
 | Ganti posisi user | PATCH | `/api/app/users/:id/position` | Revoke token otomatis |
 | Ubah status user | PATCH | `/api/app/users/:id/status` | ACTIVE/PENDING/SUSPENDED |
 | Reset password | POST | `/api/app/users/:id/reset-password` | Admin set password baru; server tidak generate/kembalikan password (sejak 2026-07-09) |
-| Soft delete | DELETE | `/api/app/users/:id` | Set deleted_at, revoke token |
-| Hard delete | DELETE | `/api/app/users/:id/hard` | Cascade via Prisma |
+| Suspend user | PATCH | `/api/app/users/:id/suspend` | Set status SUSPENDED, revoke token |
+| Unsuspend user | PATCH | `/api/app/users/:id/unsuspend` | Set status ACTIVE |
+| Hard delete | DELETE | `/api/app/users/:id/hard` | Hanya jika status SUSPENDED, cascade via Prisma |
 
 ### Out of scope
 
@@ -260,8 +261,9 @@ Semua endpoint di-guard: `authenticate` → `requireActive` → `requireSystem`.
 | 5 | PATCH | `/api/app/users/:id/position` | `Pick<RequestUserDTO, 'position_id'>` | JSON | updated position (**200**) | 403, 404, 422 |
 | 6 | PATCH | `/api/app/users/:id/status` | `Pick<RequestUserDTO, 'status'>` | JSON | updated status (**200**) | 403, 404, 422 |
 | 7 | POST | `/api/app/users/:id/reset-password` | `RequestResetPasswordDTO` (`{ password }`) | JSON | `{ success: true }` (**200**) | 403, 404, 422 |
-| 8 | DELETE | `/api/app/users/:id` | — | — | soft delete (**200**) | 403, 404 |
-| 9 | DELETE | `/api/app/users/:id/hard` | — | — | permanent delete (**200**) | 403, 404 |
+| 8 | PATCH | `/api/app/users/:id/suspend` | — | — | suspend user (**200**) | 403, 404, 422 |
+| 9 | PATCH | `/api/app/users/:id/unsuspend` | — | — | unsuspend user (**200**) | 403, 404, 422 |
+| 10 | DELETE | `/api/app/users/:id/hard` | — | — | permanent delete (**200**) | 403, 404, 409 |
 
 ### Konvensi response
 
@@ -287,12 +289,10 @@ model Account {
   status      STATUS   @default(PENDING)
   position_id String
   position    Position @relation(fields: [position_id], references: [id])
-  deleted_at  DateTime?
   user        User?
   // ...
   @@index([position_id])
   @@index([email, status])
-  @@index([deleted_at])
 }
 
 model User {
@@ -303,7 +303,6 @@ model User {
   // ...
   @@index([first_name])
   @@index([first_name, last_name])
-  @@index([deleted_at])
 }
 
 model Position {
@@ -326,8 +325,10 @@ model Position {
 |---|---|---|---|
 | 403 | `FORBIDDEN` | `"Akses terbatas untuk Developer atau System position"` | Bukan Developer/is_system |
 | 403 | `FORBIDDEN` | `"Tidak dapat mengelola user dengan posisi Developer atau System"` | Target adalah Developer/is_system |
-| 404 | `NOT_FOUND` | `"User tidak ditemukan"` | Account tidak ada / soft-deleted |
+| 404 | `NOT_FOUND` | `"User tidak ditemukan"` | Account tidak ada |
 | 404 | `NOT_FOUND` | `"Posisi tidak ditemukan"` | position_id tidak valid |
+| 404 | `NOT_FOUND` | `"User tidak ditemukan atau tidak dalam status Suspend"` | unsuspend target tidak SUSPENDED |
+| 409 | `CONFLICT` | `"User harus di-suspend terlebih dahulu"` | hardDelete target tidak SUSPENDED |
 | 409 | `CONFLICT` | `"Email sudah digunakan"` | Prisma P2002 pada `account.email` |
 | 422 | `VALIDATION_ERROR` | `"Validation failed"` | Zod parse fail — `details` array |
 
@@ -348,8 +349,9 @@ Lokasi: `src/test/user/`
 | `changePosition` | sukses + token revoke, target Developer → 403, new position not found → 404 |
 | `changeStatus` | sukses SUSPENDED + token revoke, target Developer → 403 |
 | `resetPassword` | sukses (admin-supplied password) + token revoke, target Developer → 403, password gagal validasi → 422 |
-| `softDelete` | sukses + token revoke, target Developer → 403 |
-| `hardDelete` | sukses cascade, target Developer → 403 |
+| `suspend` | sukses + token revoke, target Developer → 403 |
+| `unsuspend` | sukses, target Developer → 403, non-SUSPENDED → 404 |
+| `hardDelete` | sukses cascade, target Developer → 403, non-SUSPENDED → 409 |
 
 ### 7.2 Route test (`user.route.test.ts`)
 
@@ -372,8 +374,9 @@ rtk bun test src/test/user/
 | Ganti posisi | `UPDATE` | `User position changed: <email> → <position.name>` |
 | Ubah status | `UPDATE` | `User status changed: <email> → <STATUS>` |
 | Reset password | `UPDATE` | `User password reset: <email>` |
-| Soft delete | `DELETE` | `User soft-deleted: <email>` |
-| Hard delete | `CLEAN` | `User hard-deleted: <email>` |
+| Suspend | `UPDATE` | `User suspended: <id>` |
+| Unsuspend | `UPDATE` | `User unsuspended: <id>` |
+| Hard delete | `CLEAN` | `User hard-deleted: <id>` |
 
 ---
 

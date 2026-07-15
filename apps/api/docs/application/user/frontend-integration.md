@@ -168,8 +168,9 @@ Semua endpoint terproteksi `authenticate` → `requireActive` → `requireSystem
 | 5 | PATCH | `/:id/position` | — | `Pick<RequestUserDTO, 'position_id'>` | `{ id, position, updated_at }` (**200**) | 403, 404, 422 |
 | 6 | PATCH | `/:id/status` | — | `Pick<RequestUserDTO, 'status'>` | `{ id, status, updated_at }` (**200**) | 403, 404, 422 |
 | 7 | POST | `/:id/reset-password` | — | `RequestResetPasswordDTO` (`{ password }`) | `{ success: true }` (**200**) | 403, 404, 422 |
-| 8 | DELETE | `/:id` | — | — | `{ id, deleted_at }` (**200**) | 403, 404 |
-| 9 | DELETE | `/:id/hard` | — | — | `{ message: string }` (**200**) | 403, 404 |
+| 8 | PATCH | `/:id/suspend` | — | — | `ResponseUserDTO` (**200**) | 403, 404 |
+| 9 | PATCH | `/:id/unsuspend` | — | — | `ResponseUserDTO` (**200**) | 403, 404 |
+| 10 | DELETE | `/:id/hard` | — | — | `{ message: string }` (**200**) | 403, 404, 409 |
 
 **Header**: `Authorization: Bearer <accessToken>` (auto-inject via `@/lib/api`). `Content-Type: application/json` (mutasi berbody). **TANPA CSRF**.
 
@@ -210,8 +211,11 @@ export const changeStatus = (id: string, body: Pick<RequestUserDTO, 'status'>): 
 export const resetPassword = (id: string, body: Pick<RequestUserDTO, 'password'>): Promise<{ success: true }> =>
   apiFetch(`${BASE}/${id}/reset-password`, { method: "POST", json: body });
 
-export const softDelete = (id: string): Promise<{ id: string; deleted_at: string }> =>
-  apiFetch(`${BASE}/${id}`, { method: "DELETE" });
+export const suspend = (id: string): Promise<ResponseUserDTO> =>
+  apiFetch(`${BASE}/${id}/suspend`, { method: "PATCH" });
+
+export const unsuspend = (id: string): Promise<ResponseUserDTO> =>
+  apiFetch(`${BASE}/${id}/unsuspend`, { method: "PATCH" });
 
 export const hardDelete = (id: string): Promise<{ message: string }> =>
   apiFetch(`${BASE}/${id}/hard`, { method: "DELETE" });
@@ -323,7 +327,7 @@ export function useFormUser() {
   return { create, update };
 }
 
-// 6.3 ACTION — changePosition, changeStatus, resetPassword, softDelete, hardDelete
+// 6.3 ACTION — changePosition, changeStatus, resetPassword, suspend, unsuspend, hardDelete
 export function useActionUser() {
   const setNotif = useSetAtom(notificationAtom);
   const queryClient = useQueryClient();
@@ -344,9 +348,14 @@ export function useActionUser() {
     onSuccess: () => { setNotif({ title: "Reset Password", message: "Password berhasil diubah" }); },
   });
 
-  const softDelete = useMutation<unknown, ApiClientError, string>({
-    mutationFn: (id) => userService.softDelete(id),
-    onSuccess: () => { setNotif({ title: "Hapus User", message: "User berhasil dihapus" }); invalidate(); },
+  const suspend = useMutation<unknown, ApiClientError, string>({
+    mutationFn: (id) => userService.suspend(id),
+    onSuccess: () => { setNotif({ title: "Suspend User", message: "User berhasil di-suspend" }); invalidate(); },
+  });
+
+  const unsuspend = useMutation<unknown, ApiClientError, string>({
+    mutationFn: (id) => userService.unsuspend(id),
+    onSuccess: () => { setNotif({ title: "Unsuspend User", message: "User berhasil diaktifkan kembali" }); invalidate(); },
   });
 
   const hardDelete = useMutation<unknown, ApiClientError, string>({
@@ -354,7 +363,7 @@ export function useActionUser() {
     onSuccess: () => { setNotif({ title: "Hapus Permanen", message: "User dihapus secara permanen" }); invalidate(); },
   });
 
-  return { changePosition, changeStatus, resetPassword, softDelete, hardDelete };
+  return { changePosition, changeStatus, resetPassword, suspend, unsuspend, hardDelete };
 }
 
 // 6.4 TableState — URL state via TanStack Router
@@ -465,7 +474,7 @@ sequenceDiagram
     UI->>U: Admin relay password baru ke user secara out-of-band (chat/telepon)
 ```
 
-### 7.4 Hard Delete
+### 7.4 Suspend User
 
 ```mermaid
 sequenceDiagram
@@ -476,7 +485,47 @@ sequenceDiagram
     participant S as userService
     participant BE as Backend
 
-    U->>UI: Konfirmasi hard delete
+    U->>UI: Klik "Suspend" pada row user ACTIVE
+    UI->>H: suspend.mutate(id)
+    H->>S: userService.suspend(id)
+    S->>BE: PATCH /:id/suspend (Bearer)
+    BE-->>S: 200 ResponseUserDTO (status: SUSPENDED)
+    H->>H: invalidate ["user.list"]
+    H-->>U: setNotif("User berhasil di-suspend")
+```
+
+### 7.5 Unsuspend User
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as Admin
+    participant UI as UI (Confirm Dialog)
+    participant H as useActionUser
+    participant S as userService
+    participant BE as Backend
+
+    U->>UI: Klik "Aktifkan Kembali" pada row user SUSPENDED
+    UI->>H: unsuspend.mutate(id)
+    H->>S: userService.unsuspend(id)
+    S->>BE: PATCH /:id/unsuspend (Bearer)
+    BE-->>S: 200 ResponseUserDTO (status: ACTIVE)
+    H->>H: invalidate ["user.list"]
+    H-->>U: setNotif("User berhasil diaktifkan kembali")
+```
+
+### 7.6 Hard Delete
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as Admin
+    participant UI as UI (Confirm Dialog)
+    participant H as useActionUser
+    participant S as userService
+    participant BE as Backend
+
+    U->>UI: Klik "Hapus Permanen" pada row user SUSPENDED
     UI->>H: hardDelete.mutate(id)
     H->>S: userService.hardDelete(id)
     S->>BE: DELETE /:id/hard (Bearer)
@@ -491,9 +540,10 @@ sequenceDiagram
 
 - **is_restricted**: User dengan posisi Developer/is_system tampil di list dengan `is_restricted: true`. UI wajib disable semua action button untuk row tersebut — mutating endpoint akan return 403.
 - **Reset password (sejak 2026-07-09)**: server **tidak lagi** generate/kembalikan password. Admin mengetik password baru sendiri di form (pakai validasi sama seperti create — min 8, huruf besar/kecil, angka, karakter spesial), response cuma `{ success: true }`. UI relay password ke user secara out-of-band — server tidak pernah expose password di response.
-- **Token revoke otomatis**: Setelah `changePosition`, `changeStatus` (ke SUSPENDED), `resetPassword`, `softDelete` — semua sesi aktif user target dicabut. UI tidak perlu handling khusus.
+- **Token revoke otomatis**: Setelah `changePosition`, `changeStatus`, `resetPassword`, `suspend` — semua sesi aktif user target dicabut. UI tidak perlu handling khusus.
 - **Debounce search**: 500ms via `useDebounce`. Search di-sync ke URL.
-- **Hard delete confirmation**: Wajib ada confirm dialog sebelum `hardDelete.mutate()` — operasi tidak bisa di-undo.
+- **Suspend confirmation**: Wajib ada confirm dialog sebelum `suspend.mutate()` — user kehilangan akses login.
+- **Hard delete (suspend-first)**: Hanya muncul pada user dengan status SUSPENDED. Wajib ada confirm dialog email-typing sebelum `hardDelete.mutate()` — operasi tidak bisa di-undo. User ACTIVE harus di-suspend dulu sebelum bisa dihapus permanen.
 - **Position filter**: `position_id` query param — FE bisa pre-load list position dari `/api/app/rbac/positions` untuk dropdown filter.
 - **Pagination**: Gunakan `take` (bukan `limit`). Response shape: `{ items, total, page, take }`.
 - **Selector vs admin list:** modul ini = manajemen admin (berat, `requireSystem`). User-picker generik → [master/user selector](../master/user/frontend-integration.md) (`useMasterUserSelect`). Jangan pakai `userQueries.list` untuk dropdown.
