@@ -54,9 +54,3 @@ export const resetPassword = (id: string, password: string): Promise<{ success: 
 
 export const hardDelete = (id: string): Promise<{ message: string }> =>
     apiFetch(`${BASE}/${id}/hard`, { method: "DELETE" });
-
-export const suspend = (id: string): Promise<ResponseUserDTO> =>
-    apiFetch<ResponseUserDTO>(`${BASE}/${id}/suspend`, { method: "PATCH" });
-
-export const unsuspend = (id: string): Promise<ResponseUserDTO> =>
-    apiFetch<ResponseUserDTO>(`${BASE}/${id}/unsuspend`, { method: "PATCH" });

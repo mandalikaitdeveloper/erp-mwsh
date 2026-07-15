@@ -3326,7 +3326,8 @@
 									"language": "json"
 								}
 							}
-						}
+						},
+						"description": "Unsuspend: set ACTIVE (tanpa revoke token)."
 					},
 					"response": []
 				},
@@ -3365,7 +3366,8 @@
 									"language": "json"
 								}
 							}
-						}
+						},
+						"description": "Suspend: set SUSPENDED + revoke semua refresh token. 403 kalau target Developer/is_system."
 					},
 					"response": []
 				},
@@ -3401,68 +3403,6 @@
 								}
 							}
 						}
-					},
-					"response": []
-				},
-				{
-					"name": "Suspend User",
-					"request": {
-						"method": "PATCH",
-						"header": [
-							{
-								"key": "Authorization",
-								"value": "Bearer {{access_token}}"
-							},
-							{
-								"key": "Content-Type",
-								"value": "application/json"
-							}
-						],
-						"url": {
-							"raw": "{{base_url}}/api/app/users/{{user_id}}/suspend",
-							"host": [
-								"{{base_url}}"
-							],
-							"path": [
-								"api",
-								"app",
-								"users",
-								"{{user_id}}",
-								"suspend"
-							]
-						},
-						"description": "Set status SUSPENDED + revoke semua refresh token. 403 kalau target Developer/is_system."
-					},
-					"response": []
-				},
-				{
-					"name": "Unsuspend User",
-					"request": {
-						"method": "PATCH",
-						"header": [
-							{
-								"key": "Authorization",
-								"value": "Bearer {{access_token}}"
-							},
-							{
-								"key": "Content-Type",
-								"value": "application/json"
-							}
-						],
-						"url": {
-							"raw": "{{base_url}}/api/app/users/{{user_id}}/unsuspend",
-							"host": [
-								"{{base_url}}"
-							],
-							"path": [
-								"api",
-								"app",
-								"users",
-								"{{user_id}}",
-								"unsuspend"
-							]
-						},
-						"description": "Set status ACTIVE. 404 kalau target tidak SUSPENDED."
 					},
 					"response": []
 				},

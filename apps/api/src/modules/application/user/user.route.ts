@@ -15,8 +15,6 @@ import {
   changeUserPositionHandler,
   changeUserStatusHandler,
   resetUserPasswordHandler,
-  suspendUserHandler,
-  unsuspendUserHandler,
   hardDeleteUserHandler,
 } from "./user.controller.js";
 import type { RequestUser } from "../../../types/index.js";
@@ -57,14 +55,6 @@ userRoute.post(   "/:id/reset-password",
   validate("param", ParamUserSchema),
   validate("json",  RequestResetPasswordSchema),
   resetUserPasswordHandler);
-
-userRoute.patch(  "/:id/suspend",
-  validate("param", ParamUserSchema),
-  suspendUserHandler);
-
-userRoute.patch(  "/:id/unsuspend",
-  validate("param", ParamUserSchema),
-  unsuspendUserHandler);
 
 userRoute.delete( "/:id/hard",
   validate("param", ParamUserSchema),

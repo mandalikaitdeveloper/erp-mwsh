@@ -14,10 +14,10 @@ import type { ResponseUserDTO } from "../../user.schema";
 type Props = { user: ResponseUserDTO; open: boolean; onClose: () => void };
 
 export function UnsuspendDialog({ user, open, onClose }: Props) {
-    const { unsuspend } = useActionUser(user.id);
+    const { changeStatus } = useActionUser(user.id);
 
     const submit = () => {
-        unsuspend.mutate(undefined, { onSuccess: onClose });
+        changeStatus.mutate({ status: "ACTIVE" }, { onSuccess: onClose });
     };
 
     return (
@@ -36,7 +36,7 @@ export function UnsuspendDialog({ user, open, onClose }: Props) {
                     <Button type="button" variant="ghost" onClick={onClose}>
                         Batal
                     </Button>
-                    <Button type="button" onClick={submit} disabled={unsuspend.isPending}>
+                    <Button type="button" onClick={submit} disabled={changeStatus.isPending}>
                         Aktifkan
                     </Button>
                 </DialogFooter>

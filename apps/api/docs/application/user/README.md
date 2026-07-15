@@ -58,11 +58,9 @@ export const requireSystem: MiddlewareHandler<{ Variables: { user: RequestUser }
 | Buat user baru | POST | `/api/app/users` | Account + User dalam satu request |
 | Update profil user | PATCH | `/api/app/users/:id/profile` | first_name, last_name |
 | Ganti posisi user | PATCH | `/api/app/users/:id/position` | Revoke token otomatis |
-| Ubah status user | PATCH | `/api/app/users/:id/status` | ACTIVE/PENDING/SUSPENDED |
+| Ubah status user (termasuk suspend/unsuspend) | PATCH | `/api/app/users/:id/status` | Body `{ status }`. `SUSPENDED` = suspend (+revoke semua token); `ACTIVE` = unsuspend. Tidak ada endpoint suspend/unsuspend terpisah. |
 | Reset password | POST | `/api/app/users/:id/reset-password` | Body `{ password }`; server tidak generate/kembalikan password. FE web men-generate temp password client-side dan menampilkannya sekali (lihat frontend-integration §7.3) |
-| Suspend user | PATCH | `/api/app/users/:id/suspend` | Set status SUSPENDED, revoke token |
-| Unsuspend user | PATCH | `/api/app/users/:id/unsuspend` | Set status ACTIVE |
-| Hard delete | DELETE | `/api/app/users/:id/hard` | Hanya jika status SUSPENDED, cascade via Prisma |
+| Hard delete | DELETE | `/api/app/users/:id/hard` | Hanya jika status SUSPENDED (via `PATCH /:id/status`), cascade via Prisma. Guard atomik `deleteMany` (anti-TOCTOU) |
 
 ### Out of scope
 
@@ -261,9 +259,9 @@ Semua endpoint di-guard: `authenticate` → `requireActive` → `requireSystem`.
 | 5 | PATCH | `/api/app/users/:id/position` | `Pick<RequestUserDTO, 'position_id'>` | JSON | updated position (**200**) | 403, 404, 422 |
 | 6 | PATCH | `/api/app/users/:id/status` | `Pick<RequestUserDTO, 'status'>` | JSON | updated status (**200**) | 403, 404, 422 |
 | 7 | POST | `/api/app/users/:id/reset-password` | `RequestResetPasswordDTO` (`{ password }`) | JSON | `{ success: true }` (**200**) | 403, 404, 422 |
-| 8 | PATCH | `/api/app/users/:id/suspend` | — | — | suspend user (**200**) | 403, 404, 422 |
-| 9 | PATCH | `/api/app/users/:id/unsuspend` | — | — | unsuspend user (**200**) | 403, 404, 422 |
-| 10 | DELETE | `/api/app/users/:id/hard` | — | — | permanent delete (**200**) | 403, 404, 409 |
+| 8 | DELETE | `/api/app/users/:id/hard` | — | — | permanent delete (**200**) | 403, 404, 409 |
+
+> Suspend/unsuspend memakai endpoint #6 (`PATCH /:id/status`) — body `{ "status": "SUSPENDED" }` (revoke semua token) / `{ "status": "ACTIVE" }`. Endpoint `/suspend` & `/unsuspend` terpisah sudah dihapus.
 
 ### Konvensi response
 
@@ -327,7 +325,6 @@ model Position {
 | 403 | `FORBIDDEN` | `"Tidak dapat mengelola user dengan posisi Developer atau System"` | Target adalah Developer/is_system |
 | 404 | `NOT_FOUND` | `"User tidak ditemukan"` | Account tidak ada |
 | 404 | `NOT_FOUND` | `"Posisi tidak ditemukan"` | position_id tidak valid |
-| 404 | `NOT_FOUND` | `"User tidak ditemukan atau tidak dalam status Suspend"` | unsuspend target tidak SUSPENDED |
 | 409 | `CONFLICT` | `"User harus di-suspend terlebih dahulu"` | hardDelete target tidak SUSPENDED |
 | 409 | `CONFLICT` | `"Email sudah digunakan"` | Prisma P2002 pada `account.email` |
 | 422 | `VALIDATION_ERROR` | `"Validation failed"` | Zod parse fail — `details` array |
@@ -349,8 +346,6 @@ Lokasi: `src/test/user/`
 | `changePosition` | sukses + token revoke, target Developer → 403, new position not found → 404 |
 | `changeStatus` | sukses SUSPENDED + token revoke, ACTIVE tanpa revoke, target Developer → 403 |
 | `resetPassword` | sukses (admin/FE-supplied password, hashed) + token revoke, target Developer → 403 |
-| `suspend` | sukses + token revoke, target Developer → 403 |
-| `unsuspend` | sukses, target Developer → 403, non-SUSPENDED → 404 |
 | `hardDelete` | purge SUSPENDED + cascade, non-SUSPENDED → 409, target protected → 403, unknown → 404. Delete via `deleteMany` guard `status: "SUSPENDED"` (anti-TOCTOU vs unsuspend konkuren) |
 
 ### 7.2 Route test
@@ -372,10 +367,8 @@ rtk bun test src/test/user/
 | Create user | `CREATE` | `User created: <email>` |
 | Update profil | `UPDATE` | `User profile updated: <email>` |
 | Ganti posisi | `UPDATE` | `User position changed: <email> → <position.name>` |
-| Ubah status | `UPDATE` | `User status changed: <email> → <STATUS>` |
-| Reset password | `UPDATE` | `User password reset: <email>` |
-| Suspend | `UPDATE` | `User suspended: <id>` |
-| Unsuspend | `UPDATE` | `User unsuspended: <id>` |
+| Ubah status (termasuk suspend/unsuspend) | `UPDATE` | `User status changed: <id> → <STATUS>` |
+| Reset password | `UPDATE` | `User password reset: <id>` |
 | Hard delete | `CLEAN` | `User hard-deleted: <id>` |
 
 ---

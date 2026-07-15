@@ -101,18 +101,3 @@ describe("userService.hardDelete", () => {
     });
 });
 
-describe("userService.suspend", () => {
-    it("PATCHes /users/:id/suspend", async () => {
-        apiFetchMock.mockResolvedValueOnce({} as never);
-        await userService.suspend("u1");
-        expect(apiFetchMock).toHaveBeenCalledWith("/users/u1/suspend", { method: "PATCH" });
-    });
-});
-
-describe("userService.unsuspend", () => {
-    it("PATCHes /users/:id/unsuspend", async () => {
-        apiFetchMock.mockResolvedValueOnce({} as never);
-        await userService.unsuspend("u1");
-        expect(apiFetchMock).toHaveBeenCalledWith("/users/u1/unsuspend", { method: "PATCH" });
-    });
-});

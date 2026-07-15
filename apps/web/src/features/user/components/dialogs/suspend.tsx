@@ -14,10 +14,10 @@ import type { ResponseUserDTO } from "../../user.schema";
 type Props = { user: ResponseUserDTO; open: boolean; onClose: () => void };
 
 export function SuspendDialog({ user, open, onClose }: Props) {
-    const { suspend } = useActionUser(user.id);
+    const { changeStatus } = useActionUser(user.id);
 
     const submit = () => {
-        suspend.mutate(undefined, { onSuccess: onClose });
+        changeStatus.mutate({ status: "SUSPENDED" }, { onSuccess: onClose });
     };
 
     return (
@@ -40,7 +40,7 @@ export function SuspendDialog({ user, open, onClose }: Props) {
                         type="button"
                         variant="destructive"
                         onClick={submit}
-                        disabled={suspend.isPending}
+                        disabled={changeStatus.isPending}
                     >
                         Suspend
                     </Button>

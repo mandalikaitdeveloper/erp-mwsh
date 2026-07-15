@@ -4,7 +4,7 @@ import {
     ForbiddenError,
     ConflictError,
 } from "../../../lib/errors.js";
-import { isPrismaUniqueError, isPrismaNotFoundError } from "../../../lib/prisma-errors.js";
+import { isPrismaUniqueError } from "../../../lib/prisma-errors.js";
 import { hashPassword } from "../../../lib/password.js";
 import type { Prisma } from "@prisma/client";
 import type {
@@ -384,84 +384,7 @@ export async function hardDelete(id: string): Promise<{ message: string }> {
     return { message: "User permanently deleted" };
 }
 
-export async function suspend(id: string): Promise<ResponseUserDTO> {
-    await fetchManageable(id);
-
-    return prisma.$transaction(async (tx) => {
-        const result = await tx.account.update({
-            where: { id },
-            data: { status: "SUSPENDED", updated_at: new Date() },
-            include: {
-                position: { select: POSITION_SELECT },
-                user: { select: PROFILE_SELECT },
-            },
-        });
-        await revokeAllTokens(tx, id);
-        return mapResponse(result);
-    });
-}
-
-export async function unsuspend(id: string): Promise<ResponseUserDTO> {
-    const account = await prisma.account.findFirst({
-        where: { id, status: "SUSPENDED" },
-        include: { position: { select: POSITION_SELECT } },
-    });
-    if (!account) throw new NotFoundError("User tidak ditemukan atau tidak dalam status Suspend");
-    if (isProtected(account.position)) {
-        throw new ForbiddenError(
-            "Tidak dapat mengelola user dengan posisi Developer atau System",
-        );
-    }
-
-    try {
-        const result = await prisma.account.update({
-            where: { id },
-            data: { status: "ACTIVE", updated_at: new Date() },
-            include: {
-                position: { select: POSITION_SELECT },
-                user: { select: PROFILE_SELECT },
-            },
-        });
-        return mapResponse(result);
-    } catch (err) {
-        if (isPrismaNotFoundError(err)) throw new NotFoundError("User tidak ditemukan");
-        throw err;
-    }
-}
-
 // ── private helpers ───────────────────────────────────────────────────────────
-
-function mapResponse(result: {
-    id: string;
-    email: string;
-    status: import("@prisma/client").STATUS;
-    position: { id: string; name: string; slug: string; is_system: boolean };
-    user: { first_name: string; last_name: string | null; photo: string | null; phone: string | null; whatsapp: string | null } | null;
-    created_at: Date;
-    updated_at: Date;
-}): ResponseUserDTO {
-    return {
-        id: result.id,
-        email: result.email,
-        status: result.status,
-        is_restricted: isProtected(result.position),
-        position: {
-            id: result.position.id,
-            name: result.position.name,
-            slug: result.position.slug,
-            is_system: result.position.is_system,
-        },
-        profile: {
-            first_name: result.user?.first_name ?? "",
-            last_name: result.user?.last_name ?? null,
-            photo: result.user?.photo ?? null,
-            phone: result.user?.phone ?? null,
-            whatsapp: result.user?.whatsapp ?? null,
-        },
-        created_at: result.created_at,
-        updated_at: result.updated_at,
-    };
-}
 
 function isProtected(position: { slug: string; is_system: boolean }): boolean {
     return position.slug === "developer" || position.is_system;

@@ -188,9 +188,9 @@ Semua endpoint terproteksi `authenticate` → `requireActive` → `requireSystem
 | 5 | PATCH | `/:id/position` | — | `Pick<RequestUserDTO, 'position_id'>` | `{ id, position, updated_at }` (**200**) | 403, 404, 422 |
 | 6 | PATCH | `/:id/status` | — | `Pick<RequestUserDTO, 'status'>` | `{ id, status, updated_at }` (**200**) | 403, 404, 422 |
 | 7 | POST | `/:id/reset-password` | — | `RequestResetPasswordDTO` (`{ password }`) | `{ success: true }` (**200**) | 403, 404, 422 |
-| 8 | PATCH | `/:id/suspend` | — | — | `ResponseUserDTO` (**200**) | 403, 404 |
-| 9 | PATCH | `/:id/unsuspend` | — | — | `ResponseUserDTO` (**200**) | 403, 404 |
-| 10 | DELETE | `/:id/hard` | — | — | `{ message: string }` (**200**) | 403, 404, 409 |
+| 8 | DELETE | `/:id/hard` | — | — | `{ message: string }` (**200**) | 403, 404, 409 |
+
+> Suspend/unsuspend = endpoint #6 `PATCH /:id/status` dengan body `{ "status": "SUSPENDED" }` / `{ "status": "ACTIVE" }`. Endpoint terpisah sudah dihapus.
 
 **Header**: `Authorization: Bearer <accessToken>` (auto-inject via `@/lib/api`). `Content-Type: application/json` (mutasi berbody). **TANPA CSRF**.
 
@@ -257,12 +257,6 @@ export const resetPassword = (id: string, password: string): Promise<{ success: 
 
 export const hardDelete = (id: string): Promise<{ message: string }> =>
     apiFetch(`${BASE}/${id}/hard`, { method: "DELETE" });
-
-export const suspend = (id: string): Promise<ResponseUserDTO> =>
-    apiFetch<ResponseUserDTO>(`${BASE}/${id}/suspend`, { method: "PATCH" });
-
-export const unsuspend = (id: string): Promise<ResponseUserDTO> =>
-    apiFetch<ResponseUserDTO>(`${BASE}/${id}/unsuspend`, { method: "PATCH" });
 ```
 
 ---
@@ -312,9 +306,8 @@ export const Route = createFileRoute("/(application)/user/")({
 
 **File**: `apps/web/src/features/user/use.user.ts` ✅ implemented
 
-> Catatan: file ini masih memakai `ResponseError`/`FetchError` (`@/lib/utils/error`) untuk
-> error handling — pola legacy pra-`ApiClientError`. Migrasi ke `ApiClientError` +
-> `handleApiFormError` adalah tugas terpisah (jangan dicampur bugfix).
+> Error type mutation: `ApiClientError` (`@/lib/api`). `FetchError` helper menerima
+> `ApiClientError` dan mem-forward pesan + details ke `errorAtom`.
 
 ```ts
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -322,7 +315,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useSetAtom } from "jotai";
 import { errorAtom, notificationAtom } from "@/shared/store";
-import { FetchError, type ResponseError } from "@/lib/utils/error";
+import { FetchError } from "@/lib/utils/error";
+import type { ApiClientError } from "@/lib/api";
 import { useDebounce } from "@/shared/hooks";
 import { userQueries } from "./user.queries";
 import * as userService from "./user.service";
@@ -357,7 +351,7 @@ export function useFormUser(id?: string) {
     const qc = useQueryClient();
     const invalidate = () => qc.invalidateQueries({ queryKey: ["user.list"] });
 
-    const create = useMutation<ResponseUserDTO, ResponseError, CreateUserDTO>({
+    const create = useMutation<ResponseUserDTO, ApiClientError, CreateUserDTO>({
         mutationFn: (body) => userService.create(body),
         onSuccess: () => {
             setNotif({ title: "Tambah User", message: "User berhasil dibuat" });
@@ -366,7 +360,11 @@ export function useFormUser(id?: string) {
         onError: (err) => FetchError(err, setErr),
     });
 
-    const updateProfile = useMutation<unknown, ResponseError, UpdateProfileDTO>({
+    const updateProfile = useMutation<
+        Pick<ResponseUserDTO, "id" | "profile"> & { updated_at: string },
+        ApiClientError,
+        UpdateProfileDTO
+    >({
         mutationFn: (body) => {
             if (!id) throw new Error("id required");
             return userService.updateProfile(id, body);
@@ -382,7 +380,7 @@ export function useFormUser(id?: string) {
     return { create, updateProfile };
 }
 
-// 6.3 ACTION — changePosition, changeStatus, resetPassword, hardDelete, suspend, unsuspend
+// 6.3 ACTION — changePosition, changeStatus, resetPassword, hardDelete
 export function useActionUser(id: string) {
     const setErr = useSetAtom(errorAtom);
     const setNotif = useSetAtom(notificationAtom);
@@ -392,7 +390,11 @@ export function useActionUser(id: string) {
         qc.invalidateQueries({ queryKey: ["user.detail", id] });
     };
 
-    const changePosition = useMutation<unknown, ResponseError, ChangePositionDTO>({
+    const changePosition = useMutation<
+        Pick<ResponseUserDTO, "id" | "position"> & { updated_at: string },
+        ApiClientError,
+        ChangePositionDTO
+    >({
         mutationFn: (body) => userService.changePosition(id, body),
         onSuccess: () => {
             setNotif({ title: "Ganti Posisi", message: "Posisi berhasil diubah" });
@@ -401,7 +403,11 @@ export function useActionUser(id: string) {
         onError: (err) => FetchError(err, setErr),
     });
 
-    const changeStatus = useMutation<unknown, ResponseError, ChangeStatusDTO>({
+    const changeStatus = useMutation<
+        Pick<ResponseUserDTO, "id" | "status"> & { updated_at: string },
+        ApiClientError,
+        ChangeStatusDTO
+    >({
         mutationFn: (body) => userService.changeStatus(id, body),
         onSuccess: () => {
             setNotif({ title: "Ubah Status", message: "Status berhasil diubah" });
@@ -411,12 +417,12 @@ export function useActionUser(id: string) {
     });
 
     // Caller generates the temp password, shows it ONCE; intentionally no notif here.
-    const resetPassword = useMutation<{ success: true }, ResponseError, string>({
+    const resetPassword = useMutation<{ success: true }, ApiClientError, string>({
         mutationFn: (password) => userService.resetPassword(id, password),
         onError: (err) => FetchError(err, setErr),
     });
 
-    const hardDelete = useMutation<unknown, ResponseError, void>({
+    const hardDelete = useMutation<{ message: string }, ApiClientError, void>({
         mutationFn: () => userService.hardDelete(id),
         onSuccess: () => {
             setNotif({ title: "Hapus Permanen", message: "User dihapus secara permanen" });
@@ -425,25 +431,7 @@ export function useActionUser(id: string) {
         onError: (err) => FetchError(err, setErr),
     });
 
-    const suspend = useMutation<unknown, ResponseError, void>({
-        mutationFn: () => userService.suspend(id),
-        onSuccess: () => {
-            setNotif({ title: "Suspend User", message: "User berhasil di-suspend" });
-            invalidate();
-        },
-        onError: (err) => FetchError(err, setErr),
-    });
-
-    const unsuspend = useMutation<unknown, ResponseError, void>({
-        mutationFn: () => userService.unsuspend(id),
-        onSuccess: () => {
-            setNotif({ title: "Unsuspend User", message: "User berhasil diaktifkan kembali" });
-            invalidate();
-        },
-        onError: (err) => FetchError(err, setErr),
-    });
-
-    return { changePosition, changeStatus, resetPassword, hardDelete, suspend, unsuspend };
+    return { changePosition, changeStatus, resetPassword, hardDelete };
 }
 
 // 6.4 TableState — URL state via TanStack Router
@@ -580,13 +568,14 @@ sequenceDiagram
     participant S as userService
     participant BE as Backend
 
-    U->>UI: Klik "Suspend" pada row user ACTIVE
-    UI->>H: suspend.mutate(id)
-    H->>S: userService.suspend(id)
-    S->>BE: PATCH /:id/suspend (Bearer)
-    BE-->>S: 200 ResponseUserDTO (status: SUSPENDED)
-    H->>H: invalidate ["user.list"]
-    H-->>U: setNotif("User berhasil di-suspend")
+    U->>UI: Klik "Suspend" pada row user ACTIVE (confirm dialog)
+    UI->>H: changeStatus.mutate({ status: "SUSPENDED" })
+    H->>S: userService.changeStatus(id, { status: "SUSPENDED" })
+    S->>BE: PATCH /:id/status { status: "SUSPENDED" } (Bearer)
+    Note over BE: revoke semua refresh token target
+    BE-->>S: 200 { id, status, updated_at }
+    H->>H: invalidate ["user.list"] + ["user.detail", id]
+    H-->>U: setNotif("Status berhasil diubah")
 ```
 
 ### 7.5 Unsuspend User
@@ -600,13 +589,13 @@ sequenceDiagram
     participant S as userService
     participant BE as Backend
 
-    U->>UI: Klik "Aktifkan Kembali" pada row user SUSPENDED
-    UI->>H: unsuspend.mutate(id)
-    H->>S: userService.unsuspend(id)
-    S->>BE: PATCH /:id/unsuspend (Bearer)
-    BE-->>S: 200 ResponseUserDTO (status: ACTIVE)
-    H->>H: invalidate ["user.list"]
-    H-->>U: setNotif("User berhasil diaktifkan kembali")
+    U->>UI: Klik "Aktifkan Kembali" pada row user SUSPENDED (confirm dialog)
+    UI->>H: changeStatus.mutate({ status: "ACTIVE" })
+    H->>S: userService.changeStatus(id, { status: "ACTIVE" })
+    S->>BE: PATCH /:id/status { status: "ACTIVE" } (Bearer)
+    BE-->>S: 200 { id, status, updated_at }
+    H->>H: invalidate ["user.list"] + ["user.detail", id]
+    H-->>U: setNotif("Status berhasil diubah")
 ```
 
 ### 7.6 Hard Delete
@@ -636,9 +625,9 @@ sequenceDiagram
 - **List exclusion**: `GET /users` TIDAK mengembalikan akun aktor sendiri dan semua akun posisi slug `developer` — filter server-side dari token (`actorId`), bukan query param. UI tidak perlu (dan tidak bisa) menampilkannya.
 - **is_restricted**: User posisi `is_system` non-developer tampil di list dengan `is_restricted: true`. UI mengunci seluruh action menu untuk row tersebut (ikon gembok) — mutating endpoint akan return 403.
 - **Reset password**: server tidak generate/kembalikan password — body `{ password }` wajib (422 tanpa body), response `{ success: true }`. FE web men-generate temp password client-side (`crypto.getRandomValues`, prefix `Tmp1!` agar lolos policy), kirim sebagai `{ password }`, tampilkan SEKALI dengan tombol copy, lalu wipe dari state saat dialog ditutup. Server tidak pernah meng-expose password di response/log.
-- **Token revoke otomatis**: Setelah `changePosition`, `changeStatus`, `resetPassword`, `suspend` — semua sesi aktif user target dicabut. UI tidak perlu handling khusus.
+- **Token revoke otomatis**: Setelah `changePosition`, `changeStatus` ke `SUSPENDED`, dan `resetPassword` — semua sesi aktif user target dicabut. UI tidak perlu handling khusus.
 - **Debounce search**: 500ms via `useDebounce`. Search di-sync ke URL.
-- **Suspend confirmation**: Wajib ada confirm dialog sebelum `suspend.mutate()` — user kehilangan akses login.
+- **Suspend confirmation**: Wajib ada confirm dialog sebelum `changeStatus.mutate({ status: "SUSPENDED" })` — user kehilangan akses login. Tidak ada endpoint suspend terpisah.
 - **Hard delete (suspend-first)**: Hanya muncul pada user dengan status SUSPENDED. Wajib ada confirm dialog email-typing sebelum `hardDelete.mutate()` — operasi tidak bisa di-undo. User ACTIVE harus di-suspend dulu sebelum bisa dihapus permanen.
 - **Position filter**: `position_id` query param — FE bisa pre-load list position dari `/api/app/rbac/positions` untuk dropdown filter.
 - **Pagination**: Gunakan `take` (bukan `limit`). Response shape: `{ items, total, page, take }`.
