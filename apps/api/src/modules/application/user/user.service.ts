@@ -371,10 +371,21 @@ export async function softDelete(id: string): Promise<{ id: string; deleted_at: 
 
 export async function hardDelete(id: string): Promise<{ message: string }> {
     const account = await prisma.account.findFirst({
-        where: { id, deleted_at: null },
+        where: { id, deleted_at: { not: null } },
         include: { position: { select: { slug: true, is_system: true } } },
     });
-    if (!account) throw new NotFoundError("User tidak ditemukan");
+    if (!account) {
+        const live = await prisma.account.findFirst({
+            where: { id, deleted_at: null },
+            select: { id: true },
+        });
+        if (live) {
+            throw new ConflictError(
+                "User harus dihapus (soft delete) terlebih dahulu",
+            );
+        }
+        throw new NotFoundError("User tidak ditemukan");
+    }
     if (isProtected(account.position)) {
         throw new ForbiddenError(
             "Tidak dapat mengelola user dengan posisi Developer atau System",
@@ -388,6 +399,54 @@ export async function hardDelete(id: string): Promise<{ message: string }> {
         throw err;
     }
     return { message: "User permanently deleted" };
+}
+
+export async function restore(id: string): Promise<ResponseUserDTO> {
+    const account = await prisma.account.findFirst({
+        where: { id, deleted_at: { not: null } },
+        include: { position: { select: POSITION_SELECT } },
+    });
+    if (!account) throw new NotFoundError("User terhapus tidak ditemukan");
+    if (isProtected(account.position)) {
+        throw new ForbiddenError(
+            "Tidak dapat mengelola user dengan posisi Developer atau System",
+        );
+    }
+
+    try {
+        const result = await prisma.account.update({
+            where: { id },
+            data: { deleted_at: null },
+            include: {
+                position: { select: POSITION_SELECT },
+                user: { select: PROFILE_SELECT },
+            },
+        });
+        return {
+            id: result.id,
+            email: result.email,
+            status: result.status,
+            is_restricted: isProtected(result.position),
+            position: {
+                id: result.position.id,
+                name: result.position.name,
+                slug: result.position.slug,
+                is_system: result.position.is_system,
+            },
+            profile: {
+                first_name: result.user?.first_name ?? "",
+                last_name: result.user?.last_name ?? null,
+                photo: result.user?.photo ?? null,
+                phone: result.user?.phone ?? null,
+                whatsapp: result.user?.whatsapp ?? null,
+            },
+            created_at: result.created_at,
+            updated_at: result.updated_at,
+        };
+    } catch (err) {
+        if (isPrismaNotFoundError(err)) throw new NotFoundError("User tidak ditemukan");
+        throw err;
+    }
 }
 
 // ── private helpers ───────────────────────────────────────────────────────────

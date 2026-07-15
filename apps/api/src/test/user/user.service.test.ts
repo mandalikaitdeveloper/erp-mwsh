@@ -343,8 +343,10 @@ describe("softDelete", () => {
 });
 
 describe("hardDelete", () => {
-  test("permanently deletes account and cascades", async () => {
+  test("permanently deletes a soft-deleted account and cascades", async () => {
     const acc = await createAccount(`${PREFIX}-hard@t.com`, regularPosId);
+    await prisma.account.update({ where: { id: acc.id }, data: { deleted_at: new Date() } });
+
     const result = await UserService.hardDelete(acc.id);
     expect(result.message).toBe("User permanently deleted");
 
@@ -355,13 +357,48 @@ describe("hardDelete", () => {
     expect(userGone).toBeNull();
   });
 
-  test("throws ForbiddenError for protected target", async () => {
+  test("throws ConflictError for a live (not soft-deleted) account", async () => {
+    const acc = await createAccount(`${PREFIX}-hard-live@t.com`, regularPosId);
+    await expect(UserService.hardDelete(acc.id)).rejects.toThrow(ConflictError);
+  });
+
+  test("throws ForbiddenError for a soft-deleted protected target", async () => {
     const acc = await createAccount(`${PREFIX}-hard-prot@t.com`, protectedPosId);
+    await prisma.account.update({ where: { id: acc.id }, data: { deleted_at: new Date() } });
     await expect(UserService.hardDelete(acc.id)).rejects.toThrow(ForbiddenError);
   });
 
   test("throws NotFoundError for unknown id", async () => {
     await expect(UserService.hardDelete("00000000-0000-0000-0000-000000000099"))
       .rejects.toThrow(NotFoundError);
+  });
+});
+
+describe("restore", () => {
+  test("clears deleted_at on a soft-deleted account", async () => {
+    const acc = await createAccount(`${PREFIX}-restore@t.com`, regularPosId);
+    await prisma.account.update({ where: { id: acc.id }, data: { deleted_at: new Date() } });
+
+    const result = await UserService.restore(acc.id);
+    expect(result.id).toBe(acc.id);
+
+    const row = await prisma.account.findUniqueOrThrow({ where: { id: acc.id } });
+    expect(row.deleted_at).toBeNull();
+  });
+
+  test("throws NotFoundError for a live account", async () => {
+    const acc = await createAccount(`${PREFIX}-restore-live@t.com`, regularPosId);
+    await expect(UserService.restore(acc.id)).rejects.toThrow(NotFoundError);
+  });
+
+  test("throws NotFoundError for unknown id", async () => {
+    await expect(UserService.restore("00000000-0000-0000-0000-000000000099"))
+      .rejects.toThrow(NotFoundError);
+  });
+
+  test("throws ForbiddenError for a soft-deleted protected target", async () => {
+    const acc = await createAccount(`${PREFIX}-restore-prot@t.com`, protectedPosId);
+    await prisma.account.update({ where: { id: acc.id }, data: { deleted_at: new Date() } });
+    await expect(UserService.restore(acc.id)).rejects.toThrow(ForbiddenError);
   });
 });

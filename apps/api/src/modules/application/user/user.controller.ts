@@ -73,3 +73,10 @@ export async function hardDeleteUserHandler(c: Context) {
   await logActivity(c, "CLEAN", `User hard-deleted: ${id}`);
   return sendSuccess(c, result);
 }
+
+export async function restoreUserHandler(c: Context) {
+  const { id } = getValidated<ParamUserDTO>(c, "param");
+  const result = await UserService.restore(id);
+  await logActivity(c, "UPDATE", `User restored: ${id}`);
+  return sendSuccess(c, result);
+}
