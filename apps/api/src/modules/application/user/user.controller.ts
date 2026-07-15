@@ -60,10 +60,17 @@ export async function resetUserPasswordHandler(c: Context) {
   return sendSuccess(c, result);
 }
 
-export async function softDeleteUserHandler(c: Context) {
+export async function suspendUserHandler(c: Context) {
   const { id } = getValidated<ParamUserDTO>(c, "param");
-  const result = await UserService.softDelete(id);
-  await logActivity(c, "DELETE", `User soft-deleted: ${id}`);
+  const result = await UserService.suspend(id);
+  await logActivity(c, "UPDATE", `User suspended: ${id}`);
+  return sendSuccess(c, result);
+}
+
+export async function unsuspendUserHandler(c: Context) {
+  const { id } = getValidated<ParamUserDTO>(c, "param");
+  const result = await UserService.unsuspend(id);
+  await logActivity(c, "UPDATE", `User unsuspended: ${id}`);
   return sendSuccess(c, result);
 }
 
@@ -71,12 +78,5 @@ export async function hardDeleteUserHandler(c: Context) {
   const { id } = getValidated<ParamUserDTO>(c, "param");
   const result = await UserService.hardDelete(id);
   await logActivity(c, "CLEAN", `User hard-deleted: ${id}`);
-  return sendSuccess(c, result);
-}
-
-export async function restoreUserHandler(c: Context) {
-  const { id } = getValidated<ParamUserDTO>(c, "param");
-  const result = await UserService.restore(id);
-  await logActivity(c, "UPDATE", `User restored: ${id}`);
   return sendSuccess(c, result);
 }
