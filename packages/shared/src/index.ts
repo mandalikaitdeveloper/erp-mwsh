@@ -2,7 +2,7 @@ import { z } from "zod";
 
 /** UUID path param, e.g. GET /resource/:id */
 export const idParamSchema = z.object({
-  id: z.uuid(),
+  id: z.guid(),
 });
 export type IdParam = z.infer<typeof idParamSchema>;
 

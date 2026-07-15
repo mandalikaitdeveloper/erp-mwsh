@@ -15,9 +15,21 @@ export const RM_IMPORT_HEADERS = {
 
 export const RMImportRowSchema = z.object({
   [RM_IMPORT_HEADERS.slug]: z.string().optional(),
-  [RM_IMPORT_HEADERS.barcode]: z.string().trim().min(1, "Barcode wajib diisi").max(50),
-  [RM_IMPORT_HEADERS.name]: z.string().trim().min(1, "Material name wajib diisi").max(255),
-  [RM_IMPORT_HEADERS.category]: z.string().trim().min(1, "Kategori wajib diisi").max(255),
+  [RM_IMPORT_HEADERS.barcode]: z
+    .string()
+    .trim()
+    .min(1, "Barcode wajib diisi")
+    .max(50),
+  [RM_IMPORT_HEADERS.name]: z
+    .string()
+    .trim()
+    .min(1, "Material name wajib diisi")
+    .max(255),
+  [RM_IMPORT_HEADERS.category]: z
+    .string()
+    .trim()
+    .min(1, "Kategori wajib diisi")
+    .max(255),
   [RM_IMPORT_HEADERS.unit]: z.string().min(1, "UOM wajib diisi").max(100),
   [RM_IMPORT_HEADERS.moq]: z.coerce.number().min(0).default(0),
   [RM_IMPORT_HEADERS.minStock]: z.coerce.number().min(0).default(0),
@@ -28,10 +40,12 @@ export const RMImportRowSchema = z.object({
 export type RMImportRowDTO = z.input<typeof RMImportRowSchema>;
 
 export const RequestExecuteRMImportSchema = z.object({
-  import_id: z.string().uuid("Import ID tidak valid"),
+  import_id: z.string().guid("Import ID tidak valid"),
   mode: z.enum(["skip", "update"]).default("update"),
 });
-export type RequestExecuteRMImportDTO = z.input<typeof RequestExecuteRMImportSchema>;
+export type RequestExecuteRMImportDTO = z.input<
+  typeof RequestExecuteRMImportSchema
+>;
 
 export const ParamRMImportSchema = z.object({
   import_id: z.string().min(1, "Import ID wajib dilampirkan"),
@@ -39,7 +53,7 @@ export const ParamRMImportSchema = z.object({
 export type ParamRMImportDTO = z.input<typeof ParamRMImportSchema>;
 
 export const RMImportJobPayloadSchema = z.object({
-  import_id: z.string().uuid(),
+  import_id: z.string().guid(),
   mode: z.enum(["skip", "update"]),
   actorEmail: z.string().email(),
 });
@@ -47,7 +61,15 @@ export type RMImportJobPayloadDTO = z.infer<typeof RMImportJobPayloadSchema>;
 export type RMImportJobPayload = RMImportJobPayloadDTO;
 
 export type ImportMode = "skip" | "update";
-export type ImportJobState = "queued" | "active" | "completed" | "failed" | "delayed" | "waiting-children" | "prioritized" | "unknown";
+export type ImportJobState =
+  | "queued"
+  | "active"
+  | "completed"
+  | "failed"
+  | "delayed"
+  | "waiting-children"
+  | "prioritized"
+  | "unknown";
 
 export type RMImportPreviewRow = {
   slug: string | null;

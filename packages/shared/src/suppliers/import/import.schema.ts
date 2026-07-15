@@ -15,22 +15,38 @@ export const SUPPLIER_IMPORT_HEADERS = {
 // ── Row schema ─────────────────────────────────────────────────────────────────
 export const SupplierImportRowSchema = z.object({
   [SUPPLIER_IMPORT_HEADERS.slug]: z.string().max(255).optional(),
-  [SUPPLIER_IMPORT_HEADERS.code]: z.string().max(15).regex(/^[A-Z0-9-]+$/, "Code hanya huruf, angka, tanda hubung").optional(),
-  [SUPPLIER_IMPORT_HEADERS.name]: z.string().trim().min(1, "Nama supplier wajib diisi").max(100),
+  [SUPPLIER_IMPORT_HEADERS.code]: z
+    .string()
+    .max(15)
+    .regex(/^[A-Z0-9-]+$/, "Code hanya huruf, angka, tanda hubung")
+    .optional(),
+  [SUPPLIER_IMPORT_HEADERS.name]: z
+    .string()
+    .trim()
+    .min(1, "Nama supplier wajib diisi")
+    .max(100),
   [SUPPLIER_IMPORT_HEADERS.country]: z.string().max(100).optional(),
   [SUPPLIER_IMPORT_HEADERS.phone]: z.string().max(20).optional(),
-  [SUPPLIER_IMPORT_HEADERS.currency]: z.enum(["IDR", "USD", "CNY", "EUR"]).optional().default("IDR"),
-  [SUPPLIER_IMPORT_HEADERS.source]: z.enum(["LOCAL", "IMPORT"]).optional().default("LOCAL"),
+  [SUPPLIER_IMPORT_HEADERS.currency]: z
+    .enum(["IDR", "USD", "CNY", "EUR"])
+    .optional()
+    .default("IDR"),
+  [SUPPLIER_IMPORT_HEADERS.source]: z
+    .enum(["LOCAL", "IMPORT"])
+    .optional()
+    .default("LOCAL"),
   [SUPPLIER_IMPORT_HEADERS.addresses]: z.string().optional(),
 });
 export type SupplierImportRowDTO = z.input<typeof SupplierImportRowSchema>;
 
 // ── Execute body ───────────────────────────────────────────────────────────────
 export const RequestSupplierImportSchema = z.object({
-  import_id: z.string().uuid("Import ID tidak valid"),
+  import_id: z.string().guid("Import ID tidak valid"),
   mode: z.enum(["skip", "update"]).default("update"),
 });
-export type RequestSupplierImportDTO = z.input<typeof RequestSupplierImportSchema>;
+export type RequestSupplierImportDTO = z.input<
+  typeof RequestSupplierImportSchema
+>;
 
 // ── Param ──────────────────────────────────────────────────────────────────────
 export const ParamSupplierImportSchema = z.object({
@@ -45,20 +61,32 @@ export const ResponseSupplierImportSchema = z.object({
   valid: z.number(),
   invalid: z.number(),
 });
-export type ResponseSupplierImportDTO = z.infer<typeof ResponseSupplierImportSchema>;
+export type ResponseSupplierImportDTO = z.infer<
+  typeof ResponseSupplierImportSchema
+>;
 
 // ── Worker job payload ─────────────────────────────────────────────────────────
 export const SupplierImportJobPayloadSchema = z.object({
-  import_id: z.string().uuid(),
+  import_id: z.string().guid(),
   mode: z.enum(["skip", "update"]),
   actorEmail: z.string().email(),
 });
-export type SupplierImportJobPayloadDTO = z.infer<typeof SupplierImportJobPayloadSchema>;
+export type SupplierImportJobPayloadDTO = z.infer<
+  typeof SupplierImportJobPayloadSchema
+>;
 export type SupplierImportJobPayload = SupplierImportJobPayloadDTO;
 
 // ── Response / job types ───────────────────────────────────────────────────────
 export type ImportMode = "skip" | "update";
-export type ImportJobState = "queued" | "active" | "completed" | "failed" | "delayed" | "waiting-children" | "prioritized" | "unknown";
+export type ImportJobState =
+  | "queued"
+  | "active"
+  | "completed"
+  | "failed"
+  | "delayed"
+  | "waiting-children"
+  | "prioritized"
+  | "unknown";
 
 export type SupplierImportPreviewRow = {
   slug: string | null;

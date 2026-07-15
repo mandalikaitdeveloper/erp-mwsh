@@ -28,13 +28,22 @@ export const FG_SHEET_HEADERS = [
 
 export const FGImportRowSchema = z.object({
   [FG_IMPORT_HEADERS.slug]: z.string().optional(),
-  [FG_IMPORT_HEADERS.code]: z.string().min(1, "CODE wajib diisi").regex(/^\S+$/, "CODE tidak boleh ada spasi"),
+  [FG_IMPORT_HEADERS.code]: z
+    .string()
+    .min(1, "CODE wajib diisi")
+    .regex(/^\S+$/, "CODE tidak boleh ada spasi"),
   [FG_IMPORT_HEADERS.name]: z.string().min(1, "NAME wajib diisi").max(100),
   [FG_IMPORT_HEADERS.category]: z.string().max(100).optional(),
-  [FG_IMPORT_HEADERS.gender]: z.enum(["UNISEX", "MEN", "WOMEN"]).default("UNISEX"),
+  [FG_IMPORT_HEADERS.gender]: z
+    .enum(["UNISEX", "MEN", "WOMEN"])
+    .default("UNISEX"),
   [FG_IMPORT_HEADERS.size]: z.coerce.number().int().min(1, "SIZE minimal 1"),
   [FG_IMPORT_HEADERS.uom]: z.string().max(50).optional(),
-  [FG_IMPORT_HEADERS.distribution]: z.coerce.number().min(0).optional().default(0),
+  [FG_IMPORT_HEADERS.distribution]: z.coerce
+    .number()
+    .min(0)
+    .optional()
+    .default(0),
   [FG_IMPORT_HEADERS.safety]: z.coerce.number().min(0).optional().default(0),
   [FG_IMPORT_HEADERS.zValue]: z.coerce.number().min(0).optional(),
   [FG_IMPORT_HEADERS.leadTime]: z.coerce.number().int().min(1).optional(),
@@ -42,7 +51,7 @@ export const FGImportRowSchema = z.object({
 export type FGImportRowDTO = z.input<typeof FGImportRowSchema>;
 
 export const RequestFGImportSchema = z.object({
-  import_id: z.string().uuid("Import ID tidak valid"),
+  import_id: z.string().guid("Import ID tidak valid"),
   mode: z.enum(["skip", "update"]).default("update"),
 });
 export type RequestFGImportDTO = z.input<typeof RequestFGImportSchema>;
@@ -56,7 +65,7 @@ export const ResponseFGImportSchema = z.object({
 export type ResponseFGImportDTO = z.infer<typeof ResponseFGImportSchema>;
 
 export const ParamFGImportSchema = z.object({
-  import_id: z.string().uuid("Import ID tidak valid"),
+  import_id: z.string().guid("Import ID tidak valid"),
 });
 export type ParamFGImportDTO = z.input<typeof ParamFGImportSchema>;
 
@@ -87,7 +96,15 @@ export type ResponseEnqueueFGImportDTO = {
   state: "queued";
 };
 
-export type ImportJobState = "queued" | "active" | "completed" | "failed" | "delayed" | "waiting-children" | "prioritized" | "unknown";
+export type ImportJobState =
+  | "queued"
+  | "active"
+  | "completed"
+  | "failed"
+  | "delayed"
+  | "waiting-children"
+  | "prioritized"
+  | "unknown";
 
 export type FGImportJobResult = {
   import_id: string;
@@ -109,7 +126,7 @@ export type ResponseFGImportStatusDTO = {
 };
 
 export const FGImportJobPayloadSchema = z.object({
-  import_id: z.string().uuid(),
+  import_id: z.string().guid(),
   mode: z.enum(["skip", "update"]),
   actorEmail: z.string().email(),
 });

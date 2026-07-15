@@ -115,6 +115,32 @@ describe("PATCH /api/app/users/:id/status (suspend)", () => {
   });
 });
 
+describe("PATCH /api/app/users/:id/status (param id format — guid regression)", () => {
+  // Regression: Zod 4 .uuid() is strict RFC 9562 (version nibble 1-8) while
+  // Postgres uuid columns accept any hex 8-4-4-4-12. Param validation must
+  // use guid semantics or rows the DB legally holds 422 on every per-id route.
+  test("404 (not 422) for a well-formed non-RFC-version guid with no row", async () => {
+    const res = await app.request(
+      `${BASE}/bbbbbbbb-0000-0000-0000-000000000099/status`,
+      {
+        method: "PATCH",
+        headers: { ...auth(superToken), "Content-Type": "application/json" },
+        body: JSON.stringify({ status: "SUSPENDED" }),
+      },
+    );
+    expect(res.status).toBe(404);
+  });
+
+  test("422 for a malformed id", async () => {
+    const res = await app.request(`${BASE}/not-a-uuid/status`, {
+      method: "PATCH",
+      headers: { ...auth(superToken), "Content-Type": "application/json" },
+      body: JSON.stringify({ status: "SUSPENDED" }),
+    });
+    expect(res.status).toBe(422);
+  });
+});
+
 describe("PATCH /api/app/users/:id/status (unsuspend)", () => {
   test("200 unsuspends a suspended user", async () => {
     const acc = await createTestAccount();

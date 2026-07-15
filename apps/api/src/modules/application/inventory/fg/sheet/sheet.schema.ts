@@ -3,9 +3,12 @@ import { z } from "zod";
 
 // ── BE-internal: worker job schemas ────────────────────────────────────────────
 export const FGSheetSyncJobSchema = z.discriminatedUnion("action", [
-  z.object({ action: z.literal("upsert"), fgId: z.string().uuid() }),
-  z.object({ action: z.literal("delete"), fgId: z.string().uuid() }),
-  z.object({ action: z.literal("resync_all") }),
+    z.object({ action: z.literal("upsert"), fgId: z.string().guid() }),
+    z.object({ action: z.literal("delete"), fgId: z.string().guid() }),
+    z.object({ action: z.literal("resync_all") }),
 ]);
 export type FGSheetSyncJobDTO = z.infer<typeof FGSheetSyncJobSchema>;
-export type FGSheetRecordSyncJobDTO = Exclude<FGSheetSyncJobDTO, { action: "resync_all" }>;
+export type FGSheetRecordSyncJobDTO = Exclude<
+    FGSheetSyncJobDTO,
+    { action: "resync_all" }
+>;
