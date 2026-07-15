@@ -63,7 +63,7 @@ export function useFormUser(id?: string) {
     return { create, updateProfile };
 }
 
-// 6.3 ACTION — changePosition, changeStatus, resetPassword, softDelete, hardDelete
+// 6.3 ACTION — changePosition, changeStatus, resetPassword, hardDelete, suspend, unsuspend
 export function useActionUser(id: string) {
     const setErr = useSetAtom(errorAtom);
     const setNotif = useSetAtom(notificationAtom);
@@ -97,15 +97,6 @@ export function useActionUser(id: string) {
         onError: (err) => FetchError(err, setErr),
     });
 
-    const softDelete = useMutation<unknown, ResponseError, void>({
-        mutationFn: () => userService.softDelete(id),
-        onSuccess: () => {
-            setNotif({ title: "Hapus User", message: "User berhasil dihapus" });
-            invalidate();
-        },
-        onError: (err) => FetchError(err, setErr),
-    });
-
     const hardDelete = useMutation<unknown, ResponseError, void>({
         mutationFn: () => userService.hardDelete(id),
         onSuccess: () => {
@@ -115,16 +106,25 @@ export function useActionUser(id: string) {
         onError: (err) => FetchError(err, setErr),
     });
 
-    const restore = useMutation<ResponseUserDTO, ResponseError, void>({
-        mutationFn: () => userService.restore(id),
+    const suspend = useMutation<unknown, ResponseError, void>({
+        mutationFn: () => userService.suspend(id),
         onSuccess: () => {
-            setNotif({ title: "Pulihkan User", message: "User berhasil dipulihkan" });
+            setNotif({ title: "Suspend User", message: "User berhasil di-suspend" });
             invalidate();
         },
         onError: (err) => FetchError(err, setErr),
     });
 
-    return { changePosition, changeStatus, resetPassword, softDelete, hardDelete, restore };
+    const unsuspend = useMutation<unknown, ResponseError, void>({
+        mutationFn: () => userService.unsuspend(id),
+        onSuccess: () => {
+            setNotif({ title: "Unsuspend User", message: "User berhasil diaktifkan kembali" });
+            invalidate();
+        },
+        onError: (err) => FetchError(err, setErr),
+    });
+
+    return { changePosition, changeStatus, resetPassword, hardDelete, suspend, unsuspend };
 }
 
 // 6.4 TableState — URL state via TanStack Router
@@ -153,7 +153,6 @@ export function useUserTableState() {
             search: search.search,
             position_id: search.position_id,
             status: search.status,
-            deleted: search.deleted,
         }),
         [search],
     );
@@ -163,7 +162,6 @@ export function useUserTableState() {
         setSearch: setSearchInput,
         status: search.status,
         positionId: search.position_id,
-        deleted: search.deleted ?? false,
         page: search.page ?? 1,
         take: search.take ?? 20,
         queryParams,
@@ -171,7 +169,6 @@ export function useUserTableState() {
         setPageSize: (t: number) => patch({ take: t, page: 1 }),
         setStatus: (s?: QueryUserOutputDTO["status"]) => patch({ status: s, page: 1 }),
         setPosition: (pid?: string) => patch({ position_id: pid, page: 1 }),
-        setDeleted: (v: boolean) => patch({ deleted: v || undefined, page: 1 }),
     };
 }
 

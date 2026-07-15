@@ -13,13 +13,10 @@ const BASE = "/users";
 
 export const list = (params: QueryUserDTO = {}): Promise<ResponseUserListDTO> =>
     apiFetch<ResponseUserListDTO>(BASE, {
-        // QueryUserDTO is z.input (page/take are coerced → `unknown`), so normalise
-        // to the primitive shape `searchParams` accepts; nullish values are dropped.
         searchParams: {
             search: params.search,
             position_id: params.position_id,
             status: params.status,
-            deleted: params.deleted,
             page: params.page as number | undefined,
             take: params.take as number | undefined,
         },
@@ -55,11 +52,11 @@ export const resetPassword = (id: string, password: string): Promise<{ success: 
         json: { password },
     });
 
-export const softDelete = (id: string): Promise<{ id: string; deleted_at: string }> =>
-    apiFetch(`${BASE}/${id}`, { method: "DELETE" });
-
 export const hardDelete = (id: string): Promise<{ message: string }> =>
     apiFetch(`${BASE}/${id}/hard`, { method: "DELETE" });
 
-export const restore = (id: string): Promise<ResponseUserDTO> =>
-    apiFetch<ResponseUserDTO>(`${BASE}/${id}/restore`, { method: "PATCH" });
+export const suspend = (id: string): Promise<ResponseUserDTO> =>
+    apiFetch<ResponseUserDTO>(`${BASE}/${id}/suspend`, { method: "PATCH" });
+
+export const unsuspend = (id: string): Promise<ResponseUserDTO> =>
+    apiFetch<ResponseUserDTO>(`${BASE}/${id}/unsuspend`, { method: "PATCH" });

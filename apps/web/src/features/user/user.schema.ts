@@ -53,9 +53,6 @@ export type ResponseUserListDTO = z.infer<typeof ResponseUserListSchema>;
 
 export const QueryUserSchema = SharedQueryUserSchema.extend({
     status: UserStatusSchema.optional(),
-    // Router search params arrive as real booleans (JSON-parsed), while the
-    // shared schema's stringbool expects query-string "true"/"false".
-    deleted: z.boolean().optional(),
 });
 export type QueryUserDTO = z.input<typeof QueryUserSchema>;
 export type QueryUserOutputDTO = z.infer<typeof QueryUserSchema>;
