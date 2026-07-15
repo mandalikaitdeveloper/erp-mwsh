@@ -1,12 +1,12 @@
 # Frontend Integration — Auth (PASETO + Refresh Rotation)
 
 **Module**: `auth`
-> **BREAKING CHANGE — Register**: Field `name` (opsional) **telah dihapus**. Register kini membutuhkan `first_name` (string, wajib, max 100) dan menerima `last_name` (string, opsional, max 100). Form/DTO register di FE **wajib** diganti dari `name` ke `first_name` + `last_name`. Lihat §1.1, §2, dan §3 untuk detail lengkap.
+> **⚠️ REGISTER DIHAPUS (2026-07-15)**: `POST /api/auth/register` beserta seluruh artefak FE-nya (`/register` route, `RegisterPage`, `RegisterForm`, `register()` service, mutation `auth.register`, schema register) **sudah dihapus** — app internal, akun dibuat admin via [Management User](../application/user/frontend-integration.md). Semua referensi register di bawah bersifat historis; abaikan.
 **Backend base path**: `/api/auth` (auth & infra di-mount di `/api/auth`, **di luar** namespace core feature `/api/app/[module]`)
-**Frontend feature path**: `app/src/features/auth/`
-**Frontend route path**: `app/src/app/(app)/login.tsx`, `app/src/app/(app)/register.tsx` (saat dibuat — saat ini route group `(app)` baru punya `index.tsx`+`route.tsx`)
+**Frontend feature path**: `apps/web/src/features/auth/`
+**Frontend route path**: `apps/web/src/app/(auth)/login.tsx`
 **Backend doc**: [`./README.md`](./README.md)
-**Status FE**: 🚧 TBD (BE ready; FE belum di-scaffold di repo)
+**Status FE**: ✅ implemented (login/refresh/logout/me)
 
 Dokumen ini = **kontrak BE → FE end-to-end** untuk modul auth, **mengikuti SOP `frontend-dev-flow`** (TanStack Start + TanStack Query + Vite + Bun). Isi: dependencies & path mirror, Zod schema verbatim + FE mirror, endpoint routing, service functional, `queryOptions` factory, 5-hook split, route entry, Mermaid flow, edge cases. **Tidak** memuat komponen React/JSX/Tailwind — itu domain skill `frontend-ui-design` & `frontend-dev-flow` (Step 6-9). Tidak memuat test pattern — itu domain `frontend-testing`.
 

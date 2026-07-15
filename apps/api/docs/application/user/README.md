@@ -53,13 +53,13 @@ export const requireSystem: MiddlewareHandler<{ Variables: { user: RequestUser }
 
 | Fitur | Method | Endpoint | Catatan |
 |---|---|---|---|
-| List & filter user | GET | `/api/app/users` | Paginated, search name/email |
+| List & filter user | GET | `/api/app/users` | Paginated, search name/email. **Exclude** akun aktor sendiri + semua akun posisi slug `developer` |
 | Detail user | GET | `/api/app/users/:id` | Account + User + Position |
 | Buat user baru | POST | `/api/app/users` | Account + User dalam satu request |
 | Update profil user | PATCH | `/api/app/users/:id/profile` | first_name, last_name |
 | Ganti posisi user | PATCH | `/api/app/users/:id/position` | Revoke token otomatis |
 | Ubah status user | PATCH | `/api/app/users/:id/status` | ACTIVE/PENDING/SUSPENDED |
-| Reset password | POST | `/api/app/users/:id/reset-password` | Admin set password baru; server tidak generate/kembalikan password (sejak 2026-07-09) |
+| Reset password | POST | `/api/app/users/:id/reset-password` | Body `{ password }`; server tidak generate/kembalikan password. FE web men-generate temp password client-side dan menampilkannya sekali (lihat frontend-integration §7.3) |
 | Suspend user | PATCH | `/api/app/users/:id/suspend` | Set status SUSPENDED, revoke token |
 | Unsuspend user | PATCH | `/api/app/users/:id/unsuspend` | Set status ACTIVE |
 | Hard delete | DELETE | `/api/app/users/:id/hard` | Hanya jika status SUSPENDED, cascade via Prisma |
@@ -148,7 +148,7 @@ sequenceDiagram
 
 ## 3. DTO / Schemas (SSOT)
 
-**Source**: `src/modules/application/user/user.schema.ts`
+**Source**: `packages/shared/src/user/user.schema.ts` (single source di `@erp/shared`; BE `src/modules/application/user/user.schema.ts` hanya re-export, FE import langsung)
 
 > **Iron Law**: Schema file hanya ekspor base schema. Route layer terapkan `.omit()` / `.pick()` / `.partial()`. Tidak ada `RequestCreate...` / `RequestUpdate...` / `RequestChange...` di schema file.
 
@@ -342,20 +342,20 @@ Lokasi: `src/test/user/`
 
 | Suite | Test cases |
 |---|---|
-| `list` | paginated default, search by name, search by email, filter by position, filter by status |
-| `getById` | found, not found, soft-deleted |
-| `create` | sukses (Account+User tx), email duplikat → 409, position tidak ada → 404 |
-| `update` | sukses, target Developer → 403, target not found → 404, no field → 422 |
+| `list` | paginated default, search by name, filter by position, filter by status, **exclude akun aktor**, **exclude posisi slug `developer`**, pagination shape |
+| `getById` | found (semua status), not found |
+| `create` | sukses (Account+User tx), email duplikat → 409, position tidak ada → 404, is_system position boleh dibuat |
+| `update` | sukses, target Developer → 403, target not found → 404 |
 | `changePosition` | sukses + token revoke, target Developer → 403, new position not found → 404 |
-| `changeStatus` | sukses SUSPENDED + token revoke, target Developer → 403 |
-| `resetPassword` | sukses (admin-supplied password) + token revoke, target Developer → 403, password gagal validasi → 422 |
+| `changeStatus` | sukses SUSPENDED + token revoke, ACTIVE tanpa revoke, target Developer → 403 |
+| `resetPassword` | sukses (admin/FE-supplied password, hashed) + token revoke, target Developer → 403 |
 | `suspend` | sukses + token revoke, target Developer → 403 |
 | `unsuspend` | sukses, target Developer → 403, non-SUSPENDED → 404 |
-| `hardDelete` | sukses cascade, target Developer → 403, non-SUSPENDED → 409 |
+| `hardDelete` | purge SUSPENDED + cascade, non-SUSPENDED → 409, target protected → 403, unknown → 404. Delete via `deleteMany` guard `status: "SUSPENDED"` (anti-TOCTOU vs unsuspend konkuren) |
 
-### 7.2 Route test (`user.route.test.ts`)
+### 7.2 Route test
 
-`app.request()` simulate HTTP. Mencakup: auth guard (401 tanpa token, 403 bukan Developer/is_system), validation (422 body invalid), happy path per endpoint.
+Belum ada `user.route.test.ts` — coverage saat ini service-level. Guard `authenticate`/`requireActive`/`requireSystem` diverifikasi via middleware + arch tests.
 
 ### 7.3 Menjalankan test
 

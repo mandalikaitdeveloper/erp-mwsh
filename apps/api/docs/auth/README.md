@@ -21,9 +21,10 @@ Modul otentikasi stateless berbasis **PASETO v3.local** dengan refresh-token rot
 
 ## 1. Scope & Fitur
 
+> **⚠️ REGISTER DIHAPUS (2026-07-15):** `POST /api/auth/register` sudah tidak ada — app internal, endpoint publik pembuat akun ditutup. Akun dibuat oleh admin via [Management User](../application/user/README.md) (`POST /api/app/users`, gated `requireSystem`). Request ke `/register` → framework 404. Referensi register yang tersisa di dokumen ini bersifat historis.
+
 | Fitur                        | Endpoint                | Catatan                                                  |
 | :--------------------------- | :---------------------- | :------------------------------------------------------- |
-| Register user baru           | `POST /api/auth/register`   | Password di-hash argon2id (Bun.password). Duplicate → 409. |
 | Login (issue token pair)     | `POST /api/auth/login`      | Issue access + refresh + httpOnly cookie. Wrong creds → 401. |
 | Rotate refresh token         | `POST /api/auth/refresh`    | Origin-guarded di production. Reuse detection aktif.     |
 | Logout (revoke family)       | `POST /api/auth/logout`     | Idempotent. Revoke semua token aktif dalam family.       |
@@ -47,7 +48,7 @@ Modul otentikasi stateless berbasis **PASETO v3.local** dengan refresh-token rot
 ```text
 ┌───────────────── auth.route.ts ──────────────────────┐
 │ Hono router + validate("json", <Schema>)             │
-│   /register · /login · /refresh · /logout · /me      │
+│   /login · /refresh · /logout · /me                  │
 │   middleware: originGuard (refresh), authMiddleware  │
 └──────────────────────┬───────────────────────────────┘
                        ▼
@@ -55,7 +56,7 @@ Modul otentikasi stateless berbasis **PASETO v3.local** dengan refresh-token rot
 │ - Parse body via getValidated<T>()                   │
 │ - Get device meta (UA + IP via getConnInfo)          │
 │ - Issue/clear httpOnly cookie (SameSite=Strict)      │
-│ - Call authService.{register,login,refresh,...}      │
+│ - Call authService.{login,refresh,logout,me}         │
 └──────────────────────┬───────────────────────────────┘
                        ▼
 ┌──────────────── auth.service.ts ─────────────────────┐
@@ -169,33 +170,9 @@ sequenceDiagram
 
 **Source**: `api/src/modules/auth/auth.schema.ts`. Semua DTO ditarik dari Zod schema yang sama (Single Source of Truth). **FE wajib mirror schema ini 1:1** — lihat `./frontend-integration.md`.
 
-### 3.1 `RequestRegisterSchema` — POST /api/auth/register
+### 3.1 ~~`RequestRegisterSchema`~~ — DIHAPUS (2026-07-15)
 
-**Zod chain (verbatim dari `auth.schema.ts`)**:
-
-```ts
-export const RequestRegisterSchema = z.object({
-    email: z.string().email().max(100),
-    password: z.string().min(8).max(128)
-        .regex(/[A-Z]/, "Must contain at least one uppercase letter")
-        .regex(/[a-z]/, "Must contain at least one lowercase letter")
-        .regex(/[0-9]/, "Must contain at least one number")
-        .regex(/[^A-Za-z0-9]/, "Must contain at least one special character"),
-    first_name: z.string().min(1).max(100),
-    last_name: z.string().min(1).max(100).optional(),
-});
-
-export type RequestRegisterDTO = z.infer<typeof RequestRegisterSchema>;
-```
-
-**Field detail**:
-
-| Field        | Type      | Required | Default | Constraint               | Error msg            | Catatan                                       |
-| :----------- | :-------- | :------- | :------ | :----------------------- | :------------------- | :-------------------------------------------- |
-| `email`      | `string`  | ✅       | —       | `email()`, `max(100)`    | (default Zod)        | Disimpan apa adanya; unique constraint di DB. |
-| `password`   | `string`  | ✅       | —       | `min(8)`, `max(128)`     | (default Zod)        | Hashed argon2id sebelum disimpan.             |
-| `first_name` | `string`  | ✅       | —       | `min(1)`, `max(100)`     | (default Zod)        | Nama depan user. **Wajib diisi.**             |
-| `last_name`  | `string`  | ❌       | `null`  | `min(1)`, `max(100)`     | (default Zod)        | Nama belakang, disimpan `null` kalau tidak dikirim. |
+`RequestRegisterSchema` + `RequestRegisterDTO` sudah dihapus dari `@erp/shared/auth/auth.schema` bersama endpoint-nya. Pembuatan akun memakai `RequestUserSchema` di [Management User](../application/user/README.md#3-dto--schemas-ssot).
 
 ### 3.2 `RequestLoginSchema` — POST /api/auth/login
 
@@ -262,17 +239,6 @@ type ApiErrorResponse = {
 Payload data per endpoint:
 
 ```ts
-// POST /api/auth/register → 201
-type RegisterResponseData = {
-    account: {
-        id: string;
-        email: string;
-        status: "PENDING" | "ACTIVE" | "SUSPENDED";
-        created_at: string;
-        user: { first_name: string; last_name: string | null };
-    };
-};
-
 // POST /api/auth/login → 200  (+Set-Cookie REFRESH-TOKEN)
 type LoginResponseData = {
     user: {
@@ -331,11 +297,12 @@ type RefreshClaims = { sub: string; jti: string; fid: string; type: "refresh" };
 
 | #  | Method | Path             | Body / Query                                | Response (status)             | Error utama                                                            |
 | :- | :----- | :--------------- | :------------------------------------------ | :---------------------------- | :--------------------------------------------------------------------- |
-| 1  | POST   | `/api/auth/register` | `RequestRegisterDTO`                        | `201` `{account}`             | `422` Zod, `409` "Email already registered"                            |
-| 2  | POST   | `/api/auth/login`    | `RequestLoginDTO`                           | `200` `{user, tokens, ttls}` + `Set-Cookie REFRESH-TOKEN` | `422` Zod, `401` "Invalid credentials", `403` "Account is not active" |
-| 3  | POST   | `/api/auth/refresh`  | `RequestRefreshDTO` body **atau** cookie `REFRESH-TOKEN` | `200` `{tokens, ttls}` + `Set-Cookie` | `422` Zod, `401` reuse/unknown/expired/invalid, `403` Origin (prod)    |
-| 4  | POST   | `/api/auth/logout`   | `{refreshToken?}` body **atau** cookie      | `200` `{ok:true}` + `Clear-Cookie` | — (idempotent: invalid/missing token tetap 200)                       |
-| 5  | GET    | `/api/auth/me`       | (none)                                      | `200` `{user}`                | `401` "Bearer token required" / "Invalid or expired access token"      |
+| 1  | POST   | `/api/auth/login`    | `RequestLoginDTO`                           | `200` `{user, tokens, ttls}` + `Set-Cookie REFRESH-TOKEN` | `422` Zod, `401` "Invalid credentials", `403` "Account is not active" |
+| 2  | POST   | `/api/auth/refresh`  | `RequestRefreshDTO` body **atau** cookie `REFRESH-TOKEN` | `200` `{tokens, ttls}` + `Set-Cookie` | `422` Zod, `401` reuse/unknown/expired/invalid, `403` Origin (prod)    |
+| 3  | POST   | `/api/auth/logout`   | `{refreshToken?}` body **atau** cookie      | `200` `{ok:true}` + `Clear-Cookie` | — (idempotent: invalid/missing token tetap 200)                       |
+| 4  | GET    | `/api/auth/me`       | (none)                                      | `200` `{user}`                | `401` "Bearer token required" / "Invalid or expired access token"      |
+
+> `POST /api/auth/register` dihapus 2026-07-15 — request → framework 404.
 
 ### 4.2 Header & auth contract
 
@@ -526,7 +493,6 @@ Verbatim dari `auth.service.ts` & middleware:
 | 403  | `ForbiddenError`   | `"Account is not active"`            | Login dengan account yang statusnya bukan `ACTIVE` (mis. `PENDING` atau `SUSPENDED`). Password tetap valid tapi account belum aktif. |
 | 403  | `ForbiddenError`   | `"Origin header required"`           | `/api/auth/refresh` di production tanpa header `Origin`.                     |
 | 403  | `ForbiddenError`   | `"Origin not allowed"`               | `Origin` tidak ada di `CORS_ORIGINS` allowlist.                          |
-| 409  | `ConflictError`    | `"Email already registered"`         | Register dengan email yang sudah ada (unique constraint).                |
 
 ---
 
@@ -564,8 +530,8 @@ bun test --watch                                 # watch mode
 | `password.test.ts`                 | `api/src/lib/`                      | argon2id format, verify happy/wrong, salt unik per hash.                                   |
 | `paseto.test.ts`                   | `api/src/lib/`                      | Roundtrip claims (incl. `role`/`perms`), type mismatch (access ≠ refresh), expired, tampered, garbage, format check. |
 | `auth.schema.test.ts`              | `api/src/test/auth/`                | Validasi Zod matrix per schema (valid + edge case rejection); incl. `first_name`/`last_name`. |
-| `auth.service.test.ts`             | `api/src/test/auth/`                | Real-DB: register happy + duplicate (409), login happy + wrong creds + **non-active account (403)**, refresh rotation + **reuse detection** + expired + unknown jti, logout family revoke, me. |
-| `auth.route.test.ts`               | `api/src/test/auth/`                | End-to-end HTTP via `app.request()`: status code, cookie attr (HttpOnly/SameSite=Strict), bearer guard, cookie-based refresh, idempotent logout, post-logout refresh 401. |
+| `auth.service.test.ts`             | `api/src/test/auth/`                | Real-DB: login happy + wrong creds + **non-active account**, refresh rotation + **reuse detection** + expired + unknown jti, logout family revoke, me. Akun di-seed langsung via Prisma (`createAccount` helper — register sudah tidak ada). |
+| `auth.route.test.ts`               | `api/src/test/auth/`                | End-to-end HTTP via `app.request()`: **register → 404**, status code, cookie attr (HttpOnly/SameSite=Strict), bearer guard, cookie-based refresh, idempotent logout, post-logout refresh 401. |
 
 ---
 
@@ -585,49 +551,18 @@ bun test --watch                                 # watch mode
 
 | Header          | Value                              | Berlaku di                                |
 | :-------------- | :--------------------------------- | :---------------------------------------- |
-| `Content-Type`  | `application/json`                 | Register, Login, Refresh, Logout          |
+| `Content-Type`  | `application/json`                 | Login, Refresh, Logout                    |
 | `Authorization` | `Bearer {{access_token}}`          | Me (dan endpoint protected lainnya nanti) |
 
 ### 8.3 Contoh request body
 
-**Register** (`POST {{base_url}}/api/auth/register`):
-
-```json
-{
-    "email": "user@example.com",
-    "password": "password123",
-    "first_name": "Demo",
-    "last_name": "User"
-}
-```
-
-Expected success (`201`):
-
-```json
-{
-    "status": "success",
-    "data": {
-        "account": {
-            "id": "018f1a2b-3c4d-7e5f-6a7b-8c9d0e1f2a3b",
-            "email": "user@example.com",
-            "status": "ACTIVE",
-            "created_at": "2026-05-23T09:51:12.948Z",
-            "user": {
-                "first_name": "Demo",
-                "last_name": "User"
-            }
-        }
-    }
-}
-```
-
-Expected error (`409` — duplicate):
+Expected error format (contoh `409` dari endpoint lain):
 
 ```json
 {
     "success": false,
     "error": "ConflictError",
-    "message": "Email already registered",
+    "message": "...",
     "requestId": "..."
 }
 ```

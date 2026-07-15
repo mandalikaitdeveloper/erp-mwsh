@@ -5,7 +5,7 @@
 **Backend path**: `api/src/modules/application/user/`
 **Frontend feature path**: `app/src/features/user/` (schema/service/queries/hooks)
 **Endpoint base**: `/api/app/users`
-**Status FE**: 🚧 TBD
+**Status FE**: ✅ implemented (`apps/web/src/features/user/` + route `/user`)
 
 **Dependencies**:
 - Konvensi global: [`docs/CONVENTIONS.md`](../../CONVENTIONS.md) — casing, pagination, date, null semantics.
@@ -18,7 +18,7 @@ Modul administrasi akun ERP untuk Developer dan System position: buat, ubah, kel
 
 ## 1. Schema BE (verbatim)
 
-**Source**: `api/src/modules/application/user/user.schema.ts`
+**Source**: `packages/shared/src/user/user.schema.ts` (`@erp/shared` — BE `api/src/modules/application/user/user.schema.ts` re-export, FE import langsung)
 
 SOP Iron Law: schema file hanya ekspor **base schema**. Consumer (route) terapkan `.omit()` / `.pick()` / `.partial()` inline.
 
@@ -106,52 +106,72 @@ FE import via `@/shared/types` — **jangan duplikasi literal**.
 
 ---
 
-## 2. FE Schema Mirror
+## 2. FE Schema — import `@erp/shared` (tanpa mirror)
 
-**File**: `app/src/features/user/user.schema.ts` 🚧 TBD
+**File**: `apps/web/src/features/user/user.schema.ts` ✅ implemented
 
-SOP Iron Law di FE: satu base schema, consumer terapkan utility type inline.
+Kontrak hidup di `@erp/shared/user/user.schema` — BE dan FE import file yang sama, drift tidak mungkin terjadi. FE hanya menambah derivation lokal (`.omit()`/`.pick()`/`.extend()`):
 
 ```ts
 import { z } from "zod";
 
-// ─── Request (base schema — consumer apply .omit()/.pick()/.partial()) ───────
-export const RequestUserSchema = z.object({
-  email:       z.string({ message: 'Email harus berupa teks' }).email('Format email tidak valid').max(100, 'Email maksimal 100 karakter').transform((v) => v.toLowerCase()),
-  password:    z.string({ message: 'Password harus berupa teks' }).min(8, 'Password minimal 8 karakter').max(128, 'Password maksimal 128 karakter').regex(/[A-Z]/, 'Password harus memiliki setidaknya satu huruf besar').regex(/[a-z]/, 'Password harus memiliki setidaknya satu huruf kecil').regex(/[0-9]/, 'Password harus memiliki setidaknya satu angka').regex(/[^A-Za-z0-9]/, 'Password harus memiliki setidaknya satu karakter spesial'),
-  position_id: z.string({ message: 'Position ID harus berupa teks' }).uuid('ID posisi tidak valid'),
-  first_name:  z.string({ message: 'Nama depan harus berupa teks' }).min(1, 'Nama depan tidak boleh kosong').max(100, 'Nama depan maksimal 100 karakter'),
-  last_name:   z.string({ message: 'Nama belakang harus berupa teks' }).max(100, 'Nama belakang maksimal 100 karakter').nullable().optional(),
-  status:      z.enum(['ACTIVE', 'PENDING', 'SUSPENDED'] as const, { message: 'Status tidak valid' }),
-});
-export type RequestUserDTO = z.input<typeof RequestUserSchema>;
+import {
+    RequestUserSchema,
+    type RequestUserDTO,
+    ResponseUserSchema as SharedResponseUserSchema,
+    QueryUserSchema as SharedQueryUserSchema,
+} from "@erp/shared/user/user.schema";
 
-// ─── Response (mirror BE verbatim — z.coerce.date() untuk field tanggal) ─────
-export const ResponseUserSchema = z.object({
-  id:            z.string().uuid(),
-  email:         z.string(),
-  status:        z.enum(['PENDING', 'ACTIVE', 'SUSPENDED'] as const),
-  is_restricted: z.boolean(),
-  position:      z.object({ id: z.string().uuid(), name: z.string(), slug: z.string(), is_system: z.boolean() }),
-  profile:       z.object({ first_name: z.string(), last_name: z.string().nullable(), photo: z.string().nullable(), phone: z.string().nullable(), whatsapp: z.string().nullable() }),
-  created_at:    z.coerce.date(),
-  updated_at:    z.coerce.date(),
+export const USER_STATUS = ["PENDING", "ACTIVE", "SUSPENDED"] as const;
+export const UserStatusSchema = z.enum(USER_STATUS);
+export type UserStatusDTO = z.infer<typeof UserStatusSchema>;
+
+export const STATUS_OPTIONS = USER_STATUS.map((s) => ({ value: s, label: s }));
+
+// Request uses shared schema (email .transform shared wins).
+// Re-export so consumers get the same import path.
+export { RequestUserSchema };
+export type { RequestUserDTO };
+
+export const CreateUserSchema = RequestUserSchema.omit({ status: true });
+export type CreateUserDTO = z.input<typeof CreateUserSchema>;
+
+export const UpdateProfileSchema = RequestUserSchema.pick({
+    first_name: true,
+    last_name: true,
+})
+    .partial()
+    .refine((d) => d.first_name !== undefined || d.last_name !== undefined, {
+        message: "Minimal satu field harus diisi",
+    });
+export type UpdateProfileDTO = z.input<typeof UpdateProfileSchema>;
+
+export const ChangePositionSchema = RequestUserSchema.pick({ position_id: true });
+export type ChangePositionDTO = z.input<typeof ChangePositionSchema>;
+
+export const ChangeStatusSchema = RequestUserSchema.pick({ status: true });
+export type ChangeStatusDTO = z.input<typeof ChangeStatusSchema>;
+
+// Response overrides status to use the local UserStatusSchema for consistency.
+export const ResponseUserSchema = SharedResponseUserSchema.extend({
+    status: UserStatusSchema,
 });
 export type ResponseUserDTO = z.infer<typeof ResponseUserSchema>;
 
-// ─── Query ────────────────────────────────────────────────────────────────────
-export const QueryUserSchema = z.object({
-  search:      z.string().optional(),
-  position_id: z.string().uuid().optional(),
-  status:      z.enum(['ACTIVE', 'PENDING', 'SUSPENDED'] as const).optional(),
-  page:        z.coerce.number().int().positive().default(1).optional(),
-  take:        z.coerce.number().int().positive().max(100).default(20).optional(),
+export const ResponseUserListSchema = z.object({
+    items: z.array(ResponseUserSchema),
+    total: z.number().int().nonnegative(),
+    page: z.number().int().positive(),
+    take: z.number().int().positive(),
+});
+export type ResponseUserListDTO = z.infer<typeof ResponseUserListSchema>;
+
+export const QueryUserSchema = SharedQueryUserSchema.extend({
+    status: UserStatusSchema.optional(),
 });
 export type QueryUserDTO = z.input<typeof QueryUserSchema>;
-
+export type QueryUserOutputDTO = z.infer<typeof QueryUserSchema>;
 ```
-
-**Diff vs BE**: empty.
 
 ---
 
@@ -178,54 +198,78 @@ Semua endpoint terproteksi `authenticate` → `requireActive` → `requireSystem
 
 ## 4. Service — FULL CODE
 
-**File**: `app/src/features/user/user.service.ts` 🚧 TBD
+**File**: `apps/web/src/features/user/user.service.ts` ✅ implemented
 
 ```ts
 import { apiFetch } from "@/lib/api";
 import type {
-  RequestUserDTO,
-  ResponseUserDTO,
-  QueryUserDTO,
+    ChangePositionDTO,
+    ChangeStatusDTO,
+    CreateUserDTO,
+    QueryUserDTO,
+    ResponseUserDTO,
+    ResponseUserListDTO,
+    UpdateProfileDTO,
 } from "./user.schema";
 
 const BASE = "/users";
 
-export const list = (params: QueryUserDTO): Promise<{ items: Array<ResponseUserDTO>; total: number; page: number; take: number }> =>
-  apiFetch(BASE, { searchParams: params });
+export const list = (params: QueryUserDTO = {}): Promise<ResponseUserListDTO> =>
+    apiFetch<ResponseUserListDTO>(BASE, {
+        searchParams: {
+            search: params.search,
+            position_id: params.position_id,
+            status: params.status,
+            page: params.page as number | undefined,
+            take: params.take as number | undefined,
+        },
+    });
 
 export const detail = (id: string): Promise<ResponseUserDTO> =>
-  apiFetch(`${BASE}/${id}`);
+    apiFetch<ResponseUserDTO>(`${BASE}/${id}`);
 
-export const create = (body: Omit<RequestUserDTO, 'status'>): Promise<ResponseUserDTO> =>
-  apiFetch(BASE, { method: "POST", json: body });
+export const create = (body: CreateUserDTO): Promise<ResponseUserDTO> =>
+    apiFetch<ResponseUserDTO>(BASE, { method: "POST", json: body });
 
-export const update = (id: string, body: Partial<Pick<RequestUserDTO, 'first_name' | 'last_name'>>): Promise<{ id: string; profile: { first_name: string; last_name: string | null; photo: string | null; phone: string | null; whatsapp: string | null }; updated_at: string }> =>
-  apiFetch(`${BASE}/${id}/profile`, { method: "PATCH", json: body });
+export const updateProfile = (
+    id: string,
+    body: UpdateProfileDTO,
+): Promise<Pick<ResponseUserDTO, "id" | "profile"> & { updated_at: string }> =>
+    apiFetch(`${BASE}/${id}/profile`, { method: "PATCH", json: body });
 
-export const changePosition = (id: string, body: Pick<RequestUserDTO, 'position_id'>): Promise<{ id: string; position: { id: string; name: string; slug: string }; updated_at: string }> =>
-  apiFetch(`${BASE}/${id}/position`, { method: "PATCH", json: body });
+export const changePosition = (
+    id: string,
+    body: ChangePositionDTO,
+): Promise<Pick<ResponseUserDTO, "id" | "position"> & { updated_at: string }> =>
+    apiFetch(`${BASE}/${id}/position`, { method: "PATCH", json: body });
 
-export const changeStatus = (id: string, body: Pick<RequestUserDTO, 'status'>): Promise<{ id: string; status: string; updated_at: string }> =>
-  apiFetch(`${BASE}/${id}/status`, { method: "PATCH", json: body });
+export const changeStatus = (
+    id: string,
+    body: ChangeStatusDTO,
+): Promise<Pick<ResponseUserDTO, "id" | "status"> & { updated_at: string }> =>
+    apiFetch(`${BASE}/${id}/status`, { method: "PATCH", json: body });
 
-export const resetPassword = (id: string, body: Pick<RequestUserDTO, 'password'>): Promise<{ success: true }> =>
-  apiFetch(`${BASE}/${id}/reset-password`, { method: "POST", json: body });
-
-export const suspend = (id: string): Promise<ResponseUserDTO> =>
-  apiFetch(`${BASE}/${id}/suspend`, { method: "PATCH" });
-
-export const unsuspend = (id: string): Promise<ResponseUserDTO> =>
-  apiFetch(`${BASE}/${id}/unsuspend`, { method: "PATCH" });
+export const resetPassword = (id: string, password: string): Promise<{ success: true }> =>
+    apiFetch<{ success: true }>(`${BASE}/${id}/reset-password`, {
+        method: "POST",
+        json: { password },
+    });
 
 export const hardDelete = (id: string): Promise<{ message: string }> =>
-  apiFetch(`${BASE}/${id}/hard`, { method: "DELETE" });
+    apiFetch(`${BASE}/${id}/hard`, { method: "DELETE" });
+
+export const suspend = (id: string): Promise<ResponseUserDTO> =>
+    apiFetch<ResponseUserDTO>(`${BASE}/${id}/suspend`, { method: "PATCH" });
+
+export const unsuspend = (id: string): Promise<ResponseUserDTO> =>
+    apiFetch<ResponseUserDTO>(`${BASE}/${id}/unsuspend`, { method: "PATCH" });
 ```
 
 ---
 
 ## 5. queryOptions Factory + Route Loader
 
-**File**: `app/src/features/user/user.queries.ts` 🚧 TBD
+**File**: `apps/web/src/features/user/user.queries.ts` ✅ implemented
 
 ```ts
 import { queryOptions } from "@tanstack/react-query";
@@ -266,150 +310,200 @@ export const Route = createFileRoute("/(application)/user/")({
 
 ## 6. Hooks — 5 Hook Split FULL CODE
 
-**File**: `app/src/features/user/use.user.ts` 🚧 TBD
+**File**: `apps/web/src/features/user/use.user.ts` ✅ implemented
+
+> Catatan: file ini masih memakai `ResponseError`/`FetchError` (`@/lib/utils/error`) untuk
+> error handling — pola legacy pra-`ApiClientError`. Migrasi ke `ApiClientError` +
+> `handleApiFormError` adalah tugas terpisah (jangan dicampur bugfix).
 
 ```ts
-import { useState, useEffect, useCallback, useMemo } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useSearch, useNavigate } from "@tanstack/react-router";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useSetAtom } from "jotai";
+import { errorAtom, notificationAtom } from "@/shared/store";
+import { FetchError, type ResponseError } from "@/lib/utils/error";
 import { useDebounce } from "@/shared/hooks";
-import { notificationAtom } from "@/shared/store";
-import type { ApiClientError } from "@/lib/api";
 import { userQueries } from "./user.queries";
 import * as userService from "./user.service";
 import type {
-  RequestUserDTO,
-  ResponseUserDTO,
-  QueryUserDTO,
+    ChangePositionDTO,
+    ChangeStatusDTO,
+    CreateUserDTO,
+    QueryUserDTO,
+    QueryUserOutputDTO,
+    ResponseUserDTO,
+    UpdateProfileDTO,
 } from "./user.schema";
 
-const ROUTE = "/(application)/user/";
+// `useSearch` resolves `from` against the route ID (group included);
+// `useNavigate` resolves `from` against the fullPath (group stripped).
+const ROUTE_ID = "/(application)/user/";
+const ROUTE_PATH = "/user/";
 
 // 6.1 READ
-export function useUser(params?: QueryUserDTO, id?: string) {
-  const list = useQuery({ ...userQueries.list(params!), enabled: !!params && !id });
-  const detail = useQuery({ ...userQueries.detail(id!), enabled: !!id && !params });
-  return {
-    users: list.data,
-    user: detail.data,
-    isLoading: list.isLoading || detail.isLoading,
-    isError: list.isError || detail.isError,
-    isFetching: list.isFetching || detail.isFetching,
-  };
+export function useUserList(params: QueryUserDTO = {}) {
+    return useQuery(userQueries.list(params));
 }
 
-// 6.2 WRITE — create + update
-export function useFormUser() {
-  const setNotif = useSetAtom(notificationAtom);
-  const queryClient = useQueryClient();
-  const invalidate = () => queryClient.invalidateQueries({ queryKey: ["user.list"], type: "all" });
-
-  const create = useMutation<ResponseUserDTO, ApiClientError, Omit<RequestUserDTO, 'status'>>({
-    mutationKey: ["user", "create"],
-    mutationFn: (body) => userService.create(body),
-    onSuccess: () => {
-      setNotif({ title: "Tambah User", message: "User berhasil dibuat" });
-      invalidate();
-    },
-  });
-
-  const update = useMutation<{ id: string; profile: { first_name: string; last_name: string | null; photo: string | null; phone: string | null; whatsapp: string | null }; updated_at: string }, ApiClientError, { id: string; body: Partial<Pick<RequestUserDTO, 'first_name' | 'last_name'>> }>({
-    mutationKey: ["user", "update"],
-    mutationFn: ({ id, body }) => userService.update(id, body),
-    onSuccess: (_, { id }) => {
-      setNotif({ title: "Update Profil", message: "Profil berhasil diperbarui" });
-      queryClient.invalidateQueries({ queryKey: ["user.detail", id] });
-      invalidate();
-    },
-  });
-
-  return { create, update };
+export function useUserDetail(id: string) {
+    return useQuery(userQueries.detail(id));
 }
 
-// 6.3 ACTION — changePosition, changeStatus, resetPassword, suspend, unsuspend, hardDelete
-export function useActionUser() {
-  const setNotif = useSetAtom(notificationAtom);
-  const queryClient = useQueryClient();
-  const invalidate = () => queryClient.invalidateQueries({ queryKey: ["user.list"], type: "all" });
+// 6.2 WRITE — create + update profile
+export function useFormUser(id?: string) {
+    const setErr = useSetAtom(errorAtom);
+    const setNotif = useSetAtom(notificationAtom);
+    const qc = useQueryClient();
+    const invalidate = () => qc.invalidateQueries({ queryKey: ["user.list"] });
 
-  const changePosition = useMutation<unknown, ApiClientError, { id: string; body: Pick<RequestUserDTO, 'position_id'> }>({
-    mutationFn: ({ id, body }) => userService.changePosition(id, body),
-    onSuccess: () => { setNotif({ title: "Ganti Posisi", message: "Posisi berhasil diubah" }); invalidate(); },
-  });
+    const create = useMutation<ResponseUserDTO, ResponseError, CreateUserDTO>({
+        mutationFn: (body) => userService.create(body),
+        onSuccess: () => {
+            setNotif({ title: "Tambah User", message: "User berhasil dibuat" });
+            invalidate();
+        },
+        onError: (err) => FetchError(err, setErr),
+    });
 
-  const changeStatus = useMutation<unknown, ApiClientError, { id: string; body: Pick<RequestUserDTO, 'status'> }>({
-    mutationFn: ({ id, body }) => userService.changeStatus(id, body),
-    onSuccess: () => { setNotif({ title: "Ubah Status", message: "Status berhasil diubah" }); invalidate(); },
-  });
+    const updateProfile = useMutation<unknown, ResponseError, UpdateProfileDTO>({
+        mutationFn: (body) => {
+            if (!id) throw new Error("id required");
+            return userService.updateProfile(id, body);
+        },
+        onSuccess: () => {
+            setNotif({ title: "Update Profil", message: "Profil berhasil diperbarui" });
+            if (id) qc.invalidateQueries({ queryKey: ["user.detail", id] });
+            invalidate();
+        },
+        onError: (err) => FetchError(err, setErr),
+    });
 
-  const resetPassword = useMutation<{ success: true }, ApiClientError, { id: string; body: Pick<RequestUserDTO, 'password'> }>({
-    mutationFn: ({ id, body }) => userService.resetPassword(id, body),
-    onSuccess: () => { setNotif({ title: "Reset Password", message: "Password berhasil diubah" }); },
-  });
+    return { create, updateProfile };
+}
 
-  const suspend = useMutation<unknown, ApiClientError, string>({
-    mutationFn: (id) => userService.suspend(id),
-    onSuccess: () => { setNotif({ title: "Suspend User", message: "User berhasil di-suspend" }); invalidate(); },
-  });
+// 6.3 ACTION — changePosition, changeStatus, resetPassword, hardDelete, suspend, unsuspend
+export function useActionUser(id: string) {
+    const setErr = useSetAtom(errorAtom);
+    const setNotif = useSetAtom(notificationAtom);
+    const qc = useQueryClient();
+    const invalidate = () => {
+        qc.invalidateQueries({ queryKey: ["user.list"] });
+        qc.invalidateQueries({ queryKey: ["user.detail", id] });
+    };
 
-  const unsuspend = useMutation<unknown, ApiClientError, string>({
-    mutationFn: (id) => userService.unsuspend(id),
-    onSuccess: () => { setNotif({ title: "Unsuspend User", message: "User berhasil diaktifkan kembali" }); invalidate(); },
-  });
+    const changePosition = useMutation<unknown, ResponseError, ChangePositionDTO>({
+        mutationFn: (body) => userService.changePosition(id, body),
+        onSuccess: () => {
+            setNotif({ title: "Ganti Posisi", message: "Posisi berhasil diubah" });
+            invalidate();
+        },
+        onError: (err) => FetchError(err, setErr),
+    });
 
-  const hardDelete = useMutation<unknown, ApiClientError, string>({
-    mutationFn: (id) => userService.hardDelete(id),
-    onSuccess: () => { setNotif({ title: "Hapus Permanen", message: "User dihapus secara permanen" }); invalidate(); },
-  });
+    const changeStatus = useMutation<unknown, ResponseError, ChangeStatusDTO>({
+        mutationFn: (body) => userService.changeStatus(id, body),
+        onSuccess: () => {
+            setNotif({ title: "Ubah Status", message: "Status berhasil diubah" });
+            invalidate();
+        },
+        onError: (err) => FetchError(err, setErr),
+    });
 
-  return { changePosition, changeStatus, resetPassword, suspend, unsuspend, hardDelete };
+    // Caller generates the temp password, shows it ONCE; intentionally no notif here.
+    const resetPassword = useMutation<{ success: true }, ResponseError, string>({
+        mutationFn: (password) => userService.resetPassword(id, password),
+        onError: (err) => FetchError(err, setErr),
+    });
+
+    const hardDelete = useMutation<unknown, ResponseError, void>({
+        mutationFn: () => userService.hardDelete(id),
+        onSuccess: () => {
+            setNotif({ title: "Hapus Permanen", message: "User dihapus secara permanen" });
+            invalidate();
+        },
+        onError: (err) => FetchError(err, setErr),
+    });
+
+    const suspend = useMutation<unknown, ResponseError, void>({
+        mutationFn: () => userService.suspend(id),
+        onSuccess: () => {
+            setNotif({ title: "Suspend User", message: "User berhasil di-suspend" });
+            invalidate();
+        },
+        onError: (err) => FetchError(err, setErr),
+    });
+
+    const unsuspend = useMutation<unknown, ResponseError, void>({
+        mutationFn: () => userService.unsuspend(id),
+        onSuccess: () => {
+            setNotif({ title: "Unsuspend User", message: "User berhasil diaktifkan kembali" });
+            invalidate();
+        },
+        onError: (err) => FetchError(err, setErr),
+    });
+
+    return { changePosition, changeStatus, resetPassword, hardDelete, suspend, unsuspend };
 }
 
 // 6.4 TableState — URL state via TanStack Router
 export function useUserTableState() {
-  const navigate = useNavigate({ from: ROUTE });
-  const search = useSearch({ from: ROUTE }) as QueryUserDTO;
-  const patch = useCallback(
-    (next: Partial<QueryUserDTO>) => navigate({ search: (prev) => ({ ...prev, ...next }) }),
-    [navigate],
-  );
+    const navigate = useNavigate({ from: ROUTE_PATH });
+    const search = useSearch({ from: ROUTE_ID });
+    const patch = useCallback(
+        (next: Partial<QueryUserOutputDTO>) =>
+            navigate({
+                from: ROUTE_PATH,
+                search: (prev: QueryUserOutputDTO) => ({ ...prev, ...next }),
+            }),
+        [navigate],
+    );
 
-  const [searchInput, setSearchInput] = useState(search.search ?? "");
-  const debouncedSearch = useDebounce(searchInput, 500);
-  useEffect(() => { patch({ search: debouncedSearch || undefined, page: 1 }); }, [debouncedSearch]);
+    const [searchInput, setSearchInput] = useState(search.search ?? "");
+    const debouncedSearch = useDebounce(searchInput, 500);
+    useEffect(() => {
+        patch({ search: debouncedSearch || undefined, page: 1 });
+    }, [debouncedSearch, patch]);
 
-  const queryParams = useMemo<QueryUserDTO>(() => ({
-    take:        search.take ?? 20,
-    page:        search.page ?? 1,
-    search:      search.search,
-    position_id: search.position_id,
-    status:      search.status,
-  }), [search]);
+    const queryParams = useMemo<QueryUserDTO>(
+        () => ({
+            take: search.take ?? 20,
+            page: search.page ?? 1,
+            search: search.search,
+            position_id: search.position_id,
+            status: search.status,
+        }),
+        [search],
+    );
 
-  return {
-    search: searchInput,
-    setSearch: setSearchInput,
-    queryParams,
-    setPage: (p: number) => patch({ page: p }),
-    setPageSize: (t: number) => patch({ take: t, page: 1 }),
-    setStatus: (s?: QueryUserDTO['status']) => patch({ status: s, page: 1 }),
-    setPosition: (pid?: string) => patch({ position_id: pid, page: 1 }),
-  };
+    return {
+        search: searchInput,
+        setSearch: setSearchInput,
+        status: search.status,
+        positionId: search.position_id,
+        page: search.page ?? 1,
+        take: search.take ?? 20,
+        queryParams,
+        setPage: (p: number) => patch({ page: p }),
+        setPageSize: (t: number) => patch({ take: t, page: 1 }),
+        setStatus: (s?: QueryUserOutputDTO["status"]) => patch({ status: s, page: 1 }),
+        setPosition: (pid?: string) => patch({ position_id: pid, page: 1 }),
+    };
 }
 
-// 6.5 Query-wrapper — bundling list + tableState untuk page consumer
+// 6.5 Query-wrapper — bundle list + derived totals for the page consumer
 export function useUserQuery(params: QueryUserDTO) {
-  const q = useUser(params);
-  return {
-    items: q.users?.items ?? [],
-    total: q.users?.total ?? 0,
-    ...q,
-  };
+    const q = useUserList(params);
+    return {
+        items: q.data?.items ?? [],
+        total: q.data?.total ?? 0,
+        isLoading: q.isLoading,
+        isFetching: q.isFetching,
+        isError: q.isError,
+    };
 }
 ```
 
----
 
 ## 7. End-to-End Flow per Operasi
 
@@ -465,13 +559,14 @@ sequenceDiagram
     participant S as userService
     participant BE as Backend
 
-    U->>UI: Isi password baru di form + klik "Reset Password"
-    UI->>H: resetPassword.mutateAsync({ id, body: { password } })
-    H->>S: userService.resetPassword(id, { password })
+    U->>UI: Klik "Reset Password" (confirm dialog)
+    UI->>UI: generateTempPassword() — crypto.getRandomValues, prefix "Tmp1!" (memenuhi policy BE)
+    UI->>H: resetPassword.mutate(password)
+    H->>S: userService.resetPassword(id, password)
     S->>BE: POST /:id/reset-password { password } (Bearer)
     BE-->>S: 200 { success: true }
-    H-->>UI: setNotif("Password berhasil diubah")
-    UI->>U: Admin relay password baru ke user secara out-of-band (chat/telepon)
+    H-->>UI: onSuccess → setTempPassword(password)
+    UI->>U: Tampilkan temp password SEKALI + tombol copy; state di-wipe saat dialog ditutup
 ```
 
 ### 7.4 Suspend User
@@ -538,8 +633,9 @@ sequenceDiagram
 
 ## 8. Edge Cases & Per-Scope Quirks
 
-- **is_restricted**: User dengan posisi Developer/is_system tampil di list dengan `is_restricted: true`. UI wajib disable semua action button untuk row tersebut — mutating endpoint akan return 403.
-- **Reset password (sejak 2026-07-09)**: server **tidak lagi** generate/kembalikan password. Admin mengetik password baru sendiri di form (pakai validasi sama seperti create — min 8, huruf besar/kecil, angka, karakter spesial), response cuma `{ success: true }`. UI relay password ke user secara out-of-band — server tidak pernah expose password di response.
+- **List exclusion**: `GET /users` TIDAK mengembalikan akun aktor sendiri dan semua akun posisi slug `developer` — filter server-side dari token (`actorId`), bukan query param. UI tidak perlu (dan tidak bisa) menampilkannya.
+- **is_restricted**: User posisi `is_system` non-developer tampil di list dengan `is_restricted: true`. UI mengunci seluruh action menu untuk row tersebut (ikon gembok) — mutating endpoint akan return 403.
+- **Reset password**: server tidak generate/kembalikan password — body `{ password }` wajib (422 tanpa body), response `{ success: true }`. FE web men-generate temp password client-side (`crypto.getRandomValues`, prefix `Tmp1!` agar lolos policy), kirim sebagai `{ password }`, tampilkan SEKALI dengan tombol copy, lalu wipe dari state saat dialog ditutup. Server tidak pernah meng-expose password di response/log.
 - **Token revoke otomatis**: Setelah `changePosition`, `changeStatus`, `resetPassword`, `suspend` — semua sesi aktif user target dicabut. UI tidak perlu handling khusus.
 - **Debounce search**: 500ms via `useDebounce`. Search di-sync ke URL.
 - **Suspend confirmation**: Wajib ada confirm dialog sebelum `suspend.mutate()` — user kehilangan akses login.
