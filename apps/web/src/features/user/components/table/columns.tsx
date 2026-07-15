@@ -1,5 +1,6 @@
 import type { ColumnDef } from "@tanstack/react-table";
 import {
+    ArchiveRestore,
     KeyRound,
     Lock,
     MoreHorizontal,
@@ -28,16 +29,19 @@ export type UserRowAction =
     | "status"
     | "reset"
     | "soft-delete"
-    | "hard-delete";
+    | "hard-delete"
+    | "restore";
 
 const statusVariant = (s: UserStatusDTO) =>
     s === "ACTIVE" ? "default" : s === "SUSPENDED" ? "destructive" : ("secondary" as const);
 
 type ColumnsOptions = {
     onAction: (user: ResponseUserDTO, action: UserRowAction) => void;
+    /** Active list vs trash — decides which row actions are offered. */
+    view: "active" | "deleted";
 };
 
-export const UserColumns = ({ onAction }: ColumnsOptions): ColumnDef<ResponseUserDTO>[] => [
+export const UserColumns = ({ onAction, view }: ColumnsOptions): ColumnDef<ResponseUserDTO>[] => [
     {
         id: "email",
         accessorKey: "email",
@@ -112,31 +116,42 @@ export const UserColumns = ({ onAction }: ColumnsOptions): ColumnDef<ResponseUse
                             <DropdownMenuLabel className="text-[10px] uppercase tracking-wider text-muted-foreground">
                                 Aksi
                             </DropdownMenuLabel>
-                            <DropdownMenuItem onClick={() => onAction(user, "edit")}>
-                                <Pencil className="size-4" /> Edit Profil
-                            </DropdownMenuItem>
-                            <DropdownMenuItem onClick={() => onAction(user, "position")}>
-                                <UserCog className="size-4" /> Ganti Posisi
-                            </DropdownMenuItem>
-                            <DropdownMenuItem onClick={() => onAction(user, "status")}>
-                                <ShieldCheck className="size-4" /> Ubah Status
-                            </DropdownMenuItem>
-                            <DropdownMenuItem onClick={() => onAction(user, "reset")}>
-                                <KeyRound className="size-4" /> Reset Password
-                            </DropdownMenuItem>
-                            <DropdownMenuSeparator />
-                            <DropdownMenuItem
-                                onClick={() => onAction(user, "soft-delete")}
-                                className="text-amber-600 focus:text-amber-600"
-                            >
-                                <Trash2 className="size-4" /> Hapus
-                            </DropdownMenuItem>
-                            <DropdownMenuItem
-                                onClick={() => onAction(user, "hard-delete")}
-                                className="text-destructive focus:text-destructive"
-                            >
-                                <Trash2 className="size-4" /> Hapus Permanen
-                            </DropdownMenuItem>
+                            {view === "active" ? (
+                                <>
+                                    <DropdownMenuItem onClick={() => onAction(user, "edit")}>
+                                        <Pencil className="size-4" /> Edit Profil
+                                    </DropdownMenuItem>
+                                    <DropdownMenuItem onClick={() => onAction(user, "position")}>
+                                        <UserCog className="size-4" /> Ganti Posisi
+                                    </DropdownMenuItem>
+                                    <DropdownMenuItem onClick={() => onAction(user, "status")}>
+                                        <ShieldCheck className="size-4" /> Ubah Status
+                                    </DropdownMenuItem>
+                                    <DropdownMenuItem onClick={() => onAction(user, "reset")}>
+                                        <KeyRound className="size-4" /> Reset Password
+                                    </DropdownMenuItem>
+                                    <DropdownMenuSeparator />
+                                    <DropdownMenuItem
+                                        onClick={() => onAction(user, "soft-delete")}
+                                        className="text-amber-600 focus:text-amber-600"
+                                    >
+                                        <Trash2 className="size-4" /> Hapus
+                                    </DropdownMenuItem>
+                                </>
+                            ) : (
+                                <>
+                                    <DropdownMenuItem onClick={() => onAction(user, "restore")}>
+                                        <ArchiveRestore className="size-4" /> Pulihkan
+                                    </DropdownMenuItem>
+                                    <DropdownMenuSeparator />
+                                    <DropdownMenuItem
+                                        onClick={() => onAction(user, "hard-delete")}
+                                        className="text-destructive focus:text-destructive"
+                                    >
+                                        <Trash2 className="size-4" /> Hapus Permanen
+                                    </DropdownMenuItem>
+                                </>
+                            )}
                         </DropdownMenuContent>
                     </DropdownMenu>
                 </div>
