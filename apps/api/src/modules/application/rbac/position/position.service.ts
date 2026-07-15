@@ -116,8 +116,10 @@ export async function softDeletePosition(id: string) {
     const pos = await getPosition(id);
     if (pos.is_system) throw new ForbiddenError("System position tidak bisa dihapus");
 
+    // Account has no soft delete — any row (including SUSPENDED) still occupies
+    // this position and must block removal.
     const activeAccounts = await prisma.account.count({
-        where: { position_id: id, deleted_at: null },
+        where: { position_id: id },
     });
     if (activeAccounts > 0)
         throw new ConflictError(`Position digunakan oleh ${activeAccounts} akun aktif`);
@@ -138,7 +140,7 @@ export async function hardDeletePosition(id: string) {
     if (pos.is_system) throw new ForbiddenError("System position tidak bisa dihapus");
 
     const activeAccounts = await prisma.account.count({
-        where: { position_id: id, deleted_at: null },
+        where: { position_id: id },
     });
     if (activeAccounts > 0)
         throw new ConflictError(`Position digunakan oleh ${activeAccounts} akun aktif`);
@@ -154,7 +156,7 @@ export async function hardDeletePosition(id: string) {
 export async function assignPositionToAccount(accountId: string, positionId: string) {
     await getPosition(positionId);
 
-    const account = await prisma.account.findFirst({ where: { id: accountId, deleted_at: null } });
+    const account = await prisma.account.findFirst({ where: { id: accountId } });
     if (!account) throw new NotFoundError("Account tidak ditemukan");
 
     try {

@@ -104,11 +104,13 @@ export async function changeVisibilitiesDivision(
         throw new ConflictError("Divisi sudah terlihat");
 
     if (action === "hide") {
-        const activeAccounts = await prisma.account.count({
-            where: { position: { division_id: id }, deleted_at: null },
+        // Account has no soft delete — every row (including SUSPENDED) still
+        // references its position, so any account blocks hiding the division.
+        const accounts = await prisma.account.count({
+            where: { position: { division_id: id } },
         });
-        if (activeAccounts > 0)
-            throw new ConflictError(`Divisi memiliki ${activeAccounts} akun aktif`);
+        if (accounts > 0)
+            throw new ConflictError(`Divisi memiliki ${accounts} akun aktif`);
     }
 
     try {
