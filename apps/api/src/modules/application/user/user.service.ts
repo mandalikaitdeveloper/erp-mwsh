@@ -33,6 +33,7 @@ const PROFILE_SELECT = {
 
 export async function list(
     query: QueryUserDTO,
+    actorId: string,
 ): Promise<{
     items: Array<ResponseUserDTO>;
     total: number;
@@ -45,7 +46,9 @@ export async function list(
     const position_id = query.position_id;
     const status = query.status;
     const where: Prisma.AccountWhereInput = {
-        deleted_at: null,
+        deleted_at: query.deleted ? { not: null } : null,
+        id: { not: actorId },
+        position: { slug: { not: "developer" } },
         ...(status && { status: status as import("@prisma/client").STATUS }),
         ...(position_id && { position_id }),
         ...(search && {

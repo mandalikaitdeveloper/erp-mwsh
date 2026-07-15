@@ -9,10 +9,11 @@ import type {
   RequestResetPasswordDTO,
   ParamUserDTO,
 } from "./user.schema.js";
+import type { RequestUser } from "../../../types/index.js";
 
-export async function listUsersHandler(c: Context) {
+export async function listUsersHandler(c: Context<{ Variables: { user: RequestUser } }>) {
   const query = getValidated<QueryUserDTO>(c, "query");
-  return sendSuccess(c, await UserService.list(query));
+  return sendSuccess(c, await UserService.list(query, c.var.user.id));
 }
 
 export async function getUserHandler(c: Context) {

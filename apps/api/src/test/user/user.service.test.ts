@@ -8,6 +8,8 @@ const PREFIX = `test-user-${Date.now()}`;
 let divId: string;
 let regularPosId: string;
 let protectedPosId: string; // is_system: true
+let devPosId: string; // slug "developer" (global @unique — upsert)
+let actorId: string;  // the "current user" every list() call runs as
 
 async function createAccount(email: string, positionId: string, firstName = "Test") {
   const acc = await prisma.account.create({
@@ -34,6 +36,16 @@ beforeAll(async () => {
     data: { division_id: divId, name: "Protected", slug: `${PREFIX}-protected`, permissions: [], is_system: true },
   });
   protectedPosId = prot.id;
+
+  const dev = await prisma.position.upsert({
+    where: { slug: "developer" },
+    update: {},
+    create: { division_id: divId, name: "Developer", slug: "developer", permissions: [], is_system: true },
+  });
+  devPosId = dev.id;
+
+  const actor = await createAccount(`${PREFIX}-actor@t.com`, regularPosId, "Actor");
+  actorId = actor.id;
 });
 
 afterAll(async () => {
@@ -48,7 +60,7 @@ describe("list", () => {
     const softDeleted = await createAccount(`${PREFIX}-list-del@t.com`, regularPosId);
     await prisma.account.update({ where: { id: softDeleted.id }, data: { deleted_at: new Date() } });
 
-    const result = await UserService.list({ page: 1, take: 50 });
+    const result = await UserService.list({ page: 1, take: 50 }, actorId);
     const ids = result.items.map((i: any) => i.id);
     expect(ids).toContain(acc.id);
     expect(ids).not.toContain(softDeleted.id);
@@ -58,7 +70,7 @@ describe("list", () => {
     const prot = await createAccount(`${PREFIX}-list-prot@t.com`, protectedPosId);
     const reg  = await createAccount(`${PREFIX}-list-reg@t.com`, regularPosId);
 
-    const result = await UserService.list({ page: 1, take: 50 });
+    const result = await UserService.list({ page: 1, take: 50 }, actorId);
     const protItem = result.items.find((i: any) => i.id === prot.id);
     const regItem  = result.items.find((i: any) => i.id === reg.id);
     expect(protItem?.is_restricted).toBe(true);
@@ -69,29 +81,51 @@ describe("list", () => {
     const suspended = await createAccount(`${PREFIX}-list-sus@t.com`, regularPosId);
     await prisma.account.update({ where: { id: suspended.id }, data: { status: "SUSPENDED" } });
 
-    const result = await UserService.list({ status: "SUSPENDED", page: 1, take: 50 });
+    const result = await UserService.list({ status: "SUSPENDED", page: 1, take: 50 }, actorId);
     expect(result.items.every((i: any) => i.status === "SUSPENDED")).toBe(true);
     expect(result.items.some((i: any) => i.id === suspended.id)).toBe(true);
   });
 
   test("filters by position_id", async () => {
     const acc = await createAccount(`${PREFIX}-list-pos@t.com`, regularPosId);
-    const result = await UserService.list({ position_id: regularPosId, page: 1, take: 50 });
+    const result = await UserService.list({ position_id: regularPosId, page: 1, take: 50 }, actorId);
     expect(result.items.every((i: any) => i.position.id === regularPosId)).toBe(true);
   });
 
   test("searches by first_name", async () => {
     await createAccount(`${PREFIX}-srch@t.com`, regularPosId, "Budi");
-    const result = await UserService.list({ search: "Budi", page: 1, take: 50 });
+    const result = await UserService.list({ search: "Budi", page: 1, take: 50 }, actorId);
     expect(result.items.length).toBeGreaterThan(0);
   });
 
   test("returns correct pagination shape", async () => {
-    const result = await UserService.list({ page: 1, take: 5 });
+    const result = await UserService.list({ page: 1, take: 5 }, actorId);
     expect(result).toHaveProperty("items");
     expect(result).toHaveProperty("total");
     expect(result.page).toBe(1);
     expect(result.take).toBe(5);
+  });
+
+  test("excludes the actor's own account", async () => {
+    const result = await UserService.list({ page: 1, take: 100 }, actorId);
+    expect(result.items.some((i: any) => i.id === actorId)).toBe(false);
+  });
+
+  test("excludes accounts with developer position slug", async () => {
+    const dev = await createAccount(`${PREFIX}-list-dev@t.com`, devPosId, "Dev");
+    const result = await UserService.list({ page: 1, take: 100 }, actorId);
+    expect(result.items.some((i: any) => i.id === dev.id)).toBe(false);
+  });
+
+  test("deleted: true returns only soft-deleted accounts", async () => {
+    const trashed = await createAccount(`${PREFIX}-list-trash@t.com`, regularPosId);
+    await prisma.account.update({ where: { id: trashed.id }, data: { deleted_at: new Date() } });
+    const live = await createAccount(`${PREFIX}-list-live@t.com`, regularPosId);
+
+    const result = await UserService.list({ deleted: true, page: 1, take: 100 }, actorId);
+    const ids = result.items.map((i: any) => i.id);
+    expect(ids).toContain(trashed.id);
+    expect(ids).not.toContain(live.id);
   });
 });
 
