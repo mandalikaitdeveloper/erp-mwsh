@@ -1,4 +1,5 @@
 import prisma from "../../../config/prisma.js";
+import { GetPagination } from "../../../lib/utils/pagination.js";
 import type { Prisma } from "@prisma/client";
 import type {
   QueryActivityLogDTO,
@@ -12,7 +13,9 @@ export async function listActivityLogs(query: QueryActivityLogDTO): Promise<{
   take:  number;
   query: QueryActivityLogDTO;
 }> {
-  const { page = 1, take = 20, search, email, activity, date_from, date_to } = query;
+  const { search, email, activity, date_from, date_to } = query;
+  const page = Number(query.page ?? 1);
+  const { skip, take } = GetPagination(page, Number(query.take ?? 20));
 
   const where: Prisma.LoggingActivityWhereInput = {
     ...(activity ? { activity } : {}),
@@ -32,7 +35,7 @@ export async function listActivityLogs(query: QueryActivityLogDTO): Promise<{
     prisma.loggingActivity.findMany({
       where,
       orderBy: { created_at: "desc" },
-      skip: (page - 1) * take,
+      skip,
       take,
     }),
     prisma.loggingActivity.count({ where }),

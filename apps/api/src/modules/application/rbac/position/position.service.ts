@@ -8,6 +8,7 @@ import {
 import { isPrismaNotFoundError, isPrismaUniqueError } from "../../../../lib/prisma-errors.js";
 import { isValidPermissionKey } from "../../../../lib/permissions.js";
 import { normalizeSlug } from "../../../../lib/utils/normalize-slug.js";
+import { GetPagination } from "../../../../lib/utils/pagination.js";
 import type { RequestPositionDTO, QueryPositionDTO } from "./position.schema.js";
 
 async function assertPositionNameAvailable(name: string, excludeId?: string) {
@@ -37,7 +38,9 @@ export async function createPosition(data: RequestPositionDTO) {
 }
 
 export async function listPositions(query: QueryPositionDTO) {
-    const { page = 1, take = 20, search, division_id } = query;
+    const { search, division_id } = query;
+    const page = Number(query.page ?? 1);
+    const { skip, take } = GetPagination(page, Number(query.take ?? 20));
     const where = {
         deleted_at: null,
         ...(division_id && { division_id }),
@@ -48,7 +51,7 @@ export async function listPositions(query: QueryPositionDTO) {
             where,
             include: { division: true },
             orderBy: { name: "asc" },
-            skip: (page - 1) * take,
+            skip,
             take,
         }),
         prisma.position.count({ where }),
