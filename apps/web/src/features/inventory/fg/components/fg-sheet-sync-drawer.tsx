@@ -30,11 +30,15 @@ const STATE_LABEL: Record<string, string> = {
 
 export function FGSheetSyncDrawer({ open, onOpenChange }: Props) {
     const { resyncFailed } = useFGSheetSync();
-    const { start: resyncAll, progress, polling, isRunning } = useFGResyncAll(open);
+    const { start: resyncAll, progress, isRunning } = useFGResyncAll(open);
     const disabled = useAtomValue(sheetSyncDisabledAtom);
 
     const isFailed = progress?.state === "failed";
-    const busy = isRunning || polling;
+    // `polling` only gates the status query's enabled/refetch — it lags one render
+    // behind the terminal state, so driving the button off it too can leave
+    // "Sinkronisasi berjalan..." stuck after the job already finished/failed.
+    // `isRunning` is derived straight from the freshest fetched state instead.
+    const busy = resyncAll.isPending || isRunning;
 
     return (
         <Sheet open={open} onOpenChange={onOpenChange}>
