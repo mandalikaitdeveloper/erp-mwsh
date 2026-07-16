@@ -1,3 +1,4 @@
+/// <reference types="vitest/config" />
 import { defineConfig } from 'vite'
 import { devtools } from '@tanstack/devtools-vite'
 
@@ -30,6 +31,12 @@ const config = defineConfig({
     }),
     viteReact(),
   ],
+  test: {
+    // archunit's vitest adapter extends the global `expect` with custom
+    // matchers (toPassAsync) on import — it throws without this, even though
+    // every other test in this repo explicitly imports `expect` from vitest.
+    globals: true,
+  },
 })
 
 export default config
