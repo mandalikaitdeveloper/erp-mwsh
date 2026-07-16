@@ -96,6 +96,7 @@ there. Gemini/Antigravity subagent dispatch uses `invoke_subagent`; treat any
 - Read the new file back and confirm the 3 corrected facts render correctly: `@erp/shared` (not `@shared/*`), `apps/web/src/app/(application)/[module]/` (not `app/src/...`), and no "must mirror... 1:1" claim anywhere.
 - Confirm every skill named in §2's table exists (`ls .agents/skills/<name>`) — a pointer to a skill that doesn't exist is a new, worse version of the same failure mode this spec fixes.
 - No automated test surface for a Markdown instruction file — verification is a read-through + the skill-existence check above.
+- **`GEMINI.md` is listed in the root `.gitignore`** (deliberately, per the file's own comment: "External AI tooling ... local, not part of the monorepo source. Managed by those tools, kept out of git" — same policy covers `.opencode/` and `.gemini/config.json`/`.gemini/settings.json`). This spec edits the local working-tree file only; there is no commit step, and `git add -f` is not warranted here — the exclusion is intentional, not an oversight this spec should fight.
 
 ## 6. Related
 

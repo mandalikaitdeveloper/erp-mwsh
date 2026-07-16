@@ -105,19 +105,16 @@ done
 ```
 Expected: every line says `OK` — a `MISSING` line means the new file points at a skill that doesn't exist, which must be fixed before committing (either the skill name is wrong, or that row should be removed).
 
-- [ ] **Step 5: Diff review**
+- [ ] **Step 5: Diff review (working-tree diff, not git)**
+
+`GEMINI.md` is listed in the root `.gitignore` ("External AI tooling ... local, not part of the monorepo source. Managed by those tools, kept out of git") — it is deliberately untracked. `git diff GEMINI.md` will show nothing and `git add GEMINI.md` will fail with an ignored-file warning; that is expected, not a bug. Review the change by reading the file directly instead:
 
 ```bash
-git diff GEMINI.md
+cat GEMINI.md
 ```
-Confirm the diff is a full-file replacement matching Step 2's content exactly (no leftover old sections, no accidental partial edit).
+Confirm it matches Step 2's content exactly (no leftover old sections, no accidental partial edit).
 
-- [ ] **Step 6: Commit**
-
-```bash
-git add GEMINI.md
-git commit -m "docs(gemini): restructure to pointers, fix 3 stale facts"
-```
+**There is no commit step for this task.** The edit lives only in the local working tree, same as before this plan — that is the file's intended lifecycle, not an oversight to fix.
 
 ---
 
