@@ -24,9 +24,7 @@ import { Route as applicationMasterExchangeRateIndexRouteImport } from './app/(a
 import { Route as applicationInventoryRmIndexRouteImport } from './app/(application)/inventory/rm/index'
 import { Route as applicationInventoryFgIndexRouteImport } from './app/(application)/inventory/fg/index'
 import { Route as applicationInventoryRmSuppliersIndexRouteImport } from './app/(application)/inventory/rm/suppliers/index'
-import { Route as applicationInventoryRmMovementIndexRouteImport } from './app/(application)/inventory/rm/movement/index'
 import { Route as applicationInventoryRmImportIndexRouteImport } from './app/(application)/inventory/rm/import/index'
-import { Route as applicationInventoryFgMovementIndexRouteImport } from './app/(application)/inventory/fg/movement/index'
 import { Route as applicationInventoryFgImportIndexRouteImport } from './app/(application)/inventory/fg/import/index'
 import { Route as applicationInventoryRmSuppliersImportIndexRouteImport } from './app/(application)/inventory/rm/suppliers/import/index'
 import { Route as applicationInventoryRmSuppliersFragranceIndexRouteImport } from './app/(application)/inventory/rm/suppliers/fragrance/index'
@@ -115,22 +113,10 @@ const applicationInventoryRmSuppliersIndexRoute =
     path: '/inventory/rm/suppliers/',
     getParentRoute: () => applicationRouteRoute,
   } as any)
-const applicationInventoryRmMovementIndexRoute =
-  applicationInventoryRmMovementIndexRouteImport.update({
-    id: '/inventory/rm/movement/',
-    path: '/inventory/rm/movement/',
-    getParentRoute: () => applicationRouteRoute,
-  } as any)
 const applicationInventoryRmImportIndexRoute =
   applicationInventoryRmImportIndexRouteImport.update({
     id: '/inventory/rm/import/',
     path: '/inventory/rm/import/',
-    getParentRoute: () => applicationRouteRoute,
-  } as any)
-const applicationInventoryFgMovementIndexRoute =
-  applicationInventoryFgMovementIndexRouteImport.update({
-    id: '/inventory/fg/movement/',
-    path: '/inventory/fg/movement/',
     getParentRoute: () => applicationRouteRoute,
   } as any)
 const applicationInventoryFgImportIndexRoute =
@@ -173,9 +159,7 @@ export interface FileRoutesByFullPath {
   '/master/unit/': typeof applicationMasterUnitIndexRoute
   '/me/address/': typeof applicationMeAddressIndexRoute
   '/inventory/fg/import/': typeof applicationInventoryFgImportIndexRoute
-  '/inventory/fg/movement/': typeof applicationInventoryFgMovementIndexRoute
   '/inventory/rm/import/': typeof applicationInventoryRmImportIndexRoute
-  '/inventory/rm/movement/': typeof applicationInventoryRmMovementIndexRoute
   '/inventory/rm/suppliers/': typeof applicationInventoryRmSuppliersIndexRoute
   '/inventory/rm/suppliers/fragrance/': typeof applicationInventoryRmSuppliersFragranceIndexRoute
   '/inventory/rm/suppliers/import/': typeof applicationInventoryRmSuppliersImportIndexRoute
@@ -196,9 +180,7 @@ export interface FileRoutesByTo {
   '/master/unit': typeof applicationMasterUnitIndexRoute
   '/me/address': typeof applicationMeAddressIndexRoute
   '/inventory/fg/import': typeof applicationInventoryFgImportIndexRoute
-  '/inventory/fg/movement': typeof applicationInventoryFgMovementIndexRoute
   '/inventory/rm/import': typeof applicationInventoryRmImportIndexRoute
-  '/inventory/rm/movement': typeof applicationInventoryRmMovementIndexRoute
   '/inventory/rm/suppliers': typeof applicationInventoryRmSuppliersIndexRoute
   '/inventory/rm/suppliers/fragrance': typeof applicationInventoryRmSuppliersFragranceIndexRoute
   '/inventory/rm/suppliers/import': typeof applicationInventoryRmSuppliersImportIndexRoute
@@ -221,9 +203,7 @@ export interface FileRoutesById {
   '/(application)/master/unit/': typeof applicationMasterUnitIndexRoute
   '/(application)/me/address/': typeof applicationMeAddressIndexRoute
   '/(application)/inventory/fg/import/': typeof applicationInventoryFgImportIndexRoute
-  '/(application)/inventory/fg/movement/': typeof applicationInventoryFgMovementIndexRoute
   '/(application)/inventory/rm/import/': typeof applicationInventoryRmImportIndexRoute
-  '/(application)/inventory/rm/movement/': typeof applicationInventoryRmMovementIndexRoute
   '/(application)/inventory/rm/suppliers/': typeof applicationInventoryRmSuppliersIndexRoute
   '/(application)/inventory/rm/suppliers/fragrance/': typeof applicationInventoryRmSuppliersFragranceIndexRoute
   '/(application)/inventory/rm/suppliers/import/': typeof applicationInventoryRmSuppliersImportIndexRoute
@@ -246,9 +226,7 @@ export interface FileRouteTypes {
     | '/master/unit/'
     | '/me/address/'
     | '/inventory/fg/import/'
-    | '/inventory/fg/movement/'
     | '/inventory/rm/import/'
-    | '/inventory/rm/movement/'
     | '/inventory/rm/suppliers/'
     | '/inventory/rm/suppliers/fragrance/'
     | '/inventory/rm/suppliers/import/'
@@ -269,9 +247,7 @@ export interface FileRouteTypes {
     | '/master/unit'
     | '/me/address'
     | '/inventory/fg/import'
-    | '/inventory/fg/movement'
     | '/inventory/rm/import'
-    | '/inventory/rm/movement'
     | '/inventory/rm/suppliers'
     | '/inventory/rm/suppliers/fragrance'
     | '/inventory/rm/suppliers/import'
@@ -293,9 +269,7 @@ export interface FileRouteTypes {
     | '/(application)/master/unit/'
     | '/(application)/me/address/'
     | '/(application)/inventory/fg/import/'
-    | '/(application)/inventory/fg/movement/'
     | '/(application)/inventory/rm/import/'
-    | '/(application)/inventory/rm/movement/'
     | '/(application)/inventory/rm/suppliers/'
     | '/(application)/inventory/rm/suppliers/fragrance/'
     | '/(application)/inventory/rm/suppliers/import/'
@@ -414,25 +388,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof applicationInventoryRmSuppliersIndexRouteImport
       parentRoute: typeof applicationRouteRoute
     }
-    '/(application)/inventory/rm/movement/': {
-      id: '/(application)/inventory/rm/movement/'
-      path: '/inventory/rm/movement'
-      fullPath: '/inventory/rm/movement/'
-      preLoaderRoute: typeof applicationInventoryRmMovementIndexRouteImport
-      parentRoute: typeof applicationRouteRoute
-    }
     '/(application)/inventory/rm/import/': {
       id: '/(application)/inventory/rm/import/'
       path: '/inventory/rm/import'
       fullPath: '/inventory/rm/import/'
       preLoaderRoute: typeof applicationInventoryRmImportIndexRouteImport
-      parentRoute: typeof applicationRouteRoute
-    }
-    '/(application)/inventory/fg/movement/': {
-      id: '/(application)/inventory/fg/movement/'
-      path: '/inventory/fg/movement'
-      fullPath: '/inventory/fg/movement/'
-      preLoaderRoute: typeof applicationInventoryFgMovementIndexRouteImport
       parentRoute: typeof applicationRouteRoute
     }
     '/(application)/inventory/fg/import/': {
@@ -480,9 +440,7 @@ interface applicationRouteRouteChildren {
   applicationMasterUnitIndexRoute: typeof applicationMasterUnitIndexRoute
   applicationMeAddressIndexRoute: typeof applicationMeAddressIndexRoute
   applicationInventoryFgImportIndexRoute: typeof applicationInventoryFgImportIndexRoute
-  applicationInventoryFgMovementIndexRoute: typeof applicationInventoryFgMovementIndexRoute
   applicationInventoryRmImportIndexRoute: typeof applicationInventoryRmImportIndexRoute
-  applicationInventoryRmMovementIndexRoute: typeof applicationInventoryRmMovementIndexRoute
   applicationInventoryRmSuppliersIndexRoute: typeof applicationInventoryRmSuppliersIndexRoute
   applicationInventoryRmSuppliersFragranceIndexRoute: typeof applicationInventoryRmSuppliersFragranceIndexRoute
   applicationInventoryRmSuppliersImportIndexRoute: typeof applicationInventoryRmSuppliersImportIndexRoute
@@ -505,12 +463,8 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
   applicationMeAddressIndexRoute: applicationMeAddressIndexRoute,
   applicationInventoryFgImportIndexRoute:
     applicationInventoryFgImportIndexRoute,
-  applicationInventoryFgMovementIndexRoute:
-    applicationInventoryFgMovementIndexRoute,
   applicationInventoryRmImportIndexRoute:
     applicationInventoryRmImportIndexRoute,
-  applicationInventoryRmMovementIndexRoute:
-    applicationInventoryRmMovementIndexRoute,
   applicationInventoryRmSuppliersIndexRoute:
     applicationInventoryRmSuppliersIndexRoute,
   applicationInventoryRmSuppliersFragranceIndexRoute:
