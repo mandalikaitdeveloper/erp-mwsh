@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { ApiClientError } from "@/lib/api";
 import { exchangeRateQueries } from "./exchange-rate.queries";
 import * as exchangeRateService from "./exchange-rate.service";
+import type { ResponseExchangeRateDTO } from "./exchange-rate.schema";
 
 export function useExchangeRates() {
     const q = useQuery(exchangeRateQueries.rates());
@@ -26,7 +28,7 @@ export function useConvertToIdr(amount: number, currency: string | null | undefi
 
 export function useRefreshExchangeRates() {
     const queryClient = useQueryClient();
-    return useMutation({
+    return useMutation<ResponseExchangeRateDTO, ApiClientError, void>({
         mutationFn: () => exchangeRateService.refreshRates(),
         onSuccess: (data) => {
             queryClient.setQueryData(exchangeRateQueries.rates().queryKey, data);
