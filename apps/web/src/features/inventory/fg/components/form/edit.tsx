@@ -127,7 +127,7 @@ export function EditFGBody({ slug, onSuccess, onCancel }: Props) {
                             error={form.formState.errors.size}
                         />
                         <SelectForm
-                            control={form.control as any}
+                            control={form.control}
                             name="gender"
                             label="GENDER"
                             options={GENDER.map((g) => ({ value: g, label: g }))}
@@ -151,7 +151,7 @@ export function EditFGBody({ slug, onSuccess, onCancel }: Props) {
                         />
                     </div>
                     <SelectForm
-                        control={form.control as any}
+                        control={form.control}
                         name="status"
                         label="STATUS"
                         options={FG_STATUS.map((s) => ({ value: s, label: s }))}
