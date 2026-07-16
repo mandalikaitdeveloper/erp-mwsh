@@ -1,0 +1,235 @@
+# RM Stock — Frontend Integration Contract
+
+> **§C Gate:** Setiap endpoint di-implementasi FE hanya setelah semua baris §C terpenuhi.
+>
+> Ref global: [`docs/CONVENTIONS.md`](../../../../CONVENTIONS.md) · [`docs/ERROR_HANDLING.md`](../../../../ERROR_HANDLING.md)
+
+---
+
+## Shared Schema (Single Source — no FE mirror)
+
+```ts
+// packages/shared/src/inventory/rm/stock/stock.schema.ts — lihat README.md §3 untuk verbatim lengkap
+import {
+    QueryRMStockSchema, type QueryRMStockDTO,
+    RequestAdjustRMStockSchema, type RequestAdjustRMStockDTO,
+    ResponseRMStockSchema, type ResponseRMStockDTO,
+    ResponseRMStockListSchema, type ResponseRMStockListDTO,
+    ResponseRMStockSummarySchema, type ResponseRMStockSummaryDTO,
+    ResponseRMStockAdjustSchema, type ResponseRMStockAdjustDTO,
+} from "@erp/shared/inventory/rm/stock/stock.schema";
+```
+
+---
+
+## Endpoint Table
+
+| #   | Method | Full Path                             | Perm                    | Body / Query                       | Status | Errors                     |
+| --- | ------ | -------------------------------------- | ------------------------ | ------------------------------------ | ------ | --------------------------- |
+| 1   | `GET`  | `/api/app/inventory/rm/stock`          | `inventory:rm:read`      | query: `QueryRMStockDTO`             | `200`  | `401`, `403`                |
+| 2   | `GET`  | `/api/app/inventory/rm/stock/summary`  | `inventory:rm:read`      | —                                     | `200`  | `401`, `403`                |
+| 3   | `POST` | `/api/app/inventory/rm/stock/adjust`   | `inventory:rm:write`     | json: `RequestAdjustRMStockDTO`      | `201`  | `401`, `403`, `400`, `404`  |
+
+---
+
+## Service (Full Code)
+
+```ts
+// apps/web/src/features/inventory/rm/stock/stock.service.ts
+import { apiFetch } from "@/lib/api";
+import type {
+    QueryRMStockDTO,
+    RequestAdjustRMStockDTO,
+    ResponseRMStockListDTO,
+    ResponseRMStockSummaryDTO,
+    ResponseRMStockAdjustDTO,
+} from "@erp/shared/inventory/rm/stock/stock.schema";
+
+const BASE = "/inventory/rm/stock";
+
+const toParams = (q: QueryRMStockDTO): Record<string, string | number | boolean | undefined> => ({
+    search: q.search,
+    location_id: q.location_id,
+    page: q.page,
+    take: q.take,
+    sortBy: q.sortBy,
+    sortOrder: q.sortOrder,
+});
+
+export const list = (params: QueryRMStockDTO): Promise<ResponseRMStockListDTO> =>
+    apiFetch(BASE, { searchParams: toParams(params) });
+
+export const summary = (): Promise<ResponseRMStockSummaryDTO> =>
+    apiFetch(`${BASE}/summary`);
+
+export const adjust = (body: RequestAdjustRMStockDTO): Promise<ResponseRMStockAdjustDTO> =>
+    apiFetch(`${BASE}/adjust`, { method: "POST", json: body });
+```
+
+---
+
+## queryOptions Factory
+
+```ts
+// apps/web/src/features/inventory/rm/stock/stock.queries.ts
+import { queryOptions } from "@tanstack/react-query";
+import * as stockService from "./stock.service";
+import type { QueryRMStockDTO } from "@erp/shared/inventory/rm/stock/stock.schema";
+
+export const stockQueries = {
+    list: (params: QueryRMStockDTO) =>
+        queryOptions({
+            queryKey: ["inventory.rm.stock", params],
+            queryFn: () => stockService.list(params),
+        }),
+    summary: () =>
+        queryOptions({
+            queryKey: ["inventory.rm.stock.summary"],
+            queryFn: () => stockService.summary(),
+            staleTime: 30_000,
+        }),
+};
+```
+
+---
+
+## Hooks (Full Code — entity-prefixed per frontend-query-hooks SOP)
+
+```ts
+// apps/web/src/features/inventory/rm/stock/use.stock.ts
+import { useState, useEffect, useCallback, useMemo } from "react";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useSearch, useNavigate } from "@tanstack/react-router";
+import { useSetAtom } from "jotai";
+import { useDebounce } from "@/shared/hooks";
+import { notificationAtom } from "@/shared/store";
+import type { ApiClientError } from "@/lib/api";
+import { stockQueries } from "./stock.queries";
+import * as stockService from "./stock.service";
+import type {
+    QueryRMStockDTO,
+    RequestAdjustRMStockDTO,
+    ResponseRMStockAdjustDTO,
+} from "@erp/shared/inventory/rm/stock/stock.schema";
+
+const ROUTE_ID = "/(application)/inventory/rm/stock/";
+const ROUTE_PATH = "/inventory/rm/stock/";
+
+// READ — list
+export function useRMStockList(params: QueryRMStockDTO) {
+    return useQuery(stockQueries.list(params));
+}
+
+// READ — summary
+export function useRMStockSummary() {
+    return useQuery(stockQueries.summary());
+}
+
+// WRITE — adjust
+export function useFormRMStockAdjust() {
+    const setNotif = useSetAtom(notificationAtom);
+    const qc = useQueryClient();
+    const invalidate = () => qc.invalidateQueries({ queryKey: ["inventory.rm.stock"], type: "all" });
+
+    return useMutation<ResponseRMStockAdjustDTO, ApiClientError, RequestAdjustRMStockDTO>({
+        mutationKey: ["inventory.rm.stock", "adjust"],
+        mutationFn: (body) => stockService.adjust(body),
+        onSuccess: () => {
+            setNotif({ title: "Adjust Stok RM", message: "Stok berhasil diadjust" });
+            invalidate();
+        },
+    });
+}
+
+// TABLE STATE — URL-based
+export function useRMStockTableState() {
+    const navigate = useNavigate({ from: ROUTE_PATH });
+    const search = useSearch({ from: ROUTE_ID });
+    const patch = useCallback(
+        (next: Partial<QueryRMStockDTO>) =>
+            navigate({ from: ROUTE_PATH, search: (prev: QueryRMStockDTO) => ({ ...prev, ...next }) }),
+        [navigate],
+    );
+
+    const [searchInput, setSearchInput] = useState(search.search ?? "");
+    const debouncedSearch = useDebounce(searchInput, 500);
+    useEffect(() => { patch({ search: debouncedSearch || undefined, page: 1 }); }, [debouncedSearch, patch]);
+
+    const sortBy = search.sortBy ?? "updated_at";
+    const sortOrder = search.sortOrder ?? "desc";
+    const onSort = useCallback(
+        (key: string) => patch({
+            sortBy: key as QueryRMStockDTO["sortBy"],
+            sortOrder: sortBy === key && sortOrder === "asc" ? "desc" : "asc",
+            page: 1,
+        }),
+        [sortBy, sortOrder, patch],
+    );
+
+    const resetFilters = () => {
+        setSearchInput("");
+        patch({ search: undefined, sortBy: undefined, sortOrder: undefined, page: 1 });
+    };
+
+    const queryParams = useMemo<QueryRMStockDTO>(
+        () => ({ take: search.take ?? 25, page: search.page ?? 1, search: search.search ?? undefined, sortBy, sortOrder }),
+        [search, sortBy, sortOrder],
+    );
+
+    return {
+        search: searchInput, setSearch: setSearchInput, sortBy, sortOrder, onSort, resetFilters, queryParams,
+        setPage: (p: number) => patch({ page: p }),
+        setPageSize: (t: number) => patch({ take: t, page: 1 }),
+        hasActiveFilters: !!searchInput || !!search.location_id,
+    };
+}
+
+// QUERY WRAPPER
+export function useRMStockQuery(params: QueryRMStockDTO) {
+    const q = useRMStockList(params);
+    return { data: q.data?.items ?? [], meta: q.data, isLoading: q.isLoading, isFetching: q.isFetching, isError: q.isError, refetch: q.refetch };
+}
+```
+
+---
+
+## CRUD Flow Diagram
+
+### Adjust IN/OUT
+
+```mermaid
+sequenceDiagram
+    actor User
+    participant FE
+    participant BE
+
+    User->>FE: Klik "Adjust" pada row RM → isi mode/qty/reason
+    FE->>BE: POST /inventory/rm/stock/adjust
+    BE-->>FE: 201 { rm_id, rm_name, location_id, location_code, qty, qty_before, movement_id }
+    FE->>FE: invalidateQueries(["inventory.rm.stock"])
+    FE-->>User: Toast "Stok berhasil diadjust" + table refetch
+```
+
+---
+
+## BE Edge Cases
+
+Identik dengan FG Stock (lihat [`../../fg/stock/frontend-integration.md`](../../fg/stock/frontend-integration.md) §BE-Edge-Cases), tambahan RM-spesifik:
+
+| Case                                                        | Behavior BE                                                     | Yang FE handle                                     |
+| -------------------------------------------------------------- | ------------------------------------------------------------------- | ------------------------------------------------------ |
+| `location_id` menunjuk ke Outlet (bukan Warehouse)                | `404 NOT_FOUND` "Lokasi tidak ditemukan" — RM tidak menerima Outlet, beda dari FG | Location picker FE untuk RM **hanya** menampilkan Warehouse `RAW_MATERIAL`, tidak ada Outlet |
+| `barcode` null pada FG/RM row                                    | Response `barcode: null`                                            | Tabel tampilkan `-` atau nama sebagai fallback saat `barcode` kosong |
+| Qty Decimal precision (mis. adjust `0.005`)                       | Disimpan `Decimal(18,2)` — presisi dibatasi 2 desimal di DB          | Form input qty pakai step `0.01`, tampilkan sesuai `Decimal(18,2)` |
+
+---
+
+## §C Integration-Ready Gate
+
+| #   | Gate                                                                     | Status                                                        |
+| --- | -------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| 1   | Documented — request + response schema in `frontend-integration.md`        | ✅                                                                  |
+| 2   | Single source — BE & FE import same `@erp/shared/inventory/rm/stock/stock.schema` | ✅ (no mirror to diff)                                              |
+| 3   | Parse test passes — real BE response passes `ResponseRMStockListSchema.safeParse()` | ⬜ BE test TBD (Task 5 integration test)                            |
+| 4   | Postman entry — `Inventory/RM/Stock/` folder di collection                 | ✅                                                                  |
+| 5   | FE mock (opsional)                                                         | N/A — BE dan FE dibangun paralel begitu shared schema commit        |

@@ -4176,6 +4176,103 @@
 								},
 								"description": "DELETE /clean — hapus permanen semua record di trash."
 							}
+						},
+						{
+							"name": "Stock",
+							"item": [
+								{
+									"name": "List FG Stock",
+									"request": {
+										"method": "GET",
+										"header": [
+											{
+												"key": "Authorization",
+												"value": "Bearer {{access_token}}",
+												"type": "text"
+											}
+										],
+										"url": {
+											"raw": "{{base_url}}/api/app/inventory/fg/stock?page=1&take=25",
+											"host": [
+												"{{base_url}}"
+											],
+											"path": [
+												"api",
+												"app",
+												"inventory",
+												"fg",
+												"stock?page=1&take=25"
+											]
+										},
+										"description": "List stok pivot FG per lokasi (paginated). Requires `inventory:fg:read`. Query: search, location_id, page, take, sortBy (code|name|updated_at — 'total' TIDAK sortable, computed pivot value), sortOrder."
+									}
+								},
+								{
+									"name": "Summary FG Stock",
+									"request": {
+										"method": "GET",
+										"header": [
+											{
+												"key": "Authorization",
+												"value": "Bearer {{access_token}}",
+												"type": "text"
+											}
+										],
+										"url": {
+											"raw": "{{base_url}}/api/app/inventory/fg/stock/summary",
+											"host": [
+												"{{base_url}}"
+											],
+											"path": [
+												"api",
+												"app",
+												"inventory",
+												"fg",
+												"stock",
+												"summary"
+											]
+										},
+										"description": "Summary total stok FG: total_qty, total_skus, total_locations. Requires `inventory:fg:read`."
+									}
+								},
+								{
+									"name": "Adjust FG Stock",
+									"request": {
+										"method": "POST",
+										"header": [
+											{
+												"key": "Authorization",
+												"value": "Bearer {{access_token}}",
+												"type": "text"
+											},
+											{
+												"key": "Content-Type",
+												"value": "application/json",
+												"type": "text"
+											}
+										],
+										"url": {
+											"raw": "{{base_url}}/api/app/inventory/fg/stock/adjust",
+											"host": [
+												"{{base_url}}"
+											],
+											"path": [
+												"api",
+												"app",
+												"inventory",
+												"fg",
+												"stock",
+												"adjust"
+											]
+										},
+										"description": "Manual adjust stok FG (IN/OUT). Row-locked via SELECT...FOR UPDATE untuk cegah lost-update pada adjust bersamaan. Requires `inventory:fg:write`. Lazy-seed: row stock dibuat otomatis saat first IN.",
+										"body": {
+											"mode": "raw",
+											"raw": "{\n    \"fg_id\": \"{{fg_id}}\",\n    \"location_id\": \"{{location_id}}\",\n    \"mode\": \"IN\",\n    \"qty\": 10,\n    \"reason\": \"Opening stock\"\n}"
+										}
+									}
+								}
+							]
 						}
 					],
 					"description": "Inventory Finish Goods — CRUD, lifecycle status, soft-delete/restore/clean, ForecastParam (RBAC-gated)."
@@ -5027,6 +5124,103 @@
 								},
 								"description": "Hard delete SEMUA RM di trash secara permanen. Returns { deleted: number }. Konfirmasi di FE sebelum fire."
 							}
+						},
+						{
+							"name": "Stock",
+							"item": [
+								{
+									"name": "List RM Stock",
+									"request": {
+										"method": "GET",
+										"header": [
+											{
+												"key": "Authorization",
+												"value": "Bearer {{access_token}}",
+												"type": "text"
+											}
+										],
+										"url": {
+											"raw": "{{base_url}}/api/app/inventory/rm/stock?page=1&take=25",
+											"host": [
+												"{{base_url}}"
+											],
+											"path": [
+												"api",
+												"app",
+												"inventory",
+												"rm",
+												"stock?page=1&take=25"
+											]
+										},
+										"description": "List stok pivot RM per lokasi (paginated). Requires `inventory:rm:read`. Query: search, location_id, page, take, sortBy (barcode|name|updated_at — 'total' TIDAK sortable, computed pivot value), sortOrder."
+									}
+								},
+								{
+									"name": "Summary RM Stock",
+									"request": {
+										"method": "GET",
+										"header": [
+											{
+												"key": "Authorization",
+												"value": "Bearer {{access_token}}",
+												"type": "text"
+											}
+										],
+										"url": {
+											"raw": "{{base_url}}/api/app/inventory/rm/stock/summary",
+											"host": [
+												"{{base_url}}"
+											],
+											"path": [
+												"api",
+												"app",
+												"inventory",
+												"rm",
+												"stock",
+												"summary"
+											]
+										},
+										"description": "Summary total stok RM: total_qty, total_skus, total_locations. Requires `inventory:rm:read`."
+									}
+								},
+								{
+									"name": "Adjust RM Stock",
+									"request": {
+										"method": "POST",
+										"header": [
+											{
+												"key": "Authorization",
+												"value": "Bearer {{access_token}}",
+												"type": "text"
+											},
+											{
+												"key": "Content-Type",
+												"value": "application/json",
+												"type": "text"
+											}
+										],
+										"url": {
+											"raw": "{{base_url}}/api/app/inventory/rm/stock/adjust",
+											"host": [
+												"{{base_url}}"
+											],
+											"path": [
+												"api",
+												"app",
+												"inventory",
+												"rm",
+												"stock",
+												"adjust"
+											]
+										},
+										"description": "Manual adjust stok RM (IN/OUT). Row-locked via SELECT...FOR UPDATE untuk cegah lost-update pada adjust bersamaan. Requires `inventory:rm:write`. Lazy-seed: row stock dibuat otomatis saat first IN.",
+										"body": {
+											"mode": "raw",
+											"raw": "{\n    \"rm_id\": \"{{rm_id}}\",\n    \"location_id\": \"{{location_id}}\",\n    \"mode\": \"IN\",\n    \"qty\": 10,\n    \"reason\": \"Opening stock\"\n}"
+										}
+									}
+								}
+							]
 						}
 					]
 				},

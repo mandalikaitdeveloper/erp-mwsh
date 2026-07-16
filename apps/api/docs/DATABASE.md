@@ -16,6 +16,8 @@ Sumber kebenaran tunggal untuk ER diagram dan struktur tabel. Diperbarui setiap 
 | `LogActivities` | `CREATE`, `UPDATE`, `DELETE`, `CLEAN`, `LOGIN`, `LOGOUT` |
 | `SupplierSource` | `LOCAL`, `IMPORT` — *(direncanakan: Task 1 implementation plan)* |
 | `SupplierCurrency` | `IDR`, `USD`, `CNY`, `EUR` — *(direncanakan)* |
+| `MovementEntityType` | `FG`, `RM` — *(direncanakan: `docs/superpowers/plans/2026-07-16-fg-rm-stock-monitoring.md`)* |
+| `MovementType` | `IN`, `OUT`, `CORRECTION` — *(direncanakan, `CORRECTION` reserved untuk fase movement-history)* |
 
 ---
 
@@ -151,6 +153,40 @@ erDiagram
         datetime resolved_at "nullable"
         datetime created_at
     }
+    FGStock {
+        int      id PK
+        uuid     fg_id FK
+        string   location_id "Warehouse.id or Outlet.id — no FK constraint"
+        int      qty
+        int      qty_before
+        string   updated_by "nullable, email aktor"
+        datetime updated_at
+    }
+    RMStock {
+        int      id PK
+        uuid     rm_id FK
+        string   location_id "Warehouse.id — no FK constraint, RAW_MATERIAL only"
+        decimal  qty
+        decimal  qty_before
+        string   updated_by "nullable, email aktor"
+        datetime updated_at
+    }
+    StockMovement {
+        int                 id PK
+        MovementEntityType  entity_type "FG or RM"
+        string              entity_id "FinishGood.id or RawMaterial.id — no FK"
+        string              location_id "no FK"
+        MovementType        type
+        decimal             qty
+        decimal             qty_before
+        decimal             qty_after
+        string              reason
+        int                 correction_of_id "nullable, self-FK"
+        string              ref_type "nullable, future: WAREHOUSE_COUNT, FG_TRANSFER"
+        int                 ref_id "nullable, future"
+        string              created_by
+        datetime            created_at
+    }
     Supplier {
         int              id PK "tidak di-expose via API"
         string           name
@@ -177,9 +213,13 @@ erDiagram
     FinishGoodSize     ||--o{ FinishGood : "has many"
     Unit               ||--o{ FinishGood : "has many"
     FinishGood         ||--o| FinishGoodForecastParam : "has one"
+    FinishGood         ||--o{ FGStock : "has many"
+    StockMovement       ||--o{ StockMovement : "correction_of (self)"
 ```
 
 > **Supplier** ditambahkan pada implementasi plan `docs/superpowers/plans/2026-06-27-suppliers.md` (Task 1). Tidak ada FK ke modul lain — consuming module (RM, Accounting, dll) yang membuat tabel junction ke `suppliers.id`.
+
+> **FGStock / RMStock / StockMovement** ditambahkan pada implementasi plan `docs/superpowers/plans/2026-07-16-fg-rm-stock-monitoring.md` (Task 0). `RMStock ||--o{ RawMaterial` tidak digambar di diagram di atas (di luar cluster FG) — relasinya identik `FGStock ||--o{ FinishGood`, substitusi `rm_id`/`RawMaterial`. `location_id` di ketiga model **bukan FK** — divalidasi di service layer terhadap `Warehouse`/`Outlet` (`deleted_at IS NULL` + type guard). Lihat [`apps/api/docs/application/inventory/fg/stock/README.md`](application/inventory/fg/stock/README.md) §5 untuk detail model + index.
 
 ---
 

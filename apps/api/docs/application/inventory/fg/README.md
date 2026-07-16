@@ -377,4 +377,6 @@ Saat menambah endpoint atau field baru ke modul ini:
 - [Implementation plan](../../../superpowers/plans/2026-06-25-inventory-fg.md)
 - [Frontend integration](./frontend-integration.md)
 - [Master module](../../master/README.md)
+- [Stock module docs](./stock/README.md)
+- [Stock frontend integration](./stock/frontend-integration.md)
 - Postman: folder `Inventory > FG`

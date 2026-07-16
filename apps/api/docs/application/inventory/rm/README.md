@@ -483,6 +483,8 @@ Saat menambah endpoint atau field baru ke modul ini:
 - [Frontend integration](./frontend-integration.md)
 - [Import module docs](./import/README.md)
 - [Import frontend integration](./import/frontend-integration.md)
+- [Stock module docs](./stock/README.md)
+- [Stock frontend integration](./stock/frontend-integration.md)
 - [Supplier module docs](../../suppliers/README.md)
 - [Inventory FG docs](../fg/README.md)
 - Postman: folder `Inventory > RM`
