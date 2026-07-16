@@ -68,15 +68,16 @@ The branch is step 0. The rest of the flow, run **with AI** (skills) or **manual
 | Phase | With AI (skill) | Manual |
 |-------|-----------------|--------|
 | Design | `superpowers:brainstorming` → spec in `docs/superpowers/specs/` | write the spec yourself |
+| Contract *(new module touching both `apps/api` and `apps/web`)* | `module-documentation` → locks the BE↔FE contract in `@erp/shared` before either side writes code | write the contract doc yourself |
 | Plan | `superpowers:writing-plans` → plan in `docs/superpowers/plans/` | break into bite-sized tasks |
-| Build | `superpowers:subagent-driven-development` (task → test → commit → review) | code each layer, commit per unit |
+| Build | `superpowers:subagent-driven-development` — **`backend-dev-flow` and `frontend-dev-flow` run in parallel once the Contract step (or the shared schema, if no separate contract doc was needed) is committed — not sequentially** | code each layer, commit per unit |
 | Review | `superpowers:requesting-code-review` | self-review + `backend-code-review` / `frontend-code-review` |
 | Finish | `superpowers:finishing-a-development-branch` → PR to `dev` | PR to `dev` |
 
 **Layer order + per-layer skills are NOT repeated here** — they live in `backend-dev-flow`
 (Database → Schema → Service → Controller/Routes → Testing) and `frontend-dev-flow`
-(Schema/DTO → Service → Query-hooks → UI). For BE↔FE sequencing and shared types, follow
-those dev-flow skills as written.
+(Schema/DTO → Service → Query-hooks → UI). For BE/FE parallel execution and shared types,
+follow those dev-flow skills as written.
 
 Not a feature? Pick the right entry instead of brainstorming:
 - **Bug** → `superpowers:systematic-debugging` (root cause first, then fix).
