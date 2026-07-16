@@ -1,8 +1,8 @@
 name: SOP Gate
 
-# Enforces the backend SOP automatically on every push / PR to the main lines.
-# Structural rules (ArchUnitTS) + semantic rules (R002-R007) + typecheck.
-# Runs backend checks with the api workspace as the working directory.
+# Enforces the monorepo gate automatically on every push / PR to the main lines.
+# Runs the exact same commands as the local pre-push hook (lefthook.yml) — turbo
+# fans `gate` out per package (BE: conventions+arch+tsc, FE: tsc, shared: tsc+test).
 
 on:
   push:
@@ -13,9 +13,8 @@ on:
 jobs:
   sop-gate:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: apps/api
+    env:
+      DATABASE_URL: postgresql://user:pass@localhost:5432/db
     steps:
       - uses: actions/checkout@v5
 
@@ -23,24 +22,15 @@ jobs:
         with:
           bun-version: latest
 
-      - name: Install dependencies (root workspace)
-        working-directory: .
+      - name: Install dependencies
         run: bun install --frozen-lockfile
 
       - name: Generate Prisma client
         run: bunx prisma generate
-        env:
-          DATABASE_URL: postgresql://user:pass@localhost:5432/db
+        working-directory: apps/api
 
-      - name: Convention linter (R002-R007)
-        run: bun run check:conventions
-
-      - name: Architecture tests (structural)
-        run: bun run check:arch
-
-      - name: Typecheck
-        run: bun run typecheck
+      - name: Monorepo gate (BE conventions+arch+tsc, FE tsc, shared tsc+test)
+        run: bunx turbo run gate
 
       - name: BE-FE parity gate
-        working-directory: .
         run: bun scripts/check-parity.ts --strict
