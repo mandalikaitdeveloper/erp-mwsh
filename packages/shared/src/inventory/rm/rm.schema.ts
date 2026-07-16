@@ -81,3 +81,18 @@ export const ParamRMSchema = z.object({
   slug: z.string().trim().min(1, "Slug raw material tidak valid"),
 });
 export type ParamRMDTO = z.input<typeof ParamRMSchema>;
+
+export const ExportColumnSchema = z.object({
+  key: z.string(),
+  label: z.string(),
+});
+export type ExportColumnDTO = z.infer<typeof ExportColumnSchema>;
+
+export const ExportRowSchema = z.record(z.string(), z.union([z.string(), z.number()]));
+export type ExportRowDTO = z.infer<typeof ExportRowSchema>;
+
+export const ResponseRMExportRowsSchema = z.object({
+  columns: z.array(ExportColumnSchema),
+  rows: z.array(ExportRowSchema),
+});
+export type ResponseRMExportRowsDTO = z.infer<typeof ResponseRMExportRowsSchema>;

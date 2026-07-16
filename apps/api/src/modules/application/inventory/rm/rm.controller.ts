@@ -78,3 +78,10 @@ export const exportCsvHandler = async (c: Context) => {
         },
     });
 };
+
+export const exportRowsHandler = async (c: Context) => {
+    const query = getValidated<QueryRMDTO>(c, "query");
+    const er    = await exchangeRateService.getLatest();
+    const data  = await rmService.exportRows(query, er.rates);
+    return sendSuccess(c, data, 200);
+};

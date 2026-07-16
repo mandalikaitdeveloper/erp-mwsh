@@ -22,7 +22,12 @@ import {
 } from "../../../../lib/prisma-errors.js";
 import { BadRequestError, NotFoundError } from "../../../../lib/errors.js";
 import type { PaginatedResponse } from "../../../../types/index.js";
-import type { RequestFGDTO, ResponseFGDTO, QueryFGDTO } from "./fg.schema.js";
+import type {
+    RequestFGDTO,
+    ResponseFGDTO,
+    QueryFGDTO,
+    ResponseFGExportRowsDTO,
+} from "./fg.schema.js";
 import { enqueueFGSheetSync } from "./sheet/sheet.queue.js";
 import ExcelJS from "exceljs";
 import {
@@ -387,10 +392,16 @@ export const clean = async (): Promise<{ count: number }> => {
 
 export const EXPORT_MAX_ROWS = 50_000;
 const FORECAST_KEYS = new Set(["distribution", "safety", "zValue", "leadTime"]);
-export const exportCsv = async (
+
+type FGExportRow = Record<string, string | number>;
+
+// Shared by exportCsv (CSV download) and exportRows (JSON, for the FE print
+// column-picker) — same column resolution + Prisma fetch + row shape, only the
+// output format differs downstream.
+const resolveFGExportRows = async (
     query: QueryFGDTO,
     options: { includeForecast: boolean },
-): Promise<Buffer> => {
+): Promise<{ allowedKeys: string[]; rows: FGExportRow[] }> => {
     const allKeys = [...EXPORT_COLUMN_KEYS];
     const requestedKeys = query.visibleColumns
         ? query.visibleColumns
@@ -426,6 +437,32 @@ export const exportCsv = async (
         },
     });
 
+    const rows = (items as FGWithRelations[]).map((fg): FGExportRow => ({
+        slug: fg.slug, // identity — round-trip via slug
+        code: fg.code,
+        name: fg.name,
+        category: fg.category?.name ?? "",
+        gender: fg.gender, // enum token: UNISEX/MEN/WOMEN
+        size: fg.size?.size ?? "", // raw number — NOT "60 ML"
+        uom: fg.unit?.name ?? "",
+        distribution:
+            fg.forecast_param?.distribution_percentage?.toNumber() ?? 0,
+        safety: fg.forecast_param?.safety_percentage?.toNumber() ?? 0,
+        zValue: fg.forecast_param?.z_value?.toNumber() ?? "",
+        leadTime: fg.forecast_param?.lead_time ?? "",
+        status: fg.status, // display-only
+        updatedBy: fg.updated_by ?? "", // display-only
+    }));
+
+    return { allowedKeys, rows };
+};
+
+export const exportCsv = async (
+    query: QueryFGDTO,
+    options: { includeForecast: boolean },
+): Promise<Buffer> => {
+    const { allowedKeys, rows } = await resolveFGExportRows(query, options);
+
     const wb = new ExcelJS.Workbook();
     const sheet = wb.addWorksheet("Finish Goods");
     sheet.columns = allowedKeys.map((key) => ({
@@ -433,26 +470,31 @@ export const exportCsv = async (
         key,
         width: 20,
     }));
-
-    (items as FGWithRelations[]).forEach((fg) => {
-        const row: Record<string, unknown> = {
-            slug: fg.slug, // identity — round-trip via slug
-            code: fg.code,
-            name: fg.name,
-            category: fg.category?.name ?? "",
-            gender: fg.gender, // enum token: UNISEX/MEN/WOMEN
-            size: fg.size?.size ?? "", // raw number — NOT "60 ML"
-            uom: fg.unit?.name ?? "",
-            distribution:
-                fg.forecast_param?.distribution_percentage?.toNumber() ?? 0,
-            safety: fg.forecast_param?.safety_percentage?.toNumber() ?? 0,
-            zValue: fg.forecast_param?.z_value?.toNumber() ?? "",
-            leadTime: fg.forecast_param?.lead_time ?? "",
-            status: fg.status, // display-only
-            updatedBy: fg.updated_by ?? "", // display-only
-        };
-        sheet.addRow(row);
-    });
+    rows.forEach((row) => sheet.addRow(row));
 
     return wb.csv.writeBuffer() as unknown as Promise<Buffer>;
+};
+
+// JSON counterpart of exportCsv for the FE's print-preview column picker — same
+// filter/column resolution, no ExcelJS/CSV wrapping.
+export const exportRows = async (
+    query: QueryFGDTO,
+    options: { includeForecast: boolean },
+): Promise<ResponseFGExportRowsDTO> => {
+    const { allowedKeys, rows } = await resolveFGExportRows(query, options);
+    return {
+        columns: allowedKeys.map((key) => ({
+            key,
+            label: EXPORT_ALL_HEADERS[key as keyof typeof EXPORT_ALL_HEADERS],
+        })),
+        // Unlike exportCsv (where ExcelJS's sheet.columns definition silently
+        // drops keys not listed there), rows are returned as-is here — must trim
+        // to allowedKeys ourselves or a caller without forecast perm would still
+        // receive forecast fields in the row payload even though `columns` omits them.
+        rows: rows.map((row) =>
+            Object.fromEntries(
+                allowedKeys.map((key) => [key, row[key]] as [string, string | number]),
+            ),
+        ),
+    };
 };

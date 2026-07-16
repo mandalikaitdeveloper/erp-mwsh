@@ -5,7 +5,7 @@ import { RequestRMSchema, QueryRMSchema, ParamRMSchema } from "./rm.schema.js";
 import {
     listHandler, detailHandler, createHandler, updateHandler,
     softDeleteHandler, restoreHandler, forceDeleteHandler, cleanHandler,
-    exportCsvHandler,
+    exportCsvHandler, exportRowsHandler,
 } from "./rm.controller.js";
 import importRoute from "./import/import.route.js";
 import sheetRoute from "./sheet/sheet.route.js";
@@ -21,6 +21,13 @@ rmRoute.get("/export",
     requirePerm("inventory:rm:read"),
     validate("query", QueryRMSchema),
     exportCsvHandler,
+);
+
+// JSON counterpart of /export for the FE print column-picker — MUST be before /:slug
+rmRoute.get("/export/print",
+    requirePerm("inventory:rm:read"),
+    validate("query", QueryRMSchema),
+    exportRowsHandler,
 );
 
 rmRoute.delete("/clean",

@@ -400,3 +400,27 @@ describe("rmService.exportCsv", () => {
         expect(result.invalid).toBe(0);
     });
 });
+
+describe("rmService.exportRows", () => {
+    test("returns all 13 columns by default, same shape as exportCsv", async () => {
+        await createTestRM();
+        const data = await rmService.exportRows({}, MOCK_RATES);
+        expect(data.columns).toHaveLength(13);
+        expect(data.columns.map((c) => c.key)).toContain("currency");
+        expect(data.columns.map((c) => c.key)).toContain("priceIdr");
+        expect(data.rows.length).toBeGreaterThanOrEqual(1);
+    });
+
+    test("visibleColumns filters to only requested columns", async () => {
+        await createTestRM();
+        const data = await rmService.exportRows({ visibleColumns: "slug,name" }, MOCK_RATES);
+        expect(data.columns.map((c) => c.key)).toEqual(["slug", "name"]);
+        expect(Object.keys(data.rows[0]!).sort()).toEqual(["name", "slug"]);
+    });
+
+    test("visibleColumns invalid keys are silently ignored", async () => {
+        await createTestRM();
+        const data = await rmService.exportRows({ visibleColumns: "slug,__invalid__" }, MOCK_RATES);
+        expect(data.columns.map((c) => c.key)).toEqual(["slug"]);
+    });
+});

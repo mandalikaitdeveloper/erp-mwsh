@@ -88,3 +88,10 @@ export const exportCsvHandler = async (c: Context) => {
         },
     });
 };
+
+export const exportRowsHandler = async (c: Context) => {
+    const query = getValidated<QueryFGDTO>(c, "query");
+    const includeForecast = hasPerm(c, "inventory:fg-forecast:read");
+    const data = await fgService.exportRows(query, { includeForecast });
+    return sendSuccess(c, data, 200);
+};

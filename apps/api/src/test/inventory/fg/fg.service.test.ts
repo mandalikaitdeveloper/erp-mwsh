@@ -332,3 +332,55 @@ describe("exportCsv", () => {
         expect(result.success).toBe(true);
     });
 });
+
+describe("exportRows", () => {
+    let origCount: any;
+    let origFindMany: any;
+
+    beforeEach(() => {
+        origCount = prisma.finishGood.count;
+        origFindMany = prisma.finishGood.findMany;
+        prisma.finishGood.count = (() => Promise.resolve(1)) as any;
+        prisma.finishGood.findMany = (() => Promise.resolve([mockFGForExport])) as any;
+    });
+
+    afterEach(() => {
+        if (origCount) prisma.finishGood.count = origCount;
+        if (origFindMany) prisma.finishGood.findMany = origFindMany;
+    });
+
+    it("returns all 13 columns by default, same shape as exportCsv", async () => {
+        const data = await fgService.exportRows(baseExportQuery, { includeForecast: true });
+        expect(data.columns).toHaveLength(13);
+        expect(data.columns.map((c) => c.key)).toContain("slug");
+        expect(data.columns[0]).toEqual({ key: "slug", label: "SLUG" });
+        expect(data.rows).toHaveLength(1);
+        expect(data.rows[0]).toMatchObject({ code: mockFGForExport.code, name: mockFGForExport.name });
+    });
+
+    it("visibleColumns=code,name — only 2 columns, same subset as exportCsv", async () => {
+        const data = await fgService.exportRows(
+            { ...baseExportQuery, visibleColumns: "code,name" },
+            { includeForecast: true },
+        );
+        expect(data.columns.map((c) => c.key)).toEqual(["code", "name"]);
+        expect(Object.keys(data.rows[0]!).sort()).toEqual(["code", "name"]);
+    });
+
+    it("includeForecast: false — forecast columns absent from both columns and rows", async () => {
+        const data = await fgService.exportRows(baseExportQuery, { includeForecast: false });
+        const keys = data.columns.map((c) => c.key);
+        expect(keys).not.toContain("distribution");
+        expect(keys).not.toContain("safety");
+        expect(keys).not.toContain("zValue");
+        expect(keys).not.toContain("leadTime");
+        expect(data.rows[0]).not.toHaveProperty("distribution");
+    });
+
+    it("throws BadRequestError 400 when count > EXPORT_MAX_ROWS", async () => {
+        prisma.finishGood.count = (() => Promise.resolve(50_001)) as any;
+        await expect(
+            fgService.exportRows(baseExportQuery, { includeForecast: true }),
+        ).rejects.toMatchObject({ statusCode: 400 });
+    });
+});

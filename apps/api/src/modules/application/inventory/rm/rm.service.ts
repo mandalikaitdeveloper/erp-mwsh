@@ -6,7 +6,13 @@ import { BadRequestError, NotFoundError } from "../../../../lib/errors.js";
 import { isPrismaUniqueError, isPrismaNotFoundError } from "../../../../lib/prisma-errors.js";
 import type { Prisma } from "@prisma/client";
 import type { PaginatedResponse } from "../../../../types/index.js";
-import type { RequestRMDTO, ResponseRMDTO, QueryRMDTO, RequestSupplierMaterialDTO } from "./rm.schema.js";
+import type {
+    RequestRMDTO,
+    ResponseRMDTO,
+    QueryRMDTO,
+    RequestSupplierMaterialDTO,
+    ResponseRMExportRowsDTO,
+} from "./rm.schema.js";
 import ExcelJS from "exceljs";
 import { enqueueRMSheetSync } from "./sheet/sheet.queue.js";
 import {
@@ -349,7 +355,15 @@ const toIdr = (price: number, currency: string, rates: RatesMap): number => {
     return rate != null ? price * rate : 0;
 };
 
-export const exportCsv = async (query: QueryRMDTO, rates: RatesMap): Promise<Buffer> => {
+type RMExportRow = Record<string, string | number>;
+
+// Shared by exportCsv (CSV download) and exportRows (JSON, for the FE print
+// column-picker) — same column resolution + Prisma fetch + row shape, only the
+// output format differs downstream.
+const resolveRMExportRows = async (
+    query: QueryRMDTO,
+    rates: RatesMap,
+): Promise<{ allowedKeys: Array<keyof typeof RM_EXPORT_ALL_HEADERS>; rows: RMExportRow[] }> => {
     const where = buildRMWhere(query);
     const total = await prisma.rawMaterial.count({ where });
     if (total > RM_EXPORT_MAX_ROWS) {
@@ -383,17 +397,9 @@ export const exportCsv = async (query: QueryRMDTO, rates: RatesMap): Promise<Buf
         },
     });
 
-    const wb    = new ExcelJS.Workbook();
-    const sheet = wb.addWorksheet("Raw Materials");
-    sheet.columns = allowedKeys.map((key) => ({
-        header: RM_EXPORT_ALL_HEADERS[key],
-        key,
-        width: 20,
-    }));
-
-    for (const rm of items) {
+    const rows = items.map((rm): RMExportRow => {
         const preferred = rm.supplier_materials[0] ?? null;
-        sheet.addRow({
+        return {
             slug:      rm.slug,
             barcode:   rm.barcode            ?? "",
             name:      rm.name,
@@ -409,11 +415,48 @@ export const exportCsv = async (query: QueryRMDTO, rates: RatesMap): Promise<Buf
                 ? toIdr(preferred.unit_price.toNumber(), preferred.supplier.currency, rates)
                 : 0,
             updatedBy: rm.updated_by ?? "",
-        });
-    }
+        };
+    });
+
+    return { allowedKeys, rows };
+};
+
+export const exportCsv = async (query: QueryRMDTO, rates: RatesMap): Promise<Buffer> => {
+    const { allowedKeys, rows } = await resolveRMExportRows(query, rates);
+
+    const wb    = new ExcelJS.Workbook();
+    const sheet = wb.addWorksheet("Raw Materials");
+    sheet.columns = allowedKeys.map((key) => ({
+        header: RM_EXPORT_ALL_HEADERS[key],
+        key,
+        width: 20,
+    }));
+
+    rows.forEach((row) => sheet.addRow(row));
 
     // reason: ExcelJS types declare writeBuffer() → CsvStream, but runtime value is Buffer
     const csvBuf = await (wb.csv.writeBuffer() as unknown as Promise<Buffer>);
     const bom    = Buffer.from('\uFEFF', 'utf8');
     return Buffer.concat([bom, csvBuf]);
+};
+
+// JSON counterpart of exportCsv for the FE's print-preview column picker — same
+// filter/column resolution, no ExcelJS/CSV wrapping.
+export const exportRows = async (
+    query: QueryRMDTO,
+    rates: RatesMap,
+): Promise<ResponseRMExportRowsDTO> => {
+    const { allowedKeys, rows } = await resolveRMExportRows(query, rates);
+    return {
+        columns: allowedKeys.map((key) => ({ key, label: RM_EXPORT_ALL_HEADERS[key] })),
+        // Unlike exportCsv (where ExcelJS's sheet.columns definition silently
+        // drops keys not listed there), rows are returned as-is here — must trim
+        // to allowedKeys ourselves or the response would leak every field
+        // regardless of the requested visibleColumns subset.
+        rows: rows.map((row) =>
+            Object.fromEntries(
+                allowedKeys.map((key) => [key, row[key]] as [string, string | number]),
+            ),
+        ),
+    };
 };

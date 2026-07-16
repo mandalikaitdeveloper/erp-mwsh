@@ -16,6 +16,7 @@ import {
     restoreHandler,
     cleanHandler,
     exportCsvHandler,
+    exportRowsHandler,
 } from "./fg.controller.js";
 import type { RequestUser } from "../../../../types/index.js";
 import sheetRoute from "./sheet/sheet.route.js";
@@ -47,6 +48,14 @@ fgRoute.get(
     requirePerm("inventory:fg:read"),
     validate("query", QueryFGSchema),
     exportCsvHandler,
+);
+
+// JSON counterpart of /export for the FE print column-picker — MUST be before /:slug
+fgRoute.get(
+    "/export/print",
+    requirePerm("inventory:fg:read"),
+    validate("query", QueryFGSchema),
+    exportRowsHandler,
 );
 
 fgRoute.patch(
