@@ -59,18 +59,20 @@ the `prepare` script on `bun install`; emergency bypass `--no-verify`.
 
 | Stage | Hook / job | Runs |
 |-------|-----------|------|
-| **pre-commit** | lefthook | `check:conventions` + `check:arch` |
+| **pre-commit** | lefthook | `scripts/check-parity.ts --strict` + `turbo run check --filter=...[HEAD]` (affected packages only) |
 | **commit-msg** | lefthook → `scripts/check-commit-msg.ts` | Conventional Commits format (block on bad type/format) |
-| **pre-push** | lefthook | `bun run gate` (conventions + arch + typecheck) |
-| **CI** | GitHub Actions `.github/workflows/sop-gate.yml` | `check:conventions` + `check:arch` + `typecheck` on push/PR to dev/staging/main (hard gate, can't bypass) |
+| **pre-push** | lefthook | `scripts/check-parity.ts --strict` + `bunx turbo run gate` (all packages: BE conventions+arch+tsc, FE tsc, shared tsc+test) |
+| **CI** | GitHub Actions `.github/workflows/sop-gate.yml` | Same two commands as pre-push (`turbo run gate` + `check-parity.ts --strict`) on push/PR to dev/staging/main (hard gate, can't bypass) |
 
-CI does not run the full `bun test` suite (tracked separately). One local
-hook manager only — **do not add Husky**; it would fight lefthook over
-`.git/hooks`.
+CI does not run `apps/api`'s own full `bun test` suite (tracked separately) —
+`turbo run gate` only runs `apps/api`'s `check:conventions`+`check:arch`+`typecheck`,
+not its `test` script. `packages/shared`'s tests DO run in CI as of this change
+(its `gate` script is `tsc --noEmit && bun test`). One local hook manager only —
+**do not add Husky**; it would fight lefthook over `.git/hooks`.
 
-Run the same gate locally in one shot:
+Run the same gate locally in one shot (all packages — BE + FE + shared):
 ```bash
-bun run gate   # check:conventions && check:arch && typecheck
+bunx turbo run gate
 ```
 
 `warn`-severity (R007) never blocks; only `error` rules (R002-R006) fail the gate.
