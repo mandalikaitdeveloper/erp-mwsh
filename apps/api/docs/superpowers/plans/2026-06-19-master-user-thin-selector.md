@@ -38,7 +38,7 @@ Carried verbatim from spec `docs/superpowers/specs/2026-06-19-master-user-thin-s
 | `docs/application/rbac/position/frontend-integration.md` | MOD | FE cross-link to `master/user` selector for assign. |
 | `docs/application/user/README.md` | MOD | Boundary: `/api/app/users` admin-only heavy list, not for form select. |
 | `docs/application/user/frontend-integration.md` | MOD | Same boundary note + cross-link. |
-| `docs/postman/erp-mandalika.postman_collection.json` | MOD | Upsert `Master/User/List` item. |
+| `docs/postman/erp-flamboyan.postman_collection.json` | MOD | Upsert `Master/User/List` item. |
 
 Reference patterns to copy from (read before writing): `docs/application/master/exchange-rate/README.md` (master scope README shape), `docs/application/rbac/frontend-integration.md` (module-level thin FE doc shape), `docs/application/user/frontend-integration.md` (per-scope FE doc shape — but trim to read-only).
 
@@ -371,7 +371,7 @@ rtk git commit -m "docs(user): mark /api/app/users admin-only, route selector to
 Add the `Master/User/List` request to the Postman collection (upsert, validate JSON), and confirm the master module index per-scope status is coherent.
 
 **Files:**
-- Modify: `docs/postman/erp-mandalika.postman_collection.json`
+- Modify: `docs/postman/erp-flamboyan.postman_collection.json`
 - Possibly Modify: `docs/application/master/README.md` (status cell, if adjusting)
 - Reference: existing `Master` / `Exchange Rate` folder in the collection (copy item shape)
 
@@ -383,7 +383,7 @@ Add the `Master/User/List` request to the Postman collection (upsert, validate J
 
 Run:
 ```bash
-node -e "const c=require('./docs/postman/erp-mandalika.postman_collection.json'); const f=c.item.find(i=>i.name==='Master'); console.log(f? JSON.stringify(f.item.map(s=>s.name)) : 'NO Master folder');"
+node -e "const c=require('./docs/postman/erp-flamboyan.postman_collection.json'); const f=c.item.find(i=>i.name==='Master'); console.log(f? JSON.stringify(f.item.map(s=>s.name)) : 'NO Master folder');"
 ```
 Expected: prints the Master sub-folders (e.g. `["Exchange Rate"]`) or `NO Master folder`. Note whether `Master` exists (upsert) or must be created.
 
@@ -419,15 +419,15 @@ If `Master` folder is absent, create it with this `User` sub-folder inside `c.it
 
 Run:
 ```bash
-node -e "JSON.parse(require('fs').readFileSync('docs/postman/erp-mandalika.postman_collection.json','utf8')); console.log('valid')"
-node -e "const c=require('./docs/postman/erp-mandalika.postman_collection.json'); const f=c.item.find(i=>i.name==='Master').item.find(s=>s.name==='User'); console.log(f.item[0].request.url.raw);"
+node -e "JSON.parse(require('fs').readFileSync('docs/postman/erp-flamboyan.postman_collection.json','utf8')); console.log('valid')"
+node -e "const c=require('./docs/postman/erp-flamboyan.postman_collection.json'); const f=c.item.find(i=>i.name==='Master').item.find(s=>s.name==='User'); console.log(f.item[0].request.url.raw);"
 ```
 Expected: `valid`; prints `{{base_url}}/api/app/master/users?search=`. Confirm no other Master sub-folder was dropped (re-run Step 1 command — Exchange Rate still present).
 
 - [ ] **Step 4: Commit**
 
 ```bash
-rtk git add docs/postman/erp-mandalika.postman_collection.json docs/application/master/README.md
+rtk git add docs/postman/erp-flamboyan.postman_collection.json docs/application/master/README.md
 rtk git commit -m "docs(postman): add Master/User/List request"
 ```
 

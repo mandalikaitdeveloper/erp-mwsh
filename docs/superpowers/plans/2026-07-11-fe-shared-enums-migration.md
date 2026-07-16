@@ -98,7 +98,7 @@ apps/web/src/features/inventory/rm/rm.schema.ts:2
 - [ ] **Step 1: Apply the swap to all 19 files** (portable loop — BSD sed, while-read):
 
 ```bash
-cd /Users/mandalika/Documents/ERP-FLAMBOYAN
+cd /Users/flamboyan/Documents/ERP-FLAMBOYAN
 grep -rlE "from ['\"]@/shared/types['\"]" apps/web/src --include="*.ts" --include="*.tsx" | while IFS= read -r f; do
   sed -i '' 's#from "@/shared/types"#from "@erp/shared"#g' "$f"
 done
@@ -220,7 +220,7 @@ Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>"
 - [ ] **Step 1: Per-symbol zero-importer proof BEFORE deleting.**
 
 ```bash
-cd /Users/mandalika/Documents/ERP-FLAMBOYAN
+cd /Users/flamboyan/Documents/ERP-FLAMBOYAN
 for s in STATUS FG_STATUS ROLE GENDER ISSUANCE_TYPE SupplierSource SupplierCurrency \
          TRANSFER_STATUS TRANSFER_LOCATION_TYPE MOVEMENT_TYPE MOVEMENT_ENTITY_TYPE \
          MOVEMENT_LOCATION_TYPE MOVEMENT_REF_TYPE WAREHOUSE_TYPE OUTLET_TYPE \
@@ -278,7 +278,7 @@ Note: `ISSUANCE_TYPE` also exists in `@erp/shared` — but `IssuanceTypeEnumDTO`
 
 Run: `cd apps/web && bun run typecheck` → exit 0.
 Run: `cd apps/web && bunx vitest run 2>&1 | tail -4` → all suites pass.
-Run: `cd /Users/mandalika/Documents/ERP-FLAMBOYAN && bun scripts/check-parity.ts | head -2 && bun scripts/check-parity.ts >/dev/null 2>&1; echo exit=$?`
+Run: `cd /Users/flamboyan/Documents/ERP-FLAMBOYAN && bun scripts/check-parity.ts | head -2 && bun scripts/check-parity.ts >/dev/null 2>&1; echo exit=$?`
 Expected: `enum-parity: 0 error`, `module-parity: 60 warn`, `exit=0` (unchanged).
 
 - [ ] **Step 4: Scope check.**

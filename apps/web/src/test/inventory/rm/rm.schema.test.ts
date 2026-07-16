@@ -6,7 +6,7 @@ import {
     RequestSupplierMaterialSchema,
 } from "@/features/inventory/rm/rm.schema";
 
-describe("ResponseRMSchema (slug-based mandalika shape)", () => {
+describe("ResponseRMSchema (slug-based flamboyan shape)", () => {
     const base = {
         slug: "fo-rose",
         barcode: "RM-0001",

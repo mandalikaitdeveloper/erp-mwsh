@@ -132,7 +132,7 @@ supplier_materials SupplierMaterial[]
 - [ ] **Step 2: Run migration**
 
 ```bash
-cd /Users/mandalika/Documents/api && bunx prisma migrate dev --name inventory_rm_init
+cd /Users/flamboyan/Documents/api && bunx prisma migrate dev --name inventory_rm_init
 ```
 
 Expected: migration file created, DB updated, no errors.
@@ -174,7 +174,7 @@ export const getOrCreateRMCategory = async (
 - [ ] **Step 6: Verify TypeScript**
 
 ```bash
-cd /Users/mandalika/Documents/api && rtk tsc --noEmit
+cd /Users/flamboyan/Documents/api && rtk tsc --noEmit
 ```
 
 Expected: 0 errors.
@@ -286,7 +286,7 @@ export type ParamRMDTO = z.input<typeof ParamRMSchema>;
 - [ ] **Step 2: Verify TypeScript**
 
 ```bash
-cd /Users/mandalika/Documents/api && rtk tsc --noEmit
+cd /Users/flamboyan/Documents/api && rtk tsc --noEmit
 ```
 
 Expected: 0 errors.
@@ -399,7 +399,7 @@ describe("rmService.detail", () => {
 - [ ] **Step 2: Run test — verify it fails**
 
 ```bash
-cd /Users/mandalika/Documents/api && bun test src/test/inventory/rm/rm.service.test.ts 2>&1 | tail -20
+cd /Users/flamboyan/Documents/api && bun test src/test/inventory/rm/rm.service.test.ts 2>&1 | tail -20
 ```
 
 Expected: errors like `"Cannot find module"` or `"rmService.create is not a function"`.
@@ -516,7 +516,7 @@ export const detail = async (slug: string): Promise<ResponseRMDTO> => {
 - [ ] **Step 4: Verify TypeScript**
 
 ```bash
-cd /Users/mandalika/Documents/api && rtk tsc --noEmit
+cd /Users/flamboyan/Documents/api && rtk tsc --noEmit
 ```
 
 Expected: 0 errors.
@@ -639,7 +639,7 @@ describe("rmService.create", () => {
 - [ ] **Step 2: Run test — verify create tests fail**
 
 ```bash
-cd /Users/mandalika/Documents/api && bun test src/test/inventory/rm/rm.service.test.ts --test-name-pattern="create" 2>&1 | tail -10
+cd /Users/flamboyan/Documents/api && bun test src/test/inventory/rm/rm.service.test.ts --test-name-pattern="create" 2>&1 | tail -10
 ```
 
 Expected: FAIL — `rmService.create is not a function`.
@@ -777,7 +777,7 @@ export const create = async (data: RequestRMDTO, actorEmail: string): Promise<Re
 - [ ] **Step 4: Run create tests — verify pass**
 
 ```bash
-cd /Users/mandalika/Documents/api && bun test src/test/inventory/rm/rm.service.test.ts --test-name-pattern="create" 2>&1 | tail -15
+cd /Users/flamboyan/Documents/api && bun test src/test/inventory/rm/rm.service.test.ts --test-name-pattern="create" 2>&1 | tail -15
 ```
 
 Expected: all create tests pass.
@@ -785,7 +785,7 @@ Expected: all create tests pass.
 - [ ] **Step 5: Run all service tests so far**
 
 ```bash
-cd /Users/mandalika/Documents/api && bun test src/test/inventory/rm/rm.service.test.ts 2>&1 | tail -15
+cd /Users/flamboyan/Documents/api && bun test src/test/inventory/rm/rm.service.test.ts 2>&1 | tail -15
 ```
 
 Expected: all pass (list/detail tests depend on `create`, which now exists).
@@ -876,7 +876,7 @@ describe("rmService.update", () => {
 - [ ] **Step 2: Run — verify update tests fail**
 
 ```bash
-cd /Users/mandalika/Documents/api && bun test src/test/inventory/rm/rm.service.test.ts --test-name-pattern="update" 2>&1 | tail -10
+cd /Users/flamboyan/Documents/api && bun test src/test/inventory/rm/rm.service.test.ts --test-name-pattern="update" 2>&1 | tail -10
 ```
 
 Expected: FAIL — `rmService.update is not a function`.
@@ -941,7 +941,7 @@ export const update = async (
 - [ ] **Step 4: Run update tests — verify pass**
 
 ```bash
-cd /Users/mandalika/Documents/api && bun test src/test/inventory/rm/rm.service.test.ts --test-name-pattern="update" 2>&1 | tail -10
+cd /Users/flamboyan/Documents/api && bun test src/test/inventory/rm/rm.service.test.ts --test-name-pattern="update" 2>&1 | tail -10
 ```
 
 Expected: all update tests pass.
@@ -1061,7 +1061,7 @@ describe("rmService.clean", () => {
 - [ ] **Step 2: Run — verify trash tests fail**
 
 ```bash
-cd /Users/mandalika/Documents/api && bun test src/test/inventory/rm/rm.service.test.ts --test-name-pattern="softDelete|restore|forceDelete|clean" 2>&1 | tail -10
+cd /Users/flamboyan/Documents/api && bun test src/test/inventory/rm/rm.service.test.ts --test-name-pattern="softDelete|restore|forceDelete|clean" 2>&1 | tail -10
 ```
 
 Expected: FAIL — functions not defined.
@@ -1103,7 +1103,7 @@ export const clean = async (_actorEmail: string): Promise<{ deleted: number }> =
 - [ ] **Step 4: Run all service tests**
 
 ```bash
-cd /Users/mandalika/Documents/api && bun test src/test/inventory/rm/rm.service.test.ts 2>&1 | tail -15
+cd /Users/flamboyan/Documents/api && bun test src/test/inventory/rm/rm.service.test.ts 2>&1 | tail -15
 ```
 
 Expected: all tests pass.
@@ -1343,7 +1343,7 @@ describe("DELETE /api/app/inventory/rm/clean", () => {
 - [ ] **Step 2: Run — verify integration tests fail**
 
 ```bash
-cd /Users/mandalika/Documents/api && bun test src/test/inventory/rm/rm.routes.test.ts 2>&1 | tail -10
+cd /Users/flamboyan/Documents/api && bun test src/test/inventory/rm/rm.routes.test.ts 2>&1 | tail -10
 ```
 
 Expected: FAIL — 404 for all routes (routes not registered yet).
@@ -1505,7 +1505,7 @@ export default inventoryRoute;
 - [ ] **Step 6: Run integration tests — verify pass**
 
 ```bash
-cd /Users/mandalika/Documents/api && bun test src/test/inventory/rm/rm.routes.test.ts 2>&1 | tail -20
+cd /Users/flamboyan/Documents/api && bun test src/test/inventory/rm/rm.routes.test.ts 2>&1 | tail -20
 ```
 
 Expected: all tests pass.
@@ -1513,7 +1513,7 @@ Expected: all tests pass.
 - [ ] **Step 7: Run full RM test suite**
 
 ```bash
-cd /Users/mandalika/Documents/api && bun test src/test/inventory/rm/ 2>&1 | tail -15
+cd /Users/flamboyan/Documents/api && bun test src/test/inventory/rm/ 2>&1 | tail -15
 ```
 
 Expected: all service + route tests pass, 0 failures.

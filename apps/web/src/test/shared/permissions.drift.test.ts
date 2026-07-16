@@ -6,19 +6,19 @@ import { getAllPermissionKeys } from "@/shared/permissions";
 /**
  * Permission-key drift guard.
  *
- * BE (api-erp-mandalika) owns the permission catalog. The FE copy in
+ * BE (api-erp-flamboyan) owns the permission catalog. The FE copy in
  * `src/shared/permissions.ts` exists only so gating code (`<Can>`, the sidebar,
  * route guards) can reference typed constants instead of magic strings. That
  * copy is a hand-maintained mirror, so it can silently drift when BE renames or
  * removes a key — a gate would then deny authorized users with no warning.
  *
  * This test reconciles the FE mirror against the BE *source of truth*:
- * `api-erp-mandalika/src/lib/permissions.ts` (the same `_PERMISSIONS` map that
+ * `api-erp-flamboyan/src/lib/permissions.ts` (the same `_PERMISSIONS` map that
  * stamps tokens and backs `GET /rbac/permissions`). We read the source rather
  * than the live endpoint on purpose — that endpoint is gated by
  * authenticate + requireActive + requirePerm("system:position:manage"), so an
  * HTTP check would need a running, seeded backend and a login handshake, making
- * the suite fail whenever mandalika is down. Reading the file is deterministic
+ * the suite fail whenever flamboyan is down. Reading the file is deterministic
  * and needs nothing running.
  *
  * The invariant is FE ⊆ BE: every key the FE gates on must be a real BE key.
@@ -27,18 +27,18 @@ import { getAllPermissionKeys } from "@/shared/permissions";
  *
  * When the BE repo isn't checked out beside this one (e.g. FE-only CI), there's
  * nothing to reconcile against, so the test skips with a visible warning instead
- * of failing. Point it elsewhere via the MANDALIKA_REPO env var.
+ * of failing. Point it elsewhere via the FLAMBOYAN_REPO env var.
  */
 
 const BE_PERMISSIONS_PATH = resolve(
     process.cwd(),
-    process.env.MANDALIKA_REPO ?? "../api-erp-mandalika",
+    process.env.FLAMBOYAN_REPO ?? "../api-erp-flamboyan",
     "src/lib/permissions.ts",
 );
 
 /**
  * Keys the FE still references but the BE catalog no longer defines, pending a
- * follow-up that migrates the consuming FE surface. The mandalika inventory
+ * follow-up that migrates the consuming FE surface. The flamboyan inventory
  * rework (d94278e) dropped the generic inventory:* group; the "Inventory"
  * sidebar group still gates on inventory:view, and the remaining four keys are
  * retained pending the migration of the transaction / monitoring / period FE
@@ -68,11 +68,11 @@ function extractBeKeys(source: string): Set<string> {
 }
 
 describe("permission-key drift guard (FE mirror vs BE catalog)", () => {
-    it("every FE permission key exists in the mandalika BE catalog", () => {
+    it("every FE permission key exists in the flamboyan BE catalog", () => {
         if (!existsSync(BE_PERMISSIONS_PATH)) {
             console.warn(
                 `[perm-drift] SKIPPED — BE source not found at ${BE_PERMISSIONS_PATH}. ` +
-                    `Set MANDALIKA_REPO to the api-erp-mandalika checkout to enable this check.`,
+                    `Set FLAMBOYAN_REPO to the api-erp-flamboyan checkout to enable this check.`,
             );
             return;
         }

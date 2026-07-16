@@ -9,7 +9,7 @@ export const Route = createFileRoute("/(application)/inventory/rm/")({
     loader: ({ context, deps }) =>
         context.queryClient.ensureQueryData(inventoryRmQueries.list(deps.search)),
     component: RMListPage,
-    // The mandalika RM list is gated `inventory:rm:read`; the route guard renders
+    // The flamboyan RM list is gated `inventory:rm:read`; the route guard renders
     // route-error.tsx "Akses Ditolak" on a 403 (sidebar <Can> + BE 403 pattern).
 });
 

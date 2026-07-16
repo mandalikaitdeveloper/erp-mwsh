@@ -49,7 +49,7 @@ Open `src/config/env.ts`. Find the S3 block (after `S3_PUBLIC_URL`). Add one lin
 
 ```ts
 // S3
-S3_BUCKET: str({ default: "erp-mandalika" }),
+S3_BUCKET: str({ default: "erp-flamboyan" }),
 S3_REGION: str({ default: "auto" }),
 S3_ACCESS_KEY_ID: str({ default: "" }),
 S3_SECRET_ACCESS_KEY: str({ default: "" }),

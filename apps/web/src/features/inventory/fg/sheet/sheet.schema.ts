@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-// Mirror of api-erp-mandalika fg/sheet (origin/staging def2018). Sheet column A
+// Mirror of api-erp-flamboyan fg/sheet (origin/staging def2018). Sheet column A
 // is now the FG `slug` (SLUG-header alignment); resync endpoints are keyed by
 // slug and gated on `inventory:fg:write` (status read on `inventory:fg:read`).
 //

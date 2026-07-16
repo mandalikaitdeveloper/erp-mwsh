@@ -90,7 +90,7 @@ model Address {
 - [ ] **Step 2: Run migration**
 
 ```bash
-cd /Users/mandalika/Documents/api && bunx prisma migrate dev --name address_user_is_default_idx
+cd /Users/flamboyan/Documents/api && bunx prisma migrate dev --name address_user_is_default_idx
 ```
 
 Expected: migration file created in `prisma/migrations/`, schema applied to DB.

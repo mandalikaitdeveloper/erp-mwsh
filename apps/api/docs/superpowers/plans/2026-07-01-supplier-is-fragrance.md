@@ -413,7 +413,7 @@ import { BadRequestError, NotFoundError } from "../../lib/errors.js";
 import { ResponseFragranceSchema } from "../../modules/application/suppliers/fragrance/fragrance.schema.js";
 
 describe("FragranceService", () => {
-    const actor = "test-actor@mandalika.com";
+    const actor = "test-actor@flamboyan.com";
 
     beforeEach(async () => {
         await prisma.supplier.deleteMany();

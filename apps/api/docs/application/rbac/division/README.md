@@ -303,7 +303,7 @@ bun test src/test/rbac/
 
 ## 8. Postman testing
 
-Folder `RBAC -> Division` dalam `api/docs/postman/erp-mandalika.postman_collection.json`.
+Folder `RBAC -> Division` dalam `api/docs/postman/erp-flamboyan.postman_collection.json`.
 
 ---
 

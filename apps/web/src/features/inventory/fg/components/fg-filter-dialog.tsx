@@ -29,7 +29,7 @@ interface Props extends FilterValues {
     onReset: () => void;
 }
 
-// category/size/unit filters were dropped: the mandalika inventory router exposes
+// category/size/unit filters were dropped: the flamboyan inventory router exposes
 // only `/fg` (no category/size/unit list endpoints to populate id-based dropdowns,
 // and category/unit are free-text strings the BE getOrCreate-s by name).
 const STATUS_OPTIONS: Option[] = FG_STATUS.map((s) => ({ value: s, label: s }));

@@ -87,7 +87,7 @@ export type QueryRMDTO = z.input<typeof QueryRMSchema>;
 - [ ] **Step 3: Type-check**
 
 ```bash
-cd /Users/mandalika/Documents/api && rtk tsc --noEmit
+cd /Users/flamboyan/Documents/api && rtk tsc --noEmit
 ```
 Expected: 0 errors. (If `visibleColumns` is unused in service yet, that's fine — TypeScript won't error on unused schema fields.)
 
@@ -171,7 +171,7 @@ describe("rmService.exportCsv", () => {
 - [ ] **Step 2: Run tests — expect failures**
 
 ```bash
-cd /Users/mandalika/Documents/api && bun test src/test/inventory/rm/rm.service.test.ts 2>&1 | grep -E "fail|error|exportCsv"
+cd /Users/flamboyan/Documents/api && bun test src/test/inventory/rm/rm.service.test.ts 2>&1 | grep -E "fail|error|exportCsv"
 ```
 Expected: `exportCsv` tests fail because signature mismatch (current service takes 1 arg).
 
@@ -266,7 +266,7 @@ export const exportCsv = async (query: QueryRMDTO, rates: RatesMap): Promise<Buf
 - [ ] **Step 4: Run tests — expect all pass**
 
 ```bash
-cd /Users/mandalika/Documents/api && bun test src/test/inventory/rm/rm.service.test.ts
+cd /Users/flamboyan/Documents/api && bun test src/test/inventory/rm/rm.service.test.ts
 ```
 Expected: all tests pass (22+ green). If `exportCsv` type mismatch errors elsewhere, fix in Task 3.
 
@@ -368,7 +368,7 @@ test("returns CSV with only requested visibleColumns in header", async () => {
 - [ ] **Step 4: Run full RM test suite**
 
 ```bash
-cd /Users/mandalika/Documents/api && bun test src/test/inventory/rm/
+cd /Users/flamboyan/Documents/api && bun test src/test/inventory/rm/
 ```
 Expected: all tests pass (service + routes, including new `visibleColumns` and BOM tests).
 

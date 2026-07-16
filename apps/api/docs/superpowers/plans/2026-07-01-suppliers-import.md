@@ -247,7 +247,7 @@ export type ResponseSupplierImportStatusDTO = {
 - [ ] **Step 3: Verify tsc**
 
 ```bash
-cd /Users/mandalika/Documents/api && rtk tsc --noEmit 2>&1 | head -30
+cd /Users/flamboyan/Documents/api && rtk tsc --noEmit 2>&1 | head -30
 ```
 
 Expected: no new errors in `config/queue.ts` or `import.schema.ts`.
@@ -441,7 +441,7 @@ export async function bulkUpsertSuppliers(
 - [ ] **Step 2: Verify tsc**
 
 ```bash
-cd /Users/mandalika/Documents/api && rtk tsc --noEmit 2>&1 | head -30
+cd /Users/flamboyan/Documents/api && rtk tsc --noEmit 2>&1 | head -30
 ```
 
 Expected: no new errors.
@@ -783,7 +783,7 @@ logger.info(`Registered worker for queue: ${QUEUES.SUPPLIER_IMPORT}`);
 - [ ] **Step 6: Verify tsc**
 
 ```bash
-cd /Users/mandalika/Documents/api && rtk tsc --noEmit 2>&1 | head -30
+cd /Users/flamboyan/Documents/api && rtk tsc --noEmit 2>&1 | head -30
 ```
 
 Expected: no errors.
@@ -1058,7 +1058,7 @@ describe("Supplier Import Service", () => {
 - [ ] **Step 2: Run tests — expect all to fail (service not yet created)**
 
 ```bash
-cd /Users/mandalika/Documents/api && bun test src/test/suppliers/import/import.service.test.ts 2>&1 | tail -20
+cd /Users/flamboyan/Documents/api && bun test src/test/suppliers/import/import.service.test.ts 2>&1 | tail -20
 ```
 
 Expected: FAIL — module not found or function not defined.
@@ -1342,7 +1342,7 @@ export const getStatus = async (
 - [ ] **Step 4: Run tests — expect pass**
 
 ```bash
-cd /Users/mandalika/Documents/api && bun test src/test/suppliers/import/import.service.test.ts 2>&1 | tail -20
+cd /Users/flamboyan/Documents/api && bun test src/test/suppliers/import/import.service.test.ts 2>&1 | tail -20
 ```
 
 Expected: all tests pass.
@@ -1350,7 +1350,7 @@ Expected: all tests pass.
 - [ ] **Step 5: Verify tsc**
 
 ```bash
-cd /Users/mandalika/Documents/api && rtk tsc --noEmit 2>&1 | head -30
+cd /Users/flamboyan/Documents/api && rtk tsc --noEmit 2>&1 | head -30
 ```
 
 Expected: no new errors.
@@ -1529,7 +1529,7 @@ Final route registration order in `supplier.route.ts`:
 - [ ] **Step 4: Verify tsc**
 
 ```bash
-cd /Users/mandalika/Documents/api && rtk tsc --noEmit 2>&1 | head -30
+cd /Users/flamboyan/Documents/api && rtk tsc --noEmit 2>&1 | head -30
 ```
 
 Expected: no errors.
@@ -1829,7 +1829,7 @@ logger.info(`Registered worker for queue: ${QUEUES.SUPPLIER_FRAGRANCE_IMPORT}`);
 - [ ] **Step 6: Verify tsc**
 
 ```bash
-cd /Users/mandalika/Documents/api && rtk tsc --noEmit 2>&1 | head -30
+cd /Users/flamboyan/Documents/api && rtk tsc --noEmit 2>&1 | head -30
 ```
 
 Expected: no errors.
@@ -1963,7 +1963,7 @@ describe("Supplier Fragrance Import Service", () => {
 - [ ] **Step 2: Run tests — expect fail**
 
 ```bash
-cd /Users/mandalika/Documents/api && bun test src/test/suppliers/fragrance/import/import.service.test.ts 2>&1 | tail -15
+cd /Users/flamboyan/Documents/api && bun test src/test/suppliers/fragrance/import/import.service.test.ts 2>&1 | tail -15
 ```
 
 Expected: FAIL — module not found.
@@ -2245,7 +2245,7 @@ export const getStatus = async (
 - [ ] **Step 4: Run tests — expect pass**
 
 ```bash
-cd /Users/mandalika/Documents/api && bun test src/test/suppliers/fragrance/import/import.service.test.ts 2>&1 | tail -20
+cd /Users/flamboyan/Documents/api && bun test src/test/suppliers/fragrance/import/import.service.test.ts 2>&1 | tail -20
 ```
 
 Expected: all pass.
@@ -2396,7 +2396,7 @@ Final route order in `fragrance.route.ts`:
 - [ ] **Step 8: Run all supplier tests**
 
 ```bash
-cd /Users/mandalika/Documents/api && bun test src/test/suppliers/ 2>&1 | tail -20
+cd /Users/flamboyan/Documents/api && bun test src/test/suppliers/ 2>&1 | tail -20
 ```
 
 Expected: all pass.
@@ -2404,7 +2404,7 @@ Expected: all pass.
 - [ ] **Step 9: Verify tsc**
 
 ```bash
-cd /Users/mandalika/Documents/api && rtk tsc --noEmit 2>&1 | head -30
+cd /Users/flamboyan/Documents/api && rtk tsc --noEmit 2>&1 | head -30
 ```
 
 Expected: no errors.
@@ -2430,7 +2430,7 @@ rtk git commit -m "feat(supplier-fragrance-import): add service, controller, rou
 - [ ] **Step 1: Full typecheck**
 
 ```bash
-cd /Users/mandalika/Documents/api && rtk tsc --noEmit 2>&1
+cd /Users/flamboyan/Documents/api && rtk tsc --noEmit 2>&1
 ```
 
 Expected: zero errors (exit code 0).
@@ -2438,7 +2438,7 @@ Expected: zero errors (exit code 0).
 - [ ] **Step 2: Run all supplier tests**
 
 ```bash
-cd /Users/mandalika/Documents/api && bun test src/test/suppliers/ --verbose 2>&1 | tail -40
+cd /Users/flamboyan/Documents/api && bun test src/test/suppliers/ --verbose 2>&1 | tail -40
 ```
 
 Expected: all pass.
@@ -2446,7 +2446,7 @@ Expected: all pass.
 - [ ] **Step 3: Run full test suite**
 
 ```bash
-cd /Users/mandalika/Documents/api && bun test 2>&1 | tail -20
+cd /Users/flamboyan/Documents/api && bun test 2>&1 | tail -20
 ```
 
 Expected: no regressions — all existing tests still pass.

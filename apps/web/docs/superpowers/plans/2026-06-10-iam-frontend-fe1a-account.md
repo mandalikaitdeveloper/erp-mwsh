@@ -56,7 +56,7 @@
 - [ ] **Step 1: Branch**
 
 ```bash
-cd /Users/mandalika/Documents/Mandalika/erp-v1.0.0/app
+cd /Users/flamboyan/Documents/Flamboyan/erp-v1.0.0/app
 rtk git checkout -b feat/iam-frontend-fe1a-account
 mkdir -p src/features/iam/account/components/{table,form,dialogs}
 mkdir -p src/app/\(application\)/iam/account/\$id

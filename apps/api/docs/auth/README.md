@@ -537,7 +537,7 @@ bun test --watch                                 # watch mode
 
 ## 8. Postman testing
 
-**Koleksi**: `api/docs/postman/erp-mandalika.postman_collection.json` → folder **Auth**.
+**Koleksi**: `api/docs/postman/erp-flamboyan.postman_collection.json` → folder **Auth**.
 
 ### 8.1 Variable koleksi
 
@@ -649,7 +649,7 @@ GROUP BY a.email;
 - [ ] `bun test` hijau (60+ tests masih lulus, plus tambahanmu).
 - [ ] Update dokumen ini (section 1 tabel fitur, section 4 endpoint table, section 6 error catalog).
 - [ ] Update `frontend-integration.md` (schema mirror, service method, hook).
-- [ ] Update Postman collection di `api/docs/postman/erp-mandalika.postman_collection.json` folder **Auth**.
+- [ ] Update Postman collection di `api/docs/postman/erp-flamboyan.postman_collection.json` folder **Auth**.
 
 ---
 

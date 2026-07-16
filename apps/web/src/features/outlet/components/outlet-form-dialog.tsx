@@ -140,7 +140,7 @@ export function OutletFormDialog({ open, onOpenChange, outlet, onSuccess }: Prop
                             control={form.control}
                             name="name"
                             label="NAMA OUTLET"
-                            placeholder="Toko Mandalika Kuta"
+                            placeholder="Toko Flamboyan Kuta"
                             error={form.formState.errors.name}
                         />
                         <InputForm

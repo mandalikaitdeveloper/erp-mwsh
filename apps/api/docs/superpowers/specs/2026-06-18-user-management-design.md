@@ -195,4 +195,4 @@ Perubahan token: `is_system: boolean` ditambah ke `AccessClaims` + `RequestUser`
 
 - Module doc: [`docs/application/user/README.md`](../application/user/README.md)
 - FE contract: [`docs/application/user/frontend-integration.md`](../application/user/frontend-integration.md)
-- Postman: folder `User Management` di `docs/postman/erp-mandalika.postman_collection.json`
+- Postman: folder `User Management` di `docs/postman/erp-flamboyan.postman_collection.json`

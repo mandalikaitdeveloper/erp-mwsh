@@ -1373,7 +1373,7 @@ rtk git commit -m "feat(supplier-fragrance-sheet-sync): emit sync jobs from frag
 - Create: `docs/application/suppliers/fragrance/sheet/frontend-integration.md`
 - Modify: `docs/application/suppliers/fragrance/README.md` (tabel Sub-modules)
 - Modify: `docs/application/suppliers/sheet/README.md` (catatan fase 2 + kolom is_fragrance)
-- Modify: `docs/postman/erp-mandalika.postman_collection.json` (folder `Suppliers/Fragrance/Sheet Sync`, upsert by name)
+- Modify: `docs/postman/erp-flamboyan.postman_collection.json` (folder `Suppliers/Fragrance/Sheet Sync`, upsert by name)
 
 **Interfaces:**
 - Consumes: hasil Task 1–7.
@@ -1435,7 +1435,7 @@ Expected: gate hijau (conventions 0 error, arch pass, tsc bersih); suite penuh h
 - [ ] **Step 6: Commit**
 
 ```bash
-rtk git add docs/application/suppliers/ docs/postman/erp-mandalika.postman_collection.json
+rtk git add docs/application/suppliers/ docs/postman/erp-flamboyan.postman_collection.json
 rtk git commit -m "docs(supplier-fragrance-sheet-sync): add fragrance sheet sync documentation and postman entries"
 ```
 

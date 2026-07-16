@@ -9,7 +9,7 @@ import {
 } from "../../modules/application/suppliers/import/import.schema.js";
 
 describe("FragranceService", () => {
-    const actor = "test-actor@mandalika.com";
+    const actor = "test-actor@flamboyan.com";
 
     beforeEach(async () => {
         await prisma.supplier.deleteMany();

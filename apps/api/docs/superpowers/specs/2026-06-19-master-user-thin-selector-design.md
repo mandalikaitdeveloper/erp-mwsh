@@ -182,7 +182,7 @@ Add `master:user:read` to `src/lib/permissions.ts` (catalog) at implementation t
 | `docs/application/rbac/position/frontend-integration.md` | Same cross-link in FE context — user-picker for assign sources `master/user` selector.                                                                                               |
 | `docs/application/user/README.md`                        | Boundary note: `/api/app/users` = admin-only heavy list (`requireSystem`), NOT for generic form selection → `master/user`.                                                           |
 | `docs/application/user/frontend-integration.md`          | Same boundary note + cross-link.                                                                                                                                                     |
-| `docs/postman/erp-mandalika.postman_collection.json`     | Upsert `Master` folder → `User` → `List` item: `GET {{base_url}}/api/app/master/users?search=`, header `Authorization: Bearer {{access_token}}`. Validate JSON, do not rewrite root. |
+| `docs/postman/erp-flamboyan.postman_collection.json`     | Upsert `Master` folder → `User` → `List` item: `GET {{base_url}}/api/app/master/users?search=`, header `Authorization: Bearer {{access_token}}`. Validate JSON, do not rewrite root. |
 
 ## 10. SOP Compliance
 

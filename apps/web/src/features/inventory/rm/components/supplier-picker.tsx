@@ -30,7 +30,7 @@ function CurrencyBadge({ currency }: { currency: string }) {
 }
 
 // RM embeds suppliers by slug; the option list is the top-level supplier master
-// (`features/suppliers`). Currency is always present on the mandalika supplier
+// (`features/suppliers`). Currency is always present on the flamboyan supplier
 // (BE enum, non-nullable), so no "missing currency" state exists anymore.
 export function SupplierPicker({ value, onChange, suppliers, onInlineCreate, disabled }: Props) {
     const [open, setOpen] = useState(false);

@@ -163,7 +163,7 @@ rtk git commit -m "docs(conventions): add design-time SOP rules checklist"
 
 - [ ] **Step 1: Append the authoritative directive to root `CLAUDE.md`**
 
-Append exactly this block to the end of `/Users/mandalika/Documents/api/CLAUDE.md`:
+Append exactly this block to the end of `/Users/flamboyan/Documents/api/CLAUDE.md`:
 
 ```markdown
 
@@ -188,7 +188,7 @@ Frontend (`app/`, `web/`) and non-`api/` work are exempt.
 
 - [ ] **Step 2: Append the pointer to `.claude/CLAUDE.md`**
 
-Append exactly this block to the end of `/Users/mandalika/Documents/api/.claude/CLAUDE.md`:
+Append exactly this block to the end of `/Users/flamboyan/Documents/api/.claude/CLAUDE.md`:
 
 ```markdown
 

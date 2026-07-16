@@ -17,7 +17,7 @@ metadata:
 
 ### Latar belakang
 
-ERP Mandalika membutuhkan data kurs IDR vs mata uang asing untuk kalkulasi Purchase Order (PO) pembelian barang impor. Modul ini merupakan shared master data yang dikonsumsi oleh modul purchasing dan potensi modul lainnya di kemudian hari.
+ERP Flamboyan membutuhkan data kurs IDR vs mata uang asing untuk kalkulasi Purchase Order (PO) pembelian barang impor. Modul ini merupakan shared master data yang dikonsumsi oleh modul purchasing dan potensi modul lainnya di kemudian hari.
 
 Dokumen ini merupakan port + redesign dari project lama, disesuaikan dengan stack dan arsitektur ERP baru.
 

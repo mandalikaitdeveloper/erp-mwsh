@@ -21,7 +21,7 @@
 - Fixed jobId resync-all: `fg-sheet-resync-all`.
 - HTTP: 202 enqueue, 200 status, 409 conflict, 503 sync off, 404 job absent.
 - Test: `bun test <path>`. Commit pakai `rtk git ...`.
-- Jalankan test dari root repo `/Users/mandalika/Documents/api`.
+- Jalankan test dari root repo `/Users/flamboyan/Documents/api`.
 
 ---
 

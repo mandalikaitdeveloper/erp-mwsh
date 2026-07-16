@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-// 1:1 mirror of api-erp-mandalika getAllPermissions() — GET /rbac/permissions
+// 1:1 mirror of api-erp-flamboyan getAllPermissions() — GET /rbac/permissions
 // returns a flat array of catalog entries grouped by `module`.
 export const PermissionCatalogItemSchema = z.object({
     key: z.string(),

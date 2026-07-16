@@ -9,7 +9,7 @@ import { ResponseExchangeRateSchema } from "@/features/master/exchange-rate/exch
 const apiFetchMock = vi.mocked(apiFetch);
 afterEach(() => apiFetchMock.mockReset());
 
-// A mandalika /master/exchange-rates row (id uuid, USD/CNY/EUR — no JPY).
+// A flamboyan /master/exchange-rates row (id uuid, USD/CNY/EUR — no JPY).
 const sample = {
     id: "3f1a6c2e-9b4d-4a8e-8c11-2f7b9e0a1c33",
     base: "IDR",
@@ -33,7 +33,7 @@ describe("exchangeRateService", () => {
 });
 
 describe("ResponseExchangeRateSchema", () => {
-    it("parses the mandalika shape (id + USD/CNY/EUR, coerces fetched_at)", () => {
+    it("parses the flamboyan shape (id + USD/CNY/EUR, coerces fetched_at)", () => {
         const parsed = ResponseExchangeRateSchema.parse(sample);
         expect(parsed.id).toBe(sample.id);
         expect(parsed.rates).toEqual({ USD: 16250, CNY: 2240, EUR: 17600 });

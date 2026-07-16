@@ -1,4 +1,4 @@
-# API Conventions — ERP Mandalika
+# API Conventions — ERP Flamboyan
 
 Dokumen ini adalah sumber kebenaran tunggal untuk konvensi boundary BE↔FE. Setiap scope doc me-link ke sini — tidak menduplikasi isi.
 

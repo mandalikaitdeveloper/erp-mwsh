@@ -27,7 +27,7 @@ describe("RequestSupplierSchema", () => {
         expect(() => RequestSupplierSchema.parse({ name: "" })).toThrow();
     });
 
-    it("rejects JPY currency (dropped from the mandalika enum)", () => {
+    it("rejects JPY currency (dropped from the flamboyan enum)", () => {
         expect(() =>
             RequestSupplierSchema.parse({ name: "PT Kimia", currency: "JPY" }),
         ).toThrow();

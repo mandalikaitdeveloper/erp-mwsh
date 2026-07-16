@@ -726,9 +726,9 @@ The frontend (`apps/web`) uses **Vite 8 + TanStack Start + React 19**. Do not re
 
 ```bash
 # .agents/prompt.txt — points at old /Documents/api plans+specs
-sed -i '' 's#/Users/mandalika/Documents/api/docs#/Users/mandalika/Documents/ERP-FLAMBOYAN/apps/api/docs#g' .agents/prompt.txt
+sed -i '' 's#/Users/flamboyan/Documents/api/docs#/Users/flamboyan/Documents/ERP-FLAMBOYAN/apps/api/docs#g' .agents/prompt.txt
 # .claude/prompt.txt — conventions moved to root docs/, _temp stays under apps/api
-sed -i '' 's#/Users/mandalika/Documents/api/docs/conventions#/Users/mandalika/Documents/ERP-FLAMBOYAN/docs/conventions#g; s#/Users/mandalika/Documents/api/_temp#/Users/mandalika/Documents/ERP-FLAMBOYAN/apps/api/_temp#g' .claude/prompt.txt
+sed -i '' 's#/Users/flamboyan/Documents/api/docs/conventions#/Users/flamboyan/Documents/ERP-FLAMBOYAN/docs/conventions#g; s#/Users/flamboyan/Documents/api/_temp#/Users/flamboyan/Documents/ERP-FLAMBOYAN/apps/api/_temp#g' .claude/prompt.txt
 ```
 
 - [ ] **Step 4: Delete the duplicate gemini config (root `.gemini` is identical, kept)**

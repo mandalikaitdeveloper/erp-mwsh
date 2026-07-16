@@ -353,5 +353,5 @@ Saat menambah endpoint atau perubahan signifikan:
 - **Global conventions:** [`docs/CONVENTIONS.md`](../../../../CONVENTIONS.md)
 - **Error handling:** [`docs/ERROR_HANDLING.md`](../../../../ERROR_HANDLING.md)
 - **RM sheet (reference architecture):** `_temp/inventory/rm/sheet/README.md`
-- **Postman:** `Inventory/FG/Sheet Sync/` folder di `docs/postman/erp-mandalika.postman_collection.json`
+- **Postman:** `Inventory/FG/Sheet Sync/` folder di `docs/postman/erp-flamboyan.postman_collection.json`
 - **Frontend contract:** [`frontend-integration.md`](./frontend-integration.md)

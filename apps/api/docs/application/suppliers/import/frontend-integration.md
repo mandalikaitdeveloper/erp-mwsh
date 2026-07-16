@@ -440,4 +440,4 @@ flowchart TD
 - [x] Documented — request + response schema di atas (verbatim BE Zod + FE mirror)
 - [x] Diff = 0 — fields, enums, optional/required, defaults identical BE↔FE
 - [ ] Parse test — run `ResponseSupplierImportPreviewSchema.safeParse(realBEResponse)` setelah BE diimplementasi
-- [ ] Postman entry — lihat `docs/postman/erp-mandalika.postman_collection.json` → Suppliers → Import
+- [ ] Postman entry — lihat `docs/postman/erp-flamboyan.postman_collection.json` → Suppliers → Import

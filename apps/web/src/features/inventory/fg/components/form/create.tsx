@@ -20,7 +20,7 @@ interface Props {
     onCancel?: () => void;
 }
 
-// Category, size and unit are free-text: the mandalika inventory router exposes
+// Category, size and unit are free-text: the flamboyan inventory router exposes
 // only `/fg` (no category/size/unit list endpoints), and the BE getOrCreates
 // category/unit by name and size by value. The forecast (planning) fields are
 // gated behind `inventory:fg-forecast:write` — accounts without it create FGs

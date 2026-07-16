@@ -394,7 +394,7 @@ Full suite: `bun test src/test/outlet` → **27 pass**. Guard warehouse: `bun te
 - [ ] Tambah index jika ada kolom baru di `where`/`orderBy` (GIN trigram untuk kolom search)
 - [ ] Tambah/update unit + integration test (termasuk race jika ada unique baru)
 - [ ] Update `frontend-integration.md` (schema, endpoint table, hooks)
-- [ ] Update folder `Outlet` di `docs/postman/erp-mandalika.postman_collection.json`
+- [ ] Update folder `Outlet` di `docs/postman/erp-flamboyan.postman_collection.json`
 - [ ] `bun run gate` → 0 error / 0 warn (conventions + arch + typecheck)
 - [ ] `bun test src/test/outlet/` → semua hijau
 

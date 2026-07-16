@@ -6,12 +6,12 @@ interface PageTitleContextValue {
 }
 
 const PageTitleContext = createContext<PageTitleContextValue>({
-    title: "ERP Mandalika",
+    title: "ERP Flamboyan",
     setTitle: () => {},
 });
 
 export function PageTitleProvider({ children }: { children: ReactNode }) {
-    const [title, setTitle] = useState("ERP Mandalika");
+    const [title, setTitle] = useState("ERP Flamboyan");
     return (
         <PageTitleContext.Provider value={{ title, setTitle }}>
             {children}

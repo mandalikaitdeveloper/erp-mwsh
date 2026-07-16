@@ -1027,7 +1027,7 @@ Expected: `check:conventions` runs 6 rules, exits 1 if F001/F002/F004/FS1 have a
 - [ ] **Step 5: Run the monorepo-wide gate and confirm no turbo/lefthook/CI change was needed**
 
 ```bash
-cd /Users/mandalika/Documents/ERP-FLAMBOYAN
+cd /Users/flamboyan/Documents/ERP-FLAMBOYAN
 bunx turbo run gate 2>&1 | grep "@erp/web"
 ```
 Expected: `@erp/web:gate` now runs the real check-conventions/arch/typecheck/test chain (not just `tsc --noEmit`), with zero edits to `turbo.json`, `lefthook.yml`, or `.github/workflows/sop-gate.yml` — confirming sub-project 1's plumbing fix already covers this.

@@ -132,7 +132,7 @@ Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>"
 ```markdown
 ---
 name: frontend-schema-dto
-description: Use when a frontend feature (TanStack Start, ERP Mandalika) needs request/response/query DTOs — the contract now lives in `@erp/shared`, imported directly (no local mirror). Covers importing shared schemas, deriving DTOs, enums from `@erp/shared`, and the optional local `.extend()` for form-only fields. Data-layer entry of frontend-dev-flow.
+description: Use when a frontend feature (TanStack Start, ERP Flamboyan) needs request/response/query DTOs — the contract now lives in `@erp/shared`, imported directly (no local mirror). Covers importing shared schemas, deriving DTOs, enums from `@erp/shared`, and the optional local `.extend()` for form-only fields. Data-layer entry of frontend-dev-flow.
 ---
 
 # Frontend — Zod Schema & DTO (Data Layer)

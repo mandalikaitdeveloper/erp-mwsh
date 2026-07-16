@@ -1093,7 +1093,7 @@ export const useFormAuth = () => {
 ```tsx
 <div className="flex flex-col items-center space-y-4">
   <p className="text-[10px] text-muted-foreground/40 font-medium uppercase tracking-widest">
-    © 2026 Mandalika Gold ERP &middot; v1.0.0
+    © 2026 Flamboyan Gold ERP &middot; v1.0.0
   </p>
 </div>
 ```

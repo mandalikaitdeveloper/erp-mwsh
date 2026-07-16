@@ -1,6 +1,6 @@
 ---
 name: rbac-division-position
-description: Desain RBAC ERP Mandalika — ganti Role/RolePermission/Permission dengan Division + Position (permissions String[])
+description: Desain RBAC ERP Flamboyan — ganti Role/RolePermission/Permission dengan Division + Position (permissions String[])
 metadata:
     type: project
 ---

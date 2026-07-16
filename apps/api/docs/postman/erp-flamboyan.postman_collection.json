@@ -1,7 +1,7 @@
 {
 	"info": {
-		"name": "ERP Mandalika API",
-		"description": "Koleksi endpoint API ERP Mandalika. Folder = modul/scope. Variable koleksi: `base_url`, `access_token`, `refresh_token` (auto-set oleh script Tests di Login & Refresh), `division_id`, `position_id`, `address_id`.",
+		"name": "ERP Flamboyan API",
+		"description": "Koleksi endpoint API ERP Flamboyan. Folder = modul/scope. Variable koleksi: `base_url`, `access_token`, `refresh_token` (auto-set oleh script Tests di Login & Refresh), `division_id`, `position_id`, `address_id`.",
 		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
 	},
 	"variable": [

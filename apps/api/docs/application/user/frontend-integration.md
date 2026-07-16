@@ -721,4 +721,4 @@ sequenceDiagram
 - Auth (PASETO Bearer): [`docs/auth/README.md`](../../auth/README.md)
 - Self-service `/me`: [`docs/application/me/frontend-integration.md`](../me/frontend-integration.md)
 - RBAC positions (untuk dropdown): [`docs/application/rbac/README.md`](../rbac/README.md)
-- Postman: folder `User Management` di `api/docs/postman/erp-mandalika.postman_collection.json`
+- Postman: folder `User Management` di `api/docs/postman/erp-flamboyan.postman_collection.json`

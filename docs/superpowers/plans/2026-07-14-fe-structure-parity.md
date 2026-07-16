@@ -41,7 +41,7 @@
 - [ ] **Step 1: Pre-delete survivor scan.** For each feature/picker about to die, prove zero importers outside the deletion set:
 
 ```bash
-cd /Users/mandalika/Documents/ERP-FLAMBOYAN
+cd /Users/flamboyan/Documents/ERP-FLAMBOYAN
 DEAD='features/inventory/transaction|features/inventory/period|features/inventory/monitoring|features/master/account|src/mocks/|features/master/outlet|features/master/warehouse|features/master/fg|\(application\)/(bom|recipes|manufacturing-v2|purchase|finance|consolidation|recomendation-v2|forecasts)|\(application\)/inventory/(transaction|do|gr|count|period|return|tg|tg-rm)'
 for target in "features/inventory/transaction" "features/inventory/period" "features/inventory/monitoring" "features/master/account" "mocks/" "features/master/outlet" "features/master/warehouse" "features/master/fg"; do
   echo "--- $target survivors:"
@@ -67,7 +67,7 @@ git rm -rq apps/web/src/features/master/outlet apps/web/src/features/master/ware
 Run: `cd apps/web && bun run typecheck` → 0 errors (proves survivor scan was right).
 Run: `cd apps/web && bunx vitest run 2>&1 | tail -3` → green (no test dirs referenced deleted features — verify: `ls apps/web/src/test/inventory` shows only `fg outlet rm unit warehouse`).
 Run: `cd apps/web && bun run build 2>&1 | tail -2` → OK (routeTree regenerates without deleted routes).
-Run: `cd /Users/mandalika/Documents/ERP-FLAMBOYAN && bun scripts/check-parity.ts | grep module-parity` → warn count ≤ 13 (60 − 47 orphan warns from deleted surfaces; record exact number).
+Run: `cd /Users/flamboyan/Documents/ERP-FLAMBOYAN && bun scripts/check-parity.ts | grep module-parity` → warn count ≤ 13 (60 − 47 orphan warns from deleted surfaces; record exact number).
 
 - [ ] **Step 4: Commit.**
 ```bash
@@ -93,7 +93,7 @@ Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>"
 - [ ] **Step 1: Move features (git mv) + fold pickers.**
 
 ```bash
-cd /Users/mandalika/Documents/ERP-FLAMBOYAN
+cd /Users/flamboyan/Documents/ERP-FLAMBOYAN
 git mv apps/web/src/features/inventory/outlet apps/web/src/features/outlet
 git mv apps/web/src/features/inventory/warehouse apps/web/src/features/warehouse
 git mv apps/web/src/features/exchange-rate apps/web/src/features/master/exchange-rate
@@ -115,7 +115,7 @@ Note: if `use.rm-picker.ts` imports its siblings (`master/rm/rm.queries` etc.), 
 - [ ] **Step 2: Repoint all importers of moved paths.**
 
 ```bash
-cd /Users/mandalika/Documents/ERP-FLAMBOYAN
+cd /Users/flamboyan/Documents/ERP-FLAMBOYAN
 grep -rl "features/inventory/outlet" apps/web/src --include="*.ts" --include="*.tsx" | while IFS= read -r f; do sed -i '' 's#features/inventory/outlet#features/outlet#g' "$f"; done
 grep -rl "features/inventory/warehouse" apps/web/src --include="*.ts" --include="*.tsx" | while IFS= read -r f; do sed -i '' 's#features/inventory/warehouse#features/warehouse#g' "$f"; done
 grep -rl "features/inventory/unit" apps/web/src --include="*.ts" --include="*.tsx" | while IFS= read -r f; do sed -i '' 's#features/inventory/unit#features/master/unit#g' "$f"; done

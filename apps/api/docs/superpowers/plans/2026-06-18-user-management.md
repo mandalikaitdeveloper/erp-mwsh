@@ -342,7 +342,7 @@ export type ParamUserDTO = z.input<typeof ParamUserSchema>;
 - [ ] **Step 3: Verify linter rule R005**
 
 ```bash
-(cd /Users/mandalika/Documents/api && bun run check:conventions --rule R005-schema-dto-export)
+(cd /Users/flamboyan/Documents/api && bun run check:conventions --rule R005-schema-dto-export)
 ```
 
 Expected: 0 violations — setiap `XSchema` ekspor punya `XDTO` export.

@@ -255,7 +255,7 @@ keyFromUrl("https://bucket.r2.dev/accounts/abc/uuid.webp?X-Amz-Signature=...")
 
 | Var | Default | Keterangan |
 |---|---|---|
-| `S3_BUCKET` | `"erp-mandalika"` | Nama bucket |
+| `S3_BUCKET` | `"erp-flamboyan"` | Nama bucket |
 | `S3_REGION` | `"auto"` | Region — `"auto"` untuk R2 |
 | `S3_ACCESS_KEY_ID` | `""` | Access key (wajib di production) |
 | `S3_SECRET_ACCESS_KEY` | `""` | Secret key (wajib di production) |
@@ -266,7 +266,7 @@ keyFromUrl("https://bucket.r2.dev/accounts/abc/uuid.webp?X-Amz-Signature=...")
 ### Contoh `.env` untuk Cloudflare R2
 
 ```env
-S3_BUCKET=erp-mandalika
+S3_BUCKET=erp-flamboyan
 S3_REGION=auto
 S3_ACCESS_KEY_ID=your-r2-access-key-id
 S3_SECRET_ACCESS_KEY=your-r2-secret-access-key
@@ -277,7 +277,7 @@ S3_PRESIGNED_TTL_SEC=3600
 ### Contoh `.env` untuk MinIO (lokal/dev)
 
 ```env
-S3_BUCKET=erp-mandalika
+S3_BUCKET=erp-flamboyan
 S3_REGION=us-east-1
 S3_ACCESS_KEY_ID=minioadmin
 S3_SECRET_ACCESS_KEY=minioadmin

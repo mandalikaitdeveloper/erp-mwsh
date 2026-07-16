@@ -399,7 +399,7 @@ cd api && bun test src/test/me
 - [ ] Update `frontend-integration.md` (schema BE + FE mirror + service + hooks)
 - [ ] `rtk tsc --noEmit` — 0 error
 - [ ] `bun test src/test/me` — semua pass
-- [ ] Upsert Postman collection (`docs/postman/erp-mandalika.postman_collection.json`)
+- [ ] Upsert Postman collection (`docs/postman/erp-flamboyan.postman_collection.json`)
 
 ---
 

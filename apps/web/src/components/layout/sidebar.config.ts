@@ -89,7 +89,7 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
                         icon: Recycle,
                         items: [
                             { title: "Daftar RM", url: "/inventory/rm", icon: Recycle, perm: PERMISSIONS.inventory.rmRead },
-                            // "Kategori RM" was removed: mandalika has no RM-category
+                            // "Kategori RM" was removed: flamboyan has no RM-category
                             // CRUD — categories are a read-only selector created
                             // implicitly by the RM write path. Vendor RM = the
                             // top-level supplier master.
@@ -140,7 +140,7 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
     {
         label: "Administrasi",
         items: [
-            // Mandalika account admin (`/api/app/users`) — per-route requirePerm
+            // Flamboyan account admin (`/api/app/users`) — per-route requirePerm
             // since 2026-07-15; the list page needs `user:read`.
             { title: "Manajemen User", url: "/user", icon: Users, perm: PERMISSIONS.user.read },
             {
@@ -150,7 +150,7 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
                 perm: PERMISSIONS.activityLog.read,
             },
             // The old api-erp IAM section (Akun User / Role / Permission / Audit Log,
-            // `/iam/*`) was removed: mandalika is now the sole backend and implements
+            // `/iam/*`) was removed: flamboyan is now the sole backend and implements
             // none of those endpoints (all 404). Its live equivalents are Manajemen
             // User (`/user`) and Log Aktivitas (`/activity-log`) above.
         ],

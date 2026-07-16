@@ -1,4 +1,4 @@
-// Permission keys — 1:1 mirror of api-erp-mandalika/src/lib/permissions.ts
+// Permission keys — 1:1 mirror of api-erp-flamboyan/src/lib/permissions.ts
 // (`_PERMISSIONS`). BE owns the catalog; the FE never manages permissions (per
 // BE: no RBAC admin UI — the FE only consumes keys to gate on).
 //
@@ -12,7 +12,7 @@
 
 export const PERMISSIONS = {
     inventory: {
-        // ── Active mandalika FG contract (origin/staging d94278e) ──
+        // ── Active flamboyan FG contract (origin/staging d94278e) ──
         // The inventory domain was reworked: FG now gates on a dedicated
         // inventory:fg:* group, and forecast params (z/lead/dist/safety) are
         // gated separately so they can be hidden from accounts without the key.
@@ -22,7 +22,7 @@ export const PERMISSIONS = {
         fgForecastRead: "inventory:fg-forecast:read",
         fgForecastWrite: "inventory:fg-forecast:write",
 
-        // ── Active mandalika RM contract (origin/staging 489b4d0) ──
+        // ── Active flamboyan RM contract (origin/staging 489b4d0) ──
         // Raw Material gates on a dedicated inventory:rm:* group. `write` covers
         // both create and update; `delete` covers soft-delete, restore, force,
         // and clean (the BE route uses these three keys only).
@@ -31,7 +31,7 @@ export const PERMISSIONS = {
         rmDelete: "inventory:rm:delete",
 
         // ── ⚠️ LEGACY / PENDING BE REMOVAL ──
-        // The generic inventory:* keys were dropped from the mandalika catalog in
+        // The generic inventory:* keys were dropped from the flamboyan catalog in
         // the inventory rework (d94278e), but the not-yet-migrated FE (warehouse /
         // outlet, still api-erp-shaped) still gates on them. Retained and
         // quarantined in `permissions.drift.test.ts` (PENDING_BE_REMOVAL); delete
@@ -64,10 +64,10 @@ export const PERMISSIONS = {
         read: "activity_log:read",
         clean: "activity_log:clean",
     },
-    // ── Suppliers (top-level /api/app/suppliers, mandalika 489b4d0) ──
+    // ── Suppliers (top-level /api/app/suppliers, flamboyan 489b4d0) ──
     // Lean master CRUD with a trash lifecycle. RM embeds suppliers by slug.
     //
-    // The fragrance:* keys (mandalika 69b3036) gate the Supplier Fragrance
+    // The fragrance:* keys (flamboyan 69b3036) gate the Supplier Fragrance
     // sub-module (/api/app/suppliers/fragrance) — the same Supplier table
     // partitioned by `is_fragrance`. Kept as flat keys (not a nested object) so
     // the two-level `LeafValues<LeafValues<>>` flatten below stays valid.
@@ -83,7 +83,7 @@ export const PERMISSIONS = {
         fragranceDelete: "supplier:fragrance:delete",
         fragranceRestore: "supplier:fragrance:restore",
     },
-    // ── Warehouse (top-level /api/app/warehouse, mandalika 190c124) ──
+    // ── Warehouse (top-level /api/app/warehouse, flamboyan 190c124) ──
     // Lean master CRUD (Gudang) with a trash lifecycle, gated on a dedicated
     // top-level warehouse:* group (NOT the legacy inventory:* keys the old
     // api-erp warehouse page used).
@@ -94,7 +94,7 @@ export const PERMISSIONS = {
         delete: "warehouse:delete",
         restore: "warehouse:restore",
     },
-    // ── Outlet (top-level /api/app/outlet, mandalika 496581e) ──
+    // ── Outlet (top-level /api/app/outlet, flamboyan 496581e) ──
     // Lean master CRUD (Toko / Outlet) with a trash lifecycle and a mandatory
     // FG-warehouse supply route. Gated on a dedicated top-level outlet:* group
     // (NOT the legacy inventory:* keys the old api-erp outlet page used).

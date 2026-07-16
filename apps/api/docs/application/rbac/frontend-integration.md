@@ -101,7 +101,7 @@ Setiap scope punya `<scope>/frontend-integration.md` sendiri dengan schema verba
 2. Generate per-scope `frontend-integration.md` via skill yang sama (`api/docs/application/rbac/<new_scope>/frontend-integration.md`).
 3. Update tabel §1 (path mirror) dan §4 (index) di dokumen ini — **hanya** tambah baris, jangan rewrite konvensi.
 4. Update tabel sub-modul di `./README.md` (index modul).
-5. Update folder Postman scope di `api/docs/postman/erp-mandalika.postman_collection.json`.
+5. Update folder Postman scope di `api/docs/postman/erp-flamboyan.postman_collection.json`.
 6. Setelah FE diimplementasi:
    - Update Status FE di §4 dari `🚧 TBD` → `✅ Ready`.
    - Update tag `🚧 TBD` di per-scope FE doc (di setiap code block) ke `✅ Ready` + tambah link file path.
@@ -115,4 +115,4 @@ Setiap scope punya `<scope>/frontend-integration.md` sendiri dengan schema verba
 - SOP BE canonical: [backend-dev-flow](../../../../.claude/skills/backend-dev-flow/SKILL.md)
 - Auth (Bearer + refresh): [`AUTH.md`](../../../AUTH.md)
 - Module index: [./README.md](./README.md)
-- Postman collection: [`api/docs/postman/erp-mandalika.postman_collection.json`](../../postman/erp-mandalika.postman_collection.json) — folder `RBAC`.
+- Postman collection: [`api/docs/postman/erp-flamboyan.postman_collection.json`](../../postman/erp-flamboyan.postman_collection.json) — folder `RBAC`.

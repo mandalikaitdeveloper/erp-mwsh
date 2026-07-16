@@ -53,7 +53,7 @@ export const update = (
 // RM route: soft-delete DELETE /:slug → {deleted:true}; restore PATCH
 // /restore/:slug → {restored:true}; purge DELETE /clean → {deleted:N}.
 //
-// Supply guards (mandalika 496581e): soft-delete 400s if the warehouse still
+// Supply guards (flamboyan 496581e): soft-delete 400s if the warehouse still
 // supplies any ACTIVE outlet ("Gudang masih menjadi pemasok outlet aktif: …"),
 // and clean 409s if a trashed warehouse is still referenced by an outlet. Both
 // surface to the user via the mutations' onError → errorAtom toast.

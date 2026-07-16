@@ -66,7 +66,7 @@ export function LoginForm({ next }: LoginFormProps) {
           control={form.control}
           name="email"
           label="Email Address"
-          placeholder="user@mandalika.com"
+          placeholder="user@flamboyan.com"
           type="email"
           error={form.formState.errors.email}
           autoComplete="email"

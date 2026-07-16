@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-// 1:1 mirror of api-erp-mandalika rbac/position/position.schema.ts.
+// 1:1 mirror of api-erp-flamboyan rbac/position/position.schema.ts.
 
 export const RequestPositionSchema = z.object({
   division_id: z.string().guid("Division ID tidak valid"),

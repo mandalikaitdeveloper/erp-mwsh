@@ -315,7 +315,7 @@ bun test src/test/inventory/rm/
 - [ ] `EXPECTED_HEADERS` di `sheet.service.ts` sinkron dengan kolom sheet aktual
 - [ ] `rmToDataRow` di `sheet.utils.ts` diupdate jika kolom bertambah/berubah
 - [ ] `processResyncAll` range `A:L` update jika kolom berubah
-- [ ] Postman `docs/postman/erp-mandalika.postman_collection.json` upsert di folder `RM → Sheet Sync`
+- [ ] Postman `docs/postman/erp-flamboyan.postman_collection.json` upsert di folder `RM → Sheet Sync`
 - [ ] README ini diupdate (§3 schema, §4 routing, §6 error catalog)
 - [ ] `bun test src/test/inventory/rm/` semua pass
 

@@ -333,7 +333,7 @@ export type ResponseRMImportStatusDTO = {
 - [ ] **Step 4: Type-check**
 
 ```bash
-cd /home/mandalikait/Documents/api && bun run tsc --noEmit
+cd /home/flamboyanit/Documents/api && bun run tsc --noEmit
 ```
 
 Expected: exit 0, no new errors.
@@ -393,7 +393,7 @@ export const enqueueRMImport = async (
 - [ ] **Step 2: Type-check**
 
 ```bash
-cd /home/mandalikait/Documents/api && bun run tsc --noEmit
+cd /home/flamboyanit/Documents/api && bun run tsc --noEmit
 ```
 
 Expected: exit 0.
@@ -721,7 +721,7 @@ describe("processRMImportJob — DB integration", () => {
 - [ ] **Step 2: Run tests — verify they fail**
 
 ```bash
-cd /home/mandalikait/Documents/api && bun test src/test/inventory/rm/import/import.worker.test.ts
+cd /home/flamboyanit/Documents/api && bun test src/test/inventory/rm/import/import.worker.test.ts
 ```
 
 Expected: **FAIL** — `Cannot find module '...rm-import.worker.js'`
@@ -1106,7 +1106,7 @@ export const createRMImportWorker = () => {
 - [ ] **Step 5: Run worker tests — verify they pass**
 
 ```bash
-cd /home/mandalikait/Documents/api && bun test src/test/inventory/rm/import/import.worker.test.ts
+cd /home/flamboyanit/Documents/api && bun test src/test/inventory/rm/import/import.worker.test.ts
 ```
 
 Expected: **PASS** — all tests green.
@@ -1114,7 +1114,7 @@ Expected: **PASS** — all tests green.
 - [ ] **Step 6: Type-check**
 
 ```bash
-cd /home/mandalikait/Documents/api && bun run tsc --noEmit
+cd /home/flamboyanit/Documents/api && bun run tsc --noEmit
 ```
 
 Expected: exit 0.
@@ -1429,7 +1429,7 @@ describe("getStatus()", () => {
 - [ ] **Step 2: Run tests — verify they fail**
 
 ```bash
-cd /home/mandalikait/Documents/api && bun test src/test/inventory/rm/import/import.service.test.ts
+cd /home/flamboyanit/Documents/api && bun test src/test/inventory/rm/import/import.service.test.ts
 ```
 
 Expected: **FAIL** — `Cannot find module '...import.service.js'`
@@ -1644,7 +1644,7 @@ export const getStatus = async (
 - [ ] **Step 4: Run service tests — verify they pass**
 
 ```bash
-cd /home/mandalikait/Documents/api && bun test src/test/inventory/rm/import/import.service.test.ts
+cd /home/flamboyanit/Documents/api && bun test src/test/inventory/rm/import/import.service.test.ts
 ```
 
 Expected: **PASS** — all tests green.
@@ -1652,7 +1652,7 @@ Expected: **PASS** — all tests green.
 - [ ] **Step 5: Type-check**
 
 ```bash
-cd /home/mandalikait/Documents/api && bun run tsc --noEmit
+cd /home/flamboyanit/Documents/api && bun run tsc --noEmit
 ```
 
 Expected: exit 0.
@@ -1933,7 +1933,7 @@ describe("GET /api/app/inventory/rm/import/status/:import_id", () => {
 - [ ] **Step 2: Run route tests — verify they fail**
 
 ```bash
-cd /home/mandalikait/Documents/api && bun test src/test/inventory/rm/import/import.route.test.ts
+cd /home/flamboyanit/Documents/api && bun test src/test/inventory/rm/import/import.route.test.ts
 ```
 
 Expected: **FAIL** — service module not found (or 404 responses because route not mounted).
@@ -2137,7 +2137,7 @@ export default rmRoute;
 - [ ] **Step 6: Run route tests — verify they pass**
 
 ```bash
-cd /home/mandalikait/Documents/api && bun test src/test/inventory/rm/import/import.route.test.ts
+cd /home/flamboyanit/Documents/api && bun test src/test/inventory/rm/import/import.route.test.ts
 ```
 
 Expected: **PASS** — all tests green.
@@ -2145,7 +2145,7 @@ Expected: **PASS** — all tests green.
 - [ ] **Step 7: Run full RM test suite to catch regressions**
 
 ```bash
-cd /home/mandalikait/Documents/api && bun test src/test/inventory/rm/
+cd /home/flamboyanit/Documents/api && bun test src/test/inventory/rm/
 ```
 
 Expected: all passing (existing RM route tests should still pass).
@@ -2153,7 +2153,7 @@ Expected: all passing (existing RM route tests should still pass).
 - [ ] **Step 8: Type-check**
 
 ```bash
-cd /home/mandalikait/Documents/api && bun run tsc --noEmit
+cd /home/flamboyanit/Documents/api && bun run tsc --noEmit
 ```
 
 Expected: exit 0.
@@ -2315,7 +2315,7 @@ logger.info("BullMQ Worker registry started and listening for jobs.");
 - [ ] **Step 2: Type-check**
 
 ```bash
-cd /home/mandalikait/Documents/api && bun run tsc --noEmit
+cd /home/flamboyanit/Documents/api && bun run tsc --noEmit
 ```
 
 Expected: exit 0.
@@ -2323,7 +2323,7 @@ Expected: exit 0.
 - [ ] **Step 3: Run all RM import tests**
 
 ```bash
-cd /home/mandalikait/Documents/api && bun test src/test/inventory/rm/import/
+cd /home/flamboyanit/Documents/api && bun test src/test/inventory/rm/import/
 ```
 
 Expected: all tests pass.

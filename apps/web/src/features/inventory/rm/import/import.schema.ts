@@ -8,7 +8,7 @@ export type RequestExecuteRMImportDTO = z.infer<
   typeof RequestExecuteRMImportSchema
 >;
 
-// 1:1 mirror of the mandalika `import.schema.ts` RMImportPreviewRow. The BE
+// 1:1 mirror of the flamboyan `import.schema.ts` RMImportPreviewRow. The BE
 // redesign (PR #51) moved to a SLUG+BARCODE two-phase identity matrix: `slug`
 // is the write-once identity (blank/null → a new material, matched by BARCODE),
 // and `warnings[]` carries per-row non-blocking notices (created/updated/restored

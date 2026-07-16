@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-// Mirror of api-erp-mandalika suppliers/sheet/sheet.schema.ts (origin/staging
+// Mirror of api-erp-flamboyan suppliers/sheet/sheet.schema.ts (origin/staging
 // a9f2ea2). DB → Google Sheet sync runs in the background on supplier
 // create/update/softDelete/restore; the FE only surfaces the admin resync
 // endpoints. The BullMQ job payload (int id) never leaves the API — responses

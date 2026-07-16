@@ -167,7 +167,7 @@ export function useActionInventoryFG() {
     const printAll = useMutation<ResponseFGDTO[], ApiClientError, QueryFGDTO>({
         mutationFn: async (params) => {
             const MAX_ROWS = 5000;
-            const PAGE_SIZE = 100; // mandalika caps `take` at 100
+            const PAGE_SIZE = 100; // flamboyan caps `take` at 100
             const all: ResponseFGDTO[] = [];
             let page = 1;
             while (all.length < MAX_ROWS) {

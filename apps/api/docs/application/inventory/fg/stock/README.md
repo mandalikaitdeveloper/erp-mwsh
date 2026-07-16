@@ -361,5 +361,5 @@ bun test src/test/inventory/fg/stock
 - **Error handling:** [`docs/ERROR_HANDLING.md`](../../../../ERROR_HANDLING.md)
 - **Database ER diagram:** [`docs/DATABASE.md`](../../../../DATABASE.md)
 - **RM Stock (mirror architecture):** [`../../rm/stock/README.md`](../../rm/stock/README.md)
-- **Postman:** `Inventory/FG/Stock/` folder di `docs/postman/erp-mandalika.postman_collection.json`
+- **Postman:** `Inventory/FG/Stock/` folder di `docs/postman/erp-flamboyan.postman_collection.json`
 - **Frontend contract:** [`frontend-integration.md`](./frontend-integration.md)

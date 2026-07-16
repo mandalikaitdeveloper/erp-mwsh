@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Build the Warehouse master CRUD backend module (`/api/app/warehouse`) — list/detail/create/update/soft-delete/restore/clean — following the ERP Mandalika backend SOP.
+**Goal:** Build the Warehouse master CRUD backend module (`/api/app/warehouse`) — list/detail/create/update/soft-delete/restore/clean — following the ERP Flamboyan backend SOP.
 
 **Architecture:** Flat feature module `modules/application/warehouse/` (sibling of `suppliers/`). Layers bottom-up: Prisma model → Zod schema/DTO → functional service (only layer touching prisma) → thin controller → Hono routes with `requirePerm` + `validate`. Identity = `uuid` PK + write-once `slug` from `name`. `type` is a `WarehouseType[]` enum array (FG/RM/both). Soft-delete via `deleted_at`.
 

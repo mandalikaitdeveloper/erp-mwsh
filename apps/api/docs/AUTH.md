@@ -1,4 +1,4 @@
-# Auth Contract — ERP Mandalika
+# Auth Contract — ERP Flamboyan
 
 Dokumen global ringkasan auth contract untuk BE↔FE. Detail implementasi ada di [`docs/auth/README.md`](auth/README.md).
 

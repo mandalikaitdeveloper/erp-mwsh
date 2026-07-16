@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-// Mirror of api-erp-mandalika fg/import/import.schema.ts (origin/staging
+// Mirror of api-erp-flamboyan fg/import/import.schema.ts (origin/staging
 // def2018). The import was rebuilt: the preview summary is just total/valid/
 // invalid (no impact tags or NEW/UPDATE/RESTORE aggregates), each row carries
 // `errors` (skip the row) and `warnings` (non-fatal, e.g. SLUG↔CODE mismatch),

@@ -2,7 +2,7 @@ import { cleanEnv, str, port, url, num, bool } from "envalid";
 
 const _env = cleanEnv(process.env, {
     NODE_ENV: str({ choices: ["development", "test", "production"], default: "development" }),
-    APP_NAME: str({ default: "Mandalika" }),
+    APP_NAME: str({ default: "Flamboyan" }),
     BASE_URL: url({ default: "http://localhost" }),
     PORT: port({ default: 3000 }),
     HOSTNAME: str({ default: "localhost" }),
@@ -37,7 +37,7 @@ const _env = cleanEnv(process.env, {
     CORS_MAX_AGE: num({ default: 86400 }),
 
     // S3
-    S3_BUCKET: str({ default: "erp-mandalika" }),
+    S3_BUCKET: str({ default: "erp-flamboyan" }),
     S3_REGION: str({ default: "auto" }),
     S3_ACCESS_KEY_ID: str({ default: "" }),
     S3_SECRET_ACCESS_KEY: str({ default: "" }),

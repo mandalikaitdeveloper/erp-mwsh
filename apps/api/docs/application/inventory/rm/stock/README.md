@@ -253,5 +253,5 @@ Identik dengan FG Stock — lihat [`../../fg/stock/README.md`](../../fg/stock/RE
 - **Error handling:** [`docs/ERROR_HANDLING.md`](../../../../ERROR_HANDLING.md)
 - **Database ER diagram:** [`docs/DATABASE.md`](../../../../DATABASE.md)
 - **FG Stock (mirror architecture):** [`../../fg/stock/README.md`](../../fg/stock/README.md)
-- **Postman:** `Inventory/RM/Stock/` folder di `docs/postman/erp-mandalika.postman_collection.json`
+- **Postman:** `Inventory/RM/Stock/` folder di `docs/postman/erp-flamboyan.postman_collection.json`
 - **Frontend contract:** [`frontend-integration.md`](./frontend-integration.md)

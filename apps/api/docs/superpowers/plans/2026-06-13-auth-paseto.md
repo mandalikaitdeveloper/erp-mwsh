@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Implement stateless PASETO v3.local authentication with refresh-token rotation and reuse detection for ERP Mandalika API.
+**Goal:** Implement stateless PASETO v3.local authentication with refresh-token rotation and reuse detection for ERP Flamboyan API.
 
 **Architecture:** Flat module — `src/modules/auth/` (schema, service, controller, route) + `src/lib/` (PASETO + password wrappers). Stateless hot path: access token verify = decrypt only, no DB. Refresh/logout touch DB. Refresh tokens tracked for rotation + reuse detection (family revoke on theft).
 

@@ -1,4 +1,4 @@
-# Database — ERP Mandalika
+# Database — ERP Flamboyan
 
 Sumber kebenaran tunggal untuk ER diagram dan struktur tabel. Diperbarui setiap ada model baru / migrasi skema besar.
 

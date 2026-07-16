@@ -5,7 +5,7 @@ const COLLECTION_PATH = resolve(
     process.cwd(),
     "docs",
     "postman",
-    "erp-mandalika.postman_collection.json",
+    "erp-flamboyan.postman_collection.json",
 );
 const DEFAULT_UID = "56244996-5b2aac5d-638c-4709-a3e6-58f3530bb67f";
 const API_BASE = "https://api.getpostman.com";

@@ -1,7 +1,7 @@
-# Mandalika ERP — API
+# Flamboyan ERP — API
 
 <p align="center">
-  Backend service for Mandalika ERP. A stateless REST API built with Bun, Hono, and Prisma, featuring PASETO-based authentication and table-driven Role-Based Access Control (RBAC).
+  Backend service for Flamboyan ERP. A stateless REST API built with Bun, Hono, and Prisma, featuring PASETO-based authentication and table-driven Role-Based Access Control (RBAC).
 </p>
 
 ---
@@ -41,7 +41,7 @@ Follow these steps to get the project up and running locally:
 
 1. **Clone the repository:**
    ```sh
-   git clone https://github.com/mandalikaitdeveloper/api-erp.git
+   git clone https://github.com/flamboyanitdeveloper/api-erp.git
    cd api-erp
    ```
 
@@ -124,4 +124,4 @@ Detailed documentation on API contracts, conventions, and error catalogs can be 
 - **[RBAC & Permissions](docs/application/rbac/README.md)**
 
 ---
-*Built by the Mandalika IT Developer Team.*
+*Built by the Flamboyan IT Developer Team.*

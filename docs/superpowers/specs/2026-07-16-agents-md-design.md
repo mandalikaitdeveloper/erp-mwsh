@@ -27,7 +27,7 @@ Give OpenCode (and any other `AGENTS.md`-reading tool) the same orientation `GEM
 # AGENTS.md
 
 Entry point for OpenCode and other `AGENTS.md`-reading coding agents in the
-**ERP Mandalika / Flamboyan Monorepo**. Unlike Gemini/Antigravity (which has
+**ERP Flamboyan / Flamboyan Monorepo**. Unlike Gemini/Antigravity (which has
 `.gemini/settings.json` externally listing multiple guideline files), nothing
 combines guideline files for you here — **also read `CLAUDE.md`** (root,
 tracked, Bun/monorepo conventions + Git Workflow + Backend SOP pointer) **and

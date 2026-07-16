@@ -89,7 +89,7 @@ model RawMaterialSheetSyncFailure {
 - [x] **Step 2: Run migration**
 
 ```bash
-cd /Users/mandalika/Documents/api && bunx prisma migrate dev --name add_rm_sheet_sync_failure
+cd /Users/flamboyan/Documents/api && bunx prisma migrate dev --name add_rm_sheet_sync_failure
 ```
 
 Expected: migration created and applied. `bunx prisma generate` runs automatically.
@@ -125,7 +125,7 @@ await prisma.rawMaterialSheetSyncFailure.deleteMany();
 - [x] **Step 6: Verify TypeScript**
 
 ```bash
-cd /Users/mandalika/Documents/api && rtk tsc --noEmit
+cd /Users/flamboyan/Documents/api && rtk tsc --noEmit
 ```
 
 Expected: 0 errors.
@@ -133,7 +133,7 @@ Expected: 0 errors.
 - [x] **Step 7: Commit**
 
 ```bash
-cd /Users/mandalika/Documents/api && rtk git add prisma/schema.prisma prisma/migrations/ src/config/env.ts src/config/queue.ts src/test/setup.ts && rtk git commit -m "feat(rm/sheet): add RawMaterialSheetSyncFailure model, env vars, queue key"
+cd /Users/flamboyan/Documents/api && rtk git add prisma/schema.prisma prisma/migrations/ src/config/env.ts src/config/queue.ts src/test/setup.ts && rtk git commit -m "feat(rm/sheet): add RawMaterialSheetSyncFailure model, env vars, queue key"
 ```
 
 ---
@@ -426,7 +426,7 @@ describe("rmToDataRow", () => {
 - [x] **Step 2: Run tests — expect failures**
 
 ```bash
-cd /Users/mandalika/Documents/api && bun test src/test/inventory/rm/sheet/sheet.utils.test.ts 2>&1 | grep -E "FAIL|fail|error" | head -5
+cd /Users/flamboyan/Documents/api && bun test src/test/inventory/rm/sheet/sheet.utils.test.ts 2>&1 | grep -E "FAIL|fail|error" | head -5
 ```
 
 Expected: FAIL — `sheet.utils.js` does not exist yet.
@@ -484,7 +484,7 @@ export function rmToDataRow(rm: RMSheetWithRelations): string[] {
 - [x] **Step 4: Run utils tests — expect all pass**
 
 ```bash
-cd /Users/mandalika/Documents/api && bun test src/test/inventory/rm/sheet/sheet.utils.test.ts
+cd /Users/flamboyan/Documents/api && bun test src/test/inventory/rm/sheet/sheet.utils.test.ts
 ```
 
 Expected: all tests pass.
@@ -561,7 +561,7 @@ export type ResponseRMSheetResyncAllStatusDTO = {
 - [x] **Step 6: Verify TypeScript**
 
 ```bash
-cd /Users/mandalika/Documents/api && rtk tsc --noEmit
+cd /Users/flamboyan/Documents/api && rtk tsc --noEmit
 ```
 
 Expected: 0 errors.
@@ -569,7 +569,7 @@ Expected: 0 errors.
 - [x] **Step 7: Commit**
 
 ```bash
-cd /Users/mandalika/Documents/api && rtk git add \
+cd /Users/flamboyan/Documents/api && rtk git add \
     src/modules/application/inventory/rm/sheet/sheet.schema.ts \
     src/modules/application/inventory/rm/sheet/sheet.utils.ts \
     src/test/inventory/rm/sheet/sheet.utils.test.ts && \
@@ -738,7 +738,7 @@ export function createRMSheetSyncWorker(): Worker {
 - [x] **Step 3: Verify TypeScript**
 
 ```bash
-cd /Users/mandalika/Documents/api && rtk tsc --noEmit
+cd /Users/flamboyan/Documents/api && rtk tsc --noEmit
 ```
 
 Expected: errors only on missing `handle` and `processResyncAll` from `sheet.service.js` (not yet created) — this is expected. No other errors.
@@ -746,7 +746,7 @@ Expected: errors only on missing `handle` and `processResyncAll` from `sheet.ser
 - [x] **Step 4: Commit**
 
 ```bash
-cd /Users/mandalika/Documents/api && rtk git add \
+cd /Users/flamboyan/Documents/api && rtk git add \
     src/modules/application/inventory/rm/sheet/sheet.queue.ts \
     src/modules/application/inventory/rm/sheet/sheet.worker.ts && \
 rtk git commit -m "feat(rm/sheet): queue + worker (handle/processResyncAll imported in next task)"
@@ -996,7 +996,7 @@ describe("handle — error cases", () => {
 - [x] **Step 2: Run tests — expect failures**
 
 ```bash
-cd /Users/mandalika/Documents/api && bun test src/test/inventory/rm/sheet/sheet.service.test.ts 2>&1 | grep -E "FAIL|fail|Cannot find" | head -5
+cd /Users/flamboyan/Documents/api && bun test src/test/inventory/rm/sheet/sheet.service.test.ts 2>&1 | grep -E "FAIL|fail|Cannot find" | head -5
 ```
 
 Expected: FAIL — `sheet.service.js` does not exist yet.
@@ -1262,7 +1262,7 @@ export const getResyncAllStatus =
 - [x] **Step 4: Run handle tests — expect all pass**
 
 ```bash
-cd /Users/mandalika/Documents/api && bun test src/test/inventory/rm/sheet/sheet.service.test.ts
+cd /Users/flamboyan/Documents/api && bun test src/test/inventory/rm/sheet/sheet.service.test.ts
 ```
 
 Expected: all tests pass.
@@ -1270,7 +1270,7 @@ Expected: all tests pass.
 - [x] **Step 5: Verify TypeScript**
 
 ```bash
-cd /Users/mandalika/Documents/api && rtk tsc --noEmit
+cd /Users/flamboyan/Documents/api && rtk tsc --noEmit
 ```
 
 Expected: 0 errors.
@@ -1278,7 +1278,7 @@ Expected: 0 errors.
 - [x] **Step 6: Commit**
 
 ```bash
-cd /Users/mandalika/Documents/api && rtk git add \
+cd /Users/flamboyan/Documents/api && rtk git add \
     src/modules/application/inventory/rm/sheet/sheet.service.ts \
     src/test/inventory/rm/sheet/sheet.service.test.ts && \
 rtk git commit -m "feat(rm/sheet): service handle() + processResyncAll + resync* with tests"
@@ -1586,7 +1586,7 @@ describe("GET /api/app/inventory/rm/sheet/resync-all/status", () => {
 - [x] **Step 2: Run tests — expect failures (routes not registered yet)**
 
 ```bash
-cd /Users/mandalika/Documents/api && bun test src/test/inventory/rm/sheet/sheet.route.test.ts 2>&1 | grep -E "FAIL|404|error" | head -5
+cd /Users/flamboyan/Documents/api && bun test src/test/inventory/rm/sheet/sheet.route.test.ts 2>&1 | grep -E "FAIL|404|error" | head -5
 ```
 
 Expected: all return 404 (routes not mounted yet).
@@ -1705,7 +1705,7 @@ rmRoute.get("/export", ...);
 - [x] **Step 6: Run route tests — expect all pass**
 
 ```bash
-cd /Users/mandalika/Documents/api && bun test src/test/inventory/rm/sheet/sheet.route.test.ts
+cd /Users/flamboyan/Documents/api && bun test src/test/inventory/rm/sheet/sheet.route.test.ts
 ```
 
 Expected: all tests pass.
@@ -1713,7 +1713,7 @@ Expected: all tests pass.
 - [x] **Step 7: Run full RM test suite to check no regressions**
 
 ```bash
-cd /Users/mandalika/Documents/api && bun test src/test/inventory/rm/
+cd /Users/flamboyan/Documents/api && bun test src/test/inventory/rm/
 ```
 
 Expected: all pass.
@@ -1721,7 +1721,7 @@ Expected: all pass.
 - [x] **Step 8: Verify TypeScript**
 
 ```bash
-cd /Users/mandalika/Documents/api && rtk tsc --noEmit
+cd /Users/flamboyan/Documents/api && rtk tsc --noEmit
 ```
 
 Expected: 0 errors.
@@ -1729,7 +1729,7 @@ Expected: 0 errors.
 - [x] **Step 9: Commit**
 
 ```bash
-cd /Users/mandalika/Documents/api && rtk git add \
+cd /Users/flamboyan/Documents/api && rtk git add \
     src/modules/application/inventory/rm/sheet/sheet.controller.ts \
     src/modules/application/inventory/rm/sheet/sheet.route.ts \
     src/modules/application/inventory/rm/rm.route.ts \
@@ -1849,7 +1849,7 @@ describe("rm.service hooks — sheet sync", () => {
 - [x] **Step 2: Run tests — expect failures**
 
 ```bash
-cd /Users/mandalika/Documents/api && bun test src/test/inventory/rm/rm.service.sheet-hook.test.ts 2>&1 | grep -E "FAIL|fail" | head -5
+cd /Users/flamboyan/Documents/api && bun test src/test/inventory/rm/rm.service.sheet-hook.test.ts 2>&1 | grep -E "FAIL|fail" | head -5
 ```
 
 Expected: FAIL — hooks not added to `rm.service.ts` yet.
@@ -1936,7 +1936,7 @@ export const forceDelete = async (
 - [x] **Step 4: Run hook tests — expect all pass**
 
 ```bash
-cd /Users/mandalika/Documents/api && bun test src/test/inventory/rm/rm.service.sheet-hook.test.ts
+cd /Users/flamboyan/Documents/api && bun test src/test/inventory/rm/rm.service.sheet-hook.test.ts
 ```
 
 Expected: all tests pass.
@@ -1965,7 +1965,7 @@ logger.info(`Registered worker for queue: ${QUEUES.RM_SHEET_SYNC}`);
 - [x] **Step 6: Run full RM test suite**
 
 ```bash
-cd /Users/mandalika/Documents/api && bun test src/test/inventory/rm/
+cd /Users/flamboyan/Documents/api && bun test src/test/inventory/rm/
 ```
 
 Expected: all tests pass (including new hook tests + existing rm.service.test.ts + import + route + sheet).
@@ -1973,7 +1973,7 @@ Expected: all tests pass (including new hook tests + existing rm.service.test.ts
 - [x] **Step 7: Verify TypeScript**
 
 ```bash
-cd /Users/mandalika/Documents/api && rtk tsc --noEmit
+cd /Users/flamboyan/Documents/api && rtk tsc --noEmit
 ```
 
 Expected: 0 errors.
@@ -1981,7 +1981,7 @@ Expected: 0 errors.
 - [x] **Step 8: Commit**
 
 ```bash
-cd /Users/mandalika/Documents/api && rtk git add \
+cd /Users/flamboyan/Documents/api && rtk git add \
     src/modules/application/inventory/rm/rm.service.ts \
     src/worker.ts \
     src/test/inventory/rm/rm.service.sheet-hook.test.ts && \
@@ -1997,7 +1997,7 @@ rtk git commit -m "feat(rm/sheet): hooks in rm.service + worker registration"
 - [x] **Step 1: Run full RM + sheet test suite**
 
 ```bash
-cd /Users/mandalika/Documents/api && bun test src/test/inventory/rm/
+cd /Users/flamboyan/Documents/api && bun test src/test/inventory/rm/
 ```
 
 Expected output includes:
@@ -2017,7 +2017,7 @@ All must be green. Fix any failure before proceeding.
 - [x] **Step 2: Run TypeScript check**
 
 ```bash
-cd /Users/mandalika/Documents/api && rtk tsc --noEmit
+cd /Users/flamboyan/Documents/api && rtk tsc --noEmit
 ```
 
 Expected: zero errors.
@@ -2025,7 +2025,7 @@ Expected: zero errors.
 - [x] **Step 3: Verify sheet route ordering**
 
 ```bash
-cd /Users/mandalika/Documents/api && grep -n "route\|sheet" src/modules/application/inventory/rm/rm.route.ts | head -10
+cd /Users/flamboyan/Documents/api && grep -n "route\|sheet" src/modules/application/inventory/rm/rm.route.ts | head -10
 ```
 
 Expected: `/sheet` mount appears before `/:slug` routes.
@@ -2033,7 +2033,7 @@ Expected: `/sheet` mount appears before `/:slug` routes.
 - [x] **Step 4: Run gate**
 
 ```bash
-cd /Users/mandalika/Documents/api && bun run gate
+cd /Users/flamboyan/Documents/api && bun run gate
 ```
 
 Expected: conventions ✅, arch-tests ✅, typecheck ✅.
@@ -2041,7 +2041,7 @@ Expected: conventions ✅, arch-tests ✅, typecheck ✅.
 - [x] **Step 5: Final commit log**
 
 ```bash
-cd /Users/mandalika/Documents/api && rtk git log --oneline -8
+cd /Users/flamboyan/Documents/api && rtk git log --oneline -8
 ```
 
 Expected: 7 feature commits from this plan in sequence.

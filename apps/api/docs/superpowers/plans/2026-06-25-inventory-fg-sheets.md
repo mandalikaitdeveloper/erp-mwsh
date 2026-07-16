@@ -93,7 +93,7 @@ model FGSheetSyncFailure {
 - [x] **Step 2: Run migration**
 
 ```bash
-cd /Users/mandalika/Documents/api
+cd /Users/flamboyan/Documents/api
 bunx prisma migrate dev --name fg_sheet_sync_failure
 ```
 
@@ -143,7 +143,7 @@ GOOGLE_FG_TAB_NAME=FG
 - [x] **Step 7: Type-check**
 
 ```bash
-cd /Users/mandalika/Documents/api && rtk tsc --noEmit
+cd /Users/flamboyan/Documents/api && rtk tsc --noEmit
 ```
 
 Expected: no errors.
@@ -195,7 +195,7 @@ await prisma.fGSheetSyncFailure.deleteMany();
 - [x] **Step 3: Verify existing tests still pass**
 
 ```bash
-cd /Users/mandalika/Documents/api && bun test src/test/inventory/fg
+cd /Users/flamboyan/Documents/api && bun test src/test/inventory/fg
 ```
 
 Expected: all pass.
@@ -251,7 +251,7 @@ export type ResponseResyncFailedFGSheetDTO = {
 - [x] **Step 2: Type-check**
 
 ```bash
-cd /Users/mandalika/Documents/api && rtk tsc --noEmit
+cd /Users/flamboyan/Documents/api && rtk tsc --noEmit
 ```
 
 Expected: no errors.
@@ -520,7 +520,7 @@ describe("handle — error cases", () => {
 - [x] **Step 2: Run to verify fail**
 
 ```bash
-cd /Users/mandalika/Documents/api && bun test src/test/inventory/fg/sheet/sheet.service.handle.test.ts 2>&1 | head -20
+cd /Users/flamboyan/Documents/api && bun test src/test/inventory/fg/sheet/sheet.service.handle.test.ts 2>&1 | head -20
 ```
 
 Expected: `Cannot find module` for `sheet.service.js`.
@@ -666,7 +666,7 @@ export const resyncFailed =
 - [x] **Step 4: Run tests to verify pass**
 
 ```bash
-cd /Users/mandalika/Documents/api && bun test src/test/inventory/fg/sheet/sheet.service.handle.test.ts
+cd /Users/flamboyan/Documents/api && bun test src/test/inventory/fg/sheet/sheet.service.handle.test.ts
 ```
 
 Expected: 6 pass, 0 fail.
@@ -851,7 +851,7 @@ describe("resyncFailed", () => {
 - [x] **Step 2: Run to verify fail**
 
 ```bash
-cd /Users/mandalika/Documents/api && bun test src/test/inventory/fg/sheet/sheet.service.resync.test.ts 2>&1 | head -20
+cd /Users/flamboyan/Documents/api && bun test src/test/inventory/fg/sheet/sheet.service.resync.test.ts 2>&1 | head -20
 ```
 
 Expected: Tests run but the 503 test might fail because `env` is already initialized (envalid freezes env). Note: if FG_SHEET_SYNC_ENABLED env manipulation doesn't work due to envalid caching, replace the 503 test with a direct check: set `FG_SHEET_SYNC_ENABLED=false` in `.env.test` and re-run. For now, the 404 and enqueue tests should pass.
@@ -863,7 +863,7 @@ If the 503 test fails because `env` is cached: the test for 503 is tested by the
 - [x] **Step 4: Run to verify pass**
 
 ```bash
-cd /Users/mandalika/Documents/api && bun test src/test/inventory/fg/sheet/sheet.service.resync.test.ts
+cd /Users/flamboyan/Documents/api && bun test src/test/inventory/fg/sheet/sheet.service.resync.test.ts
 ```
 
 Expected: all pass.
@@ -1030,7 +1030,7 @@ describe("handleWorkerCompleted", () => {
 - [x] **Step 2: Run to verify fail**
 
 ```bash
-cd /Users/mandalika/Documents/api && bun test src/test/inventory/fg/sheet/sheet.worker.test.ts 2>&1 | head -20
+cd /Users/flamboyan/Documents/api && bun test src/test/inventory/fg/sheet/sheet.worker.test.ts 2>&1 | head -20
 ```
 
 Expected: `Cannot find module` for `sheet.worker.js` and `handleWorkerFailed`/`handleWorkerCompleted` not exported.
@@ -1119,7 +1119,7 @@ logger.info(`Registered worker for queue: ${QUEUES.FG_SHEET_SYNC}`);
 - [x] **Step 5: Run tests to verify pass**
 
 ```bash
-cd /Users/mandalika/Documents/api && bun test src/test/inventory/fg/sheet/sheet.worker.test.ts
+cd /Users/flamboyan/Documents/api && bun test src/test/inventory/fg/sheet/sheet.worker.test.ts
 ```
 
 Expected: 5 pass, 0 fail.
@@ -1304,7 +1304,7 @@ describe("POST /api/app/inventory/fg/sheet/resync-failed", () => {
 - [x] **Step 2: Run to verify fail**
 
 ```bash
-cd /Users/mandalika/Documents/api && bun test src/test/inventory/fg/sheet/sheet.route.test.ts 2>&1 | head -20
+cd /Users/flamboyan/Documents/api && bun test src/test/inventory/fg/sheet/sheet.route.test.ts 2>&1 | head -20
 ```
 
 Expected: 404 for routes (not yet mounted) or module not found errors.
@@ -1387,7 +1387,7 @@ fgRoute.route("/sheet", sheetRoute);
 - [x] **Step 6: Run tests to verify pass**
 
 ```bash
-cd /Users/mandalika/Documents/api && bun test src/test/inventory/fg/sheet/sheet.route.test.ts
+cd /Users/flamboyan/Documents/api && bun test src/test/inventory/fg/sheet/sheet.route.test.ts
 ```
 
 Expected: 7 pass, 0 fail.
@@ -1395,7 +1395,7 @@ Expected: 7 pass, 0 fail.
 - [x] **Step 7: Verify existing FG routes still pass**
 
 ```bash
-cd /Users/mandalika/Documents/api && bun test src/test/inventory/fg
+cd /Users/flamboyan/Documents/api && bun test src/test/inventory/fg
 ```
 
 Expected: all pass.
@@ -1562,7 +1562,7 @@ describe("fg.service — sheet hooks", () => {
 - [x] **Step 2: Run to verify fail**
 
 ```bash
-cd /Users/mandalika/Documents/api && bun test src/test/inventory/fg/fg.service.sheet-hook.test.ts 2>&1 | head -30
+cd /Users/flamboyan/Documents/api && bun test src/test/inventory/fg/fg.service.sheet-hook.test.ts 2>&1 | head -30
 ```
 
 Expected: tests run but `enqueueSpy` call assertions fail (no calls yet — hooks not added).
@@ -1708,7 +1708,7 @@ export const clean = async (): Promise<{ count: number }> => {
 - [x] **Step 4: Run hook tests to verify pass**
 
 ```bash
-cd /Users/mandalika/Documents/api && bun test src/test/inventory/fg/fg.service.sheet-hook.test.ts
+cd /Users/flamboyan/Documents/api && bun test src/test/inventory/fg/fg.service.sheet-hook.test.ts
 ```
 
 Expected: 6 pass, 0 fail.
@@ -1716,7 +1716,7 @@ Expected: 6 pass, 0 fail.
 - [x] **Step 5: Verify all FG tests still pass**
 
 ```bash
-cd /Users/mandalika/Documents/api && bun test src/test/inventory/fg
+cd /Users/flamboyan/Documents/api && bun test src/test/inventory/fg
 ```
 
 Expected: all pass (existing service + route tests unaffected).
@@ -1724,7 +1724,7 @@ Expected: all pass (existing service + route tests unaffected).
 - [x] **Step 6: Type-check everything**
 
 ```bash
-cd /Users/mandalika/Documents/api && rtk tsc --noEmit
+cd /Users/flamboyan/Documents/api && rtk tsc --noEmit
 ```
 
 Expected: no errors.
@@ -1732,7 +1732,7 @@ Expected: no errors.
 - [x] **Step 7: Run full FG sheet suite**
 
 ```bash
-cd /Users/mandalika/Documents/api && bun test src/test/inventory/fg
+cd /Users/flamboyan/Documents/api && bun test src/test/inventory/fg
 ```
 
 Expected: all tests pass including all sheet subdirectory tests.
@@ -1751,7 +1751,7 @@ rtk git commit -m "feat(fg-sheet): add post-commit sheet sync hooks to fg.servic
 Full test run to verify nothing broken:
 
 ```bash
-cd /Users/mandalika/Documents/api && bun test src/test/inventory
+cd /Users/flamboyan/Documents/api && bun test src/test/inventory
 ```
 
 Expected: all pass. Ship when green.

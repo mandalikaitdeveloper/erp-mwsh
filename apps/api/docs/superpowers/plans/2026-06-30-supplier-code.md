@@ -257,7 +257,7 @@ import { BadRequestError, NotFoundError } from "../../lib/errors.js";
 import { ResponseSupplierSchema } from "../../modules/application/suppliers/supplier.schema.js";
 
 describe("SupplierService", () => {
-    const actor = "test-actor@mandalika.com";
+    const actor = "test-actor@flamboyan.com";
 
     beforeEach(async () => {
         await prisma.supplier.deleteMany();

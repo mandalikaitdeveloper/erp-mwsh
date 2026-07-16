@@ -5,7 +5,7 @@ import {
     QueryFGSchema,
 } from "@/features/inventory/fg/fg.schema";
 
-// A mandalika `/inventory/fg` row (origin/staging d94278e), exactly as the BE
+// A flamboyan `/inventory/fg` row (origin/staging d94278e), exactly as the BE
 // serialises it: slug identifier, status enum, flat category/size/unit, and the
 // planning fields nested under forecast_param.
 const sampleResponse = {
@@ -31,7 +31,7 @@ const sampleResponse = {
 };
 
 describe("ResponseFGSchema", () => {
-    it("parses a mandalika FG row with status + flat category/size/unit + nested forecast", () => {
+    it("parses a flamboyan FG row with status + flat category/size/unit + nested forecast", () => {
         const parsed = ResponseFGSchema.parse(sampleResponse);
         expect(parsed.size).toBe(60);
         expect(parsed.category).toBe("PARFUM");
@@ -135,7 +135,7 @@ describe("QueryFGSchema", () => {
         expect(parsed.status).toBe("PENDING");
     });
 
-    it("rejects take above the mandalika cap of 100", () => {
+    it("rejects take above the flamboyan cap of 100", () => {
         const res = QueryFGSchema.safeParse({ take: 200 });
         expect(res.success).toBe(false);
     });

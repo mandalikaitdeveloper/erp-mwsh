@@ -951,7 +951,7 @@ Mengikuti `frontend-dev-flow` §"Checklist Sebelum Commit", subset yang relevan 
     - `frontend-code-review` skill — review checklist.
     - `module-documentation` skill — generator dokumen ini.
 - **Konvensi global (BE)**: [`../../api/docs/AUTH.md`](../../api/docs/AUTH.md), [`ERROR_HANDLING.md`](../../api/docs/ERROR_HANDLING.md), [`CONVENTIONS.md`](../../api/docs/CONVENTIONS.md), [`DATABASE.md`](../../api/docs/DATABASE.md).
-- **Postman**: `api/docs/postman/erp-mandalika.postman_collection.json` → folder **Auth**.
+- **Postman**: `api/docs/postman/erp-flamboyan.postman_collection.json` → folder **Auth**.
 - **External**:
     - [TanStack Query — Mutations](https://tanstack.com/query/v5/docs/framework/react/guides/mutations)
     - [TanStack Router — File-based routing](https://tanstack.com/router/v1/docs/framework/react/guide/file-based-routing)

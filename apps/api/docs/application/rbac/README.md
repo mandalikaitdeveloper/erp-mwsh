@@ -45,6 +45,6 @@ Frontend modul `RBAC` mirror struktur backend:
 ## Cross-link
 
 - Frontend integration: [./frontend-integration.md](./frontend-integration.md)
-- Postman collection: [`api/docs/postman/erp-mandalika.postman_collection.json`](../../postman/erp-mandalika.postman_collection.json) — folder `RBAC`.
+- Postman collection: [`api/docs/postman/erp-flamboyan.postman_collection.json`](../../postman/erp-flamboyan.postman_collection.json) — folder `RBAC`.
 - Arsitektur: [ARCHITECTURE.md](../../ARCHITECTURE.md)
 - Database schema: [DATABASE.md](../../DATABASE.md)

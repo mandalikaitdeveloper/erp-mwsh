@@ -1,4 +1,4 @@
-# Hono Foundation Setup — ERP Mandalika API
+# Hono Foundation Setup — ERP Flamboyan API
 
 **Date:** 2026-06-13
 **Scope:** Foundation/boilerplate only — server, config, middleware, worker, logger, shared types. No business modules.

@@ -101,7 +101,7 @@ async function main() {
     const sampleFGs = [
         {
             code: "FG-MND-001",
-            name: "Mandalika Sunset Extrait 50ML",
+            name: "Flamboyan Sunset Extrait 50ML",
             size: 50,
             category: "Extrait De Parfum",
             unit: "PCS",
@@ -176,7 +176,7 @@ async function main() {
                     size_id: sizeRec.id,
                     category_id: catRec.id,
                     unit_id: unitRec.id,
-                    updated_by: "system@mandalika.local",
+                    updated_by: "system@flamboyan.local",
                 },
                 create: {
                     code: item.code,
@@ -188,7 +188,7 @@ async function main() {
                     category_id: catRec.id,
                     unit_id: unitRec.id,
                     description: `Seeded product: ${item.name}`,
-                    updated_by: "system@mandalika.local",
+                    updated_by: "system@flamboyan.local",
                 },
             });
 

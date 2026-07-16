@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-// Mirror of api-erp-mandalika inventory/rm/sheet/sheet.schema.ts (origin/staging
+// Mirror of api-erp-flamboyan inventory/rm/sheet/sheet.schema.ts (origin/staging
 // 64fc25d). DB → Google Sheet sync runs in the background on raw-material
 // create/update/softDelete/restore/forceDelete; the FE only surfaces the admin
 // resync endpoints. The BullMQ job payload (rawMaterialId) never leaves the API.

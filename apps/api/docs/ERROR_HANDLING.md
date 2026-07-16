@@ -1,4 +1,4 @@
-# Error Handling — ERP Mandalika
+# Error Handling — ERP Flamboyan
 
 Sumber kebenaran tunggal untuk error contract BE↔FE. Per-scope doc me-link ke sini — tidak menduplikasi.
 

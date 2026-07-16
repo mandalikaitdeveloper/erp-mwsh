@@ -35,7 +35,7 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
                     M
                 </span>
                 <div className="flex flex-col leading-none">
-                    <span className="text-sm font-bold tracking-tight">ERP Mandalika</span>
+                    <span className="text-sm font-bold tracking-tight">ERP Flamboyan</span>
                     <span className="mt-0.5 text-[10px] font-medium uppercase tracking-[0.2em] text-sidebar-foreground/40">
                         v1.0.0
                     </span>

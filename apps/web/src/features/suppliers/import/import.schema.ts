@@ -8,7 +8,7 @@ export type RequestExecuteSupplierImportDTO = z.infer<
   typeof RequestExecuteSupplierImportSchema
 >;
 
-// 1:1 mirror of the mandalika supplier `import.schema.ts` SupplierImportPreviewRow
+// 1:1 mirror of the flamboyan supplier `import.schema.ts` SupplierImportPreviewRow
 // (a9f2ea2). The CSV columns are SLUG/CODE/NAME/COUNTRY/PHONE/CURRENCY/SOURCE/ADDRESS;
 // each preview row echoes the sanitized values plus per-row fatal `errors` (row
 // skipped) and non-fatal `warnings` (4-case SLUG matrix — row still processed).

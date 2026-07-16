@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-// 1:1 mirror of api-erp-mandalika rbac/division/division.schema.ts.
+// 1:1 mirror of api-erp-flamboyan rbac/division/division.schema.ts.
 
 export const RequestDivisionSchema = z.object({
   name: z

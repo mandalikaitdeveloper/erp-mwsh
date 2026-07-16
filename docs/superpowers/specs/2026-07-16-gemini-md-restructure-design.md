@@ -34,7 +34,7 @@ Make `GEMINI.md` carry only what's genuinely Gemini/Antigravity-specific or not 
 # Antigravity & Gemini AI Agent Guidelines (GEMINI.md)
 
 Entry point for Google Antigravity (`agy`), Antigravity IDE, and Gemini AI agents in
-the **ERP Mandalika / Flamboyan Monorepo**. Read alongside the rest of
+the **ERP Flamboyan / Flamboyan Monorepo**. Read alongside the rest of
 `.gemini/settings.json`'s `guidelines` list (`CLAUDE.md`, `.claude/CLAUDE.md`,
 `.agents/prompt.txt`) — this file only carries what's Gemini/Antigravity-specific or
 not already covered there. Don't restate policy that lives in those files; point to
