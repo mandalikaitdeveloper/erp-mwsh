@@ -36,7 +36,7 @@ apps/web/src/app/(application)/inventory/rm/suppliers/fragrance/import/
 
 ## 2. Goal
 
-1. Move the Suppliers route tree to the top level, matching the BE module tier, and move its sidebar entry out of "Bahan Baku (RM)" into its own top-level nav item.
+1. Move the Suppliers route tree to the top level, matching the BE module tier, and move its sidebar entries out of "Bahan Baku (RM)" into two standalone top-level nav items (Supplier / Supplier Fragrance) — independently permission-gated, matching BE's separate RBAC namespaces.
 2. Add an export column-picker to both the Supplier master list and the Fragrance list, reusing one component since both share the exact same 11-column export contract.
 
 Non-goals: no BE changes (both `visibleColumns` support and the export column set already exist server-side), no changes to the RM-specific inline `supplier-picker.tsx` widget (API-only, no route coupling, confirmed via grep), no print/PDF (Suppliers has no print flow), no on-screen table column visibility toggle (separate concern from export columns).
@@ -69,23 +69,16 @@ Confirmed via full-repo grep: no test file hardcodes the old path; `features/inv
 
 ### 3.3 Sidebar (`components/layout/sidebar.config.ts`)
 
-Remove "Vendor RM" and "Vendor Fragrance" from the nested `Bahan Baku (RM)` group (lines 88–101). Add a new top-level item in the `Modules` group, peer to `Inventory`:
+Remove "Vendor RM" and "Vendor Fragrance" from the nested `Bahan Baku (RM)` group (lines 88–101). Add **two flat top-level items** in the `Modules` group, peer to `Inventory` — not one parent with children. BE keeps `supplier:*` and `supplier:fragrance:*` as fully independent permission namespaces (`apps/api/src/lib/permissions.ts` — 5 distinct `SUPPLIER.*` keys, 5 distinct `SUPPLIER.FRAGRANCE_*` keys, no shared parent gate), so a role can be granted one without the other. Nesting Fragrance under a "Suppliers" parent that requires either permission to even render would obscure that independence; two standalone items each gated on their own key make the RBAC boundary visible in the nav itself:
 
 ```ts
-{
-    title: "Suppliers",
-    icon: TruckElectric,
-    perm: [PERMISSIONS.supplier.read, PERMISSIONS.supplier.fragranceRead],
-    items: [
-        { title: "Vendor Supplier", url: "/suppliers", icon: TruckElectric, perm: PERMISSIONS.supplier.read },
-        { title: "Vendor Fragrance", url: "/suppliers/fragrance", icon: FlaskConical, perm: PERMISSIONS.supplier.fragranceRead },
-    ],
-},
+{ title: "Supplier", url: "/suppliers", icon: TruckElectric, perm: PERMISSIONS.supplier.read },
+{ title: "Supplier Fragrance", url: "/suppliers/fragrance", icon: FlaskConical, perm: PERMISSIONS.supplier.fragranceRead },
 ```
 
-Placed directly after `Inventory` in the `Modules` group. `perm` as an array = visible if the user holds at least one (existing `filterSidebarItems`/`isItemAllowed` semantics).
+Both placed directly after `Inventory` in the `Modules` group. Each is independently hidden/shown by `filterSidebarItems` per its own `perm` — no OR-array parent gate needed since there's no parent.
 
-`BLOCKED_SUBMODULES` (line ~147–168): remove the `"suppliers"` entry — it existed only to stop the old "Daftar RM" (`/inventory/rm`) item from lighting up while on `/inventory/rm/suppliers`; that prefix relationship no longer exists once Suppliers moves out. Keep `"fragrance"` — the same parent/child prefix problem still exists at the new location (`/suppliers` vs `/suppliers/fragrance`), so "Vendor Supplier" must not stay active while viewing the Fragrance page. Update the stale comment at line 159 to reference the new path.
+`BLOCKED_SUBMODULES` (line ~147–168): remove the `"suppliers"` entry — it existed only to stop the old "Daftar RM" (`/inventory/rm`) item from lighting up while on `/inventory/rm/suppliers`; that prefix relationship no longer exists once Suppliers moves out. Keep `"fragrance"` — "Supplier" (`/suppliers`) and "Supplier Fragrance" (`/suppliers/fragrance`) are still URL-prefix nested even though they're sibling nav items now, so `isPathActive` must keep blocking `"fragrance"` as a segment or "Supplier" would show active while viewing the Fragrance page. Update the stale comment at line 159 to reference the new items/path.
 
 ### 3.4 Risk
 
