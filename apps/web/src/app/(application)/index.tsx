@@ -2,7 +2,6 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Boxes, FileWarning, Package, ShoppingCart } from "lucide-react";
 import { KpiCard } from "@/components/dashboard/kpi-card";
-import { RecentTable } from "@/components/dashboard/recent-table";
 import { usePageTitle } from "@/components/providers/page-title";
 import { inventoryFgQueries } from "@/features/inventory/fg/fg.queries";
 import { inventoryRmQueries } from "@/features/inventory/rm/rm.queries";
@@ -72,8 +71,6 @@ function Dashboard() {
                     placeholder
                 />
             </div>
-
-            <RecentTable />
         </div>
     );
 }

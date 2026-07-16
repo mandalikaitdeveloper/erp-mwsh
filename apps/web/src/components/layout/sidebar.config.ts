@@ -100,13 +100,6 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
                         ],
                     },
                     { title: "Satuan UOM", url: "/master/unit", icon: Database },
-                    { label: "MONITORING" },
-                    {
-                        title: "Gerakan",
-                        url: "/inventory/fg/movement",
-                        icon: History,
-                        match: ["/inventory/rm/movement"],
-                    },
                 ],
             },
         ],
