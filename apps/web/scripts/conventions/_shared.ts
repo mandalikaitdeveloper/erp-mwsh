@@ -35,7 +35,12 @@ export const hookFiles = (p: Project): SourceFile[] =>
 export const componentFiles = (p: Project): SourceFile[] =>
     p
         .getSourceFiles()
-        .filter((sf) => sf.getFilePath().endsWith(".tsx") && sf.getFilePath().includes("/components/"));
+        .filter(
+            (sf) =>
+                sf.getFilePath().endsWith(".tsx") &&
+                sf.getFilePath().includes("/components/") &&
+                inFeatures(sf),
+        );
 
 export interface ExportedFn {
     name: string;
