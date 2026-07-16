@@ -6,7 +6,6 @@ import {
     Trash2,
     X,
     Printer,
-    Download,
     RefreshCw,
     FileSpreadsheet,
 } from "lucide-react";
@@ -34,6 +33,7 @@ import type { ResponseFGDTO } from "../fg.schema";
 
 import { FGSheetLinkButton } from "./fg-sheet-link-button";
 import { FGSheetSyncDrawer } from "./fg-sheet-sync-drawer";
+import { FGExportButton } from "./fg-export-button";
 import { useFGSheetSync } from "../sheet/use.sheet";
 import { useSetAtom } from "jotai";
 import { errorAtom } from "@/shared/store";
@@ -123,16 +123,7 @@ export function FGList() {
                         {printAll.isPending ? "Memuat..." : "Print PDF"}
                     </Button>
                     <Can perm={PERMISSIONS.inventory.fgRead}>
-                        <Button
-                            variant="outline"
-                            size="sm"
-                            className="font-bold border-border"
-                            disabled={exportCsv.isPending}
-                            onClick={() => exportCsv.mutate(table.queryParams)}
-                        >
-                            <Download className="h-4 w-4 mr-2" />
-                            {exportCsv.isPending ? "Mengekspor..." : "Export CSV"}
-                        </Button>
+                        <FGExportButton exportCsv={exportCsv} queryParams={table.queryParams} />
                     </Can>
                     <Can perm={PERMISSIONS.inventory.fgWrite}>
                         <FGSheetLinkButton />

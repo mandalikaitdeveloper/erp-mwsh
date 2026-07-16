@@ -130,7 +130,27 @@ export function useActionInventoryRM() {
         onError: (err) => setError({ message: err.message || "Gagal mengunduh data" }),
     });
 
-    return { softDelete, restore, hardDelete, clean, exportCsv };
+    const printAll = useMutation<ResponseRMDTO[], ApiClientError, QueryRMDTO>({
+        mutationFn: async (params) => {
+            const MAX_ROWS = 5000;
+            const PAGE_SIZE = 100; // flamboyan caps `take` at 100
+            const all: ResponseRMDTO[] = [];
+            let page = 1;
+            while (all.length < MAX_ROWS) {
+                const res = await rmService.list({ ...params, page, take: PAGE_SIZE });
+                all.push(...res.items);
+                if (res.items.length < PAGE_SIZE) break;
+                if (all.length >= (res.total ?? 0)) break;
+                page++;
+            }
+            return all.slice(0, MAX_ROWS);
+        },
+        onError: (err) => {
+            setError({ message: err.message || "Gagal memuat data untuk dicetak" });
+        },
+    });
+
+    return { softDelete, restore, hardDelete, clean, exportCsv, printAll };
 }
 
 export function useInventoryRMTableState() {

@@ -83,3 +83,36 @@ export const QueryFGSchema = z.object({
     visibleColumns: z.string().optional(),
 });
 export type QueryFGDTO = z.infer<typeof QueryFGSchema>;
+
+export const FG_EXPORT_COLUMN_KEYS = [
+    "slug",
+    "code",
+    "safety",
+    "name",
+    "category",
+    "gender",
+    "size",
+    "uom",
+    "distribution",
+    "zValue",
+    "leadTime",
+    "status",
+    "updatedBy",
+] as const;
+export type FGExportColumnKey = (typeof FG_EXPORT_COLUMN_KEYS)[number];
+
+export const FG_EXPORT_COLUMN_LABELS: Record<FGExportColumnKey, string> = {
+    slug: "SLUG",
+    code: "CODE",
+    safety: "SAFETY",
+    name: "NAME",
+    category: "CATEGORY",
+    gender: "GENDER",
+    size: "SIZE",
+    uom: "UOM",
+    distribution: "DISTRIBUTION",
+    zValue: "Z VALUE",
+    leadTime: "LEAD TIME",
+    status: "STATUS",
+    updatedBy: "UPDATED BY",
+};

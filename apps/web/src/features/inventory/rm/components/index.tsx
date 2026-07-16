@@ -4,11 +4,13 @@ import {
     Upload,
     Search,
     Trash2,
+    Printer,
     RefreshCw,
     Eraser,
     FileSpreadsheet,
 } from "lucide-react";
 import { Link } from "@tanstack/react-router";
+import { useSetAtom } from "jotai";
 import { usePageTitle } from "@/components/providers/page-title";
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -20,6 +22,7 @@ import { cn } from "@/lib/utils";
 import { Can } from "@/components/auth/can";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
+import { errorAtom } from "@/shared/store";
 import {
     useInventoryRMQuery,
     useInventoryRMTableState,
@@ -36,6 +39,7 @@ import { RMFilterDialog } from "./rm-filter-dialog";
 import { CreateRMDialog, EditRMDialog } from "./rm-form-dialog";
 import { CreateRMBody } from "./form/create";
 import { EditRMBody } from "./form/edit";
+import { printRMList } from "./rm-print";
 import type { ResponseRMDTO } from "../rm.schema";
 
 export function RMList() {
@@ -50,8 +54,9 @@ export function RMList() {
     const { data, meta, isLoading, isFetching, refetch } = useInventoryRMQuery(
         table.queryParams,
     );
-    const { softDelete, restore, hardDelete, clean, exportCsv } = useActionInventoryRM();
+    const { softDelete, restore, hardDelete, clean, exportCsv, printAll } = useActionInventoryRM();
     const sheetSync = useRMSheetSync();
+    const setError = useSetAtom(errorAtom);
 
     const { options: unitOptions } = useUnitSelector();
     const { options: categoryOptions } = useRMCategorySelector();
@@ -121,6 +126,31 @@ export function RMList() {
                     >
                         <RefreshCw className={cn("h-4 w-4 mr-2", isFetching && "animate-spin")} />
                         Refresh
+                    </Button>
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        className="font-bold border-border"
+                        disabled={printAll.isPending}
+                        onClick={() =>
+                            printAll.mutate(table.queryParams, {
+                                onSuccess: (rows) => {
+                                    const ok = printRMList(
+                                        rows,
+                                        `Daftar Raw Material (${rows.length} item)`,
+                                    );
+                                    if (!ok) {
+                                        setError({
+                                            message:
+                                                "Popup print diblokir browser. Izinkan popup untuk situs ini.",
+                                        });
+                                    }
+                                },
+                            })
+                        }
+                    >
+                        <Printer className="h-4 w-4 mr-2" />
+                        {printAll.isPending ? "Memuat..." : "Print PDF"}
                     </Button>
                     <Can perm={PERMISSIONS.inventory.rmRead}>
                         <RMExportButton exportCsv={exportCsv} queryParams={table.queryParams} />
