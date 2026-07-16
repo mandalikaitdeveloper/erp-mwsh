@@ -3,11 +3,6 @@ import { cn } from "@/lib/utils";
 
 export type EntityTab = { key: string; label: string; url: string };
 
-export const STOCK_TABS: EntityTab[] = [
-    { key: "FG", label: "Finished Goods", url: "/inventory/fg/stock" },
-    { key: "RM", label: "Raw Material", url: "/inventory/rm/stock" },
-];
-
 export const MOVEMENT_TABS: EntityTab[] = [
     { key: "FG", label: "Finished Goods", url: "/inventory/fg/movement" },
     { key: "RM", label: "Raw Material", url: "/inventory/rm/movement" },
