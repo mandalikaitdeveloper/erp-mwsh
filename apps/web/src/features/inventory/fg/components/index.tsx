@@ -8,7 +8,6 @@ import {
     Printer,
     Download,
     RefreshCw,
-    MoreHorizontal,
     FileSpreadsheet,
 } from "lucide-react";
 import type { RowSelectionState } from "@tanstack/react-table";
@@ -25,15 +24,6 @@ import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { cn } from "@/lib/utils";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
-import {
-    DropdownMenu,
-    DropdownMenuContent,
-    DropdownMenuItem,
-    DropdownMenuLabel,
-    DropdownMenuSeparator,
-    DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-
 import { useInventoryFGQuery, useInventoryFGTableState, useActionInventoryFG } from "../use.fg";
 import { FGColumns } from "./table/columns";
 import { CreateFGDialog, EditFGDialog } from "./fg-form-dialog";
@@ -97,29 +87,6 @@ export function FGList() {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2 mt-4 md:mt-0">
-                    <Can perm={PERMISSIONS.inventory.fgWrite}>
-                        <div className="flex items-center gap-2 border-r pr-2 border-border mr-1">
-                            <DropdownMenu>
-                                <DropdownMenuTrigger asChild>
-                                    <Button variant="outline" size="sm" className="font-bold border-border">
-                                        <FileSpreadsheet className="h-4 w-4 mr-2" /> Sync Sheet
-                                        <MoreHorizontal className="h-3.5 w-3.5 ml-1 opacity-50" />
-                                    </Button>
-                                </DropdownMenuTrigger>
-                                <DropdownMenuContent align="end" className="w-56">
-                                    <DropdownMenuLabel className="text-[10px] font-black uppercase text-muted-foreground">Google Sheet Sync</DropdownMenuLabel>
-                                    <DropdownMenuSeparator />
-                                    <DropdownMenuItem asChild>
-                                        <FGSheetLinkButton asMenuItem />
-                                    </DropdownMenuItem>
-                                    <DropdownMenuItem onClick={() => setSyncDrawerOpen(true)} className="cursor-pointer">
-                                        <RefreshCw className="h-4 w-4 mr-2" /> Sync Issues
-                                    </DropdownMenuItem>
-                                </DropdownMenuContent>
-                            </DropdownMenu>
-                        </div>
-                    </Can>
-
                     <Button
                         variant="outline"
                         size="sm"
@@ -130,11 +97,63 @@ export function FGList() {
                         <RefreshCw className={cn("h-4 w-4 mr-2", isFetching && "animate-spin")} />
                         {isFetching ? "Memuat..." : "Refresh"}
                     </Button>
-                    <Button variant="outline" size="sm" className="font-bold border-border" asChild>
-                        <Link to="/inventory/fg/import" className="flex items-center">
-                            <Upload className="h-4 w-4 mr-2" /> Import
-                        </Link>
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        className="font-bold border-border"
+                        disabled={printAll.isPending}
+                        onClick={() =>
+                            printAll.mutate(table.queryParams, {
+                                onSuccess: (rows) => {
+                                    const ok = printFGList(
+                                        rows,
+                                        `Daftar Finished Goods (${rows.length} item)`,
+                                    );
+                                    if (!ok) {
+                                        setError({
+                                            message:
+                                                "Popup print diblokir browser. Izinkan popup untuk situs ini.",
+                                        });
+                                    }
+                                },
+                            })
+                        }
+                    >
+                        <Printer className="h-4 w-4 mr-2" />
+                        {printAll.isPending ? "Memuat..." : "Print PDF"}
                     </Button>
+                    <Can perm={PERMISSIONS.inventory.fgRead}>
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            className="font-bold border-border"
+                            disabled={exportCsv.isPending}
+                            onClick={() => exportCsv.mutate(table.queryParams)}
+                        >
+                            <Download className="h-4 w-4 mr-2" />
+                            {exportCsv.isPending ? "Mengekspor..." : "Export CSV"}
+                        </Button>
+                    </Can>
+                    <Can perm={PERMISSIONS.inventory.fgWrite}>
+                        <FGSheetLinkButton />
+                    </Can>
+                    <Can perm={PERMISSIONS.inventory.fgWrite}>
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            className="font-bold border-border text-amber-700"
+                            onClick={() => setSyncDrawerOpen(true)}
+                        >
+                            <FileSpreadsheet className="h-4 w-4 mr-2" /> Sync Sheet
+                        </Button>
+                    </Can>
+                    <Can perm={PERMISSIONS.inventory.fgWrite}>
+                        <Button variant="outline" size="sm" className="font-bold border-border" asChild>
+                            <Link to="/inventory/fg/import" className="flex items-center">
+                                <Upload className="h-4 w-4 mr-2" /> Import
+                            </Link>
+                        </Button>
+                    </Can>
                     <Can perm={PERMISSIONS.inventory.fgWrite}>
                         <Button
                             size="sm"
@@ -174,45 +193,6 @@ export function FGList() {
                                 onReset={() => table.resetFilters()}
                             />
 
-                            <div className="flex items-center gap-2 ml-2">
-                                <Button
-                                    variant="outline"
-                                    size="sm"
-                                    className="h-9 font-bold border-border"
-                                    disabled={printAll.isPending}
-                                    onClick={() =>
-                                        printAll.mutate(table.queryParams, {
-                                            onSuccess: (rows) => {
-                                                const ok = printFGList(
-                                                    rows,
-                                                    `Daftar Finished Goods (${rows.length} item)`,
-                                                );
-                                                if (!ok) {
-                                                    setError({
-                                                        message:
-                                                            "Popup print diblokir browser. Izinkan popup untuk situs ini.",
-                                                    });
-                                                }
-                                            },
-                                        })
-                                    }
-                                >
-                                    <Printer className="h-4 w-4 mr-2" />
-                                    {printAll.isPending ? "Memuat..." : "Print PDF"}
-                                </Button>
-                                <Can perm={PERMISSIONS.inventory.fgRead}>
-                                    <Button
-                                        variant="outline"
-                                        size="sm"
-                                        className="h-9 font-bold border-border"
-                                        disabled={exportCsv.isPending}
-                                        onClick={() => exportCsv.mutate(table.queryParams)}
-                                    >
-                                        <Download className="h-4 w-4 mr-2" />
-                                        {exportCsv.isPending ? "Mengekspor..." : "Export CSV"}
-                                    </Button>
-                                </Can>
-                            </div>
                             {meta?.total !== undefined && (
                                 <span className="text-[11px] font-medium text-slate-500 whitespace-nowrap md:ml-2">
                                     <span className="font-bold text-slate-700">{meta.total}</span> hasil
