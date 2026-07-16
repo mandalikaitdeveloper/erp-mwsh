@@ -34,10 +34,11 @@ import type { ResponseFGDTO } from "../fg.schema";
 import { FGSheetLinkButton } from "./fg-sheet-link-button";
 import { FGSheetSyncDrawer } from "./fg-sheet-sync-drawer";
 import { FGExportButton } from "./fg-export-button";
+import { FGPrintButton } from "./fg-print-button";
 import { useFGSheetSync } from "../sheet/use.sheet";
 import { useSetAtom } from "jotai";
 import { errorAtom } from "@/shared/store";
-import { printFGList } from "./fg-print";
+import { printFGList, rowsFromResponseFG } from "./fg-print";
 
 export function FGList() {
     usePageTitle("Finished Goods");
@@ -97,31 +98,15 @@ export function FGList() {
                         <RefreshCw className={cn("h-4 w-4 mr-2", isFetching && "animate-spin")} />
                         {isFetching ? "Memuat..." : "Refresh"}
                     </Button>
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        className="font-bold border-border"
-                        disabled={printAll.isPending}
-                        onClick={() =>
-                            printAll.mutate(table.queryParams, {
-                                onSuccess: (rows) => {
-                                    const ok = printFGList(
-                                        rows,
-                                        `Daftar Finished Goods (${rows.length} item)`,
-                                    );
-                                    if (!ok) {
-                                        setError({
-                                            message:
-                                                "Popup print diblokir browser. Izinkan popup untuk situs ini.",
-                                        });
-                                    }
-                                },
+                    <FGPrintButton
+                        printAll={printAll}
+                        queryParams={table.queryParams}
+                        onPopupBlocked={() =>
+                            setError({
+                                message: "Popup print diblokir browser. Izinkan popup untuk situs ini.",
                             })
                         }
-                    >
-                        <Printer className="h-4 w-4 mr-2" />
-                        {printAll.isPending ? "Memuat..." : "Print PDF"}
-                    </Button>
+                    />
                     <Can perm={PERMISSIONS.inventory.fgRead}>
                         <FGExportButton exportCsv={exportCsv} queryParams={table.queryParams} />
                     </Can>
@@ -247,8 +232,10 @@ export function FGList() {
                                             const selectedRows = data.filter((r) =>
                                                 selectedSlugs.includes(r.slug),
                                             );
+                                            const { columns, rows } = rowsFromResponseFG(selectedRows);
                                             const ok = printFGList(
-                                                selectedRows,
+                                                columns,
+                                                rows,
                                                 `Daftar Finished Goods (${selectedRows.length} item)`,
                                             );
                                             if (!ok) {

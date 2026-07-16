@@ -1,15 +1,45 @@
-import type { ResponseFGDTO } from "../fg.schema";
-import { formatFGSize } from "../format";
+import type { ExportColumnDTO, ExportRowDTO } from "@erp/shared/inventory/fg/fg.schema";
+import { FG_EXPORT_COLUMN_LABELS, type ResponseFGDTO } from "../fg.schema";
+
+// Bulk row-selection print (toolbar's "N terpilih" banner) works off the
+// already-fetched list rows (ResponseFGDTO), not the export/print endpoint — so
+// it can only offer the subset of export columns that actually exist on that
+// shape (no forecast fields, no `slug`-only-visible variants).
+const BULK_PRINT_KEYS = ["code", "name", "category", "gender", "size", "uom", "status"] as const;
+
+export function rowsFromResponseFG(
+    items: ResponseFGDTO[],
+): { columns: ExportColumnDTO[]; rows: ExportRowDTO[] } {
+    return {
+        columns: BULK_PRINT_KEYS.map((key) => ({ key, label: FG_EXPORT_COLUMN_LABELS[key] })),
+        rows: items.map((fg) => ({
+            code: fg.code,
+            name: fg.name,
+            category: fg.category ?? "—",
+            gender: fg.gender,
+            size: fg.size ?? "—",
+            uom: fg.unit ?? "—",
+            status: fg.status,
+        })),
+    };
+}
 
 /**
- * Cetak daftar FG terpilih sebagai tabel "spreadsheet-style" di window baru.
- * Pakai window.open + auto-trigger print, BUKAN window.print() di-halaman utama
- * (yang akan ikut print sidebar/topbar/seluruh chrome website).
+ * Cetak baris FG terpilih (dan kolom terpilih) sebagai tabel "spreadsheet-style"
+ * di window baru. Pakai window.open + auto-trigger print, BUKAN window.print()
+ * di-halaman utama (yang akan ikut print sidebar/topbar/seluruh chrome website).
+ *
+ * `columns`/`rows` datang dari BE `GET /inventory/fg/export/print` — kolom &
+ * key yang sama persis dengan Export CSV, jadi print & export selalu konsisten.
  *
  * Kalau popup blocker aktif, kembalikan false agar caller bisa kasih warning.
  */
-export function printFGList(rows: ResponseFGDTO[], title = "Daftar Finished Goods"): boolean {
-    if (rows.length === 0) return false;
+export function printFGList(
+    columns: ExportColumnDTO[],
+    rows: ExportRowDTO[],
+    title = "Daftar Finished Goods",
+): boolean {
+    if (rows.length === 0 || columns.length === 0) return false;
 
     const win = window.open("", "_blank", "width=1024,height=720");
     if (!win) return false;
@@ -19,20 +49,20 @@ export function printFGList(rows: ResponseFGDTO[], title = "Daftar Finished Good
         timeStyle: "short",
     });
 
+    const thead = columns
+        .map((c) => `<th>${escapeHtml(c.label)}</th>`)
+        .join("");
+
     const tbody = rows
-        .map((r, i) => {
-            const sizeText = escapeHtml(formatFGSize(r.size, r.category));
-            return `
-            <tr>
-                <td class="num">${i + 1}</td>
-                <td class="mono">${escapeHtml(r.code ?? "")}</td>
-                <td>${escapeHtml(r.name ?? "")}</td>
-                <td>${escapeHtml(r.category ?? "—")}</td>
-                <td>${escapeHtml(r.gender ?? "")}</td>
-                <td class="num">${sizeText}</td>
-                <td>${escapeHtml(r.unit ?? "—")}</td>
-                <td>${escapeHtml(r.status ?? "—")}</td>
-            </tr>`;
+        .map((row, i) => {
+            const cells = columns
+                .map((c) => {
+                    const value = row[c.key];
+                    const isNum = typeof value === "number";
+                    return `<td class="${isNum ? "num" : ""}">${escapeHtml(String(value ?? "—"))}</td>`;
+                })
+                .join("");
+            return `<tr><td class="num">${i + 1}</td>${cells}</tr>`;
         })
         .join("");
 
@@ -85,10 +115,6 @@ export function printFGList(rows: ResponseFGDTO[], title = "Daftar Finished Good
         }
         tbody tr:nth-child(even) td { background: #f8fafc; }
         td.num { text-align: right; font-variant-numeric: tabular-nums; }
-        td.mono {
-            font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-            font-size: 10.5px;
-        }
         .toolbar {
             display: flex;
             gap: 8px;
@@ -129,16 +155,7 @@ export function printFGList(rows: ResponseFGDTO[], title = "Daftar Finished Good
     <div class="meta">Dicetak: ${escapeHtml(now)} &middot; Total: ${rows.length} item</div>
     <table>
         <thead>
-            <tr>
-                <th style="width:40px">#</th>
-                <th style="width:110px">Kode</th>
-                <th>Nama Produk</th>
-                <th style="width:120px">Tipe</th>
-                <th style="width:80px">Gender</th>
-                <th style="width:90px">Ukuran</th>
-                <th style="width:80px">UOM</th>
-                <th style="width:80px">Status</th>
-            </tr>
+            <tr><th style="width:40px">#</th>${thead}</tr>
         </thead>
         <tbody>${tbody}
         </tbody>

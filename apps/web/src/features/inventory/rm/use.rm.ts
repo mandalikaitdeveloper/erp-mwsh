@@ -8,6 +8,7 @@ import type { ApiClientError } from "@/lib/api";
 import { inventoryRmQueries } from "./rm.queries";
 import * as rmService from "./rm.service";
 import type { QueryRMDTO, RequestRMDTO, ResponseRMDTO } from "./rm.schema";
+import type { ResponseRMExportRowsDTO } from "@erp/shared/inventory/rm/rm.schema";
 
 // `useSearch` resolves `from` against the route ID (group included);
 // `useNavigate` resolves `from` against the fullPath (group stripped).
@@ -130,21 +131,10 @@ export function useActionInventoryRM() {
         onError: (err) => setError({ message: err.message || "Gagal mengunduh data" }),
     });
 
-    const printAll = useMutation<ResponseRMDTO[], ApiClientError, QueryRMDTO>({
-        mutationFn: async (params) => {
-            const MAX_ROWS = 5000;
-            const PAGE_SIZE = 100; // flamboyan caps `take` at 100
-            const all: ResponseRMDTO[] = [];
-            let page = 1;
-            while (all.length < MAX_ROWS) {
-                const res = await rmService.list({ ...params, page, take: PAGE_SIZE });
-                all.push(...res.items);
-                if (res.items.length < PAGE_SIZE) break;
-                if (all.length >= (res.total ?? 0)) break;
-                page++;
-            }
-            return all.slice(0, MAX_ROWS);
-        },
+    // Same shape/columns as exportCsv (BE exportRows shares the row-builder with
+    // exportCsv) — the print dialog's column picker reuses those exact keys.
+    const printAll = useMutation<ResponseRMExportRowsDTO, ApiClientError, QueryRMDTO>({
+        mutationFn: (params) => rmService.exportRows(params),
         onError: (err) => {
             setError({ message: err.message || "Gagal memuat data untuk dicetak" });
         },

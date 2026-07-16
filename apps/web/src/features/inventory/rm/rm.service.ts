@@ -1,5 +1,6 @@
 import { apiFetch, apiFetchBlob } from "@/lib/api";
 import type { RequestRMDTO, ResponseRMDTO, QueryRMDTO } from "./rm.schema";
+import type { ResponseRMExportRowsDTO } from "@erp/shared/inventory/rm/rm.schema";
 
 const BASE = "/inventory/rm";
 
@@ -74,4 +75,11 @@ export const exportCsv = (params: QueryRMDTO = {}): Promise<Blob> =>
     apiFetchBlob(`${BASE}/export`, {
         searchParams: toParams({ ...params, page: undefined, take: undefined }),
         headers: { Accept: "text/csv" },
+    });
+
+// JSON counterpart of exportCsv — same filter/column semantics, used by the
+// print column-picker instead of a CSV download.
+export const exportRows = (params: QueryRMDTO = {}): Promise<ResponseRMExportRowsDTO> =>
+    apiFetch(`${BASE}/export/print`, {
+        searchParams: toParams({ ...params, page: undefined, take: undefined }),
     });

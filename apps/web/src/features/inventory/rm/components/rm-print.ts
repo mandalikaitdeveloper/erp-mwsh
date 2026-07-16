@@ -1,14 +1,21 @@
-import type { ResponseRMDTO } from "../rm.schema";
+import type { ExportColumnDTO, ExportRowDTO } from "@erp/shared/inventory/rm/rm.schema";
 
 /**
- * Cetak daftar RM terpilih sebagai tabel "spreadsheet-style" di window baru.
- * Pakai window.open + auto-trigger print, BUKAN window.print() di-halaman utama
- * (yang akan ikut print sidebar/topbar/seluruh chrome website).
+ * Cetak baris RM terpilih (dan kolom terpilih) sebagai tabel "spreadsheet-style"
+ * di window baru. Pakai window.open + auto-trigger print, BUKAN window.print()
+ * di-halaman utama (yang akan ikut print sidebar/topbar/seluruh chrome website).
+ *
+ * `columns`/`rows` datang dari BE `GET /inventory/rm/export/print` — kolom &
+ * key yang sama persis dengan Export CSV, jadi print & export selalu konsisten.
  *
  * Kalau popup blocker aktif, kembalikan false agar caller bisa kasih warning.
  */
-export function printRMList(rows: ResponseRMDTO[], title = "Daftar Raw Material"): boolean {
-    if (rows.length === 0) return false;
+export function printRMList(
+    columns: ExportColumnDTO[],
+    rows: ExportRowDTO[],
+    title = "Daftar Raw Material",
+): boolean {
+    if (rows.length === 0 || columns.length === 0) return false;
 
     const win = window.open("", "_blank", "width=1024,height=720");
     if (!win) return false;
@@ -18,17 +25,20 @@ export function printRMList(rows: ResponseRMDTO[], title = "Daftar Raw Material"
         timeStyle: "short",
     });
 
+    const thead = columns
+        .map((c) => `<th>${escapeHtml(c.label)}</th>`)
+        .join("");
+
     const tbody = rows
-        .map((r, i) => {
-            return `
-            <tr>
-                <td class="num">${i + 1}</td>
-                <td class="mono">${escapeHtml(r.barcode ?? "—")}</td>
-                <td>${escapeHtml(r.name ?? "")}</td>
-                <td>${escapeHtml(r.raw_mat_category?.name ?? "—")}</td>
-                <td class="num">${r.min_stock ?? "—"}</td>
-                <td>${escapeHtml(r.unit ?? "—")}</td>
-            </tr>`;
+        .map((row, i) => {
+            const cells = columns
+                .map((c) => {
+                    const value = row[c.key];
+                    const isNum = typeof value === "number";
+                    return `<td class="${isNum ? "num" : ""}">${escapeHtml(String(value ?? "—"))}</td>`;
+                })
+                .join("");
+            return `<tr><td class="num">${i + 1}</td>${cells}</tr>`;
         })
         .join("");
 
@@ -81,10 +91,6 @@ export function printRMList(rows: ResponseRMDTO[], title = "Daftar Raw Material"
         }
         tbody tr:nth-child(even) td { background: #f8fafc; }
         td.num { text-align: right; font-variant-numeric: tabular-nums; }
-        td.mono {
-            font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-            font-size: 10.5px;
-        }
         .toolbar {
             display: flex;
             gap: 8px;
@@ -125,14 +131,7 @@ export function printRMList(rows: ResponseRMDTO[], title = "Daftar Raw Material"
     <div class="meta">Dicetak: ${escapeHtml(now)} &middot; Total: ${rows.length} item</div>
     <table>
         <thead>
-            <tr>
-                <th style="width:40px">#</th>
-                <th style="width:110px">Barcode</th>
-                <th>Nama Bahan Baku</th>
-                <th style="width:140px">Kategori</th>
-                <th style="width:90px">Min Stock</th>
-                <th style="width:80px">UOM</th>
-            </tr>
+            <tr><th style="width:40px">#</th>${thead}</tr>
         </thead>
         <tbody>${tbody}
         </tbody>

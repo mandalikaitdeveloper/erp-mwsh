@@ -4,7 +4,6 @@ import {
     Upload,
     Search,
     Trash2,
-    Printer,
     RefreshCw,
     Eraser,
     FileSpreadsheet,
@@ -35,11 +34,11 @@ import { useRMSheetSync } from "../sheet/use.sheet";
 import { RMColumns } from "./table/columns";
 import { RMSheetSyncDrawer } from "./rm-sheet-sync-drawer";
 import { RMExportButton } from "./rm-export-button";
+import { RMPrintButton } from "./rm-print-button";
 import { RMFilterDialog } from "./rm-filter-dialog";
 import { CreateRMDialog, EditRMDialog } from "./rm-form-dialog";
 import { CreateRMBody } from "./form/create";
 import { EditRMBody } from "./form/edit";
-import { printRMList } from "./rm-print";
 import type { ResponseRMDTO } from "../rm.schema";
 
 export function RMList() {
@@ -127,31 +126,15 @@ export function RMList() {
                         <RefreshCw className={cn("h-4 w-4 mr-2", isFetching && "animate-spin")} />
                         Refresh
                     </Button>
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        className="font-bold border-border"
-                        disabled={printAll.isPending}
-                        onClick={() =>
-                            printAll.mutate(table.queryParams, {
-                                onSuccess: (rows) => {
-                                    const ok = printRMList(
-                                        rows,
-                                        `Daftar Raw Material (${rows.length} item)`,
-                                    );
-                                    if (!ok) {
-                                        setError({
-                                            message:
-                                                "Popup print diblokir browser. Izinkan popup untuk situs ini.",
-                                        });
-                                    }
-                                },
+                    <RMPrintButton
+                        printAll={printAll}
+                        queryParams={table.queryParams}
+                        onPopupBlocked={() =>
+                            setError({
+                                message: "Popup print diblokir browser. Izinkan popup untuk situs ini.",
                             })
                         }
-                    >
-                        <Printer className="h-4 w-4 mr-2" />
-                        {printAll.isPending ? "Memuat..." : "Print PDF"}
-                    </Button>
+                    />
                     <Can perm={PERMISSIONS.inventory.rmRead}>
                         <RMExportButton exportCsv={exportCsv} queryParams={table.queryParams} />
                     </Can>

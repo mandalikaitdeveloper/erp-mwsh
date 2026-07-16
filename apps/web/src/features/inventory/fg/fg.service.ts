@@ -1,6 +1,7 @@
 import { apiFetch, apiFetchBlob } from "@/lib/api";
 import type { RequestFGDTO, ResponseFGDTO, QueryFGDTO } from "./fg.schema";
 import type { FGStatusEnumDTO } from "@erp/shared";
+import type { ResponseFGExportRowsDTO } from "@erp/shared/inventory/fg/fg.schema";
 
 const BASE = "/inventory/fg";
 
@@ -72,4 +73,11 @@ export const exportCsv = (params: QueryFGDTO = {}): Promise<Blob> =>
     apiFetchBlob(`${BASE}/export`, {
         searchParams: toParams({ ...params, page: undefined, take: undefined }),
         headers: { Accept: "text/csv" },
+    });
+
+// JSON counterpart of exportCsv — same filter/column semantics, used by the
+// print column-picker instead of a CSV download.
+export const exportRows = (params: QueryFGDTO = {}): Promise<ResponseFGExportRowsDTO> =>
+    apiFetch(`${BASE}/export/print`, {
+        searchParams: toParams({ ...params, page: undefined, take: undefined }),
     });
