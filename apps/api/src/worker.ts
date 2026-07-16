@@ -18,15 +18,30 @@ import { createRMSheetSyncWorker } from './modules/application/inventory/rm/shee
 
 const workers: Worker[] = [];
 
-function registerQueue(name: string, processor: Processor) {
-  const worker = new Worker(name, processor, { connection: bullConnection });
-
+// `error` fires for worker/connection-level faults (rare). `failed` fires per job
+// whose processor threw — this was previously unlistened for every queue except
+// activityLog (and there only to release a lock, not to log), so job failures were
+// silently swallowed by BullMQ instead of reaching the console/log file.
+function attachWorkerLogging(name: string, worker: Worker) {
   worker.on('error', (err) => {
-    logger.error(`Worker error on queue '${name}'`, { error: err.message });
+    logger.error(`Worker error on queue '${name}'`, { error: err.message, stack: err.stack });
   });
-
+  worker.on('failed', (job, err) => {
+    logger.error(`Job failed on queue '${name}'`, {
+      jobId: job?.id,
+      jobName: job?.name,
+      attemptsMade: job?.attemptsMade,
+      error: err.message,
+      stack: err.stack,
+    });
+  });
   workers.push(worker);
   logger.info(`Registered worker for queue: ${name}`);
+}
+
+function registerQueue(name: string, processor: Processor) {
+  const worker = new Worker(name, processor, { connection: bullConnection });
+  attachWorkerLogging(name, worker);
 }
 
 registerQueue(QUEUES.EXAMPLE, exampleProcessor);
@@ -37,73 +52,22 @@ bootstrapExchangeRate().catch((err) =>
 // registerQueue('export-csv', exportCsvProcessor);
 
 const activityLogWorker = new Worker(ACTIVITY_LOG_QUEUE, activityLogProcessor, { connection: bullConnection });
-activityLogWorker.on('error', (err) =>
-  logger.error(`Worker error on queue '${ACTIVITY_LOG_QUEUE}'`, { error: err.message }),
-);
 activityLogWorker.on('completed', async (job) => {
   if (job.name === 'clean') await redisClient.del(CLEAN_LOCK_KEY);
 });
 activityLogWorker.on('failed', async (job) => {
   if (job?.name === 'clean') await redisClient.del(CLEAN_LOCK_KEY);
 });
-workers.push(activityLogWorker);
-logger.info(`Registered worker for queue: ${ACTIVITY_LOG_QUEUE}`);
+attachWorkerLogging(ACTIVITY_LOG_QUEUE, activityLogWorker);
 
-const fgSheetWorker = createFGSheetSyncWorker();
-fgSheetWorker.on('error', (err) =>
-  logger.error(`Worker error on queue '${QUEUES.FG_SHEET_SYNC}'`, { error: err.message }),
-);
-workers.push(fgSheetWorker);
-logger.info(`Registered worker for queue: ${QUEUES.FG_SHEET_SYNC}`);
-
-const fgImportWorker = createFGImportWorker();
-fgImportWorker.on('error', (err) =>
-  logger.error(`Worker error on queue '${QUEUES.FG_IMPORT}'`, { error: err.message }),
-);
-workers.push(fgImportWorker);
-logger.info(`Registered worker for queue: ${QUEUES.FG_IMPORT}`);
-
-const rmImportWorker = createRMImportWorker();
-rmImportWorker.on('error', (err) =>
-  logger.error(`Worker error on queue '${QUEUES.RM_IMPORT}'`, { error: err.message }),
-);
-workers.push(rmImportWorker);
-logger.info(`Registered worker for queue: ${QUEUES.RM_IMPORT}`);
-
-const rmSheetSyncWorker = createRMSheetSyncWorker();
-rmSheetSyncWorker.on('error', (err) =>
-  logger.error(`Worker error on queue '${QUEUES.RM_SHEET_SYNC}'`, { error: err.message }),
-);
-workers.push(rmSheetSyncWorker);
-logger.info(`Registered worker for queue: ${QUEUES.RM_SHEET_SYNC}`);
-
-const supplierImportWorker = createSupplierImportWorker();
-supplierImportWorker.on('error', (err) =>
-  logger.error(`Worker error on queue '${QUEUES.SUPPLIER_IMPORT}'`, { error: err.message }),
-);
-workers.push(supplierImportWorker);
-logger.info(`Registered worker for queue: ${QUEUES.SUPPLIER_IMPORT}`);
-
-const supplierFragranceImportWorker = createSupplierFragranceImportWorker();
-supplierFragranceImportWorker.on('error', (err) =>
-  logger.error(`Worker error on queue '${QUEUES.SUPPLIER_FRAGRANCE_IMPORT}'`, { error: err.message }),
-);
-workers.push(supplierFragranceImportWorker);
-logger.info(`Registered worker for queue: ${QUEUES.SUPPLIER_FRAGRANCE_IMPORT}`);
-
-const supplierSheetSyncWorker = createSupplierSheetSyncWorker();
-supplierSheetSyncWorker.on('error', (err) =>
-  logger.error(`Worker error on queue '${QUEUES.SUPPLIER_SHEET_SYNC}'`, { error: err.message }),
-);
-workers.push(supplierSheetSyncWorker);
-logger.info(`Registered worker for queue: ${QUEUES.SUPPLIER_SHEET_SYNC}`);
-
-const supplierFragranceSheetSyncWorker = createSupplierFragranceSheetSyncWorker();
-supplierFragranceSheetSyncWorker.on('error', (err) =>
-  logger.error(`Worker error on queue '${QUEUES.SUPPLIER_FRAGRANCE_SHEET_SYNC}'`, { error: err.message }),
-);
-workers.push(supplierFragranceSheetSyncWorker);
-logger.info(`Registered worker for queue: ${QUEUES.SUPPLIER_FRAGRANCE_SHEET_SYNC}`);
+attachWorkerLogging(QUEUES.FG_SHEET_SYNC, createFGSheetSyncWorker());
+attachWorkerLogging(QUEUES.FG_IMPORT, createFGImportWorker());
+attachWorkerLogging(QUEUES.RM_IMPORT, createRMImportWorker());
+attachWorkerLogging(QUEUES.RM_SHEET_SYNC, createRMSheetSyncWorker());
+attachWorkerLogging(QUEUES.SUPPLIER_IMPORT, createSupplierImportWorker());
+attachWorkerLogging(QUEUES.SUPPLIER_FRAGRANCE_IMPORT, createSupplierFragranceImportWorker());
+attachWorkerLogging(QUEUES.SUPPLIER_SHEET_SYNC, createSupplierSheetSyncWorker());
+attachWorkerLogging(QUEUES.SUPPLIER_FRAGRANCE_SHEET_SYNC, createSupplierFragranceSheetSyncWorker());
 
 bootstrapActivityLogCleanup().catch((err) =>
   logger.error('Activity log cleanup bootstrap failed', { error: err.message }),
