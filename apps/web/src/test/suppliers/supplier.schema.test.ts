@@ -3,6 +3,8 @@ import {
     RequestSupplierSchema,
     ResponseSupplierSchema,
     QuerySupplierSchema,
+    SUPPLIER_EXPORT_COLUMN_KEYS,
+    SUPPLIER_EXPORT_COLUMN_LABELS,
 } from "@/features/suppliers/supplier.schema";
 
 describe("RequestSupplierSchema", () => {
@@ -81,5 +83,26 @@ describe("QuerySupplierSchema", () => {
     it("rejects an unknown sortBy / sortOrder", () => {
         expect(() => QuerySupplierSchema.parse({ sortBy: "foo" })).toThrow();
         expect(() => QuerySupplierSchema.parse({ sortOrder: "sideways" })).toThrow();
+    });
+
+    it("accepts visibleColumns as a comma-separated string", () => {
+        expect(
+            QuerySupplierSchema.parse({ visibleColumns: "slug,name,phone" }).visibleColumns,
+        ).toBe("slug,name,phone");
+    });
+});
+
+describe("SUPPLIER_EXPORT_COLUMN_KEYS / SUPPLIER_EXPORT_COLUMN_LABELS", () => {
+    it("has exactly the 11 BE canonical columns in BE order", () => {
+        expect(SUPPLIER_EXPORT_COLUMN_KEYS).toEqual([
+            "slug", "code", "name", "country", "phone", "currency", "source",
+            "addresses", "updated_by", "created_at", "updated_at",
+        ]);
+    });
+
+    it("has a label for every key", () => {
+        for (const key of SUPPLIER_EXPORT_COLUMN_KEYS) {
+            expect(SUPPLIER_EXPORT_COLUMN_LABELS[key]).toBeTruthy();
+        }
     });
 });

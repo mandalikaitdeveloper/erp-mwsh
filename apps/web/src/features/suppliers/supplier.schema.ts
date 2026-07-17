@@ -78,5 +78,35 @@ export const QuerySupplierSchema = z.object({
     sortBy: z.enum(SUPPLIER_SORT_KEYS).default("updated_at").optional(),
     sortOrder: z.enum(["asc", "desc"]).default("desc").optional(),
     trash: queryBool.default(false).optional(),
+    visibleColumns: z.string().trim().optional(),
 });
 export type QuerySupplierDTO = z.infer<typeof QuerySupplierSchema>;
+
+export const SUPPLIER_EXPORT_COLUMN_KEYS = [
+    "slug",
+    "code",
+    "name",
+    "country",
+    "phone",
+    "currency",
+    "source",
+    "addresses",
+    "updated_by",
+    "created_at",
+    "updated_at",
+] as const;
+export type SupplierExportColumnKey = (typeof SUPPLIER_EXPORT_COLUMN_KEYS)[number];
+
+export const SUPPLIER_EXPORT_COLUMN_LABELS: Record<SupplierExportColumnKey, string> = {
+    slug: "SLUG",
+    code: "CODE",
+    name: "NAME",
+    country: "COUNTRY",
+    phone: "PHONE",
+    currency: "CURRENCY",
+    source: "SOURCE",
+    addresses: "ADDRESS",
+    updated_by: "UPDATED BY",
+    created_at: "CREATED AT",
+    updated_at: "UPDATED AT",
+};
