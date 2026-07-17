@@ -309,3 +309,45 @@ describe("GET /api/app/suppliers/export", () => {
         );
     });
 });
+
+describe("GET /api/app/suppliers/export/print", () => {
+    const exportRowsSpy = spyOn(supplierService, "exportRows");
+
+    afterEach(() => { exportRowsSpy.mockReset(); });
+    afterAll(() => { exportRowsSpy.mockRestore(); });
+
+    it("200 — returns JSON { columns, rows } with valid Bearer token", async () => {
+        exportRowsSpy.mockResolvedValue({
+            columns: [{ key: "slug", label: "SLUG" }],
+            rows: [{ slug: "pt-test" }],
+        });
+        const res = await app.request("/api/app/suppliers/export/print", {
+            headers: auth(superToken),
+        });
+        expect(res.status).toBe(200);
+        const body = await res.json();
+        expect(body.data.columns).toEqual([{ key: "slug", label: "SLUG" }]);
+        expect(body.data.rows).toEqual([{ slug: "pt-test" }]);
+    });
+
+    it("401 — without Bearer token", async () => {
+        const res = await app.request("/api/app/suppliers/export/print");
+        expect(res.status).toBe(401);
+    });
+
+    it("403 — no supplier:read permission", async () => {
+        exportRowsSpy.mockResolvedValue({ columns: [], rows: [] });
+        const res = await app.request("/api/app/suppliers/export/print", {
+            headers: auth(noPermToken),
+        });
+        expect(res.status).toBe(403);
+    });
+
+    it("400 — when exportRows throws BadRequestError (too many rows)", async () => {
+        exportRowsSpy.mockRejectedValue(new BadRequestError("Data terlalu besar (50001 baris). Gunakan filter. Maks 50000 baris."));
+        const res = await app.request("/api/app/suppliers/export/print", {
+            headers: auth(superToken),
+        });
+        expect(res.status).toBe(400);
+    });
+});

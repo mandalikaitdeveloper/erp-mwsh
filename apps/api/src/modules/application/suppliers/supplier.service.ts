@@ -8,6 +8,7 @@ import type {
     RequestSupplierDTO,
     ResponseSupplierDTO,
     QuerySupplierDTO,
+    ResponseSupplierExportRowsDTO,
 } from "./supplier.schema.js";
 import ExcelJS from "exceljs";
 import {
@@ -224,7 +225,14 @@ export const cleanTrash = async (
     return { deleted: result.count };
 };
 
-export const exportCsv = async (query: QuerySupplierDTO): Promise<Buffer> => {
+type SupplierExportRow = Record<string, string | number>;
+
+// Shared by exportCsv (CSV download) and exportRows (JSON, for the FE print
+// column-picker) — same where/count-guard/sort/fetch, only the output format
+// differs downstream.
+const resolveSupplierExportRows = async (
+    query: QuerySupplierDTO,
+): Promise<{ allowedKeys: Array<keyof typeof SUPPLIER_EXPORT_ALL_HEADERS>; rows: SupplierExportRow[] }> => {
     const allKeys    = [...SUPPLIER_EXPORT_COLUMN_KEYS];
     const allowedKeys = query.visibleColumns
         ? query.visibleColumns
@@ -260,6 +268,26 @@ export const exportCsv = async (query: QuerySupplierDTO): Promise<Buffer> => {
 
     const items = await prisma.supplier.findMany({ where, orderBy });
 
+    const rows = items.map((row): SupplierExportRow => ({
+        slug:       row.slug,
+        code:       row.code,
+        name:       row.name,
+        country:    row.country    ?? "",
+        phone:      row.phone      ?? "",
+        currency:   row.currency,
+        source:     row.source,
+        addresses:  row.addresses  ?? "",
+        updated_by: row.updated_by ?? "",
+        created_at: row.created_at.toISOString(),
+        updated_at: row.updated_at.toISOString(),
+    }));
+
+    return { allowedKeys, rows };
+};
+
+export const exportCsv = async (query: QuerySupplierDTO): Promise<Buffer> => {
+    const { allowedKeys, rows } = await resolveSupplierExportRows(query);
+
     const wb    = new ExcelJS.Workbook();
     const sheet = wb.addWorksheet("Suppliers");
     sheet.columns = allowedKeys.map((key) => ({
@@ -267,23 +295,23 @@ export const exportCsv = async (query: QuerySupplierDTO): Promise<Buffer> => {
         key,
         width: 20,
     }));
-
-    items.forEach((row) => {
-        sheet.addRow({
-            slug:       row.slug,
-            code:       row.code,
-            name:       row.name,
-            country:    row.country    ?? "",
-            phone:      row.phone      ?? "",
-            currency:   row.currency,
-            source:     row.source,
-            addresses:  row.addresses  ?? "",
-            updated_by: row.updated_by ?? "",
-            created_at: row.created_at.toISOString(),
-            updated_at: row.updated_at.toISOString(),
-        });
-    });
+    rows.forEach((row) => sheet.addRow(row));
 
     // reason: ExcelJS types declare writeBuffer() → CsvStream, tapi runtime value adalah Buffer
     return wb.csv.writeBuffer() as unknown as Promise<Buffer>;
+};
+
+// JSON counterpart of exportCsv for the FE's print-preview column picker — same
+// filter/column resolution, no ExcelJS/CSV wrapping.
+export const exportRows = async (query: QuerySupplierDTO): Promise<ResponseSupplierExportRowsDTO> => {
+    const { allowedKeys, rows } = await resolveSupplierExportRows(query);
+    return {
+        columns: allowedKeys.map((key) => ({ key, label: SUPPLIER_EXPORT_ALL_HEADERS[key] })),
+        // Trim each row to allowedKeys — unlike exportCsv (ExcelJS's sheet.columns
+        // definition silently drops keys not listed there), rows here are plain
+        // objects and would otherwise leak every field regardless of the picker.
+        rows: rows.map((row) =>
+            Object.fromEntries(allowedKeys.map((key) => [key, row[key] as string | number])) as Record<string, string | number>,
+        ),
+    };
 };

@@ -15,6 +15,7 @@ import {
     restoreHandler,
     cleanTrashHandler,
     exportHandler,
+    exportRowsHandler,
 } from "./supplier.controller.js";
 import fragranceRoute from "./fragrance/fragrance.route.js";
 import importRoute from "./import/import.route.js";
@@ -54,6 +55,14 @@ supplierRoute.get(
     requirePerm("supplier:read"),
     validate("query", QuerySupplierSchema.omit({ page: true, take: true })),
     exportHandler,
+);
+
+// JSON counterpart of /export for the FE print column-picker — MUST be before /:slug
+supplierRoute.get(
+    "/export/print",
+    requirePerm("supplier:read"),
+    validate("query", QuerySupplierSchema.omit({ page: true, take: true })),
+    exportRowsHandler,
 );
 
 // Dynamic /:slug routes

@@ -74,3 +74,9 @@ export const exportHandler = async (c: Context) => {
         },
     });
 };
+
+export const exportRowsHandler = async (c: Context) => {
+    const query = getValidated<QuerySupplierDTO>(c, "query");
+    const data  = await supplierService.exportRows(query);
+    return sendSuccess(c, data, 200);
+};
