@@ -97,6 +97,82 @@ async function main() {
         },
     });
 
+    console.log("Seeding Suppliers...");
+    const sampleSuppliers = [
+        {
+            code: "SUP-001",
+            name: "Givaudan Fragrance Indonesia",
+            country: "Indonesia",
+            phone: "021-12345678",
+            source: "LOCAL" as const,
+            currency: "IDR" as const,
+            is_fragrance: true,
+        },
+        {
+            code: "SUP-002",
+            name: "Firmenich Asia Pte Ltd",
+            country: "Singapore",
+            phone: "+65-67890123",
+            source: "IMPORT" as const,
+            currency: "USD" as const,
+            is_fragrance: true,
+        },
+        {
+            code: "SUP-003",
+            name: "PT Kemasan Indah Sejahtera",
+            country: "Indonesia",
+            phone: "031-98765432",
+            source: "LOCAL" as const,
+            currency: "IDR" as const,
+            is_fragrance: false,
+        },
+        {
+            code: "SUP-004",
+            name: "International Flavors & Fragrances",
+            country: "United States",
+            phone: "+1-212-7654321",
+            source: "IMPORT" as const,
+            currency: "USD" as const,
+            is_fragrance: true,
+        },
+        {
+            code: "SUP-005",
+            name: "PT Botol Kaca Nusantara",
+            country: "Indonesia",
+            phone: "022-55667788",
+            source: "LOCAL" as const,
+            currency: "IDR" as const,
+            is_fragrance: false,
+        },
+    ];
+
+    for (const sp of sampleSuppliers) {
+        const spSlug = normalizeSlug(sp.code);
+        await prisma.supplier.upsert({
+            where: { code: sp.code },
+            update: {
+                name: sp.name,
+                country: sp.country,
+                phone: sp.phone,
+                source: sp.source,
+                currency: sp.currency,
+                is_fragrance: sp.is_fragrance,
+                updated_by: "system@flamboyan.local",
+            },
+            create: {
+                code: sp.code,
+                slug: spSlug,
+                name: sp.name,
+                country: sp.country,
+                phone: sp.phone,
+                source: sp.source,
+                currency: sp.currency,
+                is_fragrance: sp.is_fragrance,
+                updated_by: "system@flamboyan.local",
+            },
+        });
+    }
+
     console.log("Seeding Finish Goods...");
     const sampleFGs = [
         {
