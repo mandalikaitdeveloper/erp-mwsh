@@ -1,18 +1,38 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
+import { useSetAtom } from "jotai";
+import { useEffect } from "react";
+import { z } from "zod";
 import { Boxes, FileWarning, Package, ShoppingCart } from "lucide-react";
 import { KpiCard } from "@/components/dashboard/kpi-card";
 import { usePageTitle } from "@/components/providers/page-title";
 import { inventoryFgQueries } from "@/features/inventory/fg/fg.queries";
 import { inventoryRmQueries } from "@/features/inventory/rm/rm.queries";
+import { setErrorAtom } from "@/shared/store";
 import { formatNumber } from "@/lib/utils";
 
+const NoticeSchema = z.object({
+    notice: z.enum(["forbidden"]).optional(),
+});
+
 export const Route = createFileRoute("/(application)/")({
+    validateSearch: (search) => NoticeSchema.parse(search),
     component: Dashboard,
 });
 
 function Dashboard() {
     usePageTitle("Dashboard");
+    const navigate = useNavigate();
+    const setError = useSetAtom(setErrorAtom);
+    const { notice } = Route.useSearch();
+
+    useEffect(() => {
+        if (notice === "forbidden") {
+            setError({ message: "Anda tidak memiliki akses untuk halaman/aksi tersebut." });
+            navigate({ to: "/", search: {}, replace: true });
+        }
+    }, [notice, navigate, setError]);
+
     const today = new Date().toLocaleDateString("id-ID", {
         day: "numeric",
         month: "long",

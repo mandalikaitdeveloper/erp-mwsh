@@ -29,5 +29,10 @@ export function registerAuthBridge(): void {
         window.location.assign("/login?notice=inactive");
       }
     },
+    onForbidden: () => {
+      if (typeof window !== "undefined") {
+        window.location.assign("/?notice=forbidden");
+      }
+    },
   });
 }

@@ -15,6 +15,7 @@ function makeBridge(overrides: Partial<AuthBridge> = {}): AuthBridge {
     refresh: async () => {},
     onAuthFail: () => {},
     onAccountInactive: () => {},
+    onForbidden: () => {},
     ...overrides,
   };
 }
@@ -103,14 +104,16 @@ describe("apiFetch", () => {
     expect(onAccountInactive).toHaveBeenCalledTimes(1);
   });
 
-  it("on 403 permission-denied does NOT call onAccountInactive (stays logged in)", async () => {
+  it("on 403 permission-denied calls onForbidden but NOT onAccountInactive (stays logged in)", async () => {
     const onAccountInactive = vi.fn();
-    setAuthBridge(makeBridge({ getToken: () => "TOK", onAccountInactive }));
+    const onForbidden = vi.fn();
+    setAuthBridge(makeBridge({ getToken: () => "TOK", onAccountInactive, onForbidden }));
     vi.spyOn(globalThis, "fetch").mockResolvedValue(
       jsonResponse(403, { success: false, message: "Permission required: inventory:view" }),
     );
 
     await expect(apiFetch("/ping")).rejects.toBeInstanceOf(ApiClientError);
     expect(onAccountInactive).not.toHaveBeenCalled();
+    expect(onForbidden).toHaveBeenCalledTimes(1);
   });
 });

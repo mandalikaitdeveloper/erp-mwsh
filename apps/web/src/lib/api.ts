@@ -48,6 +48,8 @@ export interface AuthBridge {
   onAuthFail: () => void
   /** Backend `requireActive` rejected a non-ACTIVE account (403). Clear session + redirect. */
   onAccountInactive: () => void
+  /** Backend `requirePerm` rejected a request (403, non-inactive). Hard redirect to dashboard with notice. */
+  onForbidden: () => void
 }
 
 let authBridge: AuthBridge | null = null
@@ -163,6 +165,9 @@ export async function apiFetch<T>(path: string, options: RequestOptions = {}): P
         ? String((payload as { message: unknown }).message)
         : `Request gagal (${res.status})`
     handleInactive(res.status, message)
+    if (res.status === 403 && message !== ACCOUNT_INACTIVE_MESSAGE) {
+      authBridge?.onForbidden()
+    }
     throw new ApiClientError(res.status, message, payload)
   }
 
@@ -188,6 +193,9 @@ export async function apiFetchBlob(path: string, options: RequestOptions = {}): 
         ? String((payload as { message: unknown }).message)
         : `Request gagal (${res.status})`
     handleInactive(res.status, message)
+    if (res.status === 403 && message !== ACCOUNT_INACTIVE_MESSAGE) {
+      authBridge?.onForbidden()
+    }
     throw new ApiClientError(res.status, message, payload)
   }
 
