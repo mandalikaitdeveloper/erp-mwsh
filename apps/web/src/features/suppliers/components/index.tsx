@@ -23,6 +23,7 @@ import { SupplierColumns } from "./table/columns";
 import { SupplierFormDialog } from "./supplier-form-dialog";
 import { SupplierSheetSyncDrawer } from "./supplier-sheet-sync-drawer";
 import { SupplierExportButton } from "./supplier-export-button";
+import { SupplierPrintButton } from "./supplier-print-button";
 import type { ResponseSupplierDTO } from "../supplier.schema";
 
 export function SupplierList() {
@@ -38,7 +39,7 @@ export function SupplierList() {
     const [sheetOpen, setSheetOpen] = useState(false);
 
     const { data, meta, isLoading, isFetching, refetch } = useSupplierQuery(table.queryParams);
-    const { remove, restore, clean, exportCsv } = useSupplierActions();
+    const { remove, restore, clean, exportCsv, printAll } = useSupplierActions();
     const sheetSync = useSupplierSheetSync();
 
     const columns = useMemo(
@@ -98,6 +99,15 @@ export function SupplierList() {
                     </Button>
                     <Can perm={PERMISSIONS.supplier.read}>
                         <SupplierExportButton exportCsv={exportCsv} queryParams={table.queryParams} />
+                    </Can>
+                    <Can perm={PERMISSIONS.supplier.read}>
+                        <SupplierPrintButton
+                            printAll={printAll}
+                            queryParams={table.queryParams}
+                            onPopupBlocked={() =>
+                                alert("Popup browser diblokir. Izinkan popup untuk cetak.")
+                            }
+                        />
                     </Can>
                     <Can perm={PERMISSIONS.supplier.update}>
                         <Button

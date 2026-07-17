@@ -23,6 +23,7 @@ import { FragranceColumns } from "./table/columns";
 import { FragranceSheetSyncDrawer } from "./fragrance-sheet-sync-drawer";
 import { FragranceFormDialog } from "./fragrance-form-dialog";
 import { SupplierExportButton } from "../../components/supplier-export-button";
+import { SupplierPrintButton } from "../../components/supplier-print-button";
 import type { ResponseFragranceDTO } from "../fragrance.schema";
 
 export function FragranceList() {
@@ -38,7 +39,7 @@ export function FragranceList() {
     const [sheetOpen, setSheetOpen] = useState(false);
 
     const { data, meta, isLoading, isFetching, refetch } = useFragranceQuery(table.queryParams);
-    const { remove, restore, clean, exportCsv } = useFragranceActions();
+    const { remove, restore, clean, exportCsv, printAll } = useFragranceActions();
     const sheetSync = useFragranceSheetSync();
 
     const columns = useMemo(
@@ -98,6 +99,15 @@ export function FragranceList() {
                     </Button>
                     <Can perm={PERMISSIONS.supplier.fragranceRead}>
                         <SupplierExportButton exportCsv={exportCsv} queryParams={table.queryParams} />
+                    </Can>
+                    <Can perm={PERMISSIONS.supplier.fragranceRead}>
+                        <SupplierPrintButton
+                            printAll={printAll}
+                            queryParams={table.queryParams}
+                            onPopupBlocked={() =>
+                                alert("Popup browser diblokir. Izinkan popup untuk cetak.")
+                            }
+                        />
                     </Can>
                     <Can perm={PERMISSIONS.supplier.fragranceUpdate}>
                         <Button
