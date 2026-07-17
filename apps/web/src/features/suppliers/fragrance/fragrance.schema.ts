@@ -13,6 +13,9 @@ export {
     SUPPLIER_SOURCE_VALUES as FRAGRANCE_SOURCE_VALUES,
     SUPPLIER_CURRENCY_VALUES as FRAGRANCE_CURRENCY_VALUES,
     SUPPLIER_SORT_KEYS as FRAGRANCE_SORT_KEYS,
+    ExportColumnSchema,
+    ExportRowSchema,
+    ResponseSupplierExportRowsSchema as ResponseFragranceExportRowsSchema,
 } from "../supplier.schema";
 
 export type {
@@ -20,4 +23,7 @@ export type {
     ResponseSupplierDTO as ResponseFragranceDTO,
     QuerySupplierDTO as QueryFragranceDTO,
     ParamSupplierDTO as ParamFragranceDTO,
+    ExportColumnDTO,
+    ExportRowDTO,
+    ResponseSupplierExportRowsDTO as ResponseFragranceExportRowsDTO,
 } from "../supplier.schema";
