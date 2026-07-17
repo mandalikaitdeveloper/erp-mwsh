@@ -1,11 +1,10 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { Plus, Search, FilterX, Trash2, RefreshCw } from "lucide-react";
 import { usePageTitle } from "@/components/providers/page-title";
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
-import { DataTable } from "@/components/ui/table/data";
-import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
+
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { Can } from "@/components/auth/can";
 import { usePermissions } from "@/features/auth/use.permissions";
@@ -18,7 +17,7 @@ import {
     useWarehouseTableState,
     useWarehouseActions,
 } from "../use.warehouse";
-import { WarehouseColumns } from "./table/columns";
+import { WarehouseCardGrid, WarehouseCardGridSkeleton } from "./warehouse-card-grid";
 import { WarehouseFormDialog } from "./warehouse-form-dialog";
 import { WAREHOUSE_TYPE_LABELS, type ResponseWarehouseDTO } from "../warehouse.schema";
 
@@ -36,32 +35,7 @@ export function WarehouseList() {
     const { data, meta, isLoading, isFetching, refetch } = useWarehouseQuery(table.queryParams);
     const { remove, restore, clean } = useWarehouseActions();
 
-    const columns = useMemo(
-        () =>
-            WarehouseColumns({
-                sortBy: table.sortBy,
-                sortOrder: table.sortOrder,
-                onSort: table.onSort,
-                onEdit: setEditing,
-                onDelete: (slug) => remove.mutate(slug),
-                onRestore: (slug) => restore.mutate(slug),
-                isTrashMode: table.isTrashMode,
-                canWrite,
-                canDelete,
-                canRestore,
-            }),
-        [
-            table.sortBy,
-            table.sortOrder,
-            table.onSort,
-            table.isTrashMode,
-            remove,
-            restore,
-            canWrite,
-            canDelete,
-            canRestore,
-        ],
-    );
+
 
     const isTableLoading = isLoading || isFetching;
 
@@ -208,20 +182,22 @@ export function WarehouseList() {
 
                 <CardContent className="p-6 border-t border-border">
                     {isTableLoading ? (
-                        <div className="p-6">
-                            <TableSkeleton />
-                        </div>
+                        <WarehouseCardGridSkeleton />
                     ) : (
-                        <DataTable
-                            tableId="warehouse-table"
-                            columns={columns}
+                        <WarehouseCardGrid
                             data={data}
                             page={table.queryParams.page || 1}
                             pageSize={table.queryParams.take || 25}
                             total={meta?.total ?? 0}
                             onPageChange={table.setPage}
                             onPageSizeChange={table.setPageSize}
-                            getRowId={(row: ResponseWarehouseDTO) => row.slug}
+                            onEdit={setEditing}
+                            onDelete={(slug) => remove.mutate(slug)}
+                            onRestore={(slug) => restore.mutate(slug)}
+                            isTrashMode={table.isTrashMode}
+                            canWrite={canWrite}
+                            canDelete={canDelete}
+                            canRestore={canRestore}
                         />
                     )}
                 </CardContent>
