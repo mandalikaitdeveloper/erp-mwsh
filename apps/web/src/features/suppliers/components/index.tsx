@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Plus, Search, FilterX, Trash2, RefreshCw, Upload, Download, FileSpreadsheet } from "lucide-react";
+import { Plus, Search, FilterX, Trash2, RefreshCw, Upload, FileSpreadsheet } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import { usePageTitle } from "@/components/providers/page-title";
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
@@ -22,6 +22,7 @@ import { useSupplierSheetSync } from "../sheet/use.sheet";
 import { SupplierColumns } from "./table/columns";
 import { SupplierFormDialog } from "./supplier-form-dialog";
 import { SupplierSheetSyncDrawer } from "./supplier-sheet-sync-drawer";
+import { SupplierExportButton } from "./supplier-export-button";
 import type { ResponseSupplierDTO } from "../supplier.schema";
 
 export function SupplierList() {
@@ -96,16 +97,7 @@ export function SupplierList() {
                         {isFetching ? "Memuat..." : "Refresh"}
                     </Button>
                     <Can perm={PERMISSIONS.supplier.read}>
-                        <Button
-                            variant="outline"
-                            size="sm"
-                            className="font-bold border-border"
-                            disabled={exportCsv.isPending}
-                            onClick={() => exportCsv.mutate(table.queryParams)}
-                        >
-                            <Download className="h-4 w-4 mr-2" />
-                            {exportCsv.isPending ? "Mengekspor..." : "Export CSV"}
-                        </Button>
+                        <SupplierExportButton exportCsv={exportCsv} queryParams={table.queryParams} />
                     </Can>
                     <Can perm={PERMISSIONS.supplier.update}>
                         <Button

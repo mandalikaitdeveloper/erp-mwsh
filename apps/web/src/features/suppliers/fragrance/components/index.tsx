@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Plus, Search, FilterX, Trash2, RefreshCw, Upload, Download, FileSpreadsheet } from "lucide-react";
+import { Plus, Search, FilterX, Trash2, RefreshCw, Upload, FileSpreadsheet } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import { usePageTitle } from "@/components/providers/page-title";
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
@@ -22,6 +22,7 @@ import { useFragranceSheetSync } from "../sheet/use.sheet";
 import { FragranceColumns } from "./table/columns";
 import { FragranceSheetSyncDrawer } from "./fragrance-sheet-sync-drawer";
 import { FragranceFormDialog } from "./fragrance-form-dialog";
+import { SupplierExportButton } from "../../components/supplier-export-button";
 import type { ResponseFragranceDTO } from "../fragrance.schema";
 
 export function FragranceList() {
@@ -96,16 +97,7 @@ export function FragranceList() {
                         {isFetching ? "Memuat..." : "Refresh"}
                     </Button>
                     <Can perm={PERMISSIONS.supplier.fragranceRead}>
-                        <Button
-                            variant="outline"
-                            size="sm"
-                            className="font-bold border-border"
-                            disabled={exportCsv.isPending}
-                            onClick={() => exportCsv.mutate(table.queryParams)}
-                        >
-                            <Download className="h-4 w-4 mr-2" />
-                            {exportCsv.isPending ? "Mengekspor..." : "Export CSV"}
-                        </Button>
+                        <SupplierExportButton exportCsv={exportCsv} queryParams={table.queryParams} />
                     </Can>
                     <Can perm={PERMISSIONS.supplier.fragranceUpdate}>
                         <Button
