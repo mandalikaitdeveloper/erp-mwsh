@@ -281,3 +281,42 @@ describe("fragranceService.exportCsv", () => {
         expect(result.success).toBe(true);
     });
 });
+
+describe("fragranceService.exportRows", () => {
+    let origCount:   typeof prisma.supplier.count;
+    let origFindMany: typeof prisma.supplier.findMany;
+
+    beforeEach(() => {
+        origCount    = prisma.supplier.count;
+        origFindMany = prisma.supplier.findMany;
+        prisma.supplier.count    = (() => Promise.resolve(1)) as typeof prisma.supplier.count;
+        prisma.supplier.findMany = (() => Promise.resolve([mockFragranceForExport])) as typeof prisma.supplier.findMany;
+    });
+
+    afterEach(() => {
+        prisma.supplier.count    = origCount;
+        prisma.supplier.findMany = origFindMany;
+    });
+
+    it("returns all 11 columns by default, same shape as exportCsv", async () => {
+        const data = await FragranceService.exportRows({});
+        expect(data.columns).toHaveLength(11);
+        expect(data.rows).toHaveLength(1);
+    });
+
+    it("visibleColumns filters both columns and each row's keys", async () => {
+        const data = await FragranceService.exportRows({ visibleColumns: "slug,code,name" });
+        expect(data.columns.map((c) => c.key)).toEqual(["slug", "code", "name"]);
+        expect(Object.keys(data.rows[0]!).sort()).toEqual(["code", "name", "slug"]);
+    });
+
+    it("invalid visibleColumns keys are silently ignored", async () => {
+        const data = await FragranceService.exportRows({ visibleColumns: "slug,INVALID_KEY" });
+        expect(data.columns.map((c) => c.key)).toEqual(["slug"]);
+    });
+
+    it("throws BadRequestError when count > SUPPLIER_EXPORT_MAX_ROWS", async () => {
+        prisma.supplier.count = (() => Promise.resolve(SUPPLIER_EXPORT_MAX_ROWS + 1)) as typeof prisma.supplier.count;
+        await expect(FragranceService.exportRows({})).rejects.toMatchObject({ statusCode: 400 });
+    });
+});

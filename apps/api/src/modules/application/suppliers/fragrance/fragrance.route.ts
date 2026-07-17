@@ -15,6 +15,7 @@ import {
     restoreHandler,
     cleanTrashHandler,
     exportHandler,
+    exportRowsHandler,
 } from "./fragrance.controller.js";
 import fragImportRoute from "./import/import.route.js";
 import sheetRoute from "./sheet/sheet.route.js";
@@ -44,6 +45,13 @@ fragranceRoute.get("/export",
     requirePerm("supplier:fragrance:read"),
     validate("query", QueryFragranceSchema.omit({ page: true, take: true })),
     exportHandler,
+);
+
+// JSON counterpart of /export for the FE print column-picker — MUST be before /:slug
+fragranceRoute.get("/export/print",
+    requirePerm("supplier:fragrance:read"),
+    validate("query", QueryFragranceSchema.omit({ page: true, take: true })),
+    exportRowsHandler,
 );
 
 fragranceRoute.route("/import", fragImportRoute);

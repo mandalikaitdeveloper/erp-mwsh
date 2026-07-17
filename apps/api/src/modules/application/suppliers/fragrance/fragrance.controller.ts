@@ -74,3 +74,9 @@ export const exportHandler = async (c: Context) => {
         },
     });
 };
+
+export const exportRowsHandler = async (c: Context) => {
+    const query = getValidated<QueryFragranceDTO>(c, "query");
+    const data  = await fragranceService.exportRows(query);
+    return sendSuccess(c, data, 200);
+};

@@ -249,3 +249,45 @@ describe("GET /api/app/suppliers/fragrance/export", () => {
         );
     });
 });
+
+describe("GET /api/app/suppliers/fragrance/export/print", () => {
+    const exportRowsSpy = spyOn(fragranceService, "exportRows");
+
+    afterEach(() => { exportRowsSpy.mockReset(); });
+    afterAll(() => { exportRowsSpy.mockRestore(); });
+
+    it("200 — returns JSON { columns, rows } with valid Bearer token", async () => {
+        exportRowsSpy.mockResolvedValue({
+            columns: [{ key: "slug", label: "SLUG" }],
+            rows: [{ slug: "fragrance-test" }],
+        });
+        const res = await app.request("/api/app/suppliers/fragrance/export/print", {
+            headers: auth(superToken),
+        });
+        expect(res.status).toBe(200);
+        const body = await res.json();
+        expect(body.data.columns).toEqual([{ key: "slug", label: "SLUG" }]);
+        expect(body.data.rows).toEqual([{ slug: "fragrance-test" }]);
+    });
+
+    it("401 — without Bearer token", async () => {
+        const res = await app.request("/api/app/suppliers/fragrance/export/print");
+        expect(res.status).toBe(401);
+    });
+
+    it("403 — no supplier:fragrance:read permission", async () => {
+        exportRowsSpy.mockResolvedValue({ columns: [], rows: [] });
+        const res = await app.request("/api/app/suppliers/fragrance/export/print", {
+            headers: auth(noPermToken),
+        });
+        expect(res.status).toBe(403);
+    });
+
+    it("400 — when exportRows throws BadRequestError (too many rows)", async () => {
+        exportRowsSpy.mockRejectedValue(new BadRequestError("Data terlalu besar (50001 baris). Gunakan filter. Maks 50000 baris."));
+        const res = await app.request("/api/app/suppliers/fragrance/export/print", {
+            headers: auth(superToken),
+        });
+        expect(res.status).toBe(400);
+    });
+});

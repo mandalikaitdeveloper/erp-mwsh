@@ -8,4 +8,10 @@ export {
   ParamSupplierSchema    as ParamFragranceSchema,
   type ParamSupplierDTO       as ParamFragranceDTO,
   SUPPLIER_SORT_KEYS     as FRAGRANCE_SORT_KEYS,
+  type ResponseSupplierExportRowsDTO,
+  ExportColumnSchema,
+  type ExportColumnDTO,
+  ExportRowSchema,
+  type ExportRowDTO,
+  ResponseSupplierExportRowsSchema,
 } from "@erp/shared/suppliers/supplier.schema";
