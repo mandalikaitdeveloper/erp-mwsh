@@ -39,6 +39,7 @@ const GATED = [
     "Inventory",
     "Gudang",
     "Toko / Outlet",
+    "Suppliers",
     "Pengaturan",
     "Manajemen User",
     "Log Aktivitas",
@@ -115,4 +116,29 @@ describe("sidebar permission filtering", () => {
         expect(titles.has("Manajemen User")).toBe(false);
         expect(titles.has("Inventory")).toBe(false);
     });
+
+    it("shows Suppliers and General only for a holder of supplier:read", () => {
+        const can = canFrom([PERMISSIONS.supplier.read]);
+        const titles = titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, can));
+        expect(titles.has("Suppliers")).toBe(true);
+        expect(titles.has("General")).toBe(true);
+        expect(titles.has("Fragrance")).toBe(false);
+    });
+
+    it("shows Suppliers and Fragrance only for a holder of supplier:fragrance:read", () => {
+        const can = canFrom([PERMISSIONS.supplier.fragranceRead]);
+        const titles = titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, can));
+        expect(titles.has("Suppliers")).toBe(true);
+        expect(titles.has("General")).toBe(false);
+        expect(titles.has("Fragrance")).toBe(true);
+    });
+
+    it("shows both General and Fragrance inside Suppliers for a holder of both permissions", () => {
+        const can = canFrom([PERMISSIONS.supplier.read, PERMISSIONS.supplier.fragranceRead]);
+        const titles = titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, can));
+        expect(titles.has("Suppliers")).toBe(true);
+        expect(titles.has("General")).toBe(true);
+        expect(titles.has("Fragrance")).toBe(true);
+    });
 });
+

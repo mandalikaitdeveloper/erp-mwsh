@@ -100,16 +100,23 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
                 ],
             },
             {
-                title: "Supplier",
-                url: "/suppliers",
+                title: "Suppliers",
                 icon: TruckElectric,
-                perm: PERMISSIONS.supplier.read,
-            },
-            {
-                title: "Supplier Fragrance",
-                url: "/suppliers/fragrance",
-                icon: FlaskConical,
-                perm: PERMISSIONS.supplier.fragranceRead,
+                perm: [PERMISSIONS.supplier.read, PERMISSIONS.supplier.fragranceRead],
+                items: [
+                    {
+                        title: "General",
+                        url: "/suppliers",
+                        icon: TruckElectric,
+                        perm: PERMISSIONS.supplier.read,
+                    },
+                    {
+                        title: "Fragrance",
+                        url: "/suppliers/fragrance",
+                        icon: FlaskConical,
+                        perm: PERMISSIONS.supplier.fragranceRead,
+                    },
+                ],
             },
         ],
     },
@@ -164,8 +171,8 @@ const BLOCKED_SUBMODULES = new Set([
     "type",
     "size",
     "unit",
-    // "Supplier" (/suppliers) must not stay active on its /fragrance child —
-    // that child has its own "Supplier Fragrance" nav item.
+    // "General" (/suppliers) inside the Suppliers group must not stay active on
+    // its /fragrance child — that child has its own "Fragrance" nav item.
     "fragrance",
     "categories",
     "units",
