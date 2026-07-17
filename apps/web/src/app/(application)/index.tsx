@@ -8,7 +8,7 @@ import { KpiCard } from "@/components/dashboard/kpi-card";
 import { usePageTitle } from "@/components/providers/page-title";
 import { inventoryFgQueries } from "@/features/inventory/fg/fg.queries";
 import { inventoryRmQueries } from "@/features/inventory/rm/rm.queries";
-import { setErrorAtom } from "@/shared/store";
+import { errorAtom } from "@/shared/store";
 import { formatNumber } from "@/lib/utils";
 
 const NoticeSchema = z.object({
@@ -23,7 +23,7 @@ export const Route = createFileRoute("/(application)/")({
 function Dashboard() {
     usePageTitle("Dashboard");
     const navigate = useNavigate();
-    const setError = useSetAtom(setErrorAtom);
+    const setError = useSetAtom(errorAtom);
     const { notice } = Route.useSearch();
 
     useEffect(() => {

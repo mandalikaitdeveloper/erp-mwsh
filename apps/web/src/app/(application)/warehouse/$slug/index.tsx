@@ -6,13 +6,12 @@ import { ApiClientError } from "@/lib/api";
 import { warehouseQueries } from "@/features/warehouse/warehouse.queries";
 import { WarehouseDetail } from "@/features/warehouse/components/detail";
 import { requirePermission } from "@/features/auth/require-permission";
-import { jotaiStore } from "@/lib/store";
 import { PERMISSIONS } from "@/shared/permissions";
 
 export const Route = createFileRoute("/(application)/warehouse/$slug/")({
     loader: ({ context, params }) =>
         context.queryClient.ensureQueryData(warehouseQueries.detail(params.slug)),
-    beforeLoad: () => requirePermission(jotaiStore, PERMISSIONS.warehouse.read),
+    beforeLoad: ({ context }) => requirePermission(context.store, PERMISSIONS.warehouse.read),
     component: WarehouseDetailPage,
     pendingComponent: WarehouseDetailPending,
     errorComponent: WarehouseDetailError,
