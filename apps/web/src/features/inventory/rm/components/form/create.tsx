@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { FormProvider, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useSetAtom } from "jotai";
@@ -5,11 +6,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { DialogFooter } from "@/components/ui/dialog";
+import { EnhancedCreatableCombobox } from "@/components/ui/form/createable.combobox";
 import { errorAtom } from "@/shared/store";
 import { handleApiFormError } from "@/lib/utils/error";
 import type { ApiClientError } from "@/lib/api";
 import { RequestRMSchema, type RequestRMDTO } from "../../rm.schema";
 import { useFormInventoryRM } from "../../use.rm";
+import { useUnitSelector } from "@/features/master/unit/use.unit-picker";
 import { RMSupplierTable } from "../rm-supplier-table";
 
 export function CreateRMBody({
@@ -21,6 +24,8 @@ export function CreateRMBody({
 }) {
     const { create } = useFormInventoryRM();
     const setError = useSetAtom(errorAtom);
+    const [unitSearch, setUnitSearch] = useState("");
+    const unitSelector = useUnitSelector({ take: 50, search: unitSearch || undefined });
     const form = useForm<RequestRMDTO>({
         resolver: zodResolver(RequestRMSchema) as never,
         defaultValues: {
@@ -61,9 +66,17 @@ export function CreateRMBody({
                     <Field label="Min Stock">
                         <Input type="number" step="0.01" {...form.register("min_stock")} />
                     </Field>
-                    <Field label="Unit (UOM)" error={form.formState.errors.unit?.message}>
-                        <Input {...form.register("unit")} placeholder="Kilogram" />
-                    </Field>
+                    <EnhancedCreatableCombobox
+                        required
+                        name="unit"
+                        label="Unit (UOM)"
+                        placeholder="Pilih atau buat satuan"
+                        options={unitSelector.options}
+                        isLoading={unitSelector.isLoading}
+                        isError={unitSelector.isError}
+                        refetch={unitSelector.refetch}
+                        onSearchChange={setUnitSearch}
+                    />
                     <Field label="Kategori (opsional)">
                         <Input {...form.register("raw_mat_category")} placeholder="Fragrance Oil" />
                     </Field>

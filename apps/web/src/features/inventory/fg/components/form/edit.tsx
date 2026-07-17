@@ -1,18 +1,21 @@
 import { useForm, type SubmitHandler } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Loader2, RefreshCw } from "lucide-react";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Form } from "@/components/ui/form/main";
 import { InputForm } from "@/components/ui/form/input";
 import { SelectForm } from "@/components/ui/form/select";
 import { TextareaForm } from "@/components/ui/form/text.area";
+import { EnhancedCreatableCombobox } from "@/components/ui/form/createable.combobox";
 import { handleApiFormError } from "@/lib/utils/error";
 import { Can } from "@/components/auth/can";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
 import { GENDER, FG_STATUS } from "@erp/shared";
+import { useSizeSelector } from "@/features/master/size/use.size-picker";
+import { useUnitSelector } from "@/features/master/unit/use.unit-picker";
 
 import { RequestFGSchema, type RequestFGDTO, type ResponseFGDTO } from "../../fg.schema";
 import { useFormInventoryFG, useInventoryFG } from "../../use.fg";
@@ -28,6 +31,9 @@ export function EditFGBody({ slug, onSuccess, onCancel }: Props) {
     const { update } = useFormInventoryFG();
     const { has } = usePermissions();
     const canEditForecast = has(PERMISSIONS.inventory.fgForecastWrite);
+    const [unitSearch, setUnitSearch] = useState("");
+    const sizeSelector = useSizeSelector();
+    const unitSelector = useUnitSelector({ take: 50, search: unitSearch || undefined });
 
     const form = useForm<RequestFGDTO>({
         resolver: zodResolver(RequestFGSchema),
@@ -117,14 +123,15 @@ export function EditFGBody({ slug, onSuccess, onCancel }: Props) {
                         error={form.formState.errors.name}
                     />
                     <div className="grid grid-cols-2 gap-3">
-                        <InputForm
+                        <EnhancedCreatableCombobox
                             required
-                            type="number"
-                            control={form.control}
                             name="size"
                             label="UKURAN (ML)"
-                            placeholder="mis. 60"
-                            error={form.formState.errors.size}
+                            placeholder="Pilih atau buat ukuran"
+                            options={sizeSelector.options}
+                            isLoading={sizeSelector.isLoading}
+                            isError={sizeSelector.isError}
+                            refetch={sizeSelector.refetch}
                         />
                         <SelectForm
                             control={form.control}
@@ -142,12 +149,15 @@ export function EditFGBody({ slug, onSuccess, onCancel }: Props) {
                             placeholder="mis. Parfum"
                             error={form.formState.errors.category}
                         />
-                        <InputForm
-                            control={form.control}
+                        <EnhancedCreatableCombobox
                             name="unit"
                             label="UOM (SATUAN)"
-                            placeholder="mis. ML, Pcs, Sak"
-                            error={form.formState.errors.unit}
+                            placeholder="Pilih atau buat satuan"
+                            options={unitSelector.options}
+                            isLoading={unitSelector.isLoading}
+                            isError={unitSelector.isError}
+                            refetch={unitSelector.refetch}
+                            onSearchChange={setUnitSearch}
                         />
                     </div>
                     <SelectForm
