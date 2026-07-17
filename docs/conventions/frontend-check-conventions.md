@@ -13,7 +13,7 @@ Exit code 1 if any `error`-severity violation; `warn` never fails.
 |----|----------|------|
 | F001 | error | No explicit `any` |
 | F002 | error | Hooks calling `useMutation` must be named `useForm*`/`useAction*` |
-| F003 | warn | Component files ≤ 300 lines |
+| F003 | warn | Component files ≤ 400 lines |
 | F004 | error | `useMutation` call has explicit type generic |
 | F005 | warn | No local schema mirror (import from `@erp/shared`) — tracks SP4 migration |
 | FS1 | error | No cross-feature `.service.ts` import (`.queries.ts`/hooks/types are fine) |

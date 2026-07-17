@@ -14,7 +14,7 @@ and commit gate are the same rule.
 - Every `useMutation` call has an explicit `<ResponseDTO, ApiClientError, RequestDTO>` generic. **(F004)**
 
 ## Components (component-refactoring)
-- Component files stay ≤ 300 lines. **(F003, advisory — not yet blocking)**
+- Component files stay ≤ 400 lines. **(F003, advisory — not yet blocking)**
 
 ## Schema (frontend-schema-dto)
 - No local `Request/Response/Query/Param*Schema` re-declared with `z.object(...)` — import from `@erp/shared`. **(F005, advisory — tracked as SP4 migration, not yet blocking)**
@@ -34,7 +34,7 @@ and commit gate are the same rule.
 |-----------|----------|-----------------------------|
 | No explicit any (F001) | | |
 | Mutation-hook naming (F002) | | |
-| Component ≤300 lines (F003, advisory) | | |
+| Component ≤400 lines (F003, advisory) | | |
 | useMutation explicit generic (F004) | | |
 | No schema mirror (F005, advisory) | | |
 | No cross-feature .service.ts import (FS1) | | |

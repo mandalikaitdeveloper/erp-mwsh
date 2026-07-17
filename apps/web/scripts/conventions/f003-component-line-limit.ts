@@ -1,7 +1,7 @@
 import type { Project } from "ts-morph";
 import { type ConventionRule, type Violation, componentFiles } from "./_shared.js";
 
-const MAX_LINES = 300;
+const MAX_LINES = 400;
 
 export const f003: ConventionRule = {
     id: "F003",
