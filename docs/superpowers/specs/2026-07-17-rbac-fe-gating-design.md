@@ -286,7 +286,7 @@ new matching logic for a security-relevant decision.
   route tests still pass unchanged (passthrough re-export, no behavior change).
 - `bun test` in `packages/shared`: add a minimal sanity check in
   `packages/shared/src/index.test.ts` or a new `rbac/permissions.test.ts` —
-  `getAllPermissions()` returns 30 entries, `isValidPermissionKey("warehouse:read")`
+  `getAllPermissions()` returns 39 entries, `isValidPermissionKey("warehouse:read")`
   is true, `isValidPermissionKey("not:a:real:key")` is false.
 - Manual: log in as a role lacking `warehouse:read`, navigate directly to
   `/warehouse` — confirm redirect to `/`.
