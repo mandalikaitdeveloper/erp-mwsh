@@ -11,6 +11,7 @@ import type {
     RequestSupplierDTO,
     ResponseSupplierDTO,
     QuerySupplierDTO,
+    ResponseSupplierExportRowsDTO,
 } from "./supplier.schema";
 
 // `useSearch` resolves `from` against the route ID (group included);
@@ -132,7 +133,14 @@ export function useSupplierActions() {
         },
     });
 
-    return { remove, restore, clean, exportCsv };
+    // Print preview via exportRows JSON endpoint — the caller handles
+    // success/navigation/error (popup-blocker, etc.) in the button component.
+    const printAll = useMutation<ResponseSupplierExportRowsDTO, ApiClientError, QuerySupplierDTO>({
+        mutationKey: ["suppliers", "print-all"],
+        mutationFn: (params) => supplierService.exportRows(params),
+    });
+
+    return { remove, restore, clean, exportCsv, printAll };
 }
 
 export function useSupplierTableState() {

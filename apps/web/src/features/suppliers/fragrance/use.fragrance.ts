@@ -11,6 +11,7 @@ import type {
     RequestFragranceDTO,
     ResponseFragranceDTO,
     QueryFragranceDTO,
+    ResponseFragranceExportRowsDTO,
 } from "./fragrance.schema";
 
 // `useSearch` resolves `from` against the route ID (group included);
@@ -146,7 +147,14 @@ export function useFragranceActions() {
         },
     });
 
-    return { remove, restore, clean, exportCsv };
+    // Print preview via exportRows JSON endpoint — the caller handles
+    // success/navigation/error (popup-blocker, etc.) in the button component.
+    const printAll = useMutation<ResponseFragranceExportRowsDTO, ApiClientError, QueryFragranceDTO>({
+        mutationKey: ["fragrance-suppliers", "print-all"],
+        mutationFn: (params) => fragranceService.exportRows(params),
+    });
+
+    return { remove, restore, clean, exportCsv, printAll };
 }
 
 export function useFragranceTableState() {
