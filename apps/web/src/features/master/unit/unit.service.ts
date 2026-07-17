@@ -8,9 +8,14 @@ import type {
 
 const BASE = "/master/unit";
 
-export const list = (
-    params: QueryUnitDTO = {},
-): Promise<{ data: ResponseUnitDTO[]; len: number }> =>
+export type UnitListResult = {
+    items: ResponseUnitDTO[];
+    total: number;
+    page: number;
+    take: number;
+};
+
+export const list = (params: QueryUnitDTO = {}): Promise<UnitListResult> =>
     apiFetch(BASE, { searchParams: params });
 
 export const detail = (id: number): Promise<ResponseUnitDTO> =>

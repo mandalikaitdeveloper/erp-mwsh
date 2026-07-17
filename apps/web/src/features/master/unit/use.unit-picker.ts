@@ -11,7 +11,7 @@ export function useUnitSelector(params: QueryUnitDTO = { take: 100 }) {
         staleTime: 5 * 60_000,
     });
 
-    const options = (query.data?.data ?? []).map((u) => ({
+    const options = (query.data?.items ?? []).map((u) => ({
         value: u.slug,
         label: u.name,
     }));

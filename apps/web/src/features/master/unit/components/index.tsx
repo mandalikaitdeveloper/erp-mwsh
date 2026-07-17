@@ -90,7 +90,7 @@ export function UnitList() {
                             data={data}
                             page={table.queryParams.page || 1}
                             pageSize={table.queryParams.take || 25}
-                            total={meta?.len ?? 0}
+                            total={meta?.total ?? 0}
                             onPageChange={table.setPage}
                             onPageSizeChange={table.setPageSize}
                             getRowId={(row: ResponseUnitDTO) => String(row.id)}

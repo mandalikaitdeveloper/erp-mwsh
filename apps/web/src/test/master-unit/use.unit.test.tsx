@@ -41,14 +41,16 @@ describe("useInventoryUnit", () => {
     it("fetches list when params provided", async () => {
         const { wrapper } = makeWrapper();
         listMock.mockResolvedValueOnce({
-            data: [{ id: 1, name: "Kilogram", slug: "kilogram" }],
-            len: 1,
+            items: [{ id: 1, name: "Kilogram", slug: "kilogram" }],
+            total: 1,
+            page: 1,
+            take: 25,
         });
 
         const { result } = renderHook(() => useInventoryUnit({ take: 25 }), { wrapper });
 
         await waitFor(() => {
-            expect(result.current.units?.data).toHaveLength(1);
+            expect(result.current.units?.items).toHaveLength(1);
         });
         expect(listMock).toHaveBeenCalledWith({ take: 25 });
     });

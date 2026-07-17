@@ -149,5 +149,5 @@ export function useInventoryUnitTableState() {
 
 export function useInventoryUnitQuery(params: QueryUnitDTO) {
     const q = useInventoryUnit(params);
-    return { data: q.units?.data ?? [], meta: q.units, ...q };
+    return { data: q.units?.items ?? [], meta: q.units, ...q };
 }
