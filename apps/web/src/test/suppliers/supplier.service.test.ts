@@ -118,4 +118,15 @@ describe("supplierService.exportCsv", () => {
         expect(apiFetchBlobMock).toHaveBeenCalledWith("/suppliers/export", expect.any(Object));
         expect(res).toBe(blob);
     });
+
+    it("forwards visibleColumns onto the export request", async () => {
+        apiFetchBlobMock.mockResolvedValueOnce(new Blob() as never);
+
+        await supplierService.exportCsv({ search: "kimia", visibleColumns: "slug,name,phone" });
+
+        expect(apiFetchBlobMock).toHaveBeenCalledWith("/suppliers/export", {
+            searchParams: expect.objectContaining({ visibleColumns: "slug,name,phone" }),
+            headers: { Accept: "text/csv" },
+        });
+    });
 });

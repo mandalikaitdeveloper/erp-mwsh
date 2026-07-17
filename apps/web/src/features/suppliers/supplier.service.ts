@@ -25,6 +25,7 @@ const toParams = (q: QuerySupplierDTO = {}): QueryParams => ({
     trash: q.trash ? true : undefined,
     page: q.page,
     take: q.take,
+    visibleColumns: q.visibleColumns,
 });
 
 // ─── READ ──────────────────────────────────────────────────────────
@@ -66,8 +67,8 @@ export const clean = (): Promise<{ deleted: number }> =>
 // BE `GET /export` (perm `supplier:read`) exports ALL rows matching the
 // current filter (search/sortBy/sortOrder/trash), ignoring pagination and
 // capping at 50k rows (400 with an Indonesian message past the cap). page/take
-// are dropped so the all-rows intent is explicit. `visibleColumns` is a BE
-// option the UI doesn't expose yet, so every column is exported.
+// are dropped so the all-rows intent is explicit. `visibleColumns` selects a
+// column subset — see `SupplierExportButton`.
 export const exportCsv = (params: QuerySupplierDTO = {}): Promise<Blob> =>
     apiFetchBlob(`${BASE}/export`, {
         searchParams: toParams({ ...params, page: undefined, take: undefined }),

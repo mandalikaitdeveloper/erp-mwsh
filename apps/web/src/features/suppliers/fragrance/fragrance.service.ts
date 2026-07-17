@@ -28,6 +28,7 @@ const toParams = (q: QueryFragranceDTO = {}): QueryParams => ({
     trash: q.trash ? true : undefined,
     page: q.page,
     take: q.take,
+    visibleColumns: q.visibleColumns,
 });
 
 // ─── READ ──────────────────────────────────────────────────────────
@@ -68,7 +69,7 @@ export const clean = (): Promise<{ deleted: number }> =>
 // Raw CSV blob (identical shape to the supplier master export). BE
 // `GET /suppliers/fragrance/export` (perm `supplier:fragrance:read`) exports
 // ALL is_fragrance rows matching the current filter, capping at 50k. page/take
-// are dropped; `visibleColumns` is unused → every column is exported.
+// are dropped; `visibleColumns` selects a column subset — see `SupplierExportButton`.
 export const exportCsv = (params: QueryFragranceDTO = {}): Promise<Blob> =>
     apiFetchBlob(`${BASE}/export`, {
         searchParams: toParams({ ...params, page: undefined, take: undefined }),
