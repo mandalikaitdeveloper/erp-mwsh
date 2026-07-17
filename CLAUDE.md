@@ -32,77 +32,14 @@ test("hello world", () => {
 
 ## Frontend
 
-The frontend (`apps/web`) uses **Vite 8 + TanStack Start + React 19**. Do not replace Vite with Bun HTML imports.
-
-Server:
-
-```ts#index.ts
-import index from "./index.html"
-
-Bun.serve({
-  routes: {
-    "/": index,
-    "/api/users/:id": {
-      GET: (req) => {
-        return new Response(JSON.stringify({ id: req.params.id }));
-      },
-    },
-  },
-  // optional websocket support
-  websocket: {
-    open: (ws) => {
-      ws.send("Hello, world!");
-    },
-    message: (ws, message) => {
-      ws.send(message);
-    },
-    close: (ws) => {
-      // handle close
-    }
-  },
-  development: {
-    hmr: true,
-    console: true,
-  }
-})
-```
-
-HTML files can import .tsx, .jsx or .js files directly and Bun's bundler will transpile & bundle automatically. `<link>` tags can point to stylesheets and Bun's CSS bundler will bundle.
-
-```html#index.html
-<html>
-  <body>
-    <h1>Hello, world!</h1>
-    <script type="module" src="./frontend.tsx"></script>
-  </body>
-</html>
-```
-
-With the following `frontend.tsx`:
-
-```tsx#frontend.tsx
-import React from "react";
-import { createRoot } from "react-dom/client";
-
-// import .css files directly and it works
-import './index.css';
-
-const root = createRoot(document.body);
-
-export default function Frontend() {
-  return <h1>Hello, world!</h1>;
-}
-
-root.render(<Frontend />);
-```
-
-Then, run index.ts
-
-```sh
-bun --hot ./index.ts
-```
-
-For more information, read the Bun API docs in `node_modules/bun-types/docs/**.mdx`.
+The frontend (`apps/web`) uses **Vite 8 + TanStack Start + React 19** — its own
+dev server (`vite dev --port 3001`, run via `bun run dev` from `apps/web`), **not**
+`Bun.serve()` with HTML imports. Routes are file-based under
+`apps/web/src/app/(application)/[module]/`; feature logic (schema, service,
+queries, hooks, components) lives in `apps/web/src/features/[module]/`. See the
+`frontend-dev-flow` skill for the full directory/naming SOP and the per-layer
+skills it orchestrates (`frontend-schema-dto`, `frontend-service`,
+`frontend-query-hooks`, `frontend-ui-design`, `frontend-testing`).
 
 ## Git Workflow — Feature Branch First
 
@@ -129,4 +66,26 @@ When brainstorming, or writing a spec/plan, for backend work under
 4. Do NOT finalize a backend spec or plan until that section is complete (every
    row filled).
 
-Frontend (`apps/web/`) and non-`api/` work are exempt.
+Non-`api/` work is exempt from this section — see **Frontend SOP** below for
+`apps/web/`.
+
+## Frontend SOP — design-time enforcement (`apps/web/`)
+
+When brainstorming, or writing a spec/plan, for frontend work under
+`apps/web/`, you MUST:
+
+1. Load `docs/conventions/frontend-sop-design-rules.md` and apply it.
+2. Apply the relevant `frontend-*` skills (`frontend-dev-flow`, `frontend-schema-dto`,
+   `frontend-service`, `frontend-query-hooks`, `frontend-ui-design`,
+   `frontend-testing`, and `frontend-code-review` when relevant).
+3. Include a **SOP Compliance** section (table mapping each applicable rule → how
+   the design satisfies it; `N/A` + reason otherwise) in the spec, and carry the
+   gate rules into the plan's **Global Constraints**.
+4. Do NOT finalize a frontend spec or plan until that section is complete (every
+   row filled). Individual rules marked "advisory — not yet blocking" inside
+   `frontend-sop-design-rules.md` (e.g. F003, F005/SP4) still get a row in the
+   table — just with their current advisory status noted, not treated as a hard
+   failure.
+
+Non-`web/` and non-`api/` work (docs, skills, tooling, monorepo config) is exempt
+from both SOP sections.

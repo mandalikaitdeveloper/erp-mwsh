@@ -28,7 +28,7 @@ and commit gate are the same rule.
 
 ---
 
-## SOP Compliance (paste into a frontend spec if you want machine-checked coverage — not yet mandatory, see backend's equivalent section for the pattern)
+## SOP Compliance (mandatory in every frontend spec/plan — see root `CLAUDE.md` "Frontend SOP — design-time enforcement")
 
 | Rule (ID) | Applies? | How the design satisfies it |
 |-----------|----------|-----------------------------|
