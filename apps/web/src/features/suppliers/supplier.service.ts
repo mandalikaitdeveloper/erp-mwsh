@@ -3,6 +3,7 @@ import type {
     RequestSupplierDTO,
     ResponseSupplierDTO,
     QuerySupplierDTO,
+    ResponseSupplierExportRowsDTO,
 } from "./supplier.schema";
 
 const BASE = "/suppliers";
@@ -62,7 +63,15 @@ export const restore = (slug: string): Promise<{ restored: boolean }> =>
 export const clean = (): Promise<{ deleted: number }> =>
     apiFetch(`${BASE}/trash/clean`, { method: "DELETE" });
 
-// ─── EXPORT ────────────────────────────────────────────────────────
+// ─── EXPORT (JSON — print column-picker) ────────────────────────────
+// GET /suppliers/export/print returns { columns, rows } for the FE print
+// dialog column picker. Same filter contract as exportCsv (page/take dropped).
+export const exportRows = (params: QuerySupplierDTO = {}): Promise<ResponseSupplierExportRowsDTO> =>
+    apiFetch(`${BASE}/export/print`, {
+        searchParams: toParams({ ...params, page: undefined, take: undefined }),
+    });
+
+// ─── EXPORT (CSV) ───────────────────────────────────────────────────
 // Raw CSV blob through the apiFetch auth pipeline (401 refresh + cookie).
 // BE `GET /export` (perm `supplier:read`) exports ALL rows matching the
 // current filter (search/sortBy/sortOrder/trash), ignoring pagination and

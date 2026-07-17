@@ -129,6 +129,46 @@ describe("fragranceService.exportCsv", () => {
     });
 });
 
+describe("fragranceService.exportRows", () => {
+    it("GETs /suppliers/fragrance/export/print with filter params, dropping pagination", async () => {
+        apiFetchMock.mockResolvedValueOnce({ columns: [], rows: [] } as never);
+
+        await fragranceService.exportRows({ search: "melati", page: 2, take: 25, trash: true });
+
+        expect(apiFetchMock).toHaveBeenCalledWith("/suppliers/fragrance/export/print", {
+            searchParams: expect.objectContaining({
+                search: "melati",
+                trash: true,
+                page: undefined,
+                take: undefined,
+            }),
+        });
+    });
+
+    it("defaults to no filters and returns columns+rows", async () => {
+        const data = {
+            columns: [{ key: "slug", label: "SLUG" }],
+            rows: [{ slug: "pt-aroma", name: "PT Aroma" }],
+        };
+        apiFetchMock.mockResolvedValueOnce(data as never);
+
+        const res = await fragranceService.exportRows();
+
+        expect(apiFetchMock).toHaveBeenCalledWith("/suppliers/fragrance/export/print", expect.any(Object));
+        expect(res).toEqual(data);
+    });
+
+    it("forwards visibleColumns filter", async () => {
+        apiFetchMock.mockResolvedValueOnce({ columns: [], rows: [] } as never);
+
+        await fragranceService.exportRows({ visibleColumns: "slug,name,phone" });
+
+        expect(apiFetchMock).toHaveBeenCalledWith("/suppliers/fragrance/export/print", {
+            searchParams: expect.objectContaining({ visibleColumns: "slug,name,phone" }),
+        });
+    });
+});
+
 describe("fragrance.schema re-export identity", () => {
     it("re-exports the supplier schema verbatim (same DTO contract)", async () => {
         const supplier = await import("@/features/suppliers/supplier.schema");

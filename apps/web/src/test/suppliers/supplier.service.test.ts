@@ -130,3 +130,43 @@ describe("supplierService.exportCsv", () => {
         });
     });
 });
+
+describe("supplierService.exportRows", () => {
+    it("GETs /suppliers/export/print with filter params, dropping pagination", async () => {
+        apiFetchMock.mockResolvedValueOnce({ columns: [], rows: [] } as never);
+
+        await supplierService.exportRows({ search: "kimia", page: 2, take: 25, trash: true });
+
+        expect(apiFetchMock).toHaveBeenCalledWith("/suppliers/export/print", {
+            searchParams: expect.objectContaining({
+                search: "kimia",
+                trash: true,
+                page: undefined,
+                take: undefined,
+            }),
+        });
+    });
+
+    it("defaults to no filters and returns columns+rows", async () => {
+        const data = {
+            columns: [{ key: "slug", label: "SLUG" }],
+            rows: [{ slug: "pt-kimia", name: "PT Kimia" }],
+        };
+        apiFetchMock.mockResolvedValueOnce(data as never);
+
+        const res = await supplierService.exportRows();
+
+        expect(apiFetchMock).toHaveBeenCalledWith("/suppliers/export/print", expect.any(Object));
+        expect(res).toEqual(data);
+    });
+
+    it("forwards visibleColumns filter", async () => {
+        apiFetchMock.mockResolvedValueOnce({ columns: [], rows: [] } as never);
+
+        await supplierService.exportRows({ visibleColumns: "slug,name,phone" });
+
+        expect(apiFetchMock).toHaveBeenCalledWith("/suppliers/export/print", {
+            searchParams: expect.objectContaining({ visibleColumns: "slug,name,phone" }),
+        });
+    });
+});

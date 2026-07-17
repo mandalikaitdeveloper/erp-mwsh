@@ -3,6 +3,7 @@ import type {
     RequestFragranceDTO,
     ResponseFragranceDTO,
     QueryFragranceDTO,
+    ResponseFragranceExportRowsDTO,
 } from "./fragrance.schema";
 
 // The fragrance sub-module is mounted under the supplier route:
@@ -65,7 +66,18 @@ export const restore = (slug: string): Promise<{ restored: boolean }> =>
 export const clean = (): Promise<{ deleted: number }> =>
     apiFetch(`${BASE}/trash/clean`, { method: "DELETE" });
 
-// ─── EXPORT ────────────────────────────────────────────────────────
+// ─── EXPORT (JSON — print column-picker) ────────────────────────────
+// GET /suppliers/fragrance/export/print returns { columns, rows } for the
+// FE print dialog column picker. Same filter contract as exportCsv (page/take
+// dropped).
+export const exportRows = (
+    params: QueryFragranceDTO = {},
+): Promise<ResponseFragranceExportRowsDTO> =>
+    apiFetch(`${BASE}/export/print`, {
+        searchParams: toParams({ ...params, page: undefined, take: undefined }),
+    });
+
+// ─── EXPORT (CSV) ───────────────────────────────────────────────────
 // Raw CSV blob (identical shape to the supplier master export). BE
 // `GET /suppliers/fragrance/export` (perm `supplier:fragrance:read`) exports
 // ALL is_fragrance rows matching the current filter, capping at 50k. page/take
