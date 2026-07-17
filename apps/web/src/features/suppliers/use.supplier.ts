@@ -133,11 +133,15 @@ export function useSupplierActions() {
         },
     });
 
-    // Print preview via exportRows JSON endpoint — the caller handles
-    // success/navigation/error (popup-blocker, etc.) in the button component.
+    // Print preview via exportRows JSON endpoint — the caller handles success
+    // (popup-blocker, empty-data) in the button component; BE-thrown errors
+    // (e.g. the >50k row export guard) surface here via errorAtom.
     const printAll = useMutation<ResponseSupplierExportRowsDTO, ApiClientError, QuerySupplierDTO>({
         mutationKey: ["suppliers", "print-all"],
         mutationFn: (params) => supplierService.exportRows(params),
+        onError: (err) => {
+            setError({ message: err.message || "Gagal memuat data untuk dicetak" });
+        },
     });
 
     return { remove, restore, clean, exportCsv, printAll };

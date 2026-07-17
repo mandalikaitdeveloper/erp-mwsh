@@ -25,6 +25,8 @@ interface Props {
     printAll: UseMutationResult<ResponseSupplierExportRowsDTO, ApiClientError, QuerySupplierDTO>;
     queryParams: QuerySupplierDTO;
     onPopupBlocked: () => void;
+    onNoData: () => void;
+    title: string;
 }
 
 const ALL_KEYS = new Set<SupplierExportColumnKey>(SUPPLIER_EXPORT_COLUMN_KEYS);
@@ -34,7 +36,7 @@ const deriveVisibleColumns = (selected: Set<SupplierExportColumnKey>): string | 
     return SUPPLIER_EXPORT_COLUMN_KEYS.filter((k) => selected.has(k)).join(",");
 };
 
-export function SupplierPrintButton({ printAll, queryParams, onPopupBlocked }: Props) {
+export function SupplierPrintButton({ printAll, queryParams, onPopupBlocked, onNoData, title }: Props) {
     const [selected, setSelected] = useState<Set<SupplierExportColumnKey>>(new Set(ALL_KEYS));
 
     const toggle = (key: SupplierExportColumnKey) =>
@@ -53,10 +55,17 @@ export function SupplierPrintButton({ printAll, queryParams, onPopupBlocked }: P
             { ...queryParams, visibleColumns: deriveVisibleColumns(selected) },
             {
                 onSuccess: (data) => {
+                    // Distinguish "nothing matched the filter" from an actual
+                    // browser popup block — printSupplierList's boolean return
+                    // can't tell them apart, so check the empty case first.
+                    if (data.rows.length === 0) {
+                        onNoData();
+                        return;
+                    }
                     const ok = printSupplierList(
                         data.columns,
                         data.rows,
-                        `Daftar Supplier (${data.rows.length} item)`,
+                        `${title} (${data.rows.length} item)`,
                     );
                     if (!ok) onPopupBlocked();
                 },

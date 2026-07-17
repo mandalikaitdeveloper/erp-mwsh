@@ -107,6 +107,12 @@ export function SupplierList() {
                         <SupplierPrintButton
                             printAll={printAll}
                             queryParams={table.queryParams}
+                            title="Daftar Supplier"
+                            onNoData={() =>
+                                setError({
+                                    message: "Tidak ada data supplier untuk dicetak. Sesuaikan filter pencarian.",
+                                })
+                            }
                             onPopupBlocked={() =>
                                 setError({
                                     message: "Popup print diblokir browser. Izinkan popup untuk situs ini.",

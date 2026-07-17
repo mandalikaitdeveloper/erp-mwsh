@@ -107,6 +107,12 @@ export function FragranceList() {
                         <SupplierPrintButton
                             printAll={printAll}
                             queryParams={table.queryParams}
+                            title="Daftar Supplier Fragrance"
+                            onNoData={() =>
+                                setError({
+                                    message: "Tidak ada data supplier fragrance untuk dicetak. Sesuaikan filter pencarian.",
+                                })
+                            }
                             onPopupBlocked={() =>
                                 setError({
                                     message: "Popup print diblokir browser. Izinkan popup untuk situs ini.",
