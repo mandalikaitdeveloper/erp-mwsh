@@ -8,6 +8,8 @@ import { KpiCard } from "@/components/dashboard/kpi-card";
 import { usePageTitle } from "@/components/providers/page-title";
 import { inventoryFgQueries } from "@/features/inventory/fg/fg.queries";
 import { inventoryRmQueries } from "@/features/inventory/rm/rm.queries";
+import { usePermissions } from "@/features/auth/use.permissions";
+import { PERMISSIONS } from "@/shared/permissions";
 import { errorAtom } from "@/shared/store";
 import { formatNumber } from "@/lib/utils";
 
@@ -39,9 +41,19 @@ function Dashboard() {
         year: "numeric",
     });
 
+    // Dashboard itself has no permission gate — any authenticated user lands here —
+    // but the KPI widgets query FG/RM data that DOES require its own read
+    // permission. Gate the queries by permission so a staff account without
+    // inventory:fg:read/inventory:rm:read never issues a request that 403s;
+    // otherwise the global onForbidden handler bounces back to "/" and the
+    // same ungated query fires again on remount, looping forever.
+    const { has } = usePermissions();
+    const canViewFg = has(PERMISSIONS.inventory.fgRead);
+    const canViewRm = has(PERMISSIONS.inventory.rmRead);
+
     // Real counts from the live master endpoints (only `len` is used).
-    const fg = useQuery(inventoryFgQueries.list({ take: 1 }));
-    const rm = useQuery(inventoryRmQueries.list({ take: 1 }));
+    const fg = useQuery({ ...inventoryFgQueries.list({ take: 1 }), enabled: canViewFg });
+    const rm = useQuery({ ...inventoryRmQueries.list({ take: 1 }), enabled: canViewRm });
 
     return (
         <div className="flex w-full flex-col gap-6">
@@ -60,19 +72,19 @@ function Dashboard() {
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
                 <KpiCard
                     label="Produk Jadi (FG)"
-                    value={formatNumber(fg.data?.total)}
-                    hint="SKU finish goods terdaftar"
+                    value={canViewFg ? formatNumber(fg.data?.total) : "—"}
+                    hint={canViewFg ? "SKU finish goods terdaftar" : "Anda tidak punya akses"}
                     accent="info"
                     icon={Boxes}
-                    loading={fg.isLoading}
+                    loading={canViewFg && fg.isLoading}
                 />
                 <KpiCard
                     label="Bahan Baku (RM)"
-                    value={formatNumber(rm.data?.total)}
-                    hint="Item raw material terdaftar"
+                    value={canViewRm ? formatNumber(rm.data?.total) : "—"}
+                    hint={canViewRm ? "Item raw material terdaftar" : "Anda tidak punya akses"}
                     accent="success"
                     icon={Package}
-                    loading={rm.isLoading}
+                    loading={canViewRm && rm.isLoading}
                 />
                 <KpiCard
                     label="Outstanding AR"

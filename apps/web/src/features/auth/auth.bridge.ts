@@ -6,6 +6,7 @@ import { dedupRefresh } from "./auth.refresh-lock";
 import { accessTokenAtom, clearSessionAtom, setTokensAtom } from "./auth.store";
 
 let registered = false;
+let forbiddenRedirectInFlight = false;
 
 /**
  * Wires the auth store + service into the dependency-free API client.
@@ -30,7 +31,13 @@ export function registerAuthBridge(): void {
       }
     },
     onForbidden: () => {
+      // Re-entrancy guard: several requests can 403 near-simultaneously (e.g.
+      // parallel widget queries on one page) before the hard redirect below
+      // actually unloads the document — without this, each one calls
+      // location.assign again, spamming redirects on top of each other.
+      if (forbiddenRedirectInFlight) return;
       if (typeof window !== "undefined") {
+        forbiddenRedirectInFlight = true;
         window.location.assign("/?notice=forbidden");
       }
     },
