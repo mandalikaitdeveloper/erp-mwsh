@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useForm, type SubmitHandler } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Save, Loader2 } from "lucide-react";
@@ -7,10 +8,13 @@ import { Form } from "@/components/ui/form/main";
 import { InputForm } from "@/components/ui/form/input";
 import { SelectForm } from "@/components/ui/form/select";
 import { TextareaForm } from "@/components/ui/form/text.area";
+import { EnhancedCreatableCombobox } from "@/components/ui/form/createable.combobox";
 import { handleApiFormError } from "@/lib/utils/error";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
 import { GENDER, FG_STATUS } from "@erp/shared";
+import { useSizeSelector } from "@/features/master/size/use.size-picker";
+import { useUnitSelector } from "@/features/master/unit/use.unit-picker";
 
 import { RequestFGSchema, type RequestFGDTO, type ResponseFGDTO } from "../../fg.schema";
 import { useFormInventoryFG } from "../../use.fg";
@@ -20,13 +24,17 @@ interface Props {
     onCancel?: () => void;
 }
 
-// Category, size and unit are free-text: the flamboyan inventory router exposes
-// only `/fg` (no category/size/unit list endpoints), and the BE getOrCreates
-// category/unit by name and size by value. The forecast (planning) fields are
-// gated behind `inventory:fg-forecast:write` — accounts without it create FGs
-// with the BE defaults.
+// Category is free-text (no `/master/fg-category` wiring yet, out of scope).
+// Size and unit are combobox-backed by `/master/size` and `/master/unit` —
+// select existing or type a new value; the FG create/update endpoint
+// getOrCreates category/unit by name and size by value either way. The
+// forecast (planning) fields are gated behind `inventory:fg-forecast:write` —
+// accounts without it create FGs with the BE defaults.
 export function CreateFGBody({ onSuccess, onCancel }: Props) {
     const { create } = useFormInventoryFG();
+    const [unitSearch, setUnitSearch] = useState("");
+    const sizeSelector = useSizeSelector();
+    const unitSelector = useUnitSelector({ take: 50, search: unitSearch || undefined });
 
     const form = useForm<RequestFGDTO>({
         resolver: zodResolver(RequestFGSchema),
@@ -75,14 +83,15 @@ export function CreateFGBody({ onSuccess, onCancel }: Props) {
                         error={form.formState.errors.name}
                     />
                     <div className="grid grid-cols-2 gap-3">
-                        <InputForm
+                        <EnhancedCreatableCombobox
                             required
-                            type="number"
-                            control={form.control}
                             name="size"
                             label="UKURAN (ML)"
-                            placeholder="mis. 60"
-                            error={form.formState.errors.size}
+                            placeholder="Pilih atau buat ukuran"
+                            options={sizeSelector.options}
+                            isLoading={sizeSelector.isLoading}
+                            isError={sizeSelector.isError}
+                            refetch={sizeSelector.refetch}
                         />
                         <SelectForm
                             control={form.control}
@@ -100,12 +109,15 @@ export function CreateFGBody({ onSuccess, onCancel }: Props) {
                             placeholder="mis. Parfum"
                             error={form.formState.errors.category}
                         />
-                        <InputForm
-                            control={form.control}
+                        <EnhancedCreatableCombobox
                             name="unit"
                             label="UOM (SATUAN)"
-                            placeholder="mis. ML, Pcs, Sak"
-                            error={form.formState.errors.unit}
+                            placeholder="Pilih atau buat satuan"
+                            options={unitSelector.options}
+                            isLoading={unitSelector.isLoading}
+                            isError={unitSelector.isError}
+                            refetch={unitSelector.refetch}
+                            onSearchChange={setUnitSearch}
                         />
                     </div>
                     <SelectForm
