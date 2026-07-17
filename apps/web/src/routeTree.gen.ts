@@ -19,6 +19,7 @@ import { Route as applicationSettingsIndexRouteImport } from './app/(application
 import { Route as applicationOutletIndexRouteImport } from './app/(application)/outlet/index'
 import { Route as applicationMeIndexRouteImport } from './app/(application)/me/index'
 import { Route as applicationActivityLogIndexRouteImport } from './app/(application)/activity-log/index'
+import { Route as applicationWarehouseSlugIndexRouteImport } from './app/(application)/warehouse/$slug/index'
 import { Route as applicationSuppliersImportIndexRouteImport } from './app/(application)/suppliers/import/index'
 import { Route as applicationSuppliersFragranceIndexRouteImport } from './app/(application)/suppliers/fragrance/index'
 import { Route as applicationMeAddressIndexRouteImport } from './app/(application)/me/address/index'
@@ -81,6 +82,12 @@ const applicationActivityLogIndexRoute =
   applicationActivityLogIndexRouteImport.update({
     id: '/activity-log/',
     path: '/activity-log/',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationWarehouseSlugIndexRoute =
+  applicationWarehouseSlugIndexRouteImport.update({
+    id: '/warehouse/$slug/',
+    path: '/warehouse/$slug/',
     getParentRoute: () => applicationRouteRoute,
   } as any)
 const applicationSuppliersImportIndexRoute =
@@ -161,6 +168,7 @@ export interface FileRoutesByFullPath {
   '/me/address/': typeof applicationMeAddressIndexRoute
   '/suppliers/fragrance/': typeof applicationSuppliersFragranceIndexRoute
   '/suppliers/import/': typeof applicationSuppliersImportIndexRoute
+  '/warehouse/$slug/': typeof applicationWarehouseSlugIndexRoute
   '/inventory/fg/import/': typeof applicationInventoryFgImportIndexRoute
   '/inventory/rm/import/': typeof applicationInventoryRmImportIndexRoute
   '/suppliers/fragrance/import/': typeof applicationSuppliersFragranceImportIndexRoute
@@ -182,6 +190,7 @@ export interface FileRoutesByTo {
   '/me/address': typeof applicationMeAddressIndexRoute
   '/suppliers/fragrance': typeof applicationSuppliersFragranceIndexRoute
   '/suppliers/import': typeof applicationSuppliersImportIndexRoute
+  '/warehouse/$slug': typeof applicationWarehouseSlugIndexRoute
   '/inventory/fg/import': typeof applicationInventoryFgImportIndexRoute
   '/inventory/rm/import': typeof applicationInventoryRmImportIndexRoute
   '/suppliers/fragrance/import': typeof applicationSuppliersFragranceImportIndexRoute
@@ -205,6 +214,7 @@ export interface FileRoutesById {
   '/(application)/me/address/': typeof applicationMeAddressIndexRoute
   '/(application)/suppliers/fragrance/': typeof applicationSuppliersFragranceIndexRoute
   '/(application)/suppliers/import/': typeof applicationSuppliersImportIndexRoute
+  '/(application)/warehouse/$slug/': typeof applicationWarehouseSlugIndexRoute
   '/(application)/inventory/fg/import/': typeof applicationInventoryFgImportIndexRoute
   '/(application)/inventory/rm/import/': typeof applicationInventoryRmImportIndexRoute
   '/(application)/suppliers/fragrance/import/': typeof applicationSuppliersFragranceImportIndexRoute
@@ -228,6 +238,7 @@ export interface FileRouteTypes {
     | '/me/address/'
     | '/suppliers/fragrance/'
     | '/suppliers/import/'
+    | '/warehouse/$slug/'
     | '/inventory/fg/import/'
     | '/inventory/rm/import/'
     | '/suppliers/fragrance/import/'
@@ -249,6 +260,7 @@ export interface FileRouteTypes {
     | '/me/address'
     | '/suppliers/fragrance'
     | '/suppliers/import'
+    | '/warehouse/$slug'
     | '/inventory/fg/import'
     | '/inventory/rm/import'
     | '/suppliers/fragrance/import'
@@ -271,6 +283,7 @@ export interface FileRouteTypes {
     | '/(application)/me/address/'
     | '/(application)/suppliers/fragrance/'
     | '/(application)/suppliers/import/'
+    | '/(application)/warehouse/$slug/'
     | '/(application)/inventory/fg/import/'
     | '/(application)/inventory/rm/import/'
     | '/(application)/suppliers/fragrance/import/'
@@ -351,6 +364,13 @@ declare module '@tanstack/react-router' {
       path: '/activity-log'
       fullPath: '/activity-log/'
       preLoaderRoute: typeof applicationActivityLogIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/warehouse/$slug/': {
+      id: '/(application)/warehouse/$slug/'
+      path: '/warehouse/$slug'
+      fullPath: '/warehouse/$slug/'
+      preLoaderRoute: typeof applicationWarehouseSlugIndexRouteImport
       parentRoute: typeof applicationRouteRoute
     }
     '/(application)/suppliers/import/': {
@@ -442,6 +462,7 @@ interface applicationRouteRouteChildren {
   applicationMeAddressIndexRoute: typeof applicationMeAddressIndexRoute
   applicationSuppliersFragranceIndexRoute: typeof applicationSuppliersFragranceIndexRoute
   applicationSuppliersImportIndexRoute: typeof applicationSuppliersImportIndexRoute
+  applicationWarehouseSlugIndexRoute: typeof applicationWarehouseSlugIndexRoute
   applicationInventoryFgImportIndexRoute: typeof applicationInventoryFgImportIndexRoute
   applicationInventoryRmImportIndexRoute: typeof applicationInventoryRmImportIndexRoute
   applicationSuppliersFragranceImportIndexRoute: typeof applicationSuppliersFragranceImportIndexRoute
@@ -465,6 +486,7 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
   applicationSuppliersFragranceIndexRoute:
     applicationSuppliersFragranceIndexRoute,
   applicationSuppliersImportIndexRoute: applicationSuppliersImportIndexRoute,
+  applicationWarehouseSlugIndexRoute: applicationWarehouseSlugIndexRoute,
   applicationInventoryFgImportIndexRoute:
     applicationInventoryFgImportIndexRoute,
   applicationInventoryRmImportIndexRoute:

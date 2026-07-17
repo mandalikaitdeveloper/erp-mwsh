@@ -5,7 +5,7 @@ import { SortableHeader } from "@/components/ui/table/sortable";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { ParseDate, cn } from "@/lib/utils";
-import { OUTLET_TYPE_LABELS } from "../../outlet.schema";
+import { OUTLET_TYPE_LABELS, OUTLET_TYPE_STYLES } from "../../outlet.schema";
 import type { ResponseOutletDTO } from "../../outlet.schema";
 
 interface Props {
@@ -21,11 +21,7 @@ interface Props {
     canRestore?: boolean;
 }
 
-const TYPE_STYLES: Record<string, string> = {
-    RETAIL: "bg-primary/10 text-primary border-primary/20",
-    ONLINE: "bg-blue-50 text-blue-700 border-blue-200",
-    POPUP: "bg-violet-50 text-violet-700 border-violet-200",
-};
+
 
 export const OutletColumns = ({
     sortBy,
@@ -97,7 +93,7 @@ export const OutletColumns = ({
             <span
                 className={cn(
                     "inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-black uppercase border",
-                    TYPE_STYLES[row.original.type] ?? "bg-slate-50 text-slate-700 border-slate-200",
+                    OUTLET_TYPE_STYLES[row.original.type] ?? "bg-slate-50 text-slate-700 border-slate-200",
                 )}
             >
                 {OUTLET_TYPE_LABELS[row.original.type]}

@@ -13,10 +13,6 @@ import {
     type ColumnOrderState,
 } from "@tanstack/react-table";
 import {
-    ChevronLeft,
-    ChevronRight,
-    ChevronsLeft,
-    ChevronsRight,
     GripVertical,
     Settings2,
     ChevronDown,
@@ -28,20 +24,15 @@ import { Reorder } from "framer-motion";
 
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import {
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
-} from "@/components/ui/select";
+
 import {
     DropdownMenu,
     DropdownMenuContent,
     DropdownMenuTrigger,
     DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
-import { cn, formatNumber } from "@/lib/utils";
+import { cn } from "@/lib/utils";
+import { DataTablePagination } from "./data-table-pagination";
 import { useLocalStorage } from "@/hooks/use-local-storage";
 
 interface DataTableProps<TData, TValue> {
@@ -279,9 +270,6 @@ export function DataTable<TData, TValue>({
             return newOrder;
         });
     }, [columns, enableMultiSelect]);
-
-    const startItem = total === 0 ? 0 : (page - 1) * pageSize + 1;
-    const endItem = Math.min(page * pageSize, total);
 
     return (
         <div className="flex flex-col gap-3 w-full">
@@ -534,97 +522,14 @@ export function DataTable<TData, TValue>({
                 </div>
             </div>
 
-            {/* REFINED PAGINATION */}
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-4 py-2 px-1">
-                <div className="flex items-center gap-2">
-                    <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
-                        Menampilkan{" "}
-                        <span className="text-foreground font-bold">
-                            {formatNumber(startItem)}-{formatNumber(endItem)}
-                        </span>{" "}
-                        dari{" "}
-                        <span className="text-foreground font-bold">{formatNumber(total)}</span>
-                    </p>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-3">
-                    {/* Rows per page selection */}
-                    <div className="flex items-center gap-1.5">
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                            Baris
-                        </span>
-                        <Select
-                            value={pageSize.toString()}
-                            onValueChange={(v) => onPageSizeChange(Number(v))}
-                        >
-                            <SelectTrigger
-                                size="sm"
-                                className="h-7 w-auto gap-1 px-2 text-xs font-bold"
-                            >
-                                <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent align="end" className="min-w-0">
-                                {Array.from(
-                                    new Set([...(pageLength || [10, 25, 50, 100, 250, 500]), pageSize]),
-                                )
-                                    .sort((a, b) => a - b)
-                                    .map((s) => (
-                                        <SelectItem key={s} value={s.toString()} className="text-xs">
-                                            {s}
-                                        </SelectItem>
-                                    ))}
-                            </SelectContent>
-                        </Select>
-                    </div>
-
-                    {/* Navigation Buttons */}
-                    <div className="flex items-center gap-1.5">
-                        <div className="flex h-7 items-center justify-center rounded-md bg-muted/50 px-2.5 text-xs font-bold tabular-nums text-foreground">
-                            {page} <span className="mx-1.5 font-normal text-muted-foreground">/</span>{" "}
-                            {totalPages}
-                        </div>
-
-                        <div className="flex items-center gap-1">
-                            <Button
-                                variant="outline"
-                                size="icon"
-                                className="h-7 w-7 rounded-md shadow-none transition-all hover:bg-muted hover:text-primary"
-                                onClick={() => onPageChange(1)}
-                                disabled={page === 1}
-                            >
-                                <ChevronsLeft size={14} />
-                            </Button>
-                            <Button
-                                variant="outline"
-                                size="icon"
-                                className="h-7 w-7 rounded-md shadow-none transition-all hover:bg-muted hover:text-primary"
-                                onClick={() => onPageChange(page - 1)}
-                                disabled={page === 1}
-                            >
-                                <ChevronLeft size={14} />
-                            </Button>
-                            <Button
-                                variant="outline"
-                                size="icon"
-                                className="h-7 w-7 rounded-md shadow-none transition-all hover:bg-muted hover:text-primary"
-                                onClick={() => onPageChange(page + 1)}
-                                disabled={page >= totalPages}
-                            >
-                                <ChevronRight size={14} />
-                            </Button>
-                            <Button
-                                variant="outline"
-                                size="icon"
-                                className="h-7 w-7 rounded-md shadow-none transition-all hover:bg-muted hover:text-primary"
-                                onClick={() => onPageChange(totalPages)}
-                                disabled={page >= totalPages}
-                            >
-                                <ChevronsRight size={14} />
-                            </Button>
-                        </div>
-                    </div>
-                </div>
-            </div>
+            <DataTablePagination
+                page={page}
+                take={pageSize}
+                total={total}
+                pageLength={pageLength}
+                onPageChange={onPageChange}
+                onPageSizeChange={onPageSizeChange}
+            />
         </div>
     );
 }

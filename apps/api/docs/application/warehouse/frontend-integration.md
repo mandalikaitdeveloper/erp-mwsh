@@ -1,37 +1,42 @@
 # Warehouse — Frontend Integration (Kontrak BE→FE)
 
-> Kontrak yang **wajib di-mirror 1:1** oleh `frontend-dev-flow` saat membuat `app/src/features/warehouse/`. Source of truth backend: [`./README.md`](./README.md).
+> Source of truth backend: [`./README.md`](./README.md).
 > **Base path:** `/api/app/warehouse`. **Auth:** Bearer + `requireActive` (handled otomatis oleh `apiFetch`).
-> **Status FE:** belum dibangun. Diff FE↔BE saat ini: **N/A (FE belum ada)** — saat FE dibuat, gate §C #2 wajib "diff = empty".
+> **Status FE:** **Shipped** — CRUD penuh (list/search/filter/sort/pagination, create/update, soft-delete/restore/clean-trash) sudah live di `apps/web/src/features/warehouse/`. **In progress** (branch `feature/warehouse-module-fe`): detail page read-only (`/warehouse/$slug`) yang menampilkan field `outlets`, dan konversi list dari `<DataTable>` ke card grid — lihat [spec](../../../../../docs/superpowers/specs/2026-07-17-warehouse-detail-outlets-design.md) & [plan](../../../../../docs/superpowers/plans/2026-07-17-warehouse-detail-outlets-card-grid.md). Dokumen ini sebelumnya ditulis sebelum FE dibangun dan drift dari implementasi aktual — direvisi 2026-07-17 untuk match kode nyata.
+
+> **Catatan lokasi spec/plan:** modul ini dibuat 2026-07-07, sebelum monorepo restructure (`docs/superpowers/specs/2026-07-11-monorepo-setup-design.md`) memindahkan lokasi spec/plan baru ke `docs/superpowers/` di repo root. Spec/plan **awal** warehouse (`2026-07-07-warehouse-crud-*`, ditautkan di [`./README.md`](./README.md)) masih di lokasi lama `apps/api/docs/superpowers/`; spec/plan **increment ini** (2026-07-17) sudah di lokasi baru repo-root. Jangan disamakan.
 
 ---
 
-## A. Struktur folder FE (rekomendasi)
+## A. Struktur folder FE (aktual)
 
 ```text
-app/src/features/warehouse/
-├── warehouse.schema.ts          # mirror Zod (Request/Response/Query/Param + DTO)
+apps/web/src/features/warehouse/
+├── warehouse.schema.ts          # local mirror Zod (Request/Response/Query/Param + DTO) — belum migrasi SP4
 ├── warehouse.service.ts         # fungsi terekspor SSR-safe (apiFetch)
 ├── warehouse.queries.ts         # queryOptions factory (queryKey + queryFn)
-└── hooks/
-    ├── use-warehouse.ts         # READ — list/detail wrapper queries
-    ├── use-warehouse-form.ts    # WRITE — create/update mutation + handleApiFormError
-    └── use-warehouse-action.ts  # ACTION — softDelete/restore/clean mutations
+├── use.warehouse.ts             # semua hooks (READ/WRITE/ACTION/TableState/QueryWrapper) — satu file, bukan folder hooks/
+└── components/
+    ├── index.tsx                 # WarehouseList — orchestrator (filter/search/trash toggle/create)
+    ├── warehouse-form-dialog.tsx # create+edit dialog (dipakai ulang, termasuk dari detail page)
+    ├── detail.tsx                 # [in progress] WarehouseDetail — read-only, outlets section
+    ├── warehouse-card-grid.tsx    # [in progress] pengganti table/columns.tsx — list jadi card grid
+    └── table/columns.tsx          # [dihapus saat card-grid landing] ColumnDef untuk DataTable (legacy)
 
-app/src/app/(application)/warehouse/
-├── route.tsx                    # createFileRoute + loader (ensureQueryData)
-└── -components/                 # table, dialog, badge — leaf-prefix `-`
+apps/web/src/app/(application)/warehouse/
+├── index.tsx                    # list route — loader ensureQueryData(warehouseQueries.list)
+└── $slug/index.tsx              # [in progress] detail route — loader ensureQueryData(warehouseQueries.detail)
 ```
 
-> Warehouse top-level → route di `(application)/warehouse/`, bukan di bawah `inventory/`.
+> Warehouse top-level → route di `(application)/warehouse/`, bukan di bawah `inventory/`. Ini modul FE **pertama** yang punya route dinamis (`$slug`) dan list card-grid (bukan `<DataTable>`) — lihat spec untuk rasionalnya.
 
 ---
 
-## B. Schema mirror (`warehouse.schema.ts`)
+## B. Schema (`warehouse.schema.ts`)
 
-**Wajib mirror 1:1 dari `src/modules/application/warehouse/warehouse.schema.ts`.** Pakai `z.input` di form (sebelum coerce); `z.infer` di response.
+**Local mirror — belum migrasi SP4** (F005 advisory, konsisten dengan modul lain yang belum di-migrasi). Enum (`WAREHOUSE_TYPE`, `OUTLET_TYPE`) sudah diimpor dari `@erp/shared`, hanya bentuk objek Zod yang masih di-re-declare lokal.
 
-### BE Zod (verbatim — jangan menyimpang)
+### BE Zod (verbatim source — `src/modules/application/warehouse/warehouse.schema.ts`, re-export dari `@erp/shared`)
 
 ```ts
 export const RequestWarehouseSchema = z.object({
@@ -43,61 +48,86 @@ export const RequestWarehouseSchema = z.object({
 });
 ```
 
-### FE mirror
+### FE mirror (actual, `apps/web/src/features/warehouse/warehouse.schema.ts`)
 
 ```ts
 import { z } from "zod";
-import { WarehouseType } from "@/shared/types"; // ["FINISH_GOODS","RAW_MATERIAL"] as const
+import { WAREHOUSE_TYPE, OUTLET_TYPE, type WarehouseTypeDTO } from "@erp/shared";
+import {
+    WAREHOUSE_SORT_KEYS,
+    ParamWarehouseSchema,
+    type ParamWarehouseDTO,
+} from "@erp/shared/warehouse/warehouse.schema";
+
+export { WAREHOUSE_SORT_KEYS, ParamWarehouseSchema, type ParamWarehouseDTO };
+
+export const WAREHOUSE_TYPE_LABELS: Record<WarehouseTypeDTO, string> = {
+    FINISH_GOODS: "Finished Goods",
+    RAW_MATERIAL: "Raw Material",
+};
+
+const emptyToNull = (v: unknown) =>
+    typeof v === "string" && v.trim() === "" ? null : v;
 
 export const RequestWarehouseSchema = z.object({
-    name:      z.string().trim().min(2, "Nama gudang minimal 2 karakter").max(100, "Nama gudang maksimal 100 karakter"),
-    type:      z.array(z.enum(WarehouseType)).min(1, "Minimal 1 tipe gudang (FG/RM)"),
-    address:   z.string().trim().nullable().optional(),
-    latitude:  z.coerce.number().min(-90).max(90).nullable().optional(),
-    longitude: z.coerce.number().min(-180).max(180).nullable().optional(),
+    name: z.string().trim().min(2, "Nama gudang minimal 2 karakter").max(100, "Nama gudang maksimal 100 karakter"),
+    type: z.array(z.enum(WAREHOUSE_TYPE)).min(1, "Minimal 1 tipe gudang (FG/RM)"),
+    address: z.preprocess(emptyToNull, z.string().trim().nullable().optional()),
+    latitude: z.preprocess(
+        emptyToNull,
+        z.coerce.number().min(-90, "Latitude harus antara -90 dan 90").max(90, "Latitude harus antara -90 dan 90").nullable().optional(),
+    ),
+    longitude: z.preprocess(
+        emptyToNull,
+        z.coerce.number().min(-180, "Longitude harus antara -180 dan 180").max(180, "Longitude harus antara -180 dan 180").nullable().optional(),
+    ),
 });
-export type RequestWarehouseDTO    = z.input<typeof RequestWarehouseSchema>;   // form input
-export type RequestWarehouseOutput = z.infer<typeof RequestWarehouseSchema>;   // service input
+export type RequestWarehouseDTO = z.input<typeof RequestWarehouseSchema>;
+
+export const WarehouseSuppliedOutletSchema = z.object({
+    slug: z.string(),
+    code: z.string(),
+    name: z.string(),
+    type: z.enum(OUTLET_TYPE),
+    priority: z.number(),
+    deleted_at: z.coerce.date().nullable(),
+});
+export type WarehouseSuppliedOutletDTO = z.infer<typeof WarehouseSuppliedOutletSchema>;
 
 export const ResponseWarehouseSchema = z.object({
-    slug:       z.string(),
-    name:       z.string(),
-    type:       z.array(z.enum(WarehouseType)),
-    address:    z.string().nullable(),
-    latitude:   z.number().nullable(),
-    longitude:  z.number().nullable(),
+    slug: z.string(),
+    name: z.string(),
+    type: z.array(z.enum(WAREHOUSE_TYPE)),
+    address: z.string().nullable(),
+    latitude: z.number().nullable(),
+    longitude: z.number().nullable(),
     updated_by: z.string().nullable(),
     created_at: z.coerce.date(),
     updated_at: z.coerce.date(),
     deleted_at: z.coerce.date().nullable(),
-    outlets:    z.array(
-        z.object({
-            slug:     z.string(),
-            code:     z.string(),
-            name:     z.string(),
-            type:     z.enum(OutletType), // dari @/shared/types
-            priority: z.number(),
-        }),
-    ), // HANYA di detail/create/update; list meng-omit field ini; outlet trashed di-exclude (sejak 2026-07-09)
+    outlets: z.array(WarehouseSuppliedOutletSchema).optional(),
 });
 export type ResponseWarehouseDTO = z.infer<typeof ResponseWarehouseSchema>;
-export type ResponseWarehouseListItemDTO = Omit<ResponseWarehouseDTO, "outlets">; // item list
 
-export const WAREHOUSE_SORT_KEYS = ["name", "created_at", "updated_at"] as const;
 export const QueryWarehouseSchema = z.object({
-    search:    z.string().trim().optional(),
-    type:      z.enum(WarehouseType).optional(),
-    trash:     z.coerce.boolean().default(false).optional(),
-    page:      z.coerce.number().int().positive().default(1).optional(),
-    take:      z.coerce.number().int().positive().max(100).default(25).optional(),
-    sortBy:    z.enum(WAREHOUSE_SORT_KEYS).default("updated_at").optional(),
+    page: z.coerce.number().int().min(1).default(1).optional(),
+    take: z.coerce.number().int().min(1).max(100).default(25).optional(),
+    search: z.string().trim().optional(),
+    type: z.enum(WAREHOUSE_TYPE).optional(),
+    sortBy: z.enum(WAREHOUSE_SORT_KEYS).default("updated_at").optional(),
     sortOrder: z.enum(["asc", "desc"]).default("desc").optional(),
+    trash: /* queryBool preprocess */ z.boolean().default(false).optional(),
 });
-export type QueryWarehouseDTO = z.input<typeof QueryWarehouseSchema>;
-
-export const ParamWarehouseSchema = z.object({ slug: z.string().trim().min(1) });
-export type ParamWarehouseDTO = z.input<typeof ParamWarehouseSchema>;
+export type QueryWarehouseDTO = z.infer<typeof QueryWarehouseSchema>;
 ```
+
+**Drift note vs. the original (pre-FE) draft of this doc, now corrected:**
+
+| Original draft said | Actual code | Why it's fine |
+|---|---|---|
+| Enum from `@/shared/types` | `@erp/shared` | `@/shared/types` never existed for this; `@erp/shared` is the real shared package. |
+| Separate `ResponseWarehouseListItemDTO = Omit<ResponseWarehouseDTO, "outlets">` type | Single `ResponseWarehouseDTO` with `outlets` as `.optional()` | Simpler — the list response just omits the key at runtime (BE contract), FE doesn't need a second type since `outlets` being `undefined` on list items is already valid per the optional field. |
+| `hooks/use-warehouse.ts`, `use-warehouse-form.ts`, `use-warehouse-action.ts` (3 files) | One `use.warehouse.ts` exporting `useWarehouse`, `useWarehouseForm`, `useWarehouseActions`, `useWarehouseTableState`, `useWarehouseQuery` | Matches `frontend-query-hooks`' actual file convention (`use.[module].ts`, not a `hooks/` subfolder) — the original draft predates that skill's current file-naming rule. |
 
 ### Field diff checklist (FE vs BE — harus kosong)
 
@@ -105,72 +135,82 @@ export type ParamWarehouseDTO = z.input<typeof ParamWarehouseSchema>;
 |---|---|---|---|
 | `name` | min2/max100 | idem | ✅ |
 | `type` | `WarehouseType[]` min1 | idem | ✅ |
-| `address` | `string?` nullable | idem | ✅ |
-| `latitude` | number -90..90 nullable | idem | ✅ |
-| `longitude` | number -180..180 nullable | idem | ✅ |
+| `address` | `string?` nullable | idem (+ `emptyToNull` preprocess, form-only convenience) | ✅ |
+| `latitude`/`longitude` | number range, nullable | idem (+ `emptyToNull` preprocess) | ✅ |
 | Response `slug/updated_by/timestamps/deleted_at` | see BE | idem | ✅ |
-| Response `outlets` (detail/create/update) | `{slug,code,name,type,priority}[]` name asc, trashed outlet excluded (sejak 2026-07-09) | idem | ✅ |
-| List item | `Omit<ResponseWarehouseDTO,"outlets">` | idem | ✅ |
+| Response `outlets` | `{slug,code,name,type,priority}[]` (detail/create/update only), name asc, trashed outlet excluded | idem, modeled as `.optional()` on the one `ResponseWarehouseDTO` (see drift note above) | ✅ |
 
-> Tidak ada `code` warehouse, `id`, `bulk ids` — jangan ditambah di FE. `outlets[].type` = `OutletType` (`RETAIL/ONLINE/POPUP`), enum dari `@/shared/types`.
+> Tidak ada `code` warehouse, `id`, `bulk ids` — jangan ditambah di FE. `outlets[].type` = `OutletTypeDTO` dari `@erp/shared`.
 
 ---
 
-## C. Service mirror (`warehouse.service.ts`)
-
-Fungsi terekspor (bukan class). Return type **eksplisit pakai DTO**.
+## C. Service (`warehouse.service.ts`, actual)
 
 ```ts
 import { apiFetch } from "@/lib/api";
-import type { ResponseWarehouseDTO, QueryWarehouseDTO, RequestWarehouseDTO } from "./warehouse.schema";
+import type { RequestWarehouseDTO, ResponseWarehouseDTO, QueryWarehouseDTO } from "./warehouse.schema";
 
-const BASE = "/api/app/warehouse";
+const BASE = "/warehouse";
 
-export async function list(query: QueryWarehouseDTO): Promise<{ items: ResponseWarehouseListItemDTO[]; total: number; page: number; take: number; query: QueryWarehouseDTO }> {
-    return apiFetch(BASE, { query }); // item TANPA outlets
-}
-export async function detail(slug: string): Promise<ResponseWarehouseDTO> {
-    return apiFetch(`${BASE}/${slug}`);
-}
-export async function create(body: RequestWarehouseDTO): Promise<ResponseWarehouseDTO> {
-    return apiFetch(BASE, { method: "POST", body });
-}
-export async function update(slug: string, body: Partial<RequestWarehouseDTO>): Promise<ResponseWarehouseDTO> {
-    return apiFetch(`${BASE}/${slug}`, { method: "PUT", body });
-}
-export async function softDelete(slug: string): Promise<{ deleted: boolean }> {
-    return apiFetch(`${BASE}/${slug}`, { method: "DELETE" });
-}
-export async function restore(slug: string): Promise<{ restored: boolean }> {
-    return apiFetch(`${BASE}/restore/${slug}`, { method: "PATCH" });
-}
-export async function clean(): Promise<{ deleted: number }> {
-    return apiFetch(`${BASE}/clean`, { method: "DELETE" });
-}
+export type WarehouseListResult = {
+    items: ResponseWarehouseDTO[];
+    total: number;
+    page: number;
+    take: number;
+};
+
+type QueryParams = Record<string, string | number | boolean | null | undefined>;
+const toParams = (q: QueryWarehouseDTO = {}): QueryParams => ({
+    search: q.search,
+    type: q.type,
+    sortBy: q.sortBy,
+    sortOrder: q.sortOrder,
+    trash: q.trash ? true : undefined,
+    page: q.page,
+    take: q.take,
+});
+
+export const list = (params: QueryWarehouseDTO = {}): Promise<WarehouseListResult> =>
+    apiFetch(BASE, { searchParams: toParams(params) });
+
+export const detail = (slug: string): Promise<ResponseWarehouseDTO> =>
+    apiFetch(`${BASE}/${slug}`);
+
+export const create = (body: RequestWarehouseDTO): Promise<ResponseWarehouseDTO> =>
+    apiFetch(BASE, { method: "POST", json: body });
+
+export const update = (slug: string, body: Partial<RequestWarehouseDTO>): Promise<ResponseWarehouseDTO> =>
+    apiFetch(`${BASE}/${slug}`, { method: "PUT", json: body });
+
+export const softDelete = (slug: string): Promise<{ deleted: boolean }> =>
+    apiFetch(`${BASE}/${slug}`, { method: "DELETE" });
+
+export const restore = (slug: string): Promise<{ restored: boolean }> =>
+    apiFetch(`${BASE}/restore/${slug}`, { method: "PATCH" });
+
+export const clean = (): Promise<{ deleted: number }> =>
+    apiFetch(`${BASE}/clean`, { method: "DELETE" });
 ```
 
-> **Tanpa CSRF.** Auth Bearer PASETO + 401-refresh handled di `apiFetch`. Error = `ApiClientError`; form error pakai `handleApiFormError(err, form)` di komponen (bukan di hook).
+> **Tanpa CSRF.** Auth Bearer PASETO + 401-refresh handled di `apiFetch`. Error = `ApiClientError` (`.status: number` field). Form error pakai `handleApiFormError(err, form.setError)` di komponen (bukan di service/hook). `BASE` di FE adalah `/warehouse` (bukan `/api/app/warehouse`) — prefix `/api/app` sudah dipasang di `apiFetch`'s base URL config, konsisten di semua modul.
 
 ---
 
-## D. queryKey & cache invalidation
+## D. queryKey & cache invalidation (actual)
 
-Konvensi queryKey: `["warehouse", scope, ...params]`.
+Konvensi queryKey aktual: flat `["warehouses", ...]` — **bukan** `["warehouse", scope, ...params]` seperti draft awal dokumen ini.
 
 | Scope | queryKey | queryFn |
 |---|---|---|
-| List | `["warehouse", "list", query]` | `list(query)` |
-| Detail | `["warehouse", "detail", slug]` | `detail(slug)` |
+| List | `["warehouses", params]` | `warehouseService.list(params)` |
+| Detail | `["warehouses", slug]` | `warehouseService.detail(slug)` |
+| FG options (outlet supply picker) | `["warehouses", "fg-options"]` | `warehouseService.list({ type: "FINISH_GOODS", take: 100, ... })`, `staleTime: 5min` |
 
-**Invalidate setelah mutation:**
+**Invalidate setelah mutation:** semua mutation (`create`/`update`/`softDelete`/`restore`/`clean`) → `qc.invalidateQueries({ queryKey: ["warehouses"], type: "all" })`.
 
-| Mutation | Invalidate |
-|---|---|
-| `create` / `update` / `softDelete` / `restore` / `clean` | `["warehouse"]` (semua subtree) |
+> **Cross-module:** mutasi di module **Outlet** (edit supply route) juga harus meng-invalidate `["warehouses"]` — field `outlets` di detail warehouse berubah saat itu. Cek [`../outlet/frontend-integration.md`](../outlet/frontend-integration.md) §D untuk konfirmasi ini sudah diwajibkan di sisi Outlet.
 
-> **Cross-module:** mutasi di module **Outlet** juga meng-invalidate `["warehouse"]` (field `outlets` di detail warehouse berubah saat supply route outlet diedit) — sudah diwajibkan di [`../outlet/frontend-integration.md`](../outlet/frontend-integration.md) §D.
-
-`queries.ts` = single-source `queryKey` + `queryFn` (queryOptions factory); route loader pakai `ensureQueryData`. Hook split 5-way per `frontend-query-hooks` (READ/WRITE/ACTION/TableState/QueryWrapper).
+`warehouse.queries.ts` = single-source `queryKey` + `queryFn` (queryOptions factory) — dipakai baik oleh route loader (`ensureQueryData`) maupun hook (`useQuery`), termasuk detail route yang akan datang (reuse `warehouseQueries.detail`, tidak ada query baru).
 
 ---
 
@@ -181,20 +221,22 @@ Konvensi queryKey: `["warehouse", scope, ...params]`.
 | Create | `201` (`outlets: []`) | `400` dup slug → tampil di field `name` via `handleApiFormError` |
 | Update | `200` (incl. `outlets`) | `404` not found |
 | List / Detail | `200` (list tanpa `outlets`; detail incl.) | `404` (detail only) |
-| Soft delete (`DELETE /:slug`) | `200` | `400` sudah di trash / `400` **masih pemasok outlet aktif** (message berisi daftar code outlet — tampilkan modal "Lepas dulu di edit outlet …") / `404` |
+| Soft delete (`DELETE /:slug`) | `200` | `400` sudah di trash / `400` **masih pemasok outlet aktif** (message berisi daftar code outlet) / `404` |
 | Restore (`PATCH /restore/:slug`) | `200` | `400` tidak di trash / `404` |
-| Clean (`DELETE /clean`) | `200` | `400` trash kosong / `409` **masih direferensikan outlet** (clean/detach outlet dulu) |
+| Clean (`DELETE /clean`) | `200` | `400` trash kosong / `409` **masih direferensikan outlet** |
 
 ---
 
 ## F. UI catatan (Gold/Zinc design system)
 
 - **Badge `type`** (array): `FINISH_GOODS` → varian Gold; `RAW_MATERIAL` → varian Zinc. Warehouse FG+RM tampil dua badge.
-- **Form `type`**: multi-select (checkbox FG/RM), minimal 1 wajib.
-- **Form `latitude`/`longitude`**: input opsional (angka desimal), grup "Lokasi (opsional)". Belum ada peta/geo.
-- **Trash view**: toggle `Trash` → `?trash=true`. Action trash row: **Restore**. Action list normal: **Edit** + **Soft Delete**.
-- **Clean trash**: tombol destructive terpisah di toolbar trash (konfirmasi dialog); disable kalau `total === 0`.
-- **Slug**: read-only, di-generate BE dari `name` (tampil di detail, tidak bisa diedit).
+- **Form `type`**: toggle-button multi-select (FG/RM), minimal 1 wajib.
+- **Form `latitude`/`longitude`**: input teks opsional (`inputMode="decimal"`, bukan `type="number"` — lihat komentar di `warehouse-form-dialog.tsx` soal kenapa). Belum ada peta/geo.
+- **Trash view**: toggle `Trash` → `?trash=true`. Action trash: **Restore**. Action normal: **Edit** + **Soft Delete**.
+- **Clean trash**: tombol destructive di toolbar trash (`ConfirmDialog`); disable kalau `total === 0`.
+- **Slug**: read-only, di-generate BE dari `name`, write-once.
+- **[In progress] List layout**: berubah dari `<DataTable>` (row/table) ke card grid (`grid-cols-1 sm:grid-cols-2 xl:grid-cols-3`) — modul FE pertama yang pakai pola ini. Sort pindah dari klik-header ke `<Select>` eksplisit. Detail lihat spec §3.5.
+- **[In progress] Detail page**: read-only, `/warehouse/$slug`, menampilkan seluruh field + section "Outlet Yang Disuplai" (badge per outlet: code, nama, tipe, priority). Edit/Hapus/Restore tetap reuse dialog & mutation yang sama dengan list. Modul FE pertama yang punya route dinamis (`$slug`) dan `errorComponent` (404 handling). Detail lihat spec §3.1-3.2.
 
 > Detail design lihat `frontend-ui-design` + `UI_DESIGN_GUIDE.md`. React/JSX components → `frontend-dev-flow` (bukan dokumen ini).
 
@@ -208,7 +250,7 @@ import { ResponseWarehouseSchema } from "@/features/warehouse/warehouse.schema";
 expect(ResponseWarehouseSchema.safeParse(actualResponse).success).toBe(true);
 ```
 
-BE sudah menjaga sisi ini: `src/test/warehouse/warehouse.routes.test.ts` mem-parse response `POST /` via `ResponseWarehouseSchema.safeParse(...) === true`. Bila FE mirror gagal parse, salah satu sisi drift — perbaiki sebelum merge.
+BE sudah menjaga sisi ini: `apps/api/src/test/warehouse/warehouse.routes.test.ts` mem-parse response `POST /` via `ResponseWarehouseSchema.safeParse(...) === true` (23 test pass total, termasuk `outlets` di detail). Bila FE mirror gagal parse, salah satu sisi drift — perbaiki sebelum merge.
 
 ---
 
@@ -216,4 +258,5 @@ BE sudah menjaga sisi ini: `src/test/warehouse/warehouse.routes.test.ts` mem-par
 
 - **BE source of truth:** [`./README.md`](./README.md)
 - **Global:** [`../../CONVENTIONS.md`](../../CONVENTIONS.md) · [`../../ERROR_HANDLING.md`](../../ERROR_HANDLING.md) · [`../../AUTH.md`](../../AUTH.md)
+- **In-progress increment (detail page + outlets + card-grid list):** [spec](../../../../../docs/superpowers/specs/2026-07-17-warehouse-detail-outlets-design.md) · [plan](../../../../../docs/superpowers/plans/2026-07-17-warehouse-detail-outlets-card-grid.md)
 - **Skill FE:** `frontend-dev-flow`, `frontend-schema-dto`, `frontend-service`, `frontend-query-hooks`, `frontend-ui-design`, `frontend-testing`.

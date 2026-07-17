@@ -4,12 +4,210 @@ import {
     getOrCreateSize,
     getOrCreateCategory,
     getOrCreateUnit,
+    getOrCreateRMCategory,
 } from "../src/lib/get-or-create.js";
 import { normalizeSlug } from "../src/lib/utils/normalize-slug.js";
 import { hashPassword } from "../src/lib/password.js";
-import { GENDER } from "@prisma/client";
+import { GENDER, WarehouseType, OutletType, SupplierSource, SupplierCurrency } from "@prisma/client";
 
 const ALL_PERM_KEYS = getAllPermissions().map((p) => p.key);
+
+type SupplierSeed = {
+    code: string; name: string; country: string; phone: string;
+    source: SupplierSource; currency: SupplierCurrency; is_fragrance: boolean;
+};
+type FGSeed = {
+    code: string; name: string; size: number; category: string; unit: string;
+    gender: GENDER; z_value: number; lead_time: number; dist: number; safety: number;
+};
+type WarehouseSeed = {
+    slug: string; name: string; type: WarehouseType[]; address: string;
+    lat: string; lng: string;
+};
+type OutletSeed = {
+    slug: string; code: string; name: string; type: OutletType;
+    phone: string; address: string; lat: string; lng: string;
+};
+type RMSeed = {
+    slug: string; barcode: string; name: string; category: string;
+    unit: string; min_stock: number;
+};
+type SMSeed = {
+    supplierIdx: number; materialIdx: number; unit_price: number;
+    min_buy: number; lead_time: number; is_preferred: boolean;
+};
+
+const SUPPLIERS: SupplierSeed[] = [
+    { code: "SUP-001", name: "Givaudan Fragrance Indonesia", country: "Indonesia", phone: "021-5001001", source: "LOCAL", currency: "IDR", is_fragrance: true },
+    { code: "SUP-002", name: "Firmenich Asia Pte Ltd", country: "Singapore", phone: "+65-6002012", source: "IMPORT", currency: "USD", is_fragrance: true },
+    { code: "SUP-003", name: "International Flavors & Fragrances", country: "United States", phone: "+1-212-7001013", source: "IMPORT", currency: "USD", is_fragrance: true },
+    { code: "SUP-004", name: "Symrise AG Indonesia", country: "Indonesia", phone: "021-5001014", source: "LOCAL", currency: "IDR", is_fragrance: true },
+    { code: "SUP-005", name: "Mane Indonesia", country: "Indonesia", phone: "021-5001015", source: "LOCAL", currency: "IDR", is_fragrance: true },
+    { code: "SUP-006", name: "Robertet SA", country: "France", phone: "+33-1-42345101", source: "IMPORT", currency: "EUR", is_fragrance: true },
+    { code: "SUP-007", name: "Takasago International", country: "Japan", phone: "+81-3-34511107", source: "IMPORT", currency: "USD", is_fragrance: true },
+    { code: "SUP-008", name: "Sensient Flavors Indonesia", country: "Indonesia", phone: "022-5001008", source: "LOCAL", currency: "IDR", is_fragrance: true },
+    { code: "SUP-009", name: "Bontoux SAS", country: "France", phone: "+33-4-92010009", source: "IMPORT", currency: "EUR", is_fragrance: true },
+    { code: "SUP-010", name: "PT Borregaard Indonesia", country: "Indonesia", phone: "021-5004010", source: "LOCAL", currency: "IDR", is_fragrance: false },
+    { code: "SUP-011", name: "PT Kemasan Indah Sejahtera", country: "Indonesia", phone: "031-2006011", source: "LOCAL", currency: "IDR", is_fragrance: false },
+    { code: "SUP-012", name: "PT Botol Kaca Nusantara", country: "Indonesia", phone: "022-2006012", source: "LOCAL", currency: "IDR", is_fragrance: false },
+    { code: "SUP-013", name: "Shanghai Packaging Co Ltd", country: "China", phone: "+86-21-2001013", source: "IMPORT", currency: "CNY", is_fragrance: false },
+    { code: "SUP-014", name: "PT Sinergi Kardus Pratama", country: "Indonesia", phone: "021-2001014", source: "LOCAL", currency: "IDR", is_fragrance: false },
+    { code: "SUP-015", name: "PT Indah Label Sejahtera", country: "Indonesia", phone: "021-2004015", source: "LOCAL", currency: "IDR", is_fragrance: false },
+    { code: "SUP-016", name: "Guangzhou Glass Products Ltd", country: "China", phone: "+86-20-2002016", source: "IMPORT", currency: "CNY", is_fragrance: false },
+    { code: "SUP-017", name: "PT Pump Mekar Abadi", country: "Indonesia", phone: "031-2004017", source: "LOCAL", currency: "IDR", is_fragrance: false },
+    { code: "SUP-018", name: "Eurofragrance Asia Pacific", country: "Thailand", phone: "+66-2-2001018", source: "IMPORT", currency: "USD", is_fragrance: true },
+    { code: "SUP-019", name: "PT Induk Kemasan Nusa", country: "Indonesia", phone: "024-2005019", source: "LOCAL", currency: "IDR", is_fragrance: false },
+    { code: "SUP-020", name: "Bell Flavors & Fragrances GmbH", country: "Germany", phone: "+49-341-2001020", source: "IMPORT", currency: "EUR", is_fragrance: true },
+    { code: "SUP-021", name: "PT Alumunium Cap Nusa", country: "Indonesia", phone: "031-2001021", source: "LOCAL", currency: "IDR", is_fragrance: false },
+    { code: "SUP-022", name: "PT Kimia Parfum Nusantara", country: "Indonesia", phone: "021-2005022", source: "LOCAL", currency: "IDR", is_fragrance: true },
+    { code: "SUP-023", name: "Shenzhen Sprayer Tech Ltd", country: "China", phone: "+86-755-2001023", source: "IMPORT", currency: "CNY", is_fragrance: false },
+    { code: "SUP-024", name: "PT Carton Box Surya", country: "Indonesia", phone: "021-2003024", source: "LOCAL", currency: "IDR", is_fragrance: false },
+    { code: "SUP-025", name: "Vigon International Inc", country: "United States", phone: "+1-570-4700025", source: "IMPORT", currency: "USD", is_fragrance: true },
+];
+
+const FINISH_GOODS: FGSeed[] = [
+    { code: "FG-MND-001", name: "Flamboyan Sunset Extrait 50ML", size: 50, category: "Extrait De Parfum", unit: "PCS", gender: "UNISEX", z_value: 1.65, lead_time: 14, dist: 20, safety: 10 },
+    { code: "FG-MND-002", name: "Ocean Breeze EDP 100ML", size: 100, category: "Eau De Parfum", unit: "PCS", gender: "MEN", z_value: 1.96, lead_time: 21, dist: 15, safety: 15 },
+    { code: "FG-MND-003", name: "Vanilla Cloud EDT 30ML", size: 30, category: "Eau De Toilette", unit: "PCS", gender: "WOMEN", z_value: 1.65, lead_time: 10, dist: 25, safety: 5 },
+    { code: "FG-MND-004", name: "Oud Royale Luxury 50ML", size: 50, category: "Luxury Series", unit: "PCS", gender: "UNISEX", z_value: 2.33, lead_time: 30, dist: 10, safety: 20 },
+    { code: "FG-MND-005", name: "Citrus Spark Vial 5ML", size: 5, category: "Discovery Vial", unit: "PCS", gender: "UNISEX", z_value: 1.28, lead_time: 7, dist: 50, safety: 0 },
+    { code: "FG-MND-006", name: "Rose Elegance EDP 100ML", size: 100, category: "Eau De Parfum", unit: "PCS", gender: "WOMEN", z_value: 1.96, lead_time: 21, dist: 18, safety: 12 },
+    { code: "FG-MND-007", name: "Mahogany Leather Cologne 100ML", size: 100, category: "Men's Cologne", unit: "PCS", gender: "MEN", z_value: 1.96, lead_time: 21, dist: 15, safety: 15 },
+    { code: "FG-MND-008", name: "Jasmine Dream EDT 30ML", size: 30, category: "Eau De Toilette", unit: "PCS", gender: "WOMEN", z_value: 1.65, lead_time: 10, dist: 30, safety: 5 },
+    { code: "FG-MND-009", name: "Midnight Amber Extrait 50ML", size: 50, category: "Extrait De Parfum", unit: "PCS", gender: "UNISEX", z_value: 1.65, lead_time: 14, dist: 20, safety: 10 },
+    { code: "FG-MND-010", name: "Fresh Linen Body Mist 150ML", size: 150, category: "Body Mist", unit: "PCS", gender: "UNISEX", z_value: 1.28, lead_time: 7, dist: 40, safety: 0 },
+    { code: "FG-MND-011", name: "Tropical Mango EDT 30ML", size: 30, category: "Eau De Toilette", unit: "PCS", gender: "WOMEN", z_value: 1.65, lead_time: 10, dist: 28, safety: 5 },
+    { code: "FG-MND-012", name: "Arctic Blue EDP 100ML", size: 100, category: "Eau De Parfum", unit: "PCS", gender: "MEN", z_value: 1.96, lead_time: 21, dist: 14, safety: 16 },
+    { code: "FG-MND-013", name: "Bamboo Garden EDT 50ML", size: 50, category: "Eau De Toilette", unit: "PCS", gender: "UNISEX", z_value: 1.65, lead_time: 10, dist: 22, safety: 8 },
+    { code: "FG-MND-014", name: "Velvet Musk Luxury 50ML", size: 50, category: "Luxury Series", unit: "PCS", gender: "UNISEX", z_value: 2.33, lead_time: 30, dist: 8, safety: 22 },
+    { code: "FG-MND-015", name: "Coconut Paradise Body Mist 150ML", size: 150, category: "Body Mist", unit: "PCS", gender: "WOMEN", z_value: 1.28, lead_time: 7, dist: 45, safety: 0 },
+    { code: "FG-MND-016", name: "Sapphire Noir Extrait 50ML", size: 50, category: "Extrait De Parfum", unit: "PCS", gender: "MEN", z_value: 1.65, lead_time: 14, dist: 18, safety: 12 },
+    { code: "FG-MND-017", name: "Peony Bloom EDP 100ML", size: 100, category: "Eau De Parfum", unit: "PCS", gender: "WOMEN", z_value: 1.96, lead_time: 21, dist: 16, safety: 14 },
+    { code: "FG-MND-018", name: "Cedar Woods EDT 50ML", size: 50, category: "Eau De Toilette", unit: "PCS", gender: "MEN", z_value: 1.65, lead_time: 10, dist: 20, safety: 10 },
+    { code: "FG-MND-019", name: "Lavender Calm Body Oil 100ML", size: 100, category: "Body Oil", unit: "PCS", gender: "UNISEX", z_value: 1.65, lead_time: 10, dist: 25, safety: 5 },
+    { code: "FG-MND-020", name: "Golden Oud Luxury 100ML", size: 100, category: "Luxury Series", unit: "PCS", gender: "UNISEX", z_value: 2.33, lead_time: 30, dist: 5, safety: 25 },
+    { code: "FG-MND-021", name: "Cherry Bloom Roll-On 10ML", size: 10, category: "Roll-On", unit: "PCS", gender: "WOMEN", z_value: 1.28, lead_time: 7, dist: 35, safety: 0 },
+    { code: "FG-MND-022", name: "Ocean Mineral Roll-On 10ML", size: 10, category: "Roll-On", unit: "PCS", gender: "MEN", z_value: 1.28, lead_time: 7, dist: 35, safety: 0 },
+    { code: "FG-MND-023", name: "Hibiscus Bloom EDP 100ML", size: 100, category: "Eau De Parfum", unit: "PCS", gender: "WOMEN", z_value: 1.96, lead_time: 21, dist: 17, safety: 13 },
+    { code: "FG-MND-024", name: "Dark Vetiver Cologne 100ML", size: 100, category: "Men's Cologne", unit: "PCS", gender: "MEN", z_value: 1.96, lead_time: 21, dist: 12, safety: 18 },
+    { code: "FG-MND-025", name: "Vanilla Caramel EDT 50ML", size: 50, category: "Eau De Toilette", unit: "PCS", gender: "WOMEN", z_value: 1.65, lead_time: 10, dist: 22, safety: 8 },
+];
+
+const RAW_MATERIALS: RMSeed[] = [
+    { slug: "alcohol-denatured-96p", barcode: "RM00001", name: "Alcohol Denatured 96%", category: "Solvents & Alcohol", unit: "L", min_stock: 50 },
+    { slug: "dipropylene-glycol", barcode: "RM00002", name: "Dipropylene Glycol", category: "Solvents & Alcohol", unit: "L", min_stock: 30 },
+    { slug: "iso-e-super", barcode: "RM00003", name: "Iso E Super", category: "Aroma Chemicals", unit: "KG", min_stock: 10 },
+    { slug: "galaxolide-50p", barcode: "RM00004", name: "Galaxolide 50%", category: "Aroma Chemicals", unit: "KG", min_stock: 10 },
+    { slug: "hedione", barcode: "RM00005", name: "Hedione", category: "Aroma Chemicals", unit: "KG", min_stock: 8 },
+    { slug: "vanillin-crystal", barcode: "RM00006", name: "Vanillin Crystal", category: "Aroma Chemicals", unit: "KG", min_stock: 5 },
+    { slug: "coumarin-pure", barcode: "RM00007", name: "Coumarin Pure", category: "Aroma Chemicals", unit: "KG", min_stock: 5 },
+    { slug: "linalool-natural", barcode: "RM00008", name: "Linalool Natural", category: "Essential Oils", unit: "KG", min_stock: 8 },
+    { slug: "limonene-d", barcode: "RM00009", name: "D-Limonene", category: "Essential Oils", unit: "KG", min_stock: 8 },
+    { slug: "eugenol-synthetic", barcode: "RM00010", name: "Eugenol Synthetic", category: "Aroma Chemicals", unit: "KG", min_stock: 5 },
+    { slug: "citronellol", barcode: "RM00011", name: "Citronellol", category: "Aroma Chemicals", unit: "KG", min_stock: 5 },
+    { slug: "geraniol-fine", barcode: "RM00012", name: "Geraniol Fine", category: "Essential Oils", unit: "KG", min_stock: 5 },
+    { slug: "sandalwood-base", barcode: "RM00013", name: "Sandalwood Base", category: "Bases & Fixatives", unit: "KG", min_stock: 10 },
+    { slug: "musk-ketone", barcode: "RM00014", name: "Musk Ketone", category: "Aroma Chemicals", unit: "KG", min_stock: 3 },
+    { slug: "ambroxan-crystals", barcode: "RM00015", name: "Ambroxan Crystals", category: "Aroma Chemicals", unit: "KG", min_stock: 3 },
+    { slug: "patchouli-oil-indo", barcode: "RM00016", name: "Patchouli Oil Indonesia", category: "Essential Oils", unit: "KG", min_stock: 10 },
+    { slug: "bergamot-oil-italy", barcode: "RM00017", name: "Bergamot Oil Italy", category: "Essential Oils", unit: "KG", min_stock: 10 },
+    { slug: "lavender-oil-bulgaria", barcode: "RM00018", name: "Lavender Oil Bulgaria", category: "Essential Oils", unit: "KG", min_stock: 10 },
+    { slug: "rose-absolute-turkey", barcode: "RM00019", name: "Rose Absolute Turkey", category: "Essential Oils", unit: "KG", min_stock: 3 },
+    { slug: "jasmine-absolute-india", barcode: "RM00020", name: "Jasmine Absolute India", category: "Essential Oils", unit: "KG", min_stock: 3 },
+    { slug: "oud-oil-indonesia", barcode: "RM00021", name: "Oud Oil Indonesia", category: "Essential Oils", unit: "KG", min_stock: 2 },
+    { slug: "benzoin-resin-sumatra", barcode: "RM00022", name: "Benzoin Resin Sumatra", category: "Bases & Fixatives", unit: "KG", min_stock: 5 },
+    { slug: "tonka-bean-absolute", barcode: "RM00023", name: "Tonka Bean Absolute", category: "Essential Oils", unit: "KG", min_stock: 3 },
+    { slug: "vetiver-oil-java", barcode: "RM00024", name: "Vetiver Oil Java", category: "Essential Oils", unit: "KG", min_stock: 8 },
+    { slug: "cedarwood-oil-virginia", barcode: "RM00025", name: "Cedarwood Oil Virginia", category: "Essential Oils", unit: "KG", min_stock: 8 },
+];
+
+const SUPPLIER_MATERIALS: SMSeed[] = [
+    { supplierIdx: 0, materialIdx: 2, unit_price: 250000, min_buy: 5, lead_time: 14, is_preferred: true },
+    { supplierIdx: 0, materialIdx: 3, unit_price: 180000, min_buy: 5, lead_time: 14, is_preferred: false },
+    { supplierIdx: 0, materialIdx: 4, unit_price: 320000, min_buy: 3, lead_time: 14, is_preferred: true },
+    { supplierIdx: 1, materialIdx: 5, unit_price: 280000, min_buy: 2, lead_time: 21, is_preferred: false },
+    { supplierIdx: 1, materialIdx: 6, unit_price: 220000, min_buy: 2, lead_time: 21, is_preferred: true },
+    { supplierIdx: 2, materialIdx: 13, unit_price: 850000, min_buy: 1, lead_time: 30, is_preferred: true },
+    { supplierIdx: 2, materialIdx: 14, unit_price: 450000, min_buy: 1, lead_time: 30, is_preferred: false },
+    { supplierIdx: 3, materialIdx: 7, unit_price: 180000, min_buy: 5, lead_time: 14, is_preferred: false },
+    { supplierIdx: 3, materialIdx: 8, unit_price: 95000, min_buy: 10, lead_time: 14, is_preferred: true },
+    { supplierIdx: 4, materialIdx: 9, unit_price: 125000, min_buy: 5, lead_time: 14, is_preferred: true },
+    { supplierIdx: 4, materialIdx: 10, unit_price: 160000, min_buy: 5, lead_time: 14, is_preferred: false },
+    { supplierIdx: 5, materialIdx: 11, unit_price: 380000, min_buy: 2, lead_time: 28, is_preferred: false },
+    { supplierIdx: 5, materialIdx: 16, unit_price: 550000, min_buy: 2, lead_time: 28, is_preferred: true },
+    { supplierIdx: 6, materialIdx: 12, unit_price: 450000, min_buy: 2, lead_time: 21, is_preferred: true },
+    { supplierIdx: 6, materialIdx: 18, unit_price: 520000, min_buy: 1, lead_time: 21, is_preferred: false },
+    { supplierIdx: 7, materialIdx: 15, unit_price: 350000, min_buy: 2, lead_time: 14, is_preferred: true },
+    { supplierIdx: 8, materialIdx: 17, unit_price: 700000, min_buy: 1, lead_time: 28, is_preferred: false },
+    { supplierIdx: 8, materialIdx: 19, unit_price: 950000, min_buy: 1, lead_time: 28, is_preferred: true },
+    { supplierIdx: 9, materialIdx: 0, unit_price: 45000, min_buy: 100, lead_time: 7, is_preferred: true },
+    { supplierIdx: 9, materialIdx: 1, unit_price: 38000, min_buy: 50, lead_time: 7, is_preferred: false },
+    { supplierIdx: 17, materialIdx: 20, unit_price: 7500000, min_buy: 1, lead_time: 30, is_preferred: true },
+    { supplierIdx: 17, materialIdx: 21, unit_price: 220000, min_buy: 3, lead_time: 21, is_preferred: false },
+    { supplierIdx: 19, materialIdx: 22, unit_price: 950000, min_buy: 1, lead_time: 28, is_preferred: true },
+    { supplierIdx: 19, materialIdx: 23, unit_price: 2800000, min_buy: 1, lead_time: 28, is_preferred: false },
+    { supplierIdx: 21, materialIdx: 24, unit_price: 190000, min_buy: 5, lead_time: 10, is_preferred: true },
+    { supplierIdx: 21, materialIdx: 2, unit_price: 260000, min_buy: 5, lead_time: 10, is_preferred: false },
+    { supplierIdx: 21, materialIdx: 3, unit_price: 175000, min_buy: 5, lead_time: 10, is_preferred: false },
+    { supplierIdx: 24, materialIdx: 4, unit_price: 450000, min_buy: 1, lead_time: 30, is_preferred: true },
+    { supplierIdx: 24, materialIdx: 14, unit_price: 480000, min_buy: 1, lead_time: 30, is_preferred: false },
+];
+
+const WAREHOUSES: WarehouseSeed[] = [
+    { slug: "wh-jkt-pusat", name: "Gudang Jakarta Pusat", type: ["FINISH_GOODS", "RAW_MATERIAL"], address: "Jl. MH Thamrin No.10, Jakarta Pusat, DKI Jakarta", lat: "-6.186486", lng: "106.823091" },
+    { slug: "wh-jkt-barat", name: "Gudang Jakarta Barat", type: ["FINISH_GOODS"], address: "Jl. Daan Mogot No.50, Jakarta Barat, DKI Jakarta", lat: "-6.168755", lng: "106.765861" },
+    { slug: "wh-jkt-timur", name: "Gudang Jakarta Timur", type: ["RAW_MATERIAL"], address: "Jl. Pulo Gebang No.12, Jakarta Timur, DKI Jakarta", lat: "-6.211545", lng: "106.913853" },
+    { slug: "wh-bandung", name: "Gudang Bandung", type: ["FINISH_GOODS"], address: "Jl. Soekarno Hatta No.789, Bandung, Jawa Barat", lat: "-6.938329", lng: "107.626930" },
+    { slug: "wh-surabaya", name: "Gudang Surabaya", type: ["FINISH_GOODS", "RAW_MATERIAL"], address: "Jl. Margomulyo No.45, Surabaya, Jawa Timur", lat: "-7.259164", lng: "112.668009" },
+    { slug: "wh-semarang", name: "Gudang Semarang", type: ["FINISH_GOODS"], address: "Jl. Kaligawe No.33, Semarang, Jawa Tengah", lat: "-6.968895", lng: "110.440984" },
+    { slug: "wh-yogyakarta", name: "Gudang Yogyakarta", type: ["FINISH_GOODS"], address: "Jl. Magelang No.15, Sleman, Yogyakarta", lat: "-7.761725", lng: "110.385263" },
+    { slug: "wh-makassar", name: "Gudang Makassar", type: ["FINISH_GOODS"], address: "Jl. Perintis Kemerdekaan No.88, Makassar, Sulawesi Selatan", lat: "-5.149481", lng: "119.470696" },
+    { slug: "wh-denpasar", name: "Gudang Denpasar", type: ["FINISH_GOODS"], address: "Jl. Bypass Ngurah Rai No.22, Denpasar, Bali", lat: "-8.698847", lng: "115.208026" },
+    { slug: "wh-medan", name: "Gudang Medan", type: ["FINISH_GOODS"], address: "Jl. Marelan Raya No.67, Medan, Sumatera Utara", lat: "3.671429", lng: "98.658683" },
+    { slug: "wh-palembang", name: "Gudang Palembang", type: ["FINISH_GOODS"], address: "Jl. Soekarno Hatta No.44, Palembang, Sumatera Selatan", lat: "-2.955282", lng: "104.746224" },
+    { slug: "wh-pekanbaru", name: "Gudang Pekanbaru", type: ["FINISH_GOODS"], address: "Jl. Riau No.12, Pekanbaru, Riau", lat: "0.523456", lng: "101.439324" },
+    { slug: "wh-balikpapan", name: "Gudang Balikpapan", type: ["FINISH_GOODS", "RAW_MATERIAL"], address: "Jl. Mulawarman No.78, Balikpapan, Kalimantan Timur", lat: "-1.255975", lng: "116.832519" },
+    { slug: "wh-bekasi", name: "Gudang Bekasi", type: ["RAW_MATERIAL"], address: "Jl. Cakung Cilincing No.89, Bekasi, Jawa Barat", lat: "-6.220770", lng: "107.008514" },
+    { slug: "wh-tangerang", name: "Gudang Tangerang", type: ["FINISH_GOODS"], address: "Jl. Raya Serang No.21, Tangerang, Banten", lat: "-6.176876", lng: "106.637703" },
+    { slug: "wh-depok", name: "Gudang Depok", type: ["RAW_MATERIAL"], address: "Jl. Margonda Raya No.55, Depok, Jawa Barat", lat: "-6.391486", lng: "106.818803" },
+    { slug: "wh-cirebon", name: "Gudang Cirebon", type: ["FINISH_GOODS"], address: "Jl. Cipto Mangunkusumo No.99, Cirebon, Jawa Barat", lat: "-6.731350", lng: "108.553748" },
+    { slug: "wh-tasikmalaya", name: "Gudang Tasikmalaya", type: ["FINISH_GOODS"], address: "Jl. HZ Mustofa No.34, Tasikmalaya, Jawa Barat", lat: "-7.335725", lng: "108.221943" },
+    { slug: "wh-malang", name: "Gudang Malang", type: ["FINISH_GOODS"], address: "Jl. Kawi No.56, Malang, Jawa Timur", lat: "-7.979672", lng: "112.621507" },
+    { slug: "wh-kediri", name: "Gudang Kediri", type: ["RAW_MATERIAL"], address: "Jl. Dhoho No.78, Kediri, Jawa Timur", lat: "-7.813484", lng: "112.010859" },
+    { slug: "wh-serang", name: "Gudang Serang", type: ["FINISH_GOODS"], address: "Jl. Raya Pandeglang No.11, Serang, Banten", lat: "-6.119492", lng: "106.155267" },
+    { slug: "wh-purwokerto", name: "Gudang Purwokerto", type: ["FINISH_GOODS"], address: "Jl. Gatot Subroto No.90, Purwokerto, Jawa Tengah", lat: "-7.425281", lng: "109.241059" },
+    { slug: "wh-solo", name: "Gudang Solo", type: ["FINISH_GOODS"], address: "Jl. Slamet Riyadi No.123, Solo, Jawa Tengah", lat: "-7.560265", lng: "110.792995" },
+    { slug: "wh-pontianak", name: "Gudang Pontianak", type: ["FINISH_GOODS"], address: "Jl. Ahmad Yani No.66, Pontianak, Kalimantan Barat", lat: "-0.027008", lng: "109.333681" },
+    { slug: "wh-banjarmasin", name: "Gudang Banjarmasin", type: ["FINISH_GOODS"], address: "Jl. A. Yani KM 6 No.77, Banjarmasin, Kalimantan Selatan", lat: "-3.318175", lng: "114.595696" },
+];
+
+const OUTLETS: OutletSeed[] = [
+    { slug: "out-flamboyan-jkt-pusat", code: "OUT-JKT-01", name: "Flamboyan Jakarta Pusat", type: "RETAIL", phone: "021-3001001", address: "Grand Indonesia Lt.2, Jakarta Pusat, DKI Jakarta", lat: "-6.195783", lng: "106.821601" },
+    { slug: "out-flamboyan-jkt-barat", code: "OUT-JKT-02", name: "Flamboyan Jakarta Barat", type: "RETAIL", phone: "021-3002001", address: "Central Park Mall Lt.1, Jakarta Barat, DKI Jakarta", lat: "-6.177119", lng: "106.789464" },
+    { slug: "out-flamboyan-jkt-timur", code: "OUT-JKT-03", name: "Flamboyan Jakarta Timur", type: "RETAIL", phone: "021-3003001", address: "Kota Kasablanka Lt.1, Jakarta Selatan, DKI Jakarta", lat: "-6.223325", lng: "106.843249" },
+    { slug: "out-flamboyan-bandung", code: "OUT-BDG-01", name: "Flamboyan Bandung", type: "RETAIL", phone: "022-3004001", address: "Paris Van Java Lt.GF, Bandung, Jawa Barat", lat: "-6.889438", lng: "107.596456" },
+    { slug: "out-flamboyan-surabaya", code: "OUT-SBY-01", name: "Flamboyan Surabaya", type: "RETAIL", phone: "031-3005001", address: "Tunjungan Plaza Lt.2, Surabaya, Jawa Timur", lat: "-7.262269", lng: "112.739225" },
+    { slug: "out-flamboyan-semarang", code: "OUT-SMG-01", name: "Flamboyan Semarang", type: "RETAIL", phone: "024-3006001", address: "Paragon Mall Lt.1, Semarang, Jawa Tengah", lat: "-6.983152", lng: "110.412895" },
+    { slug: "out-flamboyan-jogja", code: "OUT-YGY-01", name: "Flamboyan Yogyakarta", type: "RETAIL", phone: "0274-3007001", address: "Malioboro Mall Lt.1, Yogyakarta", lat: "-7.792396", lng: "110.367062" },
+    { slug: "out-flamboyan-makassar", code: "OUT-MKS-01", name: "Flamboyan Makassar", type: "RETAIL", phone: "0411-3008001", address: "Trans Studio Mall Lt.1, Makassar, Sulawesi Selatan", lat: "-5.153456", lng: "119.438947" },
+    { slug: "out-flamboyan-denpasar", code: "OUT-DPS-01", name: "Flamboyan Denpasar", type: "RETAIL", phone: "0361-3009001", address: "Beachwalk Shopping Center Lt.1, Bali", lat: "-8.708682", lng: "115.168939" },
+    { slug: "out-flamboyan-medan", code: "OUT-MDG-01", name: "Flamboyan Medan", type: "RETAIL", phone: "061-3010001", address: "Sun Plaza Lt.1, Medan, Sumatera Utara", lat: "3.590244", lng: "98.673451" },
+    { slug: "out-flamboyan-palembang", code: "OUT-PLG-01", name: "Flamboyan Palembang", type: "RETAIL", phone: "0711-3011001", address: "Palembang Icon Mall Lt.1, Sumatera Selatan", lat: "-2.978013", lng: "104.747235" },
+    { slug: "out-flamboyan-pekanbaru", code: "OUT-PKU-01", name: "Flamboyan Pekanbaru", type: "RETAIL", phone: "0761-3012001", address: "Mall Pekanbaru Lt.1, Riau", lat: "0.514685", lng: "101.435549" },
+    { slug: "out-flamboyan-balikpapan", code: "OUT-BPN-01", name: "Flamboyan Balikpapan", type: "RETAIL", phone: "0542-3013001", address: "Pentacity Mall Lt.1, Balikpapan, Kalimantan Timur", lat: "-1.266155", lng: "116.843916" },
+    { slug: "out-flamboyan-bekasi", code: "OUT-BKS-01", name: "Flamboyan Bekasi", type: "RETAIL", phone: "021-3014001", address: "Grand Metropolitan Lt.1, Bekasi, Jawa Barat", lat: "-6.229640", lng: "106.993498" },
+    { slug: "out-flamboyan-tangerang", code: "OUT-TGR-01", name: "Flamboyan Tangerang", type: "RETAIL", phone: "021-3015001", address: "Summarecon Mall Serpong Lt.1, Tangerang, Banten", lat: "-6.223206", lng: "106.649202" },
+    { slug: "out-flamboyan-depok", code: "OUT-DPK-01", name: "Flamboyan Depok", type: "RETAIL", phone: "021-3016001", address: "Margocity Lt.1, Depok, Jawa Barat", lat: "-6.391508", lng: "106.813007" },
+    { slug: "out-flamboyan-cirebon", code: "OUT-CRW-01", name: "Flamboyan Cirebon", type: "RETAIL", phone: "0231-3017001", address: "CSB Mall Lt.1, Cirebon, Jawa Barat", lat: "-6.739346", lng: "108.552673" },
+    { slug: "out-flamboyan-malang", code: "OUT-MAL-01", name: "Flamboyan Malang", type: "RETAIL", phone: "0341-3018001", address: "Malang Town Square Lt.1, Malang, Jawa Timur", lat: "-7.959128", lng: "112.628457" },
+    { slug: "out-flamboyan-solo", code: "OUT-SLO-01", name: "Flamboyan Solo", type: "RETAIL", phone: "0271-3019001", address: "Solo Grand Mall Lt.1, Solo, Jawa Tengah", lat: "-7.562106", lng: "110.782772" },
+    { slug: "out-flamboyan-pontianak", code: "OUT-PTK-01", name: "Flamboyan Pontianak", type: "RETAIL", phone: "0561-3020001", address: "Ayani Megamal Lt.1, Pontianak, Kalimantan Barat", lat: "-0.043818", lng: "109.342275" },
+    { slug: "out-flamboyan-banjarmasin", code: "OUT-BNJ-01", name: "Flamboyan Banjarmasin", type: "RETAIL", phone: "0511-3021001", address: "Duta Mall Lt.1, Banjarmasin, Kalimantan Selatan", lat: "-3.320007", lng: "114.592896" },
+    { slug: "out-online-store", code: "OUT-ONL-01", name: "Flamboyan Online Store", type: "ONLINE", phone: "021-4001001", address: "Jl. Sudirman No.88, Jakarta Pusat", lat: "-6.201987", lng: "106.825456" },
+    { slug: "out-online-marketplace", code: "OUT-ONL-02", name: "Flamboyan Marketplace", type: "ONLINE", phone: "021-4002001", address: "Jl. Sudirman No.88, Jakarta Pusat", lat: "-6.201987", lng: "106.825456" },
+    { slug: "out-popup-senayan", code: "OUT-POP-01", name: "Flamboyan Pop-Up Senayan", type: "POPUP", phone: "021-5001001", address: "Plaza Senayan Lt.GF, Jakarta Pusat", lat: "-6.226930", lng: "106.798258" },
+    { slug: "out-popup-bsd", code: "OUT-POP-02", name: "Flamboyan Pop-Up BSD", type: "POPUP", phone: "021-5002001", address: "AEON Mall BSD Lt.1, Tangerang, Banten", lat: "-6.304068", lng: "106.646728" },
+];
 
 async function main() {
     console.log("Seeding divisions...");
@@ -31,7 +229,6 @@ async function main() {
             is_system: true,
         },
     });
-
     await prisma.position.upsert({
         where: { slug: "developer" },
         update: { permissions: ALL_PERM_KEYS, is_system: true },
@@ -43,7 +240,6 @@ async function main() {
             is_system: true,
         },
     });
-
     await prisma.position.upsert({
         where: { slug: "staff" },
         update: {},
@@ -55,25 +251,6 @@ async function main() {
             is_system: false,
         },
     });
-
-    //   console.log('Seeding FG issuance channels...');
-    //   const channels = [
-    //     { slug: 'all',         name: 'All (Legacy)',  order: 0 },
-    //     { slug: 'offline',     name: 'Offline',       order: 1 },
-    //     { slug: 'online',      name: 'Online',        order: 2 },
-    //     { slug: 'spin_wheel',  name: 'Spin Wheel',    order: 3 },
-    //     { slug: 'garansi_out', name: 'Garansi Out',   order: 4 },
-    //     { slug: 'b2b',         name: 'B2B',           order: 5 },
-    //     { slug: 'lain_lain',   name: 'Lain-Lain',     order: 6 },
-    //     { slug: 'bagi_vial',   name: 'Bagi Vial',     order: 7 },
-    //   ];
-    //   for (const ch of channels) {
-    //     await prisma.fGIssuanceChannel.upsert({
-    //       where:  { slug: ch.slug },
-    //       update: { name: ch.name, order: ch.order },
-    //       create: ch,
-    //     });
-    //   }
 
     console.log("Seeding Developer account...");
     const devPosition = await prisma.position.findUniqueOrThrow({
@@ -89,156 +266,92 @@ async function main() {
             password: devPassword,
             status: "ACTIVE",
             position_id: devPosition.id,
-            user: {
-                create: {
-                    first_name: "Developer",
-                },
-            },
+            user: { create: { first_name: "Developer" } },
         },
     });
 
-    console.log("Seeding Suppliers...");
-    const sampleSuppliers = [
-        {
-            code: "SUP-001",
-            name: "Givaudan Fragrance Indonesia",
-            country: "Indonesia",
-            phone: "021-12345678",
-            source: "LOCAL" as const,
-            currency: "IDR" as const,
-            is_fragrance: true,
-        },
-        {
-            code: "SUP-002",
-            name: "Firmenich Asia Pte Ltd",
-            country: "Singapore",
-            phone: "+65-67890123",
-            source: "IMPORT" as const,
-            currency: "USD" as const,
-            is_fragrance: true,
-        },
-        {
-            code: "SUP-003",
-            name: "PT Kemasan Indah Sejahtera",
-            country: "Indonesia",
-            phone: "031-98765432",
-            source: "LOCAL" as const,
-            currency: "IDR" as const,
-            is_fragrance: false,
-        },
-        {
-            code: "SUP-004",
-            name: "International Flavors & Fragrances",
-            country: "United States",
-            phone: "+1-212-7654321",
-            source: "IMPORT" as const,
-            currency: "USD" as const,
-            is_fragrance: true,
-        },
-        {
-            code: "SUP-005",
-            name: "PT Botol Kaca Nusantara",
-            country: "Indonesia",
-            phone: "022-55667788",
-            source: "LOCAL" as const,
-            currency: "IDR" as const,
-            is_fragrance: false,
-        },
-    ];
-
-    for (const sp of sampleSuppliers) {
+    // ─── Suppliers ───
+    console.log("Seeding Suppliers (%d)...", SUPPLIERS.length);
+    for (const sp of SUPPLIERS) {
         const spSlug = normalizeSlug(sp.code);
         await prisma.supplier.upsert({
             where: { code: sp.code },
             update: {
-                name: sp.name,
-                country: sp.country,
-                phone: sp.phone,
-                source: sp.source,
-                currency: sp.currency,
-                is_fragrance: sp.is_fragrance,
-                updated_by: "system@flamboyan.local",
+                name: sp.name, country: sp.country, phone: sp.phone,
+                source: sp.source, currency: sp.currency,
+                is_fragrance: sp.is_fragrance, updated_by: "system@flamboyan.local",
             },
             create: {
-                code: sp.code,
-                slug: spSlug,
-                name: sp.name,
-                country: sp.country,
-                phone: sp.phone,
-                source: sp.source,
-                currency: sp.currency,
-                is_fragrance: sp.is_fragrance,
-                updated_by: "system@flamboyan.local",
+                code: sp.code, slug: spSlug, name: sp.name,
+                country: sp.country, phone: sp.phone,
+                source: sp.source, currency: sp.currency,
+                is_fragrance: sp.is_fragrance, updated_by: "system@flamboyan.local",
             },
         });
     }
 
-    console.log("Seeding Finish Goods...");
-    const sampleFGs = [
-        {
-            code: "FG-MND-001",
-            name: "Flamboyan Sunset Extrait 50ML",
-            size: 50,
-            category: "Extrait De Parfum",
-            unit: "PCS",
-            gender: "UNISEX" as GENDER,
-            z_value: 1.65,
-            lead_time: 14,
-            dist: 20,
-            safety: 10,
-        },
-        {
-            code: "FG-MND-002",
-            name: "Ocean Breeze EDP 100ML",
-            size: 100,
-            category: "Eau De Parfum",
-            unit: "PCS",
-            gender: "MEN" as GENDER,
-            z_value: 1.96,
-            lead_time: 21,
-            dist: 15,
-            safety: 15,
-        },
-        {
-            code: "FG-MND-003",
-            name: "Vanilla Cloud EDT 30ML",
-            size: 30,
-            category: "Eau De Toilette",
-            unit: "PCS",
-            gender: "WOMEN" as GENDER,
-            z_value: 1.65,
-            lead_time: 10,
-            dist: 25,
-            safety: 5,
-        },
-        {
-            code: "FG-MND-004",
-            name: "Oud Royale Luxury 50ML",
-            size: 50,
-            category: "Luxury Series",
-            unit: "PCS",
-            gender: "UNISEX" as GENDER,
-            z_value: 2.33,
-            lead_time: 30,
-            dist: 10,
-            safety: 20,
-        },
-        {
-            code: "FG-MND-005",
-            name: "Citrus Spark Vial 5ML",
-            size: 5,
-            category: "Discovery Vial",
-            unit: "PCS",
-            gender: "UNISEX" as GENDER,
-            z_value: 1.28,
-            lead_time: 7,
-            dist: 50,
-            safety: 0,
-        },
-    ];
-
+    // ─── Raw Materials ───
+    console.log("Seeding Raw Materials (%d)...", RAW_MATERIALS.length);
     await prisma.$transaction(async (tx) => {
-        for (const item of sampleFGs) {
+        for (const item of RAW_MATERIALS) {
+            const catRec = await getOrCreateRMCategory(tx, item.category);
+            const unitRec = await getOrCreateUnit(tx, item.unit);
+            await tx.rawMaterial.upsert({
+                where: { slug: item.slug },
+                update: {
+                    barcode: item.barcode, name: item.name, min_stock: item.min_stock,
+                    raw_mat_categories_id: catRec.id, unit_id: unitRec.id,
+                    updated_by: "system@flamboyan.local",
+                },
+                create: {
+                    slug: item.slug, barcode: item.barcode, name: item.name,
+                    min_stock: item.min_stock,
+                    raw_mat_categories_id: catRec.id, unit_id: unitRec.id,
+                    updated_by: "system@flamboyan.local",
+                },
+            });
+        }
+    });
+
+    // ─── Supplier → Material links ───
+    console.log("Seeding Supplier-Material links (%d)...", SUPPLIER_MATERIALS.length);
+    const supplierCodes = SUPPLIERS.map((s) => normalizeSlug(s.code));
+    const rmSlugs = RAW_MATERIALS.map((r) => r.slug);
+    const dbSuppliers = await prisma.supplier.findMany({
+        where: { slug: { in: supplierCodes } },
+        select: { id: true, slug: true },
+    });
+    const dbMaterials = await prisma.rawMaterial.findMany({
+        where: { slug: { in: rmSlugs } },
+        select: { id: true, slug: true },
+    });
+    const spMap = new Map(dbSuppliers.map((r) => [r.slug, r.id]));
+    const rmMap = new Map(dbMaterials.map((r) => [r.slug, r.id]));
+
+    for (const sm of SUPPLIER_MATERIALS) {
+        const supplier_id = spMap.get(supplierCodes[sm.supplierIdx]!);
+        const raw_material_id = rmMap.get(rmSlugs[sm.materialIdx]!);
+        if (!supplier_id || !raw_material_id) continue;
+        await prisma.supplierMaterial.upsert({
+            where: {
+                supplier_id_raw_material_id: { supplier_id, raw_material_id },
+            },
+            update: {
+                unit_price: sm.unit_price, min_buy: sm.min_buy,
+                lead_time: sm.lead_time, is_preferred: sm.is_preferred,
+            },
+            create: {
+                supplier_id, raw_material_id, unit_price: sm.unit_price,
+                min_buy: sm.min_buy, lead_time: sm.lead_time,
+                is_preferred: sm.is_preferred,
+            },
+        });
+    }
+
+    // ─── Finish Goods ───
+    console.log("Seeding Finish Goods (%d)...", FINISH_GOODS.length);
+    await prisma.$transaction(async (tx) => {
+        for (const item of FINISH_GOODS) {
             const sizeRec = await getOrCreateSize(tx, item.size);
             const catRec = await getOrCreateCategory(tx, item.category);
             const unitRec = await getOrCreateUnit(tx, item.unit);
@@ -247,23 +360,14 @@ async function main() {
             const fg = await tx.finishGood.upsert({
                 where: { code: item.code },
                 update: {
-                    name: item.name,
-                    gender: item.gender,
-                    size_id: sizeRec.id,
-                    category_id: catRec.id,
-                    unit_id: unitRec.id,
+                    name: item.name, gender: item.gender,
+                    size_id: sizeRec.id, category_id: catRec.id, unit_id: unitRec.id,
                     updated_by: "system@flamboyan.local",
                 },
                 create: {
-                    code: item.code,
-                    slug,
-                    name: item.name,
-                    gender: item.gender,
-                    status: "ACTIVE",
-                    size_id: sizeRec.id,
-                    category_id: catRec.id,
-                    unit_id: unitRec.id,
-                    description: `Seeded product: ${item.name}`,
+                    code: item.code, slug, name: item.name, gender: item.gender,
+                    status: "ACTIVE", size_id: sizeRec.id, category_id: catRec.id,
+                    unit_id: unitRec.id, description: "Seeded product: " + item.name,
                     updated_by: "system@flamboyan.local",
                 },
             });
@@ -271,21 +375,79 @@ async function main() {
             await tx.finishGoodForecastParam.upsert({
                 where: { fg_id: fg.id },
                 update: {
-                    z_value: item.z_value,
-                    lead_time: item.lead_time,
-                    distribution_percentage: item.dist,
-                    safety_percentage: item.safety,
+                    z_value: item.z_value, lead_time: item.lead_time,
+                    distribution_percentage: item.dist, safety_percentage: item.safety,
                 },
                 create: {
-                    fg_id: fg.id,
-                    z_value: item.z_value,
-                    lead_time: item.lead_time,
-                    distribution_percentage: item.dist,
-                    safety_percentage: item.safety,
+                    fg_id: fg.id, z_value: item.z_value, lead_time: item.lead_time,
+                    distribution_percentage: item.dist, safety_percentage: item.safety,
                 },
             });
         }
     });
+
+    // ─── Warehouses ───
+    console.log("Seeding Warehouses (%d)...", WAREHOUSES.length);
+    const createdWhs: { id: string; slug: string; type: WarehouseType[] }[] = [];
+    for (const wh of WAREHOUSES) {
+        const rec = await prisma.warehouse.upsert({
+            where: { slug: wh.slug },
+            update: {
+                name: wh.name, type: wh.type, address: wh.address,
+                latitude: wh.lat, longitude: wh.lng,
+                updated_by: "system@flamboyan.local",
+            },
+            create: {
+                slug: wh.slug, name: wh.name, type: wh.type,
+                address: wh.address, latitude: wh.lat, longitude: wh.lng,
+                updated_by: "system@flamboyan.local",
+            },
+        });
+        createdWhs.push(rec);
+    }
+
+    // ─── Outlets ───
+    console.log("Seeding Outlets (%d)...", OUTLETS.length);
+    const createdOuts: { id: string; code: string }[] = [];
+    for (const out of OUTLETS) {
+        const rec = await prisma.outlet.upsert({
+            where: { code: out.code },
+            update: {
+                name: out.name, type: out.type, phone: out.phone,
+                address: out.address, latitude: out.lat, longitude: out.lng,
+                updated_by: "system@flamboyan.local",
+            },
+            create: {
+                slug: out.slug, code: out.code, name: out.name,
+                type: out.type, phone: out.phone, address: out.address,
+                latitude: out.lat, longitude: out.lng,
+                updated_by: "system@flamboyan.local",
+            },
+        });
+        createdOuts.push(rec);
+    }
+
+    // ─── Outlet ↔ Warehouse junction ───
+    console.log("Seeding Outlet-Warehouse links...");
+    const whFG = createdWhs.filter((w) => w.type.includes("FINISH_GOODS"));
+    if (whFG.length > 0) {
+        const n = whFG.length;
+        for (let i = 0; i < createdOuts.length; i++) {
+            const out = createdOuts[i]!;
+            const wh1 = whFG[i % n]!;
+            const wh2 = whFG[(i + 1) % n]!;
+            for (const { warehouse_id, priority } of [
+                { warehouse_id: wh1.id, priority: 1 },
+                { warehouse_id: wh2.id, priority: 2 },
+            ]) {
+                await prisma.outletWarehouse.upsert({
+                    where: { outlet_id_warehouse_id: { outlet_id: out.id, warehouse_id } },
+                    update: { priority },
+                    create: { outlet_id: out.id, warehouse_id, priority },
+                });
+            }
+        }
+    }
 
     console.log("Seed complete.");
 }

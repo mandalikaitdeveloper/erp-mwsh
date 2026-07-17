@@ -58,14 +58,8 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
         label: "Core",
         items: [
             { title: "Dashboard", url: "/", icon: Home },
-            {
-                title: "Master Data",
-                icon: Database,
-                items: [
-                    { title: "Gudang", url: "/warehouse", icon: Warehouse, perm: PERMISSIONS.warehouse.read },
-                    { title: "Toko / Outlet", url: "/outlet", icon: Store, perm: PERMISSIONS.outlet.read },
-                ],
-            },
+            { title: "Gudang", url: "/warehouse", icon: Warehouse, perm: PERMISSIONS.warehouse.read },
+            { title: "Toko / Outlet", url: "/outlet", icon: Store, perm: PERMISSIONS.outlet.read },
         ],
     },
     {

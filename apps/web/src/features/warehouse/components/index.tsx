@@ -1,11 +1,16 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { Plus, Search, FilterX, Trash2, RefreshCw } from "lucide-react";
 import { usePageTitle } from "@/components/providers/page-title";
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
-import { DataTable } from "@/components/ui/table/data";
-import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from "@/components/ui/select";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { Can } from "@/components/auth/can";
 import { usePermissions } from "@/features/auth/use.permissions";
@@ -18,9 +23,23 @@ import {
     useWarehouseTableState,
     useWarehouseActions,
 } from "../use.warehouse";
-import { WarehouseColumns } from "./table/columns";
+import { WarehouseCardGrid, WarehouseCardGridSkeleton } from "./warehouse-card-grid";
 import { WarehouseFormDialog } from "./warehouse-form-dialog";
-import { WAREHOUSE_TYPE_LABELS, type ResponseWarehouseDTO } from "../warehouse.schema";
+import { WAREHOUSE_TYPE_LABELS, type ResponseWarehouseDTO, type QueryWarehouseDTO } from "../warehouse.schema";
+
+const SORT_OPTIONS: {
+    value: string;
+    label: string;
+    sortBy: NonNullable<QueryWarehouseDTO["sortBy"]>;
+    sortOrder: "asc" | "desc";
+}[] = [
+    { value: "name:asc", label: "Nama (A-Z)", sortBy: "name", sortOrder: "asc" },
+    { value: "name:desc", label: "Nama (Z-A)", sortBy: "name", sortOrder: "desc" },
+    { value: "updated_at:desc", label: "Terbaru Diperbarui", sortBy: "updated_at", sortOrder: "desc" },
+    { value: "updated_at:asc", label: "Terlama Diperbarui", sortBy: "updated_at", sortOrder: "asc" },
+    { value: "created_at:desc", label: "Terbaru Dibuat", sortBy: "created_at", sortOrder: "desc" },
+    { value: "created_at:asc", label: "Terlama Dibuat", sortBy: "created_at", sortOrder: "asc" },
+];
 
 export function WarehouseList() {
     usePageTitle("Gudang");
@@ -36,32 +55,7 @@ export function WarehouseList() {
     const { data, meta, isLoading, isFetching, refetch } = useWarehouseQuery(table.queryParams);
     const { remove, restore, clean } = useWarehouseActions();
 
-    const columns = useMemo(
-        () =>
-            WarehouseColumns({
-                sortBy: table.sortBy,
-                sortOrder: table.sortOrder,
-                onSort: table.onSort,
-                onEdit: setEditing,
-                onDelete: (slug) => remove.mutate(slug),
-                onRestore: (slug) => restore.mutate(slug),
-                isTrashMode: table.isTrashMode,
-                canWrite,
-                canDelete,
-                canRestore,
-            }),
-        [
-            table.sortBy,
-            table.sortOrder,
-            table.onSort,
-            table.isTrashMode,
-            remove,
-            restore,
-            canWrite,
-            canDelete,
-            canRestore,
-        ],
-    );
+
 
     const isTableLoading = isLoading || isFetching;
 
@@ -148,6 +142,25 @@ export function WarehouseList() {
                                 ))}
                             </div>
 
+                            <Select
+                                value={`${table.sortBy}:${table.sortOrder}`}
+                                onValueChange={(v) => {
+                                    const opt = SORT_OPTIONS.find((o) => o.value === v);
+                                    if (opt) table.patch({ sortBy: opt.sortBy, sortOrder: opt.sortOrder, page: 1 });
+                                }}
+                            >
+                                <SelectTrigger size="sm" className="h-9 w-[180px] text-xs font-bold bg-white">
+                                    <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {SORT_OPTIONS.map((o) => (
+                                        <SelectItem key={o.value} value={o.value} className="text-xs">
+                                            {o.label}
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
+
                             {(table.search || table.typeFilter) && (
                                 <Button
                                     variant="ghost"
@@ -208,20 +221,22 @@ export function WarehouseList() {
 
                 <CardContent className="p-6 border-t border-border">
                     {isTableLoading ? (
-                        <div className="p-6">
-                            <TableSkeleton />
-                        </div>
+                        <WarehouseCardGridSkeleton />
                     ) : (
-                        <DataTable
-                            tableId="warehouse-table"
-                            columns={columns}
+                        <WarehouseCardGrid
                             data={data}
                             page={table.queryParams.page || 1}
                             pageSize={table.queryParams.take || 25}
                             total={meta?.total ?? 0}
                             onPageChange={table.setPage}
                             onPageSizeChange={table.setPageSize}
-                            getRowId={(row: ResponseWarehouseDTO) => row.slug}
+                            onEdit={setEditing}
+                            onDelete={(slug) => remove.mutate(slug)}
+                            onRestore={(slug) => restore.mutate(slug)}
+                            isTrashMode={table.isTrashMode}
+                            canWrite={canWrite}
+                            canDelete={canDelete}
+                            canRestore={canRestore}
                         />
                     )}
                 </CardContent>
