@@ -1,0 +1,107 @@
+const CATALOG = {
+  system: {
+    divisionManage: { key: "system:division:manage", description: "Kelola divisi" },
+    positionManage: { key: "system:position:manage", description: "Kelola posisi & permissions" },
+    accountAssign: { key: "system:account:assign", description: "Assign posisi ke akun" },
+  },
+  master: {
+    exchangeRateRefresh: {
+      key: "master:exchange_rate:refresh",
+      description: "Force refresh kurs dari Bank Indonesia",
+    },
+    userRead: {
+      key: "master:user:read",
+      description: "Lihat daftar user (thin selector untuk form)",
+    },
+  },
+  activityLog: {
+    read: { key: "activity_log:read", description: "Lihat log aktivitas" },
+    clean: { key: "activity_log:clean", description: "Bersihkan / hapus log aktivitas" },
+  },
+  supplier: {
+    read: { key: "supplier:read", description: "Lihat data supplier" },
+    create: { key: "supplier:create", description: "Tambah supplier baru" },
+    update: { key: "supplier:update", description: "Edit data supplier" },
+    delete: { key: "supplier:delete", description: "Hapus/soft-delete supplier" },
+    restore: { key: "supplier:restore", description: "Restore supplier dari trash" },
+    fragranceRead: { key: "supplier:fragrance:read", description: "Lihat data supplier fragrance" },
+    fragranceCreate: { key: "supplier:fragrance:create", description: "Tambah supplier fragrance" },
+    fragranceUpdate: { key: "supplier:fragrance:update", description: "Edit supplier fragrance" },
+    fragranceDelete: { key: "supplier:fragrance:delete", description: "Hapus supplier fragrance" },
+    fragranceRestore: {
+      key: "supplier:fragrance:restore",
+      description: "Restore supplier fragrance dari trash",
+    },
+  },
+  inventory: {
+    fgRead: { key: "inventory:fg:read", description: "Lihat data Finish Good" },
+    fgWrite: { key: "inventory:fg:write", description: "Tambah/edit Finish Good" },
+    fgDelete: { key: "inventory:fg:delete", description: "Hapus/restore Finish Good" },
+    fgForecastRead: { key: "inventory:fg-forecast:read", description: "Lihat parameter forecast FG" },
+    fgForecastWrite: { key: "inventory:fg-forecast:write", description: "Edit parameter forecast FG" },
+    rmRead: { key: "inventory:rm:read", description: "Lihat data Raw Material" },
+    rmWrite: { key: "inventory:rm:write", description: "Tambah/edit Raw Material" },
+    rmDelete: { key: "inventory:rm:delete", description: "Hapus/restore Raw Material" },
+  },
+  warehouse: {
+    read: { key: "warehouse:read", description: "Lihat data gudang" },
+    create: { key: "warehouse:create", description: "Tambah gudang" },
+    update: { key: "warehouse:update", description: "Edit gudang" },
+    delete: { key: "warehouse:delete", description: "Soft-delete / clean gudang" },
+    restore: { key: "warehouse:restore", description: "Restore gudang dari trash" },
+  },
+  outlet: {
+    read: { key: "outlet:read", description: "Lihat data outlet" },
+    create: { key: "outlet:create", description: "Tambah outlet" },
+    update: { key: "outlet:update", description: "Edit outlet" },
+    delete: { key: "outlet:delete", description: "Soft-delete / clean outlet" },
+    restore: { key: "outlet:restore", description: "Restore outlet dari trash" },
+  },
+  user: {
+    read: { key: "user:read", description: "Lihat daftar & detail user" },
+    create: { key: "user:create", description: "Tambah user baru" },
+    update: {
+      key: "user:update",
+      description: "Edit profil, posisi, status, reset password, suspend user",
+    },
+    delete: { key: "user:delete", description: "Hapus permanen user" },
+  },
+} as const;
+
+type Catalog = typeof CATALOG;
+
+type FlattenGroup<G> = { [L in keyof G]: G[L] extends { key: infer K } ? K : never };
+type Flatten<C> = { [M in keyof C]: FlattenGroup<C[M]> };
+
+function flattenCatalog<C extends Record<string, Record<string, { key: string }>>>(
+  catalog: C,
+): Flatten<C> {
+  return Object.fromEntries(
+    Object.entries(catalog).map(([group, leaves]) => [
+      group,
+      Object.fromEntries(Object.entries(leaves).map(([leaf, v]) => [leaf, (v as { key: string }).key])),
+    ]),
+  ) as Flatten<C>;
+}
+
+export const PERMISSIONS: Flatten<Catalog> = flattenCatalog(CATALOG);
+
+export type PermissionKey = {
+  [M in keyof Catalog]: {
+    [L in keyof Catalog[M]]: Catalog[M][L] extends { key: infer K } ? K : never;
+  }[keyof Catalog[M]];
+}[keyof Catalog];
+
+export function getAllPermissions(): Array<{ key: string; description: string; module: string }> {
+  return Object.entries(CATALOG).flatMap(([module, leaves]) =>
+    Object.values(leaves).map((v) => ({ key: v.key, description: v.description, module })),
+  );
+}
+
+export function isValidPermissionKey(key: string): key is PermissionKey {
+  return getAllPermissions().some((p) => p.key === key);
+}
+
+export function getAllPermissionKeys(): PermissionKey[] {
+  return getAllPermissions().map((p) => p.key as PermissionKey);
+}
