@@ -41,6 +41,21 @@ export const QuerySupplierSchema = z.object({
 });
 export type QuerySupplierDTO = z.input<typeof QuerySupplierSchema>;
 
+export const ExportColumnSchema = z.object({
+  key: z.string(),
+  label: z.string(),
+});
+export type ExportColumnDTO = z.infer<typeof ExportColumnSchema>;
+
+export const ExportRowSchema = z.record(z.string(), z.union([z.string(), z.number()]));
+export type ExportRowDTO = z.infer<typeof ExportRowSchema>;
+
+export const ResponseSupplierExportRowsSchema = z.object({
+  columns: z.array(ExportColumnSchema),
+  rows: z.array(ExportRowSchema),
+});
+export type ResponseSupplierExportRowsDTO = z.infer<typeof ResponseSupplierExportRowsSchema>;
+
 export const ParamSupplierSchema = z.object({
   slug: z.string().trim().min(1, "Slug supplier tidak valid"),
 });
