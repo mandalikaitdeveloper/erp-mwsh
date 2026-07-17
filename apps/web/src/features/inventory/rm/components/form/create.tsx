@@ -13,6 +13,7 @@ import type { ApiClientError } from "@/lib/api";
 import { RequestRMSchema, type RequestRMDTO } from "../../rm.schema";
 import { useFormInventoryRM } from "../../use.rm";
 import { useUnitSelector } from "@/features/master/unit/use.unit-picker";
+import { useRMCategorySelector } from "@/features/master/rm-category/use.rm-category";
 import { RMSupplierTable } from "../rm-supplier-table";
 
 export function CreateRMBody({
@@ -25,7 +26,9 @@ export function CreateRMBody({
     const { create } = useFormInventoryRM();
     const setError = useSetAtom(errorAtom);
     const [unitSearch, setUnitSearch] = useState("");
+    const [categorySearch, setCategorySearch] = useState("");
     const unitSelector = useUnitSelector({ take: 50, search: unitSearch || undefined });
+    const categorySelector = useRMCategorySelector({ take: 50, search: categorySearch || undefined });
     const form = useForm<RequestRMDTO>({
         resolver: zodResolver(RequestRMSchema) as never,
         defaultValues: {
@@ -77,9 +80,16 @@ export function CreateRMBody({
                         refetch={unitSelector.refetch}
                         onSearchChange={setUnitSearch}
                     />
-                    <Field label="Kategori (opsional)">
-                        <Input {...form.register("raw_mat_category")} placeholder="Fragrance Oil" />
-                    </Field>
+                    <EnhancedCreatableCombobox
+                        name="raw_mat_category"
+                        label="Kategori (opsional)"
+                        placeholder="Pilih atau buat kategori"
+                        options={categorySelector.options}
+                        isLoading={categorySelector.isLoading}
+                        isError={categorySelector.isError}
+                        refetch={categorySelector.refetch}
+                        onSearchChange={setCategorySearch}
+                    />
                 </div>
                 <RMSupplierTable />
                 <DialogFooter>

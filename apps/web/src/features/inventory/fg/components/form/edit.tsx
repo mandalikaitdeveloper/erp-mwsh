@@ -16,6 +16,7 @@ import { PERMISSIONS } from "@/shared/permissions";
 import { GENDER, FG_STATUS } from "@erp/shared";
 import { useSizeSelector } from "@/features/master/size/use.size-picker";
 import { useUnitSelector } from "@/features/master/unit/use.unit-picker";
+import { useFGCategorySelector } from "@/features/master/fg-category/use.fg-category-picker";
 
 import { RequestFGSchema, type RequestFGDTO, type ResponseFGDTO } from "../../fg.schema";
 import { useFormInventoryFG, useInventoryFG } from "../../use.fg";
@@ -32,8 +33,10 @@ export function EditFGBody({ slug, onSuccess, onCancel }: Props) {
     const { has } = usePermissions();
     const canEditForecast = has(PERMISSIONS.inventory.fgForecastWrite);
     const [unitSearch, setUnitSearch] = useState("");
+    const [categorySearch, setCategorySearch] = useState("");
     const sizeSelector = useSizeSelector();
     const unitSelector = useUnitSelector({ take: 50, search: unitSearch || undefined });
+    const categorySelector = useFGCategorySelector({ take: 50, search: categorySearch || undefined });
 
     const form = useForm<RequestFGDTO>({
         resolver: zodResolver(RequestFGSchema),
@@ -142,12 +145,15 @@ export function EditFGBody({ slug, onSuccess, onCancel }: Props) {
                         />
                     </div>
                     <div className="grid grid-cols-2 gap-3">
-                        <InputForm
-                            control={form.control}
+                        <EnhancedCreatableCombobox
                             name="category"
                             label="TIPE / KATEGORI"
-                            placeholder="mis. Parfum"
-                            error={form.formState.errors.category}
+                            placeholder="Pilih atau buat kategori"
+                            options={categorySelector.options}
+                            isLoading={categorySelector.isLoading}
+                            isError={categorySelector.isError}
+                            refetch={categorySelector.refetch}
+                            onSearchChange={setCategorySearch}
                         />
                         <EnhancedCreatableCombobox
                             name="unit"

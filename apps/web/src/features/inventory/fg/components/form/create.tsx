@@ -15,6 +15,7 @@ import { PERMISSIONS } from "@/shared/permissions";
 import { GENDER, FG_STATUS } from "@erp/shared";
 import { useSizeSelector } from "@/features/master/size/use.size-picker";
 import { useUnitSelector } from "@/features/master/unit/use.unit-picker";
+import { useFGCategorySelector } from "@/features/master/fg-category/use.fg-category-picker";
 
 import { RequestFGSchema, type RequestFGDTO, type ResponseFGDTO } from "../../fg.schema";
 import { useFormInventoryFG } from "../../use.fg";
@@ -24,17 +25,19 @@ interface Props {
     onCancel?: () => void;
 }
 
-// Category is free-text (no `/master/fg-category` wiring yet, out of scope).
-// Size and unit are combobox-backed by `/master/size` and `/master/unit` —
-// select existing or type a new value; the FG create/update endpoint
-// getOrCreates category/unit by name and size by value either way. The
-// forecast (planning) fields are gated behind `inventory:fg-forecast:write` —
-// accounts without it create FGs with the BE defaults.
+// Category, size and unit are combobox-backed by `/master/fg-category`,
+// `/master/size` and `/master/unit` — select existing or type a new value;
+// the FG create/update endpoint getOrCreates category/unit by name and size
+// by value either way. The forecast (planning) fields are gated behind
+// `inventory:fg-forecast:write` — accounts without it create FGs with the BE
+// defaults.
 export function CreateFGBody({ onSuccess, onCancel }: Props) {
     const { create } = useFormInventoryFG();
     const [unitSearch, setUnitSearch] = useState("");
+    const [categorySearch, setCategorySearch] = useState("");
     const sizeSelector = useSizeSelector();
     const unitSelector = useUnitSelector({ take: 50, search: unitSearch || undefined });
+    const categorySelector = useFGCategorySelector({ take: 50, search: categorySearch || undefined });
 
     const form = useForm<RequestFGDTO>({
         resolver: zodResolver(RequestFGSchema),
@@ -102,12 +105,15 @@ export function CreateFGBody({ onSuccess, onCancel }: Props) {
                         />
                     </div>
                     <div className="grid grid-cols-2 gap-3">
-                        <InputForm
-                            control={form.control}
+                        <EnhancedCreatableCombobox
                             name="category"
                             label="TIPE / KATEGORI"
-                            placeholder="mis. Parfum"
-                            error={form.formState.errors.category}
+                            placeholder="Pilih atau buat kategori"
+                            options={categorySelector.options}
+                            isLoading={categorySelector.isLoading}
+                            isError={categorySelector.isError}
+                            refetch={categorySelector.refetch}
+                            onSearchChange={setCategorySearch}
                         />
                         <EnhancedCreatableCombobox
                             name="unit"
