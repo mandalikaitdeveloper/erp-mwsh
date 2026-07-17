@@ -3,7 +3,7 @@ import { supplierQueries } from "@/features/suppliers/supplier.queries";
 import { QuerySupplierSchema } from "@/features/suppliers/supplier.schema";
 import { SupplierList } from "@/features/suppliers/components";
 
-export const Route = createFileRoute("/(application)/inventory/rm/suppliers/")({
+export const Route = createFileRoute("/(application)/suppliers/")({
     validateSearch: (search) => QuerySupplierSchema.parse(search),
     loaderDeps: ({ search }) => ({ search }),
     loader: ({ context, deps }) =>

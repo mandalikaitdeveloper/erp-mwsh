@@ -15,8 +15,8 @@ import type {
 
 // `useSearch` resolves `from` against the route ID (group included);
 // `useNavigate` resolves `from` against the fullPath (group stripped).
-const ROUTE_ID = "/(application)/inventory/rm/suppliers/fragrance/";
-const ROUTE_PATH = "/inventory/rm/suppliers/fragrance/";
+const ROUTE_ID = "/(application)/suppliers/fragrance/";
+const ROUTE_PATH = "/suppliers/fragrance/";
 
 export function useFragrance(params?: QueryFragranceDTO, slug?: string) {
     const list = useQuery({

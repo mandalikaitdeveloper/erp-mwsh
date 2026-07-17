@@ -124,7 +124,7 @@ export function SupplierList() {
                             className="font-bold border-border"
                             asChild
                         >
-                            <Link to="/inventory/rm/suppliers/import">
+                            <Link to="/suppliers/import">
                                 <Upload className="h-4 w-4 mr-2" /> Import
                             </Link>
                         </Button>

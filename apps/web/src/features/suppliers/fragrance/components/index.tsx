@@ -124,7 +124,7 @@ export function FragranceList() {
                             className="font-bold border-border"
                             asChild
                         >
-                            <Link to="/inventory/rm/suppliers/fragrance/import">
+                            <Link to="/suppliers/fragrance/import">
                                 <Upload className="h-4 w-4 mr-2" /> Import
                             </Link>
                         </Button>

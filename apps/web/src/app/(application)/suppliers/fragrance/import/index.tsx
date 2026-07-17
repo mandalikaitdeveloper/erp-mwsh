@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { FragranceImportWizard } from "@/features/suppliers/fragrance/import/components";
 
-export const Route = createFileRoute("/(application)/inventory/rm/suppliers/fragrance/import/")({
+export const Route = createFileRoute("/(application)/suppliers/fragrance/import/")({
     component: FragranceImportPage,
 });
 

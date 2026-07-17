@@ -14,21 +14,21 @@ import { Route as applicationIndexRouteImport } from './app/(application)/index'
 import { Route as authLoginRouteImport } from './app/(auth)/login'
 import { Route as applicationWarehouseIndexRouteImport } from './app/(application)/warehouse/index'
 import { Route as applicationUserIndexRouteImport } from './app/(application)/user/index'
+import { Route as applicationSuppliersIndexRouteImport } from './app/(application)/suppliers/index'
 import { Route as applicationSettingsIndexRouteImport } from './app/(application)/settings/index'
 import { Route as applicationOutletIndexRouteImport } from './app/(application)/outlet/index'
 import { Route as applicationMeIndexRouteImport } from './app/(application)/me/index'
 import { Route as applicationActivityLogIndexRouteImport } from './app/(application)/activity-log/index'
+import { Route as applicationSuppliersImportIndexRouteImport } from './app/(application)/suppliers/import/index'
+import { Route as applicationSuppliersFragranceIndexRouteImport } from './app/(application)/suppliers/fragrance/index'
 import { Route as applicationMeAddressIndexRouteImport } from './app/(application)/me/address/index'
 import { Route as applicationMasterUnitIndexRouteImport } from './app/(application)/master/unit/index'
 import { Route as applicationMasterExchangeRateIndexRouteImport } from './app/(application)/master/exchange-rate/index'
 import { Route as applicationInventoryRmIndexRouteImport } from './app/(application)/inventory/rm/index'
 import { Route as applicationInventoryFgIndexRouteImport } from './app/(application)/inventory/fg/index'
-import { Route as applicationInventoryRmSuppliersIndexRouteImport } from './app/(application)/inventory/rm/suppliers/index'
+import { Route as applicationSuppliersFragranceImportIndexRouteImport } from './app/(application)/suppliers/fragrance/import/index'
 import { Route as applicationInventoryRmImportIndexRouteImport } from './app/(application)/inventory/rm/import/index'
 import { Route as applicationInventoryFgImportIndexRouteImport } from './app/(application)/inventory/fg/import/index'
-import { Route as applicationInventoryRmSuppliersImportIndexRouteImport } from './app/(application)/inventory/rm/suppliers/import/index'
-import { Route as applicationInventoryRmSuppliersFragranceIndexRouteImport } from './app/(application)/inventory/rm/suppliers/fragrance/index'
-import { Route as applicationInventoryRmSuppliersFragranceImportIndexRouteImport } from './app/(application)/inventory/rm/suppliers/fragrance/import/index'
 
 const applicationRouteRoute = applicationRouteRouteImport.update({
   id: '/(application)',
@@ -55,6 +55,12 @@ const applicationUserIndexRoute = applicationUserIndexRouteImport.update({
   path: '/user/',
   getParentRoute: () => applicationRouteRoute,
 } as any)
+const applicationSuppliersIndexRoute =
+  applicationSuppliersIndexRouteImport.update({
+    id: '/suppliers/',
+    path: '/suppliers/',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
 const applicationSettingsIndexRoute =
   applicationSettingsIndexRouteImport.update({
     id: '/settings/',
@@ -75,6 +81,18 @@ const applicationActivityLogIndexRoute =
   applicationActivityLogIndexRouteImport.update({
     id: '/activity-log/',
     path: '/activity-log/',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationSuppliersImportIndexRoute =
+  applicationSuppliersImportIndexRouteImport.update({
+    id: '/suppliers/import/',
+    path: '/suppliers/import/',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationSuppliersFragranceIndexRoute =
+  applicationSuppliersFragranceIndexRouteImport.update({
+    id: '/suppliers/fragrance/',
+    path: '/suppliers/fragrance/',
     getParentRoute: () => applicationRouteRoute,
   } as any)
 const applicationMeAddressIndexRoute =
@@ -107,10 +125,10 @@ const applicationInventoryFgIndexRoute =
     path: '/inventory/fg/',
     getParentRoute: () => applicationRouteRoute,
   } as any)
-const applicationInventoryRmSuppliersIndexRoute =
-  applicationInventoryRmSuppliersIndexRouteImport.update({
-    id: '/inventory/rm/suppliers/',
-    path: '/inventory/rm/suppliers/',
+const applicationSuppliersFragranceImportIndexRoute =
+  applicationSuppliersFragranceImportIndexRouteImport.update({
+    id: '/suppliers/fragrance/import/',
+    path: '/suppliers/fragrance/import/',
     getParentRoute: () => applicationRouteRoute,
   } as any)
 const applicationInventoryRmImportIndexRoute =
@@ -125,24 +143,6 @@ const applicationInventoryFgImportIndexRoute =
     path: '/inventory/fg/import/',
     getParentRoute: () => applicationRouteRoute,
   } as any)
-const applicationInventoryRmSuppliersImportIndexRoute =
-  applicationInventoryRmSuppliersImportIndexRouteImport.update({
-    id: '/inventory/rm/suppliers/import/',
-    path: '/inventory/rm/suppliers/import/',
-    getParentRoute: () => applicationRouteRoute,
-  } as any)
-const applicationInventoryRmSuppliersFragranceIndexRoute =
-  applicationInventoryRmSuppliersFragranceIndexRouteImport.update({
-    id: '/inventory/rm/suppliers/fragrance/',
-    path: '/inventory/rm/suppliers/fragrance/',
-    getParentRoute: () => applicationRouteRoute,
-  } as any)
-const applicationInventoryRmSuppliersFragranceImportIndexRoute =
-  applicationInventoryRmSuppliersFragranceImportIndexRouteImport.update({
-    id: '/inventory/rm/suppliers/fragrance/import/',
-    path: '/inventory/rm/suppliers/fragrance/import/',
-    getParentRoute: () => applicationRouteRoute,
-  } as any)
 
 export interface FileRoutesByFullPath {
   '/login': typeof authLoginRoute
@@ -151,6 +151,7 @@ export interface FileRoutesByFullPath {
   '/me/': typeof applicationMeIndexRoute
   '/outlet/': typeof applicationOutletIndexRoute
   '/settings/': typeof applicationSettingsIndexRoute
+  '/suppliers/': typeof applicationSuppliersIndexRoute
   '/user/': typeof applicationUserIndexRoute
   '/warehouse/': typeof applicationWarehouseIndexRoute
   '/inventory/fg/': typeof applicationInventoryFgIndexRoute
@@ -158,12 +159,11 @@ export interface FileRoutesByFullPath {
   '/master/exchange-rate/': typeof applicationMasterExchangeRateIndexRoute
   '/master/unit/': typeof applicationMasterUnitIndexRoute
   '/me/address/': typeof applicationMeAddressIndexRoute
+  '/suppliers/fragrance/': typeof applicationSuppliersFragranceIndexRoute
+  '/suppliers/import/': typeof applicationSuppliersImportIndexRoute
   '/inventory/fg/import/': typeof applicationInventoryFgImportIndexRoute
   '/inventory/rm/import/': typeof applicationInventoryRmImportIndexRoute
-  '/inventory/rm/suppliers/': typeof applicationInventoryRmSuppliersIndexRoute
-  '/inventory/rm/suppliers/fragrance/': typeof applicationInventoryRmSuppliersFragranceIndexRoute
-  '/inventory/rm/suppliers/import/': typeof applicationInventoryRmSuppliersImportIndexRoute
-  '/inventory/rm/suppliers/fragrance/import/': typeof applicationInventoryRmSuppliersFragranceImportIndexRoute
+  '/suppliers/fragrance/import/': typeof applicationSuppliersFragranceImportIndexRoute
 }
 export interface FileRoutesByTo {
   '/login': typeof authLoginRoute
@@ -172,6 +172,7 @@ export interface FileRoutesByTo {
   '/me': typeof applicationMeIndexRoute
   '/outlet': typeof applicationOutletIndexRoute
   '/settings': typeof applicationSettingsIndexRoute
+  '/suppliers': typeof applicationSuppliersIndexRoute
   '/user': typeof applicationUserIndexRoute
   '/warehouse': typeof applicationWarehouseIndexRoute
   '/inventory/fg': typeof applicationInventoryFgIndexRoute
@@ -179,12 +180,11 @@ export interface FileRoutesByTo {
   '/master/exchange-rate': typeof applicationMasterExchangeRateIndexRoute
   '/master/unit': typeof applicationMasterUnitIndexRoute
   '/me/address': typeof applicationMeAddressIndexRoute
+  '/suppliers/fragrance': typeof applicationSuppliersFragranceIndexRoute
+  '/suppliers/import': typeof applicationSuppliersImportIndexRoute
   '/inventory/fg/import': typeof applicationInventoryFgImportIndexRoute
   '/inventory/rm/import': typeof applicationInventoryRmImportIndexRoute
-  '/inventory/rm/suppliers': typeof applicationInventoryRmSuppliersIndexRoute
-  '/inventory/rm/suppliers/fragrance': typeof applicationInventoryRmSuppliersFragranceIndexRoute
-  '/inventory/rm/suppliers/import': typeof applicationInventoryRmSuppliersImportIndexRoute
-  '/inventory/rm/suppliers/fragrance/import': typeof applicationInventoryRmSuppliersFragranceImportIndexRoute
+  '/suppliers/fragrance/import': typeof applicationSuppliersFragranceImportIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -195,6 +195,7 @@ export interface FileRoutesById {
   '/(application)/me/': typeof applicationMeIndexRoute
   '/(application)/outlet/': typeof applicationOutletIndexRoute
   '/(application)/settings/': typeof applicationSettingsIndexRoute
+  '/(application)/suppliers/': typeof applicationSuppliersIndexRoute
   '/(application)/user/': typeof applicationUserIndexRoute
   '/(application)/warehouse/': typeof applicationWarehouseIndexRoute
   '/(application)/inventory/fg/': typeof applicationInventoryFgIndexRoute
@@ -202,12 +203,11 @@ export interface FileRoutesById {
   '/(application)/master/exchange-rate/': typeof applicationMasterExchangeRateIndexRoute
   '/(application)/master/unit/': typeof applicationMasterUnitIndexRoute
   '/(application)/me/address/': typeof applicationMeAddressIndexRoute
+  '/(application)/suppliers/fragrance/': typeof applicationSuppliersFragranceIndexRoute
+  '/(application)/suppliers/import/': typeof applicationSuppliersImportIndexRoute
   '/(application)/inventory/fg/import/': typeof applicationInventoryFgImportIndexRoute
   '/(application)/inventory/rm/import/': typeof applicationInventoryRmImportIndexRoute
-  '/(application)/inventory/rm/suppliers/': typeof applicationInventoryRmSuppliersIndexRoute
-  '/(application)/inventory/rm/suppliers/fragrance/': typeof applicationInventoryRmSuppliersFragranceIndexRoute
-  '/(application)/inventory/rm/suppliers/import/': typeof applicationInventoryRmSuppliersImportIndexRoute
-  '/(application)/inventory/rm/suppliers/fragrance/import/': typeof applicationInventoryRmSuppliersFragranceImportIndexRoute
+  '/(application)/suppliers/fragrance/import/': typeof applicationSuppliersFragranceImportIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -218,6 +218,7 @@ export interface FileRouteTypes {
     | '/me/'
     | '/outlet/'
     | '/settings/'
+    | '/suppliers/'
     | '/user/'
     | '/warehouse/'
     | '/inventory/fg/'
@@ -225,12 +226,11 @@ export interface FileRouteTypes {
     | '/master/exchange-rate/'
     | '/master/unit/'
     | '/me/address/'
+    | '/suppliers/fragrance/'
+    | '/suppliers/import/'
     | '/inventory/fg/import/'
     | '/inventory/rm/import/'
-    | '/inventory/rm/suppliers/'
-    | '/inventory/rm/suppliers/fragrance/'
-    | '/inventory/rm/suppliers/import/'
-    | '/inventory/rm/suppliers/fragrance/import/'
+    | '/suppliers/fragrance/import/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/login'
@@ -239,6 +239,7 @@ export interface FileRouteTypes {
     | '/me'
     | '/outlet'
     | '/settings'
+    | '/suppliers'
     | '/user'
     | '/warehouse'
     | '/inventory/fg'
@@ -246,12 +247,11 @@ export interface FileRouteTypes {
     | '/master/exchange-rate'
     | '/master/unit'
     | '/me/address'
+    | '/suppliers/fragrance'
+    | '/suppliers/import'
     | '/inventory/fg/import'
     | '/inventory/rm/import'
-    | '/inventory/rm/suppliers'
-    | '/inventory/rm/suppliers/fragrance'
-    | '/inventory/rm/suppliers/import'
-    | '/inventory/rm/suppliers/fragrance/import'
+    | '/suppliers/fragrance/import'
   id:
     | '__root__'
     | '/(application)'
@@ -261,6 +261,7 @@ export interface FileRouteTypes {
     | '/(application)/me/'
     | '/(application)/outlet/'
     | '/(application)/settings/'
+    | '/(application)/suppliers/'
     | '/(application)/user/'
     | '/(application)/warehouse/'
     | '/(application)/inventory/fg/'
@@ -268,12 +269,11 @@ export interface FileRouteTypes {
     | '/(application)/master/exchange-rate/'
     | '/(application)/master/unit/'
     | '/(application)/me/address/'
+    | '/(application)/suppliers/fragrance/'
+    | '/(application)/suppliers/import/'
     | '/(application)/inventory/fg/import/'
     | '/(application)/inventory/rm/import/'
-    | '/(application)/inventory/rm/suppliers/'
-    | '/(application)/inventory/rm/suppliers/fragrance/'
-    | '/(application)/inventory/rm/suppliers/import/'
-    | '/(application)/inventory/rm/suppliers/fragrance/import/'
+    | '/(application)/suppliers/fragrance/import/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -318,6 +318,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof applicationUserIndexRouteImport
       parentRoute: typeof applicationRouteRoute
     }
+    '/(application)/suppliers/': {
+      id: '/(application)/suppliers/'
+      path: '/suppliers'
+      fullPath: '/suppliers/'
+      preLoaderRoute: typeof applicationSuppliersIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
     '/(application)/settings/': {
       id: '/(application)/settings/'
       path: '/settings'
@@ -344,6 +351,20 @@ declare module '@tanstack/react-router' {
       path: '/activity-log'
       fullPath: '/activity-log/'
       preLoaderRoute: typeof applicationActivityLogIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/suppliers/import/': {
+      id: '/(application)/suppliers/import/'
+      path: '/suppliers/import'
+      fullPath: '/suppliers/import/'
+      preLoaderRoute: typeof applicationSuppliersImportIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/suppliers/fragrance/': {
+      id: '/(application)/suppliers/fragrance/'
+      path: '/suppliers/fragrance'
+      fullPath: '/suppliers/fragrance/'
+      preLoaderRoute: typeof applicationSuppliersFragranceIndexRouteImport
       parentRoute: typeof applicationRouteRoute
     }
     '/(application)/me/address/': {
@@ -381,11 +402,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof applicationInventoryFgIndexRouteImport
       parentRoute: typeof applicationRouteRoute
     }
-    '/(application)/inventory/rm/suppliers/': {
-      id: '/(application)/inventory/rm/suppliers/'
-      path: '/inventory/rm/suppliers'
-      fullPath: '/inventory/rm/suppliers/'
-      preLoaderRoute: typeof applicationInventoryRmSuppliersIndexRouteImport
+    '/(application)/suppliers/fragrance/import/': {
+      id: '/(application)/suppliers/fragrance/import/'
+      path: '/suppliers/fragrance/import'
+      fullPath: '/suppliers/fragrance/import/'
+      preLoaderRoute: typeof applicationSuppliersFragranceImportIndexRouteImport
       parentRoute: typeof applicationRouteRoute
     }
     '/(application)/inventory/rm/import/': {
@@ -402,27 +423,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof applicationInventoryFgImportIndexRouteImport
       parentRoute: typeof applicationRouteRoute
     }
-    '/(application)/inventory/rm/suppliers/import/': {
-      id: '/(application)/inventory/rm/suppliers/import/'
-      path: '/inventory/rm/suppliers/import'
-      fullPath: '/inventory/rm/suppliers/import/'
-      preLoaderRoute: typeof applicationInventoryRmSuppliersImportIndexRouteImport
-      parentRoute: typeof applicationRouteRoute
-    }
-    '/(application)/inventory/rm/suppliers/fragrance/': {
-      id: '/(application)/inventory/rm/suppliers/fragrance/'
-      path: '/inventory/rm/suppliers/fragrance'
-      fullPath: '/inventory/rm/suppliers/fragrance/'
-      preLoaderRoute: typeof applicationInventoryRmSuppliersFragranceIndexRouteImport
-      parentRoute: typeof applicationRouteRoute
-    }
-    '/(application)/inventory/rm/suppliers/fragrance/import/': {
-      id: '/(application)/inventory/rm/suppliers/fragrance/import/'
-      path: '/inventory/rm/suppliers/fragrance/import'
-      fullPath: '/inventory/rm/suppliers/fragrance/import/'
-      preLoaderRoute: typeof applicationInventoryRmSuppliersFragranceImportIndexRouteImport
-      parentRoute: typeof applicationRouteRoute
-    }
   }
 }
 
@@ -432,6 +432,7 @@ interface applicationRouteRouteChildren {
   applicationMeIndexRoute: typeof applicationMeIndexRoute
   applicationOutletIndexRoute: typeof applicationOutletIndexRoute
   applicationSettingsIndexRoute: typeof applicationSettingsIndexRoute
+  applicationSuppliersIndexRoute: typeof applicationSuppliersIndexRoute
   applicationUserIndexRoute: typeof applicationUserIndexRoute
   applicationWarehouseIndexRoute: typeof applicationWarehouseIndexRoute
   applicationInventoryFgIndexRoute: typeof applicationInventoryFgIndexRoute
@@ -439,12 +440,11 @@ interface applicationRouteRouteChildren {
   applicationMasterExchangeRateIndexRoute: typeof applicationMasterExchangeRateIndexRoute
   applicationMasterUnitIndexRoute: typeof applicationMasterUnitIndexRoute
   applicationMeAddressIndexRoute: typeof applicationMeAddressIndexRoute
+  applicationSuppliersFragranceIndexRoute: typeof applicationSuppliersFragranceIndexRoute
+  applicationSuppliersImportIndexRoute: typeof applicationSuppliersImportIndexRoute
   applicationInventoryFgImportIndexRoute: typeof applicationInventoryFgImportIndexRoute
   applicationInventoryRmImportIndexRoute: typeof applicationInventoryRmImportIndexRoute
-  applicationInventoryRmSuppliersIndexRoute: typeof applicationInventoryRmSuppliersIndexRoute
-  applicationInventoryRmSuppliersFragranceIndexRoute: typeof applicationInventoryRmSuppliersFragranceIndexRoute
-  applicationInventoryRmSuppliersImportIndexRoute: typeof applicationInventoryRmSuppliersImportIndexRoute
-  applicationInventoryRmSuppliersFragranceImportIndexRoute: typeof applicationInventoryRmSuppliersFragranceImportIndexRoute
+  applicationSuppliersFragranceImportIndexRoute: typeof applicationSuppliersFragranceImportIndexRoute
 }
 
 const applicationRouteRouteChildren: applicationRouteRouteChildren = {
@@ -453,6 +453,7 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
   applicationMeIndexRoute: applicationMeIndexRoute,
   applicationOutletIndexRoute: applicationOutletIndexRoute,
   applicationSettingsIndexRoute: applicationSettingsIndexRoute,
+  applicationSuppliersIndexRoute: applicationSuppliersIndexRoute,
   applicationUserIndexRoute: applicationUserIndexRoute,
   applicationWarehouseIndexRoute: applicationWarehouseIndexRoute,
   applicationInventoryFgIndexRoute: applicationInventoryFgIndexRoute,
@@ -461,18 +462,15 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
     applicationMasterExchangeRateIndexRoute,
   applicationMasterUnitIndexRoute: applicationMasterUnitIndexRoute,
   applicationMeAddressIndexRoute: applicationMeAddressIndexRoute,
+  applicationSuppliersFragranceIndexRoute:
+    applicationSuppliersFragranceIndexRoute,
+  applicationSuppliersImportIndexRoute: applicationSuppliersImportIndexRoute,
   applicationInventoryFgImportIndexRoute:
     applicationInventoryFgImportIndexRoute,
   applicationInventoryRmImportIndexRoute:
     applicationInventoryRmImportIndexRoute,
-  applicationInventoryRmSuppliersIndexRoute:
-    applicationInventoryRmSuppliersIndexRoute,
-  applicationInventoryRmSuppliersFragranceIndexRoute:
-    applicationInventoryRmSuppliersFragranceIndexRoute,
-  applicationInventoryRmSuppliersImportIndexRoute:
-    applicationInventoryRmSuppliersImportIndexRoute,
-  applicationInventoryRmSuppliersFragranceImportIndexRoute:
-    applicationInventoryRmSuppliersFragranceImportIndexRoute,
+  applicationSuppliersFragranceImportIndexRoute:
+    applicationSuppliersFragranceImportIndexRoute,
 }
 
 const applicationRouteRouteWithChildren =

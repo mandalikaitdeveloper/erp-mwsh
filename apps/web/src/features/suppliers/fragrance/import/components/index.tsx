@@ -101,7 +101,7 @@ export function FragranceImportWizard() {
     return (
         <div className="flex flex-col gap-6 w-full py-4">
             <div className="flex items-center gap-4">
-                <Button variant="ghost" size="sm" onClick={() => navigate({ to: "/inventory/rm/suppliers/fragrance" })} className="font-bold text-muted-foreground hover:bg-muted rounded-md">
+                <Button variant="ghost" size="sm" onClick={() => navigate({ to: "/suppliers/fragrance" })} className="font-bold text-muted-foreground hover:bg-muted rounded-md">
                     <ChevronLeft className="h-4 w-4 mr-1" /> Kembali
                 </Button>
                 <h1 className="text-xl font-bold tracking-tight bg-linear-to-r from-primary to-primary/60 bg-clip-text text-transparent uppercase">Import Supplier Fragrance</h1>
@@ -300,7 +300,7 @@ export function FragranceImportWizard() {
                     </CardContent>
                     <CardFooter className="flex justify-center pb-12 pt-4 bg-muted/30 border-t border-border">
                         <Button size="lg" className="font-black uppercase tracking-widest px-16 bg-foreground hover:bg-foreground/90 text-background shadow-none rounded-md"
-                            onClick={() => navigate({ to: "/inventory/rm/suppliers/fragrance" })}>
+                            onClick={() => navigate({ to: "/suppliers/fragrance" })}>
                             Tutup &amp; Kembali
                         </Button>
                     </CardFooter>

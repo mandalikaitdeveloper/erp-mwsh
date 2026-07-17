@@ -3,7 +3,7 @@ import { fragranceQueries } from "@/features/suppliers/fragrance/fragrance.queri
 import { QueryFragranceSchema } from "@/features/suppliers/fragrance/fragrance.schema";
 import { FragranceList } from "@/features/suppliers/fragrance/components";
 
-export const Route = createFileRoute("/(application)/inventory/rm/suppliers/fragrance/")({
+export const Route = createFileRoute("/(application)/suppliers/fragrance/")({
     validateSearch: (search) => QueryFragranceSchema.parse(search),
     loaderDeps: ({ search }) => ({ search }),
     loader: ({ context, deps }) =>

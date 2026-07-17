@@ -91,16 +91,25 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
                             { title: "Daftar RM", url: "/inventory/rm", icon: Recycle, perm: PERMISSIONS.inventory.rmRead },
                             // "Kategori RM" was removed: flamboyan has no RM-category
                             // CRUD — categories are a read-only selector created
-                            // implicitly by the RM write path. Vendor RM = the
-                            // top-level supplier master.
-                            { title: "Vendor RM", url: "/inventory/rm/suppliers", icon: TruckElectric, perm: PERMISSIONS.supplier.read },
-                            // Supplier Fragrance = the same supplier master partitioned
-                            // by is_fragrance (BE /suppliers/fragrance). Gated separately.
-                            { title: "Vendor Fragrance", url: "/inventory/rm/suppliers/fragrance", icon: FlaskConical, perm: PERMISSIONS.supplier.fragranceRead },
+                            // implicitly by the RM write path. Supplier master moved to
+                            // its own top-level nav item — see below, it is a peer
+                            // BE module (application/suppliers), not an RM sub-resource.
                         ],
                     },
                     { title: "Satuan UOM", url: "/master/unit", icon: Database },
                 ],
+            },
+            {
+                title: "Supplier",
+                url: "/suppliers",
+                icon: TruckElectric,
+                perm: PERMISSIONS.supplier.read,
+            },
+            {
+                title: "Supplier Fragrance",
+                url: "/suppliers/fragrance",
+                icon: FlaskConical,
+                perm: PERMISSIONS.supplier.fragranceRead,
             },
         ],
     },
@@ -155,9 +164,8 @@ const BLOCKED_SUBMODULES = new Set([
     "type",
     "size",
     "unit",
-    "suppliers",
-    // "Vendor RM" (/inventory/rm/suppliers) must not stay active on its
-    // /fragrance child — that child has its own "Vendor Fragrance" nav item.
+    // "Supplier" (/suppliers) must not stay active on its /fragrance child —
+    // that child has its own "Supplier Fragrance" nav item.
     "fragrance",
     "categories",
     "units",
