@@ -728,18 +728,21 @@ git commit -m "refactor(table): extract DataTable pagination footer into DataTab
 
 ---
 
-### Task 4: `WarehouseCardGrid` component (replaces `<DataTable>` + deletes `table/columns.tsx`)
+### Task 4: Replace `<DataTable>` with `WarehouseCardGrid` (create, delete dead `table/columns.tsx`, wire into list page)
 
-**Skill:** `frontend-ui-design` (§8.1/8.2 composition patterns, Card pattern) + `frontend-query-hooks` (consumes existing action-hook signatures unchanged)
+One atomic task, not split across a create-task and a wire-task: creating `WarehouseCardGrid` and deleting `table/columns.tsx` without also rewiring `components/index.tsx` in the same task would leave a commit where `index.tsx` still imports the deleted `WarehouseColumns` — a typecheck-broken commit. Everything that touches this swap lands together so `bun run gate` is green at every commit boundary in this task.
+
+**Skill:** `frontend-ui-design` (§8.1/8.2 composition patterns, Card pattern, List Component layout, §9 full-width/mobile-first) + `frontend-query-hooks` (consumes existing action-hook signatures + `useWarehouseTableState().patch`, unchanged)
 
 **Files:**
 - Create: `apps/web/src/features/warehouse/components/warehouse-card-grid.tsx`
 - Delete: `apps/web/src/features/warehouse/components/table/columns.tsx` (and the now-empty `table/` folder)
+- Modify: `apps/web/src/features/warehouse/components/index.tsx`
 - Test: `apps/web/src/test/warehouse/components/warehouse-card-grid.test.tsx`
 
 **Interfaces:**
-- Consumes: `DataTablePagination` (Task 3), `ResponseWarehouseDTO`/`WAREHOUSE_TYPE_LABELS` (`../warehouse.schema`, existing), `ParseDate`/`cn` (`@/lib/utils`, existing), `ConfirmDialog` (`@/components/ui/dialog/dialog.confirm`, existing), route `/warehouse/$slug` (Task 2, via `Link`).
-- Produces: `WarehouseCardGrid(props)` and `WarehouseCardGridSkeleton()`, exported from `apps/web/src/features/warehouse/components/warehouse-card-grid.tsx`. Consumed by Task 5 (`components/index.tsx`).
+- Consumes: `DataTablePagination` (Task 3), `ResponseWarehouseDTO`/`WAREHOUSE_TYPE_LABELS`/`QueryWarehouseDTO` (`../warehouse.schema`, existing), `ParseDate`/`cn` (`@/lib/utils`, existing), `ConfirmDialog` (`@/components/ui/dialog/dialog.confirm`, existing), route `/warehouse/$slug` (Task 2, via `Link`).
+- Produces: `WarehouseCardGrid(props)` and `WarehouseCardGridSkeleton()`, exported from `apps/web/src/features/warehouse/components/warehouse-card-grid.tsx`, consumed within this same task's wiring step (Step 5) — no other task depends on them.
 
 - [ ] **Step 1: Write the failing test**
 
@@ -1043,51 +1046,15 @@ export function WarehouseCardGridSkeleton() {
 }
 ```
 
-- [ ] **Step 4: Delete the now-dead `table/columns.tsx`**
-
-```bash
-git rm apps/web/src/features/warehouse/components/table/columns.tsx
-```
-
-(the `table/` folder is now empty and is removed as part of the same `git rm`)
-
-- [ ] **Step 5: Run test to verify it passes**
+- [ ] **Step 4: Run the card-grid test standalone to verify it passes**
 
 ```bash
 cd apps/web && bunx vitest run src/test/warehouse/components/warehouse-card-grid.test.tsx
 ```
 
-Expected: PASS (4 tests).
+Expected: PASS (4 tests). The rest of this task now wires `WarehouseCardGrid` into `components/index.tsx` and deletes `table/columns.tsx` — no new test for the wiring itself (see rationale below), but the full suite must stay green through Step 8.
 
-- [ ] **Step 6: Run gate**
-
-```bash
-cd apps/web && bun run gate
-```
-
-Expected: typecheck clean — this specifically confirms nothing still imports the deleted `table/columns.tsx` (that reference is fixed in Task 5, not yet — if Task 5 hasn't run yet, `components/index.tsx` still imports `WarehouseColumns` and **this gate run will fail typecheck**. That is expected and correct: it proves the deletion is real. Do not "fix" it by keeping `columns.tsx`. Proceed to Task 5 immediately, then re-run gate there.)
-
-- [ ] **Step 7: Commit**
-
-```bash
-git add apps/web/src/features/warehouse/components/warehouse-card-grid.tsx apps/web/src/test/warehouse/components/warehouse-card-grid.test.tsx
-git commit -m "feat(warehouse): add WarehouseCardGrid, remove dead table/columns.tsx"
-```
-
----
-
-### Task 5: Wire `WarehouseCardGrid` into the list page
-
-**Skill:** `frontend-ui-design` (§8.2 List Component layout, §9 full-width/mobile-first) + `frontend-query-hooks` (`useWarehouseTableState().patch` reuse)
-
-**Files:**
-- Modify: `apps/web/src/features/warehouse/components/index.tsx`
-- Test: none new — this task's behavior (filter/search/trash/create/edit wiring) is already covered structurally by Task 2 and Task 4's component tests; the sort-`Select` addition is a thin wrapper around `table.patch`, already exercised via `useWarehouseTableState` (existing hook, unchanged). A full `WarehouseList` integration test is out of scope for this plan (no such test existed for the file before this change either).
-
-**Interfaces:**
-- Consumes: `WarehouseCardGrid`, `WarehouseCardGridSkeleton` (Task 4).
-
-- [ ] **Step 1: Remove the `DataTable`/`TableSkeleton`/`WarehouseColumns` imports and add the new ones**
+- [ ] **Step 5: Remove the `DataTable`/`TableSkeleton`/`WarehouseColumns` imports and add the new ones**
 
 In `apps/web/src/features/warehouse/components/index.tsx`, replace:
 
@@ -1164,7 +1131,7 @@ const SORT_OPTIONS: {
 ];
 ```
 
-- [ ] **Step 2: Drop the `columns` `useMemo` block**
+- [ ] **Step 6: Drop the `columns` `useMemo` block**
 
 Delete this block entirely (it directly follows the `const { remove, restore, clean } = useWarehouseActions();` line):
 
@@ -1197,7 +1164,7 @@ Delete this block entirely (it directly follows the `const { remove, restore, cl
     );
 ```
 
-- [ ] **Step 3: Add the sort `Select` to the filter row**
+- [ ] **Step 7: Add the sort `Select` to the filter row**
 
 Immediately after the type-filter button group's closing `</div>` (the block starting `{/* Type membership filter (BE \`type: { has }\`). */}`), and before the `{(table.search || table.typeFilter) && (...)}` reset-button block, insert:
 
@@ -1222,7 +1189,7 @@ Immediately after the type-filter button group's closing `</div>` (the block sta
                             </Select>
 ```
 
-- [ ] **Step 4: Replace the table-vs-skeleton block**
+- [ ] **Step 8: Replace the table-vs-skeleton block**
 
 Replace:
 
@@ -1274,24 +1241,28 @@ with:
                 </CardContent>
 ```
 
-- [ ] **Step 5: Run gate**
+- [ ] **Step 9: Delete the now-dead `table/columns.tsx`, run gate, commit everything atomically**
+
+```bash
+git rm apps/web/src/features/warehouse/components/table/columns.tsx
+```
+
+(the `table/` folder is now empty and is removed as part of the same `git rm`)
 
 ```bash
 cd apps/web && bun run gate
 ```
 
-Expected: typecheck clean (this is where the Task 4 dangling-import failure gets resolved — `WarehouseColumns`/`DataTable`/`TableSkeleton` are no longer referenced anywhere), conventions/arch clean, full `vitest run` green (includes Task 1, 2, 4 tests — all should still pass unchanged since this task only rewires `components/index.tsx`).
-
-- [ ] **Step 6: Commit**
+Expected: typecheck clean — `WarehouseColumns`/`DataTable`/`TableSkeleton` are no longer referenced anywhere (the deletion and the rewire landed together, so there is no intermediate broken state to explain away), conventions/arch clean, full `vitest run` green (includes Task 1, 2, and this task's `warehouse-card-grid.test.tsx` — all pass).
 
 ```bash
-git add apps/web/src/features/warehouse/components/index.tsx
-git commit -m "feat(warehouse): wire WarehouseCardGrid into list page, add sort select"
+git add apps/web/src/features/warehouse/components/warehouse-card-grid.tsx apps/web/src/features/warehouse/components/index.tsx apps/web/src/test/warehouse/components/warehouse-card-grid.test.tsx
+git commit -m "feat(warehouse): replace DataTable with WarehouseCardGrid, remove dead table/columns.tsx"
 ```
 
 ---
 
-### Task 6: Final code review + full-repo gate
+### Task 5: Final code review + full-repo gate
 
 **Skill:** `frontend-code-review` + `frontend-testing`
 
