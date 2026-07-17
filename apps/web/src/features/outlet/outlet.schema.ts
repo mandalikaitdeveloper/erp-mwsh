@@ -15,6 +15,12 @@ export const OUTLET_TYPE_LABELS: Record<OutletTypeDTO, string> = {
     POPUP: "Pop-up",
 };
 
+export const OUTLET_TYPE_STYLES: Record<OutletTypeDTO, string> = {
+    RETAIL: "bg-primary/10 text-primary border-primary/20",
+    ONLINE: "bg-blue-50 text-blue-700 border-blue-200",
+    POPUP: "bg-violet-50 text-violet-700 border-violet-200",
+};
+
 const emptyToNull = (v: unknown) =>
     typeof v === "string" && v.trim() === "" ? null : v;
 
