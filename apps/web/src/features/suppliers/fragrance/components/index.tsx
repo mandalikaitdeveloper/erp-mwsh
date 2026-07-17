@@ -1,7 +1,9 @@
 import { useMemo, useState } from "react";
+import { useSetAtom } from "jotai";
 import { Plus, Search, FilterX, Trash2, RefreshCw, Upload, FileSpreadsheet } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import { usePageTitle } from "@/components/providers/page-title";
+import { errorAtom } from "@/shared/store";
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
@@ -37,6 +39,7 @@ export function FragranceList() {
     const [createOpen, setCreateOpen] = useState(false);
     const [editing, setEditing] = useState<ResponseFragranceDTO | null>(null);
     const [sheetOpen, setSheetOpen] = useState(false);
+    const setError = useSetAtom(errorAtom);
 
     const { data, meta, isLoading, isFetching, refetch } = useFragranceQuery(table.queryParams);
     const { remove, restore, clean, exportCsv, printAll } = useFragranceActions();
@@ -105,7 +108,9 @@ export function FragranceList() {
                             printAll={printAll}
                             queryParams={table.queryParams}
                             onPopupBlocked={() =>
-                                alert("Popup browser diblokir. Izinkan popup untuk cetak.")
+                                setError({
+                                    message: "Popup print diblokir browser. Izinkan popup untuk situs ini.",
+                                })
                             }
                         />
                     </Can>
