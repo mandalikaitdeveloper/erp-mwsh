@@ -230,21 +230,12 @@ export function EditFGBody({ slug, onSuccess, onCancel }: Props) {
             </div>
 
             <div className="flex gap-2 pt-4 justify-end border-t mt-4">
-                <Button variant="ghost" size="sm" type="button" onClick={onCancel} className="font-bold text-slate-500">
+                <Button variant="ghost" size="sm" type="button" onClick={onCancel} className="w-1/4 rounded-md font-bold text-slate-500">
                     Batal
                 </Button>
-                <Button size="sm" type="submit" disabled={update.isPending} className="min-w-[140px] font-black uppercase tracking-widest bg-blue-600 hover:bg-blue-700 text-white transition-all shadow-none">
-                    {update.isPending ? (
-                        <>
-                            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                            Proses...
-                        </>
-                    ) : (
-                        <>
-                            <RefreshCw className="mr-2 h-4 w-4" />
-                            Update Produk
-                        </>
-                    )}
+                <Button size="sm" type="submit" disabled={update.isPending} className="w-1/2 rounded-md font-bold px-8 bg-blue-600 hover:bg-blue-700 text-white shadow-none">
+                    {update.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}
+                    Update Produk
                 </Button>
             </div>
         </Form>
