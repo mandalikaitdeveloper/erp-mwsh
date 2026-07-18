@@ -105,6 +105,8 @@ Same as FG, mirror `fg` → `rm`, `fg_id` → `rm_id`, `code` → `barcode`.
 
 ### TASK 0: Database — Prisma models + migration
 
+**REQUIRED SKILL:** `backend-database`
+
 **Files:**
 - Modify: `apps/api/prisma/schema.prisma`
 - Auto-generated: `prisma/migrations/<ts>_stock_fg_rm_init/`
@@ -215,6 +217,8 @@ git commit -m "feat(db): add FGStock, RMStock, StockMovement models"
 
 ### TASK 1: BE FG Stock — Schema re-export
 
+**REQUIRED SKILL:** `backend-schema-dto`
+
 **Files:**
 - Create: `apps/api/src/modules/application/inventory/fg/stock/stock.schema.ts`
 - Create: `apps/api/src/test/inventory/fg/stock/stock.service.test.ts` (test file skeleton)
@@ -290,6 +294,8 @@ git commit -m "feat(fg-stock): add schema re-export + test file skeleton"
 ---
 
 ### TASK 2: BE FG Stock — Service (list + summary)
+
+**REQUIRED SKILL:** `backend-service`, `backend-type-safety`, `backend-testing` (test steps)
 
 **Files:**
 - Create: `apps/api/src/modules/application/inventory/fg/stock/stock.service.ts`
@@ -577,6 +583,8 @@ git commit -m "feat(fg-stock): implement list + summary service"
 
 ### TASK 3: BE FG Stock — Service (adjust)
 
+**REQUIRED SKILL:** `backend-service` (raw SQL `FOR UPDATE` + `$transaction` patterns), `backend-testing` (race-condition test)
+
 **Files:**
 - Modify: `apps/api/src/modules/application/inventory/fg/stock/stock.service.ts` (add adjust function)
 - Modify: `apps/api/src/test/inventory/fg/stock/stock.service.test.ts` (replace TODO adjust tests)
@@ -804,6 +812,8 @@ git commit -m "feat(fg-stock): implement adjust with $transaction"
 ---
 
 ### TASK 4: BE FG Stock — Controller + Route + Mount + Integration tests
+
+**REQUIRED SKILL:** `backend-controller-routes`, `rbac-permissions` (`requirePerm` wiring), `backend-testing` (integration tests), `backend-security-review` (gate before this task is considered done)
 
 **Files:**
 - Create: `apps/api/src/modules/application/inventory/fg/stock/stock.controller.ts`
@@ -1046,6 +1056,8 @@ git commit -m "feat(fg-stock): add controller, route, mount, integration tests"
 
 ### TASK 5: BE RM Stock — Mirror Tasks 1–4
 
+**REQUIRED SKILL:** `backend-schema-dto`, `backend-service`, `backend-controller-routes`, `rbac-permissions`, `backend-testing`, `backend-security-review` (same set as Tasks 1–4, mirrored)
+
 **Pattern:** Same as FG Stock with these substitutions:
 - `fg` → `rm` in paths and file names
 - `FGStock` → `RMStock`, `FinishGood` → `RawMaterial`
@@ -1085,6 +1097,8 @@ Use individual commits per layer (schema, service, controller/route) with messag
 ---
 
 ### TASK 6: FE FG Stock — Service + Queries
+
+**REQUIRED SKILL:** `frontend-service` (`stock.service.ts`), `frontend-query-hooks` (`stock.queries.ts` queryOptions factory), `frontend-schema-dto` (importing from `@erp/shared`)
 
 **Files:**
 - Create: `apps/web/src/features/inventory/fg/stock/stock.service.ts`
@@ -1157,6 +1171,8 @@ git commit -m "feat(fg-stock-fe): add service + queries"
 ---
 
 ### TASK 7: FE FG Stock — Hooks
+
+**REQUIRED SKILL:** `frontend-query-hooks` (5-way hook split, entity-prefixed naming)
 
 **Files:**
 - Create: `apps/web/src/features/inventory/fg/stock/use.stock.ts`
@@ -1300,6 +1316,8 @@ git commit -m "feat(fg-stock-fe): add hooks (5-way split)"
 ---
 
 ### TASK 8: FE FG Stock — Components + Route Entry
+
+**REQUIRED SKILL:** `frontend-ui-design` (table/dialog/KPI cards), `rbac-permissions` (`beforeLoad` guard + `<Can>` wiring + sidebar entry), `frontend-testing` (Step 6)
 
 **Files:**
 - Create: `apps/web/src/features/inventory/fg/stock/components/table/columns.tsx`
@@ -1661,6 +1679,8 @@ git commit -m "feat(fg-stock-fe): add components + route entry + RBAC wiring + t
 ---
 
 ### TASK 9: FE RM Stock — Mirror Tasks 6–8
+
+**REQUIRED SKILL:** `frontend-service`, `frontend-query-hooks`, `frontend-ui-design`, `rbac-permissions`, `frontend-testing` (same set as Tasks 6–8, mirrored)
 
 Substitute `fg` → `rm`, `FG` → `RM`, `FinishGood` → `RawMaterial`, `code` → `barcode`.
 
