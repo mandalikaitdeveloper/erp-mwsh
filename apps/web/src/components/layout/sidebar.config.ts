@@ -79,6 +79,7 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
                         icon: Boxes,
                         items: [
                             { title: "Daftar Produk", url: "/inventory/fg", icon: ClipboardList, perm: PERMISSIONS.inventory.fgRead },
+                            { title: "Stok FG", url: "/inventory/fg/stock", icon: Warehouse, perm: PERMISSIONS.inventory.fgRead },
                         ],
                     },
                     {

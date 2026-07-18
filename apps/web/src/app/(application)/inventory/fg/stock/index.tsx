@@ -1,0 +1,15 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { stockQueries } from "@/features/inventory/fg/stock/stock.queries";
+import { QueryFGStockSchema } from "@erp/shared/inventory/fg/stock/stock.schema";
+import { FGStockList } from "@/features/inventory/fg/stock/components";
+import { requirePermission } from "@/features/auth/require-permission";
+import { PERMISSIONS } from "@/shared/permissions";
+
+export const Route = createFileRoute("/(application)/inventory/fg/stock/")({
+    validateSearch: (search) => QueryFGStockSchema.parse(search),
+    loaderDeps: ({ search }) => ({ search }),
+    beforeLoad: ({ context }) => requirePermission(context.store, PERMISSIONS.inventory.fgRead),
+    loader: ({ context, deps }) =>
+        context.queryClient.ensureQueryData(stockQueries.list(deps.search)),
+    component: () => <FGStockList />,
+});

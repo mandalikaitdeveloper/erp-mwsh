@@ -1,0 +1,92 @@
+import { useMemo, useState } from "react";
+import { Plus, Search, FilterX } from "lucide-react";
+import { usePageTitle } from "@/components/providers/page-title";
+import { Card, CardHeader, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
+import { DataTable } from "@/components/ui/table/data";
+import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
+import { useFGStockQuery, useFGStockTableState, useFGStockSummary } from "../use.stock";
+import { FGStockColumns } from "./table/columns";
+import { FGStockSummary } from "./stock-summary";
+import { FGStockAdjustDialog } from "./adjust-dialog";
+
+export function FGStockList() {
+    usePageTitle("Stok FG");
+    const table = useFGStockTableState();
+    const { data, meta, isLoading, isFetching } = useFGStockQuery(table.queryParams);
+    const summary = useFGStockSummary();
+    const [adjustFgId, setAdjustFgId] = useState<string | null>(null);
+
+    const columns = useMemo(
+        () => FGStockColumns({ sortBy: table.sortBy, sortOrder: table.sortOrder, onSort: table.onSort, onAdjust: setAdjustFgId }),
+        [table.sortBy, table.sortOrder, table.onSort],
+    );
+
+    const isTableLoading = isLoading || isFetching;
+
+    return (
+        <div className="flex flex-col gap-5">
+            <div className="flex flex-col gap-1 md:flex-row md:items-center md:justify-between">
+                <div>
+                    <h1 className="text-2xl font-bold tracking-tight bg-linear-to-r from-primary to-primary/60 bg-clip-text text-transparent uppercase">
+                        Stok FG
+                    </h1>
+                    <p className="text-sm text-muted-foreground font-medium">
+                        Monitor stok Finish Goods per lokasi.
+                    </p>
+                </div>
+            </div>
+
+            <FGStockSummary data={summary.data} isLoading={summary.isLoading} />
+
+            <Card className="rounded-md border-border shadow-none">
+                <CardHeader className="p-4 md:p-6 space-y-4">
+                    <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between bg-slate-50/50 p-4 rounded-md border border-slate-100">
+                        <div className="flex flex-1 flex-col md:flex-row items-stretch md:items-center gap-2 min-w-0">
+                            <InputGroup className="w-full md:w-72 bg-white">
+                                <InputGroupAddon><Search className="h-4 w-4 text-slate-400" /></InputGroupAddon>
+                                <InputGroupInput placeholder="Cari FG code / nama..." value={table.search}
+                                    className="h-9 text-xs font-medium"
+                                    onChange={(e) => table.setSearch(e.target.value)} />
+                            </InputGroup>
+                            {table.hasActiveFilters && (
+                                <Button variant="ghost" size="sm" onClick={table.resetFilters}
+                                    className="h-9 px-3 font-bold text-muted-foreground hover:text-foreground">
+                                    <FilterX className="h-4 w-4 mr-2" /> Reset
+                                </Button>
+                            )}
+                            {meta?.total !== undefined && (
+                                <span className="text-[11px] font-medium text-slate-500 whitespace-nowrap md:ml-2">
+                                    <span className="font-bold text-slate-700">{meta.total}</span> SKU
+                                </span>
+                            )}
+                        </div>
+                    </div>
+                </CardHeader>
+                <CardContent className="p-6 border-t border-border">
+                    {isTableLoading ? (
+                        <div className="p-6"><TableSkeleton /></div>
+                    ) : (
+                        <DataTable
+                            tableId="fg-stock-table"
+                            columns={columns}
+                            data={data}
+                            page={table.queryParams.page || 1}
+                            pageSize={table.queryParams.take || 25}
+                            total={meta?.total ?? 0}
+                            onPageChange={table.setPage}
+                            onPageSizeChange={table.setPageSize}
+                        />
+                    )}
+                </CardContent>
+            </Card>
+
+            <FGStockAdjustDialog
+                open={adjustFgId !== null}
+                onOpenChange={(open) => { if (!open) setAdjustFgId(null); }}
+                fgId={adjustFgId ?? undefined}
+            />
+        </div>
+    );
+}
