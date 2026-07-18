@@ -26,9 +26,11 @@ import {
 
 | #   | Method | Full Path                             | Perm                    | Body / Query                       | Status | Errors                     |
 | --- | ------ | -------------------------------------- | ------------------------ | ------------------------------------ | ------ | --------------------------- |
-| 1   | `GET`  | `/api/app/inventory/rm/stock`          | `inventory:rm:read`      | query: `QueryRMStockDTO`             | `200`  | `401`, `403`                |
+| 1   | `GET`  | `/api/app/inventory/rm/stock`          | `inventory:rm:read`      | query: `QueryRMStockDTO`             | `200`  | `401`, `403`, `422`         |
 | 2   | `GET`  | `/api/app/inventory/rm/stock/summary`  | `inventory:rm:read`      | —                                     | `200`  | `401`, `403`                |
-| 3   | `POST` | `/api/app/inventory/rm/stock/adjust`   | `inventory:rm:write`     | json: `RequestAdjustRMStockDTO`      | `201`  | `401`, `403`, `400`, `404`  |
+| 3   | `POST` | `/api/app/inventory/rm/stock/adjust`   | `inventory:rm:write`     | json: `RequestAdjustRMStockDTO`      | `201`  | `401`, `403`, `422`, `400`, `404` |
+
+> `422 VALIDATION_ERROR` (Zod fail) membawa `details[]` per-field — FE map via `handleApiFormError(error, form.setError)`. Lihat [`ERROR_HANDLING.md`](../../../../ERROR_HANDLING.md).
 
 ---
 
@@ -190,6 +192,20 @@ export function useRMStockQuery(params: QueryRMStockDTO) {
     return { data: q.data?.items ?? [], meta: q.data, isLoading: q.isLoading, isFetching: q.isFetching, isError: q.isError, refetch: q.refetch };
 }
 ```
+
+---
+
+## RBAC Wiring (FE — 3 gates, plan Task 9)
+
+Identik pola FG (lihat [`../../fg/stock/frontend-integration.md`](../../fg/stock/frontend-integration.md) §RBAC-Wiring), substitusi kunci:
+
+| Gate | Lokasi | Kunci |
+|---|---|---|
+| Route guard | `app/(application)/inventory/rm/stock/index.tsx` → `beforeLoad` + `requirePermission` | `inventory:rm:read` |
+| Tombol Adjust | `columns.tsx` → `<Can perm={PERMISSIONS.inventory.rmWrite}>` | `inventory:rm:write` |
+| Sidebar entry | `sidebar.config.ts` grup "Bahan Baku (RM)" → `{ title: "Stok RM", url: "/inventory/rm/stock", perm: PERMISSIONS.inventory.rmRead }` | `inventory:rm:read` |
+
+Detail step: plan Task 9 Step 3/4/4b.
 
 ---
 

@@ -784,6 +784,7 @@ import prisma from "../../../../config/prisma.js";
 import { encryptAccess } from "../../../../lib/paseto.js";
 import { getAllPermissions } from "../../../../lib/permissions.js";
 import { TEST_SUPERADMIN_ID, TEST_STAFF_ID } from "../../../setup.js";
+import { ResponseFGStockListSchema } from "@erp/shared/inventory/fg/stock/stock.schema";
 
 const ALL_PERMS = getAllPermissions().map((p) => p.key);
 const FG_READ_PERMS = ALL_PERMS.filter((p) => p !== "inventory:fg:write" && p !== "inventory:fg:delete");
@@ -827,9 +828,9 @@ describe("GET /api/app/inventory/fg/stock", () => {
         const res = await app.request("/api/app/inventory/fg/stock", { headers: auth(superToken) });
         expect(res.status).toBe(200);
         const body = await res.json() as any;
-        expect(body.data).toHaveProperty("items");
-        expect(body.data).toHaveProperty("total");
-        expect(body.data).toHaveProperty("page");
+        // §C gate 3 (module-documentation): the real serialized response must satisfy the
+        // shared contract, not just carry the right property names.
+        expect(ResponseFGStockListSchema.safeParse(body.data).success).toBe(true);
     });
 });
 
@@ -1030,7 +1031,7 @@ git commit -m "feat(fg-stock): add controller, route, mount, integration tests"
 
 - [ ] **Step 5: Create RM integration tests**
 
-Take the FG tests and adapt them: create RM via `prisma.rawMaterial.create`, lookup `WAREHOUSE/RAW_MATERIAL` loc, use `rm_id` instead of `fg_id`.
+Take the FG tests and adapt them: create RM via `prisma.rawMaterial.create`, lookup `WAREHOUSE/RAW_MATERIAL` loc, use `rm_id` instead of `fg_id`. Include the §C gate-3 parse assertion (`ResponseRMStockListSchema.safeParse(body.data).success === true`) on the 200 list test, same as FG (Task 4 Step 1).
 
 - [ ] **Step 6: Commit**
 

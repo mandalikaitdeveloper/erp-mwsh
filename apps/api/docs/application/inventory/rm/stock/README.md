@@ -170,9 +170,9 @@ Identik struktur dengan FG Stock (lihat [`../../fg/stock/README.md`](../../fg/st
 
 | #   | Method | Full Path                             | Auth perm              | Body / Query                       | Status | Error utama          |
 | --- | ------ | -------------------------------------- | ----------------------- | ------------------------------------ | ------ | ---------------------- |
-| 1   | `GET`  | `/api/app/inventory/rm/stock`          | `inventory:rm:read`     | query: `QueryRMStockSchema`          | `200`  | `401`, `403`           |
+| 1   | `GET`  | `/api/app/inventory/rm/stock`          | `inventory:rm:read`     | query: `QueryRMStockSchema`          | `200`  | `401`, `403`, `422`    |
 | 2   | `GET`  | `/api/app/inventory/rm/stock/summary`  | `inventory:rm:read`     | —                                     | `200`  | `401`, `403`           |
-| 3   | `POST` | `/api/app/inventory/rm/stock/adjust`   | `inventory:rm:write`    | json: `RequestAdjustRMStockSchema`   | `201`  | `401`, `403`, `400`, `404` |
+| 3   | `POST` | `/api/app/inventory/rm/stock/adjust`   | `inventory:rm:write`    | json: `RequestAdjustRMStockSchema`   | `201`  | `401`, `403`, `422`, `400`, `404` |
 
 ### Catatan routing
 

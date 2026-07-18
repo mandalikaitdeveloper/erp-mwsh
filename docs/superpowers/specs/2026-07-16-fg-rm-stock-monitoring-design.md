@@ -288,11 +288,10 @@ punya stock di lokasi tsb.
 
 | HTTP | Message | Trigger |
 |------|---------|---------|
-| 400 | `Validation Error` | Zod fail (mode/qty/reason) |
-| 400 | `Qty harus > 0` | qty ≤ 0 |
+| 422 | `Validation failed` (+ `details[]`) | Zod fail via `validate` middleware — termasuk `qty ≤ 0` (`"Qty harus > 0"`), mode/reason/guid invalid. `ValidationError` = 422 per `apps/api/docs/ERROR_HANDLING.md`, bukan 400 |
 | 400 | `FG tidak ditemukan / sudah dihapus` | `fg_id` not found / soft-deleted |
 | 404 | `Lokasi tidak ditemukan` | Location not found OR wrong type (WH bukan FINISH_GOODS/RAW_MATERIAL, atau bukan Outlet valid) — satu error, tidak dibedakan dari "not found" murni |
-| 409 | `P2002 duplicate` | Concurrent upsert race pada lazy-seed create pertama |
+| 400 | `Konflik data, coba lagi` | P2002 — concurrent upsert race pada lazy-seed create pertama. 400 `BadRequestError` per konvensi project (P2002 → 400, lihat `ERROR_HANDLING.md`), konsisten dengan plan Task 3 |
 
 ### 5.3 Controller — `stock.controller.ts`
 
@@ -525,7 +524,7 @@ RM mirrors the same three files under `features/inventory/rm/stock/`.
 | Layer direction / naming / cycles (L1-L3, N1/N2, B1, C1, C2, S1) | YES | schema → service → controller → route; approved suffixes; no repository layer; no cross-feature imports |
 | Index design (backend-database) | YES | `@@unique` on composite keys, `@@index` on `location_id` + `updated_at`, 4 composite indexes on StockMovement |
 | Raw SQL safety (backend-service §B) | YES | `adjust()` uses parameterized `tx.$queryRaw` with `SELECT ... FOR UPDATE` to row-lock `fg_stocks`/`rm_stocks` before read — prevents lost-update race on concurrent adjusts to the same `(fg_id/rm_id, location_id)`. Explicit row type, no `any[]`, inside `$transaction` |
-| HTTP status codes (backend-controller-routes) | YES | 200 read, 201 create, 400 business rule / P2002, 404 not found |
+| HTTP status codes (backend-controller-routes) | YES | 200 read, 201 create, 422 Zod validation (`validate` middleware), 400 business rule / P2002, 404 not found |
 | Type safety — no any (backend-type-safety) | YES | `z.input<>` / `z.infer<>` DTOs, no explicit `any`, `tx: Prisma.TransactionClient` |
 | Testing — unit + integration (backend-testing) | YES | Service unit tests (business rules + **race condition: 2 parallel `adjust()` on same fg_id+location_id → sequential qty, no lost update**) + route integration tests (`app.request()`) |
 | Import pipeline (backend-import-pipeline) | N/A | Import is out of scope for this phase |
