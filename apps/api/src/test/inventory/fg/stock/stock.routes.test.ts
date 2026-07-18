@@ -70,8 +70,8 @@ describe("GET /api/app/inventory/fg/stock/summary", () => {
 });
 
 describe("POST /api/app/inventory/fg/stock/adjust", () => {
-    let fgId: string;
-    let whId: string;
+    let fgSlug: string;
+    let whSlug: string;
 
     beforeAll(async () => {
         const fg = await prisma.finishGood.create({
@@ -82,13 +82,13 @@ describe("POST /api/app/inventory/fg/stock/adjust", () => {
                 unit: { connectOrCreate: { where: { slug: "pcs" }, create: { slug: "pcs", name: "PCS" } } },
             },
         });
-        fgId = fg.id;
+        fgSlug = fg.slug;
         const wh = await prisma.warehouse.upsert({
             where: { slug: "stkrt-wh-fg" },
             update: {},
             create: { slug: "stkrt-wh-fg", name: "STKRT WH FG", type: ["FINISH_GOODS"], updated_by: "superadmin@test.local" },
         });
-        whId = wh.id;
+        whSlug = wh.slug;
     });
 
     test("201 on successful adjust", async () => {
@@ -96,16 +96,16 @@ describe("POST /api/app/inventory/fg/stock/adjust", () => {
             method: "POST",
             headers: json(superToken),
             body: JSON.stringify({
-                fg_id: fgId,
-                location_id: whId,
+                fg_slug: fgSlug,
+                location_slug: whSlug,
                 mode: "IN",
                 qty: 20,
                 reason: "Route test opening",
             }),
         });
         expect(res.status).toBe(201);
-        const body = await res.json() as { data: { fg_id: string; qty: number } };
-        expect(body.data.fg_id).toBe(fgId);
+        const body = await res.json() as { data: { fg_code: string; qty: number } };
+        expect(body.data.fg_code).toBe("RT-STK-FG");
         expect(body.data.qty).toBe(20);
     });
 
@@ -113,7 +113,7 @@ describe("POST /api/app/inventory/fg/stock/adjust", () => {
         const res = await app.request("/api/app/inventory/fg/stock/adjust", {
             method: "POST",
             headers: json(readOnlyToken),
-            body: JSON.stringify({ fg_id: fgId, location_id: whId, mode: "IN", qty: 1, reason: "Test" }),
+            body: JSON.stringify({ fg_slug: fgSlug, location_slug: whSlug, mode: "IN", qty: 1, reason: "Test" }),
         });
         expect(res.status).toBe(403);
     });

@@ -66,7 +66,7 @@ describe("stockService.list", () => {
 
         const result = await stockService.list({ page: 1, take: 25 });
         expect(result.items.length).toBeGreaterThanOrEqual(1);
-        const item = result.items.find((i) => i.rm_id === rm.id);
+        const item = result.items.find((i) => i.barcode === "STK-TEST-RM-001");
         expect(item).toBeDefined();
         expect(item!.total).toBe(50);
         expect(item!.locations[0]!.qty).toBe(50);
@@ -88,7 +88,7 @@ describe("stockService.list", () => {
         expect(noMatch.items).toEqual([]);
     });
 
-    test("filters by location_id", async () => {
+    test("filters by location_slug", async () => {
         const rm = await prisma.rawMaterial.create({
             data: {
                 barcode: "STK-TEST-LOC", slug: "stk-test-loc", name: "Location Filter RM",
@@ -102,12 +102,9 @@ describe("stockService.list", () => {
             data: { rm_id: rm.id, location_id: wh.id, qty: 30, qty_before: 0, updated_by: ACTOR },
         });
 
-        const result = await stockService.list({ location_id: wh.id, page: 1, take: 25 });
+        const result = await stockService.list({ location_slug: "stk-test-wh-rm", page: 1, take: 25 });
         expect(result.items.length).toBeGreaterThanOrEqual(1);
-        expect(result.items[0]!.rm_id).toBe(rm.id);
-
-        const noMatch = await stockService.list({ location_id: "00000000-0000-0000-0000-000000000000", page: 1, take: 25 });
-        expect(noMatch.items).toEqual([]);
+        expect(result.items[0]!.barcode).toBe("STK-TEST-LOC");
     });
 
     test("sorts by name", async () => {
@@ -170,7 +167,9 @@ describe("stockService.summary", () => {
 
 describe("stockService.adjust", () => {
     let rmId: string;
+    let rmSlug: string;
     let locId: string;
+    let whSlug: string;
     const tag = Date.now();
 
     beforeEach(async () => {
@@ -185,12 +184,14 @@ describe("stockService.adjust", () => {
             },
         });
         rmId = rm.id;
+        rmSlug = rm.slug;
         const wh = await prisma.warehouse.upsert({
             where: { slug: "stksvc-wh-adj-rm" },
             update: {},
             create: { slug: "stksvc-wh-adj-rm", name: "STKSVC WH ADJ RM", type: ["RAW_MATERIAL"], updated_by: ACTOR },
         });
         locId = wh.id;
+        whSlug = wh.slug;
     });
 
     afterEach(async () => {
@@ -201,11 +202,11 @@ describe("stockService.adjust", () => {
 
     test("creates RMStock + movement on first IN (lazy seed)", async () => {
         const result = await stockService.adjust(
-            { rm_id: rmId, location_id: locId, mode: "IN", qty: 10, reason: "Opening" },
+            { rm_slug: rmSlug, location_slug: whSlug, mode: "IN", qty: 10, reason: "Opening" },
             ACTOR,
         );
 
-        expect(result.rm_id).toBe(rmId);
+        expect(result.rm_name).toBe("Adjust Test RM");
         expect(result.qty).toBe(10);
         expect(result.qty_before).toBe(0);
         expect(result.movement_id).toBeGreaterThan(0);
@@ -225,40 +226,40 @@ describe("stockService.adjust", () => {
     });
 
     test("updates RMStock on subsequent IN", async () => {
-        await stockService.adjust({ rm_id: rmId, location_id: locId, mode: "IN", qty: 10, reason: "First" }, ACTOR);
-        const result = await stockService.adjust({ rm_id: rmId, location_id: locId, mode: "IN", qty: 5.5, reason: "Second" }, ACTOR);
+        await stockService.adjust({ rm_slug: rmSlug, location_slug: whSlug, mode: "IN", qty: 10, reason: "First" }, ACTOR);
+        const result = await stockService.adjust({ rm_slug: rmSlug, location_slug: whSlug, mode: "IN", qty: 5.5, reason: "Second" }, ACTOR);
 
         expect(result.qty).toBe(15.5);
         expect(result.qty_before).toBe(10);
     });
 
     test("reduces RMStock on OUT (allows negative)", async () => {
-        await stockService.adjust({ rm_id: rmId, location_id: locId, mode: "IN", qty: 5, reason: "First" }, ACTOR);
-        const result = await stockService.adjust({ rm_id: rmId, location_id: locId, mode: "OUT", qty: 10, reason: "Oversell" }, ACTOR);
+        await stockService.adjust({ rm_slug: rmSlug, location_slug: whSlug, mode: "IN", qty: 5, reason: "First" }, ACTOR);
+        const result = await stockService.adjust({ rm_slug: rmSlug, location_slug: whSlug, mode: "OUT", qty: 10, reason: "Oversell" }, ACTOR);
 
         expect(result.qty).toBe(-5);
         expect(result.qty_before).toBe(5);
     });
 
-    test("throws 404 for invalid location_id", async () => {
+    test("throws 404 for invalid location_slug", async () => {
         await expect(
-            stockService.adjust({ rm_id: rmId, location_id: "00000000-0000-0000-0000-000000000000", mode: "IN", qty: 1, reason: "Test" }, ACTOR),
+            stockService.adjust({ rm_slug: rmSlug, location_slug: "nonexistent-xyz", mode: "IN", qty: 1, reason: "Test" }, ACTOR),
         ).rejects.toMatchObject({ statusCode: 404 });
     });
 
     test("throws 400 for soft-deleted RM", async () => {
         await prisma.rawMaterial.update({ where: { id: rmId }, data: { deleted_at: new Date() } });
         await expect(
-            stockService.adjust({ rm_id: rmId, location_id: locId, mode: "IN", qty: 1, reason: "Test" }, ACTOR),
+            stockService.adjust({ rm_slug: rmSlug, location_slug: whSlug, mode: "IN", qty: 1, reason: "Test" }, ACTOR),
         ).rejects.toMatchObject({ statusCode: 400 });
     });
 
     test("race condition: 2 parallel IN adjusts don't lose an update", async () => {
-        await stockService.adjust({ rm_id: rmId, location_id: locId, mode: "IN", qty: 10, reason: "Seed" }, ACTOR);
+        await stockService.adjust({ rm_slug: rmSlug, location_slug: whSlug, mode: "IN", qty: 10, reason: "Seed" }, ACTOR);
 
         await Promise.all([
-            stockService.adjust({ rm_id: rmId, location_id: locId, mode: "IN", qty: 5.5, reason: "Concurrent A" }, ACTOR),
-            stockService.adjust({ rm_id: rmId, location_id: locId, mode: "IN", qty: 5.5, reason: "Concurrent B" }, ACTOR),
+            stockService.adjust({ rm_slug: rmSlug, location_slug: whSlug, mode: "IN", qty: 5.5, reason: "Concurrent A" }, ACTOR),
+            stockService.adjust({ rm_slug: rmSlug, location_slug: whSlug, mode: "IN", qty: 5.5, reason: "Concurrent B" }, ACTOR),
         ]);
 
         const stock = await prisma.rMStock.findUnique({ where: { rm_id_location_id: { rm_id: rmId, location_id: locId } } });

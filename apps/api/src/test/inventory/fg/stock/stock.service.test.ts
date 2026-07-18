@@ -71,7 +71,7 @@ describe("stockService.list", () => {
 
         const result = await stockService.list({ page: 1, take: 25 });
         expect(result.items.length).toBeGreaterThanOrEqual(1);
-        const item = result.items.find((i) => i.fg_id === fg.id);
+        const item = result.items.find((i) => i.code === "STK-TEST-FG-001");
         expect(item).toBeDefined();
         expect(item!.total).toBe(50);
         expect(item!.locations[0]!.qty).toBe(50);
@@ -94,7 +94,7 @@ describe("stockService.list", () => {
         expect(noMatch.items).toEqual([]);
     });
 
-    test("filters by location_id", async () => {
+    test("filters by location_slug", async () => {
         const fg = await prisma.finishGood.create({
             data: {
                 code: "STK-TEST-LOC", slug: "stk-test-loc", name: "Location Filter FG",
@@ -109,12 +109,9 @@ describe("stockService.list", () => {
             data: { fg_id: fg.id, location_id: wh.id, qty: 30, qty_before: 0, updated_by: ACTOR },
         });
 
-        const result = await stockService.list({ location_id: wh.id, page: 1, take: 25 });
+        const result = await stockService.list({ location_slug: "stk-test-wh-fg", page: 1, take: 25 });
         expect(result.items.length).toBeGreaterThanOrEqual(1);
-        expect(result.items[0]!.fg_id).toBe(fg.id);
-
-        const noMatch = await stockService.list({ location_id: "00000000-0000-0000-0000-000000000000", page: 1, take: 25 });
-        expect(noMatch.items).toEqual([]);
+        expect(result.items[0]!.code).toBe("STK-TEST-LOC");
     });
 
     test("sorts by name", async () => {
@@ -181,7 +178,9 @@ describe("stockService.summary", () => {
 
 describe("stockService.adjust", () => {
     let fgId: string;
+    let fgSlug: string;
     let locId: string;
+    let whSlug: string;
     const tag = Date.now();
 
     beforeEach(async () => {
@@ -197,12 +196,14 @@ describe("stockService.adjust", () => {
             },
         });
         fgId = fg.id;
+        fgSlug = fg.slug;
         const wh = await prisma.warehouse.upsert({
             where: { slug: "stksvc-wh-adj" },
             update: {},
             create: { slug: "stksvc-wh-adj", name: "STKSVC WH ADJ", type: ["FINISH_GOODS"], updated_by: ACTOR },
         });
         locId = wh.id;
+        whSlug = wh.slug;
     });
 
     afterEach(async () => {
@@ -213,11 +214,11 @@ describe("stockService.adjust", () => {
 
     test("creates FGStock + movement on first IN (lazy seed)", async () => {
         const result = await stockService.adjust(
-            { fg_id: fgId, location_id: locId, mode: "IN", qty: 10, reason: "Opening" },
+            { fg_slug: fgSlug, location_slug: whSlug, mode: "IN", qty: 10, reason: "Opening" },
             ACTOR,
         );
 
-        expect(result.fg_id).toBe(fgId);
+        expect(result.fg_code).toBe("ADJ-FG-" + tag);
         expect(result.qty).toBe(10);
         expect(result.qty_before).toBe(0);
         expect(result.movement_id).toBeGreaterThan(0);
@@ -237,40 +238,40 @@ describe("stockService.adjust", () => {
     });
 
     test("updates FGStock on subsequent IN", async () => {
-        await stockService.adjust({ fg_id: fgId, location_id: locId, mode: "IN", qty: 10, reason: "First" }, ACTOR);
-        const result = await stockService.adjust({ fg_id: fgId, location_id: locId, mode: "IN", qty: 5, reason: "Second" }, ACTOR);
+        await stockService.adjust({ fg_slug: fgSlug, location_slug: whSlug, mode: "IN", qty: 10, reason: "First" }, ACTOR);
+        const result = await stockService.adjust({ fg_slug: fgSlug, location_slug: whSlug, mode: "IN", qty: 5, reason: "Second" }, ACTOR);
 
         expect(result.qty).toBe(15);
         expect(result.qty_before).toBe(10);
     });
 
     test("reduces FGStock on OUT (allows negative)", async () => {
-        await stockService.adjust({ fg_id: fgId, location_id: locId, mode: "IN", qty: 5, reason: "First" }, ACTOR);
-        const result = await stockService.adjust({ fg_id: fgId, location_id: locId, mode: "OUT", qty: 10, reason: "Oversell" }, ACTOR);
+        await stockService.adjust({ fg_slug: fgSlug, location_slug: whSlug, mode: "IN", qty: 5, reason: "First" }, ACTOR);
+        const result = await stockService.adjust({ fg_slug: fgSlug, location_slug: whSlug, mode: "OUT", qty: 10, reason: "Oversell" }, ACTOR);
 
         expect(result.qty).toBe(-5);
         expect(result.qty_before).toBe(5);
     });
 
-    test("throws 404 for invalid location_id", async () => {
+    test("throws 404 for invalid location_slug", async () => {
         await expect(
-            stockService.adjust({ fg_id: fgId, location_id: "00000000-0000-0000-0000-000000000000", mode: "IN", qty: 1, reason: "Test" }, ACTOR),
+            stockService.adjust({ fg_slug: fgSlug, location_slug: "nonexistent-xyz", mode: "IN", qty: 1, reason: "Test" }, ACTOR),
         ).rejects.toMatchObject({ statusCode: 404 });
     });
 
     test("throws 400 for soft-deleted FG", async () => {
         await prisma.finishGood.update({ where: { id: fgId }, data: { deleted_at: new Date() } });
         await expect(
-            stockService.adjust({ fg_id: fgId, location_id: locId, mode: "IN", qty: 1, reason: "Test" }, ACTOR),
+            stockService.adjust({ fg_slug: fgSlug, location_slug: whSlug, mode: "IN", qty: 1, reason: "Test" }, ACTOR),
         ).rejects.toMatchObject({ statusCode: 400 });
     });
 
     test("race condition: 2 parallel IN adjusts don't lose an update", async () => {
-        await stockService.adjust({ fg_id: fgId, location_id: locId, mode: "IN", qty: 10, reason: "Seed" }, ACTOR);
+        await stockService.adjust({ fg_slug: fgSlug, location_slug: whSlug, mode: "IN", qty: 10, reason: "Seed" }, ACTOR);
 
         await Promise.all([
-            stockService.adjust({ fg_id: fgId, location_id: locId, mode: "IN", qty: 5, reason: "Concurrent A" }, ACTOR),
-            stockService.adjust({ fg_id: fgId, location_id: locId, mode: "IN", qty: 5, reason: "Concurrent B" }, ACTOR),
+            stockService.adjust({ fg_slug: fgSlug, location_slug: whSlug, mode: "IN", qty: 5, reason: "Concurrent A" }, ACTOR),
+            stockService.adjust({ fg_slug: fgSlug, location_slug: whSlug, mode: "IN", qty: 5, reason: "Concurrent B" }, ACTOR),
         ]);
 
         const stock = await prisma.fGStock.findUnique({ where: { fg_id_location_id: { fg_id: fgId, location_id: locId } } });

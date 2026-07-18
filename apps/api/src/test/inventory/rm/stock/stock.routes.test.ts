@@ -70,8 +70,8 @@ describe("GET /api/app/inventory/rm/stock/summary", () => {
 });
 
 describe("POST /api/app/inventory/rm/stock/adjust", () => {
-    let rmId: string;
-    let whId: string;
+    let rmSlug: string;
+    let whSlug: string;
 
     beforeAll(async () => {
         const rm = await prisma.rawMaterial.create({
@@ -81,13 +81,13 @@ describe("POST /api/app/inventory/rm/stock/adjust", () => {
                 unit: { connectOrCreate: { where: { slug: "kg" }, create: { slug: "kg", name: "KG" } } },
             },
         });
-        rmId = rm.id;
+        rmSlug = rm.slug;
         const wh = await prisma.warehouse.upsert({
             where: { slug: "stkrt-wh-rm" },
             update: {},
             create: { slug: "stkrt-wh-rm", name: "STKRT WH RM", type: ["RAW_MATERIAL"], updated_by: "superadmin@test.local" },
         });
-        whId = wh.id;
+        whSlug = wh.slug;
     });
 
     test("201 on successful adjust", async () => {
@@ -95,16 +95,16 @@ describe("POST /api/app/inventory/rm/stock/adjust", () => {
             method: "POST",
             headers: json(superToken),
             body: JSON.stringify({
-                rm_id: rmId,
-                location_id: whId,
+                rm_slug: rmSlug,
+                location_slug: whSlug,
                 mode: "IN",
                 qty: 15,
                 reason: "Route test opening",
             }),
         });
         expect(res.status).toBe(201);
-        const body = await res.json() as { data: { rm_id: string; qty: number } };
-        expect(body.data.rm_id).toBe(rmId);
+        const body = await res.json() as { data: { rm_name: string; qty: number } };
+        expect(body.data.rm_name).toBe("Route Stock RM");
         expect(body.data.qty).toBe(15);
     });
 
@@ -112,7 +112,7 @@ describe("POST /api/app/inventory/rm/stock/adjust", () => {
         const res = await app.request("/api/app/inventory/rm/stock/adjust", {
             method: "POST",
             headers: json(readOnlyToken),
-            body: JSON.stringify({ rm_id: rmId, location_id: whId, mode: "IN", qty: 1, reason: "Test" }),
+            body: JSON.stringify({ rm_slug: rmSlug, location_slug: whSlug, mode: "IN", qty: 1, reason: "Test" }),
         });
         expect(res.status).toBe(403);
     });
