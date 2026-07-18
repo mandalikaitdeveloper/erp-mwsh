@@ -24,6 +24,7 @@ Gate rules carried from the design spec's SOP Compliance section (§9) — apply
 - **Race safety** — `adjust()` MUST row-lock via `SELECT ... FOR UPDATE` (raw, parameterized, inside `$transaction`) before computing `qty_after`. A plain `findUnique` → `upsert` is a lost-update bug under concurrent adjusts to the same `(fg_id/rm_id, location_id)` — see Task 3.
 - **Sort safety** — `sortBy` enum excludes `"total"` (not a FinishGood/RawMaterial column); never wire an enum value into `orderBy` that isn't a real DB column.
 - **Hook naming** — FE hooks carry the entity prefix (`useFGStock*`, `useRMStock*`), per `frontend-query-hooks` sub-module convention — no generic `useStock*`.
+- **RBAC FE wiring** — every FE route entry gates via `beforeLoad: ({ context }) => requirePermission(context.store, PERMISSIONS.inventory.{fgRead,rmRead})` (`@/features/auth/require-permission`); every write-only control (Adjust button) wraps in `<Can perm={PERMISSIONS.inventory.{fgWrite,rmWrite}}>` (`@/components/auth/can`); sidebar entry added in `sidebar.config.ts` with matching `perm:` — mirrors the existing pattern in `apps/web/src/app/(application)/inventory/fg/index.tsx:13` and `apps/web/src/features/inventory/fg/components/index.tsx:110-133`. BE already reuses `inventory:{fg,rm}:{read,write}` (no new permission keys) — see Task 4/Task 5 routes.
 - **Migration prerequisite** — `FinishGood`/`RawMaterial` need reciprocal relation fields (`fg_stocks`/`rm_stocks`) added before `FGStock`/`RMStock` relations validate — see Task 0 Step 1.
 - **Testing** — every service test file includes a race-condition case (2 parallel `adjust()` calls, assert no lost update), per `backend-testing`.
 
@@ -1267,6 +1268,8 @@ import { ColumnDef } from "@tanstack/react-table";
 import { SortableHeader } from "@/components/ui/table/sortable-header";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Can } from "@/components/auth/can";
+import { PERMISSIONS } from "@/shared/permissions";
 import type { ResponseFGStockDTO } from "@erp/shared/inventory/fg/stock/stock.schema";
 
 type Props = {
@@ -1323,17 +1326,21 @@ export const FGStockColumns = ({ sortBy, sortOrder, onSort, onAdjust }: Props): 
         id: "actions",
         header: "AKSI",
         cell: ({ row }) => (
-            <Button
-                variant="outline" size="sm"
-                className="h-7 text-[10px] py-0 px-2 font-bold text-blue-600 hover:bg-blue-50 border-blue-200"
-                onClick={() => onAdjust(row.original.fg_id)}
-            >
-                Adjust
-            </Button>
+            <Can perm={PERMISSIONS.inventory.fgWrite}>
+                <Button
+                    variant="outline" size="sm"
+                    className="h-7 text-[10px] py-0 px-2 font-bold text-blue-600 hover:bg-blue-50 border-blue-200"
+                    onClick={() => onAdjust(row.original.fg_id)}
+                >
+                    Adjust
+                </Button>
+            </Can>
         ),
     },
 ];
 ```
+
+`<Can>` hides the button entirely for users without `inventory:fg:write` (RM: `inventory:rm:write`) — mirrors `apps/web/src/features/inventory/fg/components/index.tsx:113-133`. BE still enforces via `requirePerm` regardless; this is UX, not the security boundary.
 
 - [ ] **Step 2: Create summary KPI cards**
 
@@ -1557,15 +1564,30 @@ import { createFileRoute } from "@tanstack/react-router";
 import { stockQueries } from "@/features/inventory/fg/stock/stock.queries";
 import { QueryFGStockSchema } from "@erp/shared/inventory/fg/stock/stock.schema";
 import { FGStockList } from "@/features/inventory/fg/stock/components";
+import { requirePermission } from "@/features/auth/require-permission";
+import { PERMISSIONS } from "@/shared/permissions";
 
 export const Route = createFileRoute("/(application)/inventory/fg/stock/")({
     validateSearch: (search) => QueryFGStockSchema.parse(search),
     loaderDeps: ({ search }) => ({ search }),
+    beforeLoad: ({ context }) => requirePermission(context.store, PERMISSIONS.inventory.fgRead),
     loader: ({ context, deps }) =>
         context.queryClient.ensureQueryData(stockQueries.list(deps.search)),
     component: () => <FGStockList />,
 });
 ```
+
+Mirrors `apps/web/src/app/(application)/inventory/fg/index.tsx:13` — without this guard, a user lacking `inventory:fg:read` reaches the page shell before the BE call 401s.
+
+- [ ] **Step 5b: Add sidebar menu entry**
+
+In `apps/web/src/components/layout/sidebar.config.ts`, under the "Produk Jadi (FG)" group's `items`, add:
+
+```ts
+{ title: "Stok FG", url: "/inventory/fg/stock", icon: Warehouse, perm: PERMISSIONS.inventory.fgRead },
+```
+
+(Import `Warehouse` from `lucide-react` if not already imported, or reuse an existing stock/inventory icon already in the file.)
 
 - [ ] **Step 6: Create FE tests (frontend-testing — Vitest + RTL)**
 
@@ -1584,8 +1606,8 @@ Run: `bunx vitest run apps/web/src/features/inventory/fg/stock`
 - [ ] **Step 7: Commit**
 
 ```bash
-git add apps/web/src/app/(application)/inventory/fg/stock/ apps/web/src/features/inventory/fg/stock/components/
-git commit -m "feat(fg-stock-fe): add components + route entry + tests"
+git add apps/web/src/app/(application)/inventory/fg/stock/ apps/web/src/features/inventory/fg/stock/components/ apps/web/src/components/layout/sidebar.config.ts
+git commit -m "feat(fg-stock-fe): add components + route entry + RBAC wiring + tests"
 ```
 
 ---
@@ -1605,10 +1627,11 @@ Route entry at `apps/web/src/app/(application)/inventory/rm/stock/index.tsx`.
 
 - [ ] **Step 1: Create RM service + queries**
 - [ ] **Step 2: Create RM hooks** — `useRMStockList`, `useRMStockSummary`, `useFormRMStockAdjust`, `useRMStockTableState`, `useRMStockQuery` (entity-prefixed, same fix as Task 7)
-- [ ] **Step 3: Create RM components (columns, summary, adjust dialog, list page)**
-- [ ] **Step 4: Create RM route entry**
+- [ ] **Step 3: Create RM components (columns, summary, adjust dialog, list page)** — `columns.tsx` Adjust button wraps in `<Can perm={PERMISSIONS.inventory.rmWrite}>` (same fix as Task 8 Step 1)
+- [ ] **Step 4: Create RM route entry** — add `beforeLoad: ({ context }) => requirePermission(context.store, PERMISSIONS.inventory.rmRead)` (same fix as Task 8 Step 5)
+- [ ] **Step 4b: Add sidebar menu entry** — in `sidebar.config.ts`, under "Bahan Baku (RM)" group's `items`, add `{ title: "Stok RM", url: "/inventory/rm/stock", icon: Warehouse, perm: PERMISSIONS.inventory.rmRead }` (same fix as Task 8 Step 5b)
 - [ ] **Step 5: Create RM FE tests** — mirror Task 8 Step 6: `components/__tests__/index.test.tsx`, `components/__tests__/adjust-dialog.test.tsx`, `components/table/__tests__/columns.test.tsx` under `features/inventory/rm/stock/`
-- [ ] **Step 6: Commit**
+- [ ] **Step 6: Commit** — include `apps/web/src/components/layout/sidebar.config.ts` in the commit's `git add`
 
 ---
 
@@ -1621,3 +1644,5 @@ Route entry at `apps/web/src/app/(application)/inventory/rm/stock/index.tsx`.
 **3. Type consistency:** `QueryFGStockDTO` used consistently across service list params, query params, and hooks. `ResponseFGStockListDTO` has `{ items, total, page, take, query }` everywhere. `RequestAdjustFGStockDTO` with `{ fg_id, location_id, mode, qty, reason }` consistent in service, controller, route, FE service, hooks. `ResponseFGStockAdjustDTO` carries `fg_code`/`location_code` (added for activity log — controller has no other way to log real data). ✅
 
 **4. Post-review fixes (this pass):** Prisma reciprocal relations (`fg_stocks`/`rm_stocks`) added to Task 0; `sortBy` enum drops unsortable `"total"`; `adjust()` row-locks via `SELECT ... FOR UPDATE` instead of plain `findUnique` (lost-update fix, backed by a race-condition test in Task 3 + mirrored in Task 5); `location_id` list filter now pre-resolves matching fg_id/rm_id before pagination instead of only narrowing the per-row breakdown; activity log interpolates real `fg_code`/`location_code` instead of literal `<loc>`; FE hooks renamed to entity-prefixed (`useFGStock*`/`useRMStock*`); FE test steps added to Task 8/9; `Global Constraints` section added carrying the spec's SOP Compliance gate rules. ✅
+
+**5. Post-review fixes (2026-07-18 discussion pass):** Original plan built BE `requirePerm` gating but omitted the FE half of RBAC entirely — no route `beforeLoad` guard, no `<Can>` wrapper on the Adjust button, no sidebar menu entry, verified missing by diffing against the live pattern in `apps/web/src/app/(application)/inventory/fg/index.tsx` and `apps/web/src/features/inventory/fg/components/index.tsx`. Fixed: Task 8 Step 1 (`<Can perm={PERMISSIONS.inventory.fgWrite}>` around Adjust button), Task 8 Step 5 (`beforeLoad` on route), Task 8 Step 5b (sidebar entry, new step), Task 9 Steps 3/4/4b (RM mirror of the same three fixes), `Global Constraints` (new "RBAC FE wiring" bullet). ✅ `_temp/inventory/monitoring/` docs were reviewed and found stale/superseded (references a nonexistent 2026-05-29 spec, a `StockLocation` FK model this spec deliberately rejected in §2.3, and BE code that does not exist in the repo) — not used as a design input for this plan.
