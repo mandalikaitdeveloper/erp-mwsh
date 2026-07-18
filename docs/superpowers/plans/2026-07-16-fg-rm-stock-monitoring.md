@@ -110,7 +110,7 @@ model FGStock {
   fg FinishGood @relation(fields: [fg_id], references: [id], onDelete: Cascade)
 
   @@unique([fg_id, location_id])
-  @@index([location_id])
+  @@index([location_id, fg_id])
   @@index([updated_at])
   @@map("fg_stocks")
 }
@@ -127,7 +127,7 @@ model RMStock {
   rm RawMaterial @relation(fields: [rm_id], references: [id], onDelete: Cascade)
 
   @@unique([rm_id, location_id])
-  @@index([location_id])
+  @@index([location_id, rm_id])
   @@index([updated_at])
   @@map("rm_stocks")
 }
@@ -291,8 +291,12 @@ describe("stockService.list", () => {
                 unit: { create: { name: "PCS" } },
             },
         });
-        const wh = await prisma.warehouse.findFirst({ where: { type: { has: "FINISH_GOODS" } } });
-        if (!wh) throw new Error("No FINISH_GOODS warehouse found — seed it first");
+        // test/setup.ts does not seed warehouses — self-seed like outlet tests do.
+        const wh = await prisma.warehouse.upsert({
+            where: { slug: "stksvc-wh-fg" },
+            update: {},
+            create: { slug: "stksvc-wh-fg", name: "STKSVC WH FG", type: ["FINISH_GOODS"], updated_by: ACTOR },
+        });
 
         // Directly seed FGStock + movement to test list
         const qty = 50;
@@ -569,8 +573,11 @@ describe("stockService.adjust", () => {
             },
         });
         fgId = fg.id;
-        const wh = await prisma.warehouse.findFirst({ where: { type: { has: "FINISH_GOODS" }, deleted_at: null } });
-        if (!wh) throw new Error("No FINISH_GOODS warehouse — seed it first");
+        const wh = await prisma.warehouse.upsert({
+            where: { slug: "stksvc-wh-adj" },
+            update: {},
+            create: { slug: "stksvc-wh-adj", name: "STKSVC WH ADJ", type: ["FINISH_GOODS"], updated_by: ACTOR },
+        });
         locId = wh.id;
     });
 
@@ -866,8 +873,11 @@ describe("POST /api/app/inventory/fg/stock/adjust", () => {
         const fg = await prisma.finishGood.findFirst({ where: { code: "RT-STK-FG" } });
         if (!fg) throw new Error("FG not found");
 
-        const wh = await prisma.warehouse.findFirst({ where: { type: { has: "FINISH_GOODS" }, deleted_at: null } });
-        if (!wh) throw new Error("No WH");
+        const wh = await prisma.warehouse.upsert({
+            where: { slug: "stkrt-wh-fg" },
+            update: {},
+            create: { slug: "stkrt-wh-fg", name: "STKRT WH FG", type: ["FINISH_GOODS"], updated_by: "superadmin@test.local" },
+        });
 
         const res = await app.request("/api/app/inventory/fg/stock/adjust", {
             method: "POST",
@@ -1034,7 +1044,9 @@ git commit -m "feat(fg-stock): add controller, route, mount, integration tests"
 
 - [ ] **Step 5: Create RM integration tests**
 
-Take the FG tests and adapt them: create RM via `prisma.rawMaterial.create`, lookup `WAREHOUSE/RAW_MATERIAL` loc, use `rm_id` instead of `fg_id`. Include the §C gate-3 parse assertion (`ResponseRMStockListSchema.safeParse(body.data).success === true`) on the 200 list test, same as FG (Task 4 Step 1).
+Take the FG tests and adapt them: create RM via `prisma.rawMaterial.create`, self-seed a
+`RAW_MATERIAL` warehouse via `prisma.warehouse.upsert` (`test/setup.ts` seeds no warehouses —
+same as the FG tests, distinct slug e.g. `stksvc-wh-rm`), use `rm_id` instead of `fg_id`. Include the §C gate-3 parse assertion (`ResponseRMStockListSchema.safeParse(body.data).success === true`) on the 200 list test, same as FG (Task 4 Step 1).
 
 - [ ] **Step 6: Commit**
 
@@ -1204,7 +1216,8 @@ export function useFGStockTableState() {
 
     const resetFilters = () => {
         setSearchInput("");
-        patch({ search: undefined, sortBy: undefined, sortOrder: undefined, page: 1 });
+        // location_id counts toward hasActiveFilters, so reset must clear it too.
+        patch({ search: undefined, location_id: undefined, sortBy: undefined, sortOrder: undefined, page: 1 });
     };
 
     const queryParams = useMemo<QueryFGStockDTO>(
@@ -1212,6 +1225,7 @@ export function useFGStockTableState() {
             take: search.take ?? 25,
             page: search.page ?? 1,
             search: search.search ?? undefined,
+            location_id: search.location_id ?? undefined,
             sortBy,
             sortOrder,
         }),
@@ -1648,5 +1662,18 @@ Route entry at `apps/web/src/app/(application)/inventory/rm/stock/index.tsx`.
 **3. Type consistency:** `QueryFGStockDTO` used consistently across service list params, query params, and hooks. `ResponseFGStockListDTO` has `{ items, total, page, take, query }` everywhere. `RequestAdjustFGStockDTO` with `{ fg_id, location_id, mode, qty, reason }` consistent in service, controller, route, FE service, hooks. `ResponseFGStockAdjustDTO` carries `fg_code`/`location_code` (added for activity log — controller has no other way to log real data). ✅
 
 **4. Post-review fixes (this pass):** Prisma reciprocal relations (`fg_stocks`/`rm_stocks`) added to Task 0; `sortBy` enum drops unsortable `"total"`; `adjust()` row-locks via `SELECT ... FOR UPDATE` instead of plain `findUnique` (lost-update fix, backed by a race-condition test in Task 3 + mirrored in Task 5); `location_id` list filter now pre-resolves matching fg_id/rm_id before pagination instead of only narrowing the per-row breakdown; activity log interpolates real `fg_code`/`location_code` instead of literal `<loc>`; FE hooks renamed to entity-prefixed (`useFGStock*`/`useRMStock*`); FE test steps added to Task 8/9; `Global Constraints` section added carrying the spec's SOP Compliance gate rules. ✅
+
+**6. GAP-review fixes (2026-07-18 second pass):** External gap review verified against the
+file. Fixed: **GAP-C1** — `useFGStockTableState.queryParams` now passes `location_id` (and
+`resetFilters` clears it, since `hasActiveFilters` counts it); **GAP-M1** — all three test
+snippets (Task 2/3/4) self-seed a `FINISH_GOODS` warehouse via `prisma.warehouse.upsert`
+instead of `findFirst`+throw (`test/setup.ts` seeds no warehouses), Task 5 notes the RM
+mirror; **GAP-M2** — `@@index([location_id])` widened to `@@index([location_id, fg_id])` /
+`([location_id, rm_id])` in plan + spec (index-only scan for the location filter's distinct
+pre-resolve). Rejected: **GAP-C2** ("no FE RM task") — Task 9 exists below. Deferred:
+**GAP-L1** — pg_trgm GIN indexes on `FinishGood`/`RawMaterial` `code`/`name`; master tables
+have none today, existing FG/RM list search runs the same unindexed `contains`, so this is a
+separate perf feature, not a this-plan gap. **GAP-M3** noted, no action — `sortBy` is enum-typed
+in the DTO, so direct service calls from tests are still compile-checked. ✅
 
 **5. Post-review fixes (2026-07-18 discussion pass):** Original plan built BE `requirePerm` gating but omitted the FE half of RBAC entirely — no route `beforeLoad` guard, no `<Can>` wrapper on the Adjust button, no sidebar menu entry, verified missing by diffing against the live pattern in `apps/web/src/app/(application)/inventory/fg/index.tsx` and `apps/web/src/features/inventory/fg/components/index.tsx`. Fixed: Task 8 Step 1 (`<Can perm={PERMISSIONS.inventory.fgWrite}>` around Adjust button), Task 8 Step 5 (`beforeLoad` on route), Task 8 Step 5b (sidebar entry, new step), Task 9 Steps 3/4/4b (RM mirror of the same three fixes), `Global Constraints` (new "RBAC FE wiring" bullet). ✅ `_temp/inventory/monitoring/` docs were reviewed and found stale/superseded (references a nonexistent 2026-05-29 spec, a `StockLocation` FK model this spec deliberately rejected in §2.3, and BE code that does not exist in the repo) — not used as a design input for this plan.

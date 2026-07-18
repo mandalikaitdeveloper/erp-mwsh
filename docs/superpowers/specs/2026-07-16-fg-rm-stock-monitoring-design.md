@@ -94,7 +94,7 @@ model FGStock {
   fg FinishGood @relation(fields: [fg_id], references: [id], onDelete: Cascade)
 
   @@unique([fg_id, location_id])
-  @@index([location_id])
+  @@index([location_id, fg_id])
   @@index([updated_at])
   @@map("fg_stocks")
 }
@@ -123,7 +123,7 @@ model RMStock {
   rm RawMaterial @relation(fields: [rm_id], references: [id], onDelete: Cascade)
 
   @@unique([rm_id, location_id])
-  @@index([location_id])
+  @@index([location_id, rm_id])
   @@index([updated_at])
   @@map("rm_stocks")
 }
@@ -176,10 +176,10 @@ model StockMovement {
 | Tabel | Kolom | Dipakai di | Index |
 |-------|-------|-----------|-------|
 | FGStock | `(fg_id, location_id)` | Unique lookup, join | `@@unique` ✅ |
-| FGStock | `location_id` | Filter by location | `@@index` ✅ |
+| FGStock | `(location_id, fg_id)` | Filter by location + distinct fg_id pre-resolve (index-only scan) | `@@index` ✅ |
 | FGStock | `updated_at` | Sort list | `@@index` ✅ |
 | RMStock | `(rm_id, location_id)` | Unique lookup, join | `@@unique` ✅ |
-| RMStock | `location_id` | Filter by location | `@@index` ✅ |
+| RMStock | `(location_id, rm_id)` | Filter by location + distinct rm_id pre-resolve (index-only scan) | `@@index` ✅ |
 | RMStock | `updated_at` | Sort list | `@@index` ✅ |
 | StockMovement | `(entity_type, entity_id)` | Stock card lookup | `@@index` ✅ |
 | StockMovement | `(entity_type, entity_id, created_at)` | Paginated stock card | `@@index` ✅ |
