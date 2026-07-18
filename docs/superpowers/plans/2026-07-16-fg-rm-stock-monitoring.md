@@ -6,6 +6,36 @@
 
 **Architecture:** Two parallel domains (FG + RM) under `inventory/{fg,rm}/stock/`. Shared Zod schemas in `@erp/shared` enable parallel BE+FE development. Service layer with `$transaction` for adjust. FE imports schemas directly from `@erp/shared` with no local mirror.
 
+**Execution order — read before dispatching:** the shared schema (Task-less, already
+committed) is the only real fork point. Task numbers below are sequential *within* a
+track for readability, not a global chain — do NOT gate FE tasks behind Task 0 (DB) or
+behind any BE task. Three tracks run fully in parallel from the start:
+
+```
+Shared schema (@erp/shared) — DONE, already committed
+        │
+   ┌────┴─────────────────────────┐
+   ▼                                ▼
+BE track                          FE track — starts immediately, zero DB dependency
+Task 0 (DB) ← gate, BE-only         │
+   │                              ┌─┴─┐
+   ├─ Task 1→2→3→4 (BE FG)        ▼   ▼
+   └─ Task 5 (BE RM)          Task 6→7→8   Task 9
+                               (FE FG)     (FE RM)
+```
+
+- **Track BE:** Task 0 sequential first (DB migration + `prisma generate` — Task 1+
+  needs `prisma.fGStock`/`prisma.rMStock` client types). After Task 0: Task 1→2→3→4
+  (FG) and Task 5 (RM) are file-disjoint (`fg/stock/*` vs `rm/stock/*`) — safe parallel.
+- **Track FE:** Task 6→7→8 (FG) and Task 9 (RM) start immediately, no wait on Task 0
+  or any BE task — FE only imports `@erp/shared`, never `apps/api`. File-disjoint
+  from each other (`fg/stock/*` vs `rm/stock/*`) — safe parallel.
+- **Integration gate:** after all tracks land, run `turbo run gate --filter=@erp/api --filter=@erp/web`
+  before `requesting-code-review` — this is the first point BE and FE are validated
+  together (FE hitting a live BE endpoint), not a dependency for starting work.
+
+See root `.claude/CLAUDE.md` § "Contract-First Fork Point" for the project-wide rule this follows.
+
 **Tech Stack:** Prisma (PostgreSQL), Hono (BE), TanStack Start + TanStack Query + React 19 (FE), Bun, Zod.
 
 **SOP addendum:** Paginated list wrapper (`ResponseFGStockListSchema` = `{ items, total, page, take, query }`) is allowed in shared schema as shared BE↔FE contract — this is a narrow exception to R005's "no derived exports" rule.
