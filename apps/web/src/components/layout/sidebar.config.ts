@@ -68,14 +68,17 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
             {
                 title: "Inventory",
                 icon: Boxes,
-                perm: PERMISSIONS.inventory.view,
+                // Real registry keys only — the legacy inventory:view key never
+                // existed in the BE registry, so gating on it hid this group
+                // from users who actually hold fg/rm read access.
+                perm: [PERMISSIONS.inventory.fgRead, PERMISSIONS.inventory.rmRead],
                 items: [
                     { label: "MASTER" },
                     {
                         title: "Produk Jadi (FG)",
                         icon: Boxes,
                         items: [
-                            { title: "Daftar Produk", url: "/inventory/fg", icon: ClipboardList },
+                            { title: "Daftar Produk", url: "/inventory/fg", icon: ClipboardList, perm: PERMISSIONS.inventory.fgRead },
                         ],
                     },
                     {

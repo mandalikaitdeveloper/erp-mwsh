@@ -34,10 +34,10 @@ describe("positionService", () => {
 
     it("updatePermissions PUTs /:id/permissions", async () => {
         apiFetchMock.mockResolvedValueOnce({} as never);
-        await positionService.updatePermissions("p1", { permissions: ["inventory:view", "inventory:issuance:view"] });
+        await positionService.updatePermissions("p1", { permissions: ["inventory:fg:read", "inventory:rm:read"] });
         expect(apiFetchMock).toHaveBeenCalledWith(`${BASE}/p1/permissions`, {
             method: "PUT",
-            json: { permissions: ["inventory:view", "inventory:issuance:view"] },
+            json: { permissions: ["inventory:fg:read", "inventory:rm:read"] },
         });
     });
 

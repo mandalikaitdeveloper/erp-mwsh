@@ -12,11 +12,12 @@ export const isAuthenticatedAtom = atom((get) => !!get(accessTokenAtom));
 /** Permission keys held by the current user (empty when unauthenticated). */
 export const permissionsAtom = atom((get) => get(currentUserAtom)?.permissions ?? []);
 
-/** True when the user bypasses every permission check (wildcard perm or super-admin role). */
+/** True when the user bypasses every permission check (system position, wildcard perm, or super-admin role). */
 export const isSuperAdminAtom = atom((get) => {
   const user = get(currentUserAtom);
   if (!user) return false;
   return (
+    user.is_system === true ||
     (user.permissions ?? []).includes(WILDCARD_PERMISSION) ||
     SUPER_ADMIN_ROLES.includes(user.role)
   );

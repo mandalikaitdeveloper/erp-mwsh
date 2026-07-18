@@ -808,9 +808,12 @@ beforeAll(async () => {
         sub: TEST_STAFF_ID, role: "staff", perms: [],
         is_system: false, email: "staff@test.local",
     });
+    // is_system MUST be false: system claims bypass requirePerm entirely
+    // (middleware/permission.ts), so a read-only fixture with is_system: true
+    // would never 403.
     readOnlyToken = await encryptAccess({
         sub: TEST_SUPERADMIN_ID, role: "superadmin", perms: FG_READ_PERMS,
-        is_system: true, email: "superadmin@test.local",
+        is_system: false, email: "superadmin@test.local",
     });
 });
 
