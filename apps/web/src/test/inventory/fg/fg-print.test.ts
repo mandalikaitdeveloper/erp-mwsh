@@ -1,4 +1,4 @@
-import { describe, expect, test, vi } from "bun:test";
+import { describe, expect, test, vi } from "vitest";
 import { printFGList, rowsFromResponseFG } from "@/features/inventory/fg/components/fg-print";
 
 describe("fg-print (Finished Goods canonical print)", () => {

@@ -1,4 +1,4 @@
-import { describe, expect, test, vi } from "bun:test";
+import { describe, expect, test, vi } from "vitest";
 import { printSupplierList } from "@/features/suppliers/components/print-supplier-list";
 
 describe("printSupplierList (Supplier canonical print)", () => {

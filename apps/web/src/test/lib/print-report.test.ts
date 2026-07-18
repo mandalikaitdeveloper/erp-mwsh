@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, test } from "vitest";
 import { renderCanonicalPrintHtml } from "@/lib/utils/print-report";
 
 describe("renderCanonicalPrintHtml (Print Report Standard Canonical)", () => {

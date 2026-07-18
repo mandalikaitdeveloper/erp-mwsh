@@ -1,4 +1,4 @@
-import { describe, expect, test, vi } from "bun:test";
+import { describe, expect, test, vi } from "vitest";
 import { printRMList } from "@/features/inventory/rm/components/rm-print";
 
 describe("printRMList (Raw Material canonical print)", () => {
