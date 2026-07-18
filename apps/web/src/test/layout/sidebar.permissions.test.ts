@@ -59,16 +59,25 @@ describe("sidebar permission filtering", () => {
         for (const t of [...GATED, ...UNGATED]) expect(titles.has(t), `${t} should be visible`).toBe(true);
     });
 
-    it("shows inventory but not admin surfaces for an inventory:view-only user", () => {
-        const can = canFrom([PERMISSIONS.inventory.view]);
+    it("shows inventory + FG list but not admin surfaces for an inventory:fg:read-only user", () => {
+        const can = canFrom([PERMISSIONS.inventory.fgRead]);
         const titles = titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, can));
         expect(titles.has("Inventory")).toBe(true);
-        // Gudang and Toko / Outlet migrated to dedicated warehouse:* / outlet:*
-        // groups, so the legacy inventory:view key alone no longer reveals them.
+        expect(titles.has("Daftar Produk")).toBe(true);
+        // RM leaf gates on its own key; other domains stay hidden.
+        expect(titles.has("Daftar RM")).toBe(false);
         expect(titles.has("Gudang")).toBe(false);
         expect(titles.has("Toko / Outlet")).toBe(false);
         expect(titles.has("Pengaturan")).toBe(false);
         expect(titles.has("Manajemen User")).toBe(false);
+    });
+
+    it("shows inventory + RM list but hides FG list for an inventory:rm:read-only user", () => {
+        const can = canFrom([PERMISSIONS.inventory.rmRead]);
+        const titles = titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, can));
+        expect(titles.has("Inventory")).toBe(true);
+        expect(titles.has("Daftar RM")).toBe(true);
+        expect(titles.has("Daftar Produk")).toBe(false);
     });
 
     it("shows Gudang only for a holder of warehouse:read", () => {

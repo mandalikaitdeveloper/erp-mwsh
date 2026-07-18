@@ -230,9 +230,9 @@ export type ResponseFGStockAdjustDTO = z.infer<typeof ResponseFGStockAdjustSchem
 
 | #   | Method | Full Path                             | Auth perm              | Body / Query                       | Status | Error utama          |
 | --- | ------ | -------------------------------------- | ----------------------- | ------------------------------------ | ------ | ---------------------- |
-| 1   | `GET`  | `/api/app/inventory/fg/stock`          | `inventory:fg:read`     | query: `QueryFGStockSchema`          | `200`  | `401`, `403`           |
+| 1   | `GET`  | `/api/app/inventory/fg/stock`          | `inventory:fg:read`     | query: `QueryFGStockSchema`          | `200`  | `401`, `403`, `422`    |
 | 2   | `GET`  | `/api/app/inventory/fg/stock/summary`  | `inventory:fg:read`     | —                                     | `200`  | `401`, `403`           |
-| 3   | `POST` | `/api/app/inventory/fg/stock/adjust`   | `inventory:fg:write`    | json: `RequestAdjustFGStockSchema`   | `201`  | `401`, `403`, `400`, `404` |
+| 3   | `POST` | `/api/app/inventory/fg/stock/adjust`   | `inventory:fg:write`    | json: `RequestAdjustFGStockSchema`   | `201`  | `401`, `403`, `422`, `400`, `404` |
 
 ### Catatan routing
 
@@ -317,7 +317,7 @@ model StockMovement {
 | ----- | --------------- | ------------------------------------ | -------------------------------------------------------------------------- |
 | `401` | `UNAUTHORIZED`  | Token tidak ada atau expired         | Header `Authorization` absen / invalid                                    |
 | `403` | `FORBIDDEN`     | Tidak punya izin                     | Tidak punya `inventory:fg:read`/`write`                                    |
-| `400` | `VALIDATION_ERROR` | Zod fail                           | `mode`/`qty`/`reason`/`fg_id`/`location_id` tidak valid                    |
+| `422` | `VALIDATION_ERROR` | Zod fail (`details` berisi array isu) | `mode`/`qty`/`reason`/`fg_id`/`location_id` tidak valid — via `validate` middleware, lihat [`ERROR_HANDLING.md`](../../../../ERROR_HANDLING.md) |
 | `400` | `BAD_REQUEST`   | `"FG tidak ditemukan / sudah dihapus"` | `fg_id` tidak ada di DB atau `deleted_at != null`                          |
 | `404` | `NOT_FOUND`     | `"Lokasi tidak ditemukan"`           | `location_id` tidak ada, ATAU ada tapi tipe salah (bukan WH FINISH_GOODS/Outlet) — satu error, tidak dibedakan dari "not found" murni |
 | `400` | `BAD_REQUEST`   | `"Konflik data, coba lagi"`          | `P2002` — race pada `upsert` create-branch (lazy seed pertama kali, dua adjust pertama bersamaan) |

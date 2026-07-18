@@ -109,7 +109,7 @@ describe("apiFetch", () => {
     const onForbidden = vi.fn();
     setAuthBridge(makeBridge({ getToken: () => "TOK", onAccountInactive, onForbidden }));
     vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      jsonResponse(403, { success: false, message: "Permission required: inventory:view" }),
+      jsonResponse(403, { success: false, message: "Permission required: inventory:fg:read" }),
     );
 
     await expect(apiFetch("/ping")).rejects.toBeInstanceOf(ApiClientError);

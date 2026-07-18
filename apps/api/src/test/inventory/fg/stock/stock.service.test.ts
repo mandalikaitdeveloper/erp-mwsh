@@ -1,0 +1,280 @@
+import { describe, test, expect, beforeEach, afterEach } from "bun:test";
+import prisma from "../../../../config/prisma.js";
+import * as stockService from "../../../../modules/application/inventory/fg/stock/stock.service.js";
+
+const ACTOR = "stock.test@test.local";
+
+function cat(name: string) {
+    const slug = name.toLowerCase().replace(/\s+/g, "-");
+    return { connectOrCreate: { where: { slug }, create: { slug, name } } };
+}
+
+function sz(size: number) {
+    return { connectOrCreate: { where: { size }, create: { size } } };
+}
+
+function uom(name: string) {
+    const slug = name.toLowerCase();
+    return { connectOrCreate: { where: { slug }, create: { slug, name } } };
+}
+
+async function seedWarehouse() {
+    return prisma.warehouse.upsert({
+        where: { slug: "stk-test-wh-fg" },
+        update: {},
+        create: { slug: "stk-test-wh-fg", name: "Stk Test WH FG", type: ["FINISH_GOODS"], updated_by: ACTOR },
+    });
+}
+
+beforeEach(async () => {
+    await prisma.stockMovement.deleteMany({ where: { created_by: ACTOR } });
+    await prisma.fGStock.deleteMany();
+    await prisma.finishGood.deleteMany({ where: { code: { startsWith: "STK-TEST-" } } });
+});
+
+afterEach(async () => {
+    await prisma.stockMovement.deleteMany({ where: { created_by: ACTOR } });
+    await prisma.fGStock.deleteMany();
+    await prisma.finishGood.deleteMany({ where: { code: { startsWith: "STK-TEST-" } } });
+});
+
+describe("stockService.list", () => {
+    test("returns empty list when no FG exist", async () => {
+        const result = await stockService.list({ page: 1, take: 25 });
+        expect(result.items).toEqual([]);
+        expect(result.total).toBe(0);
+        expect(result.page).toBe(1);
+        expect(result.take).toBe(25);
+    });
+
+    test("returns stock with pivot locations when FG have stock", async () => {
+        const fg = await prisma.finishGood.create({
+            data: {
+                code: "STK-TEST-FG-001", slug: "stk-test-fg-001", name: "Stock Test FG",
+                category: cat("STK-CAT-001"),
+                size: sz(88801),
+                unit: uom("PCS"),
+            },
+        });
+        const wh = await seedWarehouse();
+
+        await prisma.fGStock.create({
+            data: { fg_id: fg.id, location_id: wh.id, qty: 50, qty_before: 0, updated_by: ACTOR },
+        });
+        await prisma.stockMovement.create({
+            data: {
+                entity_type: "FG", entity_id: fg.id, location_id: wh.id,
+                type: "IN", qty: 50, qty_before: 0, qty_after: 50,
+                reason: "Opening", created_by: ACTOR,
+            },
+        });
+
+        const result = await stockService.list({ page: 1, take: 25 });
+        expect(result.items.length).toBeGreaterThanOrEqual(1);
+        const item = result.items.find((i) => i.code === "STK-TEST-FG-001");
+        expect(item).toBeDefined();
+        expect(item!.total).toBe(50);
+        expect(item!.locations[0]!.qty).toBe(50);
+    });
+
+    test("filters by search on FG code", async () => {
+        await prisma.finishGood.create({
+            data: {
+                code: "STK-TEST-SRCH", slug: "stk-test-srch", name: "Searchable FG",
+                category: cat("STK-CAT-SRCH"),
+                size: sz(88802),
+                unit: uom("PCS"),
+            },
+        });
+
+        const result = await stockService.list({ search: "STK-TEST-SRCH", page: 1, take: 25 });
+        expect(result.items.some((i) => i.code === "STK-TEST-SRCH")).toBe(true);
+
+        const noMatch = await stockService.list({ search: "ZZZZNOMATCH", page: 1, take: 25 });
+        expect(noMatch.items).toEqual([]);
+    });
+
+    test("filters by location_slug", async () => {
+        const fg = await prisma.finishGood.create({
+            data: {
+                code: "STK-TEST-LOC", slug: "stk-test-loc", name: "Location Filter FG",
+                category: cat("STK-CAT-LOC"),
+                size: sz(88801),
+                unit: uom("PCS"),
+            },
+        });
+        const wh = await seedWarehouse();
+
+        await prisma.fGStock.create({
+            data: { fg_id: fg.id, location_id: wh.id, qty: 30, qty_before: 0, updated_by: ACTOR },
+        });
+
+        const result = await stockService.list({ location_slug: "stk-test-wh-fg", page: 1, take: 25 });
+        expect(result.items.length).toBeGreaterThanOrEqual(1);
+        expect(result.items[0]!.code).toBe("STK-TEST-LOC");
+    });
+
+    test("sorts by name", async () => {
+        await prisma.finishGood.create({
+            data: {
+                code: "STK-TEST-B", slug: "stk-test-b", name: "BBB FG",
+                category: cat("STK-CAT-B"),
+                size: sz(88801),
+                unit: uom("PCS"),
+            },
+        });
+        await prisma.finishGood.create({
+            data: {
+                code: "STK-TEST-A", slug: "stk-test-a", name: "AAA FG",
+                category: cat("STK-CAT-A"),
+                size: sz(88802),
+                unit: uom("PCS"),
+            },
+        });
+
+        const asc = await stockService.list({ sortBy: "name", sortOrder: "asc", page: 1, take: 25 });
+        const names = asc.items.filter((i) => i.code.startsWith("STK-TEST-")).map((i) => i.name);
+        expect(names).toEqual(["AAA FG", "BBB FG"]);
+    });
+});
+
+describe("stockService.summary", () => {
+    test("returns zero counts when no stock exists", async () => {
+        await prisma.fGStock.deleteMany();
+        const result = await stockService.summary();
+        expect(result.total_qty).toBe(0);
+        expect(result.total_skus).toBe(0);
+        expect(result.total_locations).toBe(0);
+    });
+
+    test("returns correct total_qty, total_skus, total_locations", async () => {
+        const fg1 = await prisma.finishGood.create({
+            data: {
+                code: "STK-TEST-SUM1", slug: "stk-test-sum1", name: "Summary FG 1",
+                category: cat("STK-CAT-S1"),
+                size: sz(88801),
+                unit: uom("PCS"),
+            },
+        });
+        const fg2 = await prisma.finishGood.create({
+            data: {
+                code: "STK-TEST-SUM2", slug: "stk-test-sum2", name: "Summary FG 2",
+                category: cat("STK-CAT-S2"),
+                size: sz(88802),
+                unit: uom("PCS"),
+            },
+        });
+        const wh = await seedWarehouse();
+
+        await prisma.fGStock.create({ data: { fg_id: fg1.id, location_id: wh.id, qty: 10, qty_before: 0, updated_by: ACTOR } });
+        await prisma.fGStock.create({ data: { fg_id: fg2.id, location_id: wh.id, qty: 20, qty_before: 0, updated_by: ACTOR } });
+
+        const result = await stockService.summary();
+        expect(result.total_qty).toBe(30);
+        expect(result.total_skus).toBe(2);
+        expect(result.total_locations).toBe(1);
+    });
+});
+
+describe("stockService.adjust", () => {
+    let fgId: string;
+    let fgSlug: string;
+    let locId: string;
+    let whSlug: string;
+    const tag = Date.now();
+
+    beforeEach(async () => {
+        await prisma.stockMovement.deleteMany({ where: { created_by: ACTOR } });
+        await prisma.fGStock.deleteMany();
+        await prisma.finishGood.deleteMany({ where: { code: { startsWith: "ADJ-FG-" } } });
+        const fg = await prisma.finishGood.create({
+            data: {
+                code: `ADJ-FG-${tag}`, slug: `adj-fg-${tag}`, name: "Adjust Test FG",
+                category: cat("ADJ-Cat"),
+                size: sz(77601),
+                unit: uom("PCS"),
+            },
+        });
+        fgId = fg.id;
+        fgSlug = fg.slug;
+        const wh = await prisma.warehouse.upsert({
+            where: { slug: "stksvc-wh-adj" },
+            update: {},
+            create: { slug: "stksvc-wh-adj", name: "STKSVC WH ADJ", type: ["FINISH_GOODS"], updated_by: ACTOR },
+        });
+        locId = wh.id;
+        whSlug = wh.slug;
+    });
+
+    afterEach(async () => {
+        await prisma.stockMovement.deleteMany({ where: { created_by: ACTOR } });
+        await prisma.fGStock.deleteMany();
+        await prisma.finishGood.deleteMany({ where: { code: { startsWith: "ADJ-FG-" } } });
+    });
+
+    test("creates FGStock + movement on first IN (lazy seed)", async () => {
+        const result = await stockService.adjust(
+            { fg_slug: fgSlug, location_slug: whSlug, mode: "IN", qty: 10, reason: "Opening" },
+            ACTOR,
+        );
+
+        expect(result.fg_code).toBe("ADJ-FG-" + tag);
+        expect(result.qty).toBe(10);
+        expect(result.qty_before).toBe(0);
+        expect(result.movement_id).toBeGreaterThan(0);
+
+        const stock = await prisma.fGStock.findUnique({ where: { fg_id_location_id: { fg_id: fgId, location_id: locId } } });
+        expect(stock).not.toBeNull();
+        expect(stock!.qty).toBe(10);
+        expect(stock!.qty_before).toBe(0);
+        expect(stock!.updated_by).toBe(ACTOR);
+
+        const mov = await prisma.stockMovement.findUnique({ where: { id: result.movement_id } });
+        expect(mov).not.toBeNull();
+        expect(mov!.type).toBe("IN");
+        expect(Number(mov!.qty)).toBe(10);
+        expect(Number(mov!.qty_before)).toBe(0);
+        expect(Number(mov!.qty_after)).toBe(10);
+    });
+
+    test("updates FGStock on subsequent IN", async () => {
+        await stockService.adjust({ fg_slug: fgSlug, location_slug: whSlug, mode: "IN", qty: 10, reason: "First" }, ACTOR);
+        const result = await stockService.adjust({ fg_slug: fgSlug, location_slug: whSlug, mode: "IN", qty: 5, reason: "Second" }, ACTOR);
+
+        expect(result.qty).toBe(15);
+        expect(result.qty_before).toBe(10);
+    });
+
+    test("reduces FGStock on OUT (allows negative)", async () => {
+        await stockService.adjust({ fg_slug: fgSlug, location_slug: whSlug, mode: "IN", qty: 5, reason: "First" }, ACTOR);
+        const result = await stockService.adjust({ fg_slug: fgSlug, location_slug: whSlug, mode: "OUT", qty: 10, reason: "Oversell" }, ACTOR);
+
+        expect(result.qty).toBe(-5);
+        expect(result.qty_before).toBe(5);
+    });
+
+    test("throws 404 for invalid location_slug", async () => {
+        await expect(
+            stockService.adjust({ fg_slug: fgSlug, location_slug: "nonexistent-xyz", mode: "IN", qty: 1, reason: "Test" }, ACTOR),
+        ).rejects.toMatchObject({ statusCode: 404 });
+    });
+
+    test("throws 400 for soft-deleted FG", async () => {
+        await prisma.finishGood.update({ where: { id: fgId }, data: { deleted_at: new Date() } });
+        await expect(
+            stockService.adjust({ fg_slug: fgSlug, location_slug: whSlug, mode: "IN", qty: 1, reason: "Test" }, ACTOR),
+        ).rejects.toMatchObject({ statusCode: 400 });
+    });
+
+    test("race condition: 2 parallel IN adjusts don't lose an update", async () => {
+        await stockService.adjust({ fg_slug: fgSlug, location_slug: whSlug, mode: "IN", qty: 10, reason: "Seed" }, ACTOR);
+
+        await Promise.all([
+            stockService.adjust({ fg_slug: fgSlug, location_slug: whSlug, mode: "IN", qty: 5, reason: "Concurrent A" }, ACTOR),
+            stockService.adjust({ fg_slug: fgSlug, location_slug: whSlug, mode: "IN", qty: 5, reason: "Concurrent B" }, ACTOR),
+        ]);
+
+        const stock = await prisma.fGStock.findUnique({ where: { fg_id_location_id: { fg_id: fgId, location_id: locId } } });
+        expect(stock!.qty).toBe(20);
+    });
+});

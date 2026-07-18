@@ -6,6 +6,36 @@
 
 **Architecture:** Two parallel domains (FG + RM) under `inventory/{fg,rm}/stock/`. Shared Zod schemas in `@erp/shared` enable parallel BE+FE development. Service layer with `$transaction` for adjust. FE imports schemas directly from `@erp/shared` with no local mirror.
 
+**Execution order — read before dispatching:** the shared schema (Task-less, already
+committed) is the only real fork point. Task numbers below are sequential *within* a
+track for readability, not a global chain — do NOT gate FE tasks behind Task 0 (DB) or
+behind any BE task. Three tracks run fully in parallel from the start:
+
+```
+Shared schema (@erp/shared) — DONE, already committed
+        │
+   ┌────┴─────────────────────────┐
+   ▼                                ▼
+BE track                          FE track — starts immediately, zero DB dependency
+Task 0 (DB) ← gate, BE-only         │
+   │                              ┌─┴─┐
+   ├─ Task 1→2→3→4 (BE FG)        ▼   ▼
+   └─ Task 5 (BE RM)          Task 6→7→8   Task 9
+                               (FE FG)     (FE RM)
+```
+
+- **Track BE:** Task 0 sequential first (DB migration + `prisma generate` — Task 1+
+  needs `prisma.fGStock`/`prisma.rMStock` client types). After Task 0: Task 1→2→3→4
+  (FG) and Task 5 (RM) are file-disjoint (`fg/stock/*` vs `rm/stock/*`) — safe parallel.
+- **Track FE:** Task 6→7→8 (FG) and Task 9 (RM) start immediately, no wait on Task 0
+  or any BE task — FE only imports `@erp/shared`, never `apps/api`. File-disjoint
+  from each other (`fg/stock/*` vs `rm/stock/*`) — safe parallel.
+- **Integration gate:** after all tracks land, run `turbo run gate --filter=@erp/api --filter=@erp/web`
+  before `requesting-code-review` — this is the first point BE and FE are validated
+  together (FE hitting a live BE endpoint), not a dependency for starting work.
+
+See root `.claude/CLAUDE.md` § "Contract-First Fork Point" for the project-wide rule this follows.
+
 **Tech Stack:** Prisma (PostgreSQL), Hono (BE), TanStack Start + TanStack Query + React 19 (FE), Bun, Zod.
 
 **SOP addendum:** Paginated list wrapper (`ResponseFGStockListSchema` = `{ items, total, page, take, query }`) is allowed in shared schema as shared BE↔FE contract — this is a narrow exception to R005's "no derived exports" rule.
@@ -24,6 +54,7 @@ Gate rules carried from the design spec's SOP Compliance section (§9) — apply
 - **Race safety** — `adjust()` MUST row-lock via `SELECT ... FOR UPDATE` (raw, parameterized, inside `$transaction`) before computing `qty_after`. A plain `findUnique` → `upsert` is a lost-update bug under concurrent adjusts to the same `(fg_id/rm_id, location_id)` — see Task 3.
 - **Sort safety** — `sortBy` enum excludes `"total"` (not a FinishGood/RawMaterial column); never wire an enum value into `orderBy` that isn't a real DB column.
 - **Hook naming** — FE hooks carry the entity prefix (`useFGStock*`, `useRMStock*`), per `frontend-query-hooks` sub-module convention — no generic `useStock*`.
+- **RBAC FE wiring** — every FE route entry gates via `beforeLoad: ({ context }) => requirePermission(context.store, PERMISSIONS.inventory.{fgRead,rmRead})` (`@/features/auth/require-permission`); every write-only control (Adjust button) wraps in `<Can perm={PERMISSIONS.inventory.{fgWrite,rmWrite}}>` (`@/components/auth/can`); sidebar entry added in `sidebar.config.ts` with matching `perm:` — mirrors the existing pattern in `apps/web/src/app/(application)/inventory/fg/index.tsx:13` and `apps/web/src/features/inventory/fg/components/index.tsx:110-133`. BE already reuses `inventory:{fg,rm}:{read,write}` (no new permission keys) — see Task 4/Task 5 routes.
 - **Migration prerequisite** — `FinishGood`/`RawMaterial` need reciprocal relation fields (`fg_stocks`/`rm_stocks`) added before `FGStock`/`RMStock` relations validate — see Task 0 Step 1.
 - **Testing** — every service test file includes a race-condition case (2 parallel `adjust()` calls, assert no lost update), per `backend-testing`.
 
@@ -74,6 +105,8 @@ Same as FG, mirror `fg` → `rm`, `fg_id` → `rm_id`, `code` → `barcode`.
 
 ### TASK 0: Database — Prisma models + migration
 
+**REQUIRED SKILL:** `backend-database`
+
 **Files:**
 - Modify: `apps/api/prisma/schema.prisma`
 - Auto-generated: `prisma/migrations/<ts>_stock_fg_rm_init/`
@@ -109,7 +142,7 @@ model FGStock {
   fg FinishGood @relation(fields: [fg_id], references: [id], onDelete: Cascade)
 
   @@unique([fg_id, location_id])
-  @@index([location_id])
+  @@index([location_id, fg_id])
   @@index([updated_at])
   @@map("fg_stocks")
 }
@@ -126,7 +159,7 @@ model RMStock {
   rm RawMaterial @relation(fields: [rm_id], references: [id], onDelete: Cascade)
 
   @@unique([rm_id, location_id])
-  @@index([location_id])
+  @@index([location_id, rm_id])
   @@index([updated_at])
   @@map("rm_stocks")
 }
@@ -183,6 +216,8 @@ git commit -m "feat(db): add FGStock, RMStock, StockMovement models"
 ---
 
 ### TASK 1: BE FG Stock — Schema re-export
+
+**REQUIRED SKILL:** `backend-schema-dto`
 
 **Files:**
 - Create: `apps/api/src/modules/application/inventory/fg/stock/stock.schema.ts`
@@ -260,6 +295,8 @@ git commit -m "feat(fg-stock): add schema re-export + test file skeleton"
 
 ### TASK 2: BE FG Stock — Service (list + summary)
 
+**REQUIRED SKILL:** `backend-service`, `backend-type-safety`, `backend-testing` (test steps)
+
 **Files:**
 - Create: `apps/api/src/modules/application/inventory/fg/stock/stock.service.ts`
 - Modify: `apps/api/src/test/inventory/fg/stock/stock.service.test.ts` (fill in tests)
@@ -290,8 +327,12 @@ describe("stockService.list", () => {
                 unit: { create: { name: "PCS" } },
             },
         });
-        const wh = await prisma.warehouse.findFirst({ where: { type: { has: "FINISH_GOODS" } } });
-        if (!wh) throw new Error("No FINISH_GOODS warehouse found — seed it first");
+        // test/setup.ts does not seed warehouses — self-seed like outlet tests do.
+        const wh = await prisma.warehouse.upsert({
+            where: { slug: "stksvc-wh-fg" },
+            update: {},
+            create: { slug: "stksvc-wh-fg", name: "STKSVC WH FG", type: ["FINISH_GOODS"], updated_by: ACTOR },
+        });
 
         // Directly seed FGStock + movement to test list
         const qty = 50;
@@ -542,6 +583,8 @@ git commit -m "feat(fg-stock): implement list + summary service"
 
 ### TASK 3: BE FG Stock — Service (adjust)
 
+**REQUIRED SKILL:** `backend-service` (raw SQL `FOR UPDATE` + `$transaction` patterns), `backend-testing` (race-condition test)
+
 **Files:**
 - Modify: `apps/api/src/modules/application/inventory/fg/stock/stock.service.ts` (add adjust function)
 - Modify: `apps/api/src/test/inventory/fg/stock/stock.service.test.ts` (replace TODO adjust tests)
@@ -568,8 +611,11 @@ describe("stockService.adjust", () => {
             },
         });
         fgId = fg.id;
-        const wh = await prisma.warehouse.findFirst({ where: { type: { has: "FINISH_GOODS" }, deleted_at: null } });
-        if (!wh) throw new Error("No FINISH_GOODS warehouse — seed it first");
+        const wh = await prisma.warehouse.upsert({
+            where: { slug: "stksvc-wh-adj" },
+            update: {},
+            create: { slug: "stksvc-wh-adj", name: "STKSVC WH ADJ", type: ["FINISH_GOODS"], updated_by: ACTOR },
+        });
         locId = wh.id;
     });
 
@@ -767,6 +813,8 @@ git commit -m "feat(fg-stock): implement adjust with $transaction"
 
 ### TASK 4: BE FG Stock — Controller + Route + Mount + Integration tests
 
+**REQUIRED SKILL:** `backend-controller-routes`, `rbac-permissions` (`requirePerm` wiring), `backend-testing` (integration tests), `backend-security-review` (gate before this task is considered done)
+
 **Files:**
 - Create: `apps/api/src/modules/application/inventory/fg/stock/stock.controller.ts`
 - Create: `apps/api/src/modules/application/inventory/fg/stock/stock.route.ts`
@@ -783,6 +831,7 @@ import prisma from "../../../../config/prisma.js";
 import { encryptAccess } from "../../../../lib/paseto.js";
 import { getAllPermissions } from "../../../../lib/permissions.js";
 import { TEST_SUPERADMIN_ID, TEST_STAFF_ID } from "../../../setup.js";
+import { ResponseFGStockListSchema } from "@erp/shared/inventory/fg/stock/stock.schema";
 
 const ALL_PERMS = getAllPermissions().map((p) => p.key);
 const FG_READ_PERMS = ALL_PERMS.filter((p) => p !== "inventory:fg:write" && p !== "inventory:fg:delete");
@@ -806,9 +855,12 @@ beforeAll(async () => {
         sub: TEST_STAFF_ID, role: "staff", perms: [],
         is_system: false, email: "staff@test.local",
     });
+    // is_system MUST be false: system claims bypass requirePerm entirely
+    // (middleware/permission.ts), so a read-only fixture with is_system: true
+    // would never 403.
     readOnlyToken = await encryptAccess({
         sub: TEST_SUPERADMIN_ID, role: "superadmin", perms: FG_READ_PERMS,
-        is_system: true, email: "superadmin@test.local",
+        is_system: false, email: "superadmin@test.local",
     });
 });
 
@@ -826,9 +878,9 @@ describe("GET /api/app/inventory/fg/stock", () => {
         const res = await app.request("/api/app/inventory/fg/stock", { headers: auth(superToken) });
         expect(res.status).toBe(200);
         const body = await res.json() as any;
-        expect(body.data).toHaveProperty("items");
-        expect(body.data).toHaveProperty("total");
-        expect(body.data).toHaveProperty("page");
+        // §C gate 3 (module-documentation): the real serialized response must satisfy the
+        // shared contract, not just carry the right property names.
+        expect(ResponseFGStockListSchema.safeParse(body.data).success).toBe(true);
     });
 });
 
@@ -861,8 +913,11 @@ describe("POST /api/app/inventory/fg/stock/adjust", () => {
         const fg = await prisma.finishGood.findFirst({ where: { code: "RT-STK-FG" } });
         if (!fg) throw new Error("FG not found");
 
-        const wh = await prisma.warehouse.findFirst({ where: { type: { has: "FINISH_GOODS" }, deleted_at: null } });
-        if (!wh) throw new Error("No WH");
+        const wh = await prisma.warehouse.upsert({
+            where: { slug: "stkrt-wh-fg" },
+            update: {},
+            create: { slug: "stkrt-wh-fg", name: "STKRT WH FG", type: ["FINISH_GOODS"], updated_by: "superadmin@test.local" },
+        });
 
         const res = await app.request("/api/app/inventory/fg/stock/adjust", {
             method: "POST",
@@ -1001,6 +1056,8 @@ git commit -m "feat(fg-stock): add controller, route, mount, integration tests"
 
 ### TASK 5: BE RM Stock — Mirror Tasks 1–4
 
+**REQUIRED SKILL:** `backend-schema-dto`, `backend-service`, `backend-controller-routes`, `rbac-permissions`, `backend-testing`, `backend-security-review` (same set as Tasks 1–4, mirrored)
+
 **Pattern:** Same as FG Stock with these substitutions:
 - `fg` → `rm` in paths and file names
 - `FGStock` → `RMStock`, `FinishGood` → `RawMaterial`
@@ -1029,7 +1086,9 @@ git commit -m "feat(fg-stock): add controller, route, mount, integration tests"
 
 - [ ] **Step 5: Create RM integration tests**
 
-Take the FG tests and adapt them: create RM via `prisma.rawMaterial.create`, lookup `WAREHOUSE/RAW_MATERIAL` loc, use `rm_id` instead of `fg_id`.
+Take the FG tests and adapt them: create RM via `prisma.rawMaterial.create`, self-seed a
+`RAW_MATERIAL` warehouse via `prisma.warehouse.upsert` (`test/setup.ts` seeds no warehouses —
+same as the FG tests, distinct slug e.g. `stksvc-wh-rm`), use `rm_id` instead of `fg_id`. Include the §C gate-3 parse assertion (`ResponseRMStockListSchema.safeParse(body.data).success === true`) on the 200 list test, same as FG (Task 4 Step 1).
 
 - [ ] **Step 6: Commit**
 
@@ -1038,6 +1097,8 @@ Use individual commits per layer (schema, service, controller/route) with messag
 ---
 
 ### TASK 6: FE FG Stock — Service + Queries
+
+**REQUIRED SKILL:** `frontend-service` (`stock.service.ts`), `frontend-query-hooks` (`stock.queries.ts` queryOptions factory), `frontend-schema-dto` (importing from `@erp/shared`)
 
 **Files:**
 - Create: `apps/web/src/features/inventory/fg/stock/stock.service.ts`
@@ -1110,6 +1171,8 @@ git commit -m "feat(fg-stock-fe): add service + queries"
 ---
 
 ### TASK 7: FE FG Stock — Hooks
+
+**REQUIRED SKILL:** `frontend-query-hooks` (5-way hook split, entity-prefixed naming)
 
 **Files:**
 - Create: `apps/web/src/features/inventory/fg/stock/use.stock.ts`
@@ -1199,7 +1262,8 @@ export function useFGStockTableState() {
 
     const resetFilters = () => {
         setSearchInput("");
-        patch({ search: undefined, sortBy: undefined, sortOrder: undefined, page: 1 });
+        // location_id counts toward hasActiveFilters, so reset must clear it too.
+        patch({ search: undefined, location_id: undefined, sortBy: undefined, sortOrder: undefined, page: 1 });
     };
 
     const queryParams = useMemo<QueryFGStockDTO>(
@@ -1207,6 +1271,7 @@ export function useFGStockTableState() {
             take: search.take ?? 25,
             page: search.page ?? 1,
             search: search.search ?? undefined,
+            location_id: search.location_id ?? undefined,
             sortBy,
             sortOrder,
         }),
@@ -1252,6 +1317,8 @@ git commit -m "feat(fg-stock-fe): add hooks (5-way split)"
 
 ### TASK 8: FE FG Stock — Components + Route Entry
 
+**REQUIRED SKILL:** `frontend-ui-design` (table/dialog/KPI cards), `rbac-permissions` (`beforeLoad` guard + `<Can>` wiring + sidebar entry), `frontend-testing` (Step 6)
+
 **Files:**
 - Create: `apps/web/src/features/inventory/fg/stock/components/table/columns.tsx`
 - Create: `apps/web/src/features/inventory/fg/stock/components/stock-summary.tsx`
@@ -1267,6 +1334,8 @@ import { ColumnDef } from "@tanstack/react-table";
 import { SortableHeader } from "@/components/ui/table/sortable-header";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Can } from "@/components/auth/can";
+import { PERMISSIONS } from "@/shared/permissions";
 import type { ResponseFGStockDTO } from "@erp/shared/inventory/fg/stock/stock.schema";
 
 type Props = {
@@ -1323,17 +1392,21 @@ export const FGStockColumns = ({ sortBy, sortOrder, onSort, onAdjust }: Props): 
         id: "actions",
         header: "AKSI",
         cell: ({ row }) => (
-            <Button
-                variant="outline" size="sm"
-                className="h-7 text-[10px] py-0 px-2 font-bold text-blue-600 hover:bg-blue-50 border-blue-200"
-                onClick={() => onAdjust(row.original.fg_id)}
-            >
-                Adjust
-            </Button>
+            <Can perm={PERMISSIONS.inventory.fgWrite}>
+                <Button
+                    variant="outline" size="sm"
+                    className="h-7 text-[10px] py-0 px-2 font-bold text-blue-600 hover:bg-blue-50 border-blue-200"
+                    onClick={() => onAdjust(row.original.fg_id)}
+                >
+                    Adjust
+                </Button>
+            </Can>
         ),
     },
 ];
 ```
+
+`<Can>` hides the button entirely for users without `inventory:fg:write` (RM: `inventory:rm:write`) — mirrors `apps/web/src/features/inventory/fg/components/index.tsx:113-133`. BE still enforces via `requirePerm` regardless; this is UX, not the security boundary.
 
 - [ ] **Step 2: Create summary KPI cards**
 
@@ -1557,15 +1630,30 @@ import { createFileRoute } from "@tanstack/react-router";
 import { stockQueries } from "@/features/inventory/fg/stock/stock.queries";
 import { QueryFGStockSchema } from "@erp/shared/inventory/fg/stock/stock.schema";
 import { FGStockList } from "@/features/inventory/fg/stock/components";
+import { requirePermission } from "@/features/auth/require-permission";
+import { PERMISSIONS } from "@/shared/permissions";
 
 export const Route = createFileRoute("/(application)/inventory/fg/stock/")({
     validateSearch: (search) => QueryFGStockSchema.parse(search),
     loaderDeps: ({ search }) => ({ search }),
+    beforeLoad: ({ context }) => requirePermission(context.store, PERMISSIONS.inventory.fgRead),
     loader: ({ context, deps }) =>
         context.queryClient.ensureQueryData(stockQueries.list(deps.search)),
     component: () => <FGStockList />,
 });
 ```
+
+Mirrors `apps/web/src/app/(application)/inventory/fg/index.tsx:13` — without this guard, a user lacking `inventory:fg:read` reaches the page shell before the BE call 401s.
+
+- [ ] **Step 5b: Add sidebar menu entry**
+
+In `apps/web/src/components/layout/sidebar.config.ts`, under the "Produk Jadi (FG)" group's `items`, add:
+
+```ts
+{ title: "Stok FG", url: "/inventory/fg/stock", icon: Warehouse, perm: PERMISSIONS.inventory.fgRead },
+```
+
+(Import `Warehouse` from `lucide-react` if not already imported, or reuse an existing stock/inventory icon already in the file.)
 
 - [ ] **Step 6: Create FE tests (frontend-testing — Vitest + RTL)**
 
@@ -1584,13 +1672,15 @@ Run: `bunx vitest run apps/web/src/features/inventory/fg/stock`
 - [ ] **Step 7: Commit**
 
 ```bash
-git add apps/web/src/app/(application)/inventory/fg/stock/ apps/web/src/features/inventory/fg/stock/components/
-git commit -m "feat(fg-stock-fe): add components + route entry + tests"
+git add apps/web/src/app/(application)/inventory/fg/stock/ apps/web/src/features/inventory/fg/stock/components/ apps/web/src/components/layout/sidebar.config.ts
+git commit -m "feat(fg-stock-fe): add components + route entry + RBAC wiring + tests"
 ```
 
 ---
 
 ### TASK 9: FE RM Stock — Mirror Tasks 6–8
+
+**REQUIRED SKILL:** `frontend-service`, `frontend-query-hooks`, `frontend-ui-design`, `rbac-permissions`, `frontend-testing` (same set as Tasks 6–8, mirrored)
 
 Substitute `fg` → `rm`, `FG` → `RM`, `FinishGood` → `RawMaterial`, `code` → `barcode`.
 
@@ -1605,10 +1695,11 @@ Route entry at `apps/web/src/app/(application)/inventory/rm/stock/index.tsx`.
 
 - [ ] **Step 1: Create RM service + queries**
 - [ ] **Step 2: Create RM hooks** — `useRMStockList`, `useRMStockSummary`, `useFormRMStockAdjust`, `useRMStockTableState`, `useRMStockQuery` (entity-prefixed, same fix as Task 7)
-- [ ] **Step 3: Create RM components (columns, summary, adjust dialog, list page)**
-- [ ] **Step 4: Create RM route entry**
+- [ ] **Step 3: Create RM components (columns, summary, adjust dialog, list page)** — `columns.tsx` Adjust button wraps in `<Can perm={PERMISSIONS.inventory.rmWrite}>` (same fix as Task 8 Step 1)
+- [ ] **Step 4: Create RM route entry** — add `beforeLoad: ({ context }) => requirePermission(context.store, PERMISSIONS.inventory.rmRead)` (same fix as Task 8 Step 5)
+- [ ] **Step 4b: Add sidebar menu entry** — in `sidebar.config.ts`, under "Bahan Baku (RM)" group's `items`, add `{ title: "Stok RM", url: "/inventory/rm/stock", icon: Warehouse, perm: PERMISSIONS.inventory.rmRead }` (same fix as Task 8 Step 5b)
 - [ ] **Step 5: Create RM FE tests** — mirror Task 8 Step 6: `components/__tests__/index.test.tsx`, `components/__tests__/adjust-dialog.test.tsx`, `components/table/__tests__/columns.test.tsx` under `features/inventory/rm/stock/`
-- [ ] **Step 6: Commit**
+- [ ] **Step 6: Commit** — include `apps/web/src/components/layout/sidebar.config.ts` in the commit's `git add`
 
 ---
 
@@ -1621,3 +1712,18 @@ Route entry at `apps/web/src/app/(application)/inventory/rm/stock/index.tsx`.
 **3. Type consistency:** `QueryFGStockDTO` used consistently across service list params, query params, and hooks. `ResponseFGStockListDTO` has `{ items, total, page, take, query }` everywhere. `RequestAdjustFGStockDTO` with `{ fg_id, location_id, mode, qty, reason }` consistent in service, controller, route, FE service, hooks. `ResponseFGStockAdjustDTO` carries `fg_code`/`location_code` (added for activity log — controller has no other way to log real data). ✅
 
 **4. Post-review fixes (this pass):** Prisma reciprocal relations (`fg_stocks`/`rm_stocks`) added to Task 0; `sortBy` enum drops unsortable `"total"`; `adjust()` row-locks via `SELECT ... FOR UPDATE` instead of plain `findUnique` (lost-update fix, backed by a race-condition test in Task 3 + mirrored in Task 5); `location_id` list filter now pre-resolves matching fg_id/rm_id before pagination instead of only narrowing the per-row breakdown; activity log interpolates real `fg_code`/`location_code` instead of literal `<loc>`; FE hooks renamed to entity-prefixed (`useFGStock*`/`useRMStock*`); FE test steps added to Task 8/9; `Global Constraints` section added carrying the spec's SOP Compliance gate rules. ✅
+
+**6. GAP-review fixes (2026-07-18 second pass):** External gap review verified against the
+file. Fixed: **GAP-C1** — `useFGStockTableState.queryParams` now passes `location_id` (and
+`resetFilters` clears it, since `hasActiveFilters` counts it); **GAP-M1** — all three test
+snippets (Task 2/3/4) self-seed a `FINISH_GOODS` warehouse via `prisma.warehouse.upsert`
+instead of `findFirst`+throw (`test/setup.ts` seeds no warehouses), Task 5 notes the RM
+mirror; **GAP-M2** — `@@index([location_id])` widened to `@@index([location_id, fg_id])` /
+`([location_id, rm_id])` in plan + spec (index-only scan for the location filter's distinct
+pre-resolve). Rejected: **GAP-C2** ("no FE RM task") — Task 9 exists below. Deferred:
+**GAP-L1** — pg_trgm GIN indexes on `FinishGood`/`RawMaterial` `code`/`name`; master tables
+have none today, existing FG/RM list search runs the same unindexed `contains`, so this is a
+separate perf feature, not a this-plan gap. **GAP-M3** noted, no action — `sortBy` is enum-typed
+in the DTO, so direct service calls from tests are still compile-checked. ✅
+
+**5. Post-review fixes (2026-07-18 discussion pass):** Original plan built BE `requirePerm` gating but omitted the FE half of RBAC entirely — no route `beforeLoad` guard, no `<Can>` wrapper on the Adjust button, no sidebar menu entry, verified missing by diffing against the live pattern in `apps/web/src/app/(application)/inventory/fg/index.tsx` and `apps/web/src/features/inventory/fg/components/index.tsx`. Fixed: Task 8 Step 1 (`<Can perm={PERMISSIONS.inventory.fgWrite}>` around Adjust button), Task 8 Step 5 (`beforeLoad` on route), Task 8 Step 5b (sidebar entry, new step), Task 9 Steps 3/4/4b (RM mirror of the same three fixes), `Global Constraints` (new "RBAC FE wiring" bullet). ✅ `_temp/inventory/monitoring/` docs were reviewed and found stale/superseded (references a nonexistent 2026-05-29 spec, a `StockLocation` FK model this spec deliberately rejected in §2.3, and BE code that does not exist in the repo) — not used as a design input for this plan.

@@ -9,6 +9,7 @@ import {
 } from "./rm.controller.js";
 import importRoute from "./import/import.route.js";
 import sheetRoute from "./sheet/sheet.route.js";
+import rmStockRoute from "./stock/stock.route.js";
 import type { RequestUser } from "../../../../types/index.js";
 
 const rmRoute = new Hono<{ Variables: { user: RequestUser } }>();
@@ -16,6 +17,7 @@ const rmRoute = new Hono<{ Variables: { user: RequestUser } }>();
 // Specific paths — MUST come before /:slug
 rmRoute.route("/import", importRoute);
 rmRoute.route("/sheet", sheetRoute);
+rmRoute.route("/stock", rmStockRoute);
 
 rmRoute.get("/export",
     requirePerm("inventory:rm:read"),

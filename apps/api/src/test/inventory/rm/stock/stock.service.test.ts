@@ -1,0 +1,268 @@
+import { describe, test, expect, beforeEach, afterEach } from "bun:test";
+import prisma from "../../../../config/prisma.js";
+import * as stockService from "../../../../modules/application/inventory/rm/stock/stock.service.js";
+
+const ACTOR = "rm-stock.test@test.local";
+
+function rmc(name: string) {
+    const slug = name.toLowerCase().replace(/\s+/g, "-");
+    return { connectOrCreate: { where: { slug }, create: { slug, name } } };
+}
+
+function uom(name: string) {
+    const slug = name.toLowerCase();
+    return { connectOrCreate: { where: { slug }, create: { slug, name } } };
+}
+
+async function seedWarehouse() {
+    return prisma.warehouse.upsert({
+        where: { slug: "stk-test-wh-rm" },
+        update: {},
+        create: { slug: "stk-test-wh-rm", name: "Stk Test WH RM", type: ["RAW_MATERIAL"], updated_by: ACTOR },
+    });
+}
+
+beforeEach(async () => {
+    await prisma.stockMovement.deleteMany({ where: { created_by: ACTOR } });
+    await prisma.rMStock.deleteMany();
+    await prisma.rawMaterial.deleteMany({ where: { barcode: { startsWith: "STK-TEST-" } } });
+});
+
+afterEach(async () => {
+    await prisma.stockMovement.deleteMany({ where: { created_by: ACTOR } });
+    await prisma.rMStock.deleteMany();
+    await prisma.rawMaterial.deleteMany({ where: { barcode: { startsWith: "STK-TEST-" } } });
+});
+
+describe("stockService.list", () => {
+    test("returns empty list when no RM exist", async () => {
+        const result = await stockService.list({ page: 1, take: 25 });
+        expect(result.items).toEqual([]);
+        expect(result.total).toBe(0);
+        expect(result.page).toBe(1);
+        expect(result.take).toBe(25);
+    });
+
+    test("returns stock with pivot locations when RM have stock", async () => {
+        const rm = await prisma.rawMaterial.create({
+            data: {
+                barcode: "STK-TEST-RM-001", slug: "stk-test-rm-001", name: "Stock Test RM",
+                raw_mat_category: rmc("STK-RMCAT-001"),
+                unit: uom("KG"),
+            },
+        });
+        const wh = await seedWarehouse();
+
+        await prisma.rMStock.create({
+            data: { rm_id: rm.id, location_id: wh.id, qty: 50, qty_before: 0, updated_by: ACTOR },
+        });
+        await prisma.stockMovement.create({
+            data: {
+                entity_type: "RM", entity_id: rm.id, location_id: wh.id,
+                type: "IN", qty: 50, qty_before: 0, qty_after: 50,
+                reason: "Opening", created_by: ACTOR,
+            },
+        });
+
+        const result = await stockService.list({ page: 1, take: 25 });
+        expect(result.items.length).toBeGreaterThanOrEqual(1);
+        const item = result.items.find((i) => i.barcode === "STK-TEST-RM-001");
+        expect(item).toBeDefined();
+        expect(item!.total).toBe(50);
+        expect(item!.locations[0]!.qty).toBe(50);
+    });
+
+    test("filters by search on RM barcode", async () => {
+        await prisma.rawMaterial.create({
+            data: {
+                barcode: "STK-TEST-SRCH", slug: "stk-test-srch", name: "Searchable RM",
+                raw_mat_category: rmc("STK-RMCAT-SRCH"),
+                unit: uom("KG"),
+            },
+        });
+
+        const result = await stockService.list({ search: "STK-TEST-SRCH", page: 1, take: 25 });
+        expect(result.items.some((i) => i.barcode === "STK-TEST-SRCH")).toBe(true);
+
+        const noMatch = await stockService.list({ search: "ZZZZNOMATCH", page: 1, take: 25 });
+        expect(noMatch.items).toEqual([]);
+    });
+
+    test("filters by location_slug", async () => {
+        const rm = await prisma.rawMaterial.create({
+            data: {
+                barcode: "STK-TEST-LOC", slug: "stk-test-loc", name: "Location Filter RM",
+                raw_mat_category: rmc("STK-RMCAT-LOC"),
+                unit: uom("KG"),
+            },
+        });
+        const wh = await seedWarehouse();
+
+        await prisma.rMStock.create({
+            data: { rm_id: rm.id, location_id: wh.id, qty: 30, qty_before: 0, updated_by: ACTOR },
+        });
+
+        const result = await stockService.list({ location_slug: "stk-test-wh-rm", page: 1, take: 25 });
+        expect(result.items.length).toBeGreaterThanOrEqual(1);
+        expect(result.items[0]!.barcode).toBe("STK-TEST-LOC");
+    });
+
+    test("sorts by name", async () => {
+        await prisma.rawMaterial.create({
+            data: {
+                barcode: "STK-TEST-B", slug: "stk-test-b", name: "BBB RM",
+                raw_mat_category: rmc("STK-RMCAT-B"),
+                unit: uom("KG"),
+            },
+        });
+        await prisma.rawMaterial.create({
+            data: {
+                barcode: "STK-TEST-A", slug: "stk-test-a", name: "AAA RM",
+                raw_mat_category: rmc("STK-RMCAT-A"),
+                unit: uom("KG"),
+            },
+        });
+
+        const asc = await stockService.list({ sortBy: "name", sortOrder: "asc", page: 1, take: 25 });
+        const names = asc.items.filter((i) => i.barcode?.startsWith("STK-TEST-")).map((i) => i.name);
+        expect(names).toEqual(["AAA RM", "BBB RM"]);
+    });
+});
+
+describe("stockService.summary", () => {
+    test("returns zero counts when no stock exists", async () => {
+        await prisma.rMStock.deleteMany();
+        const result = await stockService.summary();
+        expect(result.total_qty).toBe(0);
+        expect(result.total_skus).toBe(0);
+        expect(result.total_locations).toBe(0);
+    });
+
+    test("returns correct total_qty, total_skus, total_locations", async () => {
+        const rm1 = await prisma.rawMaterial.create({
+            data: {
+                barcode: "STK-TEST-SUM1", slug: "stk-test-sum1", name: "Summary RM 1",
+                raw_mat_category: rmc("STK-RMCAT-S1"),
+                unit: uom("KG"),
+            },
+        });
+        const rm2 = await prisma.rawMaterial.create({
+            data: {
+                barcode: "STK-TEST-SUM2", slug: "stk-test-sum2", name: "Summary RM 2",
+                raw_mat_category: rmc("STK-RMCAT-S2"),
+                unit: uom("KG"),
+            },
+        });
+        const wh = await seedWarehouse();
+
+        await prisma.rMStock.create({ data: { rm_id: rm1.id, location_id: wh.id, qty: 10.5, qty_before: 0, updated_by: ACTOR } });
+        await prisma.rMStock.create({ data: { rm_id: rm2.id, location_id: wh.id, qty: 20.5, qty_before: 0, updated_by: ACTOR } });
+
+        const result = await stockService.summary();
+        expect(result.total_qty).toBe(31);
+        expect(result.total_skus).toBe(2);
+        expect(result.total_locations).toBe(1);
+    });
+});
+
+describe("stockService.adjust", () => {
+    let rmId: string;
+    let rmSlug: string;
+    let locId: string;
+    let whSlug: string;
+    const tag = Date.now();
+
+    beforeEach(async () => {
+        await prisma.stockMovement.deleteMany({ where: { created_by: ACTOR } });
+        await prisma.rMStock.deleteMany();
+        await prisma.rawMaterial.deleteMany({ where: { barcode: { startsWith: "ADJ-RM-" } } });
+        const rm = await prisma.rawMaterial.create({
+            data: {
+                barcode: `ADJ-RM-${tag}`, slug: `adj-rm-${tag}`, name: "Adjust Test RM",
+                raw_mat_category: rmc("ADJ-RMCat"),
+                unit: uom("KG"),
+            },
+        });
+        rmId = rm.id;
+        rmSlug = rm.slug;
+        const wh = await prisma.warehouse.upsert({
+            where: { slug: "stksvc-wh-adj-rm" },
+            update: {},
+            create: { slug: "stksvc-wh-adj-rm", name: "STKSVC WH ADJ RM", type: ["RAW_MATERIAL"], updated_by: ACTOR },
+        });
+        locId = wh.id;
+        whSlug = wh.slug;
+    });
+
+    afterEach(async () => {
+        await prisma.stockMovement.deleteMany({ where: { created_by: ACTOR } });
+        await prisma.rMStock.deleteMany();
+        await prisma.rawMaterial.deleteMany({ where: { barcode: { startsWith: "ADJ-RM-" } } });
+    });
+
+    test("creates RMStock + movement on first IN (lazy seed)", async () => {
+        const result = await stockService.adjust(
+            { rm_slug: rmSlug, location_slug: whSlug, mode: "IN", qty: 10, reason: "Opening" },
+            ACTOR,
+        );
+
+        expect(result.rm_name).toBe("Adjust Test RM");
+        expect(result.qty).toBe(10);
+        expect(result.qty_before).toBe(0);
+        expect(result.movement_id).toBeGreaterThan(0);
+
+        const stock = await prisma.rMStock.findUnique({ where: { rm_id_location_id: { rm_id: rmId, location_id: locId } } });
+        expect(stock).not.toBeNull();
+        expect(Number(stock!.qty)).toBe(10);
+        expect(Number(stock!.qty_before)).toBe(0);
+        expect(stock!.updated_by).toBe(ACTOR);
+
+        const mov = await prisma.stockMovement.findUnique({ where: { id: result.movement_id } });
+        expect(mov).not.toBeNull();
+        expect(mov!.type).toBe("IN");
+        expect(Number(mov!.qty)).toBe(10);
+        expect(Number(mov!.qty_before)).toBe(0);
+        expect(Number(mov!.qty_after)).toBe(10);
+    });
+
+    test("updates RMStock on subsequent IN", async () => {
+        await stockService.adjust({ rm_slug: rmSlug, location_slug: whSlug, mode: "IN", qty: 10, reason: "First" }, ACTOR);
+        const result = await stockService.adjust({ rm_slug: rmSlug, location_slug: whSlug, mode: "IN", qty: 5.5, reason: "Second" }, ACTOR);
+
+        expect(result.qty).toBe(15.5);
+        expect(result.qty_before).toBe(10);
+    });
+
+    test("reduces RMStock on OUT (allows negative)", async () => {
+        await stockService.adjust({ rm_slug: rmSlug, location_slug: whSlug, mode: "IN", qty: 5, reason: "First" }, ACTOR);
+        const result = await stockService.adjust({ rm_slug: rmSlug, location_slug: whSlug, mode: "OUT", qty: 10, reason: "Oversell" }, ACTOR);
+
+        expect(result.qty).toBe(-5);
+        expect(result.qty_before).toBe(5);
+    });
+
+    test("throws 404 for invalid location_slug", async () => {
+        await expect(
+            stockService.adjust({ rm_slug: rmSlug, location_slug: "nonexistent-xyz", mode: "IN", qty: 1, reason: "Test" }, ACTOR),
+        ).rejects.toMatchObject({ statusCode: 404 });
+    });
+
+    test("throws 400 for soft-deleted RM", async () => {
+        await prisma.rawMaterial.update({ where: { id: rmId }, data: { deleted_at: new Date() } });
+        await expect(
+            stockService.adjust({ rm_slug: rmSlug, location_slug: whSlug, mode: "IN", qty: 1, reason: "Test" }, ACTOR),
+        ).rejects.toMatchObject({ statusCode: 400 });
+    });
+
+    test("race condition: 2 parallel IN adjusts don't lose an update", async () => {
+        await stockService.adjust({ rm_slug: rmSlug, location_slug: whSlug, mode: "IN", qty: 10, reason: "Seed" }, ACTOR);
+
+        await Promise.all([
+            stockService.adjust({ rm_slug: rmSlug, location_slug: whSlug, mode: "IN", qty: 5.5, reason: "Concurrent A" }, ACTOR),
+            stockService.adjust({ rm_slug: rmSlug, location_slug: whSlug, mode: "IN", qty: 5.5, reason: "Concurrent B" }, ACTOR),
+        ]);
+
+        const stock = await prisma.rMStock.findUnique({ where: { rm_id_location_id: { rm_id: rmId, location_id: locId } } });
+        expect(Number(stock!.qty)).toBe(21);
+    });
+});

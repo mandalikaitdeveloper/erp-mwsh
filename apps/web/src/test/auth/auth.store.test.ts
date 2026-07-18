@@ -5,6 +5,7 @@ import {
   clearSessionAtom,
   currentUserAtom,
   isAuthenticatedAtom,
+  isSuperAdminAtom,
   setSessionAtom,
   setTokensAtom,
 } from "@/features/auth/auth.store";
@@ -53,6 +54,18 @@ describe("auth.store", () => {
 
     expect(store.get(accessTokenAtom)).toBe("access-2");
     expect(store.get(currentUserAtom)).toEqual(user);
+  });
+
+  it("isSuperAdminAtom is true for an is_system account regardless of role/perms", () => {
+    // BE system positions bypass requirePerm; FE must mirror that from the
+    // is_system flag instead of relying only on the hardcoded role list.
+    store.set(setSessionAtom, { user: { ...user, is_system: true }, tokens });
+    expect(store.get(isSuperAdminAtom)).toBe(true);
+  });
+
+  it("isSuperAdminAtom stays false for a plain staff account", () => {
+    store.set(setSessionAtom, { user, tokens });
+    expect(store.get(isSuperAdminAtom)).toBe(false);
   });
 
   it("clearSessionAtom wipes user and token", () => {

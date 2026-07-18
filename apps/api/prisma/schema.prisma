@@ -237,6 +237,7 @@ model FinishGood {
   size           FinishGoodSize?          @relation(fields: [size_id], references: [id])
   unit           Unit?                    @relation(fields: [unit_id], references: [id])
   forecast_param FinishGoodForecastParam?
+  fg_stocks      FGStock[]
 
   @@index([category_id])
   @@index([size_id])
@@ -452,6 +453,7 @@ model RawMaterial {
   unit               Unit?              @relation(fields: [unit_id], references: [id], onDelete: SetNull)
   raw_mat_category   RawMatCategories?  @relation(fields: [raw_mat_categories_id], references: [id], onDelete: Restrict)
   supplier_materials SupplierMaterial[]
+  rm_stocks          RMStock[]
 
   @@index([deleted_at])
   @@index([unit_id])
@@ -461,6 +463,77 @@ model RawMaterial {
   @@index([name])
   @@index([deleted_at, updated_at])
   @@map("raw_materials")
+}
+
+enum MovementEntityType {
+  FG
+  RM
+}
+
+enum MovementType {
+  IN
+  OUT
+  CORRECTION
+}
+
+model FGStock {
+  id          Int      @id @default(autoincrement())
+  fg_id       String   @db.VarChar(36)
+  location_id String   @db.VarChar(255)
+  qty         Int      @default(0)
+  qty_before  Int      @default(0)
+  updated_by  String?  @db.VarChar(100)
+  updated_at  DateTime @updatedAt
+
+  fg FinishGood @relation(fields: [fg_id], references: [id], onDelete: Cascade)
+
+  @@unique([fg_id, location_id])
+  @@index([location_id, fg_id])
+  @@index([updated_at])
+  @@map("fg_stocks")
+}
+
+model RMStock {
+  id          Int           @id @default(autoincrement())
+  rm_id       String        @db.VarChar(36)
+  location_id String        @db.VarChar(255)
+  qty         Decimal       @default(0) @db.Decimal(18, 2)
+  qty_before  Decimal       @default(0) @db.Decimal(18, 2)
+  updated_by  String?       @db.VarChar(100)
+  updated_at  DateTime      @updatedAt
+
+  rm RawMaterial @relation(fields: [rm_id], references: [id], onDelete: Cascade)
+
+  @@unique([rm_id, location_id])
+  @@index([location_id, rm_id])
+  @@index([updated_at])
+  @@map("rm_stocks")
+}
+
+model StockMovement {
+  id               Int                 @id @default(autoincrement())
+  entity_type      MovementEntityType
+  entity_id        String              @db.VarChar(36)
+  location_id      String              @db.VarChar(255)
+  type             MovementType
+  qty              Decimal             @db.Decimal(18, 2)
+  qty_before       Decimal             @db.Decimal(18, 2)
+  qty_after        Decimal             @db.Decimal(18, 2)
+  reason           String              @db.VarChar(255)
+  correction_of_id Int?
+  ref_type         String?             @db.VarChar(50)
+  ref_id           Int?
+  created_by       String              @db.VarChar(100)
+  created_at       DateTime            @default(now())
+
+  correction_of StockMovement?  @relation("MovementCorrection", fields: [correction_of_id], references: [id])
+  corrections   StockMovement[] @relation("MovementCorrection")
+
+  @@index([entity_type, entity_id])
+  @@index([entity_type, entity_id, created_at])
+  @@index([location_id])
+  @@index([correction_of_id])
+  @@map("stock_movements")
 }
 
 model SupplierMaterial {

@@ -25,6 +25,8 @@ export interface AuthUser {
   status: "PENDING" | "ACTIVE" | "SUSPENDED";
   role: string; // Role.slug
   permissions: string[]; // Permission.key[]
+  /** Position.is_system — mirrors the BE requirePerm bypass. Optional: sessions cached before the field shipped omit it. */
+  is_system?: boolean;
   profile: AuthProfile;
 }
 

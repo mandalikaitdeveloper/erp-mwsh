@@ -68,14 +68,18 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
             {
                 title: "Inventory",
                 icon: Boxes,
-                perm: PERMISSIONS.inventory.view,
+                // Real registry keys only — the legacy inventory:view key never
+                // existed in the BE registry, so gating on it hid this group
+                // from users who actually hold fg/rm read access.
+                perm: [PERMISSIONS.inventory.fgRead, PERMISSIONS.inventory.rmRead],
                 items: [
                     { label: "MASTER" },
                     {
                         title: "Produk Jadi (FG)",
                         icon: Boxes,
                         items: [
-                            { title: "Daftar Produk", url: "/inventory/fg", icon: ClipboardList },
+                            { title: "Daftar Produk", url: "/inventory/fg", icon: ClipboardList, perm: PERMISSIONS.inventory.fgRead },
+                            { title: "Stok FG", url: "/inventory/fg/stock", icon: Warehouse, perm: PERMISSIONS.inventory.fgRead },
                         ],
                     },
                     {
@@ -83,6 +87,7 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
                         icon: Recycle,
                         items: [
                             { title: "Daftar RM", url: "/inventory/rm", icon: Recycle, perm: PERMISSIONS.inventory.rmRead },
+                            { title: "Stok RM", url: "/inventory/rm/stock", icon: Warehouse, perm: PERMISSIONS.inventory.rmRead },
                             // "Kategori RM" was removed: flamboyan has no RM-category
                             // CRUD — categories are a read-only selector created
                             // implicitly by the RM write path. Supplier master moved to

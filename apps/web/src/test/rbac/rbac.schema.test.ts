@@ -40,14 +40,14 @@ describe("rbac schemas", () => {
             id: "22222222-2222-4222-8222-222222222222",
             division_id: "11111111-1111-4111-8111-111111111111",
             name: "Staff", slug: "staff", is_system: false,
-            permissions: ["inventory:view"],
+            permissions: ["inventory:fg:read"],
             division: { id: "11111111-1111-4111-8111-111111111111", name: "Ops", slug: "ops" },
             created_at: "2026-06-24T00:00:00.000Z",
             updated_at: "2026-06-24T00:00:00.000Z",
             deleted_at: null,
         });
         expect(p.division?.name).toBe("Ops");
-        expect(p.permissions).toContain("inventory:view");
+        expect(p.permissions).toContain("inventory:fg:read");
     });
 
     it("permission catalog parses {key,description,module}[]", () => {

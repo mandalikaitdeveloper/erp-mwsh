@@ -35,11 +35,13 @@ beforeAll(async () => {
         is_system: false,
         email: "staff@test.local",
     });
+    // is_system MUST be false here: system claims bypass requirePerm entirely,
+    // and this token exists to prove the forecast perms are enforced.
     noFcstToken = await encryptAccess({
         sub: TEST_SUPERADMIN_ID,
         role: "superadmin",
         perms: FG_PERMS_NO_FORECAST,
-        is_system: true,
+        is_system: false,
         email: "superadmin@test.local",
     });
     await cleanupRouteFG();

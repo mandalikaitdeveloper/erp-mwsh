@@ -1,0 +1,119 @@
+import { describe, test, expect, beforeAll, afterEach } from "bun:test";
+import app from "../../../../app.js";
+import prisma from "../../../../config/prisma.js";
+import { encryptAccess } from "../../../../lib/paseto.js";
+import { getAllPermissions } from "../../../../lib/permissions.js";
+import { TEST_SUPERADMIN_ID, TEST_STAFF_ID } from "../../../setup.js";
+
+const ALL_PERMS = getAllPermissions().map((p) => p.key);
+const RM_READ_PERMS = ALL_PERMS.filter((p) => p !== "inventory:rm:write" && p !== "inventory:rm:delete");
+
+let superToken: string;
+let noPermToken: string;
+let readOnlyToken: string;
+
+async function cleanup() {
+    await prisma.stockMovement.deleteMany();
+    await prisma.rMStock.deleteMany();
+    await prisma.rawMaterial.deleteMany({ where: { barcode: { startsWith: "RT-RSTK-" } } });
+}
+
+beforeAll(async () => {
+    superToken = await encryptAccess({
+        sub: TEST_SUPERADMIN_ID, role: "superadmin", perms: ALL_PERMS,
+        is_system: true, email: "superadmin@test.local",
+    });
+    noPermToken = await encryptAccess({
+        sub: TEST_STAFF_ID, role: "staff", perms: [],
+        is_system: false, email: "staff@test.local",
+    });
+    readOnlyToken = await encryptAccess({
+        sub: TEST_SUPERADMIN_ID, role: "superadmin", perms: RM_READ_PERMS,
+        is_system: false, email: "superadmin@test.local",
+    });
+});
+
+afterEach(cleanup);
+
+const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
+const json = (t: string) => ({ ...auth(t), "content-type": "application/json" });
+
+describe("GET /api/app/inventory/rm/stock", () => {
+    test("401 without token", async () => {
+        expect((await app.request("/api/app/inventory/rm/stock")).status).toBe(401);
+    });
+
+    test("403 without inventory:rm:read", async () => {
+        const res = await app.request("/api/app/inventory/rm/stock", { headers: auth(noPermToken) });
+        expect(res.status).toBe(403);
+    });
+
+    test("200 returns paginated list", async () => {
+        const res = await app.request("/api/app/inventory/rm/stock", { headers: auth(superToken) });
+        expect(res.status).toBe(200);
+        const body = await res.json() as { data: { items: unknown[]; total: number; page: number; take: number } };
+        expect(Array.isArray(body.data.items)).toBe(true);
+        expect(typeof body.data.total).toBe("number");
+        expect(body.data.page).toBe(1);
+    });
+});
+
+describe("GET /api/app/inventory/rm/stock/summary", () => {
+    test("200 returns summary", async () => {
+        const res = await app.request("/api/app/inventory/rm/stock/summary", { headers: auth(superToken) });
+        expect(res.status).toBe(200);
+        const body = await res.json() as { data: { total_qty: number; total_skus: number; total_locations: number } };
+        expect(typeof body.data.total_qty).toBe("number");
+        expect(typeof body.data.total_skus).toBe("number");
+        expect(typeof body.data.total_locations).toBe("number");
+    });
+});
+
+describe("POST /api/app/inventory/rm/stock/adjust", () => {
+    let rmSlug: string;
+    let whSlug: string;
+
+    beforeAll(async () => {
+        const rm = await prisma.rawMaterial.create({
+            data: {
+                barcode: "RT-RSTK-RM", slug: "rt-rstk-rm", name: "Route Stock RM",
+                raw_mat_category: { connectOrCreate: { where: { slug: "rt-rstk-rmcat" }, create: { slug: "rt-rstk-rmcat", name: "RT-RstkRMCat" } } },
+                unit: { connectOrCreate: { where: { slug: "kg" }, create: { slug: "kg", name: "KG" } } },
+            },
+        });
+        rmSlug = rm.slug;
+        const wh = await prisma.warehouse.upsert({
+            where: { slug: "stkrt-wh-rm" },
+            update: {},
+            create: { slug: "stkrt-wh-rm", name: "STKRT WH RM", type: ["RAW_MATERIAL"], updated_by: "superadmin@test.local" },
+        });
+        whSlug = wh.slug;
+    });
+
+    test("201 on successful adjust", async () => {
+        const res = await app.request("/api/app/inventory/rm/stock/adjust", {
+            method: "POST",
+            headers: json(superToken),
+            body: JSON.stringify({
+                rm_slug: rmSlug,
+                location_slug: whSlug,
+                mode: "IN",
+                qty: 15,
+                reason: "Route test opening",
+            }),
+        });
+        expect(res.status).toBe(201);
+        const body = await res.json() as { data: { rm_name: string; qty: number } };
+        expect(body.data.rm_name).toBe("Route Stock RM");
+        expect(body.data.qty).toBe(15);
+    });
+
+    test("403 without inventory:rm:write", async () => {
+        const res = await app.request("/api/app/inventory/rm/stock/adjust", {
+            method: "POST",
+            headers: json(readOnlyToken),
+            body: JSON.stringify({ rm_slug: rmSlug, location_slug: whSlug, mode: "IN", qty: 1, reason: "Test" }),
+        });
+        expect(res.status).toBe(403);
+    });
+});

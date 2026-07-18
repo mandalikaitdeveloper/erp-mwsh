@@ -1,0 +1,152 @@
+import { useState, useEffect, useCallback, useMemo } from "react";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useSearch, useNavigate } from "@tanstack/react-router";
+import { useSetAtom } from "jotai";
+import { useDebounce } from "@/shared/hooks";
+import { notificationAtom } from "@/shared/store";
+import type { ApiClientError } from "@/lib/api";
+import { stockQueries } from "./stock.queries";
+import * as stockService from "./stock.service";
+import type {
+    QueryFGStockDTO,
+    RequestAdjustFGStockDTO,
+    ResponseFGStockAdjustDTO,
+} from "@erp/shared/inventory/fg/stock/stock.schema";
+import { QueryFGStockSchema } from "@erp/shared/inventory/fg/stock/stock.schema";
+import type { z } from "zod";
+import type { Option } from "@/components/ui/form/select";
+import { warehouseQueries } from "@/features/warehouse/warehouse.queries";
+import { outletQueries } from "@/features/outlet/outlet.queries";
+import type { ResponseWarehouseDTO } from "@/features/warehouse/warehouse.schema";
+import type { ResponseOutletDTO } from "@/features/outlet/outlet.schema";
+
+type QueryFGStockOutput = z.infer<typeof QueryFGStockSchema>;
+
+const ROUTE_ID = "/(application)/inventory/fg/stock/";
+const ROUTE_PATH = "/inventory/fg/stock/";
+
+// 1. READ — list
+export function useFGStockList(params: QueryFGStockDTO) {
+    return useQuery(stockQueries.list(params));
+}
+
+// 2. READ — summary
+export function useFGStockSummary() {
+    return useQuery(stockQueries.summary());
+}
+
+// 3. WRITE — adjust
+export function useFormFGStockAdjust() {
+    const setNotif = useSetAtom(notificationAtom);
+    const qc = useQueryClient();
+    const invalidate = () => qc.invalidateQueries({ queryKey: ["inventory.fg.stock"], type: "all" });
+
+    return useMutation<ResponseFGStockAdjustDTO, ApiClientError, RequestAdjustFGStockDTO>({
+        mutationKey: ["inventory.fg.stock", "adjust"],
+        mutationFn: (body) => stockService.adjust(body),
+        onSuccess: () => {
+            setNotif({ title: "Adjust Stok FG", message: "Stok berhasil diadjust" });
+            invalidate();
+        },
+    });
+}
+
+// 4. TABLE STATE — URL-based
+export function useFGStockTableState() {
+    const navigate = useNavigate({ from: ROUTE_PATH });
+    const search = useSearch({ from: ROUTE_ID });
+    const patch = useCallback(
+        (next: Partial<QueryFGStockOutput>) =>
+            navigate({
+                from: ROUTE_PATH,
+                search: (prev: QueryFGStockOutput) => ({ ...prev, ...next }),
+            }),
+        [navigate],
+    );
+
+    const [searchInput, setSearchInput] = useState(search.search ?? "");
+    const debouncedSearch = useDebounce(searchInput, 500);
+    useEffect(() => {
+        patch({ search: debouncedSearch || undefined, page: 1 });
+    }, [debouncedSearch, patch]);
+
+    const sortBy = search.sortBy ?? "updated_at";
+    const sortOrder = search.sortOrder ?? "desc";
+    const onSort = useCallback(
+        (key: string) => {
+            patch({
+                sortBy: key as QueryFGStockDTO["sortBy"],
+                sortOrder: sortBy === key && sortOrder === "asc" ? "desc" : "asc",
+                page: 1,
+            });
+        },
+        [sortBy, sortOrder, patch],
+    );
+
+    const resetFilters = () => {
+        setSearchInput("");
+        patch({ search: undefined, location_slug: undefined, sortBy: undefined, sortOrder: undefined, page: 1 });
+    };
+
+    const queryParams = useMemo<QueryFGStockDTO>(
+        () => ({
+            take: Number(search.take) || 25,
+            page: Number(search.page) || 1,
+            search: search.search ?? undefined,
+            location_slug: search.location_slug ?? undefined,
+            sortBy,
+            sortOrder,
+        }),
+        [search, sortBy, sortOrder],
+    );
+
+    return {
+        search: searchInput,
+        setSearch: setSearchInput,
+        sortBy,
+        sortOrder,
+        onSort,
+        resetFilters,
+        patch,
+        queryParams,
+        setPage: (p: number) => patch({ page: p }),
+        setPageSize: (t: number) => patch({ take: t, page: 1 }),
+        hasActiveFilters: !!searchInput || !!search.location_slug,
+        location_slug: search.location_slug ?? undefined,
+    };
+}
+
+// Location options — FINISH_GOODS warehouses + all outlets. Single source consumed
+// by both the list filter dialog and the adjust dialog's location select — was
+// previously duplicated inline in both components.
+export function useFGStockLocationOptions() {
+    const wh = useQuery(warehouseQueries.fgOptions());
+    const out = useQuery(outletQueries.list({ take: 100, sortOrder: "asc" }));
+
+    const options = useMemo<Option[]>(() => {
+        const whOps: Option[] = (wh.data?.items ?? []).map((w: ResponseWarehouseDTO) => ({
+            value: w.slug,
+            label: `[WH] ${w.name}`,
+        }));
+        const outOps: Option[] = (out.data?.items ?? []).map((o: ResponseOutletDTO) => ({
+            value: o.code,
+            label: `[Outlet] ${o.name}`,
+        }));
+        return [...whOps, ...outOps];
+    }, [wh.data, out.data]);
+
+    return { options, isLoading: wh.isLoading || out.isLoading };
+}
+
+// 5. QUERY WRAPPER
+export function useFGStockQuery(params: QueryFGStockDTO) {
+    const q = useFGStockList(params);
+    return {
+        data: q.data?.items ?? [],
+        meta: q.data,
+        isLoading: q.isLoading,
+        isFetching: q.isFetching,
+        isError: q.isError,
+        refetch: q.refetch,
+    };
+}

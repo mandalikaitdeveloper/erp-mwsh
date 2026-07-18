@@ -28,9 +28,11 @@ import {
 
 | #   | Method | Full Path                             | Perm                    | Body / Query                       | Status | Errors                     |
 | --- | ------ | -------------------------------------- | ------------------------ | ------------------------------------ | ------ | --------------------------- |
-| 1   | `GET`  | `/api/app/inventory/fg/stock`          | `inventory:fg:read`      | query: `QueryFGStockDTO`             | `200`  | `401`, `403`                |
+| 1   | `GET`  | `/api/app/inventory/fg/stock`          | `inventory:fg:read`      | query: `QueryFGStockDTO`             | `200`  | `401`, `403`, `422`         |
 | 2   | `GET`  | `/api/app/inventory/fg/stock/summary`  | `inventory:fg:read`      | —                                     | `200`  | `401`, `403`                |
-| 3   | `POST` | `/api/app/inventory/fg/stock/adjust`   | `inventory:fg:write`     | json: `RequestAdjustFGStockDTO`      | `201`  | `401`, `403`, `400`, `404`  |
+| 3   | `POST` | `/api/app/inventory/fg/stock/adjust`   | `inventory:fg:write`     | json: `RequestAdjustFGStockDTO`      | `201`  | `401`, `403`, `422`, `400`, `404` |
+
+> `422 VALIDATION_ERROR` (Zod fail) membawa `details[]` per-field — FE map via `handleApiFormError(error, form.setError)`. Lihat [`ERROR_HANDLING.md`](../../../../ERROR_HANDLING.md).
 
 ---
 
@@ -192,6 +194,20 @@ export function useFGStockQuery(params: QueryFGStockDTO) {
     return { data: q.data?.items ?? [], meta: q.data, isLoading: q.isLoading, isFetching: q.isFetching, isError: q.isError, refetch: q.refetch };
 }
 ```
+
+---
+
+## RBAC Wiring (FE — 3 gates, plan Task 8)
+
+BE `requirePerm` tetap security boundary; gate FE murni UX (jangan tampilkan yang pasti 403). Pola mengikuti `apps/web/src/app/(application)/inventory/fg/index.tsx` + `apps/web/src/features/inventory/fg/components/index.tsx`:
+
+| Gate | Lokasi | Kunci |
+|---|---|---|
+| Route guard | `app/(application)/inventory/fg/stock/index.tsx` → `beforeLoad: ({ context }) => requirePermission(context.store, PERMISSIONS.inventory.fgRead)` | `inventory:fg:read` |
+| Tombol Adjust | `columns.tsx` → `<Can perm={PERMISSIONS.inventory.fgWrite}>` | `inventory:fg:write` |
+| Sidebar entry | `sidebar.config.ts` grup "Produk Jadi (FG)" → `{ title: "Stok FG", url: "/inventory/fg/stock", perm: PERMISSIONS.inventory.fgRead }` | `inventory:fg:read` |
+
+Import: `requirePermission` dari `@/features/auth/require-permission`, `Can` dari `@/components/auth/can`, `PERMISSIONS` dari `@/shared/permissions`. Detail step: plan Task 8 Step 1/5/5b.
 
 ---
 

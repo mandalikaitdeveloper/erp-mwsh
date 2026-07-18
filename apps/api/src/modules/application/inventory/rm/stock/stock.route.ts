@@ -1,0 +1,27 @@
+import { Hono } from "hono";
+import { requirePerm } from "../../../../../middleware/permission.js";
+import { validate } from "../../../../../lib/validator.js";
+import { QueryRMStockSchema, RequestAdjustRMStockSchema } from "./stock.schema.js";
+import { listHandler, summaryHandler, adjustHandler } from "./stock.controller.js";
+import type { RequestUser } from "../../../../../types/index.js";
+
+const rmStockRoute = new Hono<{ Variables: { user: RequestUser } }>();
+
+rmStockRoute.get("/",
+    requirePerm("inventory:rm:read"),
+    validate("query", QueryRMStockSchema),
+    listHandler,
+);
+
+rmStockRoute.get("/summary",
+    requirePerm("inventory:rm:read"),
+    summaryHandler,
+);
+
+rmStockRoute.post("/adjust",
+    requirePerm("inventory:rm:write"),
+    validate("json", RequestAdjustRMStockSchema),
+    adjustHandler,
+);
+
+export default rmStockRoute;

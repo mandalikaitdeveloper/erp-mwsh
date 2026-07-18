@@ -36,6 +36,12 @@ const config = defineConfig({
     // matchers (toPassAsync) on import — it throws without this, even though
     // every other test in this repo explicitly imports `expect` from vitest.
     globals: true,
+    // archunit's dependOnFiles() scans every matching file under src/features/**
+    // per call; FL1 does two scans in one test. Cost scales with total file
+    // count in the monorepo, not with any single test's complexity — vitest's
+    // 5000ms default started tripping on cold-cache CI runners (BE's equivalent
+    // check:arch already uses --timeout 60000 for the same reason).
+    testTimeout: 30_000,
   },
 })
 

@@ -3,20 +3,18 @@ import { z } from "zod";
 // ─── Query ────────────────────────────────────────────────────────────
 export const QueryRMStockSchema = z.object({
     search: z.string().trim().optional(),
-    location_id: z.string().guid().optional(),
+    location_slug: z.string().optional(),
     page: z.coerce.number().int().min(1).default(1),
     take: z.coerce.number().int().min(1).max(500).default(25),
     sortBy: z.enum(["barcode", "name", "updated_at"]).default("updated_at"),
-    // "total" is not sortable at DB level (computed via JS pivot over RMStock rows across
-    // locations, not a RawMaterial column) — deferred to a future aggregate-query pass.
     sortOrder: z.enum(["asc", "desc"]).default("desc"),
 });
 export type QueryRMStockDTO = z.input<typeof QueryRMStockSchema>;
 
 // ─── Request: Adjust ───────────────────────────────────────────────────
 export const RequestAdjustRMStockSchema = z.object({
-    rm_id: z.string().guid("RM ID tidak valid"),
-    location_id: z.string().guid("Location ID tidak valid"),
+    rm_slug: z.string().min(1, "RM slug wajib diisi"),
+    location_slug: z.string().min(1, "Lokasi slug wajib diisi"),
     mode: z.enum(["IN", "OUT"]),
     qty: z.number().positive("Qty harus > 0"),
     reason: z.string().min(1).max(255, "Reason wajib diisi (maks 255)"),
@@ -25,13 +23,12 @@ export type RequestAdjustRMStockDTO = z.input<typeof RequestAdjustRMStockSchema>
 
 // ─── Response: List item ───────────────────────────────────────────────
 export const ResponseRMStockSchema = z.object({
-    rm_id: z.string(),
+    slug: z.string(),
     barcode: z.string().nullable(),
     name: z.string(),
     total: z.number(),
     locations: z.array(
         z.object({
-            location_id: z.string(),
             location_code: z.string(),
             location_name: z.string(),
             qty: z.number(),
@@ -63,9 +60,7 @@ export type ResponseRMStockSummaryDTO = z.infer<typeof ResponseRMStockSummarySch
 
 // ─── Response: Adjust result ───────────────────────────────────────────
 export const ResponseRMStockAdjustSchema = z.object({
-    rm_id: z.string(),
     rm_name: z.string(),
-    location_id: z.string(),
     location_code: z.string(),
     qty: z.number(),
     qty_before: z.number(),

@@ -50,6 +50,64 @@ the `start-feature` skill. It checks that a `feature/*`, `bugfix/*`, or
 **No exceptions.** Design commits on `dev`/`main`/`staging` bypass the PR
 workflow. Branch first, then brainstorm.
 
+## Execution Order — Contract-First Fork Point (BE/FE parallel)
+
+For any module touching both `apps/api` and `apps/web`: once the shared Zod contract
+in `@erp/shared` is committed, **BE and FE are two independent parallel tracks.** FE
+does NOT wait for the DB migration, `prisma generate`, or any BE service/controller/
+route — FE only imports from `@erp/shared`, never from `apps/api`.
+
+```
+Shared schema (@erp/shared) committed  ← the ONLY real fork point
+        │
+   ┌────┴─────────────────────────┐
+   ▼                                ▼
+BE track                          FE track (starts immediately)
+DB migration ← gate, BE-only        │
+   │                              split further by sub-domain,
+   └─ Service → Controller/Route    file-disjoint (e.g. FE-FG ∥ FE-RM)
+      split further by sub-domain,
+      file-disjoint (e.g. BE-FG ∥ BE-RM)
+```
+
+**When writing a plan** (`writing-plans`) for such a module: task numbers are
+sequential *within* a track for readability, not a global chain. State the fork
+point explicitly (e.g. in the plan's Global Constraints or an execution-order note)
+so a plan-executing agent doesn't default to reading task numbers as strict
+sequence and gate FE tasks behind a DB/BE task that has zero dependency relationship.
+
+**When executing a plan:** don't gate FE dispatch behind a DB/migration task unless
+the plan states an actual data dependency (e.g. FE needs a BE-generated value it
+can't get any other way — rare). Verify the dependency is real, not just "listed
+earlier in the file," before treating it as sequential.
+
+## Plan Task Skill Annotations
+
+Every task in a plan (`writing-plans`) that writes code MUST cite its **REQUIRED SKILL**
+directly under the task heading — not just mentioned in passing prose — so a plan-executing
+agent (`subagent-driven-development`, `executing-plans`) knows exactly which skill to load
+before writing that file, without inferring it from context.
+
+Map layer → skill from the canonical tables already maintained in the orchestrator skills —
+don't duplicate them here, they're the source of truth:
+- Backend: `backend-dev-flow`'s "Layer → Skill Map" (Database → `backend-database`, Schema →
+  `backend-schema-dto`, Service → `backend-service`, Controller/Routes →
+  `backend-controller-routes`, Testing → `backend-testing`, plus opt-in
+  `backend-import-pipeline` / `backend-export-csv` / `backend-sheet-sync`, gate
+  `backend-security-review`).
+- Frontend: `frontend-dev-flow`'s "Per-layer canonical skill" (Schema/DTO →
+  `frontend-schema-dto`, Service → `frontend-service`, Query-hooks →
+  `frontend-query-hooks`, UI → `frontend-ui-design`, Testing → `frontend-testing`).
+- Cross-cutting, cite alongside the layer skill when the task touches it: `backend-type-safety`
+  (any BE TypeScript), `rbac-permissions` (any task wiring `requirePerm`/route guards/`<Can>`),
+  `component-refactoring` (FE component > 400 lines).
+- Review, after all tasks land, before `finishing-a-development-branch`: `backend-code-review`
+  / `frontend-code-review` (or `requesting-code-review` for the whole-branch pass).
+
+Format: `**REQUIRED SKILL:** \`skill-name\`` (or a short list) as the first line under the
+task's `### TASK N: ...` heading — mirrors the plan-file-level convention already used for
+the executor skill (`> **For agentic workers:** REQUIRED SUB-SKILL: ...`).
+
 ## Backend SOP — design-time enforcement (`apps/api/src/modules/**`)
 
 When brainstorming, or writing a spec/plan, for backend work under
