@@ -11,6 +11,12 @@ import { normalizeSlug } from "../../../../lib/utils/normalize-slug.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
 import type { RequestPositionDTO, QueryPositionDTO } from "./position.schema.js";
 
+function assertValidPermissionKeys(permissions: string[]) {
+    const invalidKeys = permissions.filter((k) => !isValidPermissionKey(k));
+    if (invalidKeys.length > 0)
+        throw new ValidationError(`Permission key tidak valid: ${invalidKeys.join(", ")}`);
+}
+
 async function assertPositionNameAvailable(name: string, excludeId?: string) {
     const existing = await prisma.position.findFirst({
         where: {
@@ -22,6 +28,7 @@ async function assertPositionNameAvailable(name: string, excludeId?: string) {
 }
 
 export async function createPosition(data: RequestPositionDTO) {
+    assertValidPermissionKeys(data.permissions ?? []);
     await assertPositionNameAvailable(data.name);
 
     const slug = normalizeSlug(data.name);
@@ -99,9 +106,7 @@ export async function updatePosition(
 
 export async function updatePositionPermissions(id: string, permissions: string[]) {
     await getPosition(id);
-    const invalidKeys = permissions.filter((k) => !isValidPermissionKey(k));
-    if (invalidKeys.length > 0)
-        throw new ValidationError(`Permission key tidak valid: ${invalidKeys.join(", ")}`);
+    assertValidPermissionKeys(permissions);
 
     try {
         return await prisma.position.update({

@@ -76,6 +76,7 @@ export async function login(input: RequestLoginDTO, device: DeviceMeta) {
             status: account.status,
             role: account.position.slug,
             permissions: perms,
+            is_system: account.position.is_system,
             profile: {
                 first_name: account.user?.first_name ?? "",
                 last_name: account.user?.last_name ?? null,
@@ -200,7 +201,7 @@ export async function me(sub: string) {
         where: { id: sub },
         include: {
             user: true,
-            position: { select: { slug: true, permissions: true } },
+            position: { select: { slug: true, permissions: true, is_system: true } },
         },
     });
 
@@ -217,6 +218,7 @@ export async function me(sub: string) {
             status: account.status,
             role: account.position.slug,
             permissions: perms,
+            is_system: account.position.is_system,
             profile: {
                 first_name: account.user?.first_name ?? "",
                 last_name: account.user?.last_name ?? null,

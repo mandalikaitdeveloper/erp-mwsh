@@ -75,6 +75,25 @@ describe("POST /api/app/rbac/positions", () => {
         await prisma.division.delete({ where: { id: div.id } });
     });
 
+    test("422 on invalid permission key at create", async () => {
+        // Create must validate keys the same way PUT /:id/permissions does —
+        // otherwise unknown/legacy keys enter the DB through the create path.
+        const div = await prisma.division.create({
+            data: { name: "PosBadPermDiv", slug: `${PREFIX}-pbpd` },
+        });
+        const res = await app.request("/api/app/rbac/positions", {
+            method: "POST",
+            headers: { ...auth(superToken), ...json },
+            body: JSON.stringify({
+                division_id: div.id,
+                name: `${PREFIX} Bad Perm Pos`,
+                permissions: ["inventory:view"],
+            }),
+        });
+        expect(res.status).toBe(422);
+        await prisma.division.delete({ where: { id: div.id } });
+    });
+
     test("409 on duplicate name", async () => {
         const div = await prisma.division.create({
             data: { name: "PosDupDiv", slug: `${PREFIX}-pdd` },
