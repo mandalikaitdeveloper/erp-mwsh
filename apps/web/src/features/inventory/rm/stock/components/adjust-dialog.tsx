@@ -7,32 +7,39 @@ import { Form } from "@/components/ui/form/main";
 import { InputForm } from "@/components/ui/form/input";
 import { SelectForm } from "@/components/ui/form/select";
 import { RequestAdjustRMStockSchema, type RequestAdjustRMStockDTO } from "@erp/shared/inventory/rm/stock/stock.schema";
-import { useFormRMStockAdjust } from "../use.stock";
+import { useFormRMStockAdjust, useRMStockLocationOptions, useRMStockPickerOptions } from "../use.stock";
 import { handleApiFormError } from "@/lib/utils/error";
-import { Loader2, Save } from "lucide-react";
+import { Loader2, Save, Package } from "lucide-react";
 
 type Props = {
     open: boolean;
     onOpenChange: (open: boolean) => void;
-    rmId?: string;
+    rmBarcode?: string;
+    rmSlug?: string;
 };
 
-export function RMStockAdjustDialog({ open, onOpenChange, rmId }: Props) {
+export function RMStockAdjustDialog({ open, onOpenChange, rmBarcode, rmSlug }: Props) {
     const { mutateAsync, isPending } = useFormRMStockAdjust();
     const form = useForm<RequestAdjustRMStockDTO>({
         resolver: zodResolver(RequestAdjustRMStockSchema),
-        defaultValues: { rm_id: rmId ?? "", location_id: "", mode: "IN", qty: 0, reason: "" },
+        defaultValues: { rm_slug: rmSlug ?? "", location_slug: "", mode: "IN", qty: 0, reason: "" },
     });
 
     useEffect(() => {
-        if (rmId) form.setValue("rm_id", rmId);
-    }, [rmId, form]);
+        if (rmSlug) form.setValue("rm_slug", rmSlug);
+    }, [rmSlug, form]);
+
+    useEffect(() => {
+        if (!open) form.reset();
+    }, [open, form]);
+
+    const { options: rmOptions, isLoading: rmOptionsLoading } = useRMStockPickerOptions();
+    const { options: locationOptions, isLoading: locationsLoading } = useRMStockLocationOptions();
 
     const onSubmit = async (body: RequestAdjustRMStockDTO) => {
         try {
             await mutateAsync(body);
             onOpenChange(false);
-            form.reset();
         } catch (err) {
             handleApiFormError(err, form.setError);
         }
@@ -46,8 +53,22 @@ export function RMStockAdjustDialog({ open, onOpenChange, rmId }: Props) {
                 </DialogHeader>
                 <Form methods={form} onSubmit={form.handleSubmit(onSubmit)}>
                     <div className="space-y-4">
-                        <InputForm control={form.control} name="rm_id" label="RM ID" placeholder="UUID" disabled readOnly={!!rmId} />
-                        <InputForm control={form.control} name="location_id" label="Lokasi ID" placeholder="UUID" required />
+                        {(rmBarcode ?? rmSlug) && (
+                            <div className="flex items-center gap-2 p-3 bg-slate-50 rounded-md border border-slate-200">
+                                <Package className="h-4 w-4 text-slate-400 shrink-0" />
+                                <span className="text-sm font-medium text-slate-700 truncate">{rmBarcode ?? rmSlug}</span>
+                            </div>
+                        )}
+                        <SelectForm control={form.control} name="rm_slug" label="RM" placeholder="Pilih RM"
+                            isLoading={rmOptionsLoading}
+                            canSearching
+                            options={rmOptions}
+                        />
+                        <SelectForm control={form.control} name="location_slug" label="Lokasi" placeholder="Pilih gudang"
+                            isLoading={locationsLoading}
+                            canSearching
+                            options={locationOptions}
+                        />
                         <SelectForm control={form.control} name="mode" label="Mode" placeholder="Pilih mode"
                             options={[
                                 { value: "IN", label: "IN (Masuk)" },

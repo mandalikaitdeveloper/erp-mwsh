@@ -7,32 +7,38 @@ import { Form } from "@/components/ui/form/main";
 import { InputForm } from "@/components/ui/form/input";
 import { SelectForm } from "@/components/ui/form/select";
 import { RequestAdjustFGStockSchema, type RequestAdjustFGStockDTO } from "@erp/shared/inventory/fg/stock/stock.schema";
-import { useFormFGStockAdjust } from "../use.stock";
+import { useFormFGStockAdjust, useFGStockLocationOptions } from "../use.stock";
 import { handleApiFormError } from "@/lib/utils/error";
-import { Loader2, Save } from "lucide-react";
+import { Loader2, Save, Package } from "lucide-react";
 
 type Props = {
     open: boolean;
     onOpenChange: (open: boolean) => void;
-    fgId?: string;
+    fgName?: string;
+    fgSlug?: string;
 };
 
-export function FGStockAdjustDialog({ open, onOpenChange, fgId }: Props) {
+export function FGStockAdjustDialog({ open, onOpenChange, fgName, fgSlug }: Props) {
     const { mutateAsync, isPending } = useFormFGStockAdjust();
     const form = useForm<RequestAdjustFGStockDTO>({
         resolver: zodResolver(RequestAdjustFGStockSchema),
-        defaultValues: { fg_id: fgId ?? "", location_id: "", mode: "IN", qty: 0, reason: "" },
+        defaultValues: { fg_slug: fgSlug ?? "", location_slug: "", mode: "IN", qty: 0, reason: "" },
     });
 
     useEffect(() => {
-        if (fgId) form.setValue("fg_id", fgId);
-    }, [fgId, form]);
+        if (fgSlug) form.setValue("fg_slug", fgSlug);
+    }, [fgSlug, form]);
+
+    useEffect(() => {
+        if (!open) form.reset();
+    }, [open, form]);
+
+    const { options: locationOptions, isLoading: locationsLoading } = useFGStockLocationOptions();
 
     const onSubmit = async (body: RequestAdjustFGStockDTO) => {
         try {
             await mutateAsync(body);
             onOpenChange(false);
-            form.reset();
         } catch (err) {
             handleApiFormError(err, form.setError);
         }
@@ -46,8 +52,15 @@ export function FGStockAdjustDialog({ open, onOpenChange, fgId }: Props) {
                 </DialogHeader>
                 <Form methods={form} onSubmit={form.handleSubmit(onSubmit)}>
                     <div className="space-y-4">
-                        <InputForm control={form.control} name="fg_id" label="FG ID" placeholder="UUID" disabled readOnly={!!fgId} />
-                        <InputForm control={form.control} name="location_id" label="Lokasi ID" placeholder="UUID" required />
+                        <div className="flex items-center gap-2 p-3 bg-slate-50 rounded-md border border-slate-200">
+                            <Package className="h-4 w-4 text-slate-400 shrink-0" />
+                            <span className="text-sm font-medium text-slate-700 truncate">{fgName ?? fgSlug ?? "—"}</span>
+                        </div>
+                        <SelectForm control={form.control} name="location_slug" label="Lokasi" placeholder="Pilih lokasi"
+                            isLoading={locationsLoading}
+                            canSearching
+                            options={locationOptions}
+                        />
                         <SelectForm control={form.control} name="mode" label="Mode" placeholder="Pilih mode"
                             options={[
                                 { value: "IN", label: "IN (Masuk)" },

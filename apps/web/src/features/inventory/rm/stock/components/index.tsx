@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, useCallback } from "react";
 import { Search, FilterX } from "lucide-react";
 import { usePageTitle } from "@/components/providers/page-title";
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
@@ -6,20 +6,36 @@ import { Button } from "@/components/ui/button";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { DataTable } from "@/components/ui/table/data";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
-import { useRMStockQuery, useRMStockTableState, useRMStockSummary } from "../use.stock";
+import { useRMStockQuery, useRMStockTableState, useRMStockSummary, useRMStockLocationOptions } from "../use.stock";
 import { RMStockColumns } from "./table/columns";
 import { RMStockSummary } from "./stock-summary";
 import { RMStockAdjustDialog } from "./adjust-dialog";
+import { RMStockFilterDialog } from "./stock-filter-dialog";
 
 export function RMStockList() {
     usePageTitle("Stok RM");
     const table = useRMStockTableState();
     const { data, meta, isLoading, isFetching } = useRMStockQuery(table.queryParams);
     const summary = useRMStockSummary();
-    const [adjustRmId, setAdjustRmId] = useState<string | null>(null);
+    const [adjustRm, setAdjustRm] = useState<{ slug: string; barcode: string | null } | null>(null);
+
+    const { options: locationOptions, isLoading: locationsLoading } = useRMStockLocationOptions();
+
+    const activeFilterCount = table.location_slug ? 1 : 0;
+
+    const onApplyFilter = useCallback(
+        (filters: { location_slug?: string }) => {
+            table.patch({ location_slug: filters.location_slug || undefined, page: 1 });
+        },
+        [table.patch],
+    );
+
+    const onResetFilter = useCallback(() => {
+        table.patch({ location_slug: undefined, page: 1 });
+    }, [table.patch]);
 
     const columns = useMemo(
-        () => RMStockColumns({ sortBy: table.sortBy, sortOrder: table.sortOrder, onSort: table.onSort, onAdjust: setAdjustRmId }),
+        () => RMStockColumns({ sortBy: table.sortBy, sortOrder: table.sortOrder, onSort: table.onSort, onAdjust: setAdjustRm }),
         [table.sortBy, table.sortOrder, table.onSort],
     );
 
@@ -50,6 +66,14 @@ export function RMStockList() {
                                     className="h-9 text-xs font-medium"
                                     onChange={(e) => table.setSearch(e.target.value)} />
                             </InputGroup>
+                            <RMStockFilterDialog
+                                location_slug={table.location_slug}
+                                activeCount={activeFilterCount}
+                                locations={locationOptions}
+                                locationsLoading={locationsLoading}
+                                onApply={onApplyFilter}
+                                onReset={onResetFilter}
+                            />
                             {table.hasActiveFilters && (
                                 <Button variant="ghost" size="sm" onClick={table.resetFilters}
                                     className="h-9 px-3 font-bold text-muted-foreground hover:text-foreground">
@@ -83,9 +107,10 @@ export function RMStockList() {
             </Card>
 
             <RMStockAdjustDialog
-                open={adjustRmId !== null}
-                onOpenChange={(open) => { if (!open) setAdjustRmId(null); }}
-                rmId={adjustRmId ?? undefined}
+                open={adjustRm !== null}
+                onOpenChange={(open) => { if (!open) setAdjustRm(null); }}
+                rmBarcode={adjustRm?.barcode ?? undefined}
+                rmSlug={adjustRm?.slug}
             />
         </div>
     );

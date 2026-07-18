@@ -14,6 +14,11 @@ import type {
 } from "@erp/shared/inventory/rm/stock/stock.schema";
 import { QueryRMStockSchema } from "@erp/shared/inventory/rm/stock/stock.schema";
 import type { z } from "zod";
+import type { Option } from "@/components/ui/form/select";
+import { warehouseQueries } from "@/features/warehouse/warehouse.queries";
+import type { ResponseWarehouseDTO } from "@/features/warehouse/warehouse.schema";
+import { inventoryRmQueries } from "@/features/inventory/rm/rm.queries";
+import type { ResponseRMDTO } from "@erp/shared/inventory/rm/rm.schema";
 
 type QueryRMStockOutput = z.infer<typeof QueryRMStockSchema>;
 
@@ -80,7 +85,7 @@ export function useRMStockTableState() {
 
     const resetFilters = () => {
         setSearchInput("");
-        patch({ search: undefined, location_id: undefined, sortBy: undefined, sortOrder: undefined, page: 1 });
+        patch({ search: undefined, location_slug: undefined, sortBy: undefined, sortOrder: undefined, page: 1 });
     };
 
     const queryParams = useMemo<QueryRMStockDTO>(
@@ -88,7 +93,7 @@ export function useRMStockTableState() {
             take: Number(search.take) || 25,
             page: Number(search.page) || 1,
             search: search.search ?? undefined,
-            location_id: search.location_id ?? undefined,
+            location_slug: search.location_slug ?? undefined,
             sortBy,
             sortOrder,
         }),
@@ -102,11 +107,47 @@ export function useRMStockTableState() {
         sortOrder,
         onSort,
         resetFilters,
+        patch,
         queryParams,
         setPage: (p: number) => patch({ page: p }),
         setPageSize: (t: number) => patch({ take: t, page: 1 }),
-        hasActiveFilters: !!searchInput || !!search.location_id,
+        hasActiveFilters: !!searchInput || !!search.location_slug,
+        location_slug: search.location_slug ?? undefined,
     };
+}
+
+// Location options — RAW_MATERIAL warehouses only (no outlets for RM). Single
+// source consumed by both the list filter dialog and the adjust dialog's
+// location select — was previously duplicated inline in both components.
+export function useRMStockLocationOptions() {
+    const wh = useQuery(
+        warehouseQueries.list({ type: "RAW_MATERIAL", take: 100, sortBy: "name", sortOrder: "asc" }),
+    );
+
+    const options = useMemo<Option[]>(
+        () => (wh.data?.items ?? []).map((w: ResponseWarehouseDTO) => ({
+            value: w.slug,
+            label: `[WH] ${w.name}`,
+        })),
+        [wh.data],
+    );
+
+    return { options, isLoading: wh.isLoading };
+}
+
+// RM picker options for the adjust dialog's "switch RM" select.
+export function useRMStockPickerOptions() {
+    const rmList = useQuery(inventoryRmQueries.list({ take: 500, sortOrder: "asc" }));
+
+    const options = useMemo<Option[]>(
+        () => (rmList.data?.items ?? []).map((rm: ResponseRMDTO) => ({
+            value: rm.slug,
+            label: `${rm.name}${rm.raw_mat_category?.name ? ` - ${rm.raw_mat_category.name}` : ""}`,
+        })),
+        [rmList.data],
+    );
+
+    return { options, isLoading: rmList.isLoading };
 }
 
 // 5. QUERY WRAPPER

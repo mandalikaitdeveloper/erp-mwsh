@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, useCallback } from "react";
 import { Search, FilterX } from "lucide-react";
 import { usePageTitle } from "@/components/providers/page-title";
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
@@ -6,20 +6,36 @@ import { Button } from "@/components/ui/button";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { DataTable } from "@/components/ui/table/data";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
-import { useFGStockQuery, useFGStockTableState, useFGStockSummary } from "../use.stock";
+import { useFGStockQuery, useFGStockTableState, useFGStockSummary, useFGStockLocationOptions } from "../use.stock";
 import { FGStockColumns } from "./table/columns";
 import { FGStockSummary } from "./stock-summary";
 import { FGStockAdjustDialog } from "./adjust-dialog";
+import { FGStockFilterDialog } from "./stock-filter-dialog";
 
 export function FGStockList() {
     usePageTitle("Stok FG");
     const table = useFGStockTableState();
     const { data, meta, isLoading, isFetching } = useFGStockQuery(table.queryParams);
     const summary = useFGStockSummary();
-    const [adjustFgId, setAdjustFgId] = useState<string | null>(null);
+    const [adjustFg, setAdjustFg] = useState<{ slug: string; name: string } | null>(null);
+
+    const { options: locationOptions, isLoading: locationsLoading } = useFGStockLocationOptions();
+
+    const activeFilterCount = table.location_slug ? 1 : 0;
+
+    const onApplyFilter = useCallback(
+        (filters: { location_slug?: string }) => {
+            table.patch({ location_slug: filters.location_slug || undefined, page: 1 });
+        },
+        [table.patch],
+    );
+
+    const onResetFilter = useCallback(() => {
+        table.patch({ location_slug: undefined, page: 1 });
+    }, [table.patch]);
 
     const columns = useMemo(
-        () => FGStockColumns({ sortBy: table.sortBy, sortOrder: table.sortOrder, onSort: table.onSort, onAdjust: setAdjustFgId }),
+        () => FGStockColumns({ sortBy: table.sortBy, sortOrder: table.sortOrder, onSort: table.onSort, onAdjust: setAdjustFg }),
         [table.sortBy, table.sortOrder, table.onSort],
     );
 
@@ -50,6 +66,14 @@ export function FGStockList() {
                                     className="h-9 text-xs font-medium"
                                     onChange={(e) => table.setSearch(e.target.value)} />
                             </InputGroup>
+                            <FGStockFilterDialog
+                                location_slug={table.location_slug}
+                                activeCount={activeFilterCount}
+                                locations={locationOptions}
+                                locationsLoading={locationsLoading}
+                                onApply={onApplyFilter}
+                                onReset={onResetFilter}
+                            />
                             {table.hasActiveFilters && (
                                 <Button variant="ghost" size="sm" onClick={table.resetFilters}
                                     className="h-9 px-3 font-bold text-muted-foreground hover:text-foreground">
@@ -83,9 +107,10 @@ export function FGStockList() {
             </Card>
 
             <FGStockAdjustDialog
-                open={adjustFgId !== null}
-                onOpenChange={(open) => { if (!open) setAdjustFgId(null); }}
-                fgId={adjustFgId ?? undefined}
+                open={adjustFg !== null}
+                onOpenChange={(open) => { if (!open) setAdjustFg(null); }}
+                fgName={adjustFg?.name}
+                fgSlug={adjustFg?.slug}
             />
         </div>
     );

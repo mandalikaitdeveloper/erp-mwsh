@@ -9,7 +9,10 @@ vi.mock("../../use.stock", () => ({
     useFGStockTableState: vi.fn(),
     useFGStockQuery: vi.fn(),
     useFGStockSummary: vi.fn(),
-    useFormFGStockAdjust: vi.fn(),
+    // FGStockAdjustDialog is always mounted by FGStockList (visibility toggled via
+    // the `open` prop, not conditional render) — it destructures this unconditionally.
+    useFormFGStockAdjust: vi.fn(() => ({ mutateAsync: vi.fn(), isPending: false })),
+    useFGStockLocationOptions: vi.fn(() => ({ options: [], isLoading: false })),
 }));
 
 describe("FGStockList", () => {
@@ -23,7 +26,7 @@ describe("FGStockList", () => {
             data: { total_qty: 100, total_skus: 5, total_locations: 2 }, isLoading: false,
         } as any);
         (hooks.useFGStockQuery as any).mockReturnValue({
-            data: [{ fg_id: "1", code: "FG-1", name: "Product 1", total: 10, locations: [], updated_at: new Date() }],
+            data: [{ slug: "fg-1", code: "FG-1", name: "Product 1", total: 10, locations: [], updated_at: new Date() }],
             meta: { total: 1 }, isLoading: false, isFetching: false, isError: false, refetch: vi.fn(),
         } as any);
 

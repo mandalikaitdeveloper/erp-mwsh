@@ -12,7 +12,7 @@ const BASE = "/inventory/fg/stock";
 const toParams = (q: QueryFGStockDTO): Record<string, string> => {
     const p: Record<string, string> = {};
     if (q.search) p.search = q.search;
-    if (q.location_id) p.location_id = q.location_id;
+    if (q.location_slug) p.location_slug = q.location_slug;
     p.page = String(q.page ?? 1);
     p.take = String(q.take ?? 25);
     p.sortBy = (q.sortBy ?? "updated_at") as string;

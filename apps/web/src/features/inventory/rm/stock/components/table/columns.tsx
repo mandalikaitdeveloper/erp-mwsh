@@ -10,7 +10,7 @@ type Props = {
     sortBy: QueryRMStockDTO["sortBy"];
     sortOrder: QueryRMStockDTO["sortOrder"];
     onSort: (key: string) => void;
-    onAdjust: (rm_id: string) => void;
+    onAdjust: (rm: { slug: string; barcode: string | null }) => void;
 };
 
 export const RMStockColumns = ({ sortBy, sortOrder, onSort, onAdjust }: Props): ColumnDef<ResponseRMStockDTO>[] => [
@@ -35,8 +35,8 @@ export const RMStockColumns = ({ sortBy, sortOrder, onSort, onAdjust }: Props): 
         cell: ({ row }) => (
             <div className="flex flex-col gap-0.5">
                 {row.original.locations.map((loc) => (
-                    <span key={loc.location_id} className="text-[10px] text-slate-500">
-                        {loc.location_code}: <span className="font-mono font-bold text-slate-800">{loc.qty}</span>
+                    <span key={loc.location_code} className="text-[10px] text-slate-500">
+                        {loc.location_name}: <span className="font-mono font-bold text-slate-800">{loc.qty}</span>
                         {loc.qty < 0 && (
                             <Badge variant="destructive" className="ml-1 text-[9px] px-1 py-0">oversold</Badge>
                         )}
@@ -62,7 +62,7 @@ export const RMStockColumns = ({ sortBy, sortOrder, onSort, onAdjust }: Props): 
                 <Button
                     variant="outline" size="sm"
                     className="h-7 text-[10px] py-0 px-2 font-bold text-blue-600 hover:bg-blue-50 border-blue-200"
-                    onClick={() => onAdjust(row.original.rm_id)}
+                    onClick={() => onAdjust({ slug: row.original.slug, barcode: row.original.barcode })}
                 >
                     Adjust
                 </Button>

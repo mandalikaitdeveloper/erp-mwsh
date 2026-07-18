@@ -11,7 +11,7 @@ describe("RMStockColumns", () => {
         
         render(
             <RootProvider>
-                {locationCell.cell({ row: { original: { locations: [{ location_id: "1", location_code: "L1", qty: -5 }] } } })}
+                {locationCell.cell({ row: { original: { locations: [{ location_code: "L1", location_name: "Loc 1", qty: -5 }] } } })}
             </RootProvider>
         );
         expect(screen.getByText("oversold")).toBeTruthy();

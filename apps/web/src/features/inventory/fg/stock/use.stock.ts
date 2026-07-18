@@ -14,6 +14,11 @@ import type {
 } from "@erp/shared/inventory/fg/stock/stock.schema";
 import { QueryFGStockSchema } from "@erp/shared/inventory/fg/stock/stock.schema";
 import type { z } from "zod";
+import type { Option } from "@/components/ui/form/select";
+import { warehouseQueries } from "@/features/warehouse/warehouse.queries";
+import { outletQueries } from "@/features/outlet/outlet.queries";
+import type { ResponseWarehouseDTO } from "@/features/warehouse/warehouse.schema";
+import type { ResponseOutletDTO } from "@/features/outlet/outlet.schema";
 
 type QueryFGStockOutput = z.infer<typeof QueryFGStockSchema>;
 
@@ -80,7 +85,7 @@ export function useFGStockTableState() {
 
     const resetFilters = () => {
         setSearchInput("");
-        patch({ search: undefined, location_id: undefined, sortBy: undefined, sortOrder: undefined, page: 1 });
+        patch({ search: undefined, location_slug: undefined, sortBy: undefined, sortOrder: undefined, page: 1 });
     };
 
     const queryParams = useMemo<QueryFGStockDTO>(
@@ -88,7 +93,7 @@ export function useFGStockTableState() {
             take: Number(search.take) || 25,
             page: Number(search.page) || 1,
             search: search.search ?? undefined,
-            location_id: search.location_id ?? undefined,
+            location_slug: search.location_slug ?? undefined,
             sortBy,
             sortOrder,
         }),
@@ -102,11 +107,35 @@ export function useFGStockTableState() {
         sortOrder,
         onSort,
         resetFilters,
+        patch,
         queryParams,
         setPage: (p: number) => patch({ page: p }),
         setPageSize: (t: number) => patch({ take: t, page: 1 }),
-        hasActiveFilters: !!searchInput || !!search.location_id,
+        hasActiveFilters: !!searchInput || !!search.location_slug,
+        location_slug: search.location_slug ?? undefined,
     };
+}
+
+// Location options — FINISH_GOODS warehouses + all outlets. Single source consumed
+// by both the list filter dialog and the adjust dialog's location select — was
+// previously duplicated inline in both components.
+export function useFGStockLocationOptions() {
+    const wh = useQuery(warehouseQueries.fgOptions());
+    const out = useQuery(outletQueries.list({ take: 100, sortOrder: "asc" }));
+
+    const options = useMemo<Option[]>(() => {
+        const whOps: Option[] = (wh.data?.items ?? []).map((w: ResponseWarehouseDTO) => ({
+            value: w.slug,
+            label: `[WH] ${w.name}`,
+        }));
+        const outOps: Option[] = (out.data?.items ?? []).map((o: ResponseOutletDTO) => ({
+            value: o.code,
+            label: `[Outlet] ${o.name}`,
+        }));
+        return [...whOps, ...outOps];
+    }, [wh.data, out.data]);
+
+    return { options, isLoading: wh.isLoading || out.isLoading };
 }
 
 // 5. QUERY WRAPPER

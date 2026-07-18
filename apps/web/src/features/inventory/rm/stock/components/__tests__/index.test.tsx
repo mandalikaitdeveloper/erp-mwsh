@@ -9,7 +9,11 @@ vi.mock("../../use.stock", () => ({
     useRMStockTableState: vi.fn(),
     useRMStockQuery: vi.fn(),
     useRMStockSummary: vi.fn(),
-    useFormRMStockAdjust: vi.fn(),
+    // RMStockAdjustDialog is always mounted by RMStockList (visibility toggled via
+    // the `open` prop, not conditional render) — it destructures this unconditionally.
+    useFormRMStockAdjust: vi.fn(() => ({ mutateAsync: vi.fn(), isPending: false })),
+    useRMStockLocationOptions: vi.fn(() => ({ options: [], isLoading: false })),
+    useRMStockPickerOptions: vi.fn(() => ({ options: [], isLoading: false })),
 }));
 
 describe("RMStockList", () => {
@@ -23,7 +27,7 @@ describe("RMStockList", () => {
             data: { total_qty: 100, total_skus: 5, total_locations: 2 }, isLoading: false,
         } as any);
         (hooks.useRMStockQuery as any).mockReturnValue({
-            data: [{ rm_id: "1", barcode: "RM-1", name: "Material 1", total: 10, locations: [], updated_at: new Date() }],
+            data: [{ slug: "rm-1", barcode: "RM-1", name: "Material 1", total: 10, locations: [], updated_at: new Date() }],
             meta: { total: 1 }, isLoading: false, isFetching: false, isError: false, refetch: vi.fn(),
         } as any);
 
