@@ -87,6 +87,7 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
                         icon: Recycle,
                         items: [
                             { title: "Daftar RM", url: "/inventory/rm", icon: Recycle, perm: PERMISSIONS.inventory.rmRead },
+                            { title: "Stok RM", url: "/inventory/rm/stock", icon: Warehouse, perm: PERMISSIONS.inventory.rmRead },
                             // "Kategori RM" was removed: flamboyan has no RM-category
                             // CRUD — categories are a read-only selector created
                             // implicitly by the RM write path. Supplier master moved to
