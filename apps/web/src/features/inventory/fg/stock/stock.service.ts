@@ -9,14 +9,16 @@ import type {
 
 const BASE = "/inventory/fg/stock";
 
-const toParams = (q: QueryFGStockDTO): Record<string, string | number | boolean | undefined> => ({
-    search: q.search,
-    location_id: q.location_id,
-    page: q.page,
-    take: q.take,
-    sortBy: q.sortBy,
-    sortOrder: q.sortOrder,
-});
+const toParams = (q: QueryFGStockDTO): Record<string, string> => {
+    const p: Record<string, string> = {};
+    if (q.search) p.search = q.search;
+    if (q.location_id) p.location_id = q.location_id;
+    p.page = String(q.page ?? 1);
+    p.take = String(q.take ?? 25);
+    p.sortBy = (q.sortBy ?? "updated_at") as string;
+    p.sortOrder = (q.sortOrder ?? "desc") as string;
+    return p;
+};
 
 export const list = (params: QueryFGStockDTO): Promise<ResponseFGStockListDTO> =>
     apiFetch(BASE, { searchParams: toParams(params) });

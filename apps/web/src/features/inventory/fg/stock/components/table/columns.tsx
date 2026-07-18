@@ -1,14 +1,14 @@
-import { ColumnDef } from "@tanstack/react-table";
-import { SortableHeader } from "@/components/ui/table/sortable-header";
+import type { ColumnDef } from "@tanstack/react-table";
+import { SortableHeader } from "@/components/ui/table/sortable";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
-import type { ResponseFGStockDTO } from "@erp/shared/inventory/fg/stock/stock.schema";
+import type { ResponseFGStockDTO, QueryFGStockDTO } from "@erp/shared/inventory/fg/stock/stock.schema";
 
 type Props = {
-    sortBy: string;
-    sortOrder: string;
+    sortBy: QueryFGStockDTO["sortBy"];
+    sortOrder: QueryFGStockDTO["sortOrder"];
     onSort: (key: string) => void;
     onAdjust: (fg_id: string) => void;
 };

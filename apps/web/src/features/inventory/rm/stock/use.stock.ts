@@ -12,6 +12,10 @@ import type {
     RequestAdjustRMStockDTO,
     ResponseRMStockAdjustDTO,
 } from "@erp/shared/inventory/rm/stock/stock.schema";
+import { QueryRMStockSchema } from "@erp/shared/inventory/rm/stock/stock.schema";
+import type { z } from "zod";
+
+type QueryRMStockOutput = z.infer<typeof QueryRMStockSchema>;
 
 const ROUTE_ID = "/(application)/inventory/rm/stock/";
 const ROUTE_PATH = "/inventory/rm/stock/";
@@ -47,10 +51,10 @@ export function useRMStockTableState() {
     const navigate = useNavigate({ from: ROUTE_PATH });
     const search = useSearch({ from: ROUTE_ID });
     const patch = useCallback(
-        (next: Partial<QueryRMStockDTO>) =>
+        (next: Partial<QueryRMStockOutput>) =>
             navigate({
                 from: ROUTE_PATH,
-                search: (prev: QueryRMStockDTO) => ({ ...prev, ...next }),
+                search: (prev: QueryRMStockOutput) => ({ ...prev, ...next }),
             }),
         [navigate],
     );
@@ -81,8 +85,8 @@ export function useRMStockTableState() {
 
     const queryParams = useMemo<QueryRMStockDTO>(
         () => ({
-            take: search.take ?? 25,
-            page: search.page ?? 1,
+            take: Number(search.take) || 25,
+            page: Number(search.page) || 1,
             search: search.search ?? undefined,
             location_id: search.location_id ?? undefined,
             sortBy,

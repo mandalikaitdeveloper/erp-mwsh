@@ -1,7 +1,8 @@
+// @vitest-environment jsdom
 import { describe, test, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { RMStockColumns } from "../columns";
-import { ThemeProvider } from "@/components/providers/theme";
+import { RootProvider } from "@/components/providers";
 
 describe("RMStockColumns", () => {
     test("renders oversold badge when qty < 0", () => {
@@ -9,11 +10,11 @@ describe("RMStockColumns", () => {
         const locationCell = columns.find(c => c.id === "locations") as any;
         
         render(
-            <ThemeProvider>
+            <RootProvider>
                 {locationCell.cell({ row: { original: { locations: [{ location_id: "1", location_code: "L1", qty: -5 }] } } })}
-            </ThemeProvider>
+            </RootProvider>
         );
-        expect(screen.getByText("oversold")).toBeInTheDocument();
+        expect(screen.getByText("oversold")).toBeTruthy();
     });
 
     test("sort header calls onSort with correct key", () => {
@@ -21,7 +22,7 @@ describe("RMStockColumns", () => {
         const columns = RMStockColumns({ sortBy: "barcode", sortOrder: "desc", onSort, onAdjust: vi.fn() });
         const codeHeader = columns.find(c => c.id === "barcode") as any;
         
-        render(<ThemeProvider>{codeHeader.header()}</ThemeProvider>);
+        render(<RootProvider>{codeHeader.header()}</RootProvider>);
         const btn = screen.getByText("BARCODE");
         btn.click();
         expect(onSort).toHaveBeenCalledWith("barcode");

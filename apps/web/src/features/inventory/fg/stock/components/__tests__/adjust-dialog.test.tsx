@@ -1,8 +1,9 @@
+// @vitest-environment jsdom
 import { describe, test, expect, vi } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { FGStockAdjustDialog } from "../adjust-dialog";
 import * as hooks from "../../use.stock";
-import { ThemeProvider } from "@/components/providers/theme";
+import { RootProvider } from "@/components/providers";
 
 vi.mock("../../use.stock", () => ({
     useFormFGStockAdjust: vi.fn(),
@@ -11,13 +12,13 @@ vi.mock("../../use.stock", () => ({
 describe("FGStockAdjustDialog", () => {
     test("opens on trigger and calls useFormFGStockAdjust mutation with correct payload", async () => {
         const mutateAsync = vi.fn().mockResolvedValue({});
-        vi.mocked(hooks.useFormFGStockAdjust).mockReturnValue({
+        (hooks.useFormFGStockAdjust as any).mockReturnValue({
             mutateAsync, isPending: false,
         } as any);
 
-        render(<ThemeProvider><FGStockAdjustDialog open={true} onOpenChange={vi.fn()} fgId="uuid-123" /></ThemeProvider>);
+        render(<RootProvider><FGStockAdjustDialog open={true} onOpenChange={vi.fn()} fgId="uuid-123" /></RootProvider>);
         
-        expect(screen.getByText("Adjust Stok FG")).toBeInTheDocument();
+        expect(screen.getByText("Adjust Stok FG")).toBeTruthy();
 
         // Simulate form interaction and submit
         const locInput = screen.getByLabelText(/Lokasi ID/i);

@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Plus, Search, FilterX } from "lucide-react";
+import { Search, FilterX } from "lucide-react";
 import { usePageTitle } from "@/components/providers/page-title";
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -72,8 +72,8 @@ export function FGStockList() {
                             tableId="fg-stock-table"
                             columns={columns}
                             data={data}
-                            page={table.queryParams.page || 1}
-                            pageSize={table.queryParams.take || 25}
+                            page={Number(table.queryParams.page ?? 1)}
+                            pageSize={Number(table.queryParams.take ?? 25)}
                             total={meta?.total ?? 0}
                             onPageChange={table.setPage}
                             onPageSizeChange={table.setPageSize}

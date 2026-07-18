@@ -1,65 +1,67 @@
+// @vitest-environment jsdom
 import { describe, test, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { FGStockList } from "../index";
 import * as hooks from "../../use.stock";
-import { ThemeProvider } from "@/components/providers/theme";
+import { RootProvider } from "@/components/providers";
 
 vi.mock("../../use.stock", () => ({
     useFGStockTableState: vi.fn(),
     useFGStockQuery: vi.fn(),
     useFGStockSummary: vi.fn(),
+    useFormFGStockAdjust: vi.fn(),
 }));
 
 describe("FGStockList", () => {
     test("renders summary cards + table rows from mocked data", () => {
-        vi.mocked(hooks.useFGStockTableState).mockReturnValue({
+        (hooks.useFGStockTableState as any).mockReturnValue({
             search: "", setSearch: vi.fn(), sortBy: "updated_at", sortOrder: "desc",
             onSort: vi.fn(), resetFilters: vi.fn(), queryParams: { page: 1, take: 25, sortBy: "updated_at", sortOrder: "desc" },
             setPage: vi.fn(), setPageSize: vi.fn(), hasActiveFilters: false,
         });
-        vi.mocked(hooks.useFGStockSummary).mockReturnValue({
+        (hooks.useFGStockSummary as any).mockReturnValue({
             data: { total_qty: 100, total_skus: 5, total_locations: 2 }, isLoading: false,
         } as any);
-        vi.mocked(hooks.useFGStockQuery).mockReturnValue({
+        (hooks.useFGStockQuery as any).mockReturnValue({
             data: [{ fg_id: "1", code: "FG-1", name: "Product 1", total: 10, locations: [], updated_at: new Date() }],
             meta: { total: 1 }, isLoading: false, isFetching: false, isError: false, refetch: vi.fn(),
         } as any);
 
-        render(<ThemeProvider><FGStockList /></ThemeProvider>);
-        expect(screen.getByText("Total Qty")).toBeInTheDocument();
-        expect(screen.getByText("Product 1")).toBeInTheDocument();
+        render(<RootProvider><FGStockList /></RootProvider>);
+        expect(screen.getByText("Total Qty")).toBeTruthy();
+        expect(screen.getByText("Product 1")).toBeTruthy();
     });
 
     test("loading skeleton while isLoading", () => {
-        vi.mocked(hooks.useFGStockTableState).mockReturnValue({
+        (hooks.useFGStockTableState as any).mockReturnValue({
             search: "", setSearch: vi.fn(), sortBy: "updated_at", sortOrder: "desc",
             onSort: vi.fn(), resetFilters: vi.fn(), queryParams: { page: 1, take: 25, sortBy: "updated_at", sortOrder: "desc" },
             setPage: vi.fn(), setPageSize: vi.fn(), hasActiveFilters: false,
         });
-        vi.mocked(hooks.useFGStockSummary).mockReturnValue({ data: undefined, isLoading: true } as any);
-        vi.mocked(hooks.useFGStockQuery).mockReturnValue({
+        (hooks.useFGStockSummary as any).mockReturnValue({ data: undefined, isLoading: true } as any);
+        (hooks.useFGStockQuery as any).mockReturnValue({
             data: [], meta: undefined, isLoading: true, isFetching: true, isError: false, refetch: vi.fn(),
         } as any);
 
-        const { container } = render(<ThemeProvider><FGStockList /></ThemeProvider>);
+        const { container } = render(<RootProvider><FGStockList /></RootProvider>);
         // Skeleton logic varies, just verify it renders without crashing
-        expect(container).toBeInTheDocument();
+        expect(container).toBeTruthy();
     });
 
     test("empty state when items=[]", () => {
-        vi.mocked(hooks.useFGStockTableState).mockReturnValue({
+        (hooks.useFGStockTableState as any).mockReturnValue({
             search: "", setSearch: vi.fn(), sortBy: "updated_at", sortOrder: "desc",
             onSort: vi.fn(), resetFilters: vi.fn(), queryParams: { page: 1, take: 25, sortBy: "updated_at", sortOrder: "desc" },
             setPage: vi.fn(), setPageSize: vi.fn(), hasActiveFilters: false,
         });
-        vi.mocked(hooks.useFGStockSummary).mockReturnValue({
+        (hooks.useFGStockSummary as any).mockReturnValue({
             data: { total_qty: 0, total_skus: 0, total_locations: 0 }, isLoading: false,
         } as any);
-        vi.mocked(hooks.useFGStockQuery).mockReturnValue({
+        (hooks.useFGStockQuery as any).mockReturnValue({
             data: [], meta: { total: 0 }, isLoading: false, isFetching: false, isError: false, refetch: vi.fn(),
         } as any);
 
-        const { container } = render(<ThemeProvider><FGStockList /></ThemeProvider>);
-        expect(container).toBeInTheDocument();
+        const { container } = render(<RootProvider><FGStockList /></RootProvider>);
+        expect(container).toBeTruthy();
     });
 });

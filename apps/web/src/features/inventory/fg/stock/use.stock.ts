@@ -12,6 +12,10 @@ import type {
     RequestAdjustFGStockDTO,
     ResponseFGStockAdjustDTO,
 } from "@erp/shared/inventory/fg/stock/stock.schema";
+import { QueryFGStockSchema } from "@erp/shared/inventory/fg/stock/stock.schema";
+import type { z } from "zod";
+
+type QueryFGStockOutput = z.infer<typeof QueryFGStockSchema>;
 
 const ROUTE_ID = "/(application)/inventory/fg/stock/";
 const ROUTE_PATH = "/inventory/fg/stock/";
@@ -47,10 +51,10 @@ export function useFGStockTableState() {
     const navigate = useNavigate({ from: ROUTE_PATH });
     const search = useSearch({ from: ROUTE_ID });
     const patch = useCallback(
-        (next: Partial<QueryFGStockDTO>) =>
+        (next: Partial<QueryFGStockOutput>) =>
             navigate({
                 from: ROUTE_PATH,
-                search: (prev: QueryFGStockDTO) => ({ ...prev, ...next }),
+                search: (prev: QueryFGStockOutput) => ({ ...prev, ...next }),
             }),
         [navigate],
     );
@@ -81,8 +85,8 @@ export function useFGStockTableState() {
 
     const queryParams = useMemo<QueryFGStockDTO>(
         () => ({
-            take: search.take ?? 25,
-            page: search.page ?? 1,
+            take: Number(search.take) || 25,
+            page: Number(search.page) || 1,
             search: search.search ?? undefined,
             location_id: search.location_id ?? undefined,
             sortBy,

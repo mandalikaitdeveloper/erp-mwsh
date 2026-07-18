@@ -1,8 +1,9 @@
+// @vitest-environment jsdom
 import { describe, test, expect, vi } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { RMStockAdjustDialog } from "../adjust-dialog";
 import * as hooks from "../../use.stock";
-import { ThemeProvider } from "@/components/providers/theme";
+import { RootProvider } from "@/components/providers";
 
 vi.mock("../../use.stock", () => ({
     useFormRMStockAdjust: vi.fn(),
@@ -11,15 +12,14 @@ vi.mock("../../use.stock", () => ({
 describe("RMStockAdjustDialog", () => {
     test("opens on trigger and calls useFormRMStockAdjust mutation with correct payload", async () => {
         const mutateAsync = vi.fn().mockResolvedValue({});
-        vi.mocked(hooks.useFormRMStockAdjust).mockReturnValue({
+        (hooks.useFormRMStockAdjust as any).mockReturnValue({
             mutateAsync, isPending: false,
         } as any);
 
-        render(<ThemeProvider><RMStockAdjustDialog open={true} onOpenChange={vi.fn()} rmId="uuid-123" /></ThemeProvider>);
+        render(<RootProvider><RMStockAdjustDialog open={true} onOpenChange={vi.fn()} rmId="uuid-123" /></RootProvider>);
         
-        expect(screen.getByText("Adjust Stok RM")).toBeInTheDocument();
+        expect(screen.getByText("Adjust Stok RM")).toBeTruthy();
 
-        // Simulate form interaction and submit
         const locInput = screen.getByLabelText(/Lokasi ID/i);
         fireEvent.change(locInput, { target: { value: "loc-123" } });
 

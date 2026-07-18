@@ -1,7 +1,8 @@
+// @vitest-environment jsdom
 import { describe, test, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { FGStockColumns } from "../columns";
-import { ThemeProvider } from "@/components/providers/theme";
+import { RootProvider } from "@/components/providers";
 // We need a test harness for columns, typically we render a simple table
 
 describe("FGStockColumns", () => {
@@ -9,12 +10,12 @@ describe("FGStockColumns", () => {
         const columns = FGStockColumns({ sortBy: "code", sortOrder: "desc", onSort: vi.fn(), onAdjust: vi.fn() });
         const locationCell = columns.find(c => c.id === "locations") as any;
         
-        const { container } = render(
-            <ThemeProvider>
+        render(
+            <RootProvider>
                 {locationCell.cell({ row: { original: { locations: [{ location_id: "1", location_code: "L1", qty: -5 }] } } })}
-            </ThemeProvider>
+            </RootProvider>
         );
-        expect(screen.getByText("oversold")).toBeInTheDocument();
+        expect(screen.getByText("oversold")).toBeTruthy();
     });
 
     test("sort header calls onSort with correct key", () => {
@@ -22,7 +23,7 @@ describe("FGStockColumns", () => {
         const columns = FGStockColumns({ sortBy: "code", sortOrder: "desc", onSort, onAdjust: vi.fn() });
         const codeHeader = columns.find(c => c.id === "code") as any;
         
-        render(<ThemeProvider>{codeHeader.header()}</ThemeProvider>);
+        render(<RootProvider>{codeHeader.header()}</RootProvider>);
         // SortableHeader usually renders a button with the label
         const btn = screen.getByText("FG CODE");
         btn.click();
