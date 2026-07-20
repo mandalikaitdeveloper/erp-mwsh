@@ -1,5 +1,6 @@
 import { useMemo, useState, useCallback } from "react";
 import { Search, FilterX } from "lucide-react";
+import { Link } from "@tanstack/react-router";
 import { usePageTitle } from "@/components/providers/page-title";
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -61,6 +62,13 @@ export function FGStockList() {
                     <p className="text-sm text-muted-foreground font-medium">
                         Monitor stok Finish Goods per lokasi.
                     </p>
+                </div>
+                <div className="flex items-center gap-2">
+                    <Button variant="outline" size="sm" asChild className="font-bold border-border shadow-none">
+                        <Link to="/inventory/fg/stock/summary" search={{ page: 1, take: 25, sortBy: "code", sortOrder: "asc" }}>
+                            Lihat Summary
+                        </Link>
+                    </Button>
                 </div>
             </div>
 
