@@ -5,6 +5,7 @@ import type {
   ResponseRMStockImportPreviewDTO,
   ResponseEnqueueRMStockImportDTO,
   ResponseRMStockImportStatusDTO,
+  RequestExecuteRMStockImportDTO,
 } from "@erp/shared/inventory/rm/stock/import/import.schema";
 
 const BASE = "/inventory/rm/stock/import";
@@ -21,11 +22,11 @@ export const getPreview = (
   apiFetch(`${BASE}/preview/${importId}`);
 
 export const execute = (
-  importId: string,
+  body: RequestExecuteRMStockImportDTO,
 ): Promise<ResponseEnqueueRMStockImportDTO> =>
   apiFetch(`${BASE}/execute`, {
     method: "POST",
-    json: { import_id: importId },
+    json: body,
   });
 
 export const getStatus = (

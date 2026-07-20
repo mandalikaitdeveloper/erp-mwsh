@@ -18,11 +18,21 @@ type Props = {
     rmSlug?: string;
 };
 
+function last7MonthOptions(): { value: string; label: string }[] {
+    const now = new Date();
+    const names = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+    return Array.from({ length: 7 }, (_, i) => {
+        const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+        const value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+        return { value, label: `${names[d.getMonth()]} ${d.getFullYear()}` };
+    });
+}
+
 export function RMStockAdjustDialog({ open, onOpenChange, rmBarcode, rmSlug }: Props) {
     const { mutateAsync, isPending } = useFormRMStockAdjust();
     const form = useForm<RequestAdjustRMStockDTO>({
         resolver: zodResolver(RequestAdjustRMStockSchema),
-        defaultValues: { rm_slug: rmSlug ?? "", location_slug: "", mode: "IN", qty: 0, reason: "" },
+        defaultValues: { rm_slug: rmSlug ?? "", location_slug: "", period_month: last7MonthOptions()[0]!.value, mode: "IN", qty: 0, reason: "" },
     });
 
     useEffect(() => {
@@ -69,6 +79,14 @@ export function RMStockAdjustDialog({ open, onOpenChange, rmBarcode, rmSlug }: P
                             canSearching
                             options={locationOptions}
                         />
+                        <SelectForm control={form.control} name="period_month" label="Bulan" placeholder="Bulan berjalan"
+                            options={last7MonthOptions()}
+                        />
+                        {form.watch("period_month") && form.watch("period_month") !== last7MonthOptions()[0]!.value && (
+                            <div className="text-xs font-medium text-amber-700 bg-amber-50 border border-amber-200 rounded-md p-2">
+                                Koreksi bulan lalu tidak otomatis memperbarui bulan-bulan sesudahnya — cek manual jika perlu.
+                            </div>
+                        )}
                         <SelectForm control={form.control} name="mode" label="Mode" placeholder="Pilih mode"
                             options={[
                                 { value: "IN", label: "IN (Masuk)" },

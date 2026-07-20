@@ -80,12 +80,12 @@ export function RMStockImportWizard() {
     }
   };
 
-  const onExecute = async () => {
+  const onExecute = async (period_month: string) => {
     if (!importId) return;
     transitioned.current = false;
     setShown(0);
     try {
-      await execute.mutateAsync(importId);
+      await execute.mutateAsync({ import_id: importId, period_month });
       setStep("execute");
     } catch {
       // Error surfaced via execute mutation's onError

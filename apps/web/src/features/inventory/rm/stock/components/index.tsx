@@ -7,8 +7,21 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/in
 import { DataTable } from "@/components/ui/table/data";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
 import { useRMStockQuery, useRMStockTableState, useRMStockSummary, useRMStockLocationOptions } from "../use.stock";
+import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
+import { Link } from "@tanstack/react-router";
 import { RMStockColumns } from "./table/columns";
-import { RMStockSummary } from "./stock-summary";
+import { RMStockAdjustDialog } from "./adjust-dialog";
+import { RMStockFilterDialog } from "./stock-filter-dialog";
+
+function last7MonthOptions(): { value: string; label: string }[] {
+    const now = new Date();
+    const names = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+    return Array.from({ length: 7 }, (_, i) => {
+        const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+        const value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+        return { value, label: `${names[d.getMonth()]} ${d.getFullYear()}` };
+    });
+}
 import { RMStockAdjustDialog } from "./adjust-dialog";
 import { RMStockFilterDialog } from "./stock-filter-dialog";
 
@@ -16,7 +29,6 @@ export function RMStockList() {
     usePageTitle("Stok RM");
     const table = useRMStockTableState();
     const { data, meta, isLoading, isFetching } = useRMStockQuery(table.queryParams);
-    const summary = useRMStockSummary();
     const [adjustRm, setAdjustRm] = useState<{ slug: string; barcode: string | null } | null>(null);
 
     const { options: locationOptions, isLoading: locationsLoading } = useRMStockLocationOptions();
@@ -38,6 +50,7 @@ export function RMStockList() {
         () => RMStockColumns({ sortBy: table.sortBy, sortOrder: table.sortOrder, onSort: table.onSort, onAdjust: setAdjustRm }),
         [table.sortBy, table.sortOrder, table.onSort],
     );
+    const monthOptions = useMemo(() => last7MonthOptions(), []);
 
     const isTableLoading = isLoading || isFetching;
 
@@ -52,9 +65,14 @@ export function RMStockList() {
                         Monitor stok Raw Material per lokasi.
                     </p>
                 </div>
+                <div className="flex items-center gap-2">
+                    <Button variant="outline" size="sm" asChild className="font-bold border-border shadow-none">
+                        <Link to="/inventory/rm/stock/summary" search={{ page: 1, take: 25, sortBy: "barcode", sortOrder: "asc" }}>
+                            Lihat Summary
+                        </Link>
+                    </Button>
+                </div>
             </div>
-
-            <RMStockSummary data={summary.data} isLoading={summary.isLoading} />
 
             <Card className="rounded-md border-border shadow-none">
                 <CardHeader className="p-4 md:p-6 space-y-4">
@@ -66,6 +84,16 @@ export function RMStockList() {
                                     className="h-9 text-xs font-medium"
                                     onChange={(e) => table.setSearch(e.target.value)} />
                             </InputGroup>
+                            <Select value={table.queryParams.period_month ?? monthOptions[0]!.value} onValueChange={(v) => table.setPeriodMonth(v)}>
+                                <SelectTrigger className="h-9 w-40 text-xs font-medium bg-white">
+                                    <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {monthOptions.map((m) => (
+                                        <SelectItem key={m.value} value={m.value} className="text-xs">{m.label}</SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
                             <RMStockFilterDialog
                                 location_slug={table.location_slug}
                                 activeCount={activeFilterCount}
