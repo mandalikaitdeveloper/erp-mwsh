@@ -9,16 +9,7 @@ import type {
 } from "@erp/shared/inventory/rm/stock/import/import.schema";
 import { useState } from "react";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
-
-function last7MonthOptions(): { value: string; label: string }[] {
-  const now = new Date();
-  const names = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
-  return Array.from({ length: 7 }, (_, i) => {
-    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-    const value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-    return { value, label: `${names[d.getMonth()]} ${d.getFullYear()}` };
-  });
-}
+import { last7MonthOptions } from "@/shared/period-month-options";
 
 interface PreviewStepProps {
   previewData: ResponseRMStockImportPreviewDTO | undefined;

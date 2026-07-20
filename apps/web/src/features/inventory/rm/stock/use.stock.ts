@@ -13,8 +13,9 @@ import type {
     ResponseRMStockAdjustDTO,
     QueryRMStockSummaryDTO,
 } from "@erp/shared/inventory/rm/stock/stock.schema";
-import { QueryRMStockSchema } from "@erp/shared/inventory/rm/stock/stock.schema";
+import { QueryRMStockSchema, QueryRMStockSummarySchema } from "@erp/shared/inventory/rm/stock/stock.schema";
 import type { z } from "zod";
+import { last7MonthOptions } from "@/shared/period-month-options";
 import type { Option } from "@/components/ui/form/select";
 import { warehouseQueries } from "@/features/warehouse/warehouse.queries";
 import type { ResponseWarehouseDTO } from "@/features/warehouse/warehouse.schema";
@@ -22,6 +23,7 @@ import { inventoryRmQueries } from "@/features/inventory/rm/rm.queries";
 import type { ResponseRMDTO } from "@erp/shared/inventory/rm/rm.schema";
 
 type QueryRMStockOutput = z.infer<typeof QueryRMStockSchema>;
+type QueryRMStockSummaryOutput = z.infer<typeof QueryRMStockSummarySchema>;
 
 const ROUTE_ID = "/(application)/inventory/rm/stock/";
 const ROUTE_PATH = "/inventory/rm/stock/";
@@ -114,7 +116,7 @@ export function useRMStockTableState() {
         setPage: (p: number) => patch({ page: p }),
         setPageSize: (t: number) => patch({ take: t, page: 1 }),
         setPeriodMonth: (m: string | undefined) => patch({ period_month: m, page: 1 }),
-        hasActiveFilters: !!searchInput || !!search.location_slug,
+        hasActiveFilters: !!searchInput || !!search.location_slug || (!!search.period_month && search.period_month !== last7MonthOptions()[0]?.value),
         location_slug: search.location_slug ?? undefined,
     };
 }
@@ -173,10 +175,10 @@ export function useRMStockSummaryTableState() {
     const navigate = useNavigate({ from: SUMMARY_ROUTE_PATH });
     const search = useSearch({ from: SUMMARY_ROUTE_ID });
     const patch = useCallback(
-        (next: Partial<QueryRMStockSummaryDTO>) =>
+        (next: Partial<QueryRMStockSummaryOutput>) =>
             navigate({
                 from: SUMMARY_ROUTE_PATH,
-                search: (prev: QueryRMStockSummaryDTO) => ({ ...prev, ...next }),
+                search: (prev: QueryRMStockSummaryOutput) => ({ ...prev, ...next }),
             }),
         [navigate],
     );

@@ -5,6 +5,10 @@ import { FGStockList } from "../index";
 import * as hooks from "../../use.stock";
 import { RootProvider } from "@/components/providers";
 
+vi.mock("@tanstack/react-router", () => ({
+    Link: ({ children }: any) => <a>{children}</a>,
+}));
+
 vi.mock("../../use.stock", () => ({
     useFGStockTableState: vi.fn(),
     useFGStockQuery: vi.fn(),
@@ -31,7 +35,7 @@ describe("FGStockList", () => {
         } as any);
 
         render(<RootProvider><FGStockList /></RootProvider>);
-        expect(screen.getByText("Total Qty")).toBeTruthy();
+        expect(screen.getByText("Stok FG")).toBeTruthy();
         expect(screen.getByText("Product 1")).toBeTruthy();
     });
 

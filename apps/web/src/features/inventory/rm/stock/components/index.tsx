@@ -6,24 +6,13 @@ import { Button } from "@/components/ui/button";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { DataTable } from "@/components/ui/table/data";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
-import { useRMStockQuery, useRMStockTableState, useRMStockSummary, useRMStockLocationOptions } from "../use.stock";
+import { useRMStockQuery, useRMStockTableState, useRMStockLocationOptions } from "../use.stock";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
 import { Link } from "@tanstack/react-router";
 import { RMStockColumns } from "./table/columns";
 import { RMStockAdjustDialog } from "./adjust-dialog";
 import { RMStockFilterDialog } from "./stock-filter-dialog";
-
-function last7MonthOptions(): { value: string; label: string }[] {
-    const now = new Date();
-    const names = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
-    return Array.from({ length: 7 }, (_, i) => {
-        const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-        const value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-        return { value, label: `${names[d.getMonth()]} ${d.getFullYear()}` };
-    });
-}
-import { RMStockAdjustDialog } from "./adjust-dialog";
-import { RMStockFilterDialog } from "./stock-filter-dialog";
+import { last7MonthOptions } from "@/shared/period-month-options";
 
 export function RMStockList() {
     usePageTitle("Stok RM");

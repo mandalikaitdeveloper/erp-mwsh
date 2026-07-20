@@ -4,11 +4,11 @@ import type { ResponseRMStockSummaryDTO } from "@erp/shared/inventory/rm/stock/s
 export function RMStockSummaryColumns(): ColumnDef<ResponseRMStockSummaryDTO>[] {
     return [
         {
-            accessorKey: "code",
+            accessorKey: "barcode",
             header: "Code",
             cell: ({ row }) => (
                 <div className="flex flex-col">
-                    <span className="text-sm font-bold text-slate-800">{row.original.code}</span>
+                    <span className="text-sm font-bold text-slate-800">{row.original.barcode ?? "—"}</span>
                     <span className="text-[11px] text-muted-foreground">{row.original.name}</span>
                 </div>
             ),
@@ -18,20 +18,21 @@ export function RMStockSummaryColumns(): ColumnDef<ResponseRMStockSummaryDTO>[] 
 }
 
 function row0MonthColumns(): ColumnDef<ResponseRMStockSummaryDTO>[] {
-    const names = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
-    return Array.from({ length: 7 }, (_, i) => i).map((i) => ({
-        id: `month-${i}`,
-        header: () => {
-            return "";
-        },
+    const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+    const now = new Date();
+    const months = Array.from({ length: 7 }, (_, i) => {
+        const d = new Date(now.getFullYear(), now.getMonth() - (6 - i), 1);
+        return { label: `${MONTH_NAMES[d.getMonth()]!} ${d.getFullYear()}`, idx: i };
+    });
+    return months.map((m) => ({
+        id: `month-${m.idx}`,
+        header: m.label,
         cell: ({ row }) => {
-            const m = row.original.months[i];
-            if (!m) return null;
-            const [y, mo] = m.period_month.split("-").map(Number);
+            const mon = row.original.months[m.idx];
+            if (!mon) return null;
             return (
                 <div className="text-right tabular-nums">
-                    <div className="text-[9px] uppercase text-muted-foreground">{names[mo! - 1]} {y}</div>
-                    <div className="text-sm font-bold text-slate-800">{m.total_qty.toLocaleString()}</div>
+                    <div className="text-sm font-bold text-slate-800">{mon.total_qty.toLocaleString()}</div>
                 </div>
             );
         },

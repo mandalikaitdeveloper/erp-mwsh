@@ -13,8 +13,9 @@ import type {
     ResponseFGStockAdjustDTO,
     QueryFGStockSummaryDTO,
 } from "@erp/shared/inventory/fg/stock/stock.schema";
-import { QueryFGStockSchema } from "@erp/shared/inventory/fg/stock/stock.schema";
+import { QueryFGStockSchema, QueryFGStockSummarySchema } from "@erp/shared/inventory/fg/stock/stock.schema";
 import type { z } from "zod";
+import { last7MonthOptions } from "@/shared/period-month-options";
 import type { Option } from "@/components/ui/form/select";
 import { warehouseQueries } from "@/features/warehouse/warehouse.queries";
 import { outletQueries } from "@/features/outlet/outlet.queries";
@@ -22,6 +23,7 @@ import type { ResponseWarehouseDTO } from "@/features/warehouse/warehouse.schema
 import type { ResponseOutletDTO } from "@/features/outlet/outlet.schema";
 
 type QueryFGStockOutput = z.infer<typeof QueryFGStockSchema>;
+type QueryFGStockSummaryOutput = z.infer<typeof QueryFGStockSummarySchema>;
 
 const ROUTE_ID = "/(application)/inventory/fg/stock/";
 const ROUTE_PATH = "/inventory/fg/stock/";
@@ -114,7 +116,7 @@ export function useFGStockTableState() {
         setPage: (p: number) => patch({ page: p }),
         setPageSize: (t: number) => patch({ take: t, page: 1 }),
         setPeriodMonth: (m: string | undefined) => patch({ period_month: m, page: 1 }),
-        hasActiveFilters: !!searchInput || !!search.location_slug,
+        hasActiveFilters: !!searchInput || !!search.location_slug || (!!search.period_month && search.period_month !== last7MonthOptions()[0]?.value),
         location_slug: search.location_slug ?? undefined,
     };
 }
@@ -162,10 +164,10 @@ export function useFGStockSummaryTableState() {
     const navigate = useNavigate({ from: SUMMARY_ROUTE_PATH });
     const search = useSearch({ from: SUMMARY_ROUTE_ID });
     const patch = useCallback(
-        (next: Partial<QueryFGStockSummaryDTO>) =>
+        (next: Partial<QueryFGStockSummaryOutput>) =>
             navigate({
                 from: SUMMARY_ROUTE_PATH,
-                search: (prev: QueryFGStockSummaryDTO) => ({ ...prev, ...next }),
+                search: (prev: QueryFGStockSummaryOutput) => ({ ...prev, ...next }),
             }),
         [navigate],
     );

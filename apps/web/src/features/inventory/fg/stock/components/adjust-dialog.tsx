@@ -10,6 +10,7 @@ import { RequestAdjustFGStockSchema, type RequestAdjustFGStockDTO } from "@erp/s
 import { useFormFGStockAdjust, useFGStockLocationOptions } from "../use.stock";
 import { handleApiFormError } from "@/lib/utils/error";
 import { Loader2, Save, Package } from "lucide-react";
+import { last7MonthOptions } from "@/shared/period-month-options";
 
 type Props = {
     open: boolean;
@@ -17,16 +18,6 @@ type Props = {
     fgName?: string;
     fgSlug?: string;
 };
-
-function last7MonthOptions(): { value: string; label: string }[] {
-    const now = new Date();
-    const names = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
-    return Array.from({ length: 7 }, (_, i) => {
-        const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-        const value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-        return { value, label: `${names[d.getMonth()]} ${d.getFullYear()}` };
-    });
-}
 
 export function FGStockAdjustDialog({ open, onOpenChange, fgName, fgSlug }: Props) {
     const { mutateAsync, isPending } = useFormFGStockAdjust();

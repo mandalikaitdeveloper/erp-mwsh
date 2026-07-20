@@ -18,20 +18,21 @@ export function FGStockSummaryColumns(): ColumnDef<ResponseFGStockSummaryDTO>[] 
 }
 
 function row0MonthColumns(): ColumnDef<ResponseFGStockSummaryDTO>[] {
-    const names = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
-    return Array.from({ length: 7 }, (_, i) => i).map((i) => ({
-        id: `month-${i}`,
-        header: () => {
-            return "";
-        },
+    const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+    const now = new Date();
+    const months = Array.from({ length: 7 }, (_, i) => {
+        const d = new Date(now.getFullYear(), now.getMonth() - (6 - i), 1);
+        return { label: `${MONTH_NAMES[d.getMonth()]!} ${d.getFullYear()}`, idx: i };
+    });
+    return months.map((m) => ({
+        id: `month-${m.idx}`,
+        header: m.label,
         cell: ({ row }) => {
-            const m = row.original.months[i];
-            if (!m) return null;
-            const [y, mo] = m.period_month.split("-").map(Number);
+            const mon = row.original.months[m.idx];
+            if (!mon) return null;
             return (
                 <div className="text-right tabular-nums">
-                    <div className="text-[9px] uppercase text-muted-foreground">{names[mo! - 1]} {y}</div>
-                    <div className="text-sm font-bold text-slate-800">{m.total_qty.toLocaleString()}</div>
+                    <div className="text-sm font-bold text-slate-800">{mon.total_qty.toLocaleString()}</div>
                 </div>
             );
         },
