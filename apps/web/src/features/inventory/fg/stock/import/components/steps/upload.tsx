@@ -1,0 +1,100 @@
+// apps/web/src/features/inventory/fg/stock/import/components/steps/upload.tsx
+import { useState } from "react";
+import { Upload, FileText, Loader2 } from "lucide-react";
+import { Card, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+
+interface UploadStepProps {
+  onUpload: (e: React.ChangeEvent<HTMLInputElement> | File) => void;
+  isPending: boolean;
+}
+
+export function UploadStep({ onUpload, isPending }: UploadStepProps) {
+  const [isDragging, setIsDragging] = useState(false);
+
+  const handleDragOver = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(true);
+  };
+  const handleDragLeave = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(false);
+  };
+  const handleDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(false);
+    const droppedFile = e.dataTransfer.files?.[0];
+    if (droppedFile) onUpload(droppedFile);
+  };
+
+  return (
+    <Card
+      className={cn(
+        "border-dashed border-2 transition-all duration-200 bg-slate-50/30 rounded-md shadow-none",
+        isDragging
+          ? "border-primary bg-primary/5 scale-[1.01]"
+          : "border-slate-200",
+      )}
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDrop}
+    >
+      <CardContent className="flex flex-col items-center justify-center py-20 gap-6">
+        <div
+          className={cn(
+            "p-5 rounded-full transition-colors duration-200",
+            isDragging
+              ? "bg-primary text-white"
+              : "bg-primary/10 text-primary",
+          )}
+        >
+          <Upload className="w-12 h-12" />
+        </div>
+        <div className="text-center">
+          <h3 className="text-xl font-bold text-slate-800 uppercase tracking-tight">
+            {isDragging ? "Lepas file di sini" : "Upload file stock opname"}
+          </h3>
+          <p className="text-sm text-slate-500 max-w-md mt-2">
+            Seret dan lepas file CSV di sini, atau klik tombol di bawah.
+            Kolom wajib: CODE, LOCATION, QTY.
+          </p>
+        </div>
+        <div className="flex flex-col items-center gap-4">
+          <input
+            type="file"
+            id="file-upload-fg-stock"
+            className="hidden"
+            accept=".csv"
+            onChange={onUpload}
+            disabled={isPending}
+          />
+          <Button
+            size="lg"
+            className="font-black uppercase tracking-widest px-10 bg-primary hover:bg-primary/90 text-white shadow-none transition-all"
+            asChild
+            disabled={isPending}
+          >
+            <label
+              htmlFor="file-upload-fg-stock"
+              className="cursor-pointer flex items-center"
+            >
+              {isPending ? (
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              ) : (
+                <FileText className="mr-2 h-4 w-4" />
+              )}
+              Pilih File
+            </label>
+          </Button>
+          <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">
+            Format: CSV (Max 10MB)
+          </p>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}

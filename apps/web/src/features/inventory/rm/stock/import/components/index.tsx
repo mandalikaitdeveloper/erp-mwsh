@@ -1,35 +1,21 @@
 // apps/web/src/features/inventory/rm/stock/import/components/index.tsx
 import { useState, useEffect, useRef } from "react";
-import {
-  Upload,
-  FileText,
-  CheckCircle2,
-  AlertCircle,
-  Loader2,
-  ArrowRight,
-  ChevronLeft,
-  Check,
-  Info,
-} from "lucide-react";
+import { Check, ChevronLeft } from "lucide-react";
 import { useNavigate } from "@tanstack/react-router";
 import { useSetAtom } from "jotai";
 import { errorAtom } from "@/shared/store";
 import { usePageTitle } from "@/components/providers/page-title";
-import {
-  Card,
-  CardHeader,
-  CardContent,
-  CardFooter,
-} from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Progress } from "@/components/ui/progress";
-import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import {
   useRMStockImportActions,
   useRMStockImportPreview,
   useRMStockImportStatus,
 } from "../use.import";
+import { UploadStep } from "./steps/upload";
+import { PreviewStep } from "./steps/preview";
+import { ExecuteStep } from "./steps/execute";
+import { ResultStep } from "./steps/result";
 
 type Step = "upload" | "preview" | "execute" | "result";
 
@@ -39,7 +25,6 @@ export function RMStockImportWizard() {
   const setError = useSetAtom(errorAtom);
   const [step, setStep] = useState<Step>("upload");
   const [importId, setImportId] = useState<string | null>(null);
-  const [isDragging, setIsDragging] = useState(false);
 
   const { preview, execute, invalidateRMStock } = useRMStockImportActions();
   const { data: previewData, isLoading: previewLoading } =
@@ -93,24 +78,6 @@ export function RMStockImportWizard() {
     } catch {
       // Error surfaced via preview mutation's onError
     }
-  };
-
-  const handleDragOver = (e: React.DragEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    setIsDragging(true);
-  };
-  const handleDragLeave = (e: React.DragEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    setIsDragging(false);
-  };
-  const handleDrop = (e: React.DragEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    setIsDragging(false);
-    const droppedFile = e.dataTransfer.files?.[0];
-    if (droppedFile) onUpload(droppedFile);
   };
 
   const onExecute = async () => {
@@ -197,304 +164,28 @@ export function RMStockImportWizard() {
       {renderHeader()}
 
       {step === "upload" && (
-        <Card
-          className={cn(
-            "border-dashed border-2 transition-all duration-200 bg-slate-50/30 rounded-md shadow-none",
-            isDragging
-              ? "border-primary bg-primary/5 scale-[1.01]"
-              : "border-slate-200",
-          )}
-          onDragOver={handleDragOver}
-          onDragLeave={handleDragLeave}
-          onDrop={handleDrop}
-        >
-          <CardContent className="flex flex-col items-center justify-center py-20 gap-6">
-            <div
-              className={cn(
-                "p-5 rounded-full transition-colors duration-200",
-                isDragging
-                  ? "bg-primary text-white"
-                  : "bg-primary/10 text-primary",
-              )}
-            >
-              <Upload className="w-12 h-12" />
-            </div>
-            <div className="text-center">
-              <h3 className="text-xl font-bold text-slate-800 uppercase tracking-tight">
-                {isDragging ? "Lepas file di sini" : "Upload file stock opname"}
-              </h3>
-              <p className="text-sm text-slate-500 max-w-md mt-2">
-                Seret dan lepas file CSV di sini, atau klik tombol di bawah.
-                Kolom wajib: BARCODE, LOCATION, QTY.
-              </p>
-            </div>
-            <div className="flex flex-col items-center gap-4">
-              <input
-                type="file"
-                id="file-upload-rm-stock"
-                className="hidden"
-                accept=".csv"
-                onChange={onUpload}
-                disabled={preview.isPending}
-              />
-              <Button
-                size="lg"
-                className="font-black uppercase tracking-widest px-10 bg-primary hover:bg-primary/90 text-white shadow-none transition-all"
-                asChild
-                disabled={preview.isPending}
-              >
-                <label
-                  htmlFor="file-upload-rm-stock"
-                  className="cursor-pointer flex items-center"
-                >
-                  {preview.isPending ? (
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  ) : (
-                    <FileText className="mr-2 h-4 w-4" />
-                  )}
-                  Pilih File
-                </label>
-              </Button>
-              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">
-                Format: CSV (Max 10MB)
-              </p>
-            </div>
-          </CardContent>
-        </Card>
+        <UploadStep onUpload={onUpload} isPending={preview.isPending} />
       )}
 
       {step === "preview" && (
-        <div className="flex flex-col gap-4 animate-in fade-in slide-in-from-bottom-2">
-          <div className="flex items-center gap-3">
-            <Badge
-              variant="outline"
-              className="bg-primary/5 text-primary border-primary/20 px-3 py-1 text-[10px] font-black uppercase tracking-widest rounded-full"
-            >
-              {previewData?.total} Baris ditemukan
-            </Badge>
-            <Badge
-              variant="outline"
-              className="bg-emerald-50 text-emerald-700 border-emerald-200 px-3 py-1 text-[10px] font-black uppercase tracking-widest rounded-full"
-            >
-              {previewData?.valid} Valid
-            </Badge>
-            {previewData?.invalid && previewData.invalid > 0 ? (
-              <Badge
-                variant="outline"
-                className="bg-red-50 text-red-700 border-red-200 px-3 py-1 text-[10px] font-black uppercase tracking-widest rounded-full"
-              >
-                {previewData.invalid} Invalid
-              </Badge>
-            ) : null}
-          </div>
-
-          <Card className="rounded-md border-slate-200 overflow-hidden shadow-none">
-            <CardContent className="p-0 max-h-[500px] overflow-auto">
-              {previewLoading ? (
-                <div className="flex flex-col items-center justify-center py-20 gap-3">
-                  <Loader2 className="h-8 w-8 animate-spin text-primary" />
-                  <span className="text-sm font-medium text-slate-400">
-                    Memuat preview...
-                  </span>
-                </div>
-              ) : (
-                <table className="w-full text-left border-collapse">
-                  <thead className="sticky top-0 bg-slate-50 z-10 border-b border-slate-200">
-                    <tr>
-                      <th className="p-3 text-[9px] font-black uppercase tracking-widest text-slate-400">
-                        Status
-                      </th>
-                      <th className="p-3 text-[9px] font-black uppercase tracking-widest text-slate-400">
-                        Barcode
-                      </th>
-                      <th className="p-3 text-[9px] font-black uppercase tracking-widest text-slate-400">
-                        Lokasi
-                      </th>
-                      <th className="p-3 text-[9px] font-black uppercase tracking-widest text-slate-400">
-                        Qty
-                      </th>
-                      <th className="p-3 text-[9px] font-black uppercase tracking-widest text-slate-400">
-                        Error
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {previewData?.rows?.map((row, i) => (
-                      <tr
-                        key={i}
-                        className={cn(
-                          "border-b border-slate-100 last:border-0 hover:bg-slate-50/50 transition-colors",
-                          row.errors.length > 0 && "bg-red-50/30",
-                        )}
-                      >
-                        <td className="p-3">
-                          {row.errors.length > 0 ? (
-                            <AlertCircle className="w-4 h-4 text-red-500" />
-                          ) : (
-                            <CheckCircle2 className="w-4 h-4 text-emerald-500" />
-                          )}
-                        </td>
-                        <td className="p-3 font-mono text-[10px] font-bold text-slate-500 whitespace-nowrap">
-                          {row.barcode}
-                        </td>
-                        <td className="p-3 text-xs text-slate-500 whitespace-nowrap">
-                          {row.location}
-                        </td>
-                        <td className="p-3 text-sm font-bold text-slate-800">
-                          {row.qty}
-                        </td>
-                        <td className="p-3 max-w-[240px]">
-                          {row.errors.map((err, j) => (
-                            <p
-                              key={j}
-                              className="text-[10px] text-red-600 font-medium leading-tight mb-1"
-                            >
-                              • {err}
-                            </p>
-                          ))}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-            </CardContent>
-          </Card>
-
-          <div className="flex justify-between items-center mt-4">
-            <Button
-              variant="ghost"
-              onClick={() => setStep("upload")}
-              className="font-bold text-slate-500 hover:bg-slate-100 rounded-md px-6"
-            >
-              Ganti File
-            </Button>
-            <Button
-              size="lg"
-              className="font-black uppercase tracking-widest px-10 bg-primary hover:bg-primary/90 text-white shadow-none transition-all"
-              onClick={onExecute}
-              disabled={execute.isPending || !previewData?.valid}
-            >
-              Execute Import <ArrowRight className="ml-2 h-4 w-4" />
-            </Button>
-          </div>
-        </div>
+        <PreviewStep
+          previewData={previewData}
+          previewLoading={previewLoading}
+          onCancel={() => setStep("upload")}
+          onExecute={onExecute}
+          isPending={execute.isPending}
+        />
       )}
 
       {step === "execute" && (
-        <Card className="animate-in zoom-in-95 rounded-md border-slate-200 shadow-none bg-white">
-          <CardContent className="flex flex-col items-center justify-center py-20 gap-8">
-            <div className="relative">
-              <div className="w-20 h-20 rounded-full border-4 border-slate-100 flex items-center justify-center">
-                <Loader2 className="w-10 h-10 text-primary animate-spin" />
-              </div>
-              <div className="absolute -bottom-2 -right-2 bg-white rounded-full p-1 border border-slate-100">
-                <div className="bg-primary/10 rounded-full p-1.5 text-[10px] font-black text-primary">
-                  {shown}%
-                </div>
-              </div>
-            </div>
-            <div className="text-center w-full max-w-sm space-y-4">
-              <h3 className="text-lg font-bold text-slate-800 uppercase tracking-tight">
-                Sedang Memproses Import
-              </h3>
-              <p className="text-sm text-slate-500">
-                Mohon jangan tutup halaman ini.
-              </p>
-              <Progress
-                value={shown}
-                className="h-2 rounded-full bg-slate-100"
-              />
-              <div className="flex justify-between text-[10px] font-black uppercase tracking-widest text-slate-400">
-                <span>Status: {statusData?.state}</span>
-                <span>{shown}% Selesai</span>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
+        <ExecuteStep shown={shown} statusData={statusData} />
       )}
 
       {step === "result" && (
-        <Card className="animate-in fade-in slide-in-from-top-4 rounded-md border-slate-200 shadow-none bg-white overflow-hidden">
-          <CardHeader className="text-center pb-0 pt-10">
-            <div className="mx-auto p-5 bg-emerald-50 rounded-full w-fit mb-6 border border-emerald-100">
-              <CheckCircle2 className="w-12 h-12 text-emerald-600" />
-            </div>
-            <h2 className="text-2xl font-bold text-slate-800 uppercase tracking-tight">
-              Import Selesai!
-            </h2>
-            <p className="text-sm text-slate-500 mt-1 font-medium">
-              Stok berhasil diperbarui.
-            </p>
-          </CardHeader>
-          <CardContent className="py-10">
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-              <div className="p-5 bg-slate-50 rounded-md border border-slate-100 text-center">
-                <p className="text-[10px] font-black uppercase tracking-widest text-slate-400 mb-2">
-                  Total
-                </p>
-                <p className="text-3xl font-black text-slate-800">
-                  {result?.total}
-                </p>
-              </div>
-              <div className="p-5 bg-emerald-50 rounded-md border border-emerald-100 text-center">
-                <p className="text-[10px] font-black uppercase tracking-widest text-emerald-700 mb-2">
-                  Applied
-                </p>
-                <p className="text-3xl font-black text-emerald-700">
-                  {result?.applied}
-                </p>
-              </div>
-              <div className="p-5 bg-blue-50 rounded-md border border-blue-100 text-center">
-                <p className="text-[10px] font-black uppercase tracking-widest text-blue-700 mb-2">
-                  Unchanged
-                </p>
-                <p className="text-3xl font-black text-blue-700">
-                  {result?.unchanged}
-                </p>
-              </div>
-              <div className="p-5 bg-amber-50 rounded-md border border-amber-100 text-center">
-                <p className="text-[10px] font-black uppercase tracking-widest text-amber-700 mb-2">
-                  Skipped
-                </p>
-                <p className="text-3xl font-black text-amber-700">
-                  {result?.skipped}
-                </p>
-              </div>
-            </div>
-            {result?.warnings && result.warnings.length > 0 && (
-              <div className="mt-8 p-5 bg-amber-50 border border-amber-200 rounded-md">
-                <div className="flex items-center gap-2 mb-4">
-                  <div className="p-1 bg-amber-200/50 rounded-md">
-                    <Info className="w-4 h-4 text-amber-800" />
-                  </div>
-                  <h4 className="text-[11px] font-black text-amber-900 uppercase tracking-widest">
-                    Peringatan ({result.warnings.length})
-                  </h4>
-                </div>
-                <div className="space-y-2 max-h-[150px] overflow-auto pr-2">
-                  {result.warnings.map((w, i) => (
-                    <p
-                      key={i}
-                      className="text-xs text-amber-800 font-medium leading-relaxed"
-                    >
-                      • {w}
-                    </p>
-                  ))}
-                </div>
-              </div>
-            )}
-          </CardContent>
-          <CardFooter className="flex justify-center pb-12 pt-4 bg-slate-50/50 border-t border-slate-100">
-            <Button
-              size="lg"
-              className="font-black uppercase tracking-widest px-16 bg-slate-800 hover:bg-slate-900 text-white shadow-none rounded-md transition-all"
-              onClick={() => navigate({ to: "/inventory/rm/stock", search: { page: 1, take: 50, sortBy: "updated_at", sortOrder: "desc" } })}
-            >
-              Tutup & Kembali
-            </Button>
-          </CardFooter>
-        </Card>
+        <ResultStep
+          result={result}
+          onClose={() => navigate({ to: "/inventory/rm/stock", search: { page: 1, take: 50, sortBy: "updated_at", sortOrder: "desc" } })}
+        />
       )}
     </div>
   );
