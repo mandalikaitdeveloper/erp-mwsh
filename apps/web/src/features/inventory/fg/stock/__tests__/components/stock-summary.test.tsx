@@ -1,0 +1,91 @@
+import { render, screen, waitFor } from "@testing-library/react";
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { FGStockSummaryPage } from "../../components/stock-summary";
+import * as stockQueries from "../../stock.queries";
+import * as stockHooks from "../../use.stock";
+import type { ResponseFGStockSummaryDTO } from "@erp/shared/inventory/fg/stock/stock.schema";
+
+vi.mock("../../stock.queries");
+vi.mock("../../use.stock", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("../../use.stock")>();
+    return {
+        ...actual,
+        useFGStockSummaryQuery: vi.fn(),
+        useFGStockSummaryTableState: vi.fn(),
+    };
+});
+vi.mock("@/components/providers/page-title", () => ({
+    usePageTitle: vi.fn(),
+}));
+
+describe("FGStockSummaryPage", () => {
+    let queryClient: QueryClient;
+
+    beforeEach(() => {
+        queryClient = new QueryClient({
+            defaultOptions: { queries: { retry: false } },
+        });
+        vi.clearAllMocks();
+
+        const mockState = {
+            queryParams: { page: 1, take: 25, sortBy: "code" as const, sortOrder: "asc" as const },
+            search: "",
+            setSearch: vi.fn(),
+            setPage: vi.fn(),
+            setPageSize: vi.fn(),
+            onSort: vi.fn(),
+            sortBy: "code",
+            sortOrder: "asc",
+        };
+        vi.mocked(stockHooks.useFGStockSummaryTableState).mockReturnValue(mockState as any);
+    });
+
+    const renderComponent = () =>
+        render(
+            <QueryClientProvider client={queryClient}>
+                <FGStockSummaryPage />
+            </QueryClientProvider>,
+        );
+
+    it("renders table with data", async () => {
+        const mockData: ResponseFGStockSummaryDTO = {
+            code: "FG-01",
+            name: "Barang A",
+            months: [
+                { period_month: "2026-07", total_qty: 100 },
+                { period_month: "2026-06", total_qty: 150 },
+            ],
+        };
+
+        vi.mocked(stockHooks.useFGStockSummaryQuery).mockReturnValue({
+            data: [mockData],
+            meta: { total: 1, page: 1, take: 25 },
+            isLoading: false,
+            isFetching: false,
+        } as any);
+
+        renderComponent();
+        expect(screen.getByText("Summary Stok FG")).toBeInTheDocument();
+        expect(screen.getByPlaceholderText(/Cari FG code/i)).toBeInTheDocument();
+        
+        await waitFor(() => {
+            expect(screen.getByText("FG-01")).toBeInTheDocument();
+            expect(screen.getByText("Barang A")).toBeInTheDocument();
+            expect(screen.getByText("100")).toBeInTheDocument();
+            expect(screen.getByText("150")).toBeInTheDocument();
+        });
+    });
+
+    it("renders loading state", () => {
+        vi.mocked(stockHooks.useFGStockSummaryQuery).mockReturnValue({
+            data: [],
+            meta: undefined,
+            isLoading: true,
+            isFetching: true,
+        } as any);
+
+        const { container } = renderComponent();
+        expect(container.querySelector(".animate-pulse")).toBeInTheDocument();
+    });
+});

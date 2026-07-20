@@ -1,0 +1,93 @@
+import { render, screen, waitFor } from "@testing-library/react";
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { RMStockSummaryPage } from "../../components/stock-summary";
+import * as stockQueries from "../../stock.queries";
+import * as stockHooks from "../../use.stock";
+import type { ResponseRMStockSummaryDTO } from "@erp/shared/inventory/rm/stock/stock.schema";
+
+vi.mock("../../stock.queries");
+vi.mock("../../use.stock", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("../../use.stock")>();
+    return {
+        ...actual,
+        useRMStockSummaryQuery: vi.fn(),
+        useRMStockSummaryTableState: vi.fn(),
+    };
+});
+vi.mock("@/components/providers/page-title", () => ({
+    usePageTitle: vi.fn(),
+}));
+
+describe("RMStockSummaryPage", () => {
+    let queryClient: QueryClient;
+
+    beforeEach(() => {
+        queryClient = new QueryClient({
+            defaultOptions: { queries: { retry: false } },
+        });
+        vi.clearAllMocks();
+
+        const mockState = {
+            queryParams: { page: 1, take: 25, sortBy: "barcode" as const, sortOrder: "asc" as const },
+            search: "",
+            setSearch: vi.fn(),
+            setPage: vi.fn(),
+            setPageSize: vi.fn(),
+            onSort: vi.fn(),
+            sortBy: "barcode",
+            sortOrder: "asc",
+        };
+        vi.mocked(stockHooks.useRMStockSummaryTableState).mockReturnValue(mockState as any);
+    });
+
+    const renderComponent = () =>
+        render(
+            <QueryClientProvider client={queryClient}>
+                <RMStockSummaryPage />
+            </QueryClientProvider>,
+        );
+
+    it("renders table with data", async () => {
+        const mockData: ResponseRMStockSummaryDTO = {
+            barcode: "RM-01",
+            name: "Bahan B",
+            category: "Kertas",
+            code: "RMB",
+            months: [
+                { period_month: "2026-07", total_qty: 200 },
+                { period_month: "2026-06", total_qty: 250 },
+            ],
+        };
+
+        vi.mocked(stockHooks.useRMStockSummaryQuery).mockReturnValue({
+            data: [mockData],
+            meta: { total: 1, page: 1, take: 25 },
+            isLoading: false,
+            isFetching: false,
+        } as any);
+
+        renderComponent();
+        expect(screen.getByText("Summary Stok RM")).toBeInTheDocument();
+        expect(screen.getByPlaceholderText(/Cari RM barcode/i)).toBeInTheDocument();
+        
+        await waitFor(() => {
+            expect(screen.getByText("RM-01")).toBeInTheDocument();
+            expect(screen.getByText("Bahan B")).toBeInTheDocument();
+            expect(screen.getByText("200")).toBeInTheDocument();
+            expect(screen.getByText("250")).toBeInTheDocument();
+        });
+    });
+
+    it("renders loading state", () => {
+        vi.mocked(stockHooks.useRMStockSummaryQuery).mockReturnValue({
+            data: [],
+            meta: undefined,
+            isLoading: true,
+            isFetching: true,
+        } as any);
+
+        const { container } = renderComponent();
+        expect(container.querySelector(".animate-pulse")).toBeInTheDocument();
+    });
+});
