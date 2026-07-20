@@ -7,16 +7,25 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/in
 import { DataTable } from "@/components/ui/table/data";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
 import { useFGStockQuery, useFGStockTableState, useFGStockSummary, useFGStockLocationOptions } from "../use.stock";
+import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
 import { FGStockColumns } from "./table/columns";
-import { FGStockSummary } from "./stock-summary";
 import { FGStockAdjustDialog } from "./adjust-dialog";
 import { FGStockFilterDialog } from "./stock-filter-dialog";
+
+function last7MonthOptions(): { value: string; label: string }[] {
+    const now = new Date();
+    const names = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+    return Array.from({ length: 7 }, (_, i) => {
+        const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+        const value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+        return { value, label: `${names[d.getMonth()]} ${d.getFullYear()}` };
+    });
+}
 
 export function FGStockList() {
     usePageTitle("Stok FG");
     const table = useFGStockTableState();
     const { data, meta, isLoading, isFetching } = useFGStockQuery(table.queryParams);
-    const summary = useFGStockSummary();
     const [adjustFg, setAdjustFg] = useState<{ slug: string; name: string } | null>(null);
 
     const { options: locationOptions, isLoading: locationsLoading } = useFGStockLocationOptions();
@@ -38,6 +47,7 @@ export function FGStockList() {
         () => FGStockColumns({ sortBy: table.sortBy, sortOrder: table.sortOrder, onSort: table.onSort, onAdjust: setAdjustFg }),
         [table.sortBy, table.sortOrder, table.onSort],
     );
+    const monthOptions = useMemo(() => last7MonthOptions(), []);
 
     const isTableLoading = isLoading || isFetching;
 
@@ -54,8 +64,6 @@ export function FGStockList() {
                 </div>
             </div>
 
-            <FGStockSummary data={summary.data} isLoading={summary.isLoading} />
-
             <Card className="rounded-md border-border shadow-none">
                 <CardHeader className="p-4 md:p-6 space-y-4">
                     <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between bg-slate-50/50 p-4 rounded-md border border-slate-100">
@@ -66,6 +74,16 @@ export function FGStockList() {
                                     className="h-9 text-xs font-medium"
                                     onChange={(e) => table.setSearch(e.target.value)} />
                             </InputGroup>
+                            <Select value={table.queryParams.period_month ?? monthOptions[0]!.value} onValueChange={(v) => table.setPeriodMonth(v)}>
+                                <SelectTrigger className="h-9 w-40 text-xs font-medium bg-white">
+                                    <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {monthOptions.map((m) => (
+                                        <SelectItem key={m.value} value={m.value} className="text-xs">{m.label}</SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
                             <FGStockFilterDialog
                                 location_slug={table.location_slug}
                                 activeCount={activeFilterCount}
