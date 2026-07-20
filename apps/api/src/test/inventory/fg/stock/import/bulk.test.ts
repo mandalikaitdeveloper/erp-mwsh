@@ -32,7 +32,7 @@ async function seedWh(slugSuffix: string) {
   });
 }
 
-const BULK_SIZES = [91, 92, 93, 94, 95, 96];
+const BULK_SIZES = [91, 92, 93, 94, 95, 96, 97];
 
 beforeEach(async () => {
   await prisma.stockMovement.deleteMany({ where: { created_by: ACTOR } });
@@ -231,5 +231,37 @@ describe("applyFGStockImport", () => {
       where: { fg_id_location_id: { fg_id: fg.id, location_id: wh.id } },
     });
     expect([150, 160]).toContain(stock!.qty);
+  });
+
+  test("concurrent same-row lazy-seed — both succeed via upsert ON CONFLICT", async () => {
+    const fg = await seedFg("7");
+    const wh = await seedWh("7");
+
+    const [r1, r2] = await Promise.all([
+      applyFGStockImport(
+        [{ fg_id: fg.id, location_id: wh.id, qty: 50 }],
+        ACTOR,
+      ),
+      applyFGStockImport(
+        [{ fg_id: fg.id, location_id: wh.id, qty: 50 }],
+        ACTOR,
+      ),
+    ]);
+
+    const totalApplied = r1.applied + r2.applied;
+    const totalUnchanged = r1.unchanged + r2.unchanged;
+    const totalSkipped = r1.skipped + r2.skipped;
+    expect(totalApplied + totalUnchanged).toBe(2);
+    expect(totalSkipped).toBe(0);
+
+    const movements = await prisma.stockMovement.count({
+      where: { entity_id: fg.id, location_id: wh.id },
+    });
+    expect(movements).toBe(totalApplied);
+
+    const stock = await prisma.fGStock.findUnique({
+      where: { fg_id_location_id: { fg_id: fg.id, location_id: wh.id } },
+    });
+    expect(stock!.qty).toBe(50);
   });
 });

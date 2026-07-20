@@ -89,6 +89,14 @@ describe("stockImportService.preview", () => {
       statusCode: 400,
     });
   });
+
+  test("throws 413 when rows exceed MAX_ROWS", async () => {
+    const rows = Array.from({ length: 5001 }, (_, i) => `ROW-${i},LOC-${i},1`).join("\n");
+    const buffer = Buffer.from("CODE,LOCATION,QTY\n" + rows);
+    await expect(importService.preview(buffer, ACTOR)).rejects.toMatchObject({
+      statusCode: 413,
+    });
+  });
 });
 
 describe("stockImportService.execute", () => {

@@ -6,6 +6,7 @@ import {
   BadRequestError,
   NotFoundError,
   ConflictError,
+  PayloadTooLargeError,
 } from "../../../../../../lib/errors.js";
 import {
   enqueueFGStockImport,
@@ -47,7 +48,7 @@ export const preview = async (
 
   const dataRows = rawRows.slice(1).filter((r) => r.some((c) => c.trim()));
   if (dataRows.length > MAX_ROWS) {
-    throw new BadRequestError(`File melebihi batas maksimum ${MAX_ROWS} baris`);
+    throw new PayloadTooLargeError(`File melebihi batas maksimum ${MAX_ROWS} baris`);
   }
 
   const colIdx = {

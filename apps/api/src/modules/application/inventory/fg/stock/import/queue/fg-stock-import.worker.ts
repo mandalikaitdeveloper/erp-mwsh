@@ -23,6 +23,7 @@ export async function processFGStockImportJob(
 
   await job.updateProgress(10);
 
+  await ImportCacheService.extendTTL(PREFIX, import_id, 1800);
   const cache = await ImportCacheService.get<ResponseFGStockImportPreviewDTO>(
     PREFIX,
     import_id,
@@ -31,8 +32,6 @@ export async function processFGStockImportJob(
   if (!cache || cache.valid <= 0) {
     throw new Error("Cache tidak ditemukan atau tidak ada baris valid");
   }
-
-  await ImportCacheService.extendTTL(PREFIX, import_id, 1800);
   await job.updateProgress(20);
 
   const validRows = cache.rows.filter((r) => r.errors.length === 0);
@@ -117,11 +116,11 @@ export const createFGStockImportWorker = () => {
 
   worker.on("failed", async (job) => {
     if (!job) return;
-    const importId = (job.data as FGStockImportJobPayload).import_id;
+    const importId = FGStockImportJobPayloadSchema.safeParse(job.data).data?.import_id;
     await redisClient.del(`${PREFIX}:lock:${importId}`).catch((e: unknown) => {
       logger.error("FG stock import: gagal release lock saat job failed", {
         importId,
-        error: (e as Error).message,
+        error: e instanceof Error ? e.message : String(e),
       });
     });
   });

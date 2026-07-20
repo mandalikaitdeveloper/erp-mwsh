@@ -50,11 +50,17 @@ export async function applyRMStockImport(
   const reason = monthYearReason();
   let applied = 0;
   let unchanged = 0;
+  let skipped = 0;
   const warnings: string[] = [];
 
   for (const row of grouped.values()) {
     try {
       await prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`
+          SELECT pg_advisory_xact_lock(
+            hashtext(CONCAT(${row.rm_id}::text, ':', ${row.location_id}::text))::bigint
+          )
+        `;
         const locked = await tx.$queryRaw<LockedRow[]>`
           SELECT qty, qty_before FROM rm_stocks
           WHERE rm_id = ${row.rm_id} AND location_id = ${row.location_id}
@@ -110,6 +116,7 @@ export async function applyRMStockImport(
         err instanceof Prisma.PrismaClientKnownRequestError &&
         err.code === "P2002"
       ) {
+        skipped++;
         warnings.push(
           `Konflik pada RM ${row.rm_id} @ lokasi ${row.location_id} — baris dilewati`,
         );
@@ -119,5 +126,5 @@ export async function applyRMStockImport(
     }
   }
 
-  return { applied, unchanged, skipped: 0, warnings };
+  return { applied, unchanged, skipped, warnings };
 }

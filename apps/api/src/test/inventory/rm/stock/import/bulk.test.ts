@@ -214,4 +214,36 @@ describe("applyRMStockImport", () => {
     });
     expect([150, 160]).toContain(Number(stock!.qty));
   });
+
+  test("concurrent same-row lazy-seed — both succeed via upsert ON CONFLICT", async () => {
+    const rm = await seedRm("7");
+    const wh = await seedWh("7");
+
+    const [r1, r2] = await Promise.all([
+      applyRMStockImport(
+        [{ rm_id: rm.id, location_id: wh.id, qty: 50 }],
+        ACTOR,
+      ),
+      applyRMStockImport(
+        [{ rm_id: rm.id, location_id: wh.id, qty: 50 }],
+        ACTOR,
+      ),
+    ]);
+
+    const totalApplied = r1.applied + r2.applied;
+    const totalUnchanged = r1.unchanged + r2.unchanged;
+    const totalSkipped = r1.skipped + r2.skipped;
+    expect(totalApplied + totalUnchanged).toBe(2);
+    expect(totalSkipped).toBe(0);
+
+    const movements = await prisma.stockMovement.count({
+      where: { entity_id: rm.id, location_id: wh.id },
+    });
+    expect(movements).toBe(totalApplied);
+
+    const stock = await prisma.rMStock.findUnique({
+      where: { rm_id_location_id: { rm_id: rm.id, location_id: wh.id } },
+    });
+    expect(Number(stock!.qty)).toBe(50);
+  });
 });

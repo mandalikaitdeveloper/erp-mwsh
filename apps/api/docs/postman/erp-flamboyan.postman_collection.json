@@ -4181,6 +4181,148 @@
 							"name": "Stock",
 							"item": [
 								{
+									"name": "Import",
+									"item": [
+										{
+											"name": "Preview Upload",
+											"request": {
+												"method": "POST",
+												"header": [
+													{
+														"key": "Authorization",
+														"value": "Bearer {{access_token}}",
+														"type": "text"
+													}
+												],
+												"body": {
+													"mode": "formdata",
+													"formdata": [
+														{
+															"key": "file",
+															"type": "file",
+															"src": []
+														}
+													]
+												},
+												"url": {
+													"raw": "{{base_url}}/api/app/inventory/fg/stock/import/preview",
+													"host": [
+														"{{base_url}}"
+													],
+													"path": [
+														"api",
+														"app",
+														"inventory",
+														"fg",
+														"stock",
+														"import",
+														"preview"
+													]
+												}
+											},
+											"response": []
+										},
+										{
+											"name": "Get Preview Rows",
+											"request": {
+												"method": "GET",
+												"header": [
+													{
+														"key": "Authorization",
+														"value": "Bearer {{access_token}}",
+														"type": "text"
+													}
+												],
+												"url": {
+													"raw": "{{base_url}}/api/app/inventory/fg/stock/import/preview/{{import_id}}",
+													"host": [
+														"{{base_url}}"
+													],
+													"path": [
+														"api",
+														"app",
+														"inventory",
+														"fg",
+														"stock",
+														"import",
+														"preview",
+														"{{import_id}}"
+													]
+												}
+											},
+											"response": []
+										},
+										{
+											"name": "Execute Import",
+											"request": {
+												"method": "POST",
+												"header": [
+													{
+														"key": "Authorization",
+														"value": "Bearer {{access_token}}",
+														"type": "text"
+													}
+												],
+												"body": {
+													"mode": "raw",
+													"raw": "{\n  \"import_id\": \"{{import_id}}\"\n}",
+													"options": {
+														"raw": {
+															"language": "json"
+														}
+													}
+												},
+												"url": {
+													"raw": "{{base_url}}/api/app/inventory/fg/stock/import/execute",
+													"host": [
+														"{{base_url}}"
+													],
+													"path": [
+														"api",
+														"app",
+														"inventory",
+														"fg",
+														"stock",
+														"import",
+														"execute"
+													]
+												}
+											},
+											"response": []
+										},
+										{
+											"name": "Get Import Status",
+											"request": {
+												"method": "GET",
+												"header": [
+													{
+														"key": "Authorization",
+														"value": "Bearer {{access_token}}",
+														"type": "text"
+													}
+												],
+												"url": {
+													"raw": "{{base_url}}/api/app/inventory/fg/stock/import/status/{{import_id}}",
+													"host": [
+														"{{base_url}}"
+													],
+													"path": [
+														"api",
+														"app",
+														"inventory",
+														"fg",
+														"stock",
+														"import",
+														"status",
+														"{{import_id}}"
+													]
+												}
+											},
+											"response": []
+										}
+									]
+								},
+								{
 									"name": "List FG Stock",
 									"request": {
 										"method": "GET",
@@ -5128,6 +5270,148 @@
 						{
 							"name": "Stock",
 							"item": [
+								{
+									"name": "Import",
+									"item": [
+										{
+											"name": "Preview Upload",
+											"request": {
+												"method": "POST",
+												"header": [
+													{
+														"key": "Authorization",
+														"value": "Bearer {{access_token}}",
+														"type": "text"
+													}
+												],
+												"body": {
+													"mode": "formdata",
+													"formdata": [
+														{
+															"key": "file",
+															"type": "file",
+															"src": []
+														}
+													]
+												},
+												"url": {
+													"raw": "{{base_url}}/api/app/inventory/rm/stock/import/preview",
+													"host": [
+														"{{base_url}}"
+													],
+													"path": [
+														"api",
+														"app",
+														"inventory",
+														"rm",
+														"stock",
+														"import",
+														"preview"
+													]
+												}
+											},
+											"response": []
+										},
+										{
+											"name": "Get Preview Rows",
+											"request": {
+												"method": "GET",
+												"header": [
+													{
+														"key": "Authorization",
+														"value": "Bearer {{access_token}}",
+														"type": "text"
+													}
+												],
+												"url": {
+													"raw": "{{base_url}}/api/app/inventory/rm/stock/import/preview/{{import_id}}",
+													"host": [
+														"{{base_url}}"
+													],
+													"path": [
+														"api",
+														"app",
+														"inventory",
+														"rm",
+														"stock",
+														"import",
+														"preview",
+														"{{import_id}}"
+													]
+												}
+											},
+											"response": []
+										},
+										{
+											"name": "Execute Import",
+											"request": {
+												"method": "POST",
+												"header": [
+													{
+														"key": "Authorization",
+														"value": "Bearer {{access_token}}",
+														"type": "text"
+													}
+												],
+												"body": {
+													"mode": "raw",
+													"raw": "{\n  \"import_id\": \"{{import_id}}\"\n}",
+													"options": {
+														"raw": {
+															"language": "json"
+														}
+													}
+												},
+												"url": {
+													"raw": "{{base_url}}/api/app/inventory/rm/stock/import/execute",
+													"host": [
+														"{{base_url}}"
+													],
+													"path": [
+														"api",
+														"app",
+														"inventory",
+														"rm",
+														"stock",
+														"import",
+														"execute"
+													]
+												}
+											},
+											"response": []
+										},
+										{
+											"name": "Get Import Status",
+											"request": {
+												"method": "GET",
+												"header": [
+													{
+														"key": "Authorization",
+														"value": "Bearer {{access_token}}",
+														"type": "text"
+													}
+												],
+												"url": {
+													"raw": "{{base_url}}/api/app/inventory/rm/stock/import/status/{{import_id}}",
+													"host": [
+														"{{base_url}}"
+													],
+													"path": [
+														"api",
+														"app",
+														"inventory",
+														"rm",
+														"stock",
+														"import",
+														"status",
+														"{{import_id}}"
+													]
+												}
+											},
+											"response": []
+										}
+									]
+								},
 								{
 									"name": "List RM Stock",
 									"request": {
