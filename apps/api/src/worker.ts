@@ -15,6 +15,8 @@ import { createSupplierFragranceImportWorker } from './modules/application/suppl
 import { createSupplierSheetSyncWorker } from './modules/application/suppliers/sheet/sheet.worker.js';
 import { createSupplierFragranceSheetSyncWorker } from './modules/application/suppliers/fragrance/sheet/sheet.worker.js';
 import { createRMSheetSyncWorker } from './modules/application/inventory/rm/sheet/sheet.worker.js';
+import { createFGStockImportWorker } from './modules/application/inventory/fg/stock/import/queue/fg-stock-import.worker.js';
+import { createRMStockImportWorker } from './modules/application/inventory/rm/stock/import/queue/rm-stock-import.worker.js';
 
 const workers: Worker[] = [];
 
@@ -64,6 +66,8 @@ attachWorkerLogging(QUEUES.FG_SHEET_SYNC, createFGSheetSyncWorker());
 attachWorkerLogging(QUEUES.FG_IMPORT, createFGImportWorker());
 attachWorkerLogging(QUEUES.RM_IMPORT, createRMImportWorker());
 attachWorkerLogging(QUEUES.RM_SHEET_SYNC, createRMSheetSyncWorker());
+attachWorkerLogging(QUEUES.FG_STOCK_IMPORT, createFGStockImportWorker());
+attachWorkerLogging(QUEUES.RM_STOCK_IMPORT, createRMStockImportWorker());
 attachWorkerLogging(QUEUES.SUPPLIER_IMPORT, createSupplierImportWorker());
 attachWorkerLogging(QUEUES.SUPPLIER_FRAGRANCE_IMPORT, createSupplierFragranceImportWorker());
 attachWorkerLogging(QUEUES.SUPPLIER_SHEET_SYNC, createSupplierSheetSyncWorker());

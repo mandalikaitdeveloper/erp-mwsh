@@ -25,4 +25,5 @@ AGENTS.md
 # effect (git won't descend into an ignored dir to check it) — that's
 # expected, not a bug.
 .claude/
+bun.lock
 .agents/
