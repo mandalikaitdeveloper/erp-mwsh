@@ -477,35 +477,39 @@ enum MovementType {
 }
 
 model FGStock {
-  id          Int      @id @default(autoincrement())
-  fg_id       String   @db.VarChar(36)
-  location_id String   @db.VarChar(255)
-  qty         Int      @default(0)
-  qty_before  Int      @default(0)
-  updated_by  String?  @db.VarChar(100)
-  updated_at  DateTime @updatedAt
+  id           Int      @id @default(autoincrement())
+  fg_id        String   @db.VarChar(36)
+  location_id  String   @db.VarChar(255)
+  period_month DateTime @db.Date
+  qty          Int      @default(0)
+  qty_before   Int      @default(0)
+  updated_by   String?  @db.VarChar(100)
+  updated_at   DateTime @updatedAt
 
   fg FinishGood @relation(fields: [fg_id], references: [id], onDelete: Cascade)
 
-  @@unique([fg_id, location_id])
-  @@index([location_id, fg_id])
+  @@unique([fg_id, location_id, period_month], name: "fg_stock_period_unique")
+  @@index([period_month, location_id, fg_id])
+  @@index([period_month, fg_id])
   @@index([updated_at])
   @@map("fg_stocks")
 }
 
 model RMStock {
-  id          Int           @id @default(autoincrement())
-  rm_id       String        @db.VarChar(36)
-  location_id String        @db.VarChar(255)
-  qty         Decimal       @default(0) @db.Decimal(18, 2)
-  qty_before  Decimal       @default(0) @db.Decimal(18, 2)
-  updated_by  String?       @db.VarChar(100)
-  updated_at  DateTime      @updatedAt
+  id           Int           @id @default(autoincrement())
+  rm_id        String        @db.VarChar(36)
+  location_id  String        @db.VarChar(255)
+  period_month DateTime      @db.Date
+  qty          Decimal       @default(0) @db.Decimal(18, 2)
+  qty_before   Decimal       @default(0) @db.Decimal(18, 2)
+  updated_by   String?       @db.VarChar(100)
+  updated_at   DateTime      @updatedAt
 
   rm RawMaterial @relation(fields: [rm_id], references: [id], onDelete: Cascade)
 
-  @@unique([rm_id, location_id])
-  @@index([location_id, rm_id])
+  @@unique([rm_id, location_id, period_month], name: "rm_stock_period_unique")
+  @@index([period_month, location_id, rm_id])
+  @@index([period_month, rm_id])
   @@index([updated_at])
   @@map("rm_stocks")
 }
@@ -515,6 +519,7 @@ model StockMovement {
   entity_type      MovementEntityType
   entity_id        String              @db.VarChar(36)
   location_id      String              @db.VarChar(255)
+  period_month     DateTime            @db.Date
   type             MovementType
   qty              Decimal             @db.Decimal(18, 2)
   qty_before       Decimal             @db.Decimal(18, 2)
@@ -531,6 +536,7 @@ model StockMovement {
 
   @@index([entity_type, entity_id])
   @@index([entity_type, entity_id, created_at])
+  @@index([entity_type, entity_id, period_month])
   @@index([location_id])
   @@index([correction_of_id])
   @@map("stock_movements")
