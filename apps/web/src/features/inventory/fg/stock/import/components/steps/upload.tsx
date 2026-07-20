@@ -71,6 +71,7 @@ export function UploadStep({ onUpload, isPending }: UploadStepProps) {
             accept=".csv"
             onChange={onUpload}
             disabled={isPending}
+            data-testid="upload-input"
           />
           <Button
             size="lg"

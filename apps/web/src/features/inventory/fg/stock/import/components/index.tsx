@@ -177,9 +177,9 @@ export function FGStockImportWizard() {
         <PreviewStep
           previewData={previewData}
           previewLoading={previewLoading}
-          executePending={execute.isPending}
           onCancel={() => setStep("upload")}
           onExecute={onExecute}
+          isPending={execute.isPending}
         />
       )}
 

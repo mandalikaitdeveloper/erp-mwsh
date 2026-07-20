@@ -12,17 +12,17 @@ import type {
 interface PreviewStepProps {
   previewData: ResponseFGStockImportPreviewDTO | undefined;
   previewLoading: boolean;
-  executePending: boolean;
   onCancel: () => void;
   onExecute: () => void;
+  isPending: boolean;
 }
 
 export function PreviewStep({
   previewData,
   previewLoading,
-  executePending,
   onCancel,
   onExecute,
+  isPending,
 }: PreviewStepProps) {
   return (
     <div className="flex flex-col gap-4 animate-in fade-in slide-in-from-bottom-2">
@@ -134,7 +134,7 @@ export function PreviewStep({
           size="lg"
           className="font-black uppercase tracking-widest px-10 bg-primary hover:bg-primary/90 text-white shadow-none transition-all"
           onClick={onExecute}
-          disabled={executePending || !previewData?.valid}
+          disabled={isPending || !previewData?.valid}
         >
           Execute Import <ArrowRight className="ml-2 h-4 w-4" />
         </Button>
