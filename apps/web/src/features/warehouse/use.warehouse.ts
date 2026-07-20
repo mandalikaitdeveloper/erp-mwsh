@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient, skipToken } from "@tanstack/react-query";
 import { useSearch, useNavigate } from "@tanstack/react-router";
 import { useSetAtom } from "jotai";
 import { useDebounce } from "@/shared/hooks";
@@ -20,12 +20,12 @@ const ROUTE_PATH = "/warehouse/";
 
 export function useWarehouse(params?: QueryWarehouseDTO, slug?: string) {
     const list = useQuery({
-        ...warehouseQueries.list(params as QueryWarehouseDTO),
-        enabled: !!params && !slug,
+        queryKey: warehouseQueries.list(params as QueryWarehouseDTO).queryKey,
+        queryFn: params && !slug ? warehouseQueries.list(params).queryFn : skipToken,
     });
     const detail = useQuery({
-        ...warehouseQueries.detail(slug ?? ""),
-        enabled: !!slug && !params,
+        queryKey: warehouseQueries.detail(slug ?? "").queryKey,
+        queryFn: slug && !params ? warehouseQueries.detail(slug).queryFn : skipToken,
     });
     return {
         warehouses: list.data,

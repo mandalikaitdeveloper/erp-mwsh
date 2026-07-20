@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient, skipToken } from "@tanstack/react-query";
 import { useSearch, useNavigate } from "@tanstack/react-router";
 import { useSetAtom } from "jotai";
 import { useDebounce } from "@/shared/hooks";
@@ -17,12 +17,12 @@ const ROUTE_PATH = "/inventory/rm/";
 
 export function useInventoryRM(params?: QueryRMDTO, slug?: string) {
     const list = useQuery({
-        ...inventoryRmQueries.list(params as QueryRMDTO),
-        enabled: !!params && !slug,
+        queryKey: inventoryRmQueries.list(params as QueryRMDTO).queryKey,
+        queryFn: params && !slug ? inventoryRmQueries.list(params).queryFn : skipToken,
     });
     const detail = useQuery({
-        ...inventoryRmQueries.detail(slug ?? ""),
-        enabled: !!slug && !params,
+        queryKey: inventoryRmQueries.detail(slug ?? "").queryKey,
+        queryFn: slug && !params ? inventoryRmQueries.detail(slug).queryFn : skipToken,
     });
     return {
         rms: list.data,

@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient, skipToken } from "@tanstack/react-query";
 import { useSearch, useNavigate } from "@tanstack/react-router";
 import { useSetAtom } from "jotai";
 import { useDebounce } from "@/shared/hooks";
@@ -21,12 +21,12 @@ const ROUTE_PATH = "/outlet/";
 
 export function useOutlet(params?: QueryOutletDTO, slug?: string) {
     const list = useQuery({
-        ...outletQueries.list(params as QueryOutletDTO),
-        enabled: !!params && !slug,
+        queryKey: outletQueries.list(params as QueryOutletDTO).queryKey,
+        queryFn: params && !slug ? outletQueries.list(params).queryFn : skipToken,
     });
     const detail = useQuery({
-        ...outletQueries.detail(slug ?? ""),
-        enabled: !!slug && !params,
+        queryKey: outletQueries.detail(slug ?? "").queryKey,
+        queryFn: slug && !params ? outletQueries.detail(slug).queryFn : skipToken,
     });
     return {
         outlets: list.data,

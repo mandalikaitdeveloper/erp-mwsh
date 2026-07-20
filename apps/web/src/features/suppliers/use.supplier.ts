@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient, skipToken } from "@tanstack/react-query";
 import { useSearch, useNavigate } from "@tanstack/react-router";
 import { useSetAtom } from "jotai";
 import { useDebounce } from "@/shared/hooks";
@@ -21,12 +21,12 @@ const ROUTE_PATH = "/suppliers/";
 
 export function useSupplier(params?: QuerySupplierDTO, slug?: string) {
     const list = useQuery({
-        ...supplierQueries.list(params as QuerySupplierDTO),
-        enabled: !!params && !slug,
+        queryKey: supplierQueries.list(params as QuerySupplierDTO).queryKey,
+        queryFn: params && !slug ? supplierQueries.list(params).queryFn : skipToken,
     });
     const detail = useQuery({
-        ...supplierQueries.detail(slug ?? ""),
-        enabled: !!slug && !params,
+        queryKey: supplierQueries.detail(slug ?? "").queryKey,
+        queryFn: slug && !params ? supplierQueries.detail(slug).queryFn : skipToken,
     });
     return {
         suppliers: list.data,
