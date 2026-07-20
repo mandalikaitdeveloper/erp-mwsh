@@ -24,7 +24,13 @@ export function useRMStockImportActions() {
         title: "Preview Import Stok",
         message: `${r.valid}/${r.total} baris valid`,
       }),
-    onError: (err) => FetchError(err, setError),
+    onError: (err) => {
+      if (err.status === 413) {
+        setError({ message: "Gagal: File melebihi batas maksimum baris (5000 baris)." });
+      } else {
+        FetchError(err, setError);
+      }
+    },
   });
 
   const execute = useMutation<
