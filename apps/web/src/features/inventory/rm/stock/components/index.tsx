@@ -7,12 +7,11 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/in
 import { DataTable } from "@/components/ui/table/data";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
 import { useRMStockQuery, useRMStockTableState, useRMStockLocationOptions } from "../use.stock";
-import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
 import { Link } from "@tanstack/react-router";
 import { RMStockColumns } from "./table/columns";
 import { RMStockAdjustDialog } from "./adjust-dialog";
 import { RMStockFilterDialog } from "./stock-filter-dialog";
-import { last7MonthOptions } from "@/shared/period-month-options";
+import { MonthPicker } from "@/components/ui/form/month-picker";
 
 export function RMStockList() {
     usePageTitle("Stok RM");
@@ -35,11 +34,24 @@ export function RMStockList() {
         table.patch({ location_slug: undefined, page: 1 });
     }, [table.patch]);
 
-    const columns = useMemo(
-        () => RMStockColumns({ sortBy: table.sortBy, sortOrder: table.sortOrder, onSort: table.onSort, onAdjust: setAdjustRm }),
-        [table.sortBy, table.sortOrder, table.onSort],
-    );
-    const monthOptions = useMemo(() => last7MonthOptions(), []);
+    const columns = useMemo(() => {
+        const keys = new Map<string, string>();
+        data.forEach((row) => row.locations.forEach((loc) => keys.set(loc.location_code, loc.location_name)));
+        return RMStockColumns({
+            sortBy: table.sortBy,
+            sortOrder: table.sortOrder,
+            onSort: table.onSort,
+            onAdjust: setAdjustRm,
+            locationKeys: Array.from(keys.entries()),
+        });
+    }, [table.sortBy, table.sortOrder, table.onSort, data]);
+
+    const monthPickerValue = useMemo(() => {
+        if (!table.queryParams.period_month) return undefined;
+        const [y, m] = table.queryParams.period_month.split("-").map(Number);
+        if (!y || !m) return undefined;
+        return { month: m, year: y };
+    }, [table.queryParams.period_month]);
 
     const isTableLoading = isLoading || isFetching;
 
@@ -73,16 +85,12 @@ export function RMStockList() {
                                     className="h-9 text-xs font-medium"
                                     onChange={(e) => table.setSearch(e.target.value)} />
                             </InputGroup>
-                            <Select value={table.queryParams.period_month ?? monthOptions[0]!.value} onValueChange={(v) => table.setPeriodMonth(v)}>
-                                <SelectTrigger className="h-9 w-40 text-xs font-medium bg-white">
-                                    <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    {monthOptions.map((m) => (
-                                        <SelectItem key={m.value} value={m.value} className="text-xs">{m.label}</SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
+                            <MonthPicker
+                                value={monthPickerValue}
+                                onChange={(v) => table.setPeriodMonth(`${v.year}-${String(v.month).padStart(2, "0")}`)}
+                                placeholder="Pilih bulan"
+                                className="w-40"
+                            />
                             <RMStockFilterDialog
                                 location_slug={table.location_slug}
                                 activeCount={activeFilterCount}

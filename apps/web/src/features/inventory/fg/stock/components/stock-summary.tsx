@@ -1,18 +1,23 @@
 import { useMemo } from "react";
-import { Search } from "lucide-react";
+import { Search, FilterX } from "lucide-react";
 import { usePageTitle } from "@/components/providers/page-title";
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
+import { Button } from "@/components/ui/button";
 import { DataTable } from "@/components/ui/table/data";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
 import { useFGStockSummaryQuery, useFGStockSummaryTableState } from "../use.stock";
 import { FGStockSummaryColumns } from "./summary-table/columns";
+import { MonthRangePicker } from "@/components/ui/form/month-range-picker";
 
 export function FGStockSummaryPage() {
     usePageTitle("Summary Stok FG");
     const table = useFGStockSummaryTableState();
     const { data, meta, isLoading, isFetching } = useFGStockSummaryQuery(table.queryParams);
-    const columns = useMemo(() => FGStockSummaryColumns(), []);
+    const columns = useMemo(
+        () => FGStockSummaryColumns(table.period_month, table.period_month_to),
+        [table.period_month, table.period_month_to],
+    );
     const isTableLoading = isLoading || isFetching;
 
     return (
@@ -22,18 +27,38 @@ export function FGStockSummaryPage() {
                     Summary Stok FG
                 </h1>
                 <p className="text-sm text-muted-foreground font-medium">
-                    Total qty per bulan (7 bulan terakhir), lintas semua lokasi.
+                    Total qty per bulan, lintas semua lokasi.
                 </p>
             </div>
 
             <Card className="rounded-md border-border shadow-none">
-                <CardHeader className="p-4 md:p-6 space-y-4">
-                    <InputGroup className="w-full md:w-72 bg-white">
-                        <InputGroupAddon><Search className="h-4 w-4 text-slate-400" /></InputGroupAddon>
-                        <InputGroupInput placeholder="Cari FG code / nama..." value={table.search}
-                            className="h-9 text-xs font-medium"
-                            onChange={(e) => table.setSearch(e.target.value)} />
-                    </InputGroup>
+                <CardHeader className="p-4 md:p-6">
+                    <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between bg-slate-50/50 p-4 rounded-md border border-slate-100">
+                        <div className="flex flex-1 flex-col md:flex-row items-stretch md:items-center gap-2 min-w-0">
+                            <InputGroup className="w-full md:w-72 bg-white">
+                                <InputGroupAddon><Search className="h-4 w-4 text-slate-400" /></InputGroupAddon>
+                                <InputGroupInput placeholder="Cari FG code / nama..." value={table.search}
+                                    className="h-9 text-xs font-medium"
+                                    onChange={(e) => table.setSearch(e.target.value)} />
+                            </InputGroup>
+                            <MonthRangePicker
+                                from={table.period_month}
+                                to={table.period_month_to}
+                                onChange={table.setPeriodMonthRange}
+                            />
+                            {table.hasActiveFilters && (
+                                <Button variant="ghost" size="sm" onClick={table.resetFilters}
+                                    className="h-9 px-3 font-bold text-muted-foreground hover:text-foreground">
+                                    <FilterX className="h-4 w-4 mr-2" /> Reset
+                                </Button>
+                            )}
+                        </div>
+                        {meta?.total !== undefined && (
+                            <span className="text-[11px] font-medium text-slate-500 whitespace-nowrap shrink-0">
+                                <span className="font-bold text-slate-700">{meta.total}</span> SKU
+                            </span>
+                        )}
+                    </div>
                 </CardHeader>
                 <CardContent className="p-6 border-t border-border">
                     {isTableLoading ? (
@@ -49,6 +74,7 @@ export function FGStockSummaryPage() {
                             onPageChange={table.setPage}
                             onPageSizeChange={table.setPageSize}
                             enableReorder={false}
+                            persistState={false}
                         />
                     )}
                 </CardContent>

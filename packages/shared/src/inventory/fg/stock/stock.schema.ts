@@ -63,6 +63,8 @@ export const QueryFGStockSummarySchema = z.object({
   take: z.coerce.number().int().min(1).max(500).default(25),
   sortBy: z.enum(["code", "name"]).default("code"),
   sortOrder: z.enum(["asc", "desc"]).default("asc"),
+  period_month: z.string().optional(),
+  period_month_to: z.string().optional(),
 });
 export type QueryFGStockSummaryDTO = z.input<typeof QueryFGStockSummarySchema>;
 

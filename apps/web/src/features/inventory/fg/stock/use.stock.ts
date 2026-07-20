@@ -15,7 +15,6 @@ import type {
 } from "@erp/shared/inventory/fg/stock/stock.schema";
 import { QueryFGStockSchema, QueryFGStockSummarySchema } from "@erp/shared/inventory/fg/stock/stock.schema";
 import type { z } from "zod";
-import { last7MonthOptions } from "@/shared/period-month-options";
 import type { Option } from "@/components/ui/form/select";
 import { warehouseQueries } from "@/features/warehouse/warehouse.queries";
 import { outletQueries } from "@/features/outlet/outlet.queries";
@@ -116,7 +115,7 @@ export function useFGStockTableState() {
         setPage: (p: number) => patch({ page: p }),
         setPageSize: (t: number) => patch({ take: t, page: 1 }),
         setPeriodMonth: (m: string | undefined) => patch({ period_month: m, page: 1 }),
-        hasActiveFilters: !!searchInput || !!search.location_slug || (!!search.period_month && search.period_month !== last7MonthOptions()[0]?.value),
+        hasActiveFilters: !!searchInput || !!search.location_slug || !!search.period_month,
         location_slug: search.location_slug ?? undefined,
     };
 }
@@ -178,6 +177,11 @@ export function useFGStockSummaryTableState() {
         patch({ search: debouncedSearch || undefined, page: 1 });
     }, [debouncedSearch, patch]);
 
+    const resetFilters = () => {
+        setSearchInput("");
+        patch({ search: undefined, period_month: undefined, period_month_to: undefined, page: 1 });
+    };
+
     const queryParams = useMemo<QueryFGStockSummaryDTO>(
         () => ({
             take: Number(search.take) || 25,
@@ -185,9 +189,13 @@ export function useFGStockSummaryTableState() {
             search: search.search ?? undefined,
             sortBy: search.sortBy ?? "code",
             sortOrder: search.sortOrder ?? "asc",
+            period_month: search.period_month ?? undefined,
+            period_month_to: search.period_month_to ?? undefined,
         }),
         [search],
     );
+
+    const hasActiveFilters = !!searchInput || !!search.period_month || !!search.period_month_to;
 
     return {
         search: searchInput,
@@ -195,6 +203,13 @@ export function useFGStockSummaryTableState() {
         queryParams,
         setPage: (p: number) => patch({ page: p }),
         setPageSize: (t: number) => patch({ take: t, page: 1 }),
+        setPeriodMonth: (m: string | undefined) => patch({ period_month: m, page: 1 }),
+        setPeriodMonthRange: (range: { from?: string; to?: string }) =>
+            patch({ period_month: range.from, period_month_to: range.to, page: 1 }),
+        resetFilters,
+        hasActiveFilters,
+        period_month: search.period_month ?? undefined,
+        period_month_to: search.period_month_to ?? undefined,
     };
 }
 

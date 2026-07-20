@@ -3,16 +3,15 @@ import { describe, test, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { FGStockColumns } from "../columns";
 import { RootProvider } from "@/components/providers";
-// We need a test harness for columns, typically we render a simple table
 
 describe("FGStockColumns", () => {
     test("renders oversold badge when qty < 0", () => {
-        const columns = FGStockColumns({ sortBy: "code", sortOrder: "desc", onSort: vi.fn(), onAdjust: vi.fn() });
-        const locationCell = columns.find(c => c.id === "locations") as any;
+        const columns = FGStockColumns({ sortBy: "code", sortOrder: "desc", onSort: vi.fn(), onAdjust: vi.fn(), locationKeys: [["L1", "Loc 1"]] });
+        const locCell = columns.find(c => c.id === "loc-L1") as any;
         
         render(
             <RootProvider>
-                {locationCell.cell({ row: { original: { locations: [{ location_code: "L1", location_name: "Loc 1", qty: -5 }] } } })}
+                {locCell.cell({ row: { original: { locations: [{ location_code: "L1", location_name: "Loc 1", qty: -5 }] } } })}
             </RootProvider>
         );
         expect(screen.getByText("oversold")).toBeTruthy();
@@ -20,13 +19,12 @@ describe("FGStockColumns", () => {
 
     test("sort header calls onSort with correct key", () => {
         const onSort = vi.fn();
-        const columns = FGStockColumns({ sortBy: "code", sortOrder: "desc", onSort, onAdjust: vi.fn() });
-        const codeHeader = columns.find(c => c.id === "code") as any;
+        const columns = FGStockColumns({ sortBy: "code", sortOrder: "desc", onSort, onAdjust: vi.fn(), locationKeys: [] });
+        const nameHeader = columns.find(c => c.id === "name") as any;
         
-        render(<RootProvider>{codeHeader.header()}</RootProvider>);
-        // SortableHeader usually renders a button with the label
-        const btn = screen.getByText("FG CODE");
+        render(<RootProvider>{nameHeader.header()}</RootProvider>);
+        const btn = screen.getByText("NAMA");
         btn.click();
-        expect(onSort).toHaveBeenCalledWith("code");
+        expect(onSort).toHaveBeenCalledWith("name");
     });
 });

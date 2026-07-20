@@ -58,6 +58,7 @@ interface DataTableProps<TData, TValue> {
     columnOrder?: ColumnOrderState;
     onColumnOrderChange?: (order: ColumnOrderState) => void;
     enableReorder?: boolean;
+    persistState?: boolean;
     renderSelectedActions?: (selectedRows: TData[]) => React.ReactNode;
     /** When provided, table enables row expansion. Function returns React node to render
      *  beneath the row when expanded. Backward-compatible: omitting keeps default behavior. */
@@ -83,6 +84,7 @@ export function DataTable<TData, TValue>({
     sorting,
     onSortingChange,
     enableReorder = true,
+    persistState = true,
     renderSelectedActions,
     renderSubComponent,
 }: DataTableProps<TData, TValue>) {
@@ -94,17 +96,21 @@ export function DataTable<TData, TValue>({
     const fallbackId = useRef(Math.random().toString(36).substring(7)).current;
 
     // Persistence
-    const [persistedVisibility, setPersistedVisibility] = useLocalStorage<VisibilityState>(
-        tableId ? `${tableId}-visibility` : `unpersisted-vis-${fallbackId}`,
-        externalState?.columnVisibility || {},
-    );
-    const [persistedOrder, setPersistedOrder] = useLocalStorage<ColumnOrderState>(
-        tableId ? `${tableId}-order` : `unpersisted-ord-${fallbackId}`,
-        [],
-    );
+    const [persistedVisibility, setPersistedVisibility] = persistState
+        ? useLocalStorage<VisibilityState>(
+              tableId ? `${tableId}-visibility` : `unpersisted-vis-${fallbackId}`,
+              externalState?.columnVisibility || {},
+          )
+        : [{} as VisibilityState, () => {}];
+    const [persistedOrder, setPersistedOrder] = persistState
+        ? useLocalStorage<ColumnOrderState>(
+              tableId ? `${tableId}-order` : `unpersisted-ord-${fallbackId}`,
+              [],
+          )
+        : [[] as ColumnOrderState, () => {}];
 
     const [columnVisibility, setColumnVisibility] = useState<VisibilityState>(persistedVisibility);
-    const [columnOrder, setColumnOrder] = useState<ColumnOrderState>(persistedOrder);
+    const [columnOrder, setColumnOrder] = useState<ColumnOrderState>(enableReorder ? persistedOrder : []);
 
     // Sync with persistence ONLY if fully controlled by parent
     useEffect(() => {
@@ -120,10 +126,10 @@ export function DataTable<TData, TValue>({
     }, [columnVisibility, tableId]);
 
     useEffect(() => {
-        if (tableId) {
+        if (tableId && enableReorder) {
             setPersistedOrder(columnOrder);
         }
-    }, [columnOrder, tableId]);
+    }, [columnOrder, tableId, enableReorder]);
 
     const totalPages = Math.max(1, Math.ceil(total / pageSize));
 

@@ -1,7 +1,13 @@
 import type { ColumnDef } from "@tanstack/react-table";
 import type { ResponseFGStockSummaryDTO } from "@erp/shared/inventory/fg/stock/stock.schema";
 
-export function FGStockSummaryColumns(): ColumnDef<ResponseFGStockSummaryDTO>[] {
+function monthsAgoFromPeriod(periodMonth: string, now: Date): number {
+    const [y, m] = periodMonth.split("-").map(Number);
+    if (!y || m === undefined) return 6;
+    return (now.getFullYear() - y) * 12 + (now.getMonth() - (m - 1));
+}
+
+export function FGStockSummaryColumns(periodMonth?: string, periodMonthTo?: string): ColumnDef<ResponseFGStockSummaryDTO>[] {
     return [
         {
             accessorKey: "code",
@@ -13,16 +19,24 @@ export function FGStockSummaryColumns(): ColumnDef<ResponseFGStockSummaryDTO>[] 
                 </div>
             ),
         },
-        ...row0MonthColumns(),
+        ...row0MonthColumns(periodMonth, periodMonthTo),
     ];
 }
 
-function row0MonthColumns(): ColumnDef<ResponseFGStockSummaryDTO>[] {
+function row0MonthColumns(periodMonth?: string, periodMonthTo?: string): ColumnDef<ResponseFGStockSummaryDTO>[] {
     const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
     const now = new Date();
-    const months = Array.from({ length: 7 }, (_, i) => {
-        const d = new Date(now.getFullYear(), now.getMonth() - (6 - i), 1);
-        return { label: `${MONTH_NAMES[d.getMonth()]!} ${d.getFullYear()}`, idx: i };
+    const startIdx = periodMonth
+        ? Math.max(0, 6 - monthsAgoFromPeriod(periodMonth, now))
+        : 0;
+    const endIdx = periodMonthTo
+        ? Math.min(6, 6 - monthsAgoFromPeriod(periodMonthTo, now))
+        : 6;
+    const count = Math.max(0, endIdx - startIdx + 1);
+    const months = Array.from({ length: count }, (_, i) => {
+        const idx = startIdx + i;
+        const d = new Date(now.getFullYear(), now.getMonth() - (6 - idx), 1);
+        return { label: `${MONTH_NAMES[d.getMonth()]!} ${d.getFullYear()}`, idx };
     });
     return months.map((m) => ({
         id: `month-${m.idx}`,
@@ -31,7 +45,7 @@ function row0MonthColumns(): ColumnDef<ResponseFGStockSummaryDTO>[] {
             const mon = row.original.months[m.idx];
             if (!mon) return null;
             return (
-                <div className="text-right tabular-nums">
+                <div className="tabular-nums">
                     <div className="text-sm font-bold text-slate-800">{mon.total_qty.toLocaleString()}</div>
                 </div>
             );

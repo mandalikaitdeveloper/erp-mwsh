@@ -61,6 +61,8 @@ export const QueryRMStockSummarySchema = z.object({
     take: z.coerce.number().int().min(1).max(500).default(25),
     sortBy: z.enum(["barcode", "name"]).default("barcode"),
     sortOrder: z.enum(["asc", "desc"]).default("asc"),
+    period_month: z.string().optional(),
+    period_month_to: z.string().optional(),
 });
 export type QueryRMStockSummaryDTO = z.input<typeof QueryRMStockSummarySchema>;
 

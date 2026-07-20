@@ -15,7 +15,6 @@ import type {
 } from "@erp/shared/inventory/rm/stock/stock.schema";
 import { QueryRMStockSchema, QueryRMStockSummarySchema } from "@erp/shared/inventory/rm/stock/stock.schema";
 import type { z } from "zod";
-import { last7MonthOptions } from "@/shared/period-month-options";
 import type { Option } from "@/components/ui/form/select";
 import { warehouseQueries } from "@/features/warehouse/warehouse.queries";
 import type { ResponseWarehouseDTO } from "@/features/warehouse/warehouse.schema";
@@ -116,7 +115,7 @@ export function useRMStockTableState() {
         setPage: (p: number) => patch({ page: p }),
         setPageSize: (t: number) => patch({ take: t, page: 1 }),
         setPeriodMonth: (m: string | undefined) => patch({ period_month: m, page: 1 }),
-        hasActiveFilters: !!searchInput || !!search.location_slug || (!!search.period_month && search.period_month !== last7MonthOptions()[0]?.value),
+        hasActiveFilters: !!searchInput || !!search.location_slug || !!search.period_month,
         location_slug: search.location_slug ?? undefined,
     };
 }
@@ -189,6 +188,11 @@ export function useRMStockSummaryTableState() {
         patch({ search: debouncedSearch || undefined, page: 1 });
     }, [debouncedSearch, patch]);
 
+    const resetFilters = () => {
+        setSearchInput("");
+        patch({ search: undefined, period_month: undefined, period_month_to: undefined, page: 1 });
+    };
+
     const queryParams = useMemo<QueryRMStockSummaryDTO>(
         () => ({
             take: Number(search.take) || 25,
@@ -196,9 +200,13 @@ export function useRMStockSummaryTableState() {
             search: search.search ?? undefined,
             sortBy: search.sortBy ?? "barcode",
             sortOrder: search.sortOrder ?? "asc",
+            period_month: search.period_month ?? undefined,
+            period_month_to: search.period_month_to ?? undefined,
         }),
         [search],
     );
+
+    const hasActiveFilters = !!searchInput || !!search.period_month || !!search.period_month_to;
 
     return {
         search: searchInput,
@@ -206,6 +214,13 @@ export function useRMStockSummaryTableState() {
         queryParams,
         setPage: (p: number) => patch({ page: p }),
         setPageSize: (t: number) => patch({ take: t, page: 1 }),
+        setPeriodMonth: (m: string | undefined) => patch({ period_month: m, page: 1 }),
+        setPeriodMonthRange: (range: { from?: string; to?: string }) =>
+            patch({ period_month: range.from, period_month_to: range.to, page: 1 }),
+        resetFilters,
+        hasActiveFilters,
+        period_month: search.period_month ?? undefined,
+        period_month_to: search.period_month_to ?? undefined,
     };
 }
 
