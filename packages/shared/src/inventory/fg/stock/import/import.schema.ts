@@ -25,6 +25,9 @@ export type FGStockImportRowDTO = z.input<typeof FGStockImportRowSchema>;
 
 export const RequestExecuteFGStockImportSchema = z.object({
   import_id: z.string().guid("Import ID tidak valid"),
+  period_month: z
+    .string()
+    .regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Format YYYY-MM"),
 });
 export type RequestExecuteFGStockImportDTO = z.input<
   typeof RequestExecuteFGStockImportSchema
@@ -75,6 +78,7 @@ export type ImportJobState =
 
 export type FGStockImportJobResult = {
   import_id: string;
+  period_month: string;
   total: number;
   applied: number;
   unchanged: number;
@@ -94,6 +98,9 @@ export type ResponseFGStockImportStatusDTO = {
 export const FGStockImportJobPayloadSchema = z.object({
   import_id: z.string().guid(),
   actorEmail: z.string().email(),
+  period_month: z
+    .string()
+    .regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Format YYYY-MM"),
 });
 export type FGStockImportJobPayload = z.infer<
   typeof FGStockImportJobPayloadSchema
