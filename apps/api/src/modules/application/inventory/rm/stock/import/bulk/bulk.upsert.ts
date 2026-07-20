@@ -10,34 +10,42 @@ export type BulkRMStockRow = {
 
 type LockedRow = { qty: number; qty_before: number };
 
-function monthYearReason(): string {
-  const months = [
-    "Januari",
-    "Februari",
-    "Maret",
-    "April",
-    "Mei",
-    "Juni",
-    "Juli",
-    "Agustus",
-    "September",
-    "Oktober",
-    "November",
-    "Desember",
-  ];
-  const now = new Date();
-  return `Stock Opname ${months[now.getMonth()]} ${now.getFullYear()}`;
+const MONTH_NAMES = [
+  "Januari", "Februari", "Maret", "April", "Mei", "Juni",
+  "Juli", "Agustus", "September", "Oktober", "November", "Desember",
+];
+
+function monthYearReason(periodMonth: Date): string {
+  return `Stock Opname ${MONTH_NAMES[periodMonth.getUTCMonth()]} ${periodMonth.getUTCFullYear()}`;
+}
+
+async function resolveExactOrAsOf(
+  tx: Prisma.TransactionClient,
+  rmId: string,
+  locationId: string,
+  targetMonth: Date,
+): Promise<LockedRow> {
+  const exact = await tx.$queryRaw<LockedRow[]>`
+    SELECT qty, qty_before FROM rm_stocks
+    WHERE rm_id = ${rmId} AND location_id = ${locationId} AND period_month = ${targetMonth}
+    FOR UPDATE
+  `;
+  if (exact[0]) return { qty: Number(exact[0].qty), qty_before: Number(exact[0].qty_before) };
+
+  const asOf = await tx.$queryRaw<{ qty: number }[]>`
+    SELECT qty FROM rm_stocks
+    WHERE rm_id = ${rmId} AND location_id = ${locationId} AND period_month < ${targetMonth}
+    ORDER BY period_month DESC
+    LIMIT 1
+  `;
+  return { qty: 0, qty_before: Number(asOf[0]?.qty ?? 0) };
 }
 
 export async function applyRMStockImport(
   rows: BulkRMStockRow[],
   actorEmail: string,
-): Promise<{
-  applied: number;
-  unchanged: number;
-  skipped: number;
-  warnings: string[];
-}> {
+  periodMonth: Date,
+): Promise<Omit<RMStockImportJobResult, "import_id" | "period_month" | "total">> {
   if (rows.length === 0) {
     return { applied: 0, unchanged: 0, skipped: 0, warnings: [] };
   }
@@ -47,7 +55,7 @@ export async function applyRMStockImport(
     grouped.set(`${row.rm_id}:${row.location_id}`, row);
   }
 
-  const reason = monthYearReason();
+  const reason = monthYearReason(periodMonth);
   let applied = 0;
   let unchanged = 0;
   let skipped = 0;
@@ -58,15 +66,10 @@ export async function applyRMStockImport(
       await prisma.$transaction(async (tx) => {
         await tx.$executeRaw`
           SELECT pg_advisory_xact_lock(
-            hashtext(CONCAT(${row.rm_id}::text, ':', ${row.location_id}::text))::bigint
+            hashtext(CONCAT(${row.rm_id}::text, ':', ${row.location_id}::text, ':', ${periodMonth.toISOString()}::text))::bigint
           )
         `;
-        const locked = await tx.$queryRaw<LockedRow[]>`
-          SELECT qty, qty_before FROM rm_stocks
-          WHERE rm_id = ${row.rm_id} AND location_id = ${row.location_id}
-          FOR UPDATE
-        `;
-        const qtyBefore = Number(locked[0]?.qty ?? 0);
+        const { qty: qtyBefore } = await resolveExactOrAsOf(tx, row.rm_id, row.location_id, periodMonth);
         const qtyAfter = row.qty;
 
         if (qtyAfter === qtyBefore) {
@@ -79,6 +82,7 @@ export async function applyRMStockImport(
             entity_type: "RM",
             entity_id: row.rm_id,
             location_id: row.location_id,
+            period_month: periodMonth,
             type: qtyAfter > qtyBefore ? "IN" : "OUT",
             qty: Math.abs(qtyAfter - qtyBefore),
             qty_before: qtyBefore,
@@ -90,14 +94,16 @@ export async function applyRMStockImport(
 
         await tx.rMStock.upsert({
           where: {
-            rm_id_location_id: {
+            rm_stock_period_unique: {
               rm_id: row.rm_id,
               location_id: row.location_id,
+              period_month: periodMonth,
             },
           },
           create: {
             rm_id: row.rm_id,
             location_id: row.location_id,
+            period_month: periodMonth,
             qty: qtyAfter,
             qty_before: 0,
             updated_by: actorEmail,

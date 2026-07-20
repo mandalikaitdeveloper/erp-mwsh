@@ -21,6 +21,7 @@ import {
   type ResponseFGStockImportStatusDTO,
   type ImportJobState,
 } from "./import.schema.js";
+import { parsePeriodMonth, assertWithinCorrectionWindow } from "../stock.service.js";
 
 const PREFIX = "fg:stock:import";
 const MAX_ROWS = 5000;
@@ -149,7 +150,11 @@ export const getPreview = async (
 export const execute = async (
   importId: string,
   actorEmail: string,
+  periodMonth: string,
 ): Promise<ResponseEnqueueFGStockImportDTO> => {
+  const targetMonth = parsePeriodMonth(periodMonth);
+  assertWithinCorrectionWindow(targetMonth);
+
   const lockKey = `${PREFIX}:lock:${importId}`;
   const locked = await redisClient.set(lockKey, "1", "EX", 1800, "NX");
   if (!locked) {
@@ -168,7 +173,7 @@ export const execute = async (
       );
     }
 
-    await enqueueFGStockImport(importId, actorEmail);
+    await enqueueFGStockImport(importId, actorEmail, periodMonth);
 
     return { import_id: importId, jobId: importId, state: "queued" };
   } catch (err) {

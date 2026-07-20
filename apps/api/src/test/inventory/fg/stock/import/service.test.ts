@@ -102,7 +102,7 @@ describe("stockImportService.preview", () => {
 describe("stockImportService.execute", () => {
   test("throws 400 when cache missing", async () => {
     await expect(
-      importService.execute(crypto.randomUUID(), ACTOR),
+      importService.execute(crypto.randomUUID(), ACTOR, "2026-07"),
     ).rejects.toMatchObject({ statusCode: 400 });
   });
 
@@ -124,9 +124,9 @@ describe("stockImportService.execute", () => {
       ],
     };
     await ImportCacheService.save(PREFIX, importId, payload, ACTOR);
+    await importService.execute(importId, ACTOR, "2026-07");
 
-    await importService.execute(importId, ACTOR);
-    await expect(importService.execute(importId, ACTOR)).rejects.toMatchObject({
+    await expect(importService.execute(importId, ACTOR, "2026-07")).rejects.toMatchObject({
       statusCode: 409,
     });
 
@@ -153,7 +153,7 @@ describe("stockImportService.execute", () => {
     };
     await ImportCacheService.save(PREFIX, importId, payload, ACTOR);
 
-    const result = await importService.execute(importId, ACTOR);
+    const result = await importService.execute(importId, ACTOR, "2026-07");
     expect(result.import_id).toBe(importId);
     expect(result.jobId).toBe(importId);
     expect(result.state).toBe("queued");

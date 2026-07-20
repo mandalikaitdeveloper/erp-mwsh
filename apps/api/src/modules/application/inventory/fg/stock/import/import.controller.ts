@@ -25,10 +25,10 @@ export const getPreviewHandler = async (c: Context) => {
 };
 
 export const executeHandler = async (c: Context) => {
-  const { import_id } = getValidated<RequestExecuteFGStockImportDTO>(c, "json");
+  const { import_id, period_month } = getValidated<RequestExecuteFGStockImportDTO>(c, "json");
   const actorEmail = (c.get("user") as RequestUser).email;
-  const data = await importService.execute(import_id, actorEmail);
-  await logActivity(c, "CREATE", `Import stock FG #${import_id}`);
+  const data = await importService.execute(import_id, actorEmail, period_month);
+  await logActivity(c, "CREATE", `Import stock FG #${import_id} bulan ${period_month}`);
   return sendSuccess(c, data, 202);
 };
 

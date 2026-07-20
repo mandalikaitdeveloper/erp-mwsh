@@ -3,6 +3,8 @@ import prisma from "../../../../../config/prisma.js";
 import { applyFGStockImport } from "../../../../../modules/application/inventory/fg/stock/import/bulk/bulk.upsert.js";
 
 const ACTOR = "bulk-test@test.local";
+const now = new Date();
+const periodMonth = new Date(Date.UTC(now.getFullYear(), now.getMonth(), 1));
 
 async function seedFg(codeSuffix: string) {
   return prisma.finishGood.create({
@@ -76,12 +78,13 @@ describe("applyFGStockImport", () => {
     const result = await applyFGStockImport(
       [{ fg_id: fg.id, location_id: wh.id, qty: 40 }],
       ACTOR,
+      periodMonth,
     );
 
     expect(result.applied).toBe(1);
     expect(result.unchanged).toBe(0);
     const stock = await prisma.fGStock.findUnique({
-      where: { fg_id_location_id: { fg_id: fg.id, location_id: wh.id } },
+      where: { fg_stock_period_unique: { fg_id: fg.id, location_id: wh.id, period_month: periodMonth } },
     });
     expect(stock!.qty).toBe(40);
     expect(stock!.qty_before).toBe(0);
@@ -94,6 +97,7 @@ describe("applyFGStockImport", () => {
       data: {
         fg_id: fg.id,
         location_id: wh.id,
+        period_month: periodMonth,
         qty: 50,
         qty_before: 0,
         updated_by: ACTOR,
@@ -103,6 +107,7 @@ describe("applyFGStockImport", () => {
     const result = await applyFGStockImport(
       [{ fg_id: fg.id, location_id: wh.id, qty: 50 }],
       ACTOR,
+      periodMonth,
     );
 
     expect(result.unchanged).toBe(1);
@@ -120,6 +125,7 @@ describe("applyFGStockImport", () => {
       data: {
         fg_id: fg.id,
         location_id: wh.id,
+        period_month: periodMonth,
         qty: 100,
         qty_before: 0,
         updated_by: ACTOR,
@@ -129,6 +135,7 @@ describe("applyFGStockImport", () => {
     await applyFGStockImport(
       [{ fg_id: fg.id, location_id: wh.id, qty: 30 }],
       ACTOR,
+      periodMonth,
     );
 
     const mov = await prisma.stockMovement.findFirst({
@@ -137,7 +144,7 @@ describe("applyFGStockImport", () => {
     expect(mov!.type).toBe("OUT");
     expect(Number(mov!.qty)).toBe(70);
     const stock = await prisma.fGStock.findUnique({
-      where: { fg_id_location_id: { fg_id: fg.id, location_id: wh.id } },
+      where: { fg_stock_period_unique: { fg_id: fg.id, location_id: wh.id, period_month: periodMonth } },
     });
     expect(stock!.qty).toBe(30);
   });
@@ -152,11 +159,12 @@ describe("applyFGStockImport", () => {
         { fg_id: fg.id, location_id: wh.id, qty: 99 },
       ],
       ACTOR,
+      periodMonth,
     );
 
     expect(result.applied).toBe(1);
     const stock = await prisma.fGStock.findUnique({
-      where: { fg_id_location_id: { fg_id: fg.id, location_id: wh.id } },
+      where: { fg_stock_period_unique: { fg_id: fg.id, location_id: wh.id, period_month: periodMonth } },
     });
     expect(stock!.qty).toBe(99);
   });
@@ -172,21 +180,22 @@ describe("applyFGStockImport", () => {
         { fg_id: fg.id, location_id: wh2.id, qty: 25 },
       ],
       ACTOR,
+      periodMonth,
     );
 
     expect(result.applied).toBe(2);
     const s1 = await prisma.fGStock.findUnique({
-      where: { fg_id_location_id: { fg_id: fg.id, location_id: wh1.id } },
+      where: { fg_stock_period_unique: { fg_id: fg.id, location_id: wh1.id, period_month: periodMonth } },
     });
     const s2 = await prisma.fGStock.findUnique({
-      where: { fg_id_location_id: { fg_id: fg.id, location_id: wh2.id } },
+      where: { fg_stock_period_unique: { fg_id: fg.id, location_id: wh2.id, period_month: periodMonth } },
     });
     expect(s1!.qty).toBe(15);
     expect(s2!.qty).toBe(25);
   });
 
   test("empty input returns zeroed result", async () => {
-    const result = await applyFGStockImport([], ACTOR);
+    const result = await applyFGStockImport([], ACTOR, periodMonth);
     expect(result).toEqual({
       applied: 0,
       unchanged: 0,
@@ -204,6 +213,7 @@ describe("applyFGStockImport", () => {
       data: {
         fg_id: fg.id,
         location_id: wh.id,
+        period_month: periodMonth,
         qty: 100,
         qty_before: 0,
         updated_by: ACTOR,
@@ -214,6 +224,7 @@ describe("applyFGStockImport", () => {
       applyFGStockImport(
         [{ fg_id: fg.id, location_id: wh.id, qty: 150 }],
         ACTOR,
+        periodMonth,
       ),
       stockService.adjust(
         {
@@ -228,7 +239,7 @@ describe("applyFGStockImport", () => {
     ]);
 
     const stock = await prisma.fGStock.findUnique({
-      where: { fg_id_location_id: { fg_id: fg.id, location_id: wh.id } },
+      where: { fg_stock_period_unique: { fg_id: fg.id, location_id: wh.id, period_month: periodMonth } },
     });
     expect([150, 160]).toContain(stock!.qty);
   });
@@ -241,10 +252,12 @@ describe("applyFGStockImport", () => {
       applyFGStockImport(
         [{ fg_id: fg.id, location_id: wh.id, qty: 50 }],
         ACTOR,
+        periodMonth,
       ),
       applyFGStockImport(
         [{ fg_id: fg.id, location_id: wh.id, qty: 50 }],
         ACTOR,
+        periodMonth,
       ),
     ]);
 
@@ -260,7 +273,7 @@ describe("applyFGStockImport", () => {
     expect(movements).toBe(totalApplied);
 
     const stock = await prisma.fGStock.findUnique({
-      where: { fg_id_location_id: { fg_id: fg.id, location_id: wh.id } },
+      where: { fg_stock_period_unique: { fg_id: fg.id, location_id: wh.id, period_month: periodMonth } },
     });
     expect(stock!.qty).toBe(50);
   });

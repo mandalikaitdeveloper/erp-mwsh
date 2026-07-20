@@ -3,6 +3,8 @@ import prisma from "../../../../../config/prisma.js";
 import { applyRMStockImport } from "../../../../../modules/application/inventory/rm/stock/import/bulk/bulk.upsert.js";
 
 const ACTOR = "rm-bulk-test@test.local";
+const now = new Date();
+const periodMonth = new Date(Date.UTC(now.getFullYear(), now.getMonth(), 1));
 
 async function seedRm(codeSuffix: string) {
   return prisma.rawMaterial.create({
@@ -58,12 +60,13 @@ describe("applyRMStockImport", () => {
     const result = await applyRMStockImport(
       [{ rm_id: rm.id, location_id: wh.id, qty: 40 }],
       ACTOR,
+      periodMonth,
     );
 
     expect(result.applied).toBe(1);
     expect(result.unchanged).toBe(0);
     const stock = await prisma.rMStock.findUnique({
-      where: { rm_id_location_id: { rm_id: rm.id, location_id: wh.id } },
+      where: { rm_stock_period_unique: { rm_id: rm.id, location_id: wh.id, period_month: periodMonth } },
     });
     expect(Number(stock!.qty)).toBe(40);
     expect(Number(stock!.qty_before)).toBe(0);
@@ -76,6 +79,7 @@ describe("applyRMStockImport", () => {
       data: {
         rm_id: rm.id,
         location_id: wh.id,
+        period_month: periodMonth,
         qty: 50,
         qty_before: 0,
         updated_by: ACTOR,
@@ -85,6 +89,7 @@ describe("applyRMStockImport", () => {
     const result = await applyRMStockImport(
       [{ rm_id: rm.id, location_id: wh.id, qty: 50 }],
       ACTOR,
+      periodMonth,
     );
 
     expect(result.unchanged).toBe(1);
@@ -102,6 +107,7 @@ describe("applyRMStockImport", () => {
       data: {
         rm_id: rm.id,
         location_id: wh.id,
+        period_month: periodMonth,
         qty: 100,
         qty_before: 0,
         updated_by: ACTOR,
@@ -111,6 +117,7 @@ describe("applyRMStockImport", () => {
     await applyRMStockImport(
       [{ rm_id: rm.id, location_id: wh.id, qty: 30 }],
       ACTOR,
+      periodMonth,
     );
 
     const mov = await prisma.stockMovement.findFirst({
@@ -119,7 +126,7 @@ describe("applyRMStockImport", () => {
     expect(mov!.type).toBe("OUT");
     expect(Number(mov!.qty)).toBe(70);
     const stock = await prisma.rMStock.findUnique({
-      where: { rm_id_location_id: { rm_id: rm.id, location_id: wh.id } },
+      where: { rm_stock_period_unique: { rm_id: rm.id, location_id: wh.id, period_month: periodMonth } },
     });
     expect(Number(stock!.qty)).toBe(30);
   });
@@ -134,11 +141,12 @@ describe("applyRMStockImport", () => {
         { rm_id: rm.id, location_id: wh.id, qty: 99 },
       ],
       ACTOR,
+      periodMonth,
     );
 
     expect(result.applied).toBe(1);
     const stock = await prisma.rMStock.findUnique({
-      where: { rm_id_location_id: { rm_id: rm.id, location_id: wh.id } },
+      where: { rm_stock_period_unique: { rm_id: rm.id, location_id: wh.id, period_month: periodMonth } },
     });
     expect(Number(stock!.qty)).toBe(99);
   });
@@ -154,21 +162,22 @@ describe("applyRMStockImport", () => {
         { rm_id: rm.id, location_id: wh2.id, qty: 25 },
       ],
       ACTOR,
+      periodMonth,
     );
 
     expect(result.applied).toBe(2);
     const s1 = await prisma.rMStock.findUnique({
-      where: { rm_id_location_id: { rm_id: rm.id, location_id: wh1.id } },
+      where: { rm_stock_period_unique: { rm_id: rm.id, location_id: wh1.id, period_month: periodMonth } },
     });
     const s2 = await prisma.rMStock.findUnique({
-      where: { rm_id_location_id: { rm_id: rm.id, location_id: wh2.id } },
+      where: { rm_stock_period_unique: { rm_id: rm.id, location_id: wh2.id, period_month: periodMonth } },
     });
     expect(Number(s1!.qty)).toBe(15);
     expect(Number(s2!.qty)).toBe(25);
   });
 
   test("empty input returns zeroed result", async () => {
-    const result = await applyRMStockImport([], ACTOR);
+    const result = await applyRMStockImport([], ACTOR, periodMonth);
     expect(result).toEqual({
       applied: 0,
       unchanged: 0,
@@ -186,6 +195,7 @@ describe("applyRMStockImport", () => {
       data: {
         rm_id: rm.id,
         location_id: wh.id,
+        period_month: periodMonth,
         qty: 100,
         qty_before: 0,
         updated_by: ACTOR,
@@ -196,6 +206,7 @@ describe("applyRMStockImport", () => {
       applyRMStockImport(
         [{ rm_id: rm.id, location_id: wh.id, qty: 150 }],
         ACTOR,
+        periodMonth,
       ),
       stockService.adjust(
         {
@@ -210,7 +221,7 @@ describe("applyRMStockImport", () => {
     ]);
 
     const stock = await prisma.rMStock.findUnique({
-      where: { rm_id_location_id: { rm_id: rm.id, location_id: wh.id } },
+      where: { rm_stock_period_unique: { rm_id: rm.id, location_id: wh.id, period_month: periodMonth } },
     });
     expect([150, 160]).toContain(Number(stock!.qty));
   });
@@ -223,10 +234,12 @@ describe("applyRMStockImport", () => {
       applyRMStockImport(
         [{ rm_id: rm.id, location_id: wh.id, qty: 50 }],
         ACTOR,
+        periodMonth,
       ),
       applyRMStockImport(
         [{ rm_id: rm.id, location_id: wh.id, qty: 50 }],
         ACTOR,
+        periodMonth,
       ),
     ]);
 
@@ -242,7 +255,7 @@ describe("applyRMStockImport", () => {
     expect(movements).toBe(totalApplied);
 
     const stock = await prisma.rMStock.findUnique({
-      where: { rm_id_location_id: { rm_id: rm.id, location_id: wh.id } },
+      where: { rm_stock_period_unique: { rm_id: rm.id, location_id: wh.id, period_month: periodMonth } },
     });
     expect(Number(stock!.qty)).toBe(50);
   });

@@ -17,9 +17,11 @@ const PREFIX = "fg:stock:import";
 export async function processFGStockImportJob(
   job: Job<FGStockImportJobPayload>,
 ): Promise<FGStockImportJobResult> {
-  const { import_id, actorEmail } = FGStockImportJobPayloadSchema.parse(
+  const { import_id, actorEmail, period_month } = FGStockImportJobPayloadSchema.parse(
     job.data,
   );
+  const [y, m] = period_month.split("-").map(Number);
+  const periodMonthDate = new Date(Date.UTC(y!, m! - 1, 1));
 
   await job.updateProgress(10);
 
@@ -83,7 +85,7 @@ export async function processFGStockImportJob(
 
   await job.updateProgress(60);
 
-  const result = await applyFGStockImport(bulkRows, actorEmail);
+  const result = await applyFGStockImport(bulkRows, actorEmail, periodMonthDate);
   warnings.push(...result.warnings);
 
   await ImportCacheService.remove(PREFIX, import_id);
@@ -93,6 +95,7 @@ export async function processFGStockImportJob(
 
   return {
     import_id,
+    period_month,
     total: cache.total,
     applied: result.applied,
     unchanged: result.unchanged,
