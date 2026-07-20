@@ -51,7 +51,7 @@ const BASE = "/inventory/rm/stock";
 
 const toParams = (q: QueryRMStockDTO): Record<string, string | number | boolean | undefined> => ({
     search: q.search,
-    location_id: q.location_id,
+    location_slug: q.location_slug,
     page: q.page,
     take: q.take,
     sortBy: q.sortBy,
@@ -182,7 +182,7 @@ export function useRMStockTableState() {
         search: searchInput, setSearch: setSearchInput, sortBy, sortOrder, onSort, resetFilters, queryParams,
         setPage: (p: number) => patch({ page: p }),
         setPageSize: (t: number) => patch({ take: t, page: 1 }),
-        hasActiveFilters: !!searchInput || !!search.location_id,
+        hasActiveFilters: !!searchInput || !!search.location_slug,
     };
 }
 
@@ -221,7 +221,7 @@ sequenceDiagram
 
     User->>FE: Klik "Adjust" pada row RM → isi mode/qty/reason
     FE->>BE: POST /inventory/rm/stock/adjust
-    BE-->>FE: 201 { rm_id, rm_name, location_id, location_code, qty, qty_before, movement_id }
+    BE-->>FE: 201 { rm_name, location_code, qty, qty_before, movement_id }
     FE->>FE: invalidateQueries(["inventory.rm.stock"])
     FE-->>User: Toast "Stok berhasil diadjust" + table refetch
 ```
@@ -234,7 +234,7 @@ Identik dengan FG Stock (lihat [`../../fg/stock/frontend-integration.md`](../../
 
 | Case                                                        | Behavior BE                                                     | Yang FE handle                                     |
 | -------------------------------------------------------------- | ------------------------------------------------------------------- | ------------------------------------------------------ |
-| `location_id` menunjuk ke Outlet (bukan Warehouse)                | `404 NOT_FOUND` "Lokasi tidak ditemukan" — RM tidak menerima Outlet, beda dari FG | Location picker FE untuk RM **hanya** menampilkan Warehouse `RAW_MATERIAL`, tidak ada Outlet |
+| `location_slug` menunjuk ke Outlet (bukan Warehouse)              | `404 NOT_FOUND` "Lokasi tidak ditemukan" — RM tidak menerima Outlet, beda dari FG | Location picker FE untuk RM **hanya** menampilkan Warehouse `RAW_MATERIAL`, tidak ada Outlet |
 | `barcode` null pada FG/RM row                                    | Response `barcode: null`                                            | Tabel tampilkan `-` atau nama sebagai fallback saat `barcode` kosong |
 | Qty Decimal precision (mis. adjust `0.005`)                       | Disimpan `Decimal(18,2)` — presisi dibatasi 2 desimal di DB          | Form input qty pakai step `0.01`, tampilkan sesuai `Decimal(18,2)` |
 

@@ -53,7 +53,7 @@ const BASE = "/inventory/fg/stock";
 
 const toParams = (q: QueryFGStockDTO): Record<string, string | number | boolean | undefined> => ({
     search: q.search,
-    location_id: q.location_id,
+    location_slug: q.location_slug,
     page: q.page,
     take: q.take,
     sortBy: q.sortBy,
@@ -184,7 +184,7 @@ export function useFGStockTableState() {
         search: searchInput, setSearch: setSearchInput, sortBy, sortOrder, onSort, resetFilters, queryParams,
         setPage: (p: number) => patch({ page: p }),
         setPageSize: (t: number) => patch({ take: t, page: 1 }),
-        hasActiveFilters: !!searchInput || !!search.location_id,
+        hasActiveFilters: !!searchInput || !!search.location_slug,
     };
 }
 
@@ -223,7 +223,7 @@ sequenceDiagram
 
     User->>FE: Klik "Adjust" pada row FG → isi mode/qty/reason
     FE->>BE: POST /inventory/fg/stock/adjust
-    BE-->>FE: 201 { fg_id, fg_code, location_id, location_code, qty, qty_before, movement_id }
+    BE-->>FE: 201 { fg_code, location_code, qty, qty_before, movement_id }
     FE->>FE: invalidateQueries(["inventory.fg.stock"])
     FE-->>User: Toast "Stok berhasil diadjust" + table refetch
 ```
@@ -235,9 +235,9 @@ sequenceDiagram
 | Case                                                        | Behavior BE                                                     | Yang FE handle                                     |
 | -------------------------------------------------------------- | ------------------------------------------------------------------- | ------------------------------------------------------ |
 | Adjust `OUT` melebihi qty tersedia                              | Diizinkan — `qty` hasil bisa negatif                                | Badge "oversold" di kolom lokasi + total (`qty < 0`)    |
-| `location_id` filter di `GET /`                                 | Hanya FG yang punya `FGStock` row di lokasi tsb yang muncul (bukan sekadar narrow kolom lokasi) | `total` di response paginasi konsisten dengan jumlah item |
-| `location_id` tidak ditemukan / tipe salah (WH bukan FINISH_GOODS, bukan Outlet valid) | `404 NOT_FOUND` "Lokasi tidak ditemukan"                             | Toast error, form tetap terbuka                        |
-| `fg_id` soft-deleted / tidak ada                                 | `400 BAD_REQUEST` "FG tidak ditemukan / sudah dihapus"               | `handleApiFormError` map ke field `fg_id`               |
+| `location_slug` filter di `GET /`                               | Hanya FG yang punya `FGStock` row di lokasi tsb yang muncul (bukan sekadar narrow kolom lokasi) | `total` di response paginasi konsisten dengan jumlah item |
+| `location_slug` tidak ditemukan / tipe salah (WH bukan FINISH_GOODS, bukan Outlet valid) | `404 NOT_FOUND` "Lokasi tidak ditemukan"                             | Toast error, form tetap terbuka                        |
+| `fg_slug` soft-deleted / tidak ada                               | `400 BAD_REQUEST` "FG tidak ditemukan / sudah dihapus"               | `handleApiFormError` map ke field `fg_slug`             |
 | 2 user adjust FG+lokasi sama secara bersamaan                    | Row-locked (`FOR UPDATE`) — kedua adjust sukses, qty akumulasi benar, TIDAK ada race/lost update | Tidak perlu penanganan khusus di FE — response tetap konsisten |
 | Sort by "total" qty                                              | **Tidak didukung** — `sortBy` enum tidak punya `"total"`             | Kolom TOTAL di tabel ditampilkan tanpa `SortableHeader` (display-only) |
 | First adjust pada `(fg_id, location_id)` baru (lazy seed)         | `qty_before = 0` otomatis, row `FGStock` dibuat saat itu juga        | Tidak ada state khusus — response sama seperti adjust biasa |

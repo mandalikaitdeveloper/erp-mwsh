@@ -77,7 +77,7 @@ sequenceDiagram
     Svc->>DB: INSERT stock_movements
     Svc->>DB: UPSERT fg_stocks
     DB-->>Svc: COMMIT
-    Svc-->>Ctrl: { fg_id, fg_code, location_id, location_code, qty, qty_before, movement_id }
+    Svc-->>Ctrl: { fg_code, location_code, qty, qty_before, movement_id }
     Ctrl->>Ctrl: logActivity("Stock FG <fg_code> @<location_code>: IN/OUT qty (reason)")
     Ctrl-->>FE: 201 { data }
 ```
@@ -107,7 +107,7 @@ import { z } from "zod";
 // ─── Query ────────────────────────────────────────────────────────────
 export const QueryFGStockSchema = z.object({
     search: z.string().trim().optional(),
-    location_id: z.string().guid().optional(),
+    location_slug: z.string().optional(),
     page: z.coerce.number().int().min(1).default(1),
     take: z.coerce.number().int().min(1).max(500).default(25),
     sortBy: z.enum(["code", "name", "updated_at"]).default("updated_at"),
@@ -119,8 +119,8 @@ export type QueryFGStockDTO = z.input<typeof QueryFGStockSchema>;
 
 // ─── Request: Adjust ───────────────────────────────────────────────────
 export const RequestAdjustFGStockSchema = z.object({
-    fg_id: z.string().guid("FG ID tidak valid"),
-    location_id: z.string().guid("Location ID tidak valid"),
+    fg_slug: z.string().min(1, "FG slug wajib diisi"),
+    location_slug: z.string().min(1, "Lokasi slug wajib diisi"),
     mode: z.enum(["IN", "OUT"]),
     qty: z.number().int().positive("Qty harus > 0"),
     reason: z.string().min(1).max(255, "Reason wajib diisi (maks 255)"),
@@ -129,13 +129,12 @@ export type RequestAdjustFGStockDTO = z.input<typeof RequestAdjustFGStockSchema>
 
 // ─── Response: List item ───────────────────────────────────────────────
 export const ResponseFGStockSchema = z.object({
-    fg_id: z.string(),
+    slug: z.string(),
     code: z.string(),
     name: z.string(),
     total: z.number().int(),
     locations: z.array(
         z.object({
-            location_id: z.string(),
             location_code: z.string(),
             location_name: z.string(),
             qty: z.number().int(),
@@ -167,9 +166,7 @@ export type ResponseFGStockSummaryDTO = z.infer<typeof ResponseFGStockSummarySch
 
 // ─── Response: Adjust result ───────────────────────────────────────────
 export const ResponseFGStockAdjustSchema = z.object({
-    fg_id: z.string(),
     fg_code: z.string(),
-    location_id: z.string(),
     location_code: z.string(),
     qty: z.number().int(),
     qty_before: z.number().int(),
@@ -185,7 +182,7 @@ export type ResponseFGStockAdjustDTO = z.infer<typeof ResponseFGStockAdjustSchem
 | Field         | Type     | Constraint                                          |
 | -------------- | -------- | ---------------------------------------------------- |
 | `search`       | `string` | optional, trim — match FG `code`/`name` (contains)   |
-| `location_id`  | `string` | optional, UUID — filter FG yang punya stock di lokasi |
+| `location_slug`| `string` | optional — filter FG yang punya stock di lokasi (dicocokkan ke `Warehouse.slug` atau `Outlet.code`) |
 | `page`         | `number` | default `1`                                          |
 | `take`         | `number` | default `25`, max `500`                              |
 | `sortBy`       | `enum`   | `code \| name \| updated_at`, default `updated_at`   |
@@ -195,8 +192,8 @@ export type ResponseFGStockAdjustDTO = z.infer<typeof ResponseFGStockAdjustSchem
 
 | Field         | Type     | Constraint                          |
 | -------------- | -------- | ------------------------------------ |
-| `fg_id`        | `string` | UUID — `FinishGood.id`               |
-| `location_id`  | `string` | UUID — `Warehouse.id` atau `Outlet.id` |
+| `fg_slug`      | `string` | `FinishGood.slug`                     |
+| `location_slug`| `string` | `Warehouse.slug` atau `Outlet.code`   |
 | `mode`         | `enum`   | `IN \| OUT`                          |
 | `qty`          | `number` | int, `> 0`                           |
 | `reason`       | `string` | `1..255` char                        |
@@ -205,20 +202,18 @@ export type ResponseFGStockAdjustDTO = z.infer<typeof ResponseFGStockAdjustSchem
 
 | Field         | Type                                                                 | Keterangan                                    |
 | -------------- | --------------------------------------------------------------------- | ---------------------------------------------- |
-| `fg_id`        | `string`                                                               | UUID FG                                       |
+| `slug`         | `string`                                                               | `FinishGood.slug`                             |
 | `code`         | `string`                                                               | Kode FG                                       |
 | `name`         | `string`                                                               | Nama FG                                       |
 | `total`        | `number`                                                               | Sum `qty` lintas lokasi (JS-computed, not DB) |
-| `locations`    | `{ location_id, location_code, location_name, qty }[]`                | Pivot per lokasi — bisa negatif (oversold)    |
+| `locations`    | `{ location_code, location_name, qty }[]`                             | Pivot per lokasi — bisa negatif (oversold)    |
 | `updated_at`   | `date \| null`                                                         | Max `updated_at` FGStock; `null` bila belum ada stock |
 
 #### `ResponseFGStockAdjustDTO`
 
 | Field           | Type     | Keterangan                                                       |
 | ---------------- | -------- | ------------------------------------------------------------------ |
-| `fg_id`          | `string` | UUID FG                                                            |
 | `fg_code`        | `string` | Kode FG — dipakai activity log, bukan lookup ulang di controller  |
-| `location_id`     | `string` | UUID lokasi                                                        |
 | `location_code`  | `string` | `Warehouse.slug` atau `Outlet.code` — dipakai activity log        |
 | `qty`            | `number` | Qty setelah adjust (bisa negatif — oversold)                       |
 | `qty_before`     | `number` | Qty sebelum adjust (row-locked read, lihat §2)                     |
@@ -317,8 +312,8 @@ model StockMovement {
 | ----- | --------------- | ------------------------------------ | -------------------------------------------------------------------------- |
 | `401` | `UNAUTHORIZED`  | Token tidak ada atau expired         | Header `Authorization` absen / invalid                                    |
 | `403` | `FORBIDDEN`     | Tidak punya izin                     | Tidak punya `inventory:fg:read`/`write`                                    |
-| `422` | `VALIDATION_ERROR` | Zod fail (`details` berisi array isu) | `mode`/`qty`/`reason`/`fg_id`/`location_id` tidak valid — via `validate` middleware, lihat [`ERROR_HANDLING.md`](../../../../ERROR_HANDLING.md) |
-| `400` | `BAD_REQUEST`   | `"FG tidak ditemukan / sudah dihapus"` | `fg_id` tidak ada di DB atau `deleted_at != null`                          |
+| `422` | `VALIDATION_ERROR` | Zod fail (`details` berisi array isu) | `mode`/`qty`/`reason`/`fg_slug`/`location_slug` tidak valid — via `validate` middleware, lihat [`ERROR_HANDLING.md`](../../../../ERROR_HANDLING.md) |
+| `400` | `BAD_REQUEST`   | `"FG tidak ditemukan / sudah dihapus"` | `fg_slug` tidak ada di DB atau `deleted_at != null`                          |
 | `404` | `NOT_FOUND`     | `"Lokasi tidak ditemukan"`           | `location_id` tidak ada, ATAU ada tapi tipe salah (bukan WH FINISH_GOODS/Outlet) — satu error, tidak dibedakan dari "not found" murni |
 | `400` | `BAD_REQUEST`   | `"Konflik data, coba lagi"`          | `P2002` — race pada `upsert` create-branch (lazy seed pertama kali, dua adjust pertama bersamaan) |
 

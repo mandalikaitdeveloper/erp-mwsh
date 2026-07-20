@@ -56,7 +56,7 @@ sequenceDiagram
     Svc->>DB: INSERT stock_movements
     Svc->>DB: UPSERT rm_stocks
     DB-->>Svc: COMMIT
-    Svc-->>Ctrl: { rm_id, rm_name, location_id, location_code, qty, qty_before, movement_id }
+    Svc-->>Ctrl: { rm_name, location_code, qty, qty_before, movement_id }
     Ctrl->>Ctrl: logActivity("Stock RM <rm_name> @<location_code>: IN/OUT qty (reason)")
     Ctrl-->>FE: 201 { data }
 ```
@@ -86,7 +86,7 @@ import { z } from "zod";
 // ─── Query ────────────────────────────────────────────────────────────
 export const QueryRMStockSchema = z.object({
     search: z.string().trim().optional(),
-    location_id: z.string().guid().optional(),
+    location_slug: z.string().optional(),
     page: z.coerce.number().int().min(1).default(1),
     take: z.coerce.number().int().min(1).max(500).default(25),
     sortBy: z.enum(["barcode", "name", "updated_at"]).default("updated_at"),
@@ -98,8 +98,8 @@ export type QueryRMStockDTO = z.input<typeof QueryRMStockSchema>;
 
 // ─── Request: Adjust ───────────────────────────────────────────────────
 export const RequestAdjustRMStockSchema = z.object({
-    rm_id: z.string().guid("RM ID tidak valid"),
-    location_id: z.string().guid("Location ID tidak valid"),
+    rm_slug: z.string().min(1, "RM slug wajib diisi"),
+    location_slug: z.string().min(1, "Lokasi slug wajib diisi"),
     mode: z.enum(["IN", "OUT"]),
     qty: z.number().positive("Qty harus > 0"),
     reason: z.string().min(1).max(255, "Reason wajib diisi (maks 255)"),
@@ -108,13 +108,12 @@ export type RequestAdjustRMStockDTO = z.input<typeof RequestAdjustRMStockSchema>
 
 // ─── Response: List item ───────────────────────────────────────────────
 export const ResponseRMStockSchema = z.object({
-    rm_id: z.string(),
+    slug: z.string(),
     barcode: z.string().nullable(),
     name: z.string(),
     total: z.number(),
     locations: z.array(
         z.object({
-            location_id: z.string(),
             location_code: z.string(),
             location_name: z.string(),
             qty: z.number(),
@@ -146,9 +145,7 @@ export type ResponseRMStockSummaryDTO = z.infer<typeof ResponseRMStockSummarySch
 
 // ─── Response: Adjust result ───────────────────────────────────────────
 export const ResponseRMStockAdjustSchema = z.object({
-    rm_id: z.string(),
     rm_name: z.string(),
-    location_id: z.string(),
     location_code: z.string(),
     qty: z.number(),
     qty_before: z.number(),
@@ -220,8 +217,8 @@ Identik dengan FG Stock (lihat [`../../fg/stock/README.md`](../../fg/stock/READM
 
 | HTTP  | Code           | Pesan                              | Trigger                                                                 |
 | ----- | --------------- | ------------------------------------ | -------------------------------------------------------------------------- |
-| `400` | `BAD_REQUEST`   | `"RM tidak ditemukan / sudah dihapus"` | `rm_id` tidak ada di DB atau `deleted_at != null`                          |
-| `404` | `NOT_FOUND`     | `"Lokasi tidak ditemukan"`           | `location_id` tidak ada, ATAU bukan Warehouse `RAW_MATERIAL` (Outlet selalu ditolak untuk RM) |
+| `400` | `BAD_REQUEST`   | `"RM tidak ditemukan / sudah dihapus"` | `rm_slug` tidak ada di DB atau `deleted_at != null`                          |
+| `404` | `NOT_FOUND`     | `"Lokasi tidak ditemukan"`           | `location_slug` tidak ada, ATAU bukan Warehouse `RAW_MATERIAL` (Outlet selalu ditolak untuk RM) |
 
 ---
 
