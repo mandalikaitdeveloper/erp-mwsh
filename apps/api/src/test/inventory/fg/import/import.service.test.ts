@@ -11,7 +11,7 @@ import * as csv from "../../../../lib/csv.js";
 const IMPORT_ID = "33333333-4444-5555-6666-777777777777";
 const IMP_CODE_PREFIX = "IMP-MATRIX-";
 
-/** Helper: build mock CSV rows for ParseXLSX (header + data rows) */
+/** Helper: build mock CSV rows (header + data rows) */
 function buildCsv(rows: string[][]): string[][] {
     return rows;
 }
