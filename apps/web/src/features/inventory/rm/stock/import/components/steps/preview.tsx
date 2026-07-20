@@ -7,12 +7,15 @@ import type {
   ResponseRMStockImportPreviewDTO,
   RMStockImportPreviewRow,
 } from "@erp/shared/inventory/rm/stock/import/import.schema";
+import { useState } from "react";
+import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
+import { last7MonthOptions } from "@/shared/period-month-options";
 
 interface PreviewStepProps {
   previewData: ResponseRMStockImportPreviewDTO | undefined;
   previewLoading: boolean;
   onCancel: () => void;
-  onExecute: () => void;
+  onExecute: (period_month: string) => void;
   isPending: boolean;
 }
 
@@ -23,6 +26,9 @@ export function PreviewStep({
   onExecute,
   isPending,
 }: PreviewStepProps) {
+  const monthOptions = last7MonthOptions();
+  const [periodMonth, setPeriodMonth] = useState(monthOptions[0]!.value);
+
   return (
     <div className="flex flex-col gap-4 animate-in fade-in slide-in-from-bottom-2">
       <div className="flex items-center gap-3">
@@ -121,22 +127,47 @@ export function PreviewStep({
         </CardContent>
       </Card>
 
-      <div className="flex justify-between items-center mt-4">
-        <Button
-          variant="ghost"
-          onClick={onCancel}
-          className="font-bold text-slate-500 hover:bg-slate-100 rounded-md px-6"
-        >
-          Ganti File
-        </Button>
-        <Button
-          size="lg"
-          className="font-black uppercase tracking-widest px-10 bg-primary hover:bg-primary/90 text-white shadow-none transition-all"
-          onClick={onExecute}
-          disabled={isPending || !previewData?.valid}
-        >
-          Execute Import <ArrowRight className="ml-2 h-4 w-4" />
-        </Button>
+      <div className="flex flex-col gap-3 mt-4">
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-slate-50 p-4 rounded-md border border-slate-200">
+          <div className="flex-1 space-y-1">
+            <h4 className="text-sm font-bold text-slate-800">Pilih Bulan Import</h4>
+            {periodMonth !== monthOptions[0]!.value && (
+              <p className="text-xs font-medium text-amber-700 bg-amber-50 border border-amber-200 rounded-md p-2">
+                Koreksi bulan lalu tidak otomatis memperbarui bulan-bulan sesudahnya — cek manual jika perlu.
+              </p>
+            )}
+          </div>
+          <Select value={periodMonth} onValueChange={setPeriodMonth}>
+            <SelectTrigger className="w-full sm:w-48 bg-white h-10 font-bold border-slate-300">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {monthOptions.map((m) => (
+                <SelectItem key={m.value} value={m.value} className="font-medium">
+                  {m.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+
+        <div className="flex justify-between items-center pt-2">
+          <Button
+            variant="ghost"
+            onClick={onCancel}
+            className="font-bold text-slate-500 hover:bg-slate-100 rounded-md px-6"
+          >
+            Ganti File
+          </Button>
+          <Button
+            size="lg"
+            className="font-black uppercase tracking-widest px-10 bg-primary hover:bg-primary/90 text-white shadow-none transition-all"
+            onClick={() => onExecute(periodMonth)}
+            disabled={isPending || !previewData?.valid}
+          >
+            Execute Import <ArrowRight className="ml-2 h-4 w-4" />
+          </Button>
+        </div>
       </div>
     </div>
   );

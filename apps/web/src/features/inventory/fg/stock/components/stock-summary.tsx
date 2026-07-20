@@ -1,34 +1,58 @@
+import { useMemo } from "react";
+import { Search } from "lucide-react";
+import { usePageTitle } from "@/components/providers/page-title";
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
-import type { ResponseFGStockSummaryDTO } from "@erp/shared/inventory/fg/stock/stock.schema";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
+import { DataTable } from "@/components/ui/table/data";
+import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
+import { useFGStockSummaryQuery, useFGStockSummaryTableState } from "../use.stock";
+import { FGStockSummaryColumns } from "./summary-table/columns";
 
-export function FGStockSummary({ data, isLoading }: { data?: ResponseFGStockSummaryDTO; isLoading: boolean }) {
-    const colorMap: Record<string, string> = {
-        emerald: "text-emerald-700",
-        blue: "text-blue-700",
-        amber: "text-amber-700",
-    };
-    const items = [
-        { label: "Total Qty", value: data?.total_qty ?? 0, color: "emerald" },
-        { label: "Total SKUs", value: data?.total_skus ?? 0, color: "blue" },
-        { label: "Total Lokasi", value: data?.total_locations ?? 0, color: "amber" },
-    ];
+export function FGStockSummaryPage() {
+    usePageTitle("Summary Stok FG");
+    const table = useFGStockSummaryTableState();
+    const { data, meta, isLoading, isFetching } = useFGStockSummaryQuery(table.queryParams);
+    const columns = useMemo(() => FGStockSummaryColumns(), []);
+    const isTableLoading = isLoading || isFetching;
 
     return (
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            {items.map((item) => (
-                <Card key={item.label} className="rounded-md border-border shadow-none">
-                    <CardHeader className="pb-2">
-                        <div className={`text-[10px] font-black uppercase tracking-widest ${colorMap[item.color]}`}>
-                            {item.label}
-                        </div>
-                    </CardHeader>
-                    <CardContent>
-                        <div className="text-2xl font-bold tracking-tight text-slate-800">
-                            {isLoading ? "..." : item.value.toLocaleString()}
-                        </div>
-                    </CardContent>
-                </Card>
-            ))}
+        <div className="flex flex-col gap-5">
+            <div>
+                <h1 className="text-2xl font-bold tracking-tight bg-linear-to-r from-primary to-primary/60 bg-clip-text text-transparent uppercase">
+                    Summary Stok FG
+                </h1>
+                <p className="text-sm text-muted-foreground font-medium">
+                    Total qty per bulan (7 bulan terakhir), lintas semua lokasi.
+                </p>
+            </div>
+
+            <Card className="rounded-md border-border shadow-none">
+                <CardHeader className="p-4 md:p-6 space-y-4">
+                    <InputGroup className="w-full md:w-72 bg-white">
+                        <InputGroupAddon><Search className="h-4 w-4 text-slate-400" /></InputGroupAddon>
+                        <InputGroupInput placeholder="Cari FG code / nama..." value={table.search}
+                            className="h-9 text-xs font-medium"
+                            onChange={(e) => table.setSearch(e.target.value)} />
+                    </InputGroup>
+                </CardHeader>
+                <CardContent className="p-6 border-t border-border">
+                    {isTableLoading ? (
+                        <div className="p-6"><TableSkeleton /></div>
+                    ) : (
+                        <DataTable
+                            tableId="fg-stock-summary-table"
+                            columns={columns}
+                            data={data}
+                            page={Number(table.queryParams.page ?? 1)}
+                            pageSize={Number(table.queryParams.take ?? 25)}
+                            total={meta?.total ?? 0}
+                            onPageChange={table.setPage}
+                            onPageSizeChange={table.setPageSize}
+                            enableReorder={false}
+                        />
+                    )}
+                </CardContent>
+            </Card>
         </div>
     );
 }

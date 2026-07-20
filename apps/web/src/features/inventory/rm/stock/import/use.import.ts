@@ -9,6 +9,7 @@ import * as rmStockImportService from "./import.service";
 import type {
   ResponseRMStockImportDTO,
   ResponseEnqueueRMStockImportDTO,
+  RequestExecuteRMStockImportDTO,
 } from "@erp/shared/inventory/rm/stock/import/import.schema";
 
 export function useRMStockImportActions() {
@@ -36,10 +37,10 @@ export function useRMStockImportActions() {
   const execute = useMutation<
     ResponseEnqueueRMStockImportDTO,
     ApiClientError,
-    string
+    RequestExecuteRMStockImportDTO
   >({
     mutationKey: ["inventory.rm.stock.import", "execute"],
-    mutationFn: (importId) => rmStockImportService.execute(importId),
+    mutationFn: (body) => rmStockImportService.execute(body),
     onSuccess: () =>
       setNotif({
         title: "Import Stok",

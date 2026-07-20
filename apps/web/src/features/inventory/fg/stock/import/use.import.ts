@@ -9,6 +9,7 @@ import * as fgStockImportService from "./import.service";
 import type {
   ResponseFGStockImportDTO,
   ResponseEnqueueFGStockImportDTO,
+  RequestExecuteFGStockImportDTO,
 } from "@erp/shared/inventory/fg/stock/import/import.schema";
 
 export function useFGStockImportActions() {
@@ -36,10 +37,10 @@ export function useFGStockImportActions() {
   const execute = useMutation<
     ResponseEnqueueFGStockImportDTO,
     ApiClientError,
-    string
+    RequestExecuteFGStockImportDTO
   >({
     mutationKey: ["inventory.fg.stock.import", "execute"],
-    mutationFn: (importId) => fgStockImportService.execute(importId),
+    mutationFn: (body) => fgStockImportService.execute(body),
     onSuccess: () =>
       setNotif({
         title: "Import Stok",

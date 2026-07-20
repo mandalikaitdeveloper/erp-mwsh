@@ -33,7 +33,9 @@ import { Route as applicationInventoryRmImportIndexRouteImport } from './app/(ap
 import { Route as applicationInventoryRmStockIndexRouteImport } from './app/(application)/inventory/rm/stock/index'
 import { Route as applicationSuppliersFragranceImportIndexRouteImport } from './app/(application)/suppliers/fragrance/import/index'
 import { Route as applicationInventoryFgStockImportIndexRouteImport } from './app/(application)/inventory/fg/stock/import/index'
+import { Route as applicationInventoryFgStockSummaryIndexRouteImport } from './app/(application)/inventory/fg/stock/summary/index'
 import { Route as applicationInventoryRmStockImportIndexRouteImport } from './app/(application)/inventory/rm/stock/import/index'
+import { Route as applicationInventoryRmStockSummaryIndexRouteImport } from './app/(application)/inventory/rm/stock/summary/index'
 
 const applicationRouteRoute = applicationRouteRouteImport.update({
   id: '/(application)',
@@ -172,10 +174,22 @@ const applicationInventoryFgStockImportIndexRoute =
     path: '/inventory/fg/stock/import/',
     getParentRoute: () => applicationRouteRoute,
   } as any)
+const applicationInventoryFgStockSummaryIndexRoute =
+  applicationInventoryFgStockSummaryIndexRouteImport.update({
+    id: '/inventory/fg/stock/summary/',
+    path: '/inventory/fg/stock/summary/',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
 const applicationInventoryRmStockImportIndexRoute =
   applicationInventoryRmStockImportIndexRouteImport.update({
     id: '/inventory/rm/stock/import/',
     path: '/inventory/rm/stock/import/',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationInventoryRmStockSummaryIndexRoute =
+  applicationInventoryRmStockSummaryIndexRouteImport.update({
+    id: '/inventory/rm/stock/summary/',
+    path: '/inventory/rm/stock/summary/',
     getParentRoute: () => applicationRouteRoute,
   } as any)
 
@@ -203,7 +217,9 @@ export interface FileRoutesByFullPath {
   '/inventory/rm/stock/': typeof applicationInventoryRmStockIndexRoute
   '/suppliers/fragrance/import/': typeof applicationSuppliersFragranceImportIndexRoute
   '/inventory/fg/stock/import/': typeof applicationInventoryFgStockImportIndexRoute
+  '/inventory/fg/stock/summary/': typeof applicationInventoryFgStockSummaryIndexRoute
   '/inventory/rm/stock/import/': typeof applicationInventoryRmStockImportIndexRoute
+  '/inventory/rm/stock/summary/': typeof applicationInventoryRmStockSummaryIndexRoute
 }
 export interface FileRoutesByTo {
   '/login': typeof authLoginRoute
@@ -229,7 +245,9 @@ export interface FileRoutesByTo {
   '/inventory/rm/stock': typeof applicationInventoryRmStockIndexRoute
   '/suppliers/fragrance/import': typeof applicationSuppliersFragranceImportIndexRoute
   '/inventory/fg/stock/import': typeof applicationInventoryFgStockImportIndexRoute
+  '/inventory/fg/stock/summary': typeof applicationInventoryFgStockSummaryIndexRoute
   '/inventory/rm/stock/import': typeof applicationInventoryRmStockImportIndexRoute
+  '/inventory/rm/stock/summary': typeof applicationInventoryRmStockSummaryIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -257,7 +275,9 @@ export interface FileRoutesById {
   '/(application)/inventory/rm/stock/': typeof applicationInventoryRmStockIndexRoute
   '/(application)/suppliers/fragrance/import/': typeof applicationSuppliersFragranceImportIndexRoute
   '/(application)/inventory/fg/stock/import/': typeof applicationInventoryFgStockImportIndexRoute
+  '/(application)/inventory/fg/stock/summary/': typeof applicationInventoryFgStockSummaryIndexRoute
   '/(application)/inventory/rm/stock/import/': typeof applicationInventoryRmStockImportIndexRoute
+  '/(application)/inventory/rm/stock/summary/': typeof applicationInventoryRmStockSummaryIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -285,7 +305,9 @@ export interface FileRouteTypes {
     | '/inventory/rm/stock/'
     | '/suppliers/fragrance/import/'
     | '/inventory/fg/stock/import/'
+    | '/inventory/fg/stock/summary/'
     | '/inventory/rm/stock/import/'
+    | '/inventory/rm/stock/summary/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/login'
@@ -311,7 +333,9 @@ export interface FileRouteTypes {
     | '/inventory/rm/stock'
     | '/suppliers/fragrance/import'
     | '/inventory/fg/stock/import'
+    | '/inventory/fg/stock/summary'
     | '/inventory/rm/stock/import'
+    | '/inventory/rm/stock/summary'
   id:
     | '__root__'
     | '/(application)'
@@ -338,7 +362,9 @@ export interface FileRouteTypes {
     | '/(application)/inventory/rm/stock/'
     | '/(application)/suppliers/fragrance/import/'
     | '/(application)/inventory/fg/stock/import/'
+    | '/(application)/inventory/fg/stock/summary/'
     | '/(application)/inventory/rm/stock/import/'
+    | '/(application)/inventory/rm/stock/summary/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -516,11 +542,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof applicationInventoryFgStockImportIndexRouteImport
       parentRoute: typeof applicationRouteRoute
     }
+    '/(application)/inventory/fg/stock/summary/': {
+      id: '/(application)/inventory/fg/stock/summary/'
+      path: '/inventory/fg/stock/summary'
+      fullPath: '/inventory/fg/stock/summary/'
+      preLoaderRoute: typeof applicationInventoryFgStockSummaryIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
     '/(application)/inventory/rm/stock/import/': {
       id: '/(application)/inventory/rm/stock/import/'
       path: '/inventory/rm/stock/import'
       fullPath: '/inventory/rm/stock/import/'
       preLoaderRoute: typeof applicationInventoryRmStockImportIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/inventory/rm/stock/summary/': {
+      id: '/(application)/inventory/rm/stock/summary/'
+      path: '/inventory/rm/stock/summary'
+      fullPath: '/inventory/rm/stock/summary/'
+      preLoaderRoute: typeof applicationInventoryRmStockSummaryIndexRouteImport
       parentRoute: typeof applicationRouteRoute
     }
   }
@@ -549,7 +589,9 @@ interface applicationRouteRouteChildren {
   applicationInventoryRmStockIndexRoute: typeof applicationInventoryRmStockIndexRoute
   applicationSuppliersFragranceImportIndexRoute: typeof applicationSuppliersFragranceImportIndexRoute
   applicationInventoryFgStockImportIndexRoute: typeof applicationInventoryFgStockImportIndexRoute
+  applicationInventoryFgStockSummaryIndexRoute: typeof applicationInventoryFgStockSummaryIndexRoute
   applicationInventoryRmStockImportIndexRoute: typeof applicationInventoryRmStockImportIndexRoute
+  applicationInventoryRmStockSummaryIndexRoute: typeof applicationInventoryRmStockSummaryIndexRoute
 }
 
 const applicationRouteRouteChildren: applicationRouteRouteChildren = {
@@ -581,8 +623,12 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
     applicationSuppliersFragranceImportIndexRoute,
   applicationInventoryFgStockImportIndexRoute:
     applicationInventoryFgStockImportIndexRoute,
+  applicationInventoryFgStockSummaryIndexRoute:
+    applicationInventoryFgStockSummaryIndexRoute,
   applicationInventoryRmStockImportIndexRoute:
     applicationInventoryRmStockImportIndexRoute,
+  applicationInventoryRmStockSummaryIndexRoute:
+    applicationInventoryRmStockSummaryIndexRoute,
 }
 
 const applicationRouteRouteWithChildren =

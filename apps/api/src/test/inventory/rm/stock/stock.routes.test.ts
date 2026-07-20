@@ -62,10 +62,9 @@ describe("GET /api/app/inventory/rm/stock/summary", () => {
     test("200 returns summary", async () => {
         const res = await app.request("/api/app/inventory/rm/stock/summary", { headers: auth(superToken) });
         expect(res.status).toBe(200);
-        const body = await res.json() as { data: { total_qty: number; total_skus: number; total_locations: number } };
-        expect(typeof body.data.total_qty).toBe("number");
-        expect(typeof body.data.total_skus).toBe("number");
-        expect(typeof body.data.total_locations).toBe("number");
+        const body = await res.json() as { data: { items: unknown[]; total: number; page: number; take: number } };
+        expect(Array.isArray(body.data.items)).toBe(true);
+        expect(typeof body.data.total).toBe("number");
     });
 });
 

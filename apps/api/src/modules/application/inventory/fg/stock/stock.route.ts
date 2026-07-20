@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { requirePerm } from "../../../../../middleware/permission.js";
 import { validate } from "../../../../../lib/validator.js";
-import { QueryFGStockSchema, RequestAdjustFGStockSchema } from "./stock.schema.js";
+import { QueryFGStockSchema, QueryFGStockSummarySchema, RequestAdjustFGStockSchema } from "./stock.schema.js";
 import { listHandler, summaryHandler, adjustHandler } from "./stock.controller.js";
 import importRoute from "./import/import.route.js";
 import type { RequestUser } from "../../../../../types/index.js";
@@ -18,6 +18,7 @@ fgStockRoute.get("/",
 
 fgStockRoute.get("/summary",
     requirePerm("inventory:fg:read"),
+    validate("query", QueryFGStockSummarySchema),
     summaryHandler,
 );
 

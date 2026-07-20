@@ -3,6 +3,8 @@ import prisma from "../../../../config/prisma.js";
 import * as stockService from "../../../../modules/application/inventory/rm/stock/stock.service.js";
 
 const ACTOR = "rm-stock.test@test.local";
+const now = new Date();
+const periodMonth = new Date(Date.UTC(now.getFullYear(), now.getMonth(), 1));
 
 function rmc(name: string) {
     const slug = name.toLowerCase().replace(/\s+/g, "-");
@@ -54,11 +56,12 @@ describe("stockService.list", () => {
         const wh = await seedWarehouse();
 
         await prisma.rMStock.create({
-            data: { rm_id: rm.id, location_id: wh.id, qty: 50, qty_before: 0, updated_by: ACTOR },
+            data: { rm_id: rm.id, location_id: wh.id, period_month: periodMonth, qty: 50, qty_before: 0, updated_by: ACTOR },
         });
         await prisma.stockMovement.create({
             data: {
                 entity_type: "RM", entity_id: rm.id, location_id: wh.id,
+                period_month: periodMonth,
                 type: "IN", qty: 50, qty_before: 0, qty_after: 50,
                 reason: "Opening", created_by: ACTOR,
             },
@@ -99,7 +102,7 @@ describe("stockService.list", () => {
         const wh = await seedWarehouse();
 
         await prisma.rMStock.create({
-            data: { rm_id: rm.id, location_id: wh.id, qty: 30, qty_before: 0, updated_by: ACTOR },
+            data: { rm_id: rm.id, location_id: wh.id, period_month: periodMonth, qty: 30, qty_before: 0, updated_by: ACTOR },
         });
 
         const result = await stockService.list({ location_slug: "stk-test-wh-rm", page: 1, take: 25 });
@@ -130,15 +133,14 @@ describe("stockService.list", () => {
 });
 
 describe("stockService.summary", () => {
-    test("returns zero counts when no stock exists", async () => {
+    test("returns empty items when no stock exists", async () => {
         await prisma.rMStock.deleteMany();
-        const result = await stockService.summary();
-        expect(result.total_qty).toBe(0);
-        expect(result.total_skus).toBe(0);
-        expect(result.total_locations).toBe(0);
+        const result = await stockService.summary({ page: 1, take: 25 });
+        expect(result.items).toEqual([]);
+        expect(result.total).toBe(0);
     });
 
-    test("returns correct total_qty, total_skus, total_locations", async () => {
+    test("returns monthly breakdown for SKUs with stock", async () => {
         const rm1 = await prisma.rawMaterial.create({
             data: {
                 barcode: "STK-TEST-SUM1", slug: "stk-test-sum1", name: "Summary RM 1",
@@ -155,13 +157,15 @@ describe("stockService.summary", () => {
         });
         const wh = await seedWarehouse();
 
-        await prisma.rMStock.create({ data: { rm_id: rm1.id, location_id: wh.id, qty: 10.5, qty_before: 0, updated_by: ACTOR } });
-        await prisma.rMStock.create({ data: { rm_id: rm2.id, location_id: wh.id, qty: 20.5, qty_before: 0, updated_by: ACTOR } });
+        await prisma.rMStock.create({ data: { rm_id: rm1.id, location_id: wh.id, period_month: periodMonth, qty: 10.5, qty_before: 0, updated_by: ACTOR } });
+        await prisma.rMStock.create({ data: { rm_id: rm2.id, location_id: wh.id, period_month: periodMonth, qty: 20.5, qty_before: 0, updated_by: ACTOR } });
 
-        const result = await stockService.summary();
-        expect(result.total_qty).toBe(31);
-        expect(result.total_skus).toBe(2);
-        expect(result.total_locations).toBe(1);
+        const result = await stockService.summary({ page: 1, take: 25 });
+        expect(result.total).toBe(2);
+        const item1 = result.items.find((i) => i.barcode === "STK-TEST-SUM1");
+        expect(item1).toBeDefined();
+        expect(item1!.months.length).toBeGreaterThanOrEqual(1);
+        expect(item1!.months.find((m) => m.total_qty > 0)!.total_qty > 0).toBe(true);
     });
 });
 
@@ -211,7 +215,7 @@ describe("stockService.adjust", () => {
         expect(result.qty_before).toBe(0);
         expect(result.movement_id).toBeGreaterThan(0);
 
-        const stock = await prisma.rMStock.findUnique({ where: { rm_id_location_id: { rm_id: rmId, location_id: locId } } });
+        const stock = await prisma.rMStock.findUnique({ where: { rm_stock_period_unique: { rm_id: rmId, location_id: locId, period_month: periodMonth } } });
         expect(stock).not.toBeNull();
         expect(Number(stock!.qty)).toBe(10);
         expect(Number(stock!.qty_before)).toBe(0);
@@ -262,7 +266,7 @@ describe("stockService.adjust", () => {
             stockService.adjust({ rm_slug: rmSlug, location_slug: whSlug, mode: "IN", qty: 5.5, reason: "Concurrent B" }, ACTOR),
         ]);
 
-        const stock = await prisma.rMStock.findUnique({ where: { rm_id_location_id: { rm_id: rmId, location_id: locId } } });
+        const stock = await prisma.rMStock.findUnique({ where: { rm_stock_period_unique: { rm_id: rmId, location_id: locId, period_month: periodMonth } } });
         expect(Number(stock!.qty)).toBe(21);
     });
 });

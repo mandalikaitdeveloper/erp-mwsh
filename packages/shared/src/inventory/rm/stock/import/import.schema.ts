@@ -25,6 +25,9 @@ export type RMStockImportRowDTO = z.input<typeof RMStockImportRowSchema>;
 
 export const RequestExecuteRMStockImportSchema = z.object({
   import_id: z.string().guid("Import ID tidak valid"),
+  period_month: z
+    .string()
+    .regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Format YYYY-MM"),
 });
 export type RequestExecuteRMStockImportDTO = z.input<
   typeof RequestExecuteRMStockImportSchema
@@ -75,6 +78,7 @@ export type ImportJobState =
 
 export type RMStockImportJobResult = {
   import_id: string;
+  period_month: string;
   total: number;
   applied: number;
   unchanged: number;
@@ -94,6 +98,9 @@ export type ResponseRMStockImportStatusDTO = {
 export const RMStockImportJobPayloadSchema = z.object({
   import_id: z.string().guid(),
   actorEmail: z.string().email(),
+  period_month: z
+    .string()
+    .regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Format YYYY-MM"),
 });
 export type RMStockImportJobPayload = z.infer<
   typeof RMStockImportJobPayloadSchema

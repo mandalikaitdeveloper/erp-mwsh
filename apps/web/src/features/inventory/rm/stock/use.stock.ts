@@ -11,9 +11,11 @@ import type {
     QueryRMStockDTO,
     RequestAdjustRMStockDTO,
     ResponseRMStockAdjustDTO,
+    QueryRMStockSummaryDTO,
 } from "@erp/shared/inventory/rm/stock/stock.schema";
-import { QueryRMStockSchema } from "@erp/shared/inventory/rm/stock/stock.schema";
+import { QueryRMStockSchema, QueryRMStockSummarySchema } from "@erp/shared/inventory/rm/stock/stock.schema";
 import type { z } from "zod";
+import { last7MonthOptions } from "@/shared/period-month-options";
 import type { Option } from "@/components/ui/form/select";
 import { warehouseQueries } from "@/features/warehouse/warehouse.queries";
 import type { ResponseWarehouseDTO } from "@/features/warehouse/warehouse.schema";
@@ -21,6 +23,7 @@ import { inventoryRmQueries } from "@/features/inventory/rm/rm.queries";
 import type { ResponseRMDTO } from "@erp/shared/inventory/rm/rm.schema";
 
 type QueryRMStockOutput = z.infer<typeof QueryRMStockSchema>;
+type QueryRMStockSummaryOutput = z.infer<typeof QueryRMStockSummarySchema>;
 
 const ROUTE_ID = "/(application)/inventory/rm/stock/";
 const ROUTE_PATH = "/inventory/rm/stock/";
@@ -31,8 +34,8 @@ export function useRMStockList(params: QueryRMStockDTO) {
 }
 
 // 2. READ — summary
-export function useRMStockSummary() {
-    return useQuery(stockQueries.summary());
+export function useRMStockSummary(params: QueryRMStockSummaryDTO) {
+    return useQuery(stockQueries.summary(params));
 }
 
 // 3. WRITE — adjust
@@ -85,7 +88,7 @@ export function useRMStockTableState() {
 
     const resetFilters = () => {
         setSearchInput("");
-        patch({ search: undefined, location_slug: undefined, sortBy: undefined, sortOrder: undefined, page: 1 });
+        patch({ search: undefined, location_slug: undefined, period_month: undefined, sortBy: undefined, sortOrder: undefined, page: 1 });
     };
 
     const queryParams = useMemo<QueryRMStockDTO>(
@@ -94,6 +97,7 @@ export function useRMStockTableState() {
             page: Number(search.page) || 1,
             search: search.search ?? undefined,
             location_slug: search.location_slug ?? undefined,
+            period_month: search.period_month ?? undefined,
             sortBy,
             sortOrder,
         }),
@@ -111,7 +115,8 @@ export function useRMStockTableState() {
         queryParams,
         setPage: (p: number) => patch({ page: p }),
         setPageSize: (t: number) => patch({ take: t, page: 1 }),
-        hasActiveFilters: !!searchInput || !!search.location_slug,
+        setPeriodMonth: (m: string | undefined) => patch({ period_month: m, page: 1 }),
+        hasActiveFilters: !!searchInput || !!search.location_slug || (!!search.period_month && search.period_month !== last7MonthOptions()[0]?.value),
         location_slug: search.location_slug ?? undefined,
     };
 }
@@ -153,6 +158,59 @@ export function useRMStockPickerOptions() {
 // 5. QUERY WRAPPER
 export function useRMStockQuery(params: QueryRMStockDTO) {
     const q = useRMStockList(params);
+    return {
+        data: q.data?.items ?? [],
+        meta: q.data,
+        isLoading: q.isLoading,
+        isFetching: q.isFetching,
+        isError: q.isError,
+        refetch: q.refetch,
+    };
+}
+
+const SUMMARY_ROUTE_ID = "/(application)/inventory/rm/stock/summary/";
+const SUMMARY_ROUTE_PATH = "/inventory/rm/stock/summary/";
+
+export function useRMStockSummaryTableState() {
+    const navigate = useNavigate({ from: SUMMARY_ROUTE_PATH });
+    const search = useSearch({ from: SUMMARY_ROUTE_ID });
+    const patch = useCallback(
+        (next: Partial<QueryRMStockSummaryOutput>) =>
+            navigate({
+                from: SUMMARY_ROUTE_PATH,
+                search: (prev: QueryRMStockSummaryOutput) => ({ ...prev, ...next }),
+            }),
+        [navigate],
+    );
+
+    const [searchInput, setSearchInput] = useState(search.search ?? "");
+    const debouncedSearch = useDebounce(searchInput, 500);
+    useEffect(() => {
+        patch({ search: debouncedSearch || undefined, page: 1 });
+    }, [debouncedSearch, patch]);
+
+    const queryParams = useMemo<QueryRMStockSummaryDTO>(
+        () => ({
+            take: Number(search.take) || 25,
+            page: Number(search.page) || 1,
+            search: search.search ?? undefined,
+            sortBy: search.sortBy ?? "barcode",
+            sortOrder: search.sortOrder ?? "asc",
+        }),
+        [search],
+    );
+
+    return {
+        search: searchInput,
+        setSearch: setSearchInput,
+        queryParams,
+        setPage: (p: number) => patch({ page: p }),
+        setPageSize: (t: number) => patch({ take: t, page: 1 }),
+    };
+}
+
+export function useRMStockSummaryQuery(params: QueryRMStockSummaryDTO) {
+    const q = useRMStockSummary(params);
     return {
         data: q.data?.items ?? [],
         meta: q.data,

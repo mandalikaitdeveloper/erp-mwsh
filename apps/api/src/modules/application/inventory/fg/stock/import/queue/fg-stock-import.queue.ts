@@ -12,10 +12,11 @@ export const fgStockImportQueue = new Queue<FGStockImportJobPayload>(
 export const enqueueFGStockImport = async (
   importId: string,
   actorEmail: string,
+  periodMonth: string,
 ): Promise<void> => {
   await fgStockImportQueue.add(
     "fg-stock-import",
-    { import_id: importId, actorEmail },
+    { import_id: importId, actorEmail, period_month: periodMonth },
     {
       jobId: importId,
       attempts: 3,

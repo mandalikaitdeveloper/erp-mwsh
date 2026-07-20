@@ -10,6 +10,7 @@ import { RequestAdjustRMStockSchema, type RequestAdjustRMStockDTO } from "@erp/s
 import { useFormRMStockAdjust, useRMStockLocationOptions, useRMStockPickerOptions } from "../use.stock";
 import { handleApiFormError } from "@/lib/utils/error";
 import { Loader2, Save, Package } from "lucide-react";
+import { last7MonthOptions } from "@/shared/period-month-options";
 
 type Props = {
     open: boolean;
@@ -22,7 +23,7 @@ export function RMStockAdjustDialog({ open, onOpenChange, rmBarcode, rmSlug }: P
     const { mutateAsync, isPending } = useFormRMStockAdjust();
     const form = useForm<RequestAdjustRMStockDTO>({
         resolver: zodResolver(RequestAdjustRMStockSchema),
-        defaultValues: { rm_slug: rmSlug ?? "", location_slug: "", mode: "IN", qty: 0, reason: "" },
+        defaultValues: { rm_slug: rmSlug ?? "", location_slug: "", period_month: last7MonthOptions()[0]!.value, mode: "IN", qty: 0, reason: "" },
     });
 
     useEffect(() => {
@@ -69,6 +70,14 @@ export function RMStockAdjustDialog({ open, onOpenChange, rmBarcode, rmSlug }: P
                             canSearching
                             options={locationOptions}
                         />
+                        <SelectForm control={form.control} name="period_month" label="Bulan" placeholder="Bulan berjalan"
+                            options={last7MonthOptions()}
+                        />
+                        {form.watch("period_month") && form.watch("period_month") !== last7MonthOptions()[0]!.value && (
+                            <div className="text-xs font-medium text-amber-700 bg-amber-50 border border-amber-200 rounded-md p-2">
+                                Koreksi bulan lalu tidak otomatis memperbarui bulan-bulan sesudahnya — cek manual jika perlu.
+                            </div>
+                        )}
                         <SelectForm control={form.control} name="mode" label="Mode" placeholder="Pilih mode"
                             options={[
                                 { value: "IN", label: "IN (Masuk)" },

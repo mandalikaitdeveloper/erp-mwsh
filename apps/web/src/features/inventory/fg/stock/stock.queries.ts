@@ -1,6 +1,6 @@
 import { queryOptions } from "@tanstack/react-query";
 import * as stockService from "./stock.service";
-import type { QueryFGStockDTO } from "@erp/shared/inventory/fg/stock/stock.schema";
+import type { QueryFGStockDTO, QueryFGStockSummaryDTO } from "@erp/shared/inventory/fg/stock/stock.schema";
 
 export const stockQueries = {
     list: (params: QueryFGStockDTO) =>
@@ -8,10 +8,10 @@ export const stockQueries = {
             queryKey: ["inventory.fg.stock", params],
             queryFn: () => stockService.list(params),
         }),
-    summary: () =>
+    summary: (params: QueryFGStockSummaryDTO) =>
         queryOptions({
-            queryKey: ["inventory.fg.stock.summary"],
-            queryFn: () => stockService.summary(),
+            queryKey: ["inventory.fg.stock.summary", params],
+            queryFn: () => stockService.summary(params),
             staleTime: 30_000,
         }),
 };

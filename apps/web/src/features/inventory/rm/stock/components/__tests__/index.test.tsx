@@ -5,6 +5,10 @@ import { RMStockList } from "../index";
 import * as hooks from "../../use.stock";
 import { RootProvider } from "@/components/providers";
 
+vi.mock("@tanstack/react-router", () => ({
+    Link: ({ children }: any) => <a>{children}</a>,
+}));
+
 vi.mock("../../use.stock", () => ({
     useRMStockTableState: vi.fn(),
     useRMStockQuery: vi.fn(),
@@ -32,7 +36,7 @@ describe("RMStockList", () => {
         } as any);
 
         render(<RootProvider><RMStockList /></RootProvider>);
-        expect(screen.getByText("Total Qty")).toBeTruthy();
+        expect(screen.getByText("Stok RM")).toBeTruthy();
         expect(screen.getByText("Material 1")).toBeTruthy();
     });
 

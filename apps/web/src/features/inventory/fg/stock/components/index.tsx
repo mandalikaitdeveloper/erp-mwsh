@@ -1,22 +1,23 @@
 import { useMemo, useState, useCallback } from "react";
 import { Search, FilterX } from "lucide-react";
+import { Link } from "@tanstack/react-router";
 import { usePageTitle } from "@/components/providers/page-title";
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { DataTable } from "@/components/ui/table/data";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
-import { useFGStockQuery, useFGStockTableState, useFGStockSummary, useFGStockLocationOptions } from "../use.stock";
+import { useFGStockQuery, useFGStockTableState, useFGStockLocationOptions } from "../use.stock";
+import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
 import { FGStockColumns } from "./table/columns";
-import { FGStockSummary } from "./stock-summary";
 import { FGStockAdjustDialog } from "./adjust-dialog";
 import { FGStockFilterDialog } from "./stock-filter-dialog";
+import { last7MonthOptions } from "@/shared/period-month-options";
 
 export function FGStockList() {
     usePageTitle("Stok FG");
     const table = useFGStockTableState();
     const { data, meta, isLoading, isFetching } = useFGStockQuery(table.queryParams);
-    const summary = useFGStockSummary();
     const [adjustFg, setAdjustFg] = useState<{ slug: string; name: string } | null>(null);
 
     const { options: locationOptions, isLoading: locationsLoading } = useFGStockLocationOptions();
@@ -38,6 +39,7 @@ export function FGStockList() {
         () => FGStockColumns({ sortBy: table.sortBy, sortOrder: table.sortOrder, onSort: table.onSort, onAdjust: setAdjustFg }),
         [table.sortBy, table.sortOrder, table.onSort],
     );
+    const monthOptions = useMemo(() => last7MonthOptions(), []);
 
     const isTableLoading = isLoading || isFetching;
 
@@ -52,9 +54,14 @@ export function FGStockList() {
                         Monitor stok Finish Goods per lokasi.
                     </p>
                 </div>
+                <div className="flex items-center gap-2">
+                    <Button variant="outline" size="sm" asChild className="font-bold border-border shadow-none">
+                        <Link to="/inventory/fg/stock/summary" search={{ page: 1, take: 25, sortBy: "code", sortOrder: "asc" }}>
+                            Lihat Summary
+                        </Link>
+                    </Button>
+                </div>
             </div>
-
-            <FGStockSummary data={summary.data} isLoading={summary.isLoading} />
 
             <Card className="rounded-md border-border shadow-none">
                 <CardHeader className="p-4 md:p-6 space-y-4">
@@ -66,6 +73,16 @@ export function FGStockList() {
                                     className="h-9 text-xs font-medium"
                                     onChange={(e) => table.setSearch(e.target.value)} />
                             </InputGroup>
+                            <Select value={table.queryParams.period_month ?? monthOptions[0]!.value} onValueChange={(v) => table.setPeriodMonth(v)}>
+                                <SelectTrigger className="h-9 w-40 text-xs font-medium bg-white">
+                                    <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {monthOptions.map((m) => (
+                                        <SelectItem key={m.value} value={m.value} className="text-xs">{m.label}</SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
                             <FGStockFilterDialog
                                 location_slug={table.location_slug}
                                 activeCount={activeFilterCount}

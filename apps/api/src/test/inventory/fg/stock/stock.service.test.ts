@@ -3,6 +3,8 @@ import prisma from "../../../../config/prisma.js";
 import * as stockService from "../../../../modules/application/inventory/fg/stock/stock.service.js";
 
 const ACTOR = "stock.test@test.local";
+const now = new Date();
+const periodMonth = new Date(Date.UTC(now.getFullYear(), now.getMonth(), 1));
 
 function cat(name: string) {
     const slug = name.toLowerCase().replace(/\s+/g, "-");
@@ -59,11 +61,12 @@ describe("stockService.list", () => {
         const wh = await seedWarehouse();
 
         await prisma.fGStock.create({
-            data: { fg_id: fg.id, location_id: wh.id, qty: 50, qty_before: 0, updated_by: ACTOR },
+            data: { fg_id: fg.id, location_id: wh.id, period_month: periodMonth, qty: 50, qty_before: 0, updated_by: ACTOR },
         });
         await prisma.stockMovement.create({
             data: {
                 entity_type: "FG", entity_id: fg.id, location_id: wh.id,
+                period_month: periodMonth,
                 type: "IN", qty: 50, qty_before: 0, qty_after: 50,
                 reason: "Opening", created_by: ACTOR,
             },
@@ -106,7 +109,7 @@ describe("stockService.list", () => {
         const wh = await seedWarehouse();
 
         await prisma.fGStock.create({
-            data: { fg_id: fg.id, location_id: wh.id, qty: 30, qty_before: 0, updated_by: ACTOR },
+            data: { fg_id: fg.id, location_id: wh.id, period_month: periodMonth, qty: 30, qty_before: 0, updated_by: ACTOR },
         });
 
         const result = await stockService.list({ location_slug: "stk-test-wh-fg", page: 1, take: 25 });
@@ -139,15 +142,14 @@ describe("stockService.list", () => {
 });
 
 describe("stockService.summary", () => {
-    test("returns zero counts when no stock exists", async () => {
+    test("returns empty items when no stock exists", async () => {
         await prisma.fGStock.deleteMany();
-        const result = await stockService.summary();
-        expect(result.total_qty).toBe(0);
-        expect(result.total_skus).toBe(0);
-        expect(result.total_locations).toBe(0);
+        const result = await stockService.summary({ page: 1, take: 25 });
+        expect(result.items).toEqual([]);
+        expect(result.total).toBe(0);
     });
 
-    test("returns correct total_qty, total_skus, total_locations", async () => {
+    test("returns monthly breakdown for SKUs with stock", async () => {
         const fg1 = await prisma.finishGood.create({
             data: {
                 code: "STK-TEST-SUM1", slug: "stk-test-sum1", name: "Summary FG 1",
@@ -166,13 +168,15 @@ describe("stockService.summary", () => {
         });
         const wh = await seedWarehouse();
 
-        await prisma.fGStock.create({ data: { fg_id: fg1.id, location_id: wh.id, qty: 10, qty_before: 0, updated_by: ACTOR } });
-        await prisma.fGStock.create({ data: { fg_id: fg2.id, location_id: wh.id, qty: 20, qty_before: 0, updated_by: ACTOR } });
+        await prisma.fGStock.create({ data: { fg_id: fg1.id, location_id: wh.id, period_month: periodMonth, qty: 10, qty_before: 0, updated_by: ACTOR } });
+        await prisma.fGStock.create({ data: { fg_id: fg2.id, location_id: wh.id, period_month: periodMonth, qty: 20, qty_before: 0, updated_by: ACTOR } });
 
-        const result = await stockService.summary();
-        expect(result.total_qty).toBe(30);
-        expect(result.total_skus).toBe(2);
-        expect(result.total_locations).toBe(1);
+        const result = await stockService.summary({ page: 1, take: 25 });
+        expect(result.total).toBe(2);
+        const item1 = result.items.find((i) => i.code === "STK-TEST-SUM1");
+        expect(item1).toBeDefined();
+        expect(item1!.months.length).toBeGreaterThanOrEqual(1);
+        expect(item1!.months.find((m) => m.total_qty > 0)!.total_qty).toBe(10);
     });
 });
 
@@ -223,7 +227,7 @@ describe("stockService.adjust", () => {
         expect(result.qty_before).toBe(0);
         expect(result.movement_id).toBeGreaterThan(0);
 
-        const stock = await prisma.fGStock.findUnique({ where: { fg_id_location_id: { fg_id: fgId, location_id: locId } } });
+        const stock = await prisma.fGStock.findUnique({ where: { fg_stock_period_unique: { fg_id: fgId, location_id: locId, period_month: periodMonth } } });
         expect(stock).not.toBeNull();
         expect(stock!.qty).toBe(10);
         expect(stock!.qty_before).toBe(0);
@@ -274,7 +278,7 @@ describe("stockService.adjust", () => {
             stockService.adjust({ fg_slug: fgSlug, location_slug: whSlug, mode: "IN", qty: 5, reason: "Concurrent B" }, ACTOR),
         ]);
 
-        const stock = await prisma.fGStock.findUnique({ where: { fg_id_location_id: { fg_id: fgId, location_id: locId } } });
+        const stock = await prisma.fGStock.findUnique({ where: { fg_stock_period_unique: { fg_id: fgId, location_id: locId, period_month: periodMonth } } });
         expect(stock!.qty).toBe(20);
     });
 });

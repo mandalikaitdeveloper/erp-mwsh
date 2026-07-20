@@ -17,9 +17,12 @@ const PREFIX = "rm:stock:import";
 export async function processRMStockImportJob(
   job: Job<RMStockImportJobPayload>,
 ): Promise<RMStockImportJobResult> {
-  const { import_id, actorEmail } = RMStockImportJobPayloadSchema.parse(
+  const { import_id, actorEmail, period_month } = RMStockImportJobPayloadSchema.parse(
     job.data,
   );
+
+  const [y, m] = period_month.split("-").map(Number);
+  const periodMonthDate = new Date(Date.UTC(y!, m! - 1, 1));
 
   await job.updateProgress(10);
 
@@ -79,7 +82,7 @@ export async function processRMStockImportJob(
 
   await job.updateProgress(60);
 
-  const result = await applyRMStockImport(bulkRows, actorEmail);
+  const result = await applyRMStockImport(bulkRows, actorEmail, periodMonthDate);
   warnings.push(...result.warnings);
 
   await ImportCacheService.remove(PREFIX, import_id);
@@ -89,6 +92,7 @@ export async function processRMStockImportJob(
 
   return {
     import_id,
+    period_month,
     total: cache.total,
     applied: result.applied,
     unchanged: result.unchanged,

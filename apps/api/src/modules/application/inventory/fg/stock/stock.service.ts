@@ -1,3 +1,4 @@
+import { Prisma } from "@prisma/client";
 import prisma from "../../../../../config/prisma.js";
 import { GetPagination } from "../../../../../lib/utils/pagination.js";
 import {
@@ -8,6 +9,7 @@ import { NotFoundError, BadRequestError } from "../../../../../lib/errors.js";
 import type { PaginatedResponse } from "../../../../../types/index.js";
 import type {
     QueryFGStockDTO,
+    QueryFGStockSummaryDTO,
     RequestAdjustFGStockDTO,
     ResponseFGStockDTO,
     ResponseFGStockSummaryDTO,
@@ -29,6 +31,65 @@ type StockRow = {
     qty: number;
     updated_at: Date;
 };
+
+// ─── Period helpers ────────────────────────────────────────────────────
+const MONTH_RE = /^(\d{4})-(0[1-9]|1[0-2])$/;
+
+export function parsePeriodMonth(value: string): Date {
+    const m = MONTH_RE.exec(value);
+    if (!m) throw new BadRequestError("Format bulan tidak valid (YYYY-MM)");
+    return new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, 1));
+}
+
+function currentPeriodMonth(): Date {
+    const now = new Date();
+    return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+}
+
+function formatPeriodMonth(d: Date): string {
+    return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+}
+
+export function assertWithinCorrectionWindow(target: Date): void {
+    const now = currentPeriodMonth();
+    const monthsBack =
+        (now.getUTCFullYear() - target.getUTCFullYear()) * 12 +
+        (now.getUTCMonth() - target.getUTCMonth());
+    if (monthsBack < 0 || monthsBack > 6) {
+        throw new BadRequestError(
+            "Bulan di luar jangkauan koreksi (maks 6 bulan ke belakang, tidak boleh bulan depan)",
+        );
+    }
+}
+
+function last7Months(): Date[] {
+    const now = currentPeriodMonth();
+    return Array.from({ length: 7 }, (_, i) =>
+        new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - (6 - i), 1)),
+    );
+}
+
+async function resolveExactOrAsOf(
+    tx: Prisma.TransactionClient,
+    fgId: string,
+    locationId: string,
+    targetMonth: Date,
+): Promise<{ exact: boolean; qty: number; qty_before: number }> {
+    const exact = await tx.$queryRaw<{ qty: number; qty_before: number }[]>`
+        SELECT qty, qty_before FROM fg_stocks
+        WHERE fg_id = ${fgId} AND location_id = ${locationId} AND period_month = ${targetMonth}
+        FOR UPDATE
+    `;
+    if (exact[0]) return { exact: true, qty: exact[0].qty, qty_before: exact[0].qty_before };
+
+    const asOf = await tx.$queryRaw<{ qty: number }[]>`
+        SELECT qty FROM fg_stocks
+        WHERE fg_id = ${fgId} AND location_id = ${locationId} AND period_month < ${targetMonth}
+        ORDER BY period_month DESC
+        LIMIT 1
+    `;
+    return { exact: false, qty: 0, qty_before: asOf[0]?.qty ?? 0 };
+}
 
 const pivotStocks = (
     fgs: {
@@ -154,23 +215,24 @@ export const list = async (
         prisma.finishGood.count({ where: fgWhere }),
     ]);
 
+    const periodMonth = query.period_month
+        ? parsePeriodMonth(query.period_month)
+        : currentPeriodMonth();
+
     const fgIds = finishGoods.map((fg) => fg.id);
     let stocks: StockRow[] = [];
-    const stockWhere: { fg_id: { in: string[] }; location_id?: string } = {
-        fg_id: { in: fgIds },
-    };
-    if (resolvedLocationId) stockWhere.location_id = resolvedLocationId;
-
     if (fgIds.length > 0) {
-        stocks = await prisma.fGStock.findMany({
-            where: stockWhere,
-            select: {
-                fg_id: true,
-                location_id: true,
-                qty: true,
-                updated_at: true,
-            },
-        });
+        const locationFilter = resolvedLocationId
+            ? Prisma.sql`AND location_id = ${resolvedLocationId}`
+            : Prisma.empty;
+        stocks = await prisma.$queryRaw<StockRow[]>`
+            SELECT DISTINCT ON (fg_id, location_id) fg_id, location_id, qty, updated_at
+            FROM fg_stocks
+            WHERE period_month <= ${periodMonth}
+              AND fg_id IN (${Prisma.join(fgIds)})
+              ${locationFilter}
+            ORDER BY fg_id, location_id, period_month DESC
+        `;
     }
 
     const locIds = new Set(stocks.map((s) => s.location_id));
@@ -211,33 +273,89 @@ export const list = async (
     };
 };
 
-export const summary = async (): Promise<ResponseFGStockSummaryDTO> => {
-    const [qtyAgg, skuAgg, locAgg] = await Promise.all([
-        prisma.fGStock.aggregate({ _sum: { qty: true } }),
-        prisma.fGStock.findMany({
-            select: { fg_id: true },
-            distinct: ["fg_id"],
-        }),
-        prisma.fGStock.findMany({
-            select: { location_id: true },
-            distinct: ["location_id"],
-        }),
-    ]);
+export const summary = async (
+    query: QueryFGStockSummaryDTO,
+): Promise<PaginatedResponse<ResponseFGStockSummaryDTO, QueryFGStockSummaryDTO>> => {
+    const { skip, take } = GetPagination(
+        Number(query.page ?? 1),
+        Number(query.take ?? 25),
+    );
 
-    return {
-        total_qty: qtyAgg._sum.qty ?? 0,
-        total_skus: skuAgg.length,
-        total_locations: locAgg.length,
+    const fgWhere: {
+        deleted_at: null;
+        OR?: (
+            | { code: { contains: string; mode: "insensitive" } }
+            | { name: { contains: string; mode: "insensitive" } }
+        )[];
+    } = { deleted_at: null };
+    if (query.search) {
+        fgWhere.OR = [
+            { code: { contains: query.search, mode: "insensitive" } },
+            { name: { contains: query.search, mode: "insensitive" } },
+        ];
+    }
+
+    const orderBy: Record<string, "asc" | "desc"> = {
+        [query.sortBy ?? "code"]: query.sortOrder ?? "asc",
     };
+
+    const [finishGoods, total] = await Promise.all([
+        prisma.finishGood.findMany({
+            where: fgWhere,
+            orderBy,
+            skip,
+            take,
+            select: { id: true, slug: true, code: true, name: true },
+        }),
+        prisma.finishGood.count({ where: fgWhere }),
+    ]);
+    const fgIds = finishGoods.map((f) => f.id);
+
+    const months = last7Months();
+    const perMonth =
+        fgIds.length === 0
+            ? months.map(() => [] as { fg_id: string; location_id: string; qty: number }[])
+            : await Promise.all(
+                  months.map((m) =>
+                      prisma.$queryRaw<{ fg_id: string; location_id: string; qty: number }[]>`
+                          SELECT DISTINCT ON (fg_id, location_id) fg_id, location_id, qty
+                          FROM fg_stocks
+                          WHERE period_month <= ${m} AND fg_id IN (${Prisma.join(fgIds)})
+                          ORDER BY fg_id, location_id, period_month DESC
+                      `,
+                  ),
+              );
+
+    const sumByFg = perMonth.map((rows) => {
+        const map = new Map<string, number>();
+        for (const r of rows) map.set(r.fg_id, (map.get(r.fg_id) ?? 0) + r.qty);
+        return map;
+    });
+
+    const items: ResponseFGStockSummaryDTO[] = finishGoods.map((fg) => ({
+        slug: fg.slug,
+        code: fg.code,
+        name: fg.name,
+        months: months.map((m, i) => ({
+            period_month: formatPeriodMonth(m),
+            total_qty: sumByFg[i]!.get(fg.id) ?? 0,
+        })),
+    }));
+
+    return { items, total, page: Number(query.page ?? 1), take, query };
 };
 
 export const adjust = async (
     data: RequestAdjustFGStockDTO,
     actorEmail: string,
 ): Promise<ResponseFGStockAdjustDTO> => {
+    const targetMonth = data.period_month
+        ? parsePeriodMonth(data.period_month)
+        : currentPeriodMonth();
+    assertWithinCorrectionWindow(targetMonth);
+
     try {
         return await prisma.$transaction(async (tx) => {
-            // 1. Resolve FG slug → id
             const fg = await tx.finishGood.findFirst({
                 where: { slug: data.fg_slug, deleted_at: null },
             });
@@ -245,7 +363,6 @@ export const adjust = async (
                 throw new BadRequestError("FG tidak ditemukan / sudah dihapus");
             }
 
-            // 2. Resolve location slug → id (warehouse or outlet)
             const [wh, outlet] = await Promise.all([
                 tx.warehouse.findFirst({
                     where: {
@@ -264,25 +381,16 @@ export const adjust = async (
             const locationId = wh?.id ?? outlet!.id;
             const locationCode = wh?.slug ?? outlet!.code;
 
-            // 3. Row-lock current stock
-            const locked = await tx.$queryRaw<
-                { qty: number; qty_before: number }[]
-            >`
-                SELECT qty, qty_before FROM fg_stocks
-                WHERE fg_id = ${fg.id} AND location_id = ${locationId}
-                FOR UPDATE
-            `;
-            const qtyBefore = locked[0]?.qty ?? 0;
+            const { qty: qtyBefore } = await resolveExactOrAsOf(tx, fg.id, locationId, targetMonth);
             const qtyAfter =
-                data.mode === "IN"
-                    ? qtyBefore + data.qty
-                    : qtyBefore - data.qty;
+                data.mode === "IN" ? qtyBefore + data.qty : qtyBefore - data.qty;
 
             const movement = await tx.stockMovement.create({
                 data: {
                     entity_type: "FG",
                     entity_id: fg.id,
                     location_id: locationId,
+                    period_month: targetMonth,
                     type: data.mode,
                     qty: data.qty,
                     qty_before: qtyBefore,
@@ -294,14 +402,16 @@ export const adjust = async (
 
             await tx.fGStock.upsert({
                 where: {
-                    fg_id_location_id: {
+                    fg_stock_period_unique: {
                         fg_id: fg.id,
                         location_id: locationId,
+                        period_month: targetMonth,
                     },
                 },
                 create: {
                     fg_id: fg.id,
                     location_id: locationId,
+                    period_month: targetMonth,
                     qty: qtyAfter,
                     qty_before: 0,
                     updated_by: actorEmail,
@@ -316,6 +426,7 @@ export const adjust = async (
             return {
                 fg_code: fg.code,
                 location_code: locationCode,
+                period_month: formatPeriodMonth(targetMonth),
                 qty: qtyAfter,
                 qty_before: qtyBefore,
                 movement_id: movement.id,

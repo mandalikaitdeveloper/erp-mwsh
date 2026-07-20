@@ -11,9 +11,11 @@ import type {
     QueryFGStockDTO,
     RequestAdjustFGStockDTO,
     ResponseFGStockAdjustDTO,
+    QueryFGStockSummaryDTO,
 } from "@erp/shared/inventory/fg/stock/stock.schema";
-import { QueryFGStockSchema } from "@erp/shared/inventory/fg/stock/stock.schema";
+import { QueryFGStockSchema, QueryFGStockSummarySchema } from "@erp/shared/inventory/fg/stock/stock.schema";
 import type { z } from "zod";
+import { last7MonthOptions } from "@/shared/period-month-options";
 import type { Option } from "@/components/ui/form/select";
 import { warehouseQueries } from "@/features/warehouse/warehouse.queries";
 import { outletQueries } from "@/features/outlet/outlet.queries";
@@ -21,6 +23,7 @@ import type { ResponseWarehouseDTO } from "@/features/warehouse/warehouse.schema
 import type { ResponseOutletDTO } from "@/features/outlet/outlet.schema";
 
 type QueryFGStockOutput = z.infer<typeof QueryFGStockSchema>;
+type QueryFGStockSummaryOutput = z.infer<typeof QueryFGStockSummarySchema>;
 
 const ROUTE_ID = "/(application)/inventory/fg/stock/";
 const ROUTE_PATH = "/inventory/fg/stock/";
@@ -31,8 +34,8 @@ export function useFGStockList(params: QueryFGStockDTO) {
 }
 
 // 2. READ — summary
-export function useFGStockSummary() {
-    return useQuery(stockQueries.summary());
+export function useFGStockSummary(params: QueryFGStockSummaryDTO) {
+    return useQuery(stockQueries.summary(params));
 }
 
 // 3. WRITE — adjust
@@ -85,7 +88,7 @@ export function useFGStockTableState() {
 
     const resetFilters = () => {
         setSearchInput("");
-        patch({ search: undefined, location_slug: undefined, sortBy: undefined, sortOrder: undefined, page: 1 });
+        patch({ search: undefined, location_slug: undefined, period_month: undefined, sortBy: undefined, sortOrder: undefined, page: 1 });
     };
 
     const queryParams = useMemo<QueryFGStockDTO>(
@@ -94,6 +97,7 @@ export function useFGStockTableState() {
             page: Number(search.page) || 1,
             search: search.search ?? undefined,
             location_slug: search.location_slug ?? undefined,
+            period_month: search.period_month ?? undefined,
             sortBy,
             sortOrder,
         }),
@@ -111,7 +115,8 @@ export function useFGStockTableState() {
         queryParams,
         setPage: (p: number) => patch({ page: p }),
         setPageSize: (t: number) => patch({ take: t, page: 1 }),
-        hasActiveFilters: !!searchInput || !!search.location_slug,
+        setPeriodMonth: (m: string | undefined) => patch({ period_month: m, page: 1 }),
+        hasActiveFilters: !!searchInput || !!search.location_slug || (!!search.period_month && search.period_month !== last7MonthOptions()[0]?.value),
         location_slug: search.location_slug ?? undefined,
     };
 }
@@ -141,6 +146,61 @@ export function useFGStockLocationOptions() {
 // 5. QUERY WRAPPER
 export function useFGStockQuery(params: QueryFGStockDTO) {
     const q = useFGStockList(params);
+    return {
+        data: q.data?.items ?? [],
+        meta: q.data,
+        isLoading: q.isLoading,
+        isFetching: q.isFetching,
+        isError: q.isError,
+        refetch: q.refetch,
+    };
+}
+
+const SUMMARY_ROUTE_ID = "/(application)/inventory/fg/stock/summary/";
+const SUMMARY_ROUTE_PATH = "/inventory/fg/stock/summary/";
+
+// 6. TABLE STATE — Summary page, URL-based
+export function useFGStockSummaryTableState() {
+    const navigate = useNavigate({ from: SUMMARY_ROUTE_PATH });
+    const search = useSearch({ from: SUMMARY_ROUTE_ID });
+    const patch = useCallback(
+        (next: Partial<QueryFGStockSummaryOutput>) =>
+            navigate({
+                from: SUMMARY_ROUTE_PATH,
+                search: (prev: QueryFGStockSummaryOutput) => ({ ...prev, ...next }),
+            }),
+        [navigate],
+    );
+
+    const [searchInput, setSearchInput] = useState(search.search ?? "");
+    const debouncedSearch = useDebounce(searchInput, 500);
+    useEffect(() => {
+        patch({ search: debouncedSearch || undefined, page: 1 });
+    }, [debouncedSearch, patch]);
+
+    const queryParams = useMemo<QueryFGStockSummaryDTO>(
+        () => ({
+            take: Number(search.take) || 25,
+            page: Number(search.page) || 1,
+            search: search.search ?? undefined,
+            sortBy: search.sortBy ?? "code",
+            sortOrder: search.sortOrder ?? "asc",
+        }),
+        [search],
+    );
+
+    return {
+        search: searchInput,
+        setSearch: setSearchInput,
+        queryParams,
+        setPage: (p: number) => patch({ page: p }),
+        setPageSize: (t: number) => patch({ take: t, page: 1 }),
+    };
+}
+
+// 7. QUERY WRAPPER — Summary page
+export function useFGStockSummaryQuery(params: QueryFGStockSummaryDTO) {
+    const q = useFGStockSummary(params);
     return {
         data: q.data?.items ?? [],
         meta: q.data,

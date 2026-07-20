@@ -12,10 +12,11 @@ export const rmStockImportQueue = new Queue<RMStockImportJobPayload>(
 export const enqueueRMStockImport = async (
   importId: string,
   actorEmail: string,
+  periodMonth: string,
 ): Promise<void> => {
   await rmStockImportQueue.add(
     "rm-stock-import",
-    { import_id: importId, actorEmail },
+    { import_id: importId, actorEmail, period_month: periodMonth },
     {
       jobId: importId,
       attempts: 3,

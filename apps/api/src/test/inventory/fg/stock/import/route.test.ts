@@ -113,7 +113,7 @@ describe("POST /api/app/inventory/fg/stock/import/execute", () => {
       {
         method: "POST",
         headers: { ...auth(superToken), "content-type": "application/json" },
-        body: JSON.stringify({ import_id: IMPORT_ID }),
+        body: JSON.stringify({ import_id: IMPORT_ID, period_month: "2026-07" }),
       },
     );
     expect(res.status).toBe(202);
