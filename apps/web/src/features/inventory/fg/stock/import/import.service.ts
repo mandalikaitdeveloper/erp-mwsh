@@ -5,6 +5,7 @@ import type {
   ResponseFGStockImportPreviewDTO,
   ResponseEnqueueFGStockImportDTO,
   ResponseFGStockImportStatusDTO,
+  RequestExecuteFGStockImportDTO,
 } from "@erp/shared/inventory/fg/stock/import/import.schema";
 
 const BASE = "/inventory/fg/stock/import";
@@ -21,11 +22,11 @@ export const getPreview = (
   apiFetch(`${BASE}/preview/${importId}`);
 
 export const execute = (
-  importId: string,
+  body: RequestExecuteFGStockImportDTO,
 ): Promise<ResponseEnqueueFGStockImportDTO> =>
   apiFetch(`${BASE}/execute`, {
     method: "POST",
-    json: { import_id: importId },
+    json: body,
   });
 
 export const getStatus = (
