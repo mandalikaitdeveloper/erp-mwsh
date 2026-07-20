@@ -6,7 +6,7 @@
 
 ## 1. Overview
 
-Bulk import stok FG/RM per lokasi dari file CSV/XLSX — melengkapi endpoint manual
+Bulk import stok FG/RM per lokasi dari file CSV — melengkapi endpoint manual
 `/adjust` (satu baris) yang sudah live. Use case utama: stock opname berkala dan
 seeding stok awal ke banyak lokasi sekaligus.
 
@@ -89,7 +89,7 @@ mekanisme locking kedua.
 ## 3. Arsitektur & Flow
 
 ```
-POST /inventory/{fg,rm}/stock/import/preview   (multipart CSV/XLSX)
+POST /inventory/{fg,rm}/stock/import/preview   (multipart CSV — GetUploadedFile reused as-is)
   → ParseCSV/ParseXLSX → validate header → Zod row schema
   → batch lookup FinishGood/RawMaterial by code/barcode (WHERE code IN (...) AND deleted_at IS NULL)
   → batch lookup Warehouse/Outlet by slug/code
@@ -113,11 +113,11 @@ GET /inventory/{fg,rm}/stock/import/status/:id
 Worker (src/worker.ts, proses terpisah dari HTTP):
   → ambil cache rows (extend TTL selama proses)
   → group by (entity_id, location_id)
-  → per grup, dalam satu $transaction:
+  → per grup, $transaction terpisah (bukan 1 transaksi untuk semua grup):
       SELECT qty, qty_before FROM {fg,rm}_stocks WHERE entity_id=? AND location_id=? FOR UPDATE
       hitung qty_after; skip kalau == qty_before (unchanged)
-      StockMovement.createMany (type IN/OUT sesuai arah delta)
-      bulk upsert via Prisma.sql unnest + ON CONFLICT (entity_id, location_id) DO UPDATE
+      tx.stockMovement.create() (satu movement, type IN/OUT sesuai arah delta)
+      tx.{fg,rm}Stock.upsert() (Prisma native upsert, bukan raw SQL)
   → hapus cache + lock, job.complete({ applied, unchanged, skipped, warnings })
 ```
 
@@ -208,10 +208,15 @@ Mount: `stock.route.ts` (sudah ada) tambah `stockRoute.route("/import", importRo
 `applyFGStockImport` / `applyRMStockImport` di `bulk/bulk.upsert.ts`:
 - Group rows by `(entity_id, location_id)` sebelum masuk transaction (dedup last-wins
   sudah dilakukan di sini, bukan di preview — preview cuma validasi format).
-- Per grup: `FOR UPDATE` row-lock → hitung delta → skip kalau 0 → `StockMovement.createMany`
-  → raw `unnest` + `ON CONFLICT (entity_id, location_id) DO UPDATE` upsert stok.
-- Chunk grup (mis. 100 grup per `$transaction`) kalau jumlah lokasi unik dalam
-  satu file besar — hindari transaction timeout, konsisten `backend-service` anti-N+1/timeout rule.
+- **Per grup, `$transaction` terpisah** (bukan satu transaksi besar untuk semua grup):
+  `FOR UPDATE` row-lock → hitung delta → skip kalau 0 → `tx.stockMovement.create()`
+  (satu movement) → `tx.{fg,rm}Stock.upsert()` (Prisma native upsert, bukan raw SQL).
+- **Tidak ada chunking/batching lintas grup.** Tiap grup transaksinya sendiri-sendiri
+  secara desain — ini yang menghindari transaction-timeout (bukan chunking N grup ke
+  1 transaksi), dengan tradeoff N round-trip untuk N grup. Diterima sebagai pragmatic
+  choice untuk use-case stock opname tipikal (1-50 lokasi unik per file) — kalau volume
+  lokasi-unik-per-file jadi jauh lebih besar di masa depan, revisit sebagai optimasi
+  terpisah (bukan blocker untuk fase ini).
 
 ### 5.4 Error catalog
 
@@ -269,14 +274,14 @@ Mengikuti `backend-import-pipeline` + `backend-testing`:
 |-----------|----------|-----------------------------|
 | Schema 4-pair + Iron Law (R005) | YES | `RequestExecuteFGStockImportSchema`, `ResponseFGStockImportPreviewSchema`/`ResponseFGStockImportStatusSchema` — base pairs only, no `RequestCreate*`/`RequestUpdate*` derived exports |
 | Mutation handler logActivity (R002) | YES | `executeHandler` calls `logActivity(c, "CREATE", "Import stock {FG|RM} #<import_id>")` after enqueue success (mirrors `fg/import`'s pattern — worker itself doesn't log per-row, runs outside request context) |
-| ≥2 mutations → $transaction (R003) | YES | Bulk upsert: `StockMovement.createMany` + `FGStock`/`RMStock` upsert wrapped in one `$transaction` per location-group, with `FOR UPDATE` row-lock preceding both |
+| ≥2 mutations → $transaction (R003) | YES | Bulk upsert: `tx.stockMovement.create()` + `tx.{fg,rm}Stock.upsert()` wrapped in one `$transaction` per location-group (own transaction per group, not batched), with `FOR UPDATE` row-lock preceding both |
 | Single mutation try/catch (R007) | YES | `execute()`'s Redis lock acquire/release wrapped try/catch releasing lock on any error before rethrow |
 | ApiResponse not c.json (R004) | YES | All handlers use `sendSuccess(c, data, status)` |
 | Route default export (R006) | YES | `export default fgStockImportRoute` / `rmStockImportRoute` |
 | DB-isolation — only service touches prisma (D1) | YES | Only `import.service.ts` and `bulk/bulk.upsert.ts` import `config/prisma.ts` — consistent with existing `fg/import` split (bulk file is a service-layer helper, not a separate architectural layer) |
 | Layer direction / naming / cycles (L1-L3, N1/N2, B1, C1, C2, S1) | YES | schema → service → controller → route; `queue/`+`bulk/` are service-internal helpers (same pattern as `fg/import`), no repository layer, no cross-feature import |
 | Index design (backend-database) | YES | `FGStock`/`RMStock`/`StockMovement` indexes already cover `(location_id, entity_id)` composite from stock-monitoring feature — no new columns queried, no migration needed. `FinishGood.code` and `RawMaterial.barcode` both already `@unique` for lookup (see §6) |
-| Raw SQL safety (backend-service §B) | YES | Bulk upsert reuses the exact `Prisma.sql` unnest+`ON CONFLICT` pattern from `adjust()`, parameterized, explicit row types, inside `$transaction` |
+| Raw SQL safety (backend-service §B) | YES | Only the row-lock uses raw SQL — `tx.$queryRaw` tagged template `SELECT...FOR UPDATE`, parameterized, explicit row type, identical to `adjust()`. The upsert itself is Prisma's native `.upsert()`, not raw SQL — narrower raw-SQL surface than the original `adjust()` reuse framing implied, still fully compliant (no interpolation risk either way) |
 | HTTP status codes (backend-controller-routes) | YES | 201 preview, 202 execute (async), 200 read (preview/status), 4xx per §5.4 catalog |
 | Type safety — no any (backend-type-safety) | YES | Zod `z.input`/`z.infer` DTOs, `tx: Prisma.TransactionClient` in bulk upsert, typed `$queryRaw` row shapes |
 | Testing — unit + integration (backend-testing) | YES | See §8 — includes mandatory race-condition test per project convention established in stock-monitoring feature |
