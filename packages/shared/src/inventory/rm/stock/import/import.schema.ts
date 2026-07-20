@@ -1,0 +1,100 @@
+import { z } from "zod";
+import { sanitizeNumber } from "../../../../lib/sanitize-number.js";
+
+export const RM_STOCK_IMPORT_HEADERS = {
+  barcode: "BARCODE",
+  location: "LOCATION",
+  qty: "QTY",
+} as const;
+
+export const RMStockImportRowSchema = z.object({
+  [RM_STOCK_IMPORT_HEADERS.barcode]: z
+    .string()
+    .min(1, "BARCODE wajib diisi")
+    .max(50),
+  [RM_STOCK_IMPORT_HEADERS.location]: z
+    .string()
+    .min(1, "LOCATION wajib diisi")
+    .max(255),
+  [RM_STOCK_IMPORT_HEADERS.qty]: z.preprocess(
+    sanitizeNumber,
+    z.coerce.number().min(0, "QTY harus >= 0"),
+  ),
+});
+export type RMStockImportRowDTO = z.input<typeof RMStockImportRowSchema>;
+
+export const RequestExecuteRMStockImportSchema = z.object({
+  import_id: z.string().guid("Import ID tidak valid"),
+});
+export type RequestExecuteRMStockImportDTO = z.input<
+  typeof RequestExecuteRMStockImportSchema
+>;
+
+export const ParamRMStockImportSchema = z.object({
+  import_id: z.string().guid("Import ID tidak valid"),
+});
+export type ParamRMStockImportDTO = z.input<typeof ParamRMStockImportSchema>;
+
+export type RMStockImportPreviewRow = {
+  barcode: string;
+  location: string;
+  qty: number;
+  errors: string[];
+};
+
+export const ResponseRMStockImportSchema = z.object({
+  import_id: z.string(),
+  total: z.number().int(),
+  valid: z.number().int(),
+  invalid: z.number().int(),
+});
+export type ResponseRMStockImportDTO = z.infer<
+  typeof ResponseRMStockImportSchema
+>;
+
+export type ResponseRMStockImportPreviewDTO = ResponseRMStockImportDTO & {
+  rows: RMStockImportPreviewRow[];
+  createdAt: number;
+};
+
+export type ResponseEnqueueRMStockImportDTO = {
+  import_id: string;
+  jobId: string;
+  state: "queued";
+};
+
+export type ImportJobState =
+  | "queued"
+  | "active"
+  | "completed"
+  | "failed"
+  | "delayed"
+  | "waiting-children"
+  | "prioritized"
+  | "unknown";
+
+export type RMStockImportJobResult = {
+  import_id: string;
+  total: number;
+  applied: number;
+  unchanged: number;
+  skipped: number;
+  warnings: string[];
+};
+
+export type ResponseRMStockImportStatusDTO = {
+  import_id: string;
+  state: ImportJobState;
+  progress: number;
+  result?: RMStockImportJobResult;
+  failedReason?: string;
+  attemptsMade?: number;
+};
+
+export const RMStockImportJobPayloadSchema = z.object({
+  import_id: z.string().guid(),
+  actorEmail: z.string().email(),
+});
+export type RMStockImportJobPayload = z.infer<
+  typeof RMStockImportJobPayloadSchema
+>;

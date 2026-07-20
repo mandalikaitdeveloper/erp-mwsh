@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient, skipToken } from "@tanstack/react-query";
 import { useSearch, useNavigate } from "@tanstack/react-router";
 import { useSetAtom } from "jotai";
 import { useDebounce } from "@/shared/hooks";
@@ -22,14 +22,12 @@ const ROUTE_PATH = "/inventory/fg/";
 
 export function useInventoryFG(params?: QueryFGDTO, slug?: string) {
     const list = useQuery({
-        ...inventoryFgQueries.list(params as QueryFGDTO),
-        enabled: !!params && !slug,
+        queryKey: inventoryFgQueries.list(params as QueryFGDTO).queryKey,
+        queryFn: params && !slug ? inventoryFgQueries.list(params).queryFn : skipToken,
     });
     const detail = useQuery({
-        // `slug ?? ""` keeps the disabled key clean (no "undefined" literal in
-        // the cache that invalidateQueries would needlessly sweep).
-        ...inventoryFgQueries.detail(slug ?? ""),
-        enabled: !!slug && !params,
+        queryKey: inventoryFgQueries.detail(slug ?? "").queryKey,
+        queryFn: slug && !params ? inventoryFgQueries.detail(slug).queryFn : skipToken,
     });
     return {
         fgs: list.data,

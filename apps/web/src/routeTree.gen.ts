@@ -32,6 +32,8 @@ import { Route as applicationInventoryFgStockIndexRouteImport } from './app/(app
 import { Route as applicationInventoryRmImportIndexRouteImport } from './app/(application)/inventory/rm/import/index'
 import { Route as applicationInventoryRmStockIndexRouteImport } from './app/(application)/inventory/rm/stock/index'
 import { Route as applicationSuppliersFragranceImportIndexRouteImport } from './app/(application)/suppliers/fragrance/import/index'
+import { Route as applicationInventoryFgStockImportIndexRouteImport } from './app/(application)/inventory/fg/stock/import/index'
+import { Route as applicationInventoryRmStockImportIndexRouteImport } from './app/(application)/inventory/rm/stock/import/index'
 
 const applicationRouteRoute = applicationRouteRouteImport.update({
   id: '/(application)',
@@ -164,6 +166,18 @@ const applicationSuppliersFragranceImportIndexRoute =
     path: '/suppliers/fragrance/import/',
     getParentRoute: () => applicationRouteRoute,
   } as any)
+const applicationInventoryFgStockImportIndexRoute =
+  applicationInventoryFgStockImportIndexRouteImport.update({
+    id: '/inventory/fg/stock/import/',
+    path: '/inventory/fg/stock/import/',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationInventoryRmStockImportIndexRoute =
+  applicationInventoryRmStockImportIndexRouteImport.update({
+    id: '/inventory/rm/stock/import/',
+    path: '/inventory/rm/stock/import/',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/login': typeof authLoginRoute
@@ -188,6 +202,8 @@ export interface FileRoutesByFullPath {
   '/inventory/rm/import/': typeof applicationInventoryRmImportIndexRoute
   '/inventory/rm/stock/': typeof applicationInventoryRmStockIndexRoute
   '/suppliers/fragrance/import/': typeof applicationSuppliersFragranceImportIndexRoute
+  '/inventory/fg/stock/import/': typeof applicationInventoryFgStockImportIndexRoute
+  '/inventory/rm/stock/import/': typeof applicationInventoryRmStockImportIndexRoute
 }
 export interface FileRoutesByTo {
   '/login': typeof authLoginRoute
@@ -212,6 +228,8 @@ export interface FileRoutesByTo {
   '/inventory/rm/import': typeof applicationInventoryRmImportIndexRoute
   '/inventory/rm/stock': typeof applicationInventoryRmStockIndexRoute
   '/suppliers/fragrance/import': typeof applicationSuppliersFragranceImportIndexRoute
+  '/inventory/fg/stock/import': typeof applicationInventoryFgStockImportIndexRoute
+  '/inventory/rm/stock/import': typeof applicationInventoryRmStockImportIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -238,6 +256,8 @@ export interface FileRoutesById {
   '/(application)/inventory/rm/import/': typeof applicationInventoryRmImportIndexRoute
   '/(application)/inventory/rm/stock/': typeof applicationInventoryRmStockIndexRoute
   '/(application)/suppliers/fragrance/import/': typeof applicationSuppliersFragranceImportIndexRoute
+  '/(application)/inventory/fg/stock/import/': typeof applicationInventoryFgStockImportIndexRoute
+  '/(application)/inventory/rm/stock/import/': typeof applicationInventoryRmStockImportIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -264,6 +284,8 @@ export interface FileRouteTypes {
     | '/inventory/rm/import/'
     | '/inventory/rm/stock/'
     | '/suppliers/fragrance/import/'
+    | '/inventory/fg/stock/import/'
+    | '/inventory/rm/stock/import/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/login'
@@ -288,6 +310,8 @@ export interface FileRouteTypes {
     | '/inventory/rm/import'
     | '/inventory/rm/stock'
     | '/suppliers/fragrance/import'
+    | '/inventory/fg/stock/import'
+    | '/inventory/rm/stock/import'
   id:
     | '__root__'
     | '/(application)'
@@ -313,6 +337,8 @@ export interface FileRouteTypes {
     | '/(application)/inventory/rm/import/'
     | '/(application)/inventory/rm/stock/'
     | '/(application)/suppliers/fragrance/import/'
+    | '/(application)/inventory/fg/stock/import/'
+    | '/(application)/inventory/rm/stock/import/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -483,6 +509,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof applicationSuppliersFragranceImportIndexRouteImport
       parentRoute: typeof applicationRouteRoute
     }
+    '/(application)/inventory/fg/stock/import/': {
+      id: '/(application)/inventory/fg/stock/import/'
+      path: '/inventory/fg/stock/import'
+      fullPath: '/inventory/fg/stock/import/'
+      preLoaderRoute: typeof applicationInventoryFgStockImportIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/inventory/rm/stock/import/': {
+      id: '/(application)/inventory/rm/stock/import/'
+      path: '/inventory/rm/stock/import'
+      fullPath: '/inventory/rm/stock/import/'
+      preLoaderRoute: typeof applicationInventoryRmStockImportIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
   }
 }
 
@@ -508,6 +548,8 @@ interface applicationRouteRouteChildren {
   applicationInventoryRmImportIndexRoute: typeof applicationInventoryRmImportIndexRoute
   applicationInventoryRmStockIndexRoute: typeof applicationInventoryRmStockIndexRoute
   applicationSuppliersFragranceImportIndexRoute: typeof applicationSuppliersFragranceImportIndexRoute
+  applicationInventoryFgStockImportIndexRoute: typeof applicationInventoryFgStockImportIndexRoute
+  applicationInventoryRmStockImportIndexRoute: typeof applicationInventoryRmStockImportIndexRoute
 }
 
 const applicationRouteRouteChildren: applicationRouteRouteChildren = {
@@ -537,6 +579,10 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
   applicationInventoryRmStockIndexRoute: applicationInventoryRmStockIndexRoute,
   applicationSuppliersFragranceImportIndexRoute:
     applicationSuppliersFragranceImportIndexRoute,
+  applicationInventoryFgStockImportIndexRoute:
+    applicationInventoryFgStockImportIndexRoute,
+  applicationInventoryRmStockImportIndexRoute:
+    applicationInventoryRmStockImportIndexRoute,
 }
 
 const applicationRouteRouteWithChildren =

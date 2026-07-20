@@ -1,0 +1,100 @@
+import { z } from "zod";
+import { sanitizeNumber } from "../../../../lib/sanitize-number.js";
+
+export const FG_STOCK_IMPORT_HEADERS = {
+  code: "CODE",
+  location: "LOCATION",
+  qty: "QTY",
+} as const;
+
+export const FGStockImportRowSchema = z.object({
+  [FG_STOCK_IMPORT_HEADERS.code]: z
+    .string()
+    .min(1, "CODE wajib diisi")
+    .max(100),
+  [FG_STOCK_IMPORT_HEADERS.location]: z
+    .string()
+    .min(1, "LOCATION wajib diisi")
+    .max(255),
+  [FG_STOCK_IMPORT_HEADERS.qty]: z.preprocess(
+    sanitizeNumber,
+    z.coerce.number().int("QTY harus integer").min(0, "QTY harus >= 0"),
+  ),
+});
+export type FGStockImportRowDTO = z.input<typeof FGStockImportRowSchema>;
+
+export const RequestExecuteFGStockImportSchema = z.object({
+  import_id: z.string().guid("Import ID tidak valid"),
+});
+export type RequestExecuteFGStockImportDTO = z.input<
+  typeof RequestExecuteFGStockImportSchema
+>;
+
+export const ParamFGStockImportSchema = z.object({
+  import_id: z.string().guid("Import ID tidak valid"),
+});
+export type ParamFGStockImportDTO = z.input<typeof ParamFGStockImportSchema>;
+
+export type FGStockImportPreviewRow = {
+  code: string;
+  location: string;
+  qty: number;
+  errors: string[];
+};
+
+export const ResponseFGStockImportSchema = z.object({
+  import_id: z.string(),
+  total: z.number().int(),
+  valid: z.number().int(),
+  invalid: z.number().int(),
+});
+export type ResponseFGStockImportDTO = z.infer<
+  typeof ResponseFGStockImportSchema
+>;
+
+export type ResponseFGStockImportPreviewDTO = ResponseFGStockImportDTO & {
+  rows: FGStockImportPreviewRow[];
+  createdAt: number;
+};
+
+export type ResponseEnqueueFGStockImportDTO = {
+  import_id: string;
+  jobId: string;
+  state: "queued";
+};
+
+export type ImportJobState =
+  | "queued"
+  | "active"
+  | "completed"
+  | "failed"
+  | "delayed"
+  | "waiting-children"
+  | "prioritized"
+  | "unknown";
+
+export type FGStockImportJobResult = {
+  import_id: string;
+  total: number;
+  applied: number;
+  unchanged: number;
+  skipped: number;
+  warnings: string[];
+};
+
+export type ResponseFGStockImportStatusDTO = {
+  import_id: string;
+  state: ImportJobState;
+  progress: number;
+  result?: FGStockImportJobResult;
+  failedReason?: string;
+  attemptsMade?: number;
+};
+
+export const FGStockImportJobPayloadSchema = z.object({
+  import_id: z.string().guid(),
+  actorEmail: z.string().email(),
+});
+export type FGStockImportJobPayload = z.infer<
+  typeof FGStockImportJobPayloadSchema
+>;

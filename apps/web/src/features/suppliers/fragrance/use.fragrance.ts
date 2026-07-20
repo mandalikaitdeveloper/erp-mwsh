@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient, skipToken } from "@tanstack/react-query";
 import { useSearch, useNavigate } from "@tanstack/react-router";
 import { useSetAtom } from "jotai";
 import { useDebounce } from "@/shared/hooks";
@@ -21,12 +21,12 @@ const ROUTE_PATH = "/suppliers/fragrance/";
 
 export function useFragrance(params?: QueryFragranceDTO, slug?: string) {
     const list = useQuery({
-        ...fragranceQueries.list(params as QueryFragranceDTO),
-        enabled: !!params && !slug,
+        queryKey: fragranceQueries.list(params as QueryFragranceDTO).queryKey,
+        queryFn: params && !slug ? fragranceQueries.list(params).queryFn : skipToken,
     });
     const detail = useQuery({
-        ...fragranceQueries.detail(slug ?? ""),
-        enabled: !!slug && !params,
+        queryKey: fragranceQueries.detail(slug ?? "").queryKey,
+        queryFn: slug && !params ? fragranceQueries.detail(slug).queryFn : skipToken,
     });
     return {
         fragrances: list.data,

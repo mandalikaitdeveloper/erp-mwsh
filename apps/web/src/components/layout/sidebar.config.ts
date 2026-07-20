@@ -14,6 +14,7 @@ import {
     ClipboardList,
     TrendingUp,
     Users,
+    Upload,
     type LucideIcon,
 } from "lucide-react";
 import { PERMISSIONS, type PermissionKey } from "@/shared/permissions";
@@ -80,6 +81,7 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
                         items: [
                             { title: "Daftar Produk", url: "/inventory/fg", icon: ClipboardList, perm: PERMISSIONS.inventory.fgRead },
                             { title: "Stok FG", url: "/inventory/fg/stock", icon: Warehouse, perm: PERMISSIONS.inventory.fgRead },
+                            { title: "Import Stok FG", url: "/inventory/fg/stock/import", icon: Upload, perm: PERMISSIONS.inventory.fgWrite },
                         ],
                     },
                     {
@@ -88,6 +90,7 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
                         items: [
                             { title: "Daftar RM", url: "/inventory/rm", icon: Recycle, perm: PERMISSIONS.inventory.rmRead },
                             { title: "Stok RM", url: "/inventory/rm/stock", icon: Warehouse, perm: PERMISSIONS.inventory.rmRead },
+                            { title: "Import Stok RM", url: "/inventory/rm/stock/import", icon: Upload, perm: PERMISSIONS.inventory.rmWrite },
                             // "Kategori RM" was removed: flamboyan has no RM-category
                             // CRUD — categories are a read-only selector created
                             // implicitly by the RM write path. Supplier master moved to

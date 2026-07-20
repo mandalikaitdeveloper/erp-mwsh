@@ -1,0 +1,125 @@
+import { Worker, type Job } from "bullmq";
+import { bullConnection, QUEUES } from "../../../../../../../config/queue.js";
+import { prisma } from "../../../../../../../config/prisma.js";
+import { redisClient } from "../../../../../../../config/redis.js";
+import { logger } from "../../../../../../../lib/logger.js";
+import { ImportCacheService } from "../../../../../../../lib/utils/import.cache.js";
+import { applyRMStockImport } from "../bulk/bulk.upsert.js";
+import {
+  RMStockImportJobPayloadSchema,
+  type RMStockImportJobPayload,
+  type RMStockImportJobResult,
+  type ResponseRMStockImportPreviewDTO,
+} from "../import.schema.js";
+
+const PREFIX = "rm:stock:import";
+
+export async function processRMStockImportJob(
+  job: Job<RMStockImportJobPayload>,
+): Promise<RMStockImportJobResult> {
+  const { import_id, actorEmail } = RMStockImportJobPayloadSchema.parse(
+    job.data,
+  );
+
+  await job.updateProgress(10);
+
+  await ImportCacheService.extendTTL(PREFIX, import_id, 1800);
+  const cache = await ImportCacheService.get<ResponseRMStockImportPreviewDTO>(
+    PREFIX,
+    import_id,
+    actorEmail,
+  );
+  if (!cache || cache.valid <= 0) {
+    throw new Error("Cache tidak ditemukan atau tidak ada baris valid");
+  }
+  await job.updateProgress(20);
+
+  const validRows = cache.rows.filter((r) => r.errors.length === 0);
+
+  const barcodes = [...new Set(validRows.map((r) => r.barcode))];
+  const locations = [...new Set(validRows.map((r) => r.location))];
+
+  const [rms, warehouses] = await Promise.all([
+    prisma.rawMaterial.findMany({
+      where: { barcode: { in: barcodes }, deleted_at: null },
+      select: { id: true, barcode: true },
+    }),
+    prisma.warehouse.findMany({
+      where: {
+        slug: { in: locations },
+        type: { has: "RAW_MATERIAL" },
+        deleted_at: null,
+      },
+      select: { id: true, slug: true },
+    }),
+  ]);
+  const barcodeToId = new Map(
+    rms.filter((r) => r.barcode !== null).map((r) => [r.barcode!, r.id]),
+  );
+  const locToId = new Map(warehouses.map((w) => [w.slug, w.id]));
+
+  await job.updateProgress(40);
+
+  const warnings: string[] = [];
+  const bulkRows: { rm_id: string; location_id: string; qty: number }[] = [];
+  let skipped = 0;
+
+  for (const r of validRows) {
+    const rmId = barcodeToId.get(r.barcode);
+    const locId = locToId.get(r.location);
+    if (!rmId || !locId) {
+      skipped++;
+      warnings.push(
+        `Baris BARCODE=${r.barcode} LOCATION=${r.location} dilewati — master hilang antara preview dan execute`,
+      );
+      continue;
+    }
+    bulkRows.push({ rm_id: rmId, location_id: locId, qty: r.qty });
+  }
+
+  await job.updateProgress(60);
+
+  const result = await applyRMStockImport(bulkRows, actorEmail);
+  warnings.push(...result.warnings);
+
+  await ImportCacheService.remove(PREFIX, import_id);
+  await redisClient.del(`${PREFIX}:lock:${import_id}`);
+
+  await job.updateProgress(100);
+
+  return {
+    import_id,
+    total: cache.total,
+    applied: result.applied,
+    unchanged: result.unchanged,
+    skipped: skipped + result.skipped,
+    warnings,
+  };
+}
+
+export const createRMStockImportWorker = () => {
+  const worker = new Worker<RMStockImportJobPayload, RMStockImportJobResult>(
+    QUEUES.RM_STOCK_IMPORT,
+    async (job) => processRMStockImportJob(job),
+    { connection: bullConnection, concurrency: 1, lockDuration: 60_000 },
+  );
+
+  worker.on("error", (err) => {
+    logger.error(`Worker error on queue '${QUEUES.RM_STOCK_IMPORT}'`, {
+      error: err.message,
+    });
+  });
+
+  worker.on("failed", async (job) => {
+    if (!job) return;
+    const importId = RMStockImportJobPayloadSchema.safeParse(job.data).data?.import_id;
+    await redisClient.del(`${PREFIX}:lock:${importId}`).catch((e: unknown) => {
+      logger.error("RM stock import: gagal release lock saat job failed", {
+        importId,
+        error: e instanceof Error ? e.message : String(e),
+      });
+    });
+  });
+
+  return worker;
+};
