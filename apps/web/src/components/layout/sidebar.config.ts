@@ -1,52 +1,52 @@
 import {
-    Home,
-    Settings,
-    Boxes,
-    Warehouse,
-    Recycle,
-    Database,
-    FlaskConical,
-    TruckElectric,
-    Store,
-    History,
-    MapPin,
-    User,
-    ClipboardList,
-    TrendingUp,
-    Users,
-    Upload,
-    type LucideIcon,
+  Home,
+  Settings,
+  Boxes,
+  Warehouse,
+  Recycle,
+  Database,
+  FlaskConical,
+  TruckElectric,
+  Store,
+  History,
+  MapPin,
+  User,
+  ClipboardList,
+  TrendingUp,
+  Users,
+  Upload,
+  type LucideIcon,
 } from "lucide-react";
 import { PERMISSIONS, type PermissionKey } from "@/shared/permissions";
 
 /** Any system-management permission unlocks the admin surfaces (Settings, IAM). */
 export const SYSTEM_ADMIN_PERMS: PermissionKey[] = [
-    PERMISSIONS.system.divisionManage,
-    PERMISSIONS.system.positionManage,
-    PERMISSIONS.system.accountAssign,
+  PERMISSIONS.system.divisionManage,
+  PERMISSIONS.system.positionManage,
+  PERMISSIONS.system.accountAssign,
 ];
 
 export type SidebarItemConfig = {
-    title?: string;
-    /** Section divider label rendered as an uppercase heading, not a link. */
-    label?: string;
-    url?: string;
-    icon?: LucideIcon;
-    badge?: number;
-    /** Extra path prefixes that also mark this item active (e.g. sibling tabs). */
-    match?: string[];
-    /**
-     * Permission gate. The item is hidden unless the user holds this permission
-     * (single key) or at least one of them (array). Omit to always show. Applied
-     * by `filterSidebarItems`; existing items are ungated until perms are wired in.
-     */
-    perm?: PermissionKey | PermissionKey[];
-    items?: SidebarItemConfig[];
+  title?: string;
+  /** Section divider label rendered as an uppercase heading, not a link. */
+  label?: string;
+  url?: string;
+  icon?: LucideIcon;
+  badge?: number;
+  /** Extra path prefixes that also mark this item active (e.g. sibling tabs). */
+  match?: string[];
+  /**
+   * Permission gate. The item is hidden unless the user holds this permission
+   * (single key) or at least one of them (array). Omit to always show. Applied
+   * by `filterSidebarItems`; existing items are ungated until perms are wired in.
+   */
+  perm?: PermissionKey | PermissionKey[];
+  items?: SidebarItemConfig[];
 };
 
 export type SidebarGroupConfig = {
-    label?: string;
-    items: SidebarItemConfig[];
+  label?: string;
+  items: SidebarItemConfig[];
 };
 
 /**
@@ -55,167 +55,240 @@ export type SidebarGroupConfig = {
  * the warehouse feature is migrated into `features/`.
  */
 export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
-    {
-        label: "Core",
+  {
+    label: "Core",
+    items: [
+      { title: "Dashboard", url: "/", icon: Home },
+      {
+        title: "Gudang",
+        url: "/warehouse",
+        icon: Warehouse,
+        perm: PERMISSIONS.warehouse.read,
+      },
+      {
+        title: "Toko / Outlet",
+        url: "/outlet",
+        icon: Store,
+        perm: PERMISSIONS.outlet.read,
+      },
+    ],
+  },
+  {
+    label: "Modules",
+    items: [
+      {
+        title: "Inventory",
+        icon: Boxes,
+        // Real registry keys only — the legacy inventory:view key never
+        // existed in the BE registry, so gating on it hid this group
+        // from users who actually hold fg/rm read access.
+        perm: [PERMISSIONS.inventory.fgRead, PERMISSIONS.inventory.rmRead],
         items: [
-            { title: "Dashboard", url: "/", icon: Home },
-            { title: "Gudang", url: "/warehouse", icon: Warehouse, perm: PERMISSIONS.warehouse.read },
-            { title: "Toko / Outlet", url: "/outlet", icon: Store, perm: PERMISSIONS.outlet.read },
+          { label: "MASTER" },
+          {
+            title: "Produk Jadi (FG)",
+            icon: Boxes,
+            items: [
+              {
+                title: "Daftar Produk",
+                url: "/inventory/fg",
+                icon: ClipboardList,
+                perm: PERMISSIONS.inventory.fgRead,
+              },
+            ],
+          },
+          {
+            title: "Bahan Baku (RM)",
+            icon: Recycle,
+            items: [
+              {
+                title: "Daftar RM",
+                url: "/inventory/rm",
+                icon: Recycle,
+                perm: PERMISSIONS.inventory.rmRead,
+              },
+            ],
+          },
+          { title: "Satuan UOM", url: "/master/unit", icon: Database },
+          { label: "Monitoring" },
+          {
+            title: "Stok FG",
+            icon: Warehouse,
+            perm: [PERMISSIONS.inventory.fgRead, PERMISSIONS.inventory.rmRead],
+            items: [
+              { label: "PRODUK JADI" },
+              {
+                title: "Stok FG",
+                url: "/inventory/fg/stock",
+                icon: Warehouse,
+                perm: PERMISSIONS.inventory.fgRead,
+              },
+              {
+                title: "Summary Stok FG",
+                url: "/inventory/fg/stock/summary",
+                icon: TrendingUp,
+                perm: PERMISSIONS.inventory.fgRead,
+              },
+              {
+                title: "Import Stok FG",
+                url: "/inventory/fg/stock/import",
+                icon: Upload,
+                perm: PERMISSIONS.inventory.fgWrite,
+              },
+            ],
+          },
+          {
+            title: "Stok RM",
+            icon: Warehouse,
+            perm: [PERMISSIONS.inventory.fgRead, PERMISSIONS.inventory.rmRead],
+            items: [
+              { label: "BAHAN BAKU" },
+              {
+                title: "Stok RM",
+                url: "/inventory/rm/stock",
+                icon: Warehouse,
+                perm: PERMISSIONS.inventory.rmRead,
+              },
+              {
+                title: "Summary Stok RM",
+                url: "/inventory/rm/stock/summary",
+                icon: TrendingUp,
+                perm: PERMISSIONS.inventory.rmRead,
+              },
+              {
+                title: "Import Stok RM",
+                url: "/inventory/rm/stock/import",
+                icon: Upload,
+                perm: PERMISSIONS.inventory.rmWrite,
+              },
+            ],
+          },
         ],
-    },
-    {
-        label: "Modules",
+      },
+      {
+        title: "Suppliers",
+        icon: TruckElectric,
+        perm: [PERMISSIONS.supplier.read, PERMISSIONS.supplier.fragranceRead],
         items: [
-            {
-                title: "Inventory",
-                icon: Boxes,
-                // Real registry keys only — the legacy inventory:view key never
-                // existed in the BE registry, so gating on it hid this group
-                // from users who actually hold fg/rm read access.
-                perm: [PERMISSIONS.inventory.fgRead, PERMISSIONS.inventory.rmRead],
-                items: [
-                    { label: "MASTER" },
-                    {
-                        title: "Produk Jadi (FG)",
-                        icon: Boxes,
-                        items: [
-                            { title: "Daftar Produk", url: "/inventory/fg", icon: ClipboardList, perm: PERMISSIONS.inventory.fgRead },
-                            { title: "Stok FG", url: "/inventory/fg/stock", icon: Warehouse, perm: PERMISSIONS.inventory.fgRead },
-                            { title: "Summary Stok FG", url: "/inventory/fg/stock/summary", icon: TrendingUp, perm: PERMISSIONS.inventory.fgRead },
-                            { title: "Import Stok FG", url: "/inventory/fg/stock/import", icon: Upload, perm: PERMISSIONS.inventory.fgWrite },
-                        ],
-                    },
-                    {
-                        title: "Bahan Baku (RM)",
-                        icon: Recycle,
-                        items: [
-                            { title: "Daftar RM", url: "/inventory/rm", icon: Recycle, perm: PERMISSIONS.inventory.rmRead },
-                            { title: "Stok RM", url: "/inventory/rm/stock", icon: Warehouse, perm: PERMISSIONS.inventory.rmRead },
-                            { title: "Summary Stok RM", url: "/inventory/rm/stock/summary", icon: TrendingUp, perm: PERMISSIONS.inventory.rmRead },
-                            { title: "Import Stok RM", url: "/inventory/rm/stock/import", icon: Upload, perm: PERMISSIONS.inventory.rmWrite },
-                            // "Kategori RM" was removed: flamboyan has no RM-category
-                            // CRUD — categories are a read-only selector created
-                            // implicitly by the RM write path. Supplier master moved to
-                            // its own top-level nav item — see below, it is a peer
-                            // BE module (application/suppliers), not an RM sub-resource.
-                        ],
-                    },
-                    { title: "Satuan UOM", url: "/master/unit", icon: Database },
-                ],
-            },
-            {
-                title: "Suppliers",
-                icon: TruckElectric,
-                perm: [PERMISSIONS.supplier.read, PERMISSIONS.supplier.fragranceRead],
-                items: [
-                    {
-                        title: "General",
-                        url: "/suppliers",
-                        icon: TruckElectric,
-                        perm: PERMISSIONS.supplier.read,
-                    },
-                    {
-                        title: "Fragrance",
-                        url: "/suppliers/fragrance",
-                        icon: FlaskConical,
-                        perm: PERMISSIONS.supplier.fragranceRead,
-                    },
-                ],
-            },
+          {
+            title: "General",
+            url: "/suppliers",
+            icon: TruckElectric,
+            perm: PERMISSIONS.supplier.read,
+          },
+          {
+            title: "Fragrance",
+            url: "/suppliers/fragrance",
+            icon: FlaskConical,
+            perm: PERMISSIONS.supplier.fragranceRead,
+          },
         ],
-    },
-    {
-        label: "Personal",
+      },
+    ],
+  },
+  {
+    label: "Personal",
+    items: [
+      {
+        title: "Akun Saya",
+        icon: User,
         items: [
-            {
-                title: "Akun Saya",
-                icon: User,
-                items: [
-                    { title: "Profil & Password", url: "/me", icon: User },
-                    { title: "Daftar Alamat", url: "/me/address", icon: MapPin },
-                ],
-            },
+          { title: "Profil & Password", url: "/me", icon: User },
+          { title: "Daftar Alamat", url: "/me/address", icon: MapPin },
         ],
-    },
-    {
-        label: "System",
-        items: [
-            { title: "Kurs Valuta", url: "/master/exchange-rate", icon: TrendingUp },
-            { title: "Pengaturan", url: "/settings", icon: Settings, perm: SYSTEM_ADMIN_PERMS },
-        ],
-    },
-    {
-        label: "Administrasi",
-        items: [
-            // Flamboyan account admin (`/api/app/users`) — per-route requirePerm
-            // since 2026-07-15; the list page needs `user:read`.
-            { title: "Manajemen User", url: "/user", icon: Users, perm: PERMISSIONS.user.read },
-            {
-                title: "Log Aktivitas",
-                url: "/activity-log",
-                icon: History,
-                perm: PERMISSIONS.activityLog.read,
-            },
-            // The old api-erp IAM section (Akun User / Role / Permission / Audit Log,
-            // `/iam/*`) was removed: flamboyan is now the sole backend and implements
-            // none of those endpoints (all 404). Its live equivalents are Manajemen
-            // User (`/user`) and Log Aktivitas (`/activity-log`) above.
-        ],
-    },
+      },
+    ],
+  },
+  {
+    label: "System",
+    items: [
+      { title: "Kurs Valuta", url: "/master/exchange-rate", icon: TrendingUp },
+      {
+        title: "Pengaturan",
+        url: "/settings",
+        icon: Settings,
+        perm: SYSTEM_ADMIN_PERMS,
+      },
+    ],
+  },
+  {
+    label: "Administrasi",
+    items: [
+      // Flamboyan account admin (`/api/app/users`) — per-route requirePerm
+      // since 2026-07-15; the list page needs `user:read`.
+      {
+        title: "Manajemen User",
+        url: "/user",
+        icon: Users,
+        perm: PERMISSIONS.user.read,
+      },
+      {
+        title: "Log Aktivitas",
+        url: "/activity-log",
+        icon: History,
+        perm: PERMISSIONS.activityLog.read,
+      },
+      // The old api-erp IAM section (Akun User / Role / Permission / Audit Log,
+      // `/iam/*`) was removed: flamboyan is now the sole backend and implements
+      // none of those endpoints (all 404). Its live equivalents are Manajemen
+      // User (`/user`) and Log Aktivitas (`/activity-log`) above.
+    ],
+  },
 ];
 
 const BLOCKED_SUBMODULES = new Set([
-    "stocks",
-    "stock",
-    "movement",
-    "issuance",
-    "channels",
-    "stock-locations",
-    "import",
-    "type",
-    "size",
-    "unit",
-    // "General" (/suppliers) inside the Suppliers group must not stay active on
-    // its /fragrance child — that child has its own "Fragrance" nav item.
-    "fragrance",
-    "categories",
-    "units",
-    "rekap",
-    "analytics",
-    "display",
-    "percentages",
+  "stocks",
+  "stock",
+  "movement",
+  "issuance",
+  "channels",
+  "stock-locations",
+  "import",
+  "type",
+  "size",
+  "unit",
+  // "General" (/suppliers) inside the Suppliers group must not stay active on
+  // its /fragrance child — that child has its own "Fragrance" nav item.
+  "fragrance",
+  "categories",
+  "units",
+  "summary",
+  "rekap",
+  "analytics",
+  "display",
+  "percentages",
 ]);
 
 export function isPathActive(pathname: string, target: string) {
-    if (target === "/") return pathname === "/";
-    if (pathname === target) return true;
-    if (pathname.startsWith(target + "?")) return true;
+  if (target === "/") return pathname === "/";
+  if (pathname === target) return true;
+  if (pathname.startsWith(target + "?")) return true;
 
-    if (pathname.startsWith(target + "/")) {
-        const segment = pathname.slice(target.length + 1).split("/")[0];
-        return !BLOCKED_SUBMODULES.has(segment);
-    }
+  if (pathname.startsWith(target + "/")) {
+    const segment = pathname.slice(target.length + 1).split("/")[0];
+    return !BLOCKED_SUBMODULES.has(segment);
+  }
 
-    return false;
+  return false;
 }
 
 /** Predicate supplied by the caller (wraps `usePermissions().hasAny`). */
 export type PermPredicate = (perm: PermissionKey | PermissionKey[]) => boolean;
 
 function isItemAllowed(item: SidebarItemConfig, can: PermPredicate): boolean {
-    return item.perm === undefined ? true : can(item.perm);
+  return item.perm === undefined ? true : can(item.perm);
 }
 
 /** Drop divider labels that no longer precede any visible link in their section. */
 function pruneOrphanLabels(items: SidebarItemConfig[]): SidebarItemConfig[] {
-    return items.filter((item, i) => {
-        if (!item.label) return true;
-        for (let j = i + 1; j < items.length; j++) {
-            if (items[j].label) break;
-            return true; // a real item follows before the next label
-        }
-        return false;
-    });
+  return items.filter((item, i) => {
+    if (!item.label) return true;
+    for (let j = i + 1; j < items.length; j++) {
+      if (items[j].label) break;
+      return true; // a real item follows before the next label
+    }
+    return false;
+  });
 }
 
 /**
@@ -225,37 +298,37 @@ function pruneOrphanLabels(items: SidebarItemConfig[]): SidebarItemConfig[] {
  * is returned unchanged.
  */
 export function filterSidebarItems(
-    items: SidebarItemConfig[],
-    can: PermPredicate,
+  items: SidebarItemConfig[],
+  can: PermPredicate,
 ): SidebarItemConfig[] {
-    const kept: SidebarItemConfig[] = [];
+  const kept: SidebarItemConfig[] = [];
 
-    for (const item of items) {
-        if (item.label) {
-            kept.push(item);
-            continue;
-        }
-        if (!isItemAllowed(item, can)) continue;
-
-        if (item.items?.length) {
-            const children = filterSidebarItems(item.items, can);
-            if (children.some((c) => c.url || c.items?.length)) {
-                kept.push({ ...item, items: children });
-            }
-            continue;
-        }
-        kept.push(item);
+  for (const item of items) {
+    if (item.label) {
+      kept.push(item);
+      continue;
     }
+    if (!isItemAllowed(item, can)) continue;
 
-    return pruneOrphanLabels(kept);
+    if (item.items?.length) {
+      const children = filterSidebarItems(item.items, can);
+      if (children.some((c) => c.url || c.items?.length)) {
+        kept.push({ ...item, items: children });
+      }
+      continue;
+    }
+    kept.push(item);
+  }
+
+  return pruneOrphanLabels(kept);
 }
 
 /** Apply `filterSidebarItems` across every group, dropping any that empty out. */
 export function filterSidebarGroups(
-    groups: SidebarGroupConfig[],
-    can: PermPredicate,
+  groups: SidebarGroupConfig[],
+  can: PermPredicate,
 ): SidebarGroupConfig[] {
-    return groups
-        .map((group) => ({ ...group, items: filterSidebarItems(group.items, can) }))
-        .filter((group) => group.items.some((i) => i.url || i.items?.length));
+  return groups
+    .map((group) => ({ ...group, items: filterSidebarItems(group.items, can) }))
+    .filter((group) => group.items.some((i) => i.url || i.items?.length));
 }
