@@ -4,7 +4,8 @@ import { notificationAtom, errorAtom } from "@/shared/store";
 import type { ApiClientError } from "@/lib/api";
 import { divisionQueries } from "./division.queries";
 import * as divisionService from "./division.service";
-import type { RequestDivisionDTO, ResponseDivisionDTO, QueryDivisionDTO } from "./division.schema";
+import type { ResponseDivisionDTO } from "@erp/shared/rbac/division/division.schema";
+import type { RequestDivisionDTO, QueryDivisionDTO } from "./division.schema";
 
 function invalidate(qc: ReturnType<typeof useQueryClient>) {
     qc.invalidateQueries({ queryKey: ["rbac.division"], type: "all" });

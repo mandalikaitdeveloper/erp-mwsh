@@ -7,7 +7,8 @@ import { notificationAtom, errorAtom } from "@/shared/store";
 import type { ApiClientError } from "@/lib/api";
 import { inventoryRmQueries } from "./rm.queries";
 import * as rmService from "./rm.service";
-import type { QueryRMDTO, RequestRMDTO, ResponseRMDTO } from "./rm.schema";
+import type { RequestRMDTO, ResponseRMDTO } from "@erp/shared/inventory/rm/rm.schema";
+import type { QueryRMDTO } from "./rm.schema";
 import type { ResponseRMExportRowsDTO } from "@erp/shared/inventory/rm/rm.schema";
 
 // `useSearch` resolves `from` against the route ID (group included);

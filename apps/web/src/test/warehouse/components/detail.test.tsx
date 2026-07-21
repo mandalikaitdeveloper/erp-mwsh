@@ -32,7 +32,7 @@ vi.mock("@/features/auth/use.permissions", () => ({
 
 import * as warehouseService from "@/features/warehouse/warehouse.service";
 import { WarehouseDetail } from "@/features/warehouse/components/detail";
-import type { ResponseWarehouseDTO } from "@/features/warehouse/warehouse.schema";
+import type { ResponseWarehouseDTO } from "@erp/shared/warehouse/warehouse.schema";
 
 const BASE_WAREHOUSE: ResponseWarehouseDTO = {
     slug: "gudang-pusat",

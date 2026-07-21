@@ -4,7 +4,7 @@ import type {
     ResponseResyncFailedRMSheetDTO,
     ResponseResyncAllRMSheetDTO,
     ResponseResyncAllStatusRMSheetDTO,
-} from "./sheet.schema";
+} from "@erp/shared/inventory/rm/sheet/sheet.schema";
 
 const BASE = "/inventory/rm/sheet";
 

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
 import { UserPlus, Wand2 } from "lucide-react";
 import {
     Dialog,
@@ -17,7 +18,10 @@ import { SelectForm } from "@/components/ui/form/select";
 import { generateStrongPassword } from "@/lib/utils";
 import { useFormUser } from "../../use.user";
 import { usePositionOptions } from "../../user.position";
-import { CreateUserSchema, type CreateUserDTO } from "../../user.schema";
+import { RequestUserSchema } from "../../user.schema";
+
+const CreateUserSchema = RequestUserSchema.omit({ status: true });
+type CreateUserDTO = z.input<typeof CreateUserSchema>;
 
 type Props = { open: boolean; onClose: () => void };
 

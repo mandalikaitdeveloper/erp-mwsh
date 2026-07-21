@@ -5,7 +5,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { SortableHeader } from "@/components/ui/table/sortable";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { ParseDate } from "@/lib/utils";
-import type { ResponseRMDTO } from "../../rm.schema";
+import type { ResponseRMDTO } from "@erp/shared/inventory/rm/rm.schema";
 
 interface Props {
     sortBy?: string;

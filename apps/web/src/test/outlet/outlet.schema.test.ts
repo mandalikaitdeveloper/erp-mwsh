@@ -3,7 +3,7 @@ import {
     RequestOutletSchema,
     QueryOutletSchema,
     ResponseOutletSchema,
-} from "@/features/outlet/outlet.schema";
+} from "@erp/shared/outlet/outlet.schema";
 
 const base = { name: "Toko Kuta", supply_warehouse_slugs: ["gudang-fg"] };
 

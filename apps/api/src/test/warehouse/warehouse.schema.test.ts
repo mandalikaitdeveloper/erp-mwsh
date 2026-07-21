@@ -54,7 +54,7 @@ describe("warehouse.schema", () => {
         expect(ok.success).toBe(true);
     });
 
-    test("Response requires outlets field", () => {
+    test("Response does not require outlets field (optional)", () => {
         const missing = ResponseWarehouseSchema.safeParse({
             slug: "gudang-x",
             name: "Gudang X",
@@ -67,7 +67,8 @@ describe("warehouse.schema", () => {
             updated_at: new Date(),
             deleted_at: null,
         });
-        expect(missing.success).toBe(false);
+        expect(missing.success).toBe(true);
+        expect(missing.data!.outlets).toBeUndefined();
     });
 });
 

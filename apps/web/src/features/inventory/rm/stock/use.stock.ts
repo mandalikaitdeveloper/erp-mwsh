@@ -17,7 +17,7 @@ import { QueryRMStockSchema, QueryRMStockSummarySchema } from "@erp/shared/inven
 import type { z } from "zod";
 import type { Option } from "@/components/ui/form/select";
 import { warehouseQueries } from "@/features/warehouse/warehouse.queries";
-import type { ResponseWarehouseDTO } from "@/features/warehouse/warehouse.schema";
+import type { ResponseWarehouseDTO } from "@erp/shared/warehouse/warehouse.schema";
 import { inventoryRmQueries } from "@/features/inventory/rm/rm.queries";
 import type { ResponseRMDTO } from "@erp/shared/inventory/rm/rm.schema";
 

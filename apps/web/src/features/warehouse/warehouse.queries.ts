@@ -1,6 +1,6 @@
 import { queryOptions } from "@tanstack/react-query";
 import * as warehouseService from "./warehouse.service";
-import type { QueryWarehouseDTO } from "./warehouse.schema";
+import type { QueryWarehouseDTO } from "@erp/shared/warehouse/warehouse.schema";
 
 export const warehouseQueries = {
     list: (params: QueryWarehouseDTO) =>

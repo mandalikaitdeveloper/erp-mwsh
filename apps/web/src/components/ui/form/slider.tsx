@@ -42,14 +42,18 @@ export function SliderForm({
 
                 // Handle jika field.value adalah array (untuk range)
                 const isArrayValue = Array.isArray(field.value);
-                const parsedValue = isArrayValue
-                    ? field.value.map((v: any) => Number(v))
-                    : fieldValue;
+                const parsedArray = isArrayValue
+                    ? (field.value as unknown[]).map((v: unknown) => Number(v))
+                    : undefined;
+                const parsedScalar = isArrayValue ? min : fieldValue;
 
                 // Format nilai untuk display
                 const displayValue = isArrayValue
-                    ? parsedValue.map((v: any) => String(valueFormat(v))).join(" - ")
-                    : String(valueFormat(parsedValue));
+                    ? parsedArray!.map((v: number) => String(valueFormat(v))).join(" - ")
+                    : String(valueFormat(parsedScalar));
+
+                // Slider value: array untuk range, [scalar] untuk single
+                const sliderValue: number[] = isArrayValue ? parsedArray! : [parsedScalar];
 
                 return (
                     <div className="w-full space-y-3">
@@ -73,7 +77,7 @@ export function SliderForm({
                             {...props}
                             min={min}
                             max={max}
-                            value={isArrayValue ? parsedValue : [parsedValue]}
+                            value={sliderValue}
                             onValueChange={(values) => {
                                 // Jika props.onValueChange ada, panggil dulu
                                 if (props.onValueChange) {

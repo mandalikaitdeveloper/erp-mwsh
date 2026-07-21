@@ -39,7 +39,7 @@ import { RMFilterDialog } from "./rm-filter-dialog";
 import { CreateRMDialog, EditRMDialog } from "./rm-form-dialog";
 import { CreateRMBody } from "./form/create";
 import { EditRMBody } from "./form/edit";
-import type { ResponseRMDTO } from "../rm.schema";
+import type { ResponseRMDTO } from "@erp/shared/inventory/rm/rm.schema";
 
 export function RMList() {
     usePageTitle("Raw Materials");

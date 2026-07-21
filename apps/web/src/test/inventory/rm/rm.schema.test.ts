@@ -4,7 +4,7 @@ import {
     QueryRMSchema,
     RequestRMSchema,
     RequestSupplierMaterialSchema,
-} from "@/features/inventory/rm/rm.schema";
+} from "@erp/shared/inventory/rm/rm.schema";
 
 describe("ResponseRMSchema (slug-based flamboyan shape)", () => {
     const base = {

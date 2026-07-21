@@ -10,10 +10,4 @@ export type ApiResponse<T> =
     | { success: true; data: T }
     | { success: false; message: string; code: string };
 
-export type PaginatedResponse<T, Q extends object = object> = {
-    items:  T[];
-    total:  number;
-    page:   number;
-    take:   number;
-    query:  Q;
-};
+export type { PaginatedResponse } from "@erp/shared";

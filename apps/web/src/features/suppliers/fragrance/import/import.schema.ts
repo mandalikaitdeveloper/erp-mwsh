@@ -2,15 +2,13 @@
 // (flamboyan `fragrance/import/import.schema.ts` re-exports `../../import`). Mirror
 // that on the FE: re-export the supplier-import types so the two stay in lockstep.
 export type {
-    RequestExecuteSupplierImportDTO as RequestExecuteFragranceImportDTO,
+    RequestSupplierImportDTO as RequestExecuteFragranceImportDTO,
     SupplierImportPreviewRow as FragranceImportPreviewRow,
-    ResponseSupplierImport as ResponseFragranceImport,
-    ResponseSupplierImportPreview as ResponseFragranceImportPreview,
-    ResponseEnqueueSupplierImport as ResponseEnqueueFragranceImport,
+    ResponseSupplierImportDTO as ResponseFragranceImport,
+    ResponseSupplierImportPreviewDTO as ResponseFragranceImportPreview,
+    ResponseEnqueueSupplierImportDTO as ResponseEnqueueFragranceImport,
     SupplierImportJobResult as FragranceImportJobResult,
-    ResponseSupplierImportStatus as ResponseFragranceImportStatus,
+    ResponseSupplierImportStatusDTO as ResponseFragranceImportStatus,
     ImportJobState,
     ImportMode,
-} from "../../import/import.schema";
-
-export { RequestExecuteSupplierImportSchema as RequestExecuteFragranceImportSchema } from "../../import/import.schema";
+} from "@erp/shared/suppliers/import/import.schema";

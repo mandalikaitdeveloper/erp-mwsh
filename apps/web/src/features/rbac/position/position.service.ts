@@ -1,8 +1,7 @@
 import { apiFetch } from "@/lib/api";
+import type { RequestPositionPermissionDTO } from "@erp/shared/rbac/position/position.schema";
 import type {
     RequestPositionDTO,
-    RequestPositionUpdateDTO,
-    RequestPositionPermissionDTO,
     QueryPositionDTO,
     ResponsePositionDTO,
     ResponsePositionListDTO,
@@ -23,7 +22,7 @@ export const create = (body: RequestPositionDTO): Promise<ResponsePositionDTO> =
 // PATCH /:id — profile fields only (division_id/name/slug/is_system).
 export const update = (
     id: string,
-    body: RequestPositionUpdateDTO,
+    body: Partial<Omit<RequestPositionDTO, "permissions">>,
 ): Promise<ResponsePositionDTO> =>
     apiFetch(`${BASE}/${id}`, { method: "PATCH", json: body });
 

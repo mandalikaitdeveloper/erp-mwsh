@@ -9,14 +9,16 @@ import { useDebounce } from "@/shared/hooks";
 import { userQueries } from "./user.queries";
 import * as userService from "./user.service";
 import type {
-    ChangePositionDTO,
-    ChangeStatusDTO,
-    CreateUserDTO,
     QueryUserDTO,
     QueryUserOutputDTO,
     ResponseUserDTO,
-    UpdateProfileDTO,
 } from "./user.schema";
+import type {
+    ChangePositionDTO,
+    ChangeStatusDTO,
+    CreateUserDTO,
+    UpdateProfileDTO,
+} from "./user.service";
 
 // `useSearch` resolves `from` against the route ID (group included);
 // `useNavigate` resolves `from` against the fullPath (group stripped).

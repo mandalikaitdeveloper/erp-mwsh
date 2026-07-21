@@ -25,7 +25,8 @@ import {
 } from "../use.warehouse";
 import { WarehouseCardGrid, WarehouseCardGridSkeleton } from "./warehouse-card-grid";
 import { WarehouseFormDialog } from "./warehouse-form-dialog";
-import { WAREHOUSE_TYPE_LABELS, type ResponseWarehouseDTO, type QueryWarehouseDTO } from "../warehouse.schema";
+import { WAREHOUSE_TYPE_LABELS } from "../warehouse.constants";
+import type { ResponseWarehouseDTO, QueryWarehouseDTO } from "@erp/shared/warehouse/warehouse.schema";
 
 const SORT_OPTIONS: {
     value: string;

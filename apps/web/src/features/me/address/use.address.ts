@@ -5,10 +5,9 @@ import { meAddressQueries } from "./address.queries";
 import { errorAtom, notificationAtom } from "@/shared/store";
 import { FetchError, type ResponseError } from "@/lib/utils/error";
 import type {
-    RequestCreateAddressDTO,
-    RequestUpdateAddressDTO,
+    RequestAddressDTO,
     ResponseAddressItemDTO,
-} from "./address.schema";
+} from "@erp/shared/me/address/address.schema";
 
 export function useMeAddress() {
     return useQuery(meAddressQueries.list());
@@ -19,7 +18,7 @@ export function useFormMeAddress() {
     const setNotif = useSetAtom(notificationAtom);
     const queryClient = useQueryClient();
 
-    const create = useMutation<ResponseAddressItemDTO, ResponseError, RequestCreateAddressDTO>({
+    const create = useMutation<ResponseAddressItemDTO, ResponseError, RequestAddressDTO>({
         mutationFn: (body) => meAddressService.create(body),
         onSuccess: () => {
             setNotif({ title: "Tambah Alamat", message: "Berhasil menambahkan alamat baru" });
@@ -31,7 +30,7 @@ export function useFormMeAddress() {
     const update = useMutation<
         ResponseAddressItemDTO,
         ResponseError,
-        { id: string; body: RequestUpdateAddressDTO }
+        { id: string; body: Partial<RequestAddressDTO> }
     >({
         mutationFn: ({ id, body }) => meAddressService.update(id, body),
         onSuccess: () => {

@@ -21,12 +21,12 @@ import { handleApiFormError } from "@/lib/utils/error";
 import { OUTLET_TYPE } from "@erp/shared";
 import { useOutletForm } from "../use.outlet";
 import { SupplyWarehousePicker } from "./supply-warehouse-picker";
+import { OUTLET_TYPE_LABELS } from "../outlet.schema";
 import {
     RequestOutletSchema,
-    OUTLET_TYPE_LABELS,
     type RequestOutletDTO,
     type ResponseOutletDTO,
-} from "../outlet.schema";
+} from "@erp/shared/outlet/outlet.schema";
 
 interface Props {
     open: boolean;
@@ -42,8 +42,8 @@ const DEFAULTS: RequestOutletDTO = {
     type: "RETAIL",
     phone: "",
     address: "",
-    latitude: "",
-    longitude: "",
+    latitude: null,
+    longitude: null,
     supply_warehouse_slugs: [],
 };
 
@@ -53,7 +53,7 @@ export function OutletFormDialog({ open, onOpenChange, outlet, onSuccess }: Prop
     const isEdit = !!outlet;
     const isPending = create.isPending || update.isPending;
 
-    const form = useForm<RequestOutletDTO>({
+    const form = useForm({
         resolver: zodResolver(RequestOutletSchema),
         defaultValues: DEFAULTS,
     });
@@ -70,8 +70,8 @@ export function OutletFormDialog({ open, onOpenChange, outlet, onSuccess }: Prop
                       type: outlet.type,
                       phone: outlet.phone ?? "",
                       address: outlet.address ?? "",
-                      latitude: outlet.latitude ?? "",
-                      longitude: outlet.longitude ?? "",
+                    latitude: outlet.latitude ?? null,
+                    longitude: outlet.longitude ?? null,
                       supply_warehouse_slugs: outlet.supplies.map((s) => s.warehouse_slug),
                   }
                 : DEFAULTS,

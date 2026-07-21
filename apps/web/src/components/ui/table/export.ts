@@ -1,5 +1,12 @@
 import type { ColumnDef } from "@tanstack/react-table";
 
+interface ExportColumnInfo {
+    accessorKey?: string;
+    accessorFn?: (row: unknown) => unknown;
+    id?: string;
+    header?: string | unknown;
+}
+
 /**
  * Utility function to convert RowSelectionState to array of selected IDs
  */
@@ -32,35 +39,44 @@ export function exportToCSV<TData, TValue>(
     if (selectedData.length === 0) return;
 
     // 2. Filter out columns that don't have an accessorKey or are strictly for actions/select
+    // ColumnDef is a discriminated union; cast through ExportColumnInfo to access
+    // accessorKey/accessorFn which only exist on AccessorColumnDef variants.
     const exportableColumns = columns.filter(
-        (col: any) =>
-            (col.accessorKey || col.accessorFn) && col.id !== "select" && col.id !== "actions",
-    );
+        (col) =>
+            (col as ExportColumnInfo).accessorKey !== undefined ||
+            ((col as ExportColumnInfo).accessorFn && col.id !== "select" && col.id !== "actions"),
+    ) as ExportColumnInfo[];
 
     // 3. Generate headers iteratively
-    const headers = exportableColumns.map((col: any) => {
-        // use header string if possible, fallback to accessorKey or id
+    const headers = exportableColumns.map((col) => {
         return typeof col.header === "string" ? col.header : col.accessorKey || col.id || "Column";
     });
 
     // 4. Generate rows
     const rows = selectedData.map((row) => {
         return exportableColumns
-            .map((col: any) => {
-                let val: any = null;
+            .map((col) => {
+                let val: unknown = null;
                 if (col.accessorKey) {
-                    val = col.accessorKey
-                        .split(".")
-                        .reduce((acc: any, part: string) => acc && acc[part], row);
+                    const keys = col.accessorKey.split(".");
+                    let current: unknown = row;
+                    for (const key of keys) {
+                        if (current && typeof current === "object" && key in current) {
+                            current = (current as Record<string, unknown>)[key];
+                        } else {
+                            current = undefined;
+                            break;
+                        }
+                    }
+                    val = current;
                 } else if (col.accessorFn) {
                     try {
                         val = col.accessorFn(row);
-                    } catch (e) {
+                    } catch {
                         val = null;
                     }
                 }
                 const strVal = val === null || val === undefined ? "" : String(val);
-                // Escape quotes for CSV
                 return `"${strVal.replace(/"/g, '""')}"`;
             })
             .join(",");

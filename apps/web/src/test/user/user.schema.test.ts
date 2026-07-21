@@ -1,11 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
-    ChangeStatusSchema,
-    CreateUserSchema,
     QueryUserSchema,
     RequestUserSchema,
     ResponseUserSchema,
-    UpdateProfileSchema,
     USER_STATUS,
 } from "@/features/user/user.schema";
 
@@ -36,27 +33,6 @@ describe("RequestUserSchema", () => {
             status: "ACTIVE",
         });
         expect(res.success).toBe(false);
-    });
-});
-
-describe("CreateUserSchema", () => {
-    it("omits status (create never sets it)", () => {
-        expect("status" in CreateUserSchema.shape).toBe(false);
-        expect("password" in CreateUserSchema.shape).toBe(true);
-    });
-});
-
-describe("UpdateProfileSchema", () => {
-    it("requires at least one field", () => {
-        expect(UpdateProfileSchema.safeParse({}).success).toBe(false);
-        expect(UpdateProfileSchema.safeParse({ first_name: "X" }).success).toBe(true);
-    });
-});
-
-describe("ChangeStatusSchema", () => {
-    it("only accepts a valid status", () => {
-        expect(ChangeStatusSchema.safeParse({ status: "SUSPENDED" }).success).toBe(true);
-        expect(ChangeStatusSchema.safeParse({ status: "DELETED" }).success).toBe(false);
     });
 });
 

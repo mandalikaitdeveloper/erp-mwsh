@@ -1,18 +1,12 @@
-// app/src/features/auth/auth.schema.ts
-import { z } from "zod";
+// Shared schemas & DTOs — single source of truth in @erp/shared (includes .transform on email)
+export {
+  RequestLoginSchema,
+  RequestRefreshSchema,
+  type RequestLoginDTO,
+  type RequestRefreshDTO,
+} from "@erp/shared/auth/auth.schema";
 
-export const RequestLoginSchema = z.object({
-  email: z.string().email().max(100),
-  password: z.string().min(1).max(128),
-});
-
-export const RequestRefreshSchema = z.object({
-  refreshToken: z.string().min(1).optional(),
-});
-
-export type RequestLoginDTO = z.input<typeof RequestLoginSchema>;
-export type RequestRefreshDTO = z.input<typeof RequestRefreshSchema>;
-
+// FE-only response types (not in shared)
 export interface AuthProfile {
   first_name: string;
   last_name: string | null;

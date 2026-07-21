@@ -15,7 +15,7 @@ export function validate<T>(target: 'json' | 'query' | 'param', schema: ZodSchem
 }
 
 export function getValidated<T>(c: Context, target: 'json' | 'query' | 'param'): T {
-  return (c.req.valid as any)(target) as T;
+  return (c.req.valid as (t: string) => unknown)(target) as T;
 }
 
 export const hasPerm = (c: Context, perm: string): boolean =>

@@ -3,7 +3,7 @@ import type {
     RequestOutletDTO,
     ResponseOutletDTO,
     QueryOutletDTO,
-} from "./outlet.schema";
+} from "@erp/shared/outlet/outlet.schema";
 
 const BASE = "/outlet";
 

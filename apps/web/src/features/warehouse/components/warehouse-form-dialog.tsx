@@ -22,10 +22,10 @@ import { WAREHOUSE_TYPE, type WarehouseTypeDTO } from "@erp/shared";
 import { useWarehouseForm } from "../use.warehouse";
 import {
     RequestWarehouseSchema,
-    WAREHOUSE_TYPE_LABELS,
     type RequestWarehouseDTO,
     type ResponseWarehouseDTO,
-} from "../warehouse.schema";
+} from "@erp/shared/warehouse/warehouse.schema";
+import { WAREHOUSE_TYPE_LABELS } from "../warehouse.constants";
 
 interface Props {
     open: boolean;
@@ -38,9 +38,9 @@ interface Props {
 const DEFAULTS: RequestWarehouseDTO = {
     name: "",
     type: [],
-    address: "",
-    latitude: "",
-    longitude: "",
+    address: null,
+    latitude: null,
+    longitude: null,
 };
 
 export function WarehouseFormDialog({ open, onOpenChange, warehouse, onSuccess }: Props) {
@@ -49,7 +49,7 @@ export function WarehouseFormDialog({ open, onOpenChange, warehouse, onSuccess }
     const isEdit = !!warehouse;
     const isPending = create.isPending || update.isPending;
 
-    const form = useForm<RequestWarehouseDTO>({
+    const form = useForm({
         resolver: zodResolver(RequestWarehouseSchema),
         defaultValues: DEFAULTS,
     });
@@ -62,9 +62,9 @@ export function WarehouseFormDialog({ open, onOpenChange, warehouse, onSuccess }
                 ? {
                       name: warehouse.name,
                       type: warehouse.type,
-                      address: warehouse.address ?? "",
-                      latitude: warehouse.latitude ?? "",
-                      longitude: warehouse.longitude ?? "",
+                      address: warehouse.address,
+                      latitude: warehouse.latitude,
+                      longitude: warehouse.longitude,
                   }
                 : DEFAULTS,
         );

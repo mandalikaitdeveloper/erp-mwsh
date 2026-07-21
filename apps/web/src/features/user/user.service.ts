@@ -1,13 +1,17 @@
 import { apiFetch } from "@/lib/api";
+import type { PaginatedResponse } from "@erp/shared";
 import type {
-    ChangePositionDTO,
-    ChangeStatusDTO,
-    CreateUserDTO,
     QueryUserDTO,
     ResponseUserDTO,
-    ResponseUserListDTO,
-    UpdateProfileDTO,
 } from "./user.schema";
+import type { RequestUserDTO } from "./user.schema";
+
+export type CreateUserDTO = Omit<RequestUserDTO, "status">;
+export type UpdateProfileDTO = Partial<Pick<RequestUserDTO, "first_name" | "last_name">>;
+export type ChangePositionDTO = Pick<RequestUserDTO, "position_id">;
+export type ChangeStatusDTO = Pick<RequestUserDTO, "status">;
+
+type ResponseUserListDTO = PaginatedResponse<ResponseUserDTO, QueryUserDTO>;
 
 const BASE = "/users";
 

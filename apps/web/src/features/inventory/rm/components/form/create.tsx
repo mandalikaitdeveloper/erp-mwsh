@@ -10,7 +10,7 @@ import { EnhancedCreatableCombobox } from "@/components/ui/form/createable.combo
 import { errorAtom } from "@/shared/store";
 import { handleApiFormError } from "@/lib/utils/error";
 import type { ApiClientError } from "@/lib/api";
-import { RequestRMSchema, type RequestRMDTO } from "../../rm.schema";
+import { RequestRMSchema, type RequestRMDTO } from "@erp/shared/inventory/rm/rm.schema";
 import { useFormInventoryRM } from "../../use.rm";
 import { useUnitSelector } from "@/features/master/unit/use.unit-picker";
 import { useRMCategorySelector } from "@/features/master/rm-category/use.rm-category";

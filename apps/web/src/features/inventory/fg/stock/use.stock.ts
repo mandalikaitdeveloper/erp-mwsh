@@ -18,8 +18,8 @@ import type { z } from "zod";
 import type { Option } from "@/components/ui/form/select";
 import { warehouseQueries } from "@/features/warehouse/warehouse.queries";
 import { outletQueries } from "@/features/outlet/outlet.queries";
-import type { ResponseWarehouseDTO } from "@/features/warehouse/warehouse.schema";
-import type { ResponseOutletDTO } from "@/features/outlet/outlet.schema";
+import type { ResponseWarehouseDTO } from "@erp/shared/warehouse/warehouse.schema";
+import type { ResponseOutletDTO } from "@erp/shared/outlet/outlet.schema";
 
 type QueryFGStockOutput = z.infer<typeof QueryFGStockSchema>;
 type QueryFGStockSummaryOutput = z.infer<typeof QueryFGStockSummarySchema>;

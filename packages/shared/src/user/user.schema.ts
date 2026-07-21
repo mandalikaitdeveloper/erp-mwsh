@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { STATUS } from "../enums.js";
 
 export const RequestUserSchema = z.object({
   email: z
@@ -29,23 +30,16 @@ export const RequestUserSchema = z.object({
     .max(100, "Nama belakang maksimal 100 karakter")
     .nullable()
     .optional(),
-  status: z.enum(["ACTIVE", "PENDING", "SUSPENDED"], {
+  status: z.enum(STATUS, {
     message: "Status tidak valid",
   }),
 });
 export type RequestUserDTO = z.input<typeof RequestUserSchema>;
 
-export const RequestResetPasswordSchema = RequestUserSchema.pick({
-  password: true,
-});
-export type RequestResetPasswordDTO = z.input<
-  typeof RequestResetPasswordSchema
->;
-
 export const ResponseUserSchema = z.object({
   id: z.string({ message: "ID harus berupa teks" }).guid(),
   email: z.string({ message: "Email harus berupa teks" }),
-  status: z.enum(["PENDING", "ACTIVE", "SUSPENDED"], {
+  status: z.enum(STATUS, {
     message: "Status tidak valid",
   }),
   is_restricted: z.boolean({ message: "is_restricted harus berupa boolean" }),
@@ -74,7 +68,7 @@ export const QueryUserSchema = z.object({
     .guid("ID posisi tidak valid")
     .optional(),
   status: z
-    .enum(["ACTIVE", "PENDING", "SUSPENDED"], { message: "Status tidak valid" })
+    .enum(STATUS, { message: "Status tidak valid" })
     .optional(),
   page: z.coerce
     .number({ message: "Halaman harus berupa angka" })
@@ -90,7 +84,7 @@ export const QueryUserSchema = z.object({
     .default(20)
     .optional(),
 });
-export type QueryUserDTO = z.infer<typeof QueryUserSchema>;
+export type QueryUserDTO = z.input<typeof QueryUserSchema>;
 
 export const ParamUserSchema = z.object({
   id: z.guid({ message: "ID harus berupa teks" }),

@@ -7,8 +7,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { Skeleton } from "@/components/ui/skeleton";
 import { DataTablePagination } from "@/components/ui/table/data-table-pagination";
 import { ParseDate, cn } from "@/lib/utils";
-import { WAREHOUSE_TYPE_LABELS } from "../warehouse.schema";
-import type { ResponseWarehouseDTO } from "../warehouse.schema";
+import { WAREHOUSE_TYPE_LABELS } from "../warehouse.constants";
+import type { ResponseWarehouseDTO } from "@erp/shared/warehouse/warehouse.schema";
 
 interface Props {
     data: ResponseWarehouseDTO[];

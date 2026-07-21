@@ -4,7 +4,6 @@ import { validate } from "../../../lib/validator.js";
 import {
   QueryUserSchema,
   RequestUserSchema,
-  RequestResetPasswordSchema,
   ParamUserSchema,
 } from "./user.schema.js";
 import {
@@ -58,7 +57,7 @@ userRoute.patch(  "/:id/status",
 userRoute.post(   "/:id/reset-password",
   requirePerm("user:update"),
   validate("param", ParamUserSchema),
-  validate("json",  RequestResetPasswordSchema),
+  validate("json",  RequestUserSchema.pick({ password: true })),
   resetUserPasswordHandler);
 
 userRoute.delete( "/:id/hard",

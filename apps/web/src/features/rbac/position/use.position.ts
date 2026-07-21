@@ -4,10 +4,9 @@ import { notificationAtom, errorAtom } from "@/shared/store";
 import type { ApiClientError } from "@/lib/api";
 import { positionQueries } from "./position.queries";
 import * as positionService from "./position.service";
+import type { RequestPositionPermissionDTO } from "@erp/shared/rbac/position/position.schema";
 import type {
     RequestPositionDTO,
-    RequestPositionUpdateDTO,
-    RequestPositionPermissionDTO,
     QueryPositionDTO,
     ResponsePositionDTO,
 } from "./position.schema";
@@ -46,7 +45,7 @@ export function useFormPosition() {
     const update = useMutation<
         ResponsePositionDTO,
         ApiClientError,
-        { id: string; body: RequestPositionUpdateDTO }
+        { id: string; body: Partial<Omit<RequestPositionDTO, "permissions">> }
     >({
         mutationFn: ({ id, body }) => positionService.update(id, body),
         onSuccess: () => {

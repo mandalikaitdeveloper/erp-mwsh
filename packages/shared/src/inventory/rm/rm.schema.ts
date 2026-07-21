@@ -1,6 +1,11 @@
 import { z } from "zod";
 import { SupplierSource, SupplierCurrency } from "../../enums.js";
 
+const queryBool = z.preprocess(
+  (v) => (typeof v === "string" ? v === "true" : v),
+  z.boolean(),
+);
+
 export const SupplierRefSchema = z.object({
   name: z.string().trim().min(1, "Nama supplier wajib diisi").max(100),
   country: z.string().trim().min(1, "Negara supplier wajib diisi").max(100),
@@ -67,7 +72,7 @@ export const QueryRMSchema = z.object({
   category_slug: z.string().trim().optional(),
   unit_slug: z.string().trim().optional(),
   supplier_slug: z.string().trim().optional(),
-  trash: z.coerce.boolean().default(false).optional(),
+  trash: queryBool.optional(),
   page: z.coerce.number().int().positive().default(1).optional(),
   take: z.coerce.number().int().positive().max(100).default(25).optional(),
   search: z.string().trim().optional(),

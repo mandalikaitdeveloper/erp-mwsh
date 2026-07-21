@@ -17,7 +17,7 @@ import { useSizeSelector } from "@/features/master/size/use.size-picker";
 import { useUnitSelector } from "@/features/master/unit/use.unit-picker";
 import { useFGCategorySelector } from "@/features/master/fg-category/use.fg-category-picker";
 
-import { RequestFGSchema, type RequestFGDTO, type ResponseFGDTO } from "../../fg.schema";
+import { RequestFGSchemaForm as RequestFGSchema, type RequestFGDTO, type ResponseFGDTO } from "../../fg.schema";
 import { useFormInventoryFG } from "../../use.fg";
 
 interface Props {
@@ -39,7 +39,7 @@ export function CreateFGBody({ onSuccess, onCancel }: Props) {
     const unitSelector = useUnitSelector({ take: 50, search: unitSearch || undefined });
     const categorySelector = useFGCategorySelector({ take: 50, search: categorySearch || undefined });
 
-    const form = useForm<RequestFGDTO>({
+    const form = useForm({
         resolver: zodResolver(RequestFGSchema),
         defaultValues: {
             code: "",

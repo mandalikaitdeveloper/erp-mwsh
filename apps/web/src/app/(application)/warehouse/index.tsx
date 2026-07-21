@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { warehouseQueries } from "@/features/warehouse/warehouse.queries";
-import { QueryWarehouseSchema } from "@/features/warehouse/warehouse.schema";
+import { QueryWarehouseSchema } from "@erp/shared/warehouse/warehouse.schema";
 import { WarehouseList } from "@/features/warehouse/components";
 import { requirePermission } from "@/features/auth/require-permission";
 import { PERMISSIONS } from "@/shared/permissions";

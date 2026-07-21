@@ -25,7 +25,7 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
 });
 
 import { WarehouseCardGrid } from "@/features/warehouse/components/warehouse-card-grid";
-import type { ResponseWarehouseDTO } from "@/features/warehouse/warehouse.schema";
+import type { ResponseWarehouseDTO } from "@erp/shared/warehouse/warehouse.schema";
 
 const WAREHOUSE: ResponseWarehouseDTO = {
     slug: "gudang-pusat",

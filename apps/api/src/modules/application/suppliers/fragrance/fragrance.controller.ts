@@ -1,5 +1,5 @@
 import type { Context } from "hono";
-import { sendSuccess } from "../../../../lib/api.response.js";
+import { sendSuccess, csvResponse } from "../../../../lib/api.response.js";
 import { getValidated } from "../../../../lib/validator.js";
 import { logActivity } from "../../../../lib/activity-logger.js";
 import * as fragranceService from "./fragrance.service.js";
@@ -65,14 +65,7 @@ export const cleanTrashHandler = async (c: Context) => {
 export const exportHandler = async (c: Context) => {
     const query  = getValidated<QueryFragranceDTO>(c, "query");
     const buffer = await fragranceService.exportCsv(query);
-    // reason: Buffer structurally compatible dengan BodyInit tapi TypeScript requires explicit cast
-    return new Response(buffer as unknown as BodyInit, {
-        status: 200,
-        headers: {
-            "Content-Type":        "text/csv; charset=utf-8",
-            "Content-Disposition": `attachment; filename="suppliers-fragrance-export-${Date.now()}.csv"`,
-        },
-    });
+    return csvResponse(buffer, `suppliers-fragrance-export-${Date.now()}.csv`);
 };
 
 export const exportRowsHandler = async (c: Context) => {

@@ -1,62 +1,26 @@
 import { apiFetch } from "@/lib/api";
 import type {
-    RequestCreateAddressDTO,
-    RequestUpdateAddressDTO,
+    RequestAddressDTO,
     ResponseAddressItemDTO,
     ResponseAddressListDTO,
-} from "./address.schema";
+} from "@erp/shared/me/address/address.schema";
 
 const BASE_PATH = "/me/addresses";
 
-export const list = async (): Promise<ResponseAddressListDTO> => {
-    try {
-        return await apiFetch<ResponseAddressListDTO>(BASE_PATH);
-    } catch (error) {
-        throw error;
-    }
-};
+export const list = async (): Promise<ResponseAddressListDTO> =>
+    apiFetch<ResponseAddressListDTO>(BASE_PATH);
 
-export const create = async (body: RequestCreateAddressDTO): Promise<ResponseAddressItemDTO> => {
-    try {
-        return await apiFetch<ResponseAddressItemDTO>(BASE_PATH, {
-            method: "POST",
-            json: body,
-        });
-    } catch (error) {
-        throw error;
-    }
-};
+export const create = async (body: RequestAddressDTO): Promise<ResponseAddressItemDTO> =>
+    apiFetch<ResponseAddressItemDTO>(BASE_PATH, { method: "POST", json: body });
 
 export const update = async (
     id: string,
-    body: RequestUpdateAddressDTO,
-): Promise<ResponseAddressItemDTO> => {
-    try {
-        return await apiFetch<ResponseAddressItemDTO>(`${BASE_PATH}/${id}`, {
-            method: "PATCH",
-            json: body,
-        });
-    } catch (error) {
-        throw error;
-    }
-};
+    body: Partial<RequestAddressDTO>,
+): Promise<ResponseAddressItemDTO> =>
+    apiFetch<ResponseAddressItemDTO>(`${BASE_PATH}/${id}`, { method: "PATCH", json: body });
 
-export const remove = async (id: string): Promise<void> => {
-    try {
-        await apiFetch<void>(`${BASE_PATH}/${id}`, {
-            method: "DELETE",
-        });
-    } catch (error) {
-        throw error;
-    }
-};
+export const remove = async (id: string): Promise<void> =>
+    apiFetch<void>(`${BASE_PATH}/${id}`, { method: "DELETE" });
 
-export const setDefault = async (id: string): Promise<ResponseAddressItemDTO> => {
-    try {
-        return await apiFetch<ResponseAddressItemDTO>(`${BASE_PATH}/${id}/default`, {
-            method: "PATCH",
-        });
-    } catch (error) {
-        throw error;
-    }
-};
+export const setDefault = async (id: string): Promise<ResponseAddressItemDTO> =>
+    apiFetch<ResponseAddressItemDTO>(`${BASE_PATH}/${id}/default`, { method: "PATCH" });

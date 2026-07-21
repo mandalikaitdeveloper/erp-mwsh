@@ -3,7 +3,7 @@ import type {
     RequestWarehouseDTO,
     ResponseWarehouseDTO,
     QueryWarehouseDTO,
-} from "./warehouse.schema";
+} from "@erp/shared/warehouse/warehouse.schema";
 
 const BASE = "/warehouse";
 

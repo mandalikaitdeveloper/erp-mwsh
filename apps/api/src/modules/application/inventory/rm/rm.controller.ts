@@ -1,5 +1,5 @@
 import type { Context } from "hono";
-import { sendSuccess } from "../../../../lib/api.response.js";
+import { sendSuccess, csvResponse } from "../../../../lib/api.response.js";
 import { getValidated } from "../../../../lib/validator.js";
 import { logActivity } from "../../../../lib/activity-logger.js";
 import * as rmService from "./rm.service.js";
@@ -69,14 +69,7 @@ export const exportCsvHandler = async (c: Context) => {
     const query  = getValidated<QueryRMDTO>(c, "query");
     const er     = await exchangeRateService.getLatest();
     const buffer = await rmService.exportCsv(query, er.rates);
-    // reason: Bun accepts Buffer as BodyInit; ExcelJS types narrow to CsvStream
-    return new Response(buffer as unknown as BodyInit, {
-        status: 200,
-        headers: {
-            "Content-Type": "text/csv; charset=utf-8",
-            "Content-Disposition": `attachment; filename="rm-export-${Date.now()}.csv"`,
-        },
-    });
+    return csvResponse(buffer, `rm-export-${Date.now()}.csv`);
 };
 
 export const exportRowsHandler = async (c: Context) => {

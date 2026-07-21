@@ -29,3 +29,11 @@ export type RequestActivityLogDTO = z.input<typeof RequestActivityLogSchema>;
 
 export const ParamActivityLogSchema = z.object({ jobId: z.string().min(1, "jobId wajib") });
 export type ParamActivityLogDTO = z.input<typeof ParamActivityLogSchema>;
+
+export const ResponseActivityLogListSchema = z.object({
+  items: z.array(ResponseActivityLogSchema),
+  total: z.number().int().nonnegative(),
+  page: z.number().int().positive(),
+  take: z.number().int().positive(),
+});
+export type ResponseActivityLogListDTO = z.infer<typeof ResponseActivityLogListSchema>;

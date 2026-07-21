@@ -1,5 +1,6 @@
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
 import { UserCog } from "lucide-react";
 import {
     Dialog,
@@ -14,8 +15,10 @@ import { Form } from "@/components/ui/form/main";
 import { SelectForm } from "@/components/ui/form/select";
 import { useActionUser } from "../../use.user";
 import { usePositionOptions } from "../../user.position";
-import { ChangePositionSchema, type ChangePositionDTO } from "../../user.schema";
-import type { ResponseUserDTO } from "../../user.schema";
+import { RequestUserSchema, type ResponseUserDTO } from "../../user.schema";
+
+const ChangePositionSchema = RequestUserSchema.pick({ position_id: true });
+type ChangePositionDTO = z.input<typeof ChangePositionSchema>;
 
 type Props = { user: ResponseUserDTO; open: boolean; onClose: () => void };
 

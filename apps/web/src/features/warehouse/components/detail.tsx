@@ -10,7 +10,7 @@ import { ParseDate, cn } from "@/lib/utils";
 import { OUTLET_TYPE_LABELS, OUTLET_TYPE_STYLES } from "@/features/outlet/outlet.schema";
 import { useWarehouse, useWarehouseActions } from "../use.warehouse";
 import { WarehouseFormDialog } from "./warehouse-form-dialog";
-import { WAREHOUSE_TYPE_LABELS } from "../warehouse.schema";
+import { WAREHOUSE_TYPE_LABELS } from "../warehouse.constants";
 
 interface Props {
     slug: string;

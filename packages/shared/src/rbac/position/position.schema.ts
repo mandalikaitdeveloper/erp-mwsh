@@ -57,12 +57,33 @@ export type RequestPositionAssignDTO = z.input<
   typeof RequestPositionAssignSchema
 >;
 
+const InlineDivisionSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  slug: z.string(),
+});
+
 export const ResponsePositionSchema = RequestPositionSchema.extend({
   id: z.string().guid(),
   slug: z.string(),
   is_system: z.boolean(),
+  permissions: z.array(z.string()),
+  division: InlineDivisionSchema.nullable().optional(),
   created_at: z.coerce.date(),
   updated_at: z.coerce.date(),
   deleted_at: z.coerce.date().nullable(),
 });
 export type ResponsePositionDTO = z.infer<typeof ResponsePositionSchema>;
+
+export const ParamPositionSchema = z.object({
+  id: z.string({ message: "ID wajib diisi" }).guid("ID posisi tidak valid"),
+});
+export type ParamPositionDTO = z.input<typeof ParamPositionSchema>;
+
+export const ResponsePositionListSchema = z.object({
+  items: z.array(ResponsePositionSchema),
+  total: z.number().int().nonnegative(),
+  page: z.number().int().positive(),
+  take: z.number().int().positive(),
+});
+export type ResponsePositionListDTO = z.infer<typeof ResponsePositionListSchema>;

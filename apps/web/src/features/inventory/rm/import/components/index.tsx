@@ -10,7 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { errorAtom } from "@/shared/store";
 import { useRMImportActions, useRMImportPreview, useRMImportStatus } from "../use.import";
-import type { ImportMode } from "../import.schema";
+import type { ImportMode } from "@erp/shared/inventory/rm/import/import.schema";
 
 type Step = "upload" | "preview" | "execute" | "result";
 

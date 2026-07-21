@@ -13,12 +13,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import type { ApiClientError } from "@/lib/api";
 import type { ResponseRMExportRowsDTO } from "@erp/shared/inventory/rm/rm.schema";
-import {
-    RM_EXPORT_COLUMN_KEYS,
-    RM_EXPORT_COLUMN_LABELS,
-    type RMExportColumnKey,
-    type QueryRMDTO,
-} from "../rm.schema";
+import { RM_EXPORT_COLUMN_KEYS, RM_EXPORT_COLUMN_LABELS, type RMExportColumnKey, type QueryRMDTO } from "../rm.schema";
 import { printRMList } from "./rm-print";
 
 interface Props {

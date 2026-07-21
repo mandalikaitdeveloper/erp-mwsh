@@ -1,7 +1,7 @@
 import { apiFetch } from "@/lib/api";
-import type { PermissionCatalogItemDTO } from "./permission.schema";
+import type { ResponsePermissionItemDTO } from "@erp/shared/rbac/permission/permission.schema";
 
 const BASE = "/rbac/permissions";
 
 // Read-only catalog. Gated by `system:position:manage`.
-export const list = (): Promise<PermissionCatalogItemDTO[]> => apiFetch(BASE);
+export const list = (): Promise<ResponsePermissionItemDTO[]> => apiFetch(BASE);

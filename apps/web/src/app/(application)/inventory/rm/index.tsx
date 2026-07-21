@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { inventoryRmQueries } from "@/features/inventory/rm/rm.queries";
-import { QueryRMSchema } from "@/features/inventory/rm/rm.schema";
+import { QueryRMSchema } from "@erp/shared/inventory/rm/rm.schema";
 import { RMList } from "@/features/inventory/rm/components";
 import { requirePermission } from "@/features/auth/require-permission";
 import { PERMISSIONS } from "@/shared/permissions";

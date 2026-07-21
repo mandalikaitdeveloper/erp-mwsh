@@ -1,11 +1,11 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { permissionQueries } from "./permission.queries";
-import type { PermissionCatalogItemDTO } from "./permission.schema";
+import type { ResponsePermissionItemDTO } from "@erp/shared/rbac/permission/permission.schema";
 
 export type PermissionGroup = {
     module: string;
-    items: PermissionCatalogItemDTO[];
+    items: ResponsePermissionItemDTO[];
 };
 
 /** Read-only permission catalog, grouped by `module` for checkbox sections. */
@@ -13,7 +13,7 @@ export function usePermissionCatalog() {
     const q = useQuery(permissionQueries.catalog());
 
     const grouped = useMemo<PermissionGroup[]>(() => {
-        const map = new Map<string, PermissionCatalogItemDTO[]>();
+        const map = new Map<string, ResponsePermissionItemDTO[]>();
         for (const p of q.data ?? []) {
             const arr = map.get(p.module) ?? [];
             arr.push(p);

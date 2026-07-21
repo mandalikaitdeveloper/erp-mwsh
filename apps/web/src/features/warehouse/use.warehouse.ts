@@ -11,7 +11,7 @@ import type {
     RequestWarehouseDTO,
     ResponseWarehouseDTO,
     QueryWarehouseDTO,
-} from "./warehouse.schema";
+} from "@erp/shared/warehouse/warehouse.schema";
 
 // `useSearch` resolves `from` against the route ID (group included);
 // `useNavigate` resolves `from` against the fullPath (group stripped).

@@ -1,10 +1,10 @@
 import { apiFetch } from "@/lib/api";
 import type {
-    RequestChangePasswordDTO,
-    RequestUpdateProfileDTO,
+    RequestMePasswordDTO as RequestChangePasswordDTO,
+    RequestMeProfileDTO as RequestUpdateProfileDTO,
     ResponseMeProfileDTO,
     ResponsePhotoDTO,
-} from "./me.schema";
+} from "@erp/shared/me/me.schema";
 
 export const getProfile = async (): Promise<ResponseMeProfileDTO> => {
     try {

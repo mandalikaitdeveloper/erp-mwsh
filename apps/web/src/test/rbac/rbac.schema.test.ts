@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/api", () => ({ apiFetch: vi.fn() }));
 
-import { RequestDivisionSchema, ResponseDivisionListSchema } from "@/features/rbac/division/division.schema";
+import { RequestDivisionSchema, ResponseDivisionSchema } from "@/features/rbac/division/division.schema";
 import { RequestPositionSchema, ResponsePositionSchema } from "@/features/rbac/position/position.schema";
 import { PermissionCatalogSchema } from "@/features/rbac/permission/permission.schema";
 
@@ -12,18 +12,15 @@ describe("rbac schemas", () => {
         expect(RequestDivisionSchema.parse({ name: "Ops", slug: "ops-team" }).slug).toBe("ops-team");
     });
 
-    it("division list parses {items,total,page,take}", () => {
-        const r = ResponseDivisionListSchema.parse({
-            items: [{
-                id: "11111111-1111-4111-8111-111111111111",
-                name: "Ops", slug: "ops",
-                created_at: "2026-06-24T00:00:00.000Z",
-                updated_at: "2026-06-24T00:00:00.000Z",
-                deleted_at: null,
-            }],
-            total: 1, page: 1, take: 20,
+    it("division response includes deleted_at", () => {
+        const r = ResponseDivisionSchema.parse({
+            id: "11111111-1111-4111-8111-111111111111",
+            name: "Ops", slug: "ops",
+            created_at: "2026-06-24T00:00:00.000Z",
+            updated_at: "2026-06-24T00:00:00.000Z",
+            deleted_at: null,
         });
-        expect(r.items[0].deleted_at).toBeNull();
+        expect(r.deleted_at).toBeNull();
     });
 
     it("position defaults is_system=false and permissions=[]", () => {

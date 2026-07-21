@@ -19,7 +19,8 @@ import { useDebounce } from "@/shared/hooks";
 import { handleApiFormError } from "@/lib/utils/error";
 import { ParseDate } from "@/lib/utils";
 import { useDivisions, useFormDivision, useActionDivision } from "../use.division";
-import { RequestDivisionSchema, type RequestDivisionDTO, type ResponseDivisionDTO } from "../division.schema";
+import type { ResponseDivisionDTO } from "@erp/shared/rbac/division/division.schema";
+import { RequestDivisionSchema, type RequestDivisionDTO } from "../division.schema";
 
 const TAKE = 20;
 

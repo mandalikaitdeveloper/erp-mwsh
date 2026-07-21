@@ -1,7 +1,8 @@
 import { Prisma } from "@prisma/client";
 
 function isPrismaError(err: unknown): err is Prisma.PrismaClientKnownRequestError {
-    return !!err && typeof err === "object" && "code" in err && typeof (err as any).code === "string";
+    if (typeof err !== "object" || err === null) return false;
+    return "code" in err && typeof (err as { code: unknown }).code === "string";
 }
 
 export function isPrismaUniqueError(err: unknown): boolean {

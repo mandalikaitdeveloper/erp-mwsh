@@ -4,7 +4,7 @@ export interface PrintReportProps {
     title: string;
     subtitle?: string;
     columns: PrintReportColumn[];
-    rows: Record<string, any>[];
+    rows: Record<string, unknown>[];
 }
 
 /**
@@ -78,7 +78,7 @@ export function PrintReport({
                                             isNum ? "text-right tabular-nums" : "text-left"
                                         }`}
                                     >
-                                        {val ?? "—"}
+                                        {val != null ? String(val) : "—"}
                                     </td>
                                 );
                             })}

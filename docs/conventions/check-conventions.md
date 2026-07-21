@@ -11,12 +11,14 @@ Exit code 1 if any `error`-severity violation; `warn` never fails.
 
 | ID | Severity | Rule |
 |----|----------|------|
+| R001 | error | No explicit `any` in `src/modules/**/*.ts` and `src/lib/**/*.ts` |
 | R002 | error | mutation handlers (POST/PUT/PATCH/DELETE) must call logActivity |
 | R003 | error | >=2 prisma/tx mutations in one service fn require $transaction |
 | R004 | error | controllers use ApiResponse.sendSuccess, not c.json |
 | R005 | error | each XSchema has XDTO; no RequestCreate*/RequestUpdate* exports |
 | R006 | error | *.route.ts has a default export |
 | R007 | warn  | single update/delete/upsert needs try/catch (P2025/P2002) |
+| R008 | warn  | Exported function return type in `src/modules/**` uses `unknown` — use specific DTO instead |
 
 Each rule lives in `scripts/conventions/<id>-*.ts` and is registered in
 `scripts/conventions/index.ts`. Add a rule: create the file, register it, add

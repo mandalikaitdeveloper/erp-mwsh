@@ -12,7 +12,7 @@ import type {
     RequestOutletDTO,
     ResponseOutletDTO,
     QueryOutletDTO,
-} from "./outlet.schema";
+} from "@erp/shared/outlet/outlet.schema";
 
 // `useSearch` resolves `from` against the route ID (group included);
 // `useNavigate` resolves `from` against the fullPath (group stripped).

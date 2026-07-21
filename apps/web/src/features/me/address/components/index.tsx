@@ -11,11 +11,9 @@ import { CheckboxForm } from "@/components/ui/form/checkbox";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { usePageTitle } from "@/components/providers/page-title";
 import { useMeAddress, useFormMeAddress } from "../use.address";
-import {
-    RequestCreateAddressSchema,
-    type AddressDTO,
-    type RequestCreateAddressDTO,
-} from "../address.schema";
+import { RequestAddressSchema as RequestCreateAddressSchema } from "@erp/shared/me/address/address.schema";
+import type { RequestAddressDTO as RequestCreateAddressDTO } from "@erp/shared/me/address/address.schema";
+import type { AddressDTO } from "../address.schema";
 
 export function MeAddressListPage() {
     usePageTitle("Alamat");

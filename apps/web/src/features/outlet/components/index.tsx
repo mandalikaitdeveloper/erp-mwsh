@@ -16,7 +16,8 @@ import { cn } from "@/lib/utils";
 import { useOutletQuery, useOutletTableState, useOutletActions } from "../use.outlet";
 import { OutletColumns } from "./table/columns";
 import { OutletFormDialog } from "./outlet-form-dialog";
-import { OUTLET_TYPE_LABELS, type ResponseOutletDTO } from "../outlet.schema";
+import { OUTLET_TYPE_LABELS } from "../outlet.schema";
+import type { ResponseOutletDTO } from "@erp/shared/outlet/outlet.schema";
 
 export function OutletList() {
     usePageTitle("Toko / Outlet");

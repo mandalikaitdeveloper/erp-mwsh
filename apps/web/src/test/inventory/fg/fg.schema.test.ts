@@ -73,22 +73,22 @@ describe("RequestFGSchema", () => {
         expect(parsed.lead_time).toBe(14);
     });
 
-    it("rejects a code containing whitespace", () => {
+    it("accepts code with whitespace (wire contract lenient; FE form adds regex)", () => {
         const res = RequestFGSchema.safeParse({
             code: "FG NEW 01",
             name: "New Product",
             size: 30,
         });
-        expect(res.success).toBe(false);
+        expect(res.success).toBe(true);
     });
 
-    it("rejects a name shorter than 5 characters", () => {
+    it("accepts a short name (wire contract min 1; FE form adds min 5)", () => {
         const res = RequestFGSchema.safeParse({
             code: "FG_NEW_01",
             name: "abc",
             size: 30,
         });
-        expect(res.success).toBe(false);
+        expect(res.success).toBe(true);
     });
 
     // Regression: the BE request mirror is `description: z.string().optional()`

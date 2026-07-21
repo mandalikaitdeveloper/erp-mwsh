@@ -14,6 +14,18 @@ manual review (not yet machine-gated); the spec must still address them.
   + a migration. The spec names the columns and the index.
 
 ## Schema (backend-schema-dto)
+
+### Single Source of Truth — `@erp/shared` Only
+- **ALL** base schemas live in `packages/shared/src/<path>/[feature].schema.ts` — NEVER in `apps/api/` or `apps/web/`.
+- **BE module file** `apps/api/src/modules/application/[feature]/[feature].schema.ts` MUST only re-export:
+  ```ts
+  export * from "@erp/shared/<path>/[feature].schema";
+  // + BE-internal schemas here (worker payloads, sanitizers — never wire contract)
+  ```
+- A BE schema file that defines `z.object({...})` for Request/Response/Query/Param — instead of re-exporting from `@erp/shared` — is a VIOLATION. The shared package is THE source; no local copy.
+- BE-internal additions are allowed only for BullMQ job schemas, CSV sanitizers, export column constants — never for wire-contract schemas.
+
+### Export Contract (4 pairs)
 - Export exactly the base pairs: `Request<F>Schema`+`DTO`, `Response<F>Schema`+`DTO`,
   `Query<F>Schema`+`DTO`, `Param<F>Schema`+`DTO`. **(R005)**
 - **Iron Law:** NO derived `RequestCreate*` / `RequestUpdate*` exports — consumers
@@ -67,8 +79,20 @@ manual review (not yet machine-gated); the spec must still address them.
   `text/csv` + UTF-8 BOM + CRLF; `EXPORT_MAX_ROWS` cap.
 
 ## Type safety (backend-type-safety)
-- No explicit/implicit `any`; no lazy `unknown`; `tx: Prisma.TransactionClient`;
-  typed `$queryRaw` rows; narrow errors via `instanceof`.
+- No explicit `any` — ban total di `src/modules/**` dan `src/lib/**`. **(R001)**
+- No `as any` assertions. Cast via Zod schema/type guard, atau `as unknown as
+  <target>` hanya di `src/lib/` helpers dengan comment justifikasi. **(R001)**
+- No lazy `unknown` — jika tipe konkret diketahui, pakai interface/type. `unknown`
+  hanya untuk catch clause dan Prisma raw query row types. **(R001)**
+- No `Record<string, any>` — ganti `Record<string, unknown>` atau generic. **(R001)**
+- No bare `Function` as type — gunakan function signature eksplisit. **(R001)**
+- No `as unknown as` double-assertion di `src/modules/**` — ekstrak ke shared
+  `src/lib/` helper jika diperlukan. **(R001, only enforceable at manual review)**
+- Exported function return type tidak boleh mengandung `unknown` — pakai DTO
+  spesifik. `Promise<unknown>` / `Record<string, unknown>` di return type
+  exported function = warn. **(R008, warn)**
+- `tx: Prisma.TransactionClient`; typed `$queryRaw` rows; narrow errors via
+  `instanceof` / `isPrismaError`.
 
 ## Testing (backend-testing)
 - Unit service (business rule + race) + integration routes (`app.request`,
@@ -81,6 +105,7 @@ manual review (not yet machine-gated); the spec must still address them.
 
 | Rule (ID) | Applies? | How the design satisfies it |
 |-----------|----------|-----------------------------|
+| Schema in `@erp/shared` only — BE re-exports (R005 / CS1) | | |
 | Schema 4-pair + Iron Law (R005) | | |
 | Mutation handler logActivity (R002) | | |
 | ≥2 mutations → $transaction (R003) | | |
@@ -92,7 +117,7 @@ manual review (not yet machine-gated); the spec must still address them.
 | Index design (backend-database) | | |
 | Raw SQL safety (backend-service §B) | | |
 | HTTP status codes (backend-controller-routes) | | |
-| Type safety — no any (backend-type-safety) | | |
+| Type safety — no any, Record<string, any>, bare Function (R001) | | |
 | Testing — unit + integration (backend-testing) | | |
 | Import pipeline (backend-import-pipeline) | | |
 | Export CSV (backend-export-csv) | | |

@@ -10,11 +10,13 @@ import { usePageTitle } from "@/components/providers/page-title";
 import { useActionAuth } from "@/features/auth/use.auth";
 import { useMe, useFormMe } from "../use.me";
 import {
-    RequestUpdateProfileSchema,
-    RequestChangePasswordSchema,
-    type RequestUpdateProfileDTO,
-    type RequestChangePasswordDTO,
-} from "../me.schema";
+    RequestMeProfileSchema as RequestUpdateProfileSchema,
+    RequestMePasswordSchema as RequestChangePasswordSchema,
+} from "@erp/shared/me/me.schema";
+import type {
+    RequestMeProfileDTO as RequestUpdateProfileDTO,
+    RequestMePasswordDTO as RequestChangePasswordDTO,
+} from "@erp/shared/me/me.schema";
 
 export function MeProfilePage() {
     usePageTitle("Profil Saya");

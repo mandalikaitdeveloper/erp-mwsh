@@ -19,9 +19,17 @@ const MSG_SYM = Symbol.for("message");
 
 const redactFormat = winston.format((info) => {
     const { message, level, timestamp, ...meta } = info;
-    const res: any = { ...(redact(meta) as Record<string, unknown>), message, level, timestamp };
-    res[LEVEL_SYM] = (info as any)[LEVEL_SYM];
-    res[MSG_SYM] = (info as any)[MSG_SYM];
+    const res = {
+        ...(redact(meta) as Record<string, unknown>),
+        message,
+        level,
+        timestamp,
+    };
+    // winston console transport reads these via Symbol keys at runtime.
+    // The symbol-keyed access needs a wider index type but avoids `any`.
+    const wide = res as Record<string | symbol, unknown>;
+    wide[LEVEL_SYM] = (info as Record<string | symbol, unknown>)[LEVEL_SYM];
+    wide[MSG_SYM] = (info as Record<string | symbol, unknown>)[MSG_SYM];
     return res;
 })();
 

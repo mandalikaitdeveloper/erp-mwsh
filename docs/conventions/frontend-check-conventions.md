@@ -11,11 +11,12 @@ Exit code 1 if any `error`-severity violation; `warn` never fails.
 
 | ID | Severity | Rule |
 |----|----------|------|
-| F001 | error | No explicit `any` |
+| F001 | error | No explicit `any` in `src/features/`, `src/components/`, `src/lib/`, `src/hooks/` — also bans `as any`, `Record<string, any>`, bare `Function` |
 | F002 | error | Hooks calling `useMutation` must be named `useForm*`/`useAction*` |
 | F003 | warn | Component files ≤ 400 lines |
 | F004 | error | `useMutation` call has explicit type generic |
 | F005 | warn | No local schema mirror (import from `@erp/shared`) — tracks SP4 migration |
+| F006 | warn  | Exported function return type uses `unknown` — use specific DTO/interface instead |
 | FS1 | error | No cross-feature `.service.ts` import (`.queries.ts`/hooks/types are fine) |
 
 ## Exceptions

@@ -4,18 +4,16 @@
 // `is_fragrance`; the sheet-sync contract is byte-for-byte identical, only the
 // path prefix (/suppliers/fragrance/sheet) and perm (supplier:fragrance:update)
 // differ. Review whenever ../../sheet/sheet.schema.ts changes.
-export {
-    ParamResyncSupplierSheetSchema as ParamResyncFragranceSheetSchema,
-    ResponseEnqueueSupplierSheetSyncSchema as ResponseEnqueueFragranceSheetSyncSchema,
-    ResponseResyncFailedSupplierSheetSchema as ResponseResyncFailedFragranceSheetSchema,
-    ResponseResyncAllSupplierSheetSchema as ResponseResyncAllFragranceSheetSchema,
-    ResponseResyncAllStatusSupplierSheetSchema as ResponseResyncAllStatusFragranceSheetSchema,
-} from "../../sheet/sheet.schema";
-
 export type {
-    ParamResyncSupplierSheetDTO as ParamResyncFragranceSheetDTO,
+    ParamSupplierSheetDTO as ParamResyncFragranceSheetDTO,
     ResponseEnqueueSupplierSheetSyncDTO as ResponseEnqueueFragranceSheetSyncDTO,
     ResponseResyncFailedSupplierSheetDTO as ResponseResyncFailedFragranceSheetDTO,
     ResponseResyncAllSupplierSheetDTO as ResponseResyncAllFragranceSheetDTO,
-    ResponseResyncAllStatusSupplierSheetDTO as ResponseResyncAllStatusFragranceSheetDTO,
-} from "../../sheet/sheet.schema";
+    ResponseSupplierSheetResyncAllStatusDTO as ResponseResyncAllStatusFragranceSheetDTO,
+} from "@erp/shared/suppliers/sheet/sheet.schema";
+
+export {
+    ParamSupplierSheetSchema as ParamResyncFragranceSheetSchema,
+    ResponseResyncAllSupplierSheetSchema as ResponseResyncAllFragranceSheetSchema,
+    ResponseSupplierSheetResyncAllStatusSchema as ResponseResyncAllStatusFragranceSheetSchema,
+} from "@erp/shared/suppliers/sheet/sheet.schema";

@@ -5,6 +5,7 @@ import {
     RequestPositionSchema,
     RequestPositionPermissionSchema,
     QueryPositionSchema,
+    ParamPositionSchema,
 } from "./position.schema.js";
 import {
     listPositionsHandler,
@@ -31,20 +32,22 @@ positionRoute.post(
     validate("json", RequestPositionSchema),
     createPositionHandler,
 );
-positionRoute.get("/:id", requirePerm("system:position:manage"), getPositionHandler);
+positionRoute.get("/:id", requirePerm("system:position:manage"), validate("param", ParamPositionSchema), getPositionHandler);
 positionRoute.patch(
     "/:id",
     requirePerm("system:position:manage"),
+    validate("param", ParamPositionSchema),
     validate("json", RequestPositionSchema.omit({ permissions: true }).partial()),
     updatePositionHandler,
 );
 positionRoute.put(
     "/:id/permissions",
     requirePerm("system:position:manage"),
+    validate("param", ParamPositionSchema),
     validate("json", RequestPositionPermissionSchema),
     updatePositionPermissionsHandler,
 );
-positionRoute.delete("/:id", requirePerm("system:position:manage"), softDeletePositionHandler);
-positionRoute.delete("/:id/hard", requirePerm("system:position:manage"), hardDeletePositionHandler);
+positionRoute.delete("/:id", requirePerm("system:position:manage"), validate("param", ParamPositionSchema), softDeletePositionHandler);
+positionRoute.delete("/:id/hard", requirePerm("system:position:manage"), validate("param", ParamPositionSchema), hardDeletePositionHandler);
 
 export default positionRoute;

@@ -6,7 +6,6 @@ import * as UserService from "./user.service.js";
 import type {
   QueryUserDTO,
   RequestUserDTO,
-  RequestResetPasswordDTO,
   ParamUserDTO,
 } from "./user.schema.js";
 import type { RequestUser } from "../../../types/index.js";
@@ -54,7 +53,7 @@ export async function changeUserStatusHandler(c: Context) {
 
 export async function resetUserPasswordHandler(c: Context) {
   const { id } = getValidated<ParamUserDTO>(c, "param");
-  const { password } = getValidated<RequestResetPasswordDTO>(c, "json");
+  const { password } = getValidated<Pick<RequestUserDTO, "password">>(c, "json");
   const result = await UserService.resetPassword(id, password);
   await logActivity(c, "UPDATE", `User password reset: ${id}`);
   return sendSuccess(c, result);

@@ -50,7 +50,7 @@ interface DataTableProps<TData, TValue> {
     };
     onColumnVisibilityChange?: OnChangeFn<VisibilityState>;
     enableMultiSelect?: boolean;
-    getRowId?: (row: TData, index: number, parent?: any) => string;
+    getRowId?: (row: TData, index: number, parent?: unknown) => string;
     rowSelection?: RowSelectionState;
     onRowSelectionChange?: (updater: Updater<RowSelectionState>) => void;
     sorting?: { id: string; desc: boolean } | null;
@@ -149,7 +149,7 @@ export function DataTable<TData, TValue>({
         const hasSelectColumn = baseColumns.some((col) => col.id === "select");
         if (hasSelectColumn) return baseColumns;
 
-        const selectColumn: ColumnDef<TData, any> = {
+        const selectColumn: ColumnDef<TData, unknown> = {
             id: "select",
             header: ({ table }) => (
                 <Checkbox
@@ -484,9 +484,7 @@ export function DataTable<TData, TValue>({
                                                         cell.column.id === "select" ?
                                                             "w-10 px-2 text-center sticky left-0 z-5 bg-white group-hover:bg-slate-50 transition-colors shadow-[2px_0_5px_-2px_rgba(0,0,0,0.05)]" :
                                                             "",
-                                                        (
-                                                            cell.column.columnDef.meta as any
-                                                        )?.getCellClassName?.(row.original, cell),
+                                                        (cell.column.columnDef.meta as { getCellClassName?: (...args: unknown[]) => string })?.getCellClassName?.(row.original, cell),
                                                     )}
                                                 >
                                                     {flexRender(

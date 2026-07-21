@@ -19,12 +19,12 @@ describe("divisionService", () => {
         });
     });
 
-    it("create POSTs name+slug", async () => {
+    it("create POSTs name", async () => {
         apiFetchMock.mockResolvedValueOnce({} as never);
-        await divisionService.create({ name: "Operasional", slug: "operasional" });
+        await divisionService.create({ name: "Operasional" });
         expect(apiFetchMock).toHaveBeenCalledWith(BASE, {
             method: "POST",
-            json: { name: "Operasional", slug: "operasional" },
+            json: { name: "Operasional" },
         });
     });
 

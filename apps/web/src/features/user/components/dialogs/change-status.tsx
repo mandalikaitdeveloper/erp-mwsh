@@ -1,5 +1,6 @@
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
 import { ShieldCheck } from "lucide-react";
 import {
     Dialog,
@@ -14,11 +15,13 @@ import { Form } from "@/components/ui/form/main";
 import { SelectForm } from "@/components/ui/form/select";
 import { useActionUser } from "../../use.user";
 import {
-    ChangeStatusSchema,
+    RequestUserSchema,
     STATUS_OPTIONS,
-    type ChangeStatusDTO,
     type ResponseUserDTO,
 } from "../../user.schema";
+
+const ChangeStatusSchema = RequestUserSchema.pick({ status: true });
+type ChangeStatusDTO = z.input<typeof ChangeStatusSchema>;
 
 type Props = { user: ResponseUserDTO; open: boolean; onClose: () => void };
 

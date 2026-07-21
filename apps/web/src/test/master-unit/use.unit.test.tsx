@@ -45,6 +45,7 @@ describe("useInventoryUnit", () => {
             total: 1,
             page: 1,
             take: 25,
+            query: { take: 25 },
         });
 
         const { result } = renderHook(() => useInventoryUnit({ take: 25 }), { wrapper });

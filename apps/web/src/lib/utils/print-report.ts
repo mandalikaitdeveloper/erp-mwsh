@@ -7,7 +7,7 @@ export interface PrintReportOptions {
     title: string;
     subtitle?: string;
     columns: PrintReportColumn[];
-    rows: Record<string, any>[];
+    rows: Record<string, unknown>[];
 }
 
 function escapeHtml(s: string | number | null | undefined): string {
@@ -46,7 +46,7 @@ export function renderCanonicalPrintHtml({
                 .map((c) => {
                     const value = row[c.key];
                     const isNum = typeof value === "number";
-                    return `<td class="${isNum ? "num" : ""}">${escapeHtml(value ?? "—")}</td>`;
+                    return `<td class="${isNum ? "num" : ""}">${escapeHtml(value != null ? value as string | number : "—")}</td>`;
                 })
                 .join("");
             return `<tr><td class="num">${i + 1}</td>${cells}</tr>`;

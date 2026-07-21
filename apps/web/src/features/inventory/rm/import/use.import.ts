@@ -4,7 +4,7 @@ import { notificationAtom, errorAtom } from "@/shared/store";
 import type { ApiClientError } from "@/lib/api";
 import { inventoryRmImportQueries } from "./import.queries";
 import * as rmImportService from "./import.service";
-import type { ResponseRMImport, ResponseEnqueueRMImport, ImportMode } from "./import.schema";
+import type { ResponseRMImportDTO as ResponseRMImport, ResponseEnqueueRMImportDTO as ResponseEnqueueRMImport, ImportMode } from "@erp/shared/inventory/rm/import/import.schema";
 
 export function useRMImportActions() {
     const setNotif = useSetAtom(notificationAtom);

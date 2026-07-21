@@ -1,5 +1,5 @@
 import type { Context } from "hono";
-import { sendSuccess } from "../../../../lib/api.response.js";
+import { sendSuccess, csvResponse } from "../../../../lib/api.response.js";
 import { logActivity } from "../../../../lib/activity-logger.js";
 import { getValidated, hasPerm } from "../../../../lib/validator.js";
 import * as fgService from "./fg.service.js";
@@ -80,13 +80,7 @@ export const exportCsvHandler = async (c: Context) => {
     const query = getValidated<QueryFGDTO>(c, "query");
     const includeForecast = hasPerm(c, "inventory:fg-forecast:read");
     const buffer = await fgService.exportCsv(query, { includeForecast });
-    return new Response(buffer as unknown as BodyInit, {
-        status: 200,
-        headers: {
-            "Content-Type": "text/csv; charset=utf-8",
-            "Content-Disposition": `attachment; filename="fg-export-${Date.now()}.csv"`,
-        },
-    });
+    return csvResponse(buffer, `fg-export-${Date.now()}.csv`);
 };
 
 export const exportRowsHandler = async (c: Context) => {

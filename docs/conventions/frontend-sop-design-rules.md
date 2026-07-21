@@ -7,7 +7,19 @@ enforcer in [frontend-architecture-tests.md](./frontend-architecture-tests.md) /
 and commit gate are the same rule.
 
 ## Type safety (frontend-dev-flow Code Hygiene SOP §1)
-- No explicit `any`. **(F001)**
+- No explicit `any` — ban total di `src/features/`, `src/components/`, `src/lib/`,
+  `src/hooks/`. **(F001)**
+- No `as any` assertions. **(F001)**
+- No `Record<string, any>` — ganti `Record<string, unknown>` atau generic type. **(F001)**
+- No bare `Function` as type — gunakan function signature eksplisit. **(F001)**
+- No `instanceof Function` — ganti `typeof val === "function"`. **(F001, manual review)**
+- No `/* eslint-disable @typescript-eslint/no-explicit-any */` — ganti control type dengan
+  `Control<FormType>` dari react-hook-form. **(F001)**
+- `unknown` hanya untuk catch clause, Prisma raw query row types, dan form field value
+  sebelum validasi — jangan dipakai lazy sebagai pengganti `any`. **(F006, warn)**
+- Exported function return type tidak boleh mengandung `unknown` — pakai DTO
+  spesifik. `Promise<unknown>` / `Record<string, unknown>` di return type
+  exported function = warn. **(F006, warn)**
 
 ## Hooks (frontend-query-hooks)
 - Hooks that call `useMutation` are named `useForm*`/`useAction*` — not a bare `use[X]`. **(F002)**
@@ -16,8 +28,24 @@ and commit gate are the same rule.
 ## Components (component-refactoring)
 - Component files stay ≤ 400 lines. **(F003, advisory — not yet blocking)**
 
-## Schema (frontend-schema-dto)
-- No local `Request/Response/Query/Param*Schema` re-declared with `z.object(...)` — import from `@erp/shared`. **(F005, advisory — tracked as SP4 migration, not yet blocking)**
+## Schema (frontend-schema-dto) — STRICT: No Local Mirrors
+
+**All** wire-contract schemas (Request/Response/Query/Param/Enums) are the single-source property of `@erp/shared`. The FE imports them directly — no hand-copied mirror, no drift.
+
+### Hard rules
+1. **No local `z.object({...})` for Request/Response/Query/Param** — import from `@erp/shared/<path>/[feature].schema`. **(F005, BLOCKING)**
+2. **No export `* as ...` from local schema that re-exports shared** — just import directly from `@erp/shared` where needed.
+3. **Enums from `@erp/shared` only** — never `@/shared/types`, never local copy.
+4. **FE-only form fields** → use `.extend()` on the shared schema, keep in a minimal local file named `[feature].form.schema.ts`. Never re-declare the base schema.
+5. **No local file that only re-exports shared** — delete it, import directly.
+
+### What is allowed in a local FE file
+- `WAREHOUSE_TYPE_LABELS`-style UI constants (label maps, formatting helpers — NOT schemas).
+- Form-only extensions via `.extend()`: `export const CreateFormSchema = Request<F>Schema.extend({ confirm: z.string() })`.
+- FE-only query wrappers or list wrapper types.
+
+### Violation = code-review rejection
+Any PR that adds a local `z.object(...)` for a schema that exists (or should exist) in `@erp/shared` will be rejected at review. If you find existing mirrors (17 detected as of July 2026), flag them for migration — do NOT add new ones.
 
 ## Cross-feature imports (frontend-dev-flow)
 - No cross-feature `.service.ts` import. Cross-feature `.queries.ts`/hook/type import is fine (DRY-mandated reuse — see `frontend-query-hooks`). **(FS1)**
@@ -32,11 +60,12 @@ and commit gate are the same rule.
 
 | Rule (ID) | Applies? | How the design satisfies it |
 |-----------|----------|-----------------------------|
-| No explicit any (F001) | | |
+| Type safety — no any, as any, Record<string, any>, bare Function (F001) | | |
+| Return type `unknown` — use specific DTO (F006) | | |
 | Mutation-hook naming (F002) | | |
 | Component ≤400 lines (F003, advisory) | | |
 | useMutation explicit generic (F004) | | |
-| No schema mirror (F005, advisory) | | |
+| No schema mirror — import from @erp/shared (F005, BLOCKING) | | |
 | No cross-feature .service.ts import (FS1) | | |
 | Layer direction (FL1-FL3) | | |
 | Leaf-prefix naming (FN1) | | |

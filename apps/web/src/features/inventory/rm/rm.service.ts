@@ -1,6 +1,7 @@
 import { apiFetch, apiFetchBlob } from "@/lib/api";
-import type { RequestRMDTO, ResponseRMDTO, QueryRMDTO } from "./rm.schema";
+import type { RequestRMDTO, ResponseRMDTO } from "@erp/shared/inventory/rm/rm.schema";
 import type { ResponseRMExportRowsDTO } from "@erp/shared/inventory/rm/rm.schema";
+import type { QueryRMDTO } from "./rm.schema";
 
 const BASE = "/inventory/rm";
 

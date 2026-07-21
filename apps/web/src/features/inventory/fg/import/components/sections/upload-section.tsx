@@ -1,0 +1,61 @@
+import { Upload, FileText, Loader2 } from "lucide-react";
+import { Card, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+
+interface UploadSectionProps {
+    isDragging: boolean;
+    isPending: boolean;
+    onUpload: (e: React.ChangeEvent<HTMLInputElement> | File) => void;
+    onDragOver: (e: React.DragEvent) => void;
+    onDragLeave: (e: React.DragEvent) => void;
+    onDrop: (e: React.DragEvent) => void;
+}
+
+export function UploadSection({ isDragging, isPending, onUpload, onDragOver, onDragLeave, onDrop }: UploadSectionProps) {
+    return (
+        <Card
+            className={cn(
+                "border-dashed border-2 transition-all duration-200 bg-slate-50/30 rounded-md shadow-none",
+                isDragging ? "border-primary bg-primary/5 scale-[1.01]" : "border-slate-200"
+            )}
+            onDragOver={onDragOver}
+            onDragLeave={onDragLeave}
+            onDrop={onDrop}
+        >
+            <CardContent className="flex flex-col items-center justify-center py-20 gap-6">
+                <div className={cn(
+                    "p-5 rounded-full transition-colors duration-200",
+                    isDragging ? "bg-primary text-white" : "bg-primary/10 text-primary"
+                )}>
+                    <Upload className="w-12 h-12" />
+                </div>
+                <div className="text-center">
+                    <h3 className="text-xl font-bold text-slate-800 uppercase tracking-tight">
+                        {isDragging ? "Lepas file di sini" : "Upload file master data"}
+                    </h3>
+                    <p className="text-sm text-slate-500 max-w-md mt-2">
+                        Seret dan lepas file CSV Anda di sini, atau klik tombol di bawah untuk memilih file.
+                    </p>
+                </div>
+                <div className="flex flex-col items-center gap-4">
+                    <input
+                        type="file"
+                        id="file-upload"
+                        className="hidden"
+                        accept=".csv"
+                        onChange={onUpload}
+                        disabled={isPending}
+                    />
+                    <Button size="lg" className="font-black uppercase tracking-widest px-10 bg-primary hover:bg-primary/90 text-white shadow-none transition-all" asChild disabled={isPending}>
+                        <label htmlFor="file-upload" className="cursor-pointer flex items-center">
+                            {isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileText className="mr-2 h-4 w-4" />}
+                            Pilih File
+                        </label>
+                    </Button>
+                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Format: CSV (Max 10MB)</p>
+                </div>
+            </CardContent>
+        </Card>
+    );
+}

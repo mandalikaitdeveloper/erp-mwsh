@@ -15,7 +15,7 @@ export const listUnits = async (
         prisma.unit.findMany({
             where,
             orderBy: { name: "asc" },
-            select: { slug: true, name: true },
+            select: { id: true, slug: true, name: true },
             skip,
             take,
         }),

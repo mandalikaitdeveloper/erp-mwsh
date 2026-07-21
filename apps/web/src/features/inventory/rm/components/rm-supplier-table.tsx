@@ -6,7 +6,7 @@ import { SupplierPicker } from "./supplier-picker";
 import { useSupplierQuery } from "@/features/suppliers/use.supplier";
 import { useConvertToIdr } from "@/features/master/exchange-rate/use.exchange-rate";
 import type { ResponseSupplierDTO } from "@/features/suppliers/supplier.schema";
-import type { RequestRMDTO, RequestSupplierMaterialDTO } from "../rm.schema";
+import type { RequestRMDTO, RequestSupplierMaterialDTO } from "@erp/shared/inventory/rm/rm.schema";
 
 const EMPTY_SUPPLIER_ROW: RequestSupplierMaterialDTO = {
     supplier_slug: undefined,

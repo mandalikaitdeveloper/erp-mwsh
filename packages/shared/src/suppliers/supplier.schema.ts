@@ -1,6 +1,11 @@
 import { z } from "zod";
 import { SupplierSource, SupplierCurrency } from "../enums.js";
 
+const queryBool = z.preprocess(
+  (v) => (typeof v === "string" ? v === "true" : v),
+  z.boolean(),
+);
+
 export const RequestSupplierSchema = z.object({
   code: z.string().trim().min(1).max(15).regex(/^[A-Za-z0-9-]+$/, "Code hanya boleh huruf, angka, dan tanda hubung").optional(),
   name: z.string().trim().min(1, "Nama supplier wajib diisi").max(100),
@@ -36,7 +41,7 @@ export const QuerySupplierSchema = z.object({
   search: z.string().trim().optional(),
   sortBy: z.enum(SUPPLIER_SORT_KEYS).default("updated_at").optional(),
   sortOrder: z.enum(["asc", "desc"]).default("desc").optional(),
-  trash: z.coerce.boolean().default(false).optional(),
+  trash: queryBool.optional(),
   visibleColumns: z.string().optional(),
 });
 export type QuerySupplierDTO = z.input<typeof QuerySupplierSchema>;

@@ -21,7 +21,7 @@ import {
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { ParseDate } from "@/lib/utils";
-import type { ResponseUserDTO, UserStatusDTO } from "../../user.schema";
+import type { ResponseUserDTO } from "../../user.schema";
 
 /** Row actions surfaced from the kebab menu, dispatched up to the list page. */
 export type UserRowAction =
@@ -33,7 +33,7 @@ export type UserRowAction =
     | "suspend"
     | "unsuspend";
 
-const statusVariant = (s: UserStatusDTO) =>
+const statusVariant = (s: ResponseUserDTO["status"]) =>
     s === "ACTIVE" ? "default" : s === "SUSPENDED" ? "destructive" : ("secondary" as const);
 
 type ColumnsOptions = {

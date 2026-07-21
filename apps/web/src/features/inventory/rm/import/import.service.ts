@@ -1,11 +1,11 @@
 import { apiFetch } from "@/lib/api";
 import type {
-    ResponseRMImport,
-    ResponseRMImportPreview,
-    ResponseEnqueueRMImport,
-    ResponseRMImportStatus,
+    ResponseRMImportDTO as ResponseRMImport,
+    ResponseRMImportPreviewDTO as ResponseRMImportPreview,
+    ResponseEnqueueRMImportDTO as ResponseEnqueueRMImport,
+    ResponseRMImportStatusDTO as ResponseRMImportStatus,
     ImportMode,
-} from "./import.schema";
+} from "@erp/shared/inventory/rm/import/import.schema";
 
 const BASE = "/inventory/rm/import";
 

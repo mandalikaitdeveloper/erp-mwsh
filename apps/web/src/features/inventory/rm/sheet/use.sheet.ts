@@ -9,7 +9,7 @@ import type {
     ResponseResyncFailedRMSheetDTO,
     ResponseResyncAllRMSheetDTO,
     ResponseResyncAllStatusRMSheetDTO,
-} from "./sheet.schema";
+} from "@erp/shared/inventory/rm/sheet/sheet.schema";
 
 // Isolated from the supplier/fragrance sheet atoms so a 503 latch on one
 // partition never disables another.

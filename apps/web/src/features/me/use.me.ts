@@ -5,11 +5,11 @@ import { meQueries } from "./me.queries";
 import { errorAtom, notificationAtom } from "@/shared/store";
 import { FetchError, type ResponseError } from "@/lib/utils/error";
 import type {
-    RequestChangePasswordDTO,
-    RequestUpdateProfileDTO,
+    RequestMePasswordDTO as RequestChangePasswordDTO,
+    RequestMeProfileDTO as RequestUpdateProfileDTO,
     ResponseMeProfileDTO,
     ResponsePhotoDTO,
-} from "./me.schema";
+} from "@erp/shared/me/me.schema";
 
 export function useMe() {
     return useQuery(meQueries.profile());

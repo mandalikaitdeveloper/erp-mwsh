@@ -189,7 +189,7 @@ export function useInventoryFGTableState() {
         (next: Partial<QueryFGDTO>) =>
             navigate({
                 from: ROUTE_PATH,
-                search: (prev: QueryFGDTO) => ({ ...prev, ...next }),
+                search: (prev) => ({ ...prev, ...next }),
             }),
         [navigate],
     );

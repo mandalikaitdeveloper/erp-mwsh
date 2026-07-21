@@ -132,10 +132,11 @@ describe("warehouse supply guard + detail outlets", () => {
         await outletService.softDelete(oB.slug, ACTOR);
 
         const detail = await warehouseService.detail(wh.slug);
-        // trashed outlet (oB) must not leak into the response — no deleted_at timestamp exposure
-        expect(detail.outlets.map((o) => o.slug)).toEqual([oA.slug]);
-        expect(detail.outlets[0]!.priority).toBe(1);
-        expect(detail.outlets.every((o) => !("deleted_at" in o))).toBe(true);
+        // trashed outlet (oB) must not leak into the response
+        expect(detail.outlets!.map((o) => o.slug)).toEqual([oA.slug]);
+        expect(detail.outlets![0]!.priority).toBe(1);
+        // deleted_at is part of the shared schema; always null since trashed outlets are filtered
+        expect(detail.outlets!.every((o) => o.deleted_at === null)).toBe(true);
 
         const listed = await warehouseService.list({ search: "WH-TEST-Detail" });
         expect("outlets" in listed.items[0]!).toBe(false);

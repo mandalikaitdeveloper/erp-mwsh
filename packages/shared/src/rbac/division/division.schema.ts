@@ -17,6 +17,11 @@ export const ResponseDivisionSchema = RequestDivisionSchema.extend({
 });
 export type ResponseDivisionDTO = z.infer<typeof ResponseDivisionSchema>;
 
+export const ParamDivisionSchema = z.object({
+  id: z.string({ message: "ID wajib diisi" }).guid("ID divisi tidak valid"),
+});
+export type ParamDivisionDTO = z.input<typeof ParamDivisionSchema>;
+
 export const QueryDivisionSchema = z.object({
   page: z.coerce
     .number({ message: "Halaman harus berupa angka" })
@@ -41,3 +46,11 @@ export const ChangeVisibilityQuerySchema = z.object({
 export type ChangeVisibilityQueryDTO = z.infer<
   typeof ChangeVisibilityQuerySchema
 >;
+
+export const ResponseDivisionListSchema = z.object({
+  items: z.array(ResponseDivisionSchema),
+  total: z.number().int().nonnegative(),
+  page: z.number().int().positive(),
+  take: z.number().int().positive(),
+});
+export type ResponseDivisionListDTO = z.infer<typeof ResponseDivisionListSchema>;

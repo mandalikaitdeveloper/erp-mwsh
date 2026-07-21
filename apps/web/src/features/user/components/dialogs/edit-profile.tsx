@@ -1,5 +1,6 @@
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
 import { Pencil } from "lucide-react";
 import {
     Dialog,
@@ -13,8 +14,17 @@ import { Button } from "@/components/ui/button";
 import { Form } from "@/components/ui/form/main";
 import { InputForm } from "@/components/ui/form/input";
 import { useFormUser } from "../../use.user";
-import { UpdateProfileSchema, type UpdateProfileDTO } from "../../user.schema";
-import type { ResponseUserDTO } from "../../user.schema";
+import { RequestUserSchema, type ResponseUserDTO } from "../../user.schema";
+
+const UpdateProfileSchema = RequestUserSchema.pick({
+    first_name: true,
+    last_name: true,
+})
+    .partial()
+    .refine((d) => d.first_name !== undefined || d.last_name !== undefined, {
+        message: "Minimal satu field harus diisi",
+    });
+type UpdateProfileDTO = z.input<typeof UpdateProfileSchema>;
 
 type Props = { user: ResponseUserDTO; open: boolean; onClose: () => void };
 

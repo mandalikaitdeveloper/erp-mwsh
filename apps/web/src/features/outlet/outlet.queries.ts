@@ -1,6 +1,6 @@
 import { queryOptions } from "@tanstack/react-query";
 import * as outletService from "./outlet.service";
-import type { QueryOutletDTO } from "./outlet.schema";
+import type { QueryOutletDTO } from "@erp/shared/outlet/outlet.schema";
 
 export const outletQueries = {
     list: (params: QueryOutletDTO) =>

@@ -1,20 +1,6 @@
-import { z } from "zod";
+import type { RequestFGImportDTO } from "@erp/shared/inventory/fg/import/import.schema";
 
-// Mirror of api-erp-flamboyan fg/import/import.schema.ts (origin/staging
-// def2018). The import was rebuilt: the preview summary is just total/valid/
-// invalid (no impact tags or NEW/UPDATE/RESTORE aggregates), each row carries
-// `errors` (skip the row) and `warnings` (non-fatal, e.g. SLUG↔CODE mismatch),
-// and the cache timestamp is `createdAt`. Responses are plain types (apiFetch
-// does not runtime-validate); only the execute request is a Zod schema.
-// SLUG replaces UID as the identity column (round-trip from FG export).
-
-export const RequestExecuteFGImportSchema = z.object({
-  import_id: z.string().guid("Import ID tidak valid"),
-  mode: z.enum(["skip", "update"]).default("update"),
-});
-export type RequestExecuteFGImportDTO = z.infer<
-  typeof RequestExecuteFGImportSchema
->;
+export type { RequestFGImportDTO };
 
 export type ImportMode = "skip" | "update";
 

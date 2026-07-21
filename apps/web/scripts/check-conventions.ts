@@ -24,6 +24,9 @@ const main = (): void => {
 
     const project = new Project({ tsConfigFilePath: "tsconfig.json" });
     project.addSourceFilesAtPaths("src/features/**/*.{ts,tsx}");
+    project.addSourceFilesAtPaths("src/components/**/*.{ts,tsx}");
+    project.addSourceFilesAtPaths("src/lib/**/*.{ts,tsx}");
+    project.addSourceFilesAtPaths("src/hooks/**/*.{ts,tsx}");
 
     const all: Violation[] = active.flatMap((r) => r.check(project));
     all.sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line);
