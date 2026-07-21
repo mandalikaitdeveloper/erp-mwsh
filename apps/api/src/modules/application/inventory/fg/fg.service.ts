@@ -29,6 +29,9 @@ import type {
     ResponseFGExportRowsDTO,
 } from "./fg.schema.js";
 import { enqueueFGSheetSync } from "./sheet/sheet.queue.js";
+
+const FG_SORT_KEYS = new Set(["updated_at", "created_at", "name", "code", "slug", "status", "gender"]);
+import { workbookToCsvBuffer } from "../../../../lib/csv.js";
 import ExcelJS from "exceljs";
 import {
     EXPORT_ALL_HEADERS,
@@ -98,9 +101,8 @@ export const list = async (
                 forecast_param: true,
             },
             orderBy: {
-                [String(query.sortBy ?? "updated_at")]: String(
-                    query.sortOrder ?? "desc",
-                ),
+                [FG_SORT_KEYS.has(query.sortBy ?? "") ? query.sortBy! : "updated_at"]:
+                    query.sortOrder === "asc" ? "asc" : "desc",
             },
             skip,
             take,
@@ -138,28 +140,20 @@ export const create = async (
     try {
         const result = await prisma.$transaction(async (tx) => {
             const sizeRec = await getOrCreateSize(tx, Number(data.size));
-            const categoryRec = await getOrCreateCategory(
-                tx,
-                String(data.category),
-            );
-            const unitRec = await getOrCreateUnit(
-                tx,
-                String(data.unit ?? "PCS"),
-            );
+            const categoryRec = await getOrCreateCategory(tx, String(data.category));
+            const unitRec = await getOrCreateUnit(tx, data.unit ?? "PCS");
 
             const fg = await tx.finishGood.create({
                 data: {
-                    code: String(data.code),
-                    slug: normalizeSlug(String(data.code)),
-                    name: String(data.name),
+                    code: data.code,
+                    slug: normalizeSlug(data.code),
+                    name: data.name,
                     gender: (data.gender ?? "UNISEX") as GENDER,
                     status: (data.status ?? "ACTIVE") as FGStatus,
                     size_id: sizeRec.id,
                     category_id: categoryRec.id,
                     unit_id: unitRec.id,
-                    description: data.description
-                        ? String(data.description)
-                        : null,
+                    description: data.description ?? null,
                     updated_by: actorEmail,
                 },
             });
@@ -169,9 +163,7 @@ export const create = async (
                     fg_id: fg.id,
                     z_value: Number(data.z_value ?? 1.65),
                     lead_time: Number(data.lead_time ?? 14),
-                    distribution_percentage: Number(
-                        data.distribution_percentage ?? 0,
-                    ),
+                    distribution_percentage: Number(data.distribution_percentage ?? 0),
                     safety_percentage: Number(data.safety_percentage ?? 0),
                 },
             });
@@ -257,18 +249,10 @@ export const update = async (
         ].some((v) => v !== undefined);
 
         if (hasForecastUpdate) {
-            const parsedZValue =
-                z_value !== undefined ? Number(z_value) : undefined;
-            const parsedLeadTime =
-                lead_time !== undefined ? Number(lead_time) : undefined;
-            const parsedDist =
-                distribution_percentage !== undefined
-                    ? Number(distribution_percentage)
-                    : undefined;
-            const parsedSafety =
-                safety_percentage !== undefined
-                    ? Number(safety_percentage)
-                    : undefined;
+            const parsedZValue = z_value !== undefined ? Number(z_value) : undefined;
+            const parsedLeadTime = lead_time !== undefined ? Number(lead_time) : undefined;
+            const parsedDist = distribution_percentage !== undefined ? Number(distribution_percentage) : undefined;
+            const parsedSafety = safety_percentage !== undefined ? Number(safety_percentage) : undefined;
 
             await tx.finishGoodForecastParam.upsert({
                 where: { fg_id: fg.id },
@@ -343,9 +327,7 @@ export const softDelete = async (
         void enqueueFGSheetSync({ action: "delete", fgId: fg.id });
     } catch (err) {
         if (isPrismaNotFoundError(err))
-            throw new NotFoundError(
-                "Finish Good tidak ditemukan atau sudah dihapus",
-            );
+            throw new NotFoundError("Finish Good tidak ditemukan atau sudah dihapus");
         throw err;
     }
 };
@@ -369,9 +351,7 @@ export const restore = async (
         return mapFGResponse(fg as FGWithRelations);
     } catch (err) {
         if (isPrismaNotFoundError(err))
-            throw new NotFoundError(
-                "Finish Good tidak ditemukan atau tidak ada di trash",
-            );
+            throw new NotFoundError("Finish Good tidak ditemukan atau tidak ada di trash");
         throw err;
     }
 };
@@ -395,9 +375,6 @@ const FORECAST_KEYS = new Set(["distribution", "safety", "zValue", "leadTime"]);
 
 type FGExportRow = Record<string, string | number>;
 
-// Shared by exportCsv (CSV download) and exportRows (JSON, for the FE print
-// column-picker) — same column resolution + Prisma fetch + row shape, only the
-// output format differs downstream.
 const resolveFGExportRows = async (
     query: QueryFGDTO,
     options: { includeForecast: boolean },
@@ -407,9 +384,7 @@ const resolveFGExportRows = async (
         ? query.visibleColumns
               .split(",")
               .map((k) => k.trim())
-              .filter((k) =>
-                  allKeys.includes(k as keyof typeof EXPORT_ALL_HEADERS),
-              )
+              .filter((k) => allKeys.includes(k as keyof typeof EXPORT_ALL_HEADERS))
         : allKeys;
     const allowedKeys = options.includeForecast
         ? requestedKeys
@@ -422,6 +397,8 @@ const resolveFGExportRows = async (
             `Data terlalu besar (${total} baris). Gunakan filter. Maks ${EXPORT_MAX_ROWS} baris.`,
         );
 
+    const sortKey = FG_SORT_KEYS.has(query.sortBy ?? "") ? query.sortBy! : "updated_at";
+    const sortDir = query.sortOrder === "asc" ? "asc" : "desc";
     const items = await prisma.finishGood.findMany({
         where,
         include: {
@@ -430,28 +407,23 @@ const resolveFGExportRows = async (
             unit: true,
             forecast_param: true,
         },
-        orderBy: {
-            [String(query.sortBy ?? "updated_at")]: String(
-                query.sortOrder ?? "desc",
-            ),
-        },
+        orderBy: { [sortKey]: sortDir },
     });
 
     const rows = (items as FGWithRelations[]).map((fg): FGExportRow => ({
-        slug: fg.slug, // identity — round-trip via slug
+        slug: fg.slug,
         code: fg.code,
         name: fg.name,
         category: fg.category?.name ?? "",
-        gender: fg.gender, // enum token: UNISEX/MEN/WOMEN
-        size: fg.size?.size ?? "", // raw number — NOT "60 ML"
+        gender: fg.gender,
+        size: fg.size?.size ?? "",
         uom: fg.unit?.name ?? "",
-        distribution:
-            fg.forecast_param?.distribution_percentage?.toNumber() ?? 0,
+        distribution: fg.forecast_param?.distribution_percentage?.toNumber() ?? 0,
         safety: fg.forecast_param?.safety_percentage?.toNumber() ?? 0,
         zValue: fg.forecast_param?.z_value?.toNumber() ?? "",
         leadTime: fg.forecast_param?.lead_time ?? "",
-        status: fg.status, // display-only
-        updatedBy: fg.updated_by ?? "", // display-only
+        status: fg.status,
+        updatedBy: fg.updated_by ?? "",
     }));
 
     return { allowedKeys, rows };
@@ -472,7 +444,9 @@ export const exportCsv = async (
     }));
     rows.forEach((row) => sheet.addRow(row));
 
-    return wb.csv.writeBuffer() as unknown as Promise<Buffer>;
+    const csvBuf = await workbookToCsvBuffer(wb);
+    const bom    = Buffer.from('\uFEFF', 'utf8');
+    return Buffer.concat([bom, csvBuf]);
 };
 
 // JSON counterpart of exportCsv for the FE's print-preview column picker — same

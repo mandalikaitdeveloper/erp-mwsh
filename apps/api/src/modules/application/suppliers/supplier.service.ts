@@ -3,6 +3,7 @@ import { Prisma, type Supplier } from "@prisma/client";
 import { GetPagination } from "../../../lib/utils/pagination.js";
 import { normalizeSlug } from "../../../lib/utils/normalize-slug.js";
 import { BadRequestError, NotFoundError } from "../../../lib/errors.js";
+import { workbookToCsvBuffer } from "../../../lib/csv.js";
 import type { PaginatedResponse } from "../../../types/index.js";
 import type {
     RequestSupplierDTO,
@@ -73,6 +74,8 @@ const mapResponse = (row: Supplier): ResponseSupplierDTO => ({
     updated_at: row.updated_at,
 });
 
+const SUPPLIER_SORT_KEYS = new Set(["updated_at", "created_at", "code", "name", "country", "phone", "currency", "source"]);
+
 // ── Exported service functions ───────────────────────────────────────────────
 
 export const list = async (
@@ -93,9 +96,9 @@ export const list = async (
         }),
     };
 
-    const sortBy    = query.sortBy    ?? "updated_at";
-    const sortOrder = query.sortOrder ?? "desc";
-    const orderBy: Prisma.SupplierOrderByWithRelationInput = { [sortBy]: sortOrder };
+    const sortKey = SUPPLIER_SORT_KEYS.has(String(query.sortBy)) ? query.sortBy! : "updated_at";
+    const sortDir = query.sortOrder === "asc" ? "asc" : "desc";
+    const orderBy: Prisma.SupplierOrderByWithRelationInput = { [sortKey]: sortDir };
 
     const [items, total] = await Promise.all([
         prisma.supplier.findMany({ where, skip, take, orderBy }),
@@ -297,8 +300,9 @@ export const exportCsv = async (query: QuerySupplierDTO): Promise<Buffer> => {
     }));
     rows.forEach((row) => sheet.addRow(row));
 
-    // reason: ExcelJS types declare writeBuffer() → CsvStream, tapi runtime value adalah Buffer
-    return wb.csv.writeBuffer() as unknown as Promise<Buffer>;
+    const csvBuf = await workbookToCsvBuffer(wb);
+    const bom    = Buffer.from('\uFEFF', 'utf8');
+    return Buffer.concat([bom, csvBuf]);
 };
 
 // JSON counterpart of exportCsv for the FE's print-preview column picker — same

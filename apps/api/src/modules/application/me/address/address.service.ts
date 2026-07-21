@@ -84,19 +84,25 @@ export async function setDefaultAddress(
     userId: string,
     id: string,
 ): Promise<ResponseAddressItemDTO> {
-    const existing = await prisma.address.findFirst({
-        where: { id, user_id: userId },
-    });
-    if (!existing) throw new NotFoundError("Address not found");
+    try {
+        const address = await prisma.$transaction(async (tx) => {
+            const existing = await tx.address.findFirst({
+                where: { id, user_id: userId },
+            });
+            if (!existing) throw new NotFoundError("Address not found");
 
-    const address = await prisma.$transaction(async (tx) => {
-        await tx.address.updateMany({
-            where: { user_id: userId, is_default: true },
-            data: { is_default: false },
+            await tx.address.updateMany({
+                where: { user_id: userId, is_default: true },
+                data: { is_default: false },
+            });
+            return tx.address.update({ where: { id }, data: { is_default: true } });
         });
-        return tx.address.update({ where: { id }, data: { is_default: true } });
-    });
-    return toAddressDTO(address);
+        return toAddressDTO(address);
+    } catch (err) {
+        if (err instanceof NotFoundError) throw err;
+        if (isPrismaNotFoundError(err)) throw new NotFoundError("Address not found");
+        throw err;
+    }
 }
 
 // --- Private Helpers ---

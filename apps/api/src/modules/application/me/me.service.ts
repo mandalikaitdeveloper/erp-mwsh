@@ -27,11 +27,12 @@ export async function updateProfile(
     accountId: string,
     data: Partial<RequestMeProfileDTO>,
 ) {
+    const { first_name, last_name, phone, whatsapp } = data;
     const user = await findUserOrThrow(accountId);
     try {
         const updated = await prisma.user.update({
             where: { id: user.id },
-            data,
+            data: { first_name, last_name, phone, whatsapp },
             include: {
                 account: {
                     select: {
@@ -61,31 +62,32 @@ export async function changePassword(
     accountId: string,
     input: RequestMePasswordDTO,
 ) {
-    const account = await prisma.account.findUnique({
-        where: { id: accountId },
-    });
-    if (!account) throw new UnauthorizedError("Account not found");
-
-    const valid = await verifyPassword(
-        account.password,
-        input.current_password,
-    );
-    if (!valid) throw new UnauthorizedError("Current password is incorrect");
-
     const newHash = await hashPassword(input.new_password);
 
-    await prisma.$transaction([
-        prisma.account.update({
-            where: { id: accountId },
-            data: { password: newHash },
-        }),
-        prisma.refreshToken.updateMany({
-            where: { account_id: accountId, revoked_at: null },
-            data: { revoked_at: new Date() },
-        }),
-    ]);
+    try {
+        return await prisma.$transaction(async (tx) => {
+            const account = await tx.account.findUnique({ where: { id: accountId } });
+            if (!account) throw new UnauthorizedError("Account not found");
 
-    return { ok: true as const };
+            const valid = await verifyPassword(account.password, input.current_password);
+            if (!valid) throw new UnauthorizedError("Current password is incorrect");
+
+            await tx.account.update({
+                where: { id: accountId },
+                data: { password: newHash },
+            });
+            await tx.refreshToken.updateMany({
+                where: { account_id: accountId, revoked_at: null },
+                data: { revoked_at: new Date() },
+            });
+
+            return { ok: true as const };
+        });
+    } catch (err) {
+        if (err instanceof UnauthorizedError) throw err;
+        if (isPrismaNotFoundError(err)) throw new UnauthorizedError("Account not found");
+        throw err;
+    }
 }
 
 export async function uploadPhoto(accountId: string, file: File) {
@@ -108,13 +110,15 @@ export async function uploadPhoto(accountId: string, file: File) {
     const oldKey = user.photo;
     const key = generateKey("accounts", accountId, "webp");
 
-    await putObject(key, webpBuf, "image/webp");
+    // Write DB first — if this fails, nothing uploaded to S3, no orphan.
     try {
         await prisma.user.update({ where: { id: user.id }, data: { photo: key } });
     } catch (err) {
         if (isPrismaNotFoundError(err)) throw new UnauthorizedError("Account not found");
         throw err;
     }
+
+    await putObject(key, webpBuf, "image/webp");
 
     if (oldKey) deleteObject(oldKey).catch(() => {});
 

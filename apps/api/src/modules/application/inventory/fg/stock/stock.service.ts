@@ -140,6 +140,8 @@ const pivotStocks = (
     });
 };
 
+const STOCK_SORT_KEYS = new Set(["updated_at", "code", "name"]);
+
 export const list = async (
     query: QueryFGStockDTO,
 ): Promise<PaginatedResponse<ResponseFGStockDTO, QueryFGStockDTO>> => {
@@ -194,9 +196,9 @@ export const list = async (
         fgWhere.id = { in: fgIdsAtLocation.map((s) => s.fg_id) };
     }
 
-    const orderBy: Record<string, "asc" | "desc"> = {
-        [query.sortBy ?? "updated_at"]: query.sortOrder ?? "desc",
-    };
+    const sortKey = STOCK_SORT_KEYS.has(String(query.sortBy)) ? query.sortBy! : "updated_at";
+    const sortDir = query.sortOrder === "asc" ? "asc" : "desc";
+    const orderBy: Record<string, "asc" | "desc"> = { [sortKey]: sortDir };
 
     const [finishGoods, total] = await Promise.all([
         prisma.finishGood.findMany({
@@ -295,9 +297,9 @@ export const summary = async (
         ];
     }
 
-    const orderBy: Record<string, "asc" | "desc"> = {
-        [query.sortBy ?? "code"]: query.sortOrder ?? "asc",
-    };
+    const sortKey = STOCK_SORT_KEYS.has(String(query.sortBy)) ? query.sortBy! : "code";
+    const sortDir = query.sortOrder === "asc" ? "asc" : "desc";
+    const orderBy: Record<string, "asc" | "desc"> = { [sortKey]: sortDir };
 
     const [finishGoods, total] = await Promise.all([
         prisma.finishGood.findMany({

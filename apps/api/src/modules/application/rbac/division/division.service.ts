@@ -77,15 +77,22 @@ export async function updateDivision(
     id: string,
     data: Partial<RequestDivisionDTO>,
 ) {
-    await getDivision(id);
-
-    if (data.name) {
-        await assertNameAvailable(data.name, id);
-    }
-
     try {
-        return await prisma.division.update({ where: { id }, data: { name: data.name } });
-    } catch (err: unknown) {
+        return await prisma.$transaction(async (tx) => {
+            const div = await tx.division.findFirst({ where: { id, deleted_at: null } });
+            if (!div) throw new NotFoundError("Division tidak ditemukan");
+
+            if (data.name) {
+                const existing = await tx.division.findFirst({
+                    where: { name: { equals: data.name, mode: "insensitive" }, NOT: { id } },
+                });
+                if (existing) throw new ConflictError("Nama Division sudah digunakan");
+            }
+
+            return tx.division.update({ where: { id }, data: { name: data.name } });
+        });
+    } catch (err) {
+        if (err instanceof ConflictError || err instanceof NotFoundError) throw err;
         if (isPrismaUniqueError(err))
             throw new ConflictError("Slug sudah digunakan");
         throw err;
@@ -96,51 +103,48 @@ export async function changeVisibilitiesDivision(
     id: string,
     action: "hide" | "show",
 ) {
-    const div = await prisma.division.findFirst({ where: { id } });
-    if (!div) throw new NotFoundError("Division tidak ditemukan");
-
-    if (action === "hide" && div.deleted_at !== null)
-        throw new ConflictError("Divisi sudah disembunyikan");
-    if (action === "show" && div.deleted_at === null)
-        throw new ConflictError("Divisi sudah terlihat");
-
-    if (action === "hide") {
-        // Account has no soft delete — every row (including SUSPENDED) still
-        // references its position, so any account blocks hiding the division.
-        const accounts = await prisma.account.count({
-            where: { position: { division_id: id } },
-        });
-        if (accounts > 0)
-            throw new ConflictError(`Divisi memiliki ${accounts} akun aktif`);
-    }
-
     try {
-        return await prisma.division.update({
-            where: { id },
-            data: { deleted_at: action === "hide" ? new Date() : null },
+        return await prisma.$transaction(async (tx) => {
+            const div = await tx.division.findFirst({ where: { id } });
+            if (!div) throw new NotFoundError("Division tidak ditemukan");
+
+            if (action === "hide" && div.deleted_at !== null)
+                throw new ConflictError("Divisi sudah disembunyikan");
+            if (action === "show" && div.deleted_at === null)
+                throw new ConflictError("Divisi sudah terlihat");
+
+            if (action === "hide") {
+                const accounts = await tx.account.count({ where: { position: { division_id: id } } });
+                if (accounts > 0)
+                    throw new ConflictError(`Divisi memiliki ${accounts} akun aktif`);
+            }
+
+            return tx.division.update({
+                where: { id },
+                data: { deleted_at: action === "hide" ? new Date() : null },
+            });
         });
     } catch (err) {
+        if (err instanceof ConflictError || err instanceof NotFoundError) throw err;
         if (isPrismaNotFoundError(err)) throw new NotFoundError("Division tidak ditemukan");
         throw err;
     }
 }
 
 export async function hardDeleteDivision(id: string) {
-    // No deleted_at filter — hard delete must work on both visible and hidden divisions
-    const div = await prisma.division.findFirst({ where: { id } });
-    if (!div) throw new NotFoundError("Division tidak ditemukan");
-
-    const positionCount = await prisma.position.count({
-        where: { division_id: id },
-    });
-    if (positionCount > 0)
-        throw new ConflictError(
-            `Hapus ${positionCount} position dulu sebelum hapus divisi`,
-        );
-
     try {
-        return await prisma.division.delete({ where: { id } });
+        return await prisma.$transaction(async (tx) => {
+            const div = await tx.division.findFirst({ where: { id } });
+            if (!div) throw new NotFoundError("Division tidak ditemukan");
+
+            const positionCount = await tx.position.count({ where: { division_id: id } });
+            if (positionCount > 0)
+                throw new ConflictError(`Hapus ${positionCount} position dulu sebelum hapus divisi`);
+
+            return tx.division.delete({ where: { id } });
+        });
     } catch (err) {
+        if (err instanceof ConflictError || err instanceof NotFoundError) throw err;
         if (isPrismaNotFoundError(err)) throw new NotFoundError("Division tidak ditemukan");
         throw err;
     }

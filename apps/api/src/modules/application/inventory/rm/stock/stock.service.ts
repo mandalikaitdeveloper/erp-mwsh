@@ -144,6 +144,8 @@ const pivotStocks = (
     });
 };
 
+const RM_STOCK_SORT_KEYS = new Set(["updated_at", "barcode", "name"]);
+
 export const list = async (
     query: QueryRMStockDTO,
 ): Promise<PaginatedResponse<ResponseRMStockDTO, QueryRMStockDTO>> => {
@@ -192,9 +194,9 @@ export const list = async (
         rmWhere.id = { in: rmIdsAtLocation.map((s) => s.rm_id) };
     }
 
-    const orderBy: Record<string, "asc" | "desc"> = {
-        [query.sortBy ?? "updated_at"]: query.sortOrder ?? "desc",
-    };
+    const sortKey = RM_STOCK_SORT_KEYS.has(String(query.sortBy)) ? query.sortBy! : "updated_at";
+    const sortDir = query.sortOrder === "asc" ? "asc" : "desc";
+    const orderBy: Record<string, "asc" | "desc"> = { [sortKey]: sortDir };
 
     const [rawMaterials, total] = await Promise.all([
         prisma.rawMaterial.findMany({
@@ -287,14 +289,14 @@ export const summary = async (
         ];
     }
 
-    const orderBy: Record<string, "asc" | "desc"> = {
-        [query.sortBy ?? "barcode"]: query.sortOrder ?? "asc",
-    };
+    const sortKey2 = RM_STOCK_SORT_KEYS.has(String(query.sortBy)) ? query.sortBy! : "barcode";
+    const sortDir2 = query.sortOrder === "asc" ? "asc" : "desc";
+    const orderBy2: Record<string, "asc" | "desc"> = { [sortKey2]: sortDir2 };
 
     const [rawMaterials, total] = await Promise.all([
         prisma.rawMaterial.findMany({
             where: rmWhere,
-            orderBy,
+            orderBy: orderBy2,
             skip,
             take,
             select: { id: true, slug: true, barcode: true, name: true },

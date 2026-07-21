@@ -37,11 +37,12 @@ const mapDetail = (w: WarehouseWithOutlets): ResponseWarehouseDTO => ({
     ...mapResponse(w),
     outlets: w.outlet_supplies
         .map((s) => ({
-            slug:     s.outlet.slug,
-            code:     s.outlet.code,
-            name:     s.outlet.name,
-            type:     s.outlet.type,
-            priority: s.priority,
+            slug:       s.outlet.slug,
+            code:       s.outlet.code,
+            name:       s.outlet.name,
+            type:       s.outlet.type,
+            priority:   s.priority,
+            deleted_at: s.outlet.deleted_at,
         }))
         .sort((a, b) => a.name.localeCompare(b.name)),
 });
@@ -51,10 +52,13 @@ const generateWarehouseSlug = async (name: string): Promise<string> => {
     let slug = base;
     let counter = 2;
     while (await prisma.warehouse.findFirst({ where: { slug }, select: { id: true } })) {
+        if (counter > 100) throw new BadRequestError("Gagal generate slug unik — terlalu banyak duplikasi");
         slug = `${base}-${counter++}`;
     }
     return slug;
 };
+
+const WAREHOUSE_SORT_KEYS = new Set(["updated_at", "created_at", "name", "slug"]);
 
 export const list = async (
     query: QueryWarehouseDTO,
@@ -67,11 +71,11 @@ export const list = async (
         ...(query.type && { type: { has: query.type } }),
     };
 
-    const sortBy    = query.sortBy    ?? "updated_at";
-    const sortOrder = query.sortOrder ?? "desc";
+    const sortKey = WAREHOUSE_SORT_KEYS.has(String(query.sortBy)) ? query.sortBy! : "updated_at";
+    const sortDir = query.sortOrder === "asc" ? "asc" : "desc";
 
     const [items, total] = await Promise.all([
-        prisma.warehouse.findMany({ where, skip, take, orderBy: { [sortBy]: sortOrder } }),
+        prisma.warehouse.findMany({ where, skip, take, orderBy: { [sortKey]: sortDir } }),
         prisma.warehouse.count({ where }),
     ]);
 
@@ -101,8 +105,8 @@ export const create = async (
                 slug,
                 name:       data.name,
                 type:       data.type,
-                address:    data.address   ?? null,
-                latitude:   data.latitude  != null ? Number(data.latitude)  : null,
+                address:    data.address  != null ? String(data.address)  : null,
+                latitude:   data.latitude != null ? Number(data.latitude)  : null,
                 longitude:  data.longitude != null ? Number(data.longitude) : null,
                 updated_by: actorEmail,
             },
@@ -127,7 +131,7 @@ export const update = async (
             data: {
                 ...(data.name      !== undefined && { name:      data.name }),
                 ...(data.type      !== undefined && { type:      data.type }),
-                ...(data.address   !== undefined && { address:   data.address   ?? null }),
+                ...(data.address   !== undefined && { address:   data.address   != null ? String(data.address)   : null }),
                 ...(data.latitude  !== undefined && { latitude:  data.latitude  != null ? Number(data.latitude)  : null }),
                 ...(data.longitude !== undefined && { longitude: data.longitude != null ? Number(data.longitude) : null }),
                 updated_by: actorEmail,

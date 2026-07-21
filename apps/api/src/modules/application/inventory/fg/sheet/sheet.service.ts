@@ -16,7 +16,7 @@ import type {
     ResponseResyncFailedFGSheetDTO,
     ResyncAllProgress,
     ResponseResyncAllFGSheetDTO,
-    ResponseFGSheetResyncAllStatusDTO,
+    ResponseResyncAllStatusFGSheetDTO,
     FGSheetResyncState,
 } from "./sheet.schema.js";
 
@@ -106,15 +106,15 @@ export const resyncFailed = async (): Promise<ResponseResyncFailedFGSheetDTO> =>
         });
     }
 
-    let enqueued = 0;
+    const toEnqueue = [];
     for (const f of failures) {
         if (!existSet.has(f.fg_id)) continue;
         const payload = FGSheetSyncJobSchema.parse({ action: f.action, fgId: f.fg_id });
         if (payload.action === "resync_all") continue;
-        await enqueueFGSheetSync(payload);
-        enqueued++;
+        toEnqueue.push(payload);
     }
-    return { enqueued, total };
+    await Promise.all(toEnqueue.map(p => enqueueFGSheetSync(p)));
+    return { enqueued: toEnqueue.length, total };
 };
 
 export const processResyncAll = async (job: Job): Promise<ResyncAllProgress> => {
@@ -159,7 +159,7 @@ export const resyncAll = async (): Promise<ResponseResyncAllFGSheetDTO> => {
     return { jobId: RESYNC_ALL_JOB_ID, state: "queued" };
 };
 
-export const getResyncAllStatus = async (): Promise<ResponseFGSheetResyncAllStatusDTO> => {
+export const getResyncAllStatus = async (): Promise<ResponseResyncAllStatusFGSheetDTO> => {
     const job = await getQueue().getJob(RESYNC_ALL_JOB_ID);
     if (!job) throw new NotFoundError("Job resync tidak ditemukan");
     const rawState = await job.getState();

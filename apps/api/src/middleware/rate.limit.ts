@@ -1,6 +1,7 @@
 import type { MiddlewareHandler } from "hono";
 import { getConnInfo } from "hono/bun";
 import { redisClient } from "../config/redis.js";
+import { env } from "../config/env.js";
 import { logger } from "../lib/logger.js";
 import { AppError } from "../lib/errors.js";
 
@@ -48,6 +49,9 @@ export function rateLimiter(opts: RateLimiterOptions): MiddlewareHandler {
     const windowMs = interval * 1000;
 
     return async (c, next) => {
+        // Skip rate limiting in test environment to avoid test pollution
+        if (env.NODE_ENV === "test") return next();
+
         // Use getConnInfo for trusted IP — x-forwarded-for can be spoofed
         let ip = "127.0.0.1";
         try {

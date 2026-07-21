@@ -13,7 +13,7 @@ import type {
     ResponseEnqueueRMSheetSyncDTO,
     ResponseResyncFailedRMSheetDTO,
     ResponseResyncAllRMSheetDTO,
-    ResponseRMSheetResyncAllStatusDTO,
+    ResponseResyncAllStatusRMSheetDTO,
     ResyncAllProgress,
     RMSheetResyncState,
 } from "./sheet.schema.js";
@@ -145,7 +145,7 @@ export const resyncFailed = async (): Promise<ResponseResyncFailedRMSheetDTO> =>
         });
     }
 
-    let enqueued = 0;
+    const toEnqueue = [];
     for (const f of failures) {
         const rm = existMap.get(f.raw_material_id);
         if (!rm) continue;
@@ -155,10 +155,10 @@ export const resyncFailed = async (): Promise<ResponseResyncFailedRMSheetDTO> =>
             : { action: "upsert" as const, rawMaterialId: rm.id };
         const parsed = RMSheetSyncJobSchema.safeParse(payload);
         if (!parsed.success || parsed.data.action === "resync_all") continue;
-        await enqueueRMSheetSync(parsed.data);
-        enqueued++;
+        toEnqueue.push(parsed.data);
     }
-    return { enqueued, total };
+    await Promise.all(toEnqueue.map(p => enqueueRMSheetSync(p)));
+    return { enqueued: toEnqueue.length, total };
 };
 
 export const resyncAll = async (): Promise<ResponseResyncAllRMSheetDTO> => {
@@ -168,7 +168,7 @@ export const resyncAll = async (): Promise<ResponseResyncAllRMSheetDTO> => {
     return { jobId: RESYNC_ALL_JOB_ID, state: "queued" };
 };
 
-export const getResyncAllStatus = async (): Promise<ResponseRMSheetResyncAllStatusDTO> => {
+export const getResyncAllStatus = async (): Promise<ResponseResyncAllStatusRMSheetDTO> => {
     const job = await getQueue().getJob(RESYNC_ALL_JOB_ID);
     if (!job) throw new NotFoundError("Job resync tidak ditemukan");
     const rawState = await job.getState();

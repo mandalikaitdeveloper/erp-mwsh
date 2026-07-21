@@ -46,6 +46,7 @@ const generateOutletSlug = async (name: string): Promise<string> => {
     let slug = base;
     let counter = 2;
     while (await prisma.outlet.findFirst({ where: { slug }, select: { id: true } })) {
+        if (counter > 100) throw new BadRequestError("Gagal generate slug unik — terlalu banyak duplikasi");
         slug = `${base}-${counter++}`;
     }
     return slug;
@@ -59,6 +60,7 @@ const generateOutletCode = async (name: string): Promise<string> => {
     let code = base;
     let counter = 2;
     while (await prisma.outlet.findFirst({ where: { code }, select: { id: true } })) {
+        if (counter > 100) throw new BadRequestError("Gagal generate code unik — terlalu banyak duplikasi");
         code = `${base}-${counter++}`;
     }
     return code;
@@ -87,6 +89,8 @@ const resolveSupplyWarehouses = async (
     return slugs.map((s) => bySlug.get(s)!.id);
 };
 
+const OUTLET_SORT_KEYS = new Set(["updated_at", "created_at", "name", "code", "slug", "type"]);
+
 export const list = async (
     query: QueryOutletDTO,
 ): Promise<PaginatedResponse<ResponseOutletDTO, QueryOutletDTO>> => {
@@ -103,11 +107,11 @@ export const list = async (
         }),
     };
 
-    const sortBy    = query.sortBy    ?? "updated_at";
-    const sortOrder = query.sortOrder ?? "desc";
+    const sortKey = OUTLET_SORT_KEYS.has(String(query.sortBy)) ? query.sortBy! : "updated_at";
+    const sortDir = query.sortOrder === "asc" ? "asc" : "desc";
 
     const [items, total] = await Promise.all([
-        prisma.outlet.findMany({ where, skip, take, orderBy: { [sortBy]: sortOrder }, include: supplyInclude }),
+        prisma.outlet.findMany({ where, skip, take, orderBy: { [sortKey]: sortDir }, include: supplyInclude }),
         prisma.outlet.count({ where }),
     ]);
 

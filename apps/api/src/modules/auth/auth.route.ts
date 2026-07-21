@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { originGuard } from "../../middleware/origin.js";
 import { authenticate } from "../../middleware/auth.js";
+import { rateLimiter } from "../../middleware/rate.limit.js";
 import { validate } from "../../lib/validator.js";
 import { RequestLoginSchema, RequestRefreshSchema } from "./auth.schema.js";
 import {
@@ -15,9 +16,9 @@ type Variables = { user: RequestUser };
 
 const authRoute = new Hono<{ Variables: Variables }>();
 
-authRoute.post('/login',    validate('json', RequestLoginSchema),    loginHandler);
-authRoute.post('/refresh',  originGuard, validate('json', RequestRefreshSchema), refreshHandler);
-authRoute.post('/logout',   originGuard, validate('json', RequestRefreshSchema),  logoutHandler);
+authRoute.post('/login',    validate('json', RequestLoginSchema),                            loginHandler);
+authRoute.post('/refresh',  rateLimiter({ maxRequests: 30, interval: 60, temporaryBlockDuration: 600 }), originGuard, validate('json', RequestRefreshSchema), refreshHandler);
+authRoute.post('/logout',   originGuard, validate('json', RequestRefreshSchema),             logoutHandler);
 authRoute.get("/me", authenticate, meHandler);
 
 export default authRoute;

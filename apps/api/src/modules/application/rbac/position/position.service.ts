@@ -90,15 +90,22 @@ export async function updatePosition(
     id: string,
     data: Partial<Omit<RequestPositionDTO, "permissions">>,
 ) {
-    await getPosition(id);
-
-    if (data.name) {
-        await assertPositionNameAvailable(data.name, id);
-    }
-
     try {
-        return await prisma.position.update({ where: { id }, data, include: { division: true } });
-    } catch (err: unknown) {
+        return await prisma.$transaction(async (tx) => {
+            const pos = await tx.position.findFirst({ where: { id, deleted_at: null } });
+            if (!pos) throw new NotFoundError("Position tidak ditemukan");
+
+            if (data.name) {
+                const existing = await tx.position.findFirst({
+                    where: { name: { equals: data.name, mode: "insensitive" }, NOT: { id } },
+                });
+                if (existing) throw new ConflictError("Nama Position sudah digunakan");
+            }
+
+            return tx.position.update({ where: { id }, data, include: { division: true } });
+        });
+    } catch (err) {
+        if (err instanceof ConflictError || err instanceof NotFoundError) throw err;
         if (isPrismaUniqueError(err)) throw new ConflictError("Slug sudah digunakan");
         throw err;
     }
@@ -121,41 +128,40 @@ export async function updatePositionPermissions(id: string, permissions: string[
 }
 
 export async function softDeletePosition(id: string) {
-    const pos = await getPosition(id);
-    if (pos.is_system) throw new ForbiddenError("System position tidak bisa dihapus");
-
-    // Account has no soft delete — any row (including SUSPENDED) still occupies
-    // this position and must block removal.
-    const activeAccounts = await prisma.account.count({
-        where: { position_id: id },
-    });
-    if (activeAccounts > 0)
-        throw new ConflictError(`Position digunakan oleh ${activeAccounts} akun aktif`);
-
     try {
-        return await prisma.position.update({ where: { id }, data: { deleted_at: new Date() } });
+        return await prisma.$transaction(async (tx) => {
+            const pos = await tx.position.findFirst({ where: { id, deleted_at: null }, include: { division: true } });
+            if (!pos) throw new NotFoundError("Position tidak ditemukan");
+            if (pos.is_system) throw new ForbiddenError("System position tidak bisa dihapus");
+
+            const activeAccounts = await tx.account.count({ where: { position_id: id } });
+            if (activeAccounts > 0)
+                throw new ConflictError(`Position digunakan oleh ${activeAccounts} akun aktif`);
+
+            return tx.position.update({ where: { id }, data: { deleted_at: new Date() } });
+        });
     } catch (err) {
+        if (err instanceof ConflictError || err instanceof NotFoundError || err instanceof ForbiddenError) throw err;
         if (isPrismaNotFoundError(err)) throw new NotFoundError("Position tidak ditemukan");
         throw err;
     }
 }
 
 export async function hardDeletePosition(id: string) {
-    // No deleted_at filter — hard delete must work on both visible and soft-deleted positions
-    const pos = await prisma.position.findFirst({ where: { id }, include: { division: true } });
-    if (!pos) throw new NotFoundError("Position tidak ditemukan");
-
-    if (pos.is_system) throw new ForbiddenError("System position tidak bisa dihapus");
-
-    const activeAccounts = await prisma.account.count({
-        where: { position_id: id },
-    });
-    if (activeAccounts > 0)
-        throw new ConflictError(`Position digunakan oleh ${activeAccounts} akun aktif`);
-
     try {
-        return await prisma.position.delete({ where: { id } });
+        return await prisma.$transaction(async (tx) => {
+            const pos = await tx.position.findFirst({ where: { id }, include: { division: true } });
+            if (!pos) throw new NotFoundError("Position tidak ditemukan");
+            if (pos.is_system) throw new ForbiddenError("System position tidak bisa dihapus");
+
+            const activeAccounts = await tx.account.count({ where: { position_id: id } });
+            if (activeAccounts > 0)
+                throw new ConflictError(`Position digunakan oleh ${activeAccounts} akun aktif`);
+
+            return tx.position.delete({ where: { id } });
+        });
     } catch (err) {
+        if (err instanceof ConflictError || err instanceof NotFoundError || err instanceof ForbiddenError) throw err;
         if (isPrismaNotFoundError(err)) throw new NotFoundError("Position tidak ditemukan");
         throw err;
     }

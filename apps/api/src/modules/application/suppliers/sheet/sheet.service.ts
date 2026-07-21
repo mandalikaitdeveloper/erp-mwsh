@@ -158,15 +158,15 @@ export const resyncFailed = async (): Promise<ResponseResyncFailedSupplierSheetD
         });
     }
 
-    let enqueued = 0;
+    const toEnqueue: Array<SupplierSheetRecordSyncJobDTO> = [];
     for (const id of ids) {
         const s = byId.get(id);
         if (!s || s.is_fragrance) continue;
         const action = s.deleted_at !== null ? "delete" as const : "upsert" as const;
-        await enqueueSupplierSheetSync({ action, supplierId: s.id, slug: s.slug });
-        enqueued++;
+        toEnqueue.push({ action, supplierId: s.id, slug: s.slug });
     }
-    return { enqueued, total };
+    await Promise.all(toEnqueue.map(p => enqueueSupplierSheetSync(p)));
+    return { enqueued: toEnqueue.length, total };
 };
 
 export const processResyncAll = async (job: Job): Promise<SupplierResyncAllProgress> => {

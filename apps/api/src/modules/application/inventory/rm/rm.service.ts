@@ -4,6 +4,7 @@ import { normalizeSlug } from "../../../../lib/utils/normalize-slug.js";
 import { getOrCreateUnit, getOrCreateRMCategory } from "../../../../lib/get-or-create.js";
 import { BadRequestError, NotFoundError } from "../../../../lib/errors.js";
 import { isPrismaUniqueError, isPrismaNotFoundError } from "../../../../lib/prisma-errors.js";
+import { workbookToCsvBuffer } from "../../../../lib/csv.js";
 import type { Prisma } from "@prisma/client";
 import type { PaginatedResponse } from "../../../../types/index.js";
 import type {
@@ -117,6 +118,7 @@ const generateRMSlug = async (tx: Prisma.TransactionClient, name: string): Promi
     let slug = base;
     let counter = 2;
     while (await tx.rawMaterial.findFirst({ where: { slug } })) {
+        if (counter > 100) throw new BadRequestError("Gagal generate slug unik — terlalu banyak duplikasi");
         slug = `${base}-${counter++}`;
     }
     return slug;
@@ -434,8 +436,7 @@ export const exportCsv = async (query: QueryRMDTO, rates: RatesMap): Promise<Buf
 
     rows.forEach((row) => sheet.addRow(row));
 
-    // reason: ExcelJS types declare writeBuffer() → CsvStream, but runtime value is Buffer
-    const csvBuf = await (wb.csv.writeBuffer() as unknown as Promise<Buffer>);
+    const csvBuf = await workbookToCsvBuffer(wb);
     const bom    = Buffer.from('\uFEFF', 'utf8');
     return Buffer.concat([bom, csvBuf]);
 };
