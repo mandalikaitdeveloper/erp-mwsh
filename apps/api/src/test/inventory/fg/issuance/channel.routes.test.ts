@@ -156,7 +156,7 @@ describe("FG Issuance Channel routes", () => {
         expect(body.data.deleted).toBe(true);
     });
 
-    test("DELETE /:id with issuances → 400", async () => {
+    test("DELETE /:id with issuances → 409 CHANNEL_HAS_ISSUANCES", async () => {
         const ch = await prisma.fGIssuanceChannel.findFirstOrThrow({ where: { code: "RT-CH-001" } });
         const size = await prisma.finishGoodSize.upsert({
             where: { size: 999 },
@@ -199,6 +199,9 @@ describe("FG Issuance Channel routes", () => {
             method: "DELETE",
             headers: auth(superToken),
         });
-        expect(res.status).toBe(400);
+        expect(res.status).toBe(409);
+        const body = await res.json();
+        expect(body.error).toBe("ConflictError");
+        expect(body.message).toBe("Channel tidak dapat dihapus karena masih memiliki data pengeluaran");
     });
 });
