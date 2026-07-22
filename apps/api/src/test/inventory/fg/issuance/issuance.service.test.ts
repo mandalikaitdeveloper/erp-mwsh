@@ -234,6 +234,21 @@ describe("issuanceService.bulkUpsert", () => {
 });
 
 describe("issuanceService.list", () => {
+    test("excludes PENDING FG", async () => {
+        const fg = await createFg("LIST_PENDING", "PENDING");
+        const channel = await createChannel("LIST_PENDING");
+        const current = period(0);
+        await prisma.fGIssuance.create({
+            data: { fg_id: fg.id, channel_id: channel.id, ...current, qty: 20, created_by: ACTOR, updated_by: ACTOR },
+        });
+
+        const result = await issuanceService.list({
+            fg_slug: fg.slug, page: 1, take: 10, sortBy: "total_qty", sortOrder: "desc",
+        });
+
+        expect(result.items).toEqual([]);
+    });
+
     test("excludes soft-deleted FG while preserving its issuance rows", async () => {
         const fg = await createFg("LIST_DELETED");
         const channel = await createChannel("LIST_DELETED");
@@ -313,6 +328,21 @@ describe("issuanceService.list", () => {
 });
 
 describe("issuanceService.rekap", () => {
+    test("excludes PENDING FG", async () => {
+        const fg = await createFg("REKAP_PENDING", "PENDING");
+        const channel = await createChannel("REKAP_PENDING");
+        const current = period(0);
+        await prisma.fGIssuance.create({
+            data: { fg_id: fg.id, channel_id: channel.id, ...current, qty: 20, created_by: ACTOR, updated_by: ACTOR },
+        });
+
+        const result = await issuanceService.rekap({
+            ...current, fg_slug: fg.slug, page: 1, take: 25, sortBy: "total_qty", sortOrder: "desc",
+        });
+
+        expect(result.items).toEqual([]);
+    });
+
     test("excludes soft-deleted FG", async () => {
         const fg = await createFg("REKAP_DELETED");
         const channel = await createChannel("REKAP_DELETED");
@@ -341,5 +371,97 @@ describe("issuanceService.rekap", () => {
 
         expect(result).toMatchObject(current);
         expect(result).not.toHaveProperty("query");
+    });
+});
+
+describe("issuanceService.list pagination bounds", () => {
+    test("list returns only the requested page with the full matching total", async () => {
+        const channel = await createChannel("LIST_PG");
+        const current = period(0);
+        const fgs = await Promise.all(["PG1", "PG2", "PG3"].map((suffix) => createFg(`LIST_${suffix}`)));
+        for (const [index, fg] of fgs.entries()) {
+            await prisma.fGIssuance.create({
+                data: {
+                    fg_id: fg.id,
+                    channel_id: channel.id,
+                    ...current,
+                    qty: (index + 1) * 10,
+                    created_by: ACTOR,
+                },
+            });
+        }
+
+        const page = await issuanceService.list({
+            page: 1,
+            take: 2,
+            sortBy: "fg_code",
+            sortOrder: "asc",
+            start_year: current.year,
+            start_month: current.month,
+            end_year: current.year,
+            end_month: current.month,
+            channel_code: channel.code,
+            search: "Issuance Service LIST_PG",
+        });
+
+        expect(page.items).toHaveLength(2);
+        expect(page.total).toBe(3);
+        expect(page.items[0]!.fg_code < page.items[1]!.fg_code).toBe(true);
+    });
+
+    test("list total_qty sort uses the summed quantity in the filtered window", async () => {
+        const channel = await createChannel("LIST_SORT");
+        const current = period(0);
+        const fgLow = await createFg("LIST_SORT_LOW");
+        const fgHigh = await createFg("LIST_SORT_HIGH");
+        await prisma.fGIssuance.create({
+            data: { fg_id: fgLow.id, channel_id: channel.id, ...current, qty: 1, created_by: ACTOR },
+        });
+        await prisma.fGIssuance.create({
+            data: { fg_id: fgHigh.id, channel_id: channel.id, ...current, qty: 999, created_by: ACTOR },
+        });
+
+        const result = await issuanceService.list({
+            page: 1,
+            take: 10,
+            sortBy: "total_qty",
+            sortOrder: "desc",
+            start_year: current.year,
+            start_month: current.month,
+            end_year: current.year,
+            end_month: current.month,
+            channel_code: channel.code,
+            search: "Issuance Service LIST_SORT_",
+        });
+
+        expect(result.items.map((item) => item.fg_code)).toEqual([fgHigh.code, fgLow.code]);
+    });
+
+    test("list preserves the full total when the requested page is empty", async () => {
+        const channel = await createChannel("LIST_EMPTY_PAGE");
+        const current = period(0);
+        const fg = await createFg("LIST_EMPTY_PAGE");
+        await prisma.fGIssuance.create({
+            data: { fg_id: fg.id, channel_id: channel.id, ...current, qty: 1, created_by: ACTOR },
+        });
+
+        const result = await issuanceService.list({
+            page: 2,
+            take: 10,
+            start_year: current.year,
+            start_month: current.month,
+            end_year: current.year,
+            end_month: current.month,
+            channel_code: channel.code,
+            search: "Issuance Service LIST_EMPTY_PAGE",
+        });
+
+        expect(result.items).toEqual([]);
+        expect(result.total).toBe(1);
+    });
+
+    test("rejects when the full match count exceeds EXPORT_MAX_ROWS", () => {
+        expect(() => issuanceService.assertRowLimit(issuanceService.EXPORT_MAX_ROWS + 1, "Finish Good"))
+            .toThrow(expect.objectContaining({ statusCode: 400 }));
     });
 });

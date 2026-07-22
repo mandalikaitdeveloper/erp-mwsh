@@ -6,9 +6,9 @@ import { BadRequestError, ConflictError, NotFoundError } from "../../../../../li
 import type {
     RequestIssuanceBulkDTO, ResponseFGIssuanceDTO,
     QueryIssuanceDTO, QueryIssuanceRekapDTO, RekapItemDTO,
-    LockIssuanceDTO,
+    LockIssuanceDTO, ResponseLockIssuanceDTO,
 } from "./issuance.schema.js";
-import { FG_ISSUANCE_IMPORT_HEADERS } from "./issuance.schema.js";
+import { FG_ISSUANCE_IMPORT_HEADERS } from "./import/import.schema.js";
 
 const issuanceInclude = {
     channel: { select: { code: true, name: true } },
@@ -27,25 +27,45 @@ const fgSelect = {
 
 type FGWithSize = Prisma.FinishGoodGetPayload<{ select: typeof fgSelect }>;
 
-const mapRekapItem = (
-    fg: FGWithSize,
-    issuances: IssuanceWithChannel[],
-): RekapItemDTO => {
-    let total_qty = 0;
-    const channels = issuances.map((i) => {
-        total_qty += i.qty;
-        return { channel_code: i.channel.code, channel_name: i.channel.name, qty: i.qty };
-    });
-    const locked = issuances.find((i) => i.locked_at);
+const mapCommonResponse = (fg: FGWithSize, issuances: IssuanceWithChannel[]) => {
+    const lockedIssuance = issuances.find((issuance) => issuance.locked_at);
     return {
         fg_slug: fg.slug,
         fg_code: fg.code,
         fg_name: fg.name,
         fg_size: fg.size?.size ?? null,
+        locked_at: lockedIssuance?.locked_at ?? null,
+        locked_by: lockedIssuance?.locked_by ?? null,
+    };
+};
+
+const groupIssuancesByFg = (issuances: IssuanceWithChannel[]): Map<string, IssuanceWithChannel[]> => {
+    const grouped = new Map<string, IssuanceWithChannel[]>();
+    for (const issuance of issuances) {
+        const rows = grouped.get(issuance.fg_id) ?? [];
+        rows.push(issuance);
+        grouped.set(issuance.fg_id, rows);
+    }
+    return grouped;
+};
+
+const mapRekapItem = (
+    fg: FGWithSize,
+    issuances: IssuanceWithChannel[],
+): RekapItemDTO => {
+    let total_qty = 0;
+    const channels = issuances.map((issuance) => {
+        total_qty += issuance.qty;
+        return {
+            channel_code: issuance.channel.code,
+            channel_name: issuance.channel.name,
+            qty: issuance.qty,
+        };
+    });
+    return {
+        ...mapCommonResponse(fg, issuances),
         channels,
         total_qty,
-        locked_at: locked?.locked_at ?? null,
-        locked_by: locked?.locked_by ?? null,
     };
 };
 
@@ -57,22 +77,17 @@ const mapResponse = (
     const channelMap = new Map<string, string>();
     let total_qty = 0;
 
-    for (const i of issuances) {
-        const key = `${i.year}-${i.month}`;
-        periodMap.set(key, (periodMap.get(key) ?? 0) + i.qty);
-        if (!channelMap.has(i.channel.code)) {
-            channelMap.set(i.channel.code, i.channel.name);
+    for (const issuance of issuances) {
+        const key = `${issuance.year}-${issuance.month}`;
+        periodMap.set(key, (periodMap.get(key) ?? 0) + issuance.qty);
+        if (!channelMap.has(issuance.channel.code)) {
+            channelMap.set(issuance.channel.code, issuance.channel.name);
         }
-        total_qty += i.qty;
+        total_qty += issuance.qty;
     }
 
-    const locked = issuances.find((i) => i.locked_at);
-
     return {
-        fg_slug: fg.slug,
-        fg_code: fg.code,
-        fg_name: fg.name,
-        fg_size: fg.size?.size ?? null,
+        ...mapCommonResponse(fg, issuances),
         period_qtys: Array.from(periodMap.entries())
             .map(([k, qty]) => {
                 const [y, m] = k.split("-").map(Number);
@@ -81,8 +96,6 @@ const mapResponse = (
             .sort((a, b) => b.year - a.year || b.month - a.month),
         channels: Array.from(channelMap.entries()).map(([code, name]) => ({ code, name })),
         total_qty,
-        locked_at: locked?.locked_at ?? null,
-        locked_by: locked?.locked_by ?? null,
         updated_at: issuances.reduce(
             (latest, issuance) => issuance.updated_at > latest ? issuance.updated_at : latest,
             issuances[0]?.updated_at ?? fg.updated_at,
@@ -93,7 +106,6 @@ const mapResponse = (
 const REKAP_SORT_KEYS = new Set(["fg_code", "fg_name", "total_qty"]);
 const LIST_SORT_KEYS = new Set(["fg_code", "fg_name", "total_qty", "updated_at"]);
 export const EXPORT_MAX_ROWS = 50_000;
-const AGGREGATION_MAX_ROWS = 50_000;
 
 const periodValue = (year: number, month: number) => year * 12 + month;
 
@@ -109,46 +121,126 @@ const resolveDefaultRange = () => {
     };
 };
 
-const buildPeriodFilter = (query: QueryIssuanceDTO): Prisma.FGIssuanceWhereInput => {
+const resolveListPeriodRange = (query: QueryIssuanceDTO) => {
     const fallback = resolveDefaultRange();
-    const startYear = query.start_year ?? fallback.startYear;
-    const startMonth = query.start_month ?? (query.start_year ? 1 : fallback.startMonth);
-    const endYear = query.end_year ?? fallback.endYear;
-    const endMonth = query.end_month ?? (query.end_year ? 12 : fallback.endMonth);
-
     return {
-        AND: [
-            { OR: [{ year: { gt: startYear } }, { year: startYear, month: { gte: startMonth } }] },
-            { OR: [{ year: { lt: endYear } }, { year: endYear, month: { lte: endMonth } }] },
-        ],
+        startYear: query.start_year ?? fallback.startYear,
+        startMonth: query.start_month ?? (query.start_year ? 1 : fallback.startMonth),
+        endYear: query.end_year ?? fallback.endYear,
+        endMonth: query.end_month ?? (query.end_year ? 12 : fallback.endMonth),
     };
 };
 
-const buildListFilters = (query: QueryIssuanceDTO): {
-    fgWhere: Prisma.FinishGoodWhereInput;
-    issuanceWhere: Prisma.FGIssuanceWhereInput;
-} => {
-    const issuanceWhere: Prisma.FGIssuanceWhereInput = {
-        ...buildPeriodFilter(query),
-        ...(query.channel_code && { channel: { code: query.channel_code } }),
-    };
+const escapeLike = (value: string): string => value.replace(/[\\%_]/g, (character) => `\\${character}`);
+
+const LIST_ORDER_EXPR: Record<string, Prisma.Sql> = {
+    fg_code: Prisma.sql`fg.code`,
+    fg_name: Prisma.sql`fg.name`,
+    total_qty: Prisma.sql`COALESCE(SUM(iss.qty), 0)`,
+    updated_at: Prisma.sql`MAX(iss.updated_at)`,
+};
+
+const REKAP_ORDER_EXPR: Record<string, Prisma.Sql> = {
+    fg_code: Prisma.sql`fg.code`,
+    fg_name: Prisma.sql`fg.name`,
+    total_qty: Prisma.sql`COALESCE(SUM(iss.qty), 0)`,
+};
+
+type PagedFgIds = { ids: string[]; total: number };
+
+const runPagedFgIdsQuery = async (sql: Prisma.Sql): Promise<PagedFgIds> => {
+    const rows = await prisma.$queryRaw<Array<{ id: string | null; full_count: number }>>(sql);
     return {
-        issuanceWhere,
-        fgWhere: {
-            fg_issuances: { some: issuanceWhere },
-            deleted_at: null,
-            ...(query.search && { name: { contains: query.search, mode: "insensitive" } }),
-            ...(query.fg_slug && { slug: query.fg_slug }),
-        },
+        ids: rows.flatMap((row) => row.id === null ? [] : [row.id]),
+        total: rows.length > 0 ? rows[0]!.full_count : 0,
     };
 };
 
-const buildRekapWhere = (query: QueryIssuanceRekapDTO): Prisma.FinishGoodWhereInput => ({
-    fg_issuances: { some: { year: query.year, month: query.month } },
-    deleted_at: null,
-    ...(query.search && { name: { contains: query.search, mode: "insensitive" } }),
-    ...(query.fg_slug && { slug: query.fg_slug }),
-});
+const paginateListFgIds = async (query: QueryIssuanceDTO): Promise<PagedFgIds> => {
+    const { startYear, startMonth, endYear, endMonth } = resolveListPeriodRange(query);
+    const { skip, take } = GetPagination(Number(query.page ?? 1), Number(query.take ?? 10));
+    const sortKey = LIST_SORT_KEYS.has(String(query.sortBy)) ? query.sortBy! : "total_qty";
+    const orderExpr = LIST_ORDER_EXPR[sortKey]!;
+    const sortDir = query.sortOrder === "asc" ? Prisma.sql`ASC` : Prisma.sql`DESC`;
+
+    const searchClause = query.search
+        ? Prisma.sql`AND fg.name ILIKE ${`%${escapeLike(query.search)}%`} ESCAPE '\\'`
+        : Prisma.empty;
+    const slugClause = query.fg_slug ? Prisma.sql`AND fg.slug = ${query.fg_slug}` : Prisma.empty;
+    const channelClause = query.channel_code ? Prisma.sql`AND ch.code = ${query.channel_code}` : Prisma.empty;
+
+    return runPagedFgIdsQuery(Prisma.sql`
+        WITH filtered AS (
+            SELECT fg.id, fg.slug, ${orderExpr} AS sort_value
+            FROM finish_goods fg
+            INNER JOIN fg_issuances iss
+                    ON iss.fg_id = fg.id
+                   AND (iss.year > ${startYear} OR (iss.year = ${startYear} AND iss.month >= ${startMonth}))
+                   AND (iss.year < ${endYear} OR (iss.year = ${endYear} AND iss.month <= ${endMonth}))
+            INNER JOIN fg_issuance_channels ch ON ch.id = iss.channel_id
+            WHERE fg.deleted_at IS NULL
+              AND fg.status <> 'PENDING'
+              ${searchClause}
+              ${slugClause}
+              ${channelClause}
+            GROUP BY fg.id
+        ), page_rows AS (
+            SELECT id, ROW_NUMBER() OVER (ORDER BY sort_value ${sortDir}, slug ASC) AS page_order
+            FROM filtered
+            ORDER BY sort_value ${sortDir}, slug ASC
+            LIMIT ${take} OFFSET ${skip}
+        )
+        SELECT page_rows.id, (SELECT COUNT(*)::int FROM filtered) AS full_count
+        FROM (SELECT 1) sentinel
+        LEFT JOIN page_rows ON TRUE
+        ORDER BY page_rows.page_order
+    `);
+};
+
+const paginateRekapFgIds = async (query: QueryIssuanceRekapDTO): Promise<PagedFgIds> => {
+    const { skip, take } = GetPagination(Number(query.page ?? 1), Number(query.take ?? 25));
+    const sortKey = REKAP_SORT_KEYS.has(String(query.sortBy)) ? query.sortBy! : "total_qty";
+    const orderExpr = REKAP_ORDER_EXPR[sortKey]!;
+    const sortDir = query.sortOrder === "asc" ? Prisma.sql`ASC` : Prisma.sql`DESC`;
+
+    const searchClause = query.search
+        ? Prisma.sql`AND fg.name ILIKE ${`%${escapeLike(query.search)}%`} ESCAPE '\\'`
+        : Prisma.empty;
+    const slugClause = query.fg_slug ? Prisma.sql`AND fg.slug = ${query.fg_slug}` : Prisma.empty;
+
+    return runPagedFgIdsQuery(Prisma.sql`
+        WITH filtered AS (
+            SELECT fg.id, fg.slug, ${orderExpr} AS sort_value
+            FROM finish_goods fg
+            INNER JOIN fg_issuances iss
+                    ON iss.fg_id = fg.id
+                   AND iss.year = ${query.year}
+                   AND iss.month = ${query.month}
+            WHERE fg.deleted_at IS NULL
+              AND fg.status <> 'PENDING'
+              ${searchClause}
+              ${slugClause}
+            GROUP BY fg.id
+        ), page_rows AS (
+            SELECT id, ROW_NUMBER() OVER (ORDER BY sort_value ${sortDir}, slug ASC) AS page_order
+            FROM filtered
+            ORDER BY sort_value ${sortDir}, slug ASC
+            LIMIT ${take} OFFSET ${skip}
+        )
+        SELECT page_rows.id, (SELECT COUNT(*)::int FROM filtered) AS full_count
+        FROM (SELECT 1) sentinel
+        LEFT JOIN page_rows ON TRUE
+        ORDER BY page_rows.page_order
+    `);
+};
+
+export const assertRowLimit = (total: number, noun: string): void => {
+    if (total > EXPORT_MAX_ROWS) {
+        throw new BadRequestError(
+            `Data terlalu besar (${total} ${noun}). Gunakan filter. Maks ${EXPORT_MAX_ROWS} ${noun}.`,
+        );
+    }
+};
 
 export const throwIssuanceWriteError = (error: unknown): never => {
     const isWriteConflict = typeof error === "object"
@@ -200,44 +292,31 @@ export const bulkUpsert = async (
     }
 
     const fg = await resolveFg(data.fg_slug);
-    if (fg.status === "PENDING") {
-        throw new BadRequestError(
-            `Finish Good '${fg.code}' berstatus PENDING, tidak dapat menerima entry pengeluaran`,
-            "FG_STATUS_INVALID",
-        );
-    }
+    const channelCodes = data.items.map((item) => item.channel_code);
 
-    const channelCodes = data.items.map((i) => i.channel_code);
-    const channels = await prisma.fGIssuanceChannel.findMany({
-        where: { code: { in: channelCodes } },
-    });
-    const channelMap = new Map(channels.map((c) => [c.code, c]));
-    for (const code of channelCodes) {
-        const channel = channelMap.get(code);
-        if (!channel) throw new BadRequestError("Channel pengeluaran tidak ditemukan", "CHANNEL_NOT_FOUND");
-        if (!channel.is_active) {
-            throw new BadRequestError(`Channel pengeluaran '${code}' sedang tidak aktif`, "CHANNEL_INACTIVE");
-        }
-    }
-
-    let updated = 0;
     try {
-        await prisma.$transaction(async (tx) => {
+        return await prisma.$transaction(async (tx) => {
             const currentFg = await tx.finishGood.findFirst({
                 where: { id: fg.id, deleted_at: null },
-                select: { status: true },
+                select: { ...fgSelect, status: true },
             });
             if (!currentFg) throw new NotFoundError("Finish Good tidak ditemukan", "FG_NOT_FOUND");
             if (currentFg.status === "PENDING") {
                 throw new BadRequestError("Finish Good berstatus PENDING, tidak dapat menerima entry pengeluaran", "FG_STATUS_INVALID");
             }
             const currentChannels = await tx.fGIssuanceChannel.findMany({
-                where: { code: { in: channelCodes }, is_active: true },
+                where: { code: { in: channelCodes } },
             });
-            if (currentChannels.length !== channelCodes.length) {
-                throw new BadRequestError("Channel pengeluaran tidak ditemukan atau sedang tidak aktif", "CHANNEL_INACTIVE");
-            }
             const currentChannelMap = new Map(currentChannels.map((channel) => [channel.code, channel]));
+            for (const code of channelCodes) {
+                const channel = currentChannelMap.get(code);
+                if (!channel) {
+                    throw new BadRequestError("Channel pengeluaran tidak ditemukan", "CHANNEL_NOT_FOUND");
+                }
+                if (!channel.is_active) {
+                    throw new BadRequestError(`Channel pengeluaran '${code}' sedang tidak aktif`, "CHANNEL_INACTIVE");
+                }
+            }
             const existingRows = await tx.$queryRaw<Array<{ channel_id: number; locked_at: Date | null }>>`
                 SELECT channel_id, locked_at
                 FROM fg_issuances
@@ -256,6 +335,7 @@ export const bulkUpsert = async (
                 );
             }
 
+            let updated = 0;
             for (const item of data.items) {
                 const channel = currentChannelMap.get(item.channel_code);
                 if (!channel) continue;
@@ -281,30 +361,23 @@ export const bulkUpsert = async (
                 });
                 if (result) updated++;
             }
+
+            const savedIssuances = await tx.fGIssuance.findMany({
+                where: { fg_id: fg.id, year: data.year, month: data.month },
+                include: issuanceInclude,
+                orderBy: { channel: { code: "asc" } },
+            });
+            return { items: [mapResponse(currentFg, savedIssuances)], updated };
         }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
     } catch (error) {
         return throwIssuanceWriteError(error);
     }
-
-    const listResult = await list({
-        start_year: data.year,
-        start_month: data.month,
-        end_year: data.year,
-        end_month: data.month,
-        fg_slug: data.fg_slug,
-        page: 1,
-        take: 1,
-        sortBy: "fg_code",
-        sortOrder: "asc",
-    });
-
-    return { items: listResult.items, updated };
 };
 
 export const lock = async (
     data: LockIssuanceDTO,
     actorEmail: string,
-): Promise<{ affected: number }> => {
+): Promise<ResponseLockIssuanceDTO> => {
     const fg = await resolveFg(data.fg_slug);
     const channel = data.channel_code !== undefined ? await resolveChannel(data.channel_code) : null;
     const lockData = data.action === "lock"
@@ -328,53 +401,6 @@ export const lock = async (
     }
 };
 
-const fetchRekap = async (
-    query: QueryIssuanceRekapDTO,
-): Promise<{ items: RekapItemDTO[]; total: number; page: number; take: number }> => {
-    const { skip, take } = GetPagination(Number(query.page ?? 1), Number(query.take ?? 25));
-
-    const fgWhere = buildRekapWhere(query);
-
-    const sortDir = query.sortOrder === "asc" ? "asc" as const : "desc" as const;
-
-    const fgs = await prisma.finishGood.findMany({
-        where: fgWhere,
-        select: fgSelect,
-        take: AGGREGATION_MAX_ROWS + 1,
-    });
-    assertAggregationLimit(fgs.length);
-
-    const fgIds = fgs.map((f) => f.id);
-    const issuances = fgIds.length > 0
-        ? await prisma.fGIssuance.findMany({
-            where: { fg_id: { in: fgIds }, year: query.year, month: query.month },
-            include: issuanceInclude,
-            orderBy: { channel: { code: "asc" } },
-        })
-        : [];
-
-    const grouped = new Map<string, typeof issuances>();
-    for (const iss of issuances) {
-        const arr = grouped.get(iss.fg_id) ?? [];
-        arr.push(iss);
-        grouped.set(iss.fg_id, arr);
-    }
-
-    const items = fgs.map((fg) => mapRekapItem(fg, grouped.get(fg.id) ?? []));
-
-    const sortKey = REKAP_SORT_KEYS.has(String(query.sortBy)) ? query.sortBy! : "total_qty";
-    items.sort((a, b) => {
-        const comparison = sortKey === "total_qty"
-            ? a.total_qty - b.total_qty
-            : sortKey === "fg_name"
-                ? a.fg_name.localeCompare(b.fg_name)
-                : a.fg_code.localeCompare(b.fg_code);
-        return (sortDir === "desc" ? -comparison : comparison) || a.fg_slug.localeCompare(b.fg_slug);
-    });
-
-    return { items: items.slice(skip, skip + take), total: items.length, page: Number(query.page ?? 1), take };
-};
-
 const escapeCsv = (value: string | number): string => {
     const raw = String(value);
     const text = typeof value === "string" && /^[=+\-@]/.test(raw) ? `'${raw}` : raw;
@@ -389,101 +415,82 @@ const buildCsv = (rows: Array<{ code: string; qty: number }>): Buffer => {
     return Buffer.from(`\uFEFF${lines.join("\r\n")}\r\n`, "utf8");
 };
 
-const assertExportLimit = (total: number): void => {
-    if (total > EXPORT_MAX_ROWS) {
-        throw new BadRequestError(
-            `Data terlalu besar (${total} baris). Gunakan filter. Maks ${EXPORT_MAX_ROWS} baris.`,
-        );
-    }
-};
-
-const assertAggregationLimit = (total: number): void => {
-    if (total > AGGREGATION_MAX_ROWS) {
-        throw new BadRequestError(`Data terlalu besar. Gunakan filter. Maks ${AGGREGATION_MAX_ROWS} Finish Good.`);
-    }
-};
-
-export const loadBoundedExport = async <T>(
-    countRows: () => Promise<number>,
-    loadRows: () => Promise<T>,
-): Promise<T> => {
-    assertExportLimit(await countRows());
-    return loadRows();
-};
-
 export const rekap = async (
     query: QueryIssuanceRekapDTO,
 ): Promise<{ items: RekapItemDTO[]; total: number; year: number; month: number }> => {
-    const result = await fetchRekap(query);
-    return { items: result.items, total: result.total, year: query.year, month: query.month };
+    const { ids, total } = await paginateRekapFgIds(query);
+    assertRowLimit(total, "Finish Good");
+
+    const fgs = ids.length > 0
+        ? await prisma.finishGood.findMany({ where: { id: { in: ids } }, select: fgSelect })
+        : [];
+    const fgById = new Map(fgs.map((fg) => [fg.id, fg]));
+
+    const issuances = ids.length > 0
+        ? await prisma.fGIssuance.findMany({
+            where: { fg_id: { in: ids }, year: query.year, month: query.month },
+            include: issuanceInclude,
+            orderBy: { channel: { code: "asc" } },
+        })
+        : [];
+    const grouped = groupIssuancesByFg(issuances);
+
+    const items = ids
+        .map((id) => fgById.get(id))
+        .filter((fg): fg is FGWithSize => fg !== undefined)
+        .map((fg) => mapRekapItem(fg, grouped.get(fg.id) ?? []));
+
+    return { items, total, year: query.year, month: query.month };
 };
 
 export const list = async (
     query: QueryIssuanceDTO,
 ): Promise<{ items: ResponseFGIssuanceDTO[]; total: number; page: number; take: number }> => {
-    const { skip, take } = GetPagination(Number(query.page ?? 1), Number(query.take ?? 10));
+    const { ids, total } = await paginateListFgIds(query);
+    assertRowLimit(total, "Finish Good");
+    const { take } = GetPagination(Number(query.page ?? 1), Number(query.take ?? 10));
 
-    const { fgWhere, issuanceWhere } = buildListFilters(query);
+    const fgs = ids.length > 0
+        ? await prisma.finishGood.findMany({ where: { id: { in: ids } }, select: fgSelect })
+        : [];
+    const fgById = new Map(fgs.map((fg) => [fg.id, fg]));
 
-    const sortDir = query.sortOrder === "asc" ? "asc" as const : "desc" as const;
-
-    const fgs = await prisma.finishGood.findMany({
-        where: fgWhere,
-        select: fgSelect,
-        take: AGGREGATION_MAX_ROWS + 1,
-    });
-    assertAggregationLimit(fgs.length);
-
-    const fgIds = fgs.map((f) => f.id);
-    const issuances = fgIds.length > 0
+    const { startYear, startMonth, endYear, endMonth } = resolveListPeriodRange(query);
+    const issuanceWhere: Prisma.FGIssuanceWhereInput = {
+        AND: [
+            { OR: [{ year: { gt: startYear } }, { year: startYear, month: { gte: startMonth } }] },
+            { OR: [{ year: { lt: endYear } }, { year: endYear, month: { lte: endMonth } }] },
+        ],
+        ...(query.channel_code && { channel: { code: query.channel_code } }),
+    };
+    const issuances = ids.length > 0
         ? await prisma.fGIssuance.findMany({
-            where: { fg_id: { in: fgIds }, ...issuanceWhere },
+            where: { fg_id: { in: ids }, ...issuanceWhere },
             include: issuanceInclude,
             orderBy: [{ year: "desc" }, { month: "desc" }, { channel: { code: "asc" } }],
         })
         : [];
+    const grouped = groupIssuancesByFg(issuances);
 
-    const grouped = new Map<string, typeof issuances>();
-    for (const iss of issuances) {
-        const arr = grouped.get(iss.fg_id) ?? [];
-        arr.push(iss);
-        grouped.set(iss.fg_id, arr);
-    }
-
-    const items = fgs.map((fg) => mapResponse(fg, grouped.get(fg.id) ?? []));
-
-    const sortKey = LIST_SORT_KEYS.has(String(query.sortBy)) ? query.sortBy! : "total_qty";
-    items.sort((a, b) => {
-        const comparison = sortKey === "total_qty"
-            ? a.total_qty - b.total_qty
-            : sortKey === "fg_name"
-                ? a.fg_name.localeCompare(b.fg_name)
-                : sortKey === "updated_at"
-                    ? a.updated_at.getTime() - b.updated_at.getTime()
-                    : a.fg_code.localeCompare(b.fg_code);
-        return (sortDir === "desc" ? -comparison : comparison) || a.fg_slug.localeCompare(b.fg_slug);
-    });
+    const items = ids
+        .map((id) => fgById.get(id))
+        .filter((fg): fg is FGWithSize => fg !== undefined)
+        .map((fg) => mapResponse(fg, grouped.get(fg.id) ?? []));
 
     return {
-        items: items.slice(skip, skip + take),
-        total: items.length,
+        items,
+        total,
         page: Number(query.page ?? 1),
         take,
     };
 };
 
 export const exportCsv = async (query: QueryIssuanceDTO): Promise<Buffer> => {
-    const result = await loadBoundedExport(
-        () => prisma.finishGood.count({ where: buildListFilters(query).fgWhere }),
-        () => list({ ...query, page: 1, take: EXPORT_MAX_ROWS }),
-    );
+    const result = await list({ ...query, page: 1, take: EXPORT_MAX_ROWS });
     return buildCsv(result.items.map((item) => ({ code: item.fg_code, qty: item.total_qty })));
 };
 
 export const exportRekapCsv = async (query: QueryIssuanceRekapDTO): Promise<Buffer> => {
-    const result = await loadBoundedExport(
-        () => prisma.finishGood.count({ where: buildRekapWhere(query) }),
-        () => fetchRekap({ ...query, page: 1, take: EXPORT_MAX_ROWS }),
-    );
+    const result = await rekap({ ...query, page: 1, take: EXPORT_MAX_ROWS });
     return buildCsv(result.items.map((item) => ({ code: item.fg_code, qty: item.total_qty })));
 };

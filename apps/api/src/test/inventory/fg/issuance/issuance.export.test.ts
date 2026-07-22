@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, mock, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import app from "../../../../app.js";
 import prisma from "../../../../config/prisma.js";
 import { encryptAccess } from "../../../../lib/paseto.js";
@@ -144,13 +144,9 @@ describe("FG Issuance CSV exports", () => {
         }
     });
 
-    test("list export rejects more than the row limit before loading data", async () => {
-        const loadRows = mock(async () => ["must not load"]);
-        await expect(issuanceService.loadBoundedExport(
-            async () => issuanceService.EXPORT_MAX_ROWS + 1,
-            loadRows,
-        )).rejects.toMatchObject({ statusCode: 400 });
-        expect(loadRows).not.toHaveBeenCalled();
+    test("list export rejects more than the row limit before loading detail rows", () => {
+        expect(() => issuanceService.assertRowLimit(issuanceService.EXPORT_MAX_ROWS + 1, "Finish Good"))
+            .toThrow(expect.objectContaining({ statusCode: 400 }));
     });
 
     test("neutralizes spreadsheet formulas in exported FG codes", async () => {
