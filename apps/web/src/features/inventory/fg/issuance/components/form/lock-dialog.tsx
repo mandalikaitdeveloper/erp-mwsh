@@ -26,47 +26,34 @@ interface Props {
     open: boolean;
     onOpenChange: (open: boolean) => void;
     presetFgSlug?: string;
+    defaultPeriod: { year: number; month: number };
+    defaultChannelCode?: string;
 }
 
-type FormValues = Omit<LockIssuanceDTO, "channel_code"> & { channel_code: string };
-
-const nowPeriod = () => {
-    const d = new Date();
-    return { year: d.getFullYear(), month: d.getMonth() + 1 };
-};
-
-export function LockDialog({ open, onOpenChange, presetFgSlug }: Props) {
+export function LockDialog({ open, onOpenChange, presetFgSlug, defaultPeriod, defaultChannelCode }: Props) {
     const { lock } = useActionIssuance();
     const { options: channels, isLoading: channelsLoading } = useActiveChannels();
-    const period = useMemo(nowPeriod, []);
 
-    const form = useForm<FormValues>({
-        resolver: zodResolver(LockIssuanceSchema as never) as never,
-        defaultValues: { fg_slug: "", ...period, channel_code: "", action: "lock" },
+    const form = useForm<LockIssuanceDTO>({
+        resolver: zodResolver(LockIssuanceSchema),
+        defaultValues: { fg_slug: "", ...defaultPeriod, channel_code: defaultChannelCode, action: "lock" },
     });
 
     const action = form.watch("action");
 
     useEffect(() => {
         if (!open) return;
-        form.reset({ fg_slug: presetFgSlug ?? "", ...period, channel_code: "", action: "lock" });
-    }, [open, presetFgSlug, form, period]);
+        form.reset({ fg_slug: presetFgSlug ?? "", ...defaultPeriod, channel_code: defaultChannelCode, action: "lock" });
+    }, [open, presetFgSlug, defaultPeriod, defaultChannelCode, form]);
 
     const channelOptions = useMemo(
         () => [{ value: "", label: "Semua Channel (period-wide)" }, ...channels],
         [channels],
     );
 
-    const onSubmit = async (values: FormValues) => {
-        const body: LockIssuanceDTO = {
-            fg_slug: values.fg_slug,
-            year: values.year,
-            month: values.month,
-            action: values.action,
-            ...(values.channel_code ? { channel_code: values.channel_code } : {}),
-        };
+    const onSubmit = async (values: LockIssuanceDTO) => {
         try {
-            await lock.mutateAsync(body);
+            await lock.mutateAsync(values);
             onOpenChange(false);
         } catch (e) {
             handleApiFormError(e, form.setError);
@@ -103,7 +90,7 @@ export function LockDialog({ open, onOpenChange, presetFgSlug }: Props) {
                                 name="month"
                                 render={({ field }) => (
                                     <MonthPicker
-                                        value={{ month: field.value ?? period.month, year: form.getValues("year") ?? period.year }}
+                                        value={{ month: field.value ?? defaultPeriod.month, year: form.getValues("year") ?? defaultPeriod.year }}
                                         onChange={({ month, year }) => {
                                             field.onChange(month);
                                             form.setValue("year", year);

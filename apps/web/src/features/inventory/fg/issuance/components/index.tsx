@@ -40,6 +40,14 @@ export function IssuanceList() {
     const { data, meta, isLoading, isFetching } = useIssuanceQuery(table.queryParams);
     const { exportCsv } = useActionIssuance();
 
+    const activePeriod = useMemo(() => {
+        const now = new Date();
+        return {
+            year: table.queryParams.end_year ?? now.getFullYear(),
+            month: table.queryParams.end_month ?? now.getMonth() + 1,
+        };
+    }, [table.queryParams.end_year, table.queryParams.end_month]);
+
     const [bulkOpen, setBulkOpen] = useState(false);
     const [lockOpen, setLockOpen] = useState(false);
     const [presetSlug, setPresetSlug] = useState<string | undefined>();
@@ -209,11 +217,14 @@ export function IssuanceList() {
                 open={bulkOpen}
                 onOpenChange={setBulkOpen}
                 presetFgSlug={presetSlug}
+                defaultPeriod={activePeriod}
             />
             <LockDialog
                 open={lockOpen}
                 onOpenChange={setLockOpen}
                 presetFgSlug={presetSlug}
+                defaultPeriod={activePeriod}
+                defaultChannelCode={table.channel_code}
             />
         </div>
     );

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useForm, useFieldArray, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Loader2, Save } from "lucide-react";
@@ -26,21 +26,17 @@ interface Props {
     open: boolean;
     onOpenChange: (open: boolean) => void;
     presetFgSlug?: string;
+    defaultPeriod: { year: number; month: number };
 }
 
-const nowPeriod = () => {
-    const d = new Date();
-    return { year: d.getFullYear(), month: d.getMonth() + 1 };
-};
-
-export function BulkSaveDialog({ open, onOpenChange, presetFgSlug }: Props) {
+export function BulkSaveDialog({ open, onOpenChange, presetFgSlug, defaultPeriod }: Props) {
     const { saveBulk } = useFormIssuance();
     const { options: channels, isLoading: channelsLoading } = useActiveChannels();
     const [submitError, setSubmitError] = useState<string | null>(null);
 
     const form = useForm<RequestIssuanceBulkDTO>({
         resolver: zodResolver(RequestIssuanceBulkSchema),
-        defaultValues: { fg_slug: "", ...nowPeriod(), items: [] },
+        defaultValues: { fg_slug: "", ...defaultPeriod, items: [] },
     });
 
     const { fields } = useFieldArray({ control: form.control, name: "items" });
@@ -49,13 +45,11 @@ export function BulkSaveDialog({ open, onOpenChange, presetFgSlug }: Props) {
         if (!open) return;
         form.reset({
             fg_slug: presetFgSlug ?? "",
-            ...nowPeriod(),
+            ...defaultPeriod,
             items: channels.map((c) => ({ channel_code: String(c.value), qty: 0 })),
         });
         setSubmitError(null);
-    }, [open, presetFgSlug, channels, form]);
-
-    const period = useMemo(nowPeriod, []);
+    }, [open, presetFgSlug, defaultPeriod, channels, form]);
 
     const onSubmit = async (body: RequestIssuanceBulkDTO) => {
         setSubmitError(null);
@@ -104,7 +98,7 @@ export function BulkSaveDialog({ open, onOpenChange, presetFgSlug }: Props) {
                                 name="month"
                                 render={({ field }) => (
                                     <MonthPicker
-                                        value={{ month: field.value ?? period.month, year: form.getValues("year") ?? period.year }}
+                                        value={{ month: field.value ?? defaultPeriod.month, year: form.getValues("year") ?? defaultPeriod.year }}
                                         onChange={({ month, year }) => {
                                             field.onChange(month);
                                             form.setValue("year", year);
