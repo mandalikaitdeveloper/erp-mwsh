@@ -49,8 +49,10 @@ function registerQueue(name: string, processor: Processor) {
 
 registerQueue(QUEUES.EXAMPLE, exampleProcessor);
 registerQueue(QUEUES.FX_RATE, exchangeRateProcessor);
-bootstrapExchangeRate().catch((err) =>
-  logger.error('Exchange rate bootstrap failed', { error: err.message })
+bootstrapExchangeRate().catch((error: unknown) =>
+  logger.error('Exchange rate bootstrap failed', {
+    error: error instanceof Error ? error.message : String(error),
+  })
 );
 // registerQueue('export-csv', exportCsvProcessor);
 
@@ -75,8 +77,10 @@ attachWorkerLogging(QUEUES.SUPPLIER_FRAGRANCE_IMPORT, createSupplierFragranceImp
 attachWorkerLogging(QUEUES.SUPPLIER_SHEET_SYNC, createSupplierSheetSyncWorker());
 attachWorkerLogging(QUEUES.SUPPLIER_FRAGRANCE_SHEET_SYNC, createSupplierFragranceSheetSyncWorker());
 
-bootstrapActivityLogCleanup().catch((err) =>
-  logger.error('Activity log cleanup bootstrap failed', { error: err.message }),
+bootstrapActivityLogCleanup().catch((error: unknown) =>
+  logger.error('Activity log cleanup bootstrap failed', {
+    error: error instanceof Error ? error.message : String(error),
+  }),
 );
 
 const shutdown = async () => {

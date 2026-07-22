@@ -2,6 +2,7 @@ import type { Context } from "hono";
 import { BadRequestError } from "./errors.js";
 
 export const MAX_FILE_BYTES = 10 * 1024 * 1024; // 10 MB
+const MULTIPART_OVERHEAD_BYTES = 1024 * 1024;
 
 const ALLOWED_CSV_MIME = [
     "text/csv",
@@ -16,7 +17,7 @@ export async function GetUploadedFile(c: Context): Promise<Buffer> {
         throw new BadRequestError("File CSV wajib dilampirkan");
     }
     const contentLength = Number(c.req.header("content-length") ?? 0);
-    if (contentLength > MAX_FILE_BYTES + 1024 * 1024) {
+    if (contentLength > MAX_FILE_BYTES + MULTIPART_OVERHEAD_BYTES) {
         throw new BadRequestError("Ukuran multipart melebihi batas 10 MB");
     }
     const formData = await c.req.formData();

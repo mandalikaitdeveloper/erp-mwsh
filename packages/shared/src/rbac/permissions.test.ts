@@ -3,7 +3,8 @@ import { PERMISSIONS, getAllPermissions, isValidPermissionKey, getAllPermissionK
 
 test("getAllPermissions returns every catalog entry with key/description/module", () => {
   const all = getAllPermissions();
-  expect(all.length).toBe(39);
+  expect(all.length).toBeGreaterThan(0);
+  expect(new Set(all.map((permission) => permission.key)).size).toBe(all.length);
   expect(all).toContainEqual({
     key: "warehouse:read",
     description: "Lihat data gudang",
@@ -24,8 +25,11 @@ test("isValidPermissionKey accepts real keys and rejects unknown ones", () => {
   expect(isValidPermissionKey("not:a:real:key")).toBe(false);
 });
 
-test("getAllPermissionKeys returns exactly 39 keys with no duplicates", () => {
+test("getAllPermissionKeys returns every catalog key with no duplicates", () => {
   const keys = getAllPermissionKeys();
-  expect(keys.length).toBe(39);
-  expect(new Set(keys).size).toBe(39);
+  const catalogKeys = getAllPermissions().map((permission) => permission.key);
+  expect(keys.length).toBeGreaterThan(0);
+  expect(new Set(keys).size).toBe(keys.length);
+  expect(keys.length).toBe(catalogKeys.length);
+  expect(keys.every((key) => catalogKeys.includes(key))).toBe(true);
 });

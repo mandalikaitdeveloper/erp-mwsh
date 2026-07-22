@@ -5,12 +5,12 @@ import { isPrismaForeignKeyError, isPrismaUniqueError, isPrismaNotFoundError } f
 import type { PaginatedResponse } from "../../../../../../types/index.js";
 import type { RequestChannelDTO, ResponseChannelDTO, QueryChannelDTO } from "./channel.schema.js";
 
-const mapResponse = (ch: { id: number; code: string; name: string; is_active: boolean; created_at: Date }): ResponseChannelDTO => ({
-    id: ch.id,
-    code: ch.code,
-    name: ch.name,
-    is_active: ch.is_active,
-    created_at: ch.created_at,
+const mapResponse = (channel: { id: number; code: string; name: string; is_active: boolean; created_at: Date }): ResponseChannelDTO => ({
+    id: channel.id,
+    code: channel.code,
+    name: channel.name,
+    is_active: channel.is_active,
+    created_at: channel.created_at,
 });
 
 export const list = async (
@@ -40,9 +40,9 @@ export const list = async (
 };
 
 export const detail = async (id: number): Promise<ResponseChannelDTO> => {
-    const ch = await prisma.fGIssuanceChannel.findUnique({ where: { id } });
-    if (!ch) throw new NotFoundError("Channel tidak ditemukan");
-    return mapResponse(ch);
+    const channel = await prisma.fGIssuanceChannel.findUnique({ where: { id } });
+    if (!channel) throw new NotFoundError("Channel tidak ditemukan");
+    return mapResponse(channel);
 };
 
 export const create = async (
@@ -50,7 +50,7 @@ export const create = async (
     actorEmail: string,
 ): Promise<ResponseChannelDTO> => {
     try {
-        const ch = await prisma.fGIssuanceChannel.create({
+        const channel = await prisma.fGIssuanceChannel.create({
             data: {
                 code: data.code,
                 name: data.name,
@@ -59,7 +59,7 @@ export const create = async (
                 updated_by: actorEmail,
             },
         });
-        return mapResponse(ch);
+        return mapResponse(channel);
     } catch (err) {
         if (isPrismaUniqueError(err)) throw new BadRequestError("Kode channel sudah digunakan");
         throw err;
@@ -75,7 +75,7 @@ export const update = async (
         throw new BadRequestError("Kode channel tidak dapat diubah", "CHANNEL_CODE_IMMUTABLE");
     }
     try {
-        const ch = await prisma.fGIssuanceChannel.update({
+        const channel = await prisma.fGIssuanceChannel.update({
             where: { id },
             data: {
                 ...(data.name !== undefined && { name: data.name }),
@@ -83,7 +83,7 @@ export const update = async (
                 updated_by: actorEmail,
             },
         });
-        return mapResponse(ch);
+        return mapResponse(channel);
     } catch (err) {
         if (isPrismaNotFoundError(err)) throw new NotFoundError("Channel tidak ditemukan");
         if (isPrismaUniqueError(err)) throw new BadRequestError("Kode channel sudah digunakan");

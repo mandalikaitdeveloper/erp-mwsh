@@ -1,6 +1,10 @@
 import { Prisma } from "@prisma/client";
 import prisma from "../../../../../../../config/prisma.js";
 
+const IMPORT_CHUNK_SIZE = 500;
+const TRANSACTION_MAX_WAIT_MS = 10_000;
+const TRANSACTION_TIMEOUT_MS = 60_000;
+
 export type BulkFGIssuanceRow = {
     fg_id: string;
     channel_id: number;
@@ -30,7 +34,7 @@ export const applyFGIssuanceImport = async (
     let applied = 0;
     let skipped = 0;
     const warnings: string[] = [];
-    for (const chunk of chunkArray(rows, 500)) {
+    for (const chunk of chunkArray(rows, IMPORT_CHUNK_SIZE)) {
         const locked = await prisma.fGIssuance.findMany({
             where: {
                 OR: chunk.map((row) => ({
@@ -70,7 +74,7 @@ export const applyFGIssuanceImport = async (
                     updated_at = NOW()
                 WHERE fg_issuances.locked_at IS NULL
             `;
-        }, { maxWait: 10_000, timeout: 60_000 });
+        }, { maxWait: TRANSACTION_MAX_WAIT_MS, timeout: TRANSACTION_TIMEOUT_MS });
         applied += affected;
         const racedLocks = writable.length - affected;
         if (racedLocks > 0) {

@@ -9,10 +9,6 @@ import tailwindcss from '@tailwindcss/vite'
 import { nitro } from 'nitro/vite'
 
 const config = defineConfig({
-  // Pastikan React diproses Vite CJS→ESM transform, jangan dieksternalisasi.
-  // TanStack Start optimizeDeps.include untuk react cuma terapkan di env SSR/client,
-  // bukan di environment test Vitest.
-  ssr: { noExternal: ['react', 'react-dom'] },
   resolve: { tsconfigPaths: true },
   // Dev proxy: /api/* → backend Hono. Membuat refresh cookie (SameSite=Strict)
   // bekerja same-origin saat FE :3001 dan API :3000 beda port.
@@ -36,6 +32,13 @@ const config = defineConfig({
     viteReact(),
   ],
   test: {
+    // React is CJS (`module.exports = ...`); vitest's own SSR module runner
+    // needs it inlined to apply the CJS→ESM transform. Scoped to `test` only —
+    // putting this on top-level `ssr.noExternal` also forces `vite dev`'s real
+    // SSR through the same path, where the raw CJS crashes with
+    // "module is not defined" (Node's native require, used for external deps,
+    // understands CJS directly; Vite's transform pipeline doesn't).
+    server: { deps: { inline: ['react', 'react-dom'] } },
     // archunit's vitest adapter extends the global `expect` with custom
     // matchers (toPassAsync) on import — it throws without this, even though
     // every other test in this repo explicitly imports `expect` from vitest.

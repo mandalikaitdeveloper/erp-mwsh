@@ -1,0 +1,220 @@
+import { useMemo, useState } from "react";
+import { Download, FilterX, Lock, Plus, Search } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import { usePageTitle } from "@/components/providers/page-title";
+import { Card, CardHeader, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
+import { SelectFilter } from "@/components/ui/form/select";
+import { DataTable } from "@/components/ui/table/data";
+import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
+import { Can } from "@/components/auth/can";
+import { PERMISSIONS } from "@/shared/permissions";
+import { cn } from "@/lib/utils";
+import {
+    useIssuanceQuery,
+    useIssuanceTableState,
+    useActionIssuance,
+    useActiveChannels,
+} from "../use.issuance";
+import { IssuanceColumns } from "./table/columns";
+import { BulkSaveDialog } from "./form/bulk-save-dialog";
+import { LockDialog } from "./form/lock-dialog";
+import type { ResponseFGIssuanceDTO } from "@erp/shared/inventory/fg/issuance/issuance.schema";
+
+function downloadBlob(blob: Blob, filename: string) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+}
+
+export function IssuanceList() {
+    usePageTitle("Pengeluaran FG");
+    const table = useIssuanceTableState();
+    const { options: channelOptions } = useActiveChannels();
+    const { data, meta, isLoading, isFetching } = useIssuanceQuery(table.queryParams);
+    const { exportCsv } = useActionIssuance();
+
+    const [bulkOpen, setBulkOpen] = useState(false);
+    const [lockOpen, setLockOpen] = useState(false);
+    const [presetSlug, setPresetSlug] = useState<string | undefined>();
+
+    const columns = useMemo(
+        () =>
+            IssuanceColumns({
+                sortBy: table.sortBy,
+                sortOrder: table.sortOrder,
+                onSort: table.onSort,
+                onEdit: (row: ResponseFGIssuanceDTO) => {
+                    setPresetSlug(row.fg_slug);
+                    setBulkOpen(true);
+                },
+                onLock: (row: ResponseFGIssuanceDTO) => {
+                    setPresetSlug(row.fg_slug);
+                    setLockOpen(true);
+                },
+            }),
+        [table.sortBy, table.sortOrder, table.onSort],
+    );
+
+    const isTableLoading = isLoading || isFetching;
+
+    const onExport = () => {
+        exportCsv.mutate(table.queryParams, {
+            onSuccess: (blob) => downloadBlob(blob, "pengeluaran-fg.csv"),
+        });
+    };
+
+    return (
+        <div className="flex flex-col gap-5">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div>
+                    <h1 className="text-2xl font-bold tracking-tight bg-linear-to-r from-primary to-primary/60 bg-clip-text text-transparent uppercase">
+                        Pengeluaran FG
+                    </h1>
+                    <p className="text-sm text-muted-foreground font-medium">
+                        Forecasting pengeluaran Finished Goods per tipe channel.
+                    </p>
+                </div>
+                <div className="flex items-center gap-2">
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        asChild
+                        className="font-bold text-slate-500 hover:bg-slate-100 rounded-md"
+                    >
+                        <Link
+                            to="/inventory/fg/issuance/rekap"
+                            search={{
+                                year: new Date().getFullYear(),
+                                month: new Date().getMonth() + 1,
+                                page: 1,
+                                take: 25,
+                                sortBy: "total_qty",
+                                sortOrder: "desc",
+                            }}
+                        >
+                            Rekap Pivot
+                        </Link>
+                    </Button>
+                    <Can perm={PERMISSIONS.inventory.fgIssuanceChManage}>
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            asChild
+                            className="font-bold text-slate-500 hover:bg-slate-100 rounded-md"
+                        >
+                            <Link to="/inventory/fg/issuance/channels" search={{}}>
+                                Channel
+                            </Link>
+                        </Button>
+                    </Can>
+                    <Can perm={PERMISSIONS.inventory.fgIssuanceExport}>
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            className="font-bold"
+                            onClick={onExport}
+                            disabled={exportCsv.isPending}
+                        >
+                            <Download className="h-4 w-4 mr-1" /> {exportCsv.isPending ? "Mengekspor..." : "Export"}
+                        </Button>
+                    </Can>
+                    <Can perm={PERMISSIONS.inventory.fgIssuanceLock}>
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            className="font-bold text-amber-600 hover:bg-amber-50 border-amber-200"
+                            onClick={() => {
+                                setPresetSlug(undefined);
+                                setLockOpen(true);
+                            }}
+                        >
+                            <Lock className="h-4 w-4 mr-1" /> Kunci
+                        </Button>
+                    </Can>
+                    <Can perm={PERMISSIONS.inventory.fgIssuanceWrite}>
+                        <Button
+                            size="sm"
+                            className="font-bold bg-primary hover:bg-primary/90 text-primary-foreground shadow-none"
+                            onClick={() => {
+                                setPresetSlug(undefined);
+                                setBulkOpen(true);
+                            }}
+                        >
+                            <Plus className="h-4 w-4 mr-2" /> Catat
+                        </Button>
+                    </Can>
+                </div>
+            </div>
+
+            <Card className="rounded-md border-border shadow-none">
+                <CardHeader className="space-y-3 p-4 md:p-6">
+                    <div className="flex flex-col md:flex-row gap-3 md:items-center md:justify-between">
+                        <InputGroup className="w-full md:w-72 bg-white">
+                            <InputGroupAddon>
+                                <Search className="h-4 w-4 text-slate-400" />
+                            </InputGroupAddon>
+                            <InputGroupInput
+                                placeholder="Cari nama produk..."
+                                value={table.search}
+                                className="h-9 text-xs font-medium"
+                                onChange={(e) => table.setSearch(e.target.value)}
+                            />
+                        </InputGroup>
+                        <div className="flex items-center gap-2">
+                            <SelectFilter
+                                value={table.channel_code ?? ""}
+                                onChange={(v) => table.setChannel(v ? String(v) : undefined)}
+                                options={channelOptions}
+                                placeholder="Semua Channel"
+                                className="h-9 text-xs"
+                            />
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                className={cn("h-9", !table.hasActiveFilters && "invisible")}
+                                onClick={table.resetFilters}
+                            >
+                                <FilterX className="h-4 w-4" />
+                            </Button>
+                        </div>
+                    </div>
+                </CardHeader>
+                <CardContent className="p-6 border-t border-border">
+                    {isTableLoading ? (
+                        <div className="p-6"><TableSkeleton /></div>
+                    ) : (
+                        <DataTable
+                            tableId="fg-issuance-table"
+                            columns={columns}
+                            data={data}
+                            page={table.queryParams.page || 1}
+                            pageSize={table.queryParams.take || 10}
+                            total={meta?.total ?? 0}
+                            onPageChange={table.setPage}
+                            onPageSizeChange={table.setPageSize}
+                            getRowId={(row: ResponseFGIssuanceDTO) => row.fg_slug}
+                        />
+                    )}
+                </CardContent>
+            </Card>
+
+            <BulkSaveDialog
+                open={bulkOpen}
+                onOpenChange={setBulkOpen}
+                presetFgSlug={presetSlug}
+            />
+            <LockDialog
+                open={lockOpen}
+                onOpenChange={setLockOpen}
+                presetFgSlug={presetSlug}
+            />
+        </div>
+    );
+}
