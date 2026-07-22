@@ -1,20 +1,20 @@
-# FG Product Issuance (Sales) Implementation Plan
+# FG Issuance Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox syntax.
 
-**Goal:** Build FG Product Issuance as a forecasting data-entry tool — aggregate Finished Goods monthly quantities per dynamic sales channel with manual lock/unlock, hard delete, CSV export, and async CSV import.
+**Goal:** Build FG Issuance as a forecasting data-entry tool — aggregate Finished Goods monthly quantities per dynamic sales channel with manual lock/unlock, hard delete, CSV export, and async CSV import.
 
 **Architecture:** Hono + Prisma BE (functional services, `$transaction` bulk upserts, lock `updateMany`) + TanStack Start FE (`apiFetch` → queryOptions → hooks → components). Channel fully dynamic via `FGIssuanceChannel` CRUD master. Import = BullMQ + Redis pipeline (clone `fg/stock/import/` pattern). Shared Zod schemas in `@erp/shared`.
 
 **Tech Stack:** Bun + TypeScript + Hono + Zod + Prisma 7 + PostgreSQL + Bun test | TanStack Start + React 19 + TanStack Query + apiFetch + shadcn/ui + Vitest + RTL.
 
-**Design authority:** `docs/superpowers/specs/2026-07-21-fg-product-issuance-design.md`
+**Design authority:** `docs/superpowers/specs/2026-07-21-fg-issuance-design.md`
 
 ---
 
 ## Global Constraints
 
-- Branch `feature/product-issuance` from `origin/dev`; PR base is `dev`.
+- Branch `feature/fg-issuance` from `origin/dev`; PR base is `dev`.
 - Strict TDD: observed RED, minimal GREEN, refactor while green.
 - Backend authorization fail-closed; every route gets explicit `requirePerm`.
 - All JSON contracts runtime Zod validated — `validate` middleware + `sendSuccess`.
@@ -283,7 +283,7 @@
 ## Release Gates
 
 - [ ] Commit only reviewed exact-scope files
-- [ ] Push to `feature/product-issuance`
+- [ ] Push to `feature/fg-issuance`
 - [ ] Open PR to `dev`
 - [ ] Require GitHub checks PASS
 - [ ] Merge, migration, promote, deploy, QA each require separate approval

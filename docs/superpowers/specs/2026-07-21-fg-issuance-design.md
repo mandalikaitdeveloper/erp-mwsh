@@ -1,10 +1,10 @@
-# FG Product Issuance (Sales) — Design Specification
+# FG Issuance — Design Specification
 
 **Status:** Design approved 2026-07-21. Implementation pending.
 
 ## 1. Goal
 
-Build FG Product Issuance sebagai module **forecasting data-entry tool**: agregat pengeluaran Finished Goods bulanan per sales channel. Input manual, bukan ledger fisik gudang. Tidak terhubung ke stock/StockMovement pada MVP.
+Build FG Issuance sebagai module **forecasting data-entry tool**: agregat pengeluaran Finished Goods bulanan per sales channel. Input manual, bukan ledger fisik gudang. Tidak terhubung ke stock/StockMovement pada MVP.
 
 Channel bersifat **fully dynamic** (CRUD via `FGIssuanceChannel`), default seed mencakup 8 channel: `ALL`, `OFFLINE`, `ONLINE`, `SPIN_WHEEL`, `GARANSI_OUT`, `B2B`, `LAIN_LAIN`, `BAGI_VIAL`.
 
