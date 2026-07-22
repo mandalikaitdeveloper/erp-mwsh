@@ -8,6 +8,7 @@ import type {
     QueryIssuanceDTO, QueryIssuanceRekapDTO, RekapItemDTO,
     LockIssuanceDTO, DeleteIssuanceQueryDTO,
 } from "./issuance.schema.js";
+import { FG_ISSUANCE_IMPORT_HEADERS } from "./issuance.schema.js";
 
 const issuanceInclude = {
     channel: { select: { code: true, name: true } },
@@ -91,6 +92,7 @@ const mapResponse = (
 
 const REKAP_SORT_KEYS = new Set(["fg_code", "fg_name", "total_qty"]);
 const LIST_SORT_KEYS = new Set(["fg_code", "fg_name", "total_qty", "updated_at"]);
+export const EXPORT_MAX_ROWS = 50_000;
 
 const periodValue = (year: number, month: number) => year * 12 + month;
 
@@ -120,6 +122,30 @@ const buildPeriodFilter = (query: QueryIssuanceDTO): Prisma.FGIssuanceWhereInput
         ],
     };
 };
+
+const buildListFilters = (query: QueryIssuanceDTO): {
+    fgWhere: Prisma.FinishGoodWhereInput;
+    issuanceWhere: Prisma.FGIssuanceWhereInput;
+} => {
+    const issuanceWhere: Prisma.FGIssuanceWhereInput = {
+        ...buildPeriodFilter(query),
+        ...(query.channel_code && { channel: { code: query.channel_code } }),
+    };
+    return {
+        issuanceWhere,
+        fgWhere: {
+            fg_issuances: { some: issuanceWhere },
+            ...(query.search && { name: { contains: query.search, mode: "insensitive" } }),
+            ...(query.fg_slug && { slug: query.fg_slug }),
+        },
+    };
+};
+
+const buildRekapWhere = (query: QueryIssuanceRekapDTO): Prisma.FinishGoodWhereInput => ({
+    fg_issuances: { some: { year: query.year, month: query.month } },
+    ...(query.search && { name: { contains: query.search, mode: "insensitive" } }),
+    ...(query.fg_slug && { slug: query.fg_slug }),
+});
 
 export const throwIssuanceWriteError = (error: unknown): never => {
     const isWriteConflict = typeof error === "object"
@@ -322,14 +348,7 @@ const fetchRekap = async (
 ): Promise<{ items: RekapItemDTO[]; total: number; page: number; take: number }> => {
     const { skip, take } = GetPagination(Number(query.page ?? 1), Number(query.take ?? 25));
 
-    const fgFilter: { name?: { contains: string; mode: "insensitive" }; slug?: string } = {};
-    if (query.search) fgFilter.name = { contains: query.search, mode: "insensitive" };
-    if (query.fg_slug) fgFilter.slug = query.fg_slug;
-
-    const fgWhere: Prisma.FinishGoodWhereInput = {
-        fg_issuances: { some: { year: query.year, month: query.month } },
-        ...fgFilter,
-    };
+    const fgWhere = buildRekapWhere(query);
 
     const sortDir = query.sortOrder === "asc" ? "asc" as const : "desc" as const;
 
@@ -369,6 +388,35 @@ const fetchRekap = async (
     return { items: items.slice(skip, skip + take), total: items.length, page: Number(query.page ?? 1), take };
 };
 
+const escapeCsv = (value: string | number): string => {
+    const text = String(value);
+    return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+};
+
+const buildCsv = (rows: Array<{ code: string; qty: number }>): Buffer => {
+    const lines = [
+        [FG_ISSUANCE_IMPORT_HEADERS.code, FG_ISSUANCE_IMPORT_HEADERS.qty].join(","),
+        ...rows.map((row) => [escapeCsv(row.code), escapeCsv(row.qty)].join(",")),
+    ];
+    return Buffer.from(`\uFEFF${lines.join("\r\n")}\r\n`, "utf8");
+};
+
+const assertExportLimit = (total: number): void => {
+    if (total > EXPORT_MAX_ROWS) {
+        throw new BadRequestError(
+            `Data terlalu besar (${total} baris). Gunakan filter. Maks ${EXPORT_MAX_ROWS} baris.`,
+        );
+    }
+};
+
+export const loadBoundedExport = async <T>(
+    countRows: () => Promise<number>,
+    loadRows: () => Promise<T>,
+): Promise<T> => {
+    assertExportLimit(await countRows());
+    return loadRows();
+};
+
 export const rekap = async (
     query: QueryIssuanceRekapDTO,
 ): Promise<{ items: RekapItemDTO[]; total: number; year: number; month: number }> => {
@@ -381,22 +429,7 @@ export const list = async (
 ): Promise<{ items: ResponseFGIssuanceDTO[]; total: number; page: number; take: number }> => {
     const { skip, take } = GetPagination(Number(query.page ?? 1), Number(query.take ?? 10));
 
-    const periodFilter = buildPeriodFilter(query);
-
-    const fgFilter: { name?: { contains: string; mode: "insensitive" }; slug?: string } = {};
-    if (query.search) fgFilter.name = { contains: query.search, mode: "insensitive" };
-    if (query.fg_slug) fgFilter.slug = query.fg_slug;
-
-    const issuanceWhere: Prisma.FGIssuanceWhereInput = {
-        ...periodFilter,
-        ...(query.channel_code && { channel: { code: query.channel_code } }),
-    };
-    const fgWhere: Prisma.FinishGoodWhereInput = {
-        fg_issuances: {
-            some: issuanceWhere,
-        },
-        ...fgFilter,
-    };
+    const { fgWhere, issuanceWhere } = buildListFilters(query);
 
     const sortDir = query.sortOrder === "asc" ? "asc" as const : "desc" as const;
 
@@ -441,4 +474,20 @@ export const list = async (
         page: Number(query.page ?? 1),
         take,
     };
+};
+
+export const exportCsv = async (query: QueryIssuanceDTO): Promise<Buffer> => {
+    const result = await loadBoundedExport(
+        () => prisma.finishGood.count({ where: buildListFilters(query).fgWhere }),
+        () => list({ ...query, page: 1, take: EXPORT_MAX_ROWS }),
+    );
+    return buildCsv(result.items.map((item) => ({ code: item.fg_code, qty: item.total_qty })));
+};
+
+export const exportRekapCsv = async (query: QueryIssuanceRekapDTO): Promise<Buffer> => {
+    const result = await loadBoundedExport(
+        () => prisma.finishGood.count({ where: buildRekapWhere(query) }),
+        () => fetchRekap({ ...query, page: 1, take: EXPORT_MAX_ROWS }),
+    );
+    return buildCsv(result.items.map((item) => ({ code: item.fg_code, qty: item.total_qty })));
 };

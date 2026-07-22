@@ -7,6 +7,7 @@ import {
 } from "./issuance.schema.js";
 import {
     listHandler, rekapHandler, bulkUpsertHandler, lockHandler, deleteHandler,
+    exportCsvHandler, exportRekapCsvHandler,
 } from "./issuance.controller.js";
 import type { RequestUser } from "../../../../../types/index.js";
 import channelRoute from "./channel/channel.route.js";
@@ -14,6 +15,18 @@ import channelRoute from "./channel/channel.route.js";
 const issuanceRoute = new Hono<{ Variables: { user: RequestUser } }>();
 
 issuanceRoute.route("/channels", channelRoute);
+
+issuanceRoute.get("/rekap/export",
+    requirePerm("inventory:fg-issuance:export"),
+    validate("query", QueryIssuanceRekapSchema, 400),
+    exportRekapCsvHandler,
+);
+
+issuanceRoute.get("/export",
+    requirePerm("inventory:fg-issuance:export"),
+    validate("query", QueryIssuanceSchema, 400),
+    exportCsvHandler,
+);
 
 issuanceRoute.get("/rekap",
     requirePerm("inventory:fg-issuance:read"),

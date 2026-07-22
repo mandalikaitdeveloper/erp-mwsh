@@ -1,5 +1,5 @@
 import type { Context } from "hono";
-import { sendSuccess } from "../../../../../lib/api.response.js";
+import { csvResponse, sendSuccess } from "../../../../../lib/api.response.js";
 import { getValidated } from "../../../../../lib/validator.js";
 import { logActivity } from "../../../../../lib/activity-logger.js";
 import * as issuanceService from "./issuance.service.js";
@@ -40,4 +40,16 @@ export const deleteHandler = async (c: Context) => {
     const data = await issuanceService.remove(query);
     await logActivity(c, "DELETE", `Deleted issuance FG ${query.fg_slug} ${query.year}-${query.month} ${query.channel_code}`);
     return sendSuccess(c, data, 200);
+};
+
+export const exportCsvHandler = async (c: Context) => {
+    const query = getValidated<QueryIssuanceDTO>(c, "query");
+    const buffer = await issuanceService.exportCsv(query);
+    return csvResponse(buffer, `fg-issuance-${Date.now()}.csv`);
+};
+
+export const exportRekapCsvHandler = async (c: Context) => {
+    const query = getValidated<QueryIssuanceRekapDTO>(c, "query");
+    const buffer = await issuanceService.exportRekapCsv(query);
+    return csvResponse(buffer, `fg-issuance-rekap-${query.year}-${query.month}.csv`);
 };
