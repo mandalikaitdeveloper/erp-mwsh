@@ -84,6 +84,22 @@ describe("Migration: fg_issuance tables", () => {
         expect(rows[0]!.cnt).toBe(1);
     });
 
+    it("fg_issuances has a channel_id index", async () => {
+        const rows = await prisma.$queryRaw<Array<{ indexname: string }>>`
+            SELECT indexname FROM pg_indexes
+            WHERE tablename = 'fg_issuances' AND indexname = 'fg_issuances_channel_id_idx'
+        `;
+        expect(rows).toHaveLength(1);
+    });
+
+    it("finish_goods has a trigram index on name", async () => {
+        const rows = await prisma.$queryRaw<Array<{ indexname: string }>>`
+            SELECT indexname FROM pg_indexes
+            WHERE tablename = 'finish_goods' AND indexname = 'finish_goods_name_trgm'
+        `;
+        expect(rows).toHaveLength(1);
+    });
+
     it("fg_issuances.fg_id FK should reference finish_goods (CASCADE)", async () => {
         const rows = await prisma.$queryRaw<{ cnt: number }[]>`
             SELECT COUNT(*)::int AS cnt FROM pg_constraint

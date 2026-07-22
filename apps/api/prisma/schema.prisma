@@ -598,5 +598,6 @@ model FGIssuance {
   @@unique([fg_id, channel_id, year, month])
   @@index([year, month])
   @@index([fg_id, year, month])
+  @@index([channel_id])
   @@map("fg_issuances")
 }
