@@ -5,6 +5,7 @@ import { logActivity } from "../../../../../lib/activity-logger.js";
 import * as issuanceService from "./issuance.service.js";
 import type {
     RequestIssuanceBulkDTO, QueryIssuanceDTO, QueryIssuanceRekapDTO,
+    LockIssuanceDTO, DeleteIssuanceQueryDTO,
 } from "./issuance.schema.js";
 import type { RequestUser } from "../../../../../types/index.js";
 
@@ -23,5 +24,20 @@ export const bulkUpsertHandler = async (c: Context) => {
     const actorEmail = (c.get("user") as RequestUser).email;
     const data = await issuanceService.bulkUpsert(body, actorEmail);
     await logActivity(c, "CREATE", `Issuance FG ${body.fg_slug} ${body.year}-${body.month} (${body.items.length} items)`);
+    return sendSuccess(c, data, 200);
+};
+
+export const lockHandler = async (c: Context) => {
+    const body = getValidated<LockIssuanceDTO>(c, "json");
+    const actorEmail = (c.get("user") as RequestUser).email;
+    const data = await issuanceService.lock(body, actorEmail);
+    await logActivity(c, "UPDATE", `${body.action} issuance FG ${body.fg_slug} ${body.year}-${body.month}`);
+    return sendSuccess(c, data, 200);
+};
+
+export const deleteHandler = async (c: Context) => {
+    const query = getValidated<DeleteIssuanceQueryDTO>(c, "query");
+    const data = await issuanceService.remove(query);
+    await logActivity(c, "DELETE", `Deleted issuance FG ${query.fg_slug} ${query.year}-${query.month} ${query.channel_code}`);
     return sendSuccess(c, data, 200);
 };

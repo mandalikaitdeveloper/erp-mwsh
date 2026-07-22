@@ -6,6 +6,7 @@ import { BadRequestError, ConflictError, NotFoundError } from "../../../../../li
 import type {
     RequestIssuanceBulkDTO, ResponseFGIssuanceDTO,
     QueryIssuanceDTO, QueryIssuanceRekapDTO, RekapItemDTO,
+    LockIssuanceDTO, DeleteIssuanceQueryDTO,
 } from "./issuance.schema.js";
 
 const issuanceInclude = {
@@ -131,6 +132,18 @@ export const throwIssuanceWriteError = (error: unknown): never => {
     throw error;
 };
 
+const resolveFg = async (slug: string) => {
+    const fg = await prisma.finishGood.findFirst({ where: { slug, deleted_at: null } });
+    if (!fg) throw new NotFoundError("Finish Good tidak ditemukan", "FG_NOT_FOUND");
+    return fg;
+};
+
+const resolveChannel = async (code: string) => {
+    const channel = await prisma.fGIssuanceChannel.findUnique({ where: { code } });
+    if (!channel) throw new BadRequestError("Channel pengeluaran tidak ditemukan", "CHANNEL_NOT_FOUND");
+    return channel;
+};
+
 export const bulkUpsert = async (
     data: RequestIssuanceBulkDTO,
     actorEmail: string,
@@ -154,8 +167,7 @@ export const bulkUpsert = async (
         );
     }
 
-    const fg = await prisma.finishGood.findFirst({ where: { slug: data.fg_slug, deleted_at: null } });
-    if (!fg) throw new NotFoundError("Finish Good tidak ditemukan", "FG_NOT_FOUND");
+    const fg = await resolveFg(data.fg_slug);
     if (fg.status === "PENDING") {
         throw new BadRequestError(
             `Finish Good '${fg.code}' berstatus PENDING, tidak dapat menerima entry pengeluaran`,
@@ -224,7 +236,7 @@ export const bulkUpsert = async (
             }
         }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
     } catch (error) {
-        throwIssuanceWriteError(error);
+        return throwIssuanceWriteError(error);
     }
 
     const listResult = await list({
@@ -240,6 +252,69 @@ export const bulkUpsert = async (
     });
 
     return { items: listResult.items, updated };
+};
+
+export const lock = async (
+    data: LockIssuanceDTO,
+    actorEmail: string,
+): Promise<{ affected: number }> => {
+    const fg = await resolveFg(data.fg_slug);
+    const channel = data.channel_code !== undefined ? await resolveChannel(data.channel_code) : null;
+    const lockData = data.action === "lock"
+        ? { locked_at: new Date(), locked_by: actorEmail }
+        : { locked_at: null, locked_by: null };
+    const where: Prisma.FGIssuanceWhereInput = {
+        fg_id: fg.id,
+        year: data.year,
+        month: data.month,
+        ...(channel && { channel_id: channel.id }),
+    };
+
+    try {
+        const result = await prisma.fGIssuance.updateMany({
+            where,
+            data: lockData,
+        });
+        return { affected: result.count };
+    } catch (error) {
+        return throwIssuanceWriteError(error);
+    }
+};
+
+export const remove = async (
+    query: DeleteIssuanceQueryDTO,
+): Promise<{ deleted: true }> => {
+    const fg = await resolveFg(query.fg_slug);
+    const channel = await resolveChannel(query.channel_code);
+
+    try {
+        return await prisma.$transaction(async (tx) => {
+            const rows = await tx.$queryRaw<Array<{ id: number; locked_at: Date | null }>>`
+                SELECT id, locked_at
+                FROM fg_issuances
+                WHERE fg_id = ${fg.id}
+                  AND channel_id = ${channel.id}
+                  AND year = ${query.year}
+                  AND month = ${query.month}
+                FOR UPDATE
+            `;
+            const issuance = rows[0];
+            if (!issuance) {
+                throw new NotFoundError("Data pengeluaran tidak ditemukan", "ISSUANCE_NOT_FOUND");
+            }
+            if (issuance.locked_at) {
+                throw new ConflictError(
+                    `Data pengeluaran periode ${query.month}/${query.year} channel ${query.channel_code} sudah terkunci`,
+                    "ISSUANCE_LOCKED",
+                );
+            }
+
+            await tx.fGIssuance.delete({ where: { id: issuance.id } });
+            return { deleted: true } as const;
+        }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+    } catch (error) {
+        return throwIssuanceWriteError(error);
+    }
 };
 
 const fetchRekap = async (
