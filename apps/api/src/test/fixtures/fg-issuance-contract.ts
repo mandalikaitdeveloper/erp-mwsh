@@ -15,6 +15,15 @@ import {
     RequestChannelSchema,
     ResponseChannelSchema,
 } from "@erp/shared/inventory/fg/issuance/channel/channel.schema";
+import {
+    ParamFGIssuanceImportSchema,
+    RequestExecuteFGIssuanceImportSchema,
+    ResponseEnqueueFGIssuanceImportSchema,
+    ResponseFGIssuanceImportPreviewSchema,
+    ResponseFGIssuanceImportStatusSchema,
+} from "@erp/shared/inventory/fg/issuance/import/import.schema";
+
+const IMPORT_ID = "00000000-0000-4000-8000-000000000000";
 
 export const FG_ISSUANCE_CONTRACT_FIXTURES = {
     request: {
@@ -29,6 +38,8 @@ export const FG_ISSUANCE_CONTRACT_FIXTURES = {
         channelQuery: { is_active: true },
         channelParam: { id: 1 },
         importRow: { CODE: "FG-001", QTY: "12" },
+        importExecute: { import_id: IMPORT_ID, year: 2026, month: 7, channel_code: "ONLINE" },
+        importParam: { import_id: IMPORT_ID },
     },
     response: {
         issuance: {
@@ -45,6 +56,22 @@ export const FG_ISSUANCE_CONTRACT_FIXTURES = {
         lock: { affected: 1 },
         channel: { id: 1, code: "ONLINE", name: "Online", is_active: true, created_at: new Date("2026-07-01T00:00:00.000Z") },
         deletedChannel: { deleted: true },
+        importPreview: {
+            import_id: IMPORT_ID,
+            total: 1,
+            valid: 1,
+            invalid: 0,
+            created_at: Date.now(),
+            rows: [{ code: "FG-001", qty: 12, errors: [] as string[] }],
+        },
+        importEnqueue: { import_id: IMPORT_ID, jobId: IMPORT_ID, state: "queued" as const },
+        importStatus: { import_id: IMPORT_ID, state: "completed" as const, progress: 100 },
+        channelDeleted409: {
+            error: {
+                code: "CHANNEL_HAS_ISSUANCES",
+                message: "Channel tidak dapat dihapus karena masih memiliki data pengeluaran",
+            },
+        },
     },
 } as const;
 
@@ -58,6 +85,8 @@ export const fgIssuanceContractSchemas = [
     [ParamChannelSchema, FG_ISSUANCE_CONTRACT_FIXTURES.request.channelParam],
     [ItemSchema, FG_ISSUANCE_CONTRACT_FIXTURES.request.bulk.items[0]],
     [FGIssuanceImportRowSchema, FG_ISSUANCE_CONTRACT_FIXTURES.request.importRow],
+    [RequestExecuteFGIssuanceImportSchema, FG_ISSUANCE_CONTRACT_FIXTURES.request.importExecute],
+    [ParamFGIssuanceImportSchema, FG_ISSUANCE_CONTRACT_FIXTURES.request.importParam],
 ] as const;
 
 export const fgIssuanceResponseExamples = [
@@ -65,4 +94,7 @@ export const fgIssuanceResponseExamples = [
     [RekapItemSchema, FG_ISSUANCE_CONTRACT_FIXTURES.response.rekap],
     [ResponseLockIssuanceSchema, FG_ISSUANCE_CONTRACT_FIXTURES.response.lock],
     [ResponseChannelSchema, FG_ISSUANCE_CONTRACT_FIXTURES.response.channel],
+    [ResponseFGIssuanceImportPreviewSchema, FG_ISSUANCE_CONTRACT_FIXTURES.response.importPreview],
+    [ResponseEnqueueFGIssuanceImportSchema, FG_ISSUANCE_CONTRACT_FIXTURES.response.importEnqueue],
+    [ResponseFGIssuanceImportStatusSchema, FG_ISSUANCE_CONTRACT_FIXTURES.response.importStatus],
 ] as const;
