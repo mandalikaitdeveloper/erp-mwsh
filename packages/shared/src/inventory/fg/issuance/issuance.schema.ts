@@ -37,32 +37,32 @@ export type ResponseFGIssuanceDTO = z.infer<typeof ResponseFGIssuanceSchema>;
 
 // ── Query ──
 export const QueryIssuanceSchema = z.object({
-  start_month: z.coerce.number().int().min(1).max(12).optional(),
-  start_year:  z.coerce.number().int().min(2020).max(2099).optional(),
-  end_month:   z.coerce.number().int().min(1).max(12).optional(),
-  end_year:    z.coerce.number().int().min(2020).max(2099).optional(),
+  start_month: z.coerce.number<number>().int().min(1).max(12).optional(),
+  start_year:  z.coerce.number<number>().int().min(2020).max(2099).optional(),
+  end_month:   z.coerce.number<number>().int().min(1).max(12).optional(),
+  end_year:    z.coerce.number<number>().int().min(2020).max(2099).optional(),
   fg_slug:     z.string().optional(),
   channel_code:z.string().optional(),
   search:      z.string().optional(),
-  page:        z.coerce.number().int().positive().default(1),
-  take:        z.coerce.number().int().positive().max(100).default(10),
-  sortBy:      z.enum(["fg_code","fg_name","total_qty","updated_at"]).default("total_qty"),
-  sortOrder:   z.enum(["asc","desc"]).default("desc"),
+  page:        z.coerce.number<number>().int().positive().default(1).optional(),
+  take:        z.coerce.number<number>().int().positive().max(100).default(10).optional(),
+  sortBy:      z.enum(["fg_code","fg_name","total_qty","updated_at"]).default("total_qty").optional(),
+  sortOrder:   z.enum(["asc","desc"]).default("desc").optional(),
 }).strict();
-export type QueryIssuanceDTO = z.infer<typeof QueryIssuanceSchema>;
+export type QueryIssuanceDTO = z.input<typeof QueryIssuanceSchema>;
 
 // ── Rekap Query ──
 export const QueryIssuanceRekapSchema = z.object({
-  year:    z.coerce.number().int().min(2020).max(2099),
-  month:   z.coerce.number().int().min(1).max(12),
+  year:    z.coerce.number<number>().int().min(2020).max(2099),
+  month:   z.coerce.number<number>().int().min(1).max(12),
   fg_slug: z.string().optional(),
   search:  z.string().optional(),
-  page:    z.coerce.number().int().positive().default(1),
-  take:    z.coerce.number().int().positive().max(100).default(25),
-  sortBy:  z.enum(["fg_code","fg_name","total_qty"]).default("total_qty"),
-  sortOrder: z.enum(["asc","desc"]).default("desc"),
+  page:    z.coerce.number<number>().int().positive().default(1).optional(),
+  take:    z.coerce.number<number>().int().positive().max(100).default(25).optional(),
+  sortBy:  z.enum(["fg_code","fg_name","total_qty"]).default("total_qty").optional(),
+  sortOrder: z.enum(["asc","desc"]).default("desc").optional(),
 }).strict();
-export type QueryIssuanceRekapDTO = z.infer<typeof QueryIssuanceRekapSchema>;
+export type QueryIssuanceRekapDTO = z.input<typeof QueryIssuanceRekapSchema>;
 
 // ── Rekap Response ──
 const ChannelQty = z.object({

@@ -17,11 +17,11 @@ export const ResponseChannelSchema = z.object({
 export type ResponseChannelDTO = z.infer<typeof ResponseChannelSchema>;
 
 export const QueryChannelSchema = z.object({
-  is_active: z.coerce.boolean().optional(),
+  is_active: z.coerce.boolean<boolean>().optional(),
 }).strict();
-export type QueryChannelDTO = z.infer<typeof QueryChannelSchema>;
+export type QueryChannelDTO = z.input<typeof QueryChannelSchema>;
 
 export const ParamChannelSchema = z.object({
-  id: z.coerce.number().int().positive(),
+  id: z.coerce.number<number>().int().positive(),
 });
-export type ParamChannelDTO = z.infer<typeof ParamChannelSchema>;
+export type ParamChannelDTO = z.input<typeof ParamChannelSchema>;
