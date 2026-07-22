@@ -42,7 +42,7 @@ beforeAll(async () => {
 });
 afterAll(cleanup);
 
-const BASE = "/api/app/inventory/fg/issuance/channel";
+const BASE = "/api/app/inventory/fg/issuance/channels";
 const auth = (t: string) => ({ Authorization: `Bearer ${t}`, "Content-Type": "application/json" });
 
 describe("FG Issuance Channel routes", () => {

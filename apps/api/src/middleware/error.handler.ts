@@ -7,6 +7,9 @@ export const errorHandler: ErrorHandler = (err, c) => {
   const requestId = c.get('requestId');
 
   if (err instanceof ValidationError) {
+    if (err.statusCode === 400) {
+      return c.json({ errors: err.details }, 400);
+    }
     return c.json(
       {
         success: false,
@@ -15,7 +18,7 @@ export const errorHandler: ErrorHandler = (err, c) => {
         details: err.details,
         requestId,
       },
-      422,
+      err.statusCode as Parameters<typeof c.json>[1],
     );
   }
 

@@ -48,7 +48,7 @@ export const QueryIssuanceSchema = z.object({
   sortBy:      z.enum(["fg_code","fg_name","total_qty","updated_at"]).default("total_qty"),
   sortOrder:   z.enum(["asc","desc"]).default("desc"),
 }).strict();
-export type QueryIssuanceDTO = z.input<typeof QueryIssuanceSchema>;
+export type QueryIssuanceDTO = z.infer<typeof QueryIssuanceSchema>;
 
 // ── Rekap Query ──
 export const QueryIssuanceRekapSchema = z.object({
@@ -61,7 +61,7 @@ export const QueryIssuanceRekapSchema = z.object({
   sortBy:  z.enum(["fg_code","fg_name","total_qty"]).default("total_qty"),
   sortOrder: z.enum(["asc","desc"]).default("desc"),
 }).strict();
-export type QueryIssuanceRekapDTO = z.input<typeof QueryIssuanceRekapSchema>;
+export type QueryIssuanceRekapDTO = z.infer<typeof QueryIssuanceRekapSchema>;
 
 // ── Rekap Response ──
 const ChannelQty = z.object({

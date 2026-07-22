@@ -4,11 +4,15 @@ import { ZodSchema } from 'zod';
 import { ValidationError } from './errors.js';
 import type { RequestUser } from '../types/index.js';
 
-export function validate<T>(target: 'json' | 'query' | 'param', schema: ZodSchema<T>) {
+export function validate<T>(
+  target: 'json' | 'query' | 'param',
+  schema: ZodSchema<T>,
+  statusCode = 422,
+) {
   return validator(target, (value) => {
     const result = schema.safeParse(value);
     if (!result.success) {
-      throw new ValidationError('Validation failed', result.error.issues);
+      throw new ValidationError('Validation failed', result.error.issues, statusCode);
     }
     return result.data as T;
   });

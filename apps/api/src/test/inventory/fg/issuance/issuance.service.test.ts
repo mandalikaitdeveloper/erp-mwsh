@@ -1,0 +1,312 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import prisma from "../../../../config/prisma.js";
+import * as issuanceService from "../../../../modules/application/inventory/fg/issuance/issuance.service.js";
+
+const ACTOR = "issuance.service@test.local";
+const FG_PREFIX = "ISS-SVC-";
+const CHANNEL_PREFIX = "ISS_SVC_";
+
+const addMonths = (date: Date, amount: number) =>
+    new Date(date.getFullYear(), date.getMonth() + amount, 1);
+
+const period = (offset: number) => {
+    const date = addMonths(new Date(), offset);
+    return { year: date.getFullYear(), month: date.getMonth() + 1 };
+};
+
+async function cleanup() {
+    await prisma.fGIssuance.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
+    await prisma.finishGood.deleteMany({ where: { code: { startsWith: FG_PREFIX } } });
+    await prisma.fGIssuanceChannel.deleteMany({ where: { code: { startsWith: CHANNEL_PREFIX } } });
+}
+
+async function createFg(suffix: string, status: "ACTIVE" | "PENDING" = "ACTIVE") {
+    return prisma.finishGood.create({
+        data: {
+            code: `${FG_PREFIX}${suffix}`,
+            slug: `${FG_PREFIX}${suffix}`.toLowerCase(),
+            name: `Issuance Service ${suffix}`,
+            status,
+            updated_by: ACTOR,
+        },
+    });
+}
+
+async function createChannel(suffix: string, isActive = true) {
+    return prisma.fGIssuanceChannel.create({
+        data: {
+            code: `${CHANNEL_PREFIX}${suffix}`,
+            name: `Issuance Service ${suffix}`,
+            is_active: isActive,
+            created_by: ACTOR,
+            updated_by: ACTOR,
+        },
+    });
+}
+
+beforeEach(cleanup);
+afterEach(cleanup);
+
+describe("issuanceService.bulkUpsert", () => {
+    test("creates and updates requested issuance rows", async () => {
+        const fg = await createFg("SAVE");
+        const firstChannel = await createChannel("SAVE_A");
+        const secondChannel = await createChannel("SAVE_B");
+        const current = period(0);
+
+        const created = await issuanceService.bulkUpsert({
+            fg_slug: fg.slug,
+            ...current,
+            items: [
+                { channel_code: firstChannel.code, qty: 10 },
+                { channel_code: secondChannel.code, qty: 20 },
+            ],
+        }, ACTOR);
+        await issuanceService.bulkUpsert({
+            fg_slug: fg.slug,
+            ...current,
+            items: [{ channel_code: firstChannel.code, qty: 15 }],
+        }, ACTOR);
+
+        const rows = await prisma.fGIssuance.findMany({
+            where: { fg_id: fg.id, ...current },
+            orderBy: { channel_id: "asc" },
+        });
+        expect(created.updated).toBe(2);
+        expect(rows).toHaveLength(2);
+        expect(rows.find((row) => row.channel_id === firstChannel.id)?.qty).toBe(15);
+        expect(rows.find((row) => row.channel_id === secondChannel.id)?.qty).toBe(20);
+    });
+
+    test("rejects duplicate channel codes in one request", async () => {
+        const fg = await createFg("DUP");
+        const channel = await createChannel("DUP");
+        const current = period(0);
+
+        await expect(issuanceService.bulkUpsert({
+            fg_slug: fg.slug,
+            ...current,
+            items: [
+                { channel_code: channel.code, qty: 10 },
+                { channel_code: channel.code, qty: 20 },
+            ],
+        }, ACTOR)).rejects.toMatchObject({
+            statusCode: 400,
+            code: "DUPLICATE_CHANNEL_IN_BULK",
+        });
+    });
+
+    test("rejects soft-deleted FG as not found", async () => {
+        const fg = await createFg("DELETED");
+        const channel = await createChannel("DELETED");
+        await prisma.finishGood.update({ where: { id: fg.id }, data: { deleted_at: new Date() } });
+
+        await expect(issuanceService.bulkUpsert({
+            fg_slug: fg.slug,
+            ...period(0),
+            items: [{ channel_code: channel.code, qty: 10 }],
+        }, ACTOR)).rejects.toMatchObject({ statusCode: 404, code: "FG_NOT_FOUND" });
+    });
+
+    test("rejects PENDING FG", async () => {
+        const fg = await createFg("PENDING", "PENDING");
+        const channel = await createChannel("PENDING");
+
+        await expect(issuanceService.bulkUpsert({
+            fg_slug: fg.slug,
+            ...period(0),
+            items: [{ channel_code: channel.code, qty: 10 }],
+        }, ACTOR)).rejects.toMatchObject({ statusCode: 400, code: "FG_STATUS_INVALID" });
+    });
+
+    test("distinguishes inactive channel from missing channel", async () => {
+        const fg = await createFg("INACTIVE");
+        const channel = await createChannel("INACTIVE", false);
+
+        await expect(issuanceService.bulkUpsert({
+            fg_slug: fg.slug,
+            ...period(0),
+            items: [{ channel_code: channel.code, qty: 10 }],
+        }, ACTOR)).rejects.toMatchObject({ statusCode: 400, code: "CHANNEL_INACTIVE" });
+    });
+
+    test("rejects a missing channel", async () => {
+        const fg = await createFg("MISSING_CHANNEL");
+
+        await expect(issuanceService.bulkUpsert({
+            fg_slug: fg.slug,
+            ...period(0),
+            items: [{ channel_code: `${CHANNEL_PREFIX}MISSING`, qty: 10 }],
+        }, ACTOR)).rejects.toMatchObject({ statusCode: 400, code: "CHANNEL_NOT_FOUND" });
+    });
+
+    test("rejects periods later than next month", async () => {
+        const fg = await createFg("FUTURE");
+        const channel = await createChannel("FUTURE");
+
+        await expect(issuanceService.bulkUpsert({
+            fg_slug: fg.slug,
+            ...period(2),
+            items: [{ channel_code: channel.code, qty: 10 }],
+        }, ACTOR)).rejects.toMatchObject({ statusCode: 400, code: "PERIOD_TOO_FAR_FUTURE" });
+    });
+
+    test("rejects only requested locked channel", async () => {
+        const fg = await createFg("LOCKED");
+        const lockedChannel = await createChannel("LOCKED_A");
+        const editableChannel = await createChannel("LOCKED_B");
+        const current = period(0);
+        await prisma.fGIssuance.create({
+            data: {
+                fg_id: fg.id,
+                channel_id: lockedChannel.id,
+                ...current,
+                qty: 10,
+                locked_at: new Date(),
+                locked_by: ACTOR,
+                created_by: ACTOR,
+                updated_by: ACTOR,
+            },
+        });
+
+        const result = await issuanceService.bulkUpsert({
+            fg_slug: fg.slug,
+            ...current,
+            items: [{ channel_code: editableChannel.code, qty: 20 }],
+        }, ACTOR);
+
+        expect(result.updated).toBe(1);
+    });
+
+    test("rejects a requested locked channel", async () => {
+        const fg = await createFg("LOCKED_REQUESTED");
+        const channel = await createChannel("LOCKED_REQUESTED");
+        const current = period(0);
+        await prisma.fGIssuance.create({
+            data: {
+                fg_id: fg.id,
+                channel_id: channel.id,
+                ...current,
+                qty: 10,
+                locked_at: new Date(),
+                locked_by: ACTOR,
+                created_by: ACTOR,
+                updated_by: ACTOR,
+            },
+        });
+
+        await expect(issuanceService.bulkUpsert({
+            fg_slug: fg.slug,
+            ...current,
+            items: [{ channel_code: channel.code, qty: 20 }],
+        }, ACTOR)).rejects.toMatchObject({ statusCode: 409, code: "ISSUANCE_LOCKED" });
+    });
+
+    test("returns list response items after saving", async () => {
+        const fg = await createFg("RESPONSE");
+        const channel = await createChannel("RESPONSE");
+        const current = period(0);
+
+        const result = await issuanceService.bulkUpsert({
+            fg_slug: fg.slug,
+            ...current,
+            items: [{ channel_code: channel.code, qty: 30 }],
+        }, ACTOR);
+
+        expect(result.items[0]).toMatchObject({
+            fg_slug: fg.slug,
+            total_qty: 30,
+            channels: [{ code: channel.code, name: channel.name }],
+            period_qtys: [{ ...current, qty: 30 }],
+        });
+        expect(result.items[0]?.updated_at).toBeInstanceOf(Date);
+    });
+
+    test("maps Prisma P2002 race to conflict", async () => {
+        expect(() => issuanceService.throwIssuanceWriteError({ code: "P2002" }))
+            .toThrow(expect.objectContaining({ statusCode: 409 }));
+    });
+
+    test("maps Prisma P2034 write conflict to conflict", async () => {
+        expect(() => issuanceService.throwIssuanceWriteError({ code: "P2034" }))
+            .toThrow(expect.objectContaining({ statusCode: 409 }));
+    });
+});
+
+describe("issuanceService.list", () => {
+    test("default window excludes issuance older than five months", async () => {
+        const fg = await createFg("WINDOW");
+        const channel = await createChannel("WINDOW");
+        const current = period(0);
+        const old = period(-6);
+        await prisma.fGIssuance.createMany({
+            data: [
+                { fg_id: fg.id, channel_id: channel.id, ...current, qty: 20, created_by: ACTOR, updated_by: ACTOR },
+                { fg_id: fg.id, channel_id: channel.id, ...old, qty: 99, created_by: ACTOR, updated_by: ACTOR },
+            ],
+        });
+
+        const result = await issuanceService.list({ page: 1, take: 10, sortBy: "total_qty", sortOrder: "desc" });
+        const item = result.items.find((candidate) => candidate.fg_slug === fg.slug);
+
+        expect(item?.total_qty).toBe(20);
+        expect(item?.period_qtys).toHaveLength(1);
+    });
+
+    test("supports explicit range crossing year boundary", async () => {
+        const fg = await createFg("CROSS_YEAR");
+        const channel = await createChannel("CROSS_YEAR");
+        await prisma.fGIssuance.createMany({
+            data: [
+                { fg_id: fg.id, channel_id: channel.id, year: 2025, month: 12, qty: 10, created_by: ACTOR, updated_by: ACTOR },
+                { fg_id: fg.id, channel_id: channel.id, year: 2026, month: 1, qty: 20, created_by: ACTOR, updated_by: ACTOR },
+            ],
+        });
+
+        const result = await issuanceService.list({
+            start_year: 2025,
+            start_month: 12,
+            end_year: 2026,
+            end_month: 1,
+            page: 1,
+            take: 10,
+            sortBy: "total_qty",
+            sortOrder: "desc",
+        });
+
+        expect(result.items.find((candidate) => candidate.fg_slug === fg.slug)?.total_qty).toBe(30);
+    });
+
+    test("sorts globally before paginating by total quantity", async () => {
+        const channel = await createChannel("SORT");
+        const current = period(0);
+        for (const [suffix, qty] of [["SORT_A", 10], ["SORT_B", 30], ["SORT_C", 20]] as const) {
+            const fg = await createFg(suffix);
+            await prisma.fGIssuance.create({
+                data: { fg_id: fg.id, channel_id: channel.id, ...current, qty, created_by: ACTOR, updated_by: ACTOR },
+            });
+        }
+
+        const first = await issuanceService.list({ search: "Issuance Service SORT_", page: 1, take: 1, sortBy: "total_qty", sortOrder: "desc" });
+        const second = await issuanceService.list({ search: "Issuance Service SORT_", page: 2, take: 1, sortBy: "total_qty", sortOrder: "desc" });
+
+        expect(first.items[0]?.fg_code).toBe(`${FG_PREFIX}SORT_B`);
+        expect(second.items[0]?.fg_code).toBe(`${FG_PREFIX}SORT_C`);
+    });
+});
+
+describe("issuanceService.rekap", () => {
+    test("returns period at the top-level", async () => {
+        const current = period(0);
+        const result = await issuanceService.rekap({
+            ...current,
+            page: 1,
+            take: 25,
+            sortBy: "total_qty",
+            sortOrder: "desc",
+        });
+
+        expect(result).toMatchObject(current);
+        expect(result).not.toHaveProperty("query");
+    });
+});
