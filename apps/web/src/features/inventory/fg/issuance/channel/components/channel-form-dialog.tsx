@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { Form } from "@/components/ui/form/main";
 import { Button } from "@/components/ui/button";
 import {
     Dialog,
@@ -71,7 +72,7 @@ export function ChannelFormDialog({ id, open, onOpenChange }: Props) {
                         Master tipe pengeluaran FG. Kode channel tidak dapat diubah setelah dibuat.
                     </DialogDescription>
                 </DialogHeader>
-                <form onSubmit={form.handleSubmit(onSubmit)} className="flex flex-col gap-4">
+                <Form methods={form} onSubmit={form.handleSubmit(onSubmit)} className="flex flex-col gap-4">
                     <div className="flex flex-col gap-1.5">
                         <Label className="text-[10px] font-extrabold uppercase text-muted-foreground">Kode</Label>
                         <Input
@@ -111,7 +112,7 @@ export function ChannelFormDialog({ id, open, onOpenChange }: Props) {
                             {isEdit ? "Simpan" : "Tambah"}
                         </Button>
                     </DialogFooter>
-                </form>
+                </Form>
             </DialogContent>
         </Dialog>
     );

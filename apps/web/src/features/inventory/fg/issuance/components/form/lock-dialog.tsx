@@ -2,6 +2,7 @@ import { useEffect, useMemo } from "react";
 import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Loader2, Lock, LockOpen } from "lucide-react";
+import { Form } from "@/components/ui/form/main";
 import { Button } from "@/components/ui/button";
 import {
     Dialog,
@@ -69,7 +70,7 @@ export function LockDialog({ open, onOpenChange, presetFgSlug, defaultPeriod, de
                         Kunci satu baris (pilih channel) atau seluruh periode (semua channel).
                     </DialogDescription>
                 </DialogHeader>
-                <form onSubmit={form.handleSubmit(onSubmit)} className="flex flex-col gap-4">
+                <Form methods={form} onSubmit={form.handleSubmit(onSubmit)} className="flex flex-col gap-4">
                     <div className="flex flex-col gap-1.5">
                         <Label className="text-[10px] font-extrabold uppercase text-muted-foreground">Produk FG</Label>
                         <Controller
@@ -150,7 +151,7 @@ export function LockDialog({ open, onOpenChange, presetFgSlug, defaultPeriod, de
                             Terapkan
                         </Button>
                     </DialogFooter>
-                </form>
+                </Form>
             </DialogContent>
         </Dialog>
     );

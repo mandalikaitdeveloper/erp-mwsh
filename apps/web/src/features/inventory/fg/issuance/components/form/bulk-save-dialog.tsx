@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useForm, useFieldArray, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Loader2, Save } from "lucide-react";
+import { Form } from "@/components/ui/form/main";
 import { Button } from "@/components/ui/button";
 import {
     Dialog,
@@ -75,7 +76,7 @@ export function BulkSaveDialog({ open, onOpenChange, presetFgSlug, defaultPeriod
                         Entri forecasting per tipe channel untuk satu periode.
                     </DialogDescription>
                 </DialogHeader>
-                <form onSubmit={form.handleSubmit(onSubmit)} className="flex flex-col gap-4">
+                <Form methods={form} onSubmit={form.handleSubmit(onSubmit)} className="flex flex-col gap-4">
                     <div className="flex flex-col gap-1.5">
                         <Label className="text-[10px] font-extrabold uppercase text-muted-foreground">Produk FG</Label>
                         <Controller
@@ -150,7 +151,7 @@ export function BulkSaveDialog({ open, onOpenChange, presetFgSlug, defaultPeriod
                             Simpan
                         </Button>
                     </DialogFooter>
-                </form>
+                </Form>
             </DialogContent>
         </Dialog>
     );
