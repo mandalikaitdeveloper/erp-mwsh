@@ -1,11 +1,11 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
-import { useQuery, useMutation, useQueryClient, skipToken } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSearch, useNavigate } from "@tanstack/react-router";
 import { useSetAtom } from "jotai";
 import { useDebounce } from "@/shared/hooks";
 import { notificationAtom } from "@/shared/store";
 import type { ApiClientError } from "@/lib/api";
-import { issuanceQueries } from "./issuance.queries";
+import { issuanceQueries, ISSUANCE_QUERY_ROOT } from "./issuance.queries";
 import { channelQueries } from "./channel/channel.queries";
 import * as issuanceService from "./issuance.service";
 import type {
@@ -29,17 +29,14 @@ export function useIssuanceList(params: QueryIssuanceDTO) {
 }
 
 export function useIssuanceRekap(params: QueryIssuanceRekapDTO | undefined) {
-    return useQuery({
-        queryKey: issuanceQueries.rekap(params as QueryIssuanceRekapDTO).queryKey,
-        queryFn: params ? issuanceQueries.rekap(params).queryFn : skipToken,
-    });
+    return useQuery(issuanceQueries.rekap(params));
 }
 
 export function useFormIssuance() {
     const setNotif = useSetAtom(notificationAtom);
     const qc = useQueryClient();
     const invalidate = () =>
-        qc.invalidateQueries({ queryKey: ["inventory.fg.issuance"], type: "all" });
+        qc.invalidateQueries({ queryKey: [...ISSUANCE_QUERY_ROOT], type: "all" });
 
     const saveBulk = useMutation<IssuanceBulkSaveResult, ApiClientError, RequestIssuanceBulkDTO>({
         mutationKey: ["inventory.fg.issuance", "save"],
@@ -57,7 +54,7 @@ export function useActionIssuance() {
     const setNotif = useSetAtom(notificationAtom);
     const qc = useQueryClient();
     const invalidate = () =>
-        qc.invalidateQueries({ queryKey: ["inventory.fg.issuance"], type: "all" });
+        qc.invalidateQueries({ queryKey: [...ISSUANCE_QUERY_ROOT], type: "all" });
 
     const lock = useMutation<ResponseLockIssuanceDTO, ApiClientError, LockIssuanceDTO>({
         mutationKey: ["inventory.fg.issuance", "lock"],

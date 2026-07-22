@@ -102,6 +102,30 @@ describe("useFormIssuance.saveBulk", () => {
     });
 });
 
+describe("useFormIssuance.saveBulk cache invalidation", () => {
+    it("invalidates both list and rekap query trees after a successful save", async () => {
+        const store = createStore();
+        const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+        const invalidateSpy = vi.spyOn(qc, "invalidateQueries");
+        const wrapper = ({ children }: { children: ReactNode }) => (
+            <QueryClientProvider client={qc}>
+                <JotaiProvider store={store}>{children}</JotaiProvider>
+            </QueryClientProvider>
+        );
+        saveBulkMock.mockResolvedValueOnce({ items: [], updated: 1 } as never);
+
+        const { result } = renderHook(() => useFormIssuance(), { wrapper });
+        await result.current.saveBulk.mutateAsync({
+            fg_slug: "fg-perfume-01", year: 2026, month: 7,
+            items: [{ channel_code: "OFFLINE", qty: 10 }],
+        });
+
+        expect(invalidateSpy).toHaveBeenCalledWith(
+            expect.objectContaining({ queryKey: ["inventory", "fg", "issuance"] }),
+        );
+    });
+});
+
 describe("useActionIssuance.lock", () => {
     it("calls lock and returns the affected count", async () => {
         const { wrapper } = makeWrapper();
