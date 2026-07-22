@@ -234,6 +234,23 @@ describe("issuanceService.bulkUpsert", () => {
 });
 
 describe("issuanceService.list", () => {
+    test("excludes soft-deleted FG while preserving its issuance rows", async () => {
+        const fg = await createFg("LIST_DELETED");
+        const channel = await createChannel("LIST_DELETED");
+        const current = period(0);
+        await prisma.fGIssuance.create({
+            data: { fg_id: fg.id, channel_id: channel.id, ...current, qty: 20, created_by: ACTOR, updated_by: ACTOR },
+        });
+        await prisma.finishGood.update({ where: { id: fg.id }, data: { deleted_at: new Date() } });
+
+        const result = await issuanceService.list({
+            fg_slug: fg.slug, page: 1, take: 10, sortBy: "total_qty", sortOrder: "desc",
+        });
+
+        expect(result.items).toEqual([]);
+        expect(await prisma.fGIssuance.count({ where: { fg_id: fg.id } })).toBe(1);
+    });
+
     test("default window excludes issuance older than five months", async () => {
         const fg = await createFg("WINDOW");
         const channel = await createChannel("WINDOW");
@@ -296,6 +313,22 @@ describe("issuanceService.list", () => {
 });
 
 describe("issuanceService.rekap", () => {
+    test("excludes soft-deleted FG", async () => {
+        const fg = await createFg("REKAP_DELETED");
+        const channel = await createChannel("REKAP_DELETED");
+        const current = period(0);
+        await prisma.fGIssuance.create({
+            data: { fg_id: fg.id, channel_id: channel.id, ...current, qty: 20, created_by: ACTOR, updated_by: ACTOR },
+        });
+        await prisma.finishGood.update({ where: { id: fg.id }, data: { deleted_at: new Date() } });
+
+        const result = await issuanceService.rekap({
+            ...current, fg_slug: fg.slug, page: 1, take: 25, sortBy: "total_qty", sortOrder: "desc",
+        });
+
+        expect(result.items).toEqual([]);
+    });
+
     test("returns period at the top-level", async () => {
         const current = period(0);
         const result = await issuanceService.rekap({

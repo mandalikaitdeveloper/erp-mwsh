@@ -183,10 +183,10 @@
 - Create: `apps/api/src/test/fixtures/fg-issuance-contract.ts`
 - Create: `apps/api/src/test/inventory/fg/issuance/issuance.rbac.test.ts`
 
-**Produces:** Fixture constants for valid/invalid payloads; table-driven RBAC test for all 14 endpoints.
+**Produces:** Fixture constants for valid/invalid payloads; table-driven RBAC test for all 11 active endpoints. The four import endpoints are added in Task 8, which must extend this matrix to 15 endpoints.
 
 - [ ] Create fixture file: valid + invalid request/response examples for every endpoint
-- [ ] Create RBAC matrix test: for each of 14 endpoints, test unauthenticated 401, missing exact perm 403, unrelated perm 403, exact perm success, superadmin bypass
+- [ ] Create RBAC matrix test: for each of 11 active endpoints, test unauthenticated 401, missing exact perm 403, unrelated registered perm 403, exact perm success, superadmin bypass. Exclude the DELETE `/` issuance tombstone because it intentionally has no authorization/business behavior.
 - [ ] Run full backend gate: `cd apps/api && bun run gate`
 - [ ] Commit
 
@@ -219,6 +219,7 @@
 - [ ] Create controller + routes (4 endpoints: POST /preview, GET /preview/:id, POST /execute, GET /status/:id)
 - [ ] Mount in `issuance.route.ts`: `issuanceRoute.route("/import", importRoute)`
 - [ ] Write tests: preview happy 201, invalid rows, lock conflict 409, no cache 400, status 404, >MAX_ROWS 413, worker bulk upsert logic
+- [ ] Extend `issuance.rbac.test.ts` with the four import endpoints; the complete matrix then covers 15 active endpoints.
 - [ ] Commit
 
 ---

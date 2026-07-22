@@ -93,6 +93,7 @@ const mapResponse = (
 const REKAP_SORT_KEYS = new Set(["fg_code", "fg_name", "total_qty"]);
 const LIST_SORT_KEYS = new Set(["fg_code", "fg_name", "total_qty", "updated_at"]);
 export const EXPORT_MAX_ROWS = 50_000;
+const AGGREGATION_MAX_ROWS = 50_000;
 
 const periodValue = (year: number, month: number) => year * 12 + month;
 
@@ -135,6 +136,7 @@ const buildListFilters = (query: QueryIssuanceDTO): {
         issuanceWhere,
         fgWhere: {
             fg_issuances: { some: issuanceWhere },
+            deleted_at: null,
             ...(query.search && { name: { contains: query.search, mode: "insensitive" } }),
             ...(query.fg_slug && { slug: query.fg_slug }),
         },
@@ -143,6 +145,7 @@ const buildListFilters = (query: QueryIssuanceDTO): {
 
 const buildRekapWhere = (query: QueryIssuanceRekapDTO): Prisma.FinishGoodWhereInput => ({
     fg_issuances: { some: { year: query.year, month: query.month } },
+    deleted_at: null,
     ...(query.search && { name: { contains: query.search, mode: "insensitive" } }),
     ...(query.fg_slug && { slug: query.fg_slug }),
 });
@@ -174,9 +177,12 @@ export const bulkUpsert = async (
     data: RequestIssuanceBulkDTO,
     actorEmail: string,
 ): Promise<{ items: ResponseFGIssuanceDTO[]; updated: number }> => {
-    const duplicateCode = data.items.find((item, index) =>
-        data.items.findIndex((candidate) => candidate.channel_code === item.channel_code) !== index,
-    )?.channel_code;
+    const seenCodes = new Set<string>();
+    const duplicateCode = data.items.find((item) => {
+        if (seenCodes.has(item.channel_code)) return true;
+        seenCodes.add(item.channel_code);
+        return false;
+    })?.channel_code;
     if (duplicateCode) {
         throw new BadRequestError(
             `Tipe pengeluaran '${duplicateCode}' duplikat dalam satu permintaan`,
@@ -217,18 +223,33 @@ export const bulkUpsert = async (
     let updated = 0;
     try {
         await prisma.$transaction(async (tx) => {
+            const currentFg = await tx.finishGood.findFirst({
+                where: { id: fg.id, deleted_at: null },
+                select: { status: true },
+            });
+            if (!currentFg) throw new NotFoundError("Finish Good tidak ditemukan", "FG_NOT_FOUND");
+            if (currentFg.status === "PENDING") {
+                throw new BadRequestError("Finish Good berstatus PENDING, tidak dapat menerima entry pengeluaran", "FG_STATUS_INVALID");
+            }
+            const currentChannels = await tx.fGIssuanceChannel.findMany({
+                where: { code: { in: channelCodes }, is_active: true },
+            });
+            if (currentChannels.length !== channelCodes.length) {
+                throw new BadRequestError("Channel pengeluaran tidak ditemukan atau sedang tidak aktif", "CHANNEL_INACTIVE");
+            }
+            const currentChannelMap = new Map(currentChannels.map((channel) => [channel.code, channel]));
             const existingRows = await tx.$queryRaw<Array<{ channel_id: number; locked_at: Date | null }>>`
                 SELECT channel_id, locked_at
                 FROM fg_issuances
                 WHERE fg_id = ${fg.id}
-                  AND channel_id IN (${Prisma.join(channels.map((channel) => channel.id))})
+                  AND channel_id IN (${Prisma.join(currentChannels.map((channel) => channel.id))})
                   AND year = ${data.year}
                   AND month = ${data.month}
                 FOR UPDATE
             `;
             const locked = existingRows.find((row) => row.locked_at !== null);
             if (locked) {
-                const channel = channels.find((candidate) => candidate.id === locked.channel_id);
+                const channel = currentChannels.find((candidate) => candidate.id === locked.channel_id);
                 throw new ConflictError(
                     `Data pengeluaran periode ${data.month}/${data.year} channel ${channel?.code ?? locked.channel_id} sudah terkunci`,
                     "ISSUANCE_LOCKED",
@@ -236,7 +257,7 @@ export const bulkUpsert = async (
             }
 
             for (const item of data.items) {
-                const channel = channelMap.get(item.channel_code);
+                const channel = currentChannelMap.get(item.channel_code);
                 if (!channel) continue;
                 const result = await tx.fGIssuance.upsert({
                     where: {
@@ -319,7 +340,9 @@ const fetchRekap = async (
     const fgs = await prisma.finishGood.findMany({
         where: fgWhere,
         select: fgSelect,
+        take: AGGREGATION_MAX_ROWS + 1,
     });
+    assertAggregationLimit(fgs.length);
 
     const fgIds = fgs.map((f) => f.id);
     const issuances = fgIds.length > 0
@@ -353,7 +376,8 @@ const fetchRekap = async (
 };
 
 const escapeCsv = (value: string | number): string => {
-    const text = String(value);
+    const raw = String(value);
+    const text = typeof value === "string" && /^[=+\-@]/.test(raw) ? `'${raw}` : raw;
     return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
 };
 
@@ -370,6 +394,12 @@ const assertExportLimit = (total: number): void => {
         throw new BadRequestError(
             `Data terlalu besar (${total} baris). Gunakan filter. Maks ${EXPORT_MAX_ROWS} baris.`,
         );
+    }
+};
+
+const assertAggregationLimit = (total: number): void => {
+    if (total > AGGREGATION_MAX_ROWS) {
+        throw new BadRequestError(`Data terlalu besar. Gunakan filter. Maks ${AGGREGATION_MAX_ROWS} Finish Good.`);
     }
 };
 
@@ -400,7 +430,9 @@ export const list = async (
     const fgs = await prisma.finishGood.findMany({
         where: fgWhere,
         select: fgSelect,
+        take: AGGREGATION_MAX_ROWS + 1,
     });
+    assertAggregationLimit(fgs.length);
 
     const fgIds = fgs.map((f) => f.id);
     const issuances = fgIds.length > 0

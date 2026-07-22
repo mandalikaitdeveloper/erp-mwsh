@@ -1,7 +1,7 @@
 import prisma from "../../../../../../config/prisma.js";
 import { GetPagination } from "../../../../../../lib/utils/pagination.js";
 import { NotFoundError, BadRequestError } from "../../../../../../lib/errors.js";
-import { isPrismaUniqueError, isPrismaNotFoundError } from "../../../../../../lib/prisma-errors.js";
+import { isPrismaForeignKeyError, isPrismaUniqueError, isPrismaNotFoundError } from "../../../../../../lib/prisma-errors.js";
 import type { PaginatedResponse } from "../../../../../../types/index.js";
 import type { RequestChannelDTO, ResponseChannelDTO, QueryChannelDTO } from "./channel.schema.js";
 
@@ -71,6 +71,9 @@ export const update = async (
     data: Partial<RequestChannelDTO>,
     actorEmail: string,
 ): Promise<ResponseChannelDTO> => {
+    if (data.code !== undefined) {
+        throw new BadRequestError("Kode channel tidak dapat diubah", "CHANNEL_CODE_IMMUTABLE");
+    }
     try {
         const ch = await prisma.fGIssuanceChannel.update({
             where: { id },
@@ -95,5 +98,12 @@ export const deleteChannel = async (id: number): Promise<void> => {
     const refCount = await prisma.fGIssuance.count({ where: { channel_id: id } });
     if (refCount > 0) throw new BadRequestError("Channel masih memiliki data pengeluaran FG");
 
-    await prisma.fGIssuanceChannel.delete({ where: { id } });
+    try {
+        await prisma.fGIssuanceChannel.delete({ where: { id } });
+    } catch (error) {
+        if (isPrismaForeignKeyError(error)) {
+            throw new BadRequestError("Channel masih memiliki data pengeluaran FG");
+        }
+        throw error;
+    }
 };

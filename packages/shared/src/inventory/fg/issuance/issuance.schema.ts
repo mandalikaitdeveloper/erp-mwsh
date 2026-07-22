@@ -27,7 +27,7 @@ export const RequestIssuanceBulkSchema = z.object({
   fg_slug: z.string().min(1),
   year: z.number().int().min(2020).max(2099),
   month: z.number().int().min(1).max(12),
-  items: z.array(ItemSchema).min(1),
+  items: z.array(ItemSchema).min(1).max(100),
 }).strict();
 export type RequestIssuanceBulkDTO = z.input<typeof RequestIssuanceBulkSchema>;
 

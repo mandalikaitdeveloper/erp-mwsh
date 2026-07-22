@@ -106,6 +106,17 @@ describe("FG Issuance Channel routes", () => {
         expect(body.data.name).toBe("RT-CH-UPDATE");
     });
 
+    test("PATCH /:id rejects code changes", async () => {
+        const ch = await prisma.fGIssuanceChannel.findFirstOrThrow({ where: { code: "RT-CH-001" } });
+        const res = await app.request(`${BASE}/${ch.id}`, {
+            method: "PATCH",
+            headers: auth(superToken),
+            body: JSON.stringify({ code: "RT-CH-CHANGED" }),
+        });
+        expect(res.status).toBe(400);
+        expect((await prisma.fGIssuanceChannel.findUniqueOrThrow({ where: { id: ch.id } })).code).toBe("RT-CH-001");
+    });
+
     test("PATCH /:id toggle is_active → 200", async () => {
         const ch = await prisma.fGIssuanceChannel.findFirstOrThrow({ where: { code: "RT-CH-001" } });
         const res = await app.request(`${BASE}/${ch.id}`, {

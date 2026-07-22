@@ -152,4 +152,23 @@ describe("FG Issuance CSV exports", () => {
         )).rejects.toMatchObject({ statusCode: 400 });
         expect(loadRows).not.toHaveBeenCalled();
     });
+
+    test("neutralizes spreadsheet formulas in exported FG codes", async () => {
+        const channel = await prisma.fGIssuanceChannel.findUniqueOrThrow({ where: { code: "ISS_EXPORT" } });
+        const formulaFg = await prisma.finishGood.create({
+            data: { code: "=1+1", slug: "iss-export-formula", name: "Formula FG", updated_by: ACTOR },
+        });
+        await prisma.fGIssuance.create({
+            data: { fg_id: formulaFg.id, channel_id: channel.id, year, month, qty: 1, created_by: ACTOR },
+        });
+
+        const response = await app.request(
+            `${BASE}/export?fg_slug=${formulaFg.slug}&start_year=${year}&start_month=${month}&end_year=${year}&end_month=${month}`,
+            { headers: auth(exportToken) },
+        );
+        const csv = Buffer.from(await response.arrayBuffer()).toString("utf8");
+
+        expect(response.status).toBe(200);
+        expect(parseCsv(csv.slice(1))[1]).toEqual(["'=1+1", "1"]);
+    });
 });
