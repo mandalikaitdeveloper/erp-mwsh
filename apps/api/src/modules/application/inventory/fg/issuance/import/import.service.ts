@@ -2,6 +2,7 @@ import prisma from "../../../../../../config/prisma.js";
 import { redisClient } from "../../../../../../config/redis.js";
 import { ParseCSV } from "../../../../../../lib/csv.js";
 import { BadRequestError, ConflictError, NotFoundError, PayloadTooLargeError } from "../../../../../../lib/errors.js";
+import { logger } from "../../../../../../lib/logger.js";
 import { ImportCacheService } from "../../../../../../lib/utils/import.cache.js";
 import {
     FG_ISSUANCE_IMPORT_HEADERS,
@@ -118,6 +119,12 @@ export const execute = async (
         if (!channel) throw new BadRequestError("Channel pengeluaran tidak ditemukan", "CHANNEL_NOT_FOUND");
         if (!channel.is_active) throw new BadRequestError("Channel pengeluaran sedang tidak aktif", "CHANNEL_INACTIVE");
 
+        const staleJob = await fgIssuanceImportQueue.getJob(importId);
+        if (staleJob) {
+            const staleState = await staleJob.getState();
+            if (staleState === "failed" || staleState === "completed") await staleJob.remove();
+        }
+
         await enqueueFGIssuanceImport({
             import_id: importId,
             actorEmail,
@@ -150,12 +157,19 @@ export const getStatus = async (
     const parsedResult = job.returnvalue
         ? ResponseFGIssuanceImportResultSchema.safeParse(job.returnvalue)
         : null;
+    if (state === "failed" && job.failedReason) {
+        logger.error("FG issuance import job failed", {
+            importId,
+            failedReason: job.failedReason,
+            attemptsMade: job.attemptsMade,
+        });
+    }
     return {
         import_id: importId,
         state,
         progress,
         ...(parsedResult?.success && { result: parsedResult.data }),
-        ...(job.failedReason && { failedReason: job.failedReason }),
+        ...(state === "failed" && { failedReason: "IMPORT_FAILED" }),
         ...(job.attemptsMade !== undefined && { attemptsMade: job.attemptsMade }),
     };
 };

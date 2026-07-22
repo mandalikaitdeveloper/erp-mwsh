@@ -98,6 +98,11 @@ export const createFGIssuanceImportWorker = (): Worker<FGIssuanceImportJobPayloa
     });
     worker.on("failed", async (job) => {
         if (!job) return;
+        logger.error("FG issuance import job failed", {
+            importId: job.id,
+            attemptsMade: job.attemptsMade,
+            failedReason: job.failedReason,
+        });
         if (job.attemptsMade < (job.opts.attempts ?? 1)) return;
         const parsed = FGIssuanceImportJobPayloadSchema.safeParse(job.data);
         if (!parsed.success) return;
