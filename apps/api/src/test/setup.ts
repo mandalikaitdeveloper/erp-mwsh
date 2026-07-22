@@ -13,6 +13,7 @@ export async function resetDatabase(): Promise<void> {
   await prisma.rawMatCategories.deleteMany();
   await prisma.supplier.deleteMany();
   await prisma.fGIssuance.deleteMany();
+  await prisma.fGIssuanceChannel.deleteMany();
   await prisma.fGSheetSyncFailure.deleteMany();
   await prisma.rawMaterialSheetSyncFailure.deleteMany();
   await prisma.loggingActivity.deleteMany();
