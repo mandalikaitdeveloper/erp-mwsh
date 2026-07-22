@@ -6,6 +6,7 @@ import { Card, CardHeader, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { SelectFilter } from "@/components/ui/form/select";
+import { MonthPicker } from "@/components/ui/form/month-picker";
 import { DataTable } from "@/components/ui/table/data";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
 import { Can } from "@/components/auth/can";
@@ -33,12 +34,32 @@ function downloadBlob(blob: Blob, filename: string) {
     URL.revokeObjectURL(url);
 }
 
+function defaultListRange(): { start: { year: number; month: number }; end: { year: number; month: number } } {
+    const now = new Date();
+    const end = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+    const start = new Date(end.getFullYear(), end.getMonth() - 6, 1);
+    return {
+        start: { year: start.getFullYear(), month: start.getMonth() + 1 },
+        end: { year: end.getFullYear(), month: end.getMonth() + 1 },
+    };
+}
+
 export function IssuanceList() {
     usePageTitle("Pengeluaran FG");
     const table = useIssuanceTableState();
     const { options: channelOptions } = useActiveChannels();
     const { data, meta, isLoading, isFetching } = useIssuanceQuery(table.queryParams);
     const { exportCsv } = useActionIssuance();
+
+    const fallbackRange = useMemo(defaultListRange, []);
+    const startValue = {
+        year: table.queryParams.start_year ?? fallbackRange.start.year,
+        month: table.queryParams.start_month ?? fallbackRange.start.month,
+    };
+    const endValue = {
+        year: table.queryParams.end_year ?? fallbackRange.end.year,
+        month: table.queryParams.end_month ?? fallbackRange.end.month,
+    };
 
     const activePeriod = useMemo(() => {
         const now = new Date();
@@ -110,6 +131,16 @@ export function IssuanceList() {
                             Rekap Pivot
                         </Link>
                     </Button>
+                    <Can perm={PERMISSIONS.inventory.fgIssuanceImport}>
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            asChild
+                            className="font-bold text-slate-500 hover:bg-slate-100 rounded-md"
+                        >
+                            <Link to="/inventory/fg/issuance/import">Import CSV</Link>
+                        </Button>
+                    </Can>
                     <Can perm={PERMISSIONS.inventory.fgIssuanceChManage}>
                         <Button
                             variant="ghost"
@@ -176,6 +207,9 @@ export function IssuanceList() {
                             />
                         </InputGroup>
                         <div className="flex items-center gap-2">
+                            <MonthPicker value={startValue} onChange={({ year, month }) => table.setStartPeriod(year, month)} placeholder="Dari Bulan" className="w-36" />
+                            <span className="text-xs text-slate-400">s/d</span>
+                            <MonthPicker value={endValue} onChange={({ year, month }) => table.setEndPeriod(year, month)} placeholder="Sampai Bulan" className="w-36" />
                             <SelectFilter
                                 value={table.channel_code ?? ""}
                                 onChange={(v) => table.setChannel(v ? String(v) : undefined)}

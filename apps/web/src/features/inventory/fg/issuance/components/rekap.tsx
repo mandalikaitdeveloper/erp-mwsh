@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { ChevronLeft, Download, FilterX, Search } from "lucide-react";
 import { useNavigate } from "@tanstack/react-router";
 import { usePageTitle } from "@/components/providers/page-title";
@@ -6,6 +6,7 @@ import { Card, CardHeader, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { MonthPicker } from "@/components/ui/form/month-picker";
+import { DataTable } from "@/components/ui/table/data";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
@@ -15,6 +16,7 @@ import {
     useIssuanceRekapTableState,
     useActionIssuance,
 } from "../use.issuance";
+import { RekapColumns } from "./table/rekap-columns";
 import type { RekapItemDTO } from "@erp/shared/inventory/fg/issuance/issuance.schema";
 
 function downloadBlob(blob: Blob, filename: string) {
@@ -32,17 +34,21 @@ export function IssuanceRekap() {
     usePageTitle("Rekap Pengeluaran FG");
     const navigate = useNavigate();
     const table = useIssuanceRekapTableState();
-    const { data, isLoading, isFetching } = useIssuanceRekapQuery(table.queryParams);
+    const { data, meta, isLoading, isFetching } = useIssuanceRekapQuery(table.queryParams);
     const { exportRekapCsv } = useActionIssuance();
-    const [searchInput, setSearchInput] = useState("");
 
-    const channelCols = useMemo(() => {
+    const channelCols = useMemo<Array<[string, string]>>(() => {
         const map = new Map<string, string>();
-        for (const row of data) {
+        for (const row of data as RekapItemDTO[]) {
             for (const c of row.channels) map.set(c.channel_code, c.channel_name);
         }
         return Array.from(map.entries()).sort(([a], [b]) => a.localeCompare(b));
     }, [data]);
+
+    const columns = useMemo(
+        () => RekapColumns({ channelCols, sortBy: table.sortBy, sortOrder: table.sortOrder, onSort: table.onSort }),
+        [channelCols, table.sortBy, table.sortOrder, table.onSort],
+    );
 
     const onExport = () => {
         exportRekapCsv.mutate(table.queryParams, {
@@ -94,12 +100,9 @@ export function IssuanceRekap() {
                                 </InputGroupAddon>
                                 <InputGroupInput
                                     placeholder="Cari nama produk..."
-                                    value={searchInput}
+                                    value={table.search}
                                     className="h-9 text-xs font-medium"
-                                    onChange={(e) => {
-                        setSearchInput(e.target.value);
-                        table.patch({ search: e.target.value || undefined, page: 1 });
-                    }}
+                                    onChange={(e) => table.setSearch(e.target.value)}
                                 />
                             </InputGroup>
                         </div>
@@ -130,56 +133,17 @@ export function IssuanceRekap() {
                     {isTableLoading ? (
                         <div className="p-6"><TableSkeleton /></div>
                     ) : (
-                        <div className="overflow-auto">
-                            <table className="w-full text-sm">
-                                <thead>
-                                    <tr className="bg-slate-50 border-b border-border">
-                                        <th className="text-left text-[9px] font-black uppercase px-3 py-2 sticky left-0 bg-slate-50">Kode</th>
-                                        <th className="text-left text-[9px] font-black uppercase px-3 py-2">Produk</th>
-                                        {channelCols.map(([code, name]) => (
-                                            <th key={code} className="text-right text-[9px] font-black uppercase px-3 py-2 whitespace-nowrap">
-                                                {name}
-                                            </th>
-                                        ))}
-                                        <th className="text-right text-[9px] font-black uppercase px-3 py-2">Total</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {data.length === 0 ? (
-                                        <tr>
-                                            <td colSpan={channelCols.length + 3} className="text-center text-xs text-slate-400 py-8">
-                                                Tidak ada data untuk periode ini.
-                                            </td>
-                                        </tr>
-                                    ) : (
-                                        data.map((row: RekapItemDTO) => {
-                                            const byCode = new Map(row.channels.map((c) => [c.channel_code, c.qty]));
-                                            return (
-                                                <tr key={row.fg_slug} className="border-b border-border hover:bg-slate-50/50">
-                                                    <td className="px-3 py-2 sticky left-0 bg-white">
-                                                        <span className="font-mono text-[10px] font-bold text-muted-foreground">{row.fg_code}</span>
-                                                    </td>
-                                                    <td className="px-3 py-2">
-                                                        <div className="flex flex-col">
-                                                            <span className="text-sm font-bold text-foreground">{row.fg_name}</span>
-                                                            {row.fg_size !== null && (
-                                                                <span className="text-[9px] text-slate-400">{row.fg_size} ml</span>
-                                                            )}
-                                                        </div>
-                                                    </td>
-                                                    {channelCols.map(([code]) => (
-                                                        <td key={code} className="px-3 py-2 text-right font-mono text-xs">
-                                                            {byCode.get(code) ?? 0}
-                                                        </td>
-                                                    ))}
-                                                    <td className="px-3 py-2 text-right font-mono font-bold text-sm text-foreground">{row.total_qty}</td>
-                                                </tr>
-                                            );
-                                        })
-                                    )}
-                                </tbody>
-                            </table>
-                        </div>
+                        <DataTable
+                            tableId="fg-issuance-rekap-table"
+                            columns={columns}
+                            data={data}
+                            page={table.queryParams.page || 1}
+                            pageSize={table.queryParams.take || 25}
+                            total={meta?.total ?? 0}
+                            onPageChange={table.setPage}
+                            onPageSizeChange={table.setPageSize}
+                            getRowId={(row: RekapItemDTO) => row.fg_slug}
+                        />
                     )}
                 </CardContent>
             </Card>

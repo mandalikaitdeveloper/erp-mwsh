@@ -159,7 +159,8 @@ describe("FG issuance import service", () => {
 
         const freshJob = await fgIssuanceImportQueue.getJob(importId);
         expect(freshJob?.id).toBe(importId);
-        expect(["waiting", "active", "delayed"]).toContain(await freshJob?.getState());
+        expect(freshJob).toBeDefined();
+        expect(["waiting", "active", "delayed"]).toContain(await freshJob!.getState());
     });
 
     test("getStatus returns a stable code instead of the raw failed reason", async () => {

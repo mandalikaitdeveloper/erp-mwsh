@@ -144,7 +144,11 @@ export function useIssuanceTableState() {
 
     const resetFilters = () => {
         setSearchInput("");
-        patch({ search: undefined, channel_code: undefined, fg_slug: undefined, page: 1 });
+        patch({
+            search: undefined, channel_code: undefined, fg_slug: undefined,
+            start_year: undefined, start_month: undefined, end_year: undefined, end_month: undefined,
+            page: 1,
+        });
     };
 
     return {
@@ -158,8 +162,11 @@ export function useIssuanceTableState() {
         setPage: (p: number) => patch({ page: p }),
         setPageSize: (t: number) => patch({ take: t, page: 1 }),
         setChannel: (code: string | undefined) => patch({ channel_code: code, page: 1 }),
+        setStartPeriod: (year: number, month: number) => patch({ start_year: year, start_month: month, page: 1 }),
+        setEndPeriod: (year: number, month: number) => patch({ end_year: year, end_month: month, page: 1 }),
         resetFilters,
-        hasActiveFilters: !!searchInput || !!search.channel_code || !!search.fg_slug,
+        hasActiveFilters: !!searchInput || !!search.channel_code || !!search.fg_slug
+            || !!search.start_year || !!search.start_month || !!search.end_year || !!search.end_month,
         channel_code: search.channel_code ?? undefined,
     };
 }
