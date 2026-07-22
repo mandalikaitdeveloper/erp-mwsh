@@ -138,6 +138,32 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
             ],
           },
           {
+            title: "Pengeluaran FG",
+            icon: ClipboardList,
+            perm: PERMISSIONS.inventory.fgIssuanceRead,
+            items: [
+              { label: "PENGELUARAN" },
+              {
+                title: "Pengeluaran FG",
+                url: "/inventory/fg/issuance",
+                icon: ClipboardList,
+                perm: PERMISSIONS.inventory.fgIssuanceRead,
+              },
+              {
+                title: "Rekap Pivot",
+                url: "/inventory/fg/issuance/rekap",
+                icon: TrendingUp,
+                perm: PERMISSIONS.inventory.fgIssuanceRead,
+              },
+              {
+                title: "Channel",
+                url: "/inventory/fg/issuance/channels",
+                icon: Database,
+                perm: PERMISSIONS.inventory.fgIssuanceChManage,
+              },
+            ],
+          },
+          {
             title: "Stok RM",
             icon: Warehouse,
             perm: [PERMISSIONS.inventory.fgRead, PERMISSIONS.inventory.rmRead],

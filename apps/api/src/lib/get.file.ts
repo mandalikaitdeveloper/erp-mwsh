@@ -15,6 +15,10 @@ export async function GetUploadedFile(c: Context): Promise<Buffer> {
     if (!contentType.includes("multipart/form-data")) {
         throw new BadRequestError("File CSV wajib dilampirkan");
     }
+    const contentLength = Number(c.req.header("content-length") ?? 0);
+    if (contentLength > MAX_FILE_BYTES + 1024 * 1024) {
+        throw new BadRequestError("Ukuran multipart melebihi batas 10 MB");
+    }
     const formData = await c.req.formData();
     const file = formData.get("file");
     if (!file || !(file instanceof File)) {

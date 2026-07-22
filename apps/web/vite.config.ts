@@ -9,6 +9,10 @@ import tailwindcss from '@tailwindcss/vite'
 import { nitro } from 'nitro/vite'
 
 const config = defineConfig({
+  // Pastikan React diproses Vite CJS→ESM transform, jangan dieksternalisasi.
+  // TanStack Start optimizeDeps.include untuk react cuma terapkan di env SSR/client,
+  // bukan di environment test Vitest.
+  ssr: { noExternal: ['react', 'react-dom'] },
   resolve: { tsconfigPaths: true },
   // Dev proxy: /api/* → backend Hono. Membuat refresh cookie (SameSite=Strict)
   // bekerja same-origin saat FE :3001 dan API :3000 beda port.

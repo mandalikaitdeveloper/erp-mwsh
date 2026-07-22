@@ -195,6 +195,7 @@
 ### Task 8: Import Pipeline (BullMQ)
 
 **Files:**
+- Create: `packages/shared/src/inventory/fg/issuance/import/import.schema.ts`
 - Create: `apps/api/src/modules/application/inventory/fg/issuance/import/import.schema.ts`
 - Create: `apps/api/src/modules/application/inventory/fg/issuance/import/import.service.ts`
 - Create: `apps/api/src/modules/application/inventory/fg/issuance/import/import.controller.ts`
@@ -202,19 +203,22 @@
 - Create: `apps/api/src/modules/application/inventory/fg/issuance/import/queue/issuance-import.queue.ts`
 - Create: `apps/api/src/modules/application/inventory/fg/issuance/import/queue/issuance-import.worker.ts`
 - Create: `apps/api/src/modules/application/inventory/fg/issuance/import/bulk/bulk.upsert.ts`
+- Modify: `apps/api/src/config/queue.ts`
+- Modify: `apps/api/src/lib/get.file.ts`
+- Modify: `apps/api/src/modules/application/inventory/fg/issuance/issuance.route.ts`
 - Modify: `apps/api/src/worker.ts`
-- Create: `apps/api/src/test/inventory/fg/issuance/import.preview.test.ts`
-- Create: `apps/api/src/test/inventory/fg/issuance/import.execute.test.ts`
-- Create: `apps/api/src/test/inventory/fg/issuance/import.status.test.ts`
-- Create: `apps/api/src/test/inventory/fg/issuance/import.routes.test.ts`
-- Create: `apps/api/src/test/inventory/fg/issuance/import.worker.test.ts`
+- Create: `apps/api/src/test/inventory/fg/issuance/import/import.service.test.ts`
+- Create: `apps/api/src/test/inventory/fg/issuance/import/import.routes.test.ts`
+- Create: `apps/api/src/test/inventory/fg/issuance/import/import.bulk.test.ts`
+- Create: `apps/api/src/test/inventory/fg/issuance/import/import.worker.test.ts`
+- Modify: `apps/api/src/test/inventory/fg/issuance/issuance.rbac.test.ts`
 
 **Produces:** Full async import pipeline cloning the `fg/stock/import/` pattern.
 
-- [ ] Clone `stock/import/import.schema.ts` pattern → issuance import schema (CSV headers: CODE, QTY; MAX_ROWS=5000)
+- [ ] Clone `stock/import/import.schema.ts` pattern → issuance import schema in `@erp/shared` (CSV headers: CODE, QTY; MAX_ROWS=5000); keep only worker payload schema internal to BE
 - [ ] Clone service: `preview` (parse CSV → validate rows → resolve FG codes → cache Redis), `getPreview` (fetch cached), `execute` (lock SET NX → enqueue → return 202), `getStatus` (job state + progress)
 - [ ] Create queue + worker (concurrency 1, attempts 3, exponential backoff)
-- [ ] Worker: chunked bulk upsert via `Prisma.sql` + `Prisma.join` + `INSERT ... ON CONFLICT DO UPDATE`
+- [ ] Worker: validate payload with Zod; chunked bulk upsert via `Prisma.sql` + `Prisma.join` + `INSERT ... ON CONFLICT DO UPDATE`; skip locked rows atomically
 - [ ] Register worker in `apps/api/src/worker.ts`
 - [ ] Create controller + routes (4 endpoints: POST /preview, GET /preview/:id, POST /execute, GET /status/:id)
 - [ ] Mount in `issuance.route.ts`: `issuanceRoute.route("/import", importRoute)`

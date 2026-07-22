@@ -1,0 +1,82 @@
+import { Prisma } from "@prisma/client";
+import prisma from "../../../../../../../config/prisma.js";
+
+export type BulkFGIssuanceRow = {
+    fg_id: string;
+    channel_id: number;
+    year: number;
+    month: number;
+    qty: number;
+};
+
+export type FGIssuanceBulkResult = {
+    applied: number;
+    skipped: number;
+    warnings: string[];
+};
+
+export const chunkArray = <T>(rows: T[], size: number): T[][] => {
+    const chunks: T[][] = [];
+    for (let index = 0; index < rows.length; index += size) chunks.push(rows.slice(index, index + size));
+    return chunks;
+};
+
+export const applyFGIssuanceImport = async (
+    rows: BulkFGIssuanceRow[],
+    actorEmail: string,
+): Promise<FGIssuanceBulkResult> => {
+    if (rows.length === 0) return { applied: 0, skipped: 0, warnings: [] };
+
+    let applied = 0;
+    let skipped = 0;
+    const warnings: string[] = [];
+    for (const chunk of chunkArray(rows, 500)) {
+        const locked = await prisma.fGIssuance.findMany({
+            where: {
+                OR: chunk.map((row) => ({
+                    fg_id: row.fg_id,
+                    channel_id: row.channel_id,
+                    year: row.year,
+                    month: row.month,
+                    locked_at: { not: null },
+                })),
+            },
+            select: { fg_id: true, channel_id: true, year: true, month: true },
+        });
+        const lockedKeys = new Set(locked.map((row) => `${row.fg_id}:${row.channel_id}:${row.year}:${row.month}`));
+        const writable = chunk.filter((row) => {
+            const isLocked = lockedKeys.has(`${row.fg_id}:${row.channel_id}:${row.year}:${row.month}`);
+            if (isLocked) {
+                skipped++;
+                warnings.push(`FG ${row.fg_id} periode ${row.month}/${row.year} dilewati karena terkunci`);
+            }
+            return !isLocked;
+        });
+        if (writable.length === 0) continue;
+
+        const values = Prisma.join(writable.map((row) => Prisma.sql`(
+            ${row.fg_id}, ${row.channel_id}, ${row.year}, ${row.month}, ${row.qty},
+            ${actorEmail}, ${actorEmail}, NOW(), NOW()
+        )`));
+        const affected = await prisma.$transaction(async (tx) => {
+            return tx.$executeRaw`
+                INSERT INTO fg_issuances
+                    (fg_id, channel_id, year, month, qty, created_by, updated_by, created_at, updated_at)
+                VALUES ${values}
+                ON CONFLICT (fg_id, channel_id, year, month)
+                DO UPDATE SET
+                    qty = EXCLUDED.qty,
+                    updated_by = EXCLUDED.updated_by,
+                    updated_at = NOW()
+                WHERE fg_issuances.locked_at IS NULL
+            `;
+        }, { maxWait: 10_000, timeout: 60_000 });
+        applied += affected;
+        const racedLocks = writable.length - affected;
+        if (racedLocks > 0) {
+            skipped += racedLocks;
+            warnings.push(`${racedLocks} baris dilewati karena terkunci saat import diproses`);
+        }
+    }
+    return { applied, skipped, warnings };
+};

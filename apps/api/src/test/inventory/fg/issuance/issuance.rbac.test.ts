@@ -15,6 +15,9 @@ import {
     RequestIssuanceBulkSchema,
 } from "../../../../modules/application/inventory/fg/issuance/issuance.schema.js";
 import { RequestChannelSchema } from "../../../../modules/application/inventory/fg/issuance/channel/channel.schema.js";
+import { ImportCacheService } from "../../../../lib/utils/import.cache.js";
+import type { ResponseFGIssuanceImportPreviewDTO } from "../../../../modules/application/inventory/fg/issuance/import/import.schema.js";
+import { fgIssuanceImportQueue } from "../../../../modules/application/inventory/fg/issuance/import/queue/issuance-import.queue.js";
 
 const BASE = "/api/app/inventory/fg/issuance";
 const ACTOR = "fg-issuance-rbac@test.local";
@@ -82,16 +85,42 @@ beforeAll(async () => {
     });
 });
 
-afterAll(cleanup);
+afterAll(async () => {
+    await cleanup();
+    for (const importId of rbacImportIds) {
+        await ImportCacheService.remove(IMPORT_PREFIX, importId);
+        await (await fgIssuanceImportQueue.getJob(importId))?.remove();
+    }
+});
 
 type Endpoint = {
     name: string;
     permission: string;
+    successStatus?: number;
     request: (token: string, successCase?: boolean) => Promise<Response>;
 };
 
 let uniqueChannelSequence = 0;
 const uniqueChannelCode = (action: string): string => `RBAC_ISS_${action}_${++uniqueChannelSequence}`;
+const IMPORT_PREFIX = "fg:issuance:import";
+const rbacImportIds = new Set<string>();
+
+const prepareImport = async (ownerEmail: string): Promise<string> => {
+    const importId = crypto.randomUUID();
+    rbacImportIds.add(importId);
+    const preview: ResponseFGIssuanceImportPreviewDTO = {
+        import_id: importId,
+        total: 1,
+        valid: 1,
+        invalid: 0,
+        created_at: Date.now(),
+        rows: [{ code: "FG-ISSUANCE-RBAC", qty: 12, errors: [] }],
+    };
+    await ImportCacheService.save(IMPORT_PREFIX, importId, preview, ownerEmail);
+    return importId;
+};
+
+const emailForToken = (_tokenValue: string): string => ACTOR;
 
 const json = (method: string, url: string, body: object, token: string): Promise<Response> => request(url, {
     method,
@@ -120,6 +149,31 @@ const endpoints = (): Endpoint[] => [
         if (!successCase) return request(`${BASE}/channels/999999999`, { method: "DELETE", headers: auth(token) });
         const disposable = await prisma.fGIssuanceChannel.create({ data: { code: uniqueChannelCode("DELETE"), name: "RBAC Delete", created_by: ACTOR } });
         return request(`${BASE}/channels/${disposable.id}`, { method: "DELETE", headers: auth(token) });
+    } },
+    { name: "POST /import/preview", permission: "inventory:fg-issuance:import", successStatus: 201, request: async (token, successCase = false) => {
+        const form = new FormData();
+        form.append("file", new File([`CODE,QTY\n${successCase ? "FG-ISSUANCE-RBAC" : "UNKNOWN"},12`], "issuance.csv", { type: "text/csv" }));
+        return request(`${BASE}/import/preview`, { method: "POST", headers: auth(token), body: form });
+    } },
+    { name: "GET /import/preview/:id", permission: "inventory:fg-issuance:import", request: async (token, successCase = false) => {
+        const importId = successCase ? await prepareImport(emailForToken(token)) : crypto.randomUUID();
+        return request(`${BASE}/import/preview/${importId}`, { headers: auth(token) });
+    } },
+    { name: "POST /import/execute", permission: "inventory:fg-issuance:import", successStatus: 202, request: async (token, successCase = false) => {
+        const importId = successCase ? await prepareImport(emailForToken(token)) : crypto.randomUUID();
+        return json("POST", `${BASE}/import/execute`, {
+            import_id: importId, year, month, channel_code: "RBAC_ISS_ONLINE",
+        }, token);
+    } },
+    { name: "GET /import/status/:id", permission: "inventory:fg-issuance:import", request: async (token, successCase = false) => {
+        if (!successCase) return request(`${BASE}/import/status/${crypto.randomUUID()}`, { headers: auth(token) });
+        const importId = await prepareImport(emailForToken(token));
+        await request(`${BASE}/import/execute`, {
+            method: "POST",
+            headers: { ...auth(token), "Content-Type": "application/json" },
+            body: JSON.stringify({ import_id: importId, year, month, channel_code: "RBAC_ISS_ONLINE" }),
+        });
+        return request(`${BASE}/import/status/${importId}`, { headers: auth(token) });
     } },
 ];
 
@@ -157,12 +211,12 @@ describe("FG Issuance RBAC matrix", () => {
         test(`${endpoint.name}: exact permission → success`, async () => {
             const exactToken = await token({ perms: [endpoint.permission], is_system: false, role: "staff" });
             const response = await endpoint.request(exactToken, true);
-            expect(response.status).toBe(endpoint.name === "POST /channels" ? 201 : 200);
+            expect(response.status).toBe(endpoint.successStatus ?? (endpoint.name === "POST /channels" ? 201 : 200));
         });
 
         test(`${endpoint.name}: system user bypasses permission → success`, async () => {
             const response = await endpoint.request(superToken, true);
-            expect(response.status).toBe(endpoint.name === "POST /channels" ? 201 : 200);
+            expect(response.status).toBe(endpoint.successStatus ?? (endpoint.name === "POST /channels" ? 201 : 200));
         });
     }
 });

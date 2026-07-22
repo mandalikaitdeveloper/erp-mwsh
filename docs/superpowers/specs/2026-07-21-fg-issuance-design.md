@@ -140,6 +140,7 @@ Base: `/api/app/inventory/fg/issuance`
 | `GET` | `/rekap/export` | `inventory:fg-issuance:export` | `QueryIssuanceRekapSchema` (query) | CSV binary | 200 |
 | `POST` | `/lock` | `inventory:fg-issuance:lock` | `LockIssuanceSchema` (json) | `{ affected: number }` | 200 |
 | `GET` | `/channels` | `inventory:fg-issuance:read` | `QueryChannelSchema` (query) | `{ items: ResponseChannelDTO[] }` | 200 |
+| `GET` | `/channels/:id` | `inventory:fg-issuance:read` | `ParamChannelSchema` (param) | `ResponseChannelDTO` | 200 |
 | `POST` | `/channels` | `inventory:fg-issuance-channel:manage` | `RequestChannelSchema` (json) | `ResponseChannelDTO` | 201 |
 | `PATCH` | `/channels/:id` | `inventory:fg-issuance-channel:manage` | `RequestChannelSchema.partial()` (json) | `ResponseChannelDTO` | 200 |
 | `DELETE` | `/channels/:id` | `inventory:fg-issuance-channel:manage` | `ParamChannelSchema` (param) | `{ deleted: true }` | 200 |
@@ -166,7 +167,7 @@ export const RequestIssuanceBulkSchema = z.object({
   fg_slug: z.string().min(1),
   year: z.number().int().min(2020).max(2099),
   month: z.number().int().min(1).max(12),
-  items: z.array(ItemSchema).min(1),
+  items: z.array(ItemSchema).min(1).max(100),
 }).strict();
 export type RequestIssuanceBulkDTO = z.input<typeof RequestIssuanceBulkSchema>;
 
@@ -285,7 +286,7 @@ export type ParamChannelDTO = z.input<typeof ParamChannelSchema>;
 
 ### 4.4 Import Schema
 
-Mengikuti pola existing `fg/stock/import/import.schema.ts` (BullMQ + Redis: preview → execute → status).
+Mengikuti pola existing `fg/stock/import/import.schema.ts` (BullMQ + Redis: preview → execute → status). CSV memakai header `CODE,QTY`; preview memvalidasi FG aktif dan duplicate CODE. Execute menetapkan satu `year`, `month`, dan `channel_code` (default `ALL`) untuk seluruh file. Worker melakukan chunked upsert maksimal 500 row per transaction dan melewati issuance yang terkunci.
 
 ## 5. Permission Catalog
 
@@ -459,7 +460,7 @@ Mounting: `fgRoute.route("/issuance", issuanceRoute)` di `fg.route.ts`.
 ### Backend (`apps/api/src/test/inventory/fg/issuance/`)
 
 - **Service unit:** Setiap invariant (I1-I10), duplicate channel in bulk, P2002 race, locked row 409, FG not found
-- **Routes integration:** 14 endpoint × happy + error minimum. `app.request()` + PASETO Bearer via `TEST_SUPERADMIN_ID` / `TEST_STAFF_ID`
+- **Routes integration:** 15 endpoint × happy + error minimum. `app.request()` + PASETO Bearer via `TEST_SUPERADMIN_ID` / `TEST_STAFF_ID`
 - **RBAC matrix:** Setiap endpoint: unauthenticated 401, missing exact perm 403, unrelated perm 403, exact perm success, superadmin bypass
 - **CSV round-trip:** Export → parse → header match → `safeParse` valid
 - **Import pipeline:** Preview happy/invalid, lock conflict 409, no cache 400, status not found 404, >MAX_ROWS 413

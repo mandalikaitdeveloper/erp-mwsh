@@ -11,10 +11,12 @@ import {
 } from "./issuance.controller.js";
 import type { RequestUser } from "../../../../../types/index.js";
 import channelRoute from "./channel/channel.route.js";
+import importRoute from "./import/import.route.js";
 
 const issuanceRoute = new Hono<{ Variables: { user: RequestUser } }>();
 
 issuanceRoute.route("/channels", channelRoute);
+issuanceRoute.route("/import", importRoute);
 
 issuanceRoute.get("/rekap/export",
     requirePerm("inventory:fg-issuance:export"),

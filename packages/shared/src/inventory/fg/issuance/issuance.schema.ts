@@ -1,19 +1,5 @@
 import { z } from "zod";
-import { sanitizeNumber } from "../../../lib/sanitize-number.js";
-
-export const FG_ISSUANCE_IMPORT_HEADERS = {
-  code: "CODE",
-  qty: "QTY",
-} as const;
-
-export const FGIssuanceImportRowSchema = z.object({
-  [FG_ISSUANCE_IMPORT_HEADERS.code]: z.string().min(1, "CODE wajib diisi").max(100),
-  [FG_ISSUANCE_IMPORT_HEADERS.qty]: z.preprocess(
-    sanitizeNumber,
-    z.coerce.number().int("QTY harus integer").min(0, "QTY harus >= 0"),
-  ),
-}).strict();
-export type FGIssuanceImportRowDTO = z.input<typeof FGIssuanceImportRowSchema>;
+export * from "./import/import.schema.js";
 
 // ── Bulk Item ──
 export const ItemSchema = z.object({
