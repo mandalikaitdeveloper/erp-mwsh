@@ -1,0 +1,90 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import app from "../../../app.js";
+import prisma from "../../../config/prisma.js";
+import * as fgService from "../../../modules/application/inventory/fg/fg.service.js";
+import { encryptAccess } from "../../../lib/paseto.js";
+import { TEST_STAFF_ID } from "../../setup.js";
+
+const ACTOR = "fg.clean.issuance@test.local";
+const FG_PREFIX = "FG-CLEAN-ISS-";
+const CHANNEL_CODE = "FG_CLEAN_ISS";
+let guardToken: string;
+
+async function cleanup() {
+    await prisma.fGIssuance.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
+    await prisma.finishGood.deleteMany({ where: { code: { startsWith: FG_PREFIX } } });
+    await prisma.fGIssuanceChannel.deleteMany({ where: { code: CHANNEL_CODE } });
+}
+
+async function createFixture(suffix: string) {
+    const fg = await prisma.finishGood.create({
+        data: {
+            code: `${FG_PREFIX}${suffix}`,
+            slug: `${FG_PREFIX}${suffix}`.toLowerCase(),
+            name: `FG Clean ${suffix}`,
+            updated_by: ACTOR,
+        },
+    });
+    const channel = await prisma.fGIssuanceChannel.upsert({
+        where: { code: CHANNEL_CODE },
+        update: {},
+        create: { code: CHANNEL_CODE, name: "FG Clean Issuance", created_by: ACTOR, updated_by: ACTOR },
+    });
+    await prisma.fGIssuance.createMany({
+        data: [
+            { fg_id: fg.id, channel_id: channel.id, year: 2026, month: 1, qty: 10, created_by: ACTOR, updated_by: ACTOR },
+            { fg_id: fg.id, channel_id: channel.id, year: 2026, month: 2, qty: 20, locked_at: new Date(), locked_by: ACTOR, created_by: ACTOR, updated_by: ACTOR },
+        ],
+    });
+    return fg;
+}
+
+beforeAll(async () => {
+    await cleanup();
+    guardToken = await encryptAccess({
+        sub: TEST_STAFF_ID,
+        role: "staff",
+        perms: ["inventory:fg-issuance:read"],
+        is_system: false,
+        email: ACTOR,
+    });
+});
+afterAll(cleanup);
+
+describe("FG clean with issuance cascade", () => {
+    test("soft-delete and restore preserve issuance rows", async () => {
+        const fg = await createFixture("PRESERVE");
+        await fgService.softDelete(fg.slug, ACTOR);
+        expect(await prisma.fGIssuance.count({ where: { fg_id: fg.id } })).toBe(2);
+        await fgService.restore(fg.slug, ACTOR);
+        expect(await prisma.fGIssuance.count({ where: { fg_id: fg.id } })).toBe(2);
+    });
+
+    test("clean deletes trashed FG and all locked/unlocked issuance rows", async () => {
+        const fg = await createFixture("CASCADE");
+        await fgService.softDelete(fg.slug, ACTOR);
+        const result = await fgService.clean();
+        expect(result.count).toBeGreaterThanOrEqual(1);
+        expect(await prisma.finishGood.findUnique({ where: { id: fg.id } })).toBeNull();
+        expect(await prisma.fGIssuance.count({ where: { fg_id: fg.id } })).toBe(0);
+        expect(await prisma.fGIssuanceChannel.count({ where: { code: CHANNEL_CODE } })).toBe(1);
+    });
+
+    test("clean does not delete issuance for active or other FG", async () => {
+        const trashed = await createFixture("TRASHED");
+        const active = await createFixture("ACTIVE");
+        await fgService.softDelete(trashed.slug, ACTOR);
+        await fgService.clean();
+        expect(await prisma.fGIssuance.count({ where: { fg_id: active.id } })).toBe(2);
+    });
+
+    test("removed issuance DELETE path returns 404 without changing data", async () => {
+        const fg = await createFixture("NO_DELETE");
+        const response = await app.request(
+            `/api/app/inventory/fg/issuance?fg_slug=${fg.slug}&year=2026&month=1&channel_code=${CHANNEL_CODE}`,
+            { method: "DELETE", headers: { Authorization: `Bearer ${guardToken}` } },
+        );
+        expect(response.status).toBe(404);
+        expect(await prisma.fGIssuance.count({ where: { fg_id: fg.id } })).toBe(2);
+    });
+});

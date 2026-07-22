@@ -84,13 +84,13 @@ describe("Migration: fg_issuance tables", () => {
         expect(rows[0]!.cnt).toBe(1);
     });
 
-    it("fg_issuances.fg_id FK should reference finish_goods (RESTRICT)", async () => {
+    it("fg_issuances.fg_id FK should reference finish_goods (CASCADE)", async () => {
         const rows = await prisma.$queryRaw<{ cnt: number }[]>`
             SELECT COUNT(*)::int AS cnt FROM pg_constraint
             WHERE conrelid = 'fg_issuances'::regclass
               AND confrelid = 'finish_goods'::regclass
               AND contype = 'f'
-              AND confdeltype = 'r'`;
+              AND confdeltype = 'c'`;
         expect(rows[0]!.cnt).toBe(1);
     });
 
@@ -102,5 +102,19 @@ describe("Migration: fg_issuance tables", () => {
               AND contype = 'f'
               AND confdeltype = 'r'`;
         expect(rows[0]!.cnt).toBe(1);
+    });
+
+    it("cascade migration should be applied and retire persisted delete permission", async () => {
+        const migrations = await prisma.$queryRaw<{ cnt: number }[]>`
+            SELECT COUNT(*)::int AS cnt FROM "_prisma_migrations"
+            WHERE migration_name = '20260722000000_fg_issuance_fg_cascade'
+              AND finished_at IS NOT NULL
+              AND rolled_back_at IS NULL`;
+        expect(migrations[0]!.cnt).toBe(1);
+
+        const positions = await prisma.$queryRaw<{ cnt: number }[]>`
+            SELECT COUNT(*)::int AS cnt FROM positions
+            WHERE 'inventory:fg-issuance:delete' = ANY(permissions)`;
+        expect(positions[0]!.cnt).toBe(0);
     });
 });

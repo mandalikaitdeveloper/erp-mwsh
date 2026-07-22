@@ -3,10 +3,10 @@ import { requirePerm } from "../../../../../middleware/permission.js";
 import { validate } from "../../../../../lib/validator.js";
 import {
     RequestIssuanceBulkSchema, QueryIssuanceSchema, QueryIssuanceRekapSchema,
-    LockIssuanceSchema, DeleteIssuanceQuerySchema,
+    LockIssuanceSchema,
 } from "./issuance.schema.js";
 import {
-    listHandler, rekapHandler, bulkUpsertHandler, lockHandler, deleteHandler,
+    listHandler, rekapHandler, bulkUpsertHandler, lockHandler,
     exportCsvHandler, exportRekapCsvHandler,
 } from "./issuance.controller.js";
 import type { RequestUser } from "../../../../../types/index.js";
@@ -52,10 +52,6 @@ issuanceRoute.put("/",
     bulkUpsertHandler,
 );
 
-issuanceRoute.delete("/",
-    requirePerm("inventory:fg-issuance:delete"),
-    validate("query", DeleteIssuanceQuerySchema, 400),
-    deleteHandler,
-);
+issuanceRoute.delete("/", (c) => c.notFound());
 
 export default issuanceRoute;

@@ -13,7 +13,6 @@ let secondCode: string;
 let firstId: number;
 let secondId: number;
 let lockToken: string;
-let deleteToken: string;
 let noPermToken: string;
 const now = new Date();
 const year = now.getFullYear();
@@ -56,17 +55,13 @@ beforeAll(async () => {
         sub: TEST_STAFF_ID, role: "staff", perms: ["inventory:fg-issuance:lock"],
         is_system: false, email: ACTOR,
     });
-    deleteToken = await encryptAccess({
-        sub: TEST_STAFF_ID, role: "staff", perms: ["inventory:fg-issuance:delete"],
-        is_system: false, email: ACTOR,
-    });
     noPermToken = await encryptAccess({
         sub: TEST_STAFF_ID, role: "staff", perms: [], is_system: false, email: ACTOR,
     });
 });
 afterAll(cleanup);
 
-describe("issuance lock and delete service", () => {
+describe("issuance lock service", () => {
     test("locks one row", async () => {
         await seedRows();
         const result = await issuanceService.lock({ fg_slug: fgSlug, year, month, channel_code: firstCode, action: "lock" }, ACTOR);
@@ -87,42 +82,16 @@ describe("issuance lock and delete service", () => {
         expect((await issuanceService.lock({ fg_slug: fgSlug, year: 2020, month: 1, action: "lock" }, ACTOR)).affected).toBe(0);
     });
 
-    test("rejects deleting locked row", async () => {
-        await seedRows();
-        await issuanceService.lock({ fg_slug: fgSlug, year, month, channel_code: firstCode, action: "lock" }, ACTOR);
-        await expect(issuanceService.remove({ fg_slug: fgSlug, year, month, channel_code: firstCode }))
-            .rejects.toMatchObject({ statusCode: 409, code: "ISSUANCE_LOCKED" });
-    });
-
-    test("deletes an editable row", async () => {
-        await seedRows();
-        expect(await issuanceService.remove({ fg_slug: fgSlug, year, month, channel_code: secondCode })).toEqual({ deleted: true });
-        expect(await prisma.fGIssuance.count({ where: { fg_id: fgId, channel_id: secondId, year, month } })).toBe(0);
-    });
-
-    test("returns 404 for missing row", async () => {
-        await seedRows();
-        await expect(issuanceService.remove({ fg_slug: fgSlug, year: 2020, month: 1, channel_code: firstCode }))
-            .rejects.toMatchObject({ statusCode: 404, code: "ISSUANCE_NOT_FOUND" });
-    });
 });
 
 const BASE = "/api/app/inventory/fg/issuance";
 const auth = (token: string) => ({ Authorization: `Bearer ${token}`, "Content-Type": "application/json" });
 
-describe("issuance lock and delete routes", () => {
+describe("issuance lock routes", () => {
     test("POST /lock requires authentication and lock permission", async () => {
         const body = JSON.stringify({ fg_slug: fgSlug, year, month, action: "lock" });
         expect((await app.request(`${BASE}/lock`, { method: "POST", headers: { "Content-Type": "application/json" }, body })).status).toBe(401);
         expect((await app.request(`${BASE}/lock`, { method: "POST", headers: auth(noPermToken), body })).status).toBe(403);
-        expect((await app.request(`${BASE}/lock`, { method: "POST", headers: auth(deleteToken), body })).status).toBe(403);
-    });
-
-    test("DELETE / requires authentication and delete permission", async () => {
-        const url = `${BASE}?fg_slug=${fgSlug}&year=${year}&month=${month}&channel_code=${firstCode}`;
-        expect((await app.request(url, { method: "DELETE" })).status).toBe(401);
-        expect((await app.request(url, { method: "DELETE", headers: auth(noPermToken) })).status).toBe(403);
-        expect((await app.request(url, { method: "DELETE", headers: auth(lockToken) })).status).toBe(403);
     });
 
     test("POST /lock rejects an empty channel code", async () => {
@@ -154,23 +123,4 @@ describe("issuance lock and delete routes", () => {
         expect(unlockResponse.status).toBe(200);
     });
 
-    test("DELETE / rejects locked row with 409", async () => {
-        await seedRows();
-        await issuanceService.lock({ fg_slug: fgSlug, year, month, channel_code: firstCode, action: "lock" }, ACTOR);
-        const response = await app.request(
-            `${BASE}?fg_slug=${fgSlug}&year=${year}&month=${month}&channel_code=${firstCode}`,
-            { method: "DELETE", headers: auth(deleteToken) },
-        );
-        expect(response.status).toBe(409);
-    });
-
-    test("DELETE / hard-deletes editable row with exact permission", async () => {
-        await seedRows();
-        const response = await app.request(
-            `${BASE}?fg_slug=${fgSlug}&year=${year}&month=${month}&channel_code=${secondCode}`,
-            { method: "DELETE", headers: auth(deleteToken) },
-        );
-        expect(response.status).toBe(200);
-        expect((await response.json()).data).toEqual({ deleted: true });
-    });
 });

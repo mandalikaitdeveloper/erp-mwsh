@@ -111,12 +111,3 @@ export const ResponseLockIssuanceSchema = z.object({
   affected: z.number().int().nonnegative(),
 });
 export type ResponseLockIssuanceDTO = z.infer<typeof ResponseLockIssuanceSchema>;
-
-// ── Delete ──
-export const DeleteIssuanceQuerySchema = z.object({
-  fg_slug: z.string().min(1),
-  year: z.coerce.number().int().min(2020).max(2099),
-  month: z.coerce.number().int().min(1).max(12),
-  channel_code: z.string().min(1),
-}).strict();
-export type DeleteIssuanceQueryDTO = z.infer<typeof DeleteIssuanceQuerySchema>;

@@ -6,7 +6,7 @@ import { BadRequestError, ConflictError, NotFoundError } from "../../../../../li
 import type {
     RequestIssuanceBulkDTO, ResponseFGIssuanceDTO,
     QueryIssuanceDTO, QueryIssuanceRekapDTO, RekapItemDTO,
-    LockIssuanceDTO, DeleteIssuanceQueryDTO,
+    LockIssuanceDTO,
 } from "./issuance.schema.js";
 import { FG_ISSUANCE_IMPORT_HEADERS } from "./issuance.schema.js";
 
@@ -302,42 +302,6 @@ export const lock = async (
             data: lockData,
         });
         return { affected: result.count };
-    } catch (error) {
-        return throwIssuanceWriteError(error);
-    }
-};
-
-export const remove = async (
-    query: DeleteIssuanceQueryDTO,
-): Promise<{ deleted: true }> => {
-    const fg = await resolveFg(query.fg_slug);
-    const channel = await resolveChannel(query.channel_code);
-
-    try {
-        return await prisma.$transaction(async (tx) => {
-            const rows = await tx.$queryRaw<Array<{ id: number; locked_at: Date | null }>>`
-                SELECT id, locked_at
-                FROM fg_issuances
-                WHERE fg_id = ${fg.id}
-                  AND channel_id = ${channel.id}
-                  AND year = ${query.year}
-                  AND month = ${query.month}
-                FOR UPDATE
-            `;
-            const issuance = rows[0];
-            if (!issuance) {
-                throw new NotFoundError("Data pengeluaran tidak ditemukan", "ISSUANCE_NOT_FOUND");
-            }
-            if (issuance.locked_at) {
-                throw new ConflictError(
-                    `Data pengeluaran periode ${query.month}/${query.year} channel ${query.channel_code} sudah terkunci`,
-                    "ISSUANCE_LOCKED",
-                );
-            }
-
-            await tx.fGIssuance.delete({ where: { id: issuance.id } });
-            return { deleted: true } as const;
-        }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
     } catch (error) {
         return throwIssuanceWriteError(error);
     }

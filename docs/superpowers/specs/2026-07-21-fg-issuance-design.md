@@ -8,7 +8,7 @@ Build FG Issuance sebagai module **forecasting data-entry tool**: agregat pengel
 
 Channel bersifat **fully dynamic** (CRUD via `FGIssuanceChannel`), default seed mencakup 8 channel: `ALL`, `OFFLINE`, `ONLINE`, `SPIN_WHEEL`, `GARANSI_OUT`, `B2B`, `LAIN_LAIN`, `BAGI_VIAL`.
 
-Lock bersifat **manual** (`locked_at`/`locked_by`): default semua row editable, admin lock/unlock per row atau period-wide. Delete = **hard delete** (pengecualian dari konvensi soft-delete project).
+Lock bersifat **manual** (`locked_at`/`locked_by`): default semua row editable, admin lock/unlock per row atau period-wide. Issuance tidak memiliki endpoint delete per-row; seluruh issuance ikut terhapus saat parent FG di-hard-delete.
 
 MVP mencakup: issuance CRUD + rekap pivot + lock/unlock + export CSV + channel manage + import async BullMQ.
 
@@ -20,10 +20,10 @@ MVP mencakup: issuance CRUD + rekap pivot + lock/unlock + export CSV + channel m
 - Issuance bulk save per FG + periode (qty per channel)
 - List issuance (6-bulan window), rekap pivot per channel per bulan
 - Manual lock/unlock per row atau period-wide
-- Hard delete row
+- Cascade delete issuance bersama parent FG saat FG di-hard-delete
 - Export CSV (list + rekap)
 - Import CSV async (BullMQ + Redis: preview → execute → status)
-- Full RBAC (7 permission keys)
+- Full RBAC (6 permission keys)
 - Runtime Zod validation di BE dan FE
 
 ### 2.2 Out of Scope
@@ -69,7 +69,7 @@ model FGIssuance {
   created_at  DateTime         @default(now())
   updated_at  DateTime         @updatedAt
 
-  fg          FinishGood        @relation(fields: [fg_id], references: [id], onDelete: Restrict)
+  fg          FinishGood        @relation(fields: [fg_id], references: [id], onDelete: Cascade)
   channel     FGIssuanceChannel @relation(fields: [channel_id], references: [id], onDelete: Restrict)
 
   @@unique([fg_id, channel_id, year, month])
@@ -103,7 +103,8 @@ model FinishGood {
 - Create `fg_issuance_channels` table + `fg_issuances` table
 - DB check: `fg_issuances.qty >= 0`
 - Add `fg_issuances FGIssuance[]` reverse relation di `FinishGood`
-- FK RESTRICT: FG dan channel dengan issuance tidak bisa hard-delete
+- FK CASCADE: hard-delete FG ikut menghapus seluruh issuance terkait
+- FK RESTRICT: channel dengan issuance tidak bisa hard-delete
 
 ### Seeder
 
@@ -138,7 +139,6 @@ Base: `/api/app/inventory/fg/issuance`
 | `GET` | `/export` | `inventory:fg-issuance:export` | `QueryIssuanceSchema` (query) | CSV binary | 200 |
 | `GET` | `/rekap/export` | `inventory:fg-issuance:export` | `QueryIssuanceRekapSchema` (query) | CSV binary | 200 |
 | `POST` | `/lock` | `inventory:fg-issuance:lock` | `LockIssuanceSchema` (json) | `{ affected: number }` | 200 |
-| `DELETE` | `/` | `inventory:fg-issuance:delete` | `DeleteIssuanceQuerySchema` (query) | `{ deleted: true }` | 200 |
 | `GET` | `/channels` | `inventory:fg-issuance:read` | `QueryChannelSchema` (query) | `{ items: ResponseChannelDTO[] }` | 200 |
 | `POST` | `/channels` | `inventory:fg-issuance-channel:manage` | `RequestChannelSchema` (json) | `ResponseChannelDTO` | 201 |
 | `PATCH` | `/channels/:id` | `inventory:fg-issuance-channel:manage` | `RequestChannelSchema.partial()` (json) | `ResponseChannelDTO` | 200 |
@@ -148,7 +148,7 @@ Base: `/api/app/inventory/fg/issuance`
 | `POST` | `/import/execute` | `inventory:fg-issuance:import` | `{ import_id, year, month, channel_code? }` | `{ import_id, jobId, state }` | 202 |
 | `GET` | `/import/status/:id` | `inventory:fg-issuance:import` | — | `{ state, progress, result? }` | 200 |
 
-Routing order: specific paths (`/rekap/export`, `/rekap`, `/export`, `/lock`, `/channels`) before root (`/`).
+Routing order: specific paths (`/rekap/export`, `/rekap`, `/export`, `/lock`, `/channels`) before root (`/`). DELETE `/` is a 404 tombstone guard only, preventing fallback to parent FG `/:slug`.
 
 ### 4.2 Key Schema DTOs
 
@@ -250,14 +250,6 @@ export const ResponseLockIssuanceSchema = z.object({
 });
 export type ResponseLockIssuanceDTO = z.infer<typeof ResponseLockIssuanceSchema>;
 
-// ── Delete ──
-export const DeleteIssuanceQuerySchema = z.object({
-  fg_slug: z.string().min(1),
-  year: z.coerce.number().int().min(2020).max(2099),
-  month: z.coerce.number().int().min(1).max(12),
-  channel_code: z.string().min(1),
-}).strict();
-export type DeleteIssuanceQueryDTO = z.input<typeof DeleteIssuanceQuerySchema>;
 ```
 
 ### 4.3 Channel Schema DTOs
@@ -304,7 +296,6 @@ inventory: {
   // ...existing...
   fgIssuanceRead:    { key: "inventory:fg-issuance:read",    description: "Lihat data pengeluaran FG" },
   fgIssuanceWrite:   { key: "inventory:fg-issuance:write",   description: "Tambah/edit pengeluaran FG" },
-  fgIssuanceDelete:  { key: "inventory:fg-issuance:delete",  description: "Hapus pengeluaran FG" },
   fgIssuanceLock:    { key: "inventory:fg-issuance:lock",    description: "Lock/unlock pengeluaran FG" },
   fgIssuanceExport:  { key: "inventory:fg-issuance:export",  description: "Export CSV pengeluaran FG" },
   fgIssuanceChManage:{ key: "inventory:fg-issuance-channel:manage", description: "Kelola channel pengeluaran FG" },
@@ -316,7 +307,6 @@ inventory: {
 |---|---|
 | `:read` | GET /, GET /rekap, GET /channels |
 | `:write` | PUT / |
-| `:delete` | DELETE / |
 | `:lock` | POST /lock |
 | `:export` | GET /export, GET /rekap/export |
 | `:channel:manage` | Channel CRUD (POST/PATCH/DELETE) |
@@ -330,12 +320,12 @@ inventory: {
 | I2 | Channel dengan issuance tidak bisa di-delete | DELETE `/channels/:id` | 409 | `CHANNEL_HAS_ISSUANCES` |
 | I3 | Duplicate `channel_code` dalam satu bulk request | PUT `/` | 400 | `DUPLICATE_CHANNEL_IN_BULK` |
 | I4 | `qty < 0` | PUT `/` | 400 | Zod |
-| I5 | Row `locked_at IS NOT NULL` | PUT `/`, DELETE `/` | 409 | `ISSUANCE_LOCKED` |
+| I5 | Row `locked_at IS NOT NULL` | PUT `/` | 409 | `ISSUANCE_LOCKED` |
 | I6 | FG tidak ditemukan / soft-deleted | PUT `/` | 404 | `FG_NOT_FOUND` |
 | I7 | FG `status = PENDING` | PUT `/` | 400 | `FG_STATUS_INVALID` |
 | I8 | Channel tidak ditemukan / inactive | PUT `/` | 400 | `CHANNEL_NOT_FOUND` / `CHANNEL_INACTIVE` |
 | I9 | Periode > current month + 1 | PUT `/` | 400 | `PERIOD_TOO_FAR_FUTURE` |
-| I10 | FG dengan issuance tidak bisa hard-deleted | FG clean | 409 | `FG_HAS_ISSUANCES` |
+| I10 | Hard-delete FG cascades to its issuance rows | FG clean | 200 | — |
 
 ### Lock Semantics
 
@@ -345,7 +335,6 @@ EDITABLE  --> EDITABLE : PUT / — kapanpun periodenya
 EDITABLE  --> LOCKED   : POST /lock action=lock
 LOCKED    --> EDITABLE : POST /lock action=unlock
 LOCKED    --> LOCKED   : PUT / → 409
-LOCKED    --> LOCKED   : DELETE / → 409
 ```
 
 `channel_code` **absent** = lock/unlock period-wide (semua channel FG×bulan itu). `channel_code` **present** = single row. Lock period-wide 0 row affected → tetap 200 (`affected: 0`).
@@ -362,10 +351,8 @@ LOCKED    --> LOCKED   : DELETE / → 409
 | 400 | `CHANNEL_INACTIVE` | `Channel pengeluaran '{code}' sedang tidak aktif` |
 | 400 | `CHANNEL_CODE_IMMUTABLE` | `Kode channel tidak dapat diubah` |
 | 404 | `FG_NOT_FOUND` | `Finish Good tidak ditemukan` |
-| 404 | `ISSUANCE_NOT_FOUND` | `Data pengeluaran tidak ditemukan` |
 | 409 | `ISSUANCE_LOCKED` | `Data pengeluaran periode {month}/{year} channel {code} sudah terkunci` |
 | 409 | `CHANNEL_HAS_ISSUANCES` | `Channel tidak dapat dihapus karena masih memiliki data pengeluaran` |
-| 409 | `FG_HAS_ISSUANCES` | `Finish Good tidak dapat dihapus karena memiliki data pengeluaran` |
 | 409 | P2002 | `Data pengeluaran sedang diubah oleh proses lain` |
 | 404 | P2025 | `Data pengeluaran tidak ditemukan` |
 
@@ -414,7 +401,7 @@ apps/web/src/features/inventory/fg/issuance/
 - **Lock Dialog:** pick scope (FG, year, month, channel optional) → POST /lock.
 - **Import:** multipart upload → preview table → execute with progress polling.
 - **Channel Manager:** simple CRUD table, active/inactive toggle, code immutable warning.
-- **UI tokens:** Gold primary, Poppins, Geist Mono code, flat cards `rounded-md border`, DataTable shadcn, Form shadcn, emerald save / red delete / amber locked badge, full-width main content.
+- **UI tokens:** Gold primary, Poppins, Geist Mono code, flat cards `rounded-md border`, DataTable shadcn, Form shadcn, emerald save / amber locked badge, full-width main content.
 - **Service:** `apiFetch` one-liner functional exports, explicit return type `Promise<DTO>`, no try/catch.
 - **Hooks:** `skipToken` gating untuk combined list+rekap refetch, `invalidateQueries({ type: "all" })` post-mutation, `useDebounce` search, TanStack Router `useSearch`/`navigate` table state.
 
@@ -472,7 +459,7 @@ Mounting: `fgRoute.route("/issuance", issuanceRoute)` di `fg.route.ts`.
 ### Backend (`apps/api/src/test/inventory/fg/issuance/`)
 
 - **Service unit:** Setiap invariant (I1-I10), duplicate channel in bulk, P2002 race, locked row 409, FG not found
-- **Routes integration:** 15 endpoint × happy + error minimum. `app.request()` + PASETO Bearer via `TEST_SUPERADMIN_ID` / `TEST_STAFF_ID`
+- **Routes integration:** 14 endpoint × happy + error minimum. `app.request()` + PASETO Bearer via `TEST_SUPERADMIN_ID` / `TEST_STAFF_ID`
 - **RBAC matrix:** Setiap endpoint: unauthenticated 401, missing exact perm 403, unrelated perm 403, exact perm success, superadmin bypass
 - **CSV round-trip:** Export → parse → header match → `safeParse` valid
 - **Import pipeline:** Preview happy/invalid, lock conflict 409, no cache 400, status not found 404, >MAX_ROWS 413
@@ -492,9 +479,9 @@ Mounting: `fgRoute.route("/issuance", issuanceRoute)` di `fg.route.ts`.
 |---|---|---|
 | Schema in `@erp/shared` only (CS1) | Yes | All schemas in `packages/shared/src/inventory/fg/issuance/` |
 | Schema 4-pair + Iron Law (R005) | Yes | Request/Response/Query/Param per feature. Consumer applies `.partial()` / `.pick()`. |
-| Mutation handler logActivity (R002) | Yes | All PUT/POST/DELETE handlers |
-| ≥2 mutations → $transaction (R003) | Yes | PUT / bulk upsert (N rows), lock `updateMany`+`findMany`, channel delete check refs |
-| Single mutation try/catch (R007) | Yes | Channel create P2002 duplicate code, issuance delete P2025 not found |
+| Mutation handler logActivity (R002) | Yes | All PUT/POST handlers and channel DELETE handler |
+| ≥2 mutations → $transaction (R003) | Yes | PUT / bulk upsert (N rows); lock uses one `updateMany` |
+| Single mutation try/catch (R007) | Yes | Channel create P2002 duplicate code |
 | ApiResponse not c.json (R004) | Yes | `sendSuccess(c, data, status)` |
 | Route default export (R006) | Yes | `export default issuanceRoute` |
 | DB-isolation (D1) | Yes | Only service touches Prisma |
@@ -522,9 +509,9 @@ Mounting: `fgRoute.route("/issuance", issuanceRoute)` di `fg.route.ts`.
 
 ## 12. Hard Delete Exception
 
-`FGIssuance` dan `FGIssuanceChannel` menggunakan **hard delete** sebagai pengecualian dari konvensi soft-delete project (`deleted_at`). Alasan:
+`FGIssuanceChannel` menggunakan **hard delete** sebagai pengecualian dari konvensi soft-delete project (`deleted_at`). `FGIssuance` tidak memiliki endpoint hard-delete per-row; data issuance terhapus melalui database cascade ketika parent FG di-hard-delete. Alasan:
 - Data issuance bersifat entri manual forecasting, bukan operational ledger
 - Tidak ada downstream dependency yang memerlukan soft-delete tracking
 - User explicitly confirmed
 
-Channel yang masih memiliki issuance rows akan ditolak delete-nya oleh invariant I2. FG yang masih memiliki issuance rows akan ditolak hard-delete-nya oleh invariant I10.
+Channel yang masih memiliki issuance rows akan ditolak delete-nya oleh invariant I2. FG yang di-hard-delete akan menghapus issuance terkait melalui `ON DELETE CASCADE`.

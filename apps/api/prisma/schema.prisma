@@ -592,7 +592,7 @@ model FGIssuance {
   created_at  DateTime         @default(now())
   updated_at  DateTime         @updatedAt
 
-  fg      FinishGood        @relation(fields: [fg_id], references: [id], onDelete: Restrict)
+  fg      FinishGood        @relation(fields: [fg_id], references: [id], onDelete: Cascade)
   channel FGIssuanceChannel @relation(fields: [channel_id], references: [id], onDelete: Restrict)
 
   @@unique([fg_id, channel_id, year, month])
@@ -600,4 +600,3 @@ model FGIssuance {
   @@index([fg_id, year, month])
   @@map("fg_issuances")
 }
-
