@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, test, spyOn } from "bun:test";
 import { GENDER } from "@prisma/client";
 import app from "../../../../app.js";
 import prisma from "../../../../config/prisma.js";
@@ -18,6 +18,7 @@ import { RequestChannelSchema } from "../../../../modules/application/inventory/
 import { ImportCacheService } from "../../../../lib/utils/import.cache.js";
 import type { ResponseFGIssuanceImportPreviewDTO } from "../../../../modules/application/inventory/fg/issuance/import/import.schema.js";
 import { fgIssuanceImportQueue } from "../../../../modules/application/inventory/fg/issuance/import/queue/issuance-import.queue.js";
+import * as importService from "../../../../modules/application/inventory/fg/issuance/import/import.service.js";
 
 const BASE = "/api/app/inventory/fg/issuance";
 const ACTOR = "fg-issuance-rbac@test.local";
@@ -33,6 +34,9 @@ let noPermToken: string;
 let unrelatedToken: string;
 let fgSlug: string;
 let channelId: number;
+let getPreviewSpy: ReturnType<typeof spyOn>;
+let executeSpy: ReturnType<typeof spyOn>;
+let getStatusSpy: ReturnType<typeof spyOn>;
 
 const auth = (token: string): HeadersInit => ({ Authorization: `Bearer ${token}` });
 const request = (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => Promise.resolve(app.request(input, init));
@@ -83,6 +87,25 @@ beforeAll(async () => {
     await prisma.fGIssuance.create({
         data: { fg_id: fg.id, channel_id: channel.id, year, month, qty: 12, created_by: ACTOR, updated_by: ACTOR },
     });
+
+    getPreviewSpy = spyOn(importService, "getPreview").mockResolvedValue({
+        import_id: crypto.randomUUID(),
+        total: 1,
+        valid: 1,
+        invalid: 0,
+        created_at: Date.now(),
+        rows: [{ code: "FG-ISSUANCE-RBAC", qty: 12, errors: [] }],
+    });
+    executeSpy = spyOn(importService, "execute").mockResolvedValue({
+        import_id: crypto.randomUUID(),
+        jobId: crypto.randomUUID(),
+        state: "queued",
+    });
+    getStatusSpy = spyOn(importService, "getStatus").mockResolvedValue({
+        import_id: crypto.randomUUID(),
+        state: "waiting",
+        progress: 0,
+    });
 });
 
 afterAll(async () => {
@@ -91,6 +114,9 @@ afterAll(async () => {
         await ImportCacheService.remove(IMPORT_PREFIX, importId);
         await (await fgIssuanceImportQueue.getJob(importId))?.remove();
     }
+    getPreviewSpy.mockRestore();
+    executeSpy.mockRestore();
+    getStatusSpy.mockRestore();
 });
 
 type Endpoint = {
