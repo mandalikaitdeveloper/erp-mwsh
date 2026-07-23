@@ -17,7 +17,7 @@ type Variables = { user: RequestUser };
 const authRoute = new Hono<{ Variables: Variables }>();
 
 authRoute.post('/login',    validate('json', RequestLoginSchema),                            loginHandler);
-authRoute.post('/refresh',  rateLimiter({ maxRequests: 30, interval: 60, temporaryBlockDuration: 600 }), originGuard, validate('json', RequestRefreshSchema), refreshHandler);
+authRoute.post('/refresh',  rateLimiter({ maxRequests: 60, interval: 60, temporaryBlockDuration: 120 }), originGuard, validate('json', RequestRefreshSchema), refreshHandler);
 authRoute.post('/logout',   originGuard, validate('json', RequestRefreshSchema),             logoutHandler);
 authRoute.get("/me", authenticate, meHandler);
 

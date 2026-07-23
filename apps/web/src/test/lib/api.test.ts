@@ -104,6 +104,28 @@ describe("apiFetch", () => {
     expect(onAccountInactive).toHaveBeenCalledTimes(1);
   });
 
+  it("on 401 with refresh rate-limited (429) throws the 429 and does NOT call onAuthFail", async () => {
+    const onAuthFail = vi.fn();
+    setAuthBridge(
+      makeBridge({
+        getToken: () => "OLD",
+        refresh: async () => {
+          throw new ApiClientError(429, "Too many requests");
+        },
+        onAuthFail,
+      }),
+    );
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      jsonResponse(401, { success: false, message: "expired" }),
+    );
+
+    const err = await apiFetch("/ping").catch((e) => e);
+
+    expect(err).toBeInstanceOf(ApiClientError);
+    expect((err as ApiClientError).status).toBe(429);
+    expect(onAuthFail).not.toHaveBeenCalled();
+  });
+
   it("on 403 permission-denied calls onForbidden but NOT onAccountInactive (stays logged in)", async () => {
     const onAccountInactive = vi.fn();
     const onForbidden = vi.fn();

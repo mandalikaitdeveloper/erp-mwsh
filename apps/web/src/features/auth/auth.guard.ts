@@ -1,3 +1,4 @@
+import { ApiClientError } from "@/lib/api";
 import { isServer } from "@/lib/ssr";
 import type { jotaiStore } from "@/lib/store";
 import * as authService from "./auth.service";
@@ -20,6 +21,11 @@ type Store = typeof jotaiStore;
  * the server, or one request's token would leak into another's. The token is
  * returned for the current request to use locally (e.g. `me(token)`); the client
  * re-bootstraps into its own per-tab store on hydration. Only the client persists.
+ *
+ * Throws `ApiClientError` (status 429) instead of collapsing to `null` when the
+ * refresh endpoint is rate-limited — a 429 means "try again shortly", not "no
+ * session". Callers must handle it separately from the null (unauthenticated) case,
+ * or a rate-limit blip reads to the user as an unexplained logout.
  */
 export async function resolveAuthToken(store: Store): Promise<string | null> {
   if (!isServer) {
@@ -31,7 +37,8 @@ export async function resolveAuthToken(store: Store): Promise<string | null> {
     const tokens = await dedupRefresh(() => authService.refresh());
     if (!isServer) store.set(setTokensAtom, tokens);
     return tokens.accessToken;
-  } catch {
+  } catch (err) {
+    if (err instanceof ApiClientError && err.status === 429) throw err;
     return null;
   }
 }
