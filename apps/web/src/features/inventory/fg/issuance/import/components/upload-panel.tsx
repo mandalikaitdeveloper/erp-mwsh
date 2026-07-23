@@ -1,7 +1,8 @@
-import { useRef } from "react";
-import { Loader2, Upload } from "lucide-react";
+import { useRef, useState } from "react";
+import { FileText, Loader2, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { cn } from "@/lib/utils";
 import { useFormFGIssuanceImportUpload } from "../use.import";
 import type { ResponseFGIssuanceImportPreviewDTO } from "@erp/shared/inventory/fg/issuance/import/import.schema";
 
@@ -9,27 +10,90 @@ interface Props {
     onPreview: (data: ResponseFGIssuanceImportPreviewDTO) => void;
 }
 
+const MAX_FILE_BYTES = 10 * 1024 * 1024;
+
 export function UploadPanel({ onPreview }: Props) {
     const inputRef = useRef<HTMLInputElement>(null);
     const upload = useFormFGIssuanceImportUpload();
+    const [isDragging, setIsDragging] = useState(false);
+    const [fileError, setFileError] = useState<string | null>(null);
 
-    const onFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-        const file = event.target.files?.[0];
-        if (!file) return;
-        upload.mutate(file, { onSuccess: onPreview });
+    const selectFile = (file: File, input?: HTMLInputElement) => {
+        if (upload.isPending) return;
+        setFileError(null);
+        if (!file.name.toLowerCase().endsWith(".csv")) {
+            setFileError("Format tidak didukung. Unggah file CSV.");
+            if (input) input.value = "";
+            return;
+        }
+        if (file.size > MAX_FILE_BYTES) {
+            setFileError("Ukuran file melebihi batas 10 MB.");
+            if (input) input.value = "";
+            return;
+        }
+        upload.mutate(file, {
+            onSuccess: onPreview,
+            onError: () => {
+                if (input) input.value = "";
+            },
+        });
     };
 
     return (
-        <Card className="rounded-md border-border border-dashed shadow-none">
-            <CardContent className="flex flex-col items-center justify-center gap-3 py-12">
-                <Upload className="h-8 w-8 text-slate-300" />
-                <p className="text-sm font-medium text-muted-foreground">Unggah file CSV (CODE, QTY)</p>
-                <input ref={inputRef} type="file" accept=".csv,text/csv" className="hidden" onChange={onFileChange} />
-                <Button size="sm" className="font-bold" disabled={upload.isPending} onClick={() => inputRef.current?.click()}>
-                    {upload.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+        <Card
+            data-testid="fg-issuance-import-dropzone"
+            className={cn(
+                "rounded-md border-2 border-dashed shadow-none transition-colors",
+                isDragging ? "border-primary bg-primary/5" : "border-border bg-muted/20",
+            )}
+            onDragOver={(event) => {
+                event.preventDefault();
+                if (!upload.isPending) setIsDragging(true);
+            }}
+            onDragLeave={(event) => { event.preventDefault(); setIsDragging(false); }}
+            onDrop={(event) => {
+                event.preventDefault();
+                setIsDragging(false);
+                if (upload.isPending) return;
+                const file = event.dataTransfer.files?.[0];
+                if (file) selectFile(file);
+            }}
+        >
+            <CardContent className="flex flex-col items-center justify-center gap-6 px-4 py-16 text-center md:py-20">
+                <div className={cn("rounded-full p-5", isDragging ? "bg-primary text-primary-foreground" : "bg-primary/10 text-primary")}>
+                    <Upload className="h-12 w-12" />
+                </div>
+                <div>
+                    <h2 className="text-xl font-bold uppercase tracking-tight text-foreground">
+                        {isDragging ? "Lepas file di sini" : "Upload data Pengeluaran FG"}
+                    </h2>
+                    <p className="mt-2 text-sm text-muted-foreground">Seret dan lepas file CSV, atau pilih file dari perangkat.</p>
+                </div>
+                <input
+                    ref={inputRef}
+                    id="fg-issuance-import-file"
+                    aria-label="File CSV Pengeluaran FG"
+                    type="file"
+                    accept=".csv,text/csv"
+                    className="sr-only"
+                    disabled={upload.isPending}
+                    onChange={(event) => {
+                        const file = event.target.files?.[0];
+                        if (file) selectFile(file, event.target);
+                    }}
+                />
+                <Button type="button" size="lg" className="font-black uppercase tracking-widest" disabled={upload.isPending} onClick={() => inputRef.current?.click()}>
+                    {upload.isPending
+                        ? <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                        : <FileText className="mr-2 h-4 w-4" />}
                     Pilih File
                 </Button>
-                {upload.isError && <p className="text-xs text-destructive">{upload.error.message}</p>}
+                <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Format: CSV (Max 10MB)</p>
+                {(fileError || upload.isError) && (
+                    <div role="alert" className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-xs text-destructive">
+                        {fileError || (upload.error instanceof Error ? upload.error.message : "Upload gagal")}
+                    </div>
+                )}
             </CardContent>
         </Card>
     );

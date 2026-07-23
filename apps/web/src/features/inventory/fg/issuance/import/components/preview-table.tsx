@@ -1,12 +1,14 @@
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useState } from "react";
-import { FileUp, Loader2, PlayCircle } from "lucide-react";
+import { AlertCircle, ArrowRight, CheckCircle2, Loader2 } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Form } from "@/components/ui/form/main";
 import { MonthPicker } from "@/components/ui/form/month-picker";
 import { SelectForm } from "@/components/ui/form/select";
+import { cn } from "@/lib/utils";
 import { handleApiFormError } from "@/lib/utils/error";
 import { ApiClientError } from "@/lib/api";
 import { useActiveChannels } from "../../use.issuance";
@@ -52,44 +54,63 @@ export function PreviewTable({ preview, onExecuted, onChangeFile }: Props) {
 
     return (
         <Card className="rounded-md border-border shadow-none">
-            <CardHeader className="p-4 md:p-6">
-                <p className="text-sm font-bold">
-                    {preview.valid} baris valid, {preview.invalid} baris tidak valid dari {preview.total} total
-                </p>
-            </CardHeader>
-            <CardContent className="p-6 border-t border-border flex flex-col gap-4">
+            <CardContent className="flex flex-col gap-6 p-4 md:p-6">
+                <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+                    <Badge variant="outline" className="rounded-full border-primary/20 bg-primary/5 px-3 py-1 text-[10px] font-black uppercase tracking-widest text-primary">
+                        {preview.total} Baris
+                    </Badge>
+                    <Badge variant="outline" className="rounded-full border-emerald-200 bg-emerald-50 px-3 py-1 text-[10px] font-black uppercase tracking-widest text-emerald-700">
+                        {preview.valid} Valid
+                    </Badge>
+                    {preview.invalid > 0 && (
+                        <Badge variant="outline" className="rounded-full border-red-200 bg-red-50 px-3 py-1 text-[10px] font-black uppercase tracking-widest text-red-700">
+                            {preview.invalid} Invalid
+                        </Badge>
+                    )}
+                </div>
                 <div className="max-h-72 overflow-auto border border-border rounded-md">
                     <table className="w-full text-xs">
-                        <thead>
-                            <tr className="bg-slate-50 border-b border-border">
-                                <th className="text-left px-3 py-2 text-[9px] font-black uppercase">CODE</th>
-                                <th className="text-right px-3 py-2 text-[9px] font-black uppercase">QTY</th>
-                                <th className="text-left px-3 py-2 text-[9px] font-black uppercase">ERRORS</th>
+                        <thead className="sticky top-0 bg-slate-50">
+                            <tr className="border-b border-border">
+                                <th className="text-left px-3 py-2 text-[9px] font-black uppercase">Status</th>
+                                <th className="text-left px-3 py-2 text-[9px] font-black uppercase">Code</th>
+                                <th className="text-right px-3 py-2 text-[9px] font-black uppercase">Qty</th>
+                                <th className="text-left px-3 py-2 text-[9px] font-black uppercase">Error</th>
                             </tr>
                         </thead>
                         <tbody>
-                            {preview.rows.map((row, index) => (
-                                <tr key={`${row.code}-${index}`} className="border-b border-border">
-                                    <td className="px-3 py-1.5 font-mono">{row.code}</td>
-                                    <td className="px-3 py-1.5 text-right font-mono">{row.qty}</td>
-                                    <td className="px-3 py-1.5 text-destructive">{row.errors.join(", ")}</td>
-                                </tr>
-                            ))}
+                            {preview.rows.map((row, index) => {
+                                const hasError = row.errors.length > 0;
+                                return (
+                                    <tr key={`${row.code}-${index}`} className={cn("border-b border-border align-top last:border-0 hover:bg-muted/30", hasError && "bg-red-50/30")}>
+                                        <td className="p-2">
+                                            {hasError
+                                                ? <AlertCircle aria-label="Baris tidak valid" className="h-4 w-4 text-red-500" />
+                                                : <CheckCircle2 aria-label="Baris valid" className="h-4 w-4 text-emerald-500" />}
+                                        </td>
+                                        <td className="p-2 font-mono text-[10px] font-bold text-foreground">{row.code}</td>
+                                        <td className="p-2 text-right font-mono text-xs text-muted-foreground">{row.qty}</td>
+                                        <td className="p-2">
+                                            {row.errors.map((message) => <p key={message} className="text-[10px] font-medium text-red-600">{message}</p>)}
+                                        </td>
+                                    </tr>
+                                );
+                            })}
                         </tbody>
                     </table>
                 </div>
                 <Form methods={form} onSubmit={form.handleSubmit(onExecute)}>
-                    <div className="flex flex-col sm:flex-row items-stretch sm:items-end gap-2">
+                    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[11rem_11rem_1fr] lg:items-end">
                         <Controller
                             control={form.control}
                             name="month"
-                            render={({ field: monthField }) => (
-                                <div className="w-full sm:w-44">
-                                    <label className="block uppercase text-[10px] font-extrabold text-muted-foreground mb-1.5">Periode</label>
+                            render={({ field }) => (
+                                <div aria-label="Periode" className="w-full">
+                                    <label className="mb-1.5 block text-[10px] font-extrabold uppercase text-muted-foreground">Periode</label>
                                     <MonthPicker
-                                        value={{ month: monthField.value, year: form.watch("year") }}
+                                        value={{ month: field.value, year: form.watch("year") }}
                                         onChange={(value) => {
-                                            monthField.onChange(value.month);
+                                            field.onChange(value.month);
                                             form.setValue("year", value.year, { shouldValidate: true });
                                         }}
                                     />
@@ -102,15 +123,16 @@ export function PreviewTable({ preview, onExecuted, onChangeFile }: Props) {
                             label="Channel"
                             options={channels}
                             error={form.formState.errors.channel_code}
-                            className="w-full sm:w-44"
                         />
-                        <Button type="submit" size="sm" className="font-bold" disabled={preview.valid === 0 || execute.isPending}>
-                            {execute.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <PlayCircle className="mr-2 h-4 w-4" />}
-                            Jalankan Import
-                        </Button>
-                        <Button type="button" variant="outline" size="sm" className="font-bold" disabled={execute.isPending} onClick={onChangeFile}>
-                            <FileUp className="mr-2 h-4 w-4" /> Ganti File
-                        </Button>
+                        <div className="flex flex-col-reverse gap-2 sm:col-span-2 sm:flex-row sm:justify-end lg:col-span-1">
+                            <Button type="button" variant="ghost" className="font-bold text-muted-foreground" disabled={execute.isPending} onClick={onChangeFile}>
+                                Ganti File
+                            </Button>
+                            <Button type="submit" className="font-black uppercase tracking-widest" disabled={preview.valid === 0 || execute.isPending}>
+                                {execute.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <ArrowRight className="mr-2 h-4 w-4" />}
+                                Jalankan Import
+                            </Button>
+                        </div>
                     </div>
                 </Form>
                 {executeError && <div role="alert" className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-xs text-destructive">{executeError}</div>}
