@@ -17,6 +17,8 @@ test("PERMISSIONS exposes flat string leaves matching the catalog keys", () => {
   expect(PERMISSIONS.supplier.fragranceRead).toBe("supplier:fragrance:read");
   expect(PERMISSIONS.inventory.fgRead).toBe("inventory:fg:read");
   expect(PERMISSIONS.system.positionManage).toBe("system:position:manage");
+  expect(PERMISSIONS.inventory.rmIssuanceRead).toBe("inventory:rm-issuance:read");
+  expect(PERMISSIONS.inventory.issuanceChannelManage).toBe("inventory:issuance-channel:manage");
 });
 
 test("isValidPermissionKey accepts real keys and rejects unknown ones", () => {
