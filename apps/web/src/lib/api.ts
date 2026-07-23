@@ -140,8 +140,11 @@ async function requestWithAuth(path: string, options: RequestOptions): Promise<R
     try {
       await authBridge.refresh()
       refreshed = true
-    } catch {
-      // refresh gagal — ditangani di pengecekan status di bawah
+    } catch (err) {
+      // Refresh endpoint di-rate-limit (429) ≠ sesi invalid — jangan logout,
+      // biarkan caller lihat 429 asli supaya bisa retry/backoff.
+      if (err instanceof ApiClientError && err.status === 429) throw err
+      // refresh gagal beneran (401/lainnya) — ditangani di pengecekan status di bawah
     }
     if (refreshed) {
       res = await doFetch(url, options, authBridge.getToken(), cookie)

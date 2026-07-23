@@ -1,0 +1,145 @@
+/** @vitest-environment jsdom */
+import React from "react";
+import { describe, test, expect, vi, beforeEach } from "vitest";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+
+vi.mock("@/features/inventory/fg/issuance/use.issuance", () => ({
+    useIssuanceTableState: vi.fn(),
+    useIssuanceQuery: vi.fn(),
+    useActionIssuance: vi.fn(),
+    useActiveChannels: vi.fn(),
+    useFormIssuance: vi.fn(),
+}));
+
+vi.mock("@/features/inventory/fg/issuance/components/form/bulk-save-dialog", () => ({
+    BulkSaveDialog: ({ open }: { open: boolean }) =>
+        open ? <div>Catat Pengeluaran FG</div> : null,
+}));
+
+vi.mock("@/features/inventory/fg/issuance/components/form/lock-dialog", () => ({
+    LockDialog: ({ open }: { open: boolean }) =>
+        open ? <div>Kunci / Buka Kunci Pengeluaran</div> : null,
+}));
+
+vi.mock("@/features/auth/use.permissions", () => ({
+    usePermissions: () => ({ has: () => true, hasAny: () => true, hasAll: () => true }),
+}));
+
+vi.mock("@tanstack/react-router", () => ({
+    Link: ({ children, to }: { children: React.ReactNode; to: string }) => (
+        <a href={to}>{children}</a>
+    ),
+}));
+
+import { IssuanceList } from "@/features/inventory/fg/issuance/components";
+import * as hooks from "@/features/inventory/fg/issuance/use.issuance";
+
+const sampleRow = {
+    fg_slug: "fg-01",
+    fg_code: "PRF-01",
+    fg_name: "Parfum Flamboyan",
+    fg_size: 50,
+    period_qtys: [{ year: 2026, month: 7, qty: 120 }],
+    channels: [{ code: "OFFLINE", name: "Offline" }],
+    total_qty: 120,
+    locked_at: null,
+    locked_by: null,
+    updated_at: new Date("2026-07-22"),
+};
+
+describe("IssuanceList", () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        vi.mocked(hooks.useIssuanceTableState).mockReturnValue({
+            search: "",
+            setSearch: vi.fn(),
+            sortBy: "total_qty",
+            sortOrder: "desc",
+            onSort: vi.fn(),
+            queryParams: { take: 10, page: 1, sortBy: "total_qty", sortOrder: "desc" },
+            patch: vi.fn(),
+            setPage: vi.fn(),
+            setPageSize: vi.fn(),
+            setChannel: vi.fn(),
+            resetFilters: vi.fn(),
+            hasActiveFilters: false,
+            channel_code: undefined,
+        } as never);
+        vi.mocked(hooks.useIssuanceQuery).mockReturnValue({
+            data: [sampleRow],
+            meta: { items: [sampleRow], total: 1, page: 1, take: 10 },
+            isLoading: false,
+            isFetching: false,
+            isError: false,
+            refetch: vi.fn(),
+        } as never);
+        vi.mocked(hooks.useActionIssuance).mockReturnValue({
+            lock: { mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false } as never,
+            exportCsv: { mutate: vi.fn(), isPending: false } as never,
+            exportRekapCsv: { mutate: vi.fn(), isPending: false } as never,
+        });
+        vi.mocked(hooks.useActiveChannels).mockReturnValue({
+            options: [{ value: "OFFLINE", label: "Offline" }],
+            isLoading: false,
+            isError: false,
+        });
+    });
+
+    test("renders the FG product row", () => {
+        render(<IssuanceList />);
+        expect(screen.getByText("Parfum Flamboyan")).toBeTruthy();
+        expect(screen.getByText("PRF-01")).toBeTruthy();
+    });
+
+    test("opens the bulk-save dialog when Catat is clicked", async () => {
+        render(<IssuanceList />);
+        const catatBtn = screen.getByRole("button", { name: /catat/i });
+        fireEvent.click(catatBtn);
+        await waitFor(() => {
+            expect(screen.getByText("Catat Pengeluaran FG")).toBeTruthy();
+        });
+    });
+
+    test("opens the lock dialog when Kunci is clicked", async () => {
+        render(<IssuanceList />);
+        const lockBtns = screen.getAllByRole("button", { name: /kunci/i });
+        fireEvent.click(lockBtns[0]);
+        await waitFor(() => {
+            expect(screen.getByText("Kunci / Buka Kunci Pengeluaran")).toBeTruthy();
+        });
+    });
+
+    test("search input calls setSearch on change", () => {
+        const setSearch = vi.fn();
+        vi.mocked(hooks.useIssuanceTableState).mockReturnValue({
+            ...vi.mocked(hooks.useIssuanceTableState)(),
+            search: "",
+            setSearch,
+        } as never);
+
+        render(<IssuanceList />);
+        const searchInput = screen.getByPlaceholderText("Cari nama produk...");
+        fireEvent.change(searchInput, { target: { value: "parfum" } });
+        expect(setSearch).toHaveBeenCalledWith("parfum");
+    });
+
+    test("reset filter button is invisible when hasActiveFilters is false", () => {
+        render(<IssuanceList />);
+        const resetBtn = screen.getByTestId("reset-filter-btn");
+        expect(resetBtn.className).toContain("invisible");
+    });
+
+    test("reset filter button calls resetFilters when active", () => {
+        const resetFilters = vi.fn();
+        vi.mocked(hooks.useIssuanceTableState).mockReturnValue({
+            ...vi.mocked(hooks.useIssuanceTableState)(),
+            hasActiveFilters: true,
+            resetFilters,
+        } as never);
+
+        render(<IssuanceList />);
+        const resetBtn = screen.getByTestId("reset-filter-btn");
+        fireEvent.click(resetBtn);
+        expect(resetFilters).toHaveBeenCalled();
+    });
+});

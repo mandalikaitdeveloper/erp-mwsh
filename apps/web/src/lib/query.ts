@@ -7,7 +7,9 @@ export function MakeQueryClient() {
                 refetchOnWindowFocus: false,
                 retry: (failureCount, error) => {
                     const status = (error as { status?: number }).status;
-                    if (status && [401, 403].includes(status)) return false;
+                    // 401/403 = auth decision already final. 429 = rate-limited; retrying
+                    // immediately just re-triggers the same block, so back off instead.
+                    if (status && [401, 403, 429].includes(status)) return false;
                     return failureCount < 2;
                 },
                 staleTime: 15 * 60 * 1000,

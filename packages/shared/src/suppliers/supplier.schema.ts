@@ -7,11 +7,18 @@ const queryBool = z.preprocess(
 );
 
 export const RequestSupplierSchema = z.object({
-  code: z.string().trim().min(1).max(15).regex(/^[A-Za-z0-9-]+$/, "Code hanya boleh huruf, angka, dan tanda hubung").optional(),
+  code: z.string()
+    .trim()
+    .max(15)
+    .refine((value) => value === "" || /^[A-Za-z0-9-]+$/.test(value), {
+      message: "Code hanya boleh huruf, angka, dan tanda hubung",
+    })
+    .transform((value) => value === "" ? undefined : value)
+    .optional(),
   name: z.string().trim().min(1, "Nama supplier wajib diisi").max(100),
-  addresses: z.string().trim().nullable().optional(),
-  country: z.string().trim().max(100).nullable().optional(),
-  phone: z.string().trim().max(20).nullable().optional(),
+  addresses: z.string().trim().transform((value) => value === "" ? null : value).nullable().optional(),
+  country: z.string().trim().max(100).transform((value) => value === "" ? null : value).nullable().optional(),
+  phone: z.string().trim().max(20).transform((value) => value === "" ? null : value).nullable().optional(),
   source: z.enum(SupplierSource).default("LOCAL"),
   currency: z.enum(SupplierCurrency).default("IDR"),
 });

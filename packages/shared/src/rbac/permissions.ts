@@ -42,6 +42,12 @@ const CATALOG = {
     rmRead: { key: "inventory:rm:read", description: "Lihat data Raw Material" },
     rmWrite: { key: "inventory:rm:write", description: "Tambah/edit Raw Material" },
     rmDelete: { key: "inventory:rm:delete", description: "Hapus/restore Raw Material" },
+    fgIssuanceRead: { key: "inventory:fg-issuance:read", description: "Lihat data pengeluaran FG" },
+    fgIssuanceWrite: { key: "inventory:fg-issuance:write", description: "Tambah/edit pengeluaran FG" },
+    fgIssuanceLock: { key: "inventory:fg-issuance:lock", description: "Lock/unlock pengeluaran FG" },
+    fgIssuanceExport: { key: "inventory:fg-issuance:export", description: "Export CSV pengeluaran FG" },
+    fgIssuanceChManage: { key: "inventory:fg-issuance-channel:manage", description: "Kelola channel pengeluaran FG" },
+    fgIssuanceImport: { key: "inventory:fg-issuance:import", description: "Import CSV pengeluaran FG" },
   },
   warehouse: {
     read: { key: "warehouse:read", description: "Lihat data gudang" },

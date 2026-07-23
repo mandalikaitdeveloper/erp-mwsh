@@ -449,6 +449,31 @@ async function main() {
         }
     }
 
+    // ─── FG Issuance Channels ───
+    console.log("Seeding FG Issuance Channels...");
+    const CHANNELS = [
+        { code: "ALL", name: "ALL" },
+        { code: "OFFLINE", name: "Offline" },
+        { code: "ONLINE", name: "Online" },
+        { code: "SPIN_WHEEL", name: "Spin Wheel" },
+        { code: "GARANSI_OUT", name: "Garansi Out" },
+        { code: "B2B", name: "B2B" },
+        { code: "LAIN_LAIN", name: "Lain-lain" },
+        { code: "BAGI_VIAL", name: "Bagi Vial" },
+    ];
+    for (const ch of CHANNELS) {
+        await prisma.fGIssuanceChannel.upsert({
+            where: { code: ch.code },
+            update: {},
+            create: {
+                code: ch.code,
+                name: ch.name,
+                created_by: "system@flamboyan.local",
+                updated_by: "system@flamboyan.local",
+            },
+        });
+    }
+
     console.log("Seed complete.");
 }
 

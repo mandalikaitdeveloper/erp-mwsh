@@ -28,7 +28,17 @@ export const Route = createFileRoute("/(application)")({
   ssr: false,
   beforeLoad: async ({ context, location }) => {
     // Token dari store, atau bootstrap sekali dari cookie refresh (SSR/reload).
-    const token = await resolveAuthToken(context.store);
+    let token: string | null;
+    try {
+      token = await resolveAuthToken(context.store);
+    } catch (err) {
+      // Refresh di-rate-limit (429), bukan sesi invalid — jangan bilang "not
+      // authenticated", tampilkan notice yang jelas biar tidak terasa logout misterius.
+      if (err instanceof ApiClientError && err.status === 429) {
+        throw redirect({ to: "/login", search: { notice: "rate_limited" } });
+      }
+      throw err;
+    }
     if (!token) {
       // location.href = pathname + search string (relatif); location.search adalah objek ter-parse.
       throw redirect({ to: "/login", search: { next: location.href } });

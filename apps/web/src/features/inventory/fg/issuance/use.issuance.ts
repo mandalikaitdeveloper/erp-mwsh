@@ -1,0 +1,293 @@
+import { useState, useEffect, useCallback, useMemo } from "react";
+import { useInfiniteQuery, useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useSearch, useNavigate } from "@tanstack/react-router";
+import { useSetAtom } from "jotai";
+import { useDebounce } from "@/shared/hooks";
+import { notificationAtom, errorAtom } from "@/shared/store";
+import type { ApiClientError } from "@/lib/api";
+import { issuanceQueries, ISSUANCE_QUERY_ROOT } from "./issuance.queries";
+import { channelQueries } from "./channel/channel.queries";
+import * as issuanceService from "./issuance.service";
+import type {
+    QueryIssuanceDTO,
+    QueryIssuanceRekapDTO,
+    RequestIssuanceBulkDTO,
+    LockIssuanceDTO,
+    ResponseLockIssuanceDTO,
+} from "@erp/shared/inventory/fg/issuance/issuance.schema";
+import type { IssuanceBulkSaveResult, IssuanceListResult, IssuanceRekapResult } from "./issuance.service";
+import type { ResponseChannelDTO } from "@erp/shared/inventory/fg/issuance/channel/channel.schema";
+import type { Option } from "@/components/ui/form/select";
+
+const LIST_ROUTE_ID = "/(application)/inventory/fg/issuance/";
+const LIST_ROUTE_PATH = "/inventory/fg/issuance/";
+const REKAP_ROUTE_ID = "/(application)/inventory/fg/issuance/rekap/";
+const REKAP_ROUTE_PATH = "/inventory/fg/issuance/rekap/";
+
+export function useIssuanceList(params: QueryIssuanceDTO) {
+    return useQuery(issuanceQueries.list(params));
+}
+
+export function useIssuanceRekap(params: QueryIssuanceRekapDTO | undefined) {
+    return useQuery(issuanceQueries.rekap(params));
+}
+
+export function useFormIssuance() {
+    const setNotif = useSetAtom(notificationAtom);
+    const qc = useQueryClient();
+    const invalidate = () =>
+        qc.invalidateQueries({ queryKey: [...ISSUANCE_QUERY_ROOT], type: "all" });
+
+    const saveBulk = useMutation<IssuanceBulkSaveResult, ApiClientError, RequestIssuanceBulkDTO>({
+        mutationKey: ["inventory.fg.issuance", "save"],
+        mutationFn: (body) => issuanceService.saveBulk(body),
+        onSuccess: () => {
+            setNotif({ title: "Simpan Pengeluaran", message: "Data pengeluaran FG berhasil disimpan" });
+            invalidate();
+        },
+    });
+
+    return { saveBulk };
+}
+
+export function useActionIssuance() {
+    const setNotif = useSetAtom(notificationAtom);
+    const setError = useSetAtom(errorAtom);
+    const qc = useQueryClient();
+    const invalidate = () =>
+        qc.invalidateQueries({ queryKey: [...ISSUANCE_QUERY_ROOT], type: "all" });
+
+    const lock = useMutation<ResponseLockIssuanceDTO, ApiClientError, LockIssuanceDTO>({
+        mutationKey: ["inventory.fg.issuance", "lock"],
+        mutationFn: (body) => issuanceService.lock(body),
+        onSuccess: (data) => {
+            setNotif({
+                title: data.affected > 0 ? "Kunci Pengeluaran" : "Tidak Ada Perubahan",
+                message: `${data.affected} baris terpengaruh`,
+            });
+            invalidate();
+        },
+    });
+
+    const exportCsv = useMutation<Blob, ApiClientError, QueryIssuanceDTO>({
+        mutationKey: ["inventory.fg.issuance", "export"],
+        mutationFn: (params) => issuanceService.exportCsv(params),
+        onError: (error) => {
+            setError({ message: error.message });
+        },
+    });
+
+    const exportRekapCsv = useMutation<Blob, ApiClientError, QueryIssuanceRekapDTO>({
+        mutationKey: ["inventory.fg.issuance", "export-rekap"],
+        mutationFn: (params) => issuanceService.exportRekapCsv(params),
+        onError: (error) => {
+            setError({ message: error.message });
+        },
+    });
+
+    return { lock, exportCsv, exportRekapCsv };
+}
+
+export function useActiveChannels() {
+    const q = useInfiniteQuery(channelQueries.all({ is_active: true }));
+    useEffect(() => {
+        if (q.hasNextPage && !q.isFetchingNextPage) void q.fetchNextPage();
+    }, [q.fetchNextPage, q.hasNextPage, q.isFetchingNextPage]);
+    const options = useMemo<Option[]>(
+        () =>
+            (q.data?.pages.flatMap((page) => page.items) ?? []).map((c: ResponseChannelDTO) => ({
+                value: c.code,
+                label: c.name,
+            })),
+        [q.data],
+    );
+    return { options, isLoading: q.isLoading || q.isFetchingNextPage, isError: q.isError };
+}
+
+export function useAllChannels() {
+    const q = useInfiniteQuery(channelQueries.all());
+    useEffect(() => {
+        if (q.hasNextPage && !q.isFetchingNextPage) void q.fetchNextPage();
+    }, [q.fetchNextPage, q.hasNextPage, q.isFetchingNextPage]);
+    const channels = useMemo(
+        () => q.data?.pages.flatMap((page) => page.items) ?? [],
+        [q.data],
+    );
+    return { channels, isLoading: q.isLoading || q.isFetchingNextPage, isError: q.isError };
+}
+
+export function useIssuanceTableState() {
+    const navigate = useNavigate({ from: LIST_ROUTE_PATH });
+    const search = useSearch({ from: LIST_ROUTE_ID }) as QueryIssuanceDTO;
+    const patch = useCallback(
+        (next: Partial<QueryIssuanceDTO>) =>
+            navigate({
+                from: LIST_ROUTE_PATH,
+                search: (prev: QueryIssuanceDTO) => ({ ...prev, ...next }),
+            }),
+        [navigate],
+    );
+
+    const [searchInput, setSearchInput] = useState(search.search ?? "");
+    const debouncedSearch = useDebounce(searchInput, 500);
+    useEffect(() => {
+        patch({ search: debouncedSearch || undefined, page: 1 });
+    }, [debouncedSearch, patch]);
+
+    const sortBy = search.sortBy ?? "total_qty";
+    const sortOrder = search.sortOrder ?? "desc";
+    const onSort = useCallback(
+        (key: string) => {
+            patch({
+                sortBy: key as QueryIssuanceDTO["sortBy"],
+                sortOrder: sortBy === key && sortOrder === "asc" ? "desc" : "asc",
+                page: 1,
+            });
+        },
+        [sortBy, sortOrder, patch],
+    );
+
+    const queryParams = useMemo<QueryIssuanceDTO>(
+        () => ({
+            take: search.take ?? 10,
+            page: search.page ?? 1,
+            search: search.search ?? undefined,
+            fg_slug: search.fg_slug ?? undefined,
+            channel_code: search.channel_code ?? undefined,
+            start_month: search.start_month ?? undefined,
+            start_year: search.start_year ?? undefined,
+            end_month: search.end_month ?? undefined,
+            end_year: search.end_year ?? undefined,
+            sortBy,
+            sortOrder,
+        }),
+        [search, sortBy, sortOrder],
+    );
+
+    const resetFilters = () => {
+        setSearchInput("");
+        patch({
+            search: undefined, channel_code: undefined, fg_slug: undefined,
+            start_year: undefined, start_month: undefined, end_year: undefined, end_month: undefined,
+            page: 1,
+        });
+    };
+
+    return {
+        search: searchInput,
+        setSearch: setSearchInput,
+        sortBy,
+        sortOrder,
+        onSort,
+        queryParams,
+        patch,
+        setPage: (p: number) => patch({ page: p }),
+        setPageSize: (t: number) => patch({ take: t, page: 1 }),
+        setChannel: (code: string | undefined) => patch({ channel_code: code, page: 1 }),
+        setStartPeriod: (year: number, month: number) => patch({ start_year: year, start_month: month, page: 1 }),
+        setEndPeriod: (year: number, month: number) => patch({ end_year: year, end_month: month, page: 1 }),
+        resetFilters,
+        hasActiveFilters: !!searchInput || !!search.channel_code || !!search.fg_slug
+            || !!search.start_year || !!search.start_month || !!search.end_year || !!search.end_month,
+        channel_code: search.channel_code ?? undefined,
+    };
+}
+
+export function useIssuanceQuery(params: QueryIssuanceDTO) {
+    const q = useIssuanceList(params);
+    return {
+        data: q.data?.items ?? [],
+        meta: q.data,
+        isLoading: q.isLoading,
+        isFetching: q.isFetching,
+        isError: q.isError,
+        refetch: q.refetch,
+    };
+}
+
+function defaultRekapPeriod(): { year: number; month: number } {
+    const now = new Date();
+    return { year: now.getFullYear(), month: now.getMonth() + 1 };
+}
+
+export function useIssuanceRekapTableState() {
+    const navigate = useNavigate({ from: REKAP_ROUTE_PATH });
+    const search = useSearch({ from: REKAP_ROUTE_ID }) as QueryIssuanceRekapDTO;
+    const patch = useCallback(
+        (next: Partial<QueryIssuanceRekapDTO>) =>
+            navigate({
+                from: REKAP_ROUTE_PATH,
+                search: (prev: QueryIssuanceRekapDTO) => ({ ...prev, ...next }),
+            }),
+        [navigate],
+    );
+
+    const [searchInput, setSearchInput] = useState(search.search ?? "");
+    const debouncedSearch = useDebounce(searchInput, 500);
+    useEffect(() => {
+        patch({ search: debouncedSearch || undefined, page: 1 });
+    }, [debouncedSearch, patch]);
+
+    const fallback = defaultRekapPeriod();
+    const sortBy = search.sortBy ?? "total_qty";
+    const sortOrder = search.sortOrder ?? "desc";
+    const onSort = useCallback(
+        (key: string) => {
+            patch({
+                sortBy: key as QueryIssuanceRekapDTO["sortBy"],
+                sortOrder: sortBy === key && sortOrder === "asc" ? "desc" : "asc",
+                page: 1,
+            });
+        },
+        [sortBy, sortOrder, patch],
+    );
+
+    const queryParams = useMemo<QueryIssuanceRekapDTO>(() => {
+        const year = search.year ?? fallback.year;
+        const month = search.month ?? fallback.month;
+        return {
+            year,
+            month,
+            take: search.take ?? 25,
+            page: search.page ?? 1,
+            search: search.search ?? undefined,
+            fg_slug: search.fg_slug ?? undefined,
+            sortBy,
+            sortOrder,
+        };
+    }, [search, sortBy, sortOrder, fallback.year, fallback.month]);
+
+    const resetFilters = () => {
+        setSearchInput("");
+        patch({ search: undefined, fg_slug: undefined, page: 1 });
+    };
+
+    return {
+        search: searchInput,
+        setSearch: setSearchInput,
+        sortBy,
+        sortOrder,
+        onSort,
+        queryParams,
+        patch,
+        setPage: (p: number) => patch({ page: p }),
+        setPageSize: (t: number) => patch({ take: t, page: 1 }),
+        setPeriod: (year: number, month: number) => patch({ year, month, page: 1 }),
+        resetFilters,
+        hasActiveFilters: !!searchInput || !!search.fg_slug,
+    };
+}
+
+export function useIssuanceRekapQuery(params: QueryIssuanceRekapDTO) {
+    const q = useIssuanceRekap(params);
+    return {
+        data: (q.data as IssuanceRekapResult | undefined)?.items ?? [],
+        meta: q.data,
+        isLoading: q.isLoading,
+        isFetching: q.isFetching,
+        isError: q.isError,
+        refetch: q.refetch,
+    };
+}
+
+export type { IssuanceListResult, IssuanceRekapResult };

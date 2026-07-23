@@ -238,6 +238,7 @@ model FinishGood {
   unit           Unit?                    @relation(fields: [unit_id], references: [id])
   forecast_param FinishGoodForecastParam?
   fg_stocks      FGStock[]
+  fg_issuances   FGIssuance[]
 
   @@index([category_id])
   @@index([size_id])
@@ -562,3 +563,41 @@ model SupplierMaterial {
   @@map("supplier_materials")
 }
 
+model FGIssuanceChannel {
+  id         Int          @id @default(autoincrement())
+  code       String       @unique @db.VarChar(40)
+  name       String       @db.VarChar(100)
+  is_active  Boolean      @default(true)
+  created_by String       @db.VarChar(100)
+  updated_by String?      @db.VarChar(100)
+  created_at DateTime     @default(now())
+  updated_at DateTime     @updatedAt
+  issuances  FGIssuance[]
+
+  @@index([is_active, name])
+  @@map("fg_issuance_channels")
+}
+
+model FGIssuance {
+  id          Int              @id @default(autoincrement())
+  fg_id       String           @db.VarChar(36)
+  channel_id  Int
+  year        Int              @db.SmallInt
+  month       Int              @db.SmallInt
+  qty         Int              @default(0)
+  locked_at   DateTime?
+  locked_by   String?          @db.VarChar(100)
+  created_by  String           @db.VarChar(100)
+  updated_by  String?          @db.VarChar(100)
+  created_at  DateTime         @default(now())
+  updated_at  DateTime         @updatedAt
+
+  fg      FinishGood        @relation(fields: [fg_id], references: [id], onDelete: Cascade)
+  channel FGIssuanceChannel @relation(fields: [channel_id], references: [id], onDelete: Restrict)
+
+  @@unique([fg_id, channel_id, year, month])
+  @@index([year, month])
+  @@index([fg_id, year, month])
+  @@index([channel_id])
+  @@map("fg_issuances")
+}

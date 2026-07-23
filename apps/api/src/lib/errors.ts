@@ -36,8 +36,8 @@ export class ForbiddenError extends AppError {
 
 export class ValidationError extends AppError {
     public readonly details?: unknown;
-    constructor(message = "Validation failed", details?: unknown) {
-        super(message, 422, "VALIDATION_ERROR");
+    constructor(message = "Validation failed", details?: unknown, statusCode = 422) {
+        super(message, statusCode, "VALIDATION_ERROR");
         this.details = details;
     }
 }

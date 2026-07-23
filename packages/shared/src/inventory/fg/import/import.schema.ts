@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { FG_CODE_SCHEMA } from "../fg.schema.js";
 
 export const FG_IMPORT_HEADERS = {
   slug: "SLUG",
@@ -28,10 +29,7 @@ export const FG_SHEET_HEADERS = [
 
 export const FGImportRowSchema = z.object({
   [FG_IMPORT_HEADERS.slug]: z.string().optional(),
-  [FG_IMPORT_HEADERS.code]: z
-    .string()
-    .min(1, "CODE wajib diisi")
-    .regex(/^\S+$/, "CODE tidak boleh ada spasi"),
+  [FG_IMPORT_HEADERS.code]: FG_CODE_SCHEMA.regex(/^\S+$/, "CODE tidak boleh ada spasi"),
   [FG_IMPORT_HEADERS.name]: z.string().min(1, "NAME wajib diisi").max(100),
   [FG_IMPORT_HEADERS.category]: z.string().max(100).optional(),
   [FG_IMPORT_HEADERS.gender]: z

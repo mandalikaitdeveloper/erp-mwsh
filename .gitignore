@@ -27,3 +27,5 @@ AGENTS.md
 .claude/
 bun.lock
 .agents/
+.codegraph
+.kilocode

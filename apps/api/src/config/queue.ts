@@ -19,6 +19,7 @@ export const QUEUES = {
   RM_IMPORT:                 `${prefix}rm-import`,
   FG_STOCK_IMPORT:           `${prefix}fg-stock-import`,
   RM_STOCK_IMPORT:           `${prefix}rm-stock-import`,
+  FG_ISSUANCE_IMPORT:        `${prefix}fg-issuance-import`,
   SUPPLIER_IMPORT:           `${prefix}supplier-import`,
   SUPPLIER_FRAGRANCE_IMPORT: `${prefix}supplier-fragrance-import`,
   SUPPLIER_SHEET_SYNC:       `${prefix}supplier-sheet-sync`,

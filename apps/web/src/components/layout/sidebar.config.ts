@@ -82,7 +82,13 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
         // Real registry keys only — the legacy inventory:view key never
         // existed in the BE registry, so gating on it hid this group
         // from users who actually hold fg/rm read access.
-        perm: [PERMISSIONS.inventory.fgRead, PERMISSIONS.inventory.rmRead],
+        perm: [
+          PERMISSIONS.inventory.fgRead,
+          PERMISSIONS.inventory.rmRead,
+          PERMISSIONS.inventory.fgIssuanceRead,
+          PERMISSIONS.inventory.fgIssuanceChManage,
+          PERMISSIONS.inventory.fgIssuanceImport,
+        ],
         items: [
           { label: "MASTER" },
           {
@@ -95,28 +101,7 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
                 icon: ClipboardList,
                 perm: PERMISSIONS.inventory.fgRead,
               },
-            ],
-          },
-          {
-            title: "Bahan Baku (RM)",
-            icon: Recycle,
-            items: [
-              {
-                title: "Daftar RM",
-                url: "/inventory/rm",
-                icon: Recycle,
-                perm: PERMISSIONS.inventory.rmRead,
-              },
-            ],
-          },
-          { title: "Satuan UOM", url: "/master/unit", icon: Database },
-          { label: "Monitoring" },
-          {
-            title: "Stok FG",
-            icon: Warehouse,
-            perm: [PERMISSIONS.inventory.fgRead, PERMISSIONS.inventory.rmRead],
-            items: [
-              { label: "PRODUK JADI" },
+              { label: "Monitoring" },
               {
                 title: "Stok FG",
                 url: "/inventory/fg/stock",
@@ -138,10 +123,15 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
             ],
           },
           {
-            title: "Stok RM",
-            icon: Warehouse,
-            perm: [PERMISSIONS.inventory.fgRead, PERMISSIONS.inventory.rmRead],
+            title: "Bahan Baku (RM)",
+            icon: Recycle,
             items: [
+              {
+                title: "Daftar RM",
+                url: "/inventory/rm",
+                icon: Recycle,
+                perm: PERMISSIONS.inventory.rmRead,
+              },
               { label: "BAHAN BAKU" },
               {
                 title: "Stok RM",
@@ -160,6 +150,96 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
                 url: "/inventory/rm/stock/import",
                 icon: Upload,
                 perm: PERMISSIONS.inventory.rmWrite,
+              },
+            ],
+          },
+          { title: "Satuan UOM", url: "/master/unit", icon: Database },
+          // { label: "Monitoring" },
+          // {
+          //   title: "Stok FG",
+          //   icon: Warehouse,
+          //   perm: [PERMISSIONS.inventory.fgRead, PERMISSIONS.inventory.rmRead],
+          //   items: [
+          //     { label: "PRODUK JADI" },
+          //     {
+          //       title: "Stok FG",
+          //       url: "/inventory/fg/stock",
+          //       icon: Warehouse,
+          //       perm: PERMISSIONS.inventory.fgRead,
+          //     },
+          //     {
+          //       title: "Summary Stok FG",
+          //       url: "/inventory/fg/stock/summary",
+          //       icon: TrendingUp,
+          //       perm: PERMISSIONS.inventory.fgRead,
+          //     },
+          //     {
+          //       title: "Import Stok FG",
+          //       url: "/inventory/fg/stock/import",
+          //       icon: Upload,
+          //       perm: PERMISSIONS.inventory.fgWrite,
+          //     },
+          //   ],
+          // },
+          // {
+          //   title: "Stok RM",
+          //   icon: Warehouse,
+          //   perm: [PERMISSIONS.inventory.fgRead, PERMISSIONS.inventory.rmRead],
+          //   items: [
+          //     { label: "BAHAN BAKU" },
+          //     {
+          //       title: "Stok RM",
+          //       url: "/inventory/rm/stock",
+          //       icon: Warehouse,
+          //       perm: PERMISSIONS.inventory.rmRead,
+          //     },
+          //     {
+          //       title: "Summary Stok RM",
+          //       url: "/inventory/rm/stock/summary",
+          //       icon: TrendingUp,
+          //       perm: PERMISSIONS.inventory.rmRead,
+          //     },
+          //     {
+          //       title: "Import Stok RM",
+          //       url: "/inventory/rm/stock/import",
+          //       icon: Upload,
+          //       perm: PERMISSIONS.inventory.rmWrite,
+          //     },
+          //   ],
+          // },
+          {
+            title: "Pengeluaran FG",
+            icon: ClipboardList,
+            perm: [
+              PERMISSIONS.inventory.fgIssuanceRead,
+              PERMISSIONS.inventory.fgIssuanceChManage,
+              PERMISSIONS.inventory.fgIssuanceImport,
+            ],
+            items: [
+              { label: "PENGELUARAN" },
+              {
+                title: "Pengeluaran FG",
+                url: "/inventory/fg/issuance",
+                icon: ClipboardList,
+                perm: PERMISSIONS.inventory.fgIssuanceRead,
+              },
+              {
+                title: "Rekap Pivot",
+                url: "/inventory/fg/issuance/rekap",
+                icon: TrendingUp,
+                perm: PERMISSIONS.inventory.fgIssuanceRead,
+              },
+              {
+                title: "Channel",
+                url: "/inventory/fg/issuance/channels",
+                icon: Database,
+                perm: PERMISSIONS.inventory.fgIssuanceChManage,
+              },
+              {
+                title: "Import CSV",
+                url: "/inventory/fg/issuance/import",
+                icon: Upload,
+                perm: PERMISSIONS.inventory.fgIssuanceImport,
               },
             ],
           },

@@ -1,22 +1,23 @@
-# FG Product Issuance (Sales) Implementation Plan
+# FG Issuance Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox syntax.
 
-**Goal:** Build FG Product Issuance as a forecasting data-entry tool — aggregate Finished Goods monthly quantities per dynamic sales channel with manual lock/unlock, hard delete, CSV export, and async CSV import.
+**Goal:** Build FG Issuance as a forecasting data-entry tool — aggregate Finished Goods monthly quantities per dynamic sales channel with manual lock/unlock, FG-owned cascade cleanup, CSV export, and async CSV import.
 
 **Architecture:** Hono + Prisma BE (functional services, `$transaction` bulk upserts, lock `updateMany`) + TanStack Start FE (`apiFetch` → queryOptions → hooks → components). Channel fully dynamic via `FGIssuanceChannel` CRUD master. Import = BullMQ + Redis pipeline (clone `fg/stock/import/` pattern). Shared Zod schemas in `@erp/shared`.
 
 **Tech Stack:** Bun + TypeScript + Hono + Zod + Prisma 7 + PostgreSQL + Bun test | TanStack Start + React 19 + TanStack Query + apiFetch + shadcn/ui + Vitest + RTL.
 
-**Design authority:** `docs/superpowers/specs/2026-07-21-fg-product-issuance-design.md`
+**Design authority:** `docs/superpowers/specs/2026-07-21-fg-issuance-design.md`
 
 ---
 
 ## Global Constraints
 
-- Branch `feature/product-issuance` from `origin/dev`; PR base is `dev`.
+- Branch `feature/fg-issuance` from `origin/dev`; PR base is `dev`.
 - Strict TDD: observed RED, minimal GREEN, refactor while green.
 - Backend authorization fail-closed; every route gets explicit `requirePerm`.
+- Exception: DELETE `/inventory/fg/issuance` is a non-business 404 tombstone with no permission key; it exists only to stop parent `/:slug` fallback.
 - All JSON contracts runtime Zod validated — `validate` middleware + `sendSuccess`.
 - Schema source in `packages/shared/`; BE re-exports, FE imports directly.
 - No `any`, no unsafe raw SQL, no N+1, no cross-feature service import.
@@ -42,14 +43,14 @@
 - Modify: `apps/api/src/modules/application/inventory/fg/fg.route.ts`
 - Create: `apps/api/src/test/migration/fg-issuance.test.ts`
 
-**Produces:** Prisma models FGIssuanceChannel + FGIssuance, migration with `qty >= 0` check and FK RESTRICT, 7 permission keys, shared Zod schemas (R005 4-pair each), BE re-exports, mount point.
+**Produces:** Prisma models FGIssuanceChannel + FGIssuance, initial migration with `qty >= 0` check and FK RESTRICT, original permission/schema contract, BE re-exports, mount point. Task 6 later revises the FG FK and retires per-row issuance deletion.
 
-- [ ] Write migration test verifying tables, columns, unique constraint, check constraint, indexes, FK RESTRICT — then run RED (table not exist)
+- [ ] Write migration test verifying tables, columns, unique constraint, check constraint, indexes, and initial FK RESTRICT — then run RED (table not exist)
 - [ ] Add `FGIssuanceChannel` + `FGIssuance` models to `schema.prisma` plus `fg_issuances FGIssuance[]` reverse relation on `FinishGood`
 - [ ] Run `prisma migrate dev --create-only --name add_fg_issuance`, edit migration SQL to add `ALTER TABLE fg_issuances ADD CONSTRAINT fg_issuances_qty_check CHECK (qty >= 0)`
 - [ ] Apply migration to disposable test DB, run migration test → GREEN
-- [ ] Add 7 permission keys to `packages/shared/src/rbac/permissions.ts` inside `inventory` group: `fgIssuanceRead`, `fgIssuanceWrite`, `fgIssuanceDelete`, `fgIssuanceLock`, `fgIssuanceExport`, `fgIssuanceChManage`, `fgIssuanceImport`
-- [ ] Create `packages/shared/src/inventory/fg/issuance/issuance.schema.ts` — all schemas from the spec (RequestIssuanceBulk, ResponseFGIssuance, QueryIssuance, QueryIssuanceRekap, RekapItem, LockIssuance, ResponseLock, DeleteIssuanceQuery)
+- [ ] Add the original 7 permission keys to `packages/shared/src/rbac/permissions.ts`; Task 6 retires `fgIssuanceDelete` after the product decision changes
+- [ ] Create the original shared issuance schemas; Task 6 removes `DeleteIssuanceQuerySchema` after per-row deletion is retired
 - [ ] Create `packages/shared/src/inventory/fg/issuance/channel/channel.schema.ts` — RequestChannel, ResponseChannel, QueryChannel, ParamChannel
 - [ ] Create BE re-export files: `apps/api/.../issuance/issuance.schema.ts` and `apps/api/.../issuance/channel/channel.schema.ts` (both just `export * from "@erp/shared/..."`)
 - [ ] Create skeleton `issuance.route.ts` (empty Hono, `export default`)
@@ -112,7 +113,7 @@
 
 ---
 
-### Task 4: Lock/Unlock + Delete
+### Task 4: Lock/Unlock
 
 **Files:**
 - Modify: `apps/api/src/modules/application/inventory/fg/issuance/issuance.service.ts`
@@ -120,14 +121,13 @@
 - Modify: `apps/api/src/modules/application/inventory/fg/issuance/issuance.route.ts`
 - Create: `apps/api/src/test/inventory/fg/issuance/issuance.lock.test.ts`
 
-**Produces:** `lock` (POST /lock) + `remove` (DELETE /).
+**Produces:** `lock` (POST /lock). Issuance deletion is intentionally removed; corrections use PUT and parent FG hard-delete cascades.
 
-- [ ] Write unit test RED: lock single row, lock period-wide, unlock, lock 0 rows → affected=0, delete locked row → 409, delete success → 200, delete not found → 404
+- [ ] Write unit test RED: lock single row, lock period-wide, unlock, lock 0 rows → affected=0
 - [ ] Implement `lock`: resolve FG → if channel_code present: findFirst by unique key, update locked_at/ locked_by. If absent: updateMany WHERE (fg_id, year, month). Action=unlock clears locked_at and locked_by. Return affected count.
-- [ ] Implement `remove`: resolve FG + channel → findFirst by unique key, check not locked → delete
 - [ ] Run unit tests → GREEN
-- [ ] Implement controller + route for POST /lock and DELETE /
-- [ ] Write integration tests: lock 200, unlock 200, locked delete 409, RBAC
+- [ ] Implement controller + route for POST /lock; add a 404 DELETE `/` tombstone guard to prevent fallback to parent FG `/:slug`
+- [ ] Write integration tests: lock 200, unlock 200, DELETE `/` 404 without changing data, RBAC
 - [ ] Commit
 
 ---
@@ -151,16 +151,27 @@
 
 ---
 
-### Task 6: FG Clean Hard-Delete Guard
+### Task 6: FG Clean Cascade Cleanup
 
 **Files:**
-- Modify: `apps/api/src/modules/application/inventory/fg/fg.service.ts`
+- Modify: `apps/api/prisma/schema.prisma`
+- Create: `apps/api/prisma/migrations/20260722000000_fg_issuance_fg_cascade/migration.sql`
+- Modify: `packages/shared/src/rbac/permissions.ts`
+- Modify: `packages/shared/src/inventory/fg/issuance/issuance.schema.ts`
+- Modify: `apps/api/src/modules/application/inventory/fg/issuance/issuance.service.ts`
+- Modify: `apps/api/src/modules/application/inventory/fg/issuance/issuance.controller.ts`
+- Modify: `apps/api/src/modules/application/inventory/fg/issuance/issuance.route.ts`
+- Modify: `apps/api/src/test/inventory/fg/issuance/issuance.lock.test.ts`
+- Modify: `apps/api/src/test/migration/fg-issuance.test.ts`
 - Create: `apps/api/src/test/inventory/fg/fg.clean.references.test.ts`
+- Modify: `docs/superpowers/specs/2026-07-21-fg-issuance-design.md`
 
-**Produces:** FG `clean()` fail-closed when FG has issuance rows.
+**Produces:** FG `clean()` hard-deletes trashed FGs and database-cascades their issuance rows.
 
-- [ ] Write test: clean FG with issuances → 409 `FG_HAS_ISSUANCES`, zero rows deleted
-- [ ] Modify `fg.service.ts` clean(): count FGIssuance rows for each trashed FG → if any → throw 409
+- [ ] Write tests: soft-delete/restore preserve issuance; clean FG with locked and unlocked issuances deletes FG + child rows; other FG issuance rows remain
+- [ ] Modify `schema.prisma`: `FGIssuance.fg onDelete: Cascade`; create migration replacing existing FK and removing stale `inventory:fg-issuance:delete` from `positions.permissions`
+- [ ] Add DELETE `/issuance` 404 guard test; remove row-delete service/controller/route/schema/permission/tests
+- [ ] Update migration test to assert FG FK CASCADE and channel FK RESTRICT
 - [ ] Run test → GREEN
 - [ ] Commit
 
@@ -172,10 +183,10 @@
 - Create: `apps/api/src/test/fixtures/fg-issuance-contract.ts`
 - Create: `apps/api/src/test/inventory/fg/issuance/issuance.rbac.test.ts`
 
-**Produces:** Fixture constants for valid/invalid payloads; table-driven RBAC test for ALL 15 endpoints.
+**Produces:** Fixture constants for valid/invalid payloads; table-driven RBAC test for all 11 active endpoints. The four import endpoints are added in Task 8, which must extend this matrix to 15 endpoints.
 
 - [ ] Create fixture file: valid + invalid request/response examples for every endpoint
-- [ ] Create RBAC matrix test: for each of 15 endpoints, test unauthenticated 401, missing exact perm 403, unrelated perm 403, exact perm success, superadmin bypass
+- [ ] Create RBAC matrix test: for each of 11 active endpoints, test unauthenticated 401, missing exact perm 403, unrelated registered perm 403, exact perm success, superadmin bypass. Exclude the DELETE `/` issuance tombstone because it intentionally has no authorization/business behavior.
 - [ ] Run full backend gate: `cd apps/api && bun run gate`
 - [ ] Commit
 
@@ -184,6 +195,7 @@
 ### Task 8: Import Pipeline (BullMQ)
 
 **Files:**
+- Create: `packages/shared/src/inventory/fg/issuance/import/import.schema.ts`
 - Create: `apps/api/src/modules/application/inventory/fg/issuance/import/import.schema.ts`
 - Create: `apps/api/src/modules/application/inventory/fg/issuance/import/import.service.ts`
 - Create: `apps/api/src/modules/application/inventory/fg/issuance/import/import.controller.ts`
@@ -191,23 +203,27 @@
 - Create: `apps/api/src/modules/application/inventory/fg/issuance/import/queue/issuance-import.queue.ts`
 - Create: `apps/api/src/modules/application/inventory/fg/issuance/import/queue/issuance-import.worker.ts`
 - Create: `apps/api/src/modules/application/inventory/fg/issuance/import/bulk/bulk.upsert.ts`
+- Modify: `apps/api/src/config/queue.ts`
+- Modify: `apps/api/src/lib/get.file.ts`
+- Modify: `apps/api/src/modules/application/inventory/fg/issuance/issuance.route.ts`
 - Modify: `apps/api/src/worker.ts`
-- Create: `apps/api/src/test/inventory/fg/issuance/import.preview.test.ts`
-- Create: `apps/api/src/test/inventory/fg/issuance/import.execute.test.ts`
-- Create: `apps/api/src/test/inventory/fg/issuance/import.status.test.ts`
-- Create: `apps/api/src/test/inventory/fg/issuance/import.routes.test.ts`
-- Create: `apps/api/src/test/inventory/fg/issuance/import.worker.test.ts`
+- Create: `apps/api/src/test/inventory/fg/issuance/import/import.service.test.ts`
+- Create: `apps/api/src/test/inventory/fg/issuance/import/import.routes.test.ts`
+- Create: `apps/api/src/test/inventory/fg/issuance/import/import.bulk.test.ts`
+- Create: `apps/api/src/test/inventory/fg/issuance/import/import.worker.test.ts`
+- Modify: `apps/api/src/test/inventory/fg/issuance/issuance.rbac.test.ts`
 
 **Produces:** Full async import pipeline cloning the `fg/stock/import/` pattern.
 
-- [ ] Clone `stock/import/import.schema.ts` pattern → issuance import schema (CSV headers: CODE, QTY; MAX_ROWS=5000)
+- [ ] Clone `stock/import/import.schema.ts` pattern → issuance import schema in `@erp/shared` (CSV headers: CODE, QTY; MAX_ROWS=5000); keep only worker payload schema internal to BE
 - [ ] Clone service: `preview` (parse CSV → validate rows → resolve FG codes → cache Redis), `getPreview` (fetch cached), `execute` (lock SET NX → enqueue → return 202), `getStatus` (job state + progress)
 - [ ] Create queue + worker (concurrency 1, attempts 3, exponential backoff)
-- [ ] Worker: chunked bulk upsert via `Prisma.sql` + `Prisma.join` + `INSERT ... ON CONFLICT DO UPDATE`
+- [ ] Worker: validate payload with Zod; chunked bulk upsert via `Prisma.sql` + `Prisma.join` + `INSERT ... ON CONFLICT DO UPDATE`; skip locked rows atomically
 - [ ] Register worker in `apps/api/src/worker.ts`
 - [ ] Create controller + routes (4 endpoints: POST /preview, GET /preview/:id, POST /execute, GET /status/:id)
 - [ ] Mount in `issuance.route.ts`: `issuanceRoute.route("/import", importRoute)`
 - [ ] Write tests: preview happy 201, invalid rows, lock conflict 409, no cache 400, status 404, >MAX_ROWS 413, worker bulk upsert logic
+- [ ] Extend `issuance.rbac.test.ts` with the four import endpoints; the complete matrix then covers 15 active endpoints.
 - [ ] Commit
 
 ---
@@ -228,12 +244,12 @@
 **Produces:** Data layer complete — schemas from @erp/shared, apiFetch services, queryOptions factories, 5-way hooks.
 
 - [ ] Create `issuance.schema.ts`: import DTOs directly from `@erp/shared/inventory/fg/issuance/issuance.schema` — no mirror
-- [ ] Create `issuance.service.ts`: functional exports with `apiFetch` — `list(params)`, `saveBulk(body)`, `rekap(params)`, `lock(body)`, `remove(params)`, `exportCsv(params)` (raw fetch blob)
+- [ ] Create `issuance.service.ts`: functional exports with `apiFetch` — `list(params)`, `saveBulk(body)`, `rekap(params)`, `lock(body)`, `exportCsv(params)` (raw fetch blob)
 - [ ] Create `issuance.queries.ts`: `issuanceQueries.list(params)`, `issuanceQueries.rekap(params)` — queryOptions factory
 - [ ] Create `use.issuance.ts` 5-way hooks:
   - `useIssuance` (READ: list + rekap via skipToken gating)
   - `useFormIssuance` (WRITE: saveBulk mutation)
-  - `useActionIssuance` (ACTION: lock, delete, export)
+  - `useActionIssuance` (ACTION: lock, export)
   - `useIssuanceTableState` (URL state via useSearch/navigate + useDebounce)
   - `useIssuanceQuery` (wrapper)
 - [ ] Create channel sub-module: `channel.service.ts`, `channel.queries.ts`, `use.channel.ts`
@@ -257,7 +273,7 @@
 **Produces:** Route entries + components — IssuanceList, channel manager, import UI.
 
 - [ ] Create list route: `createFileRoute` + `validateSearch` using `QueryIssuanceSchema` + `loaderDeps` + `loader ensureQueryData(issuanceQueries.list(...))` + `component IssuancePage`
-- [ ] Create `IssuanceList` component: Card header (search + channel filter dropdown from GET /channels + date range), DataTable with per-month columns + total, locked badge, action buttons (Edit/Lock/Delete/Export)
+- [ ] Create `IssuanceList` component: Card header (search + channel filter dropdown from GET /channels + date range), DataTable with per-month columns + total, locked badge, action buttons (Edit/Lock/Export)
 - [ ] Create bulk-save dialog: FG slug picker → form qty per channel → PUT / → success toast + invalidate
 - [ ] Create `table/columns.tsx`: ColumnDef with SortableHeader, amber locked badge, action buttons gated by `<Can>`
 - [ ] Create channel manager route + table (CRUD with active/inactive toggle)
@@ -283,7 +299,7 @@
 ## Release Gates
 
 - [ ] Commit only reviewed exact-scope files
-- [ ] Push to `feature/product-issuance`
+- [ ] Push to `feature/fg-issuance`
 - [ ] Open PR to `dev`
 - [ ] Require GitHub checks PASS
 - [ ] Merge, migration, promote, deploy, QA each require separate approval

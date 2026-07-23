@@ -17,6 +17,7 @@ import { createSupplierFragranceSheetSyncWorker } from './modules/application/su
 import { createRMSheetSyncWorker } from './modules/application/inventory/rm/sheet/sheet.worker.js';
 import { createFGStockImportWorker } from './modules/application/inventory/fg/stock/import/queue/fg-stock-import.worker.js';
 import { createRMStockImportWorker } from './modules/application/inventory/rm/stock/import/queue/rm-stock-import.worker.js';
+import { createFGIssuanceImportWorker } from './modules/application/inventory/fg/issuance/import/queue/issuance-import.worker.js';
 
 const workers: Worker[] = [];
 
@@ -48,8 +49,10 @@ function registerQueue(name: string, processor: Processor) {
 
 registerQueue(QUEUES.EXAMPLE, exampleProcessor);
 registerQueue(QUEUES.FX_RATE, exchangeRateProcessor);
-bootstrapExchangeRate().catch((err) =>
-  logger.error('Exchange rate bootstrap failed', { error: err.message })
+bootstrapExchangeRate().catch((error: unknown) =>
+  logger.error('Exchange rate bootstrap failed', {
+    error: error instanceof Error ? error.message : String(error),
+  })
 );
 // registerQueue('export-csv', exportCsvProcessor);
 
@@ -68,13 +71,16 @@ attachWorkerLogging(QUEUES.RM_IMPORT, createRMImportWorker());
 attachWorkerLogging(QUEUES.RM_SHEET_SYNC, createRMSheetSyncWorker());
 attachWorkerLogging(QUEUES.FG_STOCK_IMPORT, createFGStockImportWorker());
 attachWorkerLogging(QUEUES.RM_STOCK_IMPORT, createRMStockImportWorker());
+attachWorkerLogging(QUEUES.FG_ISSUANCE_IMPORT, createFGIssuanceImportWorker());
 attachWorkerLogging(QUEUES.SUPPLIER_IMPORT, createSupplierImportWorker());
 attachWorkerLogging(QUEUES.SUPPLIER_FRAGRANCE_IMPORT, createSupplierFragranceImportWorker());
 attachWorkerLogging(QUEUES.SUPPLIER_SHEET_SYNC, createSupplierSheetSyncWorker());
 attachWorkerLogging(QUEUES.SUPPLIER_FRAGRANCE_SHEET_SYNC, createSupplierFragranceSheetSyncWorker());
 
-bootstrapActivityLogCleanup().catch((err) =>
-  logger.error('Activity log cleanup bootstrap failed', { error: err.message }),
+bootstrapActivityLogCleanup().catch((error: unknown) =>
+  logger.error('Activity log cleanup bootstrap failed', {
+    error: error instanceof Error ? error.message : String(error),
+  }),
 );
 
 const shutdown = async () => {

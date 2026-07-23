@@ -30,6 +30,13 @@ export function LoginPage() {
           </div>
         )}
 
+        {notice === "rate_limited" && (
+          <div className="rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-center text-[13px] font-medium text-amber-800">
+            Terlalu banyak percobaan dalam waktu singkat. Tunggu sebentar lalu
+            masuk kembali.
+          </div>
+        )}
+
         <Card className="rounded-md border border-border/60 bg-card/80 backdrop-blur-sm shadow-none">
           <CardHeader className="space-y-1 pt-8 pb-6 text-center">
             <CardTitle className="text-2xl font-bold tracking-tight text-foreground">
