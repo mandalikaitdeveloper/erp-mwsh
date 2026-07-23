@@ -1,10 +1,11 @@
 import { z } from "zod";
 import { SupplierSource, SupplierCurrency } from "../../enums.js";
 
-const queryBool = z.preprocess(
-  (v) => (typeof v === "string" ? v === "true" : v),
-  z.boolean(),
-);
+const queryBool = z.preprocess((value) => {
+  if (value === "true") return true;
+  if (value === "false") return false;
+  return value;
+}, z.boolean());
 
 export const SupplierRefSchema = z.object({
   name: z.string().trim().min(1, "Nama supplier wajib diisi").max(100),

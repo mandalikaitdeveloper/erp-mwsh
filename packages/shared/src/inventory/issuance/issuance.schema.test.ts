@@ -166,6 +166,7 @@ describe("RM contract behavior", () => {
   test("parses eligibility query booleans", () => {
     expect(QueryRMSchema.parse({ is_can_forecast: "true" }).is_can_forecast).toBe(true);
     expect(QueryRMSchema.parse({ is_can_forecast: "false" }).is_can_forecast).toBe(false);
+    expect(QueryRMSchema.safeParse({ is_can_forecast: "invalid" }).success).toBe(false);
   });
 
   test("bounds bulk eligibility actions to 1 through 100 slugs", () => {
@@ -182,6 +183,19 @@ describe("RM contract behavior", () => {
     expect(RequestRMSchema.partial().parse({ name: "Updated" })).not.toHaveProperty("is_can_forecast");
     expect(RequestRMSchema.partial().parse({ is_can_forecast: true }).is_can_forecast).toBe(true);
     expect(RequestRMSchema.partial().parse({ is_can_forecast: false }).is_can_forecast).toBe(false);
+  });
+});
+
+describe("boolean query filters", () => {
+  test("parses issuance channel active true and false exactly", () => {
+    expect(QueryIssuanceChannelSchema.parse({ is_active: "true" }).is_active).toBe(true);
+    expect(QueryIssuanceChannelSchema.parse({ is_active: "false" }).is_active).toBe(false);
+    expect(QueryIssuanceChannelSchema.safeParse({ is_active: "invalid" }).success).toBe(false);
+  });
+
+  test("retains native booleans for channel and RM filters", () => {
+    expect(QueryIssuanceChannelSchema.parse({ is_active: false }).is_active).toBe(false);
+    expect(QueryRMSchema.parse({ is_can_forecast: true }).is_can_forecast).toBe(true);
   });
 });
 
