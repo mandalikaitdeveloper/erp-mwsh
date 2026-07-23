@@ -113,9 +113,20 @@ describe("issuance quantity contracts", () => {
     }
   });
 
+  test("rejects non-number RM JSON quantities", () => {
+    for (const qty of ["", null, true, false, "1", "1.15"]) {
+      expect(RequestRMIssuanceSchema.safeParse({
+        rm_slug: "rm-a", year: 2026, month: 7,
+        channels: [{ channel_code: "WEB", qty }],
+      }).success).toBe(false);
+    }
+  });
+
   test("validates normalized RM CSV quantities with the same precision rules", () => {
     for (const qty of ["0", "1", "1.1", "1.15", "2.51", "10.01"]) {
-      expect(RMIssuanceImportRowSchema.safeParse({ BARCODE: "RM-001", QTY: qty }).success).toBe(true);
+      const result = RMIssuanceImportRowSchema.safeParse({ BARCODE: "RM-001", QTY: qty });
+      expect(result.success).toBe(true);
+      if (result.success) expect(result.data.QTY).toBe(Number(qty));
     }
     for (const qty of ["-0.01", "1.001", "1.234", Number.NaN, Number.POSITIVE_INFINITY]) {
       expect(RMIssuanceImportRowSchema.safeParse({ BARCODE: "RM-001", QTY: qty }).success).toBe(false);

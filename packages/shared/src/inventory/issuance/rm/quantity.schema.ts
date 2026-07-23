@@ -8,7 +8,7 @@ const hasAtMostTwoDecimalPlaces = (value: number): boolean => {
   return Math.max(0, fractionDigits - exponent) <= 2;
 };
 
-export const RMIssuanceQtySchema = z.coerce.number().finite().min(0, "QTY harus >= 0").refine(
+export const RMIssuanceQtySchema = z.number().finite().min(0, "QTY harus >= 0").refine(
   hasAtMostTwoDecimalPlaces,
   "QTY maksimal dua angka desimal",
 );
