@@ -139,8 +139,8 @@ Base: `/api/app/inventory/fg/issuance`
 | `GET` | `/export` | `inventory:fg-issuance:export` | `QueryIssuanceSchema` (query) | CSV binary | 200 |
 | `GET` | `/rekap/export` | `inventory:fg-issuance:export` | `QueryIssuanceRekapSchema` (query) | CSV binary | 200 |
 | `POST` | `/lock` | `inventory:fg-issuance:lock` | `LockIssuanceSchema` (json) | `{ affected: number }` | 200 |
-| `GET` | `/channels` | `inventory:fg-issuance:read` | `QueryChannelSchema` (query) | `{ items: ResponseChannelDTO[] }` | 200 |
-| `GET` | `/channels/:id` | `inventory:fg-issuance:read` | `ParamChannelSchema` (param) | `ResponseChannelDTO` | 200 |
+| `GET` | `/channels` | `inventory:fg-issuance:read` or `inventory:fg-issuance-channel:manage` | `QueryChannelSchema` (query) | `PaginatedResponse<ResponseChannelDTO, QueryChannelDTO>` | 200 |
+| `GET` | `/channels/:id` | `inventory:fg-issuance:read` or `inventory:fg-issuance-channel:manage` | `ParamChannelSchema` (param) | `ResponseChannelDTO` | 200 |
 | `POST` | `/channels` | `inventory:fg-issuance-channel:manage` | `RequestChannelSchema` (json) | `ResponseChannelDTO` | 201 |
 | `PATCH` | `/channels/:id` | `inventory:fg-issuance-channel:manage` | `RequestChannelSchema.partial()` (json) | `ResponseChannelDTO` | 200 |
 | `DELETE` | `/channels/:id` | `inventory:fg-issuance-channel:manage` | `ParamChannelSchema` (param) | `{ deleted: true }` | 200 |
@@ -275,6 +275,8 @@ export type ResponseChannelDTO = z.infer<typeof ResponseChannelSchema>;
 
 export const QueryChannelSchema = z.object({
   is_active: z.coerce.boolean().optional(),
+  page: z.coerce.number().int().min(1).default(1).optional(),
+  take: z.coerce.number().int().min(1).max(100).default(20).optional(),
 }).strict();
 export type QueryChannelDTO = z.input<typeof QueryChannelSchema>;
 

@@ -22,6 +22,30 @@ describe("channel.service", () => {
         expect(result.items.every((channel) => channel.is_active)).toBe(true);
     });
 
+    test("list paginates channels using page and take", async () => {
+        await Promise.all(["PAGE_A", "PAGE_B", "PAGE_C"].map((suffix) =>
+            prisma.fGIssuanceChannel.create({
+                data: {
+                    code: `SVC_CH_${suffix}`,
+                    name: suffix,
+                    created_by: ACTOR,
+                    updated_by: ACTOR,
+                },
+            })));
+
+        const first = await channelService.list({ page: 1, take: 2 });
+        const second = await channelService.list({ page: 2, take: 2 });
+        const testCodes = [...first.items, ...second.items]
+            .map((channel) => channel.code)
+            .filter((code) => code.startsWith("SVC_CH_PAGE_"));
+
+        expect(first.page).toBe(1);
+        expect(first.take).toBe(2);
+        expect(second.page).toBe(2);
+        expect(second.take).toBe(2);
+        expect(new Set(testCodes).size).toBe(testCodes.length);
+    });
+
     test("create succeeds", async () => {
         const created = await channelService.create({ code: "SVC_CH_NEW", name: "New Channel" }, ACTOR);
         expect(created.code).toBe("SVC_CH_NEW");

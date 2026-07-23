@@ -34,7 +34,7 @@ function makeWrapper() {
             <JotaiProvider store={store}>{children}</JotaiProvider>
         </QueryClientProvider>
     );
-    return { wrapper };
+    return { wrapper, queryClient };
 }
 
 afterEach(() => vi.clearAllMocks());
@@ -63,6 +63,17 @@ describe("useFormFGIssuanceImportExecute", () => {
 
         expect(executeMock).toHaveBeenCalledWith(body);
     });
+
+    it("does not invalidate issuance queries when the job is only enqueued", async () => {
+        const { wrapper, queryClient } = makeWrapper();
+        const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+        executeMock.mockResolvedValueOnce({ import_id: "x", jobId: "x", state: "queued" } as never);
+        const { result } = renderHook(() => useFormFGIssuanceImportExecute(), { wrapper });
+
+        await result.current.mutateAsync({ import_id: "x", year: 2026, month: 7, channel_code: "ALL" });
+
+        expect(invalidate).not.toHaveBeenCalled();
+    });
 });
 
 describe("useFGIssuanceImportStatus", () => {
@@ -76,7 +87,8 @@ describe("useFGIssuanceImportStatus", () => {
     });
 
     it("fetches status once when importId is a completed job", async () => {
-        const { wrapper } = makeWrapper();
+        const { wrapper, queryClient } = makeWrapper();
+        const invalidate = vi.spyOn(queryClient, "invalidateQueries");
         getStatusMock.mockResolvedValueOnce({ import_id: "x", state: "completed", progress: 100 } as never);
 
         const { result } = renderHook(() => useFGIssuanceImportStatus("x"), { wrapper });
@@ -84,5 +96,17 @@ describe("useFGIssuanceImportStatus", () => {
         await waitFor(() => expect(result.current.data?.state).toBe("completed"));
 
         expect(getStatusMock).toHaveBeenCalledWith("x");
+        await waitFor(() => expect(invalidate).toHaveBeenCalledTimes(2));
+        expect(invalidate).toHaveBeenNthCalledWith(1, {
+            queryKey: ["inventory", "fg", "issuance", "list"],
+            type: "all",
+        });
+        expect(invalidate).toHaveBeenNthCalledWith(2, {
+            queryKey: ["inventory", "fg", "issuance", "rekap"],
+            type: "all",
+        });
+
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        expect(invalidate).toHaveBeenCalledTimes(2);
     });
 });

@@ -1,9 +1,9 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSearch, useNavigate } from "@tanstack/react-router";
 import { useSetAtom } from "jotai";
 import { useDebounce } from "@/shared/hooks";
-import { notificationAtom } from "@/shared/store";
+import { notificationAtom, errorAtom } from "@/shared/store";
 import type { ApiClientError } from "@/lib/api";
 import { issuanceQueries, ISSUANCE_QUERY_ROOT } from "./issuance.queries";
 import { channelQueries } from "./channel/channel.queries";
@@ -52,6 +52,7 @@ export function useFormIssuance() {
 
 export function useActionIssuance() {
     const setNotif = useSetAtom(notificationAtom);
+    const setError = useSetAtom(errorAtom);
     const qc = useQueryClient();
     const invalidate = () =>
         qc.invalidateQueries({ queryKey: [...ISSUANCE_QUERY_ROOT], type: "all" });
@@ -71,27 +72,48 @@ export function useActionIssuance() {
     const exportCsv = useMutation<Blob, ApiClientError, QueryIssuanceDTO>({
         mutationKey: ["inventory.fg.issuance", "export"],
         mutationFn: (params) => issuanceService.exportCsv(params),
+        onError: (error) => {
+            setError({ message: error.message });
+        },
     });
 
     const exportRekapCsv = useMutation<Blob, ApiClientError, QueryIssuanceRekapDTO>({
         mutationKey: ["inventory.fg.issuance", "export-rekap"],
         mutationFn: (params) => issuanceService.exportRekapCsv(params),
+        onError: (error) => {
+            setError({ message: error.message });
+        },
     });
 
     return { lock, exportCsv, exportRekapCsv };
 }
 
 export function useActiveChannels() {
-    const q = useQuery(channelQueries.list({ is_active: true }));
+    const q = useInfiniteQuery(channelQueries.all({ is_active: true }));
+    useEffect(() => {
+        if (q.hasNextPage && !q.isFetchingNextPage) void q.fetchNextPage();
+    }, [q.fetchNextPage, q.hasNextPage, q.isFetchingNextPage]);
     const options = useMemo<Option[]>(
         () =>
-            (q.data?.items ?? []).map((c: ResponseChannelDTO) => ({
+            (q.data?.pages.flatMap((page) => page.items) ?? []).map((c: ResponseChannelDTO) => ({
                 value: c.code,
                 label: c.name,
             })),
         [q.data],
     );
-    return { options, isLoading: q.isLoading };
+    return { options, isLoading: q.isLoading || q.isFetchingNextPage, isError: q.isError };
+}
+
+export function useAllChannels() {
+    const q = useInfiniteQuery(channelQueries.all());
+    useEffect(() => {
+        if (q.hasNextPage && !q.isFetchingNextPage) void q.fetchNextPage();
+    }, [q.fetchNextPage, q.hasNextPage, q.isFetchingNextPage]);
+    const channels = useMemo(
+        () => q.data?.pages.flatMap((page) => page.items) ?? [],
+        [q.data],
+    );
+    return { channels, isLoading: q.isLoading || q.isFetchingNextPage, isError: q.isError };
 }
 
 export function useIssuanceTableState() {

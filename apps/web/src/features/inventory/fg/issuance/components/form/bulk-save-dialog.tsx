@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
-import { useForm, useFieldArray, Controller } from "react-hook-form";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useForm, useFieldArray, Controller, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Loader2, Save } from "lucide-react";
+import { Loader2, Save, AlertTriangle } from "lucide-react";
 import { Form } from "@/components/ui/form/main";
 import { Button } from "@/components/ui/button";
 import {
@@ -16,11 +16,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { MonthPicker } from "@/components/ui/form/month-picker";
 import { handleApiFormError } from "@/lib/utils/error";
+import { ApiClientError } from "@/lib/api";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
     RequestIssuanceBulkSchema,
     type RequestIssuanceBulkDTO,
 } from "@erp/shared/inventory/fg/issuance/issuance.schema";
-import { useFormIssuance, useActiveChannels } from "../../use.issuance";
+import { useFormIssuance, useActiveChannels, useIssuanceRekap } from "../../use.issuance";
 import { FgPicker } from "./fg-picker";
 
 interface Props {
@@ -34,36 +36,89 @@ export function BulkSaveDialog({ open, onOpenChange, presetFgSlug, defaultPeriod
     const { saveBulk } = useFormIssuance();
     const { options: channels, isLoading: channelsLoading } = useActiveChannels();
     const [submitError, setSubmitError] = useState<string | null>(null);
+    const hydratedKey = useRef("");
 
     const form = useForm<RequestIssuanceBulkDTO>({
         resolver: zodResolver(RequestIssuanceBulkSchema),
-        defaultValues: { fg_slug: "", ...defaultPeriod, items: [] },
+        defaultValues: { fg_slug: presetFgSlug ?? "", ...defaultPeriod, items: [] },
     });
 
     const { fields } = useFieldArray({ control: form.control, name: "items" });
+    const fgSlug = useWatch({ control: form.control, name: "fg_slug" });
+    const year = useWatch({ control: form.control, name: "year" });
+    const month = useWatch({ control: form.control, name: "month" });
+    const existing = useIssuanceRekap(
+        open && fgSlug && year && month
+            ? { fg_slug: fgSlug, year, month, page: 1, take: 100 }
+            : undefined,
+    );
+    const existingRow = existing.data?.items.find((row) => row.fg_slug === fgSlug);
+    const activeCodes = useMemo(
+        () => new Set(channels.map((channel) => String(channel.value))),
+        [channels],
+    );
+    const displayedChannels = useMemo(() => {
+        const active = channels.map((channel) => ({
+            code: String(channel.value),
+            label: channel.label,
+            qty: existingRow?.channels.find((item) => item.channel_code === String(channel.value))?.qty ?? 0,
+            isActive: true,
+        }));
+        const inactive = (existingRow?.channels ?? [])
+            .filter((item) => !activeCodes.has(item.channel_code))
+            .map((item) => ({
+                code: item.channel_code,
+                label: item.channel_name,
+                qty: item.qty,
+                isActive: false,
+            }));
+        return [...active, ...inactive];
+    }, [activeCodes, channels, existingRow]);
 
     useEffect(() => {
-        if (!open) return;
+        if (!open) {
+            hydratedKey.current = "";
+            return;
+        }
         form.reset({
             fg_slug: presetFgSlug ?? "",
             ...defaultPeriod,
-            items: channels.map((c) => ({ channel_code: String(c.value), qty: 0 })),
+            items: [],
         });
         setSubmitError(null);
-    }, [open, presetFgSlug, defaultPeriod, channels, form]);
+    }, [open, presetFgSlug, defaultPeriod, form]);
+
+    useEffect(() => {
+        if (!open || channelsLoading || existing.isLoading) return;
+        if (presetFgSlug && fgSlug !== presetFgSlug) return;
+        const key = [fgSlug, year, month, displayedChannels.map((item) => `${item.code}:${item.qty}`).join("|")].join(":");
+        if (hydratedKey.current === key) return;
+        form.reset({
+            fg_slug: fgSlug,
+            year,
+            month,
+            items: displayedChannels.map((item) => ({ channel_code: item.code, qty: item.qty })),
+        });
+        hydratedKey.current = key;
+    }, [channelsLoading, displayedChannels, existing.isLoading, fgSlug, form, month, open, year]);
 
     const onSubmit = async (body: RequestIssuanceBulkDTO) => {
         setSubmitError(null);
-        const filled = body.items.filter((i) => i.qty > 0);
-        if (filled.length === 0) {
-            setSubmitError("Isi minimal satu qty channel > 0.");
+        const changed = body.items.filter((item, index) =>
+            activeCodes.has(item.channel_code) && form.formState.dirtyFields.items?.[index]?.qty,
+        );
+        if (changed.length === 0) {
+            setSubmitError("Ubah minimal satu qty channel.");
             return;
         }
         try {
-            await saveBulk.mutateAsync({ ...body, items: filled });
+            await saveBulk.mutateAsync({ ...body, items: changed });
             onOpenChange(false);
         } catch (e) {
-            handleApiFormError(e, form.setError);
+            const handled = handleApiFormError(e, form.setError);
+            if (!handled) {
+                setSubmitError(e instanceof ApiClientError ? e.message : "Terjadi kesalahan");
+            }
         }
     };
 
@@ -115,31 +170,52 @@ export function BulkSaveDialog({ open, onOpenChange, presetFgSlug, defaultPeriod
 
                     <div className="flex flex-col gap-2">
                         <Label className="text-[10px] font-extrabold uppercase text-muted-foreground">Qty Per Channel</Label>
-                        {channelsLoading ? (
+                        {channelsLoading || existing.isLoading ? (
                             <div className="flex items-center gap-2 text-[10px] text-slate-400">
                                 <Loader2 className="h-3.5 w-3.5 animate-spin" /> Memuat channel...
                             </div>
                         ) : (
                             <div className="grid grid-cols-2 gap-2 max-h-52 overflow-auto pr-1">
-                                {fields.map((field, i) => (
+                                {fields.map((field, i) => {
+                                    const channel = displayedChannels[i];
+                                    return (
                                     <div key={field.id} className="flex items-center gap-2">
-                                        <span className="text-[10px] font-bold text-muted-foreground w-24 truncate">
-                                            {channels.find((c) => c.value === field.channel_code)?.label ?? field.channel_code}
-                                        </span>
+                                        <div className="flex w-24 min-w-0 items-center gap-1">
+                                            <span className="truncate text-[10px] font-bold text-muted-foreground">
+                                                {channel?.label ?? field.channel_code}
+                                            </span>
+                                            {channel && !channel.isActive && (
+                                                <span className="rounded-full border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[9px] font-black uppercase text-slate-500">
+                                                    Nonaktif
+                                                </span>
+                                            )}
+                                        </div>
                                         <Input
                                             type="number"
                                             min={0}
+                                            disabled={channel ? !channel.isActive : true}
                                             className="h-8 text-xs"
                                             {...form.register(`items.${i}.qty`, { valueAsNumber: true })}
                                         />
                                     </div>
-                                ))}
+                                    );
+                                })}
                             </div>
                         )}
                     </div>
 
+                    {existing.isError && (
+                        <Alert variant="destructive">
+                            <AlertTriangle className="h-4 w-4" />
+                            <AlertDescription>Gagal memuat qty pengeluaran yang sudah tersimpan.</AlertDescription>
+                        </Alert>
+                    )}
+
                     {submitError && (
-                        <span className="text-xs text-destructive">{submitError}</span>
+                        <Alert variant="destructive">
+                            <AlertTriangle className="h-4 w-4" />
+                            <AlertDescription>{submitError}</AlertDescription>
+                        </Alert>
                     )}
 
                     <DialogFooter>

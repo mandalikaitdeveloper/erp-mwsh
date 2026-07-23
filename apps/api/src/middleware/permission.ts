@@ -17,3 +17,13 @@ export const requirePerm = (key: string): MiddlewareHandler<{ Variables: { user:
     }
     await next();
   };
+
+export const requireAnyPerm = (...keys: string[]): MiddlewareHandler<{ Variables: { user: RequestUser } }> =>
+  async (c, next) => {
+    const user = c.get('user');
+    if (user?.is_system || keys.some((key) => user?.perms?.includes(key))) {
+      await next();
+      return;
+    }
+    throw new ForbiddenError(`One permission required: ${keys.join(', ')}`);
+  };

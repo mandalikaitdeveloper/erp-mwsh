@@ -105,6 +105,21 @@ describe("issuance lock routes", () => {
         expect(await prisma.fGIssuance.count({ where: { fg_id: fgId, locked_at: { not: null } } })).toBe(0);
     });
 
+    test("POST /lock locks period-wide when channel code is omitted", async () => {
+        await seedRows();
+        const response = await app.request(`${BASE}/lock`, {
+            method: "POST",
+            headers: auth(lockToken),
+            body: JSON.stringify({ fg_slug: fgSlug, year, month, action: "lock" }),
+        });
+
+        expect(response.status).toBe(200);
+        expect((await response.json()).data.affected).toBe(2);
+        expect(await prisma.fGIssuance.count({
+            where: { fg_id: fgId, year, month, locked_at: { not: null } },
+        })).toBe(2);
+    });
+
     test("POST /lock locks and unlocks with exact permission", async () => {
         await seedRows();
         const lockResponse = await app.request(`${BASE}/lock`, {

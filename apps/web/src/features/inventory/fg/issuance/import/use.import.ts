@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSetAtom } from "jotai";
 import { notificationAtom } from "@/shared/store";
@@ -10,7 +11,7 @@ import type {
     ResponseEnqueueFGIssuanceImportDTO,
     ResponseFGIssuanceImportStatusDTO,
     RequestExecuteFGIssuanceImportDTO,
-} from "./import.schema";
+} from "@erp/shared/inventory/fg/issuance/import/import.schema";
 
 export function useFormFGIssuanceImportUpload() {
     return useMutation<ResponseFGIssuanceImportPreviewDTO, ApiClientError, File>({
@@ -21,14 +22,12 @@ export function useFormFGIssuanceImportUpload() {
 
 export function useFormFGIssuanceImportExecute() {
     const setNotif = useSetAtom(notificationAtom);
-    const queryClient = useQueryClient();
 
     return useMutation<ResponseEnqueueFGIssuanceImportDTO, ApiClientError, RequestExecuteFGIssuanceImportDTO>({
         mutationKey: ["fg-issuance-import", "execute"],
         mutationFn: (body) => importService.execute(body),
         onSuccess: () => {
             setNotif({ title: "Import Pengeluaran FG", message: "Import telah diantrean" });
-            queryClient.invalidateQueries({ queryKey: [...ISSUANCE_QUERY_ROOT], type: "all" });
         },
     });
 }
@@ -40,7 +39,9 @@ const TERMINAL_STATES = new Set<ResponseFGIssuanceImportStatusDTO["state"]>([
 ]);
 
 export function useFGIssuanceImportStatus(importId: string | undefined) {
-    return useQuery({
+    const queryClient = useQueryClient();
+    const invalidatedImportId = useRef<string | undefined>(undefined);
+    const query = useQuery({
         ...(importId
             ? importQueries.status(importId)
             : {
@@ -52,4 +53,13 @@ export function useFGIssuanceImportStatus(importId: string | undefined) {
             return state && TERMINAL_STATES.has(state) ? false : 1500;
         },
     });
+
+    useEffect(() => {
+        if (query.data?.state !== "completed" || invalidatedImportId.current === importId) return;
+        invalidatedImportId.current = importId;
+        void queryClient.invalidateQueries({ queryKey: [...ISSUANCE_QUERY_ROOT, "list"], type: "all" });
+        void queryClient.invalidateQueries({ queryKey: [...ISSUANCE_QUERY_ROOT, "rekap"], type: "all" });
+    }, [importId, query.data?.state, queryClient]);
+
+    return query;
 }

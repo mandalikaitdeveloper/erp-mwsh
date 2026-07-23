@@ -82,6 +82,15 @@ describe("FG issuance import service", () => {
         await prisma.finishGood.delete({ where: { code: "ISS-IMPORT-DUP" } });
     });
 
+    test("preview maps malformed CSV to a stable bad request", async () => {
+        await expect(importService.preview(Buffer.from('CODE,QTY\n"unterminated,1\n'), ACTOR))
+            .rejects.toMatchObject({
+                statusCode: 400,
+                code: "INVALID_CSV_FORMAT",
+                message: "Format CSV tidak valid",
+            });
+    });
+
     test("execute rejects missing cache", async () => {
         await expect(importService.execute(crypto.randomUUID(), ACTOR, 2026, 7))
             .rejects.toMatchObject({ statusCode: 400 });

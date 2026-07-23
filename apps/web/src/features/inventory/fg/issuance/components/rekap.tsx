@@ -1,10 +1,14 @@
 import { useMemo } from "react";
-import { ChevronLeft, Download, FilterX, Search } from "lucide-react";
+import { Database, Download, FilterX, Search } from "lucide-react";
 import { useNavigate } from "@tanstack/react-router";
 import { usePageTitle } from "@/components/providers/page-title";
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
+import {
+    InputGroup,
+    InputGroupAddon,
+    InputGroupInput,
+} from "@/components/ui/input-group";
 import { MonthPicker } from "@/components/ui/form/month-picker";
 import { DataTable } from "@/components/ui/table/data";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
@@ -15,6 +19,7 @@ import {
     useIssuanceRekapQuery,
     useIssuanceRekapTableState,
     useActionIssuance,
+    useAllChannels,
 } from "../use.issuance";
 import { RekapColumns } from "./table/rekap-columns";
 import type { RekapItemDTO } from "@erp/shared/inventory/fg/issuance/issuance.schema";
@@ -34,25 +39,36 @@ export function IssuanceRekap() {
     usePageTitle("Rekap Pengeluaran FG");
     const navigate = useNavigate();
     const table = useIssuanceRekapTableState();
-    const { data, meta, isLoading, isFetching } = useIssuanceRekapQuery(table.queryParams);
+    const { data, meta, isLoading, isFetching } = useIssuanceRekapQuery(
+        table.queryParams,
+    );
     const { exportRekapCsv } = useActionIssuance();
+    const { channels: channelCatalog } = useAllChannels();
 
     const channelCols = useMemo<Array<[string, string]>>(() => {
-        const map = new Map<string, string>();
-        for (const row of data as RekapItemDTO[]) {
-            for (const c of row.channels) map.set(c.channel_code, c.channel_name);
-        }
-        return Array.from(map.entries()).sort(([a], [b]) => a.localeCompare(b));
-    }, [data]);
+        return channelCatalog
+            .map((channel) => [channel.code, channel.name] as [string, string])
+            .sort(([a], [b]) => a.localeCompare(b));
+    }, [channelCatalog]);
 
     const columns = useMemo(
-        () => RekapColumns({ channelCols, sortBy: table.sortBy, sortOrder: table.sortOrder, onSort: table.onSort }),
+        () =>
+            RekapColumns({
+                channelCols,
+                sortBy: table.sortBy,
+                sortOrder: table.sortOrder,
+                onSort: table.onSort,
+            }),
         [channelCols, table.sortBy, table.sortOrder, table.onSort],
     );
 
     const onExport = () => {
         exportRekapCsv.mutate(table.queryParams, {
-            onSuccess: (blob) => downloadBlob(blob, `rekap-pengeluaran-fg-${table.queryParams.year}-${table.queryParams.month}.csv`),
+            onSuccess: (blob) =>
+                downloadBlob(
+                    blob,
+                    `rekap-pengeluaran-fg-${table.queryParams.year}-${table.queryParams.month}.csv`,
+                ),
         });
     };
 
@@ -60,20 +76,7 @@ export function IssuanceRekap() {
 
     return (
         <div className="flex flex-col gap-5">
-            <div className="flex items-center gap-4">
-                <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() =>
-                        navigate({
-                            to: "/inventory/fg/issuance",
-                            search: { page: 1, take: 10, sortBy: "total_qty", sortOrder: "desc" },
-                        })
-                    }
-                    className="font-bold text-slate-500 hover:bg-slate-100 rounded-md"
-                >
-                    <ChevronLeft className="h-4 w-4 mr-1" /> Kembali
-                </Button>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
                     <h1 className="text-2xl font-bold tracking-tight bg-linear-to-r from-primary to-primary/60 bg-clip-text text-transparent uppercase">
                         Rekap Pengeluaran FG
@@ -82,6 +85,24 @@ export function IssuanceRekap() {
                         Pivot qty per channel untuk satu periode.
                     </p>
                 </div>
+                <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() =>
+                        navigate({
+                            to: "/inventory/fg/issuance",
+                            search: {
+                                page: 1,
+                                take: 10,
+                                sortBy: "total_qty",
+                                sortOrder: "desc",
+                            },
+                        })
+                    }
+                    className="font-bold text-slate-500 hover:bg-slate-100 rounded-md"
+                >
+                    <Database /> List Pengeluaran FG
+                </Button>
             </div>
 
             <Card className="rounded-md border-border shadow-none">
@@ -90,7 +111,10 @@ export function IssuanceRekap() {
                         <div className="flex items-center gap-3">
                             <div className="w-56">
                                 <MonthPicker
-                                    value={{ month: table.queryParams.month, year: table.queryParams.year }}
+                                    value={{
+                                        month: table.queryParams.month,
+                                        year: table.queryParams.year,
+                                    }}
                                     onChange={({ month, year }) => table.setPeriod(year, month)}
                                 />
                             </div>
@@ -112,6 +136,8 @@ export function IssuanceRekap() {
                                 size="sm"
                                 className={cn("h-9", !table.hasActiveFilters && "invisible")}
                                 onClick={table.resetFilters}
+                                aria-label="Reset filter"
+                                title="Reset filter"
                             >
                                 <FilterX className="h-4 w-4" />
                             </Button>
@@ -123,7 +149,8 @@ export function IssuanceRekap() {
                                     onClick={onExport}
                                     disabled={exportRekapCsv.isPending}
                                 >
-                                    <Download className="h-4 w-4 mr-1" /> {exportRekapCsv.isPending ? "Mengekspor..." : "Export"}
+                                    <Download className="h-4 w-4 mr-1" />{" "}
+                                    {exportRekapCsv.isPending ? "Mengekspor..." : "Export"}
                                 </Button>
                             </Can>
                         </div>
@@ -131,7 +158,9 @@ export function IssuanceRekap() {
                 </CardHeader>
                 <CardContent className="p-6 border-t border-border">
                     {isTableLoading ? (
-                        <div className="p-6"><TableSkeleton /></div>
+                        <div className="p-6">
+                            <TableSkeleton />
+                        </div>
                     ) : (
                         <DataTable
                             tableId="fg-issuance-rekap-table"

@@ -52,14 +52,20 @@ export function IssuanceList() {
     const { exportCsv } = useActionIssuance();
 
     const fallbackRange = useMemo(defaultListRange, []);
-    const startValue = {
-        year: table.queryParams.start_year ?? fallbackRange.start.year,
-        month: table.queryParams.start_month ?? fallbackRange.start.month,
-    };
-    const endValue = {
-        year: table.queryParams.end_year ?? fallbackRange.end.year,
-        month: table.queryParams.end_month ?? fallbackRange.end.month,
-    };
+    const startValue = useMemo(
+        () => ({
+            year: table.queryParams.start_year ?? fallbackRange.start.year,
+            month: table.queryParams.start_month ?? fallbackRange.start.month,
+        }),
+        [table.queryParams.start_year, table.queryParams.start_month, fallbackRange],
+    );
+    const endValue = useMemo(
+        () => ({
+            year: table.queryParams.end_year ?? fallbackRange.end.year,
+            month: table.queryParams.end_month ?? fallbackRange.end.month,
+        }),
+        [table.queryParams.end_year, table.queryParams.end_month, fallbackRange],
+    );
 
     const activePeriod = useMemo(() => {
         const now = new Date();
@@ -73,12 +79,24 @@ export function IssuanceList() {
     const [lockOpen, setLockOpen] = useState(false);
     const [presetSlug, setPresetSlug] = useState<string | undefined>();
 
+    const allPeriods = useMemo(() => {
+        const result: { year: number; month: number }[] = [];
+        let cursor = startValue.year * 12 + startValue.month - 1;
+        const end = endValue.year * 12 + endValue.month - 1;
+        while (cursor <= end) {
+            result.push({ year: Math.floor(cursor / 12), month: cursor % 12 + 1 });
+            cursor++;
+        }
+        return result;
+    }, [endValue.month, endValue.year, startValue.month, startValue.year]);
+
     const columns = useMemo(
         () =>
             IssuanceColumns({
                 sortBy: table.sortBy,
                 sortOrder: table.sortOrder,
                 onSort: table.onSort,
+                periods: allPeriods,
                 onEdit: (row: ResponseFGIssuanceDTO) => {
                     setPresetSlug(row.fg_slug);
                     setBulkOpen(true);
@@ -88,7 +106,7 @@ export function IssuanceList() {
                     setLockOpen(true);
                 },
             }),
-        [table.sortBy, table.sortOrder, table.onSort],
+        [table.sortBy, table.sortOrder, table.onSort, allPeriods],
     );
 
     const isTableLoading = isLoading || isFetching;
@@ -222,6 +240,9 @@ export function IssuanceList() {
                                 size="sm"
                                 className={cn("h-9", !table.hasActiveFilters && "invisible")}
                                 onClick={table.resetFilters}
+                                data-testid="reset-filter-btn"
+                                aria-label="Reset filter"
+                                title="Reset filter"
                             >
                                 <FilterX className="h-4 w-4" />
                             </Button>
@@ -242,6 +263,7 @@ export function IssuanceList() {
                             onPageChange={table.setPage}
                             onPageSizeChange={table.setPageSize}
                             getRowId={(row: ResponseFGIssuanceDTO) => row.fg_slug}
+                            enableReorder={false}
                         />
                     )}
                 </CardContent>

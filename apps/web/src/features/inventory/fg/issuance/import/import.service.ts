@@ -4,7 +4,7 @@ import type {
     ResponseEnqueueFGIssuanceImportDTO,
     ResponseFGIssuanceImportStatusDTO,
     RequestExecuteFGIssuanceImportDTO,
-} from "./import.schema";
+} from "@erp/shared/inventory/fg/issuance/import/import.schema";
 
 const BASE = "/inventory/fg/issuance/import";
 

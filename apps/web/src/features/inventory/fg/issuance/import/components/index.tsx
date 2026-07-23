@@ -3,12 +3,16 @@ import { usePageTitle } from "@/components/providers/page-title";
 import { UploadPanel } from "./upload-panel";
 import { PreviewTable } from "./preview-table";
 import { ProgressPanel } from "./progress-panel";
-import type { ResponseFGIssuanceImportPreviewDTO } from "../import.schema";
+import type { ResponseFGIssuanceImportPreviewDTO } from "@erp/shared/inventory/fg/issuance/import/import.schema";
 
 export function IssuanceImport() {
     usePageTitle("Import Pengeluaran FG");
     const [preview, setPreview] = useState<ResponseFGIssuanceImportPreviewDTO | null>(null);
     const [importId, setImportId] = useState<string | null>(null);
+    const restart = () => {
+        setImportId(null);
+        setPreview(null);
+    };
 
     return (
         <div className="flex w-full flex-col gap-5">
@@ -19,8 +23,8 @@ export function IssuanceImport() {
                 <p className="text-sm text-muted-foreground font-medium">Unggah CSV, tinjau preview, lalu jalankan import.</p>
             </div>
             {!preview && <UploadPanel onPreview={setPreview} />}
-            {preview && !importId && <PreviewTable preview={preview} onExecuted={setImportId} />}
-            {importId && <ProgressPanel importId={importId} />}
+            {preview && !importId && <PreviewTable preview={preview} onExecuted={setImportId} onChangeFile={restart} />}
+            {importId && <ProgressPanel importId={importId} onRestart={restart} />}
         </div>
     );
 }

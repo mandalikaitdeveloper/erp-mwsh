@@ -81,6 +81,7 @@ describe("IssuanceList", () => {
         vi.mocked(hooks.useActiveChannels).mockReturnValue({
             options: [{ value: "OFFLINE", label: "Offline" }],
             isLoading: false,
+            isError: false,
         });
     });
 
@@ -106,5 +107,39 @@ describe("IssuanceList", () => {
         await waitFor(() => {
             expect(screen.getByText("Kunci / Buka Kunci Pengeluaran")).toBeTruthy();
         });
+    });
+
+    test("search input calls setSearch on change", () => {
+        const setSearch = vi.fn();
+        vi.mocked(hooks.useIssuanceTableState).mockReturnValue({
+            ...vi.mocked(hooks.useIssuanceTableState)(),
+            search: "",
+            setSearch,
+        } as never);
+
+        render(<IssuanceList />);
+        const searchInput = screen.getByPlaceholderText("Cari nama produk...");
+        fireEvent.change(searchInput, { target: { value: "parfum" } });
+        expect(setSearch).toHaveBeenCalledWith("parfum");
+    });
+
+    test("reset filter button is invisible when hasActiveFilters is false", () => {
+        render(<IssuanceList />);
+        const resetBtn = screen.getByTestId("reset-filter-btn");
+        expect(resetBtn.className).toContain("invisible");
+    });
+
+    test("reset filter button calls resetFilters when active", () => {
+        const resetFilters = vi.fn();
+        vi.mocked(hooks.useIssuanceTableState).mockReturnValue({
+            ...vi.mocked(hooks.useIssuanceTableState)(),
+            hasActiveFilters: true,
+            resetFilters,
+        } as never);
+
+        render(<IssuanceList />);
+        const resetBtn = screen.getByTestId("reset-filter-btn");
+        fireEvent.click(resetBtn);
+        expect(resetFilters).toHaveBeenCalled();
     });
 });

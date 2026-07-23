@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { requirePerm } from "../../../../../../middleware/permission.js";
+import { requireAnyPerm, requirePerm } from "../../../../../../middleware/permission.js";
 import { validate } from "../../../../../../lib/validator.js";
 import { RequestChannelSchema, QueryChannelSchema, ParamChannelSchema } from "./channel.schema.js";
 import {
@@ -10,7 +10,7 @@ import type { RequestUser } from "../../../../../../types/index.js";
 const channelRoute = new Hono<{ Variables: { user: RequestUser } }>();
 
 channelRoute.get("/",
-    requirePerm("inventory:fg-issuance:read"),
+    requireAnyPerm("inventory:fg-issuance:read", "inventory:fg-issuance-channel:manage"),
     validate("query", QueryChannelSchema),
     listHandler,
 );
@@ -22,7 +22,7 @@ channelRoute.post("/",
 );
 
 channelRoute.get("/:id",
-    requirePerm("inventory:fg-issuance:read"),
+    requireAnyPerm("inventory:fg-issuance:read", "inventory:fg-issuance-channel:manage"),
     validate("param", ParamChannelSchema),
     detailHandler,
 );

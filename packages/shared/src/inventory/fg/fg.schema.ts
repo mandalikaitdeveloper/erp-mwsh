@@ -1,6 +1,11 @@
 import { z } from "zod";
 import { FG_STATUS, GENDER } from "../../enums.js";
 
+export const FG_CODE_SCHEMA = z.string()
+  .min(1, "CODE wajib diisi")
+  .max(100, "Maksimal 100 karakter")
+  .refine((v) => !/^['=+\-@\t\r]/.test(v), "CODE tidak boleh diawali ', =, +, -, @, tab, atau CR");
+
 const emptyToNull = (v: unknown) =>
   typeof v === "string" && v.trim() === "" ? null : v;
 
@@ -10,7 +15,7 @@ const queryBool = z.preprocess(
 );
 
 export const RequestFGSchema = z.object({
-  code: z.string().min(1).max(100),
+  code: FG_CODE_SCHEMA,
   name: z.string().trim().min(1).max(100),
   size: z.coerce.number().int().min(1),
   gender: z.enum(GENDER).default("UNISEX"),

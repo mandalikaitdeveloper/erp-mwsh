@@ -82,15 +82,17 @@ export function useIssuanceChannelTableState() {
     );
 
     const queryParams = useMemo<QueryChannelDTO>(
-        () => ({ is_active: search.is_active }),
-        [search.is_active],
+        () => ({ is_active: search.is_active, page: search.page ?? 1, take: search.take ?? 20 }),
+        [search.is_active, search.page, search.take],
     );
 
     return {
         queryParams,
         patch,
         is_active: search.is_active,
-        setActive: (active: boolean | undefined) => patch({ is_active: active }),
+        setActive: (active: boolean | undefined) => patch({ is_active: active, page: 1 }),
+        setPage: (page: number) => patch({ page }),
+        setPageSize: (take: number) => patch({ take, page: 1 }),
     };
 }
 

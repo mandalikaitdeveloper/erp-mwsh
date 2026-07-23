@@ -19,7 +19,12 @@ const PREFIX = "fg:issuance:import";
 export const IMPORT_MAX_ROWS = 5000;
 
 export const preview = async (buffer: Buffer, ownerEmail: string): Promise<ResponseFGIssuanceImportPreviewDTO> => {
-    const rawRows = ParseCSV(buffer);
+    let rawRows: string[][];
+    try {
+        rawRows = ParseCSV(buffer);
+    } catch {
+        throw new BadRequestError("Format CSV tidak valid", "INVALID_CSV_FORMAT");
+    }
     if (rawRows.length <= 1) throw new BadRequestError("File kosong atau hanya berisi header");
 
     const headers = rawRows[0]!.map((header) => header.toUpperCase().trim());
@@ -35,7 +40,7 @@ export const preview = async (buffer: Buffer, ownerEmail: string): Promise<Respo
     const qtyIndex = headers.indexOf(FG_ISSUANCE_IMPORT_HEADERS.qty);
     const parsedRows = dataRows.map((row) => {
         const candidate = {
-            [FG_ISSUANCE_IMPORT_HEADERS.code]: row[codeIndex] ?? "",
+            [FG_ISSUANCE_IMPORT_HEADERS.code]: (row[codeIndex] ?? "").replace(/^'/, ""),
             [FG_ISSUANCE_IMPORT_HEADERS.qty]: row[qtyIndex] ?? "",
         };
         const parsed = FGIssuanceImportRowSchema.safeParse(candidate);

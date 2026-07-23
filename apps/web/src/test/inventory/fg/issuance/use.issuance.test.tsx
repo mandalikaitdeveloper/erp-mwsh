@@ -16,6 +16,7 @@ vi.mock("@/features/inventory/fg/issuance/issuance.service", () => ({
 }));
 
 import * as issuanceService from "@/features/inventory/fg/issuance/issuance.service";
+import { errorAtom } from "@/shared/store";
 import {
     useIssuanceList,
     useIssuanceRekap,
@@ -27,6 +28,8 @@ const listMock = vi.mocked(issuanceService.list);
 const rekapMock = vi.mocked(issuanceService.rekap);
 const saveBulkMock = vi.mocked(issuanceService.saveBulk);
 const lockMock = vi.mocked(issuanceService.lock);
+const exportCsvMock = vi.mocked(issuanceService.exportCsv);
+const exportRekapCsvMock = vi.mocked(issuanceService.exportRekapCsv);
 
 function makeWrapper() {
     const store = createStore();
@@ -137,5 +140,33 @@ describe("useActionIssuance.lock", () => {
         await result.current.lock.mutateAsync(body);
 
         expect(lockMock).toHaveBeenCalledWith(body);
+    });
+});
+
+describe("useActionIssuance.exportCsv", () => {
+    it("shows error toast when export fails", async () => {
+        const { store, wrapper } = makeWrapper();
+        exportCsvMock.mockRejectedValueOnce(new Error("Gagal export"));
+
+        const { result } = renderHook(() => useActionIssuance(), { wrapper });
+
+        await expect(result.current.exportCsv.mutateAsync({} as never)).rejects.toThrow("Gagal export");
+
+        const err = store.get(errorAtom);
+        expect(err.message).toBe("Gagal export");
+    });
+});
+
+describe("useActionIssuance.exportRekapCsv", () => {
+    it("shows error toast when export rekap fails", async () => {
+        const { store, wrapper } = makeWrapper();
+        exportRekapCsvMock.mockRejectedValueOnce(new Error("Gagal export rekap"));
+
+        const { result } = renderHook(() => useActionIssuance(), { wrapper });
+
+        await expect(result.current.exportRekapCsv.mutateAsync({} as never)).rejects.toThrow("Gagal export rekap");
+
+        const err = store.get(errorAtom);
+        expect(err.message).toBe("Gagal export rekap");
     });
 });

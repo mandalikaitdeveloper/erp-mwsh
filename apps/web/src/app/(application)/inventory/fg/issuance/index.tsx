@@ -17,8 +17,10 @@ export const Route = createFileRoute("/(application)/inventory/fg/issuance/")({
     beforeLoad: ({ context }) =>
         requirePermission(context.store, PERMISSIONS.inventory.fgIssuanceRead),
     loader: async ({ context, deps }) => {
-        await context.queryClient.ensureQueryData(issuanceQueries.list(deps.search));
-        await context.queryClient.ensureQueryData(channelQueries.list({ is_active: true }));
+        await Promise.all([
+            context.queryClient.ensureQueryData(issuanceQueries.list(deps.search)),
+            context.queryClient.ensureInfiniteQueryData(channelQueries.all({ is_active: true })),
+        ]);
     },
     component: () => <IssuanceList />,
     pendingComponent: IssuanceListPending,

@@ -78,6 +78,47 @@ describe("issuanceService.bulkUpsert", () => {
         expect(rows.find((row) => row.channel_id === secondChannel.id)?.qty).toBe(20);
     });
 
+    test("inserts and updates multiple channels in one bulk statement", async () => {
+        const fg = await createFg("MIXED_BULK");
+        const existingChannel = await createChannel("MIXED_BULK_EXISTING");
+        const firstNewChannel = await createChannel("MIXED_BULK_NEW_A");
+        const secondNewChannel = await createChannel("MIXED_BULK_NEW_B");
+        const current = period(0);
+        await prisma.fGIssuance.create({
+            data: {
+                fg_id: fg.id,
+                channel_id: existingChannel.id,
+                ...current,
+                qty: 1,
+                created_by: "original@test.local",
+                updated_by: "original@test.local",
+            },
+        });
+
+        const result = await issuanceService.bulkUpsert({
+            fg_slug: fg.slug,
+            ...current,
+            items: [
+                { channel_code: existingChannel.code, qty: 11 },
+                { channel_code: firstNewChannel.code, qty: 22 },
+                { channel_code: secondNewChannel.code, qty: 33 },
+            ],
+        }, ACTOR);
+
+        const rows = await prisma.fGIssuance.findMany({
+            where: { fg_id: fg.id, ...current },
+            orderBy: { qty: "asc" },
+        });
+        expect(result.updated).toBe(3);
+        expect(rows.map((row) => ({ qty: row.qty, updated_by: row.updated_by }))).toEqual([
+            { qty: 11, updated_by: ACTOR },
+            { qty: 22, updated_by: ACTOR },
+            { qty: 33, updated_by: ACTOR },
+        ]);
+        expect(rows.find((row) => row.channel_id === existingChannel.id)?.created_by)
+            .toBe("original@test.local");
+    });
+
     test("rejects duplicate channel codes in one request", async () => {
         const fg = await createFg("DUP");
         const channel = await createChannel("DUP");
@@ -200,6 +241,47 @@ describe("issuanceService.bulkUpsert", () => {
             ...current,
             items: [{ channel_code: channel.code, qty: 20 }],
         }, ACTOR)).rejects.toMatchObject({ statusCode: 409, code: "ISSUANCE_LOCKED" });
+    });
+
+    test("rolls back every row when one requested channel is locked", async () => {
+        const fg = await createFg("LOCKED_ATOMIC");
+        const lockedChannel = await createChannel("LOCKED_ATOMIC_A");
+        const editableChannel = await createChannel("LOCKED_ATOMIC_B");
+        const newChannel = await createChannel("LOCKED_ATOMIC_C");
+        const current = period(0);
+        await prisma.fGIssuance.createMany({
+            data: [
+                {
+                    fg_id: fg.id, channel_id: lockedChannel.id, ...current, qty: 10,
+                    locked_at: new Date(), locked_by: ACTOR, created_by: ACTOR, updated_by: ACTOR,
+                },
+                {
+                    fg_id: fg.id, channel_id: editableChannel.id, ...current, qty: 20,
+                    created_by: ACTOR, updated_by: ACTOR,
+                },
+            ],
+        });
+
+        await expect(issuanceService.bulkUpsert({
+            fg_slug: fg.slug,
+            ...current,
+            items: [
+                { channel_code: editableChannel.code, qty: 200 },
+                { channel_code: newChannel.code, qty: 300 },
+                { channel_code: lockedChannel.code, qty: 100 },
+            ],
+        }, ACTOR)).rejects.toMatchObject({ statusCode: 409, code: "ISSUANCE_LOCKED" });
+
+        const rows = await prisma.fGIssuance.findMany({
+            where: { fg_id: fg.id, ...current },
+            select: { channel_id: true, qty: true },
+            orderBy: { channel_id: "asc" },
+        });
+        expect(rows).toEqual([
+            { channel_id: lockedChannel.id, qty: 10 },
+            { channel_id: editableChannel.id, qty: 20 },
+        ].sort((left, right) => left.channel_id - right.channel_id));
+        expect(rows.some((row) => row.channel_id === newChannel.id)).toBe(false);
     });
 
     test("returns list response items after saving", async () => {

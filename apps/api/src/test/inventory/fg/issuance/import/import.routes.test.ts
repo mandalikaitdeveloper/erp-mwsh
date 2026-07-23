@@ -62,6 +62,24 @@ describe("FG issuance import routes", () => {
         expect(response.status).toBe(400);
     });
 
+    test("preview returns 400 for malformed CSV", async () => {
+        const form = new FormData();
+        form.append("file", new File(['CODE,QTY\n"unterminated,1\n'], "import.csv", { type: "text/csv" }));
+        const response = await app.request(`${BASE}/preview`, {
+            method: "POST", headers: auth(superToken), body: form,
+        });
+
+        expect(response.status).toBe(400);
+        const body = await response.json();
+        expect(body).toMatchObject({
+            success: false,
+            error: "BadRequestError",
+            message: "Format CSV tidak valid",
+        });
+        expect(JSON.stringify(body)).not.toContain("CsvError");
+        expect(JSON.stringify(body)).not.toContain("CSV_QUOTE_NOT_CLOSED");
+    });
+
     test("preview rejects oversized multipart before parsing", async () => {
         const response = await app.request(`${BASE}/preview`, {
             method: "POST",

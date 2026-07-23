@@ -11,6 +11,8 @@ const ALL_PERMS = getAllPermissions().map((p) => p.key);
 
 let superToken: string;
 let noPermToken: string;
+let readOnlyToken: string;
+let manageOnlyToken: string;
 
 async function cleanup() {
     const names = ["RT-CH-SALURAN-1", "RT-CH-SALURAN-2", "RT-CH-UPDATE", "RT-CH-DELETE"];
@@ -38,6 +40,14 @@ beforeAll(async () => {
         sub: TEST_STAFF_ID, role: "staff",
         perms: [], is_system: false, email: "staff@test.local",
     });
+    readOnlyToken = await encryptAccess({
+        sub: TEST_STAFF_ID, role: "staff",
+        perms: ["inventory:fg-issuance:read"], is_system: false, email: "reader@test.local",
+    });
+    manageOnlyToken = await encryptAccess({
+        sub: TEST_STAFF_ID, role: "staff",
+        perms: ["inventory:fg-issuance-channel:manage"], is_system: false, email: "manager@test.local",
+    });
     await cleanup();
 });
 afterAll(cleanup);
@@ -48,6 +58,25 @@ const auth = (t: string) => ({ Authorization: `Bearer ${t}`, "Content-Type": "ap
 describe("FG Issuance Channel routes", () => {
     test("GET / without perm → 403", async () => {
         const res = await app.request(BASE, { headers: auth(noPermToken) });
+        expect(res.status).toBe(403);
+    });
+
+    test("GET / with read-only perm (no manage) → 200", async () => {
+        const res = await app.request(BASE, { headers: auth(readOnlyToken) });
+        expect(res.status).toBe(200);
+    });
+
+    test("GET / with manage-only perm (no read) → 200", async () => {
+        const res = await app.request(BASE, { headers: auth(manageOnlyToken) });
+        expect(res.status).toBe(200);
+    });
+
+    test("POST / with read-only perm (no manage) → 403", async () => {
+        const res = await app.request(BASE, {
+            method: "POST",
+            headers: auth(readOnlyToken),
+            body: JSON.stringify({ code: "RT-CH-DENIED", name: "RT-CH-DENIED" }),
+        });
         expect(res.status).toBe(403);
     });
 
@@ -81,6 +110,15 @@ describe("FG Issuance Channel routes", () => {
         expect(body.data.items.length).toBeGreaterThanOrEqual(1);
     });
 
+    test("GET / supports page and take", async () => {
+        const res = await app.request(`${BASE}?page=2&take=1`, { headers: auth(superToken) });
+        expect(res.status).toBe(200);
+        const body = await res.json();
+        expect(body.data.page).toBe(2);
+        expect(body.data.take).toBe(1);
+        expect(body.data.items.length).toBeLessThanOrEqual(1);
+    });
+
     test("GET /:id detail → 200", async () => {
         const ch = await prisma.fGIssuanceChannel.findFirstOrThrow({ where: { code: "RT-CH-001" } });
         const res = await app.request(`${BASE}/${ch.id}`, { headers: auth(superToken) });
@@ -92,6 +130,12 @@ describe("FG Issuance Channel routes", () => {
     test("GET /:id unknown → 404", async () => {
         const res = await app.request(`${BASE}/999999`, { headers: auth(superToken) });
         expect(res.status).toBe(404);
+    });
+
+    test("GET /:id with read-only perm (no manage) → 200", async () => {
+        const ch = await prisma.fGIssuanceChannel.findFirstOrThrow({ where: { code: "RT-CH-001" } });
+        const res = await app.request(`${BASE}/${ch.id}`, { headers: auth(readOnlyToken) });
+        expect(res.status).toBe(200);
     });
 
     test("PATCH /:id updates name → 200", async () => {

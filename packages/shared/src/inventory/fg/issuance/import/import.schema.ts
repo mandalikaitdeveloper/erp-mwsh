@@ -1,10 +1,11 @@
 import { z } from "zod";
 import { sanitizeNumber } from "../../../../lib/sanitize-number.js";
+import { FG_CODE_SCHEMA } from "../../fg.schema.js";
 
 export const FG_ISSUANCE_IMPORT_HEADERS = { code: "CODE", qty: "QTY" } as const;
 
 export const FGIssuanceImportRowSchema = z.object({
-  [FG_ISSUANCE_IMPORT_HEADERS.code]: z.string().min(1, "CODE wajib diisi").max(100),
+  [FG_ISSUANCE_IMPORT_HEADERS.code]: FG_CODE_SCHEMA,
   [FG_ISSUANCE_IMPORT_HEADERS.qty]: z.preprocess(
     sanitizeNumber,
     z.coerce.number().int("QTY harus integer").min(0, "QTY harus >= 0"),
@@ -14,9 +15,9 @@ export type FGIssuanceImportRowDTO = z.input<typeof FGIssuanceImportRowSchema>;
 
 export const RequestExecuteFGIssuanceImportSchema = z.object({
   import_id: z.string().guid("Import ID tidak valid"),
-  year: z.number().int().min(2020).max(2099),
-  month: z.number().int().min(1).max(12),
-  channel_code: z.string().min(1).max(40).optional(),
+  year: z.number().int("Tahun harus bilangan bulat").min(2020, "Tahun minimal 2020").max(2099, "Tahun maksimal 2099"),
+  month: z.number().int("Bulan harus bilangan bulat").min(1, "Bulan minimal 1").max(12, "Bulan maksimal 12"),
+  channel_code: z.string().min(1, "Kode channel wajib diisi").max(40, "Maksimal 40 karakter").optional(),
 }).strict();
 export type RequestExecuteFGIssuanceImportDTO = z.input<typeof RequestExecuteFGIssuanceImportSchema>;
 

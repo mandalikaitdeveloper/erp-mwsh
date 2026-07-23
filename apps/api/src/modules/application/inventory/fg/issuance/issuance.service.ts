@@ -335,31 +335,32 @@ export const bulkUpsert = async (
                 );
             }
 
-            let updated = 0;
-            for (const item of data.items) {
+            const values = Prisma.join(data.items.map((item) => {
                 const channel = currentChannelMap.get(item.channel_code);
-                if (!channel) continue;
-                const result = await tx.fGIssuance.upsert({
-                    where: {
-                        fg_id_channel_id_year_month: {
-                            fg_id: fg.id,
-                            channel_id: channel.id,
-                            year: data.year,
-                            month: data.month,
-                        },
-                    },
-                    update: { qty: item.qty, updated_by: actorEmail },
-                    create: {
-                        fg_id: fg.id,
-                        channel_id: channel.id,
-                        year: data.year,
-                        month: data.month,
-                        qty: item.qty,
-                        created_by: actorEmail,
-                        updated_by: actorEmail,
-                    },
-                });
-                if (result) updated++;
+                if (!channel) {
+                    throw new BadRequestError("Channel pengeluaran tidak ditemukan", "CHANNEL_NOT_FOUND");
+                }
+                return Prisma.sql`(
+                    ${fg.id}, ${channel.id}, ${data.year}, ${data.month}, ${item.qty},
+                    ${actorEmail}, ${actorEmail}, NOW(), NOW()
+                )`;
+            }));
+            const updated = await tx.$executeRaw`
+                INSERT INTO fg_issuances
+                    (fg_id, channel_id, year, month, qty, created_by, updated_by, created_at, updated_at)
+                VALUES ${values}
+                ON CONFLICT (fg_id, channel_id, year, month)
+                DO UPDATE SET
+                    qty = EXCLUDED.qty,
+                    updated_by = EXCLUDED.updated_by,
+                    updated_at = NOW()
+                WHERE fg_issuances.locked_at IS NULL
+            `;
+            if (updated !== data.items.length) {
+                throw new ConflictError(
+                    `Data pengeluaran periode ${data.month}/${data.year} sudah terkunci`,
+                    "ISSUANCE_LOCKED",
+                );
             }
 
             const savedIssuances = await tx.fGIssuance.findMany({

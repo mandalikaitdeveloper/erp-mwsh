@@ -4,9 +4,13 @@ import prisma from "../../../../config/prisma.js";
 import { encryptAccess } from "../../../../lib/paseto.js";
 import { TEST_STAFF_ID } from "../../../setup.js";
 import {
+    RequestFGSchema,
+} from "../../../../modules/application/inventory/fg/fg.schema.js";
+import {
     FGIssuanceImportRowSchema,
 } from "../../../../modules/application/inventory/fg/issuance/issuance.schema.js";
 import * as issuanceService from "../../../../modules/application/inventory/fg/issuance/issuance.service.js";
+import * as importService from "../../../../modules/application/inventory/fg/issuance/import/import.service.js";
 
 const BASE = "/api/app/inventory/fg/issuance";
 const ACTOR = "issuance.export@test.local";
@@ -149,7 +153,7 @@ describe("FG Issuance CSV exports", () => {
             .toThrow(expect.objectContaining({ statusCode: 400 }));
     });
 
-    test("neutralizes spreadsheet formulas in exported FG codes", async () => {
+    test("export keeps formula protection for legacy data", async () => {
         const channel = await prisma.fGIssuanceChannel.findUniqueOrThrow({ where: { code: "ISS_EXPORT" } });
         const formulaFg = await prisma.finishGood.create({
             data: { code: "=1+1", slug: "iss-export-formula", name: "Formula FG", updated_by: ACTOR },
@@ -166,5 +170,26 @@ describe("FG Issuance CSV exports", () => {
 
         expect(response.status).toBe(200);
         expect(parseCsv(csv.slice(1))[1]).toEqual(["'=1+1", "1"]);
+    });
+
+    const validFG = { name: "Test FG", size: 1, gender: "UNISEX" as const };
+    test.each(["=1+1", "+SUM(A1:A2)", "-1+1", "@cmd"])(
+        "rejects formula-prefixed FG code %s",
+        (code) => {
+            expect(RequestFGSchema.safeParse({ ...validFG, code }).success).toBe(false);
+        },
+    );
+
+    test("export round-trips as valid import rows", async () => {
+        const response = await app.request(
+            `${BASE}/export?fg_slug=${fgSlug}&start_year=${year}&start_month=${month}&end_year=${year}&end_month=${month}`,
+            { headers: auth(exportToken) },
+        );
+        const buffer = Buffer.from(await response.arrayBuffer());
+        const result = await importService.preview(buffer, ACTOR);
+
+        expect(result.total).toBe(result.valid);
+        expect(result.invalid).toBe(0);
+        expect(result.rows[0]?.code).toBe('ISS-EXPORT,"01"');
     });
 });

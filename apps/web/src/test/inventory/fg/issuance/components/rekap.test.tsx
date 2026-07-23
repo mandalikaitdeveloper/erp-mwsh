@@ -6,6 +6,7 @@ vi.mock("@/features/inventory/fg/issuance/use.issuance", () => ({
     useIssuanceRekapQuery: vi.fn(),
     useIssuanceRekapTableState: vi.fn(),
     useActionIssuance: vi.fn(),
+    useAllChannels: vi.fn(),
 }));
 
 vi.mock("@tanstack/react-router", () => ({
@@ -43,6 +44,11 @@ describe("IssuanceRekap", () => {
             lock: { mutate: vi.fn(), isPending: false } as never,
             exportCsv: { mutate: vi.fn(), isPending: false } as never,
             exportRekapCsv: { mutate: vi.fn(), isPending: false } as never,
+        });
+        vi.mocked(hooks.useAllChannels).mockReturnValue({
+            channels: [{ id: 1, code: "ONLINE", name: "Online", is_active: true, created_at: new Date() }],
+            isLoading: false,
+            isError: false,
         });
     });
 

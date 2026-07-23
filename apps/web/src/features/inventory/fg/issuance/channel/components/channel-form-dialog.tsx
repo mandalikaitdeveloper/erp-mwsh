@@ -1,5 +1,5 @@
-import { useEffect } from "react";
-import { useForm } from "react-hook-form";
+import { useEffect, useState } from "react";
+import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Form } from "@/components/ui/form/main";
 import { Button } from "@/components/ui/button";
@@ -13,26 +13,28 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Loader2 } from "lucide-react";
+import { Loader2, AlertTriangle } from "lucide-react";
 import { handleApiFormError } from "@/lib/utils/error";
+import { ApiClientError } from "@/lib/api";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
     RequestChannelSchema,
     type RequestChannelDTO,
 } from "@erp/shared/inventory/fg/issuance/channel/channel.schema";
-import { useFormIssuanceChannel, useIssuanceChannelList } from "../use.channel";
+import { useFormIssuanceChannel } from "../use.channel";
 import type { ResponseChannelDTO } from "@erp/shared/inventory/fg/issuance/channel/channel.schema";
 
 interface Props {
-    id: number | null;
+    channel: ResponseChannelDTO | null;
     open: boolean;
     onOpenChange: (open: boolean) => void;
 }
 
-export function ChannelFormDialog({ id, open, onOpenChange }: Props) {
-    const isEdit = id !== null;
-    const { data } = useIssuanceChannelList({});
-    const existing = data?.items.find((c) => c.id === id) as ResponseChannelDTO | undefined;
+export function ChannelFormDialog({ channel, open, onOpenChange }: Props) {
+    const isEdit = channel !== null;
     const { create, update } = useFormIssuanceChannel();
+    const [submitError, setSubmitError] = useState<string | null>(null);
 
     const form = useForm<RequestChannelDTO>({
         resolver: zodResolver(RequestChannelSchema),
@@ -41,23 +43,28 @@ export function ChannelFormDialog({ id, open, onOpenChange }: Props) {
 
     useEffect(() => {
         if (!open) return;
-        if (isEdit && existing) {
-            form.reset({ code: existing.code, name: existing.name, is_active: existing.is_active });
+        if (isEdit) {
+            form.reset({ code: channel.code, name: channel.name, is_active: channel.is_active });
         } else {
             form.reset({ code: "", name: "", is_active: true });
         }
-    }, [open, isEdit, existing, form]);
+        setSubmitError(null);
+    }, [open, isEdit, channel, form]);
 
     const onSubmit = async (body: RequestChannelDTO) => {
+        setSubmitError(null);
         try {
-            if (isEdit && id) {
-                await update.mutateAsync({ id, body: { name: body.name, is_active: body.is_active } });
+            if (isEdit) {
+                await update.mutateAsync({ id: channel.id, body: { name: body.name, is_active: body.is_active } });
             } else {
                 await create.mutateAsync(body);
             }
             onOpenChange(false);
         } catch (e) {
-            handleApiFormError(e, form.setError);
+            const handled = handleApiFormError(e, form.setError);
+            if (!handled) {
+                setSubmitError(e instanceof ApiClientError ? e.message : "Terjadi kesalahan");
+            }
         }
     };
 
@@ -95,14 +102,29 @@ export function ChannelFormDialog({ id, open, onOpenChange }: Props) {
                             <span className="text-xs text-destructive">{form.formState.errors.name.message}</span>
                         )}
                     </div>
-                    <label className="flex items-center gap-2 text-xs font-medium text-foreground">
-                        <input
-                            type="checkbox"
-                            {...form.register("is_active")}
-                            className="h-4 w-4 rounded border-slate-300"
-                        />
-                        Aktif
-                    </label>
+                    <Controller
+                        control={form.control}
+                        name="is_active"
+                        render={({ field }) => (
+                            <div className="flex items-center gap-2">
+                                <Checkbox
+                                    id="channel-is-active"
+                                    checked={field.value ?? false}
+                                    onCheckedChange={(checked) => field.onChange(checked === true)}
+                                />
+                                <Label htmlFor="channel-is-active" className="cursor-pointer text-xs font-medium text-foreground">
+                                    Aktif
+                                </Label>
+                            </div>
+                        )}
+                    />
+                    {submitError && (
+                        <Alert variant="destructive">
+                            <AlertTriangle className="h-4 w-4" />
+                            <AlertDescription>{submitError}</AlertDescription>
+                        </Alert>
+                    )}
+
                     <DialogFooter>
                         <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
                             Batal

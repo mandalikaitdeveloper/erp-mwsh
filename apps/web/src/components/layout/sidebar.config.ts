@@ -82,7 +82,13 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
         // Real registry keys only — the legacy inventory:view key never
         // existed in the BE registry, so gating on it hid this group
         // from users who actually hold fg/rm read access.
-        perm: [PERMISSIONS.inventory.fgRead, PERMISSIONS.inventory.rmRead],
+        perm: [
+          PERMISSIONS.inventory.fgRead,
+          PERMISSIONS.inventory.rmRead,
+          PERMISSIONS.inventory.fgIssuanceRead,
+          PERMISSIONS.inventory.fgIssuanceChManage,
+          PERMISSIONS.inventory.fgIssuanceImport,
+        ],
         items: [
           { label: "MASTER" },
           {
@@ -138,32 +144,6 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
             ],
           },
           {
-            title: "Pengeluaran FG",
-            icon: ClipboardList,
-            perm: PERMISSIONS.inventory.fgIssuanceRead,
-            items: [
-              { label: "PENGELUARAN" },
-              {
-                title: "Pengeluaran FG",
-                url: "/inventory/fg/issuance",
-                icon: ClipboardList,
-                perm: PERMISSIONS.inventory.fgIssuanceRead,
-              },
-              {
-                title: "Rekap Pivot",
-                url: "/inventory/fg/issuance/rekap",
-                icon: TrendingUp,
-                perm: PERMISSIONS.inventory.fgIssuanceRead,
-              },
-              {
-                title: "Channel",
-                url: "/inventory/fg/issuance/channels",
-                icon: Database,
-                perm: PERMISSIONS.inventory.fgIssuanceChManage,
-              },
-            ],
-          },
-          {
             title: "Stok RM",
             icon: Warehouse,
             perm: [PERMISSIONS.inventory.fgRead, PERMISSIONS.inventory.rmRead],
@@ -186,6 +166,42 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
                 url: "/inventory/rm/stock/import",
                 icon: Upload,
                 perm: PERMISSIONS.inventory.rmWrite,
+              },
+            ],
+          },
+          {
+            title: "Pengeluaran FG",
+            icon: ClipboardList,
+            perm: [
+              PERMISSIONS.inventory.fgIssuanceRead,
+              PERMISSIONS.inventory.fgIssuanceChManage,
+              PERMISSIONS.inventory.fgIssuanceImport,
+            ],
+            items: [
+              { label: "PENGELUARAN" },
+              {
+                title: "Pengeluaran FG",
+                url: "/inventory/fg/issuance",
+                icon: ClipboardList,
+                perm: PERMISSIONS.inventory.fgIssuanceRead,
+              },
+              {
+                title: "Rekap Pivot",
+                url: "/inventory/fg/issuance/rekap",
+                icon: TrendingUp,
+                perm: PERMISSIONS.inventory.fgIssuanceRead,
+              },
+              {
+                title: "Channel",
+                url: "/inventory/fg/issuance/channels",
+                icon: Database,
+                perm: PERMISSIONS.inventory.fgIssuanceChManage,
+              },
+              {
+                title: "Import CSV",
+                url: "/inventory/fg/issuance/import",
+                icon: Upload,
+                perm: PERMISSIONS.inventory.fgIssuanceImport,
               },
             ],
           },

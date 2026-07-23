@@ -5,7 +5,7 @@ import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import type { ResponseChannelDTO } from "@erp/shared/inventory/fg/issuance/channel/channel.schema";
 
 interface Props {
-    onEdit?: (id: number) => void;
+    onEdit?: (channel: ResponseChannelDTO) => void;
     onDelete?: (id: number) => void;
 }
 
@@ -46,7 +46,7 @@ export const ChannelColumns = ({ onEdit, onDelete }: Props): ColumnDef<ResponseC
                     variant="outline"
                     size="sm"
                     className="h-7 text-[10px] py-0 px-2 font-black uppercase text-blue-600 hover:bg-blue-50 border-blue-200"
-                    onClick={() => onEdit?.(row.original.id)}
+                    onClick={() => onEdit?.(row.original)}
                 >
                     <Pencil className="h-3.5 w-3.5 mr-1" /> Edit
                 </Button>

@@ -11,7 +11,14 @@ import { ApiClientError } from "@/lib/api";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
 
 export const Route = createFileRoute("/(application)/inventory/fg/issuance/rekap/")({
-    validateSearch: (search) => QueryIssuanceRekapSchema.parse(search),
+    validateSearch: (search) => {
+        const now = new Date();
+        return QueryIssuanceRekapSchema.parse({
+            year: now.getFullYear(),
+            month: now.getMonth() + 1,
+            ...search,
+        });
+    },
     loaderDeps: ({ search }) => ({ search }),
     beforeLoad: ({ context }) =>
         requirePermission(context.store, PERMISSIONS.inventory.fgIssuanceRead),

@@ -51,7 +51,7 @@ export const preview = async (buffer: Buffer, ownerEmail: string): Promise<Respo
 
         const rowObj = {
             SLUG:         colIdx.slug >= 0 ? r[colIdx.slug] : undefined,
-            CODE:         colIdx.code >= 0 ? r[colIdx.code] : "",
+            CODE:         colIdx.code >= 0 ? (r[colIdx.code] ?? "").replace(/^'/, "") : "",
             SAFETY:       colIdx.safety >= 0 ? r[colIdx.safety] : undefined,
             NAME:         colIdx.name >= 0 ? r[colIdx.name] : "",
             CATEGORY:     colIdx.category >= 0 ? r[colIdx.category] : undefined,

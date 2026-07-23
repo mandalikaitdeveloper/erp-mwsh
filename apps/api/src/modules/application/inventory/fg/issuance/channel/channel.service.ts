@@ -16,7 +16,8 @@ const mapResponse = (channel: { id: number; code: string; name: string; is_activ
 export const list = async (
     query: QueryChannelDTO,
 ): Promise<PaginatedResponse<ResponseChannelDTO, QueryChannelDTO>> => {
-    const { skip, take } = GetPagination(1, 100);
+    const page = Number(query.page ?? 1);
+    const { skip, take } = GetPagination(page, Number(query.take ?? 20));
 
     const where = query.is_active !== undefined ? { is_active: query.is_active } : undefined;
 
@@ -33,7 +34,7 @@ export const list = async (
     return {
         items: items.map(mapResponse),
         total,
-        page: 1,
+        page,
         take,
         query,
     };

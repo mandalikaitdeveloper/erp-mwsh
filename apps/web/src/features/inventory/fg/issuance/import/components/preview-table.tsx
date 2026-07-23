@@ -1,30 +1,53 @@
+import { Controller, useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
 import { useState } from "react";
-import { Loader2, PlayCircle } from "lucide-react";
+import { FileUp, Loader2, PlayCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { Form } from "@/components/ui/form/main";
 import { MonthPicker } from "@/components/ui/form/month-picker";
-import { SelectFilter } from "@/components/ui/form/select";
+import { SelectForm } from "@/components/ui/form/select";
+import { handleApiFormError } from "@/lib/utils/error";
+import { ApiClientError } from "@/lib/api";
 import { useActiveChannels } from "../../use.issuance";
 import { useFormFGIssuanceImportExecute } from "../use.import";
-import type { ResponseFGIssuanceImportPreviewDTO } from "../import.schema";
+import {
+    RequestExecuteFGIssuanceImportSchema,
+    type RequestExecuteFGIssuanceImportDTO,
+    type ResponseFGIssuanceImportPreviewDTO,
+} from "@erp/shared/inventory/fg/issuance/import/import.schema";
 
 interface Props {
     preview: ResponseFGIssuanceImportPreviewDTO;
     onExecuted: (importId: string) => void;
+    onChangeFile: () => void;
 }
 
-export function PreviewTable({ preview, onExecuted }: Props) {
+export function PreviewTable({ preview, onExecuted, onChangeFile }: Props) {
     const { options: channels } = useActiveChannels();
     const execute = useFormFGIssuanceImportExecute();
+    const [executeError, setExecuteError] = useState<string | null>(null);
     const now = new Date();
-    const [period, setPeriod] = useState({ year: now.getFullYear(), month: now.getMonth() + 1 });
-    const [channelCode, setChannelCode] = useState("ALL");
+    const form = useForm<RequestExecuteFGIssuanceImportDTO>({
+        resolver: zodResolver(RequestExecuteFGIssuanceImportSchema),
+        defaultValues: {
+            import_id: preview.import_id,
+            year: now.getFullYear(),
+            month: now.getMonth() + 1,
+            channel_code: "ALL",
+        },
+    });
 
-    const onExecute = () => {
-        execute.mutate(
-            { import_id: preview.import_id, year: period.year, month: period.month, channel_code: channelCode },
-            { onSuccess: (data) => onExecuted(data.import_id) },
-        );
+    const onExecute = async (body: RequestExecuteFGIssuanceImportDTO) => {
+        setExecuteError(null);
+        try {
+            const data = await execute.mutateAsync(body);
+            onExecuted(data.import_id);
+        } catch (error) {
+            if (!handleApiFormError(error, form.setError)) {
+                setExecuteError(error instanceof ApiClientError ? error.message : "Import gagal dijalankan. Silakan coba lagi.");
+            }
+        }
     };
 
     return (
@@ -55,15 +78,42 @@ export function PreviewTable({ preview, onExecuted }: Props) {
                         </tbody>
                     </table>
                 </div>
-                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-                    <MonthPicker value={period} onChange={setPeriod} className="w-full sm:w-40" />
-                    <SelectFilter value={channelCode} onChange={(value) => setChannelCode(String(value))} options={channels} className="w-full sm:w-40" />
-                    <Button size="sm" className="font-bold" disabled={preview.valid === 0 || execute.isPending} onClick={onExecute}>
-                        {execute.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <PlayCircle className="mr-2 h-4 w-4" />}
-                        Jalankan Import
-                    </Button>
-                </div>
-                {execute.isError && <p className="text-xs text-destructive">{execute.error.message}</p>}
+                <Form methods={form} onSubmit={form.handleSubmit(onExecute)}>
+                    <div className="flex flex-col sm:flex-row items-stretch sm:items-end gap-2">
+                        <Controller
+                            control={form.control}
+                            name="month"
+                            render={({ field: monthField }) => (
+                                <div className="w-full sm:w-44">
+                                    <label className="block uppercase text-[10px] font-extrabold text-muted-foreground mb-1.5">Periode</label>
+                                    <MonthPicker
+                                        value={{ month: monthField.value, year: form.watch("year") }}
+                                        onChange={(value) => {
+                                            monthField.onChange(value.month);
+                                            form.setValue("year", value.year, { shouldValidate: true });
+                                        }}
+                                    />
+                                </div>
+                            )}
+                        />
+                        <SelectForm
+                            control={form.control}
+                            name="channel_code"
+                            label="Channel"
+                            options={channels}
+                            error={form.formState.errors.channel_code}
+                            className="w-full sm:w-44"
+                        />
+                        <Button type="submit" size="sm" className="font-bold" disabled={preview.valid === 0 || execute.isPending}>
+                            {execute.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <PlayCircle className="mr-2 h-4 w-4" />}
+                            Jalankan Import
+                        </Button>
+                        <Button type="button" variant="outline" size="sm" className="font-bold" disabled={execute.isPending} onClick={onChangeFile}>
+                            <FileUp className="mr-2 h-4 w-4" /> Ganti File
+                        </Button>
+                    </div>
+                </Form>
+                {executeError && <div role="alert" className="rounded-md border border-destructive/30 bg-destructive/5 p-3 text-xs text-destructive">{executeError}</div>}
             </CardContent>
         </Card>
     );

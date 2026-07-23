@@ -149,5 +149,25 @@ describe("sidebar permission filtering", () => {
         expect(titles.has("General")).toBe(true);
         expect(titles.has("Fragrance")).toBe(true);
     });
-});
 
+    it("shows FG issuance Channel for a manage-only user", () => {
+        const titles = titlesOf(filterSidebarGroups(
+            SIDEBAR_GROUPS,
+            canFrom([PERMISSIONS.inventory.fgIssuanceChManage]),
+        ));
+        expect(titles.has("Pengeluaran FG")).toBe(true);
+        expect(titles.has("Channel")).toBe(true);
+        expect(titles.has("Import CSV")).toBe(false);
+    });
+
+    it("shows only FG issuance Import CSV for an import-only user", () => {
+        const titles = titlesOf(filterSidebarGroups(
+            SIDEBAR_GROUPS,
+            canFrom([PERMISSIONS.inventory.fgIssuanceImport]),
+        ));
+        expect(titles.has("Pengeluaran FG")).toBe(true);
+        expect(titles.has("Import CSV")).toBe(true);
+        expect(titles.has("Channel")).toBe(false);
+        expect(titles.has("Rekap Pivot")).toBe(false);
+    });
+});

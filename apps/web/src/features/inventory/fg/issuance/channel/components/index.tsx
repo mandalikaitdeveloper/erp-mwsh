@@ -19,7 +19,7 @@ export function ChannelManager() {
     usePageTitle("Channel Pengeluaran FG");
     const table = useIssuanceChannelTableState();
     const [formOpen, setFormOpen] = useState(false);
-    const [editId, setEditId] = useState<number | null>(null);
+    const [editChannel, setEditChannel] = useState<ResponseChannelDTO | null>(null);
 
     const { data, meta, isLoading, isFetching } = useIssuanceChannelQuery(table.queryParams);
     const { deleteChannel } = useActionIssuanceChannel();
@@ -27,8 +27,8 @@ export function ChannelManager() {
     const columns = useMemo(
         () =>
             ChannelColumns({
-                onEdit: (id) => {
-                    setEditId(id);
+                onEdit: (channel) => {
+                    setEditChannel(channel);
                     setFormOpen(true);
                 },
                 onDelete: (id) => deleteChannel.mutate(id),
@@ -67,7 +67,7 @@ export function ChannelManager() {
                         size="sm"
                         className="font-bold bg-primary hover:bg-primary/90 text-primary-foreground shadow-none"
                         onClick={() => {
-                            setEditId(null);
+                            setEditChannel(null);
                             setFormOpen(true);
                         }}
                     >
@@ -113,11 +113,11 @@ export function ChannelManager() {
                             tableId="fg-issuance-channel-table"
                             columns={columns}
                             data={data}
-                            page={1}
-                            pageSize={meta?.total ?? data.length}
+                            page={table.queryParams.page ?? 1}
+                            pageSize={table.queryParams.take ?? 20}
                             total={meta?.total ?? data.length}
-                            onPageChange={() => {}}
-                            onPageSizeChange={() => {}}
+                            onPageChange={table.setPage}
+                            onPageSizeChange={table.setPageSize}
                             getRowId={(row: ResponseChannelDTO) => String(row.id)}
                         />
                     )}
@@ -125,11 +125,11 @@ export function ChannelManager() {
             </Card>
 
             <ChannelFormDialog
-                id={editId}
+                channel={editChannel}
                 open={formOpen}
                 onOpenChange={(open) => {
                     setFormOpen(open);
-                    if (!open) setEditId(null);
+                    if (!open) setEditChannel(null);
                 }}
             />
         </div>

@@ -1,7 +1,7 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Loader2, Lock, LockOpen } from "lucide-react";
+import { Loader2, Lock, LockOpen, AlertTriangle } from "lucide-react";
 import { Form } from "@/components/ui/form/main";
 import { Button } from "@/components/ui/button";
 import {
@@ -16,6 +16,8 @@ import { Label } from "@/components/ui/label";
 import { MonthPicker } from "@/components/ui/form/month-picker";
 import { SelectFilter } from "@/components/ui/form/select";
 import { handleApiFormError } from "@/lib/utils/error";
+import { ApiClientError } from "@/lib/api";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
     LockIssuanceSchema,
     type LockIssuanceDTO,
@@ -34,6 +36,7 @@ interface Props {
 export function LockDialog({ open, onOpenChange, presetFgSlug, defaultPeriod, defaultChannelCode }: Props) {
     const { lock } = useActionIssuance();
     const { options: channels, isLoading: channelsLoading } = useActiveChannels();
+    const [submitError, setSubmitError] = useState<string | null>(null);
 
     const form = useForm<LockIssuanceDTO>({
         resolver: zodResolver(LockIssuanceSchema),
@@ -45,6 +48,7 @@ export function LockDialog({ open, onOpenChange, presetFgSlug, defaultPeriod, de
     useEffect(() => {
         if (!open) return;
         form.reset({ fg_slug: presetFgSlug ?? "", ...defaultPeriod, channel_code: defaultChannelCode, action: "lock" });
+        setSubmitError(null);
     }, [open, presetFgSlug, defaultPeriod, defaultChannelCode, form]);
 
     const channelOptions = useMemo(
@@ -53,11 +57,15 @@ export function LockDialog({ open, onOpenChange, presetFgSlug, defaultPeriod, de
     );
 
     const onSubmit = async (values: LockIssuanceDTO) => {
+        setSubmitError(null);
         try {
             await lock.mutateAsync(values);
             onOpenChange(false);
         } catch (e) {
-            handleApiFormError(e, form.setError);
+            const handled = handleApiFormError(e, form.setError);
+            if (!handled) {
+                setSubmitError(e instanceof ApiClientError ? e.message : "Terjadi kesalahan");
+            }
         }
     };
 
@@ -107,8 +115,8 @@ export function LockDialog({ open, onOpenChange, presetFgSlug, defaultPeriod, de
                                 name="channel_code"
                                 render={({ field }) => (
                                     <SelectFilter
-                                        value={field.value}
-                                        onChange={field.onChange}
+                                        value={field.value ?? ""}
+                                        onChange={(v) => field.onChange(v ? String(v) : undefined)}
                                         options={channelOptions}
                                         placeholder="Semua Channel"
                                         disabled={channelsLoading}
@@ -141,6 +149,13 @@ export function LockDialog({ open, onOpenChange, presetFgSlug, defaultPeriod, de
                             </Button>
                         </div>
                     </div>
+
+                    {submitError && (
+                        <Alert variant="destructive">
+                            <AlertTriangle className="h-4 w-4" />
+                            <AlertDescription>{submitError}</AlertDescription>
+                        </Alert>
+                    )}
 
                     <DialogFooter>
                         <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>

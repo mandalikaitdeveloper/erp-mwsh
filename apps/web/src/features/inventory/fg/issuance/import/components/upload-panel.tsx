@@ -3,7 +3,7 @@ import { Loader2, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { useFormFGIssuanceImportUpload } from "../use.import";
-import type { ResponseFGIssuanceImportPreviewDTO } from "../import.schema";
+import type { ResponseFGIssuanceImportPreviewDTO } from "@erp/shared/inventory/fg/issuance/import/import.schema";
 
 interface Props {
     onPreview: (data: ResponseFGIssuanceImportPreviewDTO) => void;
