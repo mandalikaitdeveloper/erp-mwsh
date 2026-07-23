@@ -1,11 +1,7 @@
 import { z } from "zod";
+import { RMIssuanceQtySchema } from "./quantity.schema.js";
 export * from "./import/import.schema.js";
-
-export const RMIssuanceQtySchema = z.coerce.number().finite().min(0, "Qty tidak boleh negatif").refine(
-  (value) => Number.isInteger(value * 100),
-  "QTY maksimal dua angka desimal",
-);
-export type RMIssuanceQtyDTO = z.input<typeof RMIssuanceQtySchema>;
+export * from "./quantity.schema.js";
 
 const RMIssuanceChannelSchema = z.object({
   channel_code: z.string().trim().min(1, "Kode channel wajib diisi").max(40, "Maksimal 40 karakter"),

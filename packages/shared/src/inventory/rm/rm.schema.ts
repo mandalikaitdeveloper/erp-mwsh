@@ -35,7 +35,7 @@ export const RequestRMSchema = z.object({
   unit: z.string().trim().min(1, "Unit tidak boleh kosong"),
   raw_mat_category: z.string().trim().optional(),
   suppliers: z.array(RequestSupplierMaterialSchema).optional(),
-  is_can_forecast: z.boolean().default(false),
+  is_can_forecast: z.boolean().optional().transform((value) => value ?? false),
 });
 export type RequestRMDTO = z.input<typeof RequestRMSchema>;
 

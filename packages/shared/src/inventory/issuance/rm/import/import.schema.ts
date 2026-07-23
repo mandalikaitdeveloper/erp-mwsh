@@ -1,16 +1,15 @@
 import { z } from "zod";
 import { sanitizeNumber } from "../../../../lib/sanitize-number.js";
-
-const RMIssuanceImportQtySchema = z.coerce.number().finite().min(0, "QTY harus >= 0").refine(
-  (value) => Number.isInteger(value * 100),
-  "QTY maksimal dua angka desimal",
-);
+import { RMIssuanceQtySchema } from "../quantity.schema.js";
 
 export const RM_ISSUANCE_IMPORT_HEADERS = { barcode: "BARCODE", qty: "QTY" } as const;
 
 export const RMIssuanceImportRowSchema = z.object({
-  [RM_ISSUANCE_IMPORT_HEADERS.barcode]: z.string().trim().min(1, "BARCODE wajib diisi").max(50),
-  [RM_ISSUANCE_IMPORT_HEADERS.qty]: z.preprocess(sanitizeNumber, RMIssuanceImportQtySchema),
+  [RM_ISSUANCE_IMPORT_HEADERS.barcode]: z.string()
+    .min(1, "BARCODE wajib diisi")
+    .max(50)
+    .refine((value) => !/^['=+\-@\t\r]/.test(value), "BARCODE tidak boleh diawali ', =, +, -, @, tab, atau CR"),
+  [RM_ISSUANCE_IMPORT_HEADERS.qty]: z.preprocess(sanitizeNumber, RMIssuanceQtySchema),
 }).strict();
 export type RMIssuanceImportRowDTO = z.input<typeof RMIssuanceImportRowSchema>;
 

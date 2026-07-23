@@ -19,6 +19,17 @@ test("PERMISSIONS exposes flat string leaves matching the catalog keys", () => {
   expect(PERMISSIONS.system.positionManage).toBe("system:position:manage");
   expect(PERMISSIONS.inventory.rmIssuanceRead).toBe("inventory:rm-issuance:read");
   expect(PERMISSIONS.inventory.issuanceChannelManage).toBe("inventory:issuance-channel:manage");
+  expect(PERMISSIONS.inventory.fgIssuanceRead).toBe("inventory:fg-issuance:read");
+  expect(PERMISSIONS.inventory.fgIssuanceWrite).toBe("inventory:fg-issuance:write");
+  expect(PERMISSIONS.inventory.fgIssuanceLock).toBe("inventory:fg-issuance:lock");
+  expect(PERMISSIONS.inventory.fgIssuanceExport).toBe("inventory:fg-issuance:export");
+  expect(PERMISSIONS.inventory.fgIssuanceImport).toBe("inventory:fg-issuance:import");
+  expect(PERMISSIONS.inventory.rmIssuanceWrite).toBe("inventory:rm-issuance:write");
+  expect(PERMISSIONS.inventory.rmIssuanceLock).toBe("inventory:rm-issuance:lock");
+  expect(PERMISSIONS.inventory.rmIssuanceExport).toBe("inventory:rm-issuance:export");
+  expect(PERMISSIONS.inventory.rmIssuanceImport).toBe("inventory:rm-issuance:import");
+  // Kept until persisted roles and runtime consumers migrate to issuanceChannelManage.
+  expect(PERMISSIONS.inventory.fgIssuanceChManage).toBe("inventory:fg-issuance-channel:manage");
 });
 
 test("isValidPermissionKey accepts real keys and rejects unknown ones", () => {
