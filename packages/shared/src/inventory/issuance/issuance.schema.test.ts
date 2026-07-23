@@ -198,6 +198,20 @@ describe("issuance import contracts", () => {
     }
   });
 
+  test("normalizes barcode whitespace before formula validation", () => {
+    const parsed = RMIssuanceImportRowSchema.parse({ BARCODE: "  RM-001  ", QTY: "1.15" });
+    expect(parsed.BARCODE).toBe("RM-001");
+
+    for (const whitespace of [" ", "   ", "\n", "\u00a0", "\t", "\r"]) {
+      for (const prefix of ["'", "=", "+", "-", "@"]) {
+        expect(RMIssuanceImportRowSchema.safeParse({
+          BARCODE: `${whitespace}${prefix}RM`,
+          QTY: "1.15",
+        }).success).toBe(false);
+      }
+    }
+  });
+
   test("parses trimmed case-insensitive CAN FORECAST values", () => {
     const row = RMImportRowSchema.parse({
       SLUG: "",

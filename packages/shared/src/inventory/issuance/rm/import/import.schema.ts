@@ -6,6 +6,8 @@ export const RM_ISSUANCE_IMPORT_HEADERS = { barcode: "BARCODE", qty: "QTY" } as 
 
 export const RMIssuanceImportRowSchema = z.object({
   [RM_ISSUANCE_IMPORT_HEADERS.barcode]: z.string()
+    .refine((value) => !/^[\t\r]/.test(value), "BARCODE tidak boleh diawali tab atau CR")
+    .trim()
     .min(1, "BARCODE wajib diisi")
     .max(50)
     .refine((value) => !/^['=+\-@\t\r]/.test(value), "BARCODE tidak boleh diawali ', =, +, -, @, tab, atau CR"),
