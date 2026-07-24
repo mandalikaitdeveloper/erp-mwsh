@@ -336,6 +336,11 @@ export const FinalizeForecastRequestSchema = z.object({
 
 export const DeleteForecastByPeriodQuerySchema = FinalizeForecastRequestSchema;
 
+// Same (month, year) shape, reused for GET /forecast/:fg_id's query string —
+// keeps that route on the same `validate("query", ...)` middleware path as
+// every other route instead of hand-parsing `c.req.query()` in the handler.
+export const DetailForecastQuerySchema = FinalizeForecastRequestSchema;
+
 // ─── Manual override ────────────────────────────────────────────────────────
 
 export const UpdateManualForecastRequestSchema = z.object({
@@ -407,6 +412,7 @@ export type QueryForecastDTO = z.input<typeof QueryForecastSchema>;
 export type ParamForecastDTO = z.input<typeof ParamForecastSchema>;
 export type FinalizeForecastRequestDTO = z.input<typeof FinalizeForecastRequestSchema>;
 export type DeleteForecastByPeriodQueryDTO = z.input<typeof DeleteForecastByPeriodQuerySchema>;
+export type DetailForecastQueryDTO = z.input<typeof DetailForecastQuerySchema>;
 export type UpdateManualForecastRequestDTO = z.input<typeof UpdateManualForecastRequestSchema>;
 export type UpsertSafetyRatioRequestDTO = z.input<typeof UpsertSafetyRatioRequestSchema>;
 export type ForecastSettingRequestDTO = z.input<typeof ForecastSettingRequestSchema>;
@@ -779,13 +785,49 @@ git commit -m "feat(forecast): port forecasting engine (5 models + AUTO dispatch
 
 ```ts
 // apps/api/src/test/forecast/forecast.service.test.ts
+//
+// All mocks for the whole file are declared once, here, at the top —
+// Tasks 6/7/10 append more `describe` blocks to this same file and reuse
+// these same mock objects rather than re-declaring `mock.module` (bun's
+// `mock.module` replaces the module resolution for the whole file; a
+// second, differently-shaped call for the same path would silently
+// clobber this one).
 import { describe, test, expect, mock, beforeEach } from "bun:test";
 
-const mockFinishGood = { findMany: mock(() => Promise.resolve([])) };
+const mockFinishGood = {
+    findMany: mock(() => Promise.resolve([])),
+    count: mock(() => Promise.resolve(0)),
+};
 const mockFGIssuance = { groupBy: mock(() => Promise.resolve([])) };
 const mockFGStock = { groupBy: mock(() => Promise.resolve([])) };
-const mockForecastSetting = { findUnique: mock(() => Promise.resolve({ use_lead_time: false })) };
-const mockTransaction = mock((fn: (tx: unknown) => unknown) => fn({}));
+const mockForecastSetting = {
+    findUnique: mock(() => Promise.resolve({ use_lead_time: false })),
+    upsert: mock(() => Promise.resolve({ id: 1, use_lead_time: false, updated_by: null, updated_at: new Date() })),
+};
+const mockForecast = {
+    findFirst: mock(() => Promise.resolve(null)),
+    findMany: mock(() => Promise.resolve([])),
+    updateMany: mock(() => Promise.resolve({ count: 0 })),
+    deleteMany: mock(() => Promise.resolve({ count: 0 })),
+};
+const mockFGSafetyStock = {
+    findFirst: mock(() => Promise.resolve(null)),
+    findMany: mock(() => Promise.resolve([])),
+    upsert: mock(() => Promise.resolve({
+        fg_id: "x", month: 1, year: 2026, safety_stock_ratio: 0, mean_absolute_error: 0,
+        safety_stock_quantity: 0, z_value_used: 1.65, lead_time_used: 30, additional_ratio: 0,
+        avg_forecast: 0, total_forecast: 0, need_produce: 0,
+    })),
+    deleteMany: mock(() => Promise.resolve({ count: 0 })),
+};
+
+/** Handed to every `$transaction(async (tx) => ...)` callback — same shape as the top-level mock. */
+const txMock = { forecast: mockForecast, fGSafetyStock: mockFGSafetyStock };
+
+/** Supports both `$transaction(callback)` and the array form `$transaction([p1, p2])` (used by resetByFg). */
+const mockTransaction = mock((input: unknown) =>
+    Array.isArray(input) ? Promise.all(input) : (input as (tx: typeof txMock) => unknown)(txMock),
+);
 const mockExecuteRaw = mock(() => Promise.resolve(0));
 
 mock.module("../../config/prisma.js", () => ({
@@ -794,6 +836,8 @@ mock.module("../../config/prisma.js", () => ({
         fGIssuance: mockFGIssuance,
         fGStock: mockFGStock,
         forecastSetting: mockForecastSetting,
+        forecast: mockForecast,
+        fGSafetyStock: mockFGSafetyStock,
         $transaction: mockTransaction,
         $executeRaw: mockExecuteRaw,
     },
@@ -807,7 +851,7 @@ describe("forecast.service.run", () => {
         mockFGIssuance.groupBy.mockClear();
     });
 
-    test("throws BadRequestError when no FG is active", async () => {
+    test("throws NotFoundError when no FG is active", async () => {
         mockFinishGood.findMany.mockImplementationOnce(() => Promise.resolve([]));
         await expect(
             run({ start_month: 1, start_year: 2026, horizon: 3, model_used: "AUTO" }),
@@ -1094,8 +1138,8 @@ reference implementation never enforced (see plan Global Constraints)."
 import { get } from "../../modules/application/forecast/forecast.service.js";
 
 describe("forecast.service.get", () => {
-    test("returns empty data when no FG matches", async () => {
-        mockFinishGood.findMany.mockImplementationOnce(() => Promise.resolve([]));
+    test("returns empty data when no FG matches (short-circuits before findMany)", async () => {
+        mockFinishGood.count.mockImplementationOnce(() => Promise.resolve(0));
         const result = await get({ start_month: 1, start_year: 2026, horizon: 3, page: 1, take: 25, sortBy: "code", sortOrder: "asc" });
         expect(result).toEqual({ data: [], total: 0 });
     });
@@ -1253,35 +1297,23 @@ git commit -m "feat(forecast): implement get()/detail() read paths"
 
 ```ts
 // append to apps/api/src/test/forecast/forecast.service.test.ts
-import { updateManual, finalize, deleteByPeriod, resetByFg } from "../../modules/application/forecast/forecast.service.js";
-
-const mockForecast = {
-    findFirst: mock(() => Promise.resolve(null)),
-    updateMany: mock(() => Promise.resolve({ count: 0 })),
-    deleteMany: mock(() => Promise.resolve({ count: 0 })),
-};
-mock.module("../../config/prisma.js", () => ({
-    default: {
-        finishGood: mockFinishGood, fGIssuance: mockFGIssuance, fGStock: mockFGStock,
-        forecastSetting: mockForecastSetting, forecast: mockForecast,
-        fGSafetyStock: { deleteMany: mock(() => Promise.resolve({ count: 0 })) },
-        $transaction: mockTransaction, $executeRaw: mockExecuteRaw,
-    },
-}));
+// Reuses the mockForecast/mockFGSafetyStock/mockTransaction declared in
+// Task 5's test setup at the top of this file — do NOT re-declare
+// `mock.module` here, it would clobber that setup for the whole file.
+import { updateManual, finalize, resetByFg } from "../../modules/application/forecast/forecast.service.js";
 
 describe("forecast.service.updateManual", () => {
     test("throws ConflictError when the target period is FINALIZED", async () => {
-        mockForecast.updateMany.mockImplementationOnce(() => Promise.resolve({ count: 0 }));
         mockForecast.findFirst.mockImplementationOnce(() =>
-            Promise.resolve({ id: 1, status: "FINALIZED", fg_id: "x", month: 1, year: 2026 }),
+            Promise.resolve({ id: 1, status: "FINALIZED", fg_id: "x", month: 1, year: 2026, is_actionable: true, base_forecast: 100, additional_ratio: 0 }),
         );
+        mockForecast.updateMany.mockImplementationOnce(() => Promise.resolve({ count: 0 }));
         await expect(
             updateManual({ fg_id: "11111111-1111-1111-1111-111111111111", month: 1, year: 2026, additional_ratio: 5 }),
         ).rejects.toThrow("sudah di-finalize");
     });
 
     test("throws NotFoundError when no row exists for the period", async () => {
-        mockForecast.updateMany.mockImplementationOnce(() => Promise.resolve({ count: 0 }));
         mockForecast.findFirst.mockImplementationOnce(() => Promise.resolve(null));
         await expect(
             updateManual({ fg_id: "11111111-1111-1111-1111-111111111111", month: 1, year: 2026, additional_ratio: 5 }),
@@ -1294,6 +1326,15 @@ describe("forecast.service.finalize", () => {
         mockForecast.updateMany.mockImplementationOnce(() => Promise.resolve({ count: 4 }));
         const result = await finalize({ month: 1, year: 2026 });
         expect(result).toEqual({ count: 4 });
+    });
+});
+
+describe("forecast.service.resetByFg", () => {
+    test("deletes forecast + safety stock rows together via $transaction", async () => {
+        mockForecast.deleteMany.mockImplementationOnce(() => Promise.resolve({ count: 3 }));
+        mockFGSafetyStock.deleteMany.mockImplementationOnce(() => Promise.resolve({ count: 1 }));
+        const result = await resetByFg("11111111-1111-1111-1111-111111111111");
+        expect(result).toEqual({ forecast: 3, safety_stock: 1 });
     });
 });
 ```
@@ -1313,11 +1354,9 @@ import { isPrismaUniqueError } from "../../../lib/prisma-errors.js";
 export const updateManual = async (body: UpdateManualForecastRequestDTO) => {
     const { fg_id, month, year, final_forecast, additional_ratio } = body;
 
-    const [ss] = await Promise.all([
-        prisma.fGSafetyStock.findFirst({ where: { fg_id, month, year } }),
-    ]);
     const existing = await prisma.forecast.findFirst({ where: { fg_id, month, year, is_latest: true } });
     if (!existing) throw new NotFoundError("Forecast untuk periode ini belum di-run");
+    const ss = await prisma.fGSafetyStock.findFirst({ where: { fg_id, month, year } });
 
     const resolvedBase = final_forecast ?? Number(existing.base_forecast);
     const resolvedRatio = additional_ratio ?? Number(existing.additional_ratio ?? 0);
@@ -1326,32 +1365,37 @@ export const updateManual = async (body: UpdateManualForecastRequestDTO) => {
         ? resolvedBase * (1 + (ssRatio + resolvedRatio) / 100)
         : resolvedBase * (1 + resolvedRatio / 100);
 
-    const result = await prisma.forecast.updateMany({
-        where: { fg_id, month, year, is_latest: true, status: { not: "FINALIZED" } },
-        data: {
-            base_forecast: resolvedBase, final_forecast: resolvedFinal,
-            additional_ratio: resolvedRatio, status: "ADJUSTED",
-            trend: trend(resolvedFinal, resolvedBase), adjusted_at: new Date(),
-        },
-    });
-
-    if (result.count === 0) throw new ConflictError(`Periode ${month}/${year} sudah di-finalize, reopen dulu`);
-
-    if (existing.is_actionable) {
-        try {
-            await prisma.fGSafetyStock.upsert({
-                where: { fg_id_month_year: { fg_id, month, year } },
-                create: {
-                    fg_id, month, year, mean_absolute_error: 0, safety_stock_quantity: 0,
-                    safety_stock_ratio: 0, z_value_used: 1.65, additional_ratio: resolvedRatio,
-                    need_produce: 0,
+    // Two mutations (forecast + safety stock) must land together (R003) — a
+    // FINALIZED-race between them would leave the ratio synced on one table
+    // but not the other.
+    try {
+        await prisma.$transaction(async (tx) => {
+            const result = await tx.forecast.updateMany({
+                where: { fg_id, month, year, is_latest: true, status: { not: "FINALIZED" } },
+                data: {
+                    base_forecast: resolvedBase, final_forecast: resolvedFinal,
+                    additional_ratio: resolvedRatio, status: "ADJUSTED",
+                    trend: trend(resolvedFinal, resolvedBase), adjusted_at: new Date(),
                 },
-                update: { additional_ratio: resolvedRatio },
             });
-        } catch (err) {
-            if (isPrismaUniqueError(err)) throw new ConflictError("Safety stock periode ini sedang diproses request lain, coba lagi");
-            throw err;
-        }
+            if (result.count === 0) throw new ConflictError(`Periode ${month}/${year} sudah di-finalize, reopen dulu`);
+
+            if (existing.is_actionable) {
+                await tx.fGSafetyStock.upsert({
+                    where: { fg_id_month_year: { fg_id, month, year } },
+                    create: {
+                        fg_id, month, year, mean_absolute_error: 0, safety_stock_quantity: 0,
+                        safety_stock_ratio: 0, z_value_used: 1.65, additional_ratio: resolvedRatio,
+                        need_produce: 0,
+                    },
+                    update: { additional_ratio: resolvedRatio },
+                });
+            }
+        });
+    } catch (err) {
+        if (err instanceof ConflictError) throw err;
+        if (isPrismaUniqueError(err)) throw new ConflictError("Safety stock periode ini sedang diproses request lain, coba lagi");
+        throw err;
     }
 
     return { message: "Forecast berhasil diperbarui secara manual." };
@@ -1362,31 +1406,34 @@ export const upsertSafetyRatio = async (body: UpsertSafetyRatioRequestDTO) => {
 
     const existing = await prisma.forecast.findFirst({ where: { fg_id, month, year, is_latest: true } });
     if (!existing) throw new NotFoundError("Forecast untuk periode ini belum di-run");
+    const resolvedBase = Number(existing.base_forecast);
 
+    // Same R003 reasoning as updateManual — safety-stock upsert + forecast
+    // updateMany must be one atomic unit.
     try {
-        await prisma.fGSafetyStock.upsert({
-            where: { fg_id_month_year: { fg_id, month, year } },
-            create: {
-                fg_id, month, year, mean_absolute_error: 0, safety_stock_quantity: 0,
-                safety_stock_ratio: 0, z_value_used: 1.65, additional_ratio: add_ss_ratio, need_produce: 0,
-            },
-            update: { additional_ratio: add_ss_ratio },
+        await prisma.$transaction(async (tx) => {
+            const ss = await tx.fGSafetyStock.upsert({
+                where: { fg_id_month_year: { fg_id, month, year } },
+                create: {
+                    fg_id, month, year, mean_absolute_error: 0, safety_stock_quantity: 0,
+                    safety_stock_ratio: 0, z_value_used: 1.65, additional_ratio: add_ss_ratio, need_produce: 0,
+                },
+                update: { additional_ratio: add_ss_ratio },
+            });
+            const ssRatio = Number(ss.safety_stock_ratio);
+            const resolvedFinal = resolvedBase * (1 + (ssRatio + add_ss_ratio) / 100);
+
+            const result = await tx.forecast.updateMany({
+                where: { fg_id, month, year, is_latest: true, status: { not: "FINALIZED" } },
+                data: { additional_ratio: add_ss_ratio, final_forecast: resolvedFinal, status: "ADJUSTED" },
+            });
+            if (result.count === 0) throw new ConflictError(`Periode ${month}/${year} sudah di-finalize, reopen dulu`);
         });
     } catch (err) {
+        if (err instanceof ConflictError) throw err;
         if (isPrismaUniqueError(err)) throw new ConflictError("Safety stock periode ini sedang diproses request lain, coba lagi");
         throw err;
     }
-
-    const ss = await prisma.fGSafetyStock.findFirst({ where: { fg_id, month, year } });
-    const ssRatio = ss ? Number(ss.safety_stock_ratio) : 0;
-    const resolvedBase = Number(existing.base_forecast);
-    const resolvedFinal = resolvedBase * (1 + (ssRatio + add_ss_ratio) / 100);
-
-    const result = await prisma.forecast.updateMany({
-        where: { fg_id, month, year, is_latest: true, status: { not: "FINALIZED" } },
-        data: { additional_ratio: add_ss_ratio, final_forecast: resolvedFinal, status: "ADJUSTED" },
-    });
-    if (result.count === 0) throw new ConflictError(`Periode ${month}/${year} sudah di-finalize, reopen dulu`);
 
     return { message: "Safety ratio berhasil diperbarui." };
 };
@@ -1405,8 +1452,12 @@ export const deleteByPeriod = async (data: DeleteForecastByPeriodQueryDTO) => {
 };
 
 export const resetByFg = async (fg_id: string) => {
-    const forecastResult = await prisma.forecast.deleteMany({ where: { fg_id } });
-    const safetyStockResult = await prisma.fGSafetyStock.deleteMany({ where: { fg_id } });
+    // Two mutations across two tables (R003) — batch $transaction form, no
+    // branching needed between them.
+    const [forecastResult, safetyStockResult] = await prisma.$transaction([
+        prisma.forecast.deleteMany({ where: { fg_id } }),
+        prisma.fGSafetyStock.deleteMany({ where: { fg_id } }),
+    ]);
     return { forecast: forecastResult.count, safety_stock: safetyStockResult.count };
 };
 
@@ -1484,7 +1535,7 @@ import { getValidated } from "../../../lib/validator.js";
 import { logActivity } from "../../../lib/activity-logger.js";
 import * as forecastService from "./forecast.service.js";
 import type {
-    RunForecastRequestDTO, QueryForecastDTO, ParamForecastDTO,
+    RunForecastRequestDTO, QueryForecastDTO, ParamForecastDTO, DetailForecastQueryDTO,
     FinalizeForecastRequestDTO, DeleteForecastByPeriodQueryDTO,
     UpdateManualForecastRequestDTO, UpsertSafetyRatioRequestDTO, ForecastSettingRequestDTO,
 } from "./forecast.schema.js";
@@ -1504,8 +1555,8 @@ export const listHandler = async (c: Context) => {
 
 export const detailHandler = async (c: Context) => {
     const { fg_id } = getValidated<ParamForecastDTO>(c, "param");
-    const { month, year } = c.req.query();
-    const result = await forecastService.detail(fg_id, Number(month), Number(year));
+    const { month, year } = getValidated<DetailForecastQueryDTO>(c, "query");
+    const result = await forecastService.detail(fg_id, month, year);
     return sendSuccess(c, result, 200);
 };
 
@@ -1587,7 +1638,7 @@ import { Hono } from "hono";
 import { requirePerm } from "../../../middleware/permission.js";
 import { validate } from "../../../lib/validator.js";
 import {
-    RunForecastRequestSchema, QueryForecastSchema, ParamForecastSchema,
+    RunForecastRequestSchema, QueryForecastSchema, ParamForecastSchema, DetailForecastQuerySchema,
     FinalizeForecastRequestSchema, DeleteForecastByPeriodQuerySchema,
     UpdateManualForecastRequestSchema, UpsertSafetyRatioRequestSchema, ForecastSettingRequestSchema,
 } from "./forecast.schema.js";
@@ -1613,7 +1664,7 @@ forecastRoute.delete("/reset/:fg_id", requirePerm("forecast:adjust"), validate("
 forecastRoute.get("/", requirePerm("forecast:read"), validate("query", QueryForecastSchema), listHandler);
 
 // Parameterized routes last
-forecastRoute.get("/:fg_id", requirePerm("forecast:read"), validate("param", ParamForecastSchema), detailHandler);
+forecastRoute.get("/:fg_id", requirePerm("forecast:read"), validate("param", ParamForecastSchema), validate("query", DetailForecastQuerySchema), detailHandler);
 
 export default forecastRoute;
 ```
@@ -1664,7 +1715,6 @@ describe("forecast.service — Mother Formula", () => {
         );
         mockFGStock.groupBy.mockImplementationOnce(() => Promise.resolve([{ fg_id: "fg-1", _sum: { qty: 20 } }]));
 
-        const { run } = await import("../../modules/application/forecast/forecast.service.js");
         const result = await run({ start_month: 3, start_year: 2026, horizon: 1, model_used: "SIMPLE_MOVING_AVERAGE" });
         expect(result.processed_records).toBe(1);
     });
@@ -1679,7 +1729,6 @@ describe("forecast.service — lead_time toggle", () => {
         mockFGIssuance.groupBy.mockImplementationOnce(() => Promise.resolve([{ fg_id: "fg-2", year: 2026, month: 3, _sum: { qty: 50 } }]));
         mockFGStock.groupBy.mockImplementationOnce(() => Promise.resolve([]));
 
-        const { run } = await import("../../modules/application/forecast/forecast.service.js");
         const result = await run({ start_month: 4, start_year: 2026, horizon: 1, model_used: "SIMPLE_MOVING_AVERAGE" });
         expect(result.processed_records).toBe(1);
     });
@@ -2261,7 +2310,11 @@ export function RunForecastDialog({ open, onOpenChange }: Props) {
     const now = new Date();
     const runForecast = useActionRunForecast();
     const form = useForm<RunForecastRequestDTO>({
-        resolver: zodResolver(RunForecastRequestSchema),
+        // `as never` matches the existing workaround in
+        // features/inventory/rm/components/form/create.tsx — z.input vs
+        // z.output diverge on fields with `.default()`, which trips up
+        // zodResolver's generic inference.
+        resolver: zodResolver(RunForecastRequestSchema) as never,
         defaultValues: {
             start_month: now.getMonth() + 1,
             start_year: now.getFullYear(),
