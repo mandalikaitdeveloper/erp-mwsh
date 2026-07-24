@@ -2,7 +2,13 @@ import prisma from "../../../config/prisma.js";
 import { Prisma } from "@prisma/client";
 import { BadRequestError, NotFoundError, ConflictError } from "../../../lib/errors.js";
 import { isPrismaUniqueError } from "../../../lib/prisma-errors.js";
-import { QueryForecastSchema, UpdateManualForecastRequestSchema, UpsertSafetyRatioRequestSchema, FinalizeForecastRequestSchema, DeleteForecastByPeriodQuerySchema } from "./forecast.schema.js";
+import {
+    QueryForecastSchema,
+    UpdateManualForecastRequestSchema,
+    UpsertSafetyRatioRequestSchema,
+    FinalizeForecastRequestSchema,
+    DeleteForecastByPeriodQuerySchema,
+} from "./forecast.schema.js";
 import type {
     QueryForecastDTO,
     ResponseForecastDTO,
@@ -250,13 +256,12 @@ const buildFGSearchWhere = (query: QueryForecastDTO): Prisma.FinishGoodWhereInpu
 });
 
 export const get = async (
-    rawQuery: QueryForecastDTO,
+    query: QueryForecastDTO,
 ): Promise<PaginatedResponse<ResponseForecastDTO, QueryForecastDTO>> => {
-    const query = QueryForecastSchema.parse(rawQuery);
     const now = new Date();
-    const anchorMonth = query.start_month ?? now.getUTCMonth() + 1;
-    const anchorYear = query.start_year ?? now.getUTCFullYear();
-    const horizon = query.horizon ?? 12;
+    const anchorMonth = query.start_month !== undefined ? Number(query.start_month) : now.getUTCMonth() + 1;
+    const anchorYear = query.start_year !== undefined ? Number(query.start_year) : now.getUTCFullYear();
+    const horizon = Number(query.horizon ?? 12);
     const monthsWindow = Array.from({ length: horizon }, (_, i) => shiftMonth(anchorYear, anchorMonth, i));
     const { skip, take } = GetPagination(Number(query.page ?? 1), Number(query.take ?? 25));
     const page = Number(query.page ?? 1);
@@ -398,8 +403,12 @@ export const detail = async (
     return buildForecastResponse(fg, monthsWindow, forecasts, ss, Number(currentStockRows[0]?._sum.qty ?? 0));
 };
 
-export const updateManual = async (body: unknown, actorEmail: string) => {
-    const { fg_id, month, year, final_forecast, additional_ratio } = UpdateManualForecastRequestSchema.parse(body);
+export const updateManual = async (body: UpdateManualForecastRequestDTO, actorEmail: string) => {
+    const fg_id = body.fg_id;
+    const month = Number(body.month);
+    const year = Number(body.year);
+    const final_forecast = body.final_forecast !== undefined ? Number(body.final_forecast) : undefined;
+    const additional_ratio = body.additional_ratio !== undefined ? Number(body.additional_ratio) : undefined;
 
     const existing = await prisma.forecast.findFirst({ where: { fg_id, month, year, is_latest: true } });
     if (!existing) throw new NotFoundError("Forecast untuk periode ini belum di-run");
@@ -446,8 +455,11 @@ export const updateManual = async (body: unknown, actorEmail: string) => {
     return { message: "Forecast berhasil diperbarui secara manual." };
 };
 
-export const upsertSafetyRatio = async (body: unknown, actorEmail: string) => {
-    const { fg_id, month, year, add_ss_ratio } = UpsertSafetyRatioRequestSchema.parse(body);
+export const upsertSafetyRatio = async (body: UpsertSafetyRatioRequestDTO, actorEmail: string) => {
+    const fg_id = body.fg_id;
+    const month = Number(body.month);
+    const year = Number(body.year);
+    const add_ss_ratio = Number(body.add_ss_ratio);
 
     const existing = await prisma.forecast.findFirst({ where: { fg_id, month, year, is_latest: true } });
     if (!existing) throw new NotFoundError("Forecast untuk periode ini belum di-run");
@@ -481,8 +493,9 @@ export const upsertSafetyRatio = async (body: unknown, actorEmail: string) => {
     return { message: "Safety ratio berhasil diperbarui." };
 };
 
-export const finalize = async (data: unknown, actorEmail: string) => {
-    const { month, year } = FinalizeForecastRequestSchema.parse(data);
+export const finalize = async (data: FinalizeForecastRequestDTO, actorEmail: string) => {
+    const month = Number(data.month);
+    const year = Number(data.year);
     const result = await prisma.forecast.updateMany({
         where: { month, year, status: { in: ["DRAFT", "ADJUSTED"] }, is_latest: true },
         data: { status: "FINALIZED", updated_by: actorEmail },
@@ -490,8 +503,9 @@ export const finalize = async (data: unknown, actorEmail: string) => {
     return { count: result.count };
 };
 
-export const deleteByPeriod = async (data: unknown) => {
-    const { month, year } = DeleteForecastByPeriodQuerySchema.parse(data);
+export const deleteByPeriod = async (data: DeleteForecastByPeriodQueryDTO) => {
+    const month = Number(data.month);
+    const year = Number(data.year);
     const result = await prisma.forecast.deleteMany({ where: { month, year } });
     return { count: result.count };
 };
