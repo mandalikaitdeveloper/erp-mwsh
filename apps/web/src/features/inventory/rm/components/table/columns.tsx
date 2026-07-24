@@ -86,6 +86,20 @@ export const RMColumns = ({
         ),
     },
     {
+        id: "is_can_forecast",
+        header: () => <span className="text-[9px] font-black uppercase">FORECAST</span>,
+        cell: ({ row }) =>
+            row.original.is_can_forecast ? (
+                <span className="rounded-full px-2 py-0.5 text-[9px] font-black border uppercase tracking-widest bg-emerald-50 text-emerald-700 border-emerald-200">
+                    AKTIF
+                </span>
+            ) : (
+                <span className="rounded-full px-2 py-0.5 text-[9px] font-black border uppercase tracking-widest bg-slate-50 text-slate-500 border-slate-200">
+                    NONAKTIF
+                </span>
+            ),
+    },
+    {
         id: "suppliers",
         header: () => <span className="text-[9px] font-black uppercase">SUPPLIERS</span>,
         cell: ({ row }) => {

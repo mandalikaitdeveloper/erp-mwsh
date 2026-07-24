@@ -7,6 +7,7 @@ import {
     RefreshCw,
     Eraser,
     FileSpreadsheet,
+    ToggleLeft,
 } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import { useSetAtom } from "jotai";
@@ -53,7 +54,7 @@ export function RMList() {
     const { data, meta, isLoading, isFetching, refetch } = useInventoryRMQuery(
         table.queryParams,
     );
-    const { softDelete, restore, hardDelete, clean, exportCsv, printAll } = useActionInventoryRM();
+    const { softDelete, restore, hardDelete, clean, exportCsv, printAll, bulkForecast } = useActionInventoryRM();
     const sheetSync = useRMSheetSync();
     const setError = useSetAtom(errorAtom);
 
@@ -146,6 +147,22 @@ export function RMList() {
                             onClick={() => setSheetOpen(true)}
                         >
                             <FileSpreadsheet className="h-4 w-4 mr-2" /> Sync Sheet
+                        </Button>
+                    </Can>
+                    <Can perm={PERMISSIONS.inventory.rmWrite}>
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            className="font-bold border-border text-amber-700"
+                            disabled={bulkForecast.isPending}
+                            onClick={() => {
+                                const slugs = data.map((r) => r.slug);
+                                const allActive = data.every((r) => r.is_can_forecast);
+                                bulkForecast.mutate({ slugs, is_can_forecast: !allActive });
+                            }}
+                        >
+                            <ToggleLeft className="h-4 w-4 mr-2" />
+                            {bulkForecast.isPending ? "Memproses..." : "Toggle Forecast"}
                         </Button>
                     </Can>
                     <Can perm={PERMISSIONS.inventory.rmWrite}>

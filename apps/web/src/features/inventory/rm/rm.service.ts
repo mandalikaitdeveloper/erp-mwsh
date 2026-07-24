@@ -1,5 +1,5 @@
 import { apiFetch, apiFetchBlob } from "@/lib/api";
-import type { RequestRMDTO, ResponseRMDTO } from "@erp/shared/inventory/rm/rm.schema";
+import type { RequestRMDTO, ResponseRMDTO, RequestRMBulkForecastDTO } from "@erp/shared/inventory/rm/rm.schema";
 import type { ResponseRMExportRowsDTO } from "@erp/shared/inventory/rm/rm.schema";
 import type { QueryRMDTO } from "./rm.schema";
 
@@ -64,6 +64,10 @@ export const hardDelete = (slug: string): Promise<{ deleted: boolean }> =>
 
 export const clean = (): Promise<{ deleted: number }> =>
     apiFetch(`${BASE}/clean`, { method: "DELETE" });
+
+// ─── BULK ──────────────────────────────────────────────────────────
+export const bulkForecast = (body: RequestRMBulkForecastDTO): Promise<{ updated: number }> =>
+    apiFetch(`${BASE}/bulk-forecast`, { method: "POST", json: body });
 
 // ─── EXPORT ────────────────────────────────────────────────────────
 // Raw CSV blob through the apiFetch auth pipeline (401 refresh + cookie).

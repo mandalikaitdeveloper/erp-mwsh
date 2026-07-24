@@ -1,5 +1,10 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
-import { useQuery, useMutation, useQueryClient, skipToken } from "@tanstack/react-query";
+import {
+  useQuery,
+  useMutation,
+  useQueryClient,
+  skipToken,
+} from "@tanstack/react-query";
 import { useSearch, useNavigate } from "@tanstack/react-router";
 import { useSetAtom } from "jotai";
 import { useDebounce } from "@/shared/hooks";
@@ -7,7 +12,11 @@ import { notificationAtom, errorAtom } from "@/shared/store";
 import type { ApiClientError } from "@/lib/api";
 import { inventoryRmQueries } from "./rm.queries";
 import * as rmService from "./rm.service";
-import type { RequestRMDTO, ResponseRMDTO } from "@erp/shared/inventory/rm/rm.schema";
+import type {
+  RequestRMDTO,
+  ResponseRMDTO,
+  RequestRMBulkForecastDTO,
+} from "@erp/shared/inventory/rm/rm.schema";
 import type { QueryRMDTO } from "./rm.schema";
 import type { ResponseRMExportRowsDTO } from "@erp/shared/inventory/rm/rm.schema";
 
@@ -17,213 +26,258 @@ const ROUTE_ID = "/(application)/inventory/rm/";
 const ROUTE_PATH = "/inventory/rm/";
 
 export function useInventoryRM(params?: QueryRMDTO, slug?: string) {
-    const list = useQuery({
-        queryKey: inventoryRmQueries.list(params as QueryRMDTO).queryKey,
-        queryFn: params && !slug ? inventoryRmQueries.list(params).queryFn : skipToken,
-    });
-    const detail = useQuery({
-        queryKey: inventoryRmQueries.detail(slug ?? "").queryKey,
-        queryFn: slug && !params ? inventoryRmQueries.detail(slug).queryFn : skipToken,
-    });
-    return {
-        rms: list.data,
-        rm: detail.data,
-        isLoading: list.isLoading || detail.isLoading,
-        isError: list.isError || detail.isError,
-        isFetching: list.isFetching || detail.isFetching,
-        refetch: async () => {
-            await Promise.all([list.refetch(), detail.refetch()]);
-        },
-    };
+  const list = useQuery({
+    queryKey: inventoryRmQueries.list(params as QueryRMDTO).queryKey,
+    queryFn:
+      params && !slug ? inventoryRmQueries.list(params).queryFn : skipToken,
+  });
+  const detail = useQuery({
+    queryKey: inventoryRmQueries.detail(slug ?? "").queryKey,
+    queryFn:
+      slug && !params ? inventoryRmQueries.detail(slug).queryFn : skipToken,
+  });
+  return {
+    rms: list.data,
+    rm: detail.data,
+    isLoading: list.isLoading || detail.isLoading,
+    isError: list.isError || detail.isError,
+    isFetching: list.isFetching || detail.isFetching,
+    refetch: async () => {
+      await Promise.all([list.refetch(), detail.refetch()]);
+    },
+  };
 }
 
 export function useFormInventoryRM() {
-    const setNotif = useSetAtom(notificationAtom);
-    const qc = useQueryClient();
-    const invalidate = () =>
-        qc.invalidateQueries({ queryKey: ["inventory.rm"], type: "all" });
+  const setNotif = useSetAtom(notificationAtom);
+  const qc = useQueryClient();
+  const invalidate = () =>
+    qc.invalidateQueries({ queryKey: ["inventory.rm"], type: "all" });
 
-    const create = useMutation<ResponseRMDTO, ApiClientError, RequestRMDTO>({
-        mutationKey: ["inventory.rm", "create"],
-        mutationFn: (body) => rmService.create(body),
-        onSuccess: () => {
-            setNotif({ title: "Tambah RM", message: "Raw material ditambahkan" });
-            invalidate();
-        },
-    });
+  const create = useMutation<ResponseRMDTO, ApiClientError, RequestRMDTO>({
+    mutationKey: ["inventory.rm", "create"],
+    mutationFn: (body) => rmService.create(body),
+    onSuccess: () => {
+      setNotif({ title: "Tambah RM", message: "Raw material ditambahkan" });
+      invalidate();
+    },
+  });
 
-    const update = useMutation<
-        ResponseRMDTO,
-        ApiClientError,
-        { slug: string; body: Partial<RequestRMDTO> }
-    >({
-        mutationKey: ["inventory.rm", "update"],
-        mutationFn: ({ slug, body }) => rmService.update(slug, body),
-        onSuccess: () => {
-            setNotif({ title: "Ubah RM", message: "Raw material diperbarui" });
-            invalidate();
-        },
-    });
+  const update = useMutation<
+    ResponseRMDTO,
+    ApiClientError,
+    { slug: string; body: Partial<RequestRMDTO> }
+  >({
+    mutationKey: ["inventory.rm", "update"],
+    mutationFn: ({ slug, body }) => rmService.update(slug, body),
+    onSuccess: () => {
+      setNotif({ title: "Ubah RM", message: "Raw material diperbarui" });
+      invalidate();
+    },
+  });
 
-    return { create, update };
+  return { create, update };
 }
 
 export function useActionInventoryRM() {
-    const setNotif = useSetAtom(notificationAtom);
-    const setError = useSetAtom(errorAtom);
-    const qc = useQueryClient();
-    const invalidate = () =>
-        qc.invalidateQueries({ queryKey: ["inventory.rm"], type: "all" });
+  const setNotif = useSetAtom(notificationAtom);
+  const setError = useSetAtom(errorAtom);
+  const qc = useQueryClient();
+  const invalidate = () =>
+    qc.invalidateQueries({ queryKey: ["inventory.rm"], type: "all" });
 
-    const softDelete = useMutation<{ deleted: boolean }, ApiClientError, string>({
-        mutationFn: (slug) => rmService.softDelete(slug),
-        onSuccess: () => {
-            setNotif({ title: "Hapus RM", message: "Raw material dipindah ke trash" });
-            invalidate();
-        },
-        onError: (err) => setError({ message: err.message || "Gagal menghapus RM" }),
-    });
+  const softDelete = useMutation<{ deleted: boolean }, ApiClientError, string>({
+    mutationFn: (slug) => rmService.softDelete(slug),
+    onSuccess: () => {
+      setNotif({
+        title: "Hapus RM",
+        message: "Raw material dipindah ke trash",
+      });
+      invalidate();
+    },
+    onError: (err) =>
+      setError({ message: err.message || "Gagal menghapus RM" }),
+  });
 
-    const restore = useMutation<{ restored: boolean }, ApiClientError, string>({
-        mutationFn: (slug) => rmService.restore(slug),
-        onSuccess: () => {
-            setNotif({ title: "Restore RM", message: "Raw material dipulihkan" });
-            invalidate();
-        },
-        onError: (err) => setError({ message: err.message || "Gagal restore RM" }),
-    });
+  const restore = useMutation<{ restored: boolean }, ApiClientError, string>({
+    mutationFn: (slug) => rmService.restore(slug),
+    onSuccess: () => {
+      setNotif({ title: "Restore RM", message: "Raw material dipulihkan" });
+      invalidate();
+    },
+    onError: (err) => setError({ message: err.message || "Gagal restore RM" }),
+  });
 
-    const hardDelete = useMutation<{ deleted: boolean }, ApiClientError, string>({
-        mutationFn: (slug) => rmService.hardDelete(slug),
-        onSuccess: () => {
-            setNotif({ title: "Hapus Permanen", message: "Raw material dihapus permanen" });
-            invalidate();
-        },
-        onError: (err) => setError({ message: err.message || "Gagal hapus permanen" }),
-    });
+  const hardDelete = useMutation<{ deleted: boolean }, ApiClientError, string>({
+    mutationFn: (slug) => rmService.hardDelete(slug),
+    onSuccess: () => {
+      setNotif({
+        title: "Hapus Permanen",
+        message: "Raw material dihapus permanen",
+      });
+      invalidate();
+    },
+    onError: (err) =>
+      setError({ message: err.message || "Gagal hapus permanen" }),
+  });
 
-    const clean = useMutation<{ deleted: number }, ApiClientError, void>({
-        mutationFn: () => rmService.clean(),
-        onSuccess: (data) => {
-            setNotif({
-                title: "Bersihkan Trash",
-                message: `${data.deleted} item trash dihapus permanen`,
-            });
-            invalidate();
-        },
-        onError: (err) => setError({ message: err.message || "Gagal bersihkan trash" }),
-    });
+  const clean = useMutation<{ deleted: number }, ApiClientError, void>({
+    mutationFn: () => rmService.clean(),
+    onSuccess: (data) => {
+      setNotif({
+        title: "Bersihkan Trash",
+        message: `${data.deleted} item trash dihapus permanen`,
+      });
+      invalidate();
+    },
+    onError: (err) =>
+      setError({ message: err.message || "Gagal bersihkan trash" }),
+  });
 
-    // Export CSV of the current filter view. onSuccess turns the raw Blob into a
-    // browser download; a BadRequestError (>50k rows) surfaces via errorAtom.
-    const exportCsv = useMutation<Blob, ApiClientError, QueryRMDTO>({
-        mutationFn: (params) => rmService.exportCsv(params),
-        onSuccess: (blob) => {
-            const url = URL.createObjectURL(blob);
-            const link = document.createElement("a");
-            link.href = url;
-            link.download = "data-rm.csv";
-            document.body.appendChild(link);
-            link.click();
-            document.body.removeChild(link);
-            URL.revokeObjectURL(url);
-            setNotif({ title: "Export Raw Material", message: "Data berhasil diunduh" });
-        },
-        onError: (err) => setError({ message: err.message || "Gagal mengunduh data" }),
-    });
+  // Export CSV of the current filter view. onSuccess turns the raw Blob into a
+  // browser download; a BadRequestError (>50k rows) surfaces via errorAtom.
+  const exportCsv = useMutation<Blob, ApiClientError, QueryRMDTO>({
+    mutationFn: (params) => rmService.exportCsv(params),
+    onSuccess: (blob) => {
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "data-rm.csv";
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+      setNotif({
+        title: "Export Raw Material",
+        message: "Data berhasil diunduh",
+      });
+    },
+    onError: (err) =>
+      setError({ message: err.message || "Gagal mengunduh data" }),
+  });
 
-    // Same shape/columns as exportCsv (BE exportRows shares the row-builder with
-    // exportCsv) — the print dialog's column picker reuses those exact keys.
-    const printAll = useMutation<ResponseRMExportRowsDTO, ApiClientError, QueryRMDTO>({
-        mutationFn: (params) => rmService.exportRows(params),
-        onError: (err) => {
-            setError({ message: err.message || "Gagal memuat data untuk dicetak" });
-        },
-    });
+  // Same shape/columns as exportCsv (BE exportRows shares the row-builder with
+  // exportCsv) — the print dialog's column picker reuses those exact keys.
+  const printAll = useMutation<
+    ResponseRMExportRowsDTO,
+    ApiClientError,
+    QueryRMDTO
+  >({
+    mutationFn: (params) => rmService.exportRows(params),
+    onError: (err) => {
+      setError({ message: err.message || "Gagal memuat data untuk dicetak" });
+    },
+  });
 
-    return { softDelete, restore, hardDelete, clean, exportCsv, printAll };
+  const bulkForecast = useMutation<
+    { updated: number },
+    ApiClientError,
+    RequestRMBulkForecastDTO
+  >({
+    mutationKey: ["inventory.rm", "bulk-forecast"],
+    mutationFn: (body) => rmService.bulkForecast(body),
+    onSuccess: (data) => {
+      setNotif({
+        title: "Ubah Status Forecast",
+        message: `${data.updated} material diperbarui`,
+      });
+      invalidate();
+    },
+    onError: (err) =>
+      setError({ message: err.message || "Gagal mengubah status forecast" }),
+  });
+
+  return {
+    softDelete,
+    restore,
+    hardDelete,
+    clean,
+    exportCsv,
+    printAll,
+    bulkForecast,
+  };
 }
 
 export function useInventoryRMTableState() {
-    const navigate = useNavigate({ from: ROUTE_PATH });
-    const search = useSearch({ from: ROUTE_ID });
-    const patch = useCallback(
-        (next: Partial<QueryRMDTO>) =>
-            navigate({
-                from: ROUTE_PATH,
-                search: (prev: QueryRMDTO) => ({ ...prev, ...next }),
-            }),
-        [navigate],
-    );
+  const navigate = useNavigate({ from: ROUTE_PATH });
+  const search = useSearch({ from: ROUTE_ID });
+  const patch = useCallback(
+    (next: Partial<QueryRMDTO>) =>
+      navigate({
+        from: ROUTE_PATH,
+        search: (prev: QueryRMDTO) => ({ ...prev, ...next }),
+      }),
+    [navigate],
+  );
 
-    const [searchInput, setSearchInput] = useState(search.search ?? "");
-    const debouncedSearch = useDebounce(searchInput, 500);
-    useEffect(() => {
-        patch({ search: debouncedSearch || undefined, page: 1 });
-    }, [debouncedSearch, patch]);
+  const [searchInput, setSearchInput] = useState(search.search ?? "");
+  const debouncedSearch = useDebounce(searchInput, 500);
+  useEffect(() => {
+    patch({ search: debouncedSearch || undefined, page: 1 });
+  }, [debouncedSearch, patch]);
 
-    const sortBy = search.sortBy ?? "updated_at";
-    const sortOrder = search.sortOrder ?? "desc";
-    const onSort = useCallback(
-        (key: string) => {
-            patch({
-                sortBy: key as QueryRMDTO["sortBy"],
-                sortOrder: sortBy === key && sortOrder === "asc" ? "desc" : "asc",
-                page: 1,
-            });
-        },
-        [sortBy, sortOrder, patch],
-    );
+  const sortBy = search.sortBy ?? "updated_at";
+  const sortOrder = search.sortOrder ?? "desc";
+  const onSort = useCallback(
+    (key: string) => {
+      patch({
+        sortBy: key as QueryRMDTO["sortBy"],
+        sortOrder: sortBy === key && sortOrder === "asc" ? "desc" : "asc",
+        page: 1,
+      });
+    },
+    [sortBy, sortOrder, patch],
+  );
 
-    const isTrashMode = search.trash === true;
-    const toggleTrashMode = () =>
-        patch({ trash: isTrashMode ? undefined : true, page: 1 });
+  const isTrashMode = search.trash === true;
+  const toggleTrashMode = () =>
+    patch({ trash: isTrashMode ? undefined : true, page: 1 });
 
-    const resetFilters = () => {
-        setSearchInput("");
-        patch({
-            search: undefined,
-            category_slug: undefined,
-            unit_slug: undefined,
-            supplier_slug: undefined,
-            sortBy: undefined,
-            sortOrder: undefined,
-            page: 1,
-        });
-    };
+  const resetFilters = () => {
+    setSearchInput("");
+    patch({
+      search: undefined,
+      category_slug: undefined,
+      unit_slug: undefined,
+      supplier_slug: undefined,
+      sortBy: undefined,
+      sortOrder: undefined,
+      page: 1,
+    });
+  };
 
-    const queryParams = useMemo<QueryRMDTO>(
-        () => ({
-            take: search.take ?? 25,
-            page: search.page ?? 1,
-            search: search.search ?? undefined,
-            sortBy,
-            sortOrder,
-            category_slug: search.category_slug,
-            unit_slug: search.unit_slug,
-            supplier_slug: search.supplier_slug,
-            trash: search.trash,
-        }),
-        [search, sortBy, sortOrder],
-    );
+  const queryParams = useMemo<QueryRMDTO>(
+    () => ({
+      take: search.take ?? 25,
+      page: search.page ?? 1,
+      search: search.search ?? undefined,
+      sortBy,
+      sortOrder,
+      category_slug: search.category_slug,
+      unit_slug: search.unit_slug,
+      supplier_slug: search.supplier_slug,
+      trash: search.trash,
+    }),
+    [search, sortBy, sortOrder],
+  );
 
-    return {
-        search: searchInput,
-        setSearch: setSearchInput,
-        sortBy,
-        sortOrder,
-        onSort,
-        isTrashMode,
-        toggleTrashMode,
-        resetFilters,
-        queryParams,
-        setPage: (p: number) => patch({ page: p }),
-        setPageSize: (t: number) => patch({ take: t, page: 1 }),
-        patch,
-    };
+  return {
+    search: searchInput,
+    setSearch: setSearchInput,
+    sortBy,
+    sortOrder,
+    onSort,
+    isTrashMode,
+    toggleTrashMode,
+    resetFilters,
+    queryParams,
+    setPage: (p: number) => patch({ page: p }),
+    setPageSize: (t: number) => patch({ take: t, page: 1 }),
+    patch,
+  };
 }
 
 export function useInventoryRMQuery(params: QueryRMDTO) {
-    const q = useInventoryRM(params);
-    return { data: q.rms?.items ?? [], meta: q.rms, ...q };
+  const q = useInventoryRM(params);
+  return { data: q.rms?.items ?? [], meta: q.rms, ...q };
 }
