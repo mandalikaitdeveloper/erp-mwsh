@@ -573,29 +573,29 @@ rtk git commit -m "fix(issuance): remediate backend review findings"
 - Modify: `apps/web/src/components/layout/sidebar.config.ts`
 - Modify: `apps/web/src/test/layout/sidebar.permissions.test.ts`
 
-- [ ] **Step 1: Write failing shell, redirect, and sidebar tests**
+- [x] **Step 1: Write failing shell, redirect, and sidebar tests**
 
 Assert FG-first redirect, RM fallback, 403/no redirect without either read permission, hidden unauthorized tabs, channel tab only with manage, direct route guards, and one sidebar `Issuance` entry pointing to `/inventory/issuance`.
 
-- [ ] **Step 2: Run tests red**
+- [x] **Step 2: Run tests red**
 
 Run: `rtk vitest run src/test/inventory/issuance/issuance-shell.test.tsx src/test/inventory/issuance/issuance-routes.test.tsx src/test/layout/sidebar.permissions.test.ts` from `apps/web`.
 
 Expected: FAIL because neutral routes and sidebar entry do not exist.
 
-- [ ] **Step 3: Implement route-aware shell**
+- [x] **Step 3: Implement route-aware shell**
 
 Use links to `/inventory/issuance/fg`, `/inventory/issuance/rm`, and `/inventory/issuance/channels`; derive visibility from the same auth atoms used by `<Can>` and route guards. Do not store active tab in local state.
 
-- [ ] **Step 4: Implement index redirect and guarded route skeletons**
+- [x] **Step 4: Implement index redirect and guarded route skeletons**
 
 Read current user permissions in `beforeLoad`: redirect to FG first, else RM. If neither data-read permission exists, throw `new ApiClientError(403, "Permission required: inventory issuance read")` so `RouteError` renders the established 403 state instead of redirecting to the dashboard. Guards use FG read, RM read, and channel manage respectively. Skeleton child routes render the shell with temporary child outlets only; domain pages land in later tasks.
 
-- [ ] **Step 5: Replace sidebar group**
+- [x] **Step 5: Replace sidebar group**
 
 Remove the four old FG issuance children. Add one `Issuance` item with visibility when the user has FG read, RM read, or channel manage, and URL `/inventory/issuance`.
 
-- [ ] **Step 6: Run tests green and architecture gate**
+- [x] **Step 6: Run tests green and architecture gate**
 
 ```bash
 rtk vitest run src/test/inventory/issuance/issuance-shell.test.tsx src/test/inventory/issuance/issuance-routes.test.tsx src/test/layout/sidebar.permissions.test.ts
@@ -604,7 +604,7 @@ rtk vitest run src/test/arch/
 
 Expected: all tests PASS.
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 rtk git add apps/web/src/features/inventory/issuance apps/web/src/app/'(application)'/inventory/issuance apps/web/src/components/layout/sidebar.config.ts apps/web/src/test

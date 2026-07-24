@@ -97,10 +97,11 @@ don't duplicate them here, they're the source of truth:
   `backend-security-review`).
 - Frontend: `frontend-dev-flow`'s "Per-layer canonical skill" (Schema/DTO →
   `frontend-schema-dto`, Service → `frontend-service`, Query-hooks →
-  `frontend-query-hooks`, UI → `frontend-ui-design`, Testing → `frontend-testing`).
+  `frontend-query-hooks`, UI → `frontend-ui-design`, Testing → `frontend-testing`, gate
+  `frontend-security-review`).
 - Cross-cutting, cite alongside the layer skill when the task touches it: `backend-type-safety`
-  (any BE TypeScript), `rbac-permissions` (any task wiring `requirePerm`/route guards/`<Can>`),
-  `component-refactoring` (FE component > 400 lines).
+  (any BE TypeScript) / `frontend-type-safety` (any FE TypeScript), `rbac-permissions` (any task
+  wiring `requirePerm`/route guards/`<Can>`), `component-refactoring` (FE component > 400 lines).
 - Review, after all tasks land, before `finishing-a-development-branch`: `backend-code-review`
   / `frontend-code-review` (or `requesting-code-review` for the whole-branch pass).
 
@@ -135,7 +136,8 @@ When brainstorming, or writing a spec/plan, for frontend work under
 1. Load `docs/conventions/frontend-sop-design-rules.md` and apply it.
 2. Apply the relevant `frontend-*` skills (`frontend-dev-flow`, `frontend-schema-dto`,
    `frontend-service`, `frontend-query-hooks`, `frontend-ui-design`,
-   `frontend-testing`, and `frontend-code-review` when relevant).
+   `frontend-type-safety`, `frontend-security-review`, `frontend-testing`, and
+   `frontend-code-review` when relevant).
 3. Include a **SOP Compliance** section (table mapping each applicable rule → how
    the design satisfies it; `N/A` + reason otherwise) in the spec, and carry the
    gate rules into the plan's **Global Constraints**.
