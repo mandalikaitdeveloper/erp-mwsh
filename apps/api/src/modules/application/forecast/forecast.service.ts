@@ -1,0 +1,224 @@
+import prisma from "../../../config/prisma.js";
+import { Prisma } from "@prisma/client";
+import { BadRequestError, NotFoundError } from "../../../lib/errors.js";
+import { RunForecastRequestSchema } from "./forecast.schema.js";
+import { runForecastEngine, type ForecastModelKey } from "./forecast.engine.js";
+
+const FG_SELECT = {
+    id: true,
+    code: true,
+    name: true,
+    forecast_param: { select: { z_value: true, lead_time: true } },
+} as const;
+
+type SelectedFG = Prisma.FinishGoodGetPayload<{ select: typeof FG_SELECT }>;
+
+const monthDate = (year: number, month: number) => new Date(Date.UTC(year, month - 1, 1));
+
+const shiftMonth = (year: number, month: number, delta: number) => {
+    const d = new Date(Date.UTC(year, month - 1 + delta, 1));
+    return { month: d.getUTCMonth() + 1, year: d.getUTCFullYear() };
+};
+
+const trend = (forecast: number, input: number): "UP" | "DOWN" | "STABLE" => {
+    if (forecast > input) return "UP";
+    if (forecast < input) return "DOWN";
+    return "STABLE";
+};
+
+const getSetting = async () => {
+    const setting = await prisma.forecastSetting.findUnique({ where: { id: 1 } });
+    return setting ?? { use_lead_time: false };
+};
+
+export const run = async (body: unknown, actorEmail: string) => {
+    const { fg_id, start_year, start_month, horizon, model_used } = RunForecastRequestSchema.parse(body);
+
+    const anchor = shiftMonth(start_year, start_month, -1);
+    const monthsRange = Array.from({ length: horizon }, (_, i: number) => shiftMonth(start_year, start_month, i));
+
+    const fgs: SelectedFG[] = fg_id
+        ? await prisma.finishGood.findMany({ where: { id: fg_id, deleted_at: null }, select: FG_SELECT })
+        : await prisma.finishGood.findMany({ where: { deleted_at: null }, select: FG_SELECT });
+
+    if (fgs.length === 0) throw new NotFoundError("FG tidak ditemukan / tidak aktif");
+    const fgIds = fgs.map((f) => f.id);
+
+    const histMonths = 14;
+    const histPeriods = Array.from({ length: histMonths }, (_, i) => shiftMonth(anchor.year, anchor.month, -(histMonths - 1) + i));
+
+    const [issuanceRows, currentStockRows, existingForecasts, setting] = await Promise.all([
+        prisma.fGIssuance.groupBy({
+            by: ["fg_id", "year", "month"] as ["fg_id", "year", "month"],
+            _sum: { qty: true },
+            where: { fg_id: { in: fgIds }, OR: histPeriods.map((p) => ({ year: p.year, month: p.month })) },
+        }),
+        prisma.fGStock.groupBy({
+            by: ["fg_id"] as ["fg_id"],
+            _sum: { qty: true },
+            where: { fg_id: { in: fgIds }, period_month: monthDate(start_year, start_month) },
+        }),
+        prisma.forecast.findMany({
+            where: { fg_id: { in: fgIds }, OR: monthsRange.map((m) => ({ year: m.year, month: m.month })), is_latest: true },
+            select: { fg_id: true, month: true, year: true, additional_ratio: true },
+        }),
+        getSetting(),
+    ]);
+
+    const issuanceMap = new Map<string, number>();
+    for (const row of issuanceRows) {
+        issuanceMap.set(`${row.fg_id}|${row.year}|${row.month}`, Number(row._sum.qty ?? 0));
+    }
+    const stockMap = new Map<string, number>(currentStockRows.map((r) => [r.fg_id, Number(r._sum.qty ?? 0)] as [string, number]));
+    const addRatioMap = new Map<string, number>();
+    for (const f of existingForecasts) {
+        addRatioMap.set(`${f.fg_id}|${f.month}|${f.year}`, Number(f.additional_ratio ?? 0));
+    }
+
+    type BatchRow = {
+        fg_id: string; month: number; year: number; base_forecast: number; final_forecast: number;
+        trend: "UP" | "DOWN" | "STABLE"; model_used: ForecastModelKey; system_ratio: number;
+        additional_ratio: number; is_actionable: boolean; absolute_error: number; need_produce: number;
+    };
+    type SafetyStockRow = {
+        fg_id: string; mae: number; ss_qty: number; ss_ratio: number; z_value: number;
+        lead_time_used: number; total_forecast: number; avg_forecast: number; need_produce: number;
+    };
+
+    const batch: BatchRow[] = [];
+    const ssBatch: SafetyStockRow[] = [];
+    const skipped: string[] = [];
+
+    for (const fg of fgs) {
+        const rawHistory = histPeriods.map((p) => issuanceMap.get(`${fg.id}|${p.year}|${p.month}`) ?? 0);
+        if (rawHistory.filter((v) => v > 0).length < 1) {
+            skipped.push(fg.code ?? fg.id);
+            continue;
+        }
+
+        const firstNonZero = rawHistory.findIndex((v) => v > 0);
+        const engineHistory = firstNonZero >= 0 ? rawHistory.slice(firstNonZero) : [];
+        const lastActual = rawHistory[rawHistory.length - 1] ?? 0;
+
+        const { forecasted, modelActuallyUsed, mae: engineMae } = runForecastEngine(
+            model_used as ForecastModelKey,
+            engineHistory.length >= 2 ? engineHistory : [0, 0],
+            horizon,
+        );
+
+        const firstForecastVal = forecasted[0] ?? 0;
+        const deviation = Math.abs(firstForecastVal - lastActual);
+        const mae = engineMae > 0 ? engineMae : deviation;
+
+        const zValue = Number(fg.forecast_param?.z_value ?? 1.65);
+        const leadTimeDays = fg.forecast_param?.lead_time ?? 30;
+        const leadTimeFactor = setting.use_lead_time ? Math.sqrt(leadTimeDays / 30) : 1;
+        const ssQty = zValue * mae * leadTimeFactor;
+        const totalFc = forecasted.reduce((a, b) => a + b, 0);
+        const ssRatio = firstForecastVal > 0 ? (ssQty / firstForecastVal) * 100 : 0;
+        const systemRatio = lastActual > 0 ? (firstForecastVal - lastActual) / lastActual : 0;
+        const currentStockVal = stockMap.get(fg.id) ?? 0;
+
+        for (let i = 0; i < monthsRange.length; i++) {
+            const m = monthsRange[i]!;
+            const projected = Number.isFinite(forecasted[i]) ? forecasted[i]! : 0;
+            const existingAddRatio = addRatioMap.get(`${fg.id}|${m.month}|${m.year}`) ?? 0;
+            const isActionable = i === 0;
+            const effectiveRatio = isActionable ? ssRatio + existingAddRatio : existingAddRatio;
+            const finalForecast = projected * (1 + effectiveRatio / 100);
+            const needProduce = isActionable ? Math.max(0, finalForecast - currentStockVal) : 0;
+
+            batch.push({
+                fg_id: fg.id, month: m.month, year: m.year,
+                base_forecast: projected,
+                final_forecast: Number.isFinite(finalForecast) ? finalForecast : projected,
+                trend: trend(projected, lastActual),
+                model_used: modelActuallyUsed,
+                system_ratio: Number.isFinite(systemRatio) ? systemRatio : 0,
+                additional_ratio: existingAddRatio,
+                is_actionable: isActionable,
+                absolute_error: Number.isFinite(mae) ? mae : 0,
+                need_produce: needProduce,
+            });
+        }
+
+        const m1Final = batch[batch.length - monthsRange.length]?.final_forecast ?? 0;
+        ssBatch.push({
+            fg_id: fg.id, mae: Number.isFinite(mae) ? mae : 0,
+            ss_qty: Number.isFinite(ssQty) ? ssQty : 0,
+            ss_ratio: Number.isFinite(ssRatio) ? ssRatio : 0,
+            z_value: zValue, lead_time_used: leadTimeDays,
+            total_forecast: totalFc, avg_forecast: firstForecastVal,
+            need_produce: Math.max(0, m1Final - currentStockVal),
+        });
+    }
+
+    if (batch.length === 0) {
+        throw new BadRequestError(`Tidak ada data issuance pada bulan anchor ${anchor.month}/${anchor.year}`);
+    }
+
+    const generatedIn = new Date();
+    generatedIn.setUTCHours(0, 0, 0, 0);
+    const generatedInStr = generatedIn.toISOString().slice(0, 10);
+
+    await prisma.$transaction(async (tx) => {
+        const forecastValues = batch.map((r) => Prisma.sql`(
+            ${r.fg_id}, ${r.month}, ${r.year},
+            ${r.trend}::"ForecastTrend", 'DRAFT'::"ForecastStatus",
+            ${r.base_forecast}, ${r.final_forecast},
+            ${r.model_used}::"ForecastModel", ${r.system_ratio}, ${r.additional_ratio},
+            ${monthDate(r.year, r.month)}::date, ${generatedInStr}::date,
+            ${r.is_actionable}, ${r.absolute_error}, ${r.need_produce}, ${actorEmail}, now(), now()
+        )`);
+        await tx.$executeRaw`
+            INSERT INTO "forecasts" (
+                fg_id, month, year, trend, status,
+                base_forecast, final_forecast,
+                model_used, system_ratio, additional_ratio,
+                forecast_for, generated_in,
+                is_actionable, absolute_error, need_produce, updated_by, created_at, updated_at
+            ) VALUES ${Prisma.join(forecastValues)}
+            ON CONFLICT (fg_id, month, year) DO UPDATE SET
+                trend            = EXCLUDED.trend,
+                base_forecast    = EXCLUDED.base_forecast,
+                final_forecast   = EXCLUDED.final_forecast,
+                version          = "forecasts".version + 1,
+                is_latest        = true,
+                model_used       = EXCLUDED.model_used,
+                system_ratio     = EXCLUDED.system_ratio,
+                forecast_for     = EXCLUDED.forecast_for,
+                generated_in     = EXCLUDED.generated_in,
+                is_actionable    = EXCLUDED.is_actionable,
+                absolute_error   = EXCLUDED.absolute_error,
+                need_produce     = EXCLUDED.need_produce,
+                updated_by       = EXCLUDED.updated_by,
+                updated_at       = now()
+            WHERE "forecasts".status <> 'FINALIZED'
+        `;
+
+        const ssValues = ssBatch.map((r) => Prisma.sql`(
+            ${r.fg_id}, ${start_month}, ${start_year},
+            ${r.mae}, ${r.ss_qty}, ${r.ss_ratio}, ${r.z_value}, ${r.lead_time_used},
+            ${r.avg_forecast}, ${r.total_forecast}, ${r.need_produce}, 0, now(), now()
+        )`);
+        await tx.$executeRaw`
+            INSERT INTO "fg_safety_stocks" (
+                fg_id, month, year, mean_absolute_error, safety_stock_quantity,
+                safety_stock_ratio, z_value_used, lead_time_used, avg_forecast,
+                total_forecast, need_produce, additional_ratio, created_at, updated_at
+            ) VALUES ${Prisma.join(ssValues)}
+            ON CONFLICT (fg_id, month, year) DO UPDATE SET
+                mean_absolute_error   = EXCLUDED.mean_absolute_error,
+                safety_stock_quantity = EXCLUDED.safety_stock_quantity,
+                safety_stock_ratio    = EXCLUDED.safety_stock_ratio,
+                z_value_used          = EXCLUDED.z_value_used,
+                lead_time_used        = EXCLUDED.lead_time_used,
+                avg_forecast          = EXCLUDED.avg_forecast,
+                total_forecast        = EXCLUDED.total_forecast,
+                need_produce          = EXCLUDED.need_produce,
+                updated_at            = now()
+        `;
+    });
+
+    return { message: `Forecast berhasil disimpan: ${batch.length} record.`, processed_records: batch.length, skipped_fgs: skipped };
+};
