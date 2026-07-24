@@ -162,16 +162,38 @@ describe("sidebar permission filtering", () => {
         expect(titles.has("Fragrance")).toBe(true);
     });
 
-    it.each([
-        [PERMISSIONS.inventory.fgIssuanceRead],
-        [PERMISSIONS.inventory.rmIssuanceRead],
-        [PERMISSIONS.inventory.issuanceChannelManage],
-    ])("shows exactly one neutral Issuance entry for %s", (permission) => {
-        const groups = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([permission]));
+    it("shows Finished Good Issuance child for an FG reader", () => {
+        const groups = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.inventory.fgIssuanceRead]));
         const issuanceItems = itemsOf(groups, "Issuance");
-
         expect(issuanceItems).toHaveLength(1);
-        expect(issuanceItems[0]?.url).toBe("/inventory/issuance");
+        expect(issuanceItems[0]?.items).toBeDefined();
+
+        const childUrls = issuanceItems[0]!.items!.map((i) => i.url);
+        expect(childUrls).toContain("/inventory/issuance/fg");
+        expect(childUrls).not.toContain("/inventory/issuance/rm");
+        expect(childUrls).not.toContain("/inventory/issuance/channels");
+    });
+
+    it("shows Raw Material Issuance child for an RM reader", () => {
+        const groups = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.inventory.rmIssuanceRead]));
+        const issuanceItems = itemsOf(groups, "Issuance");
+        expect(issuanceItems).toHaveLength(1);
+
+        const childUrls = issuanceItems[0]!.items!.map((i) => i.url);
+        expect(childUrls).toContain("/inventory/issuance/rm");
+        expect(childUrls).not.toContain("/inventory/issuance/fg");
+        expect(childUrls).not.toContain("/inventory/issuance/channels");
+    });
+
+    it("shows Channel Issuance child only with channel-manage permission", () => {
+        const groups = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.inventory.issuanceChannelManage]));
+        const issuanceItems = itemsOf(groups, "Issuance");
+        expect(issuanceItems).toHaveLength(1);
+
+        const childUrls = issuanceItems[0]!.items!.map((i) => i.url);
+        expect(childUrls).toContain("/inventory/issuance/channels");
+        expect(childUrls).not.toContain("/inventory/issuance/fg");
+        expect(childUrls).not.toContain("/inventory/issuance/rm");
     });
 
     it("hides Issuance without FG read, RM read, or channel manage", () => {

@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import type { AnchorHTMLAttributes, ReactNode } from "react";
 import { describe, test, expect, vi, beforeEach } from "vitest";
 import { render, screen } from "@testing-library/react";
 
@@ -11,6 +12,9 @@ vi.mock("@/features/inventory/issuance/rm/use.issuance", () => ({
 
 vi.mock("@tanstack/react-router", () => ({
     useNavigate: () => vi.fn(),
+    Link: ({ children, to, ...props }: AnchorHTMLAttributes<HTMLAnchorElement> & { children: ReactNode; to: string }) => (
+        <a href={to} {...props}>{children}</a>
+    ),
 }));
 
 vi.mock("@/features/auth/use.permissions", () => ({

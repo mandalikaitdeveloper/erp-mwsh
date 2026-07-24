@@ -76,8 +76,8 @@ describe("QuerySupplierSchema", () => {
         expect(QuerySupplierSchema.parse({ trash: "false" }).trash).toBe(false);
     });
 
-    it("caps take at 100", () => {
-        expect(() => QuerySupplierSchema.parse({ take: 500 })).toThrow();
+    it("caps take at 500", () => {
+        expect(() => QuerySupplierSchema.parse({ take: 501 })).toThrow();
     });
 
     it("rejects an unknown sortBy / sortOrder", () => {

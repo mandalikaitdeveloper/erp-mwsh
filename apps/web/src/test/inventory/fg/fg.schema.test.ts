@@ -135,8 +135,8 @@ describe("QueryFGSchema", () => {
         expect(parsed.status).toBe("PENDING");
     });
 
-    it("rejects take above the flamboyan cap of 100", () => {
-        const res = QueryFGSchema.safeParse({ take: 200 });
+    it("rejects take above the max of 500", () => {
+        const res = QueryFGSchema.safeParse({ take: 501 });
         expect(res.success).toBe(false);
     });
 
