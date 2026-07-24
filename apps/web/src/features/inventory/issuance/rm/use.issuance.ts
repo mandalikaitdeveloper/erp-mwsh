@@ -21,6 +21,8 @@ import type { Option } from "@/components/ui/form/select";
 
 const LIST_ROUTE_ID = "/(application)/inventory/issuance/rm/";
 const LIST_ROUTE_PATH = "/inventory/issuance/rm/";
+const REKAP_ROUTE_ID = "/(application)/inventory/issuance/rm/rekap/";
+const REKAP_ROUTE_PATH = "/inventory/issuance/rm/rekap/";
 
 export function useRMIssuanceList(params: QueryRMIssuanceDTO) {
     return useQuery(rmIssuanceQueries.list(params));
@@ -209,12 +211,15 @@ function defaultRekapPeriod(): { year: number; month: number } {
 }
 
 export function useRMIssuanceRekapTableState() {
-    const search = {} as QueryRMIssuanceRekapDTO;
+    const navigate = useNavigate({ from: REKAP_ROUTE_PATH });
+    const search = useSearch({ from: REKAP_ROUTE_ID }) as QueryRMIssuanceRekapDTO;
     const patch = useCallback(
-        (_next: Partial<QueryRMIssuanceRekapDTO>) => {
-            /* route mounted in Task 12 — `useSearch`/`useNavigate` will replace this */
-        },
-        [],
+        (next: Partial<QueryRMIssuanceRekapDTO>) =>
+            navigate({
+                from: REKAP_ROUTE_PATH,
+                search: (prev: QueryRMIssuanceRekapDTO) => ({ ...prev, ...next }),
+            }),
+        [navigate],
     );
 
     const [searchInput, setSearchInput] = useState(search.search ?? "");
