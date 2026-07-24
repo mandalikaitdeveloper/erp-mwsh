@@ -17,6 +17,7 @@ function makeRM(overrides: Partial<RMSheetWithRelations> = {}): RMSheetWithRelat
         created_at:            new Date(),
         updated_at:            new Date(),
         deleted_at:            null,
+        is_can_forecast:       false,
         unit:                  { id: 1, name: "KG", slug: "kg" },
         raw_mat_category:      { id: 1, name: "Kain", slug: "kain", created_at: new Date(), updated_at: new Date() },
         supplier_materials: [],
@@ -71,10 +72,10 @@ describe("pickPreferredSupplier", () => {
 });
 
 describe("rmToDataRow", () => {
-    test("returns 11 values for cols B-L", () => {
+    test("returns 12 values for cols B-M", () => {
         const rm = makeRM({ supplier_materials: [makeSupplierMaterial({ is_preferred: true })] });
         const row = rmToDataRow(rm);
-        expect(row).toHaveLength(11);
+        expect(row).toHaveLength(12);
     });
 
     test("col B: barcode stringified", () => {
@@ -184,5 +185,10 @@ describe("rmToDataRow", () => {
         const sm = makeSupplierMaterial({ is_preferred: true, supplier: { ...makeSupplierMaterial().supplier, source: "IMPORT" as SupplierSource } });
         const row = rmToDataRow(makeRM({ supplier_materials: [sm] }));
         expect(row[10]).toBe("IMPORT"); // L
+    });
+
+    test("col M: CAN FORECAST writes uppercase TRUE or FALSE", () => {
+        expect(rmToDataRow(makeRM({ is_can_forecast: true }))[11]).toBe("TRUE");
+        expect(rmToDataRow(makeRM({ is_can_forecast: false }))[11]).toBe("FALSE");
     });
 });

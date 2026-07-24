@@ -3,7 +3,7 @@ import { prisma } from "../../../../config/prisma.js";
 import { GoogleSheetsClient } from "../../../../lib/google-sheets.js";
 import { handle } from "../../../../modules/application/inventory/rm/sheet/sheet.service.js";
 
-const EXPECTED_HEADERS = ["BARCODE", "CATEGORY", "MATERIAL NAME", "UOM", "SUPPLIER", "CURRENCY", "PRICE", "MOQ", "LEAD TIME", "MIN STOCK", "LOCAL/IMPORT"];
+const EXPECTED_HEADERS = ["BARCODE", "CATEGORY", "MATERIAL NAME", "UOM", "SUPPLIER", "CURRENCY", "PRICE", "MOQ", "LEAD TIME", "MIN STOCK", "LOCAL/IMPORT", "CAN FORECAST"];
 
 const readRangeSpy   = spyOn(GoogleSheetsClient.prototype, "readRange" as any);
 const writeRangeSpy  = spyOn(GoogleSheetsClient.prototype, "writeRange" as any);
@@ -23,7 +23,7 @@ beforeEach(async () => {
     appendRangeSpy.mockClear();
     deleteRowSpy.mockClear();
     readRangeSpy.mockImplementation(async (range: string) => {
-        if (range === "B1:L1") return [EXPECTED_HEADERS];
+        if (range === "B1:M1") return [EXPECTED_HEADERS];
         return [];
     });
     writeRangeSpy.mockImplementation(async () => {});
@@ -46,9 +46,9 @@ describe("handle — upsert (new row)", () => {
 
         expect(appendRangeSpy).toHaveBeenCalledTimes(1);
         const [range, values] = appendRangeSpy.mock.calls[0] as [string, string[][]];
-        expect(range).toBe("A:L");
+        expect(range).toBe("A:M");
         expect(values[0]![0]).toBe(dbRM!.slug);   // col A = slug
-        expect(values[0]!).toHaveLength(12);      // slug + 11 data cols
+        expect(values[0]!).toHaveLength(13);      // slug + 12 data cols
     });
 
     test("auto-resolves existing failures on successful upsert", async () => {
@@ -71,12 +71,12 @@ describe("handle — upsert (new row)", () => {
 });
 
 describe("handle — upsert (existing row)", () => {
-    test("writes B-L when slug found at row n", async () => {
+    test("writes B-M when slug found at row n", async () => {
         const rm = await createTestRM();
         const dbRM = await prisma.rawMaterial.findFirst({ where: { slug: rm.slug } });
 
         readRangeSpy.mockImplementation(async (range: string) => {
-            if (range === "B1:L1") return [EXPECTED_HEADERS];
+            if (range === "B1:M1") return [EXPECTED_HEADERS];
             if (range === "A2:A")  return [[dbRM!.slug]];
             return [];
         });
@@ -85,8 +85,8 @@ describe("handle — upsert (existing row)", () => {
 
         expect(writeRangeSpy).toHaveBeenCalledTimes(1);
         const [range, values] = writeRangeSpy.mock.calls[0] as [string, string[][]];
-        expect(range).toBe("B2:L2");
-        expect(values[0]!).toHaveLength(11); // B-L only, no slug
+        expect(range).toBe("B2:M2");
+        expect(values[0]!).toHaveLength(12); // B-M only, no slug
         expect(appendRangeSpy).not.toHaveBeenCalled();
     });
 });
@@ -97,7 +97,7 @@ describe("handle — delete", () => {
         const dbRM = await prisma.rawMaterial.findFirst({ where: { slug: rm.slug } });
 
         readRangeSpy.mockImplementation(async (range: string) => {
-            if (range === "B1:L1") return [EXPECTED_HEADERS];
+            if (range === "B1:M1") return [EXPECTED_HEADERS];
             if (range === "A2:A")  return [[dbRM!.slug]];
             return [];
         });
@@ -114,7 +114,7 @@ describe("handle — delete", () => {
 
     test("deletes by payload slug even when RM hard-deleted from DB", async () => {
         readRangeSpy.mockImplementation(async (range: string) => {
-            if (range === "B1:L1") return [EXPECTED_HEADERS];
+            if (range === "B1:M1") return [EXPECTED_HEADERS];
             if (range === "A2:A")  return [["hard-deleted-slug"]];
             return [];
         });

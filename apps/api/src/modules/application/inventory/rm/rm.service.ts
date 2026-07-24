@@ -50,6 +50,7 @@ export const mapResponse = (row: RMWithRelations): ResponseRMDTO => ({
         lead_time:         sm.lead_time,
         is_preferred:      sm.is_preferred,
     })),
+    is_can_forecast: row.is_can_forecast,
     updated_by: row.updated_by,
     created_at: row.created_at,
     updated_at: row.updated_at,
@@ -58,6 +59,7 @@ export const mapResponse = (row: RMWithRelations): ResponseRMDTO => ({
 
 export const buildRMWhere = (query: QueryRMDTO): Prisma.RawMaterialWhereInput => ({
     deleted_at: query.trash ? { not: null } : null,
+    ...(typeof query.is_can_forecast === "boolean" ? { is_can_forecast: query.is_can_forecast } : {}),
     ...(query.category_slug && { raw_mat_category: { slug: query.category_slug } }),
     ...(query.unit_slug     && { unit: { slug: query.unit_slug } }),
     ...(query.supplier_slug && { supplier_materials: { some: { supplier: { slug: query.supplier_slug } } } }),
@@ -217,6 +219,7 @@ export const create = async (data: RequestRMDTO, actorEmail: string): Promise<Re
                     min_stock:             data.min_stock != null ? Number(data.min_stock) : null,
                     unit_id:               unitId,
                     raw_mat_categories_id: catId,
+                    is_can_forecast:       data.is_can_forecast ?? false,
                     updated_by:            actorEmail,
                 },
                 include: RM_INCLUDE,
@@ -270,6 +273,7 @@ export const update = async (
                     ...(data.min_stock        !== undefined && { min_stock:             data.min_stock != null ? Number(data.min_stock) : null }),
                     ...(unitId                !== undefined && { unit_id:               unitId }),
                     ...(catId                 !== undefined && { raw_mat_categories_id: catId }),
+                    ...(data.is_can_forecast  !== undefined && { is_can_forecast:       data.is_can_forecast }),
                     updated_by: actorEmail,
                 },
             });
@@ -292,6 +296,25 @@ export const update = async (
         }
         throw err;
     }
+};
+
+export const setForecastEligibility = async (
+    slugs: string[],
+    isCanForecast: boolean,
+    actorEmail: string,
+): Promise<{ affected: number }> => {
+    const active = await prisma.rawMaterial.findMany({
+        where: { slug: { in: slugs }, deleted_at: null },
+        select: { id: true },
+    });
+    const result = await prisma.rawMaterial.updateMany({
+        where: { id: { in: active.map((rm) => rm.id) } },
+        data: { is_can_forecast: isCanForecast, updated_by: actorEmail },
+    });
+    for (const rm of active) {
+        void enqueueRMSheetSync({ action: "upsert", rawMaterialId: rm.id });
+    }
+    return { affected: result.count };
 };
 
 export const softDelete = async (slug: string, actorEmail: string): Promise<{ deleted: boolean }> => {
@@ -412,6 +435,7 @@ const resolveRMExportRows = async (
             leadTime:  preferred?.lead_time             ?? 0,
             supplier:  preferred?.supplier.code         ?? "",
             price:     preferred?.unit_price.toNumber() ?? 0,
+            canForecast: rm.is_can_forecast ? "TRUE" : "FALSE",
             currency:  preferred?.supplier.currency     ?? "",
             priceIdr:  preferred
                 ? toIdr(preferred.unit_price.toNumber(), preferred.supplier.currency, rates)

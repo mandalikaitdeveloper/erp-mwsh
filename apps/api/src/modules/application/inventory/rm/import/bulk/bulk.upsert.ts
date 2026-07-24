@@ -57,6 +57,7 @@ export async function bulkUpsertRawMaterials(
                 ${r.min_stock},
                 ${unitMap[r.unit] ?? null},
                 ${categoryMap[r.category] ?? null},
+                ${r.is_can_forecast ?? null},
                 ${actorEmail}
             )`,
         );
@@ -70,11 +71,12 @@ export async function bulkUpsertRawMaterials(
                 min_stock             = CAST(v.min_stock AS NUMERIC),
                 unit_id               = CAST(v.unit_id AS INTEGER),
                 raw_mat_categories_id = CAST(v.cat_id AS INTEGER),
+                is_can_forecast       = COALESCE(CAST(v.is_can_forecast AS BOOLEAN), raw_materials.is_can_forecast),
                 updated_by            = v.updated_by,
                 updated_at            = NOW(),
                 deleted_at            = NULL
             FROM (VALUES ${Prisma.join(updateValues)})
-                AS v(slug, barcode, name, min_stock, unit_id, cat_id, updated_by)
+                AS v(slug, barcode, name, min_stock, unit_id, cat_id, is_can_forecast, updated_by)
             WHERE raw_materials.slug = v.slug
             RETURNING raw_materials.id, raw_materials.barcode, raw_materials.slug
         `;
@@ -113,22 +115,32 @@ export async function bulkUpsertRawMaterials(
                 ${r.min_stock},
                 ${unitMap[r.unit] ?? null},
                 ${categoryMap[r.category] ?? null},
+                ${r.is_can_forecast ?? false},
                 ${actorEmail},
                 ${now},
                 ${now}
             )`,
         );
+        const forecastUpdateValues = barcodeRows.map((r) =>
+            Prisma.sql`(${r.barcode}, ${r.is_can_forecast ?? null})`,
+        );
 
         if (mode === "update") {
             const phaseIResult = await db.$queryRaw<Array<{ id: string; barcode: string }>>`
                 INSERT INTO raw_materials
-                    (id, barcode, slug, name, min_stock, unit_id, raw_mat_categories_id, updated_by, created_at, updated_at)
+                    (id, barcode, slug, name, min_stock, unit_id, raw_mat_categories_id, is_can_forecast, updated_by, created_at, updated_at)
                 VALUES ${Prisma.join(insertValues)}
                 ON CONFLICT (barcode) DO UPDATE SET
                     name                  = EXCLUDED.name,
                     min_stock             = EXCLUDED.min_stock,
                     unit_id               = EXCLUDED.unit_id,
                     raw_mat_categories_id = EXCLUDED.raw_mat_categories_id,
+                    is_can_forecast       = COALESCE(
+                        (SELECT CAST(f.is_can_forecast AS BOOLEAN)
+                         FROM (VALUES ${Prisma.join(forecastUpdateValues)}) AS f(barcode, is_can_forecast)
+                         WHERE CAST(f.barcode AS VARCHAR(50)) = EXCLUDED.barcode),
+                        raw_materials.is_can_forecast
+                    ),
                     updated_by            = EXCLUDED.updated_by,
                     updated_at            = NOW(),
                     deleted_at            = NULL
@@ -151,7 +163,7 @@ export async function bulkUpsertRawMaterials(
             // mode=skip — only insert brand-new barcodes
             const phaseIResult = await db.$queryRaw<Array<{ id: string; barcode: string }>>`
                 INSERT INTO raw_materials
-                    (id, barcode, slug, name, min_stock, unit_id, raw_mat_categories_id, updated_by, created_at, updated_at)
+                    (id, barcode, slug, name, min_stock, unit_id, raw_mat_categories_id, is_can_forecast, updated_by, created_at, updated_at)
                 VALUES ${Prisma.join(insertValues)}
                 ON CONFLICT (barcode) DO NOTHING
                 RETURNING id, barcode

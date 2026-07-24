@@ -17,7 +17,7 @@ export function pickPreferredSupplier(
     return sms.reduce((min, s) => (s.id < min.id ? s : min));
 }
 
-// Returns 11 values for cols B-L. Caller prepends rm.slug for append: [rm.slug, ...rmToDataRow(rm)]
+// Returns 12 values for cols B-M. Caller prepends rm.slug for append: [rm.slug, ...rmToDataRow(rm)]
 export function rmToDataRow(rm: RMSheetWithRelations): string[] {
     const p = pickPreferredSupplier(rm.supplier_materials);
     return [
@@ -32,5 +32,6 @@ export function rmToDataRow(rm: RMSheetWithRelations): string[] {
         p?.lead_time != null ? String(p.lead_time): "",             // J: LEAD TIME
         rm.min_stock != null ? rm.min_stock.toString() : "0",       // K: MIN STOCK
         p?.supplier.source                        ?? "",            // L: LOCAL/IMPORT
+        rm.is_can_forecast ? "TRUE" : "FALSE",                    // M: CAN FORECAST
     ];
 }

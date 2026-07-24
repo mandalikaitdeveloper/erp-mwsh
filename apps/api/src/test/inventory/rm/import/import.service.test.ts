@@ -36,7 +36,22 @@ describe("RM Import Service (Task 4)", () => {
         expect(res.rows[0]!.supplier).toBeNull();
         expect(res.rows[0]!.slug).toBeNull();
         expect(res.rows[0]!.warnings).toBeDefined();
+        expect(res.rows[0]!.is_can_forecast).toBeUndefined();
         expect(saveSpy).toHaveBeenCalled();
+    });
+
+    test("preview parses trimmed case-insensitive CAN FORECAST values", async () => {
+        spyOn(csv, "ParseCSV").mockReturnValueOnce([
+            ["BARCODE", "MATERIAL NAME", "CATEGORY", "UOM", "CAN FORECAST"],
+            ["RM-CF-TRUE", "Forecast True", "Kain", "Meter", " true "],
+            ["RM-CF-FALSE", "Forecast False", "Kain", "Meter", "FaLsE"],
+            ["RM-CF-BLANK", "Forecast Blank", "Kain", "Meter", ""],
+        ]);
+        spyOn(ImportCacheService, "save").mockResolvedValueOnce(undefined);
+
+        const res = await preview(Buffer.from("dummy"), "owner@test.local");
+
+        expect(res.rows.map((row) => row.is_can_forecast)).toEqual([true, false, undefined]);
     });
 
     test("preview handles invalid rows and identifies error messages", async () => {

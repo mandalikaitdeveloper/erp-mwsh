@@ -1,11 +1,11 @@
 import { Hono } from "hono";
 import { requirePerm } from "../../../../middleware/permission.js";
 import { validate } from "../../../../lib/validator.js";
-import { RequestRMSchema, QueryRMSchema, ParamRMSchema } from "./rm.schema.js";
+import { RequestRMSchema, QueryRMSchema, ParamRMSchema, RequestRMBulkForecastSchema } from "./rm.schema.js";
 import {
     listHandler, detailHandler, createHandler, updateHandler,
     softDeleteHandler, restoreHandler, forceDeleteHandler, cleanHandler,
-    exportCsvHandler, exportRowsHandler,
+    exportCsvHandler, exportRowsHandler, setForecastEligibilityHandler,
 } from "./rm.controller.js";
 import importRoute from "./import/import.route.js";
 import sheetRoute from "./sheet/sheet.route.js";
@@ -47,6 +47,12 @@ rmRoute.delete("/force/:slug",
     requirePerm("inventory:rm:delete"),
     validate("param", ParamRMSchema),
     forceDeleteHandler,
+);
+
+rmRoute.patch("/forecast-eligibility",
+    requirePerm("inventory:rm:write"),
+    validate("json", RequestRMBulkForecastSchema),
+    setForecastEligibilityHandler,
 );
 
 // Collection routes
