@@ -55,6 +55,13 @@ const CATALOG = {
     rmIssuanceExport: { key: "inventory:rm-issuance:export", description: "Export CSV pengeluaran RM" },
     rmIssuanceImport: { key: "inventory:rm-issuance:import", description: "Import CSV pengeluaran RM" },
   },
+  forecast: {
+    read: { key: "forecast:read", description: "Lihat data forecast FG" },
+    run: { key: "forecast:run", description: "Jalankan forecast engine" },
+    adjust: { key: "forecast:adjust", description: "Override manual forecast & safety ratio per FG" },
+    finalize: { key: "forecast:finalize", description: "Finalize/lock periode forecast, reset periode" },
+    settingsManage: { key: "forecast:settings", description: "Ubah pengaturan global forecast (lead_time toggle)" },
+  },
   warehouse: {
     read: { key: "warehouse:read", description: "Lihat data gudang" },
     create: { key: "warehouse:create", description: "Tambah gudang" },
