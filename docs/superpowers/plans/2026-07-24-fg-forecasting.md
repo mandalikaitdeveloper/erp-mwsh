@@ -45,7 +45,9 @@
 - `apps/web/src/features/forecast/forecast.queries.ts`
 - `apps/web/src/features/forecast/use.forecast.ts`
 - `apps/web/src/features/forecast/components/index.tsx` (list page)
+- `apps/web/src/features/forecast/components/manual-override-cell.tsx` (inline final_forecast edit + per-FG reset)
 - `apps/web/src/features/forecast/components/run-dialog.tsx`
+- `apps/web/src/features/forecast/components/finalize-dialog.tsx`
 - `apps/web/src/features/forecast/components/settings-page.tsx`
 - `apps/web/src/app/(application)/forecast/index.tsx`
 - `apps/web/src/app/(application)/forecast/settings.tsx`
@@ -208,8 +210,37 @@ Fixes FinishGoodForecastParam.lead_time default from 14 to 30 days."
 
 **Files:**
 - Create: `packages/shared/src/forecast/forecast.schema.ts`
+- Modify: `packages/shared/src/enums.ts`
 - Modify: `packages/shared/src/rbac/permissions.ts`
 - Test: `packages/shared/src/forecast/forecast.schema.test.ts`
+
+- [ ] **Step 0: Add canonical enum arrays to `enums.ts`**
+
+`ForecastTrend`/`ForecastStatus`/`ForecastModel` are new Prisma enums (Task 1)
+— per `backend-schema-dto`'s canonical-enum rule, their arrays belong in
+`packages/shared/src/enums.ts` alongside every other enum in this codebase
+(`STATUS`, `SupplierSource`, `MOVEMENT_TYPE`, ...), not as inline `z.enum([...])`
+literals inside `forecast.schema.ts`. Add to `packages/shared/src/enums.ts`:
+
+```ts
+// alongside the other export const ARRAYS = [...] as const; lines
+export const FORECAST_TREND = ["UP", "DOWN", "STABLE"] as const;
+export const FORECAST_STATUS = ["DRAFT", "FINALIZED", "ADJUSTED"] as const;
+export const FORECAST_MODEL = [
+  "SIMPLE_MOVING_AVERAGE", "WEIGHTED_MOVING_AVERAGE", "EXPONENTIAL_SMOOTHING",
+  "HOLT_WINTERS", "LINEAR_REGRESSION", "AUTO",
+] as const;
+
+// alongside the other z.enum wrappers
+export const ForecastTrendEnumSchema = z.enum(FORECAST_TREND);
+export const ForecastStatusEnumSchema = z.enum(FORECAST_STATUS);
+export const ForecastModelEnumSchema = z.enum(FORECAST_MODEL);
+
+// alongside the other DTO exports
+export type ForecastTrendDTO = z.infer<typeof ForecastTrendEnumSchema>;
+export type ForecastStatusDTO = z.infer<typeof ForecastStatusEnumSchema>;
+export type ForecastModelDTO = z.infer<typeof ForecastModelEnumSchema>;
+```
 
 - [ ] **Step 1: Write the failing schema test**
 
@@ -288,18 +319,11 @@ Expected: FAIL — `Cannot find module './forecast.schema'`
 ```ts
 // packages/shared/src/forecast/forecast.schema.ts
 import { z } from "zod";
+import { FORECAST_MODEL, FORECAST_STATUS, FORECAST_TREND } from "../enums.js";
 
-export const ForecastModelKeySchema = z.enum([
-  "SIMPLE_MOVING_AVERAGE",
-  "WEIGHTED_MOVING_AVERAGE",
-  "EXPONENTIAL_SMOOTHING",
-  "HOLT_WINTERS",
-  "LINEAR_REGRESSION",
-  "AUTO",
-]);
-
-export const ForecastStatusSchema = z.enum(["DRAFT", "FINALIZED", "ADJUSTED"]);
-export const ForecastTrendSchema = z.enum(["UP", "DOWN", "STABLE"]);
+export const ForecastModelKeySchema = z.enum(FORECAST_MODEL);
+export const ForecastStatusSchema = z.enum(FORECAST_STATUS);
+export const ForecastTrendSchema = z.enum(FORECAST_TREND);
 
 // ─── Run ────────────────────────────────────────────────────────────────────
 
@@ -786,76 +810,99 @@ git commit -m "feat(forecast): port forecasting engine (5 models + AUTO dispatch
 ```ts
 // apps/api/src/test/forecast/forecast.service.test.ts
 //
-// All mocks for the whole file are declared once, here, at the top —
-// Tasks 6/7/10 append more `describe` blocks to this same file and reuse
-// these same mock objects rather than re-declaring `mock.module` (bun's
-// `mock.module` replaces the module resolution for the whole file; a
-// second, differently-shaped call for the same path would silently
-// clobber this one).
-import { describe, test, expect, mock, beforeEach } from "bun:test";
-
-const mockFinishGood = {
-    findMany: mock(() => Promise.resolve([])),
-    count: mock(() => Promise.resolve(0)),
-};
-const mockFGIssuance = { groupBy: mock(() => Promise.resolve([])) };
-const mockFGStock = { groupBy: mock(() => Promise.resolve([])) };
-const mockForecastSetting = {
-    findUnique: mock(() => Promise.resolve({ use_lead_time: false })),
-    upsert: mock(() => Promise.resolve({ id: 1, use_lead_time: false, updated_by: null, updated_at: new Date() })),
-};
-const mockForecast = {
-    findFirst: mock(() => Promise.resolve(null)),
-    findMany: mock(() => Promise.resolve([])),
-    updateMany: mock(() => Promise.resolve({ count: 0 })),
-    deleteMany: mock(() => Promise.resolve({ count: 0 })),
-};
-const mockFGSafetyStock = {
-    findFirst: mock(() => Promise.resolve(null)),
-    findMany: mock(() => Promise.resolve([])),
-    upsert: mock(() => Promise.resolve({
-        fg_id: "x", month: 1, year: 2026, safety_stock_ratio: 0, mean_absolute_error: 0,
-        safety_stock_quantity: 0, z_value_used: 1.65, lead_time_used: 30, additional_ratio: 0,
-        avg_forecast: 0, total_forecast: 0, need_produce: 0,
-    })),
-    deleteMany: mock(() => Promise.resolve({ count: 0 })),
-};
-
-/** Handed to every `$transaction(async (tx) => ...)` callback — same shape as the top-level mock. */
-const txMock = { forecast: mockForecast, fGSafetyStock: mockFGSafetyStock };
-
-/** Supports both `$transaction(callback)` and the array form `$transaction([p1, p2])` (used by resetByFg). */
-const mockTransaction = mock((input: unknown) =>
-    Array.isArray(input) ? Promise.all(input) : (input as (tx: typeof txMock) => unknown)(txMock),
-);
-const mockExecuteRaw = mock(() => Promise.resolve(0));
-
-mock.module("../../config/prisma.js", () => ({
-    default: {
-        finishGood: mockFinishGood,
-        fGIssuance: mockFGIssuance,
-        fGStock: mockFGStock,
-        forecastSetting: mockForecastSetting,
-        forecast: mockForecast,
-        fGSafetyStock: mockFGSafetyStock,
-        $transaction: mockTransaction,
-        $executeRaw: mockExecuteRaw,
-    },
-}));
-
+// Real test-DB pattern — matches every existing *.service.test.ts in this repo
+// (apps/api/src/test/inventory/issuance/fg/issuance.service.test.ts,
+// apps/api/src/test/suppliers/supplier.service.test.ts): real `prisma` import,
+// prefix-scoped fixtures, beforeEach/afterEach cleanup. NOT `mock.module` on
+// config/prisma.js — no service test in this codebase mocks the Prisma client
+// wholesale; apps/api/src/test/me/me.service.test.ts explicitly documents why
+// ("Use spyOn (not mock.module) so the mock is scoped to this file and doesn't
+// bleed into s3.test.ts / image.test.ts") — mock.module mutates the process-wide
+// module registry for the whole `bun test` run, not just this file, and would
+// silently break forecast.routes.test.ts (Task 11) if it runs in the same
+// process. Tasks 6/7/10 append more `describe` blocks to this same file and
+// reuse the fixture helpers below.
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import prisma from "../../config/prisma.js";
 import { run } from "../../modules/application/forecast/forecast.service.js";
 
+const ACTOR = "forecast.service@test.local";
+const FG_PREFIX = "FC-SVC-";
+const CHANNEL_PREFIX = "FC_SVC_";
+
+async function cleanup() {
+    await prisma.forecast.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
+    await prisma.fGSafetyStock.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
+    await prisma.fGIssuance.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
+    await prisma.fGStock.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
+    await prisma.finishGoodForecastParam.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
+    await prisma.finishGood.deleteMany({ where: { code: { startsWith: FG_PREFIX } } });
+    await prisma.issuanceChannel.deleteMany({ where: { code: { startsWith: CHANNEL_PREFIX } } });
+}
+
+async function createFg(suffix: string, params: { z_value?: number; lead_time?: number } = {}) {
+    const fg = await prisma.finishGood.create({
+        data: {
+            code: `${FG_PREFIX}${suffix}`,
+            slug: `${FG_PREFIX}${suffix}`.toLowerCase(),
+            name: `Forecast Service ${suffix}`,
+            updated_by: ACTOR,
+        },
+    });
+    await prisma.finishGoodForecastParam.create({
+        data: { fg_id: fg.id, z_value: params.z_value ?? 1.65, lead_time: params.lead_time ?? 30 },
+    });
+    return fg;
+}
+
+async function createChannel(suffix: string) {
+    return prisma.issuanceChannel.create({
+        data: { code: `${CHANNEL_PREFIX}${suffix}`, name: `Forecast Service ${suffix}`, created_by: ACTOR },
+    });
+}
+
+beforeEach(cleanup);
+afterEach(cleanup);
+
 describe("forecast.service.run", () => {
-    beforeEach(() => {
-        mockFinishGood.findMany.mockClear();
-        mockFGIssuance.groupBy.mockClear();
+    test("throws NotFoundError when the target fg_id doesn't exist", async () => {
+        // Scoped to a single fg_id (not the "scan all active FGs" no-fg_id path) —
+        // a real shared test DB can hold other suites' FinishGood rows, so
+        // "table is empty" isn't an assertable state here.
+        await expect(
+            run({ fg_id: crypto.randomUUID(), start_month: 1, start_year: 2026, horizon: 3, model_used: "AUTO" }, ACTOR),
+        ).rejects.toThrow("FG tidak ditemukan");
     });
 
-    test("throws NotFoundError when no FG is active", async () => {
-        mockFinishGood.findMany.mockImplementationOnce(() => Promise.resolve([]));
+    test("creates Forecast + FGSafetyStock rows from real FGIssuance history", async () => {
+        const fg = await createFg("RUN1");
+        const channel = await createChannel("RUN1");
+        for (let i = 0; i < 12; i++) {
+            await prisma.fGIssuance.create({
+                data: { fg_id: fg.id, channel_id: channel.id, year: 2025, month: i + 1, qty: 100 + i, created_by: ACTOR },
+            });
+        }
+
+        const result = await run({ fg_id: fg.id, start_month: 1, start_year: 2026, horizon: 3, model_used: "AUTO" }, ACTOR);
+        expect(result.processed_records).toBe(3);
+
+        const rows = await prisma.forecast.findMany({ where: { fg_id: fg.id }, orderBy: { month: "asc" } });
+        expect(rows).toHaveLength(3);
+        expect(rows[0]?.is_actionable).toBe(true);
+        expect(Number(rows[0]?.base_forecast)).toBeGreaterThan(0);
+        expect(rows[0]?.updated_by).toBe(ACTOR);
+
+        const ss = await prisma.fGSafetyStock.findFirst({ where: { fg_id: fg.id } });
+        expect(ss).not.toBeNull();
+    });
+
+    test("throws BadRequestError when the FG exists but has zero anchor-month issuance history", async () => {
+        // Per spec Error Catalog — distinct from the "FG doesn't exist" 404 case
+        // above. No fGIssuance rows created for this FG at all.
+        const fg = await createFg("RUN2");
         await expect(
-            run({ start_month: 1, start_year: 2026, horizon: 3, model_used: "AUTO" }),
-        ).rejects.toThrow("FG tidak ditemukan");
+            run({ fg_id: fg.id, start_month: 1, start_year: 2026, horizon: 3, model_used: "AUTO" }, ACTOR),
+        ).rejects.toThrow("Tidak ada data issuance");
     });
 });
 ```
@@ -914,7 +961,7 @@ const getSetting = async () => {
     return setting ?? { use_lead_time: false };
 };
 
-export const run = async (body: RunForecastRequestDTO) => {
+export const run = async (body: RunForecastRequestDTO, actorEmail: string) => {
     const { fg_id, start_year, start_month, horizon = 12, model_used = "AUTO" } = body;
 
     const anchor = shiftMonth(start_year, start_month, -1);
@@ -1037,7 +1084,7 @@ export const run = async (body: RunForecastRequestDTO) => {
     }
 
     if (batch.length === 0) {
-        return { message: `Tidak ada data forecast yang diproses. ${skipped.length} FG dilewati.`, processed_records: 0, skipped_fgs: skipped };
+        throw new BadRequestError(`Tidak ada data issuance pada bulan anchor ${anchor.month}/${anchor.year}`);
     }
 
     const generatedIn = new Date();
@@ -1051,7 +1098,7 @@ export const run = async (body: RunForecastRequestDTO) => {
             ${r.base_forecast}, ${r.final_forecast},
             ${r.model_used}::"ForecastModel", ${r.system_ratio}, ${r.additional_ratio},
             ${monthDate(r.year, r.month)}::date, ${generatedInStr}::date,
-            ${r.is_actionable}, ${r.absolute_error}, ${r.need_produce}
+            ${r.is_actionable}, ${r.absolute_error}, ${r.need_produce}, ${actorEmail}
         )`);
         await tx.$executeRaw`
             INSERT INTO "forecasts" (
@@ -1059,7 +1106,7 @@ export const run = async (body: RunForecastRequestDTO) => {
                 base_forecast, final_forecast,
                 model_used, system_ratio, additional_ratio,
                 forecast_for, generated_in,
-                is_actionable, absolute_error, need_produce
+                is_actionable, absolute_error, need_produce, updated_by
             ) VALUES ${Prisma.join(forecastValues)}
             ON CONFLICT (fg_id, month, year) DO UPDATE SET
                 trend            = EXCLUDED.trend,
@@ -1074,6 +1121,7 @@ export const run = async (body: RunForecastRequestDTO) => {
                 is_actionable    = EXCLUDED.is_actionable,
                 absolute_error   = EXCLUDED.absolute_error,
                 need_produce     = EXCLUDED.need_produce,
+                updated_by       = EXCLUDED.updated_by,
                 updated_at       = now()
             WHERE "forecasts".status <> 'FINALIZED'
         `;
@@ -1135,13 +1183,78 @@ reference implementation never enforced (see plan Global Constraints)."
 
 ```ts
 // append to apps/api/src/test/forecast/forecast.service.test.ts
-import { get } from "../../modules/application/forecast/forecast.service.js";
+import { get, detail } from "../../modules/application/forecast/forecast.service.js";
 
 describe("forecast.service.get", () => {
-    test("returns empty data when no FG matches (short-circuits before findMany)", async () => {
-        mockFinishGood.count.mockImplementationOnce(() => Promise.resolve(0));
-        const result = await get({ start_month: 1, start_year: 2026, horizon: 3, page: 1, take: 25, sortBy: "code", sortOrder: "asc" });
-        expect(result).toEqual({ data: [], total: 0 });
+    test("returns empty items when search matches no FG", async () => {
+        const result = await get({
+            search: `${FG_PREFIX}NOPE`, start_month: 1, start_year: 2026, horizon: 3,
+            page: 1, take: 25, sortBy: "code", sortOrder: "asc",
+        });
+        expect(result.items).toEqual([]);
+        expect(result.total).toBe(0);
+        expect(result.page).toBe(1);
+        expect(result.take).toBe(25);
+    });
+
+    test("sortBy=need_produce paginates from Forecast, not FinishGood — FGs never run() for the anchor period drop out", async () => {
+        // Regression test for the DB-review finding: an earlier draft paginated
+        // FinishGood first and sorted the page in memory, which never issued a
+        // query @@index([year, month, need_produce]) could serve, and returned
+        // every matching FG regardless of whether it had been run() for the
+        // anchor period. This proves both: the driving query is Forecast-first,
+        // and the "known consequence" documented in the spec (un-run FGs excluded
+        // from this sort) actually holds.
+        const withForecast = await createFg("NP1");
+        const withoutForecast = await createFg("NP2"); // never run() for 1/2026
+        const channel = await createChannel("NP1");
+        for (let i = 0; i < 12; i++) {
+            await prisma.fGIssuance.create({
+                data: { fg_id: withForecast.id, channel_id: channel.id, year: 2025, month: i + 1, qty: 50, created_by: ACTOR },
+            });
+        }
+        await run({ fg_id: withForecast.id, start_month: 1, start_year: 2026, horizon: 1, model_used: "AUTO" }, ACTOR);
+
+        const result = await get({
+            search: FG_PREFIX, start_month: 1, start_year: 2026, horizon: 1,
+            page: 1, take: 25, sortBy: "need_produce", sortOrder: "desc",
+        });
+        expect(result.total).toBe(1);
+        expect(result.items.map((d) => d.fg_id)).toEqual([withForecast.id]);
+        expect(result.items.some((d) => d.fg_id === withoutForecast.id)).toBe(false);
+    });
+});
+
+describe("forecast.service.detail", () => {
+    test("throws NotFoundError when the FG doesn't exist", async () => {
+        await expect(detail(crypto.randomUUID(), 1, 2026)).rejects.toThrow("FG tidak ditemukan");
+    });
+
+    test("throws NotFoundError when the FG exists but hasn't been run() for the period", async () => {
+        const fg = await createFg("DT1");
+        await expect(detail(fg.id, 1, 2026)).rejects.toThrow("belum di-run");
+    });
+
+    test("returns the full ResponseForecastDTO shape, not a raw Forecast row", async () => {
+        // Regression test for the schema-layer finding: detail() used to return
+        // the raw Forecast row (base_forecast/version/is_latest/...), not the
+        // ResponseForecastSchema contract this route promises.
+        const fg = await createFg("DT2");
+        const channel = await createChannel("DT2");
+        for (let i = 0; i < 12; i++) {
+            await prisma.fGIssuance.create({
+                data: { fg_id: fg.id, channel_id: channel.id, year: 2025, month: i + 1, qty: 80, created_by: ACTOR },
+            });
+        }
+        await run({ fg_id: fg.id, start_month: 1, start_year: 2026, horizon: 2, model_used: "AUTO" }, ACTOR);
+
+        const result = await detail(fg.id, 1, 2026, 2);
+        expect(result.fg_id).toBe(fg.id);
+        expect(result.fg_code).toBe(fg.code);
+        expect(result.fg_name).toBe(fg.name);
+        expect(result.monthly_data).toHaveLength(2);
+        expect(result.safety_stock_summary).not.toBeNull();
+        expect(typeof result.total_forecast).toBe("number");
     });
 });
 ```
@@ -1153,10 +1266,19 @@ Expected: FAIL — `get is not a function`
 
 - [ ] **Step 3: Implement `get()`/`detail()`**
 
+`need_produce` lives on `Forecast`, not `FinishGood` — pagination must
+switch which table drives it per `sortBy`, or `@@index([year, month,
+need_produce])` never gets hit (see spec "List query strategy"). An earlier
+draft paginated `FinishGood` first and sorted the resulting page in memory —
+caught in `/backend-database` review: that only sorts the already-truncated
+page (wrong beyond page 1) and never touches the index. Fixed version below
+branches the driving query on `sortBy`.
+
 Append to `forecast.service.ts`:
 
 ```ts
 import { GetPagination } from "../../../lib/utils/pagination.js";
+import type { PaginatedResponse } from "../../../types/index.js";
 
 const buildFGSearchWhere = (query: QueryForecastDTO): Prisma.FinishGoodWhereInput => ({
     deleted_at: null,
@@ -1168,26 +1290,54 @@ const buildFGSearchWhere = (query: QueryForecastDTO): Prisma.FinishGoodWhereInpu
 
 export const get = async (
     query: QueryForecastDTO,
-): Promise<{ data: ResponseForecastDTO[]; total: number }> => {
+): Promise<PaginatedResponse<ResponseForecastDTO, QueryForecastDTO>> => {
     const now = new Date();
     const anchorMonth = query.start_month ?? now.getUTCMonth() + 1;
     const anchorYear = query.start_year ?? now.getUTCFullYear();
     const horizon = query.horizon ?? 12;
     const monthsWindow = Array.from({ length: horizon }, (_, i) => shiftMonth(anchorYear, anchorMonth, i));
-    const { skip, take } = GetPagination(query.page ?? 1, query.take ?? 25);
+    const { skip, take } = GetPagination(Number(query.page ?? 1), Number(query.take ?? 25));
+    const page = Number(query.page ?? 1);
+    const fgWhere = buildFGSearchWhere(query);
 
-    const where = buildFGSearchWhere(query);
-    const total = await prisma.finishGood.count({ where });
-    if (total === 0) return { data: [], total: 0 };
+    // Two branches, one per pagination driver. `total` semantics differ:
+    // need_produce-branch total only counts FGs with a Forecast row for the
+    // anchor period (correct — "reorder urgency" needs a forecast to exist).
+    // code-branch total does NOT filter by `status` (FinishGood has no
+    // Forecast join) — known, separate bug, deferred to backend-service review.
+    let fgIds: string[];
+    let total: number;
 
-    const orderBy: Prisma.FinishGoodOrderByWithRelationInput =
-        query.sortBy === "need_produce" ? { code: query.sortOrder } : { [query.sortBy ?? "code"]: query.sortOrder ?? "asc" };
+    if (query.sortBy === "need_produce") {
+        const forecastWhere: Prisma.ForecastWhereInput = {
+            year: anchorYear, month: anchorMonth, is_latest: true,
+            ...(query.status && { status: query.status }),
+            fg: fgWhere,
+        };
+        total = await prisma.forecast.count({ where: forecastWhere });
+        if (total === 0) return { items: [], total: 0, page, take, query };
+        const forecastPage = await prisma.forecast.findMany({
+            where: forecastWhere, skip, take,
+            orderBy: { need_produce: query.sortOrder ?? "asc" },
+            select: { fg_id: true },
+        });
+        fgIds = forecastPage.map((p) => p.fg_id);
+    } else {
+        total = await prisma.finishGood.count({ where: fgWhere });
+        if (total === 0) return { items: [], total: 0, page, take, query };
+        const fgPage = await prisma.finishGood.findMany({
+            where: fgWhere, skip, take,
+            orderBy: { [query.sortBy ?? "code"]: query.sortOrder ?? "asc" },
+            select: { id: true },
+        });
+        fgIds = fgPage.map((p) => p.id);
+    }
 
-    const fgs = await prisma.finishGood.findMany({
-        where, skip, take, orderBy,
-        select: { ...FG_SELECT },
-    });
-    const fgIds = fgs.map((f) => f.id);
+    // fg_id IN (...) doesn't preserve order — rebuild it from fgIds, which
+    // already reflects the DB-determined sort for whichever branch ran above.
+    const fgs = await prisma.finishGood.findMany({ where: { id: { in: fgIds } }, select: { ...FG_SELECT } });
+    const fgById = new Map(fgs.map((f) => [f.id, f]));
+    const orderedFgs = fgIds.map((id) => fgById.get(id)).filter((f): f is SelectedFG => f !== undefined);
 
     const [forecasts, safetyStocks, currentStockRows] = await Promise.all([
         prisma.forecast.findMany({
@@ -1213,61 +1363,90 @@ export const get = async (
     const ssByFg = new Map(safetyStocks.map((s) => [s.fg_id, s]));
     const stockByFg = new Map(currentStockRows.map((r) => [r.fg_id, Number(r._sum.qty ?? 0)]));
 
-    let data: ResponseForecastDTO[] = fgs.map((fg) => {
-        const fgForecasts = forecastsByFg.get(fg.id) ?? [];
-        const ss = ssByFg.get(fg.id) ?? null;
-        const monthly_data = monthsWindow.map((m) => {
-            const f = fgForecasts.find((x) => x.month === m.month && x.year === m.year);
-            const baseFc = Number(f?.base_forecast ?? 0);
-            const perMonthAddRatio = Number(f?.additional_ratio ?? 0);
-            const isActionable = f?.is_actionable ?? false;
-            const ssRatio = ss ? Number(ss.safety_stock_ratio) : 0;
-            const finalFc = isActionable
-                ? baseFc * (1 + (ssRatio + perMonthAddRatio) / 100)
-                : baseFc * (1 + perMonthAddRatio / 100);
-            return {
-                month: m.month, year: m.year, base_forecast: baseFc, final_forecast: finalFc,
-                trend: f?.trend ?? "STABLE", status: f?.status ?? null, is_actionable: isActionable,
-                additional_ratio: perMonthAddRatio, system_ratio: Number(f?.system_ratio ?? 0),
-                model_used: f?.model_used ?? null, actual_sales: null,
-            };
-        });
+    const items: ResponseForecastDTO[] = orderedFgs.map((fg) =>
+        buildForecastResponse(fg, monthsWindow, forecastsByFg.get(fg.id) ?? [], ssByFg.get(fg.id) ?? null, stockByFg.get(fg.id) ?? 0),
+    );
 
-        const totalForecast = monthly_data.reduce((sum, m) => sum + m.final_forecast, 0);
-        const safetyStockQty = ss ? Number(ss.safety_stock_quantity) : 0;
+    return { items, total, page, take, query };
+};
 
+type ForecastRow = Awaited<ReturnType<typeof prisma.forecast.findMany>>[number];
+type SafetyStockRow = Awaited<ReturnType<typeof prisma.fGSafetyStock.findFirst>>;
+
+// Shared by get() and detail() — a single-FG assembly of ResponseForecastDTO
+// from its FG catalog row + Forecast rows across the horizon window + the
+// anchor period's FGSafetyStock row + current stock. detail() previously
+// returned the raw Forecast row instead of this shape — caught during
+// `/backend-schema-dto` review: the route's own contract (ResponseForecastSchema)
+// was never actually built by that endpoint.
+function buildForecastResponse(
+    fg: SelectedFG,
+    monthsWindow: { month: number; year: number }[],
+    fgForecasts: ForecastRow[],
+    ss: SafetyStockRow,
+    currentStock: number,
+): ResponseForecastDTO {
+    const monthly_data = monthsWindow.map((m) => {
+        const f = fgForecasts.find((x) => x.month === m.month && x.year === m.year);
+        const baseFc = Number(f?.base_forecast ?? 0);
+        const perMonthAddRatio = Number(f?.additional_ratio ?? 0);
+        const isActionable = f?.is_actionable ?? false;
+        const ssRatio = ss ? Number(ss.safety_stock_ratio) : 0;
+        const finalFc = isActionable
+            ? baseFc * (1 + (ssRatio + perMonthAddRatio) / 100)
+            : baseFc * (1 + perMonthAddRatio / 100);
         return {
-            fg_id: fg.id, fg_code: fg.code, fg_name: fg.name,
-            z_value: Number(fg.forecast_param?.z_value ?? 1.65),
-            lead_time: fg.forecast_param?.lead_time ?? 30,
-            current_stock: stockByFg.get(fg.id) ?? 0,
-            need_produce: ss ? Number(ss.need_produce) : 0,
-            total_forecast: totalForecast,
-            safety_stock: safetyStockQty,
-            total_demand: totalForecast + safetyStockQty,
-            monthly_data,
-            safety_stock_summary: ss ? {
-                safety_stock_quantity: Number(ss.safety_stock_quantity),
-                safety_stock_ratio: Number(ss.safety_stock_ratio),
-                mean_absolute_error: Number(ss.mean_absolute_error),
-                last_updated: ss.updated_at,
-            } : null,
+            month: m.month, year: m.year, base_forecast: baseFc, final_forecast: finalFc,
+            trend: f?.trend ?? "STABLE", status: f?.status ?? null, is_actionable: isActionable,
+            additional_ratio: perMonthAddRatio, system_ratio: Number(f?.system_ratio ?? 0),
+            model_used: f?.model_used ?? null, actual_sales: null,
         };
     });
 
-    if (query.sortBy === "need_produce") {
-        data = [...data].sort((a, b) =>
-            query.sortOrder === "desc" ? b.need_produce - a.need_produce : a.need_produce - b.need_produce,
-        );
-    }
+    const totalForecast = monthly_data.reduce((sum, m) => sum + m.final_forecast, 0);
+    const safetyStockQty = ss ? Number(ss.safety_stock_quantity) : 0;
 
-    return { data, total };
-};
+    return {
+        fg_id: fg.id, fg_code: fg.code, fg_name: fg.name,
+        z_value: Number(fg.forecast_param?.z_value ?? 1.65),
+        lead_time: fg.forecast_param?.lead_time ?? 30,
+        current_stock: currentStock,
+        need_produce: ss ? Number(ss.need_produce) : 0,
+        total_forecast: totalForecast,
+        safety_stock: safetyStockQty,
+        total_demand: totalForecast + safetyStockQty,
+        monthly_data,
+        safety_stock_summary: ss ? {
+            safety_stock_quantity: Number(ss.safety_stock_quantity),
+            safety_stock_ratio: Number(ss.safety_stock_ratio),
+            mean_absolute_error: Number(ss.mean_absolute_error),
+            last_updated: ss.updated_at,
+        } : null,
+    };
+}
 
-export const detail = async (fg_id: string, month: number, year: number) => {
-    const row = await prisma.forecast.findFirst({ where: { fg_id, month, year, is_latest: true } });
-    if (!row) throw new NotFoundError("Forecast untuk periode ini belum di-run");
-    return row;
+export const detail = async (
+    fg_id: string, month: number, year: number, horizon = 12,
+): Promise<ResponseForecastDTO> => {
+    const fg = await prisma.finishGood.findUnique({ where: { id: fg_id }, select: { ...FG_SELECT } });
+    if (!fg) throw new NotFoundError("FG tidak ditemukan / tidak aktif");
+
+    const anchorForecast = await prisma.forecast.findFirst({ where: { fg_id, month, year, is_latest: true } });
+    if (!anchorForecast) throw new NotFoundError("Forecast untuk periode ini belum di-run");
+
+    const monthsWindow = Array.from({ length: horizon }, (_, i) => shiftMonth(year, month, i));
+    const [forecasts, ss, currentStockRows] = await Promise.all([
+        prisma.forecast.findMany({
+            where: { fg_id, is_latest: true, OR: monthsWindow.map((m) => ({ year: m.year, month: m.month })) },
+        }),
+        prisma.fGSafetyStock.findFirst({ where: { fg_id, month, year } }),
+        prisma.fGStock.groupBy({
+            by: ["fg_id"], _sum: { qty: true },
+            where: { fg_id, period_month: monthDate(year, month) },
+        }),
+    ]);
+
+    return buildForecastResponse(fg, monthsWindow, forecasts, ss, Number(currentStockRows[0]?._sum.qty ?? 0));
 };
 ```
 
@@ -1297,44 +1476,73 @@ git commit -m "feat(forecast): implement get()/detail() read paths"
 
 ```ts
 // append to apps/api/src/test/forecast/forecast.service.test.ts
-// Reuses the mockForecast/mockFGSafetyStock/mockTransaction declared in
-// Task 5's test setup at the top of this file — do NOT re-declare
-// `mock.module` here, it would clobber that setup for the whole file.
 import { updateManual, finalize, resetByFg } from "../../modules/application/forecast/forecast.service.js";
+
+const forecastFor = (year: number, month: number) => new Date(Date.UTC(year, month - 1, 1));
 
 describe("forecast.service.updateManual", () => {
     test("throws ConflictError when the target period is FINALIZED", async () => {
-        mockForecast.findFirst.mockImplementationOnce(() =>
-            Promise.resolve({ id: 1, status: "FINALIZED", fg_id: "x", month: 1, year: 2026, is_actionable: true, base_forecast: 100, additional_ratio: 0 }),
-        );
-        mockForecast.updateMany.mockImplementationOnce(() => Promise.resolve({ count: 0 }));
+        const fg = await createFg("MU1");
+        await prisma.forecast.create({
+            data: {
+                fg_id: fg.id, month: 1, year: 2026, status: "FINALIZED", is_actionable: true,
+                base_forecast: 100, final_forecast: 100,
+                forecast_for: forecastFor(2026, 1), generated_in: new Date(),
+            },
+        });
         await expect(
-            updateManual({ fg_id: "11111111-1111-1111-1111-111111111111", month: 1, year: 2026, additional_ratio: 5 }),
+            updateManual({ fg_id: fg.id, month: 1, year: 2026, additional_ratio: 5 }, ACTOR),
         ).rejects.toThrow("sudah di-finalize");
     });
 
     test("throws NotFoundError when no row exists for the period", async () => {
-        mockForecast.findFirst.mockImplementationOnce(() => Promise.resolve(null));
+        const fg = await createFg("MU2");
         await expect(
-            updateManual({ fg_id: "11111111-1111-1111-1111-111111111111", month: 1, year: 2026, additional_ratio: 5 }),
+            updateManual({ fg_id: fg.id, month: 1, year: 2026, additional_ratio: 5 }, ACTOR),
         ).rejects.toThrow("belum di-run");
     });
 });
 
 describe("forecast.service.finalize", () => {
     test("flips DRAFT/ADJUSTED rows to FINALIZED for a period", async () => {
-        mockForecast.updateMany.mockImplementationOnce(() => Promise.resolve({ count: 4 }));
-        const result = await finalize({ month: 1, year: 2026 });
-        expect(result).toEqual({ count: 4 });
+        const fg1 = await createFg("FIN1");
+        const fg2 = await createFg("FIN2");
+        for (const fg of [fg1, fg2]) {
+            await prisma.forecast.create({
+                data: {
+                    fg_id: fg.id, month: 5, year: 2026, status: "DRAFT",
+                    base_forecast: 10, final_forecast: 10,
+                    forecast_for: forecastFor(2026, 5), generated_in: new Date(),
+                },
+            });
+        }
+        const result = await finalize({ month: 5, year: 2026 }, ACTOR);
+        expect(result.count).toBe(2);
+        const rows = await prisma.forecast.findMany({ where: { fg_id: { in: [fg1.id, fg2.id] } } });
+        expect(rows.every((r) => r.status === "FINALIZED")).toBe(true);
+        expect(rows.every((r) => r.updated_by === ACTOR)).toBe(true);
     });
 });
 
 describe("forecast.service.resetByFg", () => {
     test("deletes forecast + safety stock rows together via $transaction", async () => {
-        mockForecast.deleteMany.mockImplementationOnce(() => Promise.resolve({ count: 3 }));
-        mockFGSafetyStock.deleteMany.mockImplementationOnce(() => Promise.resolve({ count: 1 }));
-        const result = await resetByFg("11111111-1111-1111-1111-111111111111");
-        expect(result).toEqual({ forecast: 3, safety_stock: 1 });
+        const fg = await createFg("RST1");
+        await prisma.forecast.create({
+            data: {
+                fg_id: fg.id, month: 6, year: 2026, base_forecast: 1, final_forecast: 1,
+                forecast_for: forecastFor(2026, 6), generated_in: new Date(),
+            },
+        });
+        await prisma.fGSafetyStock.create({
+            data: {
+                fg_id: fg.id, month: 6, year: 2026, mean_absolute_error: 0,
+                safety_stock_quantity: 0, safety_stock_ratio: 0, z_value_used: 1.65,
+            },
+        });
+
+        const result = await resetByFg(fg.id);
+        expect(result).toEqual({ forecast: 1, safety_stock: 1 });
+        expect(await prisma.forecast.count({ where: { fg_id: fg.id } })).toBe(0);
     });
 });
 ```
@@ -1351,7 +1559,7 @@ Append to `forecast.service.ts`:
 ```ts
 import { isPrismaUniqueError } from "../../../lib/prisma-errors.js";
 
-export const updateManual = async (body: UpdateManualForecastRequestDTO) => {
+export const updateManual = async (body: UpdateManualForecastRequestDTO, actorEmail: string) => {
     const { fg_id, month, year, final_forecast, additional_ratio } = body;
 
     const existing = await prisma.forecast.findFirst({ where: { fg_id, month, year, is_latest: true } });
@@ -1376,6 +1584,7 @@ export const updateManual = async (body: UpdateManualForecastRequestDTO) => {
                     base_forecast: resolvedBase, final_forecast: resolvedFinal,
                     additional_ratio: resolvedRatio, status: "ADJUSTED",
                     trend: trend(resolvedFinal, resolvedBase), adjusted_at: new Date(),
+                    updated_by: actorEmail,
                 },
             });
             if (result.count === 0) throw new ConflictError(`Periode ${month}/${year} sudah di-finalize, reopen dulu`);
@@ -1401,7 +1610,7 @@ export const updateManual = async (body: UpdateManualForecastRequestDTO) => {
     return { message: "Forecast berhasil diperbarui secara manual." };
 };
 
-export const upsertSafetyRatio = async (body: UpsertSafetyRatioRequestDTO) => {
+export const upsertSafetyRatio = async (body: UpsertSafetyRatioRequestDTO, actorEmail: string) => {
     const { fg_id, month, year, add_ss_ratio } = body;
 
     const existing = await prisma.forecast.findFirst({ where: { fg_id, month, year, is_latest: true } });
@@ -1425,7 +1634,7 @@ export const upsertSafetyRatio = async (body: UpsertSafetyRatioRequestDTO) => {
 
             const result = await tx.forecast.updateMany({
                 where: { fg_id, month, year, is_latest: true, status: { not: "FINALIZED" } },
-                data: { additional_ratio: add_ss_ratio, final_forecast: resolvedFinal, status: "ADJUSTED" },
+                data: { additional_ratio: add_ss_ratio, final_forecast: resolvedFinal, status: "ADJUSTED", updated_by: actorEmail },
             });
             if (result.count === 0) throw new ConflictError(`Periode ${month}/${year} sudah di-finalize, reopen dulu`);
         });
@@ -1438,10 +1647,10 @@ export const upsertSafetyRatio = async (body: UpsertSafetyRatioRequestDTO) => {
     return { message: "Safety ratio berhasil diperbarui." };
 };
 
-export const finalize = async (data: FinalizeForecastRequestDTO) => {
+export const finalize = async (data: FinalizeForecastRequestDTO, actorEmail: string) => {
     const result = await prisma.forecast.updateMany({
         where: { month: data.month, year: data.year, status: { in: ["DRAFT", "ADJUSTED"] }, is_latest: true },
-        data: { status: "FINALIZED" },
+        data: { status: "FINALIZED", updated_by: actorEmail },
     });
     return { count: result.count };
 };
@@ -1543,7 +1752,8 @@ import type { RequestUser } from "../../../types/index.js";
 
 export const runHandler = async (c: Context) => {
     const body = getValidated<RunForecastRequestDTO>(c, "json");
-    const result = await forecastService.run(body);
+    const actorEmail = (c.get("user") as RequestUser).email;
+    const result = await forecastService.run(body, actorEmail);
     await logActivity(c, "CREATE", `Forecast Run: ${result.processed_records} record(s) untuk ${body.start_month}/${body.start_year}`);
     return sendSuccess(c, result, 201);
 };
@@ -1562,21 +1772,24 @@ export const detailHandler = async (c: Context) => {
 
 export const manualUpdateHandler = async (c: Context) => {
     const body = getValidated<UpdateManualForecastRequestDTO>(c, "json");
-    const result = await forecastService.updateManual(body);
+    const actorEmail = (c.get("user") as RequestUser).email;
+    const result = await forecastService.updateManual(body, actorEmail);
     await logActivity(c, "UPDATE", `Forecast Manual Update: FG ${body.fg_id} untuk ${body.month}/${body.year}`);
     return sendSuccess(c, result, 200);
 };
 
 export const safetyRatioHandler = async (c: Context) => {
     const body = getValidated<UpsertSafetyRatioRequestDTO>(c, "json");
-    const result = await forecastService.upsertSafetyRatio(body);
+    const actorEmail = (c.get("user") as RequestUser).email;
+    const result = await forecastService.upsertSafetyRatio(body, actorEmail);
     await logActivity(c, "UPDATE", `Forecast %SAFETY: FG ${body.fg_id} -> ${body.add_ss_ratio}%`);
     return sendSuccess(c, result, 200);
 };
 
 export const finalizeHandler = async (c: Context) => {
     const body = getValidated<FinalizeForecastRequestDTO>(c, "json");
-    const result = await forecastService.finalize(body);
+    const actorEmail = (c.get("user") as RequestUser).email;
+    const result = await forecastService.finalize(body, actorEmail);
     await logActivity(c, "UPDATE", `Forecast Finalize: ${result.count} record(s) untuk ${body.month}/${body.year}`);
     return sendSuccess(c, result, 200);
 };
@@ -1705,32 +1918,43 @@ git commit -m "feat(forecast): wire routes, mount /forecast in app.routes.ts"
 // append to apps/api/src/test/forecast/forecast.service.test.ts
 describe("forecast.service — Mother Formula", () => {
     test("final_forecast = base * (1 + (ss% + add%)/100) for the actionable month", async () => {
-        mockFinishGood.findMany.mockImplementationOnce(() =>
-            Promise.resolve([{ id: "fg-1", code: "FG1", name: "Test FG", forecast_param: { z_value: 1.65, lead_time: 30 } }]),
-        );
-        mockFGIssuance.groupBy.mockImplementationOnce(() =>
-            Promise.resolve(
-                Array.from({ length: 14 }, (_, i) => ({ fg_id: "fg-1", year: 2026, month: i + 1, _sum: { qty: 100 } })),
-            ),
-        );
-        mockFGStock.groupBy.mockImplementationOnce(() => Promise.resolve([{ fg_id: "fg-1", _sum: { qty: 20 } }]));
+        const fg = await createFg("MF1", { z_value: 1.65, lead_time: 30 });
+        const channel = await createChannel("MF1");
+        for (let i = 0; i < 14; i++) {
+            await prisma.fGIssuance.create({
+                data: { fg_id: fg.id, channel_id: channel.id, year: 2025, month: (i % 12) + 1, qty: 100 + i, created_by: ACTOR },
+            });
+        }
 
-        const result = await run({ start_month: 3, start_year: 2026, horizon: 1, model_used: "SIMPLE_MOVING_AVERAGE" });
-        expect(result.processed_records).toBe(1);
+        await run({ fg_id: fg.id, start_month: 3, start_year: 2026, horizon: 1, model_used: "SIMPLE_MOVING_AVERAGE" }, ACTOR);
+
+        const row = await prisma.forecast.findFirstOrThrow({ where: { fg_id: fg.id, month: 3, year: 2026 } });
+        const ss = await prisma.fGSafetyStock.findFirstOrThrow({ where: { fg_id: fg.id } });
+        const expectedFinal =
+            Number(row.base_forecast) * (1 + (Number(ss.safety_stock_ratio) + Number(row.additional_ratio ?? 0)) / 100);
+        expect(Number(row.final_forecast)).toBeCloseTo(expectedFinal, 5);
     });
 });
 
 describe("forecast.service — lead_time toggle", () => {
-    test("use_lead_time=false makes the lead_time factor 1", async () => {
-        mockForecastSetting.findUnique.mockImplementationOnce(() => Promise.resolve({ use_lead_time: false }));
-        mockFinishGood.findMany.mockImplementationOnce(() =>
-            Promise.resolve([{ id: "fg-2", code: "FG2", name: "Test FG 2", forecast_param: { z_value: 2, lead_time: 60 } }]),
-        );
-        mockFGIssuance.groupBy.mockImplementationOnce(() => Promise.resolve([{ fg_id: "fg-2", year: 2026, month: 3, _sum: { qty: 50 } }]));
-        mockFGStock.groupBy.mockImplementationOnce(() => Promise.resolve([]));
+    test("use_lead_time=false makes the lead_time factor 1 (ss_qty = z * mae)", async () => {
+        await prisma.forecastSetting.upsert({
+            where: { id: 1 }, create: { id: 1, use_lead_time: false }, update: { use_lead_time: false },
+        });
+        const fg = await createFg("LT1", { z_value: 2, lead_time: 60 });
+        const channel = await createChannel("LT1");
+        // Non-flat series so mean_absolute_error isn't trivially zero.
+        for (let i = 0; i < 3; i++) {
+            await prisma.fGIssuance.create({
+                data: { fg_id: fg.id, channel_id: channel.id, year: 2025, month: i + 10, qty: 50 + i * 10, created_by: ACTOR },
+            });
+        }
 
-        const result = await run({ start_month: 4, start_year: 2026, horizon: 1, model_used: "SIMPLE_MOVING_AVERAGE" });
-        expect(result.processed_records).toBe(1);
+        await run({ fg_id: fg.id, start_month: 4, start_year: 2026, horizon: 1, model_used: "SIMPLE_MOVING_AVERAGE" }, ACTOR);
+
+        const ss = await prisma.fGSafetyStock.findFirstOrThrow({ where: { fg_id: fg.id } });
+        // lead_time factor = 1 → ss_qty = z_value * mae exactly, no sqrt(lead_time/30) term.
+        expect(Number(ss.safety_stock_quantity)).toBeCloseTo(2 * Number(ss.mean_absolute_error), 5);
     });
 });
 ```
@@ -1758,11 +1982,31 @@ git commit -m "test(forecast): cover Mother Formula + lead_time toggle paths"
 
 - [ ] **Step 1: Write the route tests**
 
+`signTestToken` does not exist anywhere in this codebase (verified: `grep -rn "signTestToken" apps/api/src` returns nothing) — the real, established pattern (`apps/api/src/test/suppliers/supplier.routes.test.ts`) mints tokens directly via `encryptAccess({ sub, role, perms, is_system, email })` from `../../lib/paseto.js`, in a `beforeAll`.
+
 ```ts
 // apps/api/src/test/forecast/forecast.routes.test.ts
-import { describe, test, expect } from "bun:test";
+import { describe, test, expect, beforeAll } from "bun:test";
 import app from "../../app.js";
-import { signTestToken, TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../setup.js";
+import { encryptAccess } from "../../lib/paseto.js";
+import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../setup.js";
+
+let superToken: string;
+let noPermToken: string;
+let readToken: string;
+let runToken: string;
+let adjustToken: string;
+
+const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
+const json = (t: string) => ({ ...auth(t), "content-type": "application/json" });
+
+beforeAll(async () => {
+    superToken = await encryptAccess({ sub: TEST_SUPERADMIN_ID, role: "superadmin", perms: [], is_system: true, email: "superadmin@test.local" });
+    noPermToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: [], is_system: false, email: "staff@test.local" });
+    readToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["forecast:read"], is_system: false, email: "staff@test.local" });
+    runToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["forecast:run"], is_system: false, email: "staff@test.local" });
+    adjustToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["forecast:adjust"], is_system: false, email: "staff@test.local" });
+});
 
 describe("GET /api/app/forecast", () => {
     test("401 without a token", async () => {
@@ -1771,38 +2015,33 @@ describe("GET /api/app/forecast", () => {
     });
 
     test("403 for a staff account without forecast:read (is_system: false)", async () => {
-        const token = await signTestToken({ accountId: TEST_STAFF_ID, perms: [], is_system: false });
-        const res = await app.request("/api/app/forecast", { headers: { Authorization: `Bearer ${token}` } });
+        const res = await app.request("/api/app/forecast", { headers: auth(noPermToken) });
         expect(res.status).toBe(403);
     });
 
     test("200 for an account holding forecast:read", async () => {
-        const token = await signTestToken({ accountId: TEST_STAFF_ID, perms: ["forecast:read"], is_system: false });
-        const res = await app.request("/api/app/forecast", { headers: { Authorization: `Bearer ${token}` } });
+        const res = await app.request("/api/app/forecast", { headers: auth(readToken) });
         expect(res.status).toBe(200);
     });
 
     test("200 for a superadmin (is_system bypass)", async () => {
-        const token = await signTestToken({ accountId: TEST_SUPERADMIN_ID, perms: [], is_system: true });
-        const res = await app.request("/api/app/forecast", { headers: { Authorization: `Bearer ${token}` } });
+        const res = await app.request("/api/app/forecast", { headers: auth(superToken) });
         expect(res.status).toBe(200);
     });
 });
 
 describe("POST /api/app/forecast/run", () => {
     test("403 without forecast:run", async () => {
-        const token = await signTestToken({ accountId: TEST_STAFF_ID, perms: ["forecast:read"], is_system: false });
         const res = await app.request("/api/app/forecast/run", {
-            method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+            method: "POST", headers: json(readToken),
             body: JSON.stringify({ start_month: 1, start_year: 2026 }),
         });
         expect(res.status).toBe(403);
     });
 
     test("422 on invalid horizon", async () => {
-        const token = await signTestToken({ accountId: TEST_STAFF_ID, perms: ["forecast:run"], is_system: false });
         const res = await app.request("/api/app/forecast/run", {
-            method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+            method: "POST", headers: json(runToken),
             body: JSON.stringify({ start_month: 1, start_year: 2026, horizon: 13 }),
         });
         expect(res.status).toBe(422);
@@ -1811,9 +2050,8 @@ describe("POST /api/app/forecast/run", () => {
 
 describe("PATCH /api/app/forecast/manual-update", () => {
     test("404 when no forecast exists for the period", async () => {
-        const token = await signTestToken({ accountId: TEST_STAFF_ID, perms: ["forecast:adjust"], is_system: false });
         const res = await app.request("/api/app/forecast/manual-update", {
-            method: "PATCH", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+            method: "PATCH", headers: json(adjustToken),
             body: JSON.stringify({ fg_id: "11111111-1111-1111-1111-111111111111", month: 1, year: 2000, additional_ratio: 5 }),
         });
         expect(res.status).toBe(404);
@@ -1822,9 +2060,8 @@ describe("PATCH /api/app/forecast/manual-update", () => {
 
 describe("PUT /api/app/forecast/settings", () => {
     test("403 without forecast:settings even with forecast:adjust", async () => {
-        const token = await signTestToken({ accountId: TEST_STAFF_ID, perms: ["forecast:adjust"], is_system: false });
         const res = await app.request("/api/app/forecast/settings", {
-            method: "PUT", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+            method: "PUT", headers: json(adjustToken),
             body: JSON.stringify({ use_lead_time: true }),
         });
         expect(res.status).toBe(403);
@@ -1832,10 +2069,10 @@ describe("PUT /api/app/forecast/settings", () => {
 });
 ```
 
-- [ ] **Step 2: Run test to verify it fails first (route not mounted / signature mismatch check)**
+- [ ] **Step 2: Run test to verify it passes**
 
 Run: `cd apps/api && bun test src/test/forecast/forecast.routes.test.ts`
-Expected: if Tasks 8–9 are already committed, most should PASS immediately — this is a verification run, not a red-green cycle, since routes already exist. Confirm actual signature of `signTestToken` in `src/test/setup.ts` first (`rtk grep -n "signTestToken\|TEST_STAFF_ID\|TEST_SUPERADMIN_ID" apps/api/src/test/setup.ts`) and adjust the import/call shape in this file to match exactly if it differs.
+Expected: if Tasks 8–9 are already committed, this is a verification run (routes already exist), not red-green — all cases PASS.
 
 - [ ] **Step 3: Run full forecast test suite**
 
@@ -1943,7 +2180,10 @@ import type {
 
 const BASE = "/forecast";
 
-export type ForecastListResult = { data: ResponseForecastDTO[]; total: number };
+// Matches PaginatedResponse<T,Q> shape from @erp/shared (items/total/page/take) —
+// `query` omitted here same as SupplierListResult (apps/web/.../supplier.service.ts),
+// the caller already holds the params it just sent.
+export type ForecastListResult = { items: ResponseForecastDTO[]; total: number; page: number; take: number };
 
 type QueryParams = Record<string, string | number | boolean | null | undefined>;
 const toParams = (q: QueryForecastDTO = {}): QueryParams => ({
@@ -1954,16 +2194,22 @@ const toParams = (q: QueryForecastDTO = {}): QueryParams => ({
 export const list = (params: QueryForecastDTO = {}): Promise<ForecastListResult> =>
     apiFetch(BASE, { searchParams: toParams(params) });
 
-export const detail = (fg_id: string, month: number, year: number) =>
-    apiFetch(`${BASE}/${fg_id}`, { searchParams: { month, year } });
+// No detail()/detail drawer in Fase 1 — spec's Frontend section never calls for
+// a per-FG drill-down page, the list grid already surfaces every field. The
+// BE route (GET /forecast/:fg_id) stays for API completeness / future use;
+// nothing on the FE calls it, so no FE service wrapper for it either
+// (frontend-dev-flow "No Dead Code" — caught during /frontend-dev-flow review).
 
-export const run = (body: RunForecastRequestDTO) =>
+export const run = (body: RunForecastRequestDTO): Promise<{ message: string; processed_records: number; skipped_fgs: string[] }> =>
     apiFetch(`${BASE}/run`, { method: "POST", json: body });
 
-export const manualUpdate = (body: UpdateManualForecastRequestDTO) =>
+// Service returns { message } only, not the updated row (see forecast.service.ts
+// updateManual/upsertSafetyRatio, Task 7) — the mutation hook must invalidate
+// the list/detail query to see the new final_forecast, not read it off this response.
+export const manualUpdate = (body: UpdateManualForecastRequestDTO): Promise<{ message: string }> =>
     apiFetch(`${BASE}/manual-update`, { method: "PATCH", json: body });
 
-export const upsertSafetyRatio = (body: UpsertSafetyRatioRequestDTO) =>
+export const upsertSafetyRatio = (body: UpsertSafetyRatioRequestDTO): Promise<{ message: string }> =>
     apiFetch(`${BASE}/safety-ratio`, { method: "PATCH", json: body });
 
 export const finalize = (body: FinalizeForecastRequestDTO): Promise<{ count: number }> =>
@@ -2016,11 +2262,6 @@ export const forecastQueries = {
             queryKey: ["forecast", params],
             queryFn: () => forecastService.list(params),
         }),
-    detail: (fg_id: string, month: number, year: number) =>
-        queryOptions({
-            queryKey: ["forecast", "detail", fg_id, month, year],
-            queryFn: () => forecastService.detail(fg_id, month, year),
-        }),
     setting: () =>
         queryOptions({
             queryKey: ["forecast", "settings"],
@@ -2054,18 +2295,23 @@ git commit -m "feat(forecast): FE queryOptions factory"
 
 ```ts
 // apps/web/src/features/forecast/use.forecast.ts
+import { useCallback, useEffect, useState } from "react";
 import { useQuery, useMutation, useQueryClient, skipToken } from "@tanstack/react-query";
+import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useSetAtom } from "jotai";
-import { notificationAtom } from "@/shared/store";
+import { useDebounce } from "@/shared/hooks";
+import { notificationAtom, errorAtom } from "@/shared/store";
 import type { ApiClientError } from "@/lib/api";
 import { forecastQueries } from "./forecast.queries";
 import * as forecastService from "./forecast.service";
 import type {
     RunForecastRequestDTO, UpdateManualForecastRequestDTO, UpsertSafetyRatioRequestDTO,
     FinalizeForecastRequestDTO, DeleteForecastByPeriodQueryDTO, ForecastSettingRequestDTO,
-    ForecastSettingResponseDTO, ResponseForecastDTO,
+    ForecastSettingResponseDTO,
 } from "@erp/shared/forecast/forecast.schema";
 import type { QueryForecastDTO } from "./forecast.schema";
+
+const FORECAST_ROUTE_ID = "/(application)/forecast/";
 
 export function useForecast(params?: QueryForecastDTO) {
     const list = useQuery({
@@ -2085,13 +2331,53 @@ export function useForecastSetting() {
     return useQuery(forecastQueries.setting());
 }
 
+// TABLE STATE — URL filter state, matching frontend-query-hooks' canonical
+// pattern (master/unit/use.unit.ts). The prior draft had ForecastList call
+// `navigate({ search })` directly from the search <Input>'s onChange with no
+// debounce — every keystroke fired a full navigation + refetch. This hook
+// owns the debounce (local `searchInput` state, committed to the URL after
+// 500ms) — caught during `/frontend-query-hooks` review.
+export function useForecastTableState() {
+    const navigate = useNavigate({ from: FORECAST_ROUTE_ID });
+    const search = useSearch({ from: FORECAST_ROUTE_ID }) as QueryForecastDTO;
+    const patch = useCallback(
+        (next: Partial<QueryForecastDTO>) => navigate({ search: (prev) => ({ ...prev, ...next }) }),
+        [navigate],
+    );
+
+    const [searchInput, setSearchInput] = useState(search.search ?? "");
+    const debouncedSearch = useDebounce(searchInput, 500);
+    useEffect(() => {
+        patch({ search: debouncedSearch || undefined, page: 1 });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [debouncedSearch]);
+
+    const queryParams: QueryForecastDTO = { ...search, search: search.search ?? undefined };
+
+    return {
+        search: searchInput,
+        setSearch: setSearchInput,
+        queryParams,
+        setPage: (p: number) => patch({ page: p }),
+    };
+}
+
 function useInvalidateForecast() {
     const qc = useQueryClient();
     return () => qc.invalidateQueries({ queryKey: ["forecast"], type: "all" });
 }
 
+// Every mutation hook below pairs onSuccess (notificationAtom) with onError
+// (errorAtom) — matching every other ACTION/WRITE hook in this codebase
+// (use.supplier.ts, use.warehouse.ts, use.issuance.ts). An earlier draft had
+// zero onError anywhere in this file; a failed mutation (e.g. the settings
+// toggle) silently did nothing with no feedback — caught during
+// `/frontend-security-review` (checklist §5, "never skip handling a
+// mutation's error response").
+
 export function useActionRunForecast() {
     const setNotif = useSetAtom(notificationAtom);
+    const setError = useSetAtom(errorAtom);
     const invalidate = useInvalidateForecast();
     return useMutation<{ processed_records: number; skipped_fgs: string[] }, ApiClientError, RunForecastRequestDTO>({
         mutationKey: ["forecast", "run"],
@@ -2100,11 +2386,13 @@ export function useActionRunForecast() {
             setNotif({ title: "Run Forecast", message: `${data.processed_records} FG diproses` });
             invalidate();
         },
+        onError: (err) => setError({ message: err.message || "Gagal menjalankan forecast" }),
     });
 }
 
 export function useFormForecastManualUpdate() {
     const setNotif = useSetAtom(notificationAtom);
+    const setError = useSetAtom(errorAtom);
     const invalidate = useInvalidateForecast();
     return useMutation<{ message: string }, ApiClientError, UpdateManualForecastRequestDTO>({
         mutationKey: ["forecast", "manual-update"],
@@ -2113,11 +2401,13 @@ export function useFormForecastManualUpdate() {
             setNotif({ title: "Manual Override", message: "Forecast diperbarui" });
             invalidate();
         },
+        onError: (err) => setError({ message: err.message || "Gagal memperbarui forecast" }),
     });
 }
 
 export function useFormForecastSafetyRatio() {
     const setNotif = useSetAtom(notificationAtom);
+    const setError = useSetAtom(errorAtom);
     const invalidate = useInvalidateForecast();
     return useMutation<{ message: string }, ApiClientError, UpsertSafetyRatioRequestDTO>({
         mutationKey: ["forecast", "safety-ratio"],
@@ -2126,11 +2416,13 @@ export function useFormForecastSafetyRatio() {
             setNotif({ title: "%SAFETY", message: "Safety ratio diperbarui" });
             invalidate();
         },
+        onError: (err) => setError({ message: err.message || "Gagal memperbarui safety ratio" }),
     });
 }
 
 export function useActionFinalizeForecast() {
     const setNotif = useSetAtom(notificationAtom);
+    const setError = useSetAtom(errorAtom);
     const invalidate = useInvalidateForecast();
     return useMutation<{ count: number }, ApiClientError, FinalizeForecastRequestDTO>({
         mutationKey: ["forecast", "finalize"],
@@ -2139,11 +2431,13 @@ export function useActionFinalizeForecast() {
             setNotif({ title: "Finalize", message: `${data.count} periode di-lock` });
             invalidate();
         },
+        onError: (err) => setError({ message: err.message || "Gagal finalize periode" }),
     });
 }
 
 export function useActionDeleteForecastPeriod() {
     const setNotif = useSetAtom(notificationAtom);
+    const setError = useSetAtom(errorAtom);
     const invalidate = useInvalidateForecast();
     return useMutation<{ count: number }, ApiClientError, DeleteForecastByPeriodQueryDTO>({
         mutationKey: ["forecast", "delete-period"],
@@ -2152,11 +2446,31 @@ export function useActionDeleteForecastPeriod() {
             setNotif({ title: "Hapus Periode", message: "Forecast periode dihapus" });
             invalidate();
         },
+        onError: (err) => setError({ message: err.message || "Gagal menghapus periode" }),
+    });
+}
+
+// forecastService.resetByFg existed with no hook wrapping it — an orphaned
+// service function, same class of gap as the mutation hooks above having no
+// onError. Added here so Task 19b's per-row Reset control has a hook to call.
+export function useActionResetForecast() {
+    const setNotif = useSetAtom(notificationAtom);
+    const setError = useSetAtom(errorAtom);
+    const invalidate = useInvalidateForecast();
+    return useMutation<{ forecast: number; safety_stock: number }, ApiClientError, string>({
+        mutationKey: ["forecast", "reset"],
+        mutationFn: (fg_id) => forecastService.resetByFg(fg_id),
+        onSuccess: () => {
+            setNotif({ title: "Reset Forecast", message: "Data forecast FG ini direset" });
+            invalidate();
+        },
+        onError: (err) => setError({ message: err.message || "Gagal reset forecast" }),
     });
 }
 
 export function useFormForecastSettings() {
     const setNotif = useSetAtom(notificationAtom);
+    const setError = useSetAtom(errorAtom);
     const invalidate = useInvalidateForecast();
     return useMutation<ForecastSettingResponseDTO, ApiClientError, ForecastSettingRequestDTO>({
         mutationKey: ["forecast", "settings"],
@@ -2165,6 +2479,7 @@ export function useFormForecastSettings() {
             setNotif({ title: "Pengaturan Forecast", message: "Pengaturan disimpan" });
             invalidate();
         },
+        onError: (err) => setError({ message: err.message || "Gagal menyimpan pengaturan" }),
     });
 }
 ```
@@ -2198,21 +2513,16 @@ an explicit <ResponseDTO, ApiClientError, RequestDTO> generic (F004)."
 ```tsx
 // apps/web/src/features/forecast/components/index.tsx
 import { useState } from "react";
-import { useSearch, useNavigate } from "@tanstack/react-router";
-import { useForecast } from "../use.forecast";
+import { useForecast, useForecastTableState } from "../use.forecast";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { RunForecastDialog } from "./run-dialog";
-import type { QueryForecastDTO } from "../forecast.schema";
-
-const ROUTE_ID = "/(application)/forecast/";
 
 export function ForecastList() {
-    const search = useSearch({ from: ROUTE_ID }) as QueryForecastDTO;
-    const navigate = useNavigate({ from: ROUTE_ID });
-    const { forecasts, isLoading } = useForecast(search);
+    const { search, setSearch, queryParams } = useForecastTableState();
+    const { forecasts, isLoading } = useForecast(queryParams);
     const [runOpen, setRunOpen] = useState(false);
 
     return (
@@ -2226,8 +2536,8 @@ export function ForecastList() {
 
             <Input
                 placeholder="Cari kode / nama FG..."
-                defaultValue={search.search ?? ""}
-                onChange={(e) => navigate({ search: (prev) => ({ ...prev, search: e.target.value || undefined, page: 1 }) })}
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
                 className="max-w-sm"
             />
 
@@ -2247,7 +2557,7 @@ export function ForecastList() {
                             </tr>
                         </thead>
                         <tbody>
-                            {forecasts?.data.map((row) => (
+                            {forecasts?.items.map((row) => (
                                 <tr key={row.fg_id} className="border-t border-zinc-200 dark:border-zinc-800">
                                     <td className="p-3">{row.fg_code}</td>
                                     <td className="p-3">{row.fg_name}</td>
@@ -2278,6 +2588,122 @@ Expected: no output (the `RunForecastDialog` import resolves once Task 19 lands 
 ```bash
 git add apps/web/src/features/forecast/components/index.tsx
 git commit -m "feat(forecast): FE list page"
+```
+
+---
+
+### Task 18b: FE UI — Inline manual override (missing from the original plan)
+
+**REQUIRED SKILL:** `frontend-ui-design`
+
+Spec Product Decision #3 requires "full parity... manual override (`updateManual`, `upsertSafetyRatio`) + finalize/lock + reset, all in one plan" — the original Task 18 built only Run + list, leaving `useFormForecastManualUpdate`/`useActionResetForecast` with zero UI consumers. This task wires the actionable-period `final_forecast` override + per-row reset. **Safety-ratio (`add_ss_ratio`) inline editing is explicitly deferred** — `ResponseForecastSchema.safety_stock_summary` doesn't expose the current `FGSafetyStock.additional_ratio` value, so there's nothing to pre-fill the input with; adding that field is a schema-layer change, out of scope for a UI task. Track it as a follow-up, don't half-build an input that always shows 0 regardless of actual state.
+
+**Files:**
+- Create: `apps/web/src/features/forecast/components/manual-override-cell.tsx`
+- Modify: `apps/web/src/features/forecast/components/index.tsx`
+
+- [ ] **Step 1: Write the editable cell**
+
+```tsx
+// apps/web/src/features/forecast/components/manual-override-cell.tsx
+import { useState } from "react";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
+import { Can } from "@/components/auth/can";
+import { PERMISSIONS } from "@/shared/permissions";
+import { useFormForecastManualUpdate, useActionResetForecast } from "../use.forecast";
+import type { ResponseForecastDTO } from "@erp/shared/forecast/forecast.schema";
+
+type Props = { fg_id: string; month: ResponseForecastDTO["monthly_data"][number] };
+
+// Editable only for the actionable period, and only while it's still
+// DRAFT/ADJUSTED — a FINALIZED period is locked (BE returns 409 on
+// manual-update; this disables the control before the round-trip instead
+// of letting the user hit that wall).
+export function ManualOverrideCell({ fg_id, month }: Props) {
+    const manualUpdate = useFormForecastManualUpdate();
+    const [value, setValue] = useState(() => String(Math.round(month.final_forecast)));
+    const locked = month.status === "FINALIZED";
+
+    if (!month.is_actionable) return <span>{month.final_forecast.toFixed(0)}</span>;
+    if (locked) return <span className="text-zinc-400" title="Periode sudah di-finalize">{month.final_forecast.toFixed(0)}</span>;
+
+    const commit = () => {
+        const parsed = Number(value);
+        if (!Number.isFinite(parsed) || parsed < 0 || Math.round(parsed) === Math.round(month.final_forecast)) {
+            setValue(String(Math.round(month.final_forecast)));
+            return;
+        }
+        manualUpdate.mutate({ fg_id, month: month.month, year: month.year, final_forecast: parsed });
+    };
+
+    return (
+        <Can perm={PERMISSIONS.forecast.adjust} fallback={<span>{month.final_forecast.toFixed(0)}</span>}>
+            <Input
+                type="number" min={0} value={value}
+                onChange={(e) => setValue(e.target.value)}
+                onBlur={commit}
+                onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+                disabled={manualUpdate.isPending}
+                className="h-8 w-28 text-right"
+            />
+        </Can>
+    );
+}
+
+export function ResetForecastButton({ fg_id }: { fg_id: string }) {
+    const reset = useActionResetForecast();
+    return (
+        <Can perm={PERMISSIONS.forecast.adjust}>
+            <Button
+                variant="ghost" size="sm"
+                disabled={reset.isPending}
+                onClick={() => {
+                    if (confirm("Reset seluruh data forecast untuk FG ini?")) reset.mutate(fg_id);
+                }}
+            >
+                Reset
+            </Button>
+        </Can>
+    );
+}
+```
+
+- [ ] **Step 2: Wire into the list table**
+
+In `apps/web/src/features/forecast/components/index.tsx`, add two columns — "Final Forecast (Bulan Aktif)" (editable) and "Aksi" (reset) — and derive the actionable month from `row.monthly_data`:
+
+```tsx
+import { ManualOverrideCell, ResetForecastButton } from "./manual-override-cell";
+// ...inside the <thead><tr>, after "Need Produce":
+<th className="p-3 text-right">Final Forecast (Bulan Aktif)</th>
+<th className="p-3 text-center">Aksi</th>
+// ...inside the row map, after the need_produce <td>:
+<td className="p-3 text-right">
+    {(() => {
+        const actionable = row.monthly_data.find((m) => m.is_actionable);
+        return actionable ? <ManualOverrideCell fg_id={row.fg_id} month={actionable} /> : "-";
+    })()}
+</td>
+<td className="p-3 text-center"><ResetForecastButton fg_id={row.fg_id} /></td>
+```
+
+- [ ] **Step 3: Type-check**
+
+Run: `cd apps/web && bunx tsc --noEmit 2>&1 | rtk grep "features/forecast/components"`
+Expected: no output.
+
+- [ ] **Step 4: Commit**
+
+```bash
+git add apps/web/src/features/forecast/components/manual-override-cell.tsx apps/web/src/features/forecast/components/index.tsx
+git commit -m "feat(forecast): FE inline manual override + per-FG reset
+
+Closes the gap where useFormForecastManualUpdate/useActionResetForecast
+had no UI consumer, despite spec Product Decision #3 requiring manual
+override + reset in Fase 1. Safety-ratio inline editing deferred —
+ResponseForecastSchema doesn't expose the current additional_ratio value
+to pre-fill from."
 ```
 
 ---
@@ -2371,6 +2797,105 @@ Expected: no output.
 ```bash
 git add apps/web/src/features/forecast/components/run-dialog.tsx
 git commit -m "feat(forecast): FE run dialog"
+```
+
+---
+
+### Task 19b: FE UI — Finalize period control (missing from the original plan)
+
+**REQUIRED SKILL:** `frontend-ui-design`
+
+Second half of the Product Decision #3 gap — `useActionFinalizeForecast` had no UI consumer. A period-level action (not per-row), so it lives in the list toolbar next to "Run Forecast", defaulting to the currently-viewed period (`start_month`/`start_year` from table state, falling back to the current month — same default `get()` uses on the BE).
+
+**Files:**
+- Create: `apps/web/src/features/forecast/components/finalize-dialog.tsx`
+- Modify: `apps/web/src/features/forecast/components/index.tsx`
+
+- [ ] **Step 1: Write the dialog**
+
+```tsx
+// apps/web/src/features/forecast/components/finalize-dialog.tsx
+import { useState } from "react";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { useActionFinalizeForecast } from "../use.forecast";
+
+type Props = { open: boolean; onOpenChange: (open: boolean) => void; defaultMonth: number; defaultYear: number };
+
+export function FinalizeForecastDialog({ open, onOpenChange, defaultMonth, defaultYear }: Props) {
+    const finalize = useActionFinalizeForecast();
+    const [month, setMonth] = useState(defaultMonth);
+    const [year, setYear] = useState(defaultYear);
+
+    const onConfirm = () => {
+        finalize.mutate({ month, year }, { onSuccess: () => onOpenChange(false) });
+    };
+
+    return (
+        <Dialog open={open} onOpenChange={onOpenChange}>
+            <DialogContent>
+                <DialogHeader>
+                    <DialogTitle>Finalize Periode Forecast</DialogTitle>
+                </DialogHeader>
+                <p className="text-sm text-zinc-500">
+                    Mengunci semua forecast DRAFT/ADJUSTED pada periode ini — tidak bisa di-run ulang atau
+                    di-adjust manual sampai periode di-reopen (hapus periode).
+                </p>
+                <div className="grid grid-cols-2 gap-4">
+                    <div>
+                        <Label htmlFor="fin-month">Bulan</Label>
+                        <Input id="fin-month" type="number" min={1} max={12} value={month} onChange={(e) => setMonth(Number(e.target.value))} />
+                    </div>
+                    <div>
+                        <Label htmlFor="fin-year">Tahun</Label>
+                        <Input id="fin-year" type="number" value={year} onChange={(e) => setYear(Number(e.target.value))} />
+                    </div>
+                </div>
+                <Button onClick={onConfirm} disabled={finalize.isPending} variant="destructive">
+                    {finalize.isPending ? "Memproses..." : "Finalize Periode"}
+                </Button>
+            </DialogContent>
+        </Dialog>
+    );
+}
+```
+
+- [ ] **Step 2: Wire the toolbar button**
+
+In `apps/web/src/features/forecast/components/index.tsx`, add next to the existing "Run Forecast" button:
+
+```tsx
+import { FinalizeForecastDialog } from "./finalize-dialog";
+// ...
+const [finalizeOpen, setFinalizeOpen] = useState(false);
+const now = new Date();
+// ...inside the toolbar div, next to the Run Forecast <Can>:
+<Can perm={PERMISSIONS.forecast.finalize}>
+    <Button variant="outline" onClick={() => setFinalizeOpen(true)}>Finalize Periode</Button>
+</Can>
+// ...next to <RunForecastDialog ... /> at the bottom:
+<FinalizeForecastDialog
+    open={finalizeOpen} onOpenChange={setFinalizeOpen}
+    defaultMonth={queryParams.start_month ?? now.getMonth() + 1}
+    defaultYear={queryParams.start_year ?? now.getFullYear()}
+/>
+```
+
+- [ ] **Step 3: Type-check**
+
+Run: `cd apps/web && bunx tsc --noEmit 2>&1 | rtk grep "features/forecast/components"`
+Expected: no output.
+
+- [ ] **Step 4: Commit**
+
+```bash
+git add apps/web/src/features/forecast/components/finalize-dialog.tsx apps/web/src/features/forecast/components/index.tsx
+git commit -m "feat(forecast): FE finalize-period control
+
+Closes the second Product Decision #3 gap — useActionFinalizeForecast
+had no UI consumer. Period-level toolbar action, gated forecast:finalize."
 ```
 
 ---
@@ -2532,20 +3057,26 @@ import { render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ForecastList } from "@/features/forecast/components";
 
-vi.mock("@tanstack/react-router", () => ({
-    useSearch: () => ({}),
-    useNavigate: () => vi.fn(),
-}));
-
+// ForecastList consumes useForecast + useForecastTableState from
+// use.forecast.ts — it no longer calls useSearch/useNavigate directly
+// (that logic moved into useForecastTableState), so this file mocks the
+// hooks module directly instead of @tanstack/react-router.
 vi.mock("@/features/forecast/use.forecast", () => ({
     useForecast: () => ({
         forecasts: {
-            data: [
+            items: [
                 { fg_id: "1", fg_code: "FG001", fg_name: "Parfum A", current_stock: 10, total_forecast: 120, safety_stock: 15, need_produce: 5 },
             ],
             total: 1,
+            page: 1,
+            take: 25,
         },
         isLoading: false,
+    }),
+    useForecastTableState: () => ({
+        search: "",
+        setSearch: vi.fn(),
+        queryParams: {},
     }),
 }));
 
