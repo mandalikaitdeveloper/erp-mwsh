@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../config/prisma.js";
-import { run, get, detail } from "../../modules/application/forecast/forecast.service.js";
+import { run, get, detail, updateManual, finalize, resetByFg } from "../../modules/application/forecast/forecast.service.js";
 
 const ACTOR = "forecast.service@test.local";
 const FG_PREFIX = "FC-SVC-";
@@ -137,5 +137,73 @@ describe("forecast.service.detail", () => {
         expect(result.monthly_data).toHaveLength(2);
         expect(result.safety_stock_summary).not.toBeNull();
         expect(typeof result.total_forecast).toBe("number");
+    });
+});
+
+const forecastFor = (year: number, month: number) => new Date(Date.UTC(year, month - 1, 1));
+
+describe("forecast.service.updateManual", () => {
+    test("throws ConflictError when the target period is FINALIZED", async () => {
+        const fg = await createFg("MU1");
+        await prisma.forecast.create({
+            data: {
+                fg_id: fg.id, month: 1, year: 2026, status: "FINALIZED", is_actionable: true,
+                base_forecast: 100, final_forecast: 100,
+                forecast_for: forecastFor(2026, 1), generated_in: new Date(),
+            },
+        });
+        await expect(
+            updateManual({ fg_id: fg.id, month: 1, year: 2026, additional_ratio: 5 }, ACTOR),
+        ).rejects.toThrow("sudah di-finalize");
+    });
+
+    test("throws NotFoundError when no row exists for the period", async () => {
+        const fg = await createFg("MU2");
+        await expect(
+            updateManual({ fg_id: fg.id, month: 1, year: 2026, additional_ratio: 5 }, ACTOR),
+        ).rejects.toThrow("belum di-run");
+    });
+});
+
+describe("forecast.service.finalize", () => {
+    test("flips DRAFT/ADJUSTED rows to FINALIZED for a period", async () => {
+        const fg1 = await createFg("FIN1");
+        const fg2 = await createFg("FIN2");
+        for (const fg of [fg1, fg2]) {
+            await prisma.forecast.create({
+                data: {
+                    fg_id: fg.id, month: 5, year: 2026, status: "DRAFT",
+                    base_forecast: 10, final_forecast: 10,
+                    forecast_for: forecastFor(2026, 5), generated_in: new Date(),
+                },
+            });
+        }
+        const result = await finalize({ month: 5, year: 2026 }, ACTOR);
+        expect(result.count).toBe(2);
+        const rows = await prisma.forecast.findMany({ where: { fg_id: { in: [fg1.id, fg2.id] } } });
+        expect(rows.every((r) => r.status === "FINALIZED")).toBe(true);
+        expect(rows.every((r) => r.updated_by === ACTOR)).toBe(true);
+    });
+});
+
+describe("forecast.service.resetByFg", () => {
+    test("deletes forecast + safety stock rows together via $transaction", async () => {
+        const fg = await createFg("RST1");
+        await prisma.forecast.create({
+            data: {
+                fg_id: fg.id, month: 6, year: 2026, base_forecast: 1, final_forecast: 1,
+                forecast_for: forecastFor(2026, 6), generated_in: new Date(),
+            },
+        });
+        await prisma.fGSafetyStock.create({
+            data: {
+                fg_id: fg.id, month: 6, year: 2026, mean_absolute_error: 0,
+                safety_stock_quantity: 0, safety_stock_ratio: 0, z_value_used: 1.65,
+            },
+        });
+
+        const result = await resetByFg(fg.id);
+        expect(result).toEqual({ forecast: 1, safety_stock: 1 });
+        expect(await prisma.forecast.count({ where: { fg_id: fg.id } })).toBe(0);
     });
 });

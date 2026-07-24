@@ -1,8 +1,19 @@
 import prisma from "../../../config/prisma.js";
 import { Prisma } from "@prisma/client";
-import { BadRequestError, NotFoundError } from "../../../lib/errors.js";
-import { RunForecastRequestSchema, QueryForecastSchema } from "./forecast.schema.js";
-import type { QueryForecastDTO, ResponseForecastDTO } from "./forecast.schema.js";
+import { BadRequestError, NotFoundError, ConflictError } from "../../../lib/errors.js";
+import { isPrismaUniqueError } from "../../../lib/prisma-errors.js";
+import { QueryForecastSchema, UpdateManualForecastRequestSchema, UpsertSafetyRatioRequestSchema, FinalizeForecastRequestSchema, DeleteForecastByPeriodQuerySchema } from "./forecast.schema.js";
+import type {
+    QueryForecastDTO,
+    ResponseForecastDTO,
+    FinalizeForecastRequestDTO,
+    DeleteForecastByPeriodQueryDTO,
+    UpdateManualForecastRequestDTO,
+    UpsertSafetyRatioRequestDTO,
+    ForecastSettingRequestDTO,
+    ForecastSettingResponseDTO,
+    RunForecastRequestDTO,
+} from "./forecast.schema.js";
 import type { PaginatedResponse } from "../../../types/index.js";
 import { GetPagination } from "../../../lib/utils/pagination.js";
 import { runForecastEngine, type ForecastModelKey } from "./forecast.engine.js";
@@ -34,8 +45,12 @@ const getSetting = async () => {
     return setting ?? { use_lead_time: false };
 };
 
-export const run = async (body: unknown, actorEmail: string) => {
-    const { fg_id, start_year, start_month, horizon, model_used } = RunForecastRequestSchema.parse(body);
+export const run = async (body: RunForecastRequestDTO, actorEmail: string) => {
+    const fg_id = body.fg_id;
+    const start_year = Number(body.start_year);
+    const start_month = Number(body.start_month);
+    const horizon = Number(body.horizon ?? 12);
+    const model_used = (body.model_used ?? "AUTO") as ForecastModelKey;
 
     const anchor = shiftMonth(start_year, start_month, -1);
     const monthsRange = Array.from({ length: horizon }, (_, i: number) => shiftMonth(start_year, start_month, i));
@@ -104,7 +119,7 @@ export const run = async (body: unknown, actorEmail: string) => {
         const lastActual = rawHistory[rawHistory.length - 1] ?? 0;
 
         const { forecasted, modelActuallyUsed, mae: engineMae } = runForecastEngine(
-            model_used as ForecastModelKey,
+            model_used,
             engineHistory.length >= 2 ? engineHistory : [0, 0],
             horizon,
         );
@@ -381,4 +396,149 @@ export const detail = async (
     ]);
 
     return buildForecastResponse(fg, monthsWindow, forecasts, ss, Number(currentStockRows[0]?._sum.qty ?? 0));
+};
+
+export const updateManual = async (body: unknown, actorEmail: string) => {
+    const { fg_id, month, year, final_forecast, additional_ratio } = UpdateManualForecastRequestSchema.parse(body);
+
+    const existing = await prisma.forecast.findFirst({ where: { fg_id, month, year, is_latest: true } });
+    if (!existing) throw new NotFoundError("Forecast untuk periode ini belum di-run");
+    const ss = await prisma.fGSafetyStock.findFirst({ where: { fg_id, month, year } });
+
+    const resolvedBase = final_forecast ?? Number(existing.base_forecast);
+    const resolvedRatio = additional_ratio ?? Number(existing.additional_ratio ?? 0);
+    const ssRatio = ss ? Number(ss.safety_stock_ratio) : 0;
+    const resolvedFinal = existing.is_actionable
+        ? resolvedBase * (1 + (ssRatio + resolvedRatio) / 100)
+        : resolvedBase * (1 + resolvedRatio / 100);
+
+    try {
+        await prisma.$transaction(async (tx) => {
+            const result = await tx.forecast.updateMany({
+                where: { fg_id, month, year, is_latest: true, status: { not: "FINALIZED" } },
+                data: {
+                    base_forecast: resolvedBase, final_forecast: resolvedFinal,
+                    additional_ratio: resolvedRatio, status: "ADJUSTED",
+                    trend: trend(resolvedFinal, resolvedBase), adjusted_at: new Date(),
+                    updated_by: actorEmail,
+                },
+            });
+            if (result.count === 0) throw new ConflictError(`Periode ${month}/${year} sudah di-finalize, reopen dulu`);
+
+            if (existing.is_actionable) {
+                await tx.fGSafetyStock.upsert({
+                    where: { fg_id_month_year: { fg_id, month, year } },
+                    create: {
+                        fg_id, month, year, mean_absolute_error: 0, safety_stock_quantity: 0,
+                        safety_stock_ratio: 0, z_value_used: 1.65, additional_ratio: resolvedRatio,
+                        need_produce: 0,
+                    },
+                    update: { additional_ratio: resolvedRatio },
+                });
+            }
+        });
+    } catch (err) {
+        if (err instanceof ConflictError) throw err;
+        if (isPrismaUniqueError(err)) throw new ConflictError("Safety stock periode ini sedang diproses request lain, coba lagi");
+        throw err;
+    }
+
+    return { message: "Forecast berhasil diperbarui secara manual." };
+};
+
+export const upsertSafetyRatio = async (body: unknown, actorEmail: string) => {
+    const { fg_id, month, year, add_ss_ratio } = UpsertSafetyRatioRequestSchema.parse(body);
+
+    const existing = await prisma.forecast.findFirst({ where: { fg_id, month, year, is_latest: true } });
+    if (!existing) throw new NotFoundError("Forecast untuk periode ini belum di-run");
+    const resolvedBase = Number(existing.base_forecast);
+
+    try {
+        await prisma.$transaction(async (tx) => {
+            const ss = await tx.fGSafetyStock.upsert({
+                where: { fg_id_month_year: { fg_id, month, year } },
+                create: {
+                    fg_id, month, year, mean_absolute_error: 0, safety_stock_quantity: 0,
+                    safety_stock_ratio: 0, z_value_used: 1.65, additional_ratio: add_ss_ratio, need_produce: 0,
+                },
+                update: { additional_ratio: add_ss_ratio },
+            });
+            const ssRatio = Number(ss.safety_stock_ratio);
+            const resolvedFinal = resolvedBase * (1 + (ssRatio + add_ss_ratio) / 100);
+
+            const result = await tx.forecast.updateMany({
+                where: { fg_id, month, year, is_latest: true, status: { not: "FINALIZED" } },
+                data: { additional_ratio: add_ss_ratio, final_forecast: resolvedFinal, status: "ADJUSTED", updated_by: actorEmail },
+            });
+            if (result.count === 0) throw new ConflictError(`Periode ${month}/${year} sudah di-finalize, reopen dulu`);
+        });
+    } catch (err) {
+        if (err instanceof ConflictError) throw err;
+        if (isPrismaUniqueError(err)) throw new ConflictError("Safety stock periode ini sedang diproses request lain, coba lagi");
+        throw err;
+    }
+
+    return { message: "Safety ratio berhasil diperbarui." };
+};
+
+export const finalize = async (data: unknown, actorEmail: string) => {
+    const { month, year } = FinalizeForecastRequestSchema.parse(data);
+    const result = await prisma.forecast.updateMany({
+        where: { month, year, status: { in: ["DRAFT", "ADJUSTED"] }, is_latest: true },
+        data: { status: "FINALIZED", updated_by: actorEmail },
+    });
+    return { count: result.count };
+};
+
+export const deleteByPeriod = async (data: unknown) => {
+    const { month, year } = DeleteForecastByPeriodQuerySchema.parse(data);
+    const result = await prisma.forecast.deleteMany({ where: { month, year } });
+    return { count: result.count };
+};
+
+export const resetByFg = async (fg_id: string) => {
+    const [forecastResult, safetyStockResult] = await prisma.$transaction([
+        prisma.forecast.deleteMany({ where: { fg_id } }),
+        prisma.fGSafetyStock.deleteMany({ where: { fg_id } }),
+    ]);
+    return { forecast: forecastResult.count, safety_stock: safetyStockResult.count };
+};
+
+export const getSettingResponse = async (): Promise<ForecastSettingResponseDTO> => {
+    const setting = await prisma.$transaction(async (tx) => {
+        try {
+            return await tx.forecastSetting.upsert({
+                where: { id: 1 }, create: { id: 1, use_lead_time: false }, update: {},
+            });
+        } catch (err) {
+            if (isPrismaUniqueError(err)) {
+                return await tx.forecastSetting.findUniqueOrThrow({ where: { id: 1 } });
+            }
+            throw err;
+        }
+    });
+    return { use_lead_time: setting.use_lead_time, updated_by: setting.updated_by, updated_at: setting.updated_at };
+};
+
+export const updateSetting = async (
+    body: ForecastSettingRequestDTO,
+    actorEmail: string,
+): Promise<ForecastSettingResponseDTO> => {
+    const setting = await prisma.$transaction(async (tx) => {
+        try {
+            return await tx.forecastSetting.upsert({
+                where: { id: 1 },
+                create: { id: 1, use_lead_time: body.use_lead_time, updated_by: actorEmail },
+                update: { use_lead_time: body.use_lead_time, updated_by: actorEmail },
+            });
+        } catch (err) {
+            if (isPrismaUniqueError(err)) {
+                return await tx.forecastSetting.update({
+                    where: { id: 1 }, data: { use_lead_time: body.use_lead_time, updated_by: actorEmail },
+                });
+            }
+            throw err;
+        }
+    });
+    return { use_lead_time: setting.use_lead_time, updated_by: setting.updated_by, updated_at: setting.updated_at };
 };
