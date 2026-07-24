@@ -134,8 +134,8 @@ model Forecast {
   fg FinishGood @relation(fields: [fg_id], references: [id], onDelete: Cascade)
 
   @@unique([fg_id, month, year])
-  @@index([fg_id, year, month])
-  @@index([year, month, is_latest])
+  @@index([is_latest, status, year, month])
+  @@index([year, month, need_produce])
   @@map("forecasts")
 }
 
@@ -189,12 +189,27 @@ general).
 
 ### Index justification (backend-database gate)
 
-- `Forecast`: `@@unique([fg_id, month, year])` is the natural key (also
-  serves as the upsert conflict target); `@@index([fg_id, year, month])` for
-  per-FG history reads; `@@index([year, month, is_latest])` for the list
-  endpoint's period-window query.
+- `Forecast`: `@@unique([fg_id, month, year])` is the natural key, the
+  upsert conflict target, AND (since `fg_id` leads the composite) already
+  serves every per-FG lookup — including batched `fg_id IN (...)` reads with
+  trailing `month`/`year` equality (`detail`, the bulk fetch inside `run`,
+  reset). A separate `@@index([fg_id, ...])` would be a dead duplicate of
+  this unique index, so none is added.
+- `@@index([is_latest, status, year, month])` — the list endpoint
+  (`QueryForecastSchema`) always filters `is_latest: true` (equality, every
+  call) and optionally `status` (equality) within a `year`/`month` period
+  window; equality columns lead the composite ahead of the range columns.
+- `@@index([year, month, need_produce])` — supports sorting the list by
+  reorder urgency (`need_produce` desc) within a period, the one sort the
+  Frontend section calls out. **Default sort is by FG `code`/`name`
+  (join-side, already indexed by the `inventory/fg` module — no new index
+  needed here)**; `need_produce` is the only alternate sort this feature
+  introduces, so it gets its own composite rather than being left
+  unindexed.
 - `FGSafetyStock`: `@@unique([fg_id, month, year])` — same shape, one row per
-  FG per period, used both as lookup key and upsert conflict target.
+  FG per period, used both as lookup key (including batched `fg_id IN (...)`
+  reads) and upsert conflict target. No additional index needed for the same
+  reason as `Forecast` above.
 
 ## Shared Contracts (`@erp/shared/src/forecast/forecast.schema.ts`)
 
@@ -217,6 +232,8 @@ export const RunForecastRequestSchema = z.object({
 export const QueryForecastSchema = z.object({
   search: z.string().optional(),
   status: z.enum(["DRAFT", "FINALIZED", "ADJUSTED"]).optional(),
+  sortBy: z.enum(["code", "need_produce"]).default("code"),
+  sortOrder: z.enum(["asc", "desc"]).default("asc"),
   page: z.coerce.number().int().positive().default(1),
   take: z.coerce.number().int().positive().max(500).default(25),
   horizon: z.coerce.number().int().min(1).max(12).default(12),
@@ -427,7 +444,7 @@ pattern matches existing `inventory:fg-forecast:*` gating in
 | Route default export (R006) | yes | `forecast.route.ts` exports the Hono instance as default. |
 | DB-isolation — only service touches prisma (D1) | yes | Only `forecast.service.ts` imports `@prisma/client`/`config/prisma`; `engine.ts` is pure math, no Prisma import. |
 | Layer direction / naming / cycles (L1-L3, N1/N2, B1, C1, C2, S1) | yes | route → controller → service → schema; standard 4-file suffixes; no import of `inventory/**` services (reads via own Prisma queries against shared models only). |
-| Index design (backend-database) | yes | See "Index justification" above — `@@unique`/`@@index` named per query pattern. |
+| Index design (backend-database) | yes | See "Index justification" above — `@@unique`/`@@index` named per query pattern; `sortBy`/`sortOrder` added to `QueryForecastSchema` and backed by `@@index([year, month, need_produce])` so the sort column isn't left unindexed (caught during `/backend-database` review). |
 | Raw SQL safety (backend-service §B) | yes | Bulk upsert uses parameterized `Prisma.sql` + `Prisma.join` + `$executeRaw` (matching `fg/import/bulk/bulk.upsert.ts`), explicitly NOT the reference's `$executeRawUnsafe` string-interpolation pattern — flagged and rejected during brainstorming. |
 | HTTP status codes (backend-controller-routes) | yes | See Error Catalog — 200/201/400/404/409 matrix, no manual 500. |
 | Type safety — no any, Record<string, any>, bare Function (R001) | yes | Raw query rows get explicit row types; engine functions are fully typed `number[]` in/out. |
