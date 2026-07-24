@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../config/prisma.js";
-import { run } from "../../modules/application/forecast/forecast.service.js";
+import { run, get, detail } from "../../modules/application/forecast/forecast.service.js";
 
 const ACTOR = "forecast.service@test.local";
 const FG_PREFIX = "FC-SVC-";
@@ -74,5 +74,68 @@ describe("forecast.service.run", () => {
         await expect(
             run({ fg_id: fg.id, start_month: 1, start_year: 2026, horizon: 3, model_used: "AUTO" }, ACTOR),
         ).rejects.toThrow("Tidak ada data issuance");
+    });
+});
+
+describe("forecast.service.get", () => {
+    test("returns empty items when search matches no FG", async () => {
+        const result = await get({
+            search: `${FG_PREFIX}NOPE`, start_month: 1, start_year: 2026, horizon: 3,
+            page: 1, take: 25, sortBy: "code", sortOrder: "asc",
+        });
+        expect(result.items).toEqual([]);
+        expect(result.total).toBe(0);
+        expect(result.page).toBe(1);
+        expect(result.take).toBe(25);
+    });
+
+    test("sortBy=need_produce paginates from Forecast, not FinishGood — FGs never run() for the anchor period drop out", async () => {
+        const withForecast = await createFg("NP1");
+        const withoutForecast = await createFg("NP2");
+        const channel = await createChannel("NP1");
+        for (let i = 0; i < 12; i++) {
+            await prisma.fGIssuance.create({
+                data: { fg_id: withForecast.id, channel_id: channel.id, year: 2025, month: i + 1, qty: 50, created_by: ACTOR },
+            });
+        }
+        await run({ fg_id: withForecast.id, start_month: 1, start_year: 2026, horizon: 1, model_used: "AUTO" }, ACTOR);
+
+        const result = await get({
+            search: FG_PREFIX, start_month: 1, start_year: 2026, horizon: 1,
+            page: 1, take: 25, sortBy: "need_produce", sortOrder: "desc",
+        });
+        expect(result.total).toBe(1);
+        expect(result.items.map((d) => d.fg_id)).toEqual([withForecast.id]);
+        expect(result.items.some((d) => d.fg_id === withoutForecast.id)).toBe(false);
+    });
+});
+
+describe("forecast.service.detail", () => {
+    test("throws NotFoundError when the FG doesn't exist", async () => {
+        await expect(detail(crypto.randomUUID(), 1, 2026)).rejects.toThrow("FG tidak ditemukan");
+    });
+
+    test("throws NotFoundError when the FG exists but hasn't been run() for the period", async () => {
+        const fg = await createFg("DT1");
+        await expect(detail(fg.id, 1, 2026)).rejects.toThrow("belum di-run");
+    });
+
+    test("returns the full ResponseForecastDTO shape, not a raw Forecast row", async () => {
+        const fg = await createFg("DT2");
+        const channel = await createChannel("DT2");
+        for (let i = 0; i < 12; i++) {
+            await prisma.fGIssuance.create({
+                data: { fg_id: fg.id, channel_id: channel.id, year: 2025, month: i + 1, qty: 80, created_by: ACTOR },
+            });
+        }
+        await run({ fg_id: fg.id, start_month: 1, start_year: 2026, horizon: 2, model_used: "AUTO" }, ACTOR);
+
+        const result = await detail(fg.id, 1, 2026, 2);
+        expect(result.fg_id).toBe(fg.id);
+        expect(result.fg_code).toBe(fg.code);
+        expect(result.fg_name).toBe(fg.name);
+        expect(result.monthly_data).toHaveLength(2);
+        expect(result.safety_stock_summary).not.toBeNull();
+        expect(typeof result.total_forecast).toBe("number");
     });
 });

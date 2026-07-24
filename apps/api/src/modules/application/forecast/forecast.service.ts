@@ -1,7 +1,10 @@
 import prisma from "../../../config/prisma.js";
 import { Prisma } from "@prisma/client";
 import { BadRequestError, NotFoundError } from "../../../lib/errors.js";
-import { RunForecastRequestSchema } from "./forecast.schema.js";
+import { RunForecastRequestSchema, QueryForecastSchema } from "./forecast.schema.js";
+import type { QueryForecastDTO, ResponseForecastDTO } from "./forecast.schema.js";
+import type { PaginatedResponse } from "../../../types/index.js";
+import { GetPagination } from "../../../lib/utils/pagination.js";
 import { runForecastEngine, type ForecastModelKey } from "./forecast.engine.js";
 
 const FG_SELECT = {
@@ -221,4 +224,161 @@ export const run = async (body: unknown, actorEmail: string) => {
     });
 
     return { message: `Forecast berhasil disimpan: ${batch.length} record.`, processed_records: batch.length, skipped_fgs: skipped };
+};
+
+const buildFGSearchWhere = (query: QueryForecastDTO): Prisma.FinishGoodWhereInput => ({
+    deleted_at: null,
+    ...(query.search && { OR: [
+        { name: { contains: query.search, mode: "insensitive" as const } },
+        { code: { contains: query.search, mode: "insensitive" as const } },
+    ] }),
+});
+
+export const get = async (
+    rawQuery: QueryForecastDTO,
+): Promise<PaginatedResponse<ResponseForecastDTO, QueryForecastDTO>> => {
+    const query = QueryForecastSchema.parse(rawQuery);
+    const now = new Date();
+    const anchorMonth = query.start_month ?? now.getUTCMonth() + 1;
+    const anchorYear = query.start_year ?? now.getUTCFullYear();
+    const horizon = query.horizon ?? 12;
+    const monthsWindow = Array.from({ length: horizon }, (_, i) => shiftMonth(anchorYear, anchorMonth, i));
+    const { skip, take } = GetPagination(Number(query.page ?? 1), Number(query.take ?? 25));
+    const page = Number(query.page ?? 1);
+    const fgWhere = buildFGSearchWhere(query);
+
+    let fgIds: string[];
+    let total: number;
+
+    if (query.sortBy === "need_produce") {
+        const forecastWhere: Prisma.ForecastWhereInput = {
+            year: anchorYear, month: anchorMonth, is_latest: true,
+            ...(query.status && { status: query.status }),
+            fg: fgWhere,
+        };
+        total = await prisma.forecast.count({ where: forecastWhere });
+        if (total === 0) return { items: [], total: 0, page, take, query };
+        const forecastPage = await prisma.forecast.findMany({
+            where: forecastWhere, skip, take,
+            orderBy: { need_produce: query.sortOrder ?? "asc" },
+            select: { fg_id: true },
+        });
+        fgIds = forecastPage.map((p) => p.fg_id);
+    } else {
+        total = await prisma.finishGood.count({ where: fgWhere });
+        if (total === 0) return { items: [], total: 0, page, take, query };
+        const fgPage = await prisma.finishGood.findMany({
+            where: fgWhere, skip, take,
+            orderBy: { [query.sortBy ?? "code"]: query.sortOrder ?? "asc" },
+            select: { id: true },
+        });
+        fgIds = fgPage.map((p) => p.id);
+    }
+
+    const fgs = await prisma.finishGood.findMany({ where: { id: { in: fgIds } }, select: { ...FG_SELECT } });
+    const fgById = new Map(fgs.map((f) => [f.id, f]));
+    const orderedFgs = fgIds.map((id) => fgById.get(id)).filter((f): f is SelectedFG => f !== undefined);
+
+    const [forecasts, safetyStocks, currentStockRows] = await Promise.all([
+        prisma.forecast.findMany({
+            where: {
+                fg_id: { in: fgIds }, is_latest: true,
+                ...(query.status && { status: query.status }),
+                OR: monthsWindow.map((m) => ({ year: m.year, month: m.month })),
+            },
+        }),
+        prisma.fGSafetyStock.findMany({ where: { fg_id: { in: fgIds }, month: anchorMonth, year: anchorYear } }),
+        prisma.fGStock.groupBy({
+            by: ["fg_id"] as ["fg_id"], _sum: { qty: true },
+            where: { fg_id: { in: fgIds }, period_month: monthDate(anchorYear, anchorMonth) },
+        }),
+    ]);
+
+    const forecastsByFg = new Map<string, typeof forecasts>();
+    for (const f of forecasts) {
+        const arr = forecastsByFg.get(f.fg_id) ?? [];
+        arr.push(f);
+        forecastsByFg.set(f.fg_id, arr);
+    }
+    const ssByFg = new Map(safetyStocks.map((s) => [s.fg_id, s]));
+    const stockByFg = new Map<string, number>(currentStockRows.map((r) => [r.fg_id, Number(r._sum.qty ?? 0)] as [string, number]));
+
+    const items: ResponseForecastDTO[] = orderedFgs.map((fg) =>
+        buildForecastResponse(fg, monthsWindow, forecastsByFg.get(fg.id) ?? [], ssByFg.get(fg.id) ?? null, stockByFg.get(fg.id) ?? 0),
+    );
+
+    return { items, total, page, take, query };
+};
+
+type ForecastRow = Awaited<ReturnType<typeof prisma.forecast.findMany>>[number];
+type SafetyStockRow = Awaited<ReturnType<typeof prisma.fGSafetyStock.findFirst>>;
+
+function buildForecastResponse(
+    fg: SelectedFG,
+    monthsWindow: { month: number; year: number }[],
+    fgForecasts: ForecastRow[],
+    ss: SafetyStockRow,
+    currentStock: number,
+): ResponseForecastDTO {
+    const monthly_data = monthsWindow.map((m) => {
+        const f = fgForecasts.find((x) => x.month === m.month && x.year === m.year);
+        const baseFc = Number(f?.base_forecast ?? 0);
+        const perMonthAddRatio = Number(f?.additional_ratio ?? 0);
+        const isActionable = f?.is_actionable ?? false;
+        const ssRatio = ss ? Number(ss.safety_stock_ratio) : 0;
+        const finalFc = isActionable
+            ? baseFc * (1 + (ssRatio + perMonthAddRatio) / 100)
+            : baseFc * (1 + perMonthAddRatio / 100);
+        return {
+            month: m.month, year: m.year, base_forecast: baseFc, final_forecast: finalFc,
+            trend: f?.trend ?? "STABLE", status: f?.status ?? null, is_actionable: isActionable,
+            additional_ratio: perMonthAddRatio, system_ratio: Number(f?.system_ratio ?? 0),
+            model_used: f?.model_used ?? null, actual_sales: null,
+        };
+    });
+
+    const totalForecast = monthly_data.reduce((sum, m) => sum + m.final_forecast, 0);
+    const safetyStockQty = ss ? Number(ss.safety_stock_quantity) : 0;
+
+    return {
+        fg_id: fg.id, fg_code: fg.code, fg_name: fg.name,
+        z_value: Number(fg.forecast_param?.z_value ?? 1.65),
+        lead_time: fg.forecast_param?.lead_time ?? 30,
+        current_stock: currentStock,
+        need_produce: ss ? Number(ss.need_produce) : 0,
+        total_forecast: totalForecast,
+        safety_stock: safetyStockQty,
+        total_demand: totalForecast + safetyStockQty,
+        monthly_data,
+        safety_stock_summary: ss ? {
+            safety_stock_quantity: Number(ss.safety_stock_quantity),
+            safety_stock_ratio: Number(ss.safety_stock_ratio),
+            mean_absolute_error: Number(ss.mean_absolute_error),
+            last_updated: ss.updated_at,
+        } : null,
+    };
+}
+
+export const detail = async (
+    fg_id: string, month: number, year: number, horizon = 12,
+): Promise<ResponseForecastDTO> => {
+    const fg = await prisma.finishGood.findUnique({ where: { id: fg_id }, select: { ...FG_SELECT } });
+    if (!fg) throw new NotFoundError("FG tidak ditemukan / tidak aktif");
+
+    const anchorForecast = await prisma.forecast.findFirst({ where: { fg_id, month, year, is_latest: true } });
+    if (!anchorForecast) throw new NotFoundError("Forecast untuk periode ini belum di-run");
+
+    const monthsWindow = Array.from({ length: horizon }, (_, i) => shiftMonth(year, month, i));
+    const [forecasts, ss, currentStockRows] = await Promise.all([
+        prisma.forecast.findMany({
+            where: { fg_id, is_latest: true, OR: monthsWindow.map((m) => ({ year: m.year, month: m.month })) },
+        }),
+        prisma.fGSafetyStock.findFirst({ where: { fg_id, month, year } }),
+        prisma.fGStock.groupBy({
+            by: ["fg_id"] as ["fg_id"], _sum: { qty: true },
+            where: { fg_id, period_month: monthDate(year, month) },
+        }),
+    ]);
+
+    return buildForecastResponse(fg, monthsWindow, forecasts, ss, Number(currentStockRows[0]?._sum.qty ?? 0));
 };
