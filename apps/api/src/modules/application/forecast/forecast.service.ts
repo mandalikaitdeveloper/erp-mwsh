@@ -2,13 +2,6 @@ import prisma from "../../../config/prisma.js";
 import { Prisma } from "@prisma/client";
 import { BadRequestError, NotFoundError, ConflictError } from "../../../lib/errors.js";
 import { isPrismaUniqueError } from "../../../lib/prisma-errors.js";
-import {
-    QueryForecastSchema,
-    UpdateManualForecastRequestSchema,
-    UpsertSafetyRatioRequestSchema,
-    FinalizeForecastRequestSchema,
-    DeleteForecastByPeriodQuerySchema,
-} from "./forecast.schema.js";
 import type {
     QueryForecastDTO,
     ResponseForecastDTO,
@@ -111,12 +104,12 @@ export const run = async (body: RunForecastRequestDTO, actorEmail: string) => {
 
     const batch: BatchRow[] = [];
     const ssBatch: SafetyStockRow[] = [];
-    const skipped: string[] = [];
+    let skippedCount = 0;
 
     for (const fg of fgs) {
         const rawHistory = histPeriods.map((p) => issuanceMap.get(`${fg.id}|${p.year}|${p.month}`) ?? 0);
         if (rawHistory.filter((v) => v > 0).length < 1) {
-            skipped.push(fg.code ?? fg.id);
+            skippedCount += 1;
             continue;
         }
 
@@ -244,7 +237,7 @@ export const run = async (body: RunForecastRequestDTO, actorEmail: string) => {
         `;
     });
 
-    return { message: `Forecast berhasil disimpan: ${batch.length} record.`, processed_records: batch.length, skipped_fgs: skipped };
+    return { message: `Forecast berhasil disimpan: ${batch.length} record.`, processed_records: batch.length, skipped_count: skippedCount };
 };
 
 const buildFGSearchWhere = (query: QueryForecastDTO): Prisma.FinishGoodWhereInput => ({
