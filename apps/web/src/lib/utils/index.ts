@@ -66,3 +66,14 @@ export function formatQuantity(value?: number | null, decimals = 2) {
 }
 
 export * from "./password";
+
+export function downloadBlob(blob: Blob, filename: string) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+}

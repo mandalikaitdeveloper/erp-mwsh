@@ -29,3 +29,4 @@ bun.lock
 .agents/
 .codegraph
 .kilocode
+.kilo

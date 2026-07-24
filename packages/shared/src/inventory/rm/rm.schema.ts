@@ -1,10 +1,11 @@
 import { z } from "zod";
 import { SupplierSource, SupplierCurrency } from "../../enums.js";
 
-const queryBool = z.preprocess(
-  (v) => (typeof v === "string" ? v === "true" : v),
-  z.boolean(),
-);
+const queryBool = z.preprocess((value) => {
+  if (value === "true") return true;
+  if (value === "false") return false;
+  return value;
+}, z.boolean());
 
 export const SupplierRefSchema = z.object({
   name: z.string().trim().min(1, "Nama supplier wajib diisi").max(100),
@@ -35,6 +36,7 @@ export const RequestRMSchema = z.object({
   unit: z.string().trim().min(1, "Unit tidak boleh kosong"),
   raw_mat_category: z.string().trim().optional(),
   suppliers: z.array(RequestSupplierMaterialSchema).optional(),
+  is_can_forecast: z.boolean().optional().transform((value) => value ?? false),
 });
 export type RequestRMDTO = z.input<typeof RequestRMSchema>;
 
@@ -63,6 +65,7 @@ export const ResponseRMSchema = z.object({
   created_at: z.coerce.date(),
   updated_at: z.coerce.date().nullable(),
   deleted_at: z.coerce.date().nullable(),
+  is_can_forecast: z.boolean(),
 });
 export type ResponseRMDTO = z.infer<typeof ResponseRMSchema>;
 
@@ -74,11 +77,12 @@ export const QueryRMSchema = z.object({
   supplier_slug: z.string().trim().optional(),
   trash: queryBool.optional(),
   page: z.coerce.number().int().positive().default(1).optional(),
-  take: z.coerce.number().int().positive().max(100).default(25).optional(),
+  take: z.coerce.number().int().positive().max(500).default(25).optional(),
   search: z.string().trim().optional(),
   sortBy: z.enum(RM_SORT_KEYS).default("updated_at").optional(),
   sortOrder: z.enum(["asc", "desc"]).default("desc").optional(),
   visibleColumns: z.string().trim().optional(),
+  is_can_forecast: queryBool.optional(),
 });
 export type QueryRMDTO = z.input<typeof QueryRMSchema>;
 
@@ -86,6 +90,12 @@ export const ParamRMSchema = z.object({
   slug: z.string().trim().min(1, "Slug raw material tidak valid"),
 });
 export type ParamRMDTO = z.input<typeof ParamRMSchema>;
+
+export const RequestRMBulkForecastSchema = z.object({
+  slugs: z.array(z.string().trim().min(1, "Slug raw material tidak valid")).min(1).max(500),
+  is_can_forecast: z.boolean(),
+}).strict();
+export type RequestRMBulkForecastDTO = z.input<typeof RequestRMBulkForecastSchema>;
 
 export const ExportColumnSchema = z.object({
   key: z.string(),

@@ -1,0 +1,133 @@
+import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
+import prisma from "../../../../../config/prisma.js";
+import * as importService from "../../../../../modules/application/inventory/issuance/rm/import/import.service.js";
+import { enqueueRMIssuanceImport } from "../../../../../modules/application/inventory/issuance/rm/import/queue/issuance-import.queue.js";
+
+mock.module("../../../../../modules/application/inventory/issuance/rm/import/queue/issuance-import.queue.js", () => ({
+    enqueueRMIssuanceImport: mock(() => Promise.resolve()),
+    rmIssuanceImportQueue: {
+        getJob: mock(() => Promise.resolve(null)),
+        add: mock(() => Promise.resolve({ id: "mock" })),
+    },
+}));
+
+const ACTOR = "import-svc@test.local";
+const HEADERS = "BARCODE,QTY\n";
+
+async function createRM(suffix: string) {
+    const cat = await prisma.rawMatCategories.upsert({
+        where: { slug: "imp-svc-cat" }, update: {}, create: { slug: "imp-svc-cat", name: "Imp Svc Cat" },
+    });
+    const unit = await prisma.unit.upsert({
+        where: { slug: "imp-svc-unit" }, update: {}, create: { slug: "imp-svc-unit", name: "Imp Svc Unit" },
+    });
+    return prisma.rawMaterial.create({
+        data: {
+            slug: `imp-svc-rm-${suffix}`, barcode: `IMP-RM-${suffix}`,
+            name: `Import RM ${suffix}`, is_can_forecast: true,
+            raw_mat_categories_id: cat.id, unit_id: unit.id, updated_by: ACTOR,
+        },
+    });
+}
+
+beforeEach(async () => {
+    await prisma.rMIssuance.deleteMany({ where: { rm: { slug: { startsWith: "imp-svc-rm-" } } } });
+    await prisma.rawMaterial.deleteMany({ where: { slug: { startsWith: "imp-svc-rm-" } } });
+    await prisma.issuanceChannel.deleteMany({ where: { code: { startsWith: "IMP-" } } });
+});
+
+afterEach(async () => {
+    await prisma.rMIssuance.deleteMany({ where: { rm: { slug: { startsWith: "imp-svc-rm-" } } } });
+    await prisma.rawMaterial.deleteMany({ where: { slug: { startsWith: "imp-svc-rm-" } } });
+    await prisma.issuanceChannel.deleteMany({ where: { code: { startsWith: "IMP-" } } });
+});
+
+describe("rmIssuanceImport.preview", () => {
+    test("returns 201 payload with parsed BARCODE,QTY rows", async () => {
+        await createRM("Prev");
+        const csv = Buffer.from(`${HEADERS}IMP-RM-Prev,1.25`, "utf8");
+        const result = await importService.preview(csv, ACTOR);
+        expect(result.total).toBe(1);
+        expect(result.valid).toBe(1);
+        expect(result.invalid).toBe(0);
+        expect(result.import_id).toBeTruthy();
+        expect(result.rows[0]?.barcode).toBe("IMP-RM-Prev");
+        expect(result.rows[0]?.qty).toBe(1.25);
+    });
+
+    test("rejects invalid barcodes and missing headers", async () => {
+        const csvNoBarcode = Buffer.from("BARCODE,QTY\n,1", "utf8");
+        const noBarcode = await importService.preview(csvNoBarcode, ACTOR);
+        expect(noBarcode.invalid).toBe(1);
+        expect(noBarcode.rows[0]?.errors).not.toEqual([]);
+
+        const csvBadCode = Buffer.from("BARCODE,QTY\n=FORMULA,1", "utf8");
+        const formula = await importService.preview(csvBadCode, ACTOR);
+        expect(formula.invalid).toBe(1);
+    });
+
+    test("rejects unknown barcodes", async () => {
+        const csv = Buffer.from(`${HEADERS}UNKNOWN-RM,1`, "utf8");
+        const result = await importService.preview(csv, ACTOR);
+        expect(result.invalid).toBe(1);
+        expect(result.rows[0]?.errors[0]).toContain("tidak ditemukan");
+    });
+
+    test("rejects duplicate barcodes in file", async () => {
+        await createRM("Dup");
+        const csv = Buffer.from(`${HEADERS}IMP-RM-Dup,1\nIMP-RM-Dup,2`, "utf8");
+        const result = await importService.preview(csv, ACTOR);
+        expect(result.valid).toBe(0);
+        expect(result.invalid).toBe(2);
+    });
+
+    test("rejects empty file", async () => {
+        const csv = Buffer.from("BARCODE,QTY", "utf8");
+        await expect(importService.preview(csv, ACTOR)).rejects.toMatchObject({ statusCode: 400 });
+    });
+
+    test("rejects too large file", async () => {
+        const rows = Array.from({ length: 6000 }, (_, i) => `RM-${i},1`).join("\n");
+        const csv = Buffer.from(`${HEADERS}${rows}`, "utf8");
+        await expect(importService.preview(csv, ACTOR)).rejects.toMatchObject({ statusCode: 413 });
+    });
+});
+
+describe("rmIssuanceImport.execute", () => {
+    test("enqueues import job after successful preview", async () => {
+        await createRM("Exec");
+        const csv = Buffer.from(`${HEADERS}IMP-RM-Exec,2.5`, "utf8");
+        const preview = await importService.preview(csv, ACTOR);
+        const ch = await prisma.issuanceChannel.create({
+            data: { code: "IMP-EXEC-CH", name: "Imp Exec Ch", created_by: ACTOR, updated_by: ACTOR },
+        });
+        const result = await importService.execute(preview.import_id, ACTOR, 2026, 7, ch.code);
+        expect(result.state).toBe("queued");
+    });
+
+    test("rejects concurrent execute with 409", async () => {
+        await createRM("Conc");
+        const csv = Buffer.from(`${HEADERS}IMP-RM-Conc,1`, "utf8");
+        const preview = await importService.preview(csv, ACTOR);
+        const ch = await prisma.issuanceChannel.create({
+            data: { code: "IMP-CONC-CH", name: "Imp Conc Ch", created_by: ACTOR, updated_by: ACTOR },
+        });
+        await importService.execute(preview.import_id, ACTOR, 2026, 7, ch.code);
+        await expect(importService.execute(preview.import_id, ACTOR, 2026, 7, ch.code)).rejects.toMatchObject({ statusCode: 409 });
+    });
+
+    test("rejects execute without preview cache", async () => {
+        await expect(importService.execute(crypto.randomUUID(), ACTOR, 2026, 7, "X"))
+            .rejects.toMatchObject({ statusCode: 400 });
+    });
+
+    test("rejects inactive channel", async () => {
+        await createRM("Inact");
+        const csv = Buffer.from(`${HEADERS}IMP-RM-Inact,1`, "utf8");
+        const preview = await importService.preview(csv, ACTOR);
+        const ch = await prisma.issuanceChannel.create({
+            data: { code: "IMP-INACT-CH", name: "Imp Inact Ch", is_active: false, created_by: ACTOR, updated_by: ACTOR },
+        });
+        await expect(importService.execute(preview.import_id, ACTOR, 2026, 7, ch.code)).rejects.toMatchObject({ statusCode: 400 });
+    });
+});

@@ -18,7 +18,7 @@ async function cleanupRM() {
     await prisma.unit.deleteMany({ where: { name: { startsWith: "RM-Unit-" } } });
 }
 
-async function createTestRM(overrides: Partial<{ name: string; min_stock: number; deleted_at: Date | null; category_slug: string }> = {}) {
+async function createTestRM(overrides: Partial<{ name: string; min_stock: number; deleted_at: Date | null; category_slug: string; is_can_forecast: boolean }> = {}) {
     const unit = await prisma.unit.upsert({
         where: { slug: "rm-unit-kg" },
         create: { name: "RM-Unit-KG", slug: "rm-unit-kg" },
@@ -43,6 +43,7 @@ async function createTestRM(overrides: Partial<{ name: string; min_stock: number
             raw_mat_categories_id: cat.id,
             updated_by: ACTOR,
             deleted_at: overrides.deleted_at ?? null,
+            is_can_forecast: overrides.is_can_forecast ?? false,
         },
         include: {
             unit: true,
@@ -56,6 +57,12 @@ beforeEach(cleanupRM);
 afterEach(cleanupRM);
 
 describe("rmService.list", () => {
+    test("filters and maps forecast eligibility", async () => {
+        const enabled = await createTestRM({ is_can_forecast: true });
+        const result = await rmService.list({ is_can_forecast: true });
+        expect(result.items.find((item) => item.slug === enabled.slug)?.is_can_forecast).toBe(true);
+        expect(result.query.is_can_forecast).toBe(true);
+    });
     test("returns paginated list with items/total/page/take/query shape", async () => {
         await createTestRM();
         const result = await rmService.list({});
@@ -114,6 +121,15 @@ describe("rmService.detail", () => {
 });
 
 describe("rmService.create", () => {
+    test("defaults forecast eligibility to false", async () => {
+        const result = await rmService.create(BASE_RM, ACTOR);
+        expect(result.is_can_forecast).toBe(false);
+    });
+
+    test("persists explicit forecast eligibility true", async () => {
+        const result = await rmService.create({ ...BASE_RM, is_can_forecast: true }, ACTOR);
+        expect(result.is_can_forecast).toBe(true);
+    });
     test("creates RM with slug from name", async () => {
         const result = await rmService.create(BASE_RM, ACTOR);
         expect(result.name).toBe("RM-TEST-Patchouli Oil");
@@ -217,6 +233,11 @@ describe("rmService.create", () => {
 });
 
 describe("rmService.update", () => {
+    test("omitting eligibility preserves its current value", async () => {
+        const rm = await rmService.create({ ...BASE_RM, is_can_forecast: true }, ACTOR);
+        const result = await rmService.update(rm.slug, { name: "RM-TEST-Eligibility Preserved" }, ACTOR);
+        expect(result.is_can_forecast).toBe(true);
+    });
     test("partial update — absent fields not changed", async () => {
         const rm = await rmService.create({ ...BASE_RM, barcode: "RM-TEST-BC-UPD" }, ACTOR);
         const result = await rmService.update(rm.slug, { name: "RM-TEST-Updated Oil" }, ACTOR);
@@ -266,6 +287,53 @@ describe("rmService.update", () => {
     });
 });
 
+describe("rmService.setForecastEligibility", () => {
+    test("updates only selected active slugs and enqueues changed rows", async () => {
+        const selected = await createTestRM({ is_can_forecast: false });
+        const untouched = await createTestRM({ name: "RM-TEST-Untouched", is_can_forecast: false });
+        const deleted = await createTestRM({ name: "RM-TEST-Deleted Eligibility", deleted_at: new Date() });
+
+        const result = await rmService.setForecastEligibility(
+            [selected.slug, deleted.slug, "missing-rm"],
+            true,
+            "eligibility@test.local",
+        );
+
+        expect(result).toEqual({ affected: 1 });
+        expect((await prisma.rawMaterial.findUnique({ where: { slug: selected.slug } }))?.is_can_forecast).toBe(true);
+        expect((await prisma.rawMaterial.findUnique({ where: { slug: untouched.slug } }))?.is_can_forecast).toBe(false);
+        expect((await prisma.rawMaterial.findUnique({ where: { slug: deleted.slug } }))?.is_can_forecast).toBe(false);
+        expect((await prisma.rawMaterial.findUnique({ where: { slug: selected.slug } }))?.updated_by).toBe("eligibility@test.local");
+    });
+
+    test("disabling eligibility preserves issuance quantity and lock", async () => {
+        const rm = await createTestRM({ is_can_forecast: true });
+        const channel = await prisma.issuanceChannel.create({
+            data: { code: `RM-T3-${crypto.randomUUID().slice(0, 8)}`, name: "RM Task 3", created_by: ACTOR },
+        });
+        const issuance = await prisma.rMIssuance.create({
+            data: {
+                rm_id: rm.id,
+                channel_id: channel.id,
+                year: 2026,
+                month: 7,
+                qty: 12.5,
+                locked_at: new Date(),
+                locked_by: ACTOR,
+                created_by: ACTOR,
+            },
+        });
+
+        await rmService.setForecastEligibility([rm.slug], false, ACTOR);
+
+        const preserved = await prisma.rMIssuance.findUnique({ where: { id: issuance.id } });
+        expect(preserved?.qty.toString()).toBe("12.5");
+        expect(preserved?.locked_at).not.toBeNull();
+        await prisma.rMIssuance.deleteMany({ where: { id: issuance.id } });
+        await prisma.issuanceChannel.delete({ where: { id: channel.id } });
+    });
+});
+
 describe("rmService.softDelete", () => {
     test("sets deleted_at and updated_by on RM", async () => {
         const rm = await rmService.create(BASE_RM, ACTOR);
@@ -307,6 +375,20 @@ describe("rmService.restore", () => {
 });
 
 describe("rmService.forceDelete", () => {
+    test("hard delete cascades issuance history", async () => {
+        const rm = await createTestRM({ is_can_forecast: true, deleted_at: new Date() });
+        const channel = await prisma.issuanceChannel.create({
+            data: { code: `RM-DEL-${crypto.randomUUID().slice(0, 8)}`, name: "RM Delete", created_by: ACTOR },
+        });
+        const issuance = await prisma.rMIssuance.create({
+            data: { rm_id: rm.id, channel_id: channel.id, year: 2026, month: 7, qty: 1, created_by: ACTOR },
+        });
+
+        await rmService.forceDelete(rm.slug, ACTOR);
+
+        expect(await prisma.rMIssuance.findUnique({ where: { id: issuance.id } })).toBeNull();
+        await prisma.issuanceChannel.delete({ where: { id: channel.id } });
+    });
     test("permanently deletes RM from trash; SupplierMaterial cascades", async () => {
         const supplier = await prisma.supplier.create({
             data: { code: "SUP-RM-FRC", name: "RM-Supp-Force", slug: "rm-supp-force", country: "ID", source: "LOCAL", currency: "IDR" },
@@ -370,6 +452,7 @@ describe("rmService.exportCsv", () => {
         const header = text.split("\n")[0];
         expect(header).toContain("CURRENCY");
         expect(header).toContain("PRICE IDR");
+        expect(header).toContain("CAN FORECAST");
     });
 
     test("visibleColumns filters to only requested columns", async () => {
@@ -405,7 +488,7 @@ describe("rmService.exportRows", () => {
     test("returns all 13 columns by default, same shape as exportCsv", async () => {
         await createTestRM();
         const data = await rmService.exportRows({}, MOCK_RATES);
-        expect(data.columns).toHaveLength(13);
+        expect(data.columns).toHaveLength(14);
         expect(data.columns.map((c) => c.key)).toContain("currency");
         expect(data.columns.map((c) => c.key)).toContain("priceIdr");
         expect(data.rows.length).toBeGreaterThanOrEqual(1);

@@ -18,8 +18,8 @@ describe("QueryActivityLogSchema", () => {
         expect(parsed.date_from).toBeInstanceOf(Date);
     });
 
-    it("rejects take above 100", () => {
-        expect(QueryActivityLogSchema.safeParse({ take: 101 }).success).toBe(false);
+    it("rejects take above 500", () => {
+        expect(QueryActivityLogSchema.safeParse({ take: 501 }).success).toBe(false);
     });
 
     it("rejects an unknown activity", () => {

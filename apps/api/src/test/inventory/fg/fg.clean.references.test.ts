@@ -13,7 +13,7 @@ let guardToken: string;
 async function cleanup() {
     await prisma.fGIssuance.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
     await prisma.finishGood.deleteMany({ where: { code: { startsWith: FG_PREFIX } } });
-    await prisma.fGIssuanceChannel.deleteMany({ where: { code: CHANNEL_CODE } });
+    await prisma.issuanceChannel.deleteMany({ where: { code: CHANNEL_CODE } });
 }
 
 async function createFixture(suffix: string) {
@@ -25,7 +25,7 @@ async function createFixture(suffix: string) {
             updated_by: ACTOR,
         },
     });
-    const channel = await prisma.fGIssuanceChannel.upsert({
+    const channel = await prisma.issuanceChannel.upsert({
         where: { code: CHANNEL_CODE },
         update: {},
         create: { code: CHANNEL_CODE, name: "FG Clean Issuance", created_by: ACTOR, updated_by: ACTOR },
@@ -67,7 +67,7 @@ describe("FG clean with issuance cascade", () => {
         expect(result.count).toBeGreaterThanOrEqual(1);
         expect(await prisma.finishGood.findUnique({ where: { id: fg.id } })).toBeNull();
         expect(await prisma.fGIssuance.count({ where: { fg_id: fg.id } })).toBe(0);
-        expect(await prisma.fGIssuanceChannel.count({ where: { code: CHANNEL_CODE } })).toBe(1);
+        expect(await prisma.issuanceChannel.count({ where: { code: CHANNEL_CODE } })).toBe(1);
     });
 
     test("clean does not delete issuance for active or other FG", async () => {
@@ -81,7 +81,7 @@ describe("FG clean with issuance cascade", () => {
     test("removed issuance DELETE path returns 404 without changing data", async () => {
         const fg = await createFixture("NO_DELETE");
         const response = await app.request(
-            `/api/app/inventory/fg/issuance?fg_slug=${fg.slug}&year=2026&month=1&channel_code=${CHANNEL_CODE}`,
+            `/api/app/inventory/issuance/fg?fg_slug=${fg.slug}&year=2026&month=1&channel_code=${CHANNEL_CODE}`,
             { method: "DELETE", headers: { Authorization: `Bearer ${guardToken}` } },
         );
         expect(response.status).toBe(404);

@@ -4,7 +4,7 @@ import { getValidated } from "../../../../lib/validator.js";
 import { logActivity } from "../../../../lib/activity-logger.js";
 import * as rmService from "./rm.service.js";
 import * as exchangeRateService from "../../master/exchange-rate/exchange-rate.service.js";
-import type { RequestRMDTO, QueryRMDTO, ParamRMDTO } from "./rm.schema.js";
+import type { RequestRMDTO, QueryRMDTO, ParamRMDTO, RequestRMBulkForecastDTO } from "./rm.schema.js";
 import type { RequestUser } from "../../../../types/index.js";
 
 export const listHandler = async (c: Context) => {
@@ -31,6 +31,14 @@ export const updateHandler = async (c: Context) => {
     const actorEmail = (c.get("user") as RequestUser).email;
     const data       = await rmService.update(slug, body, actorEmail);
     await logActivity(c, "UPDATE", `RM #${slug}: ${data.name}`);
+    return sendSuccess(c, data, 200);
+};
+
+export const setForecastEligibilityHandler = async (c: Context) => {
+    const body = getValidated<RequestRMBulkForecastDTO>(c, "json");
+    const actorEmail = (c.get("user") as RequestUser).email;
+    const data = await rmService.setForecastEligibility(body.slugs, body.is_can_forecast, actorEmail);
+    await logActivity(c, "UPDATE", `Set forecast eligibility ${body.is_can_forecast} for ${data.affected} RM`);
     return sendSuccess(c, data, 200);
 };
 

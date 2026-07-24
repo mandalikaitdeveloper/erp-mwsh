@@ -45,7 +45,7 @@ export const QueryIssuanceSchema = z.object({
   channel_code:z.string().optional(),
   search:      z.string().optional(),
   page:        z.coerce.number<number>().int("Halaman harus bilangan bulat").positive("Halaman harus > 0").default(1).optional(),
-  take:        z.coerce.number<number>().int("Jumlah harus bilangan bulat").positive("Jumlah harus > 0").max(100, "Maksimal 100 baris").default(10).optional(),
+  take:        z.coerce.number<number>().int("Jumlah harus bilangan bulat").positive("Jumlah harus > 0").max(500, "Maksimal 500 baris").default(10).optional(),
   sortBy:      z.enum(["fg_code","fg_name","total_qty","updated_at"]).default("total_qty").optional(),
   sortOrder:   z.enum(["asc","desc"]).default("desc").optional(),
 }).strict();
@@ -58,7 +58,7 @@ export const QueryIssuanceRekapSchema = z.object({
   fg_slug: z.string().optional(),
   search:  z.string().optional(),
   page:    z.coerce.number<number>().int("Halaman harus bilangan bulat").positive("Halaman harus > 0").default(1).optional(),
-  take:    z.coerce.number<number>().int("Jumlah harus bilangan bulat").positive("Jumlah harus > 0").max(100, "Maksimal 100 baris").default(25).optional(),
+  take:    z.coerce.number<number>().int("Jumlah harus bilangan bulat").positive("Jumlah harus > 0").max(500, "Maksimal 500 baris").default(25).optional(),
   sortBy:  z.enum(["fg_code","fg_name","total_qty"]).default("total_qty").optional(),
   sortOrder: z.enum(["asc","desc"]).default("desc").optional(),
 }).strict();

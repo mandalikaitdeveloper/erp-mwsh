@@ -191,9 +191,9 @@ enum FGStatus {
 }
 
 model Unit {
-  id          Int          @id @default(autoincrement())
-  slug        String       @unique @db.VarChar(100)
-  name        String       @db.VarChar(100)
+  id           Int           @id @default(autoincrement())
+  slug         String        @unique @db.VarChar(100)
+  name         String        @db.VarChar(100)
   finishGoods  FinishGood[]
   rawMaterials RawMaterial[]
 
@@ -315,18 +315,18 @@ model SupplierSheetSyncFailure {
 }
 
 model Supplier {
-  id          Int               @id @default(autoincrement())
-  code        String            @unique @db.VarChar(15)
-  name        String            @db.VarChar(100)
-  slug        String            @unique
-  addresses   String?
-  country     String?           @db.VarChar(100)
-  phone       String?           @unique @db.VarChar(20)
-  source      SupplierSource    @default(LOCAL)
-  currency    SupplierCurrency  @default(IDR)
-  is_fragrance Boolean          @default(false)
-  updated_by  String?
-  deleted_at  DateTime?
+  id                 Int                @id @default(autoincrement())
+  code               String             @unique @db.VarChar(15)
+  name               String             @db.VarChar(100)
+  slug               String             @unique
+  addresses          String?
+  country            String?            @db.VarChar(100)
+  phone              String?            @unique @db.VarChar(20)
+  source             SupplierSource     @default(LOCAL)
+  currency           SupplierCurrency   @default(IDR)
+  is_fragrance       Boolean            @default(false)
+  updated_by         String?
+  deleted_at         DateTime?
   created_at         DateTime           @default(now())
   updated_at         DateTime           @updatedAt
   supplier_materials SupplierMaterial[]
@@ -446,6 +446,7 @@ model RawMaterial {
   min_stock             Decimal?  @db.Decimal(18, 2)
   unit_id               Int?
   raw_mat_categories_id Int?
+  is_can_forecast       Boolean   @default(false)
   updated_by            String?
   created_at            DateTime  @default(now())
   updated_at            DateTime? @updatedAt
@@ -455,6 +456,7 @@ model RawMaterial {
   raw_mat_category   RawMatCategories?  @relation(fields: [raw_mat_categories_id], references: [id], onDelete: Restrict)
   supplier_materials SupplierMaterial[]
   rm_stocks          RMStock[]
+  rm_issuances       RMIssuance[]
 
   @@index([deleted_at])
   @@index([unit_id])
@@ -463,6 +465,7 @@ model RawMaterial {
   @@index([created_at])
   @@index([name])
   @@index([deleted_at, updated_at])
+  @@index([is_can_forecast, deleted_at])
   @@map("raw_materials")
 }
 
@@ -497,14 +500,14 @@ model FGStock {
 }
 
 model RMStock {
-  id           Int           @id @default(autoincrement())
-  rm_id        String        @db.VarChar(36)
-  location_id  String        @db.VarChar(255)
-  period_month DateTime      @db.Date
-  qty          Decimal       @default(0) @db.Decimal(18, 2)
-  qty_before   Decimal       @default(0) @db.Decimal(18, 2)
-  updated_by   String?       @db.VarChar(100)
-  updated_at   DateTime      @updatedAt
+  id           Int      @id @default(autoincrement())
+  rm_id        String   @db.VarChar(36)
+  location_id  String   @db.VarChar(255)
+  period_month DateTime @db.Date
+  qty          Decimal  @default(0) @db.Decimal(18, 2)
+  qty_before   Decimal  @default(0) @db.Decimal(18, 2)
+  updated_by   String?  @db.VarChar(100)
+  updated_at   DateTime @updatedAt
 
   rm RawMaterial @relation(fields: [rm_id], references: [id], onDelete: Cascade)
 
@@ -516,21 +519,21 @@ model RMStock {
 }
 
 model StockMovement {
-  id               Int                 @id @default(autoincrement())
+  id               Int                @id @default(autoincrement())
   entity_type      MovementEntityType
-  entity_id        String              @db.VarChar(36)
-  location_id      String              @db.VarChar(255)
-  period_month     DateTime            @db.Date
+  entity_id        String             @db.VarChar(36)
+  location_id      String             @db.VarChar(255)
+  period_month     DateTime           @db.Date
   type             MovementType
-  qty              Decimal             @db.Decimal(18, 2)
-  qty_before       Decimal             @db.Decimal(18, 2)
-  qty_after        Decimal             @db.Decimal(18, 2)
-  reason           String              @db.VarChar(255)
+  qty              Decimal            @db.Decimal(18, 2)
+  qty_before       Decimal            @db.Decimal(18, 2)
+  qty_after        Decimal            @db.Decimal(18, 2)
+  reason           String             @db.VarChar(255)
   correction_of_id Int?
-  ref_type         String?             @db.VarChar(50)
+  ref_type         String?            @db.VarChar(50)
   ref_id           Int?
-  created_by       String              @db.VarChar(100)
-  created_at       DateTime            @default(now())
+  created_by       String             @db.VarChar(100)
+  created_at       DateTime           @default(now())
 
   correction_of StockMovement?  @relation("MovementCorrection", fields: [correction_of_id], references: [id])
   corrections   StockMovement[] @relation("MovementCorrection")
@@ -544,15 +547,15 @@ model StockMovement {
 }
 
 model SupplierMaterial {
-  id              Int         @id @default(autoincrement())
+  id              Int      @id @default(autoincrement())
   supplier_id     Int
   raw_material_id String
-  unit_price      Decimal     @db.Decimal(18, 2)
-  min_buy         Decimal?    @db.Decimal(18, 2)
+  unit_price      Decimal  @db.Decimal(18, 2)
+  min_buy         Decimal? @db.Decimal(18, 2)
   lead_time       Int?
-  is_preferred    Boolean     @default(false)
-  created_at      DateTime    @default(now())
-  updated_at      DateTime    @updatedAt
+  is_preferred    Boolean  @default(false)
+  created_at      DateTime @default(now())
+  updated_at      DateTime @updatedAt
 
   supplier     Supplier    @relation(fields: [supplier_id], references: [id], onDelete: Restrict)
   raw_material RawMaterial @relation(fields: [raw_material_id], references: [id], onDelete: Cascade)
@@ -563,41 +566,66 @@ model SupplierMaterial {
   @@map("supplier_materials")
 }
 
-model FGIssuanceChannel {
-  id         Int          @id @default(autoincrement())
-  code       String       @unique @db.VarChar(40)
-  name       String       @db.VarChar(100)
-  is_active  Boolean      @default(true)
-  created_by String       @db.VarChar(100)
-  updated_by String?      @db.VarChar(100)
-  created_at DateTime     @default(now())
-  updated_at DateTime     @updatedAt
-  issuances  FGIssuance[]
+model IssuanceChannel {
+  id           Int          @id @default(autoincrement())
+  code         String       @unique @db.VarChar(40)
+  name         String       @db.VarChar(100)
+  is_active    Boolean      @default(true)
+  created_by   String       @db.VarChar(100)
+  updated_by   String?      @db.VarChar(100)
+  created_at   DateTime     @default(now())
+  updated_at   DateTime     @updatedAt
+  fg_issuances FGIssuance[]
+  rm_issuances RMIssuance[]
 
   @@index([is_active, name])
-  @@map("fg_issuance_channels")
+  @@map("issuance_channels")
 }
 
 model FGIssuance {
-  id          Int              @id @default(autoincrement())
-  fg_id       String           @db.VarChar(36)
-  channel_id  Int
-  year        Int              @db.SmallInt
-  month       Int              @db.SmallInt
-  qty         Int              @default(0)
-  locked_at   DateTime?
-  locked_by   String?          @db.VarChar(100)
-  created_by  String           @db.VarChar(100)
-  updated_by  String?          @db.VarChar(100)
-  created_at  DateTime         @default(now())
-  updated_at  DateTime         @updatedAt
+  id         Int       @id @default(autoincrement())
+  fg_id      String    @db.VarChar(36)
+  channel_id Int
+  year       Int       @db.SmallInt
+  month      Int       @db.SmallInt
+  qty        Int       @default(0)
+  locked_at  DateTime?
+  locked_by  String?   @db.VarChar(100)
+  created_by String    @db.VarChar(100)
+  updated_by String?   @db.VarChar(100)
+  created_at DateTime  @default(now())
+  updated_at DateTime  @updatedAt
 
-  fg      FinishGood        @relation(fields: [fg_id], references: [id], onDelete: Cascade)
-  channel FGIssuanceChannel @relation(fields: [channel_id], references: [id], onDelete: Restrict)
+  fg      FinishGood      @relation(fields: [fg_id], references: [id], onDelete: Cascade)
+  channel IssuanceChannel @relation(fields: [channel_id], references: [id], onDelete: Restrict)
 
   @@unique([fg_id, channel_id, year, month])
   @@index([year, month])
   @@index([fg_id, year, month])
   @@index([channel_id])
   @@map("fg_issuances")
+}
+
+model RMIssuance {
+  id         Int       @id @default(autoincrement())
+  rm_id      String    @db.VarChar(36)
+  channel_id Int
+  year       Int       @db.SmallInt
+  month      Int       @db.SmallInt
+  qty        Decimal   @default(0) @db.Decimal(18, 2)
+  locked_at  DateTime?
+  locked_by  String?   @db.VarChar(100)
+  created_by String    @db.VarChar(100)
+  updated_by String?   @db.VarChar(100)
+  created_at DateTime  @default(now())
+  updated_at DateTime  @updatedAt
+
+  rm      RawMaterial     @relation(fields: [rm_id], references: [id], onDelete: Cascade)
+  channel IssuanceChannel @relation(fields: [channel_id], references: [id], onDelete: Restrict)
+
+  @@unique([rm_id, channel_id, year, month])
+  @@index([year, month])
+  @@index([rm_id, year, month])
+  @@index([channel_id, year, month])
+  @@map("rm_issuances")
 }

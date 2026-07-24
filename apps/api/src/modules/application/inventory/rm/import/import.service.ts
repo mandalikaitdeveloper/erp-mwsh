@@ -52,6 +52,7 @@ export const preview = async (buffer: Buffer, ownerEmail: string): Promise<Respo
         leadTime: headers.indexOf(RM_IMPORT_HEADERS.leadTime),
         supplier: headers.indexOf(RM_IMPORT_HEADERS.supplier),
         price:    headers.indexOf(RM_IMPORT_HEADERS.price),
+        canForecast: headers.indexOf(RM_IMPORT_HEADERS.canForecast),
     };
 
     const dataRows = rawRows.slice(1);
@@ -75,6 +76,7 @@ export const preview = async (buffer: Buffer, ownerEmail: string): Promise<Respo
             [RM_IMPORT_HEADERS.leadTime]: colIdx.leadTime >= 0 ? r[colIdx.leadTime] : undefined,
             [RM_IMPORT_HEADERS.supplier]: colIdx.supplier >= 0 ? r[colIdx.supplier] : undefined,
             [RM_IMPORT_HEADERS.price]:    colIdx.price    >= 0 ? r[colIdx.price]    : undefined,
+            [RM_IMPORT_HEADERS.canForecast]: colIdx.canForecast >= 0 ? r[colIdx.canForecast] : undefined,
         };
 
         const parsed = RMImportRowSchema.safeParse(rowObj);
@@ -93,6 +95,7 @@ export const preview = async (buffer: Buffer, ownerEmail: string): Promise<Respo
                 lead_time: 0,
                 supplier:  rowObj[RM_IMPORT_HEADERS.supplier] || null,
                 price:     0,
+                is_can_forecast: undefined,
                 errors,
                 warnings:  [],
             });
@@ -111,6 +114,7 @@ export const preview = async (buffer: Buffer, ownerEmail: string): Promise<Respo
                 lead_time: data[RM_IMPORT_HEADERS.leadTime],
                 supplier:  data[RM_IMPORT_HEADERS.supplier] || null,
                 price:     data[RM_IMPORT_HEADERS.price],
+                is_can_forecast: data[RM_IMPORT_HEADERS.canForecast],
                 errors:    [],
                 warnings:  [],
             });

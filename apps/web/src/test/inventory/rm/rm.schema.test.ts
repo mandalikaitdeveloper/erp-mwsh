@@ -13,6 +13,7 @@ describe("ResponseRMSchema (slug-based flamboyan shape)", () => {
         name: "Fragrance Oil Rose",
         min_stock: 10,
         unit: "Kilogram",
+        is_can_forecast: false,
         raw_mat_category: { slug: "fragrance", name: "Fragrance" },
         suppliers: [
             {
@@ -56,9 +57,9 @@ describe("ResponseRMSchema (slug-based flamboyan shape)", () => {
 });
 
 describe("QueryRMSchema", () => {
-    it("coerces string trash to boolean and caps take at 100", () => {
+    it("coerces string trash to boolean and caps take at 500", () => {
         expect(QueryRMSchema.parse({ trash: "true" }).trash).toBe(true);
-        expect(() => QueryRMSchema.parse({ take: 500 })).toThrow();
+        expect(() => QueryRMSchema.parse({ take: 501 })).toThrow();
     });
 
     it("rejects an unknown sortBy", () => {

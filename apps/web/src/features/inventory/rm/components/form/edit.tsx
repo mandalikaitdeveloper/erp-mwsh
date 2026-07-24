@@ -15,6 +15,7 @@ import { useFormInventoryRM, useInventoryRM } from "../../use.rm";
 import { useUnitSelector } from "@/features/master/unit/use.unit-picker";
 import { useRMCategorySelector } from "@/features/master/rm-category/use.rm-category";
 import { RMSupplierTable } from "../rm-supplier-table";
+import { Checkbox } from "@/components/ui/checkbox";
 
 export function EditRMBody({
     slug,
@@ -42,6 +43,7 @@ export function EditRMBody({
             unit: "",
             raw_mat_category: "",
             suppliers: [],
+            is_can_forecast: false,
         },
     });
 
@@ -60,6 +62,7 @@ export function EditRMBody({
                     lead_time: s.lead_time ?? null,
                     is_preferred: s.is_preferred,
                 })),
+                is_can_forecast: rm.is_can_forecast ?? false,
             });
         }
     }, [rm, form]);
@@ -113,6 +116,10 @@ export function EditRMBody({
                     />
                 </div>
                 <RMSupplierTable />
+                <div className="flex items-center gap-2">
+                    <Checkbox id="rm-edit-forecast" checked={form.watch("is_can_forecast")} onCheckedChange={(v) => form.setValue("is_can_forecast", v === true)} />
+                    <label htmlFor="rm-edit-forecast" className="text-xs font-bold text-muted-foreground cursor-pointer">Dapat digunakan untuk forecasting RM Issuance</label>
+                </div>
                 <DialogFooter>
                     <Button type="button" variant="outline" onClick={onCancel}>
                         Batal

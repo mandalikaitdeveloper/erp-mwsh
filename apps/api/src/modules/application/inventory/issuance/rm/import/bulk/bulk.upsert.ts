@@ -1,0 +1,86 @@
+import { Prisma } from "@prisma/client";
+import prisma from "../../../../../../../config/prisma.js";
+
+const IMPORT_CHUNK_SIZE = 500;
+const TRANSACTION_MAX_WAIT_MS = 10_000;
+const TRANSACTION_TIMEOUT_MS = 60_000;
+
+export type BulkRMIssuanceRow = {
+    rm_id: string;
+    channel_id: number;
+    year: number;
+    month: number;
+    qty: number;
+};
+
+export type RMIssuanceBulkResult = {
+    applied: number;
+    skipped: number;
+    warnings: string[];
+};
+
+export const chunkArray = <T>(rows: T[], size: number): T[][] => {
+    const chunks: T[][] = [];
+    for (let index = 0; index < rows.length; index += size) chunks.push(rows.slice(index, index + size));
+    return chunks;
+};
+
+export const applyRMIssuanceImport = async (
+    rows: BulkRMIssuanceRow[],
+    actorEmail: string,
+): Promise<RMIssuanceBulkResult> => {
+    if (rows.length === 0) return { applied: 0, skipped: 0, warnings: [] };
+
+    let applied = 0;
+    let skipped = 0;
+    const warnings: string[] = [];
+    for (const chunk of chunkArray(rows, IMPORT_CHUNK_SIZE)) {
+        const locked = await prisma.rMIssuance.findMany({
+            where: {
+                OR: chunk.map((row) => ({
+                    rm_id: row.rm_id,
+                    channel_id: row.channel_id,
+                    year: row.year,
+                    month: row.month,
+                    locked_at: { not: null },
+                })),
+            },
+            select: { rm_id: true, channel_id: true, year: true, month: true },
+        });
+        const lockedKeys = new Set(locked.map((row) => `${row.rm_id}:${row.channel_id}:${row.year}:${row.month}`));
+        const writable = chunk.filter((row) => {
+            const isLocked = lockedKeys.has(`${row.rm_id}:${row.channel_id}:${row.year}:${row.month}`);
+            if (isLocked) {
+                skipped++;
+                warnings.push(`RM ${row.rm_id} periode ${row.month}/${row.year} dilewati karena terkunci`);
+            }
+            return !isLocked;
+        });
+        if (writable.length === 0) continue;
+
+        const values = Prisma.join(writable.map((row) => Prisma.sql`(
+            ${row.rm_id}, ${row.channel_id}, ${row.year}, ${row.month}, ${row.qty},
+            ${actorEmail}, ${actorEmail}, NOW(), NOW()
+        )`));
+        const affected = await prisma.$transaction(async (tx) => {
+            return tx.$executeRaw`
+                INSERT INTO rm_issuances
+                    (rm_id, channel_id, year, month, qty, created_by, updated_by, created_at, updated_at)
+                VALUES ${values}
+                ON CONFLICT (rm_id, channel_id, year, month)
+                DO UPDATE SET
+                    qty = EXCLUDED.qty,
+                    updated_by = EXCLUDED.updated_by,
+                    updated_at = NOW()
+                WHERE rm_issuances.locked_at IS NULL
+            `;
+        }, { maxWait: TRANSACTION_MAX_WAIT_MS, timeout: TRANSACTION_TIMEOUT_MS });
+        applied += affected;
+        const racedLocks = writable.length - affected;
+        if (racedLocks > 0) {
+            skipped += racedLocks;
+            warnings.push(`${racedLocks} baris dilewati karena terkunci saat import diproses`);
+        }
+    }
+    return { applied, skipped, warnings };
+};

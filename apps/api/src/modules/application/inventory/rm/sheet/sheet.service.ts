@@ -18,11 +18,11 @@ import type {
     RMSheetResyncState,
 } from "./sheet.schema.js";
 
-const EXPECTED_HEADERS  = ["BARCODE", "CATEGORY", "MATERIAL NAME", "UOM", "SUPPLIER", "CURRENCY", "PRICE", "MOQ", "LEAD TIME", "MIN STOCK", "LOCAL/IMPORT"];
-const HEADER_RANGE      = "B1:L1";
+const EXPECTED_HEADERS  = ["BARCODE", "CATEGORY", "MATERIAL NAME", "UOM", "SUPPLIER", "CURRENCY", "PRICE", "MOQ", "LEAD TIME", "MIN STOCK", "LOCAL/IMPORT", "CAN FORECAST"];
+const HEADER_RANGE      = "B1:M1";
 const SLUG_COLUMN_RANGE = "A2:A";
-const APPEND_ANCHOR     = "A:L";
-const rowDataRange = (n: number) => `B${n}:L${n}`;
+const APPEND_ANCHOR     = "A:M";
+const rowDataRange = (n: number) => `B${n}:M${n}`;
 const RESYNC_CHUNK = 5000;
 
 function getClient(): GoogleSheetsClient {
@@ -83,7 +83,7 @@ export const processResyncAll = async (job: Job): Promise<ResyncAllProgress> => 
     });
     const total = rms.length;
 
-    await client.writeRange("A1:L1", [["SLUG", ...EXPECTED_HEADERS]]);
+    await client.writeRange("A1:M1", [["SLUG", ...EXPECTED_HEADERS]]);
 
     const matrix = rms.map((rm) => [rm.slug, ...rmToDataRow(rm)]);
     const chunks: (typeof matrix)[] = [];
@@ -94,14 +94,14 @@ export const processResyncAll = async (job: Job): Promise<ResyncAllProgress> => 
     let synced    = 0;
     let rowCursor = 2;
     for (const chunk of chunks) {
-        await client.writeRange(`A${rowCursor}:L${rowCursor + chunk.length - 1}`, chunk);
+        await client.writeRange(`A${rowCursor}:M${rowCursor + chunk.length - 1}`, chunk);
         rowCursor += chunk.length;
         synced    += chunk.length;
         const percent = total === 0 ? 100 : Math.round((synced / total) * 1000) / 10;
         await job.updateProgress({ synced, total, percent });
     }
 
-    await client.clearRange(`A${total + 2}:L`);
+    await client.clearRange(`A${total + 2}:M`);
 
     await prisma.rawMaterialSheetSyncFailure.updateMany({
         where: { resolved_at: null },

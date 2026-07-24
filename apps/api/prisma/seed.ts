@@ -449,8 +449,8 @@ async function main() {
         }
     }
 
-    // ─── FG Issuance Channels ───
-    console.log("Seeding FG Issuance Channels...");
+    // ─── Issuance Channels ───
+    console.log("Seeding Issuance Channels...");
     const CHANNELS = [
         { code: "ALL", name: "ALL" },
         { code: "OFFLINE", name: "Offline" },
@@ -462,7 +462,7 @@ async function main() {
         { code: "BAGI_VIAL", name: "Bagi Vial" },
     ];
     for (const ch of CHANNELS) {
-        await prisma.fGIssuanceChannel.upsert({
+        await prisma.issuanceChannel.upsert({
             where: { code: ch.code },
             update: {},
             create: {

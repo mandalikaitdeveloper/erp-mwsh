@@ -8,7 +8,7 @@ export const QueryActivityLogSchema = z.object({
   date_from: z.coerce.date({ message: "Tanggal awal tidak valid" }).optional(),
   date_to: z.coerce.date({ message: "Tanggal akhir tidak valid" }).optional(),
   page: z.coerce.number({ message: "Halaman harus berupa angka" }).int().min(1).default(1).optional(),
-  take: z.coerce.number({ message: "Jumlah data harus berupa angka" }).int().min(1).max(100).default(20).optional(),
+  take: z.coerce.number({ message: "Jumlah data harus berupa angka" }).int().min(1).max(500).default(20).optional(),
 });
 export type QueryActivityLogDTO = z.infer<typeof QueryActivityLogSchema>;
 

@@ -11,8 +11,8 @@ describe("QueryMasterUserSchema", () => {
         expect(parsed).toEqual({ search: "ana", page: 2, take: 50 });
     });
 
-    it("rejects take above 100", () => {
-        expect(QueryMasterUserSchema.safeParse({ take: 101 }).success).toBe(false);
+    it("rejects take above 500", () => {
+        expect(QueryMasterUserSchema.safeParse({ take: 501 }).success).toBe(false);
     });
 
     it("rejects page below 1", () => {

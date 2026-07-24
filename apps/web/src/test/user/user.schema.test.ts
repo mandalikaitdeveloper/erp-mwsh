@@ -43,8 +43,8 @@ describe("QueryUserSchema", () => {
         expect(parsed.take).toBe(50);
     });
 
-    it("caps take at 100", () => {
-        expect(QueryUserSchema.safeParse({ take: "101" }).success).toBe(false);
+    it("caps take at 500", () => {
+        expect(QueryUserSchema.safeParse({ take: "501" }).success).toBe(false);
     });
 });
 

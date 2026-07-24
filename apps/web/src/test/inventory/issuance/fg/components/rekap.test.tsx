@@ -1,0 +1,73 @@
+/** @vitest-environment jsdom */
+import type { AnchorHTMLAttributes, ReactNode } from "react";
+import { describe, test, expect, vi, beforeEach } from "vitest";
+import { render, screen } from "@testing-library/react";
+
+vi.mock("@/features/inventory/issuance/fg/use.issuance", () => ({
+    useIssuanceRekapQuery: vi.fn(),
+    useIssuanceRekapTableState: vi.fn(),
+    useActionIssuance: vi.fn(),
+    useAllChannels: vi.fn(),
+}));
+
+vi.mock("@tanstack/react-router", () => ({
+    useNavigate: () => vi.fn(),
+    Link: ({ children, to, ...props }: AnchorHTMLAttributes<HTMLAnchorElement> & { children: ReactNode; to: string }) => (
+        <a href={to} {...props}>{children}</a>
+    ),
+}));
+
+vi.mock("@/features/auth/use.permissions", () => ({
+    usePermissions: () => ({ has: () => true, hasAny: () => true, hasAll: () => true }),
+}));
+
+import { IssuanceRekap } from "@/features/inventory/issuance/fg/components/rekap";
+import * as hooks from "@/features/inventory/issuance/fg/use.issuance";
+
+const sampleRow = {
+    fg_slug: "fg-1", fg_code: "FG-1", fg_name: "Product 1", fg_size: null,
+    channels: [{ channel_code: "ONLINE", channel_name: "Online", qty: 5 }],
+    total_qty: 5, locked_at: null, locked_by: null,
+};
+
+describe("IssuanceRekap", () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        vi.mocked(hooks.useIssuanceRekapQuery).mockReturnValue({
+            data: [sampleRow],
+            meta: { items: [sampleRow], total: 42, page: 1, take: 25, year: 2026, month: 7 },
+            isLoading: false, isFetching: false, isError: false, refetch: vi.fn(),
+        } as never);
+        vi.mocked(hooks.useIssuanceRekapTableState).mockReturnValue({
+            search: "", setSearch: vi.fn(), sortBy: "total_qty", sortOrder: "desc", onSort: vi.fn(),
+            queryParams: { year: 2026, month: 7, page: 1, take: 25, sortBy: "total_qty", sortOrder: "desc" },
+            patch: vi.fn(), setPage: vi.fn(), setPageSize: vi.fn(), setPeriod: vi.fn(),
+            resetFilters: vi.fn(), hasActiveFilters: false,
+        } as never);
+        vi.mocked(hooks.useActionIssuance).mockReturnValue({
+            lock: { mutate: vi.fn(), isPending: false } as never,
+            exportCsv: { mutate: vi.fn(), isPending: false } as never,
+            exportRekapCsv: { mutate: vi.fn(), isPending: false } as never,
+        });
+        vi.mocked(hooks.useAllChannels).mockReturnValue({
+            channels: [{ id: 1, code: "ONLINE", name: "Online", is_active: true, created_at: new Date() }],
+            isLoading: false,
+            isError: false,
+        });
+    });
+
+    test("renders exactly one search input, not a duplicated local + hook-bound pair", () => {
+        render(<IssuanceRekap />);
+        expect(screen.getAllByPlaceholderText("Cari nama produk...")).toHaveLength(1);
+    });
+
+    test("renders the total count for pagination", () => {
+        render(<IssuanceRekap />);
+        expect(screen.getByText(/42/)).toBeTruthy();
+    });
+
+    test("renders the pivoted channel column from the rekap data", () => {
+        render(<IssuanceRekap />);
+        expect(screen.getByText("Online")).toBeTruthy();
+    });
+});

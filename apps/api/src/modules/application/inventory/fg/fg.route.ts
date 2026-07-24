@@ -22,7 +22,6 @@ import type { RequestUser } from "../../../../types/index.js";
 import sheetRoute from "./sheet/sheet.route.js";
 import importRoute from "./import/import.route.js";
 import fgStockRoute from "./stock/stock.route.js";
-import issuanceRoute from "./issuance/issuance.route.js";
 
 const fgRoute = new Hono<{ Variables: { user: RequestUser } }>();
 
@@ -30,7 +29,6 @@ const fgRoute = new Hono<{ Variables: { user: RequestUser } }>();
 fgRoute.route("/sheet", sheetRoute);
 fgRoute.route("/import", importRoute);
 fgRoute.route("/stock", fgStockRoute);
-fgRoute.route("/issuance", issuanceRoute);
 
 fgRoute.get(
     "/",

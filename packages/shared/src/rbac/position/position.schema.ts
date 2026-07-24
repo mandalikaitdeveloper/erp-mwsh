@@ -37,7 +37,7 @@ export const QueryPositionSchema = z.object({
     .number({ message: "Jumlah data harus berupa angka" })
     .int("Jumlah data harus berupa angka bulat")
     .min(1, "Jumlah data minimal 1")
-    .max(100, "Jumlah data maksimal 100")
+    .max(500, "Jumlah data maksimal 500")
     .default(20)
     .optional(),
   search: z.string({ message: "Pencarian harus berupa teks" }).optional(),

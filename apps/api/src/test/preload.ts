@@ -6,16 +6,17 @@ import { beforeAll, afterAll } from 'bun:test';
 // its transitive config/env import hard-fails (envalid) when DATABASE_URL is
 // absent, e.g. in CI (sop-gate) where no .env is present.
 const ARCH_ONLY = process.env.ARCH_ONLY === '1';
+const MIGRATION_ONLY = process.argv.some((arg) => arg.includes('src/test/migration/'));
 
 beforeAll(async () => {
-  if (ARCH_ONLY) return;
+  if (ARCH_ONLY || MIGRATION_ONLY) return;
   const { resetDatabase, flushRedis } = await import('./setup.js');
   await resetDatabase();
   await flushRedis();
 });
 
 afterAll(async () => {
-  if (ARCH_ONLY) return;
+  if (ARCH_ONLY || MIGRATION_ONLY) return;
   const { resetDatabase, flushRedis } = await import('./setup.js');
   await resetDatabase();
   await flushRedis();

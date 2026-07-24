@@ -105,6 +105,39 @@ describe("POST /api/app/inventory/rm", () => {
     });
 });
 
+describe("PATCH /api/app/inventory/rm/forecast-eligibility", () => {
+    test("200 updates bounded selected slugs", async () => {
+        const rm = await createRM({ is_can_forecast: false });
+        const res = await app.request("/api/app/inventory/rm/forecast-eligibility", {
+            method: "PATCH",
+            headers: json(superToken),
+            body: JSON.stringify({ slugs: [rm.slug], is_can_forecast: true }),
+        });
+        const body = (await res.json()) as { data: { affected: number } };
+        expect(res.status).toBe(200);
+        expect(body.data.affected).toBe(1);
+        expect((await prisma.rawMaterial.findUnique({ where: { slug: rm.slug } }))?.is_can_forecast).toBe(true);
+    });
+
+    test("403 without inventory:rm:write", async () => {
+        const res = await app.request("/api/app/inventory/rm/forecast-eligibility", {
+            method: "PATCH",
+            headers: json(noPermToken),
+            body: JSON.stringify({ slugs: ["rm-a"], is_can_forecast: true }),
+        });
+        expect(res.status).toBe(403);
+    });
+
+    test("422 rejects more than 100 selected slugs", async () => {
+        const res = await app.request("/api/app/inventory/rm/forecast-eligibility", {
+            method: "PATCH",
+            headers: json(superToken),
+            body: JSON.stringify({ slugs: Array.from({ length: 101 }, (_, index) => `rm-${index}`), is_can_forecast: true }),
+        });
+        expect(res.status).toBe(422);
+    });
+});
+
 // GET /:slug
 describe("GET /api/app/inventory/rm/:slug", () => {
     test("200 returns RM detail", async () => {

@@ -15,6 +15,7 @@ import { useFormInventoryRM } from "../../use.rm";
 import { useUnitSelector } from "@/features/master/unit/use.unit-picker";
 import { useRMCategorySelector } from "@/features/master/rm-category/use.rm-category";
 import { RMSupplierTable } from "../rm-supplier-table";
+import { Checkbox } from "@/components/ui/checkbox";
 
 export function CreateRMBody({
     onSuccess,
@@ -38,6 +39,7 @@ export function CreateRMBody({
             unit: "",
             raw_mat_category: "",
             suppliers: [],
+            is_can_forecast: false,
         },
     });
 
@@ -92,6 +94,10 @@ export function CreateRMBody({
                     />
                 </div>
                 <RMSupplierTable />
+                <div className="flex items-center gap-2">
+                    <Checkbox id="rm-create-forecast" checked={form.watch("is_can_forecast")} onCheckedChange={(v) => form.setValue("is_can_forecast", v === true)} />
+                    <label htmlFor="rm-create-forecast" className="text-xs font-bold text-muted-foreground cursor-pointer">Dapat digunakan untuk forecasting RM Issuance</label>
+                </div>
                 <DialogFooter>
                     <Button type="button" variant="outline" onClick={onCancel}>
                         Batal

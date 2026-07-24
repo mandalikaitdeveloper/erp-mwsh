@@ -1,5 +1,5 @@
 import { apiFetch, apiFetchBlob } from "@/lib/api";
-import type { RequestRMDTO, ResponseRMDTO } from "@erp/shared/inventory/rm/rm.schema";
+import type { RequestRMDTO, ResponseRMDTO, RequestRMBulkForecastDTO } from "@erp/shared/inventory/rm/rm.schema";
 import type { ResponseRMExportRowsDTO } from "@erp/shared/inventory/rm/rm.schema";
 import type { QueryRMDTO } from "./rm.schema";
 
@@ -24,7 +24,7 @@ const toParams = (q: QueryRMDTO = {}): QueryParams => ({
     sortBy: q.sortBy,
     sortOrder: q.sortOrder,
     trash: q.trash ? true : undefined,
-    // Export-only; blank/undefined drops the param so the BE exports all columns.
+    is_can_forecast: q.is_can_forecast,
     visibleColumns: q.visibleColumns || undefined,
     page: q.page,
     take: q.take,
@@ -64,6 +64,10 @@ export const hardDelete = (slug: string): Promise<{ deleted: boolean }> =>
 
 export const clean = (): Promise<{ deleted: number }> =>
     apiFetch(`${BASE}/clean`, { method: "DELETE" });
+
+// ─── BULK ──────────────────────────────────────────────────────────
+export const bulkForecast = (body: RequestRMBulkForecastDTO): Promise<{ affected: number }> =>
+    apiFetch(`${BASE}/forecast-eligibility`, { method: "PATCH", json: body });
 
 // ─── EXPORT ────────────────────────────────────────────────────────
 // Raw CSV blob through the apiFetch auth pipeline (401 refresh + cookie).
