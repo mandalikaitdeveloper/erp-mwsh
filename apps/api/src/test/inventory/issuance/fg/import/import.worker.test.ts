@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { processFGIssuanceImportJob } from "../../../../../modules/application/inventory/fg/issuance/import/queue/issuance-import.worker.js";
+import { processFGIssuanceImportJob } from "../../../../../modules/application/inventory/issuance/fg/import/queue/issuance-import.worker.js";
 import prisma from "../../../../../config/prisma.js";
 import { ImportCacheService } from "../../../../../lib/utils/import.cache.js";
 
@@ -10,7 +10,7 @@ const importIds = new Set<string>();
 afterEach(async () => {
     await prisma.fGIssuance.deleteMany({ where: { created_by: ACTOR } });
     await prisma.finishGood.deleteMany({ where: { code: "ISS-WORKER-FG" } });
-    await prisma.fGIssuanceChannel.deleteMany({ where: { code: "ISS_WORKER_CHANNEL" } });
+    await prisma.issuanceChannel.deleteMany({ where: { code: "ISS_WORKER_CHANNEL" } });
     for (const importId of importIds) await ImportCacheService.remove(PREFIX, importId);
     importIds.clear();
 });
@@ -27,7 +27,7 @@ describe("FG issuance import worker", () => {
         await prisma.finishGood.create({
             data: { code: "ISS-WORKER-FG", slug: "iss-worker-fg", name: "Worker FG", updated_by: ACTOR },
         });
-        await prisma.fGIssuanceChannel.create({
+        await prisma.issuanceChannel.create({
             data: { code: "ISS_WORKER_CHANNEL", name: "Worker Channel", created_by: ACTOR },
         });
         await ImportCacheService.save(PREFIX, importId, {

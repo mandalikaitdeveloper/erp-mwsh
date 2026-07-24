@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../../config/prisma.js";
-import * as issuanceService from "../../../../modules/application/inventory/fg/issuance/issuance.service.js";
+import * as issuanceService from "../../../../modules/application/inventory/issuance/fg/issuance.service.js";
 
 const ACTOR = "issuance.service@test.local";
 const FG_PREFIX = "ISS-SVC-";
@@ -17,7 +17,7 @@ const period = (offset: number) => {
 async function cleanup() {
     await prisma.fGIssuance.deleteMany({ where: { fg: { code: { startsWith: FG_PREFIX } } } });
     await prisma.finishGood.deleteMany({ where: { code: { startsWith: FG_PREFIX } } });
-    await prisma.fGIssuanceChannel.deleteMany({ where: { code: { startsWith: CHANNEL_PREFIX } } });
+    await prisma.issuanceChannel.deleteMany({ where: { code: { startsWith: CHANNEL_PREFIX } } });
 }
 
 async function createFg(suffix: string, status: "ACTIVE" | "PENDING" = "ACTIVE") {
@@ -33,7 +33,7 @@ async function createFg(suffix: string, status: "ACTIVE" | "PENDING" = "ACTIVE")
 }
 
 async function createChannel(suffix: string, isActive = true) {
-    return prisma.fGIssuanceChannel.create({
+    return prisma.issuanceChannel.create({
         data: {
             code: `${CHANNEL_PREFIX}${suffix}`,
             name: `Issuance Service ${suffix}`,
@@ -57,7 +57,7 @@ describe("issuanceService.bulkUpsert", () => {
         const created = await issuanceService.bulkUpsert({
             fg_slug: fg.slug,
             ...current,
-            items: [
+            channels: [
                 { channel_code: firstChannel.code, qty: 10 },
                 { channel_code: secondChannel.code, qty: 20 },
             ],
@@ -65,7 +65,7 @@ describe("issuanceService.bulkUpsert", () => {
         await issuanceService.bulkUpsert({
             fg_slug: fg.slug,
             ...current,
-            items: [{ channel_code: firstChannel.code, qty: 15 }],
+            channels: [{ channel_code: firstChannel.code, qty: 15 }],
         }, ACTOR);
 
         const rows = await prisma.fGIssuance.findMany({
@@ -98,7 +98,7 @@ describe("issuanceService.bulkUpsert", () => {
         const result = await issuanceService.bulkUpsert({
             fg_slug: fg.slug,
             ...current,
-            items: [
+            channels: [
                 { channel_code: existingChannel.code, qty: 11 },
                 { channel_code: firstNewChannel.code, qty: 22 },
                 { channel_code: secondNewChannel.code, qty: 33 },
@@ -127,7 +127,7 @@ describe("issuanceService.bulkUpsert", () => {
         await expect(issuanceService.bulkUpsert({
             fg_slug: fg.slug,
             ...current,
-            items: [
+            channels: [
                 { channel_code: channel.code, qty: 10 },
                 { channel_code: channel.code, qty: 20 },
             ],
@@ -145,7 +145,7 @@ describe("issuanceService.bulkUpsert", () => {
         await expect(issuanceService.bulkUpsert({
             fg_slug: fg.slug,
             ...period(0),
-            items: [{ channel_code: channel.code, qty: 10 }],
+            channels: [{ channel_code: channel.code, qty: 10 }],
         }, ACTOR)).rejects.toMatchObject({ statusCode: 404, code: "FG_NOT_FOUND" });
     });
 
@@ -156,7 +156,7 @@ describe("issuanceService.bulkUpsert", () => {
         await expect(issuanceService.bulkUpsert({
             fg_slug: fg.slug,
             ...period(0),
-            items: [{ channel_code: channel.code, qty: 10 }],
+            channels: [{ channel_code: channel.code, qty: 10 }],
         }, ACTOR)).rejects.toMatchObject({ statusCode: 400, code: "FG_STATUS_INVALID" });
     });
 
@@ -167,7 +167,7 @@ describe("issuanceService.bulkUpsert", () => {
         await expect(issuanceService.bulkUpsert({
             fg_slug: fg.slug,
             ...period(0),
-            items: [{ channel_code: channel.code, qty: 10 }],
+            channels: [{ channel_code: channel.code, qty: 10 }],
         }, ACTOR)).rejects.toMatchObject({ statusCode: 400, code: "CHANNEL_INACTIVE" });
     });
 
@@ -177,7 +177,7 @@ describe("issuanceService.bulkUpsert", () => {
         await expect(issuanceService.bulkUpsert({
             fg_slug: fg.slug,
             ...period(0),
-            items: [{ channel_code: `${CHANNEL_PREFIX}MISSING`, qty: 10 }],
+            channels: [{ channel_code: `${CHANNEL_PREFIX}MISSING`, qty: 10 }],
         }, ACTOR)).rejects.toMatchObject({ statusCode: 400, code: "CHANNEL_NOT_FOUND" });
     });
 
@@ -188,7 +188,7 @@ describe("issuanceService.bulkUpsert", () => {
         await expect(issuanceService.bulkUpsert({
             fg_slug: fg.slug,
             ...period(2),
-            items: [{ channel_code: channel.code, qty: 10 }],
+            channels: [{ channel_code: channel.code, qty: 10 }],
         }, ACTOR)).rejects.toMatchObject({ statusCode: 400, code: "PERIOD_TOO_FAR_FUTURE" });
     });
 
@@ -213,7 +213,7 @@ describe("issuanceService.bulkUpsert", () => {
         const result = await issuanceService.bulkUpsert({
             fg_slug: fg.slug,
             ...current,
-            items: [{ channel_code: editableChannel.code, qty: 20 }],
+            channels: [{ channel_code: editableChannel.code, qty: 20 }],
         }, ACTOR);
 
         expect(result.updated).toBe(1);
@@ -239,7 +239,7 @@ describe("issuanceService.bulkUpsert", () => {
         await expect(issuanceService.bulkUpsert({
             fg_slug: fg.slug,
             ...current,
-            items: [{ channel_code: channel.code, qty: 20 }],
+            channels: [{ channel_code: channel.code, qty: 20 }],
         }, ACTOR)).rejects.toMatchObject({ statusCode: 409, code: "ISSUANCE_LOCKED" });
     });
 
@@ -265,7 +265,7 @@ describe("issuanceService.bulkUpsert", () => {
         await expect(issuanceService.bulkUpsert({
             fg_slug: fg.slug,
             ...current,
-            items: [
+            channels: [
                 { channel_code: editableChannel.code, qty: 200 },
                 { channel_code: newChannel.code, qty: 300 },
                 { channel_code: lockedChannel.code, qty: 100 },
@@ -292,7 +292,7 @@ describe("issuanceService.bulkUpsert", () => {
         const result = await issuanceService.bulkUpsert({
             fg_slug: fg.slug,
             ...current,
-            items: [{ channel_code: channel.code, qty: 30 }],
+            channels: [{ channel_code: channel.code, qty: 30 }],
         }, ACTOR);
 
         expect(result.items[0]).toMatchObject({

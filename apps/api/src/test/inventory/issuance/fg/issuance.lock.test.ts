@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import prisma from "../../../../config/prisma.js";
 import app from "../../../../app.js";
 import { encryptAccess } from "../../../../lib/paseto.js";
-import * as issuanceService from "../../../../modules/application/inventory/fg/issuance/issuance.service.js";
+import * as issuanceService from "../../../../modules/application/inventory/issuance/fg/issuance.service.js";
 import { TEST_STAFF_ID } from "../../../setup.js";
 
 const ACTOR = "issuance.lock@test.local";
@@ -21,7 +21,7 @@ const month = now.getMonth() + 1;
 async function cleanup() {
     await prisma.fGIssuance.deleteMany({ where: { fg: { slug: "iss-lock-fg" } } });
     await prisma.finishGood.deleteMany({ where: { slug: "iss-lock-fg" } });
-    await prisma.fGIssuanceChannel.deleteMany({ where: { code: { startsWith: "ISS_LOCK_" } } });
+    await prisma.issuanceChannel.deleteMany({ where: { code: { startsWith: "ISS_LOCK_" } } });
 }
 
 async function seedRows() {
@@ -39,10 +39,10 @@ beforeAll(async () => {
     const fg = await prisma.finishGood.create({
         data: { code: "ISS-LOCK-FG", slug: "iss-lock-fg", name: "Issuance Lock FG", updated_by: ACTOR },
     });
-    const first = await prisma.fGIssuanceChannel.create({
+    const first = await prisma.issuanceChannel.create({
         data: { code: "ISS_LOCK_A", name: "Lock A", created_by: ACTOR, updated_by: ACTOR },
     });
-    const second = await prisma.fGIssuanceChannel.create({
+    const second = await prisma.issuanceChannel.create({
         data: { code: "ISS_LOCK_B", name: "Lock B", created_by: ACTOR, updated_by: ACTOR },
     });
     fgSlug = fg.slug;
@@ -84,7 +84,7 @@ describe("issuance lock service", () => {
 
 });
 
-const BASE = "/api/app/inventory/fg/issuance";
+const BASE = "/api/app/inventory/issuance/fg";
 const auth = (token: string) => ({ Authorization: `Bearer ${token}`, "Content-Type": "application/json" });
 
 describe("issuance lock routes", () => {

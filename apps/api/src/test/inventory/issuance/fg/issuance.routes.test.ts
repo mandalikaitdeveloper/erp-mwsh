@@ -4,7 +4,7 @@ import prisma from "../../../../config/prisma.js";
 import { encryptAccess } from "../../../../lib/paseto.js";
 import { getAllPermissions } from "../../../../lib/permissions.js";
 import { GENDER } from "@prisma/client";
-import { ResponseFGIssuanceSchema, RekapItemSchema } from "../../../../modules/application/inventory/fg/issuance/issuance.schema.js";
+import { ResponseFGIssuanceSchema, ResponseFGIssuanceRekapSchema } from "../../../../modules/application/inventory/issuance/fg/issuance.schema.js";
 import { TEST_SUPERADMIN_ID, TEST_STAFF_ID } from "../../../../test/setup.js";
 
 const ALL_PERMS = getAllPermissions().map((p) => p.key);
@@ -23,7 +23,7 @@ const testMonth = current.getMonth() + 1;
 async function cleanup() {
     await prisma.fGIssuance.deleteMany({ where: { fg: { slug: { startsWith: "rt-iss-" } } } });
     await prisma.finishGood.deleteMany({ where: { slug: { startsWith: "rt-iss-" } } });
-    await prisma.fGIssuanceChannel.deleteMany({ where: { code: { startsWith: "RT-ISS-CH-" } } });
+    await prisma.issuanceChannel.deleteMany({ where: { code: { startsWith: "RT-ISS-CH-" } } });
     await prisma.finishGoodCategory.deleteMany({ where: { slug: "rt-iss-cat" } });
     await prisma.finishGoodSize.deleteMany({ where: { size: 7777 } });
 }
@@ -47,7 +47,7 @@ beforeAll(async () => {
     });
     await cleanup();
 
-    const ch = await prisma.fGIssuanceChannel.create({
+    const ch = await prisma.issuanceChannel.create({
         data: { code: "RT-ISS-CH-01", name: "Test Channel", created_by: "test", updated_by: "test" },
     });
     channelId = ch.id;
@@ -82,10 +82,15 @@ beforeAll(async () => {
 });
 afterAll(cleanup);
 
-const BASE = "/api/app/inventory/fg/issuance";
+const BASE = "/api/app/inventory/issuance/fg";
 const auth = (t: string) => ({ Authorization: `Bearer ${t}`, "Content-Type": "application/json" });
 
 describe("FG Issuance routes", () => {
+    test("old API route is removed without alias", async () => {
+        const res = await app.request("/api/app/inventory/fg/issuance", { headers: auth(superToken) });
+        expect(res.status).toBe(404);
+    });
+
     test("GET / without auth → 401", async () => {
         const res = await app.request(BASE);
         expect(res.status).toBe(401);
@@ -104,7 +109,7 @@ describe("FG Issuance routes", () => {
                 fg_slug: fgSlug,
                 year: testYear,
                 month: testMonth,
-                items: [{ channel_code: "RT-ISS-CH-01", qty: 100 }],
+                channels: [{ channel_code: "RT-ISS-CH-01", qty: 100 }],
             }),
         });
         expect(res.status).toBe(401);
@@ -128,7 +133,7 @@ describe("FG Issuance routes", () => {
                 fg_slug: fgSlug,
                 year: testYear,
                 month: testMonth,
-                items: [{ channel_code: "RT-ISS-CH-01", qty: 100 }],
+                channels: [{ channel_code: "RT-ISS-CH-01", qty: 100 }],
             }),
         });
         expect(res.status).toBe(403);
@@ -147,7 +152,7 @@ describe("FG Issuance routes", () => {
                 fg_slug: fgSlug,
                 year: testYear,
                 month: testMonth,
-                items: [{ channel_code: "RT-ISS-CH-01", qty: 100 }],
+                channels: [{ channel_code: "RT-ISS-CH-01", qty: 100 }],
             }),
         });
         expect(res.status).toBe(403);
@@ -173,7 +178,7 @@ describe("FG Issuance routes", () => {
                 fg_slug: fgSlug,
                 year: testYear,
                 month: testMonth,
-                items: [{ channel_code: "RT-ISS-CH-01", qty: 75 }],
+                channels: [{ channel_code: "RT-ISS-CH-01", qty: 75 }],
             }),
         });
         expect(res.status).toBe(200);
@@ -187,7 +192,7 @@ describe("FG Issuance routes", () => {
                 fg_slug: fgSlug,
                 year: testYear,
                 month: testMonth,
-                items: [{ channel_code: "RT-ISS-CH-01", qty: 100 }],
+                channels: [{ channel_code: "RT-ISS-CH-01", qty: 100 }],
             }),
         });
         expect(res.status).toBe(200);
@@ -206,7 +211,7 @@ describe("FG Issuance routes", () => {
                 fg_slug: fgSlug,
                 year: testYear,
                 month: testMonth,
-                items: [{ channel_code: "RT-ISS-CH-01", qty: 150 }],
+                channels: [{ channel_code: "RT-ISS-CH-01", qty: 150 }],
             }),
         });
         expect(res.status).toBe(200);
@@ -222,7 +227,7 @@ describe("FG Issuance routes", () => {
                 fg_slug: fgSlug,
                 year: testYear,
                 month: testMonth,
-                items: [{ channel_code: "DOES_NOT_EXIST", qty: 50 }],
+                channels: [{ channel_code: "DOES_NOT_EXIST", qty: 50 }],
             }),
         });
         expect(res.status).toBe(400);
@@ -236,7 +241,7 @@ describe("FG Issuance routes", () => {
                 fg_slug: "rt-iss-unknown",
                 year: testYear,
                 month: testMonth,
-                items: [{ channel_code: "RT-ISS-CH-01", qty: 50 }],
+                channels: [{ channel_code: "RT-ISS-CH-01", qty: 50 }],
             }),
         });
         expect(res.status).toBe(404);
@@ -248,7 +253,7 @@ describe("FG Issuance routes", () => {
         const body = await res.json();
         expect(body.data.items.length).toBeGreaterThanOrEqual(1);
         const rekapItem = body.data.items[0];
-        expect(RekapItemSchema.safeParse(rekapItem).success).toBe(true);
+        expect(ResponseFGIssuanceRekapSchema.safeParse(rekapItem).success).toBe(true);
         expect(rekapItem.total_qty).toBeGreaterThan(0);
         expect(body.data.year).toBe(testYear);
         expect(body.data.month).toBe(testMonth);
@@ -290,7 +295,7 @@ describe("FG Issuance routes", () => {
                 fg_slug: fgSlug,
                 year: testYear,
                 month: testMonth,
-                items: [{ channel_code: "RT-ISS-CH-01", qty: 200 }],
+                channels: [{ channel_code: "RT-ISS-CH-01", qty: 200 }],
             }),
         });
         expect(res.status).toBe(409);
@@ -309,7 +314,7 @@ describe("FG Issuance routes", () => {
                 fg_slug: fgSlug,
                 year: testYear,
                 month: testMonth,
-                items: [{ channel_code: "RT-ISS-CH-01", qty: -1 }],
+                channels: [{ channel_code: "RT-ISS-CH-01", qty: -1 }],
             }),
         });
         expect(res.status).toBe(400);

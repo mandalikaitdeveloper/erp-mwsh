@@ -9,7 +9,7 @@ export const TEST_STAFF_ID      = "aaaaaaaa-0000-0000-0000-000000000002";
 
 export async function resetDatabase(): Promise<void> {
   await prisma.supplierMaterial.deleteMany();
-  await prisma.rmIssuance.deleteMany();
+  await prisma.rMIssuance.deleteMany();
   await prisma.rawMaterial.deleteMany();
   await prisma.rawMatCategories.deleteMany();
   await prisma.supplier.deleteMany();

@@ -11,16 +11,17 @@ import {
 } from "../../../fixtures/fg-issuance-contract.js";
 import {
     FGIssuanceImportRowSchema,
-    LockIssuanceSchema,
-    RequestIssuanceBulkSchema,
-} from "../../../../modules/application/inventory/fg/issuance/issuance.schema.js";
-import { RequestChannelSchema } from "../../../../modules/application/inventory/fg/issuance/channel/channel.schema.js";
+    RequestFGIssuanceLockSchema,
+    RequestFGIssuanceSchema,
+} from "../../../../modules/application/inventory/issuance/fg/issuance.schema.js";
+import { RequestIssuanceChannelSchema } from "../../../../modules/application/inventory/issuance/channel/channel.schema.js";
 import { ImportCacheService } from "../../../../lib/utils/import.cache.js";
-import type { ResponseFGIssuanceImportPreviewDTO } from "../../../../modules/application/inventory/fg/issuance/import/import.schema.js";
-import { fgIssuanceImportQueue } from "../../../../modules/application/inventory/fg/issuance/import/queue/issuance-import.queue.js";
-import * as importService from "../../../../modules/application/inventory/fg/issuance/import/import.service.js";
+import type { ResponseFGIssuanceImportPreviewDTO } from "../../../../modules/application/inventory/issuance/fg/import/import.schema.js";
+import { fgIssuanceImportQueue } from "../../../../modules/application/inventory/issuance/fg/import/queue/issuance-import.queue.js";
+import * as importService from "../../../../modules/application/inventory/issuance/fg/import/import.service.js";
 
-const BASE = "/api/app/inventory/fg/issuance";
+const BASE = "/api/app/inventory/issuance/fg";
+const CHANNEL_BASE = "/api/app/inventory/issuance/channels";
 const ACTOR = "fg-issuance-rbac@test.local";
 const now = new Date();
 const year = now.getFullYear();
@@ -54,7 +55,7 @@ async function token(claims: TokenClaims): Promise<string> {
 async function cleanup(): Promise<void> {
     await prisma.fGIssuance.deleteMany({ where: { fg: { slug: "fg-issuance-rbac-fixture" } } });
     await prisma.finishGood.deleteMany({ where: { slug: "fg-issuance-rbac-fixture" } });
-    await prisma.fGIssuanceChannel.deleteMany({ where: { code: { startsWith: "RBAC_ISS_" } } });
+    await prisma.issuanceChannel.deleteMany({ where: { code: { startsWith: "RBAC_ISS_" } } });
     await prisma.finishGoodCategory.deleteMany({ where: { slug: "fg-issuance-rbac-category" } });
     await prisma.finishGoodSize.deleteMany({ where: { size: 7878 } });
 }
@@ -65,7 +66,7 @@ beforeAll(async () => {
     noPermToken = await token({ perms: [], is_system: false, role: "staff" });
     unrelatedToken = await token({ perms: [unrelatedPermission], is_system: false, role: "staff" });
 
-    const channel = await prisma.fGIssuanceChannel.create({
+    const channel = await prisma.issuanceChannel.create({
         data: { code: "RBAC_ISS_ONLINE", name: "RBAC Online", created_by: ACTOR, updated_by: ACTOR },
     });
     channelId = channel.id;
@@ -161,20 +162,20 @@ const endpoints = (): Endpoint[] => [
         fg_slug: fgSlug,
         year,
         month,
-        items: [{ channel_code: "RBAC_ISS_ONLINE", qty: 12 }],
+                channels: [{ channel_code: "RBAC_ISS_ONLINE", qty: 12 }],
     }, token) },
     { name: "GET /rekap", permission: "inventory:fg-issuance:read", request: (token) => request(`${BASE}/rekap?year=${year}&month=${month}`, { headers: auth(token) }) },
     { name: "GET /export", permission: "inventory:fg-issuance:export", request: (token) => request(`${BASE}/export`, { headers: auth(token) }) },
     { name: "GET /rekap/export", permission: "inventory:fg-issuance:export", request: (token) => request(`${BASE}/rekap/export?year=${year}&month=${month}`, { headers: auth(token) }) },
     { name: "POST /lock", permission: "inventory:fg-issuance:lock", request: (token) => json("POST", `${BASE}/lock`, { ...FG_ISSUANCE_CONTRACT_FIXTURES.request.lock, fg_slug: fgSlug, year, month }, token) },
-    { name: "GET /channels", permission: "inventory:fg-issuance:read", request: (token) => request(`${BASE}/channels`, { headers: auth(token) }) },
-    { name: "POST /channels", permission: "inventory:fg-issuance-channel:manage", request: (token) => json("POST", `${BASE}/channels`, { code: uniqueChannelCode("CREATE"), name: "RBAC Created" }, token) },
-    { name: "GET /channels/:id", permission: "inventory:fg-issuance:read", request: (token) => request(`${BASE}/channels/${channelId}`, { headers: auth(token) }) },
-    { name: "PATCH /channels/:id", permission: "inventory:fg-issuance-channel:manage", request: (token) => json("PATCH", `${BASE}/channels/${channelId}`, { name: "RBAC Updated" }, token) },
-    { name: "DELETE /channels/:id", permission: "inventory:fg-issuance-channel:manage", request: async (token, successCase = false) => {
-        if (!successCase) return request(`${BASE}/channels/999999999`, { method: "DELETE", headers: auth(token) });
-        const disposable = await prisma.fGIssuanceChannel.create({ data: { code: uniqueChannelCode("DELETE"), name: "RBAC Delete", created_by: ACTOR } });
-        return request(`${BASE}/channels/${disposable.id}`, { method: "DELETE", headers: auth(token) });
+    { name: "GET /channels", permission: "inventory:fg-issuance:read", request: (token) => request(CHANNEL_BASE, { headers: auth(token) }) },
+    { name: "POST /channels", permission: "inventory:issuance-channel:manage", request: (token) => json("POST", CHANNEL_BASE, { code: uniqueChannelCode("CREATE"), name: "RBAC Created" }, token) },
+    { name: "GET /channels/:id", permission: "inventory:fg-issuance:read", request: (token) => request(`${CHANNEL_BASE}/${channelId}`, { headers: auth(token) }) },
+    { name: "PATCH /channels/:id", permission: "inventory:issuance-channel:manage", request: (token) => json("PATCH", `${CHANNEL_BASE}/${channelId}`, { name: "RBAC Updated" }, token) },
+    { name: "DELETE /channels/:id", permission: "inventory:issuance-channel:manage", request: async (token, successCase = false) => {
+        if (!successCase) return request(`${CHANNEL_BASE}/999999999`, { method: "DELETE", headers: auth(token) });
+        const disposable = await prisma.issuanceChannel.create({ data: { code: uniqueChannelCode("DELETE"), name: "RBAC Delete", created_by: ACTOR } });
+        return request(`${CHANNEL_BASE}/${disposable.id}`, { method: "DELETE", headers: auth(token) });
     } },
     { name: "POST /import/preview", permission: "inventory:fg-issuance:import", successStatus: 201, request: async (token, successCase = false) => {
         const form = new FormData();
@@ -211,9 +212,9 @@ describe("FG Issuance contract fixtures", () => {
     });
 
     test("invalid request examples fail their shared schemas", () => {
-        expect(RequestIssuanceBulkSchema.safeParse(FG_ISSUANCE_CONTRACT_FIXTURES.request.bulkInvalid).success).toBe(false);
-        expect(LockIssuanceSchema.safeParse(FG_ISSUANCE_CONTRACT_FIXTURES.request.lockInvalid).success).toBe(false);
-        expect(RequestChannelSchema.safeParse(FG_ISSUANCE_CONTRACT_FIXTURES.request.channelInvalid).success).toBe(false);
+        expect(RequestFGIssuanceSchema.safeParse(FG_ISSUANCE_CONTRACT_FIXTURES.request.bulkInvalid).success).toBe(false);
+        expect(RequestFGIssuanceLockSchema.safeParse(FG_ISSUANCE_CONTRACT_FIXTURES.request.lockInvalid).success).toBe(false);
+        expect(RequestIssuanceChannelSchema.safeParse(FG_ISSUANCE_CONTRACT_FIXTURES.request.channelInvalid).success).toBe(false);
     });
 });
 

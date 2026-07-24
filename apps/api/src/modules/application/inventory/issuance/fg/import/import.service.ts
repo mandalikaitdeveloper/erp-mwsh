@@ -120,7 +120,7 @@ export const execute = async (
     try {
         const cache = await ImportCacheService.get<ResponseFGIssuanceImportPreviewDTO>(PREFIX, importId, actorEmail);
         if (!cache || cache.valid <= 0) throw new BadRequestError("Data preview tidak valid atau sudah kadaluarsa");
-        const channel = await prisma.fGIssuanceChannel.findUnique({ where: { code: channelCode } });
+        const channel = await prisma.issuanceChannel.findUnique({ where: { code: channelCode } });
         if (!channel) throw new BadRequestError("Channel pengeluaran tidak ditemukan", "CHANNEL_NOT_FOUND");
         if (!channel.is_active) throw new BadRequestError("Channel pengeluaran sedang tidak aktif", "CHANNEL_INACTIVE");
 

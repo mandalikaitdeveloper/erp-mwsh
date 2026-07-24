@@ -1,34 +1,33 @@
 import {
     FGIssuanceImportRowSchema,
-    ItemSchema,
-    LockIssuanceSchema,
-    QueryIssuanceRekapSchema,
-    QueryIssuanceSchema,
-    RekapItemSchema,
-    RequestIssuanceBulkSchema,
+    QueryFGIssuanceRekapSchema,
+    QueryFGIssuanceSchema,
+    RequestFGIssuanceLockSchema,
+    RequestFGIssuanceSchema,
+    ResponseFGIssuanceLockSchema,
+    ResponseFGIssuanceRekapSchema,
     ResponseFGIssuanceSchema,
-    ResponseLockIssuanceSchema,
-} from "@erp/shared/inventory/fg/issuance/issuance.schema";
+} from "@erp/shared/inventory/issuance/fg/issuance.schema";
 import {
-    ParamChannelSchema,
-    QueryChannelSchema,
-    RequestChannelSchema,
-    ResponseChannelSchema,
-} from "@erp/shared/inventory/fg/issuance/channel/channel.schema";
+    ParamIssuanceChannelSchema,
+    QueryIssuanceChannelSchema,
+    RequestIssuanceChannelSchema,
+    ResponseIssuanceChannelSchema,
+} from "@erp/shared/inventory/issuance/channel/channel.schema";
 import {
     ParamFGIssuanceImportSchema,
     RequestExecuteFGIssuanceImportSchema,
     ResponseEnqueueFGIssuanceImportSchema,
     ResponseFGIssuanceImportPreviewSchema,
     ResponseFGIssuanceImportStatusSchema,
-} from "@erp/shared/inventory/fg/issuance/import/import.schema";
+} from "@erp/shared/inventory/issuance/fg/import/import.schema";
 
 const IMPORT_ID = "00000000-0000-4000-8000-000000000000";
 
 export const FG_ISSUANCE_CONTRACT_FIXTURES = {
     request: {
-        bulk: { fg_slug: "fixture-fg", year: 2026, month: 7, items: [{ channel_code: "ONLINE", qty: 12 }] },
-        bulkInvalid: { fg_slug: "fixture-fg", year: 2026, month: 7, items: [{ channel_code: "ONLINE", qty: -1 }] },
+        bulk: { fg_slug: "fixture-fg", year: 2026, month: 7, channels: [{ channel_code: "ONLINE", qty: 12 }] },
+        bulkInvalid: { fg_slug: "fixture-fg", year: 2026, month: 7, channels: [{ channel_code: "ONLINE", qty: -1 }] },
         query: { page: 1, take: 10, sortBy: "total_qty", sortOrder: "desc" },
         rekapQuery: { year: 2026, month: 7, page: 1, take: 25, sortBy: "total_qty", sortOrder: "desc" },
         lock: { fg_slug: "fixture-fg", year: 2026, month: 7, action: "lock" },
@@ -76,14 +75,13 @@ export const FG_ISSUANCE_CONTRACT_FIXTURES = {
 } as const;
 
 export const fgIssuanceContractSchemas = [
-    [RequestIssuanceBulkSchema, FG_ISSUANCE_CONTRACT_FIXTURES.request.bulk],
-    [QueryIssuanceSchema, FG_ISSUANCE_CONTRACT_FIXTURES.request.query],
-    [QueryIssuanceRekapSchema, FG_ISSUANCE_CONTRACT_FIXTURES.request.rekapQuery],
-    [LockIssuanceSchema, FG_ISSUANCE_CONTRACT_FIXTURES.request.lock],
-    [RequestChannelSchema, FG_ISSUANCE_CONTRACT_FIXTURES.request.channel],
-    [QueryChannelSchema, FG_ISSUANCE_CONTRACT_FIXTURES.request.channelQuery],
-    [ParamChannelSchema, FG_ISSUANCE_CONTRACT_FIXTURES.request.channelParam],
-    [ItemSchema, FG_ISSUANCE_CONTRACT_FIXTURES.request.bulk.items[0]],
+    [RequestFGIssuanceSchema, FG_ISSUANCE_CONTRACT_FIXTURES.request.bulk],
+    [QueryFGIssuanceSchema, FG_ISSUANCE_CONTRACT_FIXTURES.request.query],
+    [QueryFGIssuanceRekapSchema, FG_ISSUANCE_CONTRACT_FIXTURES.request.rekapQuery],
+    [RequestFGIssuanceLockSchema, FG_ISSUANCE_CONTRACT_FIXTURES.request.lock],
+    [RequestIssuanceChannelSchema, FG_ISSUANCE_CONTRACT_FIXTURES.request.channel],
+    [QueryIssuanceChannelSchema, FG_ISSUANCE_CONTRACT_FIXTURES.request.channelQuery],
+    [ParamIssuanceChannelSchema, FG_ISSUANCE_CONTRACT_FIXTURES.request.channelParam],
     [FGIssuanceImportRowSchema, FG_ISSUANCE_CONTRACT_FIXTURES.request.importRow],
     [RequestExecuteFGIssuanceImportSchema, FG_ISSUANCE_CONTRACT_FIXTURES.request.importExecute],
     [ParamFGIssuanceImportSchema, FG_ISSUANCE_CONTRACT_FIXTURES.request.importParam],
@@ -91,9 +89,9 @@ export const fgIssuanceContractSchemas = [
 
 export const fgIssuanceResponseExamples = [
     [ResponseFGIssuanceSchema, FG_ISSUANCE_CONTRACT_FIXTURES.response.issuance],
-    [RekapItemSchema, FG_ISSUANCE_CONTRACT_FIXTURES.response.rekap],
-    [ResponseLockIssuanceSchema, FG_ISSUANCE_CONTRACT_FIXTURES.response.lock],
-    [ResponseChannelSchema, FG_ISSUANCE_CONTRACT_FIXTURES.response.channel],
+    [ResponseFGIssuanceRekapSchema, FG_ISSUANCE_CONTRACT_FIXTURES.response.rekap],
+    [ResponseFGIssuanceLockSchema, FG_ISSUANCE_CONTRACT_FIXTURES.response.lock],
+    [ResponseIssuanceChannelSchema, FG_ISSUANCE_CONTRACT_FIXTURES.response.channel],
     [ResponseFGIssuanceImportPreviewSchema, FG_ISSUANCE_CONTRACT_FIXTURES.response.importPreview],
     [ResponseEnqueueFGIssuanceImportSchema, FG_ISSUANCE_CONTRACT_FIXTURES.response.importEnqueue],
     [ResponseFGIssuanceImportStatusSchema, FG_ISSUANCE_CONTRACT_FIXTURES.response.importStatus],

@@ -8,11 +8,11 @@ import {
 } from "../../../../modules/application/inventory/fg/fg.schema.js";
 import {
     FGIssuanceImportRowSchema,
-} from "../../../../modules/application/inventory/fg/issuance/issuance.schema.js";
-import * as issuanceService from "../../../../modules/application/inventory/fg/issuance/issuance.service.js";
-import * as importService from "../../../../modules/application/inventory/fg/issuance/import/import.service.js";
+} from "../../../../modules/application/inventory/issuance/fg/issuance.schema.js";
+import * as issuanceService from "../../../../modules/application/inventory/issuance/fg/issuance.service.js";
+import * as importService from "../../../../modules/application/inventory/issuance/fg/import/import.service.js";
 
-const BASE = "/api/app/inventory/fg/issuance";
+const BASE = "/api/app/inventory/issuance/fg";
 const ACTOR = "issuance.export@test.local";
 const now = new Date();
 const year = now.getFullYear();
@@ -62,7 +62,7 @@ const parseCsv = (csv: string): string[][] => {
 async function cleanup() {
     await prisma.fGIssuance.deleteMany({ where: { fg: { slug: { startsWith: "iss-export-" } } } });
     await prisma.finishGood.deleteMany({ where: { slug: { startsWith: "iss-export-" } } });
-    await prisma.fGIssuanceChannel.deleteMany({ where: { code: "ISS_EXPORT" } });
+    await prisma.issuanceChannel.deleteMany({ where: { code: "ISS_EXPORT" } });
 }
 
 beforeAll(async () => {
@@ -75,7 +75,7 @@ beforeAll(async () => {
         sub: TEST_STAFF_ID, role: "staff", perms: ["inventory:fg-issuance:read"],
         is_system: false, email: ACTOR,
     });
-    const channel = await prisma.fGIssuanceChannel.create({
+    const channel = await prisma.issuanceChannel.create({
         data: { code: "ISS_EXPORT", name: "Export Channel", created_by: ACTOR, updated_by: ACTOR },
     });
     const fg = await prisma.finishGood.create({
@@ -154,7 +154,7 @@ describe("FG Issuance CSV exports", () => {
     });
 
     test("export keeps formula protection for legacy data", async () => {
-        const channel = await prisma.fGIssuanceChannel.findUniqueOrThrow({ where: { code: "ISS_EXPORT" } });
+        const channel = await prisma.issuanceChannel.findUniqueOrThrow({ where: { code: "ISS_EXPORT" } });
         const formulaFg = await prisma.finishGood.create({
             data: { code: "=1+1", slug: "iss-export-formula", name: "Formula FG", updated_by: ACTOR },
         });

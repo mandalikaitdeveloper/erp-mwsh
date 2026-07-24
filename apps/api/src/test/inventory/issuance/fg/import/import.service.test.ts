@@ -4,12 +4,12 @@ import prisma from "../../../../../config/prisma.js";
 import { redisClient } from "../../../../../config/redis.js";
 import { bullConnection, QUEUES } from "../../../../../config/queue.js";
 import { ImportCacheService } from "../../../../../lib/utils/import.cache.js";
-import * as importService from "../../../../../modules/application/inventory/fg/issuance/import/import.service.js";
+import * as importService from "../../../../../modules/application/inventory/issuance/fg/import/import.service.js";
 import type {
     FGIssuanceImportJobPayload,
     ResponseFGIssuanceImportPreviewDTO,
-} from "../../../../../modules/application/inventory/fg/issuance/import/import.schema.js";
-import { fgIssuanceImportQueue } from "../../../../../modules/application/inventory/fg/issuance/import/queue/issuance-import.queue.js";
+} from "../../../../../modules/application/inventory/issuance/fg/import/import.schema.js";
+import { fgIssuanceImportQueue } from "../../../../../modules/application/inventory/issuance/fg/import/queue/issuance-import.queue.js";
 
 const ACTOR = "fg-issuance-import.test@test.local";
 const PREFIX = "fg:issuance:import";
@@ -40,7 +40,7 @@ const createFailedJob = async (
 
 afterEach(async () => {
     await prisma.fGIssuance.deleteMany({ where: { created_by: ACTOR } });
-    await prisma.fGIssuanceChannel.deleteMany({ where: { code: { startsWith: "ISS_IMPORT_" } } });
+    await prisma.issuanceChannel.deleteMany({ where: { code: { startsWith: "ISS_IMPORT_" } } });
     for (const importId of importIds) {
         await redisClient.del(`${PREFIX}:lock:${importId}`);
         await ImportCacheService.remove(PREFIX, importId);
@@ -106,7 +106,7 @@ describe("FG issuance import service", () => {
     test("execute acquires idempotent lock and returns queued job", async () => {
         const importId = crypto.randomUUID();
         importIds.add(importId);
-        await prisma.fGIssuanceChannel.create({
+        await prisma.issuanceChannel.create({
             data: { code: "ISS_IMPORT_ALL", name: "All", created_by: ACTOR },
         });
         const payload: ResponseFGIssuanceImportPreviewDTO = {
@@ -149,7 +149,7 @@ describe("FG issuance import service", () => {
     test("execute replaces a terminal failed job with a fresh queued attempt", async () => {
         const importId = crypto.randomUUID();
         importIds.add(importId);
-        await prisma.fGIssuanceChannel.create({
+        await prisma.issuanceChannel.create({
             data: { code: "ISS_IMPORT_RETRY", name: "Retry", created_by: ACTOR },
         });
         const payload: ResponseFGIssuanceImportPreviewDTO = {

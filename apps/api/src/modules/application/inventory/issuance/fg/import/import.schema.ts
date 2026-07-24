@@ -1,5 +1,5 @@
 import { z } from "zod";
-export * from "@erp/shared/inventory/fg/issuance/import/import.schema";
+export * from "@erp/shared/inventory/issuance/fg/import/import.schema";
 
 export const FGIssuanceImportJobPayloadSchema = z.object({
     import_id: z.string().guid(),

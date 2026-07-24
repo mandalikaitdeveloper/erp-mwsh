@@ -43,7 +43,7 @@ export const processFGIssuanceImportJob = async (
             where: { code: { in: codes }, deleted_at: null, status: { not: "PENDING" } },
             select: { id: true, code: true },
         }),
-        prisma.fGIssuanceChannel.findUnique({ where: { code: payload.channel_code } }),
+        prisma.issuanceChannel.findUnique({ where: { code: payload.channel_code } }),
     ]);
     if (!channel || !channel.is_active) throw new Error("Channel import tidak ditemukan atau tidak aktif");
     const fgMap = new Map(finishGoods.map((fg) => [fg.code, fg.id]));

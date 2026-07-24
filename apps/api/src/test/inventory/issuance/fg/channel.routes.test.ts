@@ -4,7 +4,7 @@ import prisma from "../../../../config/prisma.js";
 import { encryptAccess } from "../../../../lib/paseto.js";
 import { getAllPermissions } from "../../../../lib/permissions.js";
 import { GENDER } from "@prisma/client";
-import { ResponseChannelSchema } from "../../../../modules/application/inventory/fg/issuance/channel/channel.schema.js";
+import { ResponseIssuanceChannelSchema } from "../../../../modules/application/inventory/issuance/channel/channel.schema.js";
 import { TEST_SUPERADMIN_ID, TEST_STAFF_ID } from "../../../../test/setup.js";
 
 const ALL_PERMS = getAllPermissions().map((p) => p.key);
@@ -12,18 +12,19 @@ const ALL_PERMS = getAllPermissions().map((p) => p.key);
 let superToken: string;
 let noPermToken: string;
 let readOnlyToken: string;
+let rmReadOnlyToken: string;
 let manageOnlyToken: string;
 
 async function cleanup() {
     const names = ["RT-CH-SALURAN-1", "RT-CH-SALURAN-2", "RT-CH-UPDATE", "RT-CH-DELETE"];
-    const channels = await prisma.fGIssuanceChannel.findMany({
+    const channels = await prisma.issuanceChannel.findMany({
         where: { name: { in: names } },
         select: { id: true },
     });
     if (channels.length > 0) {
         const ids = channels.map((c) => c.id);
         await prisma.fGIssuance.deleteMany({ where: { channel_id: { in: ids } } });
-        await prisma.fGIssuanceChannel.deleteMany({ where: { id: { in: ids } } });
+        await prisma.issuanceChannel.deleteMany({ where: { id: { in: ids } } });
     }
     await prisma.fGIssuance.deleteMany({ where: { fg: { code: "RT-FG-ISSUE" } } });
     await prisma.finishGood.deleteMany({ where: { code: "RT-FG-ISSUE" } });
@@ -44,15 +45,19 @@ beforeAll(async () => {
         sub: TEST_STAFF_ID, role: "staff",
         perms: ["inventory:fg-issuance:read"], is_system: false, email: "reader@test.local",
     });
+    rmReadOnlyToken = await encryptAccess({
+        sub: TEST_STAFF_ID, role: "staff",
+        perms: ["inventory:rm-issuance:read"], is_system: false, email: "rm-reader@test.local",
+    });
     manageOnlyToken = await encryptAccess({
         sub: TEST_STAFF_ID, role: "staff",
-        perms: ["inventory:fg-issuance-channel:manage"], is_system: false, email: "manager@test.local",
+        perms: ["inventory:issuance-channel:manage"], is_system: false, email: "manager@test.local",
     });
     await cleanup();
 });
 afterAll(cleanup);
 
-const BASE = "/api/app/inventory/fg/issuance/channels";
+const BASE = "/api/app/inventory/issuance/channels";
 const auth = (t: string) => ({ Authorization: `Bearer ${t}`, "Content-Type": "application/json" });
 
 describe("FG Issuance Channel routes", () => {
@@ -63,6 +68,11 @@ describe("FG Issuance Channel routes", () => {
 
     test("GET / with read-only perm (no manage) → 200", async () => {
         const res = await app.request(BASE, { headers: auth(readOnlyToken) });
+        expect(res.status).toBe(200);
+    });
+
+    test("GET / with RM read-only perm (no manage) → 200", async () => {
+        const res = await app.request(BASE, { headers: auth(rmReadOnlyToken) });
         expect(res.status).toBe(200);
     });
 
@@ -88,7 +98,7 @@ describe("FG Issuance Channel routes", () => {
         });
         expect(res.status).toBe(201);
         const body = await res.json();
-        expect(ResponseChannelSchema.safeParse(body.data).success).toBe(true);
+        expect(ResponseIssuanceChannelSchema.safeParse(body.data).success).toBe(true);
         expect(body.data.code).toBe("RT-CH-001");
         expect(body.data.is_active).toBe(true);
     });
@@ -120,11 +130,11 @@ describe("FG Issuance Channel routes", () => {
     });
 
     test("GET /:id detail → 200", async () => {
-        const ch = await prisma.fGIssuanceChannel.findFirstOrThrow({ where: { code: "RT-CH-001" } });
+        const ch = await prisma.issuanceChannel.findFirstOrThrow({ where: { code: "RT-CH-001" } });
         const res = await app.request(`${BASE}/${ch.id}`, { headers: auth(superToken) });
         expect(res.status).toBe(200);
         const body = await res.json();
-        expect(ResponseChannelSchema.safeParse(body.data).success).toBe(true);
+        expect(ResponseIssuanceChannelSchema.safeParse(body.data).success).toBe(true);
     });
 
     test("GET /:id unknown → 404", async () => {
@@ -133,13 +143,13 @@ describe("FG Issuance Channel routes", () => {
     });
 
     test("GET /:id with read-only perm (no manage) → 200", async () => {
-        const ch = await prisma.fGIssuanceChannel.findFirstOrThrow({ where: { code: "RT-CH-001" } });
+        const ch = await prisma.issuanceChannel.findFirstOrThrow({ where: { code: "RT-CH-001" } });
         const res = await app.request(`${BASE}/${ch.id}`, { headers: auth(readOnlyToken) });
         expect(res.status).toBe(200);
     });
 
     test("PATCH /:id updates name → 200", async () => {
-        const ch = await prisma.fGIssuanceChannel.findFirstOrThrow({ where: { code: "RT-CH-001" } });
+        const ch = await prisma.issuanceChannel.findFirstOrThrow({ where: { code: "RT-CH-001" } });
         const res = await app.request(`${BASE}/${ch.id}`, {
             method: "PATCH",
             headers: auth(superToken),
@@ -151,18 +161,18 @@ describe("FG Issuance Channel routes", () => {
     });
 
     test("PATCH /:id rejects code changes", async () => {
-        const ch = await prisma.fGIssuanceChannel.findFirstOrThrow({ where: { code: "RT-CH-001" } });
+        const ch = await prisma.issuanceChannel.findFirstOrThrow({ where: { code: "RT-CH-001" } });
         const res = await app.request(`${BASE}/${ch.id}`, {
             method: "PATCH",
             headers: auth(superToken),
             body: JSON.stringify({ code: "RT-CH-CHANGED" }),
         });
         expect(res.status).toBe(400);
-        expect((await prisma.fGIssuanceChannel.findUniqueOrThrow({ where: { id: ch.id } })).code).toBe("RT-CH-001");
+        expect((await prisma.issuanceChannel.findUniqueOrThrow({ where: { id: ch.id } })).code).toBe("RT-CH-001");
     });
 
     test("PATCH /:id toggle is_active → 200", async () => {
-        const ch = await prisma.fGIssuanceChannel.findFirstOrThrow({ where: { code: "RT-CH-001" } });
+        const ch = await prisma.issuanceChannel.findFirstOrThrow({ where: { code: "RT-CH-001" } });
         const res = await app.request(`${BASE}/${ch.id}`, {
             method: "PATCH",
             headers: auth(superToken),
@@ -183,7 +193,7 @@ describe("FG Issuance Channel routes", () => {
     });
 
     test("DELETE /:id hard-deletes → 200", async () => {
-        const ch = await prisma.fGIssuanceChannel.create({
+        const ch = await prisma.issuanceChannel.create({
             data: {
                 code: "RT-CH-DEL",
                 name: "RT-CH-DELETE",
@@ -201,7 +211,7 @@ describe("FG Issuance Channel routes", () => {
     });
 
     test("DELETE /:id with issuances → 409 CHANNEL_HAS_ISSUANCES", async () => {
-        const ch = await prisma.fGIssuanceChannel.findFirstOrThrow({ where: { code: "RT-CH-001" } });
+        const ch = await prisma.issuanceChannel.findFirstOrThrow({ where: { code: "RT-CH-001" } });
         const size = await prisma.finishGoodSize.upsert({
             where: { size: 999 },
             update: {},

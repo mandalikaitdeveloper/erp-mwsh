@@ -4,7 +4,7 @@ import { encryptAccess } from "../../../../../lib/paseto.js";
 import { getAllPermissions } from "../../../../../lib/permissions.js";
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../../../setup.js";
 
-const BASE = "/api/app/inventory/fg/issuance/import";
+const BASE = "/api/app/inventory/issuance/fg/import";
 const ALL_PERMS = getAllPermissions().map((permission) => permission.key);
 let superToken: string;
 let noPermToken: string;

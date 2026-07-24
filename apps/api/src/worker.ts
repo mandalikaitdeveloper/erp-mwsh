@@ -17,7 +17,7 @@ import { createSupplierFragranceSheetSyncWorker } from './modules/application/su
 import { createRMSheetSyncWorker } from './modules/application/inventory/rm/sheet/sheet.worker.js';
 import { createFGStockImportWorker } from './modules/application/inventory/fg/stock/import/queue/fg-stock-import.worker.js';
 import { createRMStockImportWorker } from './modules/application/inventory/rm/stock/import/queue/rm-stock-import.worker.js';
-import { createFGIssuanceImportWorker } from './modules/application/inventory/fg/issuance/import/queue/issuance-import.worker.js';
+import { createFGIssuanceImportWorker } from './modules/application/inventory/issuance/fg/import/queue/issuance-import.worker.js';
 
 const workers: Worker[] = [];
 

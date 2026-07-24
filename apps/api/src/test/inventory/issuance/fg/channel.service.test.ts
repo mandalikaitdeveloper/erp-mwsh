@@ -1,13 +1,15 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import prisma from "../../../../config/prisma.js";
-import * as channelService from "../../../../modules/application/inventory/fg/issuance/channel/channel.service.js";
+import * as channelService from "../../../../modules/application/inventory/issuance/channel/channel.service.js";
 
 const ACTOR = "channel.service@test.local";
 
 async function cleanup() {
     await prisma.fGIssuance.deleteMany({ where: { fg: { slug: { startsWith: "svc-ch-" } } } });
+    await prisma.rMIssuance.deleteMany({ where: { rm: { slug: { startsWith: "svc-ch-" } } } });
     await prisma.finishGood.deleteMany({ where: { slug: { startsWith: "svc-ch-" } } });
-    await prisma.fGIssuanceChannel.deleteMany({ where: { code: { startsWith: "SVC_CH_" } } });
+    await prisma.rawMaterial.deleteMany({ where: { slug: { startsWith: "svc-ch-" } } });
+    await prisma.issuanceChannel.deleteMany({ where: { code: { startsWith: "SVC_CH_" } } });
 }
 
 beforeAll(cleanup);
@@ -15,7 +17,7 @@ afterAll(cleanup);
 
 describe("channel.service", () => {
     test("list filters by is_active", async () => {
-        await prisma.fGIssuanceChannel.create({
+        await prisma.issuanceChannel.create({
             data: { code: "SVC_CH_INACTIVE", name: "Inactive", is_active: false, created_by: ACTOR, updated_by: ACTOR },
         });
         const result = await channelService.list({ is_active: true });
@@ -24,7 +26,7 @@ describe("channel.service", () => {
 
     test("list paginates channels using page and take", async () => {
         await Promise.all(["PAGE_A", "PAGE_B", "PAGE_C"].map((suffix) =>
-            prisma.fGIssuanceChannel.create({
+            prisma.issuanceChannel.create({
                 data: {
                     code: `SVC_CH_${suffix}`,
                     name: suffix,
@@ -89,5 +91,19 @@ describe("channel.service", () => {
         });
         await expect(channelService.deleteChannel(channel.id))
             .rejects.toMatchObject({ statusCode: 409, code: "CHANNEL_HAS_ISSUANCES" });
+    });
+
+    test("delete with RM issuances → 409 CHANNEL_HAS_ISSUANCES", async () => {
+        const channel = await channelService.create({ code: "SVC_CH_HAS_RM_ISS", name: "Has RM Issuance" }, ACTOR);
+        const rm = await prisma.rawMaterial.create({
+            data: { barcode: "SVC-CH-RM", slug: "svc-ch-rm", name: "SVC CH RM", is_can_forecast: true, updated_by: ACTOR },
+        });
+        await prisma.rMIssuance.create({
+            data: { rm_id: rm.id, channel_id: channel.id, year: 2026, month: 7, qty: 1, created_by: ACTOR },
+        });
+        await expect(channelService.deleteChannel(channel.id))
+            .rejects.toMatchObject({ statusCode: 409, code: "CHANNEL_HAS_ISSUANCES" });
+        await prisma.rMIssuance.deleteMany({ where: { rm_id: rm.id } });
+        await prisma.rawMaterial.delete({ where: { id: rm.id } });
     });
 });
