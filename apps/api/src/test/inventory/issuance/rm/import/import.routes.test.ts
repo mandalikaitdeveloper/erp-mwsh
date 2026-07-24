@@ -53,6 +53,18 @@ describe("RM issuance import routes", () => {
         expect(res2.status).toBe(403);
     });
 
+    test("preview rejects oversized file", async () => {
+        const bigCsv = "BARCODE,QTY\n" + "RM-001,1\n".repeat(100_000);
+        const form = new FormData();
+        form.append("file", new File([bigCsv], "big.csv", { type: "text/csv" }));
+        const res = await app.request(`${BASE}/preview`, {
+            method: "POST",
+            headers: { Authorization: `Bearer ${importToken}` },
+            body: form,
+        });
+        expect(res.status).toBe(413);
+    });
+
     test("execute rejects without import permission", async () => {
         const res = await app.request(`${BASE}/execute`, {
             method: "POST", headers: { ...json(noPermToken), "Content-Type": "application/json" },

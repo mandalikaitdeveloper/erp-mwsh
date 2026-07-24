@@ -1,6 +1,7 @@
 import type { Context } from "hono";
 import { sendSuccess } from "../../../../../../lib/api.response.js";
 import { getValidated } from "../../../../../../lib/validator.js";
+import { GetUploadedFile } from "../../../../../../lib/get.file.js";
 import { logActivity } from "../../../../../../lib/activity-logger.js";
 import * as importService from "./import.service.js";
 import type {
@@ -13,12 +14,9 @@ import type { RequestUser } from "../../../../../../types/index.js";
 type ImportContext = Context<{ Variables: { user: RequestUser } }>;
 
 export const previewHandler = async (c: ImportContext) => {
-    const body = await c.req.parseBody();
-    const file = body.file as File | undefined;
-    if (!file) throw new Error("File tidak ditemukan");
-    const buffer = Buffer.from(await file.arrayBuffer());
-    const actorEmail = c.get("user").email;
-    const data = await importService.preview(buffer, actorEmail);
+    const user = c.get("user");
+    const data = await importService.preview(await GetUploadedFile(c), user.email);
+    await logActivity(c, "CREATE", `Preview import issuance RM #${data.import_id}`);
     return sendSuccess(c, data, 201);
 };
 
