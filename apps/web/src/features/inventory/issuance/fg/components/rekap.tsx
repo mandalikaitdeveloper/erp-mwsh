@@ -1,6 +1,6 @@
 import { useMemo } from "react";
-import { Database, Download, FilterX, Search } from "lucide-react";
-import { useNavigate } from "@tanstack/react-router";
+import { Database, Download, FilterX, Printer, Search } from "lucide-react";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { usePageTitle } from "@/components/providers/page-title";
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -15,6 +15,7 @@ import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
 import { cn } from "@/lib/utils";
+import { downloadBlob } from "@/lib/utils";
 import {
   useIssuanceRekapQuery,
   useIssuanceRekapTableState,
@@ -22,18 +23,8 @@ import {
   useAllChannels,
 } from "../use.issuance";
 import { RekapColumns } from "./table/rekap-columns";
+import { printFGIssuanceRekap } from "./fg-issuance-print";
 import type { ResponseFGIssuanceRekapDTO } from "@erp/shared/inventory/issuance/fg/issuance.schema";
-
-function downloadBlob(blob: Blob, filename: string) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  URL.revokeObjectURL(url);
-}
 
 export function IssuanceRekap() {
   usePageTitle("Rekap Pengeluaran FG");
@@ -72,6 +63,11 @@ export function IssuanceRekap() {
     });
   };
 
+  const onPrint = () => {
+    const codes = channelCatalog.map((c) => c.code);
+    printFGIssuanceRekap(data ?? [], codes);
+  };
+
   const isTableLoading = isLoading || isFetching;
 
   return (
@@ -82,27 +78,60 @@ export function IssuanceRekap() {
             Rekap Pengeluaran FG
           </h1>
           <p className="text-sm text-muted-foreground font-medium">
-            Pivot qty per channel untuk satu periode.
+            Pivot QTY per channel untuk satu periode.
           </p>
         </div>
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={() =>
-            navigate({
-              to: "/inventory/issuance/fg",
-              search: {
-                page: 1,
-                take: 10,
-                sortBy: "total_qty",
-                sortOrder: "desc",
-              },
-            })
-          }
-          className="font-bold text-slate-500 hover:bg-slate-100 rounded-md"
-        >
-          <Database /> List Pengeluaran FG
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() =>
+              navigate({
+                to: "/inventory/issuance/fg",
+                search: {
+                  page: 1,
+                  take: 10,
+                  sortBy: "total_qty",
+                  sortOrder: "desc",
+                },
+              })
+            }
+            className="font-bold text-slate-500 hover:bg-slate-100 rounded-md"
+          >
+            <Database /> List Pengeluaran FG
+          </Button>
+          <Can perm={PERMISSIONS.inventory.fgIssuanceImport}>
+            <Button
+              variant="ghost"
+              size="sm"
+              asChild
+              className="font-bold text-slate-500 hover:bg-slate-100 rounded-md"
+            >
+              <Link to="/inventory/issuance/fg/import">Import CSV</Link>
+            </Button>
+          </Can>
+          <Can perm={PERMISSIONS.inventory.fgIssuanceExport}>
+            <Button
+              variant="outline"
+              size="sm"
+              className="font-bold"
+              onClick={onExport}
+              disabled={exportRekapCsv.isPending}
+            >
+              <Download className="h-4 w-4 mr-1" />
+              {exportRekapCsv.isPending ? "Mengekspor..." : "Export"}
+            </Button>
+          </Can>
+          <Button
+            variant="outline"
+            size="sm"
+            className="font-bold"
+            onClick={onPrint}
+            disabled={isTableLoading}
+          >
+            <Printer className="h-4 w-4 mr-1" /> Print
+          </Button>
+        </div>
       </div>
 
       <Card className="rounded-md border-border shadow-none">
@@ -141,18 +170,6 @@ export function IssuanceRekap() {
               >
                 <FilterX className="h-4 w-4" />
               </Button>
-              <Can perm={PERMISSIONS.inventory.fgIssuanceExport}>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="font-bold"
-                  onClick={onExport}
-                  disabled={exportRekapCsv.isPending}
-                >
-                  <Download className="h-4 w-4 mr-1" />{" "}
-                  {exportRekapCsv.isPending ? "Mengekspor..." : "Export"}
-                </Button>
-              </Can>
             </div>
           </div>
         </CardHeader>

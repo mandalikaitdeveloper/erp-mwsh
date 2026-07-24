@@ -29,7 +29,7 @@ export function RmPicker({ value, onChange, placeholder = "Pilih material RM", d
     const debounced = useDebounce(searchInput, 400);
 
     const { data, isLoading } = useQuery(
-        inventoryRmQueries.list({ search: debounced || undefined, take: 50, sortBy: "name", sortOrder: "asc", page: 1 }),
+        inventoryRmQueries.list({ search: debounced || undefined, take: 50, sortBy: "name", sortOrder: "asc", page: 1, is_can_forecast: true }),
     );
 
     const items = data?.items ?? [];

@@ -138,7 +138,7 @@ export function BulkSaveDialog({ open, onOpenChange, presetFgSlug, defaultPeriod
                             control={form.control}
                             name="fg_slug"
                             render={({ field }) => (
-                                <FgPicker value={field.value} onChange={field.onChange} />
+                                <FgPicker value={field.value} onChange={field.onChange} disabled={!!presetFgSlug} />
                             )}
                         />
                         {form.formState.errors.fg_slug && (

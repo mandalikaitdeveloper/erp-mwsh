@@ -51,8 +51,10 @@ export function useInventoryRM(params?: QueryRMDTO, slug?: string) {
 export function useFormInventoryRM() {
   const setNotif = useSetAtom(notificationAtom);
   const qc = useQueryClient();
-  const invalidate = () =>
+  const invalidate = () => {
     qc.invalidateQueries({ queryKey: ["inventory.rm"], type: "all" });
+    qc.invalidateQueries({ queryKey: ["inventory", "issuance", "rm"], type: "all" });
+  };
 
   const create = useMutation<ResponseRMDTO, ApiClientError, RequestRMDTO>({
     mutationKey: ["inventory.rm", "create"],
@@ -83,8 +85,10 @@ export function useActionInventoryRM() {
   const setNotif = useSetAtom(notificationAtom);
   const setError = useSetAtom(errorAtom);
   const qc = useQueryClient();
-  const invalidate = () =>
+  const invalidate = () => {
     qc.invalidateQueries({ queryKey: ["inventory.rm"], type: "all" });
+    qc.invalidateQueries({ queryKey: ["inventory", "issuance", "rm"], type: "all" });
+  };
 
   const softDelete = useMutation<{ deleted: boolean }, ApiClientError, string>({
     mutationFn: (slug) => rmService.softDelete(slug),
@@ -170,16 +174,16 @@ export function useActionInventoryRM() {
   });
 
   const bulkForecast = useMutation<
-    { updated: number },
+    { affected: number },
     ApiClientError,
     RequestRMBulkForecastDTO
   >({
-    mutationKey: ["inventory.rm", "bulk-forecast"],
+    mutationKey: ["inventory.rm", "forecast-eligibility"],
     mutationFn: (body) => rmService.bulkForecast(body),
     onSuccess: (data) => {
       setNotif({
         title: "Ubah Status Forecast",
-        message: `${data.updated} material diperbarui`,
+        message: `${data.affected} material diperbarui`,
       });
       invalidate();
     },

@@ -42,7 +42,7 @@ export const QueryRMIssuanceSchema = z.object({
   channel_code: z.string().optional(),
   search: z.string().optional(),
   page: z.coerce.number<number>().int().positive().default(1).optional(),
-  take: z.coerce.number<number>().int().positive().max(100).default(10).optional(),
+  take: z.coerce.number<number>().int().positive().max(500).default(10).optional(),
   sortBy: z.enum(["rm_barcode", "rm_name", "total_qty", "updated_at"]).default("total_qty").optional(),
   sortOrder: z.enum(["asc", "desc"]).default("desc").optional(),
 }).strict();
@@ -59,7 +59,7 @@ export const QueryRMIssuanceRekapSchema = z.object({
   rm_slug: z.string().optional(),
   search: z.string().optional(),
   page: z.coerce.number<number>().int().positive().default(1).optional(),
-  take: z.coerce.number<number>().int().positive().max(100).default(25).optional(),
+  take: z.coerce.number<number>().int().positive().max(500).default(25).optional(),
   sortBy: z.enum(["rm_barcode", "rm_name", "total_qty"]).default("total_qty").optional(),
   sortOrder: z.enum(["asc", "desc"]).default("desc").optional(),
 }).strict();

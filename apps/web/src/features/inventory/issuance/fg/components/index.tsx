@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Download, FilterX, Lock, Plus, Search } from "lucide-react";
+import { Download, FilterX, Lock, Plus, Printer, Search } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import { usePageTitle } from "@/components/providers/page-title";
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
@@ -12,6 +12,7 @@ import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
 import { cn } from "@/lib/utils";
+import { downloadBlob } from "@/lib/utils";
 import {
     useIssuanceQuery,
     useIssuanceTableState,
@@ -21,18 +22,8 @@ import {
 import { IssuanceColumns } from "./table/columns";
 import { BulkSaveDialog } from "./form/bulk-save-dialog";
 import { LockDialog } from "./form/lock-dialog";
+import { printFGIssuanceList } from "./fg-issuance-print";
 import type { ResponseFGIssuanceDTO } from "@erp/shared/inventory/issuance/fg/issuance.schema";
-
-function downloadBlob(blob: Blob, filename: string) {
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
-}
 
 function defaultListRange(): { start: { year: number; month: number }; end: { year: number; month: number } } {
     const now = new Date();
@@ -117,6 +108,11 @@ export function IssuanceList() {
         });
     };
 
+    const onPrint = () => {
+        const codes = (data ?? []).flatMap((d) => d.channels.map((ch) => ch.code)).filter((v, i, a) => v && a.indexOf(v) === i);
+        printFGIssuanceList(data ?? [], codes);
+    };
+
     return (
         <div className="flex flex-col gap-5">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -159,18 +155,6 @@ export function IssuanceList() {
                             <Link to="/inventory/issuance/fg/import">Import CSV</Link>
                         </Button>
                     </Can>
-                    <Can perm={PERMISSIONS.inventory.fgIssuanceChManage}>
-                        <Button
-                            variant="ghost"
-                            size="sm"
-                            asChild
-                            className="font-bold text-slate-500 hover:bg-slate-100 rounded-md"
-                        >
-                            <Link to="/inventory/issuance/channels" search={{}}>
-                                Channel
-                            </Link>
-                        </Button>
-                    </Can>
                     <Can perm={PERMISSIONS.inventory.fgIssuanceExport}>
                         <Button
                             variant="outline"
@@ -182,6 +166,15 @@ export function IssuanceList() {
                             <Download className="h-4 w-4 mr-1" /> {exportCsv.isPending ? "Mengekspor..." : "Export"}
                         </Button>
                     </Can>
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        className="font-bold"
+                        onClick={onPrint}
+                        disabled={isTableLoading}
+                    >
+                        <Printer className="h-4 w-4 mr-1" /> Print
+                    </Button>
                     <Can perm={PERMISSIONS.inventory.fgIssuanceLock}>
                         <Button
                             variant="outline"

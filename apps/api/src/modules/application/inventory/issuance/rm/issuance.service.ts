@@ -163,21 +163,31 @@ const paginateListRmIds = async (query: QueryRMIssuanceDTO): Promise<PagedRmIds>
         ? Prisma.sql`AND rm.name ILIKE ${`%${escapeLike(query.search)}%`} ESCAPE '\\'`
         : Prisma.empty;
     const slugClause = query.rm_slug ? Prisma.sql`AND rm.slug = ${query.rm_slug}` : Prisma.empty;
-    const channelClause = query.channel_code ? Prisma.sql`AND ch.code = ${query.channel_code}` : Prisma.empty;
+
+    const channelJoinClause = query.channel_code
+        ? Prisma.sql`LEFT JOIN rm_issuances iss_ch ON iss_ch.rm_id = rm.id
+                   AND (iss_ch.year > ${startYear} OR (iss_ch.year = ${startYear} AND iss_ch.month >= ${startMonth}))
+                   AND (iss_ch.year < ${endYear} OR (iss_ch.year = ${endYear} AND iss_ch.month <= ${endMonth}))
+            INNER JOIN issuance_channels ch ON ch.id = iss_ch.channel_id AND ch.code = ${query.channel_code}`
+        : Prisma.empty;
+
+    const channelWhereClause = query.channel_code
+        ? Prisma.sql`AND iss_ch.rm_id IS NOT NULL`
+        : Prisma.empty;
 
     return runPagedRmIdsQuery(Prisma.sql`
         WITH filtered AS (
             SELECT rm.id, rm.slug, ${orderExpr} AS sort_value
             FROM raw_materials rm
-            INNER JOIN rm_issuances iss
+            LEFT JOIN rm_issuances iss
                     ON iss.rm_id = rm.id
                    AND (iss.year > ${startYear} OR (iss.year = ${startYear} AND iss.month >= ${startMonth}))
                    AND (iss.year < ${endYear} OR (iss.year = ${endYear} AND iss.month <= ${endMonth}))
-            INNER JOIN issuance_channels ch ON ch.id = iss.channel_id
+            ${channelJoinClause}
             WHERE ${ELIGIBLE_WHERE}
               ${searchClause}
               ${slugClause}
-              ${channelClause}
+              ${channelWhereClause}
             GROUP BY rm.id
         ), page_rows AS (
             SELECT id, ROW_NUMBER() OVER (ORDER BY sort_value ${sortDir}, slug ASC) AS page_order
@@ -207,7 +217,7 @@ const paginateRekapRmIds = async (query: QueryRMIssuanceRekapDTO): Promise<Paged
         WITH filtered AS (
             SELECT rm.id, rm.slug, ${orderExpr} AS sort_value
             FROM raw_materials rm
-            INNER JOIN rm_issuances iss
+            LEFT JOIN rm_issuances iss
                     ON iss.rm_id = rm.id
                    AND iss.year = ${query.year}
                    AND iss.month = ${query.month}

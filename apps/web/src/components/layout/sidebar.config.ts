@@ -15,6 +15,7 @@ import {
   TrendingUp,
   Users,
   Upload,
+  RadioTower,
   type LucideIcon,
 } from "lucide-react";
 import { PERMISSIONS, type PermissionKey } from "@/shared/permissions";
@@ -209,12 +210,31 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
           // },
           {
             title: "Issuance",
-            url: "/inventory/issuance",
             icon: ClipboardList,
             perm: [
               PERMISSIONS.inventory.fgIssuanceRead,
               PERMISSIONS.inventory.rmIssuanceRead,
               PERMISSIONS.inventory.issuanceChannelManage,
+            ],
+            items: [
+              {
+                title: "Finished Good",
+                url: "/inventory/issuance/fg",
+                icon: Boxes,
+                perm: PERMISSIONS.inventory.fgIssuanceRead,
+              },
+              {
+                title: "Raw Material",
+                url: "/inventory/issuance/rm",
+                icon: Recycle,
+                perm: PERMISSIONS.inventory.rmIssuanceRead,
+              },
+              {
+                title: "Channel",
+                url: "/inventory/issuance/channels",
+                icon: RadioTower as LucideIcon,
+                perm: PERMISSIONS.inventory.issuanceChannelManage,
+              },
             ],
           },
         ],
@@ -294,8 +314,6 @@ const BLOCKED_SUBMODULES = new Set([
   "stocks",
   "stock",
   "movement",
-  "issuance",
-  "channels",
   "stock-locations",
   "import",
   "type",

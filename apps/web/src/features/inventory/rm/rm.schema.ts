@@ -9,6 +9,7 @@ export type QueryRMDTO = {
     unit_slug?: string;
     supplier_slug?: string;
     trash?: boolean;
+    is_can_forecast?: boolean;
     page?: number;
     take?: number;
     sortBy?: "barcode" | "name" | "updated_at" | "created_at" | "category";

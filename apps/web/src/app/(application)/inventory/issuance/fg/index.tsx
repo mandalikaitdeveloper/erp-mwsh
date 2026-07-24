@@ -1,8 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
 import type { jotaiStore } from "@/lib/store";
 import { requirePermission } from "@/features/auth/require-permission";
-import { IssuanceShell } from "@/features/inventory/issuance/components/issuance-shell";
 import { PERMISSIONS } from "@/shared/permissions";
+import { IssuanceShell } from "@/features/inventory/issuance/components/issuance-shell";
+import { IssuanceList } from "@/features/inventory/issuance/fg/components";
 
 type Store = typeof jotaiStore;
 
@@ -12,15 +13,9 @@ export function guardFGIssuanceRoute(store: Store): void {
 
 export const Route = createFileRoute("/(application)/inventory/issuance/fg/")({
   beforeLoad: ({ context }) => guardFGIssuanceRoute(context.store),
-  component: FGIssuanceSkeleton,
-});
-
-function FGIssuanceSkeleton() {
-  return (
+  component: () => (
     <IssuanceShell>
-      <div className="rounded-md border border-border bg-background p-4 text-sm text-muted-foreground">
-        Finished Good issuance workspace
-      </div>
+      <IssuanceList />
     </IssuanceShell>
-  );
-}
+  ),
+});

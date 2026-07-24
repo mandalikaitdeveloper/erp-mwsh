@@ -84,7 +84,7 @@ export function LockDialog({ open, onOpenChange, presetFgSlug, defaultPeriod, de
                         <Controller
                             control={form.control}
                             name="fg_slug"
-                            render={({ field }) => <FgPicker value={field.value} onChange={field.onChange} />}
+                            render={({ field }) => <FgPicker value={field.value} onChange={field.onChange} disabled={!!presetFgSlug} />}
                         />
                         {form.formState.errors.fg_slug && (
                             <span className="text-xs text-destructive">{form.formState.errors.fg_slug.message}</span>

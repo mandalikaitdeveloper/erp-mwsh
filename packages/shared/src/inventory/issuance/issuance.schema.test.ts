@@ -180,12 +180,12 @@ describe("RM contract behavior", () => {
     expect(QueryRMSchema.safeParse({ is_can_forecast: "invalid" }).success).toBe(false);
   });
 
-  test("bounds bulk eligibility actions to 1 through 100 slugs", () => {
-    const slugs = Array.from({ length: 100 }, (_, index) => `rm-${index}`);
+  test("bounds bulk eligibility actions to 1 through 500 slugs", () => {
+    const slugs = Array.from({ length: 500 }, (_, index) => `rm-${index}`);
     expect(RequestRMBulkForecastSchema.safeParse({ slugs: [], is_can_forecast: true }).success).toBe(false);
     expect(RequestRMBulkForecastSchema.safeParse({ slugs: ["rm-a"], is_can_forecast: true }).success).toBe(true);
     expect(RequestRMBulkForecastSchema.safeParse({ slugs, is_can_forecast: false }).success).toBe(true);
-    expect(RequestRMBulkForecastSchema.safeParse({ slugs: [...slugs, "rm-100"], is_can_forecast: false }).success).toBe(false);
+    expect(RequestRMBulkForecastSchema.safeParse({ slugs: [...slugs, "rm-500"], is_can_forecast: false }).success).toBe(false);
   });
 
   test("defaults create eligibility without injecting it into partial updates", () => {

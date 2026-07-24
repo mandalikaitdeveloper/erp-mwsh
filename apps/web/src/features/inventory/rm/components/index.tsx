@@ -7,8 +7,11 @@ import {
     RefreshCw,
     Eraser,
     FileSpreadsheet,
+    Printer,
+    X,
     ToggleLeft,
 } from "lucide-react";
+import type { RowSelectionState } from "@tanstack/react-table";
 import { Link } from "@tanstack/react-router";
 import { useSetAtom } from "jotai";
 import { usePageTitle } from "@/components/providers/page-title";
@@ -18,6 +21,7 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/in
 import { DataTable } from "@/components/ui/table/data";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
+import { getSelectedIds } from "@/components/ui/table/export";
 import { cn } from "@/lib/utils";
 import { Can } from "@/components/auth/can";
 import { usePermissions } from "@/features/auth/use.permissions";
@@ -40,6 +44,7 @@ import { RMFilterDialog } from "./rm-filter-dialog";
 import { CreateRMDialog, EditRMDialog } from "./rm-form-dialog";
 import { CreateRMBody } from "./form/create";
 import { EditRMBody } from "./form/edit";
+import { printRMList, rowsFromResponseRM } from "./rm-print";
 import type { ResponseRMDTO } from "@erp/shared/inventory/rm/rm.schema";
 
 export function RMList() {
@@ -50,6 +55,7 @@ export function RMList() {
     const [createOpen, setCreateOpen] = useState(false);
     const [editSlug, setEditSlug] = useState<string | null>(null);
     const [sheetOpen, setSheetOpen] = useState(false);
+    const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
 
     const { data, meta, isLoading, isFetching, refetch } = useInventoryRMQuery(
         table.queryParams,
@@ -57,6 +63,9 @@ export function RMList() {
     const { softDelete, restore, hardDelete, clean, exportCsv, printAll, bulkForecast } = useActionInventoryRM();
     const sheetSync = useRMSheetSync();
     const setError = useSetAtom(errorAtom);
+
+    const selectedSlugs = getSelectedIds(rowSelection);
+    const hasSelected = selectedSlugs.length > 0;
 
     const { options: unitOptions } = useUnitSelector();
     const { options: categoryOptions } = useRMCategorySelector();
@@ -147,22 +156,6 @@ export function RMList() {
                             onClick={() => setSheetOpen(true)}
                         >
                             <FileSpreadsheet className="h-4 w-4 mr-2" /> Sync Sheet
-                        </Button>
-                    </Can>
-                    <Can perm={PERMISSIONS.inventory.rmWrite}>
-                        <Button
-                            variant="outline"
-                            size="sm"
-                            className="font-bold border-border text-amber-700"
-                            disabled={bulkForecast.isPending}
-                            onClick={() => {
-                                const slugs = data.map((r) => r.slug);
-                                const allActive = data.every((r) => r.is_can_forecast);
-                                bulkForecast.mutate({ slugs, is_can_forecast: !allActive });
-                            }}
-                        >
-                            <ToggleLeft className="h-4 w-4 mr-2" />
-                            {bulkForecast.isPending ? "Memproses..." : "Toggle Forecast"}
                         </Button>
                     </Can>
                     <Can perm={PERMISSIONS.inventory.rmWrite}>
@@ -259,6 +252,62 @@ export function RMList() {
                     </div>
                 </CardHeader>
                 <CardContent className="p-6 border-t border-border">
+                    {hasSelected && (
+                        <div className="flex items-center justify-between p-3 mb-4 bg-primary/5 border border-primary/20 rounded-md animate-in fade-in slide-in-from-top-1">
+                            <div className="flex items-center gap-3">
+                                <span className="text-xs font-bold text-primary px-2 py-1 bg-card border border-primary/30 rounded-md">
+                                    {selectedSlugs.length} terpilih
+                                </span>
+                                <div className="h-4 w-px bg-primary/20" />
+                                <div className="flex items-center gap-2">
+                                    <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        className="h-8 text-xs font-bold text-emerald-700 hover:bg-emerald-50"
+                                        disabled={bulkForecast.isPending}
+                                        onClick={() => bulkForecast.mutate({ slugs: selectedSlugs, is_can_forecast: true })}
+                                    >
+                                        <ToggleLeft className="h-3.5 w-3.5 mr-1.5" />
+                                        {bulkForecast.isPending ? "Memproses..." : "Aktifkan Forecast"}
+                                    </Button>
+                                    <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        className="h-8 text-xs font-bold text-slate-600 hover:bg-slate-100"
+                                        disabled={bulkForecast.isPending}
+                                        onClick={() => bulkForecast.mutate({ slugs: selectedSlugs, is_can_forecast: false })}
+                                    >
+                                        <ToggleLeft className="h-3.5 w-3.5 mr-1.5" />
+                                        {bulkForecast.isPending ? "Memproses..." : "Nonaktifkan Forecast"}
+                                    </Button>
+                                    <div className="h-4 w-px bg-primary/20" />
+                                    <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        className="h-8 text-xs font-bold text-blue-700 hover:bg-blue-50"
+                                        onClick={() => {
+                                            const selectedRows = data.filter((r) => selectedSlugs.includes(r.slug));
+                                            const { columns, rows } = rowsFromResponseRM(selectedRows);
+                                            const ok = printRMList(columns, rows, `Daftar Raw Material (${selectedRows.length} item)`);
+                                            if (!ok) {
+                                                setError({ message: "Popup print diblokir browser. Izinkan popup untuk situs ini." });
+                                            }
+                                        }}
+                                    >
+                                        <Printer className="h-3.5 w-3.5 mr-1.5" /> Cetak PDF
+                                    </Button>
+                                </div>
+                            </div>
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-8 w-8 p-0"
+                                onClick={() => setRowSelection({})}
+                            >
+                                <X className="h-4 w-4 text-primary" />
+                            </Button>
+                        </div>
+                    )}
                     {isTableLoading ? (
                         <div className="p-6">
                             <TableSkeleton />
@@ -273,6 +322,9 @@ export function RMList() {
                             total={meta?.total ?? 0}
                             onPageChange={table.setPage}
                             onPageSizeChange={table.setPageSize}
+                            enableMultiSelect
+                            rowSelection={rowSelection}
+                            onRowSelectionChange={setRowSelection}
                             getRowId={(row: ResponseRMDTO) => row.slug}
                         />
                     )}

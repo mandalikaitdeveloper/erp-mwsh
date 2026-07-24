@@ -24,7 +24,7 @@ const toParams = (q: QueryRMDTO = {}): QueryParams => ({
     sortBy: q.sortBy,
     sortOrder: q.sortOrder,
     trash: q.trash ? true : undefined,
-    // Export-only; blank/undefined drops the param so the BE exports all columns.
+    is_can_forecast: q.is_can_forecast,
     visibleColumns: q.visibleColumns || undefined,
     page: q.page,
     take: q.take,
@@ -66,8 +66,8 @@ export const clean = (): Promise<{ deleted: number }> =>
     apiFetch(`${BASE}/clean`, { method: "DELETE" });
 
 // ─── BULK ──────────────────────────────────────────────────────────
-export const bulkForecast = (body: RequestRMBulkForecastDTO): Promise<{ updated: number }> =>
-    apiFetch(`${BASE}/bulk-forecast`, { method: "POST", json: body });
+export const bulkForecast = (body: RequestRMBulkForecastDTO): Promise<{ affected: number }> =>
+    apiFetch(`${BASE}/forecast-eligibility`, { method: "PATCH", json: body });
 
 // ─── EXPORT ────────────────────────────────────────────────────────
 // Raw CSV blob through the apiFetch auth pipeline (401 refresh + cookie).

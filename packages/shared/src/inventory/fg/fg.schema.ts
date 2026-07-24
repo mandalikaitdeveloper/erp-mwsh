@@ -74,7 +74,7 @@ export const QueryFGSchema = z.object({
   status: z.enum(FG_STATUS).optional(),
   trash: queryBool.default(false).optional(),
   page: z.coerce.number().int().min(1).default(1).optional(),
-  take: z.coerce.number().int().min(1).max(100).default(25).optional(),
+  take: z.coerce.number().int().min(1).max(500).default(25).optional(),
   search: z.string().optional(),
   sortBy: z.enum(["code", "name", "created_at", "updated_at"]).default("updated_at").optional(),
   sortOrder: z.enum(["asc", "desc"]).default("desc").optional(),

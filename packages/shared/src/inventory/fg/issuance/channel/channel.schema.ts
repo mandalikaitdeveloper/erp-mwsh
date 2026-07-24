@@ -19,7 +19,7 @@ export type ResponseChannelDTO = z.infer<typeof ResponseChannelSchema>;
 export const QueryChannelSchema = z.object({
   is_active: z.coerce.boolean<boolean>().optional(),
   page: z.coerce.number<number>().int("Halaman harus bilangan bulat").min(1, "Halaman minimal 1").default(1).optional(),
-  take: z.coerce.number<number>().int("Jumlah harus bilangan bulat").min(1, "Minimal 1 baris").max(100, "Maksimal 100 baris").default(20).optional(),
+  take: z.coerce.number<number>().int("Jumlah harus bilangan bulat").min(1, "Minimal 1 baris").max(500, "Maksimal 500 baris").default(20).optional(),
 }).strict();
 export type QueryChannelDTO = z.input<typeof QueryChannelSchema>;
 

@@ -25,7 +25,7 @@ export type ResponseIssuanceChannelDTO = z.infer<typeof ResponseIssuanceChannelS
 export const QueryIssuanceChannelSchema = z.object({
   is_active: queryBool.optional(),
   page: z.coerce.number<number>().int().min(1).default(1).optional(),
-  take: z.coerce.number<number>().int().min(1).max(100).default(20).optional(),
+  take: z.coerce.number<number>().int().min(1).max(500).default(20).optional(),
 }).strict();
 export type QueryIssuanceChannelDTO = z.input<typeof QueryIssuanceChannelSchema>;
 

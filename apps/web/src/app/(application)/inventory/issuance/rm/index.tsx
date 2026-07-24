@@ -4,6 +4,7 @@ import { AlertTriangle } from "lucide-react";
 import { rmIssuanceQueries } from "@/features/inventory/issuance/rm/issuance.queries";
 import { QueryRMIssuanceSchema } from "@erp/shared/inventory/issuance/rm/issuance.schema";
 import { RMIssuanceList } from "@/features/inventory/issuance/rm/components";
+import { IssuanceShell } from "@/features/inventory/issuance/components/issuance-shell";
 import { requirePermission } from "@/features/auth/require-permission";
 import { PERMISSIONS } from "@/shared/permissions";
 import { Card, CardContent } from "@/components/ui/card";
@@ -23,31 +24,39 @@ export const Route = createFileRoute("/(application)/inventory/issuance/rm/")({
   beforeLoad: ({ context }) => guardRMIssuanceRoute(context.store),
   loader: ({ context, deps }) =>
     context.queryClient.ensureQueryData(rmIssuanceQueries.list(deps.search)),
-  component: () => <RMIssuanceList />,
+  component: () => (
+    <IssuanceShell>
+      <RMIssuanceList />
+    </IssuanceShell>
+  ),
   pendingComponent: RMIssuancePending,
   errorComponent: RMIssuanceError,
 });
 
 function RMIssuancePending() {
   return (
-    <div className="flex flex-col gap-5">
-      <div className="h-4 w-40 bg-slate-100 rounded animate-pulse" />
-      <Card className="rounded-md border-border shadow-none">
-        <CardContent className="p-6"><TableSkeleton /></CardContent>
-      </Card>
-    </div>
+    <IssuanceShell>
+      <div className="flex flex-col gap-5">
+        <div className="h-4 w-40 bg-slate-100 rounded animate-pulse" />
+        <Card className="rounded-md border-border shadow-none">
+          <CardContent className="p-6"><TableSkeleton /></CardContent>
+        </Card>
+      </div>
+    </IssuanceShell>
   );
 }
 
 function RMIssuanceError({ error }: { error: unknown }) {
   const message = error instanceof ApiClientError ? error.message : "Gagal memuat data pengeluaran RM";
   return (
-    <div className="flex flex-col items-center justify-center gap-3 py-24">
-      <AlertTriangle className="h-8 w-8 text-muted-foreground" />
-      <p className="text-sm font-bold text-foreground">{message}</p>
-      <Button variant="outline" size="sm" onClick={() => window.location.reload()}>
-        Muat Ulang
-      </Button>
-    </div>
+    <IssuanceShell>
+      <div className="flex flex-col items-center justify-center gap-3 py-24">
+        <AlertTriangle className="h-8 w-8 text-muted-foreground" />
+        <p className="text-sm font-bold text-foreground">{message}</p>
+        <Button variant="outline" size="sm" onClick={() => window.location.reload()}>
+          Muat Ulang
+        </Button>
+      </div>
+    </IssuanceShell>
   );
 }

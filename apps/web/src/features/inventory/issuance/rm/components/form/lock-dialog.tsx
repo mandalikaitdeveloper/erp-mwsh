@@ -84,7 +84,7 @@ export function LockDialog({ open, onOpenChange, presetRmSlug, defaultPeriod, de
                         <Controller
                             control={form.control}
                             name="rm_slug"
-                            render={({ field }) => <RmPicker value={field.value} onChange={field.onChange} />}
+                            render={({ field }) => <RmPicker value={field.value} onChange={field.onChange} disabled={!!presetRmSlug} />}
                         />
                         {form.formState.errors.rm_slug && (
                             <span className="text-xs text-destructive">{form.formState.errors.rm_slug.message}</span>
