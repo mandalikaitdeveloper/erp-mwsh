@@ -18,6 +18,7 @@ import { createRMSheetSyncWorker } from './modules/application/inventory/rm/shee
 import { createFGStockImportWorker } from './modules/application/inventory/fg/stock/import/queue/fg-stock-import.worker.js';
 import { createRMStockImportWorker } from './modules/application/inventory/rm/stock/import/queue/rm-stock-import.worker.js';
 import { createFGIssuanceImportWorker } from './modules/application/inventory/issuance/fg/import/queue/issuance-import.worker.js';
+import { createRMIssuanceImportWorker } from './modules/application/inventory/issuance/rm/import/queue/issuance-import.worker.js';
 
 const workers: Worker[] = [];
 
@@ -72,6 +73,7 @@ attachWorkerLogging(QUEUES.RM_SHEET_SYNC, createRMSheetSyncWorker());
 attachWorkerLogging(QUEUES.FG_STOCK_IMPORT, createFGStockImportWorker());
 attachWorkerLogging(QUEUES.RM_STOCK_IMPORT, createRMStockImportWorker());
 attachWorkerLogging(QUEUES.FG_ISSUANCE_IMPORT, createFGIssuanceImportWorker());
+attachWorkerLogging(QUEUES.RM_ISSUANCE_IMPORT, createRMIssuanceImportWorker());
 attachWorkerLogging(QUEUES.SUPPLIER_IMPORT, createSupplierImportWorker());
 attachWorkerLogging(QUEUES.SUPPLIER_FRAGRANCE_IMPORT, createSupplierFragranceImportWorker());
 attachWorkerLogging(QUEUES.SUPPLIER_SHEET_SYNC, createSupplierSheetSyncWorker());

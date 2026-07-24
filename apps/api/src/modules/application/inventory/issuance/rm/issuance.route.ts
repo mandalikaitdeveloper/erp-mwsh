@@ -9,9 +9,12 @@ import {
     listHandler, rekapHandler, bulkUpsertHandler, lockHandler,
     exportCsvHandler, exportRekapCsvHandler,
 } from "./issuance.controller.js";
+import importRoute from "./import/import.route.js";
 import type { RequestUser } from "../../../../../types/index.js";
 
 const rmIssuanceRoute = new Hono<{ Variables: { user: RequestUser } }>();
+
+rmIssuanceRoute.route("/import", importRoute);
 
 rmIssuanceRoute.get("/rekap/export",
     requirePerm("inventory:rm-issuance:export"),
