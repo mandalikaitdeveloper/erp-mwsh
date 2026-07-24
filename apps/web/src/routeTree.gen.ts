@@ -20,6 +20,7 @@ import { Route as applicationSuppliersIndexRouteImport } from './app/(applicatio
 import { Route as applicationUserIndexRouteImport } from './app/(application)/user/index'
 import { Route as applicationWarehouseIndexRouteImport } from './app/(application)/warehouse/index'
 import { Route as applicationInventoryFgIndexRouteImport } from './app/(application)/inventory/fg/index'
+import { Route as applicationInventoryIssuanceIndexRouteImport } from './app/(application)/inventory/issuance/index'
 import { Route as applicationInventoryRmIndexRouteImport } from './app/(application)/inventory/rm/index'
 import { Route as applicationMasterExchangeRateIndexRouteImport } from './app/(application)/master/exchange-rate/index'
 import { Route as applicationMasterUnitIndexRouteImport } from './app/(application)/master/unit/index'
@@ -30,6 +31,9 @@ import { Route as applicationWarehouseSlugIndexRouteImport } from './app/(applic
 import { Route as applicationInventoryFgImportIndexRouteImport } from './app/(application)/inventory/fg/import/index'
 import { Route as applicationInventoryFgIssuanceIndexRouteImport } from './app/(application)/inventory/fg/issuance/index'
 import { Route as applicationInventoryFgStockIndexRouteImport } from './app/(application)/inventory/fg/stock/index'
+import { Route as applicationInventoryIssuanceChannelsIndexRouteImport } from './app/(application)/inventory/issuance/channels/index'
+import { Route as applicationInventoryIssuanceFgIndexRouteImport } from './app/(application)/inventory/issuance/fg/index'
+import { Route as applicationInventoryIssuanceRmIndexRouteImport } from './app/(application)/inventory/issuance/rm/index'
 import { Route as applicationInventoryRmImportIndexRouteImport } from './app/(application)/inventory/rm/import/index'
 import { Route as applicationInventoryRmStockIndexRouteImport } from './app/(application)/inventory/rm/stock/index'
 import { Route as applicationSuppliersFragranceImportIndexRouteImport } from './app/(application)/suppliers/fragrance/import/index'
@@ -100,6 +104,12 @@ const applicationInventoryFgIndexRoute =
     path: '/inventory/fg/',
     getParentRoute: () => applicationRouteRoute,
   } as any)
+const applicationInventoryIssuanceIndexRoute =
+  applicationInventoryIssuanceIndexRouteImport.update({
+    id: '/inventory/issuance/',
+    path: '/inventory/issuance/',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
 const applicationInventoryRmIndexRoute =
   applicationInventoryRmIndexRouteImport.update({
     id: '/inventory/rm/',
@@ -158,6 +168,24 @@ const applicationInventoryFgStockIndexRoute =
   applicationInventoryFgStockIndexRouteImport.update({
     id: '/inventory/fg/stock/',
     path: '/inventory/fg/stock/',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationInventoryIssuanceChannelsIndexRoute =
+  applicationInventoryIssuanceChannelsIndexRouteImport.update({
+    id: '/inventory/issuance/channels/',
+    path: '/inventory/issuance/channels/',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationInventoryIssuanceFgIndexRoute =
+  applicationInventoryIssuanceFgIndexRouteImport.update({
+    id: '/inventory/issuance/fg/',
+    path: '/inventory/issuance/fg/',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationInventoryIssuanceRmIndexRoute =
+  applicationInventoryIssuanceRmIndexRouteImport.update({
+    id: '/inventory/issuance/rm/',
+    path: '/inventory/issuance/rm/',
     getParentRoute: () => applicationRouteRoute,
   } as any)
 const applicationInventoryRmImportIndexRoute =
@@ -232,6 +260,7 @@ export interface FileRoutesByFullPath {
   '/user/': typeof applicationUserIndexRoute
   '/warehouse/': typeof applicationWarehouseIndexRoute
   '/inventory/fg/': typeof applicationInventoryFgIndexRoute
+  '/inventory/issuance/': typeof applicationInventoryIssuanceIndexRoute
   '/inventory/rm/': typeof applicationInventoryRmIndexRoute
   '/master/exchange-rate/': typeof applicationMasterExchangeRateIndexRoute
   '/master/unit/': typeof applicationMasterUnitIndexRoute
@@ -242,6 +271,9 @@ export interface FileRoutesByFullPath {
   '/inventory/fg/import/': typeof applicationInventoryFgImportIndexRoute
   '/inventory/fg/issuance/': typeof applicationInventoryFgIssuanceIndexRoute
   '/inventory/fg/stock/': typeof applicationInventoryFgStockIndexRoute
+  '/inventory/issuance/channels/': typeof applicationInventoryIssuanceChannelsIndexRoute
+  '/inventory/issuance/fg/': typeof applicationInventoryIssuanceFgIndexRoute
+  '/inventory/issuance/rm/': typeof applicationInventoryIssuanceRmIndexRoute
   '/inventory/rm/import/': typeof applicationInventoryRmImportIndexRoute
   '/inventory/rm/stock/': typeof applicationInventoryRmStockIndexRoute
   '/suppliers/fragrance/import/': typeof applicationSuppliersFragranceImportIndexRoute
@@ -264,6 +296,7 @@ export interface FileRoutesByTo {
   '/user': typeof applicationUserIndexRoute
   '/warehouse': typeof applicationWarehouseIndexRoute
   '/inventory/fg': typeof applicationInventoryFgIndexRoute
+  '/inventory/issuance': typeof applicationInventoryIssuanceIndexRoute
   '/inventory/rm': typeof applicationInventoryRmIndexRoute
   '/master/exchange-rate': typeof applicationMasterExchangeRateIndexRoute
   '/master/unit': typeof applicationMasterUnitIndexRoute
@@ -274,6 +307,9 @@ export interface FileRoutesByTo {
   '/inventory/fg/import': typeof applicationInventoryFgImportIndexRoute
   '/inventory/fg/issuance': typeof applicationInventoryFgIssuanceIndexRoute
   '/inventory/fg/stock': typeof applicationInventoryFgStockIndexRoute
+  '/inventory/issuance/channels': typeof applicationInventoryIssuanceChannelsIndexRoute
+  '/inventory/issuance/fg': typeof applicationInventoryIssuanceFgIndexRoute
+  '/inventory/issuance/rm': typeof applicationInventoryIssuanceRmIndexRoute
   '/inventory/rm/import': typeof applicationInventoryRmImportIndexRoute
   '/inventory/rm/stock': typeof applicationInventoryRmStockIndexRoute
   '/suppliers/fragrance/import': typeof applicationSuppliersFragranceImportIndexRoute
@@ -298,6 +334,7 @@ export interface FileRoutesById {
   '/(application)/user/': typeof applicationUserIndexRoute
   '/(application)/warehouse/': typeof applicationWarehouseIndexRoute
   '/(application)/inventory/fg/': typeof applicationInventoryFgIndexRoute
+  '/(application)/inventory/issuance/': typeof applicationInventoryIssuanceIndexRoute
   '/(application)/inventory/rm/': typeof applicationInventoryRmIndexRoute
   '/(application)/master/exchange-rate/': typeof applicationMasterExchangeRateIndexRoute
   '/(application)/master/unit/': typeof applicationMasterUnitIndexRoute
@@ -308,6 +345,9 @@ export interface FileRoutesById {
   '/(application)/inventory/fg/import/': typeof applicationInventoryFgImportIndexRoute
   '/(application)/inventory/fg/issuance/': typeof applicationInventoryFgIssuanceIndexRoute
   '/(application)/inventory/fg/stock/': typeof applicationInventoryFgStockIndexRoute
+  '/(application)/inventory/issuance/channels/': typeof applicationInventoryIssuanceChannelsIndexRoute
+  '/(application)/inventory/issuance/fg/': typeof applicationInventoryIssuanceFgIndexRoute
+  '/(application)/inventory/issuance/rm/': typeof applicationInventoryIssuanceRmIndexRoute
   '/(application)/inventory/rm/import/': typeof applicationInventoryRmImportIndexRoute
   '/(application)/inventory/rm/stock/': typeof applicationInventoryRmStockIndexRoute
   '/(application)/suppliers/fragrance/import/': typeof applicationSuppliersFragranceImportIndexRoute
@@ -332,6 +372,7 @@ export interface FileRouteTypes {
     | '/user/'
     | '/warehouse/'
     | '/inventory/fg/'
+    | '/inventory/issuance/'
     | '/inventory/rm/'
     | '/master/exchange-rate/'
     | '/master/unit/'
@@ -342,6 +383,9 @@ export interface FileRouteTypes {
     | '/inventory/fg/import/'
     | '/inventory/fg/issuance/'
     | '/inventory/fg/stock/'
+    | '/inventory/issuance/channels/'
+    | '/inventory/issuance/fg/'
+    | '/inventory/issuance/rm/'
     | '/inventory/rm/import/'
     | '/inventory/rm/stock/'
     | '/suppliers/fragrance/import/'
@@ -364,6 +408,7 @@ export interface FileRouteTypes {
     | '/user'
     | '/warehouse'
     | '/inventory/fg'
+    | '/inventory/issuance'
     | '/inventory/rm'
     | '/master/exchange-rate'
     | '/master/unit'
@@ -374,6 +419,9 @@ export interface FileRouteTypes {
     | '/inventory/fg/import'
     | '/inventory/fg/issuance'
     | '/inventory/fg/stock'
+    | '/inventory/issuance/channels'
+    | '/inventory/issuance/fg'
+    | '/inventory/issuance/rm'
     | '/inventory/rm/import'
     | '/inventory/rm/stock'
     | '/suppliers/fragrance/import'
@@ -397,6 +445,7 @@ export interface FileRouteTypes {
     | '/(application)/user/'
     | '/(application)/warehouse/'
     | '/(application)/inventory/fg/'
+    | '/(application)/inventory/issuance/'
     | '/(application)/inventory/rm/'
     | '/(application)/master/exchange-rate/'
     | '/(application)/master/unit/'
@@ -407,6 +456,9 @@ export interface FileRouteTypes {
     | '/(application)/inventory/fg/import/'
     | '/(application)/inventory/fg/issuance/'
     | '/(application)/inventory/fg/stock/'
+    | '/(application)/inventory/issuance/channels/'
+    | '/(application)/inventory/issuance/fg/'
+    | '/(application)/inventory/issuance/rm/'
     | '/(application)/inventory/rm/import/'
     | '/(application)/inventory/rm/stock/'
     | '/(application)/suppliers/fragrance/import/'
@@ -503,6 +555,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof applicationInventoryFgIndexRouteImport
       parentRoute: typeof applicationRouteRoute
     }
+    '/(application)/inventory/issuance/': {
+      id: '/(application)/inventory/issuance/'
+      path: '/inventory/issuance'
+      fullPath: '/inventory/issuance/'
+      preLoaderRoute: typeof applicationInventoryIssuanceIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
     '/(application)/inventory/rm/': {
       id: '/(application)/inventory/rm/'
       path: '/inventory/rm'
@@ -571,6 +630,27 @@ declare module '@tanstack/react-router' {
       path: '/inventory/fg/stock'
       fullPath: '/inventory/fg/stock/'
       preLoaderRoute: typeof applicationInventoryFgStockIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/inventory/issuance/channels/': {
+      id: '/(application)/inventory/issuance/channels/'
+      path: '/inventory/issuance/channels'
+      fullPath: '/inventory/issuance/channels/'
+      preLoaderRoute: typeof applicationInventoryIssuanceChannelsIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/inventory/issuance/fg/': {
+      id: '/(application)/inventory/issuance/fg/'
+      path: '/inventory/issuance/fg'
+      fullPath: '/inventory/issuance/fg/'
+      preLoaderRoute: typeof applicationInventoryIssuanceFgIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/inventory/issuance/rm/': {
+      id: '/(application)/inventory/issuance/rm/'
+      path: '/inventory/issuance/rm'
+      fullPath: '/inventory/issuance/rm/'
+      preLoaderRoute: typeof applicationInventoryIssuanceRmIndexRouteImport
       parentRoute: typeof applicationRouteRoute
     }
     '/(application)/inventory/rm/import/': {
@@ -656,6 +736,7 @@ interface applicationRouteRouteChildren {
   applicationUserIndexRoute: typeof applicationUserIndexRoute
   applicationWarehouseIndexRoute: typeof applicationWarehouseIndexRoute
   applicationInventoryFgIndexRoute: typeof applicationInventoryFgIndexRoute
+  applicationInventoryIssuanceIndexRoute: typeof applicationInventoryIssuanceIndexRoute
   applicationInventoryRmIndexRoute: typeof applicationInventoryRmIndexRoute
   applicationMasterExchangeRateIndexRoute: typeof applicationMasterExchangeRateIndexRoute
   applicationMasterUnitIndexRoute: typeof applicationMasterUnitIndexRoute
@@ -666,6 +747,9 @@ interface applicationRouteRouteChildren {
   applicationInventoryFgImportIndexRoute: typeof applicationInventoryFgImportIndexRoute
   applicationInventoryFgIssuanceIndexRoute: typeof applicationInventoryFgIssuanceIndexRoute
   applicationInventoryFgStockIndexRoute: typeof applicationInventoryFgStockIndexRoute
+  applicationInventoryIssuanceChannelsIndexRoute: typeof applicationInventoryIssuanceChannelsIndexRoute
+  applicationInventoryIssuanceFgIndexRoute: typeof applicationInventoryIssuanceFgIndexRoute
+  applicationInventoryIssuanceRmIndexRoute: typeof applicationInventoryIssuanceRmIndexRoute
   applicationInventoryRmImportIndexRoute: typeof applicationInventoryRmImportIndexRoute
   applicationInventoryRmStockIndexRoute: typeof applicationInventoryRmStockIndexRoute
   applicationSuppliersFragranceImportIndexRoute: typeof applicationSuppliersFragranceImportIndexRoute
@@ -688,6 +772,8 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
   applicationUserIndexRoute: applicationUserIndexRoute,
   applicationWarehouseIndexRoute: applicationWarehouseIndexRoute,
   applicationInventoryFgIndexRoute: applicationInventoryFgIndexRoute,
+  applicationInventoryIssuanceIndexRoute:
+    applicationInventoryIssuanceIndexRoute,
   applicationInventoryRmIndexRoute: applicationInventoryRmIndexRoute,
   applicationMasterExchangeRateIndexRoute:
     applicationMasterExchangeRateIndexRoute,
@@ -702,6 +788,12 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
   applicationInventoryFgIssuanceIndexRoute:
     applicationInventoryFgIssuanceIndexRoute,
   applicationInventoryFgStockIndexRoute: applicationInventoryFgStockIndexRoute,
+  applicationInventoryIssuanceChannelsIndexRoute:
+    applicationInventoryIssuanceChannelsIndexRoute,
+  applicationInventoryIssuanceFgIndexRoute:
+    applicationInventoryIssuanceFgIndexRoute,
+  applicationInventoryIssuanceRmIndexRoute:
+    applicationInventoryIssuanceRmIndexRoute,
   applicationInventoryRmImportIndexRoute:
     applicationInventoryRmImportIndexRoute,
   applicationInventoryRmStockIndexRoute: applicationInventoryRmStockIndexRoute,

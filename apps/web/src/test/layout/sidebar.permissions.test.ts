@@ -35,6 +35,18 @@ function titlesOf(groups: SidebarGroupConfig[]): Set<string> {
     return titles;
 }
 
+function itemsOf(groups: SidebarGroupConfig[], title: string): SidebarItemConfig[] {
+    const matches: SidebarItemConfig[] = [];
+    const walk = (items: SidebarItemConfig[]) => {
+        for (const item of items) {
+            if (item.title === title) matches.push(item);
+            if (item.items) walk(item.items);
+        }
+    };
+    groups.forEach((group) => walk(group.items));
+    return matches;
+}
+
 const GATED = [
     "Inventory",
     "Gudang",
@@ -150,24 +162,43 @@ describe("sidebar permission filtering", () => {
         expect(titles.has("Fragrance")).toBe(true);
     });
 
-    it("shows FG issuance Channel for a manage-only user", () => {
-        const titles = titlesOf(filterSidebarGroups(
-            SIDEBAR_GROUPS,
-            canFrom([PERMISSIONS.inventory.fgIssuanceChManage]),
-        ));
-        expect(titles.has("Pengeluaran FG")).toBe(true);
-        expect(titles.has("Channel")).toBe(true);
-        expect(titles.has("Import CSV")).toBe(false);
+    it.each([
+        [PERMISSIONS.inventory.fgIssuanceRead],
+        [PERMISSIONS.inventory.rmIssuanceRead],
+        [PERMISSIONS.inventory.issuanceChannelManage],
+    ])("shows exactly one neutral Issuance entry for %s", (permission) => {
+        const groups = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([permission]));
+        const issuanceItems = itemsOf(groups, "Issuance");
+
+        expect(issuanceItems).toHaveLength(1);
+        expect(issuanceItems[0]?.url).toBe("/inventory/issuance");
     });
 
-    it("shows only FG issuance Import CSV for an import-only user", () => {
-        const titles = titlesOf(filterSidebarGroups(
+    it("hides Issuance without FG read, RM read, or channel manage", () => {
+        const groups = filterSidebarGroups(
             SIDEBAR_GROUPS,
             canFrom([PERMISSIONS.inventory.fgIssuanceImport]),
-        ));
-        expect(titles.has("Pengeluaran FG")).toBe(true);
-        expect(titles.has("Import CSV")).toBe(true);
-        expect(titles.has("Channel")).toBe(false);
-        expect(titles.has("Rekap Pivot")).toBe(false);
+        );
+
+        expect(itemsOf(groups, "Issuance")).toHaveLength(0);
+    });
+
+    it("contains no old FG issuance sidebar children", () => {
+        const oldUrls = [
+            "/inventory/fg/issuance",
+            "/inventory/fg/issuance/rekap",
+            "/inventory/fg/issuance/channels",
+            "/inventory/fg/issuance/import",
+        ];
+        const urls: string[] = [];
+        const walk = (items: SidebarItemConfig[]) => {
+            for (const item of items) {
+                if (item.url) urls.push(item.url);
+                if (item.items) walk(item.items);
+            }
+        };
+        SIDEBAR_GROUPS.forEach((group) => walk(group.items));
+
+        for (const url of oldUrls) expect(urls).not.toContain(url);
     });
 });
