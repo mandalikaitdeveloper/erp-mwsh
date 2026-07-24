@@ -248,12 +248,12 @@ const throwWriteError = (error: unknown): never => {
 };
 
 const resolveRm = async (slug: string) => {
-    const rm = await prisma.rawMaterial.findFirst({ where: { slug, deleted_at: null, is_can_forecast: true } });
-    if (!rm) {
-        const exists = await prisma.rawMaterial.findFirst({ where: { slug } });
-        if (!exists || exists.deleted_at) throw new NotFoundError("Raw material tidak ditemukan", "RM_NOT_FOUND");
-        throw new BadRequestError("Raw material tidak eligible untuk pengeluaran", "RM_NOT_FORECASTABLE");
-    }
+    const rm = await prisma.rawMaterial.findFirst({
+        where: { slug },
+        select: { id: true, slug: true, barcode: true, name: true, deleted_at: true, is_can_forecast: true, updated_at: true },
+    });
+    if (!rm || rm.deleted_at) throw new NotFoundError("Raw material tidak ditemukan", "RM_NOT_FOUND");
+    if (!rm.is_can_forecast) throw new BadRequestError("Raw material tidak eligible untuk pengeluaran", "RM_NOT_FORECASTABLE");
     return rm;
 };
 
