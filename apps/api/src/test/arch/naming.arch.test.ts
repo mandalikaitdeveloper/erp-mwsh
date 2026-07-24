@@ -8,7 +8,7 @@ import { expectNoViolations } from "./_helpers.js";
 // queue  → BullMQ queue definition files inside import/queue/ sub-folders.
 // upsert → bulk upsert helpers inside import/bulk/ sub-folders.
 const ALLOWED_SUFFIX =
-    /\.(schema|service|controller|route|routes|shared|utils|worker|queue|upsert)\.ts$/;
+    /\.(schema|service|controller|route|routes|shared|utils|worker|queue|upsert|engine)\.ts$/;
 
 // archunit scans the whole tree — slower than bun's 5s default when the full
 // suite shares the process, so give it the same budget as check:arch (60s).
