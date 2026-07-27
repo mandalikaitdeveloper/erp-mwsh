@@ -27,6 +27,8 @@ export const FORECAST_MODEL = [
   "EXPONENTIAL_SMOOTHING",
   "HOLT_WINTERS",
   "LINEAR_REGRESSION",
+  "ETS",
+  "THETA",
   "AUTO",
 ] as const;
 

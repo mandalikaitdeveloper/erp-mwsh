@@ -32,9 +32,30 @@ test("PERMISSIONS exposes flat string leaves matching the catalog keys", () => {
   expect(PERMISSIONS.inventory.fgIssuanceChManage).toBe("inventory:fg-issuance-channel:manage");
 });
 
+test("PERMISSIONS exposes every forecast permission leaf", () => {
+  expect(PERMISSIONS.forecast.read).toBe("forecast:read");
+  expect(PERMISSIONS.forecast.run).toBe("forecast:run");
+  expect(PERMISSIONS.forecast.adjust).toBe("forecast:adjust");
+  expect(PERMISSIONS.forecast.finalize).toBe("forecast:finalize");
+  expect(PERMISSIONS.forecast.settingsManage).toBe("forecast:settings");
+});
+
+test("forecast permission keys are registered", () => {
+  for (const key of [
+    "forecast:read",
+    "forecast:run",
+    "forecast:adjust",
+    "forecast:finalize",
+    "forecast:settings",
+  ]) {
+    expect(isValidPermissionKey(key)).toBe(true);
+  }
+});
+
 test("isValidPermissionKey accepts real keys and rejects unknown ones", () => {
   expect(isValidPermissionKey("warehouse:read")).toBe(true);
   expect(isValidPermissionKey("activity_log:clean")).toBe(true);
+  expect(isValidPermissionKey("forecast:read")).toBe(true);
   expect(isValidPermissionKey("not:a:real:key")).toBe(false);
 });
 

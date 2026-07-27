@@ -1,87 +1,184 @@
 import { useState } from "react";
-import { useForecast, useForecastTableState } from "../use.forecast";
+import type { ColumnDef } from "@tanstack/react-table";
+import { Search, Play, Lock } from "lucide-react";
+import { usePageTitle } from "@/components/providers/page-title";
+import { Card, CardHeader, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
+import { DataTable } from "@/components/ui/table/data";
+import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
+import { StatusPill } from "@/components/ui/status-pill";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { useForecast, useForecastTableState } from "../use.forecast";
 import { RunForecastDialog } from "./run-dialog";
 import { FinalizeForecastDialog } from "./finalize-dialog";
 import { ManualOverrideCell, ResetForecastButton } from "./manual-override-cell";
+import type { ResponseForecastDTO } from "@erp/shared/forecast/forecast.schema";
+
+const STATUS_PILL_CLASS: Record<string, string> = {
+    DRAFT: "bg-slate-50 text-slate-600 border-slate-200",
+    FINALIZED: "bg-emerald-50 text-emerald-700 border-emerald-200",
+    ADJUSTED: "bg-amber-50 text-amber-700 border-amber-200",
+};
+
+function statusOf(row: ResponseForecastDTO) {
+    return row.monthly_data.find((m) => m.is_actionable)?.status ?? null;
+}
 
 export function ForecastList() {
-    const { search, setSearch, queryParams } = useForecastTableState();
-    const { forecasts, isLoading } = useForecast(queryParams);
+    usePageTitle("Forecast FG");
+    const table = useForecastTableState();
+    const { forecasts, isLoading } = useForecast(table.queryParams);
     const [runOpen, setRunOpen] = useState(false);
     const [finalizeOpen, setFinalizeOpen] = useState(false);
     const now = new Date();
 
     return (
-        <div className="flex flex-col gap-4 p-6">
-            <div className="flex items-center justify-between">
-                <h1 className="text-xl font-semibold text-zinc-900 dark:text-zinc-50">Forecast FG</h1>
+        <div className="flex flex-col gap-5">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div>
+                    <h1 className="text-2xl font-bold tracking-tight bg-linear-to-r from-primary to-primary/60 bg-clip-text text-transparent uppercase">
+                        Forecast FG
+                    </h1>
+                    <p className="text-sm text-muted-foreground font-medium">
+                        Demand forecasting engine + safety stock + manual override.
+                    </p>
+                </div>
                 <div className="flex items-center gap-2">
                     <Can perm={PERMISSIONS.forecast.finalize}>
-                        <Button variant="outline" onClick={() => setFinalizeOpen(true)}>Finalize Periode</Button>
+                        <Button
+                            size="sm"
+                            variant="outline"
+                            className="font-bold text-amber-600 hover:bg-amber-50 border-amber-200"
+                            onClick={() => setFinalizeOpen(true)}
+                        >
+                            <Lock className="h-4 w-4 mr-2" /> Finalize Periode
+                        </Button>
                     </Can>
                     <Can perm={PERMISSIONS.forecast.run}>
-                        <Button onClick={() => setRunOpen(true)}>Run Forecast</Button>
+                        <Button
+                            size="sm"
+                            className="font-bold bg-primary hover:bg-primary/90 text-primary-foreground shadow-none"
+                            onClick={() => setRunOpen(true)}
+                        >
+                            <Play className="h-4 w-4 mr-2" /> Run Forecast
+                        </Button>
                     </Can>
                 </div>
             </div>
 
-            <Input
-                placeholder="Cari kode / nama FG..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                className="max-w-sm"
-            />
-
-            {isLoading ? (
-                <p className="text-sm text-zinc-500">Memuat...</p>
-            ) : (
-                <div className="overflow-x-auto rounded-lg border border-zinc-200 dark:border-zinc-800">
-                    <table className="w-full text-sm">
-                        <thead className="bg-zinc-50 dark:bg-zinc-900">
-                            <tr>
-                                <th className="p-3 text-left">Kode</th>
-                                <th className="p-3 text-left">Nama FG</th>
-                                <th className="p-3 text-right">Stok Saat Ini</th>
-                                <th className="p-3 text-right">Total Forecast</th>
-                                <th className="p-3 text-right">Safety Stock</th>
-                                <th className="p-3 text-right">Need Produce</th>
-                                <th className="p-3 text-right">Final Forecast (Bulan Aktif)</th>
-                                <th className="p-3 text-center">Aksi</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {forecasts?.items.map((row) => (
-                                <tr key={row.fg_id} className="border-t border-zinc-200 dark:border-zinc-800">
-                                    <td className="p-3">{row.fg_code}</td>
-                                    <td className="p-3">{row.fg_name}</td>
-                                    <td className="p-3 text-right">{row.current_stock}</td>
-                                    <td className="p-3 text-right">{row.total_forecast.toFixed(0)}</td>
-                                    <td className="p-3 text-right">{row.safety_stock.toFixed(0)}</td>
-                                    <td className="p-3 text-right font-medium">{row.need_produce.toFixed(0)}</td>
-                                    <td className="p-3 text-right">
-                                        {(() => {
-                                            const actionable = row.monthly_data.find((m) => m.is_actionable);
-                                            return actionable ? <ManualOverrideCell fg_id={row.fg_id} month={actionable} /> : "-";
-                                        })()}
-                                    </td>
-                                    <td className="p-3 text-center"><ResetForecastButton fg_id={row.fg_id} /></td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </div>
-            )}
+            <Card className="rounded-md border-border shadow-none">
+                <CardHeader className="p-4 md:p-6">
+                    <InputGroup className="w-full md:w-72 bg-white">
+                        <InputGroupAddon>
+                            <Search className="h-4 w-4 text-slate-400" />
+                        </InputGroupAddon>
+                        <InputGroupInput
+                            placeholder="Cari kode atau nama FG..."
+                            value={table.search}
+                            className="h-9 text-xs font-medium"
+                            onChange={(e) => table.setSearch(e.target.value)}
+                        />
+                    </InputGroup>
+                </CardHeader>
+                <CardContent className="p-6 border-t border-border">
+                    {isLoading ? (
+                        <div className="p-6"><TableSkeleton /></div>
+                    ) : (
+                        <DataTable
+                            tableId="forecast-table"
+                            columns={columns}
+                            data={forecasts?.items ?? []}
+                            page={table.queryParams.page ?? 1}
+                            pageSize={table.queryParams.take ?? 25}
+                            total={forecasts?.total ?? 0}
+                            onPageChange={table.setPage}
+                            onPageSizeChange={(_s: number) => {}}
+                            getRowId={(row: ResponseForecastDTO) => row.fg_id}
+                        />
+                    )}
+                </CardContent>
+            </Card>
 
             <RunForecastDialog open={runOpen} onOpenChange={setRunOpen} />
             <FinalizeForecastDialog
-                open={finalizeOpen} onOpenChange={setFinalizeOpen}
-                defaultMonth={Number(queryParams.start_month) || now.getMonth() + 1}
-                defaultYear={Number(queryParams.start_year) || now.getFullYear()}
+                open={finalizeOpen}
+                onOpenChange={setFinalizeOpen}
+                defaultMonth={now.getMonth() + 1}
+                defaultYear={now.getFullYear()}
             />
         </div>
     );
 }
+
+/* ---------- Table Columns ---------- */
+
+const columns: ColumnDef<ResponseForecastDTO>[] = [
+    {
+        id: "fg_code", accessorKey: "fg_code", enableHiding: false,
+        header: () => <span className="text-[9px] uppercase">Kode</span>,
+        cell: ({ row }) => (
+            <span className="font-mono text-sm font-bold text-slate-800">{row.original.fg_code}</span>
+        ),
+    },
+    {
+        id: "fg_name", accessorKey: "fg_name", enableHiding: false,
+        header: () => <span className="text-[9px] uppercase">Nama FG</span>,
+        cell: ({ row }) => <span className="font-medium text-slate-800">{row.original.fg_name}</span>,
+    },
+    {
+        id: "status", header: () => <span className="text-[9px] uppercase">Status</span>,
+        cell: ({ row }) => {
+            const s = statusOf(row.original);
+            if (!s) return <span className="text-zinc-500 text-sm">-</span>;
+            return (
+                <StatusPill className={STATUS_PILL_CLASS[s] ?? STATUS_PILL_CLASS.DRAFT}>
+                    {s}
+                </StatusPill>
+            );
+        },
+    },
+    {
+        id: "current_stock", header: () => <span className="text-[9px] uppercase">Stok</span>,
+        cell: ({ row }) => (
+            <span className="font-mono text-sm tabular-nums">{row.original.current_stock.toFixed(0)}</span>
+        ),
+    },
+    {
+        id: "total_forecast", header: () => <span className="text-[9px] uppercase">Total Fc</span>,
+        cell: ({ row }) => (
+            <span className="font-mono text-sm tabular-nums">{row.original.total_forecast.toFixed(0)}</span>
+        ),
+    },
+    {
+        id: "safety_stock", header: () => <span className="text-[9px] uppercase">Safety Stok</span>,
+        cell: ({ row }) => (
+            <span className="font-mono text-sm tabular-nums">{row.original.safety_stock.toFixed(0)}</span>
+        ),
+    },
+    {
+        id: "need_produce", header: () => <span className="text-[9px] uppercase">Need Prod.</span>,
+        cell: ({ row }) => (
+            <span className="font-mono text-sm font-bold tabular-nums text-slate-800">
+                {row.original.need_produce.toFixed(0)}
+            </span>
+        ),
+    },
+    {
+        id: "final_forecast",
+        header: () => <span className="text-[9px] uppercase">Final Fc (Aktif)</span>,
+        cell: ({ row }) => {
+            const actionable = row.original.monthly_data.find((m) => m.is_actionable);
+            return actionable ? (
+                <ManualOverrideCell fg_id={row.original.fg_id} month={actionable} />
+            ) : (
+                <span className="text-zinc-500 text-sm">-</span>
+            );
+        },
+    },
+    {
+        id: "actions", header: "AKSI",
+        cell: ({ row }) => <ResetForecastButton fg_id={row.original.fg_id} />,
+    },
+];

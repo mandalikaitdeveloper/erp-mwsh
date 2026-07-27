@@ -1,0 +1,39 @@
+import { Project } from "ts-morph";
+import { describe, expect, test } from "vitest";
+import { f005 } from "../../../scripts/conventions/f005-no-schema-mirror.js";
+
+const check = (path: string, source: string) => {
+    const project = new Project({ useInMemoryFileSystem: true });
+    project.createSourceFile(path, source);
+    return f005.check(project);
+};
+
+describe("F005: shared contracts stay at @erp/shared", () => {
+    test("rejects schema re-exports from a service consumer", () => {
+        const violations = check(
+            "/repo/src/features/forecast/forecast.service.ts",
+            `
+                import { RequestForecastSchema } from "@erp/shared/forecast/forecast.schema";
+                export { RequestForecastSchema };
+            `,
+        );
+
+        expect(violations.map((violation) => violation.message)).toContain(
+            "Service consumers must import shared schemas directly from @erp/shared, not re-export them",
+        );
+    });
+
+    test("rejects named derivative request types exported by a service", () => {
+        const violations = check(
+            "/repo/src/features/forecast/forecast.service.ts",
+            `
+                import type { RequestForecastDTO } from "@erp/shared/forecast/forecast.schema";
+                export type RunForecastBody = Pick<RequestForecastDTO, "horizon">;
+            `,
+        );
+
+        expect(violations.map((violation) => violation.message)).toContain(
+            "Keep derivative request/query types inline in consumer signatures; do not export named service aliases",
+        );
+    });
+});

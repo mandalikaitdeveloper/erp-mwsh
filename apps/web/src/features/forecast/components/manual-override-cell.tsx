@@ -14,8 +14,8 @@ export function ManualOverrideCell({ fg_id, month }: Props) {
     const [value, setValue] = useState(() => String(Math.round(finalFc)));
     const locked = month.status === "FINALIZED";
 
-    if (!month.is_actionable) return <span>{finalFc.toFixed(0)}</span>;
-    if (locked) return <span className="text-zinc-400" title="Periode sudah di-finalize">{finalFc.toFixed(0)}</span>;
+    if (!month.is_actionable) return <span className="text-sm tabular-nums">{finalFc.toFixed(0)}</span>;
+    if (locked) return <span className="font-mono text-sm text-zinc-400 tabular-nums" title="Periode sudah di-finalize">{finalFc.toFixed(0)}</span>;
 
     const commit = () => {
         const parsed = Number(value);
@@ -27,14 +27,14 @@ export function ManualOverrideCell({ fg_id, month }: Props) {
     };
 
     return (
-        <Can perm={PERMISSIONS.forecast.adjust} fallback={<span>{finalFc.toFixed(0)}</span>}>
+        <Can perm={PERMISSIONS.forecast.adjust} fallback={<span className="text-sm tabular-nums">{finalFc.toFixed(0)}</span>}>
             <Input
                 type="number" min={0} value={value}
                 onChange={(e) => setValue(e.target.value)}
                 onBlur={commit}
                 onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
                 disabled={manualUpdate.isPending}
-                className="h-8 w-28 text-right"
+                className="h-8 w-28 text-right font-mono text-sm"
             />
         </Can>
     );
@@ -45,7 +45,8 @@ export function ResetForecastButton({ fg_id }: { fg_id: string }) {
     return (
         <Can perm={PERMISSIONS.forecast.adjust}>
             <Button
-                variant="ghost" size="sm"
+                variant="outline" size="sm"
+                className="h-7 text-[10px] py-0 px-2 font-bold text-red-600 hover:bg-red-50 border-red-200"
                 disabled={reset.isPending}
                 onClick={() => {
                     if (confirm("Reset seluruh data forecast untuk FG ini?")) reset.mutate(fg_id);

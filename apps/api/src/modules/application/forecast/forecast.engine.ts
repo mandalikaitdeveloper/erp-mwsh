@@ -132,12 +132,72 @@ function runHoltWintersAdditive(
     return { forecasted, mae, errors };
 }
 
+function runETS(series: number[], horizon: number, seasonLength = 12): EngineResult {
+    const grid = [0.1, 0.2, 0.3, 0.5, 0.7, 0.9];
+    let best: EngineResult | null = null;
+    let bestMae = Infinity;
+
+    if (series.length < seasonLength) {
+        for (const alpha of grid) {
+            for (const beta of grid) {
+                const candidate = runHoltLinear(series, horizon, alpha, beta);
+                if (candidate.mae < bestMae) {
+                    bestMae = candidate.mae;
+                    best = candidate;
+                }
+            }
+        }
+    } else {
+        for (const alpha of grid) {
+            for (const beta of grid) {
+                for (const gamma of grid) {
+                    const candidate = runHoltWintersAdditive(series, horizon, seasonLength, alpha, beta, gamma);
+                    if (candidate.mae < bestMae) {
+                        bestMae = candidate.mae;
+                        best = candidate;
+                    }
+                }
+            }
+        }
+    }
+
+    return best ?? { forecasted: Array(horizon).fill(0), mae: 0, errors: [] };
+}
+
+function runTheta(series: number[], horizon: number, alpha = 0.2): EngineResult {
+    const n = series.length;
+    if (n === 0) return { forecasted: Array(horizon).fill(0), mae: 0, errors: [] };
+    if (n === 1) return { forecasted: Array(horizon).fill(series[0]!), mae: 0, errors: [0] };
+
+    const { slope, intercept } = linearRegression(series);
+    const trendLine = series.map((_, i) => intercept + slope * (i + 1));
+    const theta2 = series.map((y, i) => 2 * y - trendLine[i]!);
+
+    let level = theta2[0]!;
+    const fittedTheta2: number[] = [level];
+    for (let i = 1; i < n; i++) {
+        fittedTheta2.push(level);
+        level = alpha * theta2[i]! + (1 - alpha) * level;
+    }
+    const { mae, errors } = computeMAE(theta2, fittedTheta2);
+
+    const forecasted = Array.from({ length: horizon }, (_, i) => {
+        const trendVal = intercept + slope * (n + i + 1);
+        const theta2Val = level;
+        return Math.max(0, (trendVal + theta2Val) / 2);
+    });
+
+    return { forecasted, mae, errors };
+}
+
 export type ForecastModelKey =
     | "SIMPLE_MOVING_AVERAGE"
     | "WEIGHTED_MOVING_AVERAGE"
     | "EXPONENTIAL_SMOOTHING"
     | "HOLT_WINTERS"
     | "LINEAR_REGRESSION"
+    | "ETS"
+    | "THETA"
     | "AUTO";
 
 export function runForecastEngine(
@@ -154,12 +214,16 @@ export function runForecastEngine(
             return { ...runHoltLinear(history, horizon), modelActuallyUsed: "EXPONENTIAL_SMOOTHING" };
         case "HOLT_WINTERS":
             return { ...runHoltWintersAdditive(history, horizon), modelActuallyUsed: "HOLT_WINTERS" };
+        case "ETS":
+            return { ...runETS(history, horizon), modelActuallyUsed: "ETS" };
+        case "THETA":
+            return { ...runTheta(history, horizon), modelActuallyUsed: "THETA" };
         case "AUTO": {
             const nonZeroCount = history.filter((v) => v > 0).length;
             if (nonZeroCount >= 12)
-                return { ...runHoltWintersAdditive(history, horizon), modelActuallyUsed: "HOLT_WINTERS" };
+                return { ...runETS(history, horizon), modelActuallyUsed: "ETS" };
             if (nonZeroCount >= 6)
-                return { ...runHoltLinear(history, horizon), modelActuallyUsed: "EXPONENTIAL_SMOOTHING" };
+                return { ...runTheta(history, horizon), modelActuallyUsed: "THETA" };
             if (nonZeroCount >= 3)
                 return { ...runWMA(history, horizon), modelActuallyUsed: "WEIGHTED_MOVING_AVERAGE" };
             return { ...runLinearRegression(history, horizon), modelActuallyUsed: "LINEAR_REGRESSION" };

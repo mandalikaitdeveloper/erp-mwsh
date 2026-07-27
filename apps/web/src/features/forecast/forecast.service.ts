@@ -1,45 +1,73 @@
 import { apiFetch } from "@/lib/api";
-import type {
-    RunForecastRequestDTO, QueryForecastDTO, UpdateManualForecastRequestDTO,
-    UpsertSafetyRatioRequestDTO, FinalizeForecastRequestDTO, DeleteForecastByPeriodQueryDTO,
-    ForecastSettingRequestDTO, ForecastSettingResponseDTO, ResponseForecastDTO,
+import type { PaginatedResponse } from "@erp/shared";
+import {
+    QueryForecastSchema,
+    type RequestForecastDTO,
+    type QueryForecastDTO,
+    type ResponseForecastDTO,
+    type ResponseForecastRunDTO,
+    type ResponseForecastMutationDTO,
+    type ResponseForecastCountDTO,
+    type ResponseForecastResetDTO,
+    type RequestForecastSettingDTO,
+    type ResponseForecastSettingDTO,
 } from "@erp/shared/forecast/forecast.schema";
 
 const BASE = "/forecast";
 
-export type ForecastListResult = { items: ResponseForecastDTO[]; total: number; page: number; take: number };
-
 type QueryParams = Record<string, string | number | boolean | null | undefined>;
-const toParams = (q: QueryForecastDTO = {}): QueryParams => ({
-    search: q.search as string | undefined, status: q.status as string | undefined,
-    sortBy: q.sortBy as string | undefined, sortOrder: q.sortOrder as string | undefined,
-    page: q.page as number | undefined, take: q.take as number | undefined,
-    horizon: q.horizon as number | undefined, start_month: q.start_month as number | undefined,
-    start_year: q.start_year as number | undefined,
-});
+const toParams = (query: QueryForecastDTO): QueryParams => {
+    const parsed = QueryForecastSchema.parse(query);
+    return {
+        search: parsed.search,
+        status: parsed.status,
+        sortBy: parsed.sortBy,
+        sortOrder: parsed.sortOrder,
+        page: parsed.page,
+        take: parsed.take,
+        horizon: parsed.horizon,
+        start_month: parsed.start_month,
+        start_year: parsed.start_year,
+        month: parsed.month,
+        year: parsed.year,
+    };
+};
 
-export const list = (params: QueryForecastDTO = {}): Promise<ForecastListResult> =>
-    apiFetch(BASE, { searchParams: toParams(params) });
+export const list = (params: QueryForecastDTO): Promise<PaginatedResponse<ResponseForecastDTO, QueryForecastDTO>> =>
+    apiFetch<PaginatedResponse<ResponseForecastDTO, QueryForecastDTO>>(BASE, { searchParams: toParams(params) });
 
-export const run = (body: RunForecastRequestDTO): Promise<{ message: string; processed_records: number; skipped_fgs: string[] }> =>
-    apiFetch(`${BASE}/run`, { method: "POST", json: body });
+export const run = (
+    body: Pick<RequestForecastDTO, "fg_id" | "horizon" | "model_used"> &
+        Required<Pick<RequestForecastDTO, "start_month" | "start_year">>,
+): Promise<ResponseForecastRunDTO> =>
+    apiFetch<ResponseForecastRunDTO>(`${BASE}/run`, { method: "POST", json: body });
 
-export const manualUpdate = (body: UpdateManualForecastRequestDTO): Promise<{ message: string }> =>
-    apiFetch(`${BASE}/manual-update`, { method: "PATCH", json: body });
+export const manualUpdate = (
+    body: Required<Pick<RequestForecastDTO, "fg_id" | "month" | "year">> &
+        Pick<RequestForecastDTO, "final_forecast" | "additional_ratio">,
+): Promise<ResponseForecastMutationDTO> =>
+    apiFetch<ResponseForecastMutationDTO>(`${BASE}/manual-update`, { method: "PATCH", json: body });
 
-export const upsertSafetyRatio = (body: UpsertSafetyRatioRequestDTO): Promise<{ message: string }> =>
-    apiFetch(`${BASE}/safety-ratio`, { method: "PATCH", json: body });
+export const upsertSafetyRatio = (
+    body: Required<Pick<RequestForecastDTO, "fg_id" | "month" | "year" | "add_ss_ratio">>,
+): Promise<ResponseForecastMutationDTO> =>
+    apiFetch<ResponseForecastMutationDTO>(`${BASE}/safety-ratio`, { method: "PATCH", json: body });
 
-export const finalize = (body: FinalizeForecastRequestDTO): Promise<{ count: number }> =>
-    apiFetch(`${BASE}/finalize`, { method: "PATCH", json: body });
+export const finalize = (
+    body: Required<Pick<RequestForecastDTO, "month" | "year">>,
+): Promise<ResponseForecastCountDTO> =>
+    apiFetch<ResponseForecastCountDTO>(`${BASE}/finalize`, { method: "PATCH", json: body });
 
-export const deleteByPeriod = (params: DeleteForecastByPeriodQueryDTO): Promise<{ count: number }> =>
-    apiFetch(`${BASE}/period`, { method: "DELETE", searchParams: { month: params.month as number, year: params.year as number } });
+export const deleteByPeriod = (
+    params: Required<Pick<QueryForecastDTO, "month" | "year">>,
+): Promise<ResponseForecastResetDTO> =>
+    apiFetch<ResponseForecastResetDTO>(`${BASE}/period`, { method: "DELETE", searchParams: toParams(params) });
 
-export const resetByFg = (fg_id: string): Promise<{ forecast: number; safety_stock: number }> =>
-    apiFetch(`${BASE}/reset/${fg_id}`, { method: "DELETE" });
+export const resetByFg = (fg_id: string): Promise<ResponseForecastResetDTO> =>
+    apiFetch<ResponseForecastResetDTO>(`${BASE}/reset/${fg_id}`, { method: "DELETE" });
 
-export const getSetting = (): Promise<ForecastSettingResponseDTO> => apiFetch(`${BASE}/settings`);
+export const getSetting = (): Promise<ResponseForecastSettingDTO> =>
+    apiFetch<ResponseForecastSettingDTO>(`${BASE}/settings`);
 
-export const updateSetting = (body: ForecastSettingRequestDTO): Promise<ForecastSettingResponseDTO> =>
-    apiFetch(`${BASE}/settings`, { method: "PUT", json: body });
+export const updateSetting = (body: RequestForecastSettingDTO): Promise<ResponseForecastSettingDTO> =>
+    apiFetch<ResponseForecastSettingDTO>(`${BASE}/settings`, { method: "PUT", json: body });
