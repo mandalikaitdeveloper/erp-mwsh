@@ -2,7 +2,13 @@
 
 ## Status
 
-Draft — brainstormed 2026-07-24 on `feature/fg-forecasting` (off `main`). Reference
+Draft — brainstormed 2026-07-24 on `feature/fg-forecasting` (off `main`), amended
+2026-07-27 with a **FE Reference-Alignment Addendum** (see bottom of this doc) —
+the FE built from the original spec diverged from the reference's list-page UX
+(single actionable column instead of a period grid, no per-FG safety-ratio edit,
+no horizon/period toolbar controls). The addendum is the authoritative FE spec
+going forward; sections above it are unchanged/still-valid unless the addendum
+says otherwise. Reference
 implementation analyzed: `/Users/mandalika/Documents/PERFORMENCE/api/src/module/application/forecast`
 (a prior, working codebase's forecast engine — port + adapt, not reuse directly).
 
@@ -555,3 +561,163 @@ pattern matches existing `inventory:fg-forecast:*` gating in
 | List/Pagination SOP + No Dead Code (frontend-service, frontend-dev-flow) | yes | FE `list()` returns `ForecastListResult` (`items`/`total`/`page`/`take`, mirroring `PaginatedResponse<T,Q>` minus the `query` echo — same simplification as `SupplierListResult`). `forecastQueries.detail()`/FE `forecastService.detail()` were removed — the BE route stays (API completeness / possible future use) but nothing on the FE called it, since Fase 1's spec never calls for a per-FG drill-down page and the list grid already surfaces every field — caught during `/frontend-dev-flow` review. |
 | Mutation error handling (frontend-security-review §5) | yes | Every mutation hook in `use.forecast.ts` pairs `onSuccess` (`notificationAtom`) with `onError` (`errorAtom`), matching every other ACTION/WRITE hook in this codebase (`use.supplier.ts`, `use.warehouse.ts`, `use.issuance.ts`). An earlier draft had zero `onError` anywhere in the file — a failed settings-toggle PUT, for one, silently did nothing with no feedback — caught during `/frontend-security-review`. |
 | Feature completeness vs Product Decision #3 (frontend-security-review §1) | yes | Manual-override inline edit (Task 18b) + finalize-period control (Task 19b) added — an earlier draft implemented the BE routes and the `useForm*`/`useAction*` hooks for `manual-update`/`finalize`/`reset` but wired zero UI to any of them, leaving Product Decision #3's "full parity... manual override + finalize/lock + reset, all in one plan" unmet on the FE side despite the BE being complete. Caught while auditing checklist §5 (a missing `onError` cascaded into discovering the hooks it belonged to had no caller at all) during `/frontend-security-review`. |
+
+---
+
+## Addendum (2026-07-27): FE Reference-Alignment
+
+**Trigger:** the shipped FE (`apps/web/src/features/forecast/`) technically satisfies
+the original spec's endpoint list but reads nothing like the reference's list page
+(`/Users/mandalika/Documents/PERFORMENCE/app/src/components/pages/forecast/`) —
+one flat table row per FG with a single "final_forecast (aktif)" column, no period
+grid, no per-FG safety-ratio edit, no horizon/period toolbar. User asked for FE
+parity with the reference's data shape and UI/UX so operators who used the
+reference tool aren't relearning the page. This addendum is scoped to FE + the
+minimum BE/shared-contract additions needed to feed it — it does **not** revisit
+RM/"Others" segmentation (Product Decision #5, still dropped), CSV export (still
+Fase-1-optional), or localStorage-persisted horizon (the reference syncs that with
+a "Recommendation" page that has no equivalent in this repo — horizon stays
+URL-state only, consistent with `search`/`page`).
+
+### Gap analysis vs reference
+
+| Area | Reference | This repo (pre-addendum) | Gap |
+|---|---|---|---|
+| List table | FG × period grid, dynamic columns per `monthly_data` period | One "Final Fc (Aktif)" column | No period grid |
+| Period cell | Click → popover: edit `additional_ratio`, live mother-formula preview, tooltip (base/add/actual/model) | `ManualOverrideCell` — bare `<Input>`, actionable month only | No per-period popover, no preview |
+| Safety ratio | `%SAFETY` column, click → dialog, pre-filled from `add_ss_ratio` | Not rendered; hooks exist (`useFormForecastSafetyRatio`), zero UI | Deferred in original spec — see schema fix below |
+| Toolbar | Period (month/year) + Horizon `Select`s, bound to query state | `search` only; horizon/start_month/start_year exist in `QueryForecastSchema` but no control sets them | Dead query params |
+| Run | Global dialog + per-row run button (icon in SKU column), `model_used` 6-way select, optional FG target | Global dialog only, no `model_used`, no FG target | Matches known gap already called out in Frontend section above (single-FG run) |
+| Reset | `ForecastResetDialog` (confirm dialog) | `window.confirm()` | Inconsistent with rest of design system |
+| Sales history | Separate `history_3_months[]` (actual issuance, backward-looking) | `monthly_data[].actual_sales` hardcoded `null` | No historical-actuals surface at all |
+
+### Shared Contract changes (`packages/shared/src/forecast/forecast.schema.ts`)
+
+Two additive fields on `ResponseForecastSchema` — both sourced from data the
+service already computes/stores, no new DB columns:
+
+```ts
+export const ForecastSalesHistorySchema = z.object({
+  month: z.number(),
+  year: z.number(),
+  actual_sales: z.number(),
+});
+
+export const ResponseForecastSchema = z.object({
+  // ...existing fields unchanged...
+  add_ss_ratio: z.number(),                                  // NEW
+  sales_history: z.array(ForecastSalesHistorySchema),         // NEW
+});
+```
+
+- `add_ss_ratio` — the current FG's manually-added safety ratio for the anchor
+  period, read from `FGSafetyStock.additional_ratio` (column already exists,
+  written by `upsertSafetyRatio` — just never read back into the response).
+  Unblocks the `%SAFETY` inline-edit dialog the original Frontend section
+  deferred ("`safety_stock_summary` doesn't expose the current value to
+  pre-fill from").
+- `sales_history` — last 3 months of actual `FGIssuance.qty` (summed across
+  channels), ending at the anchor month. This is a slice of history data the
+  engine already fetches for the 14-month lookback (Business Rules section
+  above) — the service exposes the tail 3 instead of recomputing anything new.
+  Deliberately a separate field from `monthly_data` (which stays
+  forward/horizon-only, `actual_sales` per entry still legitimately `null`
+  there) rather than overloading one array with two different time directions
+  — matches the reference's own `history_3_months` vs `monthly_data` split.
+
+`DetailForecastQuerySchema`/`ResponseForecastSchema` structure otherwise
+unchanged — this is additive, no breaking change to existing consumers.
+
+### Backend service change (`forecast.service.ts`)
+
+`buildForecastResponse()` (or equivalent) gains two reads, both against data
+already in scope at that point in the function:
+1. `add_ss_ratio` ← the same `FGSafetyStock` row already fetched for
+   `safety_stock_summary`, field `additional_ratio` (already selected or a
+   one-field `select` addition).
+2. `sales_history` ← the tail 3 entries of the `rawHistory` array already
+   built for the engine input, paired with their `month`/`year` (the history
+   array is chronological but currently only carried as bare `number[]` for
+   engine consumption — needs `{month, year, qty}` alongside it, or a second
+   lightweight query; implementation detail for the plan, not the contract).
+
+No lock/transaction change — this is a read-path addition only.
+
+### Frontend redesign
+
+**List table** (`apps/web/src/features/forecast/components/`) — split out of
+the current single `components/index.tsx` (mirrors reference's
+`table/column.tsx` + `dialogs/` split, and keeps each file under F003's
+400-line guidance):
+
+- `columns.tsx` — column defs: `fg_code`+run-icon, `fg_name`, sales-history
+  cells (from `sales_history`), the period-grid column (one sub-cell per
+  `monthly_data` entry within the current horizon), `%SAFETY` (from
+  `add_ss_ratio` + `safety_stock_summary.safety_stock_ratio`), `total_forecast`,
+  `safety_stock`, `total_demand`, `current_stock`, `need_produce`. Formula
+  tooltips (`Info` icon + popover text) ported as-is from reference — cosmetic,
+  no data dependency.
+- `forecast-month-cell.tsx` — one period cell: final_forecast + trend icon,
+  additional_ratio badge, tooltip (base/add/actual/model_used), click opens
+  `AddRatioPopover` (adapted from reference — calls
+  `useFormForecastManualUpdate` with `{fg_id, month, year, additional_ratio}`,
+  preview computed as `base_forecast × (1 + (system_ratio + ratio) / 100)`,
+  the same mother formula as the Business Rules section above). Locked
+  (`FINALIZED`) periods render read-only, matching existing
+  `ManualOverrideCell` lock behavior.
+- `safety-ratio-dialog.tsx` — new. Adapted from reference's
+  `safety-stock-ratio.dialog.tsx`: single `add_ss_ratio` field, `values` (not
+  `defaultValues`) pre-filled from the row's `add_ss_ratio` so it re-syncs per
+  row without remount, calls `useFormForecastSafetyRatio`.
+- `reset-confirm-dialog.tsx` — new. Replaces the `window.confirm()` in
+  `ResetForecastButton` with a proper `Dialog`, matching reference's
+  `forecast-reset.dialog.tsx` UX (confirm-only, no form fields).
+- `run-dialog.tsx` — extended, not replaced: add `model_used` select
+  (options from `FORECAST_MODEL`, `@erp/shared/enums` — whatever it contains,
+  no hardcoded list) and an optional `fg_id`/`fg_name` prop pair so the same
+  component serves both the toolbar's global run and a new per-row run
+  trigger (icon button in the `fg_code` column cell, matching reference's
+  `ForecastRunDialog` usage from `column.tsx`). Also fixes the existing
+  `handleApiFormError(err, form as never)` call while the file is open for
+  this change — the second argument must be `form.setError`, not the form
+  object; the `as never` cast was hiding the mismatch.
+
+**Toolbar** (`components/index.tsx`, now just the page shell) — add Period
+(month `Select` + year `Select`) and Horizon `Select`, both writing through
+`useForecastTableState`'s existing `navigate({ search: (prev) => ... })`
+pattern (URL state, matching `setSearch`/`setPage` already there — not
+localStorage).
+
+**`use.forecast.ts`** — `useForecastTableState` gains `horizon`, `setHorizon`,
+`start_month`, `start_year`, `setStartPeriod`, all mirroring the existing
+`setPage` shape (read from `useSearch`, write via `navigate`). No new hooks
+needed for safety-ratio/reset — `useFormForecastSafetyRatio` and
+`useActionResetForecast` already exist in this file, unused until now.
+
+**FE schema file removal** — `apps/web/src/features/forecast/forecast.schema.ts`
+(currently a local file that only re-exports `@erp/shared/forecast/forecast.schema`
+plus one derived `QueryForecastDTO` type) is deleted; every FE forecast file
+imports directly from `@erp/shared/forecast/forecast.schema`. This is required
+by this project's `frontend-sop-design-rules.md` (no local re-export-only
+schema files) regardless of the reference-alignment work — grouped into this
+addendum because every file this addendum touches needs its imports updated
+anyway.
+
+### Out of scope (explicitly, per user direction 2026-07-27)
+
+- Any BE bug not load-bearing for this addendum's own correctness (lock
+  bypass on `FGSafetyStock` during `FINALIZED`, `deleteByPeriod` leaving
+  stale `FGSafetyStock` rows, migration-file editing, anchor-month validation,
+  `sortBy=code` pagination count, Task 2b/4b ETS+THETA). Tracked separately,
+  not part of this plan.
+- RM/"Others" product segmentation, CSV export/Print, localStorage horizon —
+  all previously decided out-of-scope (Product Decision #5, SOP table), not
+  re-opened here.
+
+**One exception, in scope because it's load-bearing:** the manual-override
+mother-formula bug (BE recomputes `final_forecast` as if the input were
+`base_forecast`, instead of storing the submitted `final_forecast` directly)
+directly breaks the ported `AddRatioPopover`'s preview-vs-saved-value
+consistency — the popover's live preview and the value actually persisted
+would diverge. Fixing `manual-update`'s handling of `final_forecast` is
+in scope for this addendum's plan tasks; every other cataloged BE bug is not.
