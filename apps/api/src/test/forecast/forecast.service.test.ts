@@ -230,6 +230,22 @@ describe("forecast.service — Mother Formula", () => {
 });
 
 describe("forecast.service — lead_time toggle", () => {
+    let originalSetting: { use_lead_time: boolean } | null = null;
+
+    beforeEach(async () => {
+        originalSetting = await prisma.forecastSetting.findUnique({ where: { id: 1 } });
+    });
+
+    afterEach(async () => {
+        if (originalSetting) {
+            await prisma.forecastSetting.update({
+                where: { id: 1 }, data: { use_lead_time: originalSetting.use_lead_time },
+            });
+        } else {
+            await prisma.forecastSetting.deleteMany({ where: { id: 1 } });
+        }
+    });
+
     test("use_lead_time=false makes the lead_time factor 1 (ss_qty = z * mae)", async () => {
         await prisma.forecastSetting.upsert({
             where: { id: 1 }, create: { id: 1, use_lead_time: false }, update: { use_lead_time: false },
@@ -246,5 +262,35 @@ describe("forecast.service — lead_time toggle", () => {
 
         const ss = await prisma.fGSafetyStock.findFirstOrThrow({ where: { fg_id: fg.id } });
         expect(Number(ss.safety_stock_quantity)).toBeCloseTo(2 * Number(ss.mean_absolute_error), 5);
+    });
+});
+
+describe("forecast.service — FINALIZED lock", () => {
+    test("rerun() against a FINALIZED period does not mutate safety stock", async () => {
+        const fg = await createFg("FL1", { z_value: 1.65, lead_time: 30 });
+        const channel = await createChannel("FL1");
+        for (let m = 1; m <= 12; m++) {
+            await prisma.fGIssuance.create({
+                data: { fg_id: fg.id, channel_id: channel.id, year: 2025, month: m, qty: 100 + m, created_by: ACTOR },
+            });
+        }
+
+        const first = await run({ fg_id: fg.id, start_month: 6, start_year: 2026, horizon: 1, model_used: "SIMPLE_MOVING_AVERAGE" }, ACTOR);
+        expect(first.processed_records).toBeGreaterThan(0);
+
+        await prisma.forecast.updateMany({
+            where: { fg_id: fg.id, month: 6, year: 2026 },
+            data: { status: "FINALIZED", updated_by: ACTOR },
+        });
+
+        const ssBefore = await prisma.fGSafetyStock.findFirstOrThrow({ where: { fg_id: fg.id } });
+        const safetyBefore = Number(ssBefore.safety_stock_quantity);
+
+        const second = await run({ fg_id: fg.id, start_month: 6, start_year: 2026, horizon: 1, model_used: "SIMPLE_MOVING_AVERAGE" }, ACTOR);
+        expect(second.processed_records).toBe(0);
+
+        const ssAfter = await prisma.fGSafetyStock.findFirstOrThrow({ where: { fg_id: fg.id } });
+        expect(Number(ssAfter.safety_stock_quantity)).toBe(safetyBefore);
+        expect(Number(ssAfter.mean_absolute_error)).toBe(Number(ssBefore.mean_absolute_error));
     });
 });

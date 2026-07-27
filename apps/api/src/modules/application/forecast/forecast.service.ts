@@ -178,6 +178,8 @@ export const run = async (body: RunForecastRequestDTO, actorEmail: string) => {
     generatedIn.setUTCHours(0, 0, 0, 0);
     const generatedInStr = generatedIn.toISOString().slice(0, 10);
 
+    let actualCount = 0;
+
     await prisma.$transaction(async (tx) => {
         const forecastValues = batch.map((r) => Prisma.sql`(
             ${r.fg_id}, ${r.month}, ${r.year},
@@ -187,7 +189,7 @@ export const run = async (body: RunForecastRequestDTO, actorEmail: string) => {
             ${monthDate(r.year, r.month)}::date, ${generatedInStr}::date,
             ${r.is_actionable}, ${r.absolute_error}, ${r.need_produce}, ${actorEmail}, now(), now()
         )`);
-        await tx.$executeRaw`
+        const result = await tx.$queryRaw<Array<{ fg_id: string; month: number; year: number }>>`
             INSERT INTO "forecasts" (
                 fg_id, month, year, trend, status,
                 base_forecast, final_forecast,
@@ -211,33 +213,40 @@ export const run = async (body: RunForecastRequestDTO, actorEmail: string) => {
                 updated_by       = EXCLUDED.updated_by,
                 updated_at       = now()
             WHERE "forecasts".status <> 'FINALIZED'
+            RETURNING fg_id, month, year
         `;
 
-        const ssValues = ssBatch.map((r) => Prisma.sql`(
+        const affected = new Set(result.map((r) => `${r.fg_id}|${r.month}|${r.year}`));
+        actualCount = affected.size;
+        const ssValues = ssBatch
+            .filter((r) => affected.has(`${r.fg_id}|${start_month}|${start_year}`))
+            .map((r) => Prisma.sql`(
             ${r.fg_id}, ${start_month}, ${start_year},
             ${r.mae}, ${r.ss_qty}, ${r.ss_ratio}, ${r.z_value}, ${r.lead_time_used},
             ${r.avg_forecast}, ${r.total_forecast}, ${r.need_produce}, 0, now(), now()
         )`);
-        await tx.$executeRaw`
-            INSERT INTO "fg_safety_stocks" (
-                fg_id, month, year, mean_absolute_error, safety_stock_quantity,
-                safety_stock_ratio, z_value_used, lead_time_used, avg_forecast,
-                total_forecast, need_produce, additional_ratio, created_at, updated_at
-            ) VALUES ${Prisma.join(ssValues)}
-            ON CONFLICT (fg_id, month, year) DO UPDATE SET
-                mean_absolute_error   = EXCLUDED.mean_absolute_error,
-                safety_stock_quantity = EXCLUDED.safety_stock_quantity,
-                safety_stock_ratio    = EXCLUDED.safety_stock_ratio,
-                z_value_used          = EXCLUDED.z_value_used,
-                lead_time_used        = EXCLUDED.lead_time_used,
-                avg_forecast          = EXCLUDED.avg_forecast,
-                total_forecast        = EXCLUDED.total_forecast,
-                need_produce          = EXCLUDED.need_produce,
-                updated_at            = now()
-        `;
+        if (ssValues.length > 0) {
+            await tx.$executeRaw`
+                INSERT INTO "fg_safety_stocks" (
+                    fg_id, month, year, mean_absolute_error, safety_stock_quantity,
+                    safety_stock_ratio, z_value_used, lead_time_used, avg_forecast,
+                    total_forecast, need_produce, additional_ratio, created_at, updated_at
+                ) VALUES ${Prisma.join(ssValues)}
+                ON CONFLICT (fg_id, month, year) DO UPDATE SET
+                    mean_absolute_error   = EXCLUDED.mean_absolute_error,
+                    safety_stock_quantity = EXCLUDED.safety_stock_quantity,
+                    safety_stock_ratio    = EXCLUDED.safety_stock_ratio,
+                    z_value_used          = EXCLUDED.z_value_used,
+                    lead_time_used        = EXCLUDED.lead_time_used,
+                    avg_forecast          = EXCLUDED.avg_forecast,
+                    total_forecast        = EXCLUDED.total_forecast,
+                    need_produce          = EXCLUDED.need_produce,
+                    updated_at            = now()
+            `;
+        }
     });
 
-    return { message: `Forecast berhasil disimpan: ${batch.length} record.`, processed_records: batch.length, skipped_count: skippedCount };
+    return { message: `Forecast berhasil disimpan: ${batch.length} record.`, processed_records: actualCount, skipped_fgs: skippedCount };
 };
 
 const buildFGSearchWhere = (query: QueryForecastDTO): Prisma.FinishGoodWhereInput => ({
