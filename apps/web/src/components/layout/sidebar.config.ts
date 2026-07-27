@@ -240,6 +240,15 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
         ],
       },
       {
+        title: "Forecast",
+        icon: TrendingUp,
+        perm: PERMISSIONS.forecast.read,
+        items: [
+          { title: "Daftar Forecast", url: "/forecast", icon: TrendingUp, perm: PERMISSIONS.forecast.read },
+          { title: "Pengaturan", url: "/forecast/settings", icon: Settings, perm: PERMISSIONS.forecast.settingsManage },
+        ],
+      },
+      {
         title: "Suppliers",
         icon: TruckElectric,
         perm: [PERMISSIONS.supplier.read, PERMISSIONS.supplier.fragranceRead],
