@@ -1,18 +1,37 @@
 /** @vitest-environment jsdom */
 import type { ReactNode } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { Provider as JotaiProvider } from "jotai";
+import { createStore } from "jotai/vanilla";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import type { ResponseForecastDTO } from "@erp/shared/forecast/forecast.schema";
 
+const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+const store = createStore();
+function wrapper({ children }: { children: ReactNode }) {
+    return (
+        <QueryClientProvider client={qc}>
+            <JotaiProvider store={store}>{children}</JotaiProvider>
+        </QueryClientProvider>
+    );
+}
+
+const permissionState = vi.hoisted(() => ({ permissions: new Set<string>() }));
+
 vi.mock("@/features/forecast/use.forecast", () => ({
-    useForecast: vi.fn(),
+    useForecastQuery: vi.fn(),
     useForecastTableState: vi.fn(),
     useFormForecastManualUpdate: () => ({ mutate: vi.fn(), isPending: false }),
     useActionResetForecast: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 
 vi.mock("@/features/auth/use.permissions", () => ({
-    usePermissions: () => ({ has: () => true, hasAny: () => true, hasAll: () => true }),
+    usePermissions: () => ({
+        has: (permission: string) => permissionState.permissions.has(permission),
+        hasAny: (permissions: string[]) => permissions.some((permission) => permissionState.permissions.has(permission)),
+        hasAll: (permissions: string[]) => permissions.every((permission) => permissionState.permissions.has(permission)),
+    }),
 }));
 
 vi.mock("@/features/forecast/components/run-dialog", () => ({
@@ -97,22 +116,39 @@ describe("ForecastList", () => {
 
     beforeEach(() => {
         vi.clearAllMocks();
-        vi.mocked(hooks.useForecast).mockReturnValue({
+        permissionState.permissions = new Set([
+            "forecast:read",
+            "forecast:run",
+            "forecast:adjust",
+            "forecast:finalize",
+        ]);
+        vi.mocked(hooks.useForecastQuery).mockReturnValue({
+            data: [FIXTURE_ROW],
             forecasts: { items: [FIXTURE_ROW], total: 1, page: 1, take: 25, query: {} },
+            meta: { items: [FIXTURE_ROW], total: 1, page: 1, take: 25, query: {} },
             isLoading: false,
             isError: false,
             isFetching: false,
+            refetch: vi.fn(),
         });
         vi.mocked(hooks.useForecastTableState).mockReturnValue({
             search: "",
             setSearch,
-            queryParams: { page: 1, take: 25 },
+            sortBy: "code",
+            sortOrder: "asc",
+            onSort: vi.fn(),
+            status: undefined,
+            setStatus: vi.fn(),
+            queryParams: { page: 1, take: 25, sortBy: "code", sortOrder: "asc", horizon: 12, start_month: undefined, start_year: undefined, search: undefined, status: undefined, month: undefined, year: undefined },
             setPage: vi.fn(),
+            setPageSize: vi.fn(),
+            setHorizon: vi.fn(),
+            setStartPeriod: vi.fn(),
         });
     });
 
     test("renders the final shared response shape", () => {
-        render(<ForecastList />);
+        render(<ForecastList />, { wrapper });
 
         expect(screen.getByText("FG001")).toBeTruthy();
         expect(screen.getByText("Parfum A")).toBeTruthy();
@@ -124,12 +160,21 @@ describe("ForecastList", () => {
     });
 
     test("forwards search input changes to table state", () => {
-        render(<ForecastList />);
+        render(<ForecastList />, { wrapper });
 
         fireEvent.change(screen.getByPlaceholderText("Cari kode atau nama FG..."), {
             target: { value: "FG001" },
         });
 
         expect(setSearch).toHaveBeenCalledWith("FG001");
+    });
+
+    test("hides write controls for a read-only user", () => {
+        permissionState.permissions = new Set(["forecast:read"]);
+
+        render(<ForecastList />, { wrapper });
+
+        expect(screen.queryByRole("button", { name: /run forecast/i })).toBeNull();
+        expect(screen.queryByRole("button", { name: /finalize periode/i })).toBeNull();
     });
 });

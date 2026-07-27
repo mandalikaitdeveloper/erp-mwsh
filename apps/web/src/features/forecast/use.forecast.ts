@@ -1,37 +1,41 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient, skipToken } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useSetAtom } from "jotai";
 import { useDebounce } from "@/shared/hooks";
 import { notificationAtom, errorAtom } from "@/shared/store";
 import type { ApiClientError } from "@/lib/api";
-import type {
-    QueryForecastDTO,
-    RequestForecastDTO,
-    ResponseForecastRunDTO,
-    ResponseForecastCountDTO,
-    ResponseForecastResetDTO,
-    ResponseForecastMutationDTO,
-    ResponseForecastSettingDTO,
-    RequestForecastSettingDTO,
+import {
+    QueryForecastSchema,
+    type QueryForecastDTO,
+    type RequestForecastDTO,
+    type ResponseForecastRunDTO,
+    type ResponseForecastCountDTO,
+    type ResponseForecastResetDTO,
+    type ResponseForecastMutationDTO,
+    type ResponseForecastSettingDTO,
+    type RequestForecastSettingDTO,
 } from "@erp/shared/forecast/forecast.schema";
-import { forecastQueries } from "./forecast.queries";
+import type { z } from "zod";
+import { forecastQueries, forecastKeys } from "./forecast.queries";
 import * as forecastService from "./forecast.service";
 
 const ROUTE_ID = "/(application)/forecast/";
 const ROUTE_PATH = "/forecast/";
 
+/* ─── READ ──────────────────────────────────────────────────────────────── */
+
 export function useForecast(params?: QueryForecastDTO) {
-    const query = params ?? {};
     const list = useQuery({
-        queryKey: forecastQueries.list(query).queryKey,
-        queryFn: params ? forecastQueries.list(params).queryFn : skipToken,
+        queryKey: forecastQueries.list(params as QueryForecastDTO).queryKey,
+        queryFn: params ? forecastQueries.list(params as QueryForecastDTO).queryFn : skipToken,
     });
     return {
         forecasts: list.data,
         isLoading: list.isLoading,
         isError: list.isError,
         isFetching: list.isFetching,
+        refetch: list.refetch,
     };
 }
 
@@ -39,21 +43,89 @@ export function useForecastSetting() {
     return useQuery(forecastQueries.setting());
 }
 
+export function useForecastQuery(params: QueryForecastDTO) {
+    const query = useForecast(params);
+    return {
+        data: query.forecasts?.items ?? [],
+        meta: query.forecasts,
+        ...query,
+    };
+}
+
+/* ─── TABLE STATE ─────────────────────────────────────────────────────────── */
+
 export function useForecastTableState() {
     const navigate = useNavigate({ from: ROUTE_PATH });
-    const search = useSearch({ from: ROUTE_ID });
+    const search = useSearch({ from: ROUTE_ID }) as z.infer<typeof QueryForecastSchema>;
+
+    const patch = useCallback(
+        (next: Partial<QueryForecastDTO>) =>
+            navigate({ search: (prev) => ({ ...prev, ...next }) }),
+        [navigate],
+    );
 
     const [searchInput, setSearchInput] = useState(search.search ?? "");
     const debouncedSearch = useDebounce(searchInput, 500);
     useEffect(() => {
-        navigate({ from: ROUTE_PATH, search: (prev) => ({ ...prev, search: debouncedSearch || undefined, page: 1 }) });
-    }, [debouncedSearch, navigate]);
+        const current = search.search ?? "";
+        if (debouncedSearch === current) return;
+        patch({ search: debouncedSearch || undefined, page: 1 });
+    }, [debouncedSearch, search.search, patch]);
+
+    const sortBy = search.sortBy ?? "code";
+    const sortOrder = search.sortOrder ?? "asc";
+    const onSort = useCallback(
+        (key: string) => {
+            const nextSortBy = key as QueryForecastDTO["sortBy"];
+            const nextSortOrder =
+                sortBy === key && sortOrder === "asc" ? "desc" : "asc";
+            patch({ sortBy: nextSortBy, sortOrder: nextSortOrder, page: 1 });
+        },
+        [sortBy, sortOrder, patch],
+    );
+
+    const setStatus = useCallback(
+        (status: QueryForecastDTO["status"]) => patch({ status, page: 1 }),
+        [patch],
+    );
+    const setPageSize = useCallback((take: number) => patch({ take, page: 1 }), [patch]);
+    const setHorizon = useCallback((horizon: number) => patch({ horizon, page: 1 }), [patch]);
+    const setStartPeriod = useCallback(
+        (start_month: number, start_year: number) =>
+            patch({ start_month, start_year, page: 1 }),
+        [patch],
+    );
+
+    const queryParams = useMemo<z.infer<typeof QueryForecastSchema>>(
+        () => ({
+            page: search.page ?? 1,
+            take: search.take ?? 25,
+            search: search.search ?? undefined,
+            sortBy,
+            sortOrder,
+            horizon: search.horizon ?? 12,
+            start_month: search.start_month ?? undefined,
+            start_year: search.start_year ?? undefined,
+            status: search.status,
+            month: search.month,
+            year: search.year,
+        }),
+        [search, sortBy, sortOrder],
+    );
 
     return {
         search: searchInput,
         setSearch: setSearchInput,
-        queryParams: search,
-        setPage: (p: number) => navigate({ from: ROUTE_PATH, search: (prev) => ({ ...prev, page: p }) }),
+        sortBy,
+        sortOrder,
+        onSort,
+        status: search.status,
+        setStatus,
+        queryParams,
+        setPage: (p: number) => patch({ page: p }),
+        setPageSize,
+        setHorizon,
+        setStartPeriod,
     };
 }
 
@@ -61,7 +133,7 @@ export function useForecastTableState() {
 
 function useInvalidateForecast() {
     const qc = useQueryClient();
-    return () => qc.invalidateQueries({ queryKey: ["forecast"], type: "all" });
+    return () => qc.invalidateQueries({ queryKey: forecastKeys.all, type: "all" });
 }
 
 /* ─── ACTION ──────────────────────────────────────────────────────────────── */
@@ -149,7 +221,16 @@ export function useFormForecastManualUpdate() {
         ResponseForecastMutationDTO,
         ApiClientError,
         Required<Pick<RequestForecastDTO, "fg_id" | "month" | "year">> &
-            Pick<RequestForecastDTO, "final_forecast" | "additional_ratio">
+            (
+                | {
+                      final_forecast: NonNullable<RequestForecastDTO["final_forecast"]>;
+                      additional_ratio?: never;
+                  }
+                | {
+                      final_forecast?: never;
+                      additional_ratio: NonNullable<RequestForecastDTO["additional_ratio"]>;
+                  }
+            )
     >({
         mutationKey: ["forecast", "manual-update"],
         mutationFn: (body) => forecastService.manualUpdate(body),

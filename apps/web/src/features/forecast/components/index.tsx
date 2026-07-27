@@ -10,7 +10,7 @@ import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
 import { StatusPill } from "@/components/ui/status-pill";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
-import { useForecast, useForecastTableState } from "../use.forecast";
+import { useForecastQuery, useForecastTableState } from "../use.forecast";
 import { RunForecastDialog } from "./run-dialog";
 import { FinalizeForecastDialog } from "./finalize-dialog";
 import { ManualOverrideCell, ResetForecastButton } from "./manual-override-cell";
@@ -29,7 +29,7 @@ function statusOf(row: ResponseForecastDTO) {
 export function ForecastList() {
     usePageTitle("Forecast FG");
     const table = useForecastTableState();
-    const { forecasts, isLoading } = useForecast(table.queryParams);
+    const { data: forecasts, isLoading, meta } = useForecastQuery(table.queryParams);
     const [runOpen, setRunOpen] = useState(false);
     const [finalizeOpen, setFinalizeOpen] = useState(false);
     const now = new Date();
@@ -89,12 +89,12 @@ export function ForecastList() {
                         <DataTable
                             tableId="forecast-table"
                             columns={columns}
-                            data={forecasts?.items ?? []}
+                            data={forecasts}
                             page={table.queryParams.page ?? 1}
                             pageSize={table.queryParams.take ?? 25}
-                            total={forecasts?.total ?? 0}
+                            total={meta?.total ?? 0}
                             onPageChange={table.setPage}
-                            onPageSizeChange={(_s: number) => {}}
+                            onPageSizeChange={table.setPageSize}
                             getRowId={(row: ResponseForecastDTO) => row.fg_id}
                         />
                     )}
