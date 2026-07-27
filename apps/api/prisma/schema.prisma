@@ -233,14 +233,14 @@ model FinishGood {
   updated_at  DateTime  @updatedAt
   deleted_at  DateTime?
 
-  category       FinishGoodCategory?      @relation(fields: [category_id], references: [id])
-  size           FinishGoodSize?          @relation(fields: [size_id], references: [id])
-  unit           Unit?                    @relation(fields: [unit_id], references: [id])
-  forecast_param FinishGoodForecastParam?
+  category         FinishGoodCategory?      @relation(fields: [category_id], references: [id])
+  size             FinishGoodSize?          @relation(fields: [size_id], references: [id])
+  unit             Unit?                    @relation(fields: [unit_id], references: [id])
+  forecast_param   FinishGoodForecastParam?
   forecasts        Forecast[]
   fg_safety_stocks FGSafetyStock[]
-  fg_stocks      FGStock[]
-  fg_issuances   FGIssuance[]
+  fg_stocks        FGStock[]
+  fg_issuances     FGIssuance[]
 
   @@index([category_id])
   @@index([size_id])
@@ -267,33 +267,31 @@ model FinishGoodForecastParam {
 }
 
 model Forecast {
-  id               Int             @id @default(autoincrement())
-  fg_id            String          @db.VarChar(36)
-  month            Int             @db.SmallInt
-  year             Int             @db.SmallInt
-  trend            ForecastTrend   @default(STABLE)
-  model_used       ForecastModel   @default(LINEAR_REGRESSION)
-  status           ForecastStatus  @default(DRAFT)
-  version          Int             @default(1)
-  is_latest        Boolean         @default(true)
-  base_forecast    Decimal         @db.Decimal(18, 2)
-  final_forecast   Decimal         @db.Decimal(18, 2)
-  system_ratio     Decimal?        @db.Decimal(5, 2)
-  additional_ratio Decimal?        @db.Decimal(5, 2)
-  absolute_error   Decimal?        @db.Decimal(18, 2)
-  need_produce     Decimal         @default(0) @db.Decimal(18, 2)
-  is_actionable    Boolean         @default(false)
-  forecast_for     DateTime        @db.Date
-  generated_in     DateTime        @db.Date
+  id               Int            @id @default(autoincrement())
+  fg_id            String         @db.VarChar(36)
+  month            Int            @db.SmallInt
+  year             Int            @db.SmallInt
+  trend            ForecastTrend  @default(STABLE)
+  model_used       ForecastModel  @default(LINEAR_REGRESSION)
+  status           ForecastStatus @default(DRAFT)
+  base_forecast    Decimal        @db.Decimal(18, 2)
+  final_forecast   Decimal        @db.Decimal(18, 2)
+  system_ratio     Decimal?       @db.Decimal(7, 2)
+  additional_ratio Decimal?       @db.Decimal(7, 2)
+  absolute_error   Decimal?       @db.Decimal(18, 2)
+  need_produce     Decimal        @default(0) @db.Decimal(18, 2)
+  is_actionable    Boolean        @default(false)
+  forecast_for     DateTime       @db.Date
+  generated_in     DateTime       @db.Date
   adjusted_at      DateTime?
-  updated_by       String?
-  created_at       DateTime        @default(now())
-  updated_at       DateTime        @updatedAt
+  updated_by       String?        @db.VarChar(100)
+  created_at       DateTime       @default(now())
+  updated_at       DateTime       @updatedAt
 
   fg FinishGood @relation(fields: [fg_id], references: [id], onDelete: Cascade)
 
   @@unique([fg_id, month, year])
-  @@index([is_latest, status, year, month])
+  @@index([status, year, month])
   @@index([year, month, need_produce])
   @@map("forecasts")
 }
@@ -308,7 +306,7 @@ model FGSafetyStock {
   safety_stock_ratio    Decimal  @db.Decimal(18, 2)
   z_value_used          Decimal  @db.Decimal(5, 2)
   lead_time_used        Int?
-  additional_ratio      Decimal  @default(0) @db.Decimal(18, 2)
+  additional_ratio      Decimal  @default(0) @db.Decimal(7, 2)
   avg_forecast          Decimal? @db.Decimal(18, 2)
   total_forecast        Decimal? @db.Decimal(18, 2)
   need_produce          Decimal  @default(0) @db.Decimal(18, 2)
@@ -324,7 +322,7 @@ model FGSafetyStock {
 model ForecastSetting {
   id            Int      @id @default(1)
   use_lead_time Boolean  @default(false)
-  updated_by    String?
+  updated_by    String?  @db.VarChar(100)
   updated_at    DateTime @updatedAt
 
   @@map("forecast_settings")
@@ -714,5 +712,7 @@ enum ForecastModel {
   EXPONENTIAL_SMOOTHING
   HOLT_WINTERS
   LINEAR_REGRESSION
+  ETS
+  THETA
   AUTO
 }
