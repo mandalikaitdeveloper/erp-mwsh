@@ -18,6 +18,7 @@
    - Reference's `run()` silently overwrote `FINALIZED` rows (no lock check at all), and `manual-update`/`safety-ratio` had no lock check either. This plan enforces the lock: `run()`'s upsert carries a `WHERE status <> 'FINALIZED'` guard (skips locked periods instead of clobbering them), and `manual-update`/`safety-ratio` do an atomic conditional `updateMany` and return 409 if the target row is `FINALIZED`.
 3. **SOP gates carried from the spec** (full detail in the spec's two SOP Compliance tables): functional service exports only (no static class), only `forecast.service.ts` imports Prisma (D1), `logActivity` on every mutation handler (R002), parameterized raw SQL only (never `$executeRawUnsafe`), `ApiResponse.sendSuccess` not raw `c.json` (R004), RBAC test fixtures use `is_system: false` (per `rbac-permissions` — `is_system: true` bypasses all permission checks, so a 403 fixture using it would silently pass for the wrong reason), no explicit `any`/`Record<string, any>` anywhere (R001/F001), `useMutation` hooks named `useForm*`/`useAction*` with explicit `<ResponseDTO, ApiClientError, RequestDTO>` generics (F002/F004), no local Zod mirrors on the FE — import from `@erp/shared` (F005, BLOCKING).
 4. **lead_time unit = days, default 30** (confirmed with user; the pre-existing `FinishGoodForecastParam.lead_time` column default of `14` is corrected to `30` in Task 1).
+5. **FE Reference-Alignment Addendum (2026-07-27, Tasks 7c/13/14b/17b/18c/18d/19c/22b).** Per the spec's own dated addendum — the shipped FE diverged from the reference implementation's list-page UX (single column instead of a period grid, no safety-ratio edit, dead horizon/period query params). These tasks are inserted into their respective tracks (BE: 7c, 13; FE: 14b, 17b, 18c, 18d, 19c, 22b) rather than appended at the end, so each stays next to the task it modifies. Dependency note: Task 18c (period-grid columns) needs Task 13's `add_ss_ratio`/`sales_history` response fields — do 13 before 18c. Every other addendum task is independent of the others. Explicitly NOT in scope: any fixed.md-cataloged BE bug other than the one load-bearing exception in Task 7c (the manual-override mother-formula bug — it directly breaks the ported `AddRatioPopover`'s preview-vs-saved-value consistency, everything else cataloged there is tracked separately, not part of this plan).
 
 ---
 
@@ -40,20 +41,27 @@
 - `packages/shared/src/rbac/permissions.ts` — modify: add `forecast` group.
 
 **Frontend (new):**
-- `apps/web/src/features/forecast/forecast.schema.ts`
 - `apps/web/src/features/forecast/forecast.service.ts`
 - `apps/web/src/features/forecast/forecast.queries.ts`
 - `apps/web/src/features/forecast/use.forecast.ts`
-- `apps/web/src/features/forecast/components/index.tsx` (list page)
-- `apps/web/src/features/forecast/components/manual-override-cell.tsx` (inline final_forecast edit + per-FG reset)
+- `apps/web/src/features/forecast/components/index.tsx` (list page shell — toolbar + table, no columns)
+- `apps/web/src/features/forecast/components/columns.tsx` (period-grid `ColumnDef[]` factory — Task 18c)
+- `apps/web/src/features/forecast/components/forecast-month-cell.tsx` (Task 18c)
+- `apps/web/src/features/forecast/components/add-ratio-popover.tsx` (Task 18c)
+- `apps/web/src/features/forecast/components/safety-ratio-dialog.tsx` (Task 18d)
+- `apps/web/src/features/forecast/components/reset-confirm-dialog.tsx` (Task 18d)
 - `apps/web/src/features/forecast/components/run-dialog.tsx`
 - `apps/web/src/features/forecast/components/finalize-dialog.tsx`
 - `apps/web/src/features/forecast/components/settings-page.tsx`
 - `apps/web/src/app/(application)/forecast/index.tsx`
 - `apps/web/src/app/(application)/forecast/settings.tsx`
 - `apps/web/src/components/layout/sidebar.config.ts` — modify: add root-level "Forecast" item.
-- `apps/web/src/test/forecast/forecast.schema.test.ts`
 - `apps/web/src/test/forecast/components/forecast-list.test.tsx`
+
+**Removed (addendum, Task 14b):** `apps/web/src/features/forecast/forecast.schema.ts` (local
+re-export-only file, forbidden by `frontend-sop-design-rules.md`) and
+`apps/web/src/features/forecast/components/manual-override-cell.tsx` (superseded by
+`columns.tsx` + `forecast-month-cell.tsx` + `add-ratio-popover.tsx`, Task 18c).
 
 ---
 
@@ -488,6 +496,120 @@ Fork point — BE and FE tracks proceed independently from here."
 
 ---
 
+### Task 2b: Shared Contract — extend FORECAST_MODEL enum (ETS + THETA)
+
+**REQUIRED SKILL:** `backend-schema-dto`
+
+**Context:** Adds two new forecasting models — `ETS` (parameter-optimized
+Holt-Winters/Holt-linear: state-space smoothing with grid-searched
+α/β/γ instead of the fixed 0.2/0.1/0.1 `HOLT_WINTERS` uses) and `THETA`
+(classical Theta(0,2) method: average of a linear-trend extrapolation and
+an SES-smoothed decomposition line) — both still univariate (`number[]`
+history in, `number[]` forecast out). This does **not** add promo/harga/
+hari-libur exogenous regressors — that needs a separate, larger change
+(history shape `number[]` → `{qty, promo, harga, is_libur}[]` across schema,
+`Forecast` model, and every engine function); tracked as a follow-up, not
+part of this task.
+
+**Files:**
+- Modify: `packages/shared/src/enums.ts`
+- Modify: `packages/shared/src/forecast/forecast.schema.test.ts`
+- Modify: `apps/api/prisma/schema.prisma`
+
+- [ ] **Step 1: Write the failing test**
+
+Append to `packages/shared/src/forecast/forecast.schema.test.ts`:
+
+```ts
+describe("RunForecastRequestSchema — ETS/THETA", () => {
+  test("accepts model_used ETS", () => {
+    const parsed = RunForecastRequestSchema.parse({
+      start_month: 1, start_year: 2026, model_used: "ETS",
+    });
+    expect(parsed.model_used).toBe("ETS");
+  });
+
+  test("accepts model_used THETA", () => {
+    const parsed = RunForecastRequestSchema.parse({
+      start_month: 1, start_year: 2026, model_used: "THETA",
+    });
+    expect(parsed.model_used).toBe("THETA");
+  });
+});
+```
+
+- [ ] **Step 2: Run test to verify it fails**
+
+Run: `cd packages/shared && bun test src/forecast/forecast.schema.test.ts`
+Expected: FAIL — `Invalid enum value... expected ... received 'ETS'`
+
+- [ ] **Step 3: Extend the canonical enum array**
+
+In `packages/shared/src/enums.ts`, change:
+
+```ts
+export const FORECAST_MODEL = [
+  "SIMPLE_MOVING_AVERAGE", "WEIGHTED_MOVING_AVERAGE", "EXPONENTIAL_SMOOTHING",
+  "HOLT_WINTERS", "LINEAR_REGRESSION", "AUTO",
+] as const;
+```
+
+to:
+
+```ts
+export const FORECAST_MODEL = [
+  "SIMPLE_MOVING_AVERAGE", "WEIGHTED_MOVING_AVERAGE", "EXPONENTIAL_SMOOTHING",
+  "HOLT_WINTERS", "LINEAR_REGRESSION", "ETS", "THETA", "AUTO",
+] as const;
+```
+
+`ForecastModelEnumSchema = z.enum(FORECAST_MODEL)` and `ForecastModelDTO`
+pick this up automatically — no other change needed in `enums.ts`.
+
+- [ ] **Step 4: Extend the Prisma enum so the DB accepts these values**
+
+In `apps/api/prisma/schema.prisma`, change the `ForecastModel` enum added in
+Task 1:
+
+```prisma
+enum ForecastModel {
+  SIMPLE_MOVING_AVERAGE
+  WEIGHTED_MOVING_AVERAGE
+  EXPONENTIAL_SMOOTHING
+  HOLT_WINTERS
+  LINEAR_REGRESSION
+  ETS
+  THETA
+  AUTO
+}
+```
+
+Run: `cd apps/api && bunx prisma migrate dev --name extend_forecast_model_ets_theta`
+Expected: migration file created, applies cleanly (adding enum values is
+additive/non-breaking — no existing `Forecast` row references `ETS`/`THETA`
+yet).
+
+Run: `cd apps/api && bunx prisma generate`
+Expected: `✔ Generated Prisma Client`
+
+- [ ] **Step 5: Run test to verify it passes**
+
+Run: `cd packages/shared && bun test src/forecast/forecast.schema.test.ts`
+Expected: PASS, 8 tests (6 existing from Task 2 + 2 new).
+
+- [ ] **Step 6: Commit**
+
+```bash
+git add packages/shared/src/enums.ts packages/shared/src/forecast/forecast.schema.test.ts apps/api/prisma/schema.prisma apps/api/prisma/migrations
+git commit -m "feat(forecast): extend FORECAST_MODEL enum with ETS + THETA
+
+Univariate models only — promo/harga/hari-libur exogenous regressors are a
+separate, larger change (history shape, Forecast model, schema) tracked as
+a follow-up, not included here."
+```
+
+---
+
 ### Task 3: BE schema re-export
 
 **REQUIRED SKILL:** `backend-schema-dto`
@@ -793,6 +915,261 @@ Expected: PASS, 10 tests.
 ```bash
 git add apps/api/src/modules/application/forecast/engine.ts apps/api/src/modules/application/forecast/engine.test.ts
 git commit -m "feat(forecast): port forecasting engine (5 models + AUTO dispatcher)"
+```
+
+---
+
+### Task 4b: BE Engine — add ETS (optimized-parameter smoothing) + Theta method
+
+**REQUIRED SKILL:** `backend-service`, `backend-type-safety`, `backend-testing`
+
+**Depends on:** Task 2b (enum values must exist in `@erp/shared` before
+`ForecastModelKey` can reference them without a type mismatch).
+
+**Context:** Two additions to `engine.ts`'s pure-math dispatcher:
+
+- **ETS** — reuses the existing `runHoltWintersAdditive`/`runHoltLinear`
+  functions (Task 4) but grid-searches `alpha`/`beta`/`gamma` instead of
+  their fixed 0.2/0.1/0.1 (seasonal) or 0.3/0.1 (non-seasonal) defaults,
+  picking whichever combination minimizes in-sample MAE. This is a real
+  accuracy upgrade over the fixed-parameter `HOLT_WINTERS`/
+  `EXPONENTIAL_SMOOTHING` models already shipped — not a full state-space
+  ETS with additive/multiplicative/damped model selection (16-30 variants);
+  that scope is out for a pure-math, no-dependency engine module.
+- **THETA** — classical Theta(0,2) method: decompose the series into a
+  linear trend line (theta=0, via the existing `linearRegression` helper)
+  and an amplified short-term line (theta=2, `2×actual − trend`), apply
+  simple exponential smoothing to the theta=2 line, then forecast as the
+  average of the two lines extrapolated forward. No seasonal-decomposition
+  step (the engine has no STL/classical-decomposition helper) — this is
+  Theta on the raw series, matching the engine's existing "no dependency,
+  pure arithmetic" style.
+
+**AUTO dispatcher change (breaking change to Task 4's own tests):** `AUTO`'s
+non-zero-history thresholds are remapped so `ETS`/`THETA` — being strictly
+tunable versions of the models they generalize — become the tiers' actual
+picks:
+
+| Non-zero history count | Old AUTO pick (Task 4) | New AUTO pick (this task) |
+|---|---|---|
+| ≥ 12 | `HOLT_WINTERS` | `ETS` |
+| 6–11 | `EXPONENTIAL_SMOOTHING` | `THETA` |
+| 3–5 | `WEIGHTED_MOVING_AVERAGE` | unchanged |
+| < 3 | `LINEAR_REGRESSION` | unchanged |
+
+`HOLT_WINTERS` and `EXPONENTIAL_SMOOTHING` remain fully selectable as an
+explicit `model_used` — only `AUTO`'s own picks move. This directly
+rewrites (not appends to) the two `AUTO` tests in `engine.test.ts` from
+Task 4 — `"AUTO picks EXPONENTIAL_SMOOTHING at 6-11 non-zero points"` and
+`"AUTO picks HOLT_WINTERS at 12+ non-zero points"` — do this deliberately
+as part of Step 1 below, not as an unrelated regression.
+
+**Files:**
+- Modify: `apps/api/src/modules/application/forecast/engine.ts`
+- Modify: `apps/api/src/modules/application/forecast/engine.test.ts`
+
+- [ ] **Step 1: Write the failing tests (new + rewritten AUTO tests)**
+
+In `engine.test.ts`, replace these two existing tests (from Task 4):
+
+```ts
+  test("AUTO picks EXPONENTIAL_SMOOTHING at 6-11 non-zero points", () => {
+    const { modelActuallyUsed } = runForecastEngine("AUTO", [5, 5, 5, 5, 5, 5], 1);
+    expect(modelActuallyUsed).toBe("EXPONENTIAL_SMOOTHING");
+  });
+
+  test("AUTO picks HOLT_WINTERS at 12+ non-zero points", () => {
+    const series = Array.from({ length: 12 }, (_, i) => 10 + i);
+    const { modelActuallyUsed } = runForecastEngine("AUTO", series, 1);
+    expect(modelActuallyUsed).toBe("HOLT_WINTERS");
+  });
+```
+
+with:
+
+```ts
+  test("AUTO picks THETA at 6-11 non-zero points", () => {
+    const { modelActuallyUsed } = runForecastEngine("AUTO", [5, 5, 5, 5, 5, 5], 1);
+    expect(modelActuallyUsed).toBe("THETA");
+  });
+
+  test("AUTO picks ETS at 12+ non-zero points", () => {
+    const series = Array.from({ length: 12 }, (_, i) => 10 + i);
+    const { modelActuallyUsed } = runForecastEngine("AUTO", series, 1);
+    expect(modelActuallyUsed).toBe("ETS");
+  });
+```
+
+Then append these new tests to the same file:
+
+```ts
+describe("runForecastEngine — ETS", () => {
+  test("falls back to optimized Holt-linear under 12 points", () => {
+    const { forecasted, modelActuallyUsed } = runForecastEngine("ETS", [5, 10, 15, 20], 2);
+    expect(modelActuallyUsed).toBe("ETS");
+    for (const v of forecasted) expect(v).toBeGreaterThanOrEqual(0);
+  });
+
+  test("matches or beats fixed-parameter HOLT_WINTERS's MAE on a 12-point series", () => {
+    const series = [10, 12, 11, 15, 14, 16, 20, 19, 22, 21, 25, 24];
+    const ets = runForecastEngine("ETS", series, 3);
+    const hw = runForecastEngine("HOLT_WINTERS", series, 3);
+    // The grid includes 0.2/0.1/0.1 — HOLT_WINTERS's own fixed defaults —
+    // as one of its candidates, so the best grid MAE can never be worse.
+    expect(ets.mae).toBeLessThanOrEqual(hw.mae + 1e-9);
+  });
+
+  test("forecasted values are never negative", () => {
+    const { forecasted } = runForecastEngine("ETS", [10, 5, 0, 8, 12, 3, 0, 0, 4, 6, 9, 2], 3);
+    for (const v of forecasted) expect(v).toBeGreaterThanOrEqual(0);
+  });
+});
+
+describe("runForecastEngine — THETA", () => {
+  test("returns zero forecast on empty history", () => {
+    const { forecasted, modelActuallyUsed } = runForecastEngine("THETA", [], 3);
+    expect(modelActuallyUsed).toBe("THETA");
+    expect(forecasted).toEqual([0, 0, 0]);
+  });
+
+  test("projects an increasing sequence forward on a rising linear series", () => {
+    const { forecasted } = runForecastEngine("THETA", [2, 4, 6, 8, 10], 3);
+    expect(forecasted[0]).toBeGreaterThan(0);
+    expect(forecasted[1]).toBeGreaterThan(forecasted[0]!);
+    expect(forecasted[2]).toBeGreaterThan(forecasted[1]!);
+  });
+
+  test("forecasted values are never negative", () => {
+    const { forecasted } = runForecastEngine("THETA", [10, 5, 0], 3);
+    for (const v of forecasted) expect(v).toBeGreaterThanOrEqual(0);
+  });
+});
+```
+
+- [ ] **Step 2: Run tests to verify they fail**
+
+Run: `cd apps/api && bun test src/modules/application/forecast/engine.test.ts`
+Expected: FAIL — `modelActuallyUsed` mismatches on the two rewritten AUTO
+tests, plus type errors (`"ETS"`/`"THETA"` not assignable to
+`ForecastModelKey`) on the new tests.
+
+- [ ] **Step 3: Implement `runETS` and `runTheta`, extend the type + switch + AUTO dispatcher**
+
+In `engine.ts`, add after `runHoltWintersAdditive`:
+
+```ts
+function runETS(series: number[], horizon: number, seasonLength = 12): EngineResult {
+    const grid = [0.1, 0.2, 0.3, 0.5, 0.7, 0.9];
+    let best: EngineResult | null = null;
+    let bestMae = Infinity;
+
+    if (series.length < seasonLength) {
+        for (const alpha of grid) {
+            for (const beta of grid) {
+                const candidate = runHoltLinear(series, horizon, alpha, beta);
+                if (candidate.mae < bestMae) {
+                    bestMae = candidate.mae;
+                    best = candidate;
+                }
+            }
+        }
+    } else {
+        for (const alpha of grid) {
+            for (const beta of grid) {
+                for (const gamma of grid) {
+                    const candidate = runHoltWintersAdditive(series, horizon, seasonLength, alpha, beta, gamma);
+                    if (candidate.mae < bestMae) {
+                        bestMae = candidate.mae;
+                        best = candidate;
+                    }
+                }
+            }
+        }
+    }
+
+    return best ?? { forecasted: Array(horizon).fill(0), mae: 0, errors: [] };
+}
+
+function runTheta(series: number[], horizon: number, alpha = 0.2): EngineResult {
+    const n = series.length;
+    if (n === 0) return { forecasted: Array(horizon).fill(0), mae: 0, errors: [] };
+    if (n === 1) return { forecasted: Array(horizon).fill(series[0]!), mae: 0, errors: [0] };
+
+    const { slope, intercept } = linearRegression(series);
+    const trendLine = series.map((_, i) => intercept + slope * (i + 1));
+    const theta2 = series.map((y, i) => 2 * y - trendLine[i]!);
+
+    let level = theta2[0]!;
+    const fittedTheta2: number[] = [level];
+    for (let i = 1; i < n; i++) {
+        fittedTheta2.push(level);
+        level = alpha * theta2[i]! + (1 - alpha) * level;
+    }
+
+    const fitted = series.map((_, i) => Math.max(0, (fittedTheta2[i]! + trendLine[i]!) / 2));
+    const { mae, errors } = computeMAE(series, fitted);
+
+    const forecasted = Array.from({ length: horizon }, (_, i) => {
+        const trendFwd = intercept + slope * (n + i + 1);
+        return Math.max(0, (level + trendFwd) / 2);
+    });
+    return { forecasted, mae, errors };
+}
+```
+
+Extend the type:
+
+```ts
+export type ForecastModelKey =
+    | "SIMPLE_MOVING_AVERAGE"
+    | "WEIGHTED_MOVING_AVERAGE"
+    | "EXPONENTIAL_SMOOTHING"
+    | "HOLT_WINTERS"
+    | "LINEAR_REGRESSION"
+    | "ETS"
+    | "THETA"
+    | "AUTO";
+```
+
+Replace the existing `case "AUTO"` block (and add the two new cases above
+it) in `runForecastEngine`:
+
+```ts
+        case "ETS":
+            return { ...runETS(history, horizon), modelActuallyUsed: "ETS" };
+        case "THETA":
+            return { ...runTheta(history, horizon), modelActuallyUsed: "THETA" };
+        case "AUTO": {
+            const nonZeroCount = history.filter((v) => v > 0).length;
+            if (nonZeroCount >= 12)
+                return { ...runETS(history, horizon), modelActuallyUsed: "ETS" };
+            if (nonZeroCount >= 6)
+                return { ...runTheta(history, horizon), modelActuallyUsed: "THETA" };
+            if (nonZeroCount >= 3)
+                return { ...runWMA(history, horizon), modelActuallyUsed: "WEIGHTED_MOVING_AVERAGE" };
+            return { ...runLinearRegression(history, horizon), modelActuallyUsed: "LINEAR_REGRESSION" };
+        }
+```
+
+(`case "HOLT_WINTERS"`/`case "EXPONENTIAL_SMOOTHING"` from Task 4 stay
+untouched — they're just no longer what `AUTO` reaches for.)
+
+- [ ] **Step 4: Run tests to verify they pass**
+
+Run: `cd apps/api && bun test src/modules/application/forecast/engine.test.ts`
+Expected: PASS, 16 tests (10 from Task 4 — 2 of them rewritten in place —
+plus 6 new ETS/THETA tests).
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add apps/api/src/modules/application/forecast/engine.ts apps/api/src/modules/application/forecast/engine.test.ts
+git commit -m "feat(forecast): add ETS + THETA models, remap AUTO to use them
+
+AUTO's >=12 and 6-11 non-zero-history tiers now pick ETS/THETA instead of
+the fixed-parameter HOLT_WINTERS/EXPONENTIAL_SMOOTHING (Task 4) — both
+models remain explicitly selectable via model_used, only AUTO's own
+picks moved to the more accurate options."
 ```
 
 ---
@@ -1464,6 +1841,364 @@ git commit -m "feat(forecast): implement get()/detail() read paths"
 
 ---
 
+### Task 13: Shared Contract + BE — expose `add_ss_ratio` & `sales_history` (FE Reference-Alignment Addendum)
+
+**REQUIRED SKILL:** `backend-schema-dto`, `backend-service`
+
+**Context:** Per the spec's 2026-07-27 addendum, the reference implementation's
+list response carries `add_ss_ratio` (current FG's manual safety-ratio
+add-on, used to pre-fill the safety-ratio dialog) and `history_3_months`
+(actual sales for the 3 months before the anchor). Neither exists on
+`ResponseForecastSchema` today — `add_ss_ratio` is data `upsertSafetyRatio`
+(Task 7) already writes to `FGSafetyStock.additional_ratio` but never reads
+back; sales history isn't exposed at all. Both are additive, read-path-only.
+
+**Files:**
+- Modify: `packages/shared/src/forecast/forecast.schema.ts`
+- Modify: `packages/shared/src/forecast/forecast.schema.test.ts`
+- Modify: `apps/api/src/modules/application/forecast/forecast.service.ts`
+- Modify: `apps/api/src/test/forecast/forecast.service.test.ts`
+
+- [ ] **Step 1: Write the failing schema test**
+
+Append to `packages/shared/src/forecast/forecast.schema.test.ts`:
+
+```ts
+import { ResponseForecastSchema } from "./forecast.schema";
+
+describe("ResponseForecastSchema — reference-alignment fields", () => {
+  test("requires add_ss_ratio and sales_history", () => {
+    const base = {
+      fg_id: "1", fg_code: "FG1", fg_name: "Test", z_value: 1.65, lead_time: 30,
+      current_stock: 0, need_produce: 0, total_forecast: 0, safety_stock: 0,
+      total_demand: 0, monthly_data: [], safety_stock_summary: null,
+    };
+    expect(() => ResponseForecastSchema.parse(base)).toThrow();
+    const parsed = ResponseForecastSchema.parse({
+      ...base, add_ss_ratio: 5,
+      sales_history: [{ month: 10, year: 2025, actual_sales: 100 }],
+    });
+    expect(parsed.add_ss_ratio).toBe(5);
+    expect(parsed.sales_history).toHaveLength(1);
+  });
+});
+```
+
+- [ ] **Step 2: Run test to verify it fails**
+
+Run: `cd packages/shared && bun test src/forecast/forecast.schema.test.ts`
+Expected: FAIL — the first `parse(base)` call does NOT throw yet (fields are
+optional-shaped by their absence from the schema, so Zod ignores them
+instead of rejecting), failing the `expect(...).toThrow()` assertion.
+
+- [ ] **Step 3: Add the two fields**
+
+In `packages/shared/src/forecast/forecast.schema.ts`, add above `ResponseForecastSchema`:
+
+```ts
+export const ForecastSalesHistorySchema = z.object({
+  month: z.number(),
+  year: z.number(),
+  actual_sales: z.number(),
+});
+```
+
+Then change `ResponseForecastSchema` from:
+
+```ts
+export const ResponseForecastSchema = z.object({
+  fg_id: z.string(),
+  fg_code: z.string().nullable(),
+  fg_name: z.string(),
+  z_value: z.number(),
+  lead_time: z.number(),
+  current_stock: z.number(),
+  need_produce: z.number(),
+  total_forecast: z.number(),
+  safety_stock: z.number(),
+  total_demand: z.number(),
+  monthly_data: z.array(ForecastMonthlyDataSchema),
+  safety_stock_summary: ForecastSafetyStockSummarySchema.nullable(),
+});
+```
+
+to:
+
+```ts
+export const ResponseForecastSchema = z.object({
+  fg_id: z.string(),
+  fg_code: z.string().nullable(),
+  fg_name: z.string(),
+  z_value: z.number(),
+  lead_time: z.number(),
+  current_stock: z.number(),
+  need_produce: z.number(),
+  total_forecast: z.number(),
+  safety_stock: z.number(),
+  total_demand: z.number(),
+  add_ss_ratio: z.number(),
+  sales_history: z.array(ForecastSalesHistorySchema),
+  monthly_data: z.array(ForecastMonthlyDataSchema),
+  safety_stock_summary: ForecastSafetyStockSummarySchema.nullable(),
+});
+```
+
+- [ ] **Step 4: Run schema test to verify it passes**
+
+Run: `cd packages/shared && bun test src/forecast/forecast.schema.test.ts`
+Expected: PASS.
+
+- [ ] **Step 5: Write the failing BE service test**
+
+Append to `apps/api/src/test/forecast/forecast.service.test.ts` (reuses
+`createFg`/`createChannel`/`ACTOR`/`FG_PREFIX` from Task 5, `run`/`detail`
+from Tasks 5/6, `upsertSafetyRatio` from Task 7):
+
+```ts
+describe("forecast.service — add_ss_ratio & sales_history", () => {
+    test("detail() returns add_ss_ratio from FGSafetyStock and the 3 months before the anchor", async () => {
+        const fg = await createFg("HIST1");
+        const channel = await createChannel("HIST1");
+        // Jan..Dec 2025, qty = 70 + i*5 → Oct=115, Nov=120, Dec=125
+        for (let i = 0; i < 12; i++) {
+            await prisma.fGIssuance.create({
+                data: { fg_id: fg.id, channel_id: channel.id, year: 2025, month: i + 1, qty: 70 + i * 5, created_by: ACTOR },
+            });
+        }
+        await run({ fg_id: fg.id, start_month: 1, start_year: 2026, horizon: 1, model_used: "AUTO" }, ACTOR);
+        await upsertSafetyRatio({ fg_id: fg.id, month: 1, year: 2026, add_ss_ratio: 7 }, ACTOR);
+
+        const result = await detail(fg.id, 1, 2026, 1);
+        expect(result.add_ss_ratio).toBe(7);
+        expect(result.sales_history).toEqual([
+            { month: 10, year: 2025, actual_sales: 115 },
+            { month: 11, year: 2025, actual_sales: 120 },
+            { month: 12, year: 2025, actual_sales: 125 },
+        ]);
+    });
+
+    test("add_ss_ratio defaults to 0 when no FGSafetyStock row exists yet", async () => {
+        const fg = await createFg("HIST2");
+        const channel = await createChannel("HIST2");
+        for (let i = 0; i < 12; i++) {
+            await prisma.fGIssuance.create({
+                data: { fg_id: fg.id, channel_id: channel.id, year: 2025, month: i + 1, qty: 50, created_by: ACTOR },
+            });
+        }
+        await run({ fg_id: fg.id, start_month: 1, start_year: 2026, horizon: 1, model_used: "AUTO" }, ACTOR);
+        // run() always creates a FGSafetyStock row too, so delete it to test the null-row path.
+        await prisma.fGSafetyStock.deleteMany({ where: { fg_id: fg.id } });
+
+        const result = await detail(fg.id, 1, 2026, 1);
+        expect(result.add_ss_ratio).toBe(0);
+    });
+});
+```
+
+- [ ] **Step 6: Run test to verify it fails**
+
+Run: `cd apps/api && bun test src/test/forecast/forecast.service.test.ts`
+Expected: FAIL — `result.add_ss_ratio` is `undefined`, `result.sales_history` is `undefined`.
+
+- [ ] **Step 7: Implement — extend `buildForecastResponse`, `get()`, `detail()`**
+
+In `forecast.service.ts`, change `buildForecastResponse`'s signature and body
+from (Task 6):
+
+```ts
+function buildForecastResponse(
+    fg: SelectedFG,
+    monthsWindow: { month: number; year: number }[],
+    fgForecasts: ForecastRow[],
+    ss: SafetyStockRow,
+    currentStock: number,
+): ResponseForecastDTO {
+```
+
+to:
+
+```ts
+function buildForecastResponse(
+    fg: SelectedFG,
+    monthsWindow: { month: number; year: number }[],
+    fgForecasts: ForecastRow[],
+    ss: SafetyStockRow,
+    currentStock: number,
+    salesHistory: { month: number; year: number; actual_sales: number }[],
+): ResponseForecastDTO {
+```
+
+and add `add_ss_ratio`/`sales_history` to the returned object — change:
+
+```ts
+    return {
+        fg_id: fg.id, fg_code: fg.code, fg_name: fg.name,
+        z_value: Number(fg.forecast_param?.z_value ?? 1.65),
+        lead_time: fg.forecast_param?.lead_time ?? 30,
+        current_stock: currentStock,
+        need_produce: ss ? Number(ss.need_produce) : 0,
+        total_forecast: totalForecast,
+        safety_stock: safetyStockQty,
+        total_demand: totalForecast + safetyStockQty,
+        monthly_data,
+```
+
+to:
+
+```ts
+    return {
+        fg_id: fg.id, fg_code: fg.code, fg_name: fg.name,
+        z_value: Number(fg.forecast_param?.z_value ?? 1.65),
+        lead_time: fg.forecast_param?.lead_time ?? 30,
+        current_stock: currentStock,
+        need_produce: ss ? Number(ss.need_produce) : 0,
+        total_forecast: totalForecast,
+        safety_stock: safetyStockQty,
+        total_demand: totalForecast + safetyStockQty,
+        add_ss_ratio: ss ? Number(ss.additional_ratio) : 0,
+        sales_history: salesHistory,
+        monthly_data,
+```
+
+Add a small helper next to `shiftMonth` (top of the file, Task 5):
+
+```ts
+/** The 3 (year, month) periods immediately before the anchor period, oldest first. */
+const salesHistoryPeriods = (anchorYear: number, anchorMonth: number) =>
+    Array.from({ length: 3 }, (_, i) => shiftMonth(anchorYear, anchorMonth, -3 + i));
+```
+
+In `get()`, add a fourth query to the existing `Promise.all` — change:
+
+```ts
+    const [forecasts, safetyStocks, currentStockRows] = await Promise.all([
+        prisma.forecast.findMany({
+            where: {
+                fg_id: { in: fgIds }, is_latest: true,
+                ...(query.status && { status: query.status }),
+                OR: monthsWindow.map((m) => ({ year: m.year, month: m.month })),
+            },
+        }),
+        prisma.fGSafetyStock.findMany({ where: { fg_id: { in: fgIds }, month: anchorMonth, year: anchorYear } }),
+        prisma.fGStock.groupBy({
+            by: ["fg_id"], _sum: { qty: true },
+            where: { fg_id: { in: fgIds }, period_month: monthDate(anchorYear, anchorMonth) },
+        }),
+    ]);
+```
+
+to:
+
+```ts
+    const histPeriods = salesHistoryPeriods(anchorYear, anchorMonth);
+    const [forecasts, safetyStocks, currentStockRows, issuanceHistoryRows] = await Promise.all([
+        prisma.forecast.findMany({
+            where: {
+                fg_id: { in: fgIds }, is_latest: true,
+                ...(query.status && { status: query.status }),
+                OR: monthsWindow.map((m) => ({ year: m.year, month: m.month })),
+            },
+        }),
+        prisma.fGSafetyStock.findMany({ where: { fg_id: { in: fgIds }, month: anchorMonth, year: anchorYear } }),
+        prisma.fGStock.groupBy({
+            by: ["fg_id"], _sum: { qty: true },
+            where: { fg_id: { in: fgIds }, period_month: monthDate(anchorYear, anchorMonth) },
+        }),
+        prisma.fGIssuance.groupBy({
+            by: ["fg_id", "year", "month"], _sum: { qty: true },
+            where: { fg_id: { in: fgIds }, OR: histPeriods.map((p) => ({ year: p.year, month: p.month })) },
+        }),
+    ]);
+    const issuanceHistoryMap = new Map<string, number>();
+    for (const row of issuanceHistoryRows) {
+        issuanceHistoryMap.set(`${row.fg_id}|${row.year}|${row.month}`, Number(row._sum.qty ?? 0));
+    }
+    const salesHistoryByFg = (fgId: string) =>
+        histPeriods.map((p) => ({ month: p.month, year: p.year, actual_sales: issuanceHistoryMap.get(`${fgId}|${p.year}|${p.month}`) ?? 0 }));
+```
+
+Change the `items` build call — from:
+
+```ts
+    const items: ResponseForecastDTO[] = orderedFgs.map((fg) =>
+        buildForecastResponse(fg, monthsWindow, forecastsByFg.get(fg.id) ?? [], ssByFg.get(fg.id) ?? null, stockByFg.get(fg.id) ?? 0),
+    );
+```
+
+to:
+
+```ts
+    const items: ResponseForecastDTO[] = orderedFgs.map((fg) =>
+        buildForecastResponse(fg, monthsWindow, forecastsByFg.get(fg.id) ?? [], ssByFg.get(fg.id) ?? null, stockByFg.get(fg.id) ?? 0, salesHistoryByFg(fg.id)),
+    );
+```
+
+In `detail()`, add the same groupBy — change:
+
+```ts
+    const monthsWindow = Array.from({ length: horizon }, (_, i) => shiftMonth(year, month, i));
+    const [forecasts, ss, currentStockRows] = await Promise.all([
+        prisma.forecast.findMany({
+            where: { fg_id, is_latest: true, OR: monthsWindow.map((m) => ({ year: m.year, month: m.month })) },
+        }),
+        prisma.fGSafetyStock.findFirst({ where: { fg_id, month, year } }),
+        prisma.fGStock.groupBy({
+            by: ["fg_id"], _sum: { qty: true },
+            where: { fg_id, period_month: monthDate(year, month) },
+        }),
+    ]);
+
+    return buildForecastResponse(fg, monthsWindow, forecasts, ss, Number(currentStockRows[0]?._sum.qty ?? 0));
+```
+
+to:
+
+```ts
+    const monthsWindow = Array.from({ length: horizon }, (_, i) => shiftMonth(year, month, i));
+    const histPeriods = salesHistoryPeriods(year, month);
+    const [forecasts, ss, currentStockRows, issuanceHistoryRows] = await Promise.all([
+        prisma.forecast.findMany({
+            where: { fg_id, is_latest: true, OR: monthsWindow.map((m) => ({ year: m.year, month: m.month })) },
+        }),
+        prisma.fGSafetyStock.findFirst({ where: { fg_id, month, year } }),
+        prisma.fGStock.groupBy({
+            by: ["fg_id"], _sum: { qty: true },
+            where: { fg_id, period_month: monthDate(year, month) },
+        }),
+        prisma.fGIssuance.groupBy({
+            by: ["year", "month"], _sum: { qty: true },
+            where: { fg_id, OR: histPeriods.map((p) => ({ year: p.year, month: p.month })) },
+        }),
+    ]);
+    const issuanceHistoryMap = new Map<string, number>();
+    for (const row of issuanceHistoryRows) {
+        issuanceHistoryMap.set(`${row.year}|${row.month}`, Number(row._sum.qty ?? 0));
+    }
+    const salesHistory = histPeriods.map((p) => ({
+        month: p.month, year: p.year, actual_sales: issuanceHistoryMap.get(`${p.year}|${p.month}`) ?? 0,
+    }));
+
+    return buildForecastResponse(fg, monthsWindow, forecasts, ss, Number(currentStockRows[0]?._sum.qty ?? 0), salesHistory);
+```
+
+- [ ] **Step 8: Run tests to verify they pass**
+
+Run: `cd apps/api && bun test src/test/forecast/forecast.service.test.ts`
+Expected: PASS.
+
+- [ ] **Step 9: Commit**
+
+```bash
+git add packages/shared/src/forecast/forecast.schema.ts packages/shared/src/forecast/forecast.schema.test.ts apps/api/src/modules/application/forecast/forecast.service.ts apps/api/src/test/forecast/forecast.service.test.ts
+git commit -m "feat(forecast): expose add_ss_ratio + sales_history in response
+
+Reference-alignment addendum — unblocks the FE safety-ratio edit dialog
+(Task 18d) and sales-history columns (Task 18c). Additive fields only, no
+breaking change to ResponseForecastSchema consumers."
+```
+
+---
+
 ### Task 7: BE Service — manual override, finalize, delete, reset
 
 **REQUIRED SKILL:** `backend-service`, `backend-type-safety`
@@ -1723,6 +2458,122 @@ git commit -m "feat(forecast): implement manual override, finalize, reset, setti
 Both updateManual and upsertSafetyRatio use an atomic conditional
 updateMany (status <> FINALIZED) instead of check-then-write, closing a
 TOCTOU gap the reference implementation had (it had no lock check at all)."
+```
+
+---
+
+### Task 7c: BE — fix `updateManual`'s mother-formula bug (FE Reference-Alignment Addendum)
+
+**REQUIRED SKILL:** `backend-service`
+
+**Context:** Per the spec addendum, `updateManual` (Task 7) treats a
+submitted `final_forecast` as a new `base_forecast` and recomputes
+`final = base × (1 + ratio/100)` on top of it — so a PIC submitting
+`final_forecast: 120` against an existing `base_forecast: 100` and a 20%
+total ratio silently saves `144`, not `120`. This is load-bearing for the
+ported `AddRatioPopover` (Task 18c): its preview math
+(`base_forecast × (1 + ratio/100)`) must match what actually gets
+persisted, or the popover lies to the user. Note `AddRatioPopover` itself
+only ever sends `additional_ratio` (never `final_forecast`) — this bug only
+fires on the direct-`final_forecast` path, which stays supported for
+non-ratio overrides but must store the value as-is instead of recomputing.
+
+**Files:**
+- Modify: `apps/api/src/modules/application/forecast/forecast.service.ts`
+- Modify: `apps/api/src/test/forecast/forecast.service.test.ts`
+
+- [ ] **Step 1: Write the failing test**
+
+Append to the `describe("forecast.service.updateManual", ...)` block in
+`apps/api/src/test/forecast/forecast.service.test.ts` (Task 7):
+
+```ts
+    test("final_forecast sent directly is stored as-is, not recomputed against additional_ratio", async () => {
+        const fg = await createFg("MU3");
+        await prisma.forecast.create({
+            data: {
+                fg_id: fg.id, month: 1, year: 2026, status: "DRAFT", is_actionable: true,
+                base_forecast: 100, final_forecast: 100, additional_ratio: 20,
+                forecast_for: forecastFor(2026, 1), generated_in: new Date(),
+            },
+        });
+        await updateManual({ fg_id: fg.id, month: 1, year: 2026, final_forecast: 120 }, ACTOR);
+        const row = await prisma.forecast.findFirst({ where: { fg_id: fg.id, month: 1, year: 2026 } });
+        expect(Number(row?.final_forecast)).toBe(120);
+        expect(Number(row?.base_forecast)).toBe(100); // untouched — only run() ever sets base_forecast
+    });
+
+    test("additional_ratio-only update still derives final_forecast from the unchanged base", async () => {
+        const fg = await createFg("MU4");
+        await prisma.forecast.create({
+            data: {
+                fg_id: fg.id, month: 1, year: 2026, status: "DRAFT", is_actionable: false,
+                base_forecast: 100, final_forecast: 100,
+                forecast_for: forecastFor(2026, 1), generated_in: new Date(),
+            },
+        });
+        await updateManual({ fg_id: fg.id, month: 1, year: 2026, additional_ratio: 10 }, ACTOR);
+        const row = await prisma.forecast.findFirst({ where: { fg_id: fg.id, month: 1, year: 2026 } });
+        expect(Number(row?.base_forecast)).toBe(100);
+        expect(Number(row?.final_forecast)).toBe(110); // 100 * (1 + 10/100), non-actionable so no ss ratio term
+    });
+```
+
+- [ ] **Step 2: Run test to verify it fails**
+
+Run: `cd apps/api && bun test src/test/forecast/forecast.service.test.ts`
+Expected: FAIL — first new test: `row.final_forecast` is `144`, not `120`.
+
+- [ ] **Step 3: Fix `updateManual`**
+
+In `forecast.service.ts`, change (from Task 7):
+
+```ts
+    const resolvedBase = final_forecast ?? Number(existing.base_forecast);
+    const resolvedRatio = additional_ratio ?? Number(existing.additional_ratio ?? 0);
+    const ssRatio = ss ? Number(ss.safety_stock_ratio) : 0;
+    const resolvedFinal = existing.is_actionable
+        ? resolvedBase * (1 + (ssRatio + resolvedRatio) / 100)
+        : resolvedBase * (1 + resolvedRatio / 100);
+```
+
+to:
+
+```ts
+    // base_forecast is engine-owned (Task 5's run()) — a manual call never
+    // overwrites it, whether the caller sends a ratio or a direct final value.
+    const baseForecast = Number(existing.base_forecast);
+    const resolvedRatio = additional_ratio ?? Number(existing.additional_ratio ?? 0);
+    const ssRatio = ss ? Number(ss.safety_stock_ratio) : 0;
+    const computedFinal = existing.is_actionable
+        ? baseForecast * (1 + (ssRatio + resolvedRatio) / 100)
+        : baseForecast * (1 + resolvedRatio / 100);
+    // A directly-submitted final_forecast IS the resolved value, not a new
+    // base to recompute from — the earlier version conflated the two, so
+    // submitting 120 against a 20%-ratio row silently saved 144.
+    const resolvedFinal = final_forecast ?? computedFinal;
+```
+
+Then update the two remaining `resolvedBase` references in the same
+function's `tx.forecast.updateMany({ data: { base_forecast: resolvedBase, ... } })`
+call — change `base_forecast: resolvedBase` to `base_forecast: baseForecast`.
+
+- [ ] **Step 4: Run test to verify it passes**
+
+Run: `cd apps/api && bun test src/test/forecast/forecast.service.test.ts`
+Expected: PASS.
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add apps/api/src/modules/application/forecast/forecast.service.ts apps/api/src/test/forecast/forecast.service.test.ts
+git commit -m "fix(forecast): updateManual no longer treats final_forecast as a new base
+
+A directly-submitted final_forecast is now stored as-is instead of being
+recomputed as base * (1 + ratio/100) — that recompute silently inflated
+any manual override that included a nonzero ratio. base_forecast stays
+engine-owned (run() only). Load-bearing for the ported AddRatioPopover
+(Task 18c), whose live preview must match what's actually persisted."
 ```
 
 ---
@@ -2160,6 +3011,123 @@ git commit -m "feat(forecast): FE schema re-export from @erp/shared"
 
 ---
 
+### Task 14b: FE — remove local schema re-export (FE Reference-Alignment Addendum)
+
+**REQUIRED SKILL:** `frontend-schema-dto`
+
+**Context:** `apps/web/src/features/forecast/forecast.schema.ts` (Task 14) is
+a local file that only re-exports `@erp/shared/forecast/forecast.schema`
+plus one derived `QueryForecastDTO` type. `frontend-sop-design-rules.md`
+forbids local re-export-only schema files (F005, BLOCKING) — every FE file
+must import directly from `@erp/shared/forecast/forecast.schema`. Grouped
+into this addendum because Tasks 17b/18c/18d/19c all touch files that
+import from this path anyway.
+
+**Files:**
+- Delete: `apps/web/src/features/forecast/forecast.schema.ts`
+- Delete: `apps/web/src/test/forecast/forecast.schema.test.ts` (tested the
+  re-export file directly — nothing left to test once it's gone; the
+  underlying `@erp/shared` schemas are already covered by
+  `packages/shared/src/forecast/forecast.schema.test.ts`, Tasks 2/13)
+- Modify: `apps/web/src/features/forecast/forecast.service.ts`
+- Modify: `apps/web/src/features/forecast/forecast.queries.ts`
+- Modify: `apps/web/src/features/forecast/use.forecast.ts`
+
+- [ ] **Step 1: Delete the re-export file and its test**
+
+```bash
+rm apps/web/src/features/forecast/forecast.schema.ts
+rm -f apps/web/src/test/forecast/forecast.schema.test.ts
+```
+
+- [ ] **Step 2: Fix imports in `forecast.service.ts`**
+
+Change the top of the file from:
+
+```ts
+import type {
+    RunForecastRequestDTO,
+    QueryForecastDTO,
+    UpdateManualForecastRequestDTO,
+    UpsertSafetyRatioRequestDTO,
+    FinalizeForecastRequestDTO,
+    DeleteForecastByPeriodQueryDTO,
+    ForecastSettingRequestDTO,
+    ForecastSettingResponseDTO,
+    ResponseForecastDTO,
+} from "./forecast.schema";
+```
+
+to:
+
+```ts
+import type {
+    RunForecastRequestDTO,
+    QueryForecastDTO,
+    UpdateManualForecastRequestDTO,
+    UpsertSafetyRatioRequestDTO,
+    FinalizeForecastRequestDTO,
+    DeleteForecastByPeriodQueryDTO,
+    ForecastSettingRequestDTO,
+    ForecastSettingResponseDTO,
+    ResponseForecastDTO,
+} from "@erp/shared/forecast/forecast.schema";
+```
+
+- [ ] **Step 3: Fix imports in `forecast.queries.ts`**
+
+Change:
+
+```ts
+import type { QueryForecastDTO } from "./forecast.schema";
+```
+
+to:
+
+```ts
+import type { QueryForecastDTO } from "@erp/shared/forecast/forecast.schema";
+```
+
+- [ ] **Step 4: Fix imports in `use.forecast.ts`**
+
+Change:
+
+```ts
+import type { QueryForecastDTO } from "./forecast.schema";
+```
+
+to:
+
+```ts
+import type { QueryForecastDTO } from "@erp/shared/forecast/forecast.schema";
+```
+
+(Any other `@erp/shared/forecast/forecast.schema` imports already in this
+file, e.g. `RunForecastRequestDTO`/`UpdateManualForecastRequestDTO`, are
+untouched — only the local-path import moves.)
+
+- [ ] **Step 5: Type-check**
+
+Run: `cd apps/web && bunx tsc --noEmit 2>&1 | rtk grep forecast`
+Expected: no output (the deleted file has no remaining importers after
+Steps 2–4; `run-dialog.tsx` and `components/index.tsx` still import from
+`../forecast.schema` at this point — Tasks 18c/19c rewrite those files
+wholesale later in this same addendum and switch their imports then, so a
+transient error here from those two files is expected and resolved by the
+end of the FE track, not by this task).
+
+- [ ] **Step 6: Commit**
+
+```bash
+git add -A apps/web/src/features/forecast
+git commit -m "refactor(forecast): remove local schema re-export, import @erp/shared directly
+
+frontend-sop-design-rules.md F005 (BLOCKING) forbids re-export-only local
+schema files."
+```
+
+---
+
 ### Task 15: FE Service
 
 **REQUIRED SKILL:** `frontend-service`
@@ -2501,6 +3469,109 @@ an explicit <ResponseDTO, ApiClientError, RequestDTO> generic (F004)."
 
 ---
 
+### Task 17b: FE — extend table state with horizon/period (FE Reference-Alignment Addendum)
+
+**REQUIRED SKILL:** `frontend-query-hooks`
+
+**Context:** `QueryForecastSchema` already has `horizon`/`start_month`/`start_year`
+fields, but `useForecastTableState` (Task 17) never exposes a way to set
+them — the reference's toolbar Period + Horizon `Select`s have nothing to
+bind to. This task extends the hook the same way `setPage` already works:
+read from `useSearch`, write via `navigate`, defaulting to the current
+month/year and horizon 12 when absent from the URL.
+
+**Files:**
+- Modify: `apps/web/src/features/forecast/use.forecast.ts`
+
+- [ ] **Step 1: Write the failing test**
+
+There's no existing hook-level test file for `use.forecast.ts` — this
+addendum doesn't add one (component-level coverage lands in Task 22b via
+`ForecastList`, which exercises `useForecastTableState` indirectly through
+the toolbar `Select`s). Skip straight to implementation; Task 22b's test
+is the regression guard.
+
+- [ ] **Step 2: Extend `useForecastTableState`**
+
+Change (from Task 17, as already implemented in the current working tree —
+`ROUTE_ID`/`ROUTE_PATH` constants, not the `FORECAST_ROUTE_ID` name Task
+17's own snippet used):
+
+```ts
+export function useForecastTableState() {
+    const navigate = useNavigate({ from: ROUTE_PATH });
+    const search = useSearch({ from: ROUTE_ID });
+
+    const [searchInput, setSearchInput] = useState(search.search ?? "");
+    const debouncedSearch = useDebounce(searchInput, 500);
+    useEffect(() => {
+        navigate({ from: ROUTE_PATH, search: (prev) => ({ ...prev, search: debouncedSearch || undefined, page: 1 }) });
+    }, [debouncedSearch, navigate]);
+
+    return {
+        search: searchInput,
+        setSearch: setSearchInput,
+        queryParams: search,
+        setPage: (p: number) => navigate({ from: ROUTE_PATH, search: (prev) => ({ ...prev, page: p }) }),
+    };
+}
+```
+
+to:
+
+```ts
+export function useForecastTableState() {
+    const navigate = useNavigate({ from: ROUTE_PATH });
+    const search = useSearch({ from: ROUTE_ID });
+
+    const [searchInput, setSearchInput] = useState(search.search ?? "");
+    const debouncedSearch = useDebounce(searchInput, 500);
+    useEffect(() => {
+        navigate({ from: ROUTE_PATH, search: (prev) => ({ ...prev, search: debouncedSearch || undefined, page: 1 }) });
+    }, [debouncedSearch, navigate]);
+
+    const now = new Date();
+    const horizon = search.horizon ?? 12;
+    const start_month = search.start_month ?? now.getMonth() + 1;
+    const start_year = search.start_year ?? now.getFullYear();
+
+    const setHorizon = (value: number) =>
+        navigate({ from: ROUTE_PATH, search: (prev) => ({ ...prev, horizon: value, page: 1 }) });
+
+    const setStartPeriod = (month: number, year: number) =>
+        navigate({ from: ROUTE_PATH, search: (prev) => ({ ...prev, start_month: month, start_year: year, page: 1 }) });
+
+    return {
+        search: searchInput,
+        setSearch: setSearchInput,
+        queryParams: { ...search, horizon, start_month, start_year },
+        horizon,
+        setHorizon,
+        start_month,
+        start_year,
+        setStartPeriod,
+        setPage: (p: number) => navigate({ from: ROUTE_PATH, search: (prev) => ({ ...prev, page: p }) }),
+    };
+}
+```
+
+- [ ] **Step 3: Type-check**
+
+Run: `cd apps/web && bunx tsc --noEmit 2>&1 | rtk grep use.forecast`
+Expected: no output.
+
+- [ ] **Step 4: Commit**
+
+```bash
+git add apps/web/src/features/forecast/use.forecast.ts
+git commit -m "feat(forecast): expose horizon/period setters on table state
+
+Closes the dead-query-param gap — QueryForecastSchema already carried
+horizon/start_month/start_year but nothing on the FE could set them."
+```
+
+---
+
 ### Task 18: FE UI — List page
 
 **REQUIRED SKILL:** `frontend-ui-design`
@@ -2708,6 +3779,751 @@ to pre-fill from."
 
 ---
 
+### Task 18c: FE — period-grid columns (replaces the single actionable-column table) (FE Reference-Alignment Addendum)
+
+**REQUIRED SKILL:** `frontend-ui-design`, `component-refactoring`
+
+**Context:** The reference's list table is an FG × period grid — one
+sub-cell per horizon month inside a single dynamic-width column, each cell
+clickable to open a ratio-edit popover. The current table (Tasks 18/18b)
+only renders one column for the actionable month via `ManualOverrideCell`.
+This task replaces that with `columns.tsx` (factory, takes `periods` +
+callbacks) + `forecast-month-cell.tsx` (one grid cell) +
+`add-ratio-popover.tsx` (the click-to-edit popover) — three files instead
+of growing `components/index.tsx` past F003's 400-line guidance.
+`manual-override-cell.tsx` (Task 18b) is deleted; its `ResetForecastButton`
+moves into `columns.tsx`'s actions column (now backed by
+`reset-confirm-dialog.tsx`, Task 18d, instead of `window.confirm()`).
+
+**Files:**
+- Delete: `apps/web/src/features/forecast/components/manual-override-cell.tsx`
+- Create: `apps/web/src/features/forecast/components/add-ratio-popover.tsx`
+- Create: `apps/web/src/features/forecast/components/forecast-month-cell.tsx`
+- Create: `apps/web/src/features/forecast/components/columns.tsx`
+- Modify: `apps/web/src/features/forecast/components/index.tsx`
+
+- [ ] **Step 1: Delete the superseded file**
+
+```bash
+rm apps/web/src/features/forecast/components/manual-override-cell.tsx
+```
+
+- [ ] **Step 2: Write `add-ratio-popover.tsx`**
+
+```tsx
+// apps/web/src/features/forecast/components/add-ratio-popover.tsx
+import { useEffect, useRef, useState } from "react";
+import { RotateCcw } from "lucide-react";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+import { useFormForecastManualUpdate } from "../use.forecast";
+import type { ResponseForecastDTO } from "@erp/shared/forecast/forecast.schema";
+
+type Props = {
+    fg_id: string;
+    fg_name: string;
+    month: ResponseForecastDTO["monthly_data"][number];
+    children: React.ReactNode;
+};
+
+// Sends additional_ratio only — never final_forecast — so this never hits
+// the direct-final_forecast path fixed in Task 7c. Preview math
+// (base_forecast * (1 + ratio/100)) must match what the BE persists via
+// the Mother Formula for the same call.
+export function AddRatioPopover({ fg_id, fg_name, month, children }: Props) {
+    const [open, setOpen] = useState(false);
+    const [inputVal, setInputVal] = useState(String(month.additional_ratio));
+    const manualUpdate = useFormForecastManualUpdate();
+    const inputRef = useRef<HTMLInputElement>(null);
+
+    useEffect(() => {
+        if (open) {
+            setInputVal(String(month.additional_ratio));
+            setTimeout(() => inputRef.current?.select(), 50);
+        }
+    }, [open, month.additional_ratio]);
+
+    const ratio = parseFloat(inputVal) || 0;
+    const effectiveRatio = month.is_actionable ? month.system_ratio + ratio : ratio;
+    const previewFinal = Math.round(month.base_forecast * (1 + effectiveRatio / 100));
+
+    const handleSave = () => {
+        manualUpdate.mutate(
+            { fg_id, month: month.month, year: month.year, additional_ratio: ratio },
+            { onSuccess: () => setOpen(false) },
+        );
+    };
+
+    const handleKeyDown = (e: React.KeyboardEvent) => {
+        if (e.key === "Enter") handleSave();
+        if (e.key === "Escape") setOpen(false);
+    };
+
+    return (
+        <Popover open={open} onOpenChange={setOpen}>
+            <PopoverTrigger asChild>{children}</PopoverTrigger>
+            <PopoverContent
+                side="top" align="center" className="w-64 p-0 rounded-xl"
+                onOpenAutoFocus={(e) => e.preventDefault()}
+            >
+                <div className="px-3 pt-3 pb-2 border-b border-border">
+                    <p className="text-[10px] font-black uppercase tracking-wider text-primary">Add Ratio</p>
+                    <p className="text-[10px] text-muted-foreground font-medium truncate">
+                        {fg_name} · {String(month.month).padStart(2, "0")}/{month.year}
+                    </p>
+                </div>
+                <div className="px-3 py-3 space-y-3">
+                    <div className="flex items-center gap-2">
+                        <div className="relative flex-1">
+                            <input
+                                ref={inputRef} type="number" step="0.5" value={inputVal}
+                                onChange={(e) => setInputVal(e.target.value)}
+                                onKeyDown={handleKeyDown}
+                                className="w-full h-9 pl-3 pr-8 text-sm font-bold border border-border rounded-lg bg-muted/30 tabular-nums focus:outline-none focus:ring-2 focus:ring-primary/30"
+                                placeholder="0"
+                            />
+                            <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground text-xs font-bold">%</span>
+                        </div>
+                        {ratio !== 0 && (
+                            <button type="button" onClick={() => setInputVal("0")} className="text-muted-foreground hover:text-rose-500" title="Reset ke 0">
+                                <RotateCcw className="size-3.5" />
+                            </button>
+                        )}
+                    </div>
+                    <div className="bg-muted/30 rounded-lg px-3 py-2 space-y-1 border border-border">
+                        <div className="flex justify-between text-[10px] text-muted-foreground">
+                            <span>Base Forecast</span>
+                            <span className="font-mono font-semibold">{month.base_forecast.toLocaleString("id-ID")}</span>
+                        </div>
+                        <div className="flex justify-between text-[10px] text-muted-foreground">
+                            <span>Add Ratio</span>
+                            <span className={cn("font-mono font-semibold", ratio > 0 ? "text-emerald-600" : ratio < 0 ? "text-rose-600" : "text-muted-foreground")}>
+                                {ratio >= 0 ? "+" : ""}{ratio}%
+                            </span>
+                        </div>
+                        <div className="flex justify-between text-xs text-primary border-t border-border pt-1 mt-1">
+                            <span className="font-bold">Final Forecast</span>
+                            <span className="font-mono font-black">{previewFinal.toLocaleString("id-ID")}</span>
+                        </div>
+                    </div>
+                    <div className="flex gap-2">
+                        <Button size="sm" variant="ghost" className="flex-1 h-8 text-xs" onClick={() => setOpen(false)}>Batal</Button>
+                        <Button size="sm" className="flex-1 h-8 text-xs font-bold" onClick={handleSave} disabled={manualUpdate.isPending}>
+                            {manualUpdate.isPending ? "..." : "Simpan"}
+                        </Button>
+                    </div>
+                </div>
+            </PopoverContent>
+        </Popover>
+    );
+}
+```
+
+- [ ] **Step 3: Write `forecast-month-cell.tsx`**
+
+```tsx
+// apps/web/src/features/forecast/components/forecast-month-cell.tsx
+import { ArrowDown, ArrowUp, Minus } from "lucide-react";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { cn } from "@/lib/utils";
+import { AddRatioPopover } from "./add-ratio-popover";
+import type { ResponseForecastDTO } from "@erp/shared/forecast/forecast.schema";
+
+type Period = { month: number; year: number };
+
+export function ForecastMonthCell({ period, row }: { period: Period; row: ResponseForecastDTO }) {
+    const found = row.monthly_data.find((m) => m.year === period.year && m.month === period.month);
+
+    if (!found) {
+        return (
+            <div className="flex items-center justify-center min-w-[64px] h-9 rounded-md border border-transparent bg-muted/20">
+                <span className="text-[10px] text-muted-foreground/50 italic">-</span>
+            </div>
+        );
+    }
+
+    const locked = found.status === "FINALIZED";
+    const hasAddRatio = found.additional_ratio !== 0;
+    const finalFc = found.final_forecast ?? found.base_forecast;
+    const TrendIcon = found.trend === "UP" ? ArrowUp : found.trend === "DOWN" ? ArrowDown : Minus;
+    const trendColor = found.trend === "UP" ? "text-emerald-600" : found.trend === "DOWN" ? "text-rose-600" : "text-muted-foreground";
+
+    const cell = (
+        <div
+            className={cn(
+                "relative flex items-center justify-center gap-1.5 p-1 rounded-md border min-w-[64px] h-9",
+                locked ? "cursor-default" : "cursor-pointer",
+                hasAddRatio ? "bg-primary/5 border-primary/20" : "bg-white border-transparent hover:bg-muted/30",
+            )}
+        >
+            <span className={cn("text-[10px] font-bold tabular-nums", hasAddRatio ? "text-primary" : "text-slate-900")}>
+                {Math.round(finalFc).toLocaleString("id-ID")}
+            </span>
+            <TrendIcon className={cn("size-3", trendColor)} />
+            {hasAddRatio && (
+                <span
+                    className={cn(
+                        "absolute -top-1.5 -right-1.5 text-[8px] font-black px-1 rounded-full text-white",
+                        found.additional_ratio > 0 ? "bg-emerald-500" : "bg-rose-500",
+                    )}
+                >
+                    {found.additional_ratio > 0 ? "+" : ""}{found.additional_ratio}%
+                </span>
+            )}
+        </div>
+    );
+
+    const tooltip = (
+        <TooltipContent side="top" className="w-56 p-3 flex flex-col gap-1">
+            <p className="text-[10px] uppercase font-bold text-muted-foreground border-b pb-1">
+                {String(period.month).padStart(2, "0")}/{period.year}
+            </p>
+            <div className="flex justify-between text-xs">
+                <span>Base Forecast</span>
+                <span className="font-mono">{found.base_forecast.toLocaleString("id-ID")}</span>
+            </div>
+            {found.actual_sales != null && (
+                <div className="flex justify-between text-xs">
+                    <span>Actual Sales</span>
+                    <span className="font-mono text-blue-600">{found.actual_sales.toLocaleString("id-ID")}</span>
+                </div>
+            )}
+            {found.model_used && (
+                <div className="flex justify-between text-[10px] text-indigo-600 font-bold">
+                    <span>Engine</span>
+                    <span>{found.model_used.replace(/_/g, " ")}</span>
+                </div>
+            )}
+            <div className="flex justify-between text-xs text-primary font-bold border-t pt-1">
+                <span>Final Forecast</span>
+                <span className="font-mono">{Math.round(finalFc).toLocaleString("id-ID")}</span>
+            </div>
+            {!locked && <p className="text-[9px] text-muted-foreground italic text-center">Klik untuk set Add Ratio</p>}
+        </TooltipContent>
+    );
+
+    return (
+        <TooltipProvider>
+            <Tooltip delayDuration={300}>
+                {locked ? (
+                    <TooltipTrigger asChild><div>{cell}</div></TooltipTrigger>
+                ) : (
+                    <AddRatioPopover fg_id={row.fg_id} fg_name={row.fg_name} month={found}>
+                        <TooltipTrigger asChild><div>{cell}</div></TooltipTrigger>
+                    </AddRatioPopover>
+                )}
+                {tooltip}
+            </Tooltip>
+        </TooltipProvider>
+    );
+}
+```
+
+- [ ] **Step 4: Write `columns.tsx`**
+
+```tsx
+// apps/web/src/features/forecast/components/columns.tsx
+import { useState } from "react";
+import type { ColumnDef } from "@tanstack/react-table";
+import { TrendingUpDown } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Can } from "@/components/auth/can";
+import { PERMISSIONS } from "@/shared/permissions";
+import { ForecastMonthCell } from "./forecast-month-cell";
+import { ResetConfirmDialog } from "./reset-confirm-dialog";
+import { RunForecastDialog } from "./run-dialog";
+import type { ResponseForecastDTO } from "@erp/shared/forecast/forecast.schema";
+
+type Period = { month: number; year: number };
+
+function SkuCell({ row }: { row: ResponseForecastDTO }) {
+    const [runOpen, setRunOpen] = useState(false);
+    return (
+        <div className="flex items-center gap-2">
+            <Can perm={PERMISSIONS.forecast.run}>
+                <Button
+                    variant="outline" size="icon" className="h-7 w-7 bg-primary/5 hover:bg-primary/10 border-primary/20"
+                    title="Run Forecast FG ini" onClick={() => setRunOpen(true)}
+                >
+                    <TrendingUpDown className="size-3.5 text-primary" />
+                </Button>
+                <RunForecastDialog open={runOpen} onOpenChange={setRunOpen} fg_id={row.fg_id} fg_name={row.fg_name} />
+            </Can>
+            <span className="font-mono text-sm font-bold text-slate-800">{row.fg_code}</span>
+        </div>
+    );
+}
+
+function RowActions({ row }: { row: ResponseForecastDTO }) {
+    const [resetOpen, setResetOpen] = useState(false);
+    return (
+        <Can perm={PERMISSIONS.forecast.adjust}>
+            <Button
+                variant="outline" size="sm"
+                className="h-7 text-[10px] py-0 px-2 font-bold text-red-600 hover:bg-red-50 border-red-200"
+                onClick={() => setResetOpen(true)}
+            >
+                Reset
+            </Button>
+            <ResetConfirmDialog open={resetOpen} onOpenChange={setResetOpen} fg_id={row.fg_id} fg_name={row.fg_name} />
+        </Can>
+    );
+}
+
+export function getForecastColumns({
+    periods,
+    onEditSafetyRatio,
+}: {
+    periods: Period[];
+    onEditSafetyRatio: (row: ResponseForecastDTO) => void;
+}): ColumnDef<ResponseForecastDTO>[] {
+    return [
+        {
+            id: "fg_code", enableHiding: false,
+            header: () => <span className="text-[9px] uppercase">Kode</span>,
+            cell: ({ row }) => <SkuCell row={row.original} />,
+        },
+        {
+            id: "fg_name", enableHiding: false,
+            header: () => <span className="text-[9px] uppercase">Nama FG</span>,
+            cell: ({ row }) => <span className="font-medium text-slate-800">{row.original.fg_name}</span>,
+        },
+        {
+            id: "sales-history",
+            header: () => <span className="text-[9px] uppercase">Sales History</span>,
+            cell: ({ row }) => (
+                <div className="flex items-center gap-2">
+                    {row.original.sales_history.map((h) => (
+                        <div key={`${h.year}-${h.month}`} className="flex items-center justify-center min-w-[64px] h-9 rounded-md border bg-blue-50/30 border-blue-100">
+                            <span className="text-[10px] font-bold tabular-nums text-blue-700">
+                                {Math.round(h.actual_sales).toLocaleString("id-ID")}
+                            </span>
+                        </div>
+                    ))}
+                </div>
+            ),
+        },
+        {
+            id: "forecast-values",
+            header: () => <span className="text-[9px] uppercase">Forecast</span>,
+            cell: ({ row }) => (
+                <div className="flex items-center gap-2">
+                    {periods.map((p) => (
+                        <ForecastMonthCell key={`${p.year}-${p.month}`} period={p} row={row.original} />
+                    ))}
+                </div>
+            ),
+        },
+        {
+            id: "add_ss_ratio",
+            header: () => <span className="text-[9px] uppercase">%Safety</span>,
+            cell: ({ row }) => (
+                <Can
+                    perm={PERMISSIONS.forecast.adjust}
+                    fallback={
+                        <span className="text-[10px] font-black px-2 py-1 rounded-lg border min-w-10 inline-block text-center tabular-nums bg-slate-50 text-slate-400 border-slate-100">
+                            {row.original.safety_stock_summary?.safety_stock_ratio != null
+                                ? `${row.original.safety_stock_summary.safety_stock_ratio.toFixed(1)}%`
+                                : "-"}
+                        </span>
+                    }
+                >
+                    <button
+                        type="button" onClick={() => onEditSafetyRatio(row.original)}
+                        className="text-[10px] font-black px-2 py-1 rounded-lg border min-w-10 text-center tabular-nums bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100"
+                    >
+                        {row.original.safety_stock_summary?.safety_stock_ratio != null
+                            ? `${row.original.safety_stock_summary.safety_stock_ratio.toFixed(1)}%`
+                            : "-"}
+                    </button>
+                </Can>
+            ),
+        },
+        {
+            id: "total_forecast",
+            header: () => <span className="text-[9px] uppercase">Total Fc</span>,
+            cell: ({ row }) => <span className="font-mono text-sm tabular-nums">{row.original.total_forecast.toFixed(0)}</span>,
+        },
+        {
+            id: "safety_stock",
+            header: () => <span className="text-[9px] uppercase">Safety Stok</span>,
+            cell: ({ row }) => <span className="font-mono text-sm tabular-nums">{row.original.safety_stock.toFixed(0)}</span>,
+        },
+        {
+            id: "total_demand",
+            header: () => <span className="text-[9px] uppercase">Total Demand</span>,
+            cell: ({ row }) => <span className="font-mono text-sm font-bold tabular-nums text-rose-700">{row.original.total_demand.toFixed(0)}</span>,
+        },
+        {
+            id: "current_stock",
+            header: () => <span className="text-[9px] uppercase">Stok</span>,
+            cell: ({ row }) => <span className="font-mono text-sm tabular-nums">{row.original.current_stock.toFixed(0)}</span>,
+        },
+        {
+            id: "need_produce",
+            header: () => <span className="text-[9px] uppercase">Need Prod.</span>,
+            cell: ({ row }) => (
+                <span className="font-mono text-sm font-bold tabular-nums text-orange-700">
+                    {row.original.need_produce > 0 ? row.original.need_produce.toFixed(0) : "-"}
+                </span>
+            ),
+        },
+        {
+            id: "actions", header: "AKSI",
+            cell: ({ row }) => <RowActions row={row.original} />,
+        },
+    ];
+}
+```
+
+- [ ] **Step 5: Rewrite `components/index.tsx`'s table wiring**
+
+In `apps/web/src/features/forecast/components/index.tsx`, remove the
+inline `columns` array and `statusOf`/`STATUS_PILL_CLASS` (per-period status
+is now shown via `ForecastMonthCell`'s locked styling, not a dedicated row
+column) and the `ManualOverrideCell`/`ResetForecastButton` imports. Replace
+with:
+
+```tsx
+import { useMemo } from "react";
+import { getForecastColumns } from "./columns";
+```
+
+and build `columns` from `getForecastColumns` inside the component body
+(the periods array and `onEditSafetyRatio` wiring land in Task 18d/19c's
+final version of this file — this step only removes the now-dead single-column
+code so the file compiles against the new `columns.tsx`; the toolbar
+Period/Horizon controls that produce `periods` come in Task 18d together
+with the safety-ratio dialog wiring, since both need the same
+`safetyRatioRow` state).
+
+- [ ] **Step 6: Type-check**
+
+Run: `cd apps/web && bunx tsc --noEmit 2>&1 | rtk grep "features/forecast"`
+Expected: errors referencing `periods`/`onEditSafetyRatio` not yet defined
+in `components/index.tsx` — resolved by Task 18d in the same commit
+sequence (this step is a checkpoint between 18c and 18d, not a hard gate;
+if executing sequentially, proceed directly to 18d before running this
+type-check for real).
+
+- [ ] **Step 7: Commit**
+
+```bash
+git add apps/web/src/features/forecast/components/add-ratio-popover.tsx apps/web/src/features/forecast/components/forecast-month-cell.tsx apps/web/src/features/forecast/components/columns.tsx apps/web/src/features/forecast/components/index.tsx
+git rm apps/web/src/features/forecast/components/manual-override-cell.tsx
+git commit -m "feat(forecast): FG x period grid columns, replacing single actionable column
+
+Mirrors the reference's table/column.tsx structure: columns.tsx (defs) +
+forecast-month-cell.tsx (one grid cell) + add-ratio-popover.tsx (click-to-edit),
+split to stay under F003's 400-line guidance. manual-override-cell.tsx
+(Task 18b) is superseded."
+```
+
+---
+
+### Task 18d: FE — safety-ratio dialog + reset-confirm dialog (FE Reference-Alignment Addendum)
+
+**REQUIRED SKILL:** `frontend-ui-design`
+
+**Context:** Two new dialogs, plus the toolbar wiring `columns.tsx` (Task
+18c) left unfinished (`periods`, `onEditSafetyRatio`). Safety-ratio editing
+was deferred in the original plan ("`safety_stock_summary` doesn't expose
+the current value to pre-fill from") — Task 13 closed that gap by adding
+`add_ss_ratio` to the response, so this task finally wires
+`useFormForecastSafetyRatio` (built in Task 17, unused until now) to a UI.
+The reset confirmation also moves off `window.confirm()` onto a proper
+`Dialog`, matching the reference's `forecast-reset.dialog.tsx`.
+
+**Files:**
+- Create: `apps/web/src/features/forecast/components/safety-ratio-dialog.tsx`
+- Create: `apps/web/src/features/forecast/components/reset-confirm-dialog.tsx`
+- Modify: `apps/web/src/features/forecast/components/index.tsx`
+
+- [ ] **Step 1: Write `reset-confirm-dialog.tsx`**
+
+```tsx
+// apps/web/src/features/forecast/components/reset-confirm-dialog.tsx
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { useActionResetForecast } from "../use.forecast";
+
+type Props = { open: boolean; onOpenChange: (open: boolean) => void; fg_id: string; fg_name: string };
+
+export function ResetConfirmDialog({ open, onOpenChange, fg_id, fg_name }: Props) {
+    const reset = useActionResetForecast();
+    const onConfirm = () => reset.mutate(fg_id, { onSuccess: () => onOpenChange(false) });
+
+    return (
+        <Dialog open={open} onOpenChange={onOpenChange}>
+            <DialogContent className="max-w-sm">
+                <DialogHeader>
+                    <DialogTitle className="text-base font-bold text-slate-800">Reset Forecast</DialogTitle>
+                </DialogHeader>
+                <p className="text-sm text-slate-500">
+                    Hapus seluruh data forecast &amp; safety stock untuk <strong>{fg_name}</strong>? Tindakan ini tidak bisa dibatalkan.
+                </p>
+                <div className="flex gap-2 pt-2">
+                    <Button type="button" variant="ghost" size="sm" className="w-1/4 font-bold text-slate-500" onClick={() => onOpenChange(false)}>
+                        Batal
+                    </Button>
+                    <Button onClick={onConfirm} disabled={reset.isPending} variant="destructive" size="sm" className="w-3/4 font-bold">
+                        {reset.isPending ? "Menghapus..." : "Reset Forecast"}
+                    </Button>
+                </div>
+            </DialogContent>
+        </Dialog>
+    );
+}
+```
+
+- [ ] **Step 2: Write `safety-ratio-dialog.tsx`**
+
+`values` (not `defaultValues`) so the field re-syncs whenever `row` changes
+without needing a remount — same pattern as the reference's
+`safety-stock-ratio.dialog.tsx`.
+
+```tsx
+// apps/web/src/features/forecast/components/safety-ratio-dialog.tsx
+import { useEffect, useState } from "react";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { useFormForecastSafetyRatio } from "../use.forecast";
+import type { ResponseForecastDTO } from "@erp/shared/forecast/forecast.schema";
+
+type Props = {
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+    row: ResponseForecastDTO | null;
+    month: number;
+    year: number;
+};
+
+export function SafetyRatioDialog({ open, onOpenChange, row, month, year }: Props) {
+    const upsert = useFormForecastSafetyRatio();
+    const [value, setValue] = useState("0");
+
+    useEffect(() => {
+        if (row) setValue(String(row.add_ss_ratio));
+    }, [row]);
+
+    if (!row) return null;
+
+    const onConfirm = () => {
+        upsert.mutate(
+            { fg_id: row.fg_id, month, year, add_ss_ratio: Number(value) || 0 },
+            { onSuccess: () => onOpenChange(false) },
+        );
+    };
+
+    return (
+        <Dialog open={open} onOpenChange={onOpenChange}>
+            <DialogContent className="max-w-sm">
+                <DialogHeader>
+                    <DialogTitle className="text-base font-bold text-slate-800">%SAFETY — {row.fg_name}</DialogTitle>
+                </DialogHeader>
+                <div>
+                    <Label htmlFor="add_ss_ratio" className="uppercase text-[10px] font-extrabold text-muted-foreground">
+                        Tambahan Safety Ratio (%)
+                    </Label>
+                    <Input id="add_ss_ratio" type="number" step="0.5" value={value} onChange={(e) => setValue(e.target.value)} />
+                </div>
+                <div className="flex gap-2 pt-2">
+                    <Button type="button" variant="ghost" size="sm" className="w-1/4 font-bold text-slate-500" onClick={() => onOpenChange(false)}>
+                        Batal
+                    </Button>
+                    <Button onClick={onConfirm} disabled={upsert.isPending} size="sm" className="w-3/4 font-bold">
+                        {upsert.isPending ? "Menyimpan..." : "Simpan"}
+                    </Button>
+                </div>
+            </DialogContent>
+        </Dialog>
+    );
+}
+```
+
+- [ ] **Step 3: Rewrite `components/index.tsx`**
+
+Full file (folds in Task 18c Step 5's column wiring, the toolbar Period +
+Horizon `Select`s, and the safety-ratio dialog state):
+
+```tsx
+// apps/web/src/features/forecast/components/index.tsx
+import { useMemo, useState } from "react";
+import { Search, Play, Lock } from "lucide-react";
+import { usePageTitle } from "@/components/providers/page-title";
+import { Card, CardHeader, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Label } from "@/components/ui/label";
+import { DataTable } from "@/components/ui/table/data";
+import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
+import { Can } from "@/components/auth/can";
+import { PERMISSIONS } from "@/shared/permissions";
+import { useForecast, useForecastTableState } from "../use.forecast";
+import { RunForecastDialog } from "./run-dialog";
+import { FinalizeForecastDialog } from "./finalize-dialog";
+import { SafetyRatioDialog } from "./safety-ratio-dialog";
+import { getForecastColumns } from "./columns";
+import type { ResponseForecastDTO } from "@erp/shared/forecast/forecast.schema";
+
+const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+
+export function ForecastList() {
+    usePageTitle("Forecast FG");
+    const table = useForecastTableState();
+    const { forecasts, isLoading, isError } = useForecast(table.queryParams);
+    const [runOpen, setRunOpen] = useState(false);
+    const [finalizeOpen, setFinalizeOpen] = useState(false);
+    const [safetyRatioRow, setSafetyRatioRow] = useState<ResponseForecastDTO | null>(null);
+    const now = new Date();
+
+    const periods = useMemo(
+        () =>
+            Array.from({ length: table.horizon }, (_, i) => {
+                const d = new Date(table.start_year, table.start_month - 1 + i, 1);
+                return { month: d.getMonth() + 1, year: d.getFullYear() };
+            }),
+        [table.horizon, table.start_month, table.start_year],
+    );
+
+    const columns = useMemo(
+        () => getForecastColumns({ periods, onEditSafetyRatio: setSafetyRatioRow }),
+        [periods],
+    );
+
+    return (
+        <div className="flex flex-col gap-5">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div>
+                    <h1 className="text-2xl font-bold tracking-tight bg-linear-to-r from-primary to-primary/60 bg-clip-text text-transparent uppercase">
+                        Forecast FG
+                    </h1>
+                    <p className="text-sm text-muted-foreground font-medium">
+                        Demand forecasting engine + safety stock + manual override.
+                    </p>
+                </div>
+                <div className="flex items-center gap-2">
+                    <Can perm={PERMISSIONS.forecast.finalize}>
+                        <Button size="sm" variant="outline" className="font-bold text-amber-600 hover:bg-amber-50 border-amber-200" onClick={() => setFinalizeOpen(true)}>
+                            <Lock className="h-4 w-4 mr-2" /> Finalize Periode
+                        </Button>
+                    </Can>
+                    <Can perm={PERMISSIONS.forecast.run}>
+                        <Button size="sm" className="font-bold" onClick={() => setRunOpen(true)}>
+                            <Play className="h-4 w-4 mr-2" /> Run Forecast
+                        </Button>
+                    </Can>
+                </div>
+            </div>
+
+            <Card className="rounded-md border-border shadow-none">
+                <CardHeader className="p-4 md:p-6 flex flex-col lg:flex-row gap-3 items-start lg:items-end justify-between">
+                    <InputGroup className="w-full md:w-72 bg-white">
+                        <InputGroupAddon>
+                            <Search className="h-4 w-4 text-slate-400" />
+                        </InputGroupAddon>
+                        <InputGroupInput
+                            placeholder="Cari kode atau nama FG..."
+                            value={table.search}
+                            className="h-9 text-xs font-medium"
+                            onChange={(e) => table.setSearch(e.target.value)}
+                        />
+                    </InputGroup>
+
+                    <div className="flex items-center gap-2 flex-wrap">
+                        <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border bg-muted/30">
+                            <Label className="text-[10px] font-bold uppercase text-muted-foreground">Periode</Label>
+                            <Select value={String(table.start_month)} onValueChange={(v) => table.setStartPeriod(Number(v), table.start_year)}>
+                                <SelectTrigger className="w-16 border-none bg-transparent h-6 p-0 text-xs font-bold"><SelectValue /></SelectTrigger>
+                                <SelectContent>
+                                    {MONTH_NAMES.map((name, i) => (
+                                        <SelectItem key={i + 1} value={String(i + 1)}>{name}</SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
+                            <Select value={String(table.start_year)} onValueChange={(v) => table.setStartPeriod(table.start_month, Number(v))}>
+                                <SelectTrigger className="w-16 border-none bg-transparent h-6 p-0 text-xs font-bold"><SelectValue /></SelectTrigger>
+                                <SelectContent>
+                                    {Array.from({ length: 4 }, (_, i) => now.getFullYear() - 2 + i).map((y) => (
+                                        <SelectItem key={y} value={String(y)}>{y}</SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
+                        </div>
+                        <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border bg-muted/30">
+                            <Label className="text-[10px] font-bold uppercase text-muted-foreground">Horizon</Label>
+                            <Select value={String(table.horizon)} onValueChange={(v) => table.setHorizon(Number(v))}>
+                                <SelectTrigger className="w-16 border-none bg-transparent h-6 p-0 text-xs font-bold"><SelectValue /></SelectTrigger>
+                                <SelectContent>
+                                    {Array.from({ length: 12 }, (_, i) => i + 1).map((h) => (
+                                        <SelectItem key={h} value={String(h)}>{h} Bln</SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
+                        </div>
+                    </div>
+                </CardHeader>
+                <CardContent className="p-6 border-t border-border">
+                    {isLoading ? (
+                        <div className="p-6"><TableSkeleton /></div>
+                    ) : isError ? (
+                        <p className="text-sm text-rose-600">Gagal memuat data forecast.</p>
+                    ) : (
+                        <DataTable
+                            tableId="forecast-table"
+                            columns={columns}
+                            data={forecasts?.items ?? []}
+                            page={table.queryParams.page ?? 1}
+                            pageSize={table.queryParams.take ?? 25}
+                            total={forecasts?.total ?? 0}
+                            onPageChange={table.setPage}
+                            onPageSizeChange={(_s: number) => {}}
+                            getRowId={(row: ResponseForecastDTO) => row.fg_id}
+                        />
+                    )}
+                </CardContent>
+            </Card>
+
+            <RunForecastDialog open={runOpen} onOpenChange={setRunOpen} />
+            <FinalizeForecastDialog
+                open={finalizeOpen} onOpenChange={setFinalizeOpen}
+                defaultMonth={table.start_month} defaultYear={table.start_year}
+            />
+            <SafetyRatioDialog
+                open={!!safetyRatioRow} onOpenChange={(o) => !o && setSafetyRatioRow(null)}
+                row={safetyRatioRow} month={table.start_month} year={table.start_year}
+            />
+        </div>
+    );
+}
+```
+
+- [ ] **Step 4: Type-check**
+
+Run: `cd apps/web && bunx tsc --noEmit 2>&1 | rtk grep "features/forecast"`
+Expected: no output (Task 19c must land before this passes cleanly if
+executing tasks out of order — `run-dialog.tsx`'s `fg_id`/`fg_name` props
+used by `columns.tsx`'s `SkuCell` don't exist until Task 19c; if running
+18c/18d/19c as one batch, do 19c last and type-check once at the end).
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add apps/web/src/features/forecast/components/safety-ratio-dialog.tsx apps/web/src/features/forecast/components/reset-confirm-dialog.tsx apps/web/src/features/forecast/components/index.tsx
+git commit -m "feat(forecast): safety-ratio edit dialog + reset confirm dialog, toolbar period/horizon selectors
+
+Closes the safety-ratio deferral from the original plan (Task 13 added
+the missing add_ss_ratio field to pre-fill from) and replaces
+window.confirm() with a proper Dialog, matching the reference's
+forecast-reset.dialog.tsx UX."
+```
+
+---
+
 ### Task 19: FE UI — Run dialog
 
 **REQUIRED SKILL:** `frontend-ui-design`
@@ -2797,6 +4613,168 @@ Expected: no output.
 ```bash
 git add apps/web/src/features/forecast/components/run-dialog.tsx
 git commit -m "feat(forecast): FE run dialog"
+```
+
+---
+
+### Task 19c: FE — run dialog: model_used select, per-FG target, fix validation-error crash (FE Reference-Alignment Addendum)
+
+**REQUIRED SKILL:** `frontend-ui-design`
+
+**Context:** The reference's run dialog has a `model_used` 6-way select and
+an optional FG target — `RunForecastRequestSchema` already supports both
+(`fg_id` optional, `model_used` defaulting `"AUTO"`), but the FE dialog
+only exposed `start_month`/`start_year`/`horizon`. This task adds both,
+and gives `columns.tsx`'s `SkuCell` (Task 18c) the `fg_id`/`fg_name` props
+it already calls `<RunForecastDialog fg_id={...} fg_name={...} />` with.
+While the file is open: `onError: (err) => handleApiFormError(err, form)`
+passes the whole `form` object where `handleApiFormError` expects a
+`setError` callback — a 400 response with field errors throws
+`TypeError: setError is not a function` instead of showing the error. Fix
+alongside the other changes, not as a separate task, since both touch the
+same `onSubmit` handler.
+
+**Files:**
+- Modify: `apps/web/src/features/forecast/components/run-dialog.tsx`
+
+- [ ] **Step 1: Rewrite the dialog**
+
+```tsx
+// apps/web/src/features/forecast/components/run-dialog.tsx
+import { useEffect } from "react";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { Play } from "lucide-react";
+import { RunForecastRequestSchema } from "@erp/shared/forecast/forecast.schema";
+import type { RunForecastRequestDTO } from "@erp/shared/forecast/forecast.schema";
+import { FORECAST_MODEL } from "@erp/shared/enums";
+import { useActionRunForecast } from "../use.forecast";
+import { handleApiFormError } from "@/lib/utils/error";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+
+type Props = {
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+    fg_id?: string;
+    fg_name?: string;
+};
+
+export function RunForecastDialog({ open, onOpenChange, fg_id, fg_name }: Props) {
+    const now = new Date();
+    const runForecast = useActionRunForecast();
+    const defaults = (): RunForecastRequestDTO => ({
+        start_month: now.getMonth() + 1,
+        start_year: now.getFullYear(),
+        horizon: 12,
+        model_used: "AUTO",
+        fg_id,
+    });
+    const form = useForm<RunForecastRequestDTO>({
+        resolver: zodResolver(RunForecastRequestSchema) as never,
+        defaultValues: defaults(),
+    });
+
+    // Re-seed the form (including fg_id) every time the dialog opens — the
+    // same instance is reused for both the toolbar's global run (no fg_id)
+    // and a per-row run (fg_id set), so stale values from a previous open
+    // must not leak across uses.
+    useEffect(() => {
+        if (open) form.reset(defaults());
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [open, fg_id]);
+
+    const onSubmit = form.handleSubmit((values) => {
+        runForecast.mutate(values, {
+            onSuccess: () => onOpenChange(false),
+            onError: (err) => handleApiFormError(err, form.setError),
+        });
+    });
+
+    return (
+        <Dialog open={open} onOpenChange={onOpenChange}>
+            <DialogContent className="max-w-md">
+                <DialogHeader className="flex flex-row items-center gap-3">
+                    <div className="p-2.5 bg-primary/10 rounded-md">
+                        <Play className="w-5 h-5 text-primary" />
+                    </div>
+                    <div>
+                        <DialogTitle className="text-base font-bold text-slate-800">
+                            {fg_id ? `Run Forecast — ${fg_name}` : "Run Forecast"}
+                        </DialogTitle>
+                        <p className="text-[11px] text-slate-500">
+                            {fg_id ? "Jalankan forecasting engine untuk FG ini." : "Jalankan forecasting engine untuk semua FG aktif."}
+                        </p>
+                    </div>
+                </DialogHeader>
+                <form onSubmit={onSubmit} className="flex flex-col gap-4">
+                    <div className="grid grid-cols-2 gap-4">
+                        <div>
+                            <Label htmlFor="start_month" className="uppercase text-[10px] font-extrabold text-muted-foreground">
+                                Bulan Mulai
+                            </Label>
+                            <Input id="start_month" type="number" min={1} max={12} {...form.register("start_month")} />
+                        </div>
+                        <div>
+                            <Label htmlFor="start_year" className="uppercase text-[10px] font-extrabold text-muted-foreground">
+                                Tahun Mulai
+                            </Label>
+                            <Input id="start_year" type="number" {...form.register("start_year")} />
+                        </div>
+                    </div>
+                    <div>
+                        <Label htmlFor="horizon" className="uppercase text-[10px] font-extrabold text-muted-foreground">
+                            Horizon (bulan)
+                        </Label>
+                        <Input id="horizon" type="number" min={1} max={12} {...form.register("horizon")} />
+                    </div>
+                    <div>
+                        <Label className="uppercase text-[10px] font-extrabold text-muted-foreground">Model</Label>
+                        <Select
+                            value={form.watch("model_used")}
+                            onValueChange={(v) => form.setValue("model_used", v as RunForecastRequestDTO["model_used"])}
+                        >
+                            <SelectTrigger><SelectValue /></SelectTrigger>
+                            <SelectContent>
+                                {FORECAST_MODEL.map((m) => (
+                                    <SelectItem key={m} value={m}>{m.replace(/_/g, " ")}</SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+                    </div>
+                    <div className="flex gap-2 pt-2">
+                        <Button type="button" variant="ghost" size="sm" className="w-1/4 font-bold text-slate-500" onClick={() => onOpenChange(false)}>
+                            Batal
+                        </Button>
+                        <Button type="submit" size="sm" disabled={runForecast.isPending} className="w-1/2 font-bold">
+                            {runForecast.isPending ? "Menjalankan..." : "Run"}
+                        </Button>
+                    </div>
+                </form>
+            </DialogContent>
+        </Dialog>
+    );
+}
+```
+
+- [ ] **Step 2: Type-check**
+
+Run: `cd apps/web && bunx tsc --noEmit 2>&1 | rtk grep run-dialog`
+Expected: no output.
+
+- [ ] **Step 3: Commit**
+
+```bash
+git add apps/web/src/features/forecast/components/run-dialog.tsx
+git commit -m "feat(forecast): run dialog — model_used select + per-FG target
+
+Also fixes handleApiFormError(err, form) -> handleApiFormError(err, form.setError):
+the former threw TypeError: setError is not a function on any 400 with
+field errors, since handleApiFormError calls its second argument as a
+function."
 ```
 
 ---
@@ -3108,6 +5086,130 @@ git commit -m "test(forecast): FE list component render test"
 
 ---
 
+### Task 22b: FE Testing — period-grid components (FE Reference-Alignment Addendum)
+
+**REQUIRED SKILL:** `frontend-testing`
+
+**Context:** Task 22's `forecast-list.test.tsx` mocks `useForecast` with a
+flat fixture (`fg_code`/`fg_name`/... only) that has no `monthly_data`,
+`sales_history`, or `add_ss_ratio` — `columns.tsx` (Task 18c) calls
+`.find()`/`.map()` on those fields unconditionally, so that fixture now
+crashes the render. This task replaces the fixture with a complete
+`ResponseForecastDTO` and adds assertions for the period grid, sales
+history, and the safety-ratio trigger.
+
+**Files:**
+- Modify: `apps/web/src/test/forecast/components/forecast-list.test.tsx`
+
+- [ ] **Step 1: Replace the mock fixture and add assertions**
+
+```tsx
+// apps/web/src/test/forecast/components/forecast-list.test.tsx
+import { describe, test, expect, vi } from "vitest";
+import { render, screen } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { ForecastList } from "@/features/forecast/components";
+
+const FIXTURE_ROW = {
+    fg_id: "1", fg_code: "FG001", fg_name: "Parfum A",
+    z_value: 1.65, lead_time: 30, current_stock: 10, need_produce: 5,
+    total_forecast: 120, safety_stock: 15, total_demand: 135,
+    add_ss_ratio: 3,
+    sales_history: [
+        { month: 10, year: 2025, actual_sales: 80 },
+        { month: 11, year: 2025, actual_sales: 90 },
+        { month: 12, year: 2025, actual_sales: 100 },
+    ],
+    monthly_data: [
+        {
+            month: 1, year: 2026, base_forecast: 100, final_forecast: 120,
+            trend: "UP" as const, status: "DRAFT" as const, is_actionable: true,
+            additional_ratio: 5, system_ratio: 15, model_used: "AUTO", actual_sales: null,
+        },
+    ],
+    safety_stock_summary: {
+        safety_stock_quantity: 15, safety_stock_ratio: 15, mean_absolute_error: 5,
+        last_updated: new Date("2026-01-01"),
+    },
+};
+
+vi.mock("@/features/forecast/use.forecast", () => ({
+    useForecast: () => ({
+        forecasts: { items: [FIXTURE_ROW], total: 1, page: 1, take: 25 },
+        isLoading: false,
+        isError: false,
+    }),
+    useForecastTableState: () => ({
+        search: "",
+        setSearch: vi.fn(),
+        queryParams: {},
+        horizon: 1,
+        setHorizon: vi.fn(),
+        start_month: 1,
+        start_year: 2026,
+        setStartPeriod: vi.fn(),
+        setPage: vi.fn(),
+    }),
+    useFormForecastManualUpdate: () => ({ mutate: vi.fn(), isPending: false }),
+    useFormForecastSafetyRatio: () => ({ mutate: vi.fn(), isPending: false }),
+    useActionResetForecast: () => ({ mutate: vi.fn(), isPending: false }),
+    useActionRunForecast: () => ({ mutate: vi.fn(), isPending: false }),
+    useActionFinalizeForecast: () => ({ mutate: vi.fn(), isPending: false }),
+}));
+
+function renderWithClient(ui: React.ReactElement) {
+    const qc = new QueryClient();
+    return render(<QueryClientProvider client={qc}>{ui}</QueryClientProvider>);
+}
+
+describe("ForecastList", () => {
+    test("renders forecast rows", () => {
+        renderWithClient(<ForecastList />);
+        expect(screen.getByText("FG001")).toBeInTheDocument();
+        expect(screen.getByText("Parfum A")).toBeInTheDocument();
+    });
+
+    test("renders the actionable month's final_forecast in the period grid", () => {
+        renderWithClient(<ForecastList />);
+        expect(screen.getByText("120")).toBeInTheDocument();
+    });
+
+    test("renders sales-history cells for the 3 months before the anchor", () => {
+        renderWithClient(<ForecastList />);
+        expect(screen.getByText("80")).toBeInTheDocument();
+        expect(screen.getByText("90")).toBeInTheDocument();
+        expect(screen.getByText("100")).toBeInTheDocument();
+    });
+
+    test("renders the %SAFETY trigger from safety_stock_summary.safety_stock_ratio", () => {
+        renderWithClient(<ForecastList />);
+        expect(screen.getByText("15.0%")).toBeInTheDocument();
+    });
+});
+```
+
+- [ ] **Step 2: Run test to verify it passes**
+
+Run: `cd apps/web && bunx vitest run src/test/forecast/components/forecast-list.test.tsx`
+Expected: PASS, 4 tests. (If `Can`/`Tooltip`/`Popover` primitives need
+mocking in this test environment — e.g. a `ResizeObserver` polyfill gap
+common with Radix-based popovers in jsdom — add the minimal `vi.mock`
+needed; check for an existing jsdom setup file, e.g.
+`apps/web/src/test/setup.ts`, before adding a new one.)
+
+- [ ] **Step 3: Commit**
+
+```bash
+git add apps/web/src/test/forecast/components/forecast-list.test.tsx
+git commit -m "test(forecast): cover period-grid, sales-history, %SAFETY rendering
+
+Task 22's fixture predates the period-grid columns (Task 18c) and would
+crash against columns.tsx's unconditional monthly_data/sales_history
+access — replaced with a complete ResponseForecastDTO fixture."
+```
+
+---
+
 ### Task 23: Frontend security review
 
 **REQUIRED SKILL:** `frontend-security-review`
@@ -3151,3 +5253,10 @@ git commit -m "fix(forecast): address frontend-security-review findings"
 - **Spec coverage:** every spec section has a task — Database Design → Task 1; Shared Contracts → Task 2; API Contract → Tasks 8–9, 15; Business Rules/Formula → Tasks 5–7 (Mother Formula, safety stock, need_produce, lock enforcement — hardened past the reference, see Global Constraints #2); Error Catalog → Tasks 7, 11; RBAC → Tasks 2, 9, 11, 21; Frontend section → Tasks 14–22.
 - **Type consistency verified:** `fg_id` (not `product_id`) used consistently from the shared schema (Task 2) through service (Tasks 5–7), controller (Task 8), routes (Task 9), and every FE file (Tasks 14–21). `ForecastModelKey` type from `engine.ts` (Task 4) matches the enum values in `ForecastModelKeySchema` (Task 2) — both drop `ARIMA`/`ENSEMBLE` from the reference (those branches always fell through to `LINEAR_REGRESSION` there anyway, so the enum values were dead).
 - **No placeholders:** every step above contains complete, runnable code — no `// TODO` or "handle appropriately" left in any task.
+
+### Addendum self-review (2026-07-27, FE Reference-Alignment — Tasks 7c/13/14b/17b/18c/18d/19c/22b)
+
+- **Spec coverage:** every gap in the spec addendum's "Gap analysis vs reference" table has a task — period grid → 18c; safety-ratio edit → 13 (field) + 18d (dialog); toolbar Period/Horizon → 17b (state) + 18d (controls); per-row run + `model_used` → 19c; reset dialog → 18d; sales history → 13 (field) + 18c (`sales-history` column); mother-formula correctness the popover depends on → 7c.
+- **Type consistency verified:** `add_ss_ratio`/`sales_history` land on `ResponseForecastSchema` in Task 13 and are consumed with the same names in Task 18c's `columns.tsx`/`SkuCell` and Task 22b's fixture — no renaming across the boundary. `AddRatioPopover` (18c) only ever sends `{fg_id, month, year, additional_ratio}` to `useFormForecastManualUpdate`, never `final_forecast` — consistent with Task 7c's fix being scoped to the direct-`final_forecast` path, not the ratio path.
+- **Dependency order verified:** 18c reads `row.sales_history`/`row.add_ss_ratio`, both added in 13 — 13 must land before 18c (stated in Global Constraints #5). 18c and 18d modify `components/index.tsx` in sequence (18c leaves it in a transiently-broken state referencing `periods`/`onEditSafetyRatio`; 18d's Step 3 is the full corrected file) — these two must execute back-to-back, not interleaved with unrelated tasks. 19c adds the `fg_id`/`fg_name` props `columns.tsx`'s `SkuCell` (18c) already calls `<RunForecastDialog>` with — 18c/18d/19c should land as one batch before running any type-check that's meant to pass cleanly.
+- **No placeholders:** every addendum step contains complete code, matching the actual current working-tree file contents (not the original Tasks 14–19's now-superseded sketches) as the base for each diff.
