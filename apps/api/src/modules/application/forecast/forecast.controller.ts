@@ -111,8 +111,6 @@ export const resetHandler = async (c: Context) => {
 
 export const bulkResetHandler = async (c: Context) => {
     const body = getValidated<Required<Pick<RequestForecastDTO, "fg_ids" | "month" | "year">>>(c, "json");
-    const actorEmail = (c.get("user") as RequestUser).email;
-    void actorEmail;
     const result = await forecastService.bulkReset(body.fg_ids, Number(body.month), Number(body.year));
     await logActivity(
         c,

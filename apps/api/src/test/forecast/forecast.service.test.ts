@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../config/prisma.js";
 import {
     run, get, detail, updateManual, upsertSafetyRatio, finalize, deleteByPeriod, resetByFg, bulkReset, updateSetting,
-    buildSafetyStockResetWhere, getSettingResponse, retryForecastWriteConflict,
+    buildSafetyStockResetWhere, getSettingResponse,
 } from "../../modules/application/forecast/forecast.service.js";
 
 const ACTOR = "forecast.service@test.local";
@@ -10,27 +10,6 @@ const FG_PREFIX = "FC-SVC-";
 const CHANNEL_PREFIX = "FC_SVC_";
 
 describe("forecast reset transaction safeguards", () => {
-    test("retries Prisma P2034 conflicts before succeeding", async () => {
-        let attempts = 0;
-        const result = await retryForecastWriteConflict(async () => {
-            attempts += 1;
-            if (attempts < 3) throw { code: "P2034" };
-            return "ok";
-        });
-
-        expect(result).toBe("ok");
-        expect(attempts).toBe(3);
-    });
-
-    test("maps an exhausted Prisma P2034 conflict to HTTP 409", async () => {
-        let attempts = 0;
-        await expect(retryForecastWriteConflict(async () => {
-            attempts += 1;
-            throw { code: "P2034" };
-        })).rejects.toEqual(expect.objectContaining({ statusCode: 409 }));
-        expect(attempts).toBe(3);
-    });
-
     test("groups safety-stock keys by period instead of one OR branch per row", () => {
         const keys = [
             { fg_id: "fg-1", month: 1, year: 2026 },
