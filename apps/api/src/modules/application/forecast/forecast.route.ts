@@ -9,7 +9,7 @@ import {
 } from "@erp/shared/forecast/forecast.schema";
 import {
     runHandler, listHandler, detailHandler, manualUpdateHandler, safetyRatioHandler,
-    finalizeHandler, deleteByPeriodHandler, resetHandler, getSettingHandler, updateSettingHandler,
+    finalizeHandler, deleteByPeriodHandler, resetHandler, bulkResetHandler, getSettingHandler, updateSettingHandler,
 } from "./forecast.controller.js";
 import type { RequestUser } from "../../../types/index.js";
 
@@ -74,7 +74,27 @@ forecastRoute.delete(
     ),
     deleteByPeriodHandler,
 );
-forecastRoute.delete("/reset/:fg_id", requirePerm("forecast:adjust"), validate("param", ParamForecastSchema), resetHandler);
+forecastRoute.patch(
+    "/bulk-reset",
+    requirePerm("forecast:adjust"),
+    validate(
+        "json",
+        RequestForecastSchema
+            .pick({ fg_ids: true, month: true, year: true })
+            .required({ fg_ids: true, month: true, year: true }),
+    ),
+    bulkResetHandler,
+);
+forecastRoute.delete(
+    "/reset/:fg_id",
+    requirePerm("forecast:adjust"),
+    validate("param", ParamForecastSchema),
+    validate(
+        "query",
+        QueryForecastSchema.pick({ month: true, year: true }).required({ month: true, year: true }),
+    ),
+    resetHandler,
+);
 
 forecastRoute.get("/", requirePerm("forecast:read"), validate("query", QueryForecastSchema), listHandler);
 

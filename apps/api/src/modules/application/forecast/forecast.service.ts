@@ -773,28 +773,135 @@ export const finalize = async (
     return { count: result.count };
 };
 
+const resettablePeriod = (month: number, year: number): Prisma.ForecastWhereInput => ({
+    status: { not: "FINALIZED" },
+    OR: [
+        { year: { gt: year } },
+        { year, month: { gte: month } },
+    ],
+});
+
+type ForecastPeriodKey = { fg_id: string; month: number; year: number };
+
+export const buildSafetyStockResetWhere = (keys: ForecastPeriodKey[]): Prisma.FGSafetyStockWhereInput => {
+    const fgIdsByPeriod = new Map<string, { month: number; year: number; fg_ids: string[] }>();
+    for (const key of keys) {
+        const periodKey = `${key.year}-${key.month}`;
+        const period = fgIdsByPeriod.get(periodKey) ?? { month: key.month, year: key.year, fg_ids: [] };
+        period.fg_ids.push(key.fg_id);
+        fgIdsByPeriod.set(periodKey, period);
+    }
+    return {
+        OR: [...fgIdsByPeriod.values()].map(({ month, year, fg_ids }) => ({
+            month,
+            year,
+            fg_id: { in: fg_ids },
+        })),
+    };
+};
+
+const isPrismaWriteConflict = (error: unknown): boolean =>
+    typeof error === "object" && error !== null && "code" in error && error.code === "P2034";
+
+export const retryForecastWriteConflict = async <T>(operation: () => Promise<T>): Promise<T> => {
+    const maxAttempts = 3;
+    for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+        try {
+            return await operation();
+        } catch (error) {
+            if (!isPrismaWriteConflict(error)) throw error;
+            if (attempt === maxAttempts) {
+                throw new ConflictError("Data forecast sedang diubah oleh proses lain, coba lagi");
+            }
+        }
+    }
+    throw new ConflictError("Data forecast sedang diubah oleh proses lain, coba lagi");
+};
+
 export const deleteByPeriod = async (
     data: Required<Pick<QueryForecastDTO, "month" | "year">>,
     actorEmail: string,
 ): Promise<ResponseForecastResetDTO> => {
+    void actorEmail;
     const month = Number(data.month);
     const year = Number(data.year);
-    const [forecastResult, safetyStockResult] = await prisma.$transaction([
-        prisma.forecast.deleteMany({ where: { month, year } }),
-        prisma.fGSafetyStock.deleteMany({ where: { month, year } }),
-    ]);
-    return { forecast: forecastResult.count, safety_stock: safetyStockResult.count };
+    return retryForecastWriteConflict(() => prisma.$transaction(async (tx) => {
+        const periodWhere: Prisma.ForecastWhereInput = { month, year };
+        const where: Prisma.ForecastWhereInput = { ...periodWhere, status: { not: "FINALIZED" } };
+        const [total, resettableRows] = await Promise.all([
+            tx.forecast.count({ where: periodWhere }),
+            tx.forecast.findMany({ where, select: { fg_id: true, month: true, year: true } }),
+        ]);
+        const forecastResult = await tx.forecast.deleteMany({ where });
+        const safetyStockResult = resettableRows.length > 0
+            ? await tx.fGSafetyStock.deleteMany({ where: buildSafetyStockResetWhere(resettableRows) })
+            : { count: 0 };
+        return {
+            forecast: forecastResult.count,
+            safety_stock: safetyStockResult.count,
+            skipped_count: total - resettableRows.length,
+        };
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }));
 };
 
 export const resetByFg = async (
     fg_id: string,
+    month: number,
+    year: number,
     actorEmail: string,
 ): Promise<ResponseForecastResetDTO> => {
-    const [forecastResult, safetyStockResult] = await prisma.$transaction([
-        prisma.forecast.deleteMany({ where: { fg_id } }),
-        prisma.fGSafetyStock.deleteMany({ where: { fg_id } }),
-    ]);
-    return { forecast: forecastResult.count, safety_stock: safetyStockResult.count };
+    void actorEmail;
+    return retryForecastWriteConflict(() => prisma.$transaction(async (tx) => {
+        const scopedWhere: Prisma.ForecastWhereInput = {
+            fg_id,
+            OR: [
+                { year: { gt: year } },
+                { year, month: { gte: month } },
+            ],
+        };
+        const where: Prisma.ForecastWhereInput = { fg_id, ...resettablePeriod(month, year) };
+        const [scopedCount, resettableRows] = await Promise.all([
+            tx.forecast.count({ where: scopedWhere }),
+            tx.forecast.findMany({ where, select: { fg_id: true, month: true, year: true } }),
+        ]);
+        const forecastResult = await tx.forecast.deleteMany({ where });
+        const safetyStockResult = resettableRows.length > 0
+            ? await tx.fGSafetyStock.deleteMany({ where: buildSafetyStockResetWhere(resettableRows) })
+            : { count: 0 };
+        return {
+            forecast: forecastResult.count,
+            safety_stock: safetyStockResult.count,
+            skipped_count: scopedCount > 0 && resettableRows.length === 0 ? 1 : 0,
+        };
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }));
+};
+
+export const bulkReset = async (
+    fg_ids: string[],
+    month: number,
+    year: number,
+): Promise<ResponseForecastResetDTO> => {
+    const requestedFgIds = [...new Set(fg_ids)];
+    return retryForecastWriteConflict(() => prisma.$transaction(async (tx) => {
+        const where: Prisma.ForecastWhereInput = {
+            fg_id: { in: requestedFgIds },
+            ...resettablePeriod(month, year),
+        };
+        const resettableRows = await tx.forecast.findMany({
+            where,
+            select: { fg_id: true, month: true, year: true },
+        });
+        const touchedFgIds = new Set(resettableRows.map((row) => row.fg_id));
+        const forecastResult = await tx.forecast.deleteMany({ where });
+        const safetyStockResult = resettableRows.length > 0
+            ? await tx.fGSafetyStock.deleteMany({ where: buildSafetyStockResetWhere(resettableRows) })
+            : { count: 0 };
+        return {
+            forecast: forecastResult.count,
+            safety_stock: safetyStockResult.count,
+            skipped_count: requestedFgIds.length - touchedFgIds.size,
+        };
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }));
 };
 
 export const getSettingResponse = async (): Promise<ResponseForecastSettingDTO> => {

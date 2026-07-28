@@ -35,7 +35,8 @@ const endpointAuthCases = [
     { name: "safety ratio", path: "/api/app/forecast/safety-ratio", method: "PATCH" as const, body: { fg_id: "11111111-1111-4111-8111-111111111111", month: 1, year: 2026, add_ss_ratio: 5 }, deniedToken: () => readToken },
     { name: "finalize", path: "/api/app/forecast/finalize", method: "PATCH" as const, body: { month: 1, year: 2026 }, deniedToken: () => readToken },
     { name: "delete period", path: "/api/app/forecast/period?month=1&year=2026", method: "DELETE" as const, deniedToken: () => readToken },
-    { name: "reset FG", path: "/api/app/forecast/reset/11111111-1111-4111-8111-111111111111", method: "DELETE" as const, deniedToken: () => readToken },
+    { name: "reset FG", path: "/api/app/forecast/reset/11111111-1111-4111-8111-111111111111?month=1&year=2026", method: "DELETE" as const, deniedToken: () => readToken },
+    { name: "bulk reset", path: "/api/app/forecast/bulk-reset", method: "PATCH" as const, body: { fg_ids: ["11111111-1111-4111-8111-111111111111"], month: 1, year: 2026 }, deniedToken: () => readToken },
     { name: "get settings", path: "/api/app/forecast/settings", method: "GET" as const, deniedToken: () => noPermToken },
     { name: "update settings", path: "/api/app/forecast/settings", method: "PUT" as const, body: { use_lead_time: true }, deniedToken: () => adjustToken },
 ] as const;
@@ -433,13 +434,13 @@ describe("DELETE /api/app/forecast/period", () => {
 });
 
 describe("DELETE /api/app/forecast/reset/:fg_id", () => {
-    test("200 resets a single FG and logs DELETE", async () => {
+    test("200 resets a single FG for the active period and logs DELETE", async () => {
         const fg = await seedFgWithHistory("RST");
         await app.request("/api/app/forecast/run", {
             method: "POST", headers: json(runToken),
             body: JSON.stringify({ fg_id: fg.id, start_month: 1, start_year: 2026, horizon: 1 }),
         });
-        const res = await app.request(`/api/app/forecast/reset/${fg.id}`, {
+        const res = await app.request(`/api/app/forecast/reset/${fg.id}?month=1&year=2026`, {
             method: "DELETE", headers: auth(adjustToken),
         });
         expect(res.status).toBe(200);
@@ -448,14 +449,67 @@ describe("DELETE /api/app/forecast/reset/:fg_id", () => {
         expect(parsed.success).toBe(true);
         expect(parsed.data!.forecast).toBe(1);
         expect(parsed.data!.safety_stock).toBe(1);
+        expect(parsed.data!.skipped_count).toBe(0);
         const remaining = await prisma.forecast.findMany({ where: { fg_id: fg.id } });
         expect(remaining.length).toBe(0);
         await assertActivity("DELETE", "Forecast Reset FG:");
     });
 
     test("422 when fg_id is not a uuid", async () => {
-        const res = await app.request(`/api/app/forecast/reset/${TEST_STAFF_ID}`, {
+        const res = await app.request(`/api/app/forecast/reset/${TEST_STAFF_ID}?month=1&year=2026`, {
             method: "DELETE", headers: auth(adjustToken),
+        });
+        expect(res.status).toBe(422);
+    });
+
+    test("422 when month/year query missing", async () => {
+        const fg = await seedFgWithHistory("RST-NOQ");
+        const res = await app.request(`/api/app/forecast/reset/${fg.id}`, {
+            method: "DELETE", headers: auth(adjustToken),
+        });
+        expect(res.status).toBe(422);
+    });
+});
+
+describe("PATCH /api/app/forecast/bulk-reset", () => {
+    test("200 resets multiple FGs for the active period and logs DELETE", async () => {
+        const fg1 = await seedFgWithHistory("BULK1");
+        const fg2 = await seedFgWithHistory("BULK2");
+        for (const fg of [fg1, fg2]) {
+            await app.request("/api/app/forecast/run", {
+                method: "POST", headers: json(runToken),
+                body: JSON.stringify({ fg_id: fg.id, start_month: 1, start_year: 2026, horizon: 1 }),
+            });
+        }
+        const res = await app.request("/api/app/forecast/bulk-reset", {
+            method: "PATCH", headers: json(adjustToken),
+            body: JSON.stringify({ fg_ids: [fg1.id, fg2.id], month: 1, year: 2026 }),
+        });
+        expect(res.status).toBe(200);
+        const body = await res.json() as unknown;
+        const parsed = ResponseForecastResetSchema.safeParse((body as { data: unknown }).data);
+        expect(parsed.success).toBe(true);
+        expect(parsed.data!.forecast).toBe(2);
+        expect(parsed.data!.safety_stock).toBe(2);
+        expect(parsed.data!.skipped_count).toBe(0);
+        expect(await prisma.forecast.count({ where: { fg_id: { in: [fg1.id, fg2.id] } } })).toBe(0);
+        expect(await prisma.fGSafetyStock.count({ where: { fg_id: { in: [fg1.id, fg2.id] } } })).toBe(0);
+        await assertActivity("DELETE", "Forecast Bulk Reset:");
+    });
+
+    test("422 when fg_ids is empty", async () => {
+        const res = await app.request("/api/app/forecast/bulk-reset", {
+            method: "PATCH", headers: json(adjustToken),
+            body: JSON.stringify({ fg_ids: [], month: 1, year: 2026 }),
+        });
+        expect(res.status).toBe(422);
+    });
+
+    test("422 when fg_ids exceeds 500", async () => {
+        const fg_ids = Array.from({ length: 501 }, () => "11111111-1111-4111-8111-111111111111");
+        const res = await app.request("/api/app/forecast/bulk-reset", {
+            method: "PATCH", headers: json(adjustToken),
+            body: JSON.stringify({ fg_ids, month: 1, year: 2026 }),
         });
         expect(res.status).toBe(422);
     });

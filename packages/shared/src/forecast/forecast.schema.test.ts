@@ -167,9 +167,11 @@ describe("Response mutation/run/count/reset contracts", () => {
     expect(ResponseForecastCountSchema.parse({ count: 3 }).count).toBe(3);
     expect(() => ResponseForecastCountSchema.parse({})).toThrow();
   });
-  test("ResponseForecastResetSchema validates both counts", () => {
-    expect(ResponseForecastResetSchema.parse({ forecast: 1, safety_stock: 2 }).safety_stock).toBe(2);
-    expect(() => ResponseForecastResetSchema.parse({ forecast: 1 })).toThrow();
+  test("ResponseForecastResetSchema validates counts + skipped_count", () => {
+    const parsed = ResponseForecastResetSchema.parse({ forecast: 1, safety_stock: 2, skipped_count: 0 });
+    expect(parsed.safety_stock).toBe(2);
+    expect(parsed.skipped_count).toBe(0);
+    expect(() => ResponseForecastResetSchema.parse({ forecast: 1, safety_stock: 2 })).toThrow();
   });
   test("ResponseForecastRunSchema requires all fields", () => {
     const full = {
@@ -181,6 +183,41 @@ describe("Response mutation/run/count/reset contracts", () => {
     };
     expect(ResponseForecastRunSchema.parse(full).skipped_fgs).toEqual([]);
     expect(() => ResponseForecastRunSchema.parse({ message: "x" })).toThrow();
+  });
+});
+
+describe("RequestForecastSchema — route derivative (bulk reset)", () => {
+  const bulkResetSchema = RequestForecastSchema.pick({
+    fg_ids: true,
+    month: true,
+    year: true,
+  }).required({ fg_ids: true, month: true, year: true });
+
+  test("accepts a valid fg_ids array with month/year", () => {
+    const parsed = bulkResetSchema.parse({
+      fg_ids: [UUID, "22222222-2222-4222-8222-222222222222"],
+      month: 1,
+      year: 2026,
+    });
+    expect(parsed.fg_ids.length).toBe(2);
+    expect(parsed.month).toBe(1);
+  });
+
+  test("rejects an empty fg_ids array", () => {
+    expect(() => bulkResetSchema.parse({ fg_ids: [], month: 1, year: 2026 })).toThrow();
+  });
+
+  test("rejects more than 500 fg_ids", () => {
+    const fg_ids = Array.from({ length: 501 }, () => UUID);
+    expect(() => bulkResetSchema.parse({ fg_ids, month: 1, year: 2026 })).toThrow();
+  });
+
+  test("rejects a non-uuid entry", () => {
+    expect(() => bulkResetSchema.parse({ fg_ids: ["not-a-uuid"], month: 1, year: 2026 })).toThrow();
+  });
+
+  test("rejects month out of range", () => {
+    expect(() => bulkResetSchema.parse({ fg_ids: [UUID], month: 13, year: 2026 })).toThrow();
   });
 });
 

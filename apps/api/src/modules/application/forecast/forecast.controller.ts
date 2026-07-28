@@ -98,12 +98,26 @@ export const deleteByPeriodHandler = async (c: Context) => {
 
 export const resetHandler = async (c: Context) => {
     const { fg_id } = getValidated<ParamForecastDTO>(c, "param");
+    const { month, year } = getValidated<Required<Pick<QueryForecastDTO, "month" | "year">>>(c, "query");
     const actorEmail = (c.get("user") as RequestUser).email;
-    const result = await forecastService.resetByFg(fg_id, actorEmail);
+    const result = await forecastService.resetByFg(fg_id, Number(month), Number(year), actorEmail);
     await logActivity(
         c,
         "DELETE",
-        `Forecast Reset FG: ${fg_id} — ${result.forecast} forecast, ${result.safety_stock} safety stock removed`,
+        `Forecast Reset FG: ${fg_id} — ${result.forecast} forecast, ${result.safety_stock} safety stock removed, ${result.skipped_count} dilewati`,
+    );
+    return sendSuccess(c, result, 200);
+};
+
+export const bulkResetHandler = async (c: Context) => {
+    const body = getValidated<Required<Pick<RequestForecastDTO, "fg_ids" | "month" | "year">>>(c, "json");
+    const actorEmail = (c.get("user") as RequestUser).email;
+    void actorEmail;
+    const result = await forecastService.bulkReset(body.fg_ids, Number(body.month), Number(body.year));
+    await logActivity(
+        c,
+        "DELETE",
+        `Forecast Bulk Reset: ${body.fg_ids.length} FG diminta, ${result.forecast} forecast + ${result.safety_stock} safety-stock terhapus, ${result.skipped_count} dilewati (tidak resettable)`,
     );
     return sendSuccess(c, result, 200);
 };

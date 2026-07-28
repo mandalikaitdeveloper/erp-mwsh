@@ -1,13 +1,52 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../config/prisma.js";
 import {
-    run, get, detail, updateManual, upsertSafetyRatio, finalize, deleteByPeriod, resetByFg, updateSetting,
-    getSettingResponse,
+    run, get, detail, updateManual, upsertSafetyRatio, finalize, deleteByPeriod, resetByFg, bulkReset, updateSetting,
+    buildSafetyStockResetWhere, getSettingResponse, retryForecastWriteConflict,
 } from "../../modules/application/forecast/forecast.service.js";
 
 const ACTOR = "forecast.service@test.local";
 const FG_PREFIX = "FC-SVC-";
 const CHANNEL_PREFIX = "FC_SVC_";
+
+describe("forecast reset transaction safeguards", () => {
+    test("retries Prisma P2034 conflicts before succeeding", async () => {
+        let attempts = 0;
+        const result = await retryForecastWriteConflict(async () => {
+            attempts += 1;
+            if (attempts < 3) throw { code: "P2034" };
+            return "ok";
+        });
+
+        expect(result).toBe("ok");
+        expect(attempts).toBe(3);
+    });
+
+    test("maps an exhausted Prisma P2034 conflict to HTTP 409", async () => {
+        let attempts = 0;
+        await expect(retryForecastWriteConflict(async () => {
+            attempts += 1;
+            throw { code: "P2034" };
+        })).rejects.toEqual(expect.objectContaining({ statusCode: 409 }));
+        expect(attempts).toBe(3);
+    });
+
+    test("groups safety-stock keys by period instead of one OR branch per row", () => {
+        const keys = [
+            { fg_id: "fg-1", month: 1, year: 2026 },
+            { fg_id: "fg-2", month: 1, year: 2026 },
+            { fg_id: "fg-1", month: 2, year: 2026 },
+            { fg_id: "fg-2", month: 2, year: 2026 },
+        ];
+
+        expect(buildSafetyStockResetWhere(keys)).toEqual({
+            OR: [
+                { month: 1, year: 2026, fg_id: { in: ["fg-1", "fg-2"] } },
+                { month: 2, year: 2026, fg_id: { in: ["fg-1", "fg-2"] } },
+            ],
+        });
+    });
+});
 
 async function cleanupDeleteRollbackTrigger() {
     await prisma.$executeRaw`DROP TRIGGER IF EXISTS test_block_forecast_safety_delete ON "fg_safety_stocks"`;
@@ -381,10 +420,36 @@ describe("forecast.service.deleteByPeriod", () => {
             },
         });
 
-        await deleteByPeriod({ month: 1, year: 2026 }, ACTOR);
+        const result = await deleteByPeriod({ month: 1, year: 2026 }, ACTOR);
 
+        expect(result.skipped_count).toBe(0);
         expect(await prisma.forecast.count({ where: { fg_id: fg.id, month: 1, year: 2026 } })).toBe(0);
         expect(await prisma.fGSafetyStock.count({ where: { fg_id: fg.id, month: 1, year: 2026 } })).toBe(0);
+    });
+
+    test("does not delete FINALIZED forecast or its safety stock for the same period", async () => {
+        const fg = await createFg("DEL-FINAL");
+        await prisma.forecast.create({
+            data: {
+                fg_id: fg.id, month: 3, year: 2099, status: "FINALIZED",
+                base_forecast: 10, final_forecast: 10,
+                forecast_for: forecastFor(2099, 3), generated_in: new Date(),
+            },
+        });
+        await prisma.fGSafetyStock.create({
+            data: {
+                fg_id: fg.id, month: 3, year: 2099, mean_absolute_error: 1,
+                safety_stock_quantity: 1, safety_stock_ratio: 1, z_value_used: 1.65,
+            },
+        });
+
+        const result = await deleteByPeriod({ month: 3, year: 2099 }, ACTOR);
+
+        expect(result.forecast).toBe(0);
+        expect(result.safety_stock).toBe(0);
+        expect(result.skipped_count).toBe(1);
+        expect(await prisma.forecast.count({ where: { fg_id: fg.id, month: 3, year: 2099 } })).toBe(1);
+        expect(await prisma.fGSafetyStock.count({ where: { fg_id: fg.id, month: 3, year: 2099 } })).toBe(1);
     });
 
     test("rolls back Forecast deletion when FGSafetyStock deletion fails", async () => {
@@ -455,7 +520,7 @@ describe("forecast.service.finalize", () => {
 });
 
 describe("forecast.service.resetByFg", () => {
-    test("deletes forecast + safety stock rows together via $transaction", async () => {
+    test("deletes forecast + safety stock rows for the active period forward", async () => {
         const fg = await createFg("RST1");
         await prisma.forecast.create({
             data: {
@@ -470,9 +535,142 @@ describe("forecast.service.resetByFg", () => {
             },
         });
 
-        const result = await resetByFg(fg.id, ACTOR);
-        expect(result).toEqual({ forecast: 1, safety_stock: 1 });
+        const result = await resetByFg(fg.id, 6, 2026, ACTOR);
+        expect(result).toEqual({ forecast: 1, safety_stock: 1, skipped_count: 0 });
         expect(await prisma.forecast.count({ where: { fg_id: fg.id } })).toBe(0);
+    });
+
+    test("does not delete a past period relative to the active month/year", async () => {
+        const fg = await createFg("RST-PAST");
+        await prisma.forecast.create({
+            data: {
+                fg_id: fg.id, month: 1, year: 2026, base_forecast: 1, final_forecast: 1,
+                forecast_for: forecastFor(2026, 1), generated_in: new Date(),
+            },
+        });
+
+        const result = await resetByFg(fg.id, 6, 2026, ACTOR);
+
+        expect(result.forecast).toBe(0);
+        expect(await prisma.forecast.count({ where: { fg_id: fg.id, month: 1, year: 2026 } })).toBe(1);
+    });
+
+    test("does not delete a FINALIZED forecast or its safety stock in the active period", async () => {
+        const fg = await createFg("RST-FINAL");
+        await prisma.forecast.create({
+            data: {
+                fg_id: fg.id, month: 6, year: 2026, status: "FINALIZED",
+                base_forecast: 1, final_forecast: 1,
+                forecast_for: forecastFor(2026, 6), generated_in: new Date(),
+            },
+        });
+        await prisma.fGSafetyStock.create({
+            data: {
+                fg_id: fg.id, month: 6, year: 2026, mean_absolute_error: 0,
+                safety_stock_quantity: 0, safety_stock_ratio: 0, z_value_used: 1.65,
+            },
+        });
+
+        const result = await resetByFg(fg.id, 6, 2026, ACTOR);
+
+        expect(result.forecast).toBe(0);
+        expect(result.safety_stock).toBe(0);
+        expect(result.skipped_count).toBe(1);
+        expect(await prisma.forecast.count({ where: { fg_id: fg.id } })).toBe(1);
+        expect(await prisma.fGSafetyStock.count({ where: { fg_id: fg.id } })).toBe(1);
+    });
+
+    test("deletes a future period relative to the active month/year", async () => {
+        const fg = await createFg("RST-FUTURE");
+        await prisma.forecast.create({
+            data: {
+                fg_id: fg.id, month: 1, year: 2027, base_forecast: 1, final_forecast: 1,
+                forecast_for: forecastFor(2027, 1), generated_in: new Date(),
+            },
+        });
+
+        const result = await resetByFg(fg.id, 6, 2026, ACTOR);
+
+        expect(result.forecast).toBe(1);
+        expect(result.skipped_count).toBe(0);
+        expect(await prisma.forecast.count({ where: { fg_id: fg.id } })).toBe(0);
+    });
+});
+
+describe("forecast.service.bulkReset", () => {
+    test("deletes resettable rows and reports selected FGs without a resettable row as skipped", async () => {
+        const fg1 = await createFg("BULK1");
+        const fg2 = await createFg("BULK2");
+        const fg3 = await createFg("BULK3");
+        await prisma.forecast.createMany({
+            data: [
+                {
+                    fg_id: fg1.id, month: 6, year: 2026, base_forecast: 1, final_forecast: 1,
+                    forecast_for: forecastFor(2026, 6), generated_in: new Date(),
+                },
+                {
+                    fg_id: fg2.id, month: 6, year: 2026, status: "FINALIZED",
+                    base_forecast: 1, final_forecast: 1,
+                    forecast_for: forecastFor(2026, 6), generated_in: new Date(),
+                },
+                {
+                    fg_id: fg3.id, month: 1, year: 2026, base_forecast: 1, final_forecast: 1,
+                    forecast_for: forecastFor(2026, 1), generated_in: new Date(),
+                },
+            ],
+        });
+        await prisma.fGSafetyStock.create({
+            data: {
+                fg_id: fg2.id, month: 6, year: 2026, mean_absolute_error: 0,
+                safety_stock_quantity: 0, safety_stock_ratio: 0, z_value_used: 1.65,
+            },
+        });
+
+        const result = await bulkReset([fg1.id, fg2.id, fg3.id], 6, 2026);
+
+        expect(result).toEqual({ forecast: 1, safety_stock: 0, skipped_count: 2 });
+        expect(await prisma.forecast.count({ where: { fg_id: fg1.id } })).toBe(0);
+        expect(await prisma.forecast.count({ where: { fg_id: fg2.id } })).toBe(1);
+        expect(await prisma.fGSafetyStock.count({ where: { fg_id: fg2.id } })).toBe(1);
+        expect(await prisma.forecast.count({ where: { fg_id: fg3.id } })).toBe(1);
+    });
+
+    test("deletes matching FGSafetyStock rows for every resettable forecast period", async () => {
+        const fg = await createFg("BULKSS");
+        for (const { month, year } of [{ month: 4, year: 2026 }, { month: 1, year: 2027 }]) {
+            await prisma.forecast.create({
+                data: {
+                    fg_id: fg.id, month, year, base_forecast: 1, final_forecast: 1,
+                    forecast_for: forecastFor(year, month), generated_in: new Date(),
+                },
+            });
+            await prisma.fGSafetyStock.create({
+                data: {
+                    fg_id: fg.id, month, year, mean_absolute_error: 0,
+                    safety_stock_quantity: 0, safety_stock_ratio: 0, z_value_used: 1.65,
+                },
+            });
+        }
+
+        const result = await bulkReset([fg.id], 4, 2026);
+
+        expect(result).toEqual({ forecast: 2, safety_stock: 2, skipped_count: 0 });
+        expect(await prisma.forecast.count({ where: { fg_id: fg.id } })).toBe(0);
+        expect(await prisma.fGSafetyStock.count({ where: { fg_id: fg.id } })).toBe(0);
+    });
+
+    test("deduplicates requested FG ids when calculating skipped_count", async () => {
+        const fg = await createFg("BULKDUP");
+        await prisma.forecast.create({
+            data: {
+                fg_id: fg.id, month: 8, year: 2026, base_forecast: 1, final_forecast: 1,
+                forecast_for: forecastFor(2026, 8), generated_in: new Date(),
+            },
+        });
+
+        const result = await bulkReset([fg.id, fg.id], 8, 2026);
+
+        expect(result.skipped_count).toBe(0);
     });
 });
 

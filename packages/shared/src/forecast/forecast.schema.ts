@@ -7,6 +7,7 @@ import {
 
 export const RequestForecastSchema = z.object({
   fg_id: z.string().uuid().optional(),
+  fg_ids: z.array(z.string().uuid()).min(1).max(500).optional(),
   start_month: z.coerce.number().int().min(1).max(12).optional(),
   start_year: z.coerce.number().int().min(2000).max(2100).optional(),
   horizon: z.coerce.number().int().min(1).max(12).optional(),
@@ -113,5 +114,6 @@ export type ResponseForecastCountDTO = z.infer<typeof ResponseForecastCountSchem
 export const ResponseForecastResetSchema = z.object({
   forecast: z.number().int().nonnegative(),
   safety_stock: z.number().int().nonnegative(),
+  skipped_count: z.number().int().nonnegative(),
 });
 export type ResponseForecastResetDTO = z.infer<typeof ResponseForecastResetSchema>;
