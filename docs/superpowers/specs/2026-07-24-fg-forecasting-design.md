@@ -532,6 +532,29 @@ const manualForecastSchema = RequestForecastSchema
   );
 ```
 
+The FE service and mutation hook mirror this exactly-one contract at the
+TypeScript boundary without exporting a named operation-specific DTO. Both
+consumers use this inline variable type:
+
+```ts
+Required<Pick<RequestForecastDTO, "fg_id" | "month" | "year">> &
+  (
+    | {
+        final_forecast: NonNullable<RequestForecastDTO["final_forecast"]>;
+        additional_ratio?: never;
+      }
+    | {
+        final_forecast?: never;
+        additional_ratio: NonNullable<RequestForecastDTO["additional_ratio"]>;
+      }
+  )
+```
+
+This prevents FE callers from omitting both override fields or sending both
+fields. Runtime validation remains authoritative in the backend route
+derivative. The FE service stays a thin `apiFetch` transport and does not
+selectively parse only some request payloads.
+
 Run, safety-ratio, finalize, detail, and period-delete schemas follow the same
 consumer derivation rule in `forecast.route.ts`; none is exported from the
 shared schema. The detail derivative requires `month`/`year`, preserves optional
@@ -584,6 +607,16 @@ whose candidates are all ineligible returns 400. For eligible FGs, engine input
 is `FGIssuance.qty` summed across channels per month for the 14-month lookback
 ending at the anchor, with missing months represented as zero.
 
+**Decision (2026-07-28): no M-1+M anchor fallback.** The reference
+implementation (`PERFORMENCE/api/.../forecast.service.ts::run`) falls back to
+the current month (M) when M-1 has no sales, to admit brand-new products into
+their first-ever run. This was evaluated and explicitly **not ported**: M-1 is
+the sole anchor by design — the forecast is a comparison against last month's
+actual sales, not the still-incomplete current month, so an empty M-1 means
+there is nothing meaningful to forecast from yet. The existing skip-in-bulk /
+400-on-single-target eligibility behavior above is correct as-is and requires
+no change.
+
 **Safety stock**:
 ```
 mae = mean absolute error of the engine's own fitted values vs actual history
@@ -597,8 +630,23 @@ Forecast.additional_ratio = per-month manual forecast adjustment
 FGSafetyStock.safety_stock_ratio = system-computed safety ratio
 FGSafetyStock.additional_ratio = manual added safety ratio = add_ss_ratio
 effective_safety_ratio = safety_stock_ratio + add_ss_ratio
-calculated final_forecast = base_forecast × (1 + (effective_safety_ratio + Forecast.additional_ratio) / 100)
+calculated final_forecast = is_actionable
+  ? base_forecast × (1 + (effective_safety_ratio + Forecast.additional_ratio) / 100)
+  : base_forecast × (1 + Forecast.additional_ratio / 100)
 ```
+The safety-stock terms (`safety_stock_ratio`, `add_ss_ratio`) enter the
+calculated `final_forecast` **only for the actionable (M1) row** — the single
+`is_actionable = true` period per FG per run. Every non-actionable month
+(M2..M-horizon) uses `Forecast.additional_ratio` alone; it never carries a
+safety-stock component, in `run`, `updateManual`, and `upsertSafetyRatio`
+alike. This mirrors the reference implementation
+(`forecast.service.ts::run/get` in the sibling `PERFORMENCE` codebase), which
+gates the same way, and matches FE, which only ever renders the safety-ratio
+input/preview against the actionable cell. A `FGSafetyStock` row can still
+exist for a non-actionable period (persisted by `run` for every month in the
+horizon, or written directly by `upsertSafetyRatio` against an arbitrary
+period) — its presence is not itself a signal to include the safety terms;
+only `Forecast.is_actionable` on the target row decides.
 `system_ratio` is the percentage change of the first forecast period vs the
 last actual period, computed as `((first_forecast_val - last_actual) /
 last_actual) × 100` when `last_actual > 0`, otherwise `0`. Stored as
@@ -608,10 +656,10 @@ the Mother Formula. `run` computes it with the explicit `× 100`; for example,
 last actual 100 and first base forecast 125 stores `system_ratio = 25`.
 `Forecast.additional_ratio` is independent per month and defaults to zero when
 no row exists. `FGSafetyStock` is likewise persisted once per FG/per forecast
-period across the generated horizon: the run's computed safety metrics may be
-the same across those rows, while each row independently preserves its own
-`FGSafetyStock.additional_ratio`. This keeps a later manual or safety mutation
-for M2 on the same period-owned formula inputs that `run()` used for M2.
+period across the generated horizon for audit/data continuity: the run's
+computed safety metrics may be the same across those rows, while each row
+independently preserves its own `FGSafetyStock.additional_ratio` — but only
+the actionable row's terms are ever summed into a `final_forecast`.
 `FGSafetyStock.additional_ratio` is never copied to or from
 `Forecast.additional_ratio`.
 When `manual-update` supplies `final_forecast` directly, that exact value is
@@ -623,6 +671,35 @@ recomputation for that mutation.
 ```
 need_produce = max(0, final_forecast_M1 - FGStock.qty_current_period)
 ```
+`final_forecast_M1` here is the full Mother Formula output — safety terms and
+`Forecast.additional_ratio` both included when the row is actionable. Both
+`Forecast.need_produce` and `FGSafetyStock.need_produce` store this same
+value; `run` computes it once per period and reuses that single number for
+both tables rather than letting `FGSafetyStock` recompute independently from
+a narrower ratio subset — the two must never be able to drift apart. The
+response's top-level `need_produce` reads `Forecast.need_produce` (falling
+back to `FGSafetyStock.need_produce` only if the anchor's `Forecast` row does
+not exist yet), since `Forecast` is the authoritative row and `sortBy=
+need_produce` pagination already keys off it.
+
+This invariant binds every mutation that can change `final_forecast`, not only
+`run`. `updateManual` and `upsertSafetyRatio` each recompute `need_produce`
+from their own `resolvedFinal` (including the direct-`final_forecast` path,
+where `need_produce` is derived from the stored value as-is, not a re-run
+Mother Formula) and write it to `Forecast.need_produce` in the same
+transaction as the rest of the mutation. `updateManual` mirrors the value into
+`FGSafetyStock.need_produce` only when a row for that period already exists —
+an `updateMany`, never an `upsert` — because a manual-ratio edit must not
+create a `FGSafetyStock` row (see the "updateManual must not write safety
+stock" invariant above). `upsertSafetyRatio` always has a `FGSafetyStock` row
+by the time it computes `need_produce` (it upserts one), so it writes the
+mirror unconditionally into that same upsert call. Letting either mutation
+finish without touching `need_produce` — the earlier implementation's bug — is
+a distinct failure from the write-both-tables invariant above: it means
+`need_produce` (and any `sortBy=need_produce` ordering built on it) goes stale
+the moment a manual or safety-ratio edit lands, and stays stale until the next
+`run()` recomputes it from scratch — silently wrong reorder signal in the
+meantime, not merely a drift between two tables.
 
 **Locking and transaction ownership**: every state-dependent mutation owns one
 interactive Prisma transaction. A typed, parameterized helper executes
@@ -633,9 +710,14 @@ unsafe SQL or interpolated identifier is permitted. `updateManual` and
 from that latest locked state, and write through `tx`. Manual-ratio updates only
 write `Forecast.additional_ratio`; safety updates only write
 `FGSafetyStock.additional_ratio`, then recompute `Forecast.final_forecast` from
-`safety_stock_ratio + add_ss_ratio + Forecast.additional_ratio`. Two concurrent
-same-row adjustments therefore serialize deterministically rather than losing
-an update.
+the same actionable-gated Mother Formula: `safety_stock_ratio + add_ss_ratio +
+Forecast.additional_ratio` only when the locked row's `is_actionable` is true,
+otherwise `Forecast.additional_ratio` alone. This applies even though neither
+mutation is itself restricted to the actionable period — an API call against a
+non-actionable month is accepted (e.g. to store an `additional_ratio` or an
+`add_ss_ratio` for later reference) but its safety terms are never folded into
+that row's `final_forecast`. Two concurrent same-row adjustments therefore
+serialize deterministically rather than losing an update.
 
 `finalize` first selects all target Forecast keys, orders them by `fg_id`, locks
 every target in that stable order, then changes all `DRAFT` and `ADJUSTED` rows
@@ -645,8 +727,17 @@ then in one transaction locks all existing target Forecast rows in stable
 `Forecast.additional_ratio` and per-period `FGSafetyStock.additional_ratio`
 across the generated horizon through the same `tx`, recomputes
 `final_forecast`/`need_produce` from that locked state, and only then executes
-the guarded upsert. This prevents concurrent manual or safety-ratio updates from
-leaving persisted ratios inconsistent with persisted final values. It creates
+the guarded upsert. **`base_forecast` is not part of this re-read.** It is
+engine-owned: every `run()` call — including a rerun of an already-persisted
+period — persists *this* run's fresh candidate from `runForecastEngine()`, not
+a prior run's stored value. Only the two independently-owned ratio columns
+(`Forecast.additional_ratio`, `FGSafetyStock.additional_ratio`) and the
+`FINALIZED` guard are preserved across a rerun; `base_forecast`, `model_used`,
+`system_ratio`, `trend`, and `absolute_error` are always this run's candidate,
+never a mix of an old base with new metadata. This prevents concurrent manual
+or safety-ratio updates from leaving persisted ratios inconsistent with
+persisted final values, and prevents a rerun from silently keeping a stale
+base_forecast while its safety metrics and metadata move on. It creates
 or updates `FGSafetyStock` only for Forecast keys actually returned as
 inserted/updated.
 The unique-key `ON CONFLICT` update retains `WHERE forecasts.status <>
@@ -741,6 +832,20 @@ pattern matches existing `inventory:fg-forecast:*` gating in
 - Toolbar: month/year period and horizon selectors use validated route search,
   write changes back to the URL, and reset `page` to 1. Horizon is not stored
   in `localStorage`.
+- Query state is normalized once at the route boundary before loader prefetch.
+  The normalized shape supplies `page=1`, `take=25`, `sortBy=code`,
+  `sortOrder=asc`, `horizon=12`, and the current month/year when omitted. Loader
+  and component therefore consume the same `forecastQueries.list()` key; the
+  table-state hook does not add a second set of defaults after hydration.
+- `useForecastTableState` owns every active list control: search, status, sort,
+  pagination, page size, horizon, and start period. Search is debounced before
+  URL navigation; filter/sort/period/page-size changes reset `page` to 1. The
+  initial debounce emission and unchanged values are no-ops so a deep link such
+  as `?search=parfum&page=4` is not rewritten to page 1 on mount.
+- Only FG code and `need_produce` are server-sortable. The table maps its
+  `fg_code` column ID to API `sortBy=code`, passes `need_produce` unchanged, and
+  disables sorting for every other header. Status is a URL-backed toolbar
+  filter; raw table column IDs are never forwarded to `QueryForecastSchema`.
 - Run dialog: `start_month`/`start_year`/`horizon`/`model_used`, with model
   options sourced from `FORECAST_MODEL`; the same dialog supports global runs
   and per-FG runs via optional `fg_id`/`fg_name` props.
@@ -814,6 +919,14 @@ pattern matches existing `inventory:fg-forecast:*` gating in
   additionally asserts the standard `{ items, total, page, take, query }`
   pagination envelope and parses every item with `ResponseForecastSchema`.
   Detail proves that optional `horizon` controls `monthly_data.length`.
+- **Frontend query/hooks matrix** (`apps/web/src/test/forecast/`): query-option
+  tests assert stable list/settings keys and service delegation. Hook tests use
+  RTL `renderHook` with a retry-disabled `QueryClientProvider` and mocked Router
+  navigation to prove list fetch/`skipToken`, loader-hook cache-key identity,
+  URL search debounce without mount-time deep-link reset, page reset for every
+  filter/sort/period/page-size change, Query-wrapper flattening, mutation
+  delegation, success invalidation under the forecast prefix, and
+  `ApiClientError` propagation/global error notification.
 
 ## SOP Compliance — Backend (`docs/conventions/sop-design-rules.md`)
 
@@ -852,11 +965,20 @@ pattern matches existing `inventory:fg-forecast:*` gating in
 | No schema mirror — import from @erp/shared (F005, BLOCKING) | yes | Every file under `features/forecast/**` imports schemas/DTOs directly from `@erp/shared/forecast/forecast.schema`; `features/forecast/forecast.schema.ts` does not exist and no local schema re-export is permitted. |
 | No cross-feature .service.ts import (FS1) | yes | Forecast FE feature is self-contained; no import of `features/inventory/**/*.service.ts`. |
 | Layer direction (FL1-FL3) | yes | Shared contract imports terminate directly at `@erp/shared/forecast/forecast.schema`; the local flow is `forecast.service.ts` → `forecast.queries.ts` → `use.forecast.ts` → `components/`, with no local schema/re-export layer. |
+| FE service contract parity | yes | `manualUpdate` and `useFormForecastManualUpdate` use the inline exactly-one union for `final_forecast` versus `additional_ratio`; the service remains transport-only and backend route validation remains authoritative. |
 | Leaf-prefix naming (FN1) | yes | Files live directly under `features/forecast/` (no nested `forecast/forecast/` repeat), matching flat root-module placement. |
-| Hook responsibility split (frontend-query-hooks) | yes | `useForecast`/`useForecastSetting` (READ), `useForm*` (WRITE), `useAction*` (ACTION), `useForecastTableState` (TableState). An earlier draft had `ForecastList` call `useSearch`/`navigate` directly with no debounce — every keystroke fired a full navigation + refetch. `useForecastTableState` (matching `master/unit/use.unit.ts`'s canonical pattern: local `searchInput` state + `useDebounce` 500ms, committed to the URL after) fixes both the missing split and the missing debounce — caught during `/frontend-dev-flow` review. |
-| List/Pagination SOP + No Dead Code (frontend-service, frontend-dev-flow) | yes | BE and FE `list()` use `PaginatedResponse<ResponseForecastDTO, QueryForecastDTO>` directly from `@erp/shared`, including the `query` echo. No local `ForecastListResult` exists. The unused FE detail wrapper remains omitted while the BE detail endpoint stays available. |
+| Query factory + loader/cache identity (frontend-query-hooks) | yes | `forecastQueries` is the only owner of list/settings `queryKey` and `queryFn`. Route search is parsed and normalized before `loaderDeps`; loader and `useForecast` pass that same normalized object to `forecastQueries.list()`, preventing empty-key/defaulted-key hydration mismatch and duplicate requests. Forecast key helpers are reused for invalidation rather than repeating string literals. |
+| Hook responsibility split (frontend-query-hooks) | yes | `useForecast`/`useForecastSetting` are READ hooks, `useForm*` are WRITE hooks, `useAction*` are ACTION hooks, `useForecastTableState` owns URL table state, and `useForecastQuery` flattens the paginated result. Table state covers every active query field, uses typed Router output without casts, maps table sort IDs to the API enum, and debounces search without mount-time/no-op navigation. |
+| List/Pagination SOP + No Dead Code (frontend-service, frontend-dev-flow) | yes | BE and FE `list()` use `PaginatedResponse<ResponseForecastDTO, QueryForecastDTO>` directly from `@erp/shared`, including the `query` echo. `useForecastQuery` exposes `items` as `data` and the canonical envelope as `meta`; no local `ForecastListResult` exists. The unused FE detail hook remains omitted while the BE detail endpoint stays available. |
+| Query/hooks testing (frontend-testing) | yes | Dedicated `forecast.queries.test.ts` and `use.forecast.test.tsx` cover query factories, `skipToken`, normalized loader/hook key parity, table-state URL transitions/debounce, wrapper output, mutation delegation, notification/error behavior, and cache invalidation. Component tests do not replace these data-layer tests. |
 | Mutation error handling (frontend-security-review §5) | yes | Every mutation hook in `use.forecast.ts` pairs `onSuccess` (`notificationAtom`) with `onError` (`errorAtom`), matching every other ACTION/WRITE hook in this codebase (`use.supplier.ts`, `use.warehouse.ts`, `use.issuance.ts`). An earlier draft had zero `onError` anywhere in the file — a failed settings-toggle PUT, for one, silently did nothing with no feedback — caught during `/frontend-security-review`. |
 | Feature completeness vs Product Decision #3 (frontend-security-review §1) | yes | Manual-override inline edit (Task 18b) + finalize-period control (Task 19b) added — an earlier draft implemented the BE routes and the `useForm*`/`useAction*` hooks for `manual-update`/`finalize`/`reset` but wired zero UI to any of them, leaving Product Decision #3's "full parity... manual override + finalize/lock + reset, all in one plan" unmet on the FE side despite the BE being complete. Caught while auditing checklist §5 (a missing `onError` cascaded into discovering the hooks it belonged to had no caller at all) during `/frontend-security-review`. |
+| Component UI interaction coverage (frontend-ui-design / frontend-testing) | yes | The active FE UI batch covers the FG × period grid, sales-history cells, toolbar period/horizon/status/sort/page-size controls, add-ratio popover with Mother Formula preview, `%SAFETY` dialog, reset confirmation, global/per-FG run dialog, and finalize dialog. Component tests must exercise these through user-visible interactions, not only assert a static row render. |
+| Permission-gated UI (rbac-permissions / frontend-security-review §1) | yes | `beforeLoad` guards are UX guards only. Every mutation control is independently wrapped with `<Can>` for `run`, `adjust`, `finalize`, and `settingsManage`; tests cover missing permissions, finalized read-only cells, and settings component-level gating. |
+| Loading/error/empty states (frontend-testing) | yes | Forecast list and settings render explicit loading, error, and empty/unavailable states; these states do not expose enabled mutation controls. Component tests assert the stable user-facing states. |
+| Form error handling (frontend-security-review §5) | yes | Run and form dialogs pass `form.setError` to `handleApiFormError`; hooks preserve `ApiClientError` through the shared error atom/notification path, while backend validation remains authoritative. |
+| Client-side exposure safety (frontend-security-review) | yes | No token, PASETO, credentials, PII, or forecast payload is logged or persisted in Web Storage; no unsafe redirect/raw HTML/new secret `VITE_*` variable is introduced. URL state is limited to non-sensitive table controls, and `apiFetch` remains the auth/refresh boundary. |
+| Final plan consistency | yes | Task 17c is the only active query/hooks contract for Task 18 onward. Earlier snippets that use local hook defaults, direct list-hook unpacking, duplicate keys, or `manual-override-cell.tsx` are historical/superseded and must not be executed independently. The review outcome is documentation/design updated, not SSR or implementation executed. |
 
 ---
 
@@ -992,6 +1114,14 @@ localStorage).
 `setPage` shape (read from `useSearch`, write via `navigate`). No new hooks
 needed for safety-ratio/reset — `useFormForecastSafetyRatio` and
 `useActionResetForecast` already exist in this file, unused until now.
+
+The final Query Hooks contract supersedes the earlier hook-only defaulting
+approach: defaults are produced by a pure query normalizer at the route
+`validateSearch` boundary and are therefore already present in both loader deps
+and `useSearch`. `useForecastTableState` exposes setters for `status`, sort,
+page-size, horizon, and period in addition to search/page, and does not navigate
+when the debounced search still equals the URL value. `ForecastList` consumes
+the `useForecastQuery` wrapper rather than unpacking the READ hook directly.
 
 **FE schema file removal** — `apps/web/src/features/forecast/forecast.schema.ts`
 (currently a local file that only re-exports `@erp/shared/forecast/forecast.schema`

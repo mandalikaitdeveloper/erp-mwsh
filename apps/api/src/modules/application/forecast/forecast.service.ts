@@ -185,7 +185,7 @@ export const run = async (
         const rawHistory = histPeriods.map((p) => issuanceMap.get(`${fg.id}|${p.year}|${p.month}`) ?? 0);
         const anchorIssuance = issuanceMap.get(`${fg.id}|${anchor.year}|${anchor.month}`) ?? 0;
         if (anchorIssuance <= 0) {
-            skippedFgIds.push(fg.id);
+            skippedFgIds.push(fg.code ?? fg.id);
             continue;
         }
 
@@ -258,10 +258,14 @@ export const run = async (
             const keys = stableKeys.filter((k) => k.fg_id === fg_id);
             if (keys.length === 0) continue;
 
+            // base_forecast is engine-owned: every run() — including a rerun —
+            // persists this run's fresh candidate, never a prior run's value.
+            // Only additional_ratio (user-owned) is preserved across reruns,
+            // so the lock only needs to re-read that column.
             const locked = await tx.$queryRaw<Array<{
-                month: number; year: number; base_forecast: Prisma.Decimal; additional_ratio: Prisma.Decimal | null;
+                month: number; year: number; additional_ratio: Prisma.Decimal | null;
             }>>`
-                SELECT month, year, base_forecast, additional_ratio
+                SELECT month, year, additional_ratio
                 FROM "forecasts"
                 WHERE fg_id = ${fg_id}
                   AND (${keys.map((k) => Prisma.sql`(month = ${k.month} AND year = ${k.year})`).reduce(
@@ -270,30 +274,38 @@ export const run = async (
                 ORDER BY month ASC, year ASC
                 FOR UPDATE
             `;
-            const lockedByPeriod = new Map<string, { base_forecast: number; additional_ratio: number }>();
+            const lockedByPeriod = new Map<string, { additional_ratio: number }>();
             for (const l of locked) {
                 lockedByPeriod.set(`${l.year}|${l.month}`, {
-                    base_forecast: Number(l.base_forecast),
                     additional_ratio: Number(l.additional_ratio ?? 0),
                 });
             }
 
+            // Only the actionable (M1) row ever folds safety terms into the
+            // formula, and M1 is always start_month/start_year — so only the
+            // anchor period's FGSafetyStock row is relevant here.
             const ss = await tx.fGSafetyStock.findFirst({
                 where: { fg_id, month: start_month, year: start_year },
                 select: { safety_stock_ratio: true, additional_ratio: true },
             });
-            const seed = ssSeed.get(fg_id)!;
-            const ssRatio = seed.ss_ratio;
             const addSsRatio = ss ? Number(ss.additional_ratio) : 0;
 
+            const seed = ssSeed.get(fg_id)!;
+            const baseSsRatio = Math.round(seed.ss_ratio * 100) / 100;
+
             const fgRows = batch.filter((r) => r.fg_id === fg_id);
+            const needProduceByPeriod = new Map<string, number>();
             const forecastValues = fgRows.map((r) => {
                 const lockedRow = lockedByPeriod.get(`${r.year}|${r.month}`);
-                const base = lockedRow ? lockedRow.base_forecast : r.base_forecast;
+                const base = r.base_forecast;
                 const addRatio = lockedRow ? lockedRow.additional_ratio : addRatioMap.get(`${r.fg_id}|${r.month}|${r.year}`) ?? 0;
-                const effectiveRatio = r.is_actionable ? ssRatio + addSsRatio + addRatio : addRatio;
+                const effectiveRatio = r.is_actionable ? baseSsRatio + addSsRatio + addRatio : addRatio;
                 const finalForecast = base * (1 + effectiveRatio / 100);
                 const needProduce = r.is_actionable ? Math.max(0, finalForecast - r.current_stock) : 0;
+                // Single source of truth for need_produce — FGSafetyStock's copy
+                // (below) reuses this instead of recomputing from a different
+                // ratio subset, so the two tables can never drift apart.
+                needProduceByPeriod.set(`${r.year}|${r.month}`, needProduce);
                 return Prisma.sql`(
                     ${r.fg_id}, ${r.month}, ${r.year},
                     ${r.trend}::"ForecastTrend", 'DRAFT'::"ForecastStatus",
@@ -337,11 +349,15 @@ export const run = async (
             const ssValues = fgRows
                 .filter((r) => affected.has(`${r.fg_id}|${r.month}|${r.year}`))
                 .map((r) => {
-                    const needProduce = r.is_actionable ? Math.max(0, r.base_forecast * (1 + (ssRatio + addSsRatio) / 100) - r.current_stock) : 0;
+                    const needProduce = needProduceByPeriod.get(`${r.year}|${r.month}`) ?? 0;
+                    // additional_ratio seeds a brand-new row only (ON CONFLICT DO
+                    // UPDATE below never touches this column, so an existing
+                    // period's value is always preserved). Only the anchor period
+                    // owns addSsRatio; other new rows start at 0, not a copy of M1's.
                     return Prisma.sql`(
                         ${r.fg_id}, ${r.month}, ${r.year},
                         ${seed.mae}, ${seed.ss_qty}, ${seed.ss_ratio}, ${seed.z_value}, ${seed.lead_time_used},
-                        ${seed.avg_forecast}, ${seed.total_forecast}, ${needProduce}, 0, now(), now()
+                        ${seed.avg_forecast}, ${seed.total_forecast}, ${needProduce}, ${r.is_actionable ? addSsRatio : 0}, now(), now()
                     )`;
                 });
             if (ssValues.length > 0) {
@@ -403,10 +419,13 @@ function buildForecastResponse(
         const perMonthAddRatio = Number(f?.additional_ratio ?? 0);
         const ssRatio = ss ? Number(ss.safety_stock_ratio) : 0;
         const addSsRatio = ss ? Number(ss.additional_ratio) : 0;
-        const isActionable = f?.is_actionable ?? false;
+        const isActionable = f?.is_actionable ?? (m.month === monthsWindow[0]!.month && m.year === monthsWindow[0]!.year);
         const finalFc: number | null = f
             ? Number(f.final_forecast)
-            : baseFc * (1 + (ssRatio + addSsRatio + perMonthAddRatio) / 100);
+            : (() => {
+                  const previewRatio = (isActionable ? ssRatio + addSsRatio : 0) + perMonthAddRatio;
+                  return baseFc * (1 + previewRatio / 100);
+              })();
         return {
             month: m.month, year: m.year, base_forecast: baseFc, final_forecast: finalFc,
             trend: (f?.trend ?? "STABLE") as "UP" | "DOWN" | "STABLE",
@@ -421,8 +440,11 @@ function buildForecastResponse(
         };
     });
 
-    const totalForecast = monthly_data.reduce((sum, m) => sum + m.final_forecast, 0);
+    const totalForecast = monthly_data.reduce((sum, m) => sum + (m.final_forecast ?? 0), 0);
     const anchorSs = ssByPeriod.get(`${monthsWindow[0]!.month}|${monthsWindow[0]!.year}`);
+    const anchorForecast = fgForecasts.find(
+        (x) => x.month === monthsWindow[0]!.month && x.year === monthsWindow[0]!.year,
+    );
     const safetyStockQty = anchorSs ? Number(anchorSs.safety_stock_quantity) : 0;
     const addSsRatioTop = anchorSs ? Number(anchorSs.additional_ratio) : 0;
 
@@ -431,7 +453,11 @@ function buildForecastResponse(
         z_value: Number(fg.forecast_param?.z_value ?? 1.65),
         lead_time: fg.forecast_param?.lead_time ?? 30,
         current_stock: currentStock,
-        need_produce: anchorSs ? Number(anchorSs.need_produce) : 0,
+        // Forecast.need_produce is the source of truth (full Mother Formula,
+        // manual ratio included); FGSafetyStock's copy is a mirror kept for
+        // safety-stock-summary queries, fall back to it only if the anchor's
+        // Forecast row doesn't exist yet.
+        need_produce: anchorForecast ? Number(anchorForecast.need_produce) : anchorSs ? Number(anchorSs.need_produce) : 0,
         total_forecast: totalForecast,
         safety_stock: safetyStockQty,
         total_demand: totalForecast + safetyStockQty,
@@ -626,29 +652,34 @@ export const updateManual = async (
             const addSsRatio = ss ? Number(ss.additional_ratio) : 0;
             const resolvedFinal = final_forecast !== undefined
                 ? final_forecast
-                : resolvedBase * (1 + (ssRatio + addSsRatio + resolvedRatio) / 100);
+                : existing.is_actionable
+                    ? resolvedBase * (1 + (ssRatio + addSsRatio + resolvedRatio) / 100)
+                    : resolvedBase * (1 + resolvedRatio / 100);
+            // need_produce must be recomputed from resolvedFinal on every
+            // mutation that changes it — otherwise it goes stale the moment
+            // this call diverges from whatever run() last persisted.
+            const stockAgg = await tx.fGStock.aggregate({
+                where: { fg_id, period_month: monthDate(year, month) },
+                _sum: { qty: true },
+            });
+            const currentStock = Number(stockAgg._sum.qty ?? 0);
+            const needProduce = existing.is_actionable ? Math.max(0, resolvedFinal - currentStock) : 0;
             const result = await tx.forecast.updateMany({
                 where: { fg_id, month, year, status: { not: "FINALIZED" } },
                 data: {
                     base_forecast: resolvedBase, final_forecast: resolvedFinal,
-                    additional_ratio: resolvedRatio, status: "ADJUSTED",
+                    additional_ratio: resolvedRatio, status: "ADJUSTED", need_produce: needProduce,
                     trend: trend(resolvedFinal, resolvedBase), adjusted_at: new Date(),
                     updated_by: actorEmail,
                 },
             });
             if (result.count === 0) throw new ConflictError(`Periode ${month}/${year} sudah di-finalize, reopen dulu`);
-
-            if (existing.is_actionable) {
-                await tx.fGSafetyStock.upsert({
-                    where: { fg_id_month_year: { fg_id, month, year } },
-                    create: {
-                        fg_id, month, year, mean_absolute_error: 0, safety_stock_quantity: 0,
-                        safety_stock_ratio: 0, z_value_used: 1.65, additional_ratio: 0,
-                        need_produce: 0,
-                    },
-                    update: {},
-                });
-            }
+            // Mirror into FGSafetyStock only if a row already exists — a
+            // manual-ratio edit must never create one (fix #5's invariant).
+            await tx.fGSafetyStock.updateMany({
+                where: { fg_id, month, year },
+                data: { need_produce: needProduce },
+            });
         });
     } catch (err) {
         if (err instanceof ConflictError) throw err;
@@ -676,19 +707,37 @@ export const upsertSafetyRatio = async (
                 throw new ConflictError(`Periode ${month}/${year} sudah di-finalize, reopen dulu`);
             }
             const resolvedBase = Number(existing.base_forecast);
-            const ss = await tx.fGSafetyStock.upsert({
+            // Read the system ratio before upserting — a brand-new row's
+            // safety_stock_ratio is always 0 (unknown until a run()), same
+            // value the old upsert-then-read sequence would have produced.
+            const existingSs = await tx.fGSafetyStock.findUnique({
+                where: { fg_id_month_year: { fg_id, month, year } },
+            });
+            const ssRatio = existingSs ? Number(existingSs.safety_stock_ratio) : 0;
+            const manualRatio = Number(existing.additional_ratio ?? 0);
+            const resolvedFinal = existing.is_actionable
+                ? resolvedBase * (1 + (ssRatio + add_ss_ratio + manualRatio) / 100)
+                : resolvedBase * (1 + manualRatio / 100);
+            // need_produce must be recomputed here too — it must match
+            // Forecast.need_produce exactly, not the stale value run() left.
+            const stockAgg = await tx.fGStock.aggregate({
+                where: { fg_id, period_month: monthDate(year, month) },
+                _sum: { qty: true },
+            });
+            const currentStock = Number(stockAgg._sum.qty ?? 0);
+            const needProduce = existing.is_actionable ? Math.max(0, resolvedFinal - currentStock) : 0;
+            await tx.fGSafetyStock.upsert({
                 where: { fg_id_month_year: { fg_id, month, year } },
                 create: {
                     fg_id, month, year, mean_absolute_error: 0, safety_stock_quantity: 0,
-                    safety_stock_ratio: 0, z_value_used: 1.65, additional_ratio: add_ss_ratio, need_produce: 0,
+                    safety_stock_ratio: 0, z_value_used: 1.65, additional_ratio: add_ss_ratio,
+                    need_produce: needProduce,
                 },
-                update: { additional_ratio: add_ss_ratio },
+                update: { additional_ratio: add_ss_ratio, need_produce: needProduce },
             });
-            const ssRatio = Number(ss.safety_stock_ratio);
-            const resolvedFinal = resolvedBase * (1 + (ssRatio + add_ss_ratio) / 100);
             const result = await tx.forecast.updateMany({
                 where: { fg_id, month, year, status: { not: "FINALIZED" } },
-                data: { final_forecast: resolvedFinal, status: "ADJUSTED", updated_by: actorEmail },
+                data: { final_forecast: resolvedFinal, need_produce: needProduce, status: "ADJUSTED", updated_by: actorEmail },
             });
             if (result.count === 0) throw new ConflictError(`Periode ${month}/${year} sudah di-finalize, reopen dulu`);
         });
@@ -707,9 +756,19 @@ export const finalize = async (
 ): Promise<ResponseForecastCountDTO> => {
     const month = Number(data.month);
     const year = Number(data.year);
-    const result = await prisma.forecast.updateMany({
-        where: { month, year, status: { in: ["DRAFT", "ADJUSTED"] } },
-        data: { status: "FINALIZED", updated_by: actorEmail },
+    const result = await prisma.$transaction(async (tx) => {
+        await tx.$queryRaw<Array<{ id: number }>>`
+            SELECT id FROM "forecasts"
+            WHERE month = ${month} AND year = ${year}
+              AND status IN ('DRAFT', 'ADJUSTED')
+            ORDER BY fg_id ASC
+            FOR UPDATE
+        `;
+        const updateResult = await tx.forecast.updateMany({
+            where: { month, year, status: { in: ["DRAFT", "ADJUSTED"] } },
+            data: { status: "FINALIZED", updated_by: actorEmail },
+        });
+        return updateResult;
     });
     return { count: result.count };
 };
@@ -739,18 +798,18 @@ export const resetByFg = async (
 };
 
 export const getSettingResponse = async (): Promise<ResponseForecastSettingDTO> => {
-    const setting = await prisma.$transaction(async (tx) => {
-        try {
-            return await tx.forecastSetting.upsert({
-                where: { id: 1 }, create: { id: 1, use_lead_time: false }, update: {},
-            });
-        } catch (err) {
-            if (isPrismaUniqueError(err)) {
-                return await tx.forecastSetting.findUniqueOrThrow({ where: { id: 1 } });
-            }
+    let setting: { use_lead_time: boolean; updated_by: string | null; updated_at: Date };
+    try {
+        setting = await prisma.forecastSetting.upsert({
+            where: { id: 1 }, create: { id: 1, use_lead_time: false }, update: {},
+        });
+    } catch (err) {
+        if (isPrismaUniqueError(err)) {
+            setting = await prisma.forecastSetting.findUniqueOrThrow({ where: { id: 1 } });
+        } else {
             throw err;
         }
-    });
+    }
     return { use_lead_time: setting.use_lead_time, updated_by: setting.updated_by, updated_at: setting.updated_at };
 };
 
@@ -758,21 +817,30 @@ export const updateSetting = async (
     body: RequestForecastSettingDTO,
     actorEmail: string,
 ): Promise<ResponseForecastSettingDTO> => {
-    const setting = await prisma.$transaction(async (tx) => {
-        try {
-            return await tx.forecastSetting.upsert({
+    let setting: { use_lead_time: boolean; updated_by: string | null; updated_at: Date };
+    try {
+        setting = await prisma.$transaction(async (tx) =>
+            tx.forecastSetting.upsert({
                 where: { id: 1 },
                 create: { id: 1, use_lead_time: body.use_lead_time, updated_by: actorEmail },
                 update: { use_lead_time: body.use_lead_time, updated_by: actorEmail },
-            });
-        } catch (err) {
-            if (isPrismaUniqueError(err)) {
-                return await tx.forecastSetting.update({
-                    where: { id: 1 }, data: { use_lead_time: body.use_lead_time, updated_by: actorEmail },
-                });
-            }
+            }),
+        );
+    } catch (err) {
+        if (isPrismaUniqueError(err)) {
+            // The loser of a concurrent first-create race still owns a write —
+            // `update` here (not findUniqueOrThrow) so this caller's
+            // use_lead_time/actorEmail actually lands instead of silently
+            // reading back whatever the winner wrote.
+            setting = await prisma.$transaction(async (tx) =>
+                tx.forecastSetting.update({
+                    where: { id: 1 },
+                    data: { use_lead_time: body.use_lead_time, updated_by: actorEmail },
+                }),
+            );
+        } else {
             throw err;
         }
-    });
+    }
     return { use_lead_time: setting.use_lead_time, updated_by: setting.updated_by, updated_at: setting.updated_at };
 };

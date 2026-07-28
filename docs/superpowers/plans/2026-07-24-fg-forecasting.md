@@ -23,13 +23,33 @@
       upsert prevents overwrite of existing finalized rows and serializes
       concurrent creators; finalize-on-empty is still a no-op, not a durable
       period lock.
-3. **SOP gates carried from the spec** (full detail in the spec's two SOP Compliance tables): functional service exports only (no static class), only `forecast.service.ts` imports Prisma (D1), every mutation handler passes `actorEmail` as the final service argument and calls `logActivity` after service success (R002), parameterized raw SQL only (never `$executeRawUnsafe`), `sendSuccess` from `lib/api.response.ts` rather than raw `c.json` (R004), RBAC test fixtures use `is_system: false` (per `rbac-permissions` — `is_system: true` bypasses all permission checks, so a 403 fixture using it would silently pass for the wrong reason), no explicit `any`/`Record<string, any>` anywhere (R001/F001), `useMutation` hooks named `useForm*`/`useAction*` with explicit `<ResponseDTO, ApiClientError, RequestDTO>` generics (F002/F004), no local Zod mirrors on the FE — import from `@erp/shared` (F005, BLOCKING).
+3. **SOP gates carried from the spec** (full detail in the spec's two SOP Compliance tables): functional service exports only (no static class), only `forecast.service.ts` imports Prisma (D1), every mutation handler passes `actorEmail` as the final service argument and calls `logActivity` after service success (R002), parameterized raw SQL only (never `$executeRawUnsafe`), `sendSuccess` from `lib/api.response.ts` rather than raw `c.json` (R004), RBAC test fixtures use `is_system: false` (per `rbac-permissions` — `is_system: true` bypasses all permission checks, so a 403 fixture using it would silently pass for the wrong reason), no explicit `any`/`Record<string, any>` anywhere (R001/F001), `useMutation` hooks named `useForm*`/`useAction*` with explicit `<ResponseDTO, ApiClientError, RequestDTO>` generics (F002/F004), no local Zod mirrors on the FE — import from `@erp/shared` (F005, BLOCKING), and the FE manual-update service/hook signatures use an inline exactly-one union for `final_forecast` versus `additional_ratio`.
 4. **lead_time unit = days, default 30** (confirmed with user; the pre-existing `FinishGoodForecastParam.lead_time` column default of `14` is corrected to `30` in Task 1).
-5. **FE Reference-Alignment Addendum (2026-07-27, Tasks 7c/13/14b/17b/18c/18d/19c/22b).** Keep all seven-model and FE synchronization work intact. Task 18c needs Task 13's `add_ss_ratio`/`sales_history` response fields. Tasks 18c, 18d, and 19c remain one atomic FE batch. This correction is docs-only and does not use an external bug catalog.
-6. **Final persistence and ratio contract.** `Forecast` is one mutable row per `(fg_id, month, year)` with no revision history. `Forecast.additional_ratio` is the monthly manual forecast ratio; `FGSafetyStock.additional_ratio` is independent `add_ss_ratio`; `FGSafetyStock.safety_stock_ratio` is system-owned. Calculated final is `base × (1 + (safety_stock_ratio + add_ss_ratio + Forecast.additional_ratio)/100)`. Direct `final_forecast` is stored exactly and preserves base/ratios. `system_ratio` is descriptive percentage points, computed as `((forecast - lastActual) / lastActual) * 100`, and never enters the formula.
+5. **FE Reference-Alignment Addendum (2026-07-27, Tasks 7c/13/14b/17b/17c/18c/18d/19c/22b).** Keep all seven-model and FE synchronization work intact. Task 17c is the final Query Hooks contract and supersedes conflicting snippets in Tasks 16/17/17b. Task 18c needs Task 13's `add_ss_ratio`/`sales_history` response fields. Tasks 18c, 18d, and 19c remain one atomic FE batch. This correction is docs-only and does not use an external bug catalog.
+6. **Final persistence and ratio contract.** `Forecast` is one mutable row per `(fg_id, month, year)` with no revision history. `Forecast.additional_ratio` is the monthly manual forecast ratio; `FGSafetyStock.additional_ratio` is independent `add_ss_ratio`; `FGSafetyStock.safety_stock_ratio` is system-owned. **Amended (reference-alignment, safety terms M1-only):** calculated final is `is_actionable ? base × (1 + (safety_stock_ratio + add_ss_ratio + Forecast.additional_ratio)/100) : base × (1 + Forecast.additional_ratio/100)` — the safety terms enter the formula only for the actionable (M1) row, in `run`, `updateManual`, and `upsertSafetyRatio` alike; see Task 5 (`lockedBatch`, line ~1719) and Task 7d (`calculatedFinal`, line ~2876) for the implemented gate and the correction note explaining why the earlier ungated version was wrong. `need_produce` on both `Forecast` and `FGSafetyStock` is computed once from this same gated final and reused (never recomputed independently from a narrower ratio subset) — see the spec's "Need produce" section. Direct `final_forecast` is stored exactly and preserves base/ratios. `system_ratio` is descriptive percentage points, computed as `((forecast - lastActual) / lastActual) * 100`, and never enters the formula.
 7. **Test infrastructure.** Forecast service/routes use preload-managed real PostgreSQL and Redis, never `mock.module` Prisma/Redis. `DATABASE_URL` fails fast; `ARCH_ONLY=1` is structural only. Fixtures use unique service/route prefixes, FK-order cleanup, and deterministic `ForecastSetting(id=1)` restoration in `beforeEach` and `afterEach`.
 8. **Compilation batches.** Tasks 6+13 are one atomic read-response batch. Tasks 7+7c+7d are one atomic service-hardening batch before controller work. Tasks 18c+18d+19c are one atomic FE batch. Intermediate snippets inside a batch are not commit/type-check boundaries; compile and commit only at the stated batch close.
 9. **RBAC rollout and token propagation.** `packages/shared/src/rbac/permissions.ts` is the only permission registry. Do not grant forecast permissions implicitly to the existing non-system `staff` position; administrators assign the required subset through `PUT /rbac/positions/:id/permissions`. System positions continue to rely on the authoritative `is_system` bypass (seeded `ALL_PERM_KEYS` is only belt-and-braces). Position permission changes take effect after token refresh or login because permissions are embedded in PASETO claims; real-time propagation/revocation is out of scope.
+10. **Final FE contract gate.** Task 17c is the only active query/hook contract for Tasks 18 onward. Tasks 18, 18b, 19, 19b, 20, and 21 below contain historical scaffolding where marked; do not execute their superseded snippets independently. The executable FE sequence is Task 18c + 18d + 19c, followed by the final UI/security/testing consistency gates.
+
+---
+
+## SOP Compliance — Frontend (`docs/conventions/frontend-sop-design-rules.md`)
+
+| Rule (ID) | Applies? | Plan enforcement |
+|---|---|---|
+| Type safety — no `any`, `as any`, `Record<string, any>`, bare `Function` (F001) | yes | Tasks 14–23 use shared DTOs and typed Router/Query APIs; final gate runs FE conventions and TypeScript. |
+| Return type `unknown` — use specific DTO (F006) | yes | Task 15 gives every exported service function an explicit shared DTO return type. |
+| Mutation-hook naming (F002) | yes | Task 17 uses only `useFormForecast*` and `useAction*Forecast` mutation names. |
+| Component ≤400 lines (F003, advisory) | advisory | Tasks 18c/18d split columns, month cell, ratio popover, and dialogs into focused files. |
+| `useMutation` explicit generic (F004) | yes | Task 17 supplies `<ResponseDTO, ApiClientError, Variables>` for every mutation. |
+| No schema mirror — import from `@erp/shared` (F005, BLOCKING) | yes | Task 14b deletes the re-export-only FE schema and updates every consumer to direct shared imports. |
+| No cross-feature `.service.ts` import (FS1) | yes | Forecast service is self-contained; query hooks import only `forecast.service.ts`. |
+| Layer direction (FL1-FL3) | yes | Task order and imports remain service → queries → hooks → components; route consumes queries/components only. |
+| Leaf-prefix naming (FN1) | yes | Flat root feature uses `forecast.service.ts`, `forecast.queries.ts`, and `use.forecast.ts` without repeated ancestor prefixes. |
+| Query factory/cache identity (`frontend-query-hooks`) | yes | Task 17c makes `forecastQueries` the sole key/function owner and normalizes route search before both loader and hook consume it. |
+| Hook split and URL table state (`frontend-query-hooks`) | yes | Task 17c implements READ/WRITE/ACTION/TableState/Query-wrapper, `skipToken`, complete URL controls, mount-safe debounce, and prefix invalidation. |
+| Frontend tests (`frontend-testing`) | yes | Tasks 15, 17c, 22, and 22b cover service, query factories/hooks, and user-visible component behavior with Vitest + RTL. |
 
 ---
 
@@ -56,6 +76,8 @@
 - `apps/web/src/features/forecast/forecast.service.ts`
 - `apps/web/src/features/forecast/forecast.queries.ts`
 - `apps/web/src/features/forecast/use.forecast.ts`
+- `apps/web/src/test/forecast/forecast.queries.test.ts`
+- `apps/web/src/test/forecast/use.forecast.test.tsx`
 - `apps/web/src/features/forecast/components/index.tsx` (list page shell — toolbar + table, no columns)
 - `apps/web/src/features/forecast/components/columns.tsx` (period-grid `ColumnDef[]` factory — Task 18c)
 - `apps/web/src/features/forecast/components/forecast-month-cell.tsx` (Task 18c)
@@ -1694,7 +1716,12 @@ export const run = async (
             const manual = lockedManualRatio.get(`${row.fg_id}|${row.month}|${row.year}`) ?? 0;
             const addSafety = lockedSafetyRatio.get(key) ?? 0;
             const safety = systemSafetyRatio.get(key) ?? 0;
-            const finalForecast = row.base_forecast * (1 + (safety + addSafety + manual) / 100);
+            // Safety terms are M1-only (reference-aligned): non-actionable months
+            // (M2..horizon) never carry safety_stock_ratio/add_ss_ratio, only the
+            // per-month manual ratio.
+            const finalForecast = row.is_actionable
+                ? row.base_forecast * (1 + (safety + addSafety + manual) / 100)
+                : row.base_forecast * (1 + manual / 100);
             const currentStock = stockMap.get(row.fg_id) ?? 0;
             return {
                 ...row,
@@ -2846,8 +2873,12 @@ export const finalize = async (
 - [ ] **Step 3: Replace manual and safety mutations with independent ownership**
 
 ```ts
-const calculatedFinal = (base: number, safety: number, addSafety: number, manual: number): number =>
-    base * (1 + (safety + addSafety + manual) / 100);
+// Safety terms (safety + addSafety) only apply to the actionable (M1) row —
+// mirrors the reference implementation and run()'s lockedBatch gate. A
+// non-actionable row's final_forecast is manual-ratio only.
+const calculatedFinal = (
+    base: number, safety: number, addSafety: number, manual: number, isActionable: boolean,
+): number => isActionable ? base * (1 + (safety + addSafety + manual) / 100) : base * (1 + manual / 100);
 
 export const updateManual = async (
     body: Required<Pick<RequestForecastDTO, "fg_id" | "month" | "year">> &
@@ -2871,6 +2902,7 @@ export const updateManual = async (
         Number(ss?.safety_stock_ratio ?? 0),
         Number(ss?.additional_ratio ?? 0),
         manual,
+        forecast.is_actionable,
     );
     await tx.forecast.update({
         where: { id: forecast.id },
@@ -2914,6 +2946,7 @@ export const upsertSafetyRatio = async (
             final_forecast: calculatedFinal(
                 Number(forecast.base_forecast), Number(ss.safety_stock_ratio),
                 Number(ss.additional_ratio), Number(forecast.additional_ratio ?? 0),
+                forecast.is_actionable,
             ),
             status: "ADJUSTED", adjusted_at: new Date(), updated_by: actorEmail,
         },
@@ -2924,7 +2957,21 @@ export const upsertSafetyRatio = async (
 
 Direct-final updates omit `base_forecast` and `additional_ratio`; manual-ratio
 updates never write safety stock; safety updates never write
-`Forecast.additional_ratio`.
+`Forecast.additional_ratio`. Neither mutation is itself restricted to the
+actionable period — calling either against a non-actionable month is accepted
+and still persists the ratio value (for later reference / audit) — but
+`calculatedFinal`'s `isActionable` gate means the safety terms never enter
+that row's `final_forecast` unless the target row is the actionable one.
+
+> **Correction (post-Task-7d, reference alignment):** the original Task 7d
+> `calculatedFinal` applied `safety + addSafety` unconditionally to every
+> period. Cross-checking against the reference `PERFORMENCE` codebase and the
+> shipped FE preview (`ManualOverrideCell`, actionable month only) showed this
+> was wrong — `run()`'s own `lockedBatch` (Task 5, above) already gated safety
+> terms to the actionable row, so `updateManual`/`upsertSafetyRatio` computing
+> an ungated result was a formula mismatch: editing a non-actionable month
+> could silently pull in a safety ratio `run()` never included for that month.
+> The gate above is the corrected, currently-shipped behavior.
 
 - [ ] **Step 4: Make both cleanup functions atomic and typed**
 
@@ -3805,8 +3852,74 @@ schema files."
 
 **Files:**
 - Create: `apps/web/src/features/forecast/forecast.service.ts`
+- Test: `apps/web/src/test/forecast/forecast.service.test.ts`
 
-- [ ] **Step 1: Write the service**
+- [ ] **Step 1: Write failing service tests**
+
+Mock `apiFetch` and cover every exported service function. Assert exact path,
+HTTP method, body/query forwarding, return propagation, and unmodified
+`ApiClientError` propagation. At minimum include `list`, `run`, both valid
+manual-update variants, `upsertSafetyRatio`, `finalize`, `deleteByPeriod`,
+`resetByFg`, `getSetting`, and `updateSetting`.
+
+Add compile-time assertions for the manual-update variable contract:
+
+```ts
+if (false) {
+  // @ts-expect-error exactly one override field is required
+  const missingOverride: Parameters<typeof forecastService.manualUpdate>[0] = {
+    fg_id: FG_ID,
+    month: 1,
+    year: 2026,
+  };
+
+  // @ts-expect-error final_forecast and additional_ratio are mutually exclusive
+  const conflictingOverrides: Parameters<typeof forecastService.manualUpdate>[0] = {
+    fg_id: FG_ID,
+    month: 1,
+    year: 2026,
+    final_forecast: 100,
+    additional_ratio: 5,
+  };
+
+  void missingOverride;
+  void conflictingOverrides;
+}
+```
+
+Representative endpoint tests:
+
+```ts
+it("routes safety ratio", async () => {
+  apiFetchMock.mockResolvedValueOnce({ message: "updated" });
+  await forecastService.upsertSafetyRatio({
+    fg_id: FG_ID,
+    month: 1,
+    year: 2026,
+    add_ss_ratio: 5,
+  });
+  expect(apiFetchMock).toHaveBeenCalledWith("/forecast/safety-ratio", {
+    method: "PATCH",
+    json: { fg_id: FG_ID, month: 1, year: 2026, add_ss_ratio: 5 },
+  });
+});
+
+it("propagates ApiClientError without wrapping it", async () => {
+  const error = new ApiClientError(409, "Periode sudah di-finalize");
+  apiFetchMock.mockRejectedValueOnce(error);
+  await expect(
+    forecastService.finalize({ month: 1, year: 2026 }),
+  ).rejects.toBe(error);
+});
+```
+
+- [ ] **Step 2: Run tests to verify the new cases fail**
+
+Run: `cd apps/web && bunx vitest run src/test/forecast/forecast.service.test.ts`
+Expected: FAIL because uncovered endpoint routing and the exactly-one manual
+contract have not been implemented yet.
+
+- [ ] **Step 3: Write the service**
 
 ```ts
 // apps/web/src/features/forecast/forecast.service.ts
@@ -3846,7 +3959,16 @@ export const run = (
 // the list/detail query to see the new final_forecast, not read it off this response.
 export const manualUpdate = (
     body: Required<Pick<RequestForecastDTO, "fg_id" | "month" | "year">> &
-        Pick<RequestForecastDTO, "final_forecast" | "additional_ratio">,
+        (
+            | {
+                  final_forecast: NonNullable<RequestForecastDTO["final_forecast"]>;
+                  additional_ratio?: never;
+              }
+            | {
+                  final_forecast?: never;
+                  additional_ratio: NonNullable<RequestForecastDTO["additional_ratio"]>;
+              }
+        ),
 ): Promise<ResponseForecastMutationDTO> =>
     apiFetch(`${BASE}/manual-update`, { method: "PATCH", json: body });
 
@@ -3870,15 +3992,25 @@ export const updateSetting = (body: RequestForecastSettingDTO): Promise<Response
     apiFetch(`${BASE}/settings`, { method: "PUT", json: body });
 ```
 
-- [ ] **Step 2: Type-check**
+Keep this file transport-only: `apiFetch` forwards DTO values, unwraps the API
+envelope, and propagates `ApiClientError`. Do not selectively call
+`QueryForecastSchema.parse()` or endpoint-specific runtime parsers in only some
+service functions. URL search validation belongs to the TanStack route,
+form validation uses the shared schema at the form boundary, and backend route
+validation remains authoritative for every HTTP request.
 
-Run: `cd apps/web && bunx tsc --noEmit 2>&1 | rtk grep forecast.service`
-Expected: no output.
+- [ ] **Step 4: Run service tests and type-check**
 
-- [ ] **Step 3: Commit**
+Run: `cd apps/web && bunx vitest run src/test/forecast/forecast.service.test.ts`
+Expected: all forecast service tests pass.
+
+Run: `cd apps/web && bunx tsc --noEmit`
+Expected: no TypeScript errors.
+
+- [ ] **Step 5: Commit**
 
 ```bash
-git add apps/web/src/features/forecast/forecast.service.ts
+git add apps/web/src/features/forecast/forecast.service.ts apps/web/src/test/forecast/forecast.service.test.ts
 git commit -m "feat(forecast): FE service layer"
 ```
 
@@ -4036,7 +4168,21 @@ export function useFormForecastManualUpdate() {
     const setNotif = useSetAtom(notificationAtom);
     const setError = useSetAtom(errorAtom);
     const invalidate = useInvalidateForecast();
-    return useMutation<ResponseForecastMutationDTO, ApiClientError, Required<Pick<RequestForecastDTO, "fg_id" | "month" | "year">> & Pick<RequestForecastDTO, "final_forecast" | "additional_ratio">>({
+    return useMutation<
+        ResponseForecastMutationDTO,
+        ApiClientError,
+        Required<Pick<RequestForecastDTO, "fg_id" | "month" | "year">> &
+            (
+                | {
+                      final_forecast: NonNullable<RequestForecastDTO["final_forecast"]>;
+                      additional_ratio?: never;
+                  }
+                | {
+                      final_forecast?: never;
+                      additional_ratio: NonNullable<RequestForecastDTO["additional_ratio"]>;
+                  }
+            )
+    >({
         mutationKey: ["forecast", "manual-update"],
         mutationFn: (body) => forecastService.manualUpdate(body),
         onSuccess: () => {
@@ -4147,6 +4293,10 @@ an explicit <ResponseDTO, ApiClientError, RequestDTO> generic (F004)."
 
 **REQUIRED SKILL:** `frontend-query-hooks`
 
+**Historical incremental step:** This records the first period/horizon extension.
+Task 17c supersedes its implementation and testing instructions; do not commit
+Task 17b independently when executing the final plan.
+
 **Context:** `QueryForecastSchema` already has `horizon`/`start_month`/`start_year`
 fields, but `useForecastTableState` (Task 17) never exposes a way to set
 them — the reference's toolbar Period + Horizon `Select`s have nothing to
@@ -4157,13 +4307,11 @@ month/year and horizon 12 when absent from the URL.
 **Files:**
 - Modify: `apps/web/src/features/forecast/use.forecast.ts`
 
-- [ ] **Step 1: Write the failing test**
+- [ ] **Step 1: Defer implementation to the final Query Hooks task**
 
-There's no existing hook-level test file for `use.forecast.ts` — this
-addendum doesn't add one (component-level coverage lands in Task 22b via
-`ForecastList`, which exercises `useForecastTableState` indirectly through
-the toolbar `Select`s). Skip straight to implementation; Task 22b's test
-is the regression guard.
+Do not use component mocks as a substitute for hook coverage. Task 17c adds the
+dedicated failing hook tests and implements period/horizon together with the
+complete URL-state contract.
 
 - [ ] **Step 2: Extend `useForecastTableState`**
 
@@ -4246,12 +4394,223 @@ horizon/start_month/start_year but nothing on the FE could set them."
 
 ---
 
+### Task 17c: FE Query Hooks — SOP hardening and dedicated tests
+
+**REQUIRED SKILL:** `frontend-query-hooks`, `frontend-testing`, `frontend-type-safety`
+
+**Supersedes:** conflicting implementation details in Tasks 16, 17, and 17b.
+The earlier snippets default period/horizon only inside the component hook,
+which gives the loader and component different query keys and causes a second
+fetch after hydration. They also navigate on the debounce effect's initial
+emission, resetting a deep-linked page to 1, expose no setters for status/sort/
+page-size, omit the required Query-wrapper split, and explicitly skip hook-level
+tests. This task is the final Query Hooks contract.
+
+**Files:**
+- Modify: `apps/web/src/features/forecast/forecast.queries.ts`
+- Modify: `apps/web/src/features/forecast/use.forecast.ts`
+- Modify: `apps/web/src/app/(application)/forecast/index.tsx`
+- Modify: `apps/web/src/features/forecast/components/index.tsx`
+- Create: `apps/web/src/test/forecast/forecast.queries.test.ts`
+- Create: `apps/web/src/test/forecast/use.forecast.test.tsx`
+
+- [ ] **Step 1: Write failing query-factory tests**
+
+Create `forecast.queries.test.ts`. Mock `forecast.service.ts`, then assert:
+
+```ts
+const params = {
+  page: 2,
+  take: 50,
+  sortBy: "need_produce" as const,
+  sortOrder: "desc" as const,
+  horizon: 6,
+  start_month: 1,
+  start_year: 2026,
+};
+
+expect(forecastKeys.list(params)).toEqual(["forecast", "list", params]);
+const queryClient = new QueryClient({
+  defaultOptions: { queries: { retry: false } },
+});
+await queryClient.fetchQuery(forecastQueries.list(params));
+expect(listMock).toHaveBeenCalledWith(params);
+expect(forecastQueries.setting().queryKey).toEqual(["forecast", "settings"]);
+```
+
+Also test the pure normalizer with a fixed date:
+
+```ts
+expect(normalizeForecastQuery({}, new Date("2026-07-15T00:00:00Z"))).toEqual({
+  page: 1,
+  take: 25,
+  sortBy: "code",
+  sortOrder: "asc",
+  horizon: 12,
+  start_month: 7,
+  start_year: 2026,
+});
+```
+
+- [ ] **Step 2: Write failing hook tests**
+
+Create a jsdom `use.forecast.test.tsx` using `renderHook`, a retry-disabled
+`QueryClientProvider`, `JotaiProvider`, fake timers for the 500 ms debounce,
+and mocked `useSearch`/`useNavigate`. Cover these behaviors explicitly:
+
+1. `useForecast(undefined)` does not call `forecastService.list`, including
+   after `refetch()`; this proves `skipToken` guards manual refetch.
+2. `useForecast(normalizedParams)` delegates once and reads the same cache entry
+   pre-seeded with `forecastQueries.list(normalizedParams)`.
+3. `useForecastQuery` returns `data = response.items` and `meta = response`.
+4. Mounting with `{ search: "parfum", page: 4 }` does not navigate after timers
+   advance while the input remains unchanged.
+5. Changing search navigates once after 500 ms with `page: 1`; changing status,
+   sort, page size, horizon, or start period also resets page to 1. `setPage`
+   changes only page.
+6. Every mutation delegates the exact variable object, success invalidates
+   `forecastKeys.all`, and failures preserve `ApiClientError` while writing the
+   global error notification.
+
+- [ ] **Step 3: Run the focused tests and confirm RED**
+
+Run:
+
+```bash
+cd apps/web
+bunx vitest run src/test/forecast/forecast.queries.test.ts src/test/forecast/use.forecast.test.tsx
+```
+
+Expected: FAIL because the key factory, normalizer, Query-wrapper, complete
+table-state API, and dedicated tests do not exist yet.
+
+- [ ] **Step 4: Add canonical forecast keys, normalizer, and query options**
+
+Implement in `forecast.queries.ts`:
+
+```ts
+export const forecastKeys = {
+  all: ["forecast"] as const,
+  list: (params: QueryForecastDTO) => [...forecastKeys.all, "list", params] as const,
+  setting: () => [...forecastKeys.all, "settings"] as const,
+};
+
+export function normalizeForecastQuery(
+  params: QueryForecastDTO,
+  now = new Date(),
+): QueryForecastDTO {
+  return {
+    ...params,
+    page: params.page ?? 1,
+    take: params.take ?? 25,
+    sortBy: params.sortBy ?? "code",
+    sortOrder: params.sortOrder ?? "asc",
+    horizon: params.horizon ?? 12,
+    start_month: params.start_month ?? now.getMonth() + 1,
+    start_year: params.start_year ?? now.getFullYear(),
+  };
+}
+
+export const forecastQueries = {
+  list: (params: QueryForecastDTO) =>
+    queryOptions({
+      queryKey: forecastKeys.list(params),
+      queryFn: () => forecastService.list(params),
+    }),
+  setting: () =>
+    queryOptions({
+      queryKey: forecastKeys.setting(),
+      queryFn: () => forecastService.getSetting(),
+    }),
+};
+```
+
+The normalizer is pure and accepts `now` only to make the current-period default
+deterministic in tests. It does not mutate the caller's object.
+
+- [ ] **Step 5: Normalize route search before loader deps**
+
+Change the list route to:
+
+```tsx
+validateSearch: (search) =>
+  normalizeForecastQuery(QueryForecastSchema.parse(search)),
+loaderDeps: ({ search }) => ({ search }),
+loader: ({ context, deps }) =>
+  context.queryClient.ensureQueryData(forecastQueries.list(deps.search)),
+```
+
+Import `normalizeForecastQuery` beside `forecastQueries`. The hook must consume
+`useSearch` as already normalized route output and must not add defaults again.
+
+- [ ] **Step 6: Complete the five-way hook split**
+
+Keep `useForecast` and `useForecastSetting` as READ hooks. Add:
+
+```ts
+export function useForecastQuery(params: QueryForecastDTO) {
+  const query = useForecast(params);
+  return {
+    data: query.forecasts?.items ?? [],
+    meta: query.forecasts,
+    ...query,
+  };
+}
+```
+
+Update `useForecastTableState` to return `setStatus`, `onSort`, `setPageSize`,
+`setHorizon`, and `setStartPeriod`. All except `setPage` reset page to 1. The
+debounce effect must compare `debouncedSearch` with `search.search ?? ""` and
+return without navigation when equal. Use typed `useSearch({ from: ROUTE_ID })`
+directly; do not add `as QueryForecastDTO` or suppress hook dependency lint.
+Use `forecastKeys.all` in `useInvalidateForecast`.
+
+Update `ForecastList` to consume `useForecastQuery(table.queryParams)`, pass
+`data` to the table, pass `meta?.total`, and wire page-size/sort controls to the
+table-state setters instead of no-op handlers. `DataTable` emits raw column IDs,
+so map `fg_code` to API `sortBy: "code"` and `need_produce` to
+`sortBy: "need_produce"`; mark every other column `enableSorting: false`.
+Pass controlled `sorting` back as `{ id: sortBy === "code" ? "fg_code" :
+"need_produce", desc: sortOrder === "desc" }`. Add a status filter bound to
+`setStatus`; do not expose a dead setter with no UI consumer.
+
+- [ ] **Step 7: Run focused tests and type-check**
+
+Run:
+
+```bash
+cd apps/web
+bunx vitest run src/test/forecast/forecast.queries.test.ts src/test/forecast/use.forecast.test.tsx
+bunx tsc --noEmit
+```
+
+Expected: both test files pass and TypeScript reports no errors.
+
+- [ ] **Step 8: Commit**
+
+```bash
+git add apps/web/src/features/forecast/forecast.queries.ts \
+  apps/web/src/features/forecast/use.forecast.ts \
+  "apps/web/src/app/(application)/forecast/index.tsx" \
+  apps/web/src/features/forecast/components/index.tsx \
+  apps/web/src/test/forecast/forecast.queries.test.ts \
+  apps/web/src/test/forecast/use.forecast.test.tsx
+git commit -m "fix(forecast): harden FE query hooks and URL state"
+```
+
+---
+
 ### Task 18: FE UI — List page
 
 **REQUIRED SKILL:** `frontend-ui-design`
 
 **Files:**
 - Create: `apps/web/src/features/forecast/components/index.tsx`
+
+**Historical scaffold:** Task 17c supersedes this task's original data-hook and table-state
+snippet. Do not use `useForecast` directly, local defaults, or the flat table as the final
+implementation. Task 18c/18d provide the active period-grid implementation and Task 17c's
+`useForecastQuery`/normalized `queryParams` contract must be preserved.
 
 - [ ] **Step 1: Write the list component**
 
@@ -4346,6 +4705,11 @@ Spec Product Decision #3 requires "full parity... manual override (`updateManual
 **Files:**
 - Create: `apps/web/src/features/forecast/components/manual-override-cell.tsx`
 - Modify: `apps/web/src/features/forecast/components/index.tsx`
+
+**Superseded implementation:** This task documents the originally missing UI consumer only.
+Do not create or commit `manual-override-cell.tsx`, and do not use its direct-value input or
+`window.confirm()` snippet. Task 18c replaces it with the period-grid and
+`AddRatioPopover`; Task 18d replaces reset confirmation with `ResetConfirmDialog`.
 
 - [ ] **Step 1: Write the editable cell**
 
@@ -4518,8 +4882,15 @@ export function AddRatioPopover({ fg_id, fg_name, month, children }: Props) {
         }
     }, [open, month.additional_ratio]);
 
+    // Correction (reference alignment): safety terms are M1-only. The shipped
+    // component adds an early return — `if (!month.is_actionable) return
+    // <span>{month.final_forecast}</span>` before this point — so the popover
+    // (and this preview math) is only ever reached for the actionable row.
+    // Without that guard, a non-actionable month's preview would include
+    // safety_stock_ratio/add_ss_ratio that the BE Mother Formula never applies
+    // there, and the popover would lie to the user (see Task 7c's note above).
     const ratio = parseFloat(inputVal) || 0;
-    const effectiveRatio = month.safety_stock_ratio + month.add_ss_ratio + ratio;
+    const effectiveRatio = month.is_actionable ? month.safety_stock_ratio + month.add_ss_ratio + ratio : ratio;
     const previewFinal = Math.round(month.base_forecast * (1 + effectiveRatio / 100));
 
     const handleSave = () => {
@@ -5049,7 +5420,7 @@ const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Se
 export function ForecastList() {
     usePageTitle("Forecast FG");
     const table = useForecastTableState();
-    const { forecasts, isLoading, isError } = useForecast(table.queryParams);
+    const { data, meta, isLoading, isError } = useForecastQuery(table.queryParams);
     const [runOpen, setRunOpen] = useState(false);
     const [finalizeOpen, setFinalizeOpen] = useState(false);
     const [safetyRatioRow, setSafetyRatioRow] = useState<ResponseForecastDTO | null>(null);
@@ -5204,6 +5575,11 @@ forecast-reset.dialog.tsx UX."
 
 **Files:**
 - Create: `apps/web/src/features/forecast/components/run-dialog.tsx`
+
+**Historical scaffold:** The Step 1 dialog is superseded by Task 19c. Do not execute or
+commit the version without `model_used`, optional `fg_id`/`fg_name`, or the corrected
+`handleApiFormError(err, form.setError)` call. Task 19c is the only active run-dialog
+implementation and must consume the Task 17c hook contract.
 
 - [ ] **Step 1: Write the dialog**
 
@@ -5567,6 +5943,11 @@ had no UI consumer. Period-level toolbar action, gated forecast:finalize."
 **Files:**
 - Create: `apps/web/src/features/forecast/components/settings-page.tsx`
 
+**Active security requirement:** The route guard is only a UX guard. The mutation control
+itself must be wrapped in `<Can perm={PERMISSIONS.forecast.settingsManage}>`; unauthorized
+users must not receive an enabled settings switch. The component must render loading,
+error, and unavailable-setting states without attempting a mutation.
+
 - [ ] **Step 1: Write the settings page**
 
 ```tsx
@@ -5574,23 +5955,29 @@ had no UI consumer. Period-level toolbar action, gated forecast:finalize."
 import { useForecastSetting, useFormForecastSettings } from "../use.forecast";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
+import { Can } from "@/components/auth/can";
+import { PERMISSIONS } from "@/shared/permissions";
 
 export function ForecastSettingsPage() {
-    const { data: setting, isLoading } = useForecastSetting();
+    const { data: setting, isLoading, isError } = useForecastSetting();
     const updateSetting = useFormForecastSettings();
 
-    if (isLoading || !setting) return <p className="p-6 text-sm text-zinc-500">Memuat...</p>;
+    if (isLoading) return <p className="p-6 text-sm text-muted-foreground">Memuat...</p>;
+    if (isError) return <p className="p-6 text-sm text-destructive">Pengaturan forecast gagal dimuat.</p>;
+    if (!setting) return <p className="p-6 text-sm text-muted-foreground">Pengaturan belum tersedia.</p>;
 
     return (
         <div className="flex flex-col gap-4 p-6">
             <h1 className="text-xl font-semibold text-zinc-900 dark:text-zinc-50">Pengaturan Forecast</h1>
             <div className="flex items-center gap-3 rounded-lg border border-zinc-200 p-4 dark:border-zinc-800">
-                <Switch
-                    id="use_lead_time"
-                    checked={setting.use_lead_time}
-                    onCheckedChange={(checked) => updateSetting.mutate({ use_lead_time: checked })}
-                    disabled={updateSetting.isPending}
-                />
+                <Can perm={PERMISSIONS.forecast.settingsManage}>
+                    <Switch
+                        id="use_lead_time"
+                        checked={setting.use_lead_time}
+                        onCheckedChange={(checked) => updateSetting.mutate({ use_lead_time: checked })}
+                        disabled={updateSetting.isPending}
+                    />
+                </Can>
                 <Label htmlFor="use_lead_time">
                     Masukkan lead_time ke formula safety stock (z_value × MAE × √(lead_time/30))
                 </Label>
@@ -5622,6 +6009,12 @@ git commit -m "feat(forecast): FE settings page (lead_time toggle)"
 - Create: `apps/web/src/app/(application)/forecast/index.tsx`
 - Create: `apps/web/src/app/(application)/forecast/settings.tsx`
 - Modify: `apps/web/src/components/layout/sidebar.config.ts`
+
+**Final-contract note:** Task 17c owns the list route's search normalization and loader
+identity. The original list-route snippet below is historical scaffolding; the active route
+must use `normalizeForecastQuery(QueryForecastSchema.parse(search))` before `loaderDeps` and
+must pass the normalized `deps.search` to `forecastQueries.list()`. Do not reintroduce the
+un-normalized `QueryForecastSchema.parse(search)` implementation.
 
 - [ ] **Step 1: Write the list route**
 
@@ -5802,6 +6195,30 @@ and reset/finalize controls. It must not introduce a second or partial fixture.
 **Files:**
 - Modify: `apps/web/src/test/forecast/components/forecast-list.test.tsx`
 
+**Required coverage expansion:** The component test is an interaction and permission
+test, not only a render smoke test. Keep the typed complete fixture, but add user-visible
+assertions for the following behaviors:
+
+- toolbar Period, Horizon, status, search, sort, and page-size controls call the matching
+  Task 17c table-state setter and reset page where required;
+- clicking an editable period cell opens the add-ratio popover, shows the Mother Formula
+  preview using `safety_stock_ratio + add_ss_ratio + additional_ratio`, and submits exactly
+  one `additional_ratio` payload;
+- a `FINALIZED` period is rendered read-only and does not open the popover;
+- `%SAFETY` opens the dialog pre-filled from `row.add_ss_ratio`, and save delegates the
+  exact `{ fg_id, month, year, add_ss_ratio }` payload;
+- reset and finalize controls open their confirmation dialogs and invoke their hooks only
+  after confirmation;
+- users without `run`, `adjust`, or `finalize` permission do not see enabled mutation
+  controls. The settings component gets a separate permission test for
+  `settingsManage`, including the read-only/hidden control state;
+- loading, error, and empty list states render stable user-facing text and no mutation
+  controls are accidentally enabled while data is unavailable.
+
+Use `userEvent` for interactions, semantic queries (`getByRole`, `getByLabelText`), and
+mock only the auth capability and external service boundary. Do not replace the component
+with mocks of the period cells/dialogs; the test must exercise their composed behavior.
+
 - [ ] **Step 1: Extend the Task 22 test using its existing typed fixture**
 
 ```tsx
@@ -5918,7 +6335,14 @@ access — replaced with a complete ResponseForecastDTO fixture."
 
 - [ ] **Step 1: Run the skill against the new feature**
 
-Invoke `frontend-security-review` against `apps/web/src/features/forecast/**` and `apps/web/src/app/(application)/forecast/**`. Focus areas: no token/PII logged in `console`, settings toggle gated by `<Can perm={PERMISSIONS.forecast.settingsManage}>` at the component level (not just the route guard) since `beforeLoad` guards are best-effort per `require-permission.ts`'s own doc comment.
+Invoke `frontend-security-review` against `apps/web/src/features/forecast/**` and `apps/web/src/app/(application)/forecast/**`. Review and record explicit pass/fail results for:
+
+- every mutation control has a matching `<Can>`: run, per-period add-ratio, `%SAFETY`, reset, finalize, and settings; route `beforeLoad` remains only a UX guard;
+- `handleApiFormError(err, form.setError)` is used where field-level errors are possible, and every mutation handles `ApiClientError` through the shared error/notification path;
+- no access/refresh token, PASETO, PII, or forecast payload is written to `localStorage`, `sessionStorage`, URL fragments, or `console` logs; horizon and table state remain non-sensitive URL state only;
+- no user-controlled value is used as an unchecked redirect, raw HTML, or unsafe URL; no `dangerouslySetInnerHTML` is introduced;
+- no new `VITE_*` secret is added; `apiFetch` remains the only auth/refresh boundary and query retry behavior does not retry 401/403/429;
+- Zod validation is treated as UX validation only; mutation errors from the backend remain visible to the user.
 
 - [ ] **Step 2: Fix any findings inline, re-run affected tests**
 
@@ -5992,6 +6416,52 @@ bunx turbo run gate
 Expected: PASS with no failures. The repository gate does **not** run the API
 full behavioral test suite; Steps 4 and 5 are mandatory and cannot be inferred
 from this gate.
+
+### Task 23c: Final FE plan/spec consistency review
+
+**REQUIRED SKILL:** `frontend-dev-flow`, `frontend-ui-design`, `frontend-testing`,
+`frontend-security-review`, `frontend-type-safety`, `writing-plans`
+
+This is a document gate, not an implementation step. It must be completed after the
+FE design/security/test tasks are reviewed and before any claim that the feature is
+complete.
+
+- [ ] **Step 1: Verify Task 17c is the final data-layer contract**
+
+Confirm every Task 18+ instruction uses `forecastKeys`, `normalizeForecastQuery`, the
+normalized route `validateSearch`/`loaderDeps`, `useForecastQuery`, the complete URL table
+state setters, API sort mapping (`fg_code` → `code`), and `forecastKeys.all` invalidation.
+Any earlier snippet that uses local defaults inside the hook, direct `useForecast` list
+unpacking, an `as QueryForecastDTO` cast, a duplicate query key, or a no-op setter must be
+marked **historical/superseded** or removed from the active execution path.
+
+- [ ] **Step 2: Verify final UI coverage**
+
+Check the active task sequence explicitly covers period-grid, toolbar Period/Horizon/status/
+sorting/page-size controls, add-ratio popover and Mother Formula preview, `%SAFETY` dialog,
+reset confirmation dialog, global/per-FG run dialog, and finalize dialog. Confirm the old
+`manual-override-cell.tsx` and `window.confirm()` snippets are historical only and that
+Task 18c + 18d + 19c are executed as one FE UI batch.
+
+- [ ] **Step 3: Verify final testing coverage**
+
+Confirm dedicated hook/query tests remain separate from component tests. Component tests
+must cover interaction, permission-gated controls, finalized read-only behavior, loading,
+error, and empty states. Settings permission behavior must be tested at component level;
+route-guard tests alone are insufficient.
+
+- [ ] **Step 4: Verify final security/type-safety instructions**
+
+Confirm the plan requires component-level `<Can>` guards, shared `handleApiFormError` usage,
+no token/sensitive-data exposure, no unsafe rendering/redirects/secrets, explicit mutation
+generics, and no unchecked casts in production feature code.
+
+- [ ] **Step 5: Record the review result**
+
+The result must state: **design and SSR/data-layer instructions were reviewed and updated;
+SSR was not executed**. Do not mark any implementation checkbox complete, do not claim tests
+passed, and do not describe source code as implemented unless a separate execution session
+actually performed and verified it.
 
 ---
 

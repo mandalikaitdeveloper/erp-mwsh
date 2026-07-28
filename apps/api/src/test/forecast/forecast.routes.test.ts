@@ -334,3 +334,9 @@ describe("PUT /api/app/forecast/settings", () => {
         expect(res.status).toBe(403);
     });
 });
+
+afterEach(async () => {
+    await prisma.forecastSetting.upsert({
+        where: { id: 1 }, create: { id: 1, use_lead_time: false }, update: { use_lead_time: false },
+    });
+});
