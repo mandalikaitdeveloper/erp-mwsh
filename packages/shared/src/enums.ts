@@ -19,6 +19,19 @@ export const WAREHOUSE_TYPE = ["FINISH_GOODS", "RAW_MATERIAL"] as const;
 export const OUTLET_TYPE = ["RETAIL", "ONLINE", "POPUP"] as const;
 export const LogActivities = ["CREATE", "UPDATE", "DELETE", "CLEAN", "LOGIN", "LOGOUT"] as const;
 
+export const FORECAST_TREND = ["UP", "DOWN", "STABLE"] as const;
+export const FORECAST_STATUS = ["DRAFT", "FINALIZED", "ADJUSTED"] as const;
+export const FORECAST_MODEL = [
+  "SIMPLE_MOVING_AVERAGE",
+  "WEIGHTED_MOVING_AVERAGE",
+  "EXPONENTIAL_SMOOTHING",
+  "HOLT_WINTERS",
+  "LINEAR_REGRESSION",
+  "ETS",
+  "THETA",
+  "AUTO",
+] as const;
+
 // z.enum wrappers + DTOs
 export const StatusEnumSchema = z.enum(STATUS);
 export const FGStatusEnumSchema = z.enum(FG_STATUS);
@@ -36,6 +49,9 @@ export const MovementRefTypeEnumSchema = z.enum(MOVEMENT_REF_TYPE);
 export const WarehouseTypeEnumSchema = z.enum(WAREHOUSE_TYPE);
 export const OutletTypeEnumSchema = z.enum(OUTLET_TYPE);
 export const LogActivitiesEnumSchema = z.enum(LogActivities);
+export const ForecastTrendEnumSchema = z.enum(FORECAST_TREND);
+export const ForecastStatusEnumSchema = z.enum(FORECAST_STATUS);
+export const ForecastModelEnumSchema = z.enum(FORECAST_MODEL);
 
 export type StatusEnumDTO = z.infer<typeof StatusEnumSchema>;
 export type FGStatusEnumDTO = z.infer<typeof FGStatusEnumSchema>;
@@ -46,3 +62,6 @@ export type SupplierCurrencyDTO = z.infer<typeof SupplierCurrencyEnumSchema>;
 export type WarehouseTypeDTO = z.infer<typeof WarehouseTypeEnumSchema>;
 export type OutletTypeDTO = z.infer<typeof OutletTypeEnumSchema>;
 export type LogActivitiesDTO = z.infer<typeof LogActivitiesEnumSchema>;
+export type ForecastTrendDTO = z.infer<typeof ForecastTrendEnumSchema>;
+export type ForecastStatusDTO = z.infer<typeof ForecastStatusEnumSchema>;
+export type ForecastModelDTO = z.infer<typeof ForecastModelEnumSchema>;

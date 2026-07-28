@@ -8,6 +8,7 @@ import inventoryRoute from "./inventory/inventory.route.js";
 import supplierRoute from "./suppliers/supplier.route.js";
 import warehouseRoute from "./warehouse/warehouse.route.js";
 import outletRoute from "./outlet/outlet.route.js";
+import forecastRoute from "./forecast/forecast.route.js";
 import { authenticate } from "../../middleware/auth.js";
 import { requireActive } from "../../middleware/active.js";
 
@@ -22,4 +23,5 @@ appRoutes.route("/inventory", inventoryRoute);
 appRoutes.route("/suppliers", supplierRoute);
 appRoutes.route("/warehouse", warehouseRoute);
 appRoutes.route("/outlet", outletRoute);
+appRoutes.route("/forecast", forecastRoute);
 export default appRoutes;

@@ -233,12 +233,14 @@ model FinishGood {
   updated_at  DateTime  @updatedAt
   deleted_at  DateTime?
 
-  category       FinishGoodCategory?      @relation(fields: [category_id], references: [id])
-  size           FinishGoodSize?          @relation(fields: [size_id], references: [id])
-  unit           Unit?                    @relation(fields: [unit_id], references: [id])
-  forecast_param FinishGoodForecastParam?
-  fg_stocks      FGStock[]
-  fg_issuances   FGIssuance[]
+  category         FinishGoodCategory?      @relation(fields: [category_id], references: [id])
+  size             FinishGoodSize?          @relation(fields: [size_id], references: [id])
+  unit             Unit?                    @relation(fields: [unit_id], references: [id])
+  forecast_param   FinishGoodForecastParam?
+  forecasts        Forecast[]
+  fg_safety_stocks FGSafetyStock[]
+  fg_stocks        FGStock[]
+  fg_issuances     FGIssuance[]
 
   @@index([category_id])
   @@index([size_id])
@@ -253,7 +255,7 @@ model FinishGood {
 model FinishGoodForecastParam {
   fg_id                   String   @id
   z_value                 Decimal  @default(1.65) @db.Decimal(5, 2)
-  lead_time               Int      @default(14)
+  lead_time               Int      @default(30)
   distribution_percentage Decimal  @default(0) @db.Decimal(5, 2)
   safety_percentage       Decimal  @default(0) @db.Decimal(5, 2)
   created_at              DateTime @default(now())
@@ -262,6 +264,68 @@ model FinishGoodForecastParam {
   fg FinishGood @relation(fields: [fg_id], references: [id], onDelete: Cascade)
 
   @@map("finish_good_forecast_params")
+}
+
+model Forecast {
+  id               Int            @id @default(autoincrement())
+  fg_id            String         @db.VarChar(36)
+  month            Int            @db.SmallInt
+  year             Int            @db.SmallInt
+  trend            ForecastTrend  @default(STABLE)
+  model_used       ForecastModel  @default(LINEAR_REGRESSION)
+  status           ForecastStatus @default(DRAFT)
+  base_forecast    Decimal        @db.Decimal(18, 2)
+  final_forecast   Decimal        @db.Decimal(18, 2)
+  system_ratio     Decimal?       @db.Decimal(7, 2)
+  additional_ratio Decimal?       @db.Decimal(7, 2)
+  absolute_error   Decimal?       @db.Decimal(18, 2)
+  need_produce     Decimal        @default(0) @db.Decimal(18, 2)
+  is_actionable    Boolean        @default(false)
+  forecast_for     DateTime       @db.Date
+  generated_in     DateTime       @db.Date
+  adjusted_at      DateTime?
+  updated_by       String?        @db.VarChar(100)
+  created_at       DateTime       @default(now())
+  updated_at       DateTime       @updatedAt
+
+  fg FinishGood @relation(fields: [fg_id], references: [id], onDelete: Cascade)
+
+  @@unique([fg_id, month, year])
+  @@index([status, year, month])
+  @@index([year, month, need_produce])
+  @@map("forecasts")
+}
+
+model FGSafetyStock {
+  id                    Int      @id @default(autoincrement())
+  fg_id                 String   @db.VarChar(36)
+  month                 Int      @db.SmallInt
+  year                  Int      @db.SmallInt
+  mean_absolute_error   Decimal  @db.Decimal(18, 2)
+  safety_stock_quantity Decimal  @db.Decimal(18, 2)
+  safety_stock_ratio    Decimal  @db.Decimal(18, 2)
+  z_value_used          Decimal  @db.Decimal(5, 2)
+  lead_time_used        Int?
+  additional_ratio      Decimal  @default(0) @db.Decimal(7, 2)
+  avg_forecast          Decimal? @db.Decimal(18, 2)
+  total_forecast        Decimal? @db.Decimal(18, 2)
+  need_produce          Decimal  @default(0) @db.Decimal(18, 2)
+  created_at            DateTime @default(now())
+  updated_at            DateTime @updatedAt
+
+  fg FinishGood @relation(fields: [fg_id], references: [id], onDelete: Cascade)
+
+  @@unique([fg_id, month, year])
+  @@map("fg_safety_stocks")
+}
+
+model ForecastSetting {
+  id            Int      @id @default(1)
+  use_lead_time Boolean  @default(false)
+  updated_by    String?  @db.VarChar(100)
+  updated_at    DateTime @updatedAt
+
+  @@map("forecast_settings")
 }
 
 model FGSheetSyncFailure {
@@ -628,4 +692,27 @@ model RMIssuance {
   @@index([rm_id, year, month])
   @@index([channel_id, year, month])
   @@map("rm_issuances")
+}
+
+enum ForecastTrend {
+  UP
+  DOWN
+  STABLE
+}
+
+enum ForecastStatus {
+  DRAFT
+  FINALIZED
+  ADJUSTED
+}
+
+enum ForecastModel {
+  SIMPLE_MOVING_AVERAGE
+  WEIGHTED_MOVING_AVERAGE
+  EXPONENTIAL_SMOOTHING
+  HOLT_WINTERS
+  LINEAR_REGRESSION
+  ETS
+  THETA
+  AUTO
 }

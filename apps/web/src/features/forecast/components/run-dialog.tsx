@@ -1,0 +1,100 @@
+// apps/web/src/features/forecast/components/run-dialog.tsx
+import { useEffect } from "react";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { Play } from "lucide-react";
+import type { z } from "zod";
+import { RequestForecastSchema } from "@erp/shared/forecast/forecast.schema";
+import { FORECAST_MODEL } from "@erp/shared/enums";
+import { useActionRunForecast } from "../use.forecast";
+import { handleApiFormError } from "@/lib/utils/error";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Form } from "@/components/ui/form/main";
+import { SelectForm } from "@/components/ui/form/select";
+import { Button } from "@/components/ui/button";
+import { FORECAST_MONTH_NAMES } from "./period-label";
+
+const runForecastSchema = RequestForecastSchema
+    .pick({ fg_id: true, start_month: true, start_year: true, horizon: true, model_used: true })
+    .required({ start_month: true, start_year: true });
+type RunForecastForm = z.infer<typeof runForecastSchema>;
+const MONTH_OPTIONS = FORECAST_MONTH_NAMES.map((label, index) => ({ label, value: index + 1 }));
+const HORIZON_OPTIONS = Array.from({ length: 12 }, (_, index) => ({ label: `${index + 1} Bulan`, value: index + 1 }));
+const MODEL_OPTIONS = FORECAST_MODEL.map((model) => ({ label: model.replace(/_/g, " "), value: model }));
+
+type Props = {
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+    fg_id?: string;
+    fg_name?: string;
+};
+
+export function RunForecastDialog({ open, onOpenChange, fg_id, fg_name }: Props) {
+    const now = new Date();
+    const runForecast = useActionRunForecast();
+    const yearOptions = Array.from({ length: 101 }, (_, index) => ({ label: String(2000 + index), value: 2000 + index }));
+    const defaults = (): RunForecastForm => ({
+        start_month: now.getMonth() + 1,
+        start_year: now.getFullYear(),
+        horizon: 12,
+        model_used: "AUTO",
+        fg_id,
+    });
+    const form = useForm<z.input<typeof runForecastSchema>, unknown, RunForecastForm>({
+        resolver: zodResolver(runForecastSchema),
+        defaultValues: defaults(),
+    });
+
+    // Re-seed the form (including fg_id) every time the dialog opens — the
+    // same instance is reused for both the toolbar's global run (no fg_id)
+    // and a per-row run (fg_id set), so stale values from a previous open
+    // must not leak across uses. fg_name is display-only, not a dependency.
+    useEffect(() => {
+        if (open) form.reset(defaults());
+    }, [open, fg_id, form]);
+
+    const onSubmit = form.handleSubmit((values) => {
+        runForecast.mutate(values, {
+            onSuccess: () => onOpenChange(false),
+            onError: (err) => handleApiFormError(err, form.setError),
+        });
+    });
+
+    return (
+        <Dialog open={open} onOpenChange={onOpenChange}>
+            <DialogContent className="max-w-md">
+                <DialogHeader className="flex flex-row items-center gap-3">
+                    <div className="p-2.5 bg-primary/10 rounded-md">
+                        <Play className="w-5 h-5 text-primary" />
+                    </div>
+                    <div>
+                        <DialogTitle className="text-base font-bold text-slate-800">
+                            {fg_id ? `Run Forecast — ${fg_name}` : "Run Forecast"}
+                        </DialogTitle>
+                        <p className="text-[11px] text-slate-500">
+                            {fg_id ? "Jalankan forecasting engine untuk FG ini." : "Jalankan forecasting engine untuk semua FG aktif."}
+                        </p>
+                    </div>
+                </DialogHeader>
+                <Form methods={form} onSubmit={onSubmit} className="flex flex-col gap-4">
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                        <SelectForm name="start_month" control={form.control} label="Bulan Mulai" options={MONTH_OPTIONS} error={form.formState.errors.start_month} required />
+                        <SelectForm name="start_year" control={form.control} label="Tahun Mulai" options={yearOptions} error={form.formState.errors.start_year} canSearching required />
+                    </div>
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                        <SelectForm name="horizon" control={form.control} label="Horizon" options={HORIZON_OPTIONS} error={form.formState.errors.horizon} />
+                        <SelectForm name="model_used" control={form.control} label="Model" options={MODEL_OPTIONS} error={form.formState.errors.model_used} />
+                    </div>
+                    <div className="flex justify-end gap-2 border-t pt-4">
+                        <Button type="button" variant="ghost" size="sm" className="w-1/4 font-bold text-slate-500" onClick={() => onOpenChange(false)}>
+                            Batal
+                        </Button>
+                        <Button type="submit" size="sm" disabled={runForecast.isPending} className="w-1/2 font-bold">
+                            {runForecast.isPending ? "Menjalankan..." : "Run Forecast"}
+                        </Button>
+                    </div>
+                </Form>
+            </DialogContent>
+        </Dialog>
+    );
+}

@@ -220,7 +220,7 @@ async function main() {
     console.log("Seeding positions...");
     await prisma.position.upsert({
         where: { slug: "superadmin" },
-        update: { permissions: ALL_PERM_KEYS },
+        update: { permissions: ALL_PERM_KEYS, is_system: true },
         create: {
             division_id: systemDiv.id,
             name: "Super Admin",

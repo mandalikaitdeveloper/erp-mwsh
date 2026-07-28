@@ -1,7 +1,42 @@
-import { SyntaxKind, type Project } from "ts-morph";
-import { type ConventionRule, type Violation, schemaFiles } from "./_shared.js";
+import { SyntaxKind, type Project, type SourceFile } from "ts-morph";
+import { type ConventionRule, type Violation, schemaFiles, serviceFiles, violation } from "./_shared.js";
 
 const DTO_PAIR_NAME = /^(Request|Response|Query|Param)[A-Z][A-Za-z]*Schema$/;
+const DERIVATIVE_TYPE = /^(Request|Query)|(?:Body|Query)$/;
+
+const checkServiceContractExports = (sf: SourceFile): Violation[] => {
+    const violations: Violation[] = [];
+    const sharedSchemaImports = new Set(
+        sf.getImportDeclarations()
+            .filter((declaration) => declaration.getModuleSpecifierValue().startsWith("@erp/shared/"))
+            .flatMap((declaration) => declaration.getNamedImports())
+            .map((namedImport) => namedImport.getName()),
+    );
+
+    for (const declaration of sf.getExportDeclarations()) {
+        for (const namedExport of declaration.getNamedExports()) {
+            if (!sharedSchemaImports.has(namedExport.getName()) || !namedExport.getName().endsWith("Schema")) continue;
+            violations.push(violation(
+                "F005",
+                "error",
+                namedExport,
+                "Service consumers must import shared schemas directly from @erp/shared, not re-export them",
+            ));
+        }
+    }
+
+    for (const alias of sf.getTypeAliases()) {
+        if (!alias.isExported() || !DERIVATIVE_TYPE.test(alias.getName())) continue;
+        violations.push(violation(
+            "F005",
+            "error",
+            alias,
+            "Keep derivative request/query types inline in consumer signatures; do not export named service aliases",
+        ));
+    }
+
+    return violations;
+};
 
 export const f005: ConventionRule = {
     id: "F005",
@@ -27,6 +62,9 @@ export const f005: ConventionRule = {
                     });
                 }
             }
+        }
+        for (const sf of serviceFiles(project)) {
+            violations.push(...checkServiceContractExports(sf));
         }
         return violations;
     },

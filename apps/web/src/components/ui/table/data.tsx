@@ -389,7 +389,7 @@ export function DataTable<TData, TValue>({
             </div>
 
             {/* MAIN TABLE CONTAINER */}
-            <div className="relative rounded border border-x-0 bg-white shadow-sm overflow-hidden">
+            <div className="relative overflow-hidden rounded border border-border bg-white shadow-sm">
                 {/* Floating Selection toolbar */}
                 {renderSelectedActions && Object.keys(rowSelection).length > 0 && (
                     <div className="absolute left-14 top-16 z-50 animate-in fade-in slide-in-from-left-4 duration-300 pointer-events-none">
@@ -415,7 +415,7 @@ export function DataTable<TData, TValue>({
                     ref={containerRef}
                     className="overflow-auto max-h-[600px] scrollbar-thin scrollbar-thumb-border"
                 >
-                    <table className="w-full border-collapse border-spacing-0 border-x">
+                    <table className="w-full border-collapse border border-border">
                         <thead className="sticky top-0 z-30 bg-white border-b shadow-sm">
                             {table.getHeaderGroups().map((headerGroup) => (
                                 <Reorder.Group
@@ -433,7 +433,7 @@ export function DataTable<TData, TValue>({
                                             as="th"
                                             className={cn(
                                                 "sticky top-0 px-4 py-3 text-left text-[10px] font-black uppercase tracking-wider",
-                                                "bg-slate-50 border-b text-slate-500",
+                                                "border-b border-r border-border bg-slate-50 text-slate-500",
                                                 "transition-colors duration-200",
                                                 enableReorder && "cursor-grab active:cursor-grabbing",
                                                 header.column.id === "select" ? 
@@ -480,7 +480,7 @@ export function DataTable<TData, TValue>({
                                                 <td
                                                     key={cell.id}
                                                     className={cn(
-                                                        "px-4 py-3 text-[11px] whitespace-nowrap text-foreground/80 border-b",
+                                                        "border-b border-r border-border px-4 py-3 text-[11px] whitespace-nowrap text-foreground/80",
                                                         cell.column.id === "select" ?
                                                             "w-10 px-2 text-center sticky left-0 z-5 bg-white group-hover:bg-slate-50 transition-colors shadow-[2px_0_5px_-2px_rgba(0,0,0,0.05)]" :
                                                             "",
@@ -498,7 +498,7 @@ export function DataTable<TData, TValue>({
                                             <tr>
                                                 <td
                                                     colSpan={row.getVisibleCells().length}
-                                                    className="bg-slate-50/50 p-0 border-b border-border"
+                                                    className="border-b border-r border-border bg-slate-50/50 p-0"
                                                 >
                                                     {renderSubComponent(row.original)}
                                                 </td>
@@ -510,7 +510,7 @@ export function DataTable<TData, TValue>({
                                 <tr>
                                     <td
                                         colSpan={table.getAllLeafColumns().length}
-                                        className="h-40 text-center"
+                                        className="h-40 border-b border-r border-border text-center"
                                     >
                                         <div className="flex flex-col items-center justify-center gap-2 text-muted-foreground">
                                             <Inbox className="h-8 w-8 opacity-30" />

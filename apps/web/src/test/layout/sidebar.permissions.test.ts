@@ -138,6 +138,24 @@ describe("sidebar permission filtering", () => {
         expect(titles.has("Inventory")).toBe(false);
     });
 
+    it("shows Forecast settings for a settings-only user", () => {
+        const groups = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.forecast.settingsManage]));
+        const titles = titlesOf(groups);
+
+        expect(titles.has("Forecast")).toBe(true);
+        expect(titles.has("Pengaturan")).toBe(true);
+        expect(titles.has("Daftar Forecast")).toBe(false);
+    });
+
+    it("shows Forecast list but not settings for a read-only user", () => {
+        const groups = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.forecast.read]));
+        const titles = titlesOf(groups);
+
+        expect(titles.has("Forecast")).toBe(true);
+        expect(titles.has("Daftar Forecast")).toBe(true);
+        expect(titles.has("Pengaturan")).toBe(false);
+    });
+
     it("shows Suppliers and General only for a holder of supplier:read", () => {
         const can = canFrom([PERMISSIONS.supplier.read]);
         const titles = titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, can));
