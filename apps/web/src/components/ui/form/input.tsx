@@ -58,6 +58,7 @@ export function InputForm({
                             onWheel={(e) => props.type === "number" && e.currentTarget.blur()}
                             className={cn(
                                 "border-border shadow-none h-9 text-sm focus-visible:ring-1 focus-visible:ring-primary/40",
+                                suffix && !showVisibilityToggle && "pr-10",
                                 className,
                                 error && "border-red-500"
                             )}

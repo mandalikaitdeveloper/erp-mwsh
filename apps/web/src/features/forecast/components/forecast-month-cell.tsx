@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
 import { AddRatioPopover } from "./add-ratio-popover";
+import { formatForecastPeriod } from "./period-label";
 import type { ResponseForecastDTO } from "@erp/shared/forecast/forecast.schema";
 
 type Period = { month: number; year: number };
@@ -16,8 +17,13 @@ export function ForecastMonthCell({ period, row }: { period: Period; row: Respon
 
     if (!found) {
         return (
-            <div className="flex items-center justify-center min-w-[64px] h-9 rounded-md border border-transparent bg-muted/20">
-                <span className="text-[10px] text-muted-foreground/50 italic">-</span>
+            <div className="flex min-w-[64px] flex-col items-center gap-1">
+                <span className="text-[9px] font-medium text-muted-foreground">
+                    {formatForecastPeriod(period.month, period.year)}
+                </span>
+                <div className="flex h-9 w-full items-center justify-center rounded-md border border-transparent bg-muted/20">
+                    <span className="text-[10px] text-muted-foreground/50 italic">-</span>
+                </div>
             </div>
         );
     }
@@ -54,46 +60,78 @@ export function ForecastMonthCell({ period, row }: { period: Period; row: Respon
     );
 
     const tooltip = (
-        <TooltipContent side="top" className="w-56 p-3 flex flex-col gap-1">
-            <p className="text-[10px] uppercase font-bold text-muted-foreground border-b pb-1">
-                {String(period.month).padStart(2, "0")}/{period.year}
-            </p>
-            <div className="flex justify-between text-xs">
-                <span>Base Forecast</span>
-                <span className="font-mono">{found.base_forecast.toLocaleString("id-ID")}</span>
+        <TooltipContent side="top" sideOffset={8} variant="light" className="w-72 overflow-hidden p-0 text-left">
+            <div className="flex items-center justify-between border-b border-border bg-slate-50/70 px-3 py-2.5">
+                <div>
+                    <p className="text-[9px] font-black uppercase tracking-widest text-muted-foreground">Periode Forecast</p>
+                    <p className="mt-0.5 text-xs font-bold text-foreground">{formatForecastPeriod(period.month, period.year)}</p>
+                </div>
+                {found.status && (
+                    <span
+                        className={cn(
+                            "rounded-full border px-2 py-0.5 text-[9px] font-black uppercase tracking-widest",
+                            found.status === "FINALIZED" && "border-emerald-200 bg-emerald-50 text-emerald-700",
+                            found.status === "ADJUSTED" && "border-amber-200 bg-amber-50 text-amber-700",
+                            found.status === "DRAFT" && "border-slate-200 bg-slate-50 text-slate-600",
+                        )}
+                    >
+                        {found.status}
+                    </span>
+                )}
             </div>
-            {found.actual_sales != null && (
-                <div className="flex justify-between text-xs">
-                    <span>Actual Sales</span>
-                    <span className="font-mono text-blue-600">{found.actual_sales.toLocaleString("id-ID")}</span>
+
+            <div className="space-y-2 px-3 py-3">
+                <div className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1.5 text-[10px]">
+                    <span className="text-muted-foreground">Base Forecast</span>
+                    <span className="font-mono font-bold tabular-nums text-foreground">{found.base_forecast.toLocaleString("id-ID")}</span>
+                    <span className="text-muted-foreground">Safety Stock Ratio</span>
+                    <span className="font-mono font-bold tabular-nums text-amber-700">{found.safety_stock_ratio >= 0 ? "+" : ""}{found.safety_stock_ratio}%</span>
+                    <span className="text-muted-foreground">Add Safety Ratio</span>
+                    <span className="font-mono font-bold tabular-nums text-amber-700">{found.add_ss_ratio >= 0 ? "+" : ""}{found.add_ss_ratio}%</span>
+                    <span className="text-muted-foreground">Manual Ratio</span>
+                    <span className={cn("font-mono font-bold tabular-nums", found.additional_ratio >= 0 ? "text-emerald-700" : "text-rose-700")}>{found.additional_ratio >= 0 ? "+" : ""}{found.additional_ratio}%</span>
+                    {found.actual_sales != null && (
+                        <>
+                            <span className="text-muted-foreground">Actual Sales</span>
+                            <span className="font-mono font-bold tabular-nums text-blue-700">{found.actual_sales.toLocaleString("id-ID")}</span>
+                        </>
+                    )}
+                </div>
+
+                <div className="flex items-end justify-between border-t border-border pt-2">
+                    <div>
+                        <p className="text-[9px] font-bold uppercase tracking-wider text-muted-foreground">Final Forecast</p>
+                        {found.model_used && <p className="mt-0.5 text-[9px] font-bold text-purple-700">Model {found.model_used.replace(/_/g, " ")}</p>}
+                    </div>
+                    <span className="font-mono text-lg font-black tabular-nums text-primary">{Math.round(finalFc).toLocaleString("id-ID")}</span>
+                </div>
+            </div>
+
+            {!locked && canAdjust && (
+                <div className="border-t border-border bg-slate-50/70 px-3 py-2 text-center text-[9px] font-medium text-muted-foreground">
+                    Klik nilai untuk mengubah Add Ratio
                 </div>
             )}
-            {found.model_used && (
-                <div className="flex justify-between text-[10px] text-indigo-600 font-bold">
-                    <span>Engine</span>
-                    <span>{found.model_used.replace(/_/g, " ")}</span>
-                </div>
-            )}
-            <div className="flex justify-between text-xs text-primary font-bold border-t pt-1">
-                <span>Final Forecast</span>
-                <span className="font-mono">{Math.round(finalFc).toLocaleString("id-ID")}</span>
-            </div>
-            {!locked && canAdjust && <p className="text-[9px] text-muted-foreground italic text-center">Klik untuk set Add Ratio</p>}
         </TooltipContent>
     );
 
     return (
-        <TooltipProvider>
-            <Tooltip delayDuration={300}>
-                {locked || !canAdjust ? (
-                    <TooltipTrigger asChild><div>{cell}</div></TooltipTrigger>
-                ) : (
-                    <AddRatioPopover fg_id={row.fg_id} fg_name={row.fg_name} month={found}>
+        <div className="flex min-w-[64px] flex-col items-center gap-1">
+            <span className="text-[9px] font-medium text-muted-foreground">
+                {formatForecastPeriod(period.month, period.year)}
+            </span>
+            <TooltipProvider>
+                <Tooltip delayDuration={300}>
+                    {locked || !canAdjust ? (
                         <TooltipTrigger asChild><div>{cell}</div></TooltipTrigger>
-                    </AddRatioPopover>
-                )}
-                {tooltip}
-            </Tooltip>
-        </TooltipProvider>
+                    ) : (
+                        <AddRatioPopover fg_id={row.fg_id} fg_name={row.fg_name} month={found}>
+                            <TooltipTrigger asChild><div>{cell}</div></TooltipTrigger>
+                        </AddRatioPopover>
+                    )}
+                    {tooltip}
+                </Tooltip>
+            </TooltipProvider>
+        </div>
     );
 }

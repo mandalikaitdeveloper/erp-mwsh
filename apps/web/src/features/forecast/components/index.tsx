@@ -1,24 +1,33 @@
 // apps/web/src/features/forecast/components/index.tsx
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Search, Play, Lock } from "lucide-react";
 import { usePageTitle } from "@/components/providers/page-title";
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { SelectFilter } from "@/components/ui/form/select";
 import { Label } from "@/components/ui/label";
 import { DataTable } from "@/components/ui/table/data";
+import { getSelectedIds } from "@/components/ui/table/export";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
+import type { RowSelectionState } from "@tanstack/react-table";
 import { useForecastQuery, useForecastTableState } from "../use.forecast";
 import { RunForecastDialog } from "./run-dialog";
 import { FinalizeForecastDialog } from "./finalize-dialog";
 import { SafetyRatioDialog } from "./safety-ratio-dialog";
+import { BulkResetConfirmDialog } from "./bulk-reset-confirm-dialog";
 import { getForecastColumns } from "./columns";
+import { FORECAST_MONTH_NAMES } from "./period-label";
 import type { ResponseForecastDTO } from "@erp/shared/forecast/forecast.schema";
 
-const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+const STATUS_OPTIONS = [
+    { label: "Draft", value: "DRAFT" },
+    { label: "Adjusted", value: "ADJUSTED" },
+    { label: "Finalized", value: "FINALIZED" },
+];
 
 export function ForecastList() {
     usePageTitle("Forecast FG");
@@ -27,7 +36,15 @@ export function ForecastList() {
     const [runOpen, setRunOpen] = useState(false);
     const [finalizeOpen, setFinalizeOpen] = useState(false);
     const [safetyRatioRow, setSafetyRatioRow] = useState<ResponseForecastDTO | null>(null);
+    const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
+    const [bulkResetOpen, setBulkResetOpen] = useState(false);
+    const selectedIds = getSelectedIds(rowSelection);
+    const selectedRows = (forecasts ?? []).filter((r) => selectedIds.includes(r.fg_id));
     const now = new Date();
+
+    useEffect(() => {
+        setRowSelection({});
+    }, [table.start_month, table.start_year, table.queryParams.page]);
 
     const periods = useMemo(
         () =>
@@ -69,63 +86,74 @@ export function ForecastList() {
             </div>
 
             <Card className="rounded-md border-border shadow-none">
-                <CardHeader className="p-4 md:p-6 flex flex-col lg:flex-row gap-3 items-start lg:items-end justify-between">
-                    <InputGroup className="w-full md:w-72 bg-white">
-                        <InputGroupAddon>
-                            <Search className="h-4 w-4 text-slate-400" />
-                        </InputGroupAddon>
-                        <InputGroupInput
-                            placeholder="Cari kode atau nama FG..."
-                            value={table.search}
-                            className="h-9 text-xs font-medium"
-                            onChange={(e) => table.setSearch(e.target.value)}
-                        />
-                    </InputGroup>
-
-                    <div className="flex items-center gap-2 flex-wrap">
-                        <Select
-                            value={table.status ?? "ALL"}
-                            onValueChange={(v) => table.setStatus(v === "ALL" ? undefined : (v as ResponseForecastDTO["monthly_data"][number]["status"]))}
-                        >
-                            <SelectTrigger className="w-32 border h-9 text-xs font-bold bg-white">
-                                <SelectValue placeholder="Status" />
-                            </SelectTrigger>
-                            <SelectContent>
-                                <SelectItem value="ALL">Semua Status</SelectItem>
-                                <SelectItem value="DRAFT">Draft</SelectItem>
-                                <SelectItem value="ADJUSTED">Adjusted</SelectItem>
-                                <SelectItem value="FINALIZED">Finalized</SelectItem>
-                            </SelectContent>
-                        </Select>
-                        <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border bg-muted/30">
-                            <Label className="text-[10px] font-bold uppercase text-muted-foreground">Periode</Label>
-                            <Select value={String(table.start_month)} onValueChange={(v) => table.setStartPeriod(Number(v), table.start_year)}>
-                                <SelectTrigger className="w-16 border-none bg-transparent h-6 p-0 text-xs font-bold"><SelectValue /></SelectTrigger>
-                                <SelectContent>
-                                    {MONTH_NAMES.map((name, i) => (
-                                        <SelectItem key={i + 1} value={String(i + 1)}>{name}</SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
-                            <Select value={String(table.start_year)} onValueChange={(v) => table.setStartPeriod(table.start_month, Number(v))}>
-                                <SelectTrigger className="w-16 border-none bg-transparent h-6 p-0 text-xs font-bold"><SelectValue /></SelectTrigger>
-                                <SelectContent>
-                                    {Array.from({ length: 4 }, (_, i) => now.getFullYear() - 2 + i).map((y) => (
-                                        <SelectItem key={y} value={String(y)}>{y}</SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
+                <CardHeader className="p-4 md:p-6">
+                    <div
+                        role="group"
+                        aria-label="Filter Forecast"
+                        className="flex flex-col gap-4 rounded-md border border-slate-100 bg-slate-50/50 p-4 lg:flex-row lg:items-end"
+                    >
+                        <div role="group" aria-label="Filter Data" className="flex w-full flex-col gap-3 sm:flex-row lg:w-auto lg:items-end">
+                            <InputGroup className="w-full bg-white sm:min-w-64 lg:w-72">
+                                <InputGroupAddon>
+                                    <Search className="h-4 w-4 text-slate-400" />
+                                </InputGroupAddon>
+                                <InputGroupInput
+                                    aria-label="Cari Forecast"
+                                    placeholder="Cari kode atau nama FG..."
+                                    value={table.search}
+                                    className="h-9 text-xs font-medium"
+                                    onChange={(e) => table.setSearch(e.target.value)}
+                                />
+                            </InputGroup>
+                            <div className="w-full sm:w-40">
+                                <Label className="mb-1 block uppercase text-[10px] font-extrabold text-muted-foreground">Status</Label>
+                                <SelectFilter
+                                    value={table.status}
+                                    options={STATUS_OPTIONS}
+                                    placeholder="Semua Status"
+                                    onChange={(value) => table.setStatus(value as ResponseForecastDTO["monthly_data"][number]["status"])}
+                                    onReset={() => table.setStatus(undefined)}
+                                />
+                            </div>
                         </div>
-                        <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border bg-muted/30">
-                            <Label className="text-[10px] font-bold uppercase text-muted-foreground">Horizon</Label>
-                            <Select value={String(table.horizon)} onValueChange={(v) => table.setHorizon(Number(v))}>
-                                <SelectTrigger className="w-16 border-none bg-transparent h-6 p-0 text-xs font-bold"><SelectValue /></SelectTrigger>
-                                <SelectContent>
-                                    {Array.from({ length: 12 }, (_, i) => i + 1).map((h) => (
-                                        <SelectItem key={h} value={String(h)}>{h} Bln</SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
+
+                        <div
+                            role="group"
+                            aria-label="Periode dan Horizon"
+                            className="flex w-full flex-col gap-3 sm:flex-row sm:items-end lg:ml-auto lg:w-auto"
+                        >
+                            <div className="w-full sm:w-auto">
+                                <Label className="mb-1 block uppercase text-[10px] font-extrabold text-muted-foreground">Periode Mulai</Label>
+                                <div className="flex">
+                                    <Select value={String(table.start_month)} onValueChange={(v) => table.setStartPeriod(Number(v), table.start_year)}>
+                                        <SelectTrigger className="h-9 w-full rounded-r-none bg-white text-xs font-bold sm:w-24"><SelectValue /></SelectTrigger>
+                                        <SelectContent>
+                                            {FORECAST_MONTH_NAMES.map((name, i) => (
+                                                <SelectItem key={i + 1} value={String(i + 1)}>{name}</SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
+                                    <Select value={String(table.start_year)} onValueChange={(v) => table.setStartPeriod(table.start_month, Number(v))}>
+                                        <SelectTrigger className="h-9 w-full rounded-l-none border-l-0 bg-white text-xs font-bold sm:w-24"><SelectValue /></SelectTrigger>
+                                        <SelectContent>
+                                            {Array.from({ length: 4 }, (_, i) => now.getFullYear() - 2 + i).map((y) => (
+                                                <SelectItem key={y} value={String(y)}>{y}</SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
+                                </div>
+                            </div>
+                            <div className="w-full sm:w-32">
+                                <Label className="mb-1 block uppercase text-[10px] font-extrabold text-muted-foreground">Horizon</Label>
+                                <Select value={String(table.horizon)} onValueChange={(v) => table.setHorizon(Number(v))}>
+                                    <SelectTrigger className="h-9 w-full bg-white text-xs font-bold"><SelectValue /></SelectTrigger>
+                                    <SelectContent>
+                                        {Array.from({ length: 12 }, (_, i) => i + 1).map((h) => (
+                                            <SelectItem key={h} value={String(h)}>{h} Bulan</SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                            </div>
                         </div>
                     </div>
                 </CardHeader>
@@ -137,17 +165,40 @@ export function ForecastList() {
                     ) : !forecasts || forecasts.length === 0 ? (
                         <p className="text-sm text-muted-foreground text-center py-10">Tidak ada data forecast untuk periode ini.</p>
                     ) : (
-                        <DataTable
-                            tableId="forecast-table"
-                            columns={columns}
-                            data={forecasts}
-                            page={table.queryParams.page ?? 1}
-                            pageSize={table.queryParams.take ?? 25}
-                            total={meta?.total ?? 0}
-                            onPageChange={table.setPage}
-                            onPageSizeChange={table.setPageSize}
-                            getRowId={(row: ResponseForecastDTO) => row.fg_id}
-                        />
+                        <>
+                            {selectedIds.length > 0 && (
+                                <div className="flex items-center justify-between p-3 mb-4 bg-primary/5 border border-primary/20 rounded-md">
+                                    <div className="flex items-center gap-3">
+                                        <span className="text-xs font-bold text-primary px-2 py-1 bg-card border border-primary/30 rounded-md">
+                                            {selectedIds.length} terpilih
+                                        </span>
+                                        <Can perm={PERMISSIONS.forecast.adjust}>
+                                            <Button
+                                                variant="ghost" size="sm"
+                                                className="h-8 text-xs font-bold text-red-600 hover:bg-red-50"
+                                                onClick={() => setBulkResetOpen(true)}
+                                            >
+                                                Bulk Reset
+                                            </Button>
+                                        </Can>
+                                    </div>
+                                </div>
+                            )}
+                            <DataTable
+                                tableId="forecast-table"
+                                columns={columns}
+                                data={forecasts}
+                                page={table.queryParams.page ?? 1}
+                                pageSize={table.queryParams.take ?? 25}
+                                total={meta?.total ?? 0}
+                                onPageChange={table.setPage}
+                                onPageSizeChange={table.setPageSize}
+                                getRowId={(row: ResponseForecastDTO) => row.fg_id}
+                                enableMultiSelect
+                                rowSelection={rowSelection}
+                                onRowSelectionChange={setRowSelection}
+                            />
+                        </>
                     )}
                 </CardContent>
             </Card>
@@ -160,6 +211,12 @@ export function ForecastList() {
             <SafetyRatioDialog
                 open={!!safetyRatioRow} onOpenChange={(o) => !o && setSafetyRatioRow(null)}
                 row={safetyRatioRow} month={table.start_month} year={table.start_year}
+            />
+            <BulkResetConfirmDialog
+                open={bulkResetOpen} onOpenChange={setBulkResetOpen}
+                rows={selectedRows.map((r) => ({ fg_id: r.fg_id, fg_code: r.fg_code }))}
+                month={table.start_month} year={table.start_year}
+                onSuccess={() => setRowSelection({})}
             />
         </div>
     );

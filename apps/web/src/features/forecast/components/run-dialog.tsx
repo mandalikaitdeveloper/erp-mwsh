@@ -10,10 +10,17 @@ import { useActionRunForecast } from "../use.forecast";
 import { handleApiFormError } from "@/lib/utils/error";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Form } from "@/components/ui/form/main";
+import { SelectForm } from "@/components/ui/form/select";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { FORECAST_MONTH_NAMES } from "./period-label";
+
+const runForecastSchema = RequestForecastSchema
+    .pick({ fg_id: true, start_month: true, start_year: true, horizon: true, model_used: true })
+    .required({ start_month: true, start_year: true });
+type RunForecastForm = z.infer<typeof runForecastSchema>;
+const MONTH_OPTIONS = FORECAST_MONTH_NAMES.map((label, index) => ({ label, value: index + 1 }));
+const HORIZON_OPTIONS = Array.from({ length: 12 }, (_, index) => ({ label: `${index + 1} Bulan`, value: index + 1 }));
+const MODEL_OPTIONS = FORECAST_MODEL.map((model) => ({ label: model.replace(/_/g, " "), value: model }));
 
 type Props = {
     open: boolean;
@@ -25,10 +32,7 @@ type Props = {
 export function RunForecastDialog({ open, onOpenChange, fg_id, fg_name }: Props) {
     const now = new Date();
     const runForecast = useActionRunForecast();
-    const runForecastSchema = RequestForecastSchema
-        .pick({ fg_id: true, start_month: true, start_year: true, horizon: true, model_used: true })
-        .required({ start_month: true, start_year: true });
-    type RunForecastForm = z.infer<typeof runForecastSchema>;
+    const yearOptions = Array.from({ length: 101 }, (_, index) => ({ label: String(2000 + index), value: 2000 + index }));
     const defaults = (): RunForecastForm => ({
         start_month: now.getMonth() + 1,
         start_year: now.getFullYear(),
@@ -73,46 +77,20 @@ export function RunForecastDialog({ open, onOpenChange, fg_id, fg_name }: Props)
                     </div>
                 </DialogHeader>
                 <Form methods={form} onSubmit={onSubmit} className="flex flex-col gap-4">
-                    <div className="grid grid-cols-2 gap-4">
-                        <div>
-                            <Label htmlFor="start_month" className="uppercase text-[10px] font-extrabold text-muted-foreground">
-                                Bulan Mulai
-                            </Label>
-                            <Input id="start_month" type="number" min={1} max={12} {...form.register("start_month")} />
-                        </div>
-                        <div>
-                            <Label htmlFor="start_year" className="uppercase text-[10px] font-extrabold text-muted-foreground">
-                                Tahun Mulai
-                            </Label>
-                            <Input id="start_year" type="number" {...form.register("start_year")} />
-                        </div>
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                        <SelectForm name="start_month" control={form.control} label="Bulan Mulai" options={MONTH_OPTIONS} error={form.formState.errors.start_month} required />
+                        <SelectForm name="start_year" control={form.control} label="Tahun Mulai" options={yearOptions} error={form.formState.errors.start_year} canSearching required />
                     </div>
-                    <div>
-                        <Label htmlFor="horizon" className="uppercase text-[10px] font-extrabold text-muted-foreground">
-                            Horizon (bulan)
-                        </Label>
-                        <Input id="horizon" type="number" min={1} max={12} {...form.register("horizon")} />
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                        <SelectForm name="horizon" control={form.control} label="Horizon" options={HORIZON_OPTIONS} error={form.formState.errors.horizon} />
+                        <SelectForm name="model_used" control={form.control} label="Model" options={MODEL_OPTIONS} error={form.formState.errors.model_used} />
                     </div>
-                    <div>
-                        <Label className="uppercase text-[10px] font-extrabold text-muted-foreground">Model</Label>
-                        <Select
-                            value={form.watch("model_used")}
-                            onValueChange={(v) => form.setValue("model_used", v as RunForecastForm["model_used"])}
-                        >
-                            <SelectTrigger><SelectValue /></SelectTrigger>
-                            <SelectContent>
-                                {FORECAST_MODEL.map((m) => (
-                                    <SelectItem key={m} value={m}>{m.replace(/_/g, " ")}</SelectItem>
-                                ))}
-                            </SelectContent>
-                        </Select>
-                    </div>
-                    <div className="flex gap-2 pt-2">
+                    <div className="flex justify-end gap-2 border-t pt-4">
                         <Button type="button" variant="ghost" size="sm" className="w-1/4 font-bold text-slate-500" onClick={() => onOpenChange(false)}>
                             Batal
                         </Button>
                         <Button type="submit" size="sm" disabled={runForecast.isPending} className="w-1/2 font-bold">
-                            {runForecast.isPending ? "Menjalankan..." : "Run"}
+                            {runForecast.isPending ? "Menjalankan..." : "Run Forecast"}
                         </Button>
                     </div>
                 </Form>

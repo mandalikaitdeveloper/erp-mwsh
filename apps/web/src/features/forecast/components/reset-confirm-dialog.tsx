@@ -1,13 +1,19 @@
-// apps/web/src/features/forecast/components/reset-confirm-dialog.tsx
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { useActionResetForecast } from "../use.forecast";
 
-type Props = { open: boolean; onOpenChange: (open: boolean) => void; fg_id: string; fg_name: string };
+type Props = {
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+    fg_id: string;
+    fg_name: string;
+    month: number;
+    year: number;
+};
 
-export function ResetConfirmDialog({ open, onOpenChange, fg_id, fg_name }: Props) {
+export function ResetConfirmDialog({ open, onOpenChange, fg_id, fg_name, month, year }: Props) {
     const reset = useActionResetForecast();
-    const onConfirm = () => reset.mutate(fg_id, { onSuccess: () => onOpenChange(false) });
+    const onConfirm = () => reset.mutate({ fg_id, month, year }, { onSuccess: () => onOpenChange(false) });
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
@@ -16,7 +22,8 @@ export function ResetConfirmDialog({ open, onOpenChange, fg_id, fg_name }: Props
                     <DialogTitle className="text-base font-bold text-slate-800">Reset Forecast</DialogTitle>
                 </DialogHeader>
                 <p className="text-sm text-slate-500">
-                    Hapus seluruh data forecast &amp; safety stock untuk <strong>{fg_name}</strong>? Tindakan ini tidak bisa dibatalkan.
+                    Hapus data forecast &amp; safety stock periode berjalan ke depan untuk <strong>{fg_name}</strong>?
+                    Periode lama dan yang sudah finalized tidak akan terhapus. Tindakan ini tidak bisa dibatalkan.
                 </p>
                 <div className="flex gap-2 pt-2">
                     <Button type="button" variant="ghost" size="sm" className="w-1/4 font-bold text-slate-500" onClick={() => onOpenChange(false)}>

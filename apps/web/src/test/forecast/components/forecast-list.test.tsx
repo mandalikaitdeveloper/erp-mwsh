@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import type { ReactNode } from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Provider as JotaiProvider } from "jotai";
 import { createStore } from "jotai/vanilla";
@@ -22,6 +22,7 @@ const mutateSpies = vi.hoisted(() => ({
     manualUpdate: vi.fn(),
     safetyRatio: vi.fn(),
     reset: vi.fn(),
+    bulkReset: vi.fn(),
 }));
 
 vi.mock("@/features/forecast/use.forecast", () => ({
@@ -30,6 +31,7 @@ vi.mock("@/features/forecast/use.forecast", () => ({
     useFormForecastManualUpdate: () => ({ mutate: mutateSpies.manualUpdate, isPending: false }),
     useFormForecastSafetyRatio: () => ({ mutate: mutateSpies.safetyRatio, isPending: false }),
     useActionResetForecast: () => ({ mutate: mutateSpies.reset, isPending: false }),
+    useActionBulkResetForecast: () => ({ mutate: mutateSpies.bulkReset, isPending: false }),
 }));
 
 vi.mock("@/features/auth/use.permissions", () => ({
@@ -167,6 +169,19 @@ describe("ForecastList", () => {
         expect(screen.getByText("15.0%")).toBeTruthy();
     });
 
+    test("shows month and year above Sales History and Forecast values", () => {
+        vi.mocked(hooks.useForecastTableState).mockReturnValue(mockTableState({ horizon: 3 }) as never);
+
+        render(<ForecastList />, { wrapper });
+
+        expect(screen.getByText("Okt 2025")).toBeTruthy();
+        expect(screen.getByText("Nov 2025")).toBeTruthy();
+        expect(screen.getByText("Des 2025")).toBeTruthy();
+        expect(screen.getByText("Jan 2026")).toBeTruthy();
+        expect(screen.getByText("Feb 2026")).toBeTruthy();
+        expect(screen.getByText("Mar 2026")).toBeTruthy();
+    });
+
     test("forwards search input changes to table state", () => {
         render(<ForecastList />, { wrapper });
 
@@ -176,6 +191,18 @@ describe("ForecastList", () => {
 
         const setSearch = vi.mocked(hooks.useForecastTableState).mock.results[0].value.setSearch;
         expect(setSearch).toHaveBeenCalledWith("FG001");
+    });
+
+    test("lays out search and status on the left with period controls on the right", () => {
+        render(<ForecastList />, { wrapper });
+
+        const filterRow = screen.getByRole("group", { name: /filter forecast/i });
+        expect(within(filterRow).getByRole("group", { name: /filter data/i })).toBeTruthy();
+
+        const periodControls = within(filterRow).getByRole("group", { name: /periode dan horizon/i });
+        expect(periodControls.className).toContain("lg:ml-auto");
+        expect(within(periodControls).getByText("Periode Mulai")).toBeTruthy();
+        expect(within(periodControls).getByText("Horizon")).toBeTruthy();
     });
 
     test("toolbar renders Run and Finalize buttons with correct permission gates", () => {
@@ -238,9 +265,11 @@ describe("ForecastList", () => {
         fireEvent.change(input, { target: { value: "10" } });
         fireEvent.click(screen.getByRole("button", { name: /simpan/i }));
 
-        expect(mutateSpies.manualUpdate).toHaveBeenCalledWith(
-            expect.objectContaining({ fg_id: FIXTURE_ROW.fg_id, month: 1, year: 2026, additional_ratio: 10 }),
-            expect.anything(),
+        await waitFor(() =>
+            expect(mutateSpies.manualUpdate).toHaveBeenCalledWith(
+                expect.objectContaining({ fg_id: FIXTURE_ROW.fg_id, month: 1, year: 2026, additional_ratio: 10 }),
+                expect.anything(),
+            ),
         );
     });
 
@@ -269,14 +298,16 @@ describe("ForecastList", () => {
         fireEvent.change(input, { target: { value: "8" } });
         fireEvent.click(screen.getByRole("button", { name: /^simpan$/i }));
 
-        expect(mutateSpies.safetyRatio).toHaveBeenCalledWith(
-            expect.objectContaining({ fg_id: FIXTURE_ROW.fg_id, add_ss_ratio: 8 }),
-            expect.anything(),
+        await waitFor(() =>
+            expect(mutateSpies.safetyRatio).toHaveBeenCalledWith(
+                expect.objectContaining({ fg_id: FIXTURE_ROW.fg_id, add_ss_ratio: 8 }),
+                expect.anything(),
+            ),
         );
     });
 
-    test("reset only calls the mutation after the confirm dialog is accepted", async () => {
-        mutateSpies.reset.mockImplementation((_id, opts) => opts?.onSuccess?.());
+    test("reset only calls the mutation after the confirm dialog is accepted, with active month/year", async () => {
+        mutateSpies.reset.mockImplementation((_body, opts) => opts?.onSuccess?.());
 
         renderWithRow();
         fireEvent.click(screen.getByRole("button", { name: /^reset$/i }));
@@ -286,6 +317,54 @@ describe("ForecastList", () => {
         const confirmBtn = await screen.findByRole("button", { name: /reset forecast/i });
         fireEvent.click(confirmBtn);
 
-        expect(mutateSpies.reset).toHaveBeenCalledWith(FIXTURE_ROW.fg_id, expect.anything());
+        expect(mutateSpies.reset).toHaveBeenCalledWith(
+            { fg_id: FIXTURE_ROW.fg_id, month: 1, year: 2026 },
+            expect.anything(),
+        );
+    });
+
+    test("selecting rows shows the Bulk Reset action, which resets the selected FGs on confirm", async () => {
+        mutateSpies.bulkReset.mockImplementation((_body, opts) => opts?.onSuccess?.());
+
+        renderWithRow();
+
+        expect(screen.queryByRole("button", { name: /bulk reset/i })).toBeNull();
+
+        fireEvent.click(screen.getByRole("checkbox", { name: /select row/i }));
+
+        const bulkResetBtn = await screen.findByRole("button", { name: /bulk reset/i });
+        fireEvent.click(bulkResetBtn);
+
+        const confirmBtn = await screen.findByRole("button", { name: /reset 1 fg/i });
+        fireEvent.click(confirmBtn);
+
+        expect(mutateSpies.bulkReset).toHaveBeenCalledWith(
+            { fg_ids: [FIXTURE_ROW.fg_id], month: 1, year: 2026 },
+            expect.anything(),
+        );
+    });
+
+    test("selection clears when the active period changes", () => {
+        const { rerender } = render(<ForecastList />, { wrapper });
+        fireEvent.click(screen.getByRole("checkbox", { name: /select row/i }));
+        expect(screen.getByRole("button", { name: /bulk reset/i })).toBeTruthy();
+
+        vi.mocked(hooks.useForecastTableState).mockReturnValue(mockTableState({ start_month: 2 }) as never);
+        rerender(<ForecastList />);
+
+        expect(screen.queryByRole("button", { name: /bulk reset/i })).toBeNull();
+    });
+
+    test("selection clears on page change, so a stale selection can't produce an empty bulk-reset payload", () => {
+        const { rerender } = render(<ForecastList />, { wrapper });
+        fireEvent.click(screen.getByRole("checkbox", { name: /select row/i }));
+        expect(screen.getByRole("button", { name: /bulk reset/i })).toBeTruthy();
+
+        vi.mocked(hooks.useForecastTableState).mockReturnValue(
+            mockTableState({ queryParams: { ...mockTableState().queryParams, page: 2 } }) as never,
+        );
+        rerender(<ForecastList />);
+
+        expect(screen.queryByRole("button", { name: /bulk reset/i })).toBeNull();
     });
 });

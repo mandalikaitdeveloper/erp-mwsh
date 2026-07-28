@@ -72,8 +72,16 @@ export const deleteByPeriod = (
 ): Promise<ResponseForecastResetDTO> =>
     apiFetch<ResponseForecastResetDTO>(`${BASE}/period`, { method: "DELETE", searchParams: toParams(params) });
 
-export const resetByFg = (fg_id: string): Promise<ResponseForecastResetDTO> =>
-    apiFetch<ResponseForecastResetDTO>(`${BASE}/reset/${fg_id}`, { method: "DELETE" });
+export const resetByFg = (
+    fg_id: string,
+    params: Required<Pick<QueryForecastDTO, "month" | "year">>,
+): Promise<ResponseForecastResetDTO> =>
+    apiFetch<ResponseForecastResetDTO>(`${BASE}/reset/${fg_id}`, { method: "DELETE", searchParams: toParams(params) });
+
+export const bulkReset = (
+    body: Required<Pick<RequestForecastDTO, "fg_ids" | "month" | "year">>,
+): Promise<ResponseForecastResetDTO> =>
+    apiFetch<ResponseForecastResetDTO>(`${BASE}/bulk-reset`, { method: "PATCH", json: body });
 
 export const getSetting = (): Promise<ResponseForecastSettingDTO> =>
     apiFetch<ResponseForecastSettingDTO>(`${BASE}/settings`);

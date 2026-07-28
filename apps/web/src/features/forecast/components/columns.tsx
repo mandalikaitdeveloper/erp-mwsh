@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
 import { ForecastMonthCell } from "./forecast-month-cell";
+import { formatForecastPeriod } from "./period-label";
 import { ResetConfirmDialog } from "./reset-confirm-dialog";
 import { RunForecastDialog } from "./run-dialog";
 import type { ResponseForecastDTO } from "@erp/shared/forecast/forecast.schema";
@@ -30,7 +31,7 @@ function SkuCell({ row }: { row: ResponseForecastDTO }) {
     );
 }
 
-function RowActions({ row }: { row: ResponseForecastDTO }) {
+function RowActions({ row, activeMonth, activeYear }: { row: ResponseForecastDTO; activeMonth: number; activeYear: number }) {
     const [resetOpen, setResetOpen] = useState(false);
     return (
         <Can perm={PERMISSIONS.forecast.adjust}>
@@ -41,7 +42,11 @@ function RowActions({ row }: { row: ResponseForecastDTO }) {
             >
                 Reset
             </Button>
-            <ResetConfirmDialog open={resetOpen} onOpenChange={setResetOpen} fg_id={row.fg_id} fg_name={row.fg_name} />
+            <ResetConfirmDialog
+                open={resetOpen} onOpenChange={setResetOpen}
+                fg_id={row.fg_id} fg_name={row.fg_name}
+                month={activeMonth} year={activeYear}
+            />
         </Can>
     );
 }
@@ -70,10 +75,15 @@ export function getForecastColumns({
             cell: ({ row }) => (
                 <div className="flex items-center gap-2">
                     {row.original.sales_history.map((h) => (
-                        <div key={`${h.year}-${h.month}`} className="flex items-center justify-center min-w-[64px] h-9 rounded-md border bg-blue-50/30 border-blue-100">
-                            <span className="text-[10px] font-bold tabular-nums text-blue-700">
-                                {Math.round(h.actual_sales).toLocaleString("id-ID")}
+                        <div key={`${h.year}-${h.month}`} className="flex min-w-[64px] flex-col items-center gap-1">
+                            <span className="text-[9px] font-medium text-muted-foreground">
+                                {formatForecastPeriod(h.month, h.year)}
                             </span>
+                            <div className="flex h-9 w-full items-center justify-center rounded-md border border-blue-100 bg-blue-50/30">
+                                <span className="text-[10px] font-bold tabular-nums text-blue-700">
+                                    {Math.round(h.actual_sales).toLocaleString("id-ID")}
+                                </span>
+                            </div>
                         </div>
                     ))}
                 </div>
@@ -146,7 +156,7 @@ export function getForecastColumns({
         },
         {
             id: "actions", header: "AKSI",
-            cell: ({ row }) => <RowActions row={row.original} />,
+            cell: ({ row }) => <RowActions row={row.original} activeMonth={periods[0]!.month} activeYear={periods[0]!.year} />,
         },
     ];
 }

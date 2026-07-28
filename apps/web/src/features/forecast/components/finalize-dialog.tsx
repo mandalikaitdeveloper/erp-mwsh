@@ -1,21 +1,42 @@
-import { useState } from "react";
+import { useEffect } from "react";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
 import { Lock } from "lucide-react";
+import type { z } from "zod";
+import { RequestForecastSchema } from "@erp/shared/forecast/forecast.schema";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Form } from "@/components/ui/form/main";
+import { SelectForm } from "@/components/ui/form/select";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { handleApiFormError } from "@/lib/utils/error";
 import { useActionFinalizeForecast } from "../use.forecast";
+import { FORECAST_MONTH_NAMES } from "./period-label";
+
+const finalizeForecastSchema = RequestForecastSchema.pick({ month: true, year: true }).required();
+type FinalizeForecastForm = z.infer<typeof finalizeForecastSchema>;
+const MONTH_OPTIONS = FORECAST_MONTH_NAMES.map((label, index) => ({ label, value: index + 1 }));
 
 type Props = { open: boolean; onOpenChange: (open: boolean) => void; defaultMonth: number; defaultYear: number };
 
 export function FinalizeForecastDialog({ open, onOpenChange, defaultMonth, defaultYear }: Props) {
     const finalize = useActionFinalizeForecast();
-    const [month, setMonth] = useState(defaultMonth);
-    const [year, setYear] = useState(defaultYear);
+    const form = useForm<z.input<typeof finalizeForecastSchema>, unknown, FinalizeForecastForm>({
+        resolver: zodResolver(finalizeForecastSchema),
+        defaultValues: { month: defaultMonth, year: defaultYear },
+    });
+    const yearOptions = Array.from({ length: 101 }, (_, index) => ({ label: String(2000 + index), value: 2000 + index }));
 
-    const onConfirm = () => {
-        finalize.mutate({ month, year }, { onSuccess: () => onOpenChange(false) });
-    };
+    useEffect(() => {
+        if (open) form.reset({ month: defaultMonth, year: defaultYear });
+    }, [open, defaultMonth, defaultYear, form]);
+
+    const onSubmit = form.handleSubmit((values) => {
+        finalize.mutate(values, {
+            onSuccess: () => onOpenChange(false),
+            onError: (error) => handleApiFormError(error, form.setError),
+        });
+    });
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
@@ -33,38 +54,24 @@ export function FinalizeForecastDialog({ open, onOpenChange, defaultMonth, defau
                         </p>
                     </div>
                 </DialogHeader>
-                <p className="text-sm text-slate-500">
-                    Mengunci semua forecast DRAFT/ADJUSTED pada periode ini — tidak bisa di-run ulang atau
-                    di-adjust manual sampai periode di-reopen (hapus periode).
-                </p>
-                <div className="grid grid-cols-2 gap-4">
-                    <div>
-                        <Label htmlFor="fin-month" className="uppercase text-[10px] font-extrabold text-muted-foreground">
-                            Bulan
-                        </Label>
-                        <Input
-                            id="fin-month" type="number" min={1} max={12}
-                            value={month} onChange={(e) => setMonth(Number(e.target.value))}
-                        />
+                <Alert className="border-amber-200 bg-amber-50 text-amber-800">
+                    <Lock className="h-4 w-4" />
+                    <AlertDescription className="text-xs">
+                        Forecast yang sudah difinalisasi tidak dapat di-run ulang atau di-adjust sampai periode dihapus.
+                    </AlertDescription>
+                </Alert>
+                <Form methods={form} onSubmit={onSubmit} className="space-y-4">
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                        <SelectForm name="month" control={form.control} label="Bulan" options={MONTH_OPTIONS} error={form.formState.errors.month} required />
+                        <SelectForm name="year" control={form.control} label="Tahun" options={yearOptions} error={form.formState.errors.year} canSearching required />
                     </div>
-                    <div>
-                        <Label htmlFor="fin-year" className="uppercase text-[10px] font-extrabold text-muted-foreground">
-                            Tahun
-                        </Label>
-                        <Input
-                            id="fin-year" type="number"
-                            value={year} onChange={(e) => setYear(Number(e.target.value))}
-                        />
+                    <div className="flex justify-end gap-2 border-t pt-4">
+                        <Button type="button" variant="ghost" size="sm" className="w-1/4 font-bold text-slate-500" onClick={() => onOpenChange(false)}>Batal</Button>
+                        <Button type="submit" disabled={finalize.isPending} variant="destructive" size="sm" className="w-1/2 font-bold">
+                            {finalize.isPending ? "Memproses..." : "Finalize Periode"}
+                        </Button>
                     </div>
-                </div>
-                <div className="flex gap-2 pt-2">
-                    <Button type="button" variant="ghost" size="sm" className="w-1/4 font-bold text-slate-500" onClick={() => onOpenChange(false)}>
-                        Batal
-                    </Button>
-                    <Button onClick={onConfirm} disabled={finalize.isPending} variant="destructive" size="sm" className="w-1/2 font-bold">
-                        {finalize.isPending ? "Memproses..." : "Finalize Periode"}
-                    </Button>
-                </div>
+                </Form>
             </DialogContent>
         </Dialog>
     );

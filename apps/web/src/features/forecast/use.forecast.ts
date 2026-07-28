@@ -81,7 +81,7 @@ export function useForecastTableState() {
         [sortBy, sortOrder, patch],
     );
 
-    const horizon = search.horizon ?? 12;
+    const horizon = search.horizon ?? 4;
     const now = new Date();
     const start_month = search.start_month ?? now.getMonth() + 1;
     const start_year = search.start_year ?? now.getFullYear();
@@ -105,7 +105,7 @@ export function useForecastTableState() {
             search: search.search ?? undefined,
             sortBy,
             sortOrder,
-            horizon: search.horizon ?? 12,
+            horizon: search.horizon ?? 4,
             start_month: search.start_month ?? undefined,
             start_year: search.start_year ?? undefined,
             status: search.status,
@@ -205,14 +205,43 @@ export function useActionResetForecast() {
     const setNotif = useSetAtom(notificationAtom);
     const setError = useSetAtom(errorAtom);
     const invalidate = useInvalidateForecast();
-    return useMutation<ResponseForecastResetDTO, ApiClientError, string>({
+    return useMutation<ResponseForecastResetDTO, ApiClientError, { fg_id: string; month: number; year: number }>({
         mutationKey: ["forecast", "reset"],
-        mutationFn: (fg_id) => forecastService.resetByFg(fg_id),
-        onSuccess: () => {
-            setNotif({ title: "Reset Forecast", message: "Data forecast FG ini direset" });
+        mutationFn: ({ fg_id, month, year }) => forecastService.resetByFg(fg_id, { month, year }),
+        onSuccess: (data) => {
+            setNotif({
+                title: "Reset Forecast",
+                message: data.skipped_count > 0
+                    ? "Periode ini sudah finalized, tidak ada yang direset"
+                    : "Data forecast FG ini direset",
+            });
             invalidate();
         },
         onError: (err) => setError({ message: err.message || "Gagal reset forecast" }),
+    });
+}
+
+export function useActionBulkResetForecast() {
+    const setNotif = useSetAtom(notificationAtom);
+    const setError = useSetAtom(errorAtom);
+    const invalidate = useInvalidateForecast();
+    return useMutation<
+        ResponseForecastResetDTO,
+        ApiClientError,
+        Required<Pick<RequestForecastDTO, "fg_ids" | "month" | "year">>
+    >({
+        mutationKey: ["forecast", "bulk-reset"],
+        mutationFn: (body) => forecastService.bulkReset(body),
+        onSuccess: (data) => {
+            setNotif({
+                title: "Bulk Reset",
+                message: data.skipped_count > 0
+                    ? `${data.forecast} forecast direset, ${data.skipped_count} FG dilewati (sudah finalized)`
+                    : `${data.forecast} forecast direset`,
+            });
+            invalidate();
+        },
+        onError: (err) => setError({ message: err.message || "Gagal bulk reset forecast" }),
     });
 }
 
