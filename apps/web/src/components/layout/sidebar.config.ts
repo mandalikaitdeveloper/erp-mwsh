@@ -242,7 +242,7 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
       {
         title: "Forecast",
         icon: TrendingUp,
-        perm: PERMISSIONS.forecast.read,
+        perm: [PERMISSIONS.forecast.read, PERMISSIONS.forecast.settingsManage],
         items: [
           { title: "Daftar Forecast", url: "/forecast", icon: TrendingUp, perm: PERMISSIONS.forecast.read },
           { title: "Pengaturan", url: "/forecast/settings", icon: Settings, perm: PERMISSIONS.forecast.settingsManage },

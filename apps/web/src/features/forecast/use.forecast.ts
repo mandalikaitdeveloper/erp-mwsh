@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback, useMemo } from "react";
-import { useQuery, useMutation, useQueryClient, skipToken } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useSetAtom } from "jotai";
 import { useDebounce } from "@/shared/hooks";
@@ -25,11 +25,8 @@ const ROUTE_PATH = "/forecast/";
 
 /* ─── READ ──────────────────────────────────────────────────────────────── */
 
-export function useForecast(params?: QueryForecastDTO) {
-    const list = useQuery({
-        queryKey: forecastQueries.list(params as QueryForecastDTO).queryKey,
-        queryFn: params ? forecastQueries.list(params as QueryForecastDTO).queryFn : skipToken,
-    });
+export function useForecast(params: QueryForecastDTO) {
+    const list = useQuery(forecastQueries.list(params));
     return {
         forecasts: list.data,
         isLoading: list.isLoading,
@@ -84,8 +81,13 @@ export function useForecastTableState() {
         [sortBy, sortOrder, patch],
     );
 
+    const horizon = search.horizon ?? 12;
+    const now = new Date();
+    const start_month = search.start_month ?? now.getMonth() + 1;
+    const start_year = search.start_year ?? now.getFullYear();
+
     const setStatus = useCallback(
-        (status: QueryForecastDTO["status"]) => patch({ status, page: 1 }),
+        (status: QueryForecastDTO["status"] | null) => patch({ status: status ?? undefined, page: 1 }),
         [patch],
     );
     const setPageSize = useCallback((take: number) => patch({ take, page: 1 }), [patch]);
@@ -122,6 +124,9 @@ export function useForecastTableState() {
         status: search.status,
         setStatus,
         queryParams,
+        horizon,
+        start_month,
+        start_year,
         setPage: (p: number) => patch({ page: p }),
         setPageSize,
         setHorizon,

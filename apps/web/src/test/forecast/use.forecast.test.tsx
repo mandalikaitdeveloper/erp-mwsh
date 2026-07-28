@@ -80,17 +80,7 @@ afterEach(() => {
     searchState = {};
 });
 
-describe("useForecast — skipToken guard", () => {
-    it("does not call list when params undefined, even after refetch", async () => {
-        const { wrapper } = makeWrapper();
-        const { result } = renderHook(() => useForecast(undefined), { wrapper });
-        await waitFor(() => expect(result.current.isLoading).toBe(false));
-        await act(async () => {
-            await result.current.refetch();
-        });
-        expect(listMock).not.toHaveBeenCalled();
-    });
-
+describe("useForecast", () => {
     it("delegates once and reads the pre-seeded cache entry", async () => {
         const store = createStore();
         const qc = new QueryClient({

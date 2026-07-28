@@ -44,7 +44,16 @@ export const run = (
 
 export const manualUpdate = (
     body: Required<Pick<RequestForecastDTO, "fg_id" | "month" | "year">> &
-        Pick<RequestForecastDTO, "final_forecast" | "additional_ratio">,
+        (
+            | {
+                  final_forecast: NonNullable<RequestForecastDTO["final_forecast"]>;
+                  additional_ratio?: never;
+              }
+            | {
+                  final_forecast?: never;
+                  additional_ratio: NonNullable<RequestForecastDTO["additional_ratio"]>;
+              }
+        ),
 ): Promise<ResponseForecastMutationDTO> =>
     apiFetch<ResponseForecastMutationDTO>(`${BASE}/manual-update`, { method: "PATCH", json: body });
 
