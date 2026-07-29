@@ -253,6 +253,11 @@ export const run = async (
     let processedRecordCount = 0;
     let processedFgCount = 0;
 
+    // Per-FG lock+insert loop runs sequentially inside this transaction (sorted
+    // fg_id order to avoid deadlocks with concurrent runs); an unfiltered run()
+    // walks the whole active FG catalog, so the default 5s tx timeout is too
+    // tight — raise it explicitly rather than let large catalogs abort the
+    // whole run (and roll back FGs that already succeeded) partway through.
     await prisma.$transaction(async (tx) => {
         for (const fg_id of fgIdsForRun) {
             const keys = stableKeys.filter((k) => k.fg_id === fg_id);
@@ -380,7 +385,7 @@ export const run = async (
                 `;
             }
         }
-    });
+    }, { timeout: 120_000 });
 
     return {
         message: `Forecast berhasil disimpan: ${processedRecordCount} record.`,
@@ -512,9 +517,12 @@ export const get = async (
         };
         total = await prisma.forecast.count({ where: forecastWhere });
         if (total === 0) return { items: [], total: 0, page, take, query };
+        // sortBy === "need_produce" is fully handled by the branch above, so
+        // this can only ever be "code" — ordering directly on it (no fallback)
+        // makes that reachability explicit instead of implying otherwise.
         const forecastPage = await prisma.forecast.findMany({
             where: forecastWhere, skip, take,
-            orderBy: { fg: { [query.sortBy ?? "code"]: query.sortOrder ?? "asc" } },
+            orderBy: { fg: { code: query.sortOrder ?? "asc" } },
             select: { fg_id: true },
         });
         fgIds = forecastPage.map((p) => p.fg_id);
@@ -806,7 +814,6 @@ export const buildSafetyStockResetWhere = (keys: ForecastPeriodKey[]): Prisma.FG
 
 export const deleteByPeriod = async (
     data: Required<Pick<QueryForecastDTO, "month" | "year">>,
-    actorEmail: string,
 ): Promise<ResponseForecastResetDTO> => {
     const month = Number(data.month);
     const year = Number(data.year);
@@ -833,7 +840,6 @@ export const resetByFg = async (
     fg_id: string,
     month: number,
     year: number,
-    actorEmail: string,
 ): Promise<ResponseForecastResetDTO> => {
     return prisma.$transaction(async (tx) => {
         const scopedWhere: Prisma.ForecastWhereInput = { fg_id, ...periodForward(month, year) };
