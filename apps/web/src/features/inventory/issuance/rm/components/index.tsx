@@ -129,7 +129,7 @@ export function RMIssuanceList() {
                         variant="ghost"
                         size="sm"
                         asChild
-                        className="font-bold text-slate-500 hover:bg-slate-100 rounded-md"
+                        className="font-bold text-muted-foreground hover:bg-muted rounded-md"
                     >
                         <Link
                             to="/inventory/issuance/rm/rekap"
@@ -150,7 +150,7 @@ export function RMIssuanceList() {
                             variant="ghost"
                             size="sm"
                             asChild
-                            className="font-bold text-slate-500 hover:bg-slate-100 rounded-md"
+                            className="font-bold text-muted-foreground hover:bg-muted rounded-md"
                         >
                             <Link to={"/inventory/issuance/rm/import" as never}>Import CSV</Link>
                         </Button>
@@ -179,7 +179,7 @@ export function RMIssuanceList() {
                         <Button
                             variant="outline"
                             size="sm"
-                            className="font-bold text-amber-600 hover:bg-amber-50 border-amber-200"
+                            className="font-bold text-warning hover:bg-warning/10 border-warning/25"
                             onClick={() => {
                                 setPresetSlug(undefined);
                                 setLockOpen(true);
@@ -206,9 +206,9 @@ export function RMIssuanceList() {
             <Card className="rounded-md border-border shadow-none">
                 <CardHeader className="space-y-3 p-4 md:p-6">
                     <div className="flex flex-col md:flex-row gap-3 md:items-center md:justify-between">
-                        <InputGroup className="w-full md:w-72 bg-white">
+                        <InputGroup className="w-full md:w-72 bg-card">
                             <InputGroupAddon>
-                                <Search className="h-4 w-4 text-slate-400" />
+                                <Search className="h-4 w-4 text-muted-foreground" />
                             </InputGroupAddon>
                             <InputGroupInput
                                 placeholder="Cari nama produk..."
@@ -219,7 +219,7 @@ export function RMIssuanceList() {
                         </InputGroup>
                         <div className="flex items-center gap-2">
                             <MonthPicker value={startValue} onChange={({ year, month }) => table.setStartPeriod(year, month)} placeholder="Dari Bulan" className="w-36" />
-                            <span className="text-xs text-slate-400">s/d</span>
+                            <span className="text-xs text-muted-foreground">s/d</span>
                             <MonthPicker value={endValue} onChange={({ year, month }) => table.setEndPeriod(year, month)} placeholder="Sampai Bulan" className="w-36" />
                             <SelectFilter
                                 value={table.channel_code ?? ""}

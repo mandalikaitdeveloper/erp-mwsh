@@ -57,7 +57,7 @@ export function ResetPasswordDialog({ user, open, onClose }: Props) {
             <DialogContent className="max-w-md">
                 <DialogHeader>
                     <DialogTitle className="flex items-center gap-2">
-                        <KeyRound className="size-5 text-amber-500" /> Reset Password
+                        <KeyRound className="size-5 text-warning" /> Reset Password
                     </DialogTitle>
                     <DialogDescription>
                         {tempPassword ? (
@@ -77,8 +77,8 @@ export function ResetPasswordDialog({ user, open, onClose }: Props) {
                 </DialogHeader>
 
                 {tempPassword ? (
-                    <div className="flex items-center gap-2 rounded-md border border-amber-300 bg-amber-50 p-3">
-                        <code className="flex-1 break-all font-mono text-sm font-bold text-amber-900">
+                    <div className="flex items-center gap-2 rounded-md border border-warning/25 bg-warning/10 p-3">
+                        <code className="flex-1 break-all font-mono text-sm font-bold text-warning">
                             {tempPassword}
                         </code>
                         <Button
@@ -89,7 +89,7 @@ export function ResetPasswordDialog({ user, open, onClose }: Props) {
                             aria-label="Salin password"
                         >
                             {copied ? (
-                                <Check className="size-4 text-emerald-600" />
+                                <Check className="size-4 text-success" />
                             ) : (
                                 <Copy className="size-4" />
                             )}

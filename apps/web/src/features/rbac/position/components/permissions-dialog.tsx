@@ -65,7 +65,7 @@ export function PermissionsDialog({ open, onOpenChange, position }: {
                     <DialogTitle>
                         Hak Akses — {position?.name}
                         {position?.is_system && (
-                            <span className="ml-2 px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
+                            <span className="ml-2 px-1.5 py-0.5 rounded text-[10px] font-bold bg-warning/10 text-warning border border-warning/25">
                                 SISTEM
                             </span>
                         )}
@@ -73,7 +73,7 @@ export function PermissionsDialog({ open, onOpenChange, position }: {
                 </DialogHeader>
 
                 {isOwnPosition && (
-                    <div className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-800">
+                    <div className="flex items-start gap-2 rounded-md border border-warning/25 bg-warning/10 p-2.5 text-xs text-warning">
                         <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
                         <span>
                             Ini adalah posisi Anda sendiri. Mengurangi hak akses (mis. <span className="font-mono">system:position:manage</span>) dapat mengunci akses Anda ke halaman ini.

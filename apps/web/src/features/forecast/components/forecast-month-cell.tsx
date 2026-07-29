@@ -32,25 +32,25 @@ export function ForecastMonthCell({ period, row }: { period: Period; row: Respon
     const hasAddRatio = found.additional_ratio !== 0;
     const finalFc = found.final_forecast ?? found.base_forecast;
     const TrendIcon = found.trend === "UP" ? ArrowUp : found.trend === "DOWN" ? ArrowDown : Minus;
-    const trendColor = found.trend === "UP" ? "text-emerald-600" : found.trend === "DOWN" ? "text-rose-600" : "text-muted-foreground";
+    const trendColor = found.trend === "UP" ? "text-success" : found.trend === "DOWN" ? "text-destructive" : "text-muted-foreground";
 
     const cell = (
         <div
             className={cn(
                 "relative flex items-center justify-center gap-1.5 p-1 rounded-md border min-w-[64px] h-9",
                 locked || !canAdjust ? "cursor-default" : "cursor-pointer",
-                hasAddRatio ? "bg-primary/5 border-primary/20" : "bg-white border-transparent hover:bg-muted/30",
+                hasAddRatio ? "bg-primary/5 border-primary/20" : "bg-card border-transparent hover:bg-muted/30",
             )}
         >
-            <span className={cn("text-[10px] font-bold tabular-nums", hasAddRatio ? "text-primary" : "text-slate-900")}>
+            <span className={cn("text-[10px] font-bold tabular-nums", hasAddRatio ? "text-primary" : "text-foreground")}>
                 {formatQty(finalFc)}
             </span>
             <TrendIcon className={cn("size-3", trendColor)} />
             {hasAddRatio && (
                 <span
                     className={cn(
-                        "absolute -top-1.5 -right-1.5 text-[8px] font-black px-1 rounded-full text-white",
-                        found.additional_ratio > 0 ? "bg-emerald-500" : "bg-rose-500",
+                        "absolute -top-1.5 -right-1.5 text-[8px] font-black px-1 rounded-full text-primary-foreground",
+                        found.additional_ratio > 0 ? "bg-success" : "bg-destructive",
                     )}
                 >
                     {found.additional_ratio > 0 ? "+" : ""}{found.additional_ratio}%
@@ -61,7 +61,7 @@ export function ForecastMonthCell({ period, row }: { period: Period; row: Respon
 
     const tooltip = (
         <TooltipContent side="top" sideOffset={8} variant="light" className="w-72 overflow-hidden p-0 text-left">
-            <div className="flex items-center justify-between border-b border-border bg-slate-50/70 px-3 py-2.5">
+            <div className="flex items-center justify-between border-b border-border bg-muted/70 px-3 py-2.5">
                 <div>
                     <p className="text-[9px] font-black uppercase tracking-widest text-muted-foreground">Periode Forecast</p>
                     <p className="mt-0.5 text-xs font-bold text-foreground">{formatForecastPeriod(period.month, period.year)}</p>
@@ -70,9 +70,9 @@ export function ForecastMonthCell({ period, row }: { period: Period; row: Respon
                     <span
                         className={cn(
                             "rounded-full border px-2 py-0.5 text-[9px] font-black uppercase tracking-widest",
-                            found.status === "FINALIZED" && "border-emerald-200 bg-emerald-50 text-emerald-700",
-                            found.status === "ADJUSTED" && "border-amber-200 bg-amber-50 text-amber-700",
-                            found.status === "DRAFT" && "border-slate-200 bg-slate-50 text-slate-600",
+                            found.status === "FINALIZED" && "border-success/25 bg-success/10 text-success",
+                            found.status === "ADJUSTED" && "border-warning/25 bg-warning/10 text-warning",
+                            found.status === "DRAFT" && "border-border bg-muted text-foreground",
                         )}
                     >
                         {found.status}
@@ -85,15 +85,15 @@ export function ForecastMonthCell({ period, row }: { period: Period; row: Respon
                     <span className="text-muted-foreground">Base Forecast</span>
                     <span className="font-mono font-bold tabular-nums text-foreground">{formatQty(found.base_forecast)}</span>
                     <span className="text-muted-foreground">Safety Stock Ratio</span>
-                    <span className="font-mono font-bold tabular-nums text-amber-700">{found.safety_stock_ratio >= 0 ? "+" : ""}{found.safety_stock_ratio}%</span>
+                    <span className="font-mono font-bold tabular-nums text-warning">{found.safety_stock_ratio >= 0 ? "+" : ""}{found.safety_stock_ratio}%</span>
                     <span className="text-muted-foreground">Add Safety Ratio</span>
-                    <span className="font-mono font-bold tabular-nums text-amber-700">{found.add_ss_ratio >= 0 ? "+" : ""}{found.add_ss_ratio}%</span>
+                    <span className="font-mono font-bold tabular-nums text-warning">{found.add_ss_ratio >= 0 ? "+" : ""}{found.add_ss_ratio}%</span>
                     <span className="text-muted-foreground">Manual Ratio</span>
-                    <span className={cn("font-mono font-bold tabular-nums", found.additional_ratio >= 0 ? "text-emerald-700" : "text-rose-700")}>{found.additional_ratio >= 0 ? "+" : ""}{found.additional_ratio}%</span>
+                    <span className={cn("font-mono font-bold tabular-nums", found.additional_ratio >= 0 ? "text-success" : "text-destructive")}>{found.additional_ratio >= 0 ? "+" : ""}{found.additional_ratio}%</span>
                     {found.actual_sales != null && (
                         <>
                             <span className="text-muted-foreground">Actual Sales</span>
-                            <span className="font-mono font-bold tabular-nums text-blue-700">{formatQty(found.actual_sales)}</span>
+                            <span className="font-mono font-bold tabular-nums text-info">{formatQty(found.actual_sales)}</span>
                         </>
                     )}
                 </div>
@@ -101,14 +101,14 @@ export function ForecastMonthCell({ period, row }: { period: Period; row: Respon
                 <div className="flex items-end justify-between border-t border-border pt-2">
                     <div>
                         <p className="text-[9px] font-bold uppercase tracking-wider text-muted-foreground">Final Forecast</p>
-                        {found.model_used && <p className="mt-0.5 text-[9px] font-bold text-purple-700">Model {found.model_used.replace(/_/g, " ")}</p>}
+                        {found.model_used && <p className="mt-0.5 text-[9px] font-bold text-info">Model {found.model_used.replace(/_/g, " ")}</p>}
                     </div>
                     <span className="font-mono text-lg font-black tabular-nums text-primary">{formatQty(finalFc)}</span>
                 </div>
             </div>
 
             {!locked && canAdjust && (
-                <div className="border-t border-border bg-slate-50/70 px-3 py-2 text-center text-[9px] font-medium text-muted-foreground">
+                <div className="border-t border-border bg-muted/70 px-3 py-2 text-center text-[9px] font-medium text-muted-foreground">
                     Klik nilai untuk mengubah Add Ratio
                 </div>
             )}

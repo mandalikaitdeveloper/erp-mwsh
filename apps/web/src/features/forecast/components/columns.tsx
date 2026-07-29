@@ -19,18 +19,18 @@ function FormulaHint({ title, formula, description }: { title: string; formula: 
         <Tooltip delayDuration={150}>
             <TooltipTrigger asChild>
                 <span className="inline-flex cursor-help items-center normal-case">
-                    <CircleHelp className="size-3 text-slate-300 transition-colors hover:text-primary" />
+                    <CircleHelp className="size-3 text-muted-foreground transition-colors hover:text-primary" />
                 </span>
             </TooltipTrigger>
             <TooltipContent variant="light" side="top" className="w-72 space-y-2 p-3">
                 <p className="border-b border-primary/10 pb-1 text-[10px] font-black uppercase tracking-wider text-primary">
                     {title}
                 </p>
-                <div className="wrap-break-word rounded-md border border-slate-100 bg-slate-50 p-2 font-mono text-[10px] leading-relaxed text-slate-700">
+                <div className="wrap-break-word rounded-md border border-border bg-muted p-2 font-mono text-[10px] leading-relaxed text-foreground">
                     {formula}
                 </div>
                 {description && (
-                    <p className="text-[10px] italic leading-normal text-slate-500">{description}</p>
+                    <p className="text-[10px] italic leading-normal text-muted-foreground">{description}</p>
                 )}
             </TooltipContent>
         </Tooltip>
@@ -48,7 +48,7 @@ function SkuCell({ row, onRun }: { row: ResponseForecastDTO; onRun: (row: Respon
                     <TrendingUpDown className="size-3.5 text-primary" />
                 </Button>
             </Can>
-            <span className="font-mono text-sm font-bold text-slate-800">{row.fg_code}</span>
+            <span className="font-mono text-sm font-bold text-foreground">{row.fg_code}</span>
         </div>
     );
 }
@@ -58,7 +58,7 @@ function RowActions({ row, onReset }: { row: ResponseForecastDTO; onReset: (row:
         <Can perm={PERMISSIONS.forecast.adjust}>
             <Button
                 variant="outline" size="sm"
-                className="h-7 text-[10px] py-0 px-2 font-bold text-red-600 hover:bg-red-50 border-red-200"
+                className="h-7 text-[10px] py-0 px-2 font-bold text-destructive hover:bg-destructive/10 border-destructive/25"
                 onClick={() => onReset(row)}
             >
                 Reset
@@ -87,7 +87,7 @@ export function getForecastColumns({
         {
             id: "fg_name", enableHiding: false,
             header: () => <span className="text-[9px] uppercase">Nama FG</span>,
-            cell: ({ row }) => <span className="font-medium text-slate-800">{row.original.fg_name}</span>,
+            cell: ({ row }) => <span className="font-medium text-foreground">{row.original.fg_name}</span>,
         },
         {
             id: "sales-history",
@@ -99,8 +99,8 @@ export function getForecastColumns({
                             <span className="text-[9px] font-medium text-muted-foreground">
                                 {formatForecastPeriod(h.month, h.year)}
                             </span>
-                            <div className="flex h-9 w-full items-center justify-center rounded-md border border-blue-100 bg-blue-50/30">
-                                <span className="text-[10px] font-bold tabular-nums text-blue-700">
+                            <div className="flex h-9 w-full items-center justify-center rounded-md border border-info/25 bg-info/10">
+                                <span className="text-[10px] font-bold tabular-nums text-info">
                                     {formatQty(h.actual_sales)}
                                 </span>
                             </div>
@@ -136,7 +136,7 @@ export function getForecastColumns({
                 <Can
                     perm={PERMISSIONS.forecast.adjust}
                     fallback={
-                        <span className="text-[10px] font-black px-2 py-1 rounded-lg border min-w-10 inline-block text-center tabular-nums bg-slate-50 text-slate-400 border-slate-100">
+                        <span className="text-[10px] font-black px-2 py-1 rounded-lg border min-w-10 inline-block text-center tabular-nums bg-muted text-muted-foreground border-border">
                             {row.original.safety_stock_summary?.safety_stock_ratio != null
                                 ? `${row.original.safety_stock_summary.safety_stock_ratio.toFixed(1)}%`
                                 : "-"}
@@ -145,7 +145,7 @@ export function getForecastColumns({
                 >
                     <button
                         type="button" onClick={() => onEditSafetyRatio(row.original)}
-                        className="text-[10px] font-black px-2 py-1 rounded-lg border min-w-10 text-center tabular-nums bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100"
+                        className="text-[10px] font-black px-2 py-1 rounded-lg border min-w-10 text-center tabular-nums bg-warning/10 text-warning border-warning/25 hover:bg-warning/10"
                     >
                         {row.original.safety_stock_summary?.safety_stock_ratio != null
                             ? `${row.original.safety_stock_summary.safety_stock_ratio.toFixed(1)}%`
@@ -194,7 +194,7 @@ export function getForecastColumns({
                     />
                 </span>
             ),
-            cell: ({ row }) => <span className="font-mono text-sm font-bold tabular-nums text-rose-700">{row.original.total_demand.toFixed(0)}</span>,
+            cell: ({ row }) => <span className="font-mono text-sm font-bold tabular-nums text-destructive">{row.original.total_demand.toFixed(0)}</span>,
         },
         {
             id: "current_stock",
@@ -214,7 +214,7 @@ export function getForecastColumns({
                 </span>
             ),
             cell: ({ row }) => (
-                <span className="font-mono text-sm font-bold tabular-nums text-orange-700">
+                <span className="font-mono text-sm font-bold tabular-nums text-warning">
                     {row.original.need_produce > 0 ? row.original.need_produce.toFixed(0) : "-"}
                 </span>
             ),

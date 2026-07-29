@@ -42,15 +42,15 @@ export function MonthPicker({
                 <Button
                     variant={"outline"}
                     className={cn(
-                        "w-full justify-start text-left font-medium h-9 px-3 text-[11px] border-slate-200 bg-white hover:bg-slate-50 transition-colors shadow-none",
-                        !value && "text-slate-400",
+                        "w-full justify-start text-left font-medium h-9 px-3 text-[11px] border-border bg-card hover:bg-muted transition-colors shadow-none",
+                        !value && "text-muted-foreground",
                         className
                     )}
                     disabled={disabled}
                 >
-                    <CalendarIcon className="mr-2 h-3.5 w-3.5 text-slate-400" />
+                    <CalendarIcon className="mr-2 h-3.5 w-3.5 text-muted-foreground" />
                     {selectedDate ? (
-                        <span className="text-slate-900 capitalize">
+                        <span className="text-foreground capitalize">
                             {format(selectedDate, "MMMM yyyy", { locale: id })}
                         </span>
                     ) : (

@@ -37,7 +37,7 @@ function StepHeader({ current }: { current: Step }) {
                                 className={cn(
                                     "flex h-8 w-8 items-center justify-center rounded-full text-xs font-bold transition-all",
                                     isActive && "border-2 border-primary bg-primary text-primary-foreground shadow-none",
-                                    isCompleted && "bg-emerald-500 text-white",
+                                    isCompleted && "bg-success text-success-foreground",
                                     !isActive && !isCompleted && "bg-muted text-muted-foreground",
                                 )}
                             >
@@ -47,7 +47,7 @@ function StepHeader({ current }: { current: Step }) {
                                 className={cn(
                                     "text-[10px] font-black uppercase tracking-widest",
                                     isActive && "text-primary",
-                                    isCompleted && "text-emerald-600",
+                                    isCompleted && "text-success",
                                     !isActive && !isCompleted && "text-muted-foreground",
                                 )}
                             >
@@ -58,7 +58,7 @@ function StepHeader({ current }: { current: Step }) {
                             <div
                                 className={cn(
                                     "mx-2 -mt-6 h-0.5 w-8 sm:w-12 md:w-24",
-                                    isCompleted ? "bg-emerald-500" : "bg-muted",
+                                    isCompleted ? "bg-success" : "bg-muted",
                                 )}
                             />
                         )}

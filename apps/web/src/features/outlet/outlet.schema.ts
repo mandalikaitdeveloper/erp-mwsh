@@ -16,8 +16,8 @@ export const OUTLET_TYPE_LABELS: Record<OutletTypeDTO, string> = {
 
 export const OUTLET_TYPE_STYLES: Record<OutletTypeDTO, string> = {
     RETAIL: "bg-primary/10 text-primary border-primary/20",
-    ONLINE: "bg-blue-50 text-blue-700 border-blue-200",
-    POPUP: "bg-violet-50 text-violet-700 border-violet-200",
+    ONLINE: "bg-info/10 text-info border-info/25",
+    POPUP: "bg-info/10 text-info border-info/25",
 };
 
 export interface OutletSupplyDTO {

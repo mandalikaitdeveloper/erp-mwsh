@@ -59,18 +59,18 @@ export function PreviewTable({ preview, onExecuted, onChangeFile }: Props) {
                     <Badge variant="outline" className="rounded-full border-primary/20 bg-primary/5 px-3 py-1 text-[10px] font-black uppercase tracking-widest text-primary">
                         {preview.total} Baris
                     </Badge>
-                    <Badge variant="outline" className="rounded-full border-emerald-200 bg-emerald-50 px-3 py-1 text-[10px] font-black uppercase tracking-widest text-emerald-700">
+                    <Badge variant="outline" className="rounded-full border-success/25 bg-success/10 px-3 py-1 text-[10px] font-black uppercase tracking-widest text-success">
                         {preview.valid} Valid
                     </Badge>
                     {preview.invalid > 0 && (
-                        <Badge variant="outline" className="rounded-full border-red-200 bg-red-50 px-3 py-1 text-[10px] font-black uppercase tracking-widest text-red-700">
+                        <Badge variant="outline" className="rounded-full border-destructive/25 bg-destructive/10 px-3 py-1 text-[10px] font-black uppercase tracking-widest text-destructive">
                             {preview.invalid} Invalid
                         </Badge>
                     )}
                 </div>
                 <div className="max-h-72 overflow-auto border border-border rounded-md">
                     <table className="w-full text-xs">
-                        <thead className="sticky top-0 bg-slate-50">
+                        <thead className="sticky top-0 bg-muted">
                             <tr className="border-b border-border">
                                 <th className="text-left px-3 py-2 text-[9px] font-black uppercase">Status</th>
                                 <th className="text-left px-3 py-2 text-[9px] font-black uppercase">Code</th>
@@ -82,16 +82,16 @@ export function PreviewTable({ preview, onExecuted, onChangeFile }: Props) {
                             {preview.rows.map((row, index) => {
                                 const hasError = row.errors.length > 0;
                                 return (
-                                    <tr key={`${row.code}-${index}`} className={cn("border-b border-border align-top last:border-0 hover:bg-muted/30", hasError && "bg-red-50/30")}>
+                                    <tr key={`${row.code}-${index}`} className={cn("border-b border-border align-top last:border-0 hover:bg-muted/30", hasError && "bg-destructive/10")}>
                                         <td className="p-2">
                                             {hasError
-                                                ? <AlertCircle aria-label="Baris tidak valid" className="h-4 w-4 text-red-500" />
-                                                : <CheckCircle2 aria-label="Baris valid" className="h-4 w-4 text-emerald-500" />}
+                                                ? <AlertCircle aria-label="Baris tidak valid" className="h-4 w-4 text-destructive" />
+                                                : <CheckCircle2 aria-label="Baris valid" className="h-4 w-4 text-success" />}
                                         </td>
                                         <td className="p-2 font-mono text-[10px] font-bold text-foreground">{row.code}</td>
                                         <td className="p-2 text-right font-mono text-xs text-muted-foreground">{row.qty}</td>
                                         <td className="p-2">
-                                            {row.errors.map((message) => <p key={message} className="text-[10px] font-medium text-red-600">{message}</p>)}
+                                            {row.errors.map((message) => <p key={message} className="text-[10px] font-medium text-destructive">{message}</p>)}
                                         </td>
                                     </tr>
                                 );

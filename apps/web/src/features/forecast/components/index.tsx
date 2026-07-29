@@ -105,7 +105,7 @@ export function ForecastList() {
                 </div>
                 <div className="flex items-center gap-2">
                     <Can perm={PERMISSIONS.forecast.finalize}>
-                        <Button size="sm" variant="outline" className="font-bold text-amber-600 hover:bg-amber-50 border-amber-200" onClick={() => setFinalizeOpen(true)}>
+                        <Button size="sm" variant="outline" className="font-bold text-warning hover:bg-warning/10 border-warning/25" onClick={() => setFinalizeOpen(true)}>
                             <Lock className="h-4 w-4 mr-2" /> Finalize Periode
                         </Button>
                     </Can>
@@ -122,12 +122,12 @@ export function ForecastList() {
                     <div
                         role="group"
                         aria-label="Filter Forecast"
-                        className="flex flex-col gap-4 rounded-md border border-slate-100 bg-slate-50/50 p-4 lg:flex-row lg:items-end"
+                        className="flex flex-col gap-4 rounded-md border border-border bg-muted/50 p-4 lg:flex-row lg:items-end"
                     >
                         <div role="group" aria-label="Filter Data" className="flex w-full flex-col gap-3 sm:flex-row lg:w-auto lg:items-end">
-                            <InputGroup className="w-full bg-white sm:min-w-64 lg:w-72">
+                            <InputGroup className="w-full bg-card sm:min-w-64 lg:w-72">
                                 <InputGroupAddon>
-                                    <Search className="h-4 w-4 text-slate-400" />
+                                    <Search className="h-4 w-4 text-muted-foreground" />
                                 </InputGroupAddon>
                                 <InputGroupInput
                                     aria-label="Cari Forecast"
@@ -158,7 +158,7 @@ export function ForecastList() {
                                 <Label className="mb-1 block uppercase text-[10px] font-extrabold text-muted-foreground">Periode Mulai</Label>
                                 <div className="flex">
                                     <Select value={String(table.start_month)} onValueChange={(v) => table.setStartPeriod(Number(v), table.start_year)}>
-                                        <SelectTrigger className="h-9 w-full rounded-r-none bg-white text-xs font-bold sm:w-24"><SelectValue /></SelectTrigger>
+                                        <SelectTrigger className="h-9 w-full rounded-r-none bg-card text-xs font-bold sm:w-24"><SelectValue /></SelectTrigger>
                                         <SelectContent>
                                             {FORECAST_MONTH_NAMES.map((name, i) => (
                                                 <SelectItem key={i + 1} value={String(i + 1)}>{name}</SelectItem>
@@ -166,7 +166,7 @@ export function ForecastList() {
                                         </SelectContent>
                                     </Select>
                                     <Select value={String(table.start_year)} onValueChange={(v) => table.setStartPeriod(table.start_month, Number(v))}>
-                                        <SelectTrigger className="h-9 w-full rounded-l-none border-l-0 bg-white text-xs font-bold sm:w-24"><SelectValue /></SelectTrigger>
+                                        <SelectTrigger className="h-9 w-full rounded-l-none border-l-0 bg-card text-xs font-bold sm:w-24"><SelectValue /></SelectTrigger>
                                         <SelectContent>
                                             {Array.from({ length: 4 }, (_, i) => currentYear - 2 + i).map((y) => (
                                                 <SelectItem key={y} value={String(y)}>{y}</SelectItem>
@@ -178,7 +178,7 @@ export function ForecastList() {
                             <div className="w-full sm:w-32">
                                 <Label className="mb-1 block uppercase text-[10px] font-extrabold text-muted-foreground">Horizon</Label>
                                 <Select value={String(table.horizon)} onValueChange={(v) => table.setHorizon(Number(v))}>
-                                    <SelectTrigger className="h-9 w-full bg-white text-xs font-bold"><SelectValue /></SelectTrigger>
+                                    <SelectTrigger className="h-9 w-full bg-card text-xs font-bold"><SelectValue /></SelectTrigger>
                                     <SelectContent>
                                         {Array.from({ length: 12 }, (_, i) => i + 1).map((h) => (
                                             <SelectItem key={h} value={String(h)}>{h} Bulan</SelectItem>
@@ -193,7 +193,7 @@ export function ForecastList() {
                     {isLoading ? (
                         <div className="p-6"><TableSkeleton /></div>
                     ) : isError ? (
-                        <p className="text-sm text-rose-600">Gagal memuat data forecast.</p>
+                        <p className="text-sm text-destructive">Gagal memuat data forecast.</p>
                     ) : !forecasts || forecasts.length === 0 ? (
                         <p className="text-sm text-muted-foreground text-center py-10">Tidak ada data forecast untuk periode ini.</p>
                     ) : (
@@ -207,7 +207,7 @@ export function ForecastList() {
                                         <Can perm={PERMISSIONS.forecast.adjust}>
                                             <Button
                                                 variant="ghost" size="sm"
-                                                className="h-8 text-xs font-bold text-red-600 hover:bg-red-50"
+                                                className="h-8 text-xs font-bold text-destructive hover:bg-destructive/10"
                                                 onClick={() => setBulkResetOpen(true)}
                                             >
                                                 Bulk Reset

@@ -114,13 +114,13 @@ export function RMImportWizard() {
                         <div className="flex flex-col items-center gap-2">
                             <div className={cn("w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold transition-all",
                                 step === s.id ? "bg-primary text-primary-foreground scale-110 border-2 border-primary" :
-                                steps.findIndex(x => x.id === step) > i ? "bg-emerald-500 text-white" : "bg-muted text-muted-foreground")}>
+                                steps.findIndex(x => x.id === step) > i ? "bg-success text-success-foreground" : "bg-muted text-muted-foreground")}>
                                 {steps.findIndex(x => x.id === step) > i ? <Check className="w-4 h-4" /> : i + 1}
                             </div>
                             <span className={cn("text-[10px] font-black uppercase tracking-widest", step === s.id ? "text-primary" : "text-muted-foreground")}>{s.label}</span>
                         </div>
                         {i < steps.length - 1 && (
-                            <div className={cn("w-12 md:w-24 h-0.5 mx-2 -mt-6", steps.findIndex(x => x.id === step) > i ? "bg-emerald-500" : "bg-muted")} />
+                            <div className={cn("w-12 md:w-24 h-0.5 mx-2 -mt-6", steps.findIndex(x => x.id === step) > i ? "bg-success" : "bg-muted")} />
                         )}
                     </div>
                 ))}
@@ -160,8 +160,8 @@ export function RMImportWizard() {
                     <div className="flex items-center justify-between">
                         <div className="flex items-center gap-3">
                             <Badge variant="outline" className="bg-primary/5 text-primary border-primary/20 px-3 py-1 text-[10px] font-black uppercase tracking-widest rounded-full">{previewData?.total} Baris</Badge>
-                            <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-200 px-3 py-1 text-[10px] font-black uppercase tracking-widest rounded-full">{previewData?.valid} Valid</Badge>
-                            {(previewData?.invalid ?? 0) > 0 && <Badge variant="outline" className="bg-red-50 text-red-700 border-red-200 px-3 py-1 text-[10px] font-black uppercase tracking-widest rounded-full">{previewData?.invalid} Invalid</Badge>}
+                            <Badge variant="outline" className="bg-success/10 text-success border-success/25 px-3 py-1 text-[10px] font-black uppercase tracking-widest rounded-full">{previewData?.valid} Valid</Badge>
+                            {(previewData?.invalid ?? 0) > 0 && <Badge variant="outline" className="bg-destructive/10 text-destructive border-destructive/25 px-3 py-1 text-[10px] font-black uppercase tracking-widest rounded-full">{previewData?.invalid} Invalid</Badge>}
                         </div>
                         <div className="flex items-center gap-2 bg-muted p-1 rounded-md border border-border">
                             {(["update", "skip"] as const).map((m) => (
@@ -206,13 +206,13 @@ export function RMImportWizard() {
                                         {previewData?.rows?.map((row, i) => {
                                             const hasError = row.errors?.length > 0;
                                             return (
-                                                <tr key={i} className={cn("border-b border-border last:border-0 hover:bg-muted/30 transition-colors align-top", hasError && "bg-red-50/30")}>
-                                                    <td className="p-2">{hasError ? <AlertCircle className="w-4 h-4 text-red-500" /> : <CheckCircle2 className="w-4 h-4 text-emerald-500" />}</td>
+                                                <tr key={i} className={cn("border-b border-border last:border-0 hover:bg-muted/30 transition-colors align-top", hasError && "bg-destructive/10")}>
+                                                    <td className="p-2">{hasError ? <AlertCircle className="w-4 h-4 text-destructive" /> : <CheckCircle2 className="w-4 h-4 text-success" />}</td>
                                                     <td className="p-2 whitespace-nowrap">
                                                         {row.slug ? (
                                                             <span className="font-mono text-[10px] font-bold text-primary bg-primary/5 px-1.5 py-0.5 rounded-sm border border-primary/20">{row.slug}</span>
                                                         ) : (
-                                                            <span className="text-emerald-600/70 italic text-[10px]">baru</span>
+                                                            <span className="text-success italic text-[10px]">baru</span>
                                                         )}
                                                     </td>
                                                     <td className="p-2 font-mono text-[10px] text-muted-foreground whitespace-nowrap">{row.barcode || "-"}</td>
@@ -231,8 +231,8 @@ export function RMImportWizard() {
                                                     <td className="p-2 text-right font-mono text-muted-foreground whitespace-nowrap">{row.lead_time != null ? `${row.lead_time}d` : "-"}</td>
                                                     <td className="p-2 text-right font-mono text-muted-foreground whitespace-nowrap">{row.min_stock?.toLocaleString("id-ID") ?? "-"}</td>
                                                     <td className="p-2 max-w-[200px]">
-                                                        {row.errors?.map((e: string, j: number) => <p key={`e${j}`} className="text-[10px] text-red-600 font-medium leading-tight mb-1">• {e}</p>)}
-                                                        {row.warnings?.map((w: string, j: number) => <p key={`w${j}`} className="text-[10px] text-amber-600 font-medium leading-tight mb-1">• {w}</p>)}
+                                                        {row.errors?.map((e: string, j: number) => <p key={`e${j}`} className="text-[10px] text-destructive font-medium leading-tight mb-1">• {e}</p>)}
+                                                        {row.warnings?.map((w: string, j: number) => <p key={`w${j}`} className="text-[10px] text-warning font-medium leading-tight mb-1">• {w}</p>)}
                                                     </td>
                                                 </tr>
                                             );
@@ -278,8 +278,8 @@ export function RMImportWizard() {
             {step === "result" && (
                 <Card className="animate-in fade-in slide-in-from-top-4 rounded-md border-border shadow-none bg-card overflow-hidden">
                     <CardHeader className="text-center pb-0 pt-10">
-                        <div className="mx-auto p-5 bg-emerald-50 rounded-full w-fit mb-6 border border-emerald-100">
-                            <CheckCircle2 className="w-12 h-12 text-emerald-600" />
+                        <div className="mx-auto p-5 bg-success/10 rounded-full w-fit mb-6 border border-success/25">
+                            <CheckCircle2 className="w-12 h-12 text-success" />
                         </div>
                         <h2 className="text-2xl font-bold text-foreground uppercase tracking-tight">Import Selesai!</h2>
                         <p className="text-sm text-muted-foreground mt-1 font-medium">Berhasil memproses seluruh baris data.</p>
@@ -288,9 +288,9 @@ export function RMImportWizard() {
                         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                             {[
                                 { label: "Total", value: result?.total, cls: "bg-muted border-border text-foreground" },
-                                { label: "Dibuat", value: result?.created, cls: "bg-emerald-50 border-emerald-100 text-emerald-700" },
-                                { label: "Diupdate", value: result?.updated, cls: "bg-blue-50 border-blue-100 text-blue-700" },
-                                { label: "Skipped", value: result?.skipped, cls: "bg-amber-50 border-amber-100 text-amber-700" },
+                                { label: "Dibuat", value: result?.created, cls: "bg-success/10 border-success/25 text-success" },
+                                { label: "Diupdate", value: result?.updated, cls: "bg-info/10 border-info/25 text-info" },
+                                { label: "Skipped", value: result?.skipped, cls: "bg-warning/10 border-warning/25 text-warning" },
                             ].map((stat) => (
                                 <div key={stat.label} className={`p-5 rounded-md border text-center ${stat.cls}`}>
                                     <p className="text-[10px] font-black uppercase tracking-widest mb-2 opacity-70">{stat.label}</p>
@@ -299,13 +299,13 @@ export function RMImportWizard() {
                             ))}
                         </div>
                         {result?.warnings && result.warnings.length > 0 && (
-                            <div className="mt-8 p-5 bg-amber-50 border border-amber-200 rounded-md">
+                            <div className="mt-8 p-5 bg-warning/10 border border-warning/25 rounded-md">
                                 <div className="flex items-center gap-2 mb-4">
-                                    <Info className="w-4 h-4 text-amber-800" />
-                                    <h4 className="text-[11px] font-black text-amber-900 uppercase tracking-widest">Peringatan ({result.warnings.length})</h4>
+                                    <Info className="w-4 h-4 text-warning" />
+                                    <h4 className="text-[11px] font-black text-warning uppercase tracking-widest">Peringatan ({result.warnings.length})</h4>
                                 </div>
                                 <div className="space-y-2 max-h-[150px] overflow-auto">
-                                    {result.warnings.map((w, i) => <p key={i} className="text-xs text-amber-800 font-medium">• {w}</p>)}
+                                    {result.warnings.map((w, i) => <p key={i} className="text-xs text-warning font-medium">• {w}</p>)}
                                 </div>
                             </div>
                         )}

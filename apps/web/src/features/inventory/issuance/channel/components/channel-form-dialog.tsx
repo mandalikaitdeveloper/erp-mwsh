@@ -92,7 +92,7 @@ export function ChannelFormDialog({ channel, open, onOpenChange }: Props) {
                             <span className="text-xs text-destructive">{form.formState.errors.code.message}</span>
                         )}
                         {isEdit && (
-                            <span className="text-[9px] text-slate-400">Kode bersifat permanen.</span>
+                            <span className="text-[9px] text-muted-foreground">Kode bersifat permanen.</span>
                         )}
                     </div>
                     <div className="flex flex-col gap-1.5">

@@ -111,10 +111,10 @@ export function FGStockImportWizard() {
                 className={cn(
                   "w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold transition-all",
                   step === s.id
-                    ? "bg-primary text-white scale-110 shadow-none border-2 border-primary"
+                    ? "bg-primary text-primary-foreground scale-110 shadow-none border-2 border-primary"
                     : steps.findIndex((x) => x.id === step) > i
-                      ? "bg-emerald-500 text-white"
-                      : "bg-slate-100 text-slate-400",
+                      ? "bg-success text-success-foreground"
+                      : "bg-muted text-muted-foreground",
                 )}
               >
                 {steps.findIndex((x) => x.id === step) > i ? (
@@ -126,7 +126,7 @@ export function FGStockImportWizard() {
               <span
                 className={cn(
                   "text-[10px] font-black uppercase tracking-widest",
-                  step === s.id ? "text-primary" : "text-slate-400",
+                  step === s.id ? "text-primary" : "text-muted-foreground",
                 )}
               >
                 {s.label}
@@ -137,8 +137,8 @@ export function FGStockImportWizard() {
                 className={cn(
                   "w-12 md:w-24 h-0.5 mx-2 -mt-6",
                   steps.findIndex((x) => x.id === step) > i
-                    ? "bg-emerald-500"
-                    : "bg-slate-100",
+                    ? "bg-success"
+                    : "bg-muted",
                 )}
               />
             )}
@@ -155,11 +155,11 @@ export function FGStockImportWizard() {
           variant="ghost"
           size="sm"
           onClick={() => navigate({ to: "/inventory/fg/stock", search: { page: 1, take: 25, sortBy: "updated_at", sortOrder: "desc" } })}
-          className="font-bold text-slate-500 hover:bg-slate-100 rounded-md transition-all"
+          className="font-bold text-muted-foreground hover:bg-muted rounded-md transition-all"
         >
           <ChevronLeft className="h-4 w-4 mr-1" /> Kembali
         </Button>
-        <h1 className="text-xl font-bold tracking-tight text-slate-800 uppercase bg-linear-to-r from-primary to-primary/60 bg-clip-text text-transparent">
+        <h1 className="text-xl font-bold tracking-tight text-foreground uppercase bg-linear-to-r from-primary to-primary/60 bg-clip-text text-transparent">
           Import Stok FG
         </h1>
       </div>

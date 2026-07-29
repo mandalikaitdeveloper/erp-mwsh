@@ -38,7 +38,7 @@ function RekapPending() {
     return (
         <IssuanceShell>
             <div className="flex flex-col gap-5">
-                <div className="h-4 w-40 bg-slate-100 rounded animate-pulse" />
+                <div className="h-4 w-40 bg-muted rounded animate-pulse" />
                 <Card className="rounded-md border-border shadow-none">
                     <CardContent className="p-6"><TableSkeleton /></CardContent>
                 </Card>

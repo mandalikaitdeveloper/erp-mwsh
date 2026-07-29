@@ -25,10 +25,10 @@ function WarehouseDetailPage() {
 function WarehouseDetailPending() {
     return (
         <div className="flex flex-col gap-5">
-            <div className="h-4 w-32 bg-slate-100 rounded animate-pulse" />
+            <div className="h-4 w-32 bg-muted rounded animate-pulse" />
             <Card className="rounded-md border-border shadow-none">
                 <CardContent className="p-6">
-                    <div className="h-6 w-1/3 bg-slate-100 rounded animate-pulse" />
+                    <div className="h-6 w-1/3 bg-muted rounded animate-pulse" />
                 </CardContent>
             </Card>
         </div>

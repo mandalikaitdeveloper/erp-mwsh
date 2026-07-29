@@ -190,10 +190,10 @@ export function CreateFGBody({ onSuccess, onCancel }: Props) {
             </div>
 
             <div className="flex gap-2 pt-4 justify-end border-t mt-4">
-                <Button variant="ghost" size="sm" type="button" onClick={onCancel} className="w-1/4 rounded-md font-bold text-slate-500">
+                <Button variant="ghost" size="sm" type="button" onClick={onCancel} className="w-1/4 rounded-md font-bold text-muted-foreground">
                     Batal
                 </Button>
-                <Button size="sm" type="submit" disabled={create.isPending} className="w-1/2 rounded-md font-bold px-8 bg-emerald-600 hover:bg-emerald-700 text-white shadow-none">
+                <Button size="sm" type="submit" disabled={create.isPending} className="w-1/2 rounded-md font-bold px-8 bg-success hover:bg-success text-success-foreground shadow-none">
                     {create.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
                     Simpan Produk
                 </Button>

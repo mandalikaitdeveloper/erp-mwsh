@@ -117,20 +117,20 @@ export function WarehouseFormDialog({ open, onOpenChange, warehouse, onSuccess }
                     <div
                         className={cn(
                             "p-2.5 rounded-md",
-                            isEdit ? "bg-blue-50" : "bg-primary/10",
+                            isEdit ? "bg-info/10" : "bg-primary/10",
                         )}
                     >
                         {isEdit ? (
-                            <Pencil className="w-5 h-5 text-blue-600" />
+                            <Pencil className="w-5 h-5 text-info" />
                         ) : (
                             <Warehouse className="w-5 h-5 text-primary" />
                         )}
                     </div>
                     <div>
-                        <DialogTitle className="text-base font-bold text-slate-800">
+                        <DialogTitle className="text-base font-bold text-foreground">
                             {isEdit ? "Edit Gudang" : "Tambah Gudang Baru"}
                         </DialogTitle>
-                        <p className="text-[11px] text-slate-500 font-medium">
+                        <p className="text-[11px] text-muted-foreground font-medium">
                             {isEdit
                                 ? "Perbarui data master gudang."
                                 : "Daftarkan gudang baru ke dalam sistem."}
@@ -151,7 +151,7 @@ export function WarehouseFormDialog({ open, onOpenChange, warehouse, onSuccess }
 
                         <div>
                             <label className="text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground mb-1 block">
-                                TIPE GUDANG <span className="text-red-500">*</span>
+                                TIPE GUDANG <span className="text-destructive">*</span>
                             </label>
                             <div className="grid grid-cols-2 gap-2">
                                 {WAREHOUSE_TYPE.map((t) => {
@@ -175,7 +175,7 @@ export function WarehouseFormDialog({ open, onOpenChange, warehouse, onSuccess }
                                 })}
                             </div>
                             {form.formState.errors.type && (
-                                <p className="text-[11px] font-medium text-red-500 mt-1">
+                                <p className="text-[11px] font-medium text-destructive mt-1">
                                     {form.formState.errors.type.message as string}
                                 </p>
                             )}
@@ -238,10 +238,10 @@ export function WarehouseFormDialog({ open, onOpenChange, warehouse, onSuccess }
                             type="submit"
                             disabled={isPending}
                             className={cn(
-                                "min-w-[130px] font-black uppercase tracking-widest text-white transition-all shadow-none",
+                                "min-w-[130px] font-black uppercase tracking-widest text-primary-foreground transition-all shadow-none",
                                 isEdit
-                                    ? "bg-blue-600 hover:bg-blue-700"
-                                    : "bg-emerald-600 hover:bg-emerald-700",
+                                    ? "bg-info hover:bg-info"
+                                    : "bg-success hover:bg-success",
                             )}
                         >
                             {isPending ? (

@@ -49,7 +49,7 @@ function ExchangeRatePage() {
                 {rates && (
                     <div className="flex items-center gap-2 text-xs text-muted-foreground">
                         {rates.stale && (
-                            <span className="flex items-center gap-1 px-2 py-0.5 rounded border border-yellow-400/50 bg-yellow-50 text-yellow-700 font-bold text-[10px] uppercase">
+                            <span className="flex items-center gap-1 px-2 py-0.5 rounded border border-warning/25 bg-warning/10 text-warning font-bold text-[10px] uppercase">
                                 <AlertTriangle className="h-3 w-3" />
                                 Stale
                             </span>
@@ -82,7 +82,7 @@ function ExchangeRatePage() {
                             <p>Sumber: <span className="font-mono">open.er-api.com</span> · Base currency: IDR · Cache Redis 25 jam</p>
                             <p>Kurs digunakan oleh modul Vendor RM untuk konversi harga dari USD / CNY / EUR ke IDR.</p>
                             {rates?.stale && (
-                                <p className="text-yellow-700 font-medium">
+                                <p className="text-warning font-medium">
                                     ⚠ Data bersifat <em>stale</em> — sumber eksternal tidak dapat dijangkau saat refresh terakhir.
                                 </p>
                             )}

@@ -152,7 +152,7 @@ export function RMList() {
                         <Button
                             variant="outline"
                             size="sm"
-                            className="font-bold border-border text-amber-700"
+                            className="font-bold border-border text-warning"
                             onClick={() => setSheetOpen(true)}
                         >
                             <FileSpreadsheet className="h-4 w-4 mr-2" /> Sync Sheet
@@ -179,11 +179,11 @@ export function RMList() {
 
             <Card className="rounded-md border-border shadow-none">
                 <CardHeader className="p-4 md:p-6 space-y-4">
-                    <div className="flex flex-col xl:flex-row gap-3 justify-between items-stretch xl:items-center bg-slate-50/50 p-4 rounded-md border border-slate-100">
+                    <div className="flex flex-col xl:flex-row gap-3 justify-between items-stretch xl:items-center bg-muted/50 p-4 rounded-md border border-border">
                         <div className="flex flex-1 flex-col md:flex-row items-stretch md:items-center gap-2 min-w-0">
-                            <InputGroup className="w-full md:w-72 bg-white">
+                            <InputGroup className="w-full md:w-72 bg-card">
                                 <InputGroupAddon>
-                                    <Search className="h-4 w-4 text-slate-400" />
+                                    <Search className="h-4 w-4 text-muted-foreground" />
                                 </InputGroupAddon>
                                 <InputGroupInput
                                     placeholder="Cari nama atau barcode..."
@@ -208,8 +208,8 @@ export function RMList() {
                                 onReset={() => table.resetFilters()}
                             />
                             {meta?.total !== undefined && (
-                                <span className="text-[11px] font-medium text-slate-500 whitespace-nowrap md:ml-2">
-                                    <span className="font-bold text-slate-700">{meta.total}</span> hasil
+                                <span className="text-[11px] font-medium text-muted-foreground whitespace-nowrap md:ml-2">
+                                    <span className="font-bold text-foreground">{meta.total}</span> hasil
                                 </span>
                             )}
                         </div>
@@ -221,7 +221,7 @@ export function RMList() {
                                             <Button
                                                 variant="outline"
                                                 size="sm"
-                                                className="h-9 font-bold border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100 shadow-none"
+                                                className="h-9 font-bold border-destructive/25 bg-destructive/10 text-destructive hover:bg-destructive/10 shadow-none"
                                             >
                                                 <Eraser className="h-4 w-4 mr-2" /> Bersihkan Trash
                                             </Button>
@@ -241,8 +241,8 @@ export function RMList() {
                                 className={cn(
                                     "h-9 font-bold transition-all shadow-none",
                                     table.isTrashMode
-                                        ? "bg-rose-600 hover:bg-rose-700 text-white border-rose-600"
-                                        : "bg-rose-50 hover:bg-rose-100 text-rose-600 border-rose-200",
+                                        ? "bg-destructive hover:bg-destructive text-destructive-foreground border-destructive/25"
+                                        : "bg-destructive/10 hover:bg-destructive/10 text-destructive border-destructive/25",
                                 )}
                             >
                                 <Trash2 className="h-4 w-4 mr-2" />
@@ -263,7 +263,7 @@ export function RMList() {
                                     <Button
                                         variant="ghost"
                                         size="sm"
-                                        className="h-8 text-xs font-bold text-emerald-700 hover:bg-emerald-50"
+                                        className="h-8 text-xs font-bold text-success hover:bg-success/10"
                                         disabled={bulkForecast.isPending}
                                         onClick={() => bulkForecast.mutate({ slugs: selectedSlugs, is_can_forecast: true })}
                                     >
@@ -273,7 +273,7 @@ export function RMList() {
                                     <Button
                                         variant="ghost"
                                         size="sm"
-                                        className="h-8 text-xs font-bold text-slate-600 hover:bg-slate-100"
+                                        className="h-8 text-xs font-bold text-foreground hover:bg-muted"
                                         disabled={bulkForecast.isPending}
                                         onClick={() => bulkForecast.mutate({ slugs: selectedSlugs, is_can_forecast: false })}
                                     >
@@ -284,7 +284,7 @@ export function RMList() {
                                     <Button
                                         variant="ghost"
                                         size="sm"
-                                        className="h-8 text-xs font-bold text-blue-700 hover:bg-blue-50"
+                                        className="h-8 text-xs font-bold text-info hover:bg-info/10"
                                         onClick={() => {
                                             const selectedRows = data.filter((r) => selectedSlugs.includes(r.slug));
                                             const { columns, rows } = rowsFromResponseRM(selectedRows);

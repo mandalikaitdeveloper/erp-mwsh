@@ -23,7 +23,7 @@ export const RMStockColumns = ({ sortBy, sortOrder, onSort, onAdjust, locationKe
             if (!loc) return null;
             return (
                 <div className="flex items-center gap-1">
-                    <span className={`font-mono font-bold text-sm ${loc.qty < 0 ? "text-red-600" : "text-slate-800"}`}>
+                    <span className={`font-mono font-bold text-sm ${loc.qty < 0 ? "text-destructive" : "text-foreground"}`}>
                         {loc.qty}
                     </span>
                     {loc.qty < 0 && (
@@ -42,17 +42,17 @@ export const RMStockColumns = ({ sortBy, sortOrder, onSort, onAdjust, locationKe
             header: () => <SortableHeader label="NAMA" sortKey="name" activeSortBy={sortBy} activeSortOrder={sortOrder} onSort={onSort} />,
             cell: ({ row }) => (
                 <div className="flex flex-col">
-                    <span className="font-bold text-sm text-slate-800">{row.original.name}</span>
-                    <span className="font-mono text-[10px] text-slate-400">{row.original.barcode ?? "—"}</span>
+                    <span className="font-bold text-sm text-foreground">{row.original.name}</span>
+                    <span className="font-mono text-[10px] text-muted-foreground">{row.original.barcode ?? "—"}</span>
                 </div>
             ),
         },
         ...locColumns,
         {
             id: "total",
-            header: () => <span className="text-[9px] uppercase font-black tracking-widest text-slate-500">TOTAL</span>,
+            header: () => <span className="text-[9px] uppercase font-black tracking-widest text-muted-foreground">TOTAL</span>,
             cell: ({ row }) => (
-                <span className={`font-mono font-bold text-sm ${row.original.total < 0 ? "text-red-600" : "text-slate-800"}`}>
+                <span className={`font-mono font-bold text-sm ${row.original.total < 0 ? "text-destructive" : "text-foreground"}`}>
                     {row.original.total}
                 </span>
             ),
@@ -64,7 +64,7 @@ export const RMStockColumns = ({ sortBy, sortOrder, onSort, onAdjust, locationKe
                 <Can perm={PERMISSIONS.inventory.rmWrite}>
                     <Button
                         variant="outline" size="sm"
-                        className="h-7 text-[10px] py-0 px-2 font-bold text-blue-600 hover:bg-blue-50 border-blue-200"
+                        className="h-7 text-[10px] py-0 px-2 font-bold text-info hover:bg-info/10 border-info/25"
                         onClick={() => onAdjust({ slug: row.original.slug, barcode: row.original.barcode })}
                     >
                         Adjust

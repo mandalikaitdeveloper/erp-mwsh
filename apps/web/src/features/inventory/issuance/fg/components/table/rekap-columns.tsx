@@ -28,7 +28,7 @@ export const RekapColumns = ({ channelCols, sortBy, sortOrder, onSort }: Props):
             <div className="flex flex-col">
                 <span className="text-sm font-bold text-foreground">{row.original.fg_name}</span>
                 {row.original.fg_size !== null && (
-                    <span className="text-[9px] text-slate-400">{row.original.fg_size} ml</span>
+                    <span className="text-[9px] text-muted-foreground">{row.original.fg_size} ml</span>
                 )}
             </div>
         ),

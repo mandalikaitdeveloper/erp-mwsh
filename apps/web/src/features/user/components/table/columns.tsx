@@ -145,7 +145,7 @@ export const UserColumns = ({ onAction }: ColumnsOptions): ColumnDef<ResponseUse
                                     <DropdownMenuSeparator />
                                     <DropdownMenuItem
                                         onClick={() => onAction(user, "suspend")}
-                                        className="text-amber-600 focus:text-amber-600"
+                                        className="text-warning focus:text-warning"
                                     >
                                         <UserX className="size-4" /> Suspend
                                     </DropdownMenuItem>

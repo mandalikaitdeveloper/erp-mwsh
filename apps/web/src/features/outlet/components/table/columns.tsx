@@ -93,7 +93,7 @@ export const OutletColumns = ({
             <span
                 className={cn(
                     "inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-black uppercase border",
-                    OUTLET_TYPE_STYLES[row.original.type] ?? "bg-slate-50 text-slate-700 border-slate-200",
+                    OUTLET_TYPE_STYLES[row.original.type] ?? "bg-muted text-foreground border-border",
                 )}
             >
                 {OUTLET_TYPE_LABELS[row.original.type]}
@@ -114,7 +114,7 @@ export const OutletColumns = ({
                 <Tooltip>
                     <TooltipTrigger asChild>
                         <div className="flex items-center gap-1 cursor-help max-w-[200px]">
-                            <span className="text-[9px] font-black text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-sm px-1">
+                            <span className="text-[9px] font-black text-success bg-success/10 border border-success/25 rounded-sm px-1">
                                 1
                             </span>
                             <span className="text-xs font-medium text-foreground truncate">
@@ -192,7 +192,7 @@ export const OutletColumns = ({
                             <Button
                                 variant="outline"
                                 size="sm"
-                                className="h-7 text-[10px] py-0 px-2 font-black uppercase bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border-emerald-200 transition-all"
+                                className="h-7 text-[10px] py-0 px-2 font-black uppercase bg-success/10 text-success hover:bg-success/10 border-success/25 transition-all"
                             >
                                 <History className="h-3.5 w-3.5 mr-1" /> Pulihkan
                             </Button>
@@ -211,7 +211,7 @@ export const OutletColumns = ({
                         <Button
                             variant="outline"
                             size="sm"
-                            className="h-7 text-[10px] py-0 px-2 font-black uppercase text-blue-600 hover:bg-blue-50 border-blue-200 transition-all"
+                            className="h-7 text-[10px] py-0 px-2 font-black uppercase text-info hover:bg-info/10 border-info/25 transition-all"
                             onClick={() => onEdit?.(row.original)}
                         >
                             <Pencil className="h-3.5 w-3.5 mr-1" /> Edit

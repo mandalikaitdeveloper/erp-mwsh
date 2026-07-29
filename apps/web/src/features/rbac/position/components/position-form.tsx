@@ -114,7 +114,7 @@ export function PositionFormDialog({ open, onOpenChange, title, defaultValues }:
                     </div>
                     <DialogFooter className="mt-4 gap-2 sm:gap-0">
                         <Button variant="outline" size="sm" type="button" onClick={() => { form.reset(); onOpenChange(false); }}>Batal</Button>
-                        <Button size="sm" type="submit" disabled={isPending} className="font-bold bg-emerald-600 hover:bg-emerald-700 text-white">
+                        <Button size="sm" type="submit" disabled={isPending} className="font-bold bg-success hover:bg-success text-success-foreground">
                             {isPending ? "Menyimpan..." : "Simpan"}
                         </Button>
                     </DialogFooter>

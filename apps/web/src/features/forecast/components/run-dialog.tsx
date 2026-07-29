@@ -69,10 +69,10 @@ export function RunForecastDialog({ open, onOpenChange, fg_id, fg_name }: Props)
                         <Play className="w-5 h-5 text-primary" />
                     </div>
                     <div>
-                        <DialogTitle className="text-base font-bold text-slate-800">
+                        <DialogTitle className="text-base font-bold text-foreground">
                             {fg_id ? `Run Forecast — ${fg_name}` : "Run Forecast"}
                         </DialogTitle>
-                        <p className="text-[11px] text-slate-500">
+                        <p className="text-[11px] text-muted-foreground">
                             {fg_id ? "Jalankan forecasting engine untuk FG ini." : "Jalankan forecasting engine untuk semua FG aktif."}
                         </p>
                     </div>
@@ -87,7 +87,7 @@ export function RunForecastDialog({ open, onOpenChange, fg_id, fg_name }: Props)
                         <SelectForm name="model_used" control={form.control} label="Model" options={MODEL_OPTIONS} error={form.formState.errors.model_used} />
                     </div>
                     <div className="flex justify-end gap-2 border-t pt-4">
-                        <Button type="button" variant="ghost" size="sm" className="w-1/4 font-bold text-slate-500" onClick={() => onOpenChange(false)}>
+                        <Button type="button" variant="ghost" size="sm" className="w-1/4 font-bold text-muted-foreground" onClick={() => onOpenChange(false)}>
                             Batal
                         </Button>
                         <Button type="submit" size="sm" disabled={runForecast.isPending} className="w-1/2 font-bold">

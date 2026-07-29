@@ -58,7 +58,7 @@ function Dashboard() {
     return (
         <div className="flex w-full flex-col gap-6">
             <div className="flex flex-col gap-1">
-                <span className="text-[11px] font-bold uppercase tracking-[0.18em] text-gold">
+                <span className="text-[11px] font-bold uppercase tracking-[0.18em] text-primary">
                     Ringkasan
                 </span>
                 <h1 className="text-2xl font-bold leading-tight tracking-tight text-foreground md:text-[28px]">
@@ -98,7 +98,7 @@ function Dashboard() {
                     label="Order Aktif"
                     value="47"
                     hint="Menunggu modul Pembelian (BE)"
-                    accent="gold"
+                    accent="primary"
                     icon={ShoppingCart}
                     placeholder
                 />

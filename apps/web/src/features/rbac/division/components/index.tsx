@@ -76,7 +76,7 @@ export function DivisionPanel() {
                         <Button
                             variant="outline"
                             size="sm"
-                            className="h-7 px-2 text-[10px] font-bold text-blue-600 hover:bg-blue-50 border-blue-200"
+                            className="h-7 px-2 text-[10px] font-bold text-info hover:bg-info/10 border-info/25"
                             onClick={() => setEditing(row.original)}
                         >
                             <Pencil className="h-3.5 w-3.5 mr-1" /> Edit
@@ -235,7 +235,7 @@ function DivisionFormDialog({ open, onOpenChange, title, defaultValues }: {
                     </div>
                     <DialogFooter className="mt-4 gap-2 sm:gap-0">
                         <Button variant="outline" size="sm" type="button" onClick={() => { form.reset(); onOpenChange(false); }}>Batal</Button>
-                        <Button size="sm" type="submit" disabled={isPending} className="font-bold bg-emerald-600 hover:bg-emerald-700 text-white">
+                        <Button size="sm" type="submit" disabled={isPending} className="font-bold bg-success hover:bg-success text-success-foreground">
                             {isPending ? "Menyimpan..." : "Simpan"}
                         </Button>
                     </DialogFooter>

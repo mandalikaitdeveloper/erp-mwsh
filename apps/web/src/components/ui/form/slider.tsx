@@ -60,7 +60,7 @@ export function SliderForm({
                         <div className="flex items-baseline justify-between mb-1.5">
                             {label && (
                                 <label htmlFor={name} className="block uppercase text-[10px] font-extrabold text-muted-foreground">
-                                    {label} {required && <span className="text-red-500 ml-1">*</span>}
+                                    {label} {required && <span className="text-destructive ml-1">*</span>}
                                 </label>
                             )}
 
@@ -91,7 +91,7 @@ export function SliderForm({
 
                                 field.onChange(newValue);
                             }}
-                            className={cn(error && "border-red-500", className)}
+                            className={cn(error && "border-destructive/25", className)}
                             aria-describedby={error ? `${name}-error` : undefined}
                             aria-invalid={!!error}
                         />
@@ -105,7 +105,7 @@ export function SliderForm({
                             {error?.message && (
                                 <p
                                     id={`${name}-error`}
-                                    className="text-red-500 text-xs mt-1"
+                                    className="text-destructive text-xs mt-1"
                                     role="alert"
                                 >
                                     {error.message}
@@ -158,7 +158,7 @@ export function RangeSliderForm({
                         <div className="flex items-baseline justify-between mb-1.5">
                             {label && (
                                 <label htmlFor={name} className="block uppercase text-[10px] font-extrabold text-muted-foreground">
-                                    {label} {required && <span className="text-red-500 ml-1">*</span>}
+                                    {label} {required && <span className="text-destructive ml-1">*</span>}
                                 </label>
                             )}
 
@@ -182,7 +182,7 @@ export function RangeSliderForm({
                                 // Konversi ke number array
                                 field.onChange(values.map((v) => Number(v)));
                             }}
-                            className={cn(error && "border-red-500", props.className)}
+                            className={cn(error && "border-destructive/25", props.className)}
                         />
 
                         <div className="min-h-5">
@@ -191,7 +191,7 @@ export function RangeSliderForm({
                             )}
 
                             {error?.message && (
-                                <p className="text-red-500 text-xs mt-1">{error.message}</p>
+                                <p className="text-destructive text-xs mt-1">{error.message}</p>
                             )}
                         </div>
 

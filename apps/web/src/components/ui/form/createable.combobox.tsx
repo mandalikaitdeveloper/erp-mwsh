@@ -90,7 +90,7 @@ export function EnhancedCreatableCombobox({
         <div className={cn("w-full space-y-2", className)}>
             {label && (
                 <label className="block uppercase text-[10px] font-extrabold text-muted-foreground mb-1.5">
-                    {label} {required && <span className="text-red-500 ml-1">*</span>}
+                    {label} {required && <span className="text-destructive ml-1">*</span>}
                 </label>
             )}
             <Popover open={open} onOpenChange={setOpen}>
@@ -161,14 +161,14 @@ export function EnhancedCreatableCombobox({
                                 {isError && refetch && (
                                     <button
                                         type="button"
-                                        className="text-red-500 hover:underline"
+                                        className="text-destructive hover:underline"
                                         onClick={() => refetch()}
                                     >
                                         Gagal memuat data. Coba lagi?
                                     </button>
                                 )}
                                 {!searchValue && !isError && !isLoading && (
-                                    <div className="text-gray-500">
+                                    <div className="text-muted-foreground">
                                         Ketik untuk mencari atau membuat baru
                                     </div>
                                 )}
@@ -183,7 +183,7 @@ export function EnhancedCreatableCombobox({
                     </Command>
                 </PopoverContent>
             </Popover>
-            {error?.message && <p className="text-red-500 text-xs mt-1">{error.message}</p>}
+            {error?.message && <p className="text-destructive text-xs mt-1">{error.message}</p>}
         </div>
     );
 }

@@ -25,7 +25,7 @@ export function SuspendDialog({ user, open, onClose }: Props) {
             <DialogContent className="max-w-md">
                 <DialogHeader>
                     <DialogTitle className="flex items-center gap-2">
-                        <UserX className="size-5 text-amber-500" /> Suspend User
+                        <UserX className="size-5 text-warning" /> Suspend User
                     </DialogTitle>
                     <DialogDescription>
                         User <strong>{user.email}</strong> akan di-suspend dan semua sesi aktifnya

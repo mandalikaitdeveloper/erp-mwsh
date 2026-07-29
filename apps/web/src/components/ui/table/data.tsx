@@ -299,7 +299,7 @@ export function DataTable<TData, TValue>({
                         <Button
                             variant="outline"
                             size="sm"
-                            className="z-1 bg-white text-muted-foreground hover:text-primary transition-all rounded"
+                            className="z-1 bg-card text-muted-foreground hover:text-primary transition-all rounded"
                         >
                             <Settings2 className="mr-2 h-4 w-4" />
                             Kolom
@@ -308,7 +308,7 @@ export function DataTable<TData, TValue>({
                     </DropdownMenuTrigger>
                     <DropdownMenuContent
                         align="end"
-                        className="w-64 p-2 z-50 rounded shadow-md border bg-white"
+                        className="w-64 p-2 z-50 rounded shadow-md border bg-card"
                     >
                         <div className="px-3 py-2 text-[10px] font-bold text-muted-foreground uppercase tracking-widest border-b mb-1">
                             Urutan & Visibilitas
@@ -342,12 +342,12 @@ export function DataTable<TData, TValue>({
                                         value={columnId}
                                         drag={enableReorder ? "y" : false}
                                         className={cn(
-                                            "flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-slate-50 transition-colors group",
+                                            "flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-muted transition-colors group",
                                             enableReorder ? "cursor-default" : "cursor-pointer"
                                         )}
                                     >
                                         {enableReorder && (
-                                            <div className="cursor-grab active:cursor-grabbing p-1 text-slate-300 group-hover:text-slate-400 transition-colors">
+                                            <div className="cursor-grab active:cursor-grabbing p-1 text-muted-foreground group-hover:text-muted-foreground transition-colors">
                                                 <GripVertical className="size-3.5" />
                                             </div>
                                         )}
@@ -372,7 +372,7 @@ export function DataTable<TData, TValue>({
                                 );
                             })}
                         </Reorder.Group>
-                        <DropdownMenuSeparator className="my-1 bg-slate-50" />
+                        <DropdownMenuSeparator className="my-1 bg-muted" />
                         <Button
                             variant="ghost"
                             size="sm"
@@ -389,16 +389,16 @@ export function DataTable<TData, TValue>({
             </div>
 
             {/* MAIN TABLE CONTAINER */}
-            <div className="relative overflow-hidden rounded border border-border bg-white shadow-sm">
+            <div className="relative overflow-hidden rounded border border-border bg-card shadow-sm">
                 {/* Floating Selection toolbar */}
                 {renderSelectedActions && Object.keys(rowSelection).length > 0 && (
                     <div className="absolute left-14 top-16 z-50 animate-in fade-in slide-in-from-left-4 duration-300 pointer-events-none">
-                        <div className="flex items-center gap-2 bg-white/95 backdrop-blur-sm border shadow-2xl rounded-2xl p-2 px-4 pointer-events-auto ring-1 ring-black/5">
+                        <div className="flex items-center gap-2 bg-card/95 backdrop-blur-sm border shadow-2xl rounded-2xl p-2 px-4 pointer-events-auto ring-1 ring-foreground/5">
                             <div className="flex items-center gap-3 pr-3 border-r">
                                 <div className="size-6 bg-primary/10 text-primary rounded-lg flex items-center justify-center font-black text-[10px]">
                                     {Object.keys(rowSelection).length}
                                 </div>
-                                <span className="text-[10px] font-bold text-slate-500 uppercase tracking-widest whitespace-nowrap">
+                                <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest whitespace-nowrap">
                                     Terpilih
                                 </span>
                             </div>
@@ -416,7 +416,7 @@ export function DataTable<TData, TValue>({
                     className="overflow-auto max-h-[600px] scrollbar-thin scrollbar-thumb-border"
                 >
                     <table className="w-full border-collapse border border-border">
-                        <thead className="sticky top-0 z-30 bg-white border-b shadow-sm">
+                        <thead className="sticky top-0 z-30 bg-card border-b shadow-sm">
                             {table.getHeaderGroups().map((headerGroup) => (
                                 <Reorder.Group
                                     key={headerGroup.id}
@@ -433,11 +433,11 @@ export function DataTable<TData, TValue>({
                                             as="th"
                                             className={cn(
                                                 "sticky top-0 px-4 py-3 text-left text-[10px] font-black uppercase tracking-wider",
-                                                "border-b border-r border-border bg-slate-50 text-slate-500",
+                                                "border-b border-r border-border bg-muted text-muted-foreground",
                                                 "transition-colors duration-200",
                                                 enableReorder && "cursor-grab active:cursor-grabbing",
-                                                header.column.id === "select" ? 
-                                                    "w-10 px-2 text-center sticky left-0 z-10 bg-slate-50" : 
+                                                header.column.id === "select" ?
+                                                    "w-10 px-2 text-center sticky left-0 z-10 bg-muted" :
                                                     "z-1",
                                                 index === 0 && "rounded-tl",
                                                 index === headerGroup.headers.length - 1 &&
@@ -474,7 +474,7 @@ export function DataTable<TData, TValue>({
                                 table.getRowModel().rows.map((row) => (
                                     <Fragment key={row.id}>
                                         <tr
-                                            className="group transition-colors hover:bg-slate-50/50"
+                                            className="group transition-colors hover:bg-muted/50"
                                         >
                                             {row.getVisibleCells().map((cell) => (
                                                 <td
@@ -482,7 +482,7 @@ export function DataTable<TData, TValue>({
                                                     className={cn(
                                                         "border-b border-r border-border px-4 py-3 text-[11px] whitespace-nowrap text-foreground/80",
                                                         cell.column.id === "select" ?
-                                                            "w-10 px-2 text-center sticky left-0 z-5 bg-white group-hover:bg-slate-50 transition-colors shadow-[2px_0_5px_-2px_rgba(0,0,0,0.05)]" :
+                                                            "w-10 px-2 text-center sticky left-0 z-5 bg-card group-hover:bg-muted transition-colors shadow-card" :
                                                             "",
                                                         (cell.column.columnDef.meta as { getCellClassName?: (...args: unknown[]) => string })?.getCellClassName?.(row.original, cell),
                                                     )}
@@ -498,7 +498,7 @@ export function DataTable<TData, TValue>({
                                             <tr>
                                                 <td
                                                     colSpan={row.getVisibleCells().length}
-                                                    className="border-b border-r border-border bg-slate-50/50 p-0"
+                                                    className="border-b border-r border-border bg-muted/50 p-0"
                                                 >
                                                     {renderSubComponent(row.original)}
                                                 </td>

@@ -31,20 +31,20 @@ function StepHeader({ current }: { current: Step }) {
                     <div className="flex flex-col items-center gap-2">
                         <div className={cn(
                             "w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold transition-all",
-                            current === s.id ? "bg-primary text-white scale-110 shadow-none border-2 border-primary" :
-                            STEPS.findIndex(x => x.id === current) > i ? "bg-emerald-500 text-white" : "bg-slate-100 text-slate-400"
+                            current === s.id ? "bg-primary text-primary-foreground scale-110 shadow-none border-2 border-primary" :
+                            STEPS.findIndex(x => x.id === current) > i ? "bg-success text-success-foreground" : "bg-muted text-muted-foreground"
                         )}>
                             {STEPS.findIndex(x => x.id === current) > i ? <Check className="w-4 h-4" /> : i + 1}
                         </div>
                         <span className={cn(
                             "text-[10px] font-black uppercase tracking-widest",
-                            current === s.id ? "text-primary" : "text-slate-400"
+                            current === s.id ? "text-primary" : "text-muted-foreground"
                         )}>{s.label}</span>
                     </div>
                     {i < STEPS.length - 1 && (
                         <div className={cn(
                             "w-12 md:w-24 h-0.5 mx-2 -mt-6",
-                            STEPS.findIndex(x => x.id === current) > i ? "bg-emerald-500" : "bg-slate-100"
+                            STEPS.findIndex(x => x.id === current) > i ? "bg-success" : "bg-muted"
                         )} />
                     )}
                 </div>
@@ -126,11 +126,11 @@ export function FGImportWizard() {
     return (
         <div className="flex flex-col gap-6 w-full py-4">
             <div className="flex items-center gap-4">
-                <Button variant="ghost" size="sm" onClick={() => navigate({ to: "/inventory/fg" })} className="font-bold text-slate-500 hover:bg-slate-100 rounded-md transition-all">
+                <Button variant="ghost" size="sm" onClick={() => navigate({ to: "/inventory/fg" })} className="font-bold text-muted-foreground hover:bg-muted rounded-md transition-all">
                     <ChevronLeft className="h-4 w-4 mr-1" /> Kembali
                 </Button>
                 <div>
-                    <h1 className="text-xl font-bold tracking-tight text-slate-800 uppercase bg-linear-to-r from-primary to-primary/60 bg-clip-text text-transparent">Import Finished Goods</h1>
+                    <h1 className="text-xl font-bold tracking-tight text-foreground uppercase bg-linear-to-r from-primary to-primary/60 bg-clip-text text-transparent">Import Finished Goods</h1>
                 </div>
             </div>
 

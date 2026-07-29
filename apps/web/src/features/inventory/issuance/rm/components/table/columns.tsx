@@ -83,7 +83,7 @@ export const RMIssuanceColumns = ({
                 <div className="flex flex-col">
                     <span className="text-sm font-bold text-foreground">{row.original.rm_name}</span>
                     {row.original.rm_unit !== null && (
-                        <span className="text-[9px] text-slate-400">{row.original.rm_unit}</span>
+                        <span className="text-[9px] text-muted-foreground">{row.original.rm_unit}</span>
                     )}
                 </div>
             ),
@@ -104,11 +104,11 @@ export const RMIssuanceColumns = ({
             enableSorting: false,
             cell: ({ row }) =>
                 row.original.locked_at ? (
-                    <span className="rounded-full px-2 py-0.5 text-[9px] font-black border uppercase tracking-widest bg-amber-50 text-amber-700 border-amber-200">
+                    <span className="rounded-full px-2 py-0.5 text-[9px] font-black border uppercase tracking-widest bg-warning/10 text-warning border-warning/25">
                         TERKUNCI
                     </span>
                 ) : (
-                    <span className="rounded-full px-2 py-0.5 text-[9px] font-black border uppercase tracking-widest bg-slate-50 text-slate-500 border-slate-200">
+                    <span className="rounded-full px-2 py-0.5 text-[9px] font-black border uppercase tracking-widest bg-muted text-muted-foreground border-border">
                         EDITABLE
                     </span>
                 ),
@@ -119,7 +119,7 @@ export const RMIssuanceColumns = ({
                 <SortableHeader label="DIPERBARUI" sortKey="updated_at" activeSortBy={sortBy} activeSortOrder={sortOrder} onSort={onSort} />
             ),
             cell: ({ row }) => (
-                <span className="text-[9px] text-slate-400">{ParseDate(row.original.updated_at)}</span>
+                <span className="text-[9px] text-muted-foreground">{ParseDate(row.original.updated_at)}</span>
             ),
         },
         {
@@ -132,7 +132,7 @@ export const RMIssuanceColumns = ({
                         <Button
                             variant="outline"
                             size="sm"
-                            className="h-7 text-[10px] py-0 px-2 font-black uppercase text-blue-600 hover:bg-blue-50 border-blue-200"
+                            className="h-7 text-[10px] py-0 px-2 font-black uppercase text-info hover:bg-info/10 border-info/25"
                             onClick={() => onEdit?.(row.original)}
                         >
                             <Pencil className="h-3.5 w-3.5 mr-1" /> Edit
@@ -142,7 +142,7 @@ export const RMIssuanceColumns = ({
                         <Button
                             variant="outline"
                             size="sm"
-                            className="h-7 text-[10px] py-0 px-2 font-black uppercase text-amber-600 hover:bg-amber-50 border-amber-200"
+                            className="h-7 text-[10px] py-0 px-2 font-black uppercase text-warning hover:bg-warning/10 border-warning/25"
                             onClick={() => onLock?.(row.original)}
                         >
                             <Lock className="h-3.5 w-3.5 mr-1" /> Kunci

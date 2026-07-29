@@ -70,7 +70,7 @@ export function FGStockFilterDialog({
                     {activeCount > 0 && (
                         <Badge
                             variant="secondary"
-                            className="ml-2 h-5 min-w-5 px-1.5 bg-white text-primary border border-primary/30 font-black text-[10px]"
+                            className="ml-2 h-5 min-w-5 px-1.5 bg-card text-primary border border-primary/30 font-black text-[10px]"
                         >
                             {activeCount}
                         </Badge>
@@ -83,10 +83,10 @@ export function FGStockFilterDialog({
                         <SlidersHorizontal className="w-5 h-5 text-primary" />
                     </div>
                     <div>
-                        <DialogTitle className="text-base font-bold text-slate-800">
+                        <DialogTitle className="text-base font-bold text-foreground">
                             Filter Stok FG
                         </DialogTitle>
-                        <p className="text-[11px] text-slate-500">
+                        <p className="text-[11px] text-muted-foreground">
                             Saring berdasarkan lokasi
                         </p>
                     </div>
@@ -118,7 +118,7 @@ export function FGStockFilterDialog({
                         size="sm"
                         onClick={handleResetAll}
                         disabled={activeCount === 0}
-                        className="h-9 font-bold text-slate-500 hover:text-slate-700 disabled:opacity-40"
+                        className="h-9 font-bold text-muted-foreground hover:text-foreground disabled:opacity-40"
                     >
                         <RotateCcw className="h-4 w-4 mr-2" /> Reset Semua
                     </Button>
@@ -127,14 +127,14 @@ export function FGStockFilterDialog({
                             variant="ghost"
                             size="sm"
                             onClick={() => setOpen(false)}
-                            className="h-9 font-bold text-slate-500"
+                            className="h-9 font-bold text-muted-foreground"
                         >
                             Batal
                         </Button>
                         <Button
                             size="sm"
                             onClick={handleApply}
-                            className="h-9 font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-none px-6"
+                            className="h-9 font-bold bg-success hover:bg-success text-success-foreground shadow-none px-6"
                         >
                             <Check className="h-4 w-4 mr-2" /> Terapkan
                         </Button>

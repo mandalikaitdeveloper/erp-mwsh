@@ -57,10 +57,10 @@ export function MeProfilePage() {
                     <span
                         className={`rounded-full px-2 py-0.5 text-[9px] font-black uppercase tracking-widest ${
                             me.account.status === "ACTIVE"
-                                ? "bg-emerald-100 text-emerald-700"
+                                ? "bg-success/10 text-success"
                                 : me.account.status === "SUSPENDED"
-                                  ? "bg-red-100 text-red-700"
-                                  : "bg-amber-100 text-amber-700"
+                                  ? "bg-destructive/10 text-destructive"
+                                  : "bg-warning/10 text-warning"
                         }`}
                     >
                         {me.account.status}
@@ -126,8 +126,8 @@ export function MeProfilePage() {
                                         </div>
                                     )}
                                 </div>
-                                <label className="absolute inset-0 flex items-center justify-center bg-black/40 opacity-0 group-hover:opacity-100 rounded-full cursor-pointer transition-opacity">
-                                    <Camera className="w-6 h-6 text-white" />
+                                <label className="absolute inset-0 flex items-center justify-center bg-foreground/50 opacity-0 group-hover:opacity-100 rounded-full cursor-pointer transition-opacity">
+                                    <Camera className="w-6 h-6 text-primary-foreground" />
                                     <input
                                         type="file"
                                         className="hidden"
@@ -149,7 +149,7 @@ export function MeProfilePage() {
                                     type="button"
                                     disabled={deletePhoto.isPending}
                                     onClick={() => deletePhoto.mutate()}
-                                    className="text-red-600 hover:bg-red-50 hover:text-red-700 font-bold"
+                                    className="text-destructive hover:bg-destructive/10 hover:text-destructive font-bold"
                                 >
                                     {deletePhoto.isPending ? (
                                         <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -217,7 +217,7 @@ function ProfileForm({
                     size="sm"
                     type="submit"
                     disabled={isPending}
-                    className="font-bold px-8 bg-emerald-600 hover:bg-emerald-700 text-white"
+                    className="font-bold px-8 bg-success hover:bg-success text-success-foreground"
                 >
                     {isPending ? (
                         <Loader2 className="mr-2 h-4 w-4 animate-spin" />

@@ -65,7 +65,7 @@ export function UserManagementPage() {
 
             <Card className="border-border rounded-md shadow-none">
                 <CardContent className="p-4 md:p-6 space-y-4">
-                    <div className="bg-slate-50/50 p-4 rounded-md border border-slate-100 space-y-3">
+                    <div className="bg-muted/50 p-4 rounded-md border border-border space-y-3">
                         <div className="grid grid-cols-2 gap-2 md:grid-cols-[1fr_auto_auto_auto] md:items-center">
                             <div className="relative col-span-2 md:col-span-1">
                                 <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -73,7 +73,7 @@ export function UserManagementPage() {
                                     placeholder="Cari email atau nama..."
                                     value={table.search}
                                     onChange={(e) => table.setSearch(e.target.value)}
-                                    className="h-9 text-xs font-medium pl-9 bg-white"
+                                    className="h-9 text-xs font-medium pl-9 bg-card"
                                 />
                             </div>
                             <SelectFilter

@@ -14,7 +14,7 @@ export function NotificationToastProvider() {
         toast.success(notification.title, {
             duration: 4000,
             description: notification.message ? (
-                <div className="text-xs text-slate-600 font-medium">{notification.message}</div>
+                <div className="text-xs text-foreground font-medium">{notification.message}</div>
             ) : undefined,
         });
     }, [notification]);

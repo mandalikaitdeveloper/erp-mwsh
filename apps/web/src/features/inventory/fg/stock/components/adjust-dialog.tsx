@@ -49,13 +49,13 @@ export function FGStockAdjustDialog({ open, onOpenChange, fgName, fgSlug }: Prop
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent className="max-w-md">
                 <DialogHeader>
-                    <DialogTitle className="text-base font-bold text-slate-800">Adjust Stok FG</DialogTitle>
+                    <DialogTitle className="text-base font-bold text-foreground">Adjust Stok FG</DialogTitle>
                 </DialogHeader>
                 <Form methods={form} onSubmit={form.handleSubmit(onSubmit)}>
                     <div className="space-y-4">
-                        <div className="flex items-center gap-2 p-3 bg-slate-50 rounded-md border border-slate-200">
-                            <Package className="h-4 w-4 text-slate-400 shrink-0" />
-                            <span className="text-sm font-medium text-slate-700 truncate">{fgName ?? fgSlug ?? "—"}</span>
+                        <div className="flex items-center gap-2 p-3 bg-muted rounded-md border border-border">
+                            <Package className="h-4 w-4 text-muted-foreground shrink-0" />
+                            <span className="text-sm font-medium text-foreground truncate">{fgName ?? fgSlug ?? "—"}</span>
                         </div>
                         <SelectForm control={form.control} name="location_slug" label="Lokasi" placeholder="Pilih lokasi"
                             isLoading={locationsLoading}
@@ -66,7 +66,7 @@ export function FGStockAdjustDialog({ open, onOpenChange, fgName, fgSlug }: Prop
                             options={last7MonthOptions()}
                         />
                         {form.watch("period_month") && form.watch("period_month") !== last7MonthOptions()[0]!.value && (
-                            <div className="text-xs font-medium text-amber-700 bg-amber-50 border border-amber-200 rounded-md p-2">
+                            <div className="text-xs font-medium text-warning bg-warning/10 border border-warning/25 rounded-md p-2">
                                 Koreksi bulan lalu tidak otomatis memperbarui bulan-bulan sesudahnya — cek manual jika perlu.
                             </div>
                         )}

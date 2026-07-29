@@ -40,46 +40,46 @@ export function PreviewStep({
         </Badge>
         <Badge
           variant="outline"
-          className="bg-emerald-50 text-emerald-700 border-emerald-200 px-3 py-1 text-[10px] font-black uppercase tracking-widest rounded-full"
+          className="bg-success/10 text-success border-success/25 px-3 py-1 text-[10px] font-black uppercase tracking-widest rounded-full"
         >
           {previewData?.valid} Valid
         </Badge>
         {previewData?.invalid && previewData.invalid > 0 ? (
           <Badge
             variant="outline"
-            className="bg-red-50 text-red-700 border-red-200 px-3 py-1 text-[10px] font-black uppercase tracking-widest rounded-full"
+            className="bg-destructive/10 text-destructive border-destructive/25 px-3 py-1 text-[10px] font-black uppercase tracking-widest rounded-full"
           >
             {previewData.invalid} Invalid
           </Badge>
         ) : null}
       </div>
 
-      <Card className="rounded-md border-slate-200 overflow-hidden shadow-none">
+      <Card className="rounded-md border-border overflow-hidden shadow-none">
         <CardContent className="p-0 max-h-[500px] overflow-auto">
           {previewLoading ? (
             <div className="flex flex-col items-center justify-center py-20 gap-3">
               <Loader2 className="h-8 w-8 animate-spin text-primary" />
-              <span className="text-sm font-medium text-slate-400">
+              <span className="text-sm font-medium text-muted-foreground">
                 Memuat preview...
               </span>
             </div>
           ) : (
             <table className="w-full text-left border-collapse">
-              <thead className="sticky top-0 bg-slate-50 z-10 border-b border-slate-200">
+              <thead className="sticky top-0 bg-muted z-10 border-b border-border">
                 <tr>
-                  <th className="p-3 text-[9px] font-black uppercase tracking-widest text-slate-400">
+                  <th className="p-3 text-[9px] font-black uppercase tracking-widest text-muted-foreground">
                     Status
                   </th>
-                  <th className="p-3 text-[9px] font-black uppercase tracking-widest text-slate-400">
+                  <th className="p-3 text-[9px] font-black uppercase tracking-widest text-muted-foreground">
                     Barcode
                   </th>
-                  <th className="p-3 text-[9px] font-black uppercase tracking-widest text-slate-400">
+                  <th className="p-3 text-[9px] font-black uppercase tracking-widest text-muted-foreground">
                     Lokasi
                   </th>
-                  <th className="p-3 text-[9px] font-black uppercase tracking-widest text-slate-400">
+                  <th className="p-3 text-[9px] font-black uppercase tracking-widest text-muted-foreground">
                     Qty
                   </th>
-                  <th className="p-3 text-[9px] font-black uppercase tracking-widest text-slate-400">
+                  <th className="p-3 text-[9px] font-black uppercase tracking-widest text-muted-foreground">
                     Error
                   </th>
                 </tr>
@@ -89,31 +89,31 @@ export function PreviewStep({
                   <tr
                     key={i}
                     className={cn(
-                      "border-b border-slate-100 last:border-0 hover:bg-slate-50/50 transition-colors",
-                      row.errors.length > 0 && "bg-red-50/30",
+                      "border-b border-border last:border-0 hover:bg-muted/50 transition-colors",
+                      row.errors.length > 0 && "bg-destructive/10",
                     )}
                   >
                     <td className="p-3">
                       {row.errors.length > 0 ? (
-                        <AlertCircle className="w-4 h-4 text-red-500" />
+                        <AlertCircle className="w-4 h-4 text-destructive" />
                       ) : (
-                        <CheckCircle2 className="w-4 h-4 text-emerald-500" />
+                        <CheckCircle2 className="w-4 h-4 text-success" />
                       )}
                     </td>
-                    <td className="p-3 font-mono text-[10px] font-bold text-slate-500 whitespace-nowrap">
+                    <td className="p-3 font-mono text-[10px] font-bold text-muted-foreground whitespace-nowrap">
                       {row.barcode}
                     </td>
-                    <td className="p-3 text-xs text-slate-500 whitespace-nowrap">
+                    <td className="p-3 text-xs text-muted-foreground whitespace-nowrap">
                       {row.location}
                     </td>
-                    <td className="p-3 text-sm font-bold text-slate-800">
+                    <td className="p-3 text-sm font-bold text-foreground">
                       {row.qty}
                     </td>
                     <td className="p-3 max-w-[240px]">
                       {row.errors.map((err: string, j: number) => (
                         <p
                           key={j}
-                          className="text-[10px] text-red-600 font-medium leading-tight mb-1"
+                          className="text-[10px] text-destructive font-medium leading-tight mb-1"
                         >
                           • {err}
                         </p>
@@ -128,17 +128,17 @@ export function PreviewStep({
       </Card>
 
       <div className="flex flex-col gap-3 mt-4">
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-slate-50 p-4 rounded-md border border-slate-200">
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-muted p-4 rounded-md border border-border">
           <div className="flex-1 space-y-1">
-            <h4 className="text-sm font-bold text-slate-800">Pilih Bulan Import</h4>
+            <h4 className="text-sm font-bold text-foreground">Pilih Bulan Import</h4>
             {periodMonth !== monthOptions[0]!.value && (
-              <p className="text-xs font-medium text-amber-700 bg-amber-50 border border-amber-200 rounded-md p-2">
+              <p className="text-xs font-medium text-warning bg-warning/10 border border-warning/25 rounded-md p-2">
                 Koreksi bulan lalu tidak otomatis memperbarui bulan-bulan sesudahnya — cek manual jika perlu.
               </p>
             )}
           </div>
           <Select value={periodMonth} onValueChange={setPeriodMonth}>
-            <SelectTrigger className="w-full sm:w-48 bg-white h-10 font-bold border-slate-300">
+            <SelectTrigger className="w-full sm:w-48 bg-card h-10 font-bold border-border">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -155,13 +155,13 @@ export function PreviewStep({
           <Button
             variant="ghost"
             onClick={onCancel}
-            className="font-bold text-slate-500 hover:bg-slate-100 rounded-md px-6"
+            className="font-bold text-muted-foreground hover:bg-muted rounded-md px-6"
           >
             Ganti File
           </Button>
           <Button
             size="lg"
-            className="font-black uppercase tracking-widest px-10 bg-primary hover:bg-primary/90 text-white shadow-none transition-all"
+            className="font-black uppercase tracking-widest px-10 bg-primary hover:bg-primary/90 text-primary-foreground shadow-none transition-all"
             onClick={() => onExecute(periodMonth)}
             disabled={isPending || !previewData?.valid}
           >
