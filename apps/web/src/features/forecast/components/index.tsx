@@ -19,6 +19,7 @@ import { RunForecastDialog } from "./run-dialog";
 import { FinalizeForecastDialog } from "./finalize-dialog";
 import { SafetyRatioDialog } from "./safety-ratio-dialog";
 import { BulkResetConfirmDialog } from "./bulk-reset-confirm-dialog";
+import { ResetConfirmDialog } from "./reset-confirm-dialog";
 import { getForecastColumns } from "./columns";
 import { FORECAST_MONTH_NAMES } from "./period-label";
 import type { ResponseForecastDTO } from "@erp/shared/forecast/forecast.schema";
@@ -34,8 +35,10 @@ export function ForecastList() {
     const table = useForecastTableState();
     const { data: forecasts, meta, isLoading, isError } = useForecastQuery(table.queryParams);
     const [runOpen, setRunOpen] = useState(false);
+    const [runRow, setRunRow] = useState<ResponseForecastDTO | null>(null);
     const [finalizeOpen, setFinalizeOpen] = useState(false);
     const [safetyRatioRow, setSafetyRatioRow] = useState<ResponseForecastDTO | null>(null);
+    const [resetRow, setResetRow] = useState<ResponseForecastDTO | null>(null);
     const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
     const [bulkResetOpen, setBulkResetOpen] = useState(false);
     const selectedIds = getSelectedIds(rowSelection);
@@ -56,7 +59,13 @@ export function ForecastList() {
     );
 
     const columns = useMemo(
-        () => getForecastColumns({ periods, onEditSafetyRatio: setSafetyRatioRow }),
+        () =>
+            getForecastColumns({
+                periods,
+                onEditSafetyRatio: setSafetyRatioRow,
+                onRunRow: (row) => { setRunRow(row); setRunOpen(true); },
+                onResetRow: setResetRow,
+            }),
         [periods],
     );
 
@@ -78,7 +87,7 @@ export function ForecastList() {
                         </Button>
                     </Can>
                     <Can perm={PERMISSIONS.forecast.run}>
-                        <Button size="sm" className="font-bold bg-primary hover:bg-primary/90 text-primary-foreground shadow-none" onClick={() => setRunOpen(true)}>
+                        <Button size="sm" className="font-bold bg-primary hover:bg-primary/90 text-primary-foreground shadow-none" onClick={() => { setRunRow(null); setRunOpen(true); }}>
                             <Play className="h-4 w-4 mr-2" /> Run Forecast
                         </Button>
                     </Can>
@@ -203,7 +212,10 @@ export function ForecastList() {
                 </CardContent>
             </Card>
 
-            <RunForecastDialog open={runOpen} onOpenChange={setRunOpen} />
+            <RunForecastDialog
+                open={runOpen} onOpenChange={setRunOpen}
+                fg_id={runRow?.fg_id} fg_name={runRow?.fg_name}
+            />
             <FinalizeForecastDialog
                 open={finalizeOpen} onOpenChange={setFinalizeOpen}
                 defaultMonth={table.start_month} defaultYear={table.start_year}
@@ -211,6 +223,11 @@ export function ForecastList() {
             <SafetyRatioDialog
                 open={!!safetyRatioRow} onOpenChange={(o) => !o && setSafetyRatioRow(null)}
                 row={safetyRatioRow} month={table.start_month} year={table.start_year}
+            />
+            <ResetConfirmDialog
+                open={!!resetRow} onOpenChange={(o) => !o && setResetRow(null)}
+                fg_id={resetRow?.fg_id ?? ""} fg_name={resetRow?.fg_name ?? ""}
+                month={table.start_month} year={table.start_year}
             />
             <BulkResetConfirmDialog
                 open={bulkResetOpen} onOpenChange={setBulkResetOpen}

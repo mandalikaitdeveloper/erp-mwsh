@@ -1,5 +1,4 @@
 // apps/web/src/features/forecast/components/columns.tsx
-import { useState } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { TrendingUpDown, CircleHelp } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -8,8 +7,6 @@ import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
 import { ForecastMonthCell } from "./forecast-month-cell";
 import { formatForecastPeriod } from "./period-label";
-import { ResetConfirmDialog } from "./reset-confirm-dialog";
-import { RunForecastDialog } from "./run-dialog";
 import type { ResponseForecastDTO } from "@erp/shared/forecast/forecast.schema";
 
 type Period = { month: number; year: number };
@@ -40,40 +37,32 @@ function FormulaHint({ title, formula, description }: { title: string; formula: 
     );
 }
 
-function SkuCell({ row }: { row: ResponseForecastDTO }) {
-    const [runOpen, setRunOpen] = useState(false);
+function SkuCell({ row, onRun }: { row: ResponseForecastDTO; onRun: (row: ResponseForecastDTO) => void }) {
     return (
         <div className="flex items-center gap-2">
             <Can perm={PERMISSIONS.forecast.run}>
                 <Button
                     variant="outline" size="icon" className="h-7 w-7 bg-primary/5 hover:bg-primary/10 border-primary/20"
-                    title="Run Forecast FG ini" onClick={() => setRunOpen(true)}
+                    title="Run Forecast FG ini" onClick={() => onRun(row)}
                 >
                     <TrendingUpDown className="size-3.5 text-primary" />
                 </Button>
-                <RunForecastDialog open={runOpen} onOpenChange={setRunOpen} fg_id={row.fg_id} fg_name={row.fg_name} />
             </Can>
             <span className="font-mono text-sm font-bold text-slate-800">{row.fg_code}</span>
         </div>
     );
 }
 
-function RowActions({ row, activeMonth, activeYear }: { row: ResponseForecastDTO; activeMonth: number; activeYear: number }) {
-    const [resetOpen, setResetOpen] = useState(false);
+function RowActions({ row, onReset }: { row: ResponseForecastDTO; onReset: (row: ResponseForecastDTO) => void }) {
     return (
         <Can perm={PERMISSIONS.forecast.adjust}>
             <Button
                 variant="outline" size="sm"
                 className="h-7 text-[10px] py-0 px-2 font-bold text-red-600 hover:bg-red-50 border-red-200"
-                onClick={() => setResetOpen(true)}
+                onClick={() => onReset(row)}
             >
                 Reset
             </Button>
-            <ResetConfirmDialog
-                open={resetOpen} onOpenChange={setResetOpen}
-                fg_id={row.fg_id} fg_name={row.fg_name}
-                month={activeMonth} year={activeYear}
-            />
         </Can>
     );
 }
@@ -81,15 +70,19 @@ function RowActions({ row, activeMonth, activeYear }: { row: ResponseForecastDTO
 export function getForecastColumns({
     periods,
     onEditSafetyRatio,
+    onRunRow,
+    onResetRow,
 }: {
     periods: Period[];
     onEditSafetyRatio: (row: ResponseForecastDTO) => void;
+    onRunRow: (row: ResponseForecastDTO) => void;
+    onResetRow: (row: ResponseForecastDTO) => void;
 }): ColumnDef<ResponseForecastDTO>[] {
     return [
         {
             id: "fg_code", enableHiding: false,
             header: () => <span className="text-[9px] uppercase">Kode</span>,
-            cell: ({ row }) => <SkuCell row={row.original} />,
+            cell: ({ row }) => <SkuCell row={row.original} onRun={onRunRow} />,
         },
         {
             id: "fg_name", enableHiding: false,
@@ -228,7 +221,7 @@ export function getForecastColumns({
         },
         {
             id: "actions", header: "AKSI",
-            cell: ({ row }) => <RowActions row={row.original} activeMonth={periods[0]!.month} activeYear={periods[0]!.year} />,
+            cell: ({ row }) => <RowActions row={row.original} onReset={onResetRow} />,
         },
     ];
 }
