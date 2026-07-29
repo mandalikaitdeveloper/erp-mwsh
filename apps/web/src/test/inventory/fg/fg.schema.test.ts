@@ -60,7 +60,7 @@ describe("ResponseFGSchema", () => {
 });
 
 describe("RequestFGSchema", () => {
-    it("coerces size to an int and defaults gender/status + planning fields", () => {
+    it("coerces size to an int, defaults gender/status, and leaves planning fields unset", () => {
         const parsed = RequestFGSchema.parse({
             code: "FG_NEW_01",
             name: "New Product",
@@ -69,8 +69,24 @@ describe("RequestFGSchema", () => {
         expect(parsed.size).toBe(30);
         expect(parsed.gender).toBe("UNISEX");
         expect(parsed.status).toBe("ACTIVE");
-        expect(parsed.z_value).toBe(1.65);
-        expect(parsed.lead_time).toBe(14);
+        expect(parsed.z_value).toBeUndefined();
+        expect(parsed.lead_time).toBeUndefined();
+    });
+
+    it("accepts explicit null on planning fields (means: fall back to BE/DB default)", () => {
+        const parsed = RequestFGSchema.parse({
+            code: "FG_NEW_02",
+            name: "New Product",
+            size: 30,
+            z_value: null,
+            lead_time: null,
+            distribution_percentage: null,
+            safety_percentage: null,
+        });
+        expect(parsed.z_value).toBeNull();
+        expect(parsed.lead_time).toBeNull();
+        expect(parsed.distribution_percentage).toBeNull();
+        expect(parsed.safety_percentage).toBeNull();
     });
 
     it("accepts code with whitespace (wire contract lenient; FE form adds regex)", () => {

@@ -38,7 +38,20 @@ describe("fgService.create", () => {
         expect(result.updated_by).toBe(ACTOR);
         expect(result.forecast_param).not.toBeNull();
         expect(result.forecast_param?.z_value).toBe(1.65);
-        expect(result.forecast_param?.lead_time).toBe(14);
+        expect(result.forecast_param?.lead_time).toBe(30);
+    });
+
+    test("z_value/lead_time explicitly null → stored as null, response falls back to defaults", async () => {
+        const result = await fgService.create({ ...BASE_FG, z_value: null, lead_time: null }, ACTOR);
+        expect(result.forecast_param?.z_value).toBe(1.65);
+        expect(result.forecast_param?.lead_time).toBe(30);
+
+        const fg = await prisma.finishGood.findFirst({
+            where: { slug: result.slug },
+            include: { forecast_param: true },
+        });
+        expect(fg?.forecast_param?.z_value).toBeNull();
+        expect(fg?.forecast_param?.lead_time).toBeNull();
     });
 
     test("auto-generates slug from code (normalizeSlug)", async () => {
@@ -79,6 +92,13 @@ describe("fgService.update", () => {
         const result = await fgService.update("test-fg-001", { z_value: 2.05, lead_time: 21 }, ACTOR);
         expect(result.forecast_param?.z_value).toBe(2.05);
         expect(result.forecast_param?.lead_time).toBe(21);
+    });
+
+    test("explicit null on z_value/lead_time resets to default (not coerced to 0)", async () => {
+        await fgService.create({ ...BASE_FG, z_value: 2.05, lead_time: 21 }, ACTOR);
+        const result = await fgService.update("test-fg-001", { z_value: null, lead_time: null }, ACTOR);
+        expect(result.forecast_param?.z_value).toBe(1.65);
+        expect(result.forecast_param?.lead_time).toBe(30);
     });
 
     test("throws 404 on unknown slug", async () => {

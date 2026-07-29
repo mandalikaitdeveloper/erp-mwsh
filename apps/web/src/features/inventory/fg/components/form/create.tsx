@@ -50,7 +50,7 @@ export function CreateFGBody({ onSuccess, onCancel }: Props) {
             unit: "",
             description: "",
             z_value: 1.65,
-            lead_time: 14,
+            lead_time: 30,
             distribution_percentage: 0,
             safety_percentage: 0,
         },
@@ -163,7 +163,7 @@ export function CreateFGBody({ onSuccess, onCancel }: Props) {
                                 control={form.control}
                                 name="lead_time"
                                 label="LEAD TIME (HARI)"
-                                placeholder="14"
+                                placeholder="30"
                                 error={form.formState.errors.lead_time}
                             />
                             <InputForm
