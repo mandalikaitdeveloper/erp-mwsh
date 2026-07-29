@@ -1147,3 +1147,37 @@ anyway.
 
 Direct-final fidelity and preview consistency are part of the active Mother
 Formula contract, alongside every backend correctness requirement above.
+
+## Addendum (2026-07-29): Post-merge code-review fixes
+
+**Trigger:** a full `backend-code-review`/`backend-type-safety`/
+`backend-security-review` + `frontend-code-review`/`frontend-type-safety`/
+`frontend-security-review` pass over the shipped module, on branch
+`bugfix/forecast-review-fixes` (commits `ba6f0f5`, `532aaf2`). No SOP
+violations found; three implementation-detail fixes landed:
+
+- **`run()` transaction timeout** (`forecast.service.ts`) — the per-FG lock+
+  insert loop inside `run()`'s `$transaction` walks the entire active FG
+  catalog when `fg_id` is omitted, with no explicit timeout. At realistic
+  catalog size this risked exceeding Prisma's 5s default interactive-
+  transaction timeout, aborting the whole run (rolling back FGs that had
+  already succeeded). Now passes `{ timeout: 120_000 }` explicitly.
+- **`get()`'s dead `sortBy` fallback** — the status-filter branch's
+  `orderBy: { fg: { [query.sortBy ?? "code"]: ... } }` could only ever
+  resolve to `"code"` (the `"need_produce"` case is fully handled by the
+  branch above it). Simplified to order directly on `fg.code`; no behavior
+  change.
+- **`RunForecastDialog`/`ResetConfirmDialog` lifted to list-level state**
+  (`components/columns.tsx`/`components/index.tsx`) — `SkuCell` and
+  `RowActions` each mounted their own dialog instance (with a full
+  `useForm`) per table row, so a `take=500` page mounted up to 500 idle
+  dialog trees. Both are now single instances at `ForecastList` level,
+  targeting whichever row triggered them — the same pattern already used
+  for `SafetyRatioDialog`. The per-row run/reset **behavior** described
+  above (§`run-dialog.tsx` extended, §`reset-confirm-dialog.tsx`) is
+  unchanged; only the mount strategy changed.
+
+Also see the separate addendum in
+`docs/superpowers/specs/2026-07-28-forecast-bulk-reset-design.md` for the
+`actorEmail` parameter removal from `resetByFg`/`deleteByPeriod`, found in
+the same review pass.
