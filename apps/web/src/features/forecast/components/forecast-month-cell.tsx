@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
 import { AddRatioPopover } from "./add-ratio-popover";
-import { formatForecastPeriod } from "./period-label";
+import { formatForecastPeriod, formatQty } from "./period-label";
 import type { ResponseForecastDTO } from "@erp/shared/forecast/forecast.schema";
 
 type Period = { month: number; year: number };
@@ -43,7 +43,7 @@ export function ForecastMonthCell({ period, row }: { period: Period; row: Respon
             )}
         >
             <span className={cn("text-[10px] font-bold tabular-nums", hasAddRatio ? "text-primary" : "text-slate-900")}>
-                {Math.round(finalFc).toLocaleString("id-ID")}
+                {formatQty(finalFc)}
             </span>
             <TrendIcon className={cn("size-3", trendColor)} />
             {hasAddRatio && (
@@ -83,7 +83,7 @@ export function ForecastMonthCell({ period, row }: { period: Period; row: Respon
             <div className="space-y-2 px-3 py-3">
                 <div className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1.5 text-[10px]">
                     <span className="text-muted-foreground">Base Forecast</span>
-                    <span className="font-mono font-bold tabular-nums text-foreground">{found.base_forecast.toLocaleString("id-ID")}</span>
+                    <span className="font-mono font-bold tabular-nums text-foreground">{formatQty(found.base_forecast)}</span>
                     <span className="text-muted-foreground">Safety Stock Ratio</span>
                     <span className="font-mono font-bold tabular-nums text-amber-700">{found.safety_stock_ratio >= 0 ? "+" : ""}{found.safety_stock_ratio}%</span>
                     <span className="text-muted-foreground">Add Safety Ratio</span>
@@ -93,7 +93,7 @@ export function ForecastMonthCell({ period, row }: { period: Period; row: Respon
                     {found.actual_sales != null && (
                         <>
                             <span className="text-muted-foreground">Actual Sales</span>
-                            <span className="font-mono font-bold tabular-nums text-blue-700">{found.actual_sales.toLocaleString("id-ID")}</span>
+                            <span className="font-mono font-bold tabular-nums text-blue-700">{formatQty(found.actual_sales)}</span>
                         </>
                     )}
                 </div>
@@ -103,7 +103,7 @@ export function ForecastMonthCell({ period, row }: { period: Period; row: Respon
                         <p className="text-[9px] font-bold uppercase tracking-wider text-muted-foreground">Final Forecast</p>
                         {found.model_used && <p className="mt-0.5 text-[9px] font-bold text-purple-700">Model {found.model_used.replace(/_/g, " ")}</p>}
                     </div>
-                    <span className="font-mono text-lg font-black tabular-nums text-primary">{Math.round(finalFc).toLocaleString("id-ID")}</span>
+                    <span className="font-mono text-lg font-black tabular-nums text-primary">{formatQty(finalFc)}</span>
                 </div>
             </div>
 

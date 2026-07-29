@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { handleApiFormError } from "@/lib/utils/error";
 import { useFormForecastManualUpdate } from "../use.forecast";
+import { formatQty } from "./period-label";
 import type { ResponseForecastDTO } from "@erp/shared/forecast/forecast.schema";
 
 const addRatioSchema = RequestForecastSchema.pick({ additional_ratio: true }).required();
@@ -99,7 +100,7 @@ export function AddRatioPopover({ fg_id, fg_name, month, children }: Props) {
                         <p className="text-[9px] font-black uppercase tracking-widest text-muted-foreground">Preview Perhitungan</p>
                         <div className="flex justify-between text-[10px] text-muted-foreground">
                             <span>Base Forecast</span>
-                            <span className="font-mono font-bold tabular-nums text-foreground">{month.base_forecast.toLocaleString("id-ID")}</span>
+                            <span className="font-mono font-bold tabular-nums text-foreground">{formatQty(month.base_forecast)}</span>
                         </div>
                         <div className="flex justify-between text-[10px] text-muted-foreground">
                             <span>Add Ratio</span>
@@ -109,7 +110,7 @@ export function AddRatioPopover({ fg_id, fg_name, month, children }: Props) {
                         </div>
                         <div className="flex items-end justify-between border-t border-border pt-2">
                             <span className="font-bold">Final Forecast</span>
-                            <span className="font-mono text-base font-black tabular-nums text-primary">{previewFinal.toLocaleString("id-ID")}</span>
+                            <span className="font-mono text-base font-black tabular-nums text-primary">{formatQty(previewFinal)}</span>
                         </div>
                     </div>
                     <div className="flex justify-end gap-2 border-t border-border pt-3">

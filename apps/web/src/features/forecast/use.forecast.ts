@@ -17,7 +17,7 @@ import {
     type RequestForecastSettingDTO,
 } from "@erp/shared/forecast/forecast.schema";
 import type { z } from "zod";
-import { forecastQueries, forecastKeys } from "./forecast.queries";
+import { forecastQueries, forecastKeys, getCurrentPeriod } from "./forecast.queries";
 import * as forecastService from "./forecast.service";
 
 const ROUTE_ID = "/(application)/forecast/";
@@ -82,9 +82,9 @@ export function useForecastTableState() {
     );
 
     const horizon = search.horizon ?? 4;
-    const now = new Date();
-    const start_month = search.start_month ?? now.getMonth() + 1;
-    const start_year = search.start_year ?? now.getFullYear();
+    const currentPeriod = getCurrentPeriod();
+    const start_month = search.start_month ?? currentPeriod.month;
+    const start_year = search.start_year ?? currentPeriod.year;
 
     const setStatus = useCallback(
         (status: QueryForecastDTO["status"] | null) => patch({ status: status ?? undefined, page: 1 }),

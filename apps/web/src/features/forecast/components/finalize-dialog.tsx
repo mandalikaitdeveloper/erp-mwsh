@@ -11,11 +11,10 @@ import { SelectForm } from "@/components/ui/form/select";
 import { Button } from "@/components/ui/button";
 import { handleApiFormError } from "@/lib/utils/error";
 import { useActionFinalizeForecast } from "../use.forecast";
-import { FORECAST_MONTH_NAMES } from "./period-label";
+import { MONTH_OPTIONS, YEAR_OPTIONS } from "./period-label";
 
 const finalizeForecastSchema = RequestForecastSchema.pick({ month: true, year: true }).required();
 type FinalizeForecastForm = z.infer<typeof finalizeForecastSchema>;
-const MONTH_OPTIONS = FORECAST_MONTH_NAMES.map((label, index) => ({ label, value: index + 1 }));
 
 type Props = { open: boolean; onOpenChange: (open: boolean) => void; defaultMonth: number; defaultYear: number };
 
@@ -25,7 +24,6 @@ export function FinalizeForecastDialog({ open, onOpenChange, defaultMonth, defau
         resolver: zodResolver(finalizeForecastSchema),
         defaultValues: { month: defaultMonth, year: defaultYear },
     });
-    const yearOptions = Array.from({ length: 101 }, (_, index) => ({ label: String(2000 + index), value: 2000 + index }));
 
     useEffect(() => {
         if (open) form.reset({ month: defaultMonth, year: defaultYear });
@@ -63,7 +61,7 @@ export function FinalizeForecastDialog({ open, onOpenChange, defaultMonth, defau
                 <Form methods={form} onSubmit={onSubmit} className="space-y-4">
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                         <SelectForm name="month" control={form.control} label="Bulan" options={MONTH_OPTIONS} error={form.formState.errors.month} required />
-                        <SelectForm name="year" control={form.control} label="Tahun" options={yearOptions} error={form.formState.errors.year} canSearching required />
+                        <SelectForm name="year" control={form.control} label="Tahun" options={YEAR_OPTIONS} error={form.formState.errors.year} canSearching required />
                     </div>
                     <div className="flex justify-end gap-2 border-t pt-4">
                         <Button type="button" variant="ghost" size="sm" className="w-1/4 font-bold text-slate-500" onClick={() => onOpenChange(false)}>Batal</Button>

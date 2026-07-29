@@ -15,6 +15,7 @@ import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
 import type { RowSelectionState } from "@tanstack/react-table";
 import { useForecastQuery, useForecastTableState } from "../use.forecast";
+import { getCurrentPeriod } from "../forecast.queries";
 import { RunForecastDialog } from "./run-dialog";
 import { FinalizeForecastDialog } from "./finalize-dialog";
 import { SafetyRatioDialog } from "./safety-ratio-dialog";
@@ -30,20 +31,42 @@ const STATUS_OPTIONS = [
     { label: "Finalized", value: "FINALIZED" },
 ];
 
-export function ForecastList() {
-    usePageTitle("Forecast FG");
-    const table = useForecastTableState();
-    const { data: forecasts, meta, isLoading, isError } = useForecastQuery(table.queryParams);
+// Dialog open/target state for ForecastList — extracted so the component
+// itself only holds `rowSelection`, keeping it under the useState hygiene
+// threshold. Not a feature-wide hook (not READ/WRITE/ACTION/TableState);
+// purely local UI orchestration for this one component's dialogs.
+function useForecastDialogs() {
     const [runOpen, setRunOpen] = useState(false);
     const [runRow, setRunRow] = useState<ResponseForecastDTO | null>(null);
     const [finalizeOpen, setFinalizeOpen] = useState(false);
     const [safetyRatioRow, setSafetyRatioRow] = useState<ResponseForecastDTO | null>(null);
     const [resetRow, setResetRow] = useState<ResponseForecastDTO | null>(null);
-    const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
     const [bulkResetOpen, setBulkResetOpen] = useState(false);
+
+    return {
+        runOpen, setRunOpen, runRow, setRunRow,
+        finalizeOpen, setFinalizeOpen,
+        safetyRatioRow, setSafetyRatioRow,
+        resetRow, setResetRow,
+        bulkResetOpen, setBulkResetOpen,
+    };
+}
+
+export function ForecastList() {
+    usePageTitle("Forecast FG");
+    const table = useForecastTableState();
+    const { data: forecasts, meta, isLoading, isError } = useForecastQuery(table.queryParams);
+    const {
+        runOpen, setRunOpen, runRow, setRunRow,
+        finalizeOpen, setFinalizeOpen,
+        safetyRatioRow, setSafetyRatioRow,
+        resetRow, setResetRow,
+        bulkResetOpen, setBulkResetOpen,
+    } = useForecastDialogs();
+    const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
     const selectedIds = getSelectedIds(rowSelection);
     const selectedRows = (forecasts ?? []).filter((r) => selectedIds.includes(r.fg_id));
-    const now = new Date();
+    const currentYear = getCurrentPeriod().year;
 
     useEffect(() => {
         setRowSelection({});
@@ -145,7 +168,7 @@ export function ForecastList() {
                                     <Select value={String(table.start_year)} onValueChange={(v) => table.setStartPeriod(table.start_month, Number(v))}>
                                         <SelectTrigger className="h-9 w-full rounded-l-none border-l-0 bg-white text-xs font-bold sm:w-24"><SelectValue /></SelectTrigger>
                                         <SelectContent>
-                                            {Array.from({ length: 4 }, (_, i) => now.getFullYear() - 2 + i).map((y) => (
+                                            {Array.from({ length: 4 }, (_, i) => currentYear - 2 + i).map((y) => (
                                                 <SelectItem key={y} value={String(y)}>{y}</SelectItem>
                                             ))}
                                         </SelectContent>

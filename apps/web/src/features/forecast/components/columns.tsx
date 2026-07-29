@@ -6,7 +6,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
 import { ForecastMonthCell } from "./forecast-month-cell";
-import { formatForecastPeriod } from "./period-label";
+import { formatForecastPeriod, formatQty } from "./period-label";
 import type { ResponseForecastDTO } from "@erp/shared/forecast/forecast.schema";
 
 type Period = { month: number; year: number };
@@ -101,7 +101,7 @@ export function getForecastColumns({
                             </span>
                             <div className="flex h-9 w-full items-center justify-center rounded-md border border-blue-100 bg-blue-50/30">
                                 <span className="text-[10px] font-bold tabular-nums text-blue-700">
-                                    {Math.round(h.actual_sales).toLocaleString("id-ID")}
+                                    {formatQty(h.actual_sales)}
                                 </span>
                             </div>
                         </div>
