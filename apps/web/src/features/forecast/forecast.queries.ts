@@ -18,7 +18,7 @@ export function normalizeForecastQuery(
         take: params.take ?? 25,
         sortBy: params.sortBy ?? "code",
         sortOrder: params.sortOrder ?? "asc",
-        horizon: params.horizon ?? 12,
+        horizon: params.horizon ?? 4,
         start_month: params.start_month ?? now.getMonth() + 1,
         start_year: params.start_year ?? now.getFullYear(),
     };

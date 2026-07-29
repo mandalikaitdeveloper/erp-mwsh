@@ -61,7 +61,7 @@ describe("normalizeForecastQuery", () => {
             take: 25,
             sortBy: "code",
             sortOrder: "asc",
-            horizon: 12,
+            horizon: 4,
             start_month: 7,
             start_year: 2026,
         });

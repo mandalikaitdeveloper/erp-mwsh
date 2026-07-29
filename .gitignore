@@ -30,3 +30,5 @@ bun.lock
 .codegraph
 .kilocode
 .kilo
+.qwen
+.superpowers
