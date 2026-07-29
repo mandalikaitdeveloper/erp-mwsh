@@ -159,5 +159,20 @@ describe("FG Import Worker (Task 4 & 7)", () => {
         expect(after!.code).toBe("IWK-R2");
         expect(after!.slug).toBe(fg.slug); // write-once
     });
+
+    test("row missing Z VALUE/LEAD TIME (null) does not violate NOT NULL constraint on create", async () => {
+        const uniqueCode = `IWK-NULLFC-${crypto.randomUUID()}`;
+        seedCache([row({ code: uniqueCode, z_value: null, lead_time: null })]);
+
+        const result = await processFGImportJob(fakeJob({ mode: "update" }));
+        expect(result.created).toBe(1);
+
+        const fg = await prisma.finishGood.findFirst({
+            where: { code: uniqueCode },
+            include: { forecast_param: true },
+        });
+        expect(fg?.forecast_param?.z_value).toBeNull();
+        expect(fg?.forecast_param?.lead_time).toBeNull();
+    });
 });
 

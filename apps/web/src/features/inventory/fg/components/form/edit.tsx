@@ -49,7 +49,7 @@ export function EditFGBody({ slug, onSuccess, onCancel }: Props) {
             unit: "",
             description: "",
             z_value: 1.65,
-            lead_time: 14,
+            lead_time: 30,
             distribution_percentage: 0,
             safety_percentage: 0,
         },
@@ -69,7 +69,7 @@ export function EditFGBody({ slug, onSuccess, onCancel }: Props) {
                 unit: fg.unit,
                 description: fg.description ?? "",
                 z_value: fg.forecast_param?.z_value ?? 1.65,
-                lead_time: fg.forecast_param?.lead_time ?? 14,
+                lead_time: fg.forecast_param?.lead_time ?? 30,
                 distribution_percentage: fg.forecast_param?.distribution_percentage ?? 0,
                 safety_percentage: fg.forecast_param?.safety_percentage ?? 0,
             });
@@ -203,7 +203,7 @@ export function EditFGBody({ slug, onSuccess, onCancel }: Props) {
                                 control={form.control}
                                 name="lead_time"
                                 label="LEAD TIME (HARI)"
-                                placeholder="14"
+                                placeholder="30"
                                 error={form.formState.errors.lead_time}
                             />
                             <InputForm

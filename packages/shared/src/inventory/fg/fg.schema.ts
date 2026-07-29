@@ -23,10 +23,10 @@ export const RequestFGSchema = z.object({
   category: z.preprocess(emptyToNull, z.string().trim().nullable().optional()),
   unit: z.preprocess(emptyToNull, z.string().trim().nullable().optional()),
   description: z.string().optional(),
-  z_value: z.coerce.number().positive().default(1.65),
-  lead_time: z.coerce.number().int().min(0).default(14),
-  distribution_percentage: z.coerce.number().min(0).max(100).default(0),
-  safety_percentage: z.coerce.number().min(0).max(100).default(0),
+  z_value: z.coerce.number().positive().nullable().optional(),
+  lead_time: z.coerce.number().int().min(0).nullable().optional(),
+  distribution_percentage: z.coerce.number().min(0).max(100).nullable().optional(),
+  safety_percentage: z.coerce.number().min(0).max(100).nullable().optional(),
 });
 export type RequestFGDTO = {
   code: string;
@@ -37,10 +37,10 @@ export type RequestFGDTO = {
   category?: string | null;
   unit?: string | null;
   description?: string;
-  z_value?: number;
-  lead_time?: number;
-  distribution_percentage?: number;
-  safety_percentage?: number;
+  z_value?: number | null;
+  lead_time?: number | null;
+  distribution_percentage?: number | null;
+  safety_percentage?: number | null;
 };
 
 export const ResponseFGSchema = z.object({

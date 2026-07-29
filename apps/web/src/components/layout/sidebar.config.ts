@@ -338,6 +338,9 @@ const BLOCKED_SUBMODULES = new Set([
   "analytics",
   "display",
   "percentages",
+  // "Daftar Forecast" (/forecast) inside the Forecast group must not stay
+  // active on its /settings child — that child has its own "Pengaturan" nav item.
+  "settings",
 ]);
 
 export function isPathActive(pathname: string, target: string) {

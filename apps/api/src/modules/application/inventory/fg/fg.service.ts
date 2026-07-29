@@ -61,8 +61,8 @@ const mapFGResponse = (fg: FGWithRelations): ResponseFGDTO => ({
     deleted_at: fg.deleted_at,
     forecast_param: fg.forecast_param
         ? {
-              z_value: fg.forecast_param.z_value.toNumber(),
-              lead_time: fg.forecast_param.lead_time,
+              z_value: fg.forecast_param.z_value?.toNumber() ?? 1.65,
+              lead_time: fg.forecast_param.lead_time ?? 30,
               distribution_percentage:
                   fg.forecast_param.distribution_percentage.toNumber(),
               safety_percentage: fg.forecast_param.safety_percentage.toNumber(),
@@ -161,10 +161,14 @@ export const create = async (
             await tx.finishGoodForecastParam.create({
                 data: {
                     fg_id: fg.id,
-                    z_value: Number(data.z_value ?? 1.65),
-                    lead_time: Number(data.lead_time ?? 14),
-                    distribution_percentage: Number(data.distribution_percentage ?? 0),
-                    safety_percentage: Number(data.safety_percentage ?? 0),
+                    z_value: data.z_value != null ? Number(data.z_value) : null,
+                    lead_time: data.lead_time != null ? Number(data.lead_time) : null,
+                    distribution_percentage: data.distribution_percentage != null
+                        ? Number(data.distribution_percentage)
+                        : 0,
+                    safety_percentage: data.safety_percentage != null
+                        ? Number(data.safety_percentage)
+                        : 0,
                 },
             });
 
@@ -249,10 +253,14 @@ export const update = async (
         ].some((v) => v !== undefined);
 
         if (hasForecastUpdate) {
-            const parsedZValue = z_value !== undefined ? Number(z_value) : undefined;
-            const parsedLeadTime = lead_time !== undefined ? Number(lead_time) : undefined;
-            const parsedDist = distribution_percentage !== undefined ? Number(distribution_percentage) : undefined;
-            const parsedSafety = safety_percentage !== undefined ? Number(safety_percentage) : undefined;
+            const parsedZValue = z_value === undefined ? undefined : z_value === null ? null : Number(z_value);
+            const parsedLeadTime = lead_time === undefined ? undefined : lead_time === null ? null : Number(lead_time);
+            const parsedDist = distribution_percentage === undefined
+                ? undefined
+                : distribution_percentage === null ? 0 : Number(distribution_percentage);
+            const parsedSafety = safety_percentage === undefined
+                ? undefined
+                : safety_percentage === null ? 0 : Number(safety_percentage);
 
             await tx.finishGoodForecastParam.upsert({
                 where: { fg_id: fg.id },
@@ -264,8 +272,8 @@ export const update = async (
                 },
                 create: {
                     fg_id: fg.id,
-                    z_value: parsedZValue ?? 1.65,
-                    lead_time: parsedLeadTime ?? 14,
+                    z_value: parsedZValue ?? null,
+                    lead_time: parsedLeadTime ?? null,
                     distribution_percentage: parsedDist ?? 0,
                     safety_percentage: parsedSafety ?? 0,
                 },

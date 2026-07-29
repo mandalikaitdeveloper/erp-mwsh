@@ -254,8 +254,8 @@ model FinishGood {
 
 model FinishGoodForecastParam {
   fg_id                   String   @id
-  z_value                 Decimal  @default(1.65) @db.Decimal(5, 2)
-  lead_time               Int      @default(30)
+  z_value                 Decimal? @default(1.65) @db.Decimal(5, 2)
+  lead_time               Int?     @default(30)
   distribution_percentage Decimal  @default(0) @db.Decimal(5, 2)
   safety_percentage       Decimal  @default(0) @db.Decimal(5, 2)
   created_at              DateTime @default(now())

@@ -1,8 +1,9 @@
 // apps/web/src/features/forecast/components/columns.tsx
 import { useState } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
-import { TrendingUpDown } from "lucide-react";
+import { TrendingUpDown, CircleHelp } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
 import { ForecastMonthCell } from "./forecast-month-cell";
@@ -12,6 +13,32 @@ import { RunForecastDialog } from "./run-dialog";
 import type { ResponseForecastDTO } from "@erp/shared/forecast/forecast.schema";
 
 type Period = { month: number; year: number };
+
+// Header "?" icon — hover/tap reveals the formula behind a computed column.
+// Formulas below are copied verbatim from forecast.service.ts (safety-stock
+// block) — keep in sync if the engine formula changes.
+function FormulaHint({ title, formula, description }: { title: string; formula: string; description?: string }) {
+    return (
+        <Tooltip delayDuration={150}>
+            <TooltipTrigger asChild>
+                <span className="inline-flex cursor-help items-center normal-case">
+                    <CircleHelp className="size-3 text-slate-300 transition-colors hover:text-primary" />
+                </span>
+            </TooltipTrigger>
+            <TooltipContent variant="light" side="top" className="w-72 space-y-2 p-3">
+                <p className="border-b border-primary/10 pb-1 text-[10px] font-black uppercase tracking-wider text-primary">
+                    {title}
+                </p>
+                <div className="wrap-break-word rounded-md border border-slate-100 bg-slate-50 p-2 font-mono text-[10px] leading-relaxed text-slate-700">
+                    {formula}
+                </div>
+                {description && (
+                    <p className="text-[10px] italic leading-normal text-slate-500">{description}</p>
+                )}
+            </TooltipContent>
+        </Tooltip>
+    );
+}
 
 function SkuCell({ row }: { row: ResponseForecastDTO }) {
     const [runOpen, setRunOpen] = useState(false);
@@ -102,7 +129,16 @@ export function getForecastColumns({
         },
         {
             id: "add_ss_ratio",
-            header: () => <span className="text-[9px] uppercase">%Safety</span>,
+            header: () => (
+                <span className="flex items-center gap-1 text-[9px] uppercase">
+                    %Safety
+                    <FormulaHint
+                        title="% Safety Stock"
+                        formula="% Safety = (SS Qty ÷ Forecast Bulan 1) × 100"
+                        description="SS Qty = Z-value × MAE × Faktor Lead Time. Klik nilai untuk tambah rasio manual."
+                    />
+                </span>
+            ),
             cell: ({ row }) => (
                 <Can
                     perm={PERMISSIONS.forecast.adjust}
@@ -127,17 +163,44 @@ export function getForecastColumns({
         },
         {
             id: "total_forecast",
-            header: () => <span className="text-[9px] uppercase">Total Fc</span>,
+            header: () => (
+                <span className="flex items-center gap-1 text-[9px] uppercase">
+                    Total Fc
+                    <FormulaHint
+                        title="Total Forecast"
+                        formula="Total Fc = Σ Final Forecast (sepanjang horizon)"
+                        description="Akumulasi seluruh forecast bulanan sepanjang horizon yang ditampilkan."
+                    />
+                </span>
+            ),
             cell: ({ row }) => <span className="font-mono text-sm tabular-nums">{row.original.total_forecast.toFixed(0)}</span>,
         },
         {
             id: "safety_stock",
-            header: () => <span className="text-[9px] uppercase">Safety Stok</span>,
+            header: () => (
+                <span className="flex items-center gap-1 text-[9px] uppercase">
+                    Safety Stok
+                    <FormulaHint
+                        title="Safety Stock Quantity"
+                        formula="SS Qty = Z-value × MAE × Faktor Lead Time"
+                        description="Faktor Lead Time = √(lead time ÷ 30) jika toggle 'Gunakan Lead Time' aktif, selain itu 1. MAE dari engine forecast."
+                    />
+                </span>
+            ),
             cell: ({ row }) => <span className="font-mono text-sm tabular-nums">{row.original.safety_stock.toFixed(0)}</span>,
         },
         {
             id: "total_demand",
-            header: () => <span className="text-[9px] uppercase">Total Demand</span>,
+            header: () => (
+                <span className="flex items-center gap-1 text-[9px] uppercase">
+                    Total Demand
+                    <FormulaHint
+                        title="Total Demand"
+                        formula="Total Demand = Total Forecast + Safety Stock"
+                        description="Angka acuan kebutuhan total: total forecast ditambah stok pengaman."
+                    />
+                </span>
+            ),
             cell: ({ row }) => <span className="font-mono text-sm font-bold tabular-nums text-rose-700">{row.original.total_demand.toFixed(0)}</span>,
         },
         {
@@ -147,7 +210,16 @@ export function getForecastColumns({
         },
         {
             id: "need_produce",
-            header: () => <span className="text-[9px] uppercase">Need Prod.</span>,
+            header: () => (
+                <span className="flex items-center gap-1 text-[9px] uppercase">
+                    Need Prod.
+                    <FormulaHint
+                        title="Need Produce"
+                        formula="Need Produce = max(0, Final Forecast Bulan 1 − Stok Saat Ini)"
+                        description="Hanya dihitung untuk bulan pertama (bulan actionable); 0 jika belum actionable."
+                    />
+                </span>
+            ),
             cell: ({ row }) => (
                 <span className="font-mono text-sm font-bold tabular-nums text-orange-700">
                     {row.original.need_produce > 0 ? row.original.need_produce.toFixed(0) : "-"}
