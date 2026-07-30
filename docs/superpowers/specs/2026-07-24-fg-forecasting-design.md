@@ -2,11 +2,12 @@
 
 ## Status
 
-Draft — brainstormed 2026-07-24 on `feature/fg-forecasting` (off `main`), amended
+Implemented — brainstormed 2026-07-24 on `feature/fg-forecasting` (off `main`), amended
 2026-07-27 to add **ETS and THETA** and the **FE Reference-Alignment** design.
-This document has been reconciled so its main sections and addendum express one
-active requirement set; pre-addendum FE behavior is retained only where clearly
-labelled as historical context. Reference
+Reconciled through 2026-07-30. The original body and embedded snippets remain
+implementation history; **the Current Implementation Contract addendum at the
+end of this file is authoritative wherever older text conflicts with it**.
+Reference
 implementation analyzed: `/Users/mandalika/Documents/PERFORMENCE/api/src/module/application/forecast`
 (a prior, working codebase's forecast engine — port + adapt, not reuse directly).
 
@@ -1181,3 +1182,109 @@ Also see the separate addendum in
 `docs/superpowers/specs/2026-07-28-forecast-bulk-reset-design.md` for the
 `actorEmail` parameter removal from `resetByFg`/`deleteByPeriod`, found in
 the same review pass.
+
+## Addendum (2026-07-30): Current Implementation Contract
+
+This addendum supersedes conflicting pre-2026-07-30 architecture, schema,
+endpoint, transaction, and frontend lifecycle snippets above.
+
+### Boundaries and identifiers
+
+- Pure forecasting algorithms live in
+  `apps/api/src/modules/application/forecast/forecast.engine.ts`; historical
+  references to `forecast/engine.ts` are obsolete.
+- Public API requests and responses identify an FG with `fg_slug` or
+  `fg_slugs`. Internal Prisma relations and lock keys continue to use `fg_id`.
+- The shared contract is
+  `packages/shared/src/forecast/forecast.schema.ts`. Consumer-specific request
+  derivatives are built inline with `.pick(...).required(...)`; there is no
+  exported endpoint-specific bulk-reset request schema or DTO.
+- The default horizon is `4`; the maximum accepted horizon remains `12`.
+- Search is trimmed, limited to 100 characters, and whitespace-only input is
+  normalized away before database search.
+
+### Current route surface
+
+| Method | Path | Success | Permission |
+|---|---|---:|---|
+| `GET` | `/forecast` | `200` | `forecast:read` |
+| `GET` | `/forecast/:fg_slug` | `200` | `forecast:read` |
+| `POST` | `/forecast/run` | `202` | `forecast:run` |
+| `GET` | `/forecast/run/:jobId` | `200` | `forecast:run` |
+| `PATCH` | `/forecast/manual-update` | `200` | `forecast:adjust` |
+| `PATCH` | `/forecast/safety-ratio` | `200` | `forecast:adjust` |
+| `PATCH` | `/forecast/finalize` | `200` | `forecast:finalize` |
+| `DELETE` | `/forecast/period` | `200` | `forecast:finalize` |
+| `DELETE` | `/forecast/reset/:fg_slug` | `200` | `forecast:adjust` |
+| `PATCH` | `/forecast/bulk-reset` | `200` | `forecast:adjust` |
+| `GET` | `/forecast/settings` | `200` | `forecast:read` |
+| `PUT` | `/forecast/settings` | `200` | `forecast:settings` |
+
+`POST /forecast/run` returns `ResponseForecastRunEnqueueDTO`. The completed
+worker result remains `ResponseForecastRunDTO` and is exposed through
+`ResponseForecastRunStatusDTO` when available.
+
+### Run lifecycle and persistence
+
+- `POST /forecast/run` validates and enqueues only. BullMQ execution lives
+  under `forecast/run/`; `GET /forecast/run/:jobId` exposes
+  `queued | active | completed | failed` to the actor that enqueued the job.
+- Global run candidates are computed set-wise, sorted by FG ID, and persisted
+  in independent chunks of 500 FGs. Each chunk owns its own interactive
+  transaction and lock/revalidation cycle.
+- Chunk atomicity is intentional: if a later chunk fails, earlier committed
+  chunks remain stored. The thrown service error records committed record/FG
+  counts; the public failed status uses a safe generic message.
+- Before writing a chunk, the service revalidates `deleted_at` and eligible FG
+  status while holding locks. Existing `FINALIZED` rows remain immutable.
+- `system_ratio` must remain in `-99999.99..99999.99` for `Decimal(7,2)`.
+  Targeted runs reject an overflow; global runs skip that FG and report it via
+  `skipped_fgs`. Values are never silently clamped.
+
+### Current frontend async state
+
+- The run mutation stores the enqueue `jobId`; a query polls every 1.5 seconds
+  while the state is queued or active and clears the tracked ID at a terminal
+  state.
+- The dialog closes after enqueue. Completion-driven Forecast invalidation,
+  completed-result notification, failed-job `errorAtom` propagation, and a
+  full-lifecycle pending dialog are not implemented and must not be inferred
+  from older frontend lifecycle text.
+
+### Read and formula invariants
+
+- A status filter selects and paginates FGs using only the anchor-period
+  Forecast row. Once selected, all requested horizon rows are fetched without
+  reapplying status, so mixed statuses in later months are preserved.
+- `need_produce` sorting uses ascending `fg_id` as the deterministic tie-break.
+- `sales_history` always contains the exact three periods before the anchor,
+  oldest first, zero-filled, with issuance summed across channels.
+- Actionable M1 uses safety-system, safety-manual, and forecast-manual ratios.
+  M2+ uses only the forecast-manual ratio. `system_ratio` is descriptive and
+  never enters the mother formula.
+- `Forecast.need_produce` is the source of truth; the safety-stock value is a
+  mirror generated from the same calculation.
+
+### Reset, audit, and finalized UI
+
+- Reset operations lock exact Forecast keys, skip `FINALIZED`, delete matching
+  `FGSafetyStock` keys, and write durable activity inside the same transaction
+  with `logActivityForTransaction`.
+- Controllers currently also call the fail-safe `logActivity` after service
+  success. This produces duplicate audit rows and is a known cosmetic
+  discrepancy, not the transactional source of truth.
+- `ForecastMonthCell` does not mount an adjustment popover for finalized rows.
+  `AddRatioPopover` also provides defense in depth when mounted directly:
+  `Simpan` is hidden and native/Enter submission returns before mutation.
+
+### Verification evidence (2026-07-30)
+
+- Full backend: `1522 pass, 0 fail` across 121 files.
+- Full frontend: `609 pass, 0 fail` across 101 files.
+- Targeted Forecast backend: `175 pass, 0 fail`.
+- Shared Forecast schema: `37 pass, 0 fail`.
+- Backend/frontend typecheck and convention/architecture checks passed.
+- Coverage includes route list combinations, ETS/THETA edge matrices, exact
+  sales-history semantics, async queue/worker behavior, chunk partial commits,
+  transport functions, mutation hooks, actual route guards, invalid-model
+  isolation, and finalized native-submit prevention.

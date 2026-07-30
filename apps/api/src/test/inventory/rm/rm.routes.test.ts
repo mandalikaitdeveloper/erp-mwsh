@@ -128,11 +128,11 @@ describe("PATCH /api/app/inventory/rm/forecast-eligibility", () => {
         expect(res.status).toBe(403);
     });
 
-    test("422 rejects more than 100 selected slugs", async () => {
+    test("422 rejects more than 500 selected slugs", async () => {
         const res = await app.request("/api/app/inventory/rm/forecast-eligibility", {
             method: "PATCH",
             headers: json(superToken),
-            body: JSON.stringify({ slugs: Array.from({ length: 101 }, (_, index) => `rm-${index}`), is_can_forecast: true }),
+            body: JSON.stringify({ slugs: Array.from({ length: 501 }, (_, index) => `rm-${index}`), is_can_forecast: true }),
         });
         expect(res.status).toBe(422);
     });

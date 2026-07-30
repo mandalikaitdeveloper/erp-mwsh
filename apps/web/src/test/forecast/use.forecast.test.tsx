@@ -8,23 +8,27 @@ import type { ReactNode } from "react";
 
 const listMock = vi.fn();
 const runMock = vi.fn();
+const getRunStatusMock = vi.fn();
 const getSettingMock = vi.fn();
 const manualUpdateMock = vi.fn();
 const upsertSafetyRatioMock = vi.fn();
 const finalizeMock = vi.fn();
 const deleteByPeriodMock = vi.fn();
 const resetByFgMock = vi.fn();
+const bulkResetMock = vi.fn();
 const updateSettingMock = vi.fn();
 
 vi.mock("@/features/forecast/forecast.service", () => ({
     list: (...a: unknown[]) => listMock(...a),
     getSetting: (...a: unknown[]) => getSettingMock(...a),
     run: (...a: unknown[]) => runMock(...a),
+    getRunStatus: (...a: unknown[]) => getRunStatusMock(...a),
     manualUpdate: (...a: unknown[]) => manualUpdateMock(...a),
     upsertSafetyRatio: (...a: unknown[]) => upsertSafetyRatioMock(...a),
     finalize: (...a: unknown[]) => finalizeMock(...a),
     deleteByPeriod: (...a: unknown[]) => deleteByPeriodMock(...a),
     resetByFg: (...a: unknown[]) => resetByFgMock(...a),
+    bulkReset: (...a: unknown[]) => bulkResetMock(...a),
     updateSetting: (...a: unknown[]) => updateSettingMock(...a),
 }));
 
@@ -47,10 +51,26 @@ import {
     useForecastQuery,
     useForecastTableState,
     useActionRunForecast,
+    useActionFinalizeForecast,
+    useActionDeleteForecastPeriod,
+    useActionResetForecast,
+    useActionBulkResetForecast,
+    useForecastRunStatus,
     useFormForecastManualUpdate,
+    useFormForecastSafetyRatio,
+    useFormForecastSettings,
 } from "@/features/forecast/use.forecast";
-import { forecastQueries } from "@/features/forecast/forecast.queries";
-import type { ApiClientError } from "@/lib/api";
+import { forecastKeys, forecastQueries } from "@/features/forecast/forecast.queries";
+import { ApiClientError } from "@/lib/api";
+import { errorAtom, notificationAtom } from "@/shared/store";
+import type {
+    RequestForecastDTO,
+    RequestForecastSettingDTO,
+    ResponseForecastCountDTO,
+    ResponseForecastMutationDTO,
+    ResponseForecastResetDTO,
+    ResponseForecastSettingDTO,
+} from "@erp/shared/forecast/forecast.schema";
 
 function makeWrapper() {
     const store = createStore();
@@ -75,8 +95,26 @@ const normalizedParams = {
     start_year: 2026,
 };
 
+const forecastCacheKey = forecastKeys.list(normalizedParams);
+const resetResponse: ResponseForecastResetDTO = { forecast: 1, safety_stock: 1, skipped_count: 0 };
+const mutationResponse: ResponseForecastMutationDTO = { message: "ok" };
+const settingResponse: ResponseForecastSettingDTO = {
+    use_lead_time: true,
+    updated_by: "tester@example.com",
+    updated_at: new Date("2026-07-30T00:00:00.000Z"),
+};
+
+function seedForecastCache(qc: QueryClient): void {
+    qc.setQueryData(forecastCacheKey, { items: [] });
+}
+
+function expectForecastCacheInvalidated(qc: QueryClient): void {
+    expect(qc.getQueryState(forecastCacheKey)?.isInvalidated).toBe(true);
+}
+
 afterEach(() => {
-    vi.clearAllMocks();
+    vi.useRealTimers();
+    vi.resetAllMocks();
     searchState = {};
 });
 
@@ -91,7 +129,7 @@ describe("useForecast", () => {
                 <JotaiProvider store={store}>{children}</JotaiProvider>
             </QueryClientProvider>
         );
-        const response = { items: [{ fg_id: "x" }], total: 1, page: 1, take: 25, query: normalizedParams };
+        const response = { items: [{ fg_slug: "x" }], total: 1, page: 1, take: 25, query: normalizedParams };
         qc.setQueryData(forecastQueries.list(normalizedParams).queryKey, response as never);
         listMock.mockResolvedValueOnce(response as never);
 
@@ -104,7 +142,7 @@ describe("useForecast", () => {
 describe("useForecastQuery wrapper", () => {
     it("flattens items into data and exposes response as meta", async () => {
         const { wrapper } = makeWrapper();
-        const response = { items: [{ fg_id: "x" }], total: 1, page: 1, take: 25, query: normalizedParams };
+        const response = { items: [{ fg_slug: "x" }], total: 1, page: 1, take: 25, query: normalizedParams };
         listMock.mockResolvedValueOnce(response as never);
 
         const { result } = renderHook(() => useForecastQuery(normalizedParams), { wrapper });
@@ -140,6 +178,87 @@ describe("useForecastTableState — debounce + page reset", () => {
         vi.useRealTimers();
         expect(navigateMock).toHaveBeenCalledTimes(1);
         expect(appliedSearch({ search: "", page: 2 })).toMatchObject({ search: "parfum", page: 1 });
+    });
+
+    it("syncs the visible input from external Back navigation without restoring stale search", () => {
+        searchState = { search: "parfum", page: 4 };
+        vi.useFakeTimers();
+        const { wrapper } = makeWrapper();
+        const { result, rerender } = renderHook(() => useForecastTableState(), { wrapper });
+
+        searchState = { search: "mawar", page: 2 };
+        rerender();
+
+        expect(result.current.search).toBe("mawar");
+        act(() => {
+            vi.advanceTimersByTime(500);
+        });
+        vi.useRealTimers();
+        expect(navigateMock).not.toHaveBeenCalled();
+    });
+
+    it("lets external Back navigation cancel a pending local debounce", () => {
+        searchState = { search: "parfum", page: 4 };
+        vi.useFakeTimers();
+        const { wrapper } = makeWrapper();
+        const { result, rerender } = renderHook(() => useForecastTableState(), { wrapper });
+
+        act(() => {
+            result.current.setSearch("lokal-stale");
+        });
+        searchState = { search: "mawar", page: 2 };
+        rerender();
+
+        expect(result.current.search).toBe("mawar");
+        act(() => {
+            vi.advanceTimersByTime(500);
+        });
+        vi.useRealTimers();
+        expect(navigateMock).not.toHaveBeenCalled();
+    });
+
+    it("does not overwrite newer local input when the URL acknowledges its own debounce", () => {
+        searchState = { search: "", page: 2 };
+        vi.useFakeTimers();
+        const { wrapper } = makeWrapper();
+        const { result, rerender } = renderHook(() => useForecastTableState(), { wrapper });
+
+        act(() => {
+            result.current.setSearch("parfum");
+        });
+        act(() => {
+            vi.advanceTimersByTime(500);
+        });
+        act(() => {
+            result.current.setSearch("parfum baru");
+        });
+        searchState = { search: "parfum", page: 1 };
+        rerender();
+
+        expect(result.current.search).toBe("parfum baru");
+        vi.useRealTimers();
+    });
+
+    it("debounces new typing that starts immediately after external Back navigation", () => {
+        searchState = { search: "parfum", page: 4 };
+        vi.useFakeTimers();
+        const { wrapper } = makeWrapper();
+        const { result, rerender } = renderHook(() => useForecastTableState(), { wrapper });
+
+        searchState = { search: "mawar", page: 2 };
+        rerender();
+        act(() => {
+            result.current.setSearch("mawar baru");
+        });
+        act(() => {
+            vi.advanceTimersByTime(500);
+        });
+
+        expect(navigateMock).toHaveBeenCalledTimes(1);
+        expect(appliedSearch({ search: "mawar", page: 2 })).toMatchObject({
+            search: "mawar baru",
+            page: 1,
+        });
     });
 
     it("resets page to 1 for status change", async () => {
@@ -190,32 +309,257 @@ describe("useForecastTableState — debounce + page reset", () => {
 describe("forecast mutations — delegation + invalidation", () => {
     it("run delegates the exact variable and invalidates the forecast prefix", async () => {
         const { wrapper } = makeWrapper();
-        runMock.mockResolvedValueOnce({ message: "ok", processed_fg_count: 1, processed_record_count: 1, skipped_fg_count: 0, skipped_fgs: [] } as never);
+        runMock.mockResolvedValueOnce({ jobId: "job-1", state: "queued" } as never);
         const { result } = renderHook(() => useActionRunForecast(), { wrapper });
         act(() => {
             result.current.mutate({ start_month: 1, start_year: 2026, model_used: "AUTO" });
         });
         await waitFor(() => expect(runMock).toHaveBeenCalledWith({ start_month: 1, start_year: 2026, model_used: "AUTO" }));
+        await waitFor(() => expect(result.current.jobId).toBe("job-1"));
+    });
+
+    it("reads a failed background run through the status query", async () => {
+        const { wrapper } = makeWrapper();
+        getRunStatusMock.mockResolvedValueOnce({
+            jobId: "job-failed",
+            state: "failed",
+            progress: { processed_fg_count: 0, processed_record_count: 0 },
+            error: "Forecast engine gagal",
+        } as never);
+        const { result } = renderHook(() => useForecastRunStatus("job-failed"), { wrapper });
+        await waitFor(() => expect(getRunStatusMock).toHaveBeenCalledWith("job-failed"));
+        await waitFor(() => expect(result.current.data?.state).toBe("failed"));
     });
 
     it("manual-update delegates the exact variable", async () => {
         const { wrapper } = makeWrapper();
         manualUpdateMock.mockResolvedValueOnce({ message: "ok" } as never);
         const { result } = renderHook(() => useFormForecastManualUpdate(), { wrapper });
-        const body = { fg_id: "11111111-1111-4111-8111-111111111111", month: 1, year: 2026, additional_ratio: 5 };
+        const body = { fg_slug: "parfum-a", month: 1, year: 2026, additional_ratio: 5 };
         act(() => {
             result.current.mutate(body);
         });
         await waitFor(() => expect(manualUpdateMock).toHaveBeenCalledWith(body));
     });
 
+    it("finalize delegates the exact period and invalidates Forecast cache", async () => {
+        const { store, qc, wrapper } = makeWrapper();
+        const response: ResponseForecastCountDTO = { count: 1 };
+        const body = { month: 1, year: 2026 } satisfies Required<Pick<RequestForecastDTO, "month" | "year">>;
+        seedForecastCache(qc);
+        finalizeMock.mockResolvedValueOnce(response);
+        const { result } = renderHook(() => useActionFinalizeForecast(), { wrapper });
+
+        act(() => result.current.mutate(body));
+
+        await waitFor(() => expect(finalizeMock).toHaveBeenCalledTimes(1));
+        expect(finalizeMock).toHaveBeenCalledWith(body);
+        await waitFor(() => expect(result.current.isSuccess).toBe(true));
+        expect(result.current.data).toEqual(response);
+        expect(store.get(notificationAtom)).toEqual({ title: "Finalize", message: "1 periode di-lock" });
+        expectForecastCacheInvalidated(qc);
+    });
+
+    it("delete-period delegates the exact period and invalidates Forecast cache", async () => {
+        const { store, qc, wrapper } = makeWrapper();
+        const params = { month: 2, year: 2026 } as const;
+        seedForecastCache(qc);
+        deleteByPeriodMock.mockResolvedValueOnce(resetResponse);
+        const { result } = renderHook(() => useActionDeleteForecastPeriod(), { wrapper });
+
+        act(() => result.current.mutate(params));
+
+        await waitFor(() => expect(deleteByPeriodMock).toHaveBeenCalledTimes(1));
+        expect(deleteByPeriodMock).toHaveBeenCalledWith(params);
+        await waitFor(() => expect(result.current.isSuccess).toBe(true));
+        expect(result.current.data).toEqual(resetResponse);
+        expect(store.get(notificationAtom)).toEqual({
+            title: "Hapus Periode",
+            message: "Forecast periode dihapus",
+        });
+        expectForecastCacheInvalidated(qc);
+    });
+
+    it("reset splits the FG slug from period params and invalidates Forecast cache", async () => {
+        const { store, qc, wrapper } = makeWrapper();
+        const variables = { fg_slug: "parfum-a", month: 3, year: 2026 };
+        seedForecastCache(qc);
+        resetByFgMock.mockResolvedValueOnce(resetResponse);
+        const { result } = renderHook(() => useActionResetForecast(), { wrapper });
+
+        act(() => result.current.mutate(variables));
+
+        await waitFor(() => expect(resetByFgMock).toHaveBeenCalledTimes(1));
+        expect(resetByFgMock).toHaveBeenCalledWith("parfum-a", { month: 3, year: 2026 });
+        await waitFor(() => expect(result.current.isSuccess).toBe(true));
+        expect(result.current.data).toEqual(resetResponse);
+        expect(store.get(notificationAtom)).toEqual({
+            title: "Reset Forecast",
+            message: "Data forecast FG ini direset",
+        });
+        expectForecastCacheInvalidated(qc);
+    });
+
+    it("bulk-reset delegates the exact body and invalidates Forecast cache", async () => {
+        const { store, qc, wrapper } = makeWrapper();
+        const body = {
+            fg_slugs: ["parfum-a", "parfum-b"],
+            month: 4,
+            year: 2026,
+        } satisfies Required<Pick<RequestForecastDTO, "fg_slugs" | "month" | "year">>;
+        seedForecastCache(qc);
+        bulkResetMock.mockResolvedValueOnce(resetResponse);
+        const { result } = renderHook(() => useActionBulkResetForecast(), { wrapper });
+
+        act(() => result.current.mutate(body));
+
+        await waitFor(() => expect(bulkResetMock).toHaveBeenCalledTimes(1));
+        expect(bulkResetMock).toHaveBeenCalledWith(body);
+        await waitFor(() => expect(result.current.isSuccess).toBe(true));
+        expect(result.current.data).toEqual(resetResponse);
+        expect(store.get(notificationAtom)).toEqual({
+            title: "Bulk Reset",
+            message: "1 forecast direset",
+        });
+        expectForecastCacheInvalidated(qc);
+    });
+
+    it("safety-ratio delegates the exact body and invalidates Forecast cache", async () => {
+        const { store, qc, wrapper } = makeWrapper();
+        const body = {
+            fg_slug: "parfum-a",
+            month: 5,
+            year: 2026,
+            add_ss_ratio: 7,
+        } satisfies Required<Pick<RequestForecastDTO, "fg_slug" | "month" | "year" | "add_ss_ratio">>;
+        seedForecastCache(qc);
+        upsertSafetyRatioMock.mockResolvedValueOnce(mutationResponse);
+        const { result } = renderHook(() => useFormForecastSafetyRatio(), { wrapper });
+
+        act(() => result.current.mutate(body));
+
+        await waitFor(() => expect(upsertSafetyRatioMock).toHaveBeenCalledTimes(1));
+        expect(upsertSafetyRatioMock).toHaveBeenCalledWith(body);
+        await waitFor(() => expect(result.current.isSuccess).toBe(true));
+        expect(result.current.data).toEqual(mutationResponse);
+        expect(store.get(notificationAtom)).toEqual({
+            title: "%SAFETY",
+            message: "Safety ratio diperbarui",
+        });
+        expectForecastCacheInvalidated(qc);
+    });
+
+    it("settings delegates the exact body and invalidates Forecast and settings caches", async () => {
+        const { store, qc, wrapper } = makeWrapper();
+        const body: RequestForecastSettingDTO = { use_lead_time: true };
+        seedForecastCache(qc);
+        qc.setQueryData(forecastKeys.setting(), settingResponse);
+        updateSettingMock.mockResolvedValueOnce(settingResponse);
+        const { result } = renderHook(() => useFormForecastSettings(), { wrapper });
+
+        act(() => result.current.mutate(body));
+
+        await waitFor(() => expect(updateSettingMock).toHaveBeenCalledTimes(1));
+        expect(updateSettingMock).toHaveBeenCalledWith(body);
+        await waitFor(() => expect(result.current.isSuccess).toBe(true));
+        expect(result.current.data).toEqual(settingResponse);
+        expect(store.get(notificationAtom)).toEqual({
+            title: "Pengaturan Forecast",
+            message: "Pengaturan disimpan",
+        });
+        expectForecastCacheInvalidated(qc);
+        expect(qc.getQueryState(forecastKeys.setting())?.isInvalidated).toBe(true);
+    });
+
+    it("finalize exposes ApiClientError and writes its message to errorAtom", async () => {
+        const { store, wrapper } = makeWrapper();
+        const apiError = new ApiClientError(409, "Periode sudah finalized", { code: "CONFLICT" });
+        finalizeMock.mockRejectedValueOnce(apiError);
+        const { result } = renderHook(() => useActionFinalizeForecast(), { wrapper });
+
+        act(() => result.current.mutate({ month: 6, year: 2026 }));
+
+        await waitFor(() => expect(result.current.isError).toBe(true));
+        expect(result.current.error).toBe(apiError);
+        expect(store.get(errorAtom)).toEqual({ message: "Periode sudah finalized" });
+    });
+
+    it("delete-period exposes ApiClientError and writes its message to errorAtom", async () => {
+        const { store, wrapper } = makeWrapper();
+        const apiError = new ApiClientError(409, "Periode tidak dapat dihapus", { code: "CONFLICT" });
+        deleteByPeriodMock.mockRejectedValueOnce(apiError);
+        const { result } = renderHook(() => useActionDeleteForecastPeriod(), { wrapper });
+
+        act(() => result.current.mutate({ month: 6, year: 2026 }));
+
+        await waitFor(() => expect(result.current.isError).toBe(true));
+        expect(result.current.error).toBe(apiError);
+        expect(store.get(errorAtom)).toEqual({ message: "Periode tidak dapat dihapus" });
+    });
+
+    it("reset exposes ApiClientError and writes its message to errorAtom", async () => {
+        const { store, wrapper } = makeWrapper();
+        const apiError = new ApiClientError(404, "FG tidak ditemukan", { code: "NOT_FOUND" });
+        resetByFgMock.mockRejectedValueOnce(apiError);
+        const { result } = renderHook(() => useActionResetForecast(), { wrapper });
+
+        act(() => result.current.mutate({ fg_slug: "parfum-a", month: 6, year: 2026 }));
+
+        await waitFor(() => expect(result.current.isError).toBe(true));
+        expect(result.current.error).toBe(apiError);
+        expect(store.get(errorAtom)).toEqual({ message: "FG tidak ditemukan" });
+    });
+
+    it("bulk-reset exposes ApiClientError and writes its message to errorAtom", async () => {
+        const { store, wrapper } = makeWrapper();
+        const apiError = new ApiClientError(409, "Bulk reset gagal", { code: "CONFLICT" });
+        bulkResetMock.mockRejectedValueOnce(apiError);
+        const { result } = renderHook(() => useActionBulkResetForecast(), { wrapper });
+
+        act(() => result.current.mutate({ fg_slugs: ["parfum-a"], month: 6, year: 2026 }));
+
+        await waitFor(() => expect(result.current.isError).toBe(true));
+        expect(result.current.error).toBe(apiError);
+        expect(store.get(errorAtom)).toEqual({ message: "Bulk reset gagal" });
+    });
+
+    it("safety-ratio exposes ApiClientError and writes its message to errorAtom", async () => {
+        const { store, wrapper } = makeWrapper();
+        const apiError = new ApiClientError(422, "Safety ratio tidak valid", { code: "VALIDATION_ERROR" });
+        upsertSafetyRatioMock.mockRejectedValueOnce(apiError);
+        const { result } = renderHook(() => useFormForecastSafetyRatio(), { wrapper });
+
+        act(() => result.current.mutate({ fg_slug: "parfum-a", month: 6, year: 2026, add_ss_ratio: 7 }));
+
+        await waitFor(() => expect(result.current.isError).toBe(true));
+        expect(result.current.error).toBe(apiError);
+        expect(store.get(errorAtom)).toEqual({ message: "Safety ratio tidak valid" });
+    });
+
+    it("settings exposes ApiClientError and writes its message to errorAtom", async () => {
+        const { store, wrapper } = makeWrapper();
+        const apiError = new ApiClientError(403, "Permission required: forecast:settings-manage", {
+            code: "FORBIDDEN",
+        });
+        updateSettingMock.mockRejectedValueOnce(apiError);
+        const { result } = renderHook(() => useFormForecastSettings(), { wrapper });
+
+        act(() => result.current.mutate({ use_lead_time: false }));
+
+        await waitFor(() => expect(result.current.isError).toBe(true));
+        expect(result.current.error).toBe(apiError);
+        expect(store.get(errorAtom)).toEqual({
+            message: "Permission required: forecast:settings-manage",
+        });
+    });
+
     it("preserves ApiClientError on failure", async () => {
         const { wrapper } = makeWrapper();
-        const apiError = { message: "Gagal", status: 422 } as ApiClientError;
+        const apiError = new ApiClientError(422, "Gagal");
         manualUpdateMock.mockRejectedValueOnce(apiError);
         const { result } = renderHook(() => useFormForecastManualUpdate(), { wrapper });
         act(() => {
-            result.current.mutate({ fg_id: "11111111-1111-4111-8111-111111111111", month: 1, year: 2026, final_forecast: 150 });
+            result.current.mutate({ fg_slug: "parfum-a", month: 1, year: 2026, final_forecast: 150 });
         });
         await waitFor(() => expect(result.current.isError).toBe(true));
         expect(result.current.error).toBe(apiError);

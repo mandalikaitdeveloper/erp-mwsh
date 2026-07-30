@@ -1,10 +1,19 @@
 // @vitest-environment jsdom
 import { createStore } from "jotai";
+import { isRedirect } from "@tanstack/react-router";
 import { describe, expect, it } from "vitest";
-import { requirePermission } from "@/features/auth/require-permission";
+import { Route as ForecastListRoute } from "@/app/(application)/forecast/index";
+import { Route as ForecastSettingsRoute } from "@/app/(application)/forecast/settings";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import { PERMISSIONS, isValidPermissionKey } from "@erp/shared/rbac/permissions";
 import type { AuthUser } from "@/features/auth/auth.schema";
+
+type ListBeforeLoadContext = Parameters<
+    NonNullable<typeof ForecastListRoute.options.beforeLoad>
+>[0];
+type SettingsBeforeLoadContext = Parameters<
+    NonNullable<typeof ForecastSettingsRoute.options.beforeLoad>
+>[0];
 
 const FORECAST_KEYS = [
     PERMISSIONS.forecast.read,
@@ -26,6 +35,23 @@ function makeUser(overrides: Partial<AuthUser> = {}): AuthUser {
     };
 }
 
+function routeContext(user: AuthUser) {
+    const store = createStore();
+    store.set(currentUserAtom, user);
+    return { context: { store } };
+}
+
+function expectDashboardRedirect(invokeBeforeLoad: () => unknown): void {
+    try {
+        invokeBeforeLoad();
+        expect.fail("Expected route guard to throw a redirect");
+    } catch (error) {
+        expect(isRedirect(error)).toBe(true);
+        if (!isRedirect(error)) return;
+        expect(error.options.to).toBe("/");
+    }
+}
+
 describe("forecast RBAC — registry keys", () => {
     it("exposes every forecast permission leaf in the shared registry", () => {
         expect(PERMISSIONS.forecast.read).toBe("forecast:read");
@@ -45,33 +71,45 @@ describe("forecast RBAC — registry keys", () => {
 
 describe("forecast RBAC — route beforeLoad guards", () => {
     it("list route allows a holder of forecast:read", () => {
-        const store = createStore();
-        store.set(currentUserAtom, makeUser({ permissions: [PERMISSIONS.forecast.read] }));
-        expect(() => requirePermission(store, PERMISSIONS.forecast.read)).not.toThrow();
+        const context = routeContext(
+            makeUser({ permissions: [PERMISSIONS.forecast.read] }),
+        ) as ListBeforeLoadContext;
+
+        expect(() => ForecastListRoute.options.beforeLoad?.(context)).not.toThrow();
     });
 
     it("list route redirects a user lacking forecast:read", () => {
-        const store = createStore();
-        store.set(currentUserAtom, makeUser({ permissions: [] }));
-        expect(() => requirePermission(store, PERMISSIONS.forecast.read)).toThrow();
+        const context = routeContext(makeUser({ permissions: [] })) as ListBeforeLoadContext;
+
+        expectDashboardRedirect(() => ForecastListRoute.options.beforeLoad?.(context));
     });
 
     it("settings route allows a holder of forecast:settings", () => {
-        const store = createStore();
-        store.set(currentUserAtom, makeUser({ permissions: [PERMISSIONS.forecast.settingsManage] }));
-        expect(() => requirePermission(store, PERMISSIONS.forecast.settingsManage)).not.toThrow();
+        const context = routeContext(
+            makeUser({ permissions: [PERMISSIONS.forecast.settingsManage] }),
+        ) as SettingsBeforeLoadContext;
+
+        expect(() => ForecastSettingsRoute.options.beforeLoad?.(context)).not.toThrow();
     });
 
     it("settings route redirects a forecast:read-only user", () => {
-        const store = createStore();
-        store.set(currentUserAtom, makeUser({ permissions: [PERMISSIONS.forecast.read] }));
-        expect(() => requirePermission(store, PERMISSIONS.forecast.settingsManage)).toThrow();
+        const context = routeContext(
+            makeUser({ permissions: [PERMISSIONS.forecast.read] }),
+        ) as SettingsBeforeLoadContext;
+
+        expectDashboardRedirect(() => ForecastSettingsRoute.options.beforeLoad?.(context));
     });
 
     it("system position bypasses both route guards without the keys", () => {
-        const store = createStore();
-        store.set(currentUserAtom, makeUser({ is_system: true, permissions: [] }));
-        expect(() => requirePermission(store, PERMISSIONS.forecast.read)).not.toThrow();
-        expect(() => requirePermission(store, PERMISSIONS.forecast.settingsManage)).not.toThrow();
+        const context = routeContext(
+            makeUser({ is_system: true, permissions: [] }),
+        );
+
+        expect(() =>
+            ForecastListRoute.options.beforeLoad?.(context as ListBeforeLoadContext),
+        ).not.toThrow();
+        expect(() =>
+            ForecastSettingsRoute.options.beforeLoad?.(context as SettingsBeforeLoadContext),
+        ).not.toThrow();
     });
 });

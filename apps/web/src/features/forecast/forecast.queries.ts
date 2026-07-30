@@ -6,6 +6,7 @@ export const forecastKeys = {
     all: ["forecast"] as const,
     list: (params: QueryForecastDTO) => [...forecastKeys.all, "list", params] as const,
     setting: () => [...forecastKeys.all, "settings"] as const,
+    runStatus: (jobId: string) => [...forecastKeys.all, "run", jobId] as const,
 };
 
 export function getCurrentPeriod(now: Date = new Date()): { month: number; year: number } {
@@ -39,5 +40,14 @@ export const forecastQueries = {
         queryOptions({
             queryKey: forecastKeys.setting(),
             queryFn: () => forecastService.getSetting(),
+        }),
+    runStatus: (jobId: string) =>
+        queryOptions({
+            queryKey: forecastKeys.runStatus(jobId),
+            queryFn: () => forecastService.getRunStatus(jobId),
+            refetchInterval: (query) => {
+                const state = query.state.data?.state;
+                return state === "completed" || state === "failed" ? false : 1500;
+            },
         }),
 };

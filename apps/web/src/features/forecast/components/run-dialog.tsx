@@ -6,7 +6,7 @@ import { Play } from "lucide-react";
 import type { z } from "zod";
 import { RequestForecastSchema } from "@erp/shared/forecast/forecast.schema";
 import { FORECAST_MODEL } from "@erp/shared/enums";
-import { useActionRunForecast } from "../use.forecast";
+import { useActionRunForecast, useForecastRunStatus } from "../use.forecast";
 import { getCurrentPeriod } from "../forecast.queries";
 import { handleApiFormError } from "@/lib/utils/error";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -16,7 +16,7 @@ import { Button } from "@/components/ui/button";
 import { MONTH_OPTIONS, YEAR_OPTIONS } from "./period-label";
 
 const runForecastSchema = RequestForecastSchema
-    .pick({ fg_id: true, start_month: true, start_year: true, horizon: true, model_used: true })
+    .pick({ fg_slug: true, start_month: true, start_year: true, horizon: true, model_used: true })
     .required({ start_month: true, start_year: true });
 type RunForecastForm = z.infer<typeof runForecastSchema>;
 const HORIZON_OPTIONS = Array.from({ length: 12 }, (_, index) => ({ label: `${index + 1} Bulan`, value: index + 1 }));
@@ -25,12 +25,13 @@ const MODEL_OPTIONS = FORECAST_MODEL.map((model) => ({ label: model.replace(/_/g
 type Props = {
     open: boolean;
     onOpenChange: (open: boolean) => void;
-    fg_id?: string;
+    fg_slug?: string;
     fg_name?: string;
 };
 
-export function RunForecastDialog({ open, onOpenChange, fg_id, fg_name }: Props) {
+export function RunForecastDialog({ open, onOpenChange, fg_slug, fg_name }: Props) {
     const runForecast = useActionRunForecast();
+    const runStatus = useForecastRunStatus(runForecast.jobId);
     const defaults = (): RunForecastForm => {
         const currentPeriod = getCurrentPeriod();
         return {
@@ -38,7 +39,7 @@ export function RunForecastDialog({ open, onOpenChange, fg_id, fg_name }: Props)
             start_year: currentPeriod.year,
             horizon: 12,
             model_used: "AUTO",
-            fg_id,
+            fg_slug,
         };
     };
     const form = useForm<z.input<typeof runForecastSchema>, unknown, RunForecastForm>({
@@ -46,13 +47,20 @@ export function RunForecastDialog({ open, onOpenChange, fg_id, fg_name }: Props)
         defaultValues: defaults(),
     });
 
-    // Re-seed the form (including fg_id) every time the dialog opens — the
-    // same instance is reused for both the toolbar's global run (no fg_id)
-    // and a per-row run (fg_id set), so stale values from a previous open
+    // Re-seed the form (including fg_slug) every time the dialog opens — the
+    // same instance is reused for both the toolbar's global run (no fg_slug)
+    // and a per-row run (fg_slug set), so stale values from a previous open
     // must not leak across uses. fg_name is display-only, not a dependency.
     useEffect(() => {
         if (open) form.reset(defaults());
-    }, [open, fg_id, form]);
+    }, [open, fg_slug, form]);
+
+    useEffect(() => {
+        if (runStatus.data?.state === "completed" || runStatus.data?.state === "failed") {
+            onOpenChange(false);
+            runForecast.clearJob();
+        }
+    }, [runStatus.data?.state, onOpenChange, runForecast.clearJob]);
 
     const onSubmit = form.handleSubmit((values) => {
         runForecast.mutate(values, {
@@ -70,10 +78,10 @@ export function RunForecastDialog({ open, onOpenChange, fg_id, fg_name }: Props)
                     </div>
                     <div>
                         <DialogTitle className="text-base font-bold text-foreground">
-                            {fg_id ? `Run Forecast — ${fg_name}` : "Run Forecast"}
+                            {fg_slug ? `Run Forecast — ${fg_name}` : "Run Forecast"}
                         </DialogTitle>
                         <p className="text-[11px] text-muted-foreground">
-                            {fg_id ? "Jalankan forecasting engine untuk FG ini." : "Jalankan forecasting engine untuk semua FG aktif."}
+                            {fg_slug ? "Jalankan forecasting engine untuk FG ini." : "Jalankan forecasting engine untuk semua FG aktif."}
                         </p>
                     </div>
                 </DialogHeader>
@@ -90,8 +98,8 @@ export function RunForecastDialog({ open, onOpenChange, fg_id, fg_name }: Props)
                         <Button type="button" variant="ghost" size="sm" className="w-1/4 font-bold text-muted-foreground" onClick={() => onOpenChange(false)}>
                             Batal
                         </Button>
-                        <Button type="submit" size="sm" disabled={runForecast.isPending} className="w-1/2 font-bold">
-                            {runForecast.isPending ? "Menjalankan..." : "Run Forecast"}
+                        <Button type="submit" size="sm" disabled={runForecast.isPending || runStatus.isFetching} className="w-1/2 font-bold">
+                            {runForecast.isPending ? "Memproses di background..." : "Run Forecast"}
                         </Button>
                     </div>
                 </Form>

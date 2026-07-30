@@ -15,14 +15,13 @@ import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
 import type { RowSelectionState } from "@tanstack/react-table";
 import { useForecastQuery, useForecastTableState } from "../use.forecast";
-import { getCurrentPeriod } from "../forecast.queries";
 import { RunForecastDialog } from "./run-dialog";
 import { FinalizeForecastDialog } from "./finalize-dialog";
 import { SafetyRatioDialog } from "./safety-ratio-dialog";
 import { BulkResetConfirmDialog } from "./bulk-reset-confirm-dialog";
 import { ResetConfirmDialog } from "./reset-confirm-dialog";
 import { getForecastColumns } from "./columns";
-import { FORECAST_MONTH_NAMES } from "./period-label";
+import { FORECAST_MONTH_NAMES, YEAR_OPTIONS } from "./period-label";
 import type { ResponseForecastDTO } from "@erp/shared/forecast/forecast.schema";
 
 const STATUS_OPTIONS = [
@@ -65,8 +64,7 @@ export function ForecastList() {
     } = useForecastDialogs();
     const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
     const selectedIds = getSelectedIds(rowSelection);
-    const selectedRows = (forecasts ?? []).filter((r) => selectedIds.includes(r.fg_id));
-    const currentYear = getCurrentPeriod().year;
+    const selectedRows = (forecasts ?? []).filter((r) => selectedIds.includes(r.fg_slug));
 
     useEffect(() => {
         setRowSelection({});
@@ -88,8 +86,11 @@ export function ForecastList() {
                 onEditSafetyRatio: setSafetyRatioRow,
                 onRunRow: (row) => { setRunRow(row); setRunOpen(true); },
                 onResetRow: setResetRow,
+                sortBy: table.sortBy,
+                sortOrder: table.sortOrder,
+                onSort: table.onSort,
             }),
-        [periods],
+        [periods, table.sortBy, table.sortOrder, table.onSort],
     );
 
     return (
@@ -168,8 +169,8 @@ export function ForecastList() {
                                     <Select value={String(table.start_year)} onValueChange={(v) => table.setStartPeriod(table.start_month, Number(v))}>
                                         <SelectTrigger className="h-9 w-full rounded-l-none border-l-0 bg-card text-xs font-bold sm:w-24"><SelectValue /></SelectTrigger>
                                         <SelectContent>
-                                            {Array.from({ length: 4 }, (_, i) => currentYear - 2 + i).map((y) => (
-                                                <SelectItem key={y} value={String(y)}>{y}</SelectItem>
+                                            {YEAR_OPTIONS.map((option) => (
+                                                <SelectItem key={option.value} value={String(option.value)}>{option.label}</SelectItem>
                                             ))}
                                         </SelectContent>
                                     </Select>
@@ -225,7 +226,7 @@ export function ForecastList() {
                                 total={meta?.total ?? 0}
                                 onPageChange={table.setPage}
                                 onPageSizeChange={table.setPageSize}
-                                getRowId={(row: ResponseForecastDTO) => row.fg_id}
+                                getRowId={(row: ResponseForecastDTO) => row.fg_slug}
                                 enableMultiSelect
                                 rowSelection={rowSelection}
                                 onRowSelectionChange={setRowSelection}
@@ -237,7 +238,7 @@ export function ForecastList() {
 
             <RunForecastDialog
                 open={runOpen} onOpenChange={setRunOpen}
-                fg_id={runRow?.fg_id} fg_name={runRow?.fg_name}
+                                fg_slug={runRow?.fg_slug} fg_name={runRow?.fg_name}
             />
             <FinalizeForecastDialog
                 open={finalizeOpen} onOpenChange={setFinalizeOpen}
@@ -249,12 +250,12 @@ export function ForecastList() {
             />
             <ResetConfirmDialog
                 open={!!resetRow} onOpenChange={(o) => !o && setResetRow(null)}
-                fg_id={resetRow?.fg_id ?? ""} fg_name={resetRow?.fg_name ?? ""}
+                                fg_slug={resetRow?.fg_slug ?? ""} fg_name={resetRow?.fg_name ?? ""}
                 month={table.start_month} year={table.start_year}
             />
             <BulkResetConfirmDialog
                 open={bulkResetOpen} onOpenChange={setBulkResetOpen}
-                rows={selectedRows.map((r) => ({ fg_id: r.fg_id, fg_code: r.fg_code }))}
+                                rows={selectedRows.map((r) => ({ fg_slug: r.fg_slug, fg_code: r.fg_code }))}
                 month={table.start_month} year={table.start_year}
                 onSuccess={() => setRowSelection({})}
             />

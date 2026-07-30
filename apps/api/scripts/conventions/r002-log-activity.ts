@@ -23,6 +23,9 @@ const R002_EXEMPT = new Set<string>([
     // previewHandler (rm-import, fg-import): dry-run POST that writes only to Redis cache,
     // not to any DB entity. No audit-log enum value fits a preview/validation action. (decided 2026-07-01)
     "previewHandler",
+    // enqueueHandler: only queues the Forecast job; the worker writes the CREATE
+    // audit after the Forecast transaction succeeds. (decided 2026-07-30)
+    "enqueueHandler",
 ]);
 
 // Collect handler identifiers registered under a mutating HTTP verb in routes,

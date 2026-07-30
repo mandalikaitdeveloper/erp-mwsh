@@ -4,6 +4,12 @@ vi.mock("@/lib/api", () => ({ apiFetch: vi.fn() }));
 
 import { apiFetch } from "@/lib/api";
 import * as forecastService from "@/features/forecast/forecast.service";
+import type {
+    ResponseForecastCountDTO,
+    ResponseForecastMutationDTO,
+    ResponseForecastResetDTO,
+    ResponseForecastSettingDTO,
+} from "@erp/shared/forecast/forecast.schema";
 
 const apiFetchMock = vi.mocked(apiFetch);
 
@@ -73,11 +79,23 @@ describe("forecastService mutations", () => {
         });
     });
 
+    it("fetches async run status by encoded job ID", async () => {
+        apiFetchMock.mockResolvedValueOnce({
+            jobId: "job/1",
+            state: "queued",
+            progress: { processed_fg_count: 0, processed_record_count: 0 },
+        } as never);
+
+        await forecastService.getRunStatus("job/1");
+
+        expect(apiFetchMock).toHaveBeenCalledWith("/forecast/run/job%2F1");
+    });
+
     it("sends the manual ratio payload to the manual-update endpoint", async () => {
         apiFetchMock.mockResolvedValueOnce({ message: "updated" } as never);
 
         await forecastService.manualUpdate({
-            fg_id: "11111111-1111-4111-8111-111111111111",
+            fg_slug: "parfum-a",
             month: 1,
             year: 2026,
             additional_ratio: 5,
@@ -86,7 +104,7 @@ describe("forecastService mutations", () => {
         expect(apiFetchMock).toHaveBeenCalledWith("/forecast/manual-update", {
             method: "PATCH",
             json: {
-                fg_id: "11111111-1111-4111-8111-111111111111",
+                fg_slug: "parfum-a",
                 month: 1,
                 year: 2026,
                 additional_ratio: 5,
@@ -98,7 +116,7 @@ describe("forecastService mutations", () => {
         apiFetchMock.mockResolvedValueOnce({ message: "updated" } as never);
 
         await forecastService.manualUpdate({
-            fg_id: "11111111-1111-4111-8111-111111111111",
+            fg_slug: "parfum-a",
             month: 1,
             year: 2026,
             final_forecast: 150,
@@ -107,12 +125,50 @@ describe("forecastService mutations", () => {
         expect(apiFetchMock).toHaveBeenCalledWith("/forecast/manual-update", {
             method: "PATCH",
             json: {
-                fg_id: "11111111-1111-4111-8111-111111111111",
+                fg_slug: "parfum-a",
                 month: 1,
                 year: 2026,
                 final_forecast: 150,
             },
         });
+    });
+
+    it("sends the safety ratio payload to the safety-ratio endpoint", async () => {
+        const response = {
+            message: "safety ratio updated",
+        } satisfies ResponseForecastMutationDTO;
+        apiFetchMock.mockResolvedValueOnce(response as never);
+
+        const result = await forecastService.upsertSafetyRatio({
+            fg_slug: "parfum-a",
+            month: 1,
+            year: 2026,
+            add_ss_ratio: 7,
+        });
+
+        expect(apiFetchMock).toHaveBeenCalledWith("/forecast/safety-ratio", {
+            method: "PATCH",
+            json: {
+                fg_slug: "parfum-a",
+                month: 1,
+                year: 2026,
+                add_ss_ratio: 7,
+            },
+        });
+        expect(result).toBe(response);
+    });
+
+    it("sends the finalize period to the finalize endpoint", async () => {
+        const response = { count: 3 } satisfies ResponseForecastCountDTO;
+        apiFetchMock.mockResolvedValueOnce(response as never);
+
+        const result = await forecastService.finalize({ month: 1, year: 2026 });
+
+        expect(apiFetchMock).toHaveBeenCalledWith("/forecast/finalize", {
+            method: "PATCH",
+            json: { month: 1, year: 2026 },
+        });
+        expect(result).toBe(response);
     });
 
     it("sends period deletion params through the shared query parser", async () => {
@@ -124,5 +180,93 @@ describe("forecastService mutations", () => {
             method: "DELETE",
             searchParams: expect.objectContaining({ month: 1, year: 2026 }),
         });
+    });
+
+    it("encodes the FG slug and sends validated reset search params", async () => {
+        const response = {
+            forecast: 2,
+            safety_stock: 1,
+            skipped_count: 0,
+        } satisfies ResponseForecastResetDTO;
+        apiFetchMock.mockResolvedValueOnce(response as never);
+
+        const result = await forecastService.resetByFg("parfum/a", {
+            month: 1,
+            year: 2026,
+        });
+
+        expect(apiFetchMock).toHaveBeenCalledWith("/forecast/reset/parfum%2Fa", {
+            method: "DELETE",
+            searchParams: {
+                search: undefined,
+                status: undefined,
+                sortBy: undefined,
+                sortOrder: undefined,
+                page: undefined,
+                take: undefined,
+                horizon: undefined,
+                start_month: undefined,
+                start_year: undefined,
+                month: 1,
+                year: 2026,
+            },
+        });
+        expect(result).toBe(response);
+    });
+
+    it("forwards the exact bulk reset payload", async () => {
+        const response = {
+            forecast: 4,
+            safety_stock: 2,
+            skipped_count: 1,
+        } satisfies ResponseForecastResetDTO;
+        const body = {
+            fg_slugs: ["parfum-a", "parfum-b"],
+            month: 1,
+            year: 2026,
+        };
+        apiFetchMock.mockResolvedValueOnce(response as never);
+
+        const result = await forecastService.bulkReset(body);
+
+        expect(apiFetchMock).toHaveBeenCalledWith("/forecast/bulk-reset", {
+            method: "PATCH",
+            json: body,
+        });
+        expect(result).toBe(response);
+    });
+});
+
+describe("forecastService settings", () => {
+    it("gets settings without request options", async () => {
+        const response = {
+            use_lead_time: true,
+            updated_by: "planner@example.com",
+            updated_at: new Date("2026-01-01T00:00:00.000Z"),
+        } satisfies ResponseForecastSettingDTO;
+        apiFetchMock.mockResolvedValueOnce(response as never);
+
+        const result = await forecastService.getSetting();
+
+        expect(apiFetchMock).toHaveBeenCalledWith("/forecast/settings");
+        expect(result).toBe(response);
+    });
+
+    it("updates settings with the exact request body", async () => {
+        const body = { use_lead_time: false };
+        const response = {
+            use_lead_time: false,
+            updated_by: "planner@example.com",
+            updated_at: new Date("2026-01-02T00:00:00.000Z"),
+        } satisfies ResponseForecastSettingDTO;
+        apiFetchMock.mockResolvedValueOnce(response as never);
+
+        const result = await forecastService.updateSetting(body);
+
+        expect(apiFetchMock).toHaveBeenCalledWith("/forecast/settings", {
+            method: "PUT",
+            json: body,
+        });
+        expect(result).toBe(response);
     });
 });

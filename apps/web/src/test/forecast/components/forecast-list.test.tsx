@@ -7,6 +7,14 @@ import { createStore } from "jotai/vanilla";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import type { ResponseForecastDTO } from "@erp/shared/forecast/forecast.schema";
 
+class ResizeObserverMock {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+}
+globalThis.ResizeObserver = ResizeObserverMock;
+Element.prototype.scrollIntoView = vi.fn();
+
 const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
 const store = createStore();
 function wrapper({ children }: { children: ReactNode }) {
@@ -62,7 +70,7 @@ import * as hooks from "@/features/forecast/use.forecast";
 // total_forecast deliberately distinct from base/final_forecast (both 100/120)
 // so period-cell text queries below don't collide with the summary column.
 const FIXTURE_ROW: ResponseForecastDTO = {
-    fg_id: "11111111-1111-4111-8111-111111111111",
+    fg_slug: "parfum-a",
     fg_code: "FG001",
     fg_name: "Parfum A",
     z_value: 1.65,
@@ -166,7 +174,23 @@ describe("ForecastList", () => {
         expect(screen.getByText("90")).toBeTruthy();
         expect(screen.getByText("100")).toBeTruthy();
         expect(screen.getByText("120")).toBeTruthy();
-        expect(screen.getByText("15.0%")).toBeTruthy();
+        expect(screen.getByText("18.0%")).toBeTruthy();
+    });
+
+    test("opens formula hints from a keyboard-focusable named button", async () => {
+        render(<ForecastList />, { wrapper });
+
+        const trigger = screen.getByRole("button", {
+            name: "Lihat formula Total Forecast",
+        });
+        trigger.focus();
+
+        expect(document.activeElement).toBe(trigger);
+        const tooltip = await screen.findByRole("tooltip");
+        expect(within(tooltip).getByText("Total Forecast")).toBeTruthy();
+        expect(
+            within(tooltip).getByText("Total Fc = Σ Final Forecast (sepanjang horizon)"),
+        ).toBeTruthy();
     });
 
     test("shows month and year above Sales History and Forecast values", () => {
@@ -180,6 +204,34 @@ describe("ForecastList", () => {
         expect(screen.getByText("Jan 2026")).toBeTruthy();
         expect(screen.getByText("Feb 2026")).toBeTruthy();
         expect(screen.getByText("Mar 2026")).toBeTruthy();
+    });
+
+    test("keeps a deep-linked contract-valid year available in the period selector", () => {
+        vi.mocked(hooks.useForecastTableState).mockReturnValue(
+            mockTableState({
+                start_year: 2099,
+                queryParams: {
+                    page: 1,
+                    take: 25,
+                    sortBy: "code",
+                    sortOrder: "asc",
+                    horizon: 12,
+                    start_month: 1,
+                    start_year: 2099,
+                },
+            }) as never,
+        );
+
+        render(<ForecastList />, { wrapper });
+
+        const periodControls = screen.getByRole("group", { name: "Periode dan Horizon" });
+        const yearTrigger = within(periodControls).getAllByRole("combobox")[1]!;
+        expect(yearTrigger.textContent).toContain("2099");
+        fireEvent.click(yearTrigger);
+
+        expect(screen.getByRole("option", { name: "2000" })).toBeTruthy();
+        expect(screen.getByRole("option", { name: "2099" })).toBeTruthy();
+        expect(screen.getByRole("option", { name: "2100" })).toBeTruthy();
     });
 
     test("forwards search input changes to table state", () => {
@@ -267,7 +319,7 @@ describe("ForecastList", () => {
 
         await waitFor(() =>
             expect(mutateSpies.manualUpdate).toHaveBeenCalledWith(
-                expect.objectContaining({ fg_id: FIXTURE_ROW.fg_id, month: 1, year: 2026, additional_ratio: 10 }),
+                expect.objectContaining({ fg_slug: FIXTURE_ROW.fg_slug, month: 1, year: 2026, additional_ratio: 10 }),
                 expect.anything(),
             ),
         );
@@ -286,13 +338,15 @@ describe("ForecastList", () => {
         expect(screen.queryByRole("button", { name: /simpan/i })).toBeNull();
     });
 
-    test("%SAFETY badge opens the safety-ratio dialog pre-filled with row.add_ss_ratio", async () => {
+    test("%SAFETY shows effective total with system/manual detail and edits the manual ratio", async () => {
         renderWithRow();
 
-        fireEvent.click(screen.getByRole("button", { name: /15\.0%/ }));
+        fireEvent.click(screen.getByRole("button", { name: /total safety 18\.0%/i }));
 
         const input = await screen.findByLabelText(/tambahan safety ratio/i);
         expect((input as HTMLInputElement).value).toBe(String(FIXTURE_ROW.add_ss_ratio));
+        expect(screen.getByText("15.0%", { selector: "dd" })).toBeTruthy();
+        expect(screen.getByText("18.0%", { selector: "dd" })).toBeTruthy();
 
         mutateSpies.safetyRatio.mockImplementation((_body, opts) => opts?.onSuccess?.());
         fireEvent.change(input, { target: { value: "8" } });
@@ -300,10 +354,44 @@ describe("ForecastList", () => {
 
         await waitFor(() =>
             expect(mutateSpies.safetyRatio).toHaveBeenCalledWith(
-                expect.objectContaining({ fg_id: FIXTURE_ROW.fg_id, add_ss_ratio: 8 }),
+                expect.objectContaining({ fg_slug: FIXTURE_ROW.fg_slug, add_ss_ratio: 8 }),
                 expect.anything(),
             ),
         );
+    });
+
+    test("keeps %SAFETY editable for an actionable ADJUSTED anchor", () => {
+        const adjustedRow: ResponseForecastDTO = {
+            ...FIXTURE_ROW,
+            monthly_data: [{ ...FIXTURE_ROW.monthly_data[0]!, status: "ADJUSTED" }],
+        };
+
+        renderWithRow(adjustedRow);
+
+        expect(screen.getByRole("button", { name: /total safety 18\.0%/i })).toBeTruthy();
+    });
+
+    test.each([
+        ["missing anchor", { ...FIXTURE_ROW, monthly_data: [] }],
+        [
+            "non-actionable anchor",
+            {
+                ...FIXTURE_ROW,
+                monthly_data: [{ ...FIXTURE_ROW.monthly_data[0]!, is_actionable: false }],
+            },
+        ],
+        [
+            "finalized anchor",
+            {
+                ...FIXTURE_ROW,
+                monthly_data: [{ ...FIXTURE_ROW.monthly_data[0]!, status: "FINALIZED" as const }],
+            },
+        ],
+    ])("renders safety ratio read-only for %s", (_case, safetyRow) => {
+        renderWithRow(safetyRow);
+
+        expect(screen.queryByRole("button", { name: /total safety 18\.0%/i })).toBeNull();
+        expect(screen.getByText("18.0%")).toBeTruthy();
     });
 
     test("reset only calls the mutation after the confirm dialog is accepted, with active month/year", async () => {
@@ -318,7 +406,7 @@ describe("ForecastList", () => {
         fireEvent.click(confirmBtn);
 
         expect(mutateSpies.reset).toHaveBeenCalledWith(
-            { fg_id: FIXTURE_ROW.fg_id, month: 1, year: 2026 },
+            { fg_slug: FIXTURE_ROW.fg_slug, month: 1, year: 2026 },
             expect.anything(),
         );
     });
@@ -339,7 +427,7 @@ describe("ForecastList", () => {
         fireEvent.click(confirmBtn);
 
         expect(mutateSpies.bulkReset).toHaveBeenCalledWith(
-            { fg_ids: [FIXTURE_ROW.fg_id], month: 1, year: 2026 },
+            { fg_slugs: [FIXTURE_ROW.fg_slug], month: 1, year: 2026 },
             expect.anything(),
         );
     });

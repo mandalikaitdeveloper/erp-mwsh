@@ -2,6 +2,20 @@
 import { describe, test, expect } from "bun:test";
 import { linearRegression, runForecastEngine } from "../../modules/application/forecast/forecast.engine.js";
 
+const forecastHistories: Array<{
+    name: string;
+    history: number[];
+    expectedZero?: boolean;
+    expectedNonDecreasing?: boolean;
+}> = [
+    { name: "empty", history: [], expectedZero: true },
+    { name: "single", history: [42] },
+    { name: "all-zero", history: [0, 0, 0, 0], expectedZero: true },
+    { name: "rising", history: [2, 4, 6, 8, 10, 12], expectedNonDecreasing: true },
+];
+
+const forecastModels = ["ETS", "THETA"] as const;
+
 describe("linearRegression", () => {
     test("returns zero slope/intercept for empty series", () => {
         expect(linearRegression([])).toEqual({ slope: 0, intercept: 0 });
@@ -70,7 +84,60 @@ describe("runForecastEngine", () => {
     });
 });
 
+describe("runForecastEngine — ETS and THETA matrix", () => {
+    for (const model of forecastModels) {
+        for (const scenario of forecastHistories) {
+            test(`${model} satisfies forecast invariants for ${scenario.name} history`, () => {
+                const { history } = scenario;
+                const result = runForecastEngine(model, history, 3);
+
+                expect(result.modelActuallyUsed).toBe(model);
+                expect(result.forecasted).toHaveLength(3);
+                for (const value of result.forecasted) {
+                    expect(Number.isFinite(value)).toBe(true);
+                    expect(value).toBeGreaterThanOrEqual(0);
+                }
+
+                if (scenario.expectedZero) {
+                    expect(result.forecasted).toEqual([0, 0, 0]);
+                }
+                if (scenario.expectedNonDecreasing) {
+                    expect(result.forecasted[1]!).toBeGreaterThanOrEqual(result.forecasted[0]!);
+                    expect(result.forecasted[2]!).toBeGreaterThanOrEqual(result.forecasted[1]!);
+                }
+            });
+        }
+    }
+});
+
 describe("runForecastEngine — ETS", () => {
+    test("matches the literal Holt-linear oracle for an exact linear history", () => {
+        // Initial level 2 and trend 2 fit every point exactly, then extend by +2.
+        const result = runForecastEngine("ETS", [2, 4, 6, 8, 10], 3);
+
+        expect(result.forecasted).toHaveLength(3);
+        expect(Math.abs(result.forecasted[0]! - 12)).toBeLessThanOrEqual(1e-10);
+        expect(Math.abs(result.forecasted[1]! - 14)).toBeLessThanOrEqual(1e-10);
+        expect(Math.abs(result.forecasted[2]! - 16)).toBeLessThanOrEqual(1e-10);
+        expect(Math.abs(result.mae)).toBeLessThanOrEqual(1e-10);
+    });
+
+    test("matches the literal additive-seasonal oracle for one complete cycle", () => {
+        // Level 10, zero trend, and offsets [0, 2, -1, 3, ...] repeat the cycle exactly.
+        const result = runForecastEngine(
+            "ETS",
+            [10, 12, 9, 13, 8, 14, 7, 15, 6, 16, 5, 17],
+            4,
+        );
+
+        expect(result.forecasted).toHaveLength(4);
+        expect(Math.abs(result.forecasted[0]! - 10)).toBeLessThanOrEqual(1e-10);
+        expect(Math.abs(result.forecasted[1]! - 12)).toBeLessThanOrEqual(1e-10);
+        expect(Math.abs(result.forecasted[2]! - 9)).toBeLessThanOrEqual(1e-10);
+        expect(Math.abs(result.forecasted[3]! - 13)).toBeLessThanOrEqual(1e-10);
+        expect(Math.abs(result.mae)).toBeLessThanOrEqual(1e-10);
+    });
+
     test("falls back to optimized Holt-linear under 12 points", () => {
         const { forecasted, modelActuallyUsed } = runForecastEngine("ETS", [5, 10, 15, 20], 2);
         expect(modelActuallyUsed).toBe("ETS");
@@ -91,6 +158,18 @@ describe("runForecastEngine — ETS", () => {
 });
 
 describe("runForecastEngine — THETA", () => {
+    test("matches the literal theta-line and SES oracle", () => {
+        // Trend is 2t; SES(0.2) ends at 5.2768, whose half-sum gives these forecasts.
+        // Fitted errors [0, 2, 3.6, 4.88, 5.904] average to MAE 3.2768.
+        const result = runForecastEngine("THETA", [2, 4, 6, 8, 10], 3);
+
+        expect(result.forecasted).toHaveLength(3);
+        expect(Math.abs(result.forecasted[0]! - 8.6384)).toBeLessThanOrEqual(1e-10);
+        expect(Math.abs(result.forecasted[1]! - 9.6384)).toBeLessThanOrEqual(1e-10);
+        expect(Math.abs(result.forecasted[2]! - 10.6384)).toBeLessThanOrEqual(1e-10);
+        expect(Math.abs(result.mae - 3.2768)).toBeLessThanOrEqual(1e-10);
+    });
+
     test("returns zero forecast on empty history", () => {
         const { forecasted, modelActuallyUsed } = runForecastEngine("THETA", [], 3);
         expect(modelActuallyUsed).toBe("THETA");

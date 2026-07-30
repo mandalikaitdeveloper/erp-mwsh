@@ -1,7 +1,15 @@
 
 import { useState } from "react";
 
-export function useLocalStorage<T>(key: string, initialValue: T) {
+export function useLocalStorage<T>(key: string, initialValue: T, isValid: (value: unknown) => value is T) {
+    const resetValue = () => {
+        try {
+            window.localStorage.setItem(key, JSON.stringify(initialValue));
+        } catch (error) {
+            console.warn(`Error resetting localStorage key "${key}":`, error);
+        }
+    };
+
     // Get from local storage then parse stored json or return initialValue
     const readValue = (): T => {
         if (typeof window === "undefined") {
@@ -10,9 +18,16 @@ export function useLocalStorage<T>(key: string, initialValue: T) {
 
         try {
             const item = window.localStorage.getItem(key);
-            return item ? (JSON.parse(item) as T) : initialValue;
+            if (!item) return initialValue;
+
+            const parsed: unknown = JSON.parse(item);
+            if (isValid(parsed)) return parsed;
+
+            resetValue();
+            return initialValue;
         } catch (error) {
             console.warn(`Error reading localStorage key "${key}":`, error);
+            resetValue();
             return initialValue;
         }
     };

@@ -19,7 +19,7 @@ const addRatioSchema = RequestForecastSchema.pick({ additional_ratio: true }).re
 type AddRatioForm = z.infer<typeof addRatioSchema>;
 
 type Props = {
-    fg_id: string;
+    fg_slug: string;
     fg_name: string;
     month: ResponseForecastDTO["monthly_data"][number];
     children: React.ReactNode;
@@ -29,7 +29,7 @@ type Props = {
 // the direct-final_forecast path fixed in Task 7c. Preview math
 // (base_forecast * (1 + ratio/100)) must match what the BE persists via
 // the Mother Formula for the same call.
-export function AddRatioPopover({ fg_id, fg_name, month, children }: Props) {
+export function AddRatioPopover({ fg_slug, fg_name, month, children }: Props) {
     const [open, setOpen] = useState(false);
     const manualUpdate = useFormForecastManualUpdate();
     const form = useForm<z.input<typeof addRatioSchema>, unknown, AddRatioForm>({
@@ -49,8 +49,9 @@ export function AddRatioPopover({ fg_id, fg_name, month, children }: Props) {
     const previewFinal = Math.round(month.base_forecast * (1 + effectiveRatio / 100));
 
     const onSubmit = form.handleSubmit((values) => {
+        if (month.status === "FINALIZED") return;
         manualUpdate.mutate(
-            { fg_id, month: month.month, year: month.year, additional_ratio: values.additional_ratio },
+            { fg_slug, month: month.month, year: month.year, additional_ratio: values.additional_ratio },
             {
                 onSuccess: () => setOpen(false),
                 onError: (error) => handleApiFormError(error, form.setError),
@@ -115,9 +116,11 @@ export function AddRatioPopover({ fg_id, fg_name, month, children }: Props) {
                     </div>
                     <div className="flex justify-end gap-2 border-t border-border pt-3">
                         <Button type="button" size="sm" variant="ghost" className="font-bold text-muted-foreground" onClick={() => setOpen(false)}>Batal</Button>
-                        <Button type="submit" size="sm" className="min-w-24 font-bold" disabled={manualUpdate.isPending}>
-                            {manualUpdate.isPending ? "Menyimpan..." : "Simpan"}
-                        </Button>
+                        {month.status !== "FINALIZED" && (
+                            <Button type="submit" size="sm" className="min-w-24 font-bold" disabled={manualUpdate.isPending}>
+                                {manualUpdate.isPending ? "Menyimpan..." : "Simpan"}
+                            </Button>
+                        )}
                     </div>
                 </Form>
             </PopoverContent>

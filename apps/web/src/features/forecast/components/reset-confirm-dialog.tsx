@@ -5,15 +5,15 @@ import { useActionResetForecast } from "../use.forecast";
 type Props = {
     open: boolean;
     onOpenChange: (open: boolean) => void;
-    fg_id: string;
+    fg_slug: string;
     fg_name: string;
     month: number;
     year: number;
 };
 
-export function ResetConfirmDialog({ open, onOpenChange, fg_id, fg_name, month, year }: Props) {
+export function ResetConfirmDialog({ open, onOpenChange, fg_slug, fg_name, month, year }: Props) {
     const reset = useActionResetForecast();
-    const onConfirm = () => reset.mutate({ fg_id, month, year }, { onSuccess: () => onOpenChange(false) });
+    const onConfirm = () => reset.mutate({ fg_slug, month, year }, { onSuccess: () => onOpenChange(false) });
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>

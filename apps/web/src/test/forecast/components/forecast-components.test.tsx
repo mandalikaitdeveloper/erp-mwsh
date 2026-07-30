@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import type { ReactNode } from "react";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Provider as JotaiProvider } from "jotai";
 import { createStore } from "jotai/vanilla";
@@ -53,6 +53,7 @@ vi.mock("@/features/forecast/use.forecast", () => ({
     useActionResetForecast: () => ({ mutate: resetMutate, isPending: false }),
     useActionBulkResetForecast: () => ({ mutate: bulkResetMutate, isPending: false }),
     useActionRunForecast: () => ({ mutate: runMutate, isPending: false }),
+    useForecastRunStatus: () => ({ data: undefined, isFetching: false }),
     useActionFinalizeForecast: () => ({ mutate: finalizeMutate, isPending: false }),
 }));
 
@@ -73,7 +74,7 @@ const month = {
 };
 
 const row: ResponseForecastDTO = {
-    fg_id: "fg-1",
+    fg_slug: "fg-1",
     fg_code: "FG001",
     fg_name: "Parfum A",
     z_value: 1.65,
@@ -106,7 +107,7 @@ describe("AddRatioPopover", () => {
 
     test("renders calculated final and opens preview on click", async () => {
         render(
-            <AddRatioPopover fg_id="fg-1" fg_name="Parfum A" month={month}>
+            <AddRatioPopover fg_slug="fg-1" fg_name="Parfum A" month={month}>
                 <button>120</button>
             </AddRatioPopover>,
             { wrapper },
@@ -117,7 +118,7 @@ describe("AddRatioPopover", () => {
 
     test("uses the canonical Shadcn ratio field and preview layout", async () => {
         render(
-            <AddRatioPopover fg_id="fg-1" fg_name="Parfum A" month={month}>
+            <AddRatioPopover fg_slug="fg-1" fg_name="Parfum A" month={month}>
                 <button>120</button>
             </AddRatioPopover>,
             { wrapper },
@@ -135,7 +136,7 @@ describe("AddRatioPopover", () => {
     test("submits additional_ratio within bounds", async () => {
         manualMutate.mockImplementation((_body, opts) => opts?.onSuccess?.());
         render(
-            <AddRatioPopover fg_id="fg-1" fg_name="Parfum A" month={month}>
+            <AddRatioPopover fg_slug="fg-1" fg_name="Parfum A" month={month}>
                 <button>120</button>
             </AddRatioPopover>,
             { wrapper },
@@ -146,20 +147,34 @@ describe("AddRatioPopover", () => {
         fireEvent.click(screen.getByRole("button", { name: /simpan/i }));
         await waitFor(() =>
             expect(manualMutate).toHaveBeenCalledWith(
-                expect.objectContaining({ fg_id: "fg-1", month: 1, year: 2026, additional_ratio: 10 }),
+                expect.objectContaining({ fg_slug: "fg-1", month: 1, year: 2026, additional_ratio: 10 }),
                 expect.anything(),
             ),
         );
     });
 
-    test("read-only when finalized", () => {
+    test("read-only when finalized", async () => {
         render(
-            <AddRatioPopover fg_id="fg-1" fg_name="Parfum A" month={{ ...month, status: "FINALIZED" }}>
+            <AddRatioPopover fg_slug="fg-1" fg_name="Parfum A" month={{ ...month, status: "FINALIZED" }}>
                 <button>120</button>
             </AddRatioPopover>,
             { wrapper },
         );
+
+        fireEvent.click(screen.getByRole("button", { name: "120" }));
+
+        expect(await screen.findByText("Penyesuaian Forecast")).toBeTruthy();
         expect(screen.queryByRole("button", { name: /simpan/i })).toBeNull();
+        const input = screen.getByLabelText("Add Ratio");
+        input.focus();
+        expect(document.activeElement).toBe(input);
+        fireEvent.keyDown(input, { key: "Enter", code: "Enter" });
+        const form = input.closest("form");
+        if (!form) throw new Error("Add Ratio form not rendered");
+        await act(async () => {
+            fireEvent.submit(form);
+        });
+        expect(manualMutate).not.toHaveBeenCalled();
     });
 });
 
@@ -176,11 +191,14 @@ describe("SafetyRatioDialog", () => {
             { wrapper },
         );
         const input = screen.getByLabelText(/tambahan safety ratio/i);
+        expect(screen.getByText("15.0%", { selector: "dd" })).toBeTruthy();
+        expect(screen.getByText("18.0%", { selector: "dd" })).toBeTruthy();
         fireEvent.change(input, { target: { value: "8" } });
+        expect(screen.getByText("23.0%", { selector: "dd" })).toBeTruthy();
         fireEvent.click(screen.getByRole("button", { name: /simpan/i }));
         await waitFor(() =>
             expect(safetyMutate).toHaveBeenCalledWith(
-                expect.objectContaining({ fg_id: "fg-1", month: 1, year: 2026, add_ss_ratio: 8 }),
+                expect.objectContaining({ fg_slug: "fg-1", month: 1, year: 2026, add_ss_ratio: 8 }),
                 expect.anything(),
             ),
         );
@@ -194,6 +212,21 @@ describe("SafetyRatioDialog", () => {
         fireEvent.change(screen.getByLabelText(/tambahan safety ratio/i), { target: { value: "1000" } });
         fireEvent.click(screen.getByRole("button", { name: /simpan/i }));
         expect(safetyMutate).not.toHaveBeenCalled();
+    });
+
+    test("does not render for a non-mutable anchor forecast", () => {
+        const finalizedRow: ResponseForecastDTO = {
+            ...row,
+            monthly_data: [{ ...month, status: "FINALIZED" }],
+        };
+
+        render(
+            <SafetyRatioDialog open onOpenChange={() => {}} row={finalizedRow} month={1} year={2026} />,
+            { wrapper },
+        );
+
+        expect(screen.queryByLabelText(/tambahan safety ratio/i)).toBeNull();
+        expect(screen.queryByRole("button", { name: /^simpan$/i })).toBeNull();
     });
 });
 
@@ -210,6 +243,17 @@ describe("Forecast form dialogs", () => {
         render(<FinalizeForecastDialog open onOpenChange={() => {}} defaultMonth={1} defaultYear={2026} />, { wrapper });
         expect(screen.getAllByRole("combobox")).toHaveLength(2);
         expect(screen.queryByRole("spinbutton")).toBeNull();
+    });
+
+    test("Finalize warns that the period cannot be reopened or reset", () => {
+        render(<FinalizeForecastDialog open onOpenChange={() => {}} defaultMonth={1} defaultYear={2026} />, { wrapper });
+
+        expect(
+            screen.getByText(
+                "Finalisasi bersifat permanen. Periode ini tidak dapat di-run ulang, di-adjust, dihapus, atau direset pada aplikasi saat ini.",
+            ),
+        ).toBeTruthy();
+        expect(screen.queryByText(/sampai periode dihapus/i)).toBeNull();
     });
 });
 
@@ -243,6 +287,58 @@ describe("ForecastMonthCell tooltip", () => {
         expect(within(tooltip).getByText("Final Forecast")).toBeTruthy();
         expect(within(tooltip).getByText(/Model ETS/i)).toBeTruthy();
     });
+
+    test("labels safety terms as not applicable for a non-actionable period", async () => {
+        const nonActionableRow: ResponseForecastDTO = {
+            ...row,
+            monthly_data: [{ ...month, month: 2, is_actionable: false }],
+        };
+        render(<ForecastMonthCell period={{ month: 2, year: 2026 }} row={nonActionableRow} />, { wrapper });
+
+        const trigger = screen.getByRole("button", { name: /ubah forecast parfum a periode feb 2026, nilai 120/i });
+        fireEvent.pointerMove(trigger, { pointerType: "mouse" });
+        fireEvent.pointerEnter(trigger, { pointerType: "mouse" });
+
+        const tooltip = await screen.findByRole("tooltip");
+        expect(within(tooltip).getByText(/tidak berlaku untuk periode non-actionable/i)).toBeTruthy();
+        expect(within(tooltip).queryByText("Safety Stock Ratio")).toBeNull();
+        expect(within(tooltip).queryByText("Add Safety Ratio")).toBeNull();
+    });
+
+    test("opens manual adjustment from a keyboard-accessible named button", async () => {
+        render(<ForecastMonthCell period={{ month: 1, year: 2026 }} row={row} />, { wrapper });
+
+        const trigger = screen.getByRole("button", {
+            name: /ubah forecast parfum a periode jan 2026, nilai 120/i,
+        });
+        trigger.focus();
+        expect(document.activeElement).toBe(trigger);
+        fireEvent.click(trigger, { detail: 0 });
+
+        expect(await screen.findByText("Penyesuaian Forecast")).toBeTruthy();
+        expect(screen.getByLabelText("Add Ratio")).toBeTruthy();
+    });
+
+    test("renders finalized month content without button semantics", () => {
+        const finalizedRow: ResponseForecastDTO = {
+            ...row,
+            monthly_data: [{ ...month, status: "FINALIZED" }],
+        };
+
+        render(<ForecastMonthCell period={{ month: 1, year: 2026 }} row={finalizedRow} />, { wrapper });
+
+        expect(screen.queryByRole("button", { name: /ubah forecast/i })).toBeNull();
+        expect(screen.getByText("120")).toBeTruthy();
+    });
+
+    test("renders a mutable month as non-interactive without adjust permission", () => {
+        permissionState.permissions = new Set();
+
+        render(<ForecastMonthCell period={{ month: 1, year: 2026 }} row={row} />, { wrapper });
+
+        expect(screen.queryByRole("button", { name: /ubah forecast/i })).toBeNull();
+        expect(screen.getByText("120")).toBeTruthy();
+    });
 });
 
 describe("ResetConfirmDialog", () => {
@@ -253,9 +349,9 @@ describe("ResetConfirmDialog", () => {
 
     test("opens confirm dialog and submits reset with active month/year", async () => {
         resetMutate.mockImplementation((_body, opts) => opts?.onSuccess?.());
-        render(<ResetConfirmDialog open onOpenChange={() => {}} fg_id="fg-1" fg_name="Parfum A" month={1} year={2026} />, { wrapper });
+        render(<ResetConfirmDialog open onOpenChange={() => {}} fg_slug="fg-1" fg_name="Parfum A" month={1} year={2026} />, { wrapper });
         fireEvent.click(screen.getByRole("button", { name: /reset forecast/i }));
-        expect(resetMutate).toHaveBeenCalledWith({ fg_id: "fg-1", month: 1, year: 2026 }, expect.anything());
+        expect(resetMutate).toHaveBeenCalledWith({ fg_slug: "fg-1", month: 1, year: 2026 }, expect.anything());
     });
 });
 
@@ -265,13 +361,13 @@ describe("BulkResetConfirmDialog", () => {
         permissionState.permissions = new Set(["forecast:adjust"]);
     });
 
-    test("renders selected FG codes and confirms with all fg_ids", async () => {
+    test("renders selected FG codes and confirms with all fg_slugs", async () => {
         bulkResetMutate.mockImplementation((_body, opts) => opts?.onSuccess?.());
         const onSuccess = vi.fn();
         render(
             <BulkResetConfirmDialog
                 open onOpenChange={() => {}}
-                rows={[{ fg_id: "fg-1", fg_code: "FG001" }, { fg_id: "fg-2", fg_code: "FG002" }]}
+                rows={[{ fg_slug: "fg-1", fg_code: "FG001" }, { fg_slug: "fg-2", fg_code: "FG002" }]}
                 month={1} year={2026}
                 onSuccess={onSuccess}
             />,
@@ -281,7 +377,7 @@ describe("BulkResetConfirmDialog", () => {
         expect(screen.getByText("FG002")).toBeTruthy();
         fireEvent.click(screen.getByRole("button", { name: /reset 2 fg/i }));
         expect(bulkResetMutate).toHaveBeenCalledWith(
-            { fg_ids: ["fg-1", "fg-2"], month: 1, year: 2026 },
+            { fg_slugs: ["fg-1", "fg-2"], month: 1, year: 2026 },
             expect.anything(),
         );
         expect(onSuccess).toHaveBeenCalled();
