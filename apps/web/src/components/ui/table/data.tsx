@@ -65,6 +65,15 @@ interface DataTableProps<TData, TValue> {
     renderSubComponent?: (row: TData) => React.ReactNode;
 }
 
+const isColumnOrderState = (value: unknown): value is ColumnOrderState =>
+    Array.isArray(value) && value.every((columnId) => typeof columnId === "string");
+
+const isVisibilityState = (value: unknown): value is VisibilityState =>
+    typeof value === "object" &&
+    value !== null &&
+    !Array.isArray(value) &&
+    Object.values(value).every((isVisible) => typeof isVisible === "boolean");
+
 export function DataTable<TData, TValue>({
     tableId,
     columns: userColumns,
@@ -100,17 +109,24 @@ export function DataTable<TData, TValue>({
         ? useLocalStorage<VisibilityState>(
               tableId ? `${tableId}-visibility` : `unpersisted-vis-${fallbackId}`,
               externalState?.columnVisibility || {},
+              isVisibilityState,
           )
         : [{} as VisibilityState, () => {}];
     const [persistedOrder, setPersistedOrder] = persistState
         ? useLocalStorage<ColumnOrderState>(
               tableId ? `${tableId}-order` : `unpersisted-ord-${fallbackId}`,
               [],
+              isColumnOrderState,
           )
         : [[] as ColumnOrderState, () => {}];
 
     const [columnVisibility, setColumnVisibility] = useState<VisibilityState>(persistedVisibility);
-    const [columnOrder, setColumnOrder] = useState<ColumnOrderState>(enableReorder ? persistedOrder : []);
+    // Keep 'select' pinned to the front; user may have a persisted order with it elsewhere
+    const [columnOrder, setColumnOrder] = useState<ColumnOrderState>(() => {
+        const base = enableReorder ? persistedOrder : [];
+        const withoutSelect = base.filter((id) => id !== "select");
+        return base.includes("select") ? ["select", ...withoutSelect] : base;
+    });
 
     // Sync with persistence ONLY if fully controlled by parent
     useEffect(() => {
@@ -218,7 +234,13 @@ export function DataTable<TData, TValue>({
             setColumnVisibility(next);
             externalOnColumnVisibilityChange?.(updater);
         },
-        onColumnOrderChange: setColumnOrder,
+        onColumnOrderChange: (updater) => {
+            setColumnOrder((prev) => {
+                const next = typeof updater === "function" ? updater(prev) : updater;
+                const withoutSelect = next.filter((id) => id !== "select");
+                return next.includes("select") ? ["select", ...withoutSelect] : next;
+            });
+        },
         getRowId,
         onPaginationChange: (updater) => {
             const next =
@@ -316,7 +338,12 @@ export function DataTable<TData, TValue>({
                         <Reorder.Group
                             axis="y"
                             values={columnOrder}
-                            onReorder={setColumnOrder}
+                            onReorder={(newOrder) => {
+                                const withoutSelect = newOrder.filter((id) => id !== "select");
+                                setColumnOrder(
+                                    newOrder.includes("select") ? ["select", ...withoutSelect] : newOrder,
+                                );
+                            }}
                             className="max-h-[350px] overflow-auto py-1 space-y-0.5"
                         >
                             {columnOrder.map((columnId) => {
@@ -422,14 +449,20 @@ export function DataTable<TData, TValue>({
                                     key={headerGroup.id}
                                     axis="x"
                                     values={columnOrder}
-                                    onReorder={enableReorder ? setColumnOrder : () => {}}
+                                    onReorder={(newOrder) => {
+                                        if (!enableReorder) return;
+                                        const withoutSelect = newOrder.filter((id) => id !== "select");
+                                        setColumnOrder(
+                                            newOrder.includes("select") ? ["select", ...withoutSelect] : newOrder,
+                                        );
+                                    }}
                                     as="tr"
                                 >
                                     {headerGroup.headers.map((header, index) => (
                                         <Reorder.Item
                                             key={header.id}
                                             value={header.column.id}
-                                            drag={enableReorder ? "x" : false}
+                                            drag={enableReorder && header.column.id !== "select" ? "x" : false}
                                             as="th"
                                             className={cn(
                                                 "sticky top-0 px-4 py-3 text-left text-[10px] font-black uppercase tracking-wider",

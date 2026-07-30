@@ -4,6 +4,12 @@ Date: 2026-07-28
 Branch: `feature/fg-forecasting`
 Module: `apps/api/src/modules/application/forecast/`, `apps/web/src/features/forecast/`
 
+> **Historical design notice (reconciled 2026-07-30):** The original body
+> records the pre-final implementation proposal. The Final Implementation
+> Reconciliation addendum at the end is authoritative. Old `fg_id`/`fg_ids`,
+> dedicated bulk request DTO, shared `ForecastWhereInput` delete predicate,
+> and controller-only audit snippets are superseded.
+
 ## Problem
 
 The forecast list currently has two reset paths, both destructive without any
@@ -373,3 +379,70 @@ doesn't hold up under review. `actorEmail` is now removed from both
 signatures; the controller no longer extracts it for these two call sites
 (it still does for every mutation that writes `updated_by`, and for
 `logActivity`, which reads the actor from `c` directly, not from this param).
+
+## Addendum (2026-07-30): Final Implementation Reconciliation
+
+This addendum supersedes both the original proposal and the 2026-07-29
+`actorEmail` removal addendum.
+
+### Contract
+
+- Public single-FG identity is `fg_slug`; bulk identity is `fg_slugs`.
+- The base `RequestForecastSchema` owns optional `fg_slug` and `fg_slugs`.
+  The bulk route validates an inline derivative:
+
+```ts
+RequestForecastSchema
+  .pick({ fg_slugs: true, month: true, year: true })
+  .required({ fg_slugs: true, month: true, year: true })
+```
+
+- There is no exported `RequestForecastBulkResetSchema` or
+  `RequestForecastBulkResetDTO`.
+- `PATCH /forecast/bulk-reset` accepts up to 500 slugs.
+- `DELETE /forecast/reset/:fg_slug` requires `month` and `year` query params.
+- `ResponseForecastResetDTO` contains `forecast`, `safety_stock`, and
+  `skipped_count`.
+
+### Transaction and deletion semantics
+
+- Services resolve slugs to non-deleted FGs and identify resettable Forecast
+  rows from the requested anchor forward. Reset does not require the FG catalog
+  status to be `ACTIVE` or `FAVOURITE`.
+- Exact Forecast keys are locked with parameterized tagged
+  `$queryRaw ... FOR UPDATE` before destructive writes.
+- `FINALIZED` Forecast rows remain untouched.
+- `FGSafetyStock` has no status column. Its deletion predicate is built from
+  the exact resettable Forecast keys through `buildSafetyStockResetWhere`, not
+  by applying `Prisma.ForecastWhereInput` to the safety-stock delegate.
+- Forecast deletion, matching safety-stock deletion, and durable activity
+  insertion execute in one interactive transaction. A safety-stock or audit
+  failure rolls back the destructive operation.
+- `skipped_count` is the unique requested slug count minus the number of FGs
+  with at least one resettable Forecast key. Missing/deleted slugs, no-row
+  cases, past-only rows, and finalized-only forward rows are therefore skipped.
+
+### Audit ownership
+
+`actorEmail` is required by `deleteByPeriod`, `resetByFg`, and `bulkReset`
+because the service writes `logActivityForTransaction` inside the destructive
+transaction. Controllers currently also call fail-safe `logActivity` after
+service success, producing a duplicate cosmetic audit row. The transactional
+service row is the durability boundary.
+
+### Frontend
+
+- Services and hooks use `fg_slug`/`fg_slugs` throughout.
+- DataTable row IDs and dialog payloads use the public slug.
+- Successful mutations invalidate Forecast data and clear selection as
+  appropriate.
+
+### Verification evidence (2026-07-30)
+
+Coverage verifies active/future deletion, past and finalized preservation,
+exact matching safety-stock deletion, duplicate slug handling, transaction
+rollback on delete/audit failure, slug route behavior, 200/403/422 route
+responses, frontend transport/hook delegation, and selection behavior. The
+full backend suite passed 1522 tests, the full frontend suite passed 609, the
+targeted Forecast backend suite passed 175, and the shared Forecast schema
+suite passed 37.

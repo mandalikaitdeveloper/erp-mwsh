@@ -55,7 +55,7 @@ export function FinalizeForecastDialog({ open, onOpenChange, defaultMonth, defau
                 <Alert className="border-warning/25 bg-warning/10 text-warning">
                     <Lock className="h-4 w-4" />
                     <AlertDescription className="text-xs">
-                        Forecast yang sudah difinalisasi tidak dapat di-run ulang atau di-adjust sampai periode dihapus.
+                        Finalisasi bersifat permanen. Periode ini tidak dapat di-run ulang, di-adjust, dihapus, atau direset pada aplikasi saat ini.
                     </AlertDescription>
                 </Alert>
                 <Form methods={form} onSubmit={onSubmit} className="space-y-4">

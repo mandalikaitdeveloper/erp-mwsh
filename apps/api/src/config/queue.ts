@@ -26,4 +26,5 @@ export const QUEUES = {
   SUPPLIER_FRAGRANCE_SHEET_SYNC: `${prefix}supplier-fragrance-sheet-sync`,
   RM_SHEET_SYNC:                 `${prefix}rm-sheet-sync`,
   RM_ISSUANCE_IMPORT:            `${prefix}rm-issuance-import`,
+  FORECAST_RUN:                  `${prefix}forecast-run`,
 } as const;

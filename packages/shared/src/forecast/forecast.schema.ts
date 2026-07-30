@@ -6,8 +6,8 @@ import {
 } from "../enums.js";
 
 export const RequestForecastSchema = z.object({
-  fg_id: z.string().uuid().optional(),
-  fg_ids: z.array(z.string().uuid()).min(1).max(500).optional(),
+  fg_slug: z.string().trim().min(1).max(150).optional(),
+  fg_slugs: z.array(z.string().trim().min(1).max(150)).min(1).max(500).optional(),
   start_month: z.coerce.number().int().min(1).max(12).optional(),
   start_year: z.coerce.number().int().min(2000).max(2100).optional(),
   horizon: z.coerce.number().int().min(1).max(12).optional(),
@@ -21,7 +21,7 @@ export const RequestForecastSchema = z.object({
 export type RequestForecastDTO = z.input<typeof RequestForecastSchema>;
 
 export const QueryForecastSchema = z.object({
-  search: z.string().optional(),
+  search: z.string().trim().max(100).transform((value) => value || undefined).optional(),
   status: ForecastStatusEnumSchema.optional(),
   sortBy: z.enum(["code", "need_produce"]).optional(),
   sortOrder: z.enum(["asc", "desc"]).optional(),
@@ -35,7 +35,7 @@ export const QueryForecastSchema = z.object({
 });
 export type QueryForecastDTO = z.input<typeof QueryForecastSchema>;
 
-export const ParamForecastSchema = z.object({ fg_id: z.string().uuid() });
+export const ParamForecastSchema = z.object({ fg_slug: z.string().trim().min(1).max(150) });
 export type ParamForecastDTO = z.input<typeof ParamForecastSchema>;
 
 export const RequestForecastSettingSchema = z.object({ use_lead_time: z.boolean() });
@@ -77,7 +77,7 @@ const forecastSafetyStockSummarySchema = z.object({
 });
 
 export const ResponseForecastSchema = z.object({
-  fg_id: z.string(),
+  fg_slug: z.string().trim().min(1).max(150),
   fg_code: z.string().nullable(),
   fg_name: z.string(),
   z_value: z.number(),
@@ -102,6 +102,24 @@ export const ResponseForecastRunSchema = z.object({
   skipped_fgs: z.array(z.string()),
 });
 export type ResponseForecastRunDTO = z.infer<typeof ResponseForecastRunSchema>;
+
+export const ResponseForecastRunEnqueueSchema = z.object({
+  jobId: z.string().min(1),
+  state: z.literal("queued"),
+});
+export type ResponseForecastRunEnqueueDTO = z.infer<typeof ResponseForecastRunEnqueueSchema>;
+
+export const ResponseForecastRunStatusSchema = z.object({
+  jobId: z.string().min(1),
+  state: z.enum(["queued", "active", "completed", "failed"]),
+  progress: z.object({
+    processed_fg_count: z.number().int().nonnegative(),
+    processed_record_count: z.number().int().nonnegative(),
+  }),
+  result: ResponseForecastRunSchema.optional(),
+  error: z.string().min(1).optional(),
+});
+export type ResponseForecastRunStatusDTO = z.infer<typeof ResponseForecastRunStatusSchema>;
 
 export const ResponseForecastMutationSchema = z.object({ message: z.string() });
 export type ResponseForecastMutationDTO = z.infer<typeof ResponseForecastMutationSchema>;

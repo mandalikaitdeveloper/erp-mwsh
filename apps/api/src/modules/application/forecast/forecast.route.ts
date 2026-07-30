@@ -8,36 +8,27 @@ import {
     RequestForecastSettingSchema,
 } from "@erp/shared/forecast/forecast.schema";
 import {
-    runHandler, listHandler, detailHandler, manualUpdateHandler, safetyRatioHandler,
+    listHandler, detailHandler, manualUpdateHandler, safetyRatioHandler,
     finalizeHandler, deleteByPeriodHandler, resetHandler, bulkResetHandler, getSettingHandler, updateSettingHandler,
 } from "./forecast.controller.js";
 import type { RequestUser } from "../../../types/index.js";
+import runRoute from "./run/run.route.js";
 
 const forecastRoute = new Hono<{ Variables: { user: RequestUser } }>();
 
-// Static paths — MUST come before /:fg_id
+// Static paths — MUST come before /:fg_slug
 forecastRoute.get("/settings", requirePerm("forecast:read"), getSettingHandler);
 forecastRoute.put("/settings", requirePerm("forecast:settings"), validate("json", RequestForecastSettingSchema), updateSettingHandler);
 
-forecastRoute.post(
-    "/run",
-    requirePerm("forecast:run"),
-    validate(
-        "json",
-        RequestForecastSchema
-            .pick({ fg_id: true, start_month: true, start_year: true, horizon: true, model_used: true })
-            .required({ start_month: true, start_year: true }),
-    ),
-    runHandler,
-);
+forecastRoute.route("/run", runRoute);
 forecastRoute.patch(
     "/manual-update",
     requirePerm("forecast:adjust"),
     validate(
         "json",
         RequestForecastSchema
-            .pick({ fg_id: true, month: true, year: true, final_forecast: true, additional_ratio: true })
-            .required({ fg_id: true, month: true, year: true })
+            .pick({ fg_slug: true, month: true, year: true, final_forecast: true, additional_ratio: true })
+            .required({ fg_slug: true, month: true, year: true })
             .refine(
                 (body) => (body.final_forecast === undefined) !== (body.additional_ratio === undefined),
                 { message: "Isi tepat satu dari final_forecast atau additional_ratio" },
@@ -51,8 +42,8 @@ forecastRoute.patch(
     validate(
         "json",
         RequestForecastSchema
-            .pick({ fg_id: true, month: true, year: true, add_ss_ratio: true })
-            .required({ fg_id: true, month: true, year: true, add_ss_ratio: true }),
+            .pick({ fg_slug: true, month: true, year: true, add_ss_ratio: true })
+            .required({ fg_slug: true, month: true, year: true, add_ss_ratio: true }),
     ),
     safetyRatioHandler,
 );
@@ -80,13 +71,13 @@ forecastRoute.patch(
     validate(
         "json",
         RequestForecastSchema
-            .pick({ fg_ids: true, month: true, year: true })
-            .required({ fg_ids: true, month: true, year: true }),
+            .pick({ fg_slugs: true, month: true, year: true })
+            .required({ fg_slugs: true, month: true, year: true }),
     ),
     bulkResetHandler,
 );
 forecastRoute.delete(
-    "/reset/:fg_id",
+    "/reset/:fg_slug",
     requirePerm("forecast:adjust"),
     validate("param", ParamForecastSchema),
     validate(
@@ -100,7 +91,7 @@ forecastRoute.get("/", requirePerm("forecast:read"), validate("query", QueryFore
 
 // Parameterized routes last
 forecastRoute.get(
-    "/:fg_id",
+    "/:fg_slug",
     requirePerm("forecast:read"),
     validate("param", ParamForecastSchema),
     validate(

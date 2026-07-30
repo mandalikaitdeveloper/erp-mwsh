@@ -20,6 +20,11 @@ new confirm dialog mirroring the existing `ResetConfirmDialog`.
 TanStack Query/Table + react-hook-form (`apps/web`), Zod contract in
 `packages/shared`.
 
+> **Historical plan notice (reconciled 2026-07-30):** Preserve the task body
+> as implementation history. The Final Execution Reconciliation addendum at
+> the end is authoritative. Do not copy old `fg_id`/`fg_ids`, dedicated bulk
+> DTO, no-raw-SQL, or controller-only logging snippets into current code.
+
 ---
 
 ## Global Constraints
@@ -1526,3 +1531,34 @@ Bulk Reset commits to it. No new PR needed.
   `RequestForecastBulkResetDTO`'s `fg_ids`/`month`/`year` field names match
   exactly between Task 1 (schema), Task 3/4 (BE consumption), Task 7/8 (FE
   service/hook), and Task 9/11 (FE UI/tests).
+
+## Addendum (2026-07-30): Final Execution Reconciliation
+
+The implementation differs from several original copy-ready tasks:
+
+- Bulk payload is
+  `Required<Pick<RequestForecastDTO, "fg_slugs" | "month" | "year">>`;
+  there is no named bulk-reset request DTO.
+- Public routes and frontend rows use `fg_slug`/`fg_slugs`; internal database
+  predicates use resolved `fg_id` values.
+- `resetByFg(fg_slug, month, year, actorEmail)`, `deleteByPeriod(...,
+  actorEmail)`, and `bulkReset(..., actorEmail)` all require the actor for
+  transactional audit logging.
+- Reset services lock exact Forecast keys with safe tagged raw SQL, then delete
+  Forecast and matching `FGSafetyStock` rows and insert activity in one
+  transaction.
+- The old `resettablePeriod(): Prisma.ForecastWhereInput` snippet must not be
+  reused for `FGSafetyStock`. Use `buildSafetyStockResetWhere` from the exact
+  locked Forecast keys.
+- Controllers still add a second fail-safe activity row. This duplicate entry
+  is cosmetic and is not the durable audit boundary.
+- Shared contract tests cover empty/over-500 slug arrays and reset response
+  counts. Backend tests cover rollback, finalized/past preservation, exact-key
+  safety deletion, missing/deleted slugs, and route authorization. Frontend
+  tests cover transport, mutation hooks, selection, and dialogs.
+
+Historical Tasks 1-11 remain unchecked because their red/green/commit sequence
+was not reconstructed from git history. Their implementation outcome is
+verified by current source and the 2026-07-30 test runs: backend 1522 passed,
+frontend 609 passed, Forecast backend targeted 175 passed, and shared Forecast
+schema 37 passed.

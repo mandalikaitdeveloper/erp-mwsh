@@ -8,6 +8,13 @@
 
 **Tech Stack:** Hono + Prisma 7 (`@prisma/adapter-pg`) + Bun on the backend; Vite + TanStack Start/Query/Router + React 19 on the frontend; `bun test` everywhere.
 
+> **Historical plan notice (reconciled 2026-07-30):** This file preserves the
+> implementation sequence and old copy-ready snippets. The Current
+> Implementation Reconciliation addendum at the end is authoritative. In
+> particular, old references to `engine.ts`, public `fg_id`, horizon `12`,
+> synchronous run results, ten endpoints, one whole-run transaction, or
+> whole-run rollback must not be implemented.
+
 ---
 
 ## Global Constraints
@@ -6518,3 +6525,49 @@ the current working-tree files instead.
 No other task in this plan (schema, service, routes, hooks) is affected —
 `run()`'s transaction timeout and `get()`'s dead `sortBy` branch are
 service-internals not shown as committable snippets in this plan's tasks.
+
+## Addendum (2026-07-30): Current Implementation Reconciliation
+
+This addendum supersedes conflicting task snippets while preserving the plan as
+historical execution context.
+
+- Actual engine file: `forecast.engine.ts`; tests live at
+  `apps/api/src/test/forecast/forecast.engine.test.ts`.
+- Public identifiers: `fg_slug`/`fg_slugs`; `fg_id` is internal database state.
+- Default horizon: `4`; maximum: `12`.
+- Route surface: 12 endpoints, including async enqueue/status and bulk reset.
+- `POST /forecast/run` returns `202` with `ResponseForecastRunEnqueueDTO`.
+  Worker completion/failure is read through `ResponseForecastRunStatusDTO`.
+- Frontend status polling exists at 1.5-second intervals and clears the job at
+  a terminal state, but completion invalidation/result notification,
+  failed-job atom propagation, and full-lifecycle pending dialog behavior are
+  not implemented.
+- Global persistence uses independent 500-FG transactions. Earlier chunks
+  remain committed when a later chunk fails; this replaces the old whole-run
+  atomicity assumption.
+- Status filters select FGs on the anchor period only. Horizon reads include
+  all statuses for selected FGs.
+- `system_ratio` is bounded to `-99999.99..99999.99`; targeted overflow is
+  rejected and global overflow is reported through skipped FGs.
+- Bulk reset uses the inline derivative
+  `Required<Pick<RequestForecastDTO, "fg_slugs" | "month" | "year">>`.
+- Reset operations use exact-key locks and transactional activity logging.
+- Reset controllers currently add a second fail-safe activity row after the
+  transactional service log; this duplicate is cosmetic, while the service
+  transaction remains the durable audit boundary.
+- Mutable run rows use the latest engine base while retaining current manual
+  ratios; finalized rows remain unchanged.
+- Finalized cells are non-interactive. The adjustment popover also blocks
+  native submission when directly mounted with a finalized month.
+
+Historical task groups most affected: Tasks 2, 4/4b, 5, 6, 8/9, 11, 15,
+17b/17c, 18c, 19/19c, and 22/22b. Read current source and the matching design
+addendum instead of copying those old snippets.
+
+Verification captured on 2026-07-30:
+
+- Backend full suite: 1522 passed.
+- Frontend full suite: 609 passed.
+- Forecast backend targeted suite: 175 passed.
+- Shared Forecast schema suite: 37 passed.
+- Backend and frontend typecheck/check commands passed.

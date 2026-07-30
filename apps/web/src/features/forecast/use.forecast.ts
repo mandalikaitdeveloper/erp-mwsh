@@ -1,15 +1,15 @@
-import { useEffect, useState, useCallback, useMemo } from "react";
+import { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useSetAtom } from "jotai";
 import { useDebounce } from "@/shared/hooks";
 import { notificationAtom, errorAtom } from "@/shared/store";
-import type { ApiClientError } from "@/lib/api";
+import { ApiClientError } from "@/lib/api";
 import {
     QueryForecastSchema,
     type QueryForecastDTO,
     type RequestForecastDTO,
-    type ResponseForecastRunDTO,
+    type ResponseForecastRunEnqueueDTO,
     type ResponseForecastCountDTO,
     type ResponseForecastResetDTO,
     type ResponseForecastMutationDTO,
@@ -61,13 +61,40 @@ export function useForecastTableState() {
         [navigate],
     );
 
-    const [searchInput, setSearchInput] = useState(search.search ?? "");
+    const urlSearch = search.search ?? "";
+    const [searchInput, setSearchInput] = useState(urlSearch);
+    const observedUrlSearch = useRef(urlSearch);
+    const selfNavigationSearch = useRef<string | null>(null);
+    const externalSyncSearch = useRef<string | null>(null);
     const debouncedSearch = useDebounce(searchInput, 500);
+    const setSearch = useCallback((value: string) => {
+        externalSyncSearch.current = null;
+        setSearchInput(value);
+    }, []);
+
     useEffect(() => {
-        const current = search.search ?? "";
-        if (debouncedSearch === current) return;
+        if (urlSearch === observedUrlSearch.current) return;
+        observedUrlSearch.current = urlSearch;
+        if (urlSearch === selfNavigationSearch.current) {
+            selfNavigationSearch.current = null;
+            return;
+        }
+        selfNavigationSearch.current = null;
+        externalSyncSearch.current = urlSearch;
+        setSearchInput(urlSearch);
+    }, [urlSearch]);
+
+    useEffect(() => {
+        if (externalSyncSearch.current !== null) {
+            if (debouncedSearch === externalSyncSearch.current) {
+                externalSyncSearch.current = null;
+            }
+            return;
+        }
+        if (debouncedSearch === urlSearch) return;
+        selfNavigationSearch.current = debouncedSearch;
         patch({ search: debouncedSearch || undefined, page: 1 });
-    }, [debouncedSearch, search.search, patch]);
+    }, [debouncedSearch, urlSearch, patch]);
 
     const sortBy = search.sortBy ?? "code";
     const sortOrder = search.sortOrder ?? "asc";
@@ -117,7 +144,7 @@ export function useForecastTableState() {
 
     return {
         search: searchInput,
-        setSearch: setSearchInput,
+        setSearch,
         sortBy,
         sortOrder,
         onSort,
@@ -146,20 +173,29 @@ function useInvalidateForecast() {
 export function useActionRunForecast() {
     const setNotif = useSetAtom(notificationAtom);
     const setError = useSetAtom(errorAtom);
-    const invalidate = useInvalidateForecast();
-    return useMutation<
-        ResponseForecastRunDTO,
+    const [jobId, setJobId] = useState<string | null>(null);
+    const mutation = useMutation<
+        ResponseForecastRunEnqueueDTO,
         ApiClientError,
-        Pick<RequestForecastDTO, "fg_id" | "horizon" | "model_used"> &
+        Pick<RequestForecastDTO, "fg_slug" | "horizon" | "model_used"> &
             Required<Pick<RequestForecastDTO, "start_month" | "start_year">>
     >({
         mutationKey: ["forecast", "run"],
         mutationFn: (body) => forecastService.run(body),
         onSuccess: (data) => {
-            setNotif({ title: "Run Forecast", message: `${data.processed_record_count} record diproses` });
-            invalidate();
+            setJobId(data.jobId);
+            setNotif({ title: "Run Forecast", message: "Forecast run masuk antrean" });
         },
         onError: (err) => setError({ message: err.message || "Gagal menjalankan forecast" }),
+    });
+    const clearJob = useCallback(() => setJobId(null), []);
+    return { ...mutation, jobId, clearJob };
+}
+
+export function useForecastRunStatus(jobId: string | null) {
+    return useQuery({
+        ...forecastQueries.runStatus(jobId ?? ""),
+        enabled: jobId !== null,
     });
 }
 
@@ -205,9 +241,9 @@ export function useActionResetForecast() {
     const setNotif = useSetAtom(notificationAtom);
     const setError = useSetAtom(errorAtom);
     const invalidate = useInvalidateForecast();
-    return useMutation<ResponseForecastResetDTO, ApiClientError, { fg_id: string; month: number; year: number }>({
+    return useMutation<ResponseForecastResetDTO, ApiClientError, { fg_slug: string; month: number; year: number }>({
         mutationKey: ["forecast", "reset"],
-        mutationFn: ({ fg_id, month, year }) => forecastService.resetByFg(fg_id, { month, year }),
+        mutationFn: ({ fg_slug, month, year }) => forecastService.resetByFg(fg_slug, { month, year }),
         onSuccess: (data) => {
             setNotif({
                 title: "Reset Forecast",
@@ -228,7 +264,7 @@ export function useActionBulkResetForecast() {
     return useMutation<
         ResponseForecastResetDTO,
         ApiClientError,
-        Required<Pick<RequestForecastDTO, "fg_ids" | "month" | "year">>
+        Required<Pick<RequestForecastDTO, "fg_slugs" | "month" | "year">>
     >({
         mutationKey: ["forecast", "bulk-reset"],
         mutationFn: (body) => forecastService.bulkReset(body),
@@ -254,7 +290,7 @@ export function useFormForecastManualUpdate() {
     return useMutation<
         ResponseForecastMutationDTO,
         ApiClientError,
-        Required<Pick<RequestForecastDTO, "fg_id" | "month" | "year">> &
+        Required<Pick<RequestForecastDTO, "fg_slug" | "month" | "year">> &
             (
                 | {
                       final_forecast: NonNullable<RequestForecastDTO["final_forecast"]>;
@@ -283,7 +319,7 @@ export function useFormForecastSafetyRatio() {
     return useMutation<
         ResponseForecastMutationDTO,
         ApiClientError,
-        Required<Pick<RequestForecastDTO, "fg_id" | "month" | "year" | "add_ss_ratio">>
+        Required<Pick<RequestForecastDTO, "fg_slug" | "month" | "year" | "add_ss_ratio">>
     >({
         mutationKey: ["forecast", "safety-ratio"],
         mutationFn: (body) => forecastService.upsertSafetyRatio(body),

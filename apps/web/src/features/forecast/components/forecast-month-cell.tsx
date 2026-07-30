@@ -34,14 +34,8 @@ export function ForecastMonthCell({ period, row }: { period: Period; row: Respon
     const TrendIcon = found.trend === "UP" ? ArrowUp : found.trend === "DOWN" ? ArrowDown : Minus;
     const trendColor = found.trend === "UP" ? "text-success" : found.trend === "DOWN" ? "text-destructive" : "text-muted-foreground";
 
-    const cell = (
-        <div
-            className={cn(
-                "relative flex items-center justify-center gap-1.5 p-1 rounded-md border min-w-[64px] h-9",
-                locked || !canAdjust ? "cursor-default" : "cursor-pointer",
-                hasAddRatio ? "bg-primary/5 border-primary/20" : "bg-card border-transparent hover:bg-muted/30",
-            )}
-        >
+    const cellContent = (
+        <>
             <span className={cn("text-[10px] font-bold tabular-nums", hasAddRatio ? "text-primary" : "text-foreground")}>
                 {formatQty(finalFc)}
             </span>
@@ -56,6 +50,31 @@ export function ForecastMonthCell({ period, row }: { period: Period; row: Respon
                     {found.additional_ratio > 0 ? "+" : ""}{found.additional_ratio}%
                 </span>
             )}
+        </>
+    );
+    const cellClassName = cn(
+        "relative flex items-center justify-center gap-1.5 p-1 rounded-md border min-w-[64px] h-9",
+        locked || !canAdjust ? "cursor-default" : "cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+        hasAddRatio ? "bg-primary/5 border-primary/20" : "bg-card border-transparent hover:bg-muted/30",
+    );
+    const periodLabel = formatForecastPeriod(period.month, period.year);
+    const interactiveCell = (
+        <button
+            type="button"
+            aria-label={`Ubah forecast ${row.fg_name} periode ${periodLabel}, nilai ${formatQty(finalFc)}`}
+            className={cellClassName}
+        >
+            {cellContent}
+        </button>
+    );
+    const readOnlyCell = (
+        <div
+            className={cn(
+                cellClassName,
+                "hover:bg-card",
+            )}
+        >
+            {cellContent}
         </div>
     );
 
@@ -84,10 +103,18 @@ export function ForecastMonthCell({ period, row }: { period: Period; row: Respon
                 <div className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1.5 text-[10px]">
                     <span className="text-muted-foreground">Base Forecast</span>
                     <span className="font-mono font-bold tabular-nums text-foreground">{formatQty(found.base_forecast)}</span>
-                    <span className="text-muted-foreground">Safety Stock Ratio</span>
-                    <span className="font-mono font-bold tabular-nums text-warning">{found.safety_stock_ratio >= 0 ? "+" : ""}{found.safety_stock_ratio}%</span>
-                    <span className="text-muted-foreground">Add Safety Ratio</span>
-                    <span className="font-mono font-bold tabular-nums text-warning">{found.add_ss_ratio >= 0 ? "+" : ""}{found.add_ss_ratio}%</span>
+                    {found.is_actionable ? (
+                        <>
+                            <span className="text-muted-foreground">Safety Stock Ratio</span>
+                            <span className="font-mono font-bold tabular-nums text-warning">{found.safety_stock_ratio >= 0 ? "+" : ""}{found.safety_stock_ratio}%</span>
+                            <span className="text-muted-foreground">Add Safety Ratio</span>
+                            <span className="font-mono font-bold tabular-nums text-warning">{found.add_ss_ratio >= 0 ? "+" : ""}{found.add_ss_ratio}%</span>
+                        </>
+                    ) : (
+                        <p className="col-span-2 rounded-md border border-info/25 bg-info/10 px-2 py-1.5 text-[9px] leading-normal text-info">
+                            Safety stock tidak berlaku untuk periode non-actionable.
+                        </p>
+                    )}
                     <span className="text-muted-foreground">Manual Ratio</span>
                     <span className={cn("font-mono font-bold tabular-nums", found.additional_ratio >= 0 ? "text-success" : "text-destructive")}>{found.additional_ratio >= 0 ? "+" : ""}{found.additional_ratio}%</span>
                     {found.actual_sales != null && (
@@ -123,10 +150,10 @@ export function ForecastMonthCell({ period, row }: { period: Period; row: Respon
             <TooltipProvider>
                 <Tooltip delayDuration={300}>
                     {locked || !canAdjust ? (
-                        <TooltipTrigger asChild><div>{cell}</div></TooltipTrigger>
+                        <TooltipTrigger asChild>{readOnlyCell}</TooltipTrigger>
                     ) : (
-                        <AddRatioPopover fg_id={row.fg_id} fg_name={row.fg_name} month={found}>
-                            <TooltipTrigger asChild><div>{cell}</div></TooltipTrigger>
+                        <AddRatioPopover fg_slug={row.fg_slug} fg_name={row.fg_name} month={found}>
+                            <TooltipTrigger asChild>{interactiveCell}</TooltipTrigger>
                         </AddRatioPopover>
                     )}
                     {tooltip}
