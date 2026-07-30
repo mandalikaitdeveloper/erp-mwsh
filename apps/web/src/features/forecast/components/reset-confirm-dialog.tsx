@@ -19,14 +19,14 @@ export function ResetConfirmDialog({ open, onOpenChange, fg_id, fg_name, month, 
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent className="max-w-sm">
                 <DialogHeader>
-                    <DialogTitle className="text-base font-bold text-slate-800">Reset Forecast</DialogTitle>
+                    <DialogTitle className="text-base font-bold text-foreground">Reset Forecast</DialogTitle>
                 </DialogHeader>
-                <p className="text-sm text-slate-500">
+                <p className="text-sm text-muted-foreground">
                     Hapus data forecast &amp; safety stock periode berjalan ke depan untuk <strong>{fg_name}</strong>?
                     Periode lama dan yang sudah finalized tidak akan terhapus. Tindakan ini tidak bisa dibatalkan.
                 </p>
                 <div className="flex gap-2 pt-2">
-                    <Button type="button" variant="ghost" size="sm" className="w-1/4 font-bold text-slate-500" onClick={() => onOpenChange(false)}>
+                    <Button type="button" variant="ghost" size="sm" className="w-1/4 font-bold text-muted-foreground" onClick={() => onOpenChange(false)}>
                         Batal
                     </Button>
                     <Button onClick={onConfirm} disabled={reset.isPending} variant="destructive" size="sm" className="w-3/4 font-bold">

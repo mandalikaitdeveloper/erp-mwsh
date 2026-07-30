@@ -90,11 +90,11 @@ export const RMColumns = ({
         header: () => <span className="text-[9px] font-black uppercase">FORECAST</span>,
         cell: ({ row }) =>
             row.original.is_can_forecast ? (
-                <span className="rounded-full px-2 py-0.5 text-[9px] font-black border uppercase tracking-widest bg-emerald-50 text-emerald-700 border-emerald-200">
+                <span className="rounded-full px-2 py-0.5 text-[9px] font-black border uppercase tracking-widest bg-success/10 text-success border-success/25">
                     AKTIF
                 </span>
             ) : (
-                <span className="rounded-full px-2 py-0.5 text-[9px] font-black border uppercase tracking-widest bg-slate-50 text-slate-500 border-slate-200">
+                <span className="rounded-full px-2 py-0.5 text-[9px] font-black border uppercase tracking-widest bg-muted text-muted-foreground border-border">
                     NONAKTIF
                 </span>
             ),
@@ -164,7 +164,7 @@ export const RMColumns = ({
                                 <Button
                                     variant="outline"
                                     size="sm"
-                                    className="h-7 text-[10px] py-0 px-2 font-black uppercase bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border-emerald-200"
+                                    className="h-7 text-[10px] py-0 px-2 font-black uppercase bg-success/10 text-success hover:bg-success/10 border-success/25"
                                 >
                                     <History className="h-3.5 w-3.5 mr-1" /> Pulihkan
                                 </Button>
@@ -198,7 +198,7 @@ export const RMColumns = ({
                     <Button
                         variant="outline"
                         size="sm"
-                        className="h-7 text-[10px] py-0 px-2 font-black uppercase text-blue-600 hover:bg-blue-50 border-blue-200"
+                        className="h-7 text-[10px] py-0 px-2 font-black uppercase text-info hover:bg-info/10 border-info/25"
                         onClick={() => onEdit?.(row.original.slug)}
                     >
                         <Pencil className="h-3.5 w-3.5 mr-1" /> Edit
@@ -210,7 +210,7 @@ export const RMColumns = ({
                                     variant="outline"
                                     size="sm"
                                     disabled={syncDisabled}
-                                    className="h-7 text-[10px] py-0 px-2 font-black uppercase text-amber-700 hover:bg-amber-50 border-amber-200"
+                                    className="h-7 text-[10px] py-0 px-2 font-black uppercase text-warning hover:bg-warning/10 border-warning/25"
                                 >
                                     <RefreshCw className="h-3.5 w-3.5 mr-1" /> Sync
                                 </Button>

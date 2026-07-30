@@ -14,7 +14,7 @@ export function FGStockSummaryColumns(periodMonth?: string, periodMonthTo?: stri
             header: "Code",
             cell: ({ row }) => (
                 <div className="flex flex-col">
-                    <span className="text-sm font-bold text-slate-800">{row.original.code}</span>
+                    <span className="text-sm font-bold text-foreground">{row.original.code}</span>
                     <span className="text-[11px] text-muted-foreground">{row.original.name}</span>
                 </div>
             ),
@@ -46,7 +46,7 @@ function row0MonthColumns(periodMonth?: string, periodMonthTo?: string): ColumnD
             if (!mon) return null;
             return (
                 <div className="tabular-nums">
-                    <div className="text-sm font-bold text-slate-800">{mon.total_qty.toLocaleString()}</div>
+                    <div className="text-sm font-bold text-foreground">{mon.total_qty.toLocaleString()}</div>
                 </div>
             );
         },

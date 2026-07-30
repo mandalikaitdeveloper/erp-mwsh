@@ -32,7 +32,7 @@ export function CheckboxForm({
                             checked={field.value}
                             onCheckedChange={field.onChange}
                             disabled={disabled}
-                            className={cn(error && "border-red-500")}
+                            className={cn(error && "border-destructive/25")}
                         />
                         {label && (
                             <label
@@ -47,7 +47,7 @@ export function CheckboxForm({
                         )}
                     </div>
                     {error?.message && (
-                        <p className="text-red-500 text-xs mt-1">{error.message}</p>
+                        <p className="text-destructive text-xs mt-1">{error.message}</p>
                     )}
                 </div>
             )}

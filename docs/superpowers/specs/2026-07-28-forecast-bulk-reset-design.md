@@ -355,3 +355,21 @@ export function useActionBulkResetForecast() {
 - Whether `rowSelection` state should reset on table filter/period change
   (recommended: yes, to avoid a stale selection spanning periods) — carry into
   the plan as an explicit task note so the executor doesn't skip it.
+
+## Addendum (2026-07-29): `actorEmail` dropped from `resetByFg`/`deleteByPeriod`
+
+**Supersedes:** the `resetByFg`/`deleteByPeriod` signatures shown above (lines
+144-150) and the corresponding note in
+`docs/superpowers/plans/2026-07-28-forecast-bulk-reset.md` ("`actorEmail`
+stays an unused parameter... kept for signature parity... Do not remove it").
+
+A `backend-code-review` pass on the shipped module (commit `ba6f0f5`) flagged
+`actorEmail` on both functions as dead — neither body ever reads it, both are
+hard deletes with no `updated_by`/audit column to write it to. "Signature
+parity with every other mutation in this file" was the original justification,
+but every *other* mutation in `forecast.service.ts` actually writes
+`actorEmail` into `updated_by`; these two never did, so the parity argument
+doesn't hold up under review. `actorEmail` is now removed from both
+signatures; the controller no longer extracts it for these two call sites
+(it still does for every mutation that writes `updated_by`, and for
+`logActivity`, which reads the actor from `c` directly, not from this param).

@@ -24,14 +24,14 @@ export function LoginPage() {
         </div>
 
         {notice === "inactive" && (
-          <div className="rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-center text-[13px] font-medium text-amber-800">
+          <div className="rounded-md border border-warning/25 bg-warning/10 px-4 py-3 text-center text-[13px] font-medium text-warning">
             Akun Anda belum aktif atau telah dinonaktifkan. Silakan hubungi
             administrator untuk mengaktifkan akun Anda.
           </div>
         )}
 
         {notice === "rate_limited" && (
-          <div className="rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-center text-[13px] font-medium text-amber-800">
+          <div className="rounded-md border border-warning/25 bg-warning/10 px-4 py-3 text-center text-[13px] font-medium text-warning">
             Terlalu banyak percobaan dalam waktu singkat. Tunggu sebentar lalu
             masuk kembali.
           </div>
@@ -53,7 +53,7 @@ export function LoginPage() {
 
         <div className="flex flex-col items-center space-y-4">
           <p className="text-[10px] text-muted-foreground/40 font-medium uppercase tracking-widest">
-            © 2026 Flamboyan Gold ERP &middot; v1.0.0
+            © 2026 Flamboyan ERP &middot; v1.0.0
           </p>
         </div>
       </div>

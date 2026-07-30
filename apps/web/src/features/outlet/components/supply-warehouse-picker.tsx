@@ -40,7 +40,7 @@ export function SupplyWarehousePicker({ value, onChange, error, disabled }: Prop
     return (
         <div>
             <label className="text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground mb-1 block">
-                WAREHOUSE PEMASOK (FG) <span className="text-red-500">*</span>
+                WAREHOUSE PEMASOK (FG) <span className="text-destructive">*</span>
                 <span className="ml-1 font-medium normal-case tracking-normal text-muted-foreground/70">
                     — urutan menentukan prioritas
                 </span>
@@ -59,9 +59,9 @@ export function SupplyWarehousePicker({ value, onChange, error, disabled }: Prop
             )}
 
             {!isLoading && !isError && options.length === 0 && (
-                <div className="flex items-start gap-2 rounded-md border border-amber-200 bg-amber-50 p-2.5">
-                    <AlertTriangle className="h-4 w-4 text-amber-600 mt-0.5 shrink-0" />
-                    <p className="text-[11px] font-medium text-amber-800">
+                <div className="flex items-start gap-2 rounded-md border border-warning/25 bg-warning/10 p-2.5">
+                    <AlertTriangle className="h-4 w-4 text-warning mt-0.5 shrink-0" />
+                    <p className="text-[11px] font-medium text-warning">
                         Belum ada gudang bertipe <b>Finished Goods</b>. Buat gudang FG dulu di menu
                         Gudang sebelum menambah outlet.
                     </p>
@@ -76,7 +76,7 @@ export function SupplyWarehousePicker({ value, onChange, error, disabled }: Prop
                             key={slug}
                             className="flex items-center gap-2 rounded-md border border-border bg-card px-2 py-1.5"
                         >
-                            <span className="text-[10px] font-black text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-sm px-1.5 py-0.5 shrink-0">
+                            <span className="text-[10px] font-black text-success bg-success/10 border border-success/25 rounded-sm px-1.5 py-0.5 shrink-0">
                                 {i + 1}
                             </span>
                             <div className="flex flex-col min-w-0 flex-1">
@@ -150,12 +150,12 @@ export function SupplyWarehousePicker({ value, onChange, error, disabled }: Prop
             )}
 
             {value.length >= 20 && (
-                <p className="text-[11px] font-medium text-amber-700 mt-1">
+                <p className="text-[11px] font-medium text-warning mt-1">
                     Maksimal 20 warehouse pemasok per outlet.
                 </p>
             )}
 
-            {error && <p className="text-[11px] font-medium text-red-500 mt-1">{error}</p>}
+            {error && <p className="text-[11px] font-medium text-destructive mt-1">{error}</p>}
         </div>
     );
 }

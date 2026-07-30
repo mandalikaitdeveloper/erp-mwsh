@@ -446,6 +446,14 @@ for signature parity with every other mutation in this file (all take
 `deleteByPeriod`'s pre-existing behavior). Do not remove it; the controller
 already passes it.
 
+> **Superseded 2026-07-29:** a `backend-code-review` pass flagged this as a
+> dead parameter (the parity argument above doesn't hold — every *other*
+> mutation in this file writes `actorEmail` to `updated_by`; these two never
+> did). `actorEmail` was removed from both signatures and from the two
+> controller call sites in commit `ba6f0f5`. See
+> `docs/superpowers/specs/2026-07-28-forecast-bulk-reset-design.md`'s
+> matching addendum. Treat the snippet above as historical only.
+
 Note: `deleteByPeriod`'s `skipped_count` counts *all* FINALIZED rows for that
 period (there's no `fg_ids` filter to subtract against, unlike `resetByFg`/
 `bulkReset` where `skipped_count` is relative to a requested set of FGs) — this

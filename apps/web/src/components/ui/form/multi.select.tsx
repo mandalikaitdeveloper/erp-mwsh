@@ -90,7 +90,7 @@ export function MultiSelectForm({
                         {label && (
                             <label className="block uppercase text-[10px] font-extrabold text-muted-foreground mb-1.5">
                                 {label}
-                                {required && <span className="text-red-500 ml-1">*</span>}
+                                {required && <span className="text-destructive ml-1">*</span>}
                             </label>
                         )}
 
@@ -117,7 +117,7 @@ export function MultiSelectForm({
                                                     <Badge
                                                         variant="secondary"
                                                         key={val}
-                                                        className="px-2 py-0.5 rounded-sm font-medium truncate max-w-[150px] bg-slate-100/80 hover:bg-slate-200"
+                                                        className="px-2 py-0.5 rounded-sm font-medium truncate max-w-[150px] bg-muted/80 hover:bg-muted"
                                                     >
                                                         <span className="truncate">
                                                             {opt?.label ?? val}
@@ -188,7 +188,7 @@ export function MultiSelectForm({
                                                         value={String(option.value)}
                                                         disabled={option.disabled}
                                                         onSelect={() => handleSelect(option.value)}
-                                                        className="flex flex-col items-start cursor-pointer hover:bg-slate-50"
+                                                        className="flex flex-col items-start cursor-pointer hover:bg-muted"
                                                     >
                                                         <div className="flex items-center w-full">
                                                             <div
@@ -196,7 +196,7 @@ export function MultiSelectForm({
                                                                     "mr-2 h-4 w-4 flex items-center justify-center rounded-sm border shrink-0 transition-all",
                                                                     isSelected
                                                                         ? "bg-primary border-primary text-primary-foreground"
-                                                                        : "border-slate-300 opacity-50",
+                                                                        : "border-border opacity-50",
                                                                 )}
                                                             >
                                                                 {isSelected && (
@@ -222,7 +222,7 @@ export function MultiSelectForm({
                         </Popover>
 
                         {error?.message && (
-                            <p className="text-xs text-red-500 mt-1.5">{error.message}</p>
+                            <p className="text-xs text-destructive mt-1.5">{error.message}</p>
                         )}
 
                         {description && !error && (

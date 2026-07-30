@@ -13,6 +13,6 @@ export const Route = createFileRoute("/(application)/activity-log/")({
     beforeLoad: ({ context }) => requirePermission(context.store, PERMISSIONS.activityLog.read),
     component: ActivityLogPage,
     pendingComponent: () => (
-        <div className="p-8 text-center text-slate-400">Memuat log aktivitas…</div>
+        <div className="p-8 text-center text-muted-foreground">Memuat log aktivitas…</div>
     ),
 });

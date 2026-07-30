@@ -22,10 +22,10 @@ export function CreateFGDialog({ open, onOpenChange, children }: CreateProps) {
             <Package className="w-5 h-5 text-primary" />
           </div>
           <div>
-            <DialogTitle className="text-base font-bold text-slate-800">
+            <DialogTitle className="text-base font-bold text-foreground">
               Tambah Produk Baru
             </DialogTitle>
-            <p className="text-[11px] text-slate-500">
+            <p className="text-[11px] text-muted-foreground">
               Daftarkan Finished Goods baru ke dalam sistem.
             </p>
           </div>
@@ -48,14 +48,14 @@ export function EditFGDialog({ id, open, onOpenChange, children }: EditProps) {
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-2xl">
         <DialogHeader className="flex flex-row items-center gap-3">
-          <div className="p-2.5 bg-blue-50 rounded-md">
-            <Pencil className="w-5 h-5 text-blue-600" />
+          <div className="p-2.5 bg-info/10 rounded-md">
+            <Pencil className="w-5 h-5 text-info" />
           </div>
           <div>
-            <DialogTitle className="text-base font-bold text-slate-800">
+            <DialogTitle className="text-base font-bold text-foreground">
               Edit Produk {id ? `#${id}` : ""}
             </DialogTitle>
-            <p className="text-[11px] text-slate-500">
+            <p className="text-[11px] text-muted-foreground">
               Perbarui informasi master data produk.
             </p>
           </div>

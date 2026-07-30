@@ -6494,3 +6494,27 @@ actually performed and verified it.
 - **Type consistency verified:** `add_ss_ratio`/`sales_history` land on `ResponseForecastSchema` in Task 13 and are consumed with the same names in Task 18c's `columns.tsx`/`SkuCell` and Task 22b's fixture — no renaming across the boundary. `AddRatioPopover` (18c) only ever sends `{fg_id, month, year, additional_ratio}` to `useFormForecastManualUpdate`, never `final_forecast` — consistent with Task 7c's fix being scoped to the direct-`final_forecast` path, not the ratio path.
 - **Dependency order verified:** 18c reads `row.sales_history`/`row.add_ss_ratio`, both added in 13 — 13 must land before 18c (stated in Global Constraints #5). 18c and 18d modify `components/index.tsx` in sequence (18c leaves it in a transiently-broken state referencing `periods`/`onEditSafetyRatio`; 18d's Step 3 is the full corrected file) — these two must execute back-to-back, not interleaved with unrelated tasks. 19c adds the `fg_id`/`fg_name` props `columns.tsx`'s `SkuCell` (18c) already calls `<RunForecastDialog>` with — 18c/18d/19c should land as one batch before running any type-check that's meant to pass cleanly.
 - **No placeholders:** every addendum step contains complete code, matching the actual current working-tree file contents (not the original Tasks 14–19's now-superseded sketches) as the base for each diff.
+
+### Addendum self-review (2026-07-29, Post-merge code-review fixes)
+
+Branch `bugfix/forecast-review-fixes`, commits `ba6f0f5` (BE) and `532aaf2`
+(FE), out-of-band from this plan — triggered by a `backend-code-review` +
+`frontend-code-review` pass over the already-merged module, not by a new
+task in this plan. Full rationale in the matching spec addendum
+(`docs/superpowers/specs/2026-07-24-fg-forecasting-design.md`, "Addendum
+(2026-07-29)").
+
+**Superseded snippets in this plan:** every `SkuCell`/`RowActions`
+implementation shown above (Task 18c line ~5079, Task 19c line ~5096, and
+any intermediate `RunForecastDialog`/`ResetConfirmDialog` mount inside those
+cells) reflects the pre-2026-07-29 per-row-mounted-dialog design. The
+current `columns.tsx` no longer mounts either dialog inside `SkuCell`/
+`RowActions` — both take an `onRun`/`onReset` callback instead, and
+`ForecastList` (`components/index.tsx`) owns a single lifted `runRow`/
+`resetRow` state pair driving one shared dialog instance each. Do not use
+the snippets above as a reference for either component going forward; read
+the current working-tree files instead.
+
+No other task in this plan (schema, service, routes, hooks) is affected —
+`run()`'s transaction timeout and `get()`'s dead `sortBy` branch are
+service-internals not shown as committable snippets in this plan's tasks.

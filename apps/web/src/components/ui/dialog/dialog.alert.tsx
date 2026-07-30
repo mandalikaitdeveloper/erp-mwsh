@@ -49,7 +49,7 @@ export function DialogAlert({ children, label, title, onClick, asChild }: Dialog
                 ) : (
                     <Button
                         size={"sm"}
-                        className="flex items-center justify-center gap-2 p-3 py-2 rounded bg-amber-500 border border-amber-500 hover:bg-amber-600/80 transition-all ease-in-out duration-200 cursor-pointer text-white"
+                        className="flex items-center justify-center gap-2 p-3 py-2 rounded bg-warning border border-warning/25 hover:bg-warning transition-all ease-in-out duration-200 cursor-pointer text-warning-foreground"
                     >
                         {label}
                     </Button>

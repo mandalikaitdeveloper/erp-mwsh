@@ -11,11 +11,10 @@ import { SelectForm } from "@/components/ui/form/select";
 import { Button } from "@/components/ui/button";
 import { handleApiFormError } from "@/lib/utils/error";
 import { useActionFinalizeForecast } from "../use.forecast";
-import { FORECAST_MONTH_NAMES } from "./period-label";
+import { MONTH_OPTIONS, YEAR_OPTIONS } from "./period-label";
 
 const finalizeForecastSchema = RequestForecastSchema.pick({ month: true, year: true }).required();
 type FinalizeForecastForm = z.infer<typeof finalizeForecastSchema>;
-const MONTH_OPTIONS = FORECAST_MONTH_NAMES.map((label, index) => ({ label, value: index + 1 }));
 
 type Props = { open: boolean; onOpenChange: (open: boolean) => void; defaultMonth: number; defaultYear: number };
 
@@ -25,7 +24,6 @@ export function FinalizeForecastDialog({ open, onOpenChange, defaultMonth, defau
         resolver: zodResolver(finalizeForecastSchema),
         defaultValues: { month: defaultMonth, year: defaultYear },
     });
-    const yearOptions = Array.from({ length: 101 }, (_, index) => ({ label: String(2000 + index), value: 2000 + index }));
 
     useEffect(() => {
         if (open) form.reset({ month: defaultMonth, year: defaultYear });
@@ -42,19 +40,19 @@ export function FinalizeForecastDialog({ open, onOpenChange, defaultMonth, defau
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent className="max-w-md">
                 <DialogHeader className="flex flex-row items-center gap-3">
-                    <div className="p-2.5 bg-amber-50 rounded-md">
-                        <Lock className="w-5 h-5 text-amber-600" />
+                    <div className="p-2.5 bg-warning/10 rounded-md">
+                        <Lock className="w-5 h-5 text-warning" />
                     </div>
                     <div>
-                        <DialogTitle className="text-base font-bold text-slate-800">
+                        <DialogTitle className="text-base font-bold text-foreground">
                             Finalize Periode Forecast
                         </DialogTitle>
-                        <p className="text-[11px] text-slate-500">
+                        <p className="text-[11px] text-muted-foreground">
                             Lock semua forecast DRAFT/ADJUSTED — tidak bisa di-run ulang.
                         </p>
                     </div>
                 </DialogHeader>
-                <Alert className="border-amber-200 bg-amber-50 text-amber-800">
+                <Alert className="border-warning/25 bg-warning/10 text-warning">
                     <Lock className="h-4 w-4" />
                     <AlertDescription className="text-xs">
                         Forecast yang sudah difinalisasi tidak dapat di-run ulang atau di-adjust sampai periode dihapus.
@@ -63,10 +61,10 @@ export function FinalizeForecastDialog({ open, onOpenChange, defaultMonth, defau
                 <Form methods={form} onSubmit={onSubmit} className="space-y-4">
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                         <SelectForm name="month" control={form.control} label="Bulan" options={MONTH_OPTIONS} error={form.formState.errors.month} required />
-                        <SelectForm name="year" control={form.control} label="Tahun" options={yearOptions} error={form.formState.errors.year} canSearching required />
+                        <SelectForm name="year" control={form.control} label="Tahun" options={YEAR_OPTIONS} error={form.formState.errors.year} canSearching required />
                     </div>
                     <div className="flex justify-end gap-2 border-t pt-4">
-                        <Button type="button" variant="ghost" size="sm" className="w-1/4 font-bold text-slate-500" onClick={() => onOpenChange(false)}>Batal</Button>
+                        <Button type="button" variant="ghost" size="sm" className="w-1/4 font-bold text-muted-foreground" onClick={() => onOpenChange(false)}>Batal</Button>
                         <Button type="submit" disabled={finalize.isPending} variant="destructive" size="sm" className="w-1/2 font-bold">
                             {finalize.isPending ? "Memproses..." : "Finalize Periode"}
                         </Button>

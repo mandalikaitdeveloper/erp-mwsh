@@ -98,11 +98,11 @@ export function OutletList() {
 
             <Card className="rounded-md border-border shadow-none">
                 <CardHeader className="p-4 md:p-6 space-y-4">
-                    <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between bg-slate-50/50 p-4 rounded-md border border-slate-100">
+                    <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between bg-muted/50 p-4 rounded-md border border-border">
                         <div className="flex flex-1 flex-col md:flex-row items-stretch md:items-center gap-2 min-w-0">
-                            <InputGroup className="w-full md:w-72 bg-white">
+                            <InputGroup className="w-full md:w-72 bg-card">
                                 <InputGroupAddon>
-                                    <Search className="h-4 w-4 text-slate-400" />
+                                    <Search className="h-4 w-4 text-muted-foreground" />
                                 </InputGroupAddon>
                                 <InputGroupInput
                                     placeholder="Cari nama atau kode outlet..."
@@ -155,8 +155,8 @@ export function OutletList() {
                                 </Button>
                             )}
                             {meta?.total !== undefined && (
-                                <span className="text-[11px] font-medium text-slate-500 whitespace-nowrap md:ml-2">
-                                    <span className="font-bold text-slate-700">{meta.total}</span> hasil
+                                <span className="text-[11px] font-medium text-muted-foreground whitespace-nowrap md:ml-2">
+                                    <span className="font-bold text-foreground">{meta.total}</span> hasil
                                 </span>
                             )}
                         </div>
@@ -191,8 +191,8 @@ export function OutletList() {
                                 className={cn(
                                     "h-9 font-bold transition-all shadow-none",
                                     table.isTrashMode
-                                        ? "bg-rose-600 hover:bg-rose-700 text-white border-rose-600"
-                                        : "bg-rose-50 hover:bg-rose-100 text-rose-600 border-rose-200",
+                                        ? "bg-destructive hover:bg-destructive text-destructive-foreground border-destructive/25"
+                                        : "bg-destructive/10 hover:bg-destructive/10 text-destructive border-destructive/25",
                                 )}
                             >
                                 <Trash2 className="h-4 w-4 mr-2" />

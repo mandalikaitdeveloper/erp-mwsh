@@ -18,14 +18,14 @@ export function InfoCard({
   return (
     <div
       className={cn(
-        "bg-white p-4 rounded-xl border border-slate-200 shadow-sm space-y-3",
+        "bg-card p-4 rounded-xl border border-border shadow-sm space-y-3",
         className
       )}
       {...props}
     >
       <div
         className={cn(
-          "flex items-center gap-2 font-bold mb-1 border-b border-slate-100 pb-2 text-sm",
+          "flex items-center gap-2 font-bold mb-1 border-b border-border pb-2 text-sm",
           accent
         )}
       >

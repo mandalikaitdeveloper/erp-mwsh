@@ -31,8 +31,8 @@ export const ChannelColumns = ({ onEdit, onDelete }: Props): ColumnDef<ResponseI
         header: () => <span className="text-[9px] font-black uppercase">STATUS</span>,
         cell: ({ row }) => (
             <span className={row.original.is_active
-                ? "rounded-full px-2 py-0.5 text-[9px] font-black border uppercase tracking-widest bg-emerald-50 text-emerald-700 border-emerald-200"
-                : "rounded-full px-2 py-0.5 text-[9px] font-black border uppercase tracking-widest bg-slate-50 text-slate-600 border-slate-200"}>
+                ? "rounded-full px-2 py-0.5 text-[9px] font-black border uppercase tracking-widest bg-success/10 text-success border-success/25"
+                : "rounded-full px-2 py-0.5 text-[9px] font-black border uppercase tracking-widest bg-muted text-foreground border-border"}>
                 {row.original.is_active ? "AKTIF" : "NONAKTIF"}
             </span>
         ),
@@ -45,7 +45,7 @@ export const ChannelColumns = ({ onEdit, onDelete }: Props): ColumnDef<ResponseI
                 <Button
                     variant="outline"
                     size="sm"
-                    className="h-7 text-[10px] py-0 px-2 font-black uppercase text-blue-600 hover:bg-blue-50 border-blue-200"
+                    className="h-7 text-[10px] py-0 px-2 font-black uppercase text-info hover:bg-info/10 border-info/25"
                     onClick={() => onEdit?.(row.original)}
                 >
                     <Pencil className="h-3.5 w-3.5 mr-1" /> Edit

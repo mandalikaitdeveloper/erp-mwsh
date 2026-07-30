@@ -53,7 +53,7 @@ export function FGSheetSyncDrawer({ open, onOpenChange }: Props) {
 
                 <div className="flex flex-col gap-4 p-4">
                     {disabled && (
-                        <Alert variant="destructive" className="border-rose-200 bg-rose-50">
+                        <Alert variant="destructive" className="border-destructive/25 bg-destructive/10">
                             <AlertTriangle className="h-4 w-4" />
                             <AlertDescription>
                                 Sheet sync nonaktif di server. Hubungi admin untuk aktifkan.
@@ -95,7 +95,7 @@ export function FGSheetSyncDrawer({ open, onOpenChange }: Props) {
                                 <Progress value={progress.percent} />
                                 <div className="flex items-center justify-between text-xs">
                                     <span
-                                        className={`font-bold ${isFailed ? "text-rose-600" : "text-muted-foreground"}`}
+                                        className={`font-bold ${isFailed ? "text-destructive" : "text-muted-foreground"}`}
                                     >
                                         {STATE_LABEL[progress.state] ?? progress.state}
                                     </span>
@@ -104,7 +104,7 @@ export function FGSheetSyncDrawer({ open, onOpenChange }: Props) {
                                     </span>
                                 </div>
                                 {isFailed && (
-                                    <p className="text-xs text-rose-600">
+                                    <p className="text-xs text-destructive">
                                         Sinkronisasi gagal sebelum selesai. Klik "Coba lagi" untuk mengulang.
                                     </p>
                                 )}

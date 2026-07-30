@@ -55,7 +55,7 @@ export function PositionPanel() {
                         </div>
                         {row.original.is_system && (
                             <span title="Posisi sistem">
-                                <Lock className="h-3 w-3 text-amber-600" />
+                                <Lock className="h-3 w-3 text-warning" />
                             </span>
                         )}
                     </div>
@@ -96,7 +96,7 @@ export function PositionPanel() {
                         <Button
                             variant="outline"
                             size="sm"
-                            className="h-7 px-2 text-[10px] font-bold text-blue-600 hover:bg-blue-50 border-blue-200"
+                            className="h-7 px-2 text-[10px] font-bold text-info hover:bg-info/10 border-info/25"
                             onClick={() => setEditing(row.original)}
                         >
                             <Pencil className="h-3.5 w-3.5 mr-1" /> Edit

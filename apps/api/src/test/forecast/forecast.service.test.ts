@@ -399,7 +399,7 @@ describe("forecast.service.deleteByPeriod", () => {
             },
         });
 
-        const result = await deleteByPeriod({ month: 1, year: 2026 }, ACTOR);
+        const result = await deleteByPeriod({ month: 1, year: 2026 });
 
         expect(result.skipped_count).toBe(0);
         expect(await prisma.forecast.count({ where: { fg_id: fg.id, month: 1, year: 2026 } })).toBe(0);
@@ -422,7 +422,7 @@ describe("forecast.service.deleteByPeriod", () => {
             },
         });
 
-        const result = await deleteByPeriod({ month: 3, year: 2099 }, ACTOR);
+        const result = await deleteByPeriod({ month: 3, year: 2099 });
 
         expect(result.forecast).toBe(0);
         expect(result.safety_stock).toBe(0);
@@ -468,7 +468,7 @@ describe("forecast.service.deleteByPeriod", () => {
                 FOR EACH ROW EXECUTE FUNCTION test_block_forecast_safety_delete()
             `;
 
-            await expect(deleteByPeriod({ month: 2, year: 2026 }, ACTOR)).rejects.toThrow("blocked test safety-stock delete");
+            await expect(deleteByPeriod({ month: 2, year: 2026 })).rejects.toThrow("blocked test safety-stock delete");
             expect(await prisma.forecast.count({ where: { fg_id: fg.id, month: 2, year: 2026 } })).toBe(1);
             expect(await prisma.fGSafetyStock.count({ where: { fg_id: fg.id, month: 2, year: 2026 } })).toBe(1);
         } finally {
@@ -514,7 +514,7 @@ describe("forecast.service.resetByFg", () => {
             },
         });
 
-        const result = await resetByFg(fg.id, 6, 2026, ACTOR);
+        const result = await resetByFg(fg.id, 6, 2026);
         expect(result).toEqual({ forecast: 1, safety_stock: 1, skipped_count: 0 });
         expect(await prisma.forecast.count({ where: { fg_id: fg.id } })).toBe(0);
     });
@@ -528,7 +528,7 @@ describe("forecast.service.resetByFg", () => {
             },
         });
 
-        const result = await resetByFg(fg.id, 6, 2026, ACTOR);
+        const result = await resetByFg(fg.id, 6, 2026);
 
         expect(result.forecast).toBe(0);
         expect(await prisma.forecast.count({ where: { fg_id: fg.id, month: 1, year: 2026 } })).toBe(1);
@@ -550,7 +550,7 @@ describe("forecast.service.resetByFg", () => {
             },
         });
 
-        const result = await resetByFg(fg.id, 6, 2026, ACTOR);
+        const result = await resetByFg(fg.id, 6, 2026);
 
         expect(result.forecast).toBe(0);
         expect(result.safety_stock).toBe(0);
@@ -568,7 +568,7 @@ describe("forecast.service.resetByFg", () => {
             },
         });
 
-        const result = await resetByFg(fg.id, 6, 2026, ACTOR);
+        const result = await resetByFg(fg.id, 6, 2026);
 
         expect(result.forecast).toBe(1);
         expect(result.skipped_count).toBe(0);

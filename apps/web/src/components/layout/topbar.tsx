@@ -29,7 +29,7 @@ export function Topbar({ onMenuClick }: TopbarProps) {
                 <button
                     type="button"
                     onClick={onMenuClick}
-                    className="grid size-9 shrink-0 place-items-center rounded-md border border-border text-muted-foreground transition-colors hover:border-gold/40 hover:text-foreground lg:hidden"
+                    className="grid size-9 shrink-0 place-items-center rounded-md border border-border text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground lg:hidden"
                     aria-label="Buka menu navigasi"
                 >
                     <Menu className="size-4.5" />
@@ -47,7 +47,7 @@ export function Topbar({ onMenuClick }: TopbarProps) {
                     <DropdownMenuTrigger asChild>
                         <button
                             type="button"
-                            className="grid size-8 cursor-pointer place-items-center rounded-full bg-secondary text-xs font-bold text-gold ring-1 ring-gold/30 transition-shadow hover:ring-gold/60"
+                            className="grid size-8 cursor-pointer place-items-center rounded-full bg-secondary text-xs font-bold text-primary ring-1 ring-primary/30 transition-shadow hover:ring-primary/60"
                             aria-label="Akun"
                         >
                             {initials}
@@ -63,8 +63,8 @@ export function Topbar({ onMenuClick }: TopbarProps) {
                                     {user?.email}
                                 </p>
                                 <div className="mt-1 flex items-center gap-1">
-                                    <Shield className="size-3 text-gold/80" />
-                                    <span className="text-[10px] font-bold uppercase tracking-wider text-gold/80">
+                                    <Shield className="size-3 text-primary/80" />
+                                    <span className="text-[10px] font-bold uppercase tracking-wider text-primary/80">
                                         {user?.role}
                                     </span>
                                 </div>

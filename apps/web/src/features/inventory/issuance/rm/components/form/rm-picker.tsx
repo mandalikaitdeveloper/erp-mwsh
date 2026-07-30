@@ -43,10 +43,10 @@ export function RmPicker({ value, onChange, placeholder = "Pilih material RM", d
                     variant="outline"
                     type="button"
                     disabled={disabled}
-                    className="w-full justify-start text-left font-medium h-9 px-3 text-xs border-slate-200 bg-white hover:bg-slate-50 shadow-none"
+                    className="w-full justify-start text-left font-medium h-9 px-3 text-xs border-border bg-card hover:bg-muted shadow-none"
                 >
-                    <ChevronsUpDown className="mr-2 h-3.5 w-3.5 text-slate-400 shrink-0" />
-                    <span className={cn("truncate", !display && "text-slate-400")}>
+                    <ChevronsUpDown className="mr-2 h-3.5 w-3.5 text-muted-foreground shrink-0" />
+                    <span className={cn("truncate", !display && "text-muted-foreground")}>
                         {display ?? placeholder}
                     </span>
                 </Button>
@@ -61,7 +61,7 @@ export function RmPicker({ value, onChange, placeholder = "Pilih material RM", d
                     <CommandList className="max-h-64">
                         {isLoading && (
                             <div className="flex items-center justify-center py-6">
-                                <Loader2 className="h-4 w-4 animate-spin text-slate-400" />
+                                <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
                             </div>
                         )}
                         {!isLoading && items.length === 0 && <CommandEmpty />}
@@ -78,7 +78,7 @@ export function RmPicker({ value, onChange, placeholder = "Pilih material RM", d
                                     >
                                         <div className="flex flex-col">
                                             <span className="text-xs font-bold text-foreground">{f.barcode} — {f.name}</span>
-                                            <span className="text-[9px] text-slate-400 font-mono">{f.slug}</span>
+                                            <span className="text-[9px] text-muted-foreground font-mono">{f.slug}</span>
                                         </div>
                                     </CommandItem>
                                 ))}

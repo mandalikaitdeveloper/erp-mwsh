@@ -2,14 +2,14 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card"
 import { ArrowDownRight, ArrowUpRight } from "lucide-react"
 import { cn } from "@/lib/utils"
 
-type Accent = "success" | "info" | "warning" | "gold"
+type Accent = "success" | "info" | "warning" | "primary"
 
 // Token-driven accents — resolve correctly in both light and dark themes.
 const ACCENT: Record<Accent, string> = {
   success: "bg-success/12 text-success ring-success/20",
   info: "bg-info/12 text-info ring-info/20",
   warning: "bg-warning/12 text-warning ring-warning/20",
-  gold: "bg-gold/12 text-gold ring-gold/25",
+  primary: "bg-primary/12 text-primary ring-primary/25",
 }
 
 export interface KpiCardProps {
@@ -32,7 +32,7 @@ export function KpiCard({
   hint,
   delta,
   deltaUp = true,
-  accent = "gold",
+  accent = "primary",
   icon: Icon,
   placeholder = false,
   loading = false,
@@ -44,8 +44,8 @@ export function KpiCard({
         placeholder && "border-dashed",
       )}
     >
-      {/* Gold top hairline, revealed on hover */}
-      <div className="absolute inset-x-0 top-0 h-px gold-rule opacity-0 transition-opacity duration-300 group-hover:opacity-100" />
+      {/* Primary top hairline, revealed on hover */}
+      <div className="absolute inset-x-0 top-0 h-px accent-rule opacity-0 transition-opacity duration-300 group-hover:opacity-100" />
 
       <CardHeader className="flex flex-row items-start justify-between pb-2">
         <div className={cn("grid size-11 place-items-center rounded-xl ring-1", ACCENT[accent])}>
@@ -53,7 +53,7 @@ export function KpiCard({
         </div>
         {placeholder ? (
           <span
-            className="inline-flex items-center rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-[9px] font-black uppercase tracking-widest text-slate-400"
+            className="inline-flex items-center rounded-full border border-border bg-muted px-2.5 py-0.5 text-[9px] font-black uppercase tracking-widest text-muted-foreground"
             title="Data contoh — endpoint backend belum tersedia"
           >
             Demo
@@ -77,22 +77,22 @@ export function KpiCard({
         ) : null}
       </CardHeader>
       <CardContent>
-        <div className="mb-1 text-[9px] font-black uppercase tracking-[0.2em] text-slate-400">
+        <div className="mb-1 text-[9px] font-black uppercase tracking-[0.2em] text-muted-foreground">
           {label}
         </div>
         {loading ? (
-          <div className="h-[30px] w-24 animate-pulse rounded-md bg-slate-100" />
+          <div className="h-[30px] w-24 animate-pulse rounded-md bg-muted" />
         ) : (
           <div
             className={cn(
               "font-mono text-[30px] font-black leading-none tracking-tight",
-              placeholder ? "text-slate-300" : "text-slate-800",
+              placeholder ? "text-muted-foreground" : "text-foreground",
             )}
           >
             {value}
           </div>
         )}
-        {hint ? <div className="mt-2 text-[10px] font-bold text-slate-500">{hint}</div> : null}
+        {hint ? <div className="mt-2 text-[10px] font-bold text-muted-foreground">{hint}</div> : null}
       </CardContent>
     </Card>
   )

@@ -35,17 +35,17 @@ const STATUS_META: Record<
 > = {
     PENDING: {
         label: "Pending",
-        className: "bg-amber-50 text-amber-700 border-amber-200",
+        className: "bg-warning/10 text-warning border-warning/25",
         icon: Clock,
     },
     ACTIVE: {
         label: "Aktif",
-        className: "bg-emerald-50 text-emerald-700 border-emerald-200",
+        className: "bg-success/10 text-success border-success/25",
         icon: CircleDot,
     },
     FAVOURITE: {
         label: "Favorit",
-        className: "bg-amber-100 text-amber-800 border-amber-300",
+        className: "bg-warning/10 text-warning border-warning/25",
         icon: Star,
     },
 };
@@ -76,7 +76,7 @@ export const FGColumns = ({
             />
         ),
         cell: ({ row }) => (
-            <span className="font-mono text-[11px] font-black text-slate-800 bg-slate-100 px-2 py-0.5 rounded-md border border-slate-200">
+            <span className="font-mono text-[11px] font-black text-foreground bg-muted px-2 py-0.5 rounded-md border border-border">
                 {row.original.code}
             </span>
         ),
@@ -136,9 +136,9 @@ export const FGColumns = ({
         cell: ({ row }) => (
             <StatusPill
                 className={cn(
-                    row.original.gender === "MEN" && "bg-blue-50 text-blue-700 border-blue-200",
-                    row.original.gender === "WOMEN" && "bg-rose-50 text-rose-700 border-rose-200",
-                    row.original.gender === "UNISEX" && "bg-slate-100 text-slate-600 border-slate-200"
+                    row.original.gender === "MEN" && "bg-info/10 text-info border-info/25",
+                    row.original.gender === "WOMEN" && "bg-destructive/10 text-destructive border-destructive/25",
+                    row.original.gender === "UNISEX" && "bg-muted text-foreground border-border"
                 )}
             >
                 {row.original.gender}
@@ -171,7 +171,7 @@ export const FGColumns = ({
                             aria-label="Ubah status produk"
                         >
                             {pill}
-                            <ChevronDown className="h-3 w-3 text-slate-400" />
+                            <ChevronDown className="h-3 w-3 text-muted-foreground" />
                         </button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="start" className="w-40">
@@ -236,7 +236,7 @@ export const FGColumns = ({
                                 <Button
                                     variant="outline"
                                     size="sm"
-                                    className="h-7 text-[10px] py-0 px-2 font-black uppercase bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border-emerald-200 transition-all"
+                                    className="h-7 text-[10px] py-0 px-2 font-black uppercase bg-success/10 text-success hover:bg-success/10 border-success/25 transition-all"
                                 >
                                     <History className="h-3.5 w-3.5 mr-1" /> Pulihkan
                                 </Button>
@@ -255,7 +255,7 @@ export const FGColumns = ({
                     <Button
                         variant="outline"
                         size="sm"
-                        className="h-7 text-[10px] py-0 px-2 font-black uppercase text-blue-600 hover:bg-blue-50 border-blue-200 transition-all"
+                        className="h-7 text-[10px] py-0 px-2 font-black uppercase text-info hover:bg-info/10 border-info/25 transition-all"
                         onClick={() => onEdit?.(row.original.slug)}
                     >
                         <Pencil className="h-3.5 w-3.5 mr-1" /> Edit
@@ -266,7 +266,7 @@ export const FGColumns = ({
                                 variant="outline"
                                 size="sm"
                                 disabled={resyncDisabled}
-                                className="h-7 text-[10px] py-0 px-2 font-black uppercase text-amber-700 hover:bg-amber-50 border-amber-200 transition-all"
+                                className="h-7 text-[10px] py-0 px-2 font-black uppercase text-warning hover:bg-warning/10 border-warning/25 transition-all"
                             >
                                 <RefreshCw className="h-3.5 w-3.5 mr-1" /> Resync
                             </Button>

@@ -25,11 +25,11 @@ export function WarehouseDetail({ slug }: Props) {
     if (isLoading || !warehouse) {
         return (
             <div className="flex flex-col gap-5">
-                <div className="h-4 w-32 bg-slate-100 rounded animate-pulse" />
+                <div className="h-4 w-32 bg-muted rounded animate-pulse" />
                 <Card className="rounded-md border-border shadow-none">
                     <CardContent className="p-6 flex flex-col gap-3">
-                        <div className="h-6 w-1/3 bg-slate-100 rounded animate-pulse" />
-                        <div className="h-4 w-1/4 bg-slate-100 rounded animate-pulse" />
+                        <div className="h-6 w-1/3 bg-muted rounded animate-pulse" />
+                        <div className="h-4 w-1/4 bg-muted rounded animate-pulse" />
                     </CardContent>
                 </Card>
             </div>
@@ -63,8 +63,8 @@ export function WarehouseDetail({ slug }: Props) {
                                     className={cn(
                                         "rounded-full px-2 py-0.5 text-[9px] font-black border uppercase tracking-widest",
                                         isTrashed
-                                            ? "bg-rose-50 text-rose-700 border-rose-200"
-                                            : "bg-emerald-50 text-emerald-700 border-emerald-200",
+                                            ? "bg-destructive/10 text-destructive border-destructive/25"
+                                            : "bg-success/10 text-success border-success/25",
                                     )}
                                 >
                                     {isTrashed ? "Trash" : "Aktif"}
@@ -76,7 +76,7 @@ export function WarehouseDetail({ slug }: Props) {
                                             "inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-black uppercase border",
                                             t === "FINISH_GOODS"
                                                 ? "bg-primary/10 text-primary border-primary/20"
-                                                : "bg-blue-50 text-blue-700 border-blue-200",
+                                                : "bg-info/10 text-info border-info/25",
                                         )}
                                     >
                                         {WAREHOUSE_TYPE_LABELS[t]}
@@ -94,7 +94,7 @@ export function WarehouseDetail({ slug }: Props) {
                                                 variant="outline"
                                                 size="sm"
                                                 disabled={restore.isPending}
-                                                className="font-bold bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border-emerald-200"
+                                                className="font-bold bg-success/10 text-success hover:bg-success/10 border-success/25"
                                             >
                                                 <History className="h-4 w-4 mr-2" /> Pulihkan
                                             </Button>
@@ -115,7 +115,7 @@ export function WarehouseDetail({ slug }: Props) {
                                         <Button
                                             variant="outline"
                                             size="sm"
-                                            className="font-bold text-blue-600 hover:bg-blue-50 border-blue-200"
+                                            className="font-bold text-info hover:bg-info/10 border-info/25"
                                             onClick={() => setEditOpen(true)}
                                         >
                                             <Pencil className="h-4 w-4 mr-2" /> Edit
@@ -188,7 +188,7 @@ export function WarehouseDetail({ slug }: Props) {
 
             <Card className="rounded-md border-border shadow-none">
                 <CardHeader className="p-4 md:p-6 border-b border-border">
-                    <h2 className="text-sm font-black uppercase tracking-widest text-slate-700 flex items-center gap-2">
+                    <h2 className="text-sm font-black uppercase tracking-widest text-foreground flex items-center gap-2">
                         <Store className="h-4 w-4 text-muted-foreground" />
                         Outlet Yang Disuplai ({outlets.length})
                     </h2>
@@ -209,7 +209,7 @@ export function WarehouseDetail({ slug }: Props) {
                                         <span
                                             className={cn(
                                                 "inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-black uppercase border shrink-0",
-                                                OUTLET_TYPE_STYLES[o.type] ?? "bg-slate-50 text-slate-700 border-slate-200",
+                                                OUTLET_TYPE_STYLES[o.type] ?? "bg-muted text-foreground border-border",
                                             )}
                                         >
                                             {OUTLET_TYPE_LABELS[o.type]}
@@ -221,7 +221,7 @@ export function WarehouseDetail({ slug }: Props) {
                                             {o.code}
                                         </span>
                                     </div>
-                                    <span className="text-[10px] font-black text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-sm px-1.5 py-0.5 shrink-0">
+                                    <span className="text-[10px] font-black text-success bg-success/10 border border-success/25 rounded-sm px-1.5 py-0.5 shrink-0">
                                         Prioritas {o.priority}
                                     </span>
                                 </li>

@@ -16,8 +16,10 @@ export function ErrorToastProvider() {
             error.details && error.details.length > 0 ? (
                 <span className="space-y-1">
                     {error.details.map((err, idx) => (
-                        <span key={idx} className="text-sm text-red-500">
-                            <span className="font-medium text-red-500">[{err.path}]</span>{" "}
+                        <span key={idx} className="text-sm text-destructive">
+                            <span className="font-medium text-destructive">
+                                [{err.path}]
+                            </span>{" "}
                             {err.message}
                         </span>
                     ))}
@@ -26,10 +28,10 @@ export function ErrorToastProvider() {
                 <span>{error.message}</span>
             );
 
-        toast.error(<span className="text-rose-700 font-medium">Terjadi kesalahan</span>, {
+        toast.error(<span className="text-destructive font-medium">Terjadi kesalahan</span>, {
             duration: 6000,
-            className: "bg-red-50 text-red-500 border border-red-200",
-            description: <p className="text-gray-500">{content}</p>,
+            className: "bg-destructive/10 text-destructive border border-destructive/25",
+            description: <p className="text-muted-foreground">{content}</p>,
         });
     }, [error]);
 

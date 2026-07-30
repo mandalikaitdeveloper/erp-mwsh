@@ -2,7 +2,7 @@
 
 @theme inline {
   --font-sans: "Poppins", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, monospace;
+  --font-mono: "Poppins", ui-sans-serif, system-ui, sans-serif;
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -25,18 +25,15 @@
   --color-ring: var(--ring);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
 
-  /* Semantic status colors — resolve in BOTH light and dark themes */
+  /* Semantic status colors */
   --color-success: var(--success);
   --color-success-foreground: var(--success-foreground);
   --color-warning: var(--warning);
   --color-warning-foreground: var(--warning-foreground);
   --color-info: var(--info);
   --color-info-foreground: var(--info-foreground);
-
-  /* Gold accent ramp for hairlines & glows */
-  --color-gold: var(--gold);
-  --color-gold-soft: var(--gold-soft);
 
   --radius-sm: calc(var(--radius) - 2px);
   --radius-md: var(--radius);
@@ -49,48 +46,46 @@
 :root {
   --radius: 0.375rem;
 
-  /* Warm-neutral canvas — a paper-like off-white, not flat slate */
-  --background: #f7f6f3;
-  --foreground: #18171c;
+  /* Approved blue palette: #19293B #253E51 #416E8B #6F9FBC #CBDAE6 */
+  --background: #f5f8fa;
+  --foreground: #19293b;
   --card: #ffffff;
-  --card-foreground: #18171c;
+  --card-foreground: #19293b;
   --popover: #ffffff;
-  --popover-foreground: #18171c;
+  --popover-foreground: #19293b;
 
-  --primary: #c8a02e;
-  --primary-foreground: #1a1813;
-  --secondary: #efece6;
-  --secondary-foreground: #1a1813;
-  --muted: #f1efea;
-  --muted-foreground: #6b6760;
-  --accent: #efece6;
-  --accent-foreground: #1a1813;
+  --primary: #416e8b;
+  --primary-foreground: #ffffff;
+  --secondary: #cbdae6;
+  --secondary-foreground: #19293b;
+  --muted: #e8f0f5;
+  --muted-foreground: #526b7c;
+  --accent: #cbdae6;
+  --accent-foreground: #253e51;
   --destructive: #c0392b;
   --destructive-foreground: #ffffff;
-  --border: #e6e2da;
-  --input: #e6e2da;
-  --ring: #c8a02e;
+  --border: #cbdae6;
+  --input: #b8ccd9;
+  --ring: #6f9fbc;
 
-  --sidebar: #1a1814;
-  --sidebar-foreground: #f4f1ea;
+  --sidebar: #19293b;
+  --sidebar-foreground: #edf4f8;
+  --sidebar-accent: #6f9fbc;
 
-  --gold: #c8a02e;
-  --gold-soft: rgba(200, 160, 46, 0.14);
-
-  --success: #1f9d63;
+  --success: #167249;
   --success-foreground: #ffffff;
-  --warning: #c98a16;
+  --warning: #8a5900;
   --warning-foreground: #ffffff;
-  --info: #2f7fb5;
+  --info: #416e8b;
   --info-foreground: #ffffff;
 
-  --shadow-card-value: 0 1px 2px rgba(24, 23, 28, 0.04), 0 4px 16px -8px rgba(24, 23, 28, 0.10);
-  --shadow-elevated-value: 0 2px 4px rgba(24, 23, 28, 0.06), 0 16px 40px -16px rgba(24, 23, 28, 0.22);
+  --shadow-card-value: 0 1px 2px rgba(25, 41, 59, 0.04), 0 4px 16px -8px rgba(25, 41, 59, 0.10);
+  --shadow-elevated-value: 0 2px 4px rgba(25, 41, 59, 0.06), 0 16px 40px -16px rgba(25, 41, 59, 0.22);
 
-  /* Canvas atmosphere: warm vignette + faint gold pool top-left */
+  /* Subtle blue atmosphere derived from the approved palette. */
   --canvas-glow:
-    radial-gradient(120% 90% at 8% -10%, rgba(200, 160, 46, 0.10), transparent 42%),
-    radial-gradient(90% 70% at 100% 0%, rgba(47, 127, 181, 0.05), transparent 50%);
+    radial-gradient(120% 90% at 8% -10%, rgba(111, 159, 188, 0.14), transparent 42%),
+    radial-gradient(90% 70% at 100% 0%, rgba(65, 110, 139, 0.08), transparent 50%);
 }
 
 @layer base {
@@ -117,7 +112,7 @@
     text-rendering: optimizeLegibility;
   }
 
-  /* Tabular figures everywhere mono is used — ledgers must align */
+  /* Keep legacy font-mono call sites aligned while rendering in Poppins. */
   .font-mono {
     font-feature-settings: "tnum" 1, "ss01" 1;
   }
@@ -143,18 +138,17 @@
   }
 
   ::selection {
-    background: var(--gold-soft);
+    background: color-mix(in oklab, var(--accent) 70%, transparent);
     color: var(--foreground);
   }
 }
 
 @layer utilities {
-  /* Hairline gold rule — luxe section dividers / card top accents */
-  .gold-rule {
+  .accent-rule {
     background-image: linear-gradient(
       90deg,
       transparent,
-      color-mix(in oklab, var(--gold) 70%, transparent),
+      color-mix(in oklab, var(--primary) 70%, transparent),
       transparent
     );
   }

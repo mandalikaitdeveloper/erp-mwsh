@@ -9,7 +9,7 @@ import { RouteError } from './components/route-error'
 function NotFound() {
   return (
     <div className="flex min-h-[60vh] w-full flex-col items-center justify-center gap-3 text-center">
-      <span className="font-mono text-5xl font-bold text-gold">404</span>
+      <span className="font-mono text-5xl font-bold text-primary">404</span>
       <h1 className="text-xl font-bold tracking-tight text-foreground">Halaman tidak ditemukan</h1>
       <p className="max-w-sm text-sm text-muted-foreground">
         Halaman yang Anda cari tidak tersedia atau telah dipindahkan.

@@ -54,7 +54,7 @@ export function ChannelManager() {
                         variant="ghost"
                         size="sm"
                         asChild
-                        className="font-bold text-slate-500 hover:bg-slate-100 rounded-md"
+                        className="font-bold text-muted-foreground hover:bg-muted rounded-md"
                     >
                         <Link
                             to="/inventory/issuance/fg"

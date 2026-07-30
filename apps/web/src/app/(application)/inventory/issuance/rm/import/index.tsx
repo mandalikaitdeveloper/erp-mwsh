@@ -22,7 +22,7 @@ function ImportPending() {
     return (
         <IssuanceShell>
             <div className="flex flex-col gap-5 py-4">
-                <div className="h-8 w-80 bg-slate-100 rounded animate-pulse" />
+                <div className="h-8 w-80 bg-muted rounded animate-pulse" />
             </div>
         </IssuanceShell>
     );

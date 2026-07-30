@@ -71,27 +71,27 @@ export function ForecastSettingsPage() {
                         <Settings className="w-5 h-5 text-primary" />
                     </div>
                     <div>
-                        <div className="text-base font-bold text-slate-800">Lead Time Factor</div>
-                        <p className="text-[11px] text-slate-500">
+                        <div className="text-base font-bold text-foreground">Lead Time Factor</div>
+                        <p className="text-[11px] text-muted-foreground">
                             Jika ON, safety stock dikali sqrt(lead_time / 30) per FG.
                         </p>
                     </div>
                 </CardHeader>
                 <CardContent className="p-6 border-t border-border">
                     <Can perm={PERMISSIONS.forecast.settingsManage}>
-                        <div className="flex items-center gap-3 rounded-md bg-slate-50 p-4">
+                        <div className="flex items-center gap-3 rounded-md bg-muted p-4">
                             <Switch
                                 id="use_lead_time"
                                 checked={setting.use_lead_time}
                                 onCheckedChange={(checked) => updateSetting.mutate({ use_lead_time: checked })}
                                 disabled={updateSetting.isPending}
                             />
-                            <Label htmlFor="use_lead_time" className="font-medium text-slate-800">
+                            <Label htmlFor="use_lead_time" className="font-medium text-foreground">
                                 Gunakan lead_time dalam formula safety stock
                             </Label>
                         </div>
                     </Can>
-                    <p className="text-[11px] text-slate-400 mt-2">
+                    <p className="text-[11px] text-muted-foreground mt-2">
                         Formula: z_value x MAE x {`sqrt(lead_time / 30)`} (jika ON) atau z_value x MAE x 1 (jika OFF).
                     </p>
                 </CardContent>
@@ -103,20 +103,20 @@ export function ForecastSettingsPage() {
                         <Sigma className="w-5 h-5 text-primary" />
                     </div>
                     <div>
-                        <div className="text-base font-bold text-slate-800">Model Forecasting</div>
-                        <p className="text-[11px] text-slate-500">
+                        <div className="text-base font-bold text-foreground">Model Forecasting</div>
+                        <p className="text-[11px] text-muted-foreground">
                             Penjelasan metode yang dipakai engine forecast per FG.
                         </p>
                     </div>
                 </CardHeader>
                 <CardContent className="p-6 border-t border-border">
-                    <div className="divide-y divide-border rounded-md border border-slate-100">
+                    <div className="divide-y divide-border rounded-md border border-border">
                         {FORECAST_MODEL.map((model) => (
                             <div key={model} className="flex flex-col gap-1 p-3 sm:flex-row sm:items-start sm:gap-4">
                                 <span className="shrink-0 rounded-md border border-primary/20 bg-primary/5 px-2 py-1 text-center text-[10px] font-bold text-primary sm:w-44">
                                     {FORECAST_MODEL_INFO[model].label}
                                 </span>
-                                <p className="text-[11px] leading-relaxed text-slate-500">
+                                <p className="text-[11px] leading-relaxed text-muted-foreground">
                                     {FORECAST_MODEL_INFO[model].description}
                                 </p>
                             </div>

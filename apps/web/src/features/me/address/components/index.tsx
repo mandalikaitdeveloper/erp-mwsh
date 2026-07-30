@@ -89,7 +89,7 @@ export function MeAddressListPage() {
                                         <Button
                                             variant="outline"
                                             size="sm"
-                                            className="h-8 w-8 p-0 border-amber-200 text-amber-600 hover:bg-amber-50"
+                                            className="h-8 w-8 p-0 border-warning/25 text-warning hover:bg-warning/10"
                                             disabled={setDefault.isPending}
                                             title="Jadikan alamat utama"
                                             onClick={() => setDefault.mutate(address.id)}
@@ -100,7 +100,7 @@ export function MeAddressListPage() {
                                     <Button
                                         variant="outline"
                                         size="sm"
-                                        className="h-8 w-8 p-0 border-blue-200 text-blue-600 hover:bg-blue-50"
+                                        className="h-8 w-8 p-0 border-info/25 text-info hover:bg-info/10"
                                         onClick={() => {
                                             setEditingAddress(address);
                                             setDialogOpen(true);
@@ -113,7 +113,7 @@ export function MeAddressListPage() {
                                             <Button
                                                 variant="outline"
                                                 size="sm"
-                                                className="h-8 w-8 p-0 border-red-200 text-red-600 hover:bg-red-50"
+                                                className="h-8 w-8 p-0 border-destructive/25 text-destructive hover:bg-destructive/10"
                                                 disabled={remove.isPending}
                                             >
                                                 <Trash2 className="w-4 h-4" />
@@ -254,7 +254,7 @@ function AddressDialog({
                             size="sm"
                             type="submit"
                             disabled={create.isPending || update.isPending}
-                            className="w-1/2 font-bold bg-emerald-600 hover:bg-emerald-700 text-white"
+                            className="w-1/2 font-bold bg-success hover:bg-success text-success-foreground"
                         >
                             {create.isPending || update.isPending ? (
                                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />

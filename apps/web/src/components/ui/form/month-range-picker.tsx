@@ -112,20 +112,20 @@ export function MonthRangePicker({
                 <Button
                     variant="outline"
                     className={cn(
-                        "justify-start text-left font-medium h-9 px-3 text-[11px] border-slate-200 bg-white hover:bg-slate-50 transition-colors shadow-none w-56",
-                        !from && "text-slate-400",
+                        "justify-start text-left font-medium h-9 px-3 text-[11px] border-border bg-card hover:bg-muted transition-colors shadow-none w-56",
+                        !from && "text-muted-foreground",
                         className,
                     )}
                     disabled={disabled}
                 >
-                    <CalendarIcon className="mr-2 h-3.5 w-3.5 text-slate-400 shrink-0" />
-                    <span className="truncate capitalize text-slate-900">{displayText}</span>
+                    <CalendarIcon className="mr-2 h-3.5 w-3.5 text-muted-foreground shrink-0" />
+                    <span className="truncate capitalize text-foreground">{displayText}</span>
                 </Button>
             </PopoverTrigger>
             <PopoverContent className="w-72 p-3" align="start">
                 <div className="flex flex-col gap-1">
                     <div className="flex items-center justify-between mb-1">
-                        <span className="text-[10px] font-black uppercase tracking-widest text-slate-500">
+                        <span className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">
                             {selecting === "from" ? "Pilih Dari" : "Pilih Ke"}
                         </span>
                         <div className="flex items-center gap-0.5">
@@ -158,8 +158,8 @@ export function MonthRangePicker({
                                         selectedTo && "bg-primary text-primary-foreground font-bold rounded-l-none",
                                         selectedFrom && selectedTo && "rounded-md",
                                         !selectedFrom && !selectedTo && inRange && "bg-primary/10 text-primary font-semibold",
-                                        selecting === "from" && !selectedFrom && !inRange && "hover:bg-slate-100",
-                                        selecting === "to" && !selectedTo && !inRange && "hover:bg-slate-100",
+                                        selecting === "from" && !selectedFrom && !inRange && "hover:bg-muted",
+                                        selecting === "to" && !selectedTo && !inRange && "hover:bg-muted",
                                     )}
                                     onClick={() => handleMonthClick(idx)}
                                 >
@@ -173,7 +173,7 @@ export function MonthRangePicker({
                             className="h-7 text-[10px] font-bold text-muted-foreground">
                             Reset
                         </Button>
-                        <span className="text-[9px] text-slate-400">
+                        <span className="text-[9px] text-muted-foreground">
                             Klik pertama = Dari, kedua = Ke
                         </span>
                     </div>

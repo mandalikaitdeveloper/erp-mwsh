@@ -86,8 +86,7 @@ export const finalizeHandler = async (c: Context) => {
 
 export const deleteByPeriodHandler = async (c: Context) => {
     const query = getValidated<Required<Pick<QueryForecastDTO, "month" | "year">>>(c, "query");
-    const actorEmail = (c.get("user") as RequestUser).email;
-    const result = await forecastService.deleteByPeriod(query, actorEmail);
+    const result = await forecastService.deleteByPeriod(query);
     await logActivity(
         c,
         "DELETE",
@@ -99,8 +98,7 @@ export const deleteByPeriodHandler = async (c: Context) => {
 export const resetHandler = async (c: Context) => {
     const { fg_id } = getValidated<ParamForecastDTO>(c, "param");
     const { month, year } = getValidated<Required<Pick<QueryForecastDTO, "month" | "year">>>(c, "query");
-    const actorEmail = (c.get("user") as RequestUser).email;
-    const result = await forecastService.resetByFg(fg_id, Number(month), Number(year), actorEmail);
+    const result = await forecastService.resetByFg(fg_id, Number(month), Number(year));
     await logActivity(
         c,
         "DELETE",

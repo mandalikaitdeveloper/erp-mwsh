@@ -28,7 +28,7 @@ export const RMRekapColumns = ({ channelCols, sortBy, sortOrder, onSort }: Props
             <div className="flex flex-col">
                 <span className="text-sm font-bold text-foreground">{row.original.rm_name}</span>
                 {row.original.rm_unit !== null && (
-                    <span className="text-[9px] text-slate-400">{row.original.rm_unit}</span>
+                    <span className="text-[9px] text-muted-foreground">{row.original.rm_unit}</span>
                 )}
             </div>
         ),

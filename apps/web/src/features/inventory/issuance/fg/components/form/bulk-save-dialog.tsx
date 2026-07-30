@@ -171,7 +171,7 @@ export function BulkSaveDialog({ open, onOpenChange, presetFgSlug, defaultPeriod
                     <div className="flex flex-col gap-2">
                         <Label className="text-[10px] font-extrabold uppercase text-muted-foreground">Qty Per Channel</Label>
                         {channelsLoading || existing.isLoading ? (
-                            <div className="flex items-center gap-2 text-[10px] text-slate-400">
+                            <div className="flex items-center gap-2 text-[10px] text-muted-foreground">
                                 <Loader2 className="h-3.5 w-3.5 animate-spin" /> Memuat channel...
                             </div>
                         ) : (
@@ -185,7 +185,7 @@ export function BulkSaveDialog({ open, onOpenChange, presetFgSlug, defaultPeriod
                                                 {channel?.label ?? field.channel_code}
                                             </span>
                                             {channel && !channel.isActive && (
-                                                <span className="rounded-full border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[9px] font-black uppercase text-slate-500">
+                                                <span className="rounded-full border border-border bg-muted px-1.5 py-0.5 text-[9px] font-black uppercase text-muted-foreground">
                                                     Nonaktif
                                                 </span>
                                             )}

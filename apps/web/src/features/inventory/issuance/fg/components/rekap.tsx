@@ -96,7 +96,7 @@ export function IssuanceRekap() {
                 },
               })
             }
-            className="font-bold text-slate-500 hover:bg-slate-100 rounded-md"
+            className="font-bold text-muted-foreground hover:bg-muted rounded-md"
           >
             <Database /> List Pengeluaran FG
           </Button>
@@ -105,7 +105,7 @@ export function IssuanceRekap() {
               variant="ghost"
               size="sm"
               asChild
-              className="font-bold text-slate-500 hover:bg-slate-100 rounded-md"
+              className="font-bold text-muted-foreground hover:bg-muted rounded-md"
             >
               <Link to="/inventory/issuance/fg/import">Import CSV</Link>
             </Button>
@@ -138,9 +138,9 @@ export function IssuanceRekap() {
         <CardHeader className="space-y-3 p-4 md:p-6">
           <div className="flex flex-col md:flex-row gap-3 md:items-center md:justify-between">
             <div className="flex items-center gap-3">
-              <InputGroup className="w-full md:w-64 bg-white">
+              <InputGroup className="w-full md:w-64 bg-card">
                 <InputGroupAddon>
-                  <Search className="h-4 w-4 text-slate-400" />
+                  <Search className="h-4 w-4 text-muted-foreground" />
                 </InputGroupAddon>
                 <InputGroupInput
                   placeholder="Cari nama produk..."

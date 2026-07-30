@@ -33,10 +33,10 @@ export function UploadStep({ onUpload, isPending }: UploadStepProps) {
   return (
     <Card
       className={cn(
-        "border-dashed border-2 transition-all duration-200 bg-slate-50/30 rounded-md shadow-none",
+        "border-dashed border-2 transition-all duration-200 bg-muted/30 rounded-md shadow-none",
         isDragging
           ? "border-primary bg-primary/5 scale-[1.01]"
-          : "border-slate-200",
+          : "border-border",
       )}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
@@ -47,17 +47,17 @@ export function UploadStep({ onUpload, isPending }: UploadStepProps) {
           className={cn(
             "p-5 rounded-full transition-colors duration-200",
             isDragging
-              ? "bg-primary text-white"
+              ? "bg-primary text-primary-foreground"
               : "bg-primary/10 text-primary",
           )}
         >
           <Upload className="w-12 h-12" />
         </div>
         <div className="text-center">
-          <h3 className="text-xl font-bold text-slate-800 uppercase tracking-tight">
+          <h3 className="text-xl font-bold text-foreground uppercase tracking-tight">
             {isDragging ? "Lepas file di sini" : "Upload file stock opname"}
           </h3>
-          <p className="text-sm text-slate-500 max-w-md mt-2">
+          <p className="text-sm text-muted-foreground max-w-md mt-2">
             Seret dan lepas file CSV di sini, atau klik tombol di bawah.
             Kolom wajib: BARCODE, LOCATION, QTY.
           </p>
@@ -74,7 +74,7 @@ export function UploadStep({ onUpload, isPending }: UploadStepProps) {
           />
           <Button
             size="lg"
-            className="font-black uppercase tracking-widest px-10 bg-primary hover:bg-primary/90 text-white shadow-none transition-all"
+            className="font-black uppercase tracking-widest px-10 bg-primary hover:bg-primary/90 text-primary-foreground shadow-none transition-all"
             asChild
             disabled={isPending}
           >
@@ -90,7 +90,7 @@ export function UploadStep({ onUpload, isPending }: UploadStepProps) {
               Pilih File
             </label>
           </Button>
-          <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">
+          <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest">
             Format: CSV (Max 10MB)
           </p>
         </div>

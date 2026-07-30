@@ -78,7 +78,7 @@ export function SelectForm({
                         {label && (
                             <label className="block uppercase text-[10px] font-extrabold text-muted-foreground mb-1.5">
                                 {label}
-                                {required && <span className="text-red-500 ml-1">*</span>}
+                                {required && <span className="text-destructive ml-1">*</span>}
                             </label>
                         )}
 
@@ -167,7 +167,7 @@ export function SelectForm({
                             </PopoverContent>
                         </Popover>
 
-                        {error?.message && <p className="text-xs text-red-500">{error.message}</p>}
+                        {error?.message && <p className="text-xs text-destructive">{error.message}</p>}
 
                         {description && !error && (
                             <p className="text-xs text-muted-foreground">{description}</p>

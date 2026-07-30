@@ -18,9 +18,9 @@ function branchIsActive(item: SidebarItemConfig, pathname: string): boolean {
 }
 
 const activeItemClass =
-    "bg-gold-soft text-gold shadow-[inset_2px_0_0_var(--gold)] font-semibold";
+    "bg-sidebar-accent/15 text-sidebar-accent shadow-[inset_2px_0_0_var(--sidebar-accent)] font-semibold";
 const idleItemClass =
-    "text-sidebar-foreground/65 hover:bg-white/[0.04] hover:text-sidebar-foreground hover:translate-x-[2px]";
+    "text-sidebar-foreground/65 hover:bg-card/[0.04] hover:text-sidebar-foreground hover:translate-x-[2px]";
 
 function LeafItem({
     item,
@@ -53,13 +53,13 @@ function LeafItem({
                 <Icon
                     className={cn(
                         "size-4 shrink-0 transition-transform",
-                        active ? "text-gold" : "group-hover:scale-110",
+                        active ? "text-sidebar-accent" : "group-hover:scale-110",
                     )}
                 />
             )}
             <span className="truncate">{item.title}</span>
             {item.badge ? (
-                <span className="ml-auto rounded-full bg-primary/15 px-1.5 text-[10px] font-bold text-gold">
+                <span className="ml-auto rounded-full bg-sidebar-accent/15 px-1.5 text-[10px] font-bold text-sidebar-accent">
                     {item.badge}
                 </span>
             ) : null}
@@ -92,15 +92,15 @@ function BranchItem({
                 className={cn(
                     "group flex w-full items-center gap-3 rounded-md px-3 py-2 text-[13px] transition-all duration-200",
                     depth > 0 && "text-[12px]",
-                    active ? "text-gold" : idleItemClass,
+                    active ? "text-sidebar-accent" : idleItemClass,
                 )}
             >
-                {Icon && <Icon className={cn("size-4 shrink-0", active && "text-gold")} />}
+                {Icon && <Icon className={cn("size-4 shrink-0", active && "text-sidebar-accent")} />}
                 <span className="flex-1 truncate text-left">{item.title}</span>
                 <ChevronDown
                     className={cn(
                         "size-3.5 shrink-0 transition-transform duration-200",
-                        open ? "rotate-180 text-gold" : "text-sidebar-foreground/40",
+                        open ? "rotate-180 text-sidebar-accent" : "text-sidebar-foreground/40",
                     )}
                 />
             </CollapsibleTrigger>

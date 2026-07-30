@@ -115,20 +115,20 @@ export function FragranceFormDialog({ open, onOpenChange, fragrance, onSuccess }
                     <div
                         className={cn(
                             "p-2.5 rounded-md",
-                            isEdit ? "bg-blue-50" : "bg-primary/10",
+                            isEdit ? "bg-info/10" : "bg-primary/10",
                         )}
                     >
                         {isEdit ? (
-                            <Pencil className="w-5 h-5 text-blue-600" />
+                            <Pencil className="w-5 h-5 text-info" />
                         ) : (
                             <FlaskConical className="w-5 h-5 text-primary" />
                         )}
                     </div>
                     <div>
-                        <DialogTitle className="text-base font-bold text-slate-800">
+                        <DialogTitle className="text-base font-bold text-foreground">
                             {isEdit ? "Edit Supplier Fragrance" : "Tambah Supplier Fragrance"}
                         </DialogTitle>
-                        <p className="text-[11px] text-slate-500 font-medium">
+                        <p className="text-[11px] text-muted-foreground font-medium">
                             {isEdit
                                 ? "Perbarui data master supplier fragrance."
                                 : "Daftarkan supplier fragrance baru ke dalam sistem."}
@@ -243,10 +243,10 @@ export function FragranceFormDialog({ open, onOpenChange, fragrance, onSuccess }
                             type="submit"
                             disabled={isPending}
                             className={cn(
-                                "min-w-[130px] font-black uppercase tracking-widest text-white transition-all shadow-none",
+                                "min-w-[130px] font-black uppercase tracking-widest text-primary-foreground transition-all shadow-none",
                                 isEdit
-                                    ? "bg-blue-600 hover:bg-blue-700"
-                                    : "bg-emerald-600 hover:bg-emerald-700",
+                                    ? "bg-info hover:bg-info"
+                                    : "bg-success hover:bg-success",
                             )}
                         >
                             {isPending ? (

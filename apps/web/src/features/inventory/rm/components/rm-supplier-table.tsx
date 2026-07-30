@@ -155,7 +155,7 @@ function SupplierRow({ index, supplierList, onRemove, onSetPreferred }: Supplier
                                 @ {rate.toLocaleString("id-ID", { maximumFractionDigits: 2 })}
                             </span>
                         )}
-                        {stale && <span className="ml-1 text-amber-700">⚠ stale</span>}
+                        {stale && <span className="ml-1 text-warning">⚠ stale</span>}
                     </p>
                 )}
             </td>

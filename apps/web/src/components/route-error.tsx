@@ -22,7 +22,7 @@ export function RouteError({ error, reset }: { error: unknown; reset?: () => voi
                 {forbidden ? (
                     <ShieldX className="h-6 w-6 text-muted-foreground" />
                 ) : (
-                    <AlertTriangle className="h-6 w-6 text-yellow-600" />
+                    <AlertTriangle className="h-6 w-6 text-warning" />
                 )}
             </div>
             <div className="space-y-1">

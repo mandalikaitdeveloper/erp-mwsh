@@ -35,23 +35,23 @@ export function PreviewSection({ data, isLoading, mode, isPending, canExecute, o
                     <Badge variant="outline" className="bg-primary/5 text-primary border-primary/20 px-3 py-1 text-[10px] font-black uppercase tracking-widest rounded-full">
                         {data?.total} Baris ditemukan
                     </Badge>
-                    <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-200 px-3 py-1 text-[10px] font-black uppercase tracking-widest rounded-full">
+                    <Badge variant="outline" className="bg-success/10 text-success border-success/25 px-3 py-1 text-[10px] font-black uppercase tracking-widest rounded-full">
                         {data?.valid} Valid
                     </Badge>
                     {data?.invalid && data.invalid > 0 ? (
-                        <Badge variant="outline" className="bg-red-50 text-red-700 border-red-200 px-3 py-1 text-[10px] font-black uppercase tracking-widest rounded-full">
+                        <Badge variant="outline" className="bg-destructive/10 text-destructive border-destructive/25 px-3 py-1 text-[10px] font-black uppercase tracking-widest rounded-full">
                             {data.invalid} Invalid
                         </Badge>
                     ) : null}
                 </div>
-                <div className="flex items-center gap-2 bg-slate-100 p-1 rounded-md border border-slate-200">
+                <div className="flex items-center gap-2 bg-muted p-1 rounded-md border border-border">
                     <Button
                         variant={mode === "update" ? "default" : "ghost"}
                         size="sm"
                         onClick={() => onChangeMode("update")}
                         className={cn(
                             "text-[10px] font-black uppercase tracking-widest h-8 px-4 rounded-md transition-all shadow-none",
-                            mode === "update" ? "bg-white text-primary border border-primary/20 shadow-sm" : "text-slate-500"
+                            mode === "update" ? "bg-card text-primary border border-primary/20 shadow-sm" : "text-muted-foreground"
                         )}
                     >
                         Update Existing
@@ -62,7 +62,7 @@ export function PreviewSection({ data, isLoading, mode, isPending, canExecute, o
                         onClick={() => onChangeMode("skip")}
                         className={cn(
                             "text-[10px] font-black uppercase tracking-widest h-8 px-4 rounded-md transition-all shadow-none",
-                            mode === "skip" ? "bg-white text-primary border border-primary/20 shadow-sm" : "text-slate-500"
+                            mode === "skip" ? "bg-card text-primary border border-primary/20 shadow-sm" : "text-muted-foreground"
                         )}
                     >
                         Skip Existing
@@ -70,52 +70,52 @@ export function PreviewSection({ data, isLoading, mode, isPending, canExecute, o
                 </div>
             </div>
 
-            <Card className="rounded-md border-slate-200 overflow-hidden shadow-none">
+            <Card className="rounded-md border-border overflow-hidden shadow-none">
                 <CardContent className="p-0 max-h-[500px] overflow-auto">
                     {isLoading ? (
                         <div className="flex flex-col items-center justify-center py-20 gap-3">
                             <Loader2 className="h-8 w-8 animate-spin text-primary" />
-                            <span className="text-sm font-medium text-slate-400">Divalidasi...</span>
+                            <span className="text-sm font-medium text-muted-foreground">Divalidasi...</span>
                         </div>
                     ) : (
                         <table className="w-full text-left border-collapse">
-                            <thead className="sticky top-0 bg-slate-50 z-10 border-b border-slate-200">
+                            <thead className="sticky top-0 bg-muted z-10 border-b border-border">
                                 <tr>
-                                    <th className="p-3 text-[9px] font-black uppercase tracking-widest text-slate-400">Status</th>
-                                    <th className="p-3 text-[9px] font-black uppercase tracking-widest text-slate-400">Kode</th>
-                                    <th className="p-3 text-[9px] font-black uppercase tracking-widest text-slate-400">Nama</th>
-                                    <th className="p-3 text-[9px] font-black uppercase tracking-widest text-slate-400">Gender</th>
-                                    <th className="p-3 text-[9px] font-black uppercase tracking-widest text-slate-400">Kategori</th>
-                                    <th className="p-3 text-[9px] font-black uppercase tracking-widest text-slate-400">Ukuran</th>
-                                    <th className="p-3 text-[9px] font-black uppercase tracking-widest text-slate-400">UOM</th>
-                                    <th className="p-3 text-[9px] font-black uppercase tracking-widest text-slate-400">Error</th>
+                                    <th className="p-3 text-[9px] font-black uppercase tracking-widest text-muted-foreground">Status</th>
+                                    <th className="p-3 text-[9px] font-black uppercase tracking-widest text-muted-foreground">Kode</th>
+                                    <th className="p-3 text-[9px] font-black uppercase tracking-widest text-muted-foreground">Nama</th>
+                                    <th className="p-3 text-[9px] font-black uppercase tracking-widest text-muted-foreground">Gender</th>
+                                    <th className="p-3 text-[9px] font-black uppercase tracking-widest text-muted-foreground">Kategori</th>
+                                    <th className="p-3 text-[9px] font-black uppercase tracking-widest text-muted-foreground">Ukuran</th>
+                                    <th className="p-3 text-[9px] font-black uppercase tracking-widest text-muted-foreground">UOM</th>
+                                    <th className="p-3 text-[9px] font-black uppercase tracking-widest text-muted-foreground">Error</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 {data?.rows?.map((row, i) => (
                                     <tr key={i} className={cn(
-                                        "border-b border-slate-100 last:border-0 hover:bg-slate-50/50 transition-colors",
-                                        row.errors.length > 0 && "bg-red-50/30"
+                                        "border-b border-border last:border-0 hover:bg-muted/50 transition-colors",
+                                        row.errors.length > 0 && "bg-destructive/10"
                                     )}>
                                         <td className="p-3">
                                             {row.errors.length > 0 ? (
-                                                <AlertCircle className="w-4 h-4 text-red-500" />
+                                                <AlertCircle className="w-4 h-4 text-destructive" />
                                             ) : (
-                                                <CheckCircle2 className="w-4 h-4 text-emerald-500" />
+                                                <CheckCircle2 className="w-4 h-4 text-success" />
                                             )}
                                         </td>
-                                        <td className="p-3 font-mono text-[10px] font-bold text-slate-500 whitespace-nowrap">{row.code}</td>
-                                        <td className="p-3 text-sm font-bold text-slate-800 tracking-tight">{row.name}</td>
-                                        <td className="p-3 text-xs text-slate-500 uppercase whitespace-nowrap">{row.gender || "—"}</td>
-                                        <td className="p-3 text-xs text-slate-500 capitalize">{row.category ?? "—"}</td>
-                                        <td className="p-3 text-xs font-bold text-slate-600 uppercase tracking-tighter">{row.size}</td>
-                                        <td className="p-3 text-xs text-slate-500 uppercase">{row.uom ?? "—"}</td>
+                                        <td className="p-3 font-mono text-[10px] font-bold text-muted-foreground whitespace-nowrap">{row.code}</td>
+                                        <td className="p-3 text-sm font-bold text-foreground tracking-tight">{row.name}</td>
+                                        <td className="p-3 text-xs text-muted-foreground uppercase whitespace-nowrap">{row.gender || "—"}</td>
+                                        <td className="p-3 text-xs text-muted-foreground capitalize">{row.category ?? "—"}</td>
+                                        <td className="p-3 text-xs font-bold text-foreground uppercase tracking-tighter">{row.size}</td>
+                                        <td className="p-3 text-xs text-muted-foreground uppercase">{row.uom ?? "—"}</td>
                                         <td className="p-3 max-w-[200px]">
                                             {row.errors.map((err, j) => (
-                                                <p key={`e${j}`} className="text-[10px] text-red-600 font-medium leading-tight mb-1">• {err}</p>
+                                                <p key={`e${j}`} className="text-[10px] text-destructive font-medium leading-tight mb-1">• {err}</p>
                                             ))}
                                             {row.warnings.map((w, j) => (
-                                                <p key={`w${j}`} className="text-[10px] text-amber-600 font-medium leading-tight mb-1">• {w}</p>
+                                                <p key={`w${j}`} className="text-[10px] text-warning font-medium leading-tight mb-1">• {w}</p>
                                             ))}
                                         </td>
                                     </tr>
@@ -127,12 +127,12 @@ export function PreviewSection({ data, isLoading, mode, isPending, canExecute, o
             </Card>
 
             <div className="flex justify-between items-center mt-4">
-                <Button variant="ghost" onClick={onBack} className="font-bold text-slate-500 hover:bg-slate-100 rounded-md px-6">
+                <Button variant="ghost" onClick={onBack} className="font-bold text-muted-foreground hover:bg-muted rounded-md px-6">
                     Ganti File
                 </Button>
                 <Button
                     size="lg"
-                    className="font-black uppercase tracking-widest px-10 bg-primary hover:bg-primary/90 text-white shadow-none transition-all"
+                    className="font-black uppercase tracking-widest px-10 bg-primary hover:bg-primary/90 text-primary-foreground shadow-none transition-all"
                     onClick={onExecute}
                     disabled={isPending || !canExecute}
                 >

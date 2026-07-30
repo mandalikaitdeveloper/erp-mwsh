@@ -53,14 +53,14 @@ export function SafetyRatioDialog({ open, onOpenChange, row, month, year }: Prop
                 <DialogHeader className="flex flex-row items-center gap-3">
                     <div className="rounded-md bg-primary/10 p-2.5"><ShieldCheck className="h-5 w-5 text-primary" /></div>
                     <div>
-                        <DialogTitle className="text-base font-bold text-slate-800">%SAFETY — {row.fg_name}</DialogTitle>
-                        <p className="text-[11px] text-slate-500">Tambahkan rasio safety stock untuk periode terpilih.</p>
+                        <DialogTitle className="text-base font-bold text-foreground">%SAFETY — {row.fg_name}</DialogTitle>
+                        <p className="text-[11px] text-muted-foreground">Tambahkan rasio safety stock untuk periode terpilih.</p>
                     </div>
                 </DialogHeader>
                 <Form methods={form} onSubmit={onSubmit} className="space-y-4">
                     <InputForm name="add_ss_ratio" control={form.control} label="Tambahan Safety Ratio" type="number" step="0.5" min={-100} max={999.99} suffix={<span className="text-xs font-bold text-muted-foreground">%</span>} error={form.formState.errors.add_ss_ratio} required />
                     <div className="flex justify-end gap-2 border-t pt-4">
-                        <Button type="button" variant="ghost" size="sm" className="w-1/4 font-bold text-slate-500" onClick={() => onOpenChange(false)}>Batal</Button>
+                        <Button type="button" variant="ghost" size="sm" className="w-1/4 font-bold text-muted-foreground" onClick={() => onOpenChange(false)}>Batal</Button>
                         <Button type="submit" disabled={upsert.isPending} size="sm" className="w-1/2 font-bold">{upsert.isPending ? "Menyimpan..." : "Simpan"}</Button>
                     </div>
                 </Form>

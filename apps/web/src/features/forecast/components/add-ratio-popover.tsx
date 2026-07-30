@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { handleApiFormError } from "@/lib/utils/error";
 import { useFormForecastManualUpdate } from "../use.forecast";
+import { formatQty } from "./period-label";
 import type { ResponseForecastDTO } from "@erp/shared/forecast/forecast.schema";
 
 const addRatioSchema = RequestForecastSchema.pick({ additional_ratio: true }).required();
@@ -64,12 +65,12 @@ export function AddRatioPopover({ fg_id, fg_name, month, children }: Props) {
                 side="top" align="center" className="w-72 overflow-hidden p-0"
                 onOpenAutoFocus={(e) => e.preventDefault()}
             >
-                <div className="flex items-center gap-3 border-b border-border bg-slate-50/70 px-4 py-3">
+                <div className="flex items-center gap-3 border-b border-border bg-muted/70 px-4 py-3">
                     <div className="rounded-md bg-primary/10 p-2.5">
                         <Percent className="h-4 w-4 text-primary" />
                     </div>
                     <div className="min-w-0">
-                        <p className="text-xs font-bold text-slate-800">Penyesuaian Forecast</p>
+                        <p className="text-xs font-bold text-foreground">Penyesuaian Forecast</p>
                         <p className="truncate text-[10px] font-medium text-muted-foreground">
                             {fg_name} · {String(month.month).padStart(2, "0")}/{month.year}
                         </p>
@@ -89,31 +90,31 @@ export function AddRatioPopover({ fg_id, fg_name, month, children }: Props) {
                                 type="button" variant="outline" size="icon"
                                 aria-label="Reset Add Ratio"
                                 onClick={() => form.setValue("additional_ratio", 0, { shouldValidate: true })}
-                                className="size-9 shrink-0 text-muted-foreground hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600"
+                                className="size-9 shrink-0 text-muted-foreground hover:border-destructive/25 hover:bg-destructive/10 hover:text-destructive"
                             >
                                 <RotateCcw className="size-3.5" />
                             </Button>
                         )}
                     </div>
-                    <div role="group" aria-label="Preview Forecast" className="space-y-2 rounded-md border border-border bg-slate-50/50 p-3">
+                    <div role="group" aria-label="Preview Forecast" className="space-y-2 rounded-md border border-border bg-muted/50 p-3">
                         <p className="text-[9px] font-black uppercase tracking-widest text-muted-foreground">Preview Perhitungan</p>
                         <div className="flex justify-between text-[10px] text-muted-foreground">
                             <span>Base Forecast</span>
-                            <span className="font-mono font-bold tabular-nums text-foreground">{month.base_forecast.toLocaleString("id-ID")}</span>
+                            <span className="font-mono font-bold tabular-nums text-foreground">{formatQty(month.base_forecast)}</span>
                         </div>
                         <div className="flex justify-between text-[10px] text-muted-foreground">
                             <span>Add Ratio</span>
-                            <span className={cn("font-mono font-bold tabular-nums", ratio > 0 ? "text-emerald-700" : ratio < 0 ? "text-rose-700" : "text-muted-foreground")}>
+                            <span className={cn("font-mono font-bold tabular-nums", ratio > 0 ? "text-success" : ratio < 0 ? "text-destructive" : "text-muted-foreground")}>
                                 {ratio >= 0 ? "+" : ""}{ratio}%
                             </span>
                         </div>
                         <div className="flex items-end justify-between border-t border-border pt-2">
                             <span className="font-bold">Final Forecast</span>
-                            <span className="font-mono text-base font-black tabular-nums text-primary">{previewFinal.toLocaleString("id-ID")}</span>
+                            <span className="font-mono text-base font-black tabular-nums text-primary">{formatQty(previewFinal)}</span>
                         </div>
                     </div>
                     <div className="flex justify-end gap-2 border-t border-border pt-3">
-                        <Button type="button" size="sm" variant="ghost" className="font-bold text-slate-500" onClick={() => setOpen(false)}>Batal</Button>
+                        <Button type="button" size="sm" variant="ghost" className="font-bold text-muted-foreground" onClick={() => setOpen(false)}>Batal</Button>
                         <Button type="submit" size="sm" className="min-w-24 font-bold" disabled={manualUpdate.isPending}>
                             {manualUpdate.isPending ? "Menyimpan..." : "Simpan"}
                         </Button>

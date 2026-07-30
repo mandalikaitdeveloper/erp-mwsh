@@ -66,9 +66,9 @@ export function UnitList() {
 
             <Card className="rounded-md border-border shadow-none">
                 <CardHeader className="p-4 md:p-6">
-                    <InputGroup className="w-full md:w-72 bg-white">
+                    <InputGroup className="w-full md:w-72 bg-card">
                         <InputGroupAddon>
-                            <Search className="h-4 w-4 text-slate-400" />
+                            <Search className="h-4 w-4 text-muted-foreground" />
                         </InputGroupAddon>
                         <InputGroupInput
                             placeholder="Cari nama atau slug..."

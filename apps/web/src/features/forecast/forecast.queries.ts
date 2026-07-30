@@ -8,10 +8,15 @@ export const forecastKeys = {
     setting: () => [...forecastKeys.all, "settings"] as const,
 };
 
+export function getCurrentPeriod(now: Date = new Date()): { month: number; year: number } {
+    return { month: now.getMonth() + 1, year: now.getFullYear() };
+}
+
 export function normalizeForecastQuery(
     params: QueryForecastDTO,
     now: Date = new Date(),
 ): QueryForecastDTO {
+    const current = getCurrentPeriod(now);
     return {
         ...params,
         page: params.page ?? 1,
@@ -19,8 +24,8 @@ export function normalizeForecastQuery(
         sortBy: params.sortBy ?? "code",
         sortOrder: params.sortOrder ?? "asc",
         horizon: params.horizon ?? 4,
-        start_month: params.start_month ?? now.getMonth() + 1,
-        start_year: params.start_year ?? now.getFullYear(),
+        start_month: params.start_month ?? current.month,
+        start_year: params.start_year ?? current.year,
     };
 }
 

@@ -100,7 +100,7 @@ export function EditFGBody({ slug, onSuccess, onCancel }: Props) {
         return (
             <div className="flex flex-col items-center justify-center py-20 gap-3">
                 <Loader2 className="h-8 w-8 animate-spin text-primary" />
-                <span className="text-sm font-medium text-slate-400">Memuat data produk...</span>
+                <span className="text-sm font-medium text-muted-foreground">Memuat data produk...</span>
             </div>
         );
     }
@@ -230,10 +230,10 @@ export function EditFGBody({ slug, onSuccess, onCancel }: Props) {
             </div>
 
             <div className="flex gap-2 pt-4 justify-end border-t mt-4">
-                <Button variant="ghost" size="sm" type="button" onClick={onCancel} className="w-1/4 rounded-md font-bold text-slate-500">
+                <Button variant="ghost" size="sm" type="button" onClick={onCancel} className="w-1/4 rounded-md font-bold text-muted-foreground">
                     Batal
                 </Button>
-                <Button size="sm" type="submit" disabled={update.isPending} className="w-1/2 rounded-md font-bold px-8 bg-blue-600 hover:bg-blue-700 text-white shadow-none">
+                <Button size="sm" type="submit" disabled={update.isPending} className="w-1/2 rounded-md font-bold px-8 bg-info hover:bg-info text-info-foreground shadow-none">
                     {update.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}
                     Update Produk
                 </Button>

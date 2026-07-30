@@ -6,5 +6,5 @@ export const Route = createFileRoute("/(application)/me/")({
     loader: ({ context }) =>
         context.queryClient.ensureQueryData(meQueries.profile()),
     component: MeProfilePage,
-    pendingComponent: () => <div className="p-8 text-center text-slate-400">Loading profile...</div>,
+    pendingComponent: () => <div className="p-8 text-center text-muted-foreground">Loading profile...</div>,
 });
