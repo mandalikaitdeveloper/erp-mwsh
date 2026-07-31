@@ -31,6 +31,8 @@ jobs:
 
       - name: Monorepo gate (BE conventions+arch+tsc, FE tsc, shared tsc+test)
         run: bunx turbo run gate
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
 
       - name: BE-FE parity gate
         run: bun scripts/check-parity.ts --strict
