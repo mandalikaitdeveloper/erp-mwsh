@@ -42,7 +42,9 @@ import {
 import {
     SYSTEM_RATIO_MAX,
     SYSTEM_RATIO_MIN,
+    calculateNeedProduce,
     getTrend,
+    resolveFinalForecast,
 } from "./internal/forecast.formula.utils.js";
 import {
     groupRowsByFg,
@@ -600,10 +602,13 @@ export const updateManual = async (
             const resolvedFinal =
                 final_forecast !== undefined
                     ? final_forecast
-                    : existing.is_actionable
-                      ? resolvedBase *
-                        (1 + (ssRatio + addSsRatio + resolvedRatio) / 100)
-                      : resolvedBase * (1 + resolvedRatio / 100);
+                    : resolveFinalForecast(
+                          existing.is_actionable,
+                          resolvedBase,
+                          ssRatio,
+                          addSsRatio,
+                          resolvedRatio,
+                      );
             // need_produce must be recomputed from resolvedFinal on every
             // mutation that changes it — otherwise it goes stale the moment
             // this call diverges from whatever run() last persisted.
@@ -612,9 +617,11 @@ export const updateManual = async (
                 _sum: { qty: true },
             });
             const currentStock = Number(stockAgg._sum.qty ?? 0);
-            const needProduce = existing.is_actionable
-                ? Math.max(0, resolvedFinal - currentStock)
-                : 0;
+            const needProduce = calculateNeedProduce(
+                existing.is_actionable,
+                resolvedFinal,
+                currentStock,
+            );
             const adjustedAt = new Date();
             const updateData: Prisma.ForecastUpdateManyMutationInput =
                 final_forecast !== undefined
@@ -697,10 +704,13 @@ export const upsertSafetyRatio = async (
                 ? Number(existingSs.safety_stock_ratio)
                 : 0;
             const manualRatio = Number(existing.additional_ratio ?? 0);
-            const resolvedFinal = existing.is_actionable
-                ? resolvedBase *
-                  (1 + (ssRatio + add_ss_ratio + manualRatio) / 100)
-                : resolvedBase * (1 + manualRatio / 100);
+            const resolvedFinal = resolveFinalForecast(
+                existing.is_actionable,
+                resolvedBase,
+                ssRatio,
+                add_ss_ratio,
+                manualRatio,
+            );
             // need_produce must be recomputed here too — it must match
             // Forecast.need_produce exactly, not the stale value run() left.
             const stockAgg = await tx.fGStock.aggregate({
@@ -708,9 +718,11 @@ export const upsertSafetyRatio = async (
                 _sum: { qty: true },
             });
             const currentStock = Number(stockAgg._sum.qty ?? 0);
-            const needProduce = existing.is_actionable
-                ? Math.max(0, resolvedFinal - currentStock)
-                : 0;
+            const needProduce = calculateNeedProduce(
+                existing.is_actionable,
+                resolvedFinal,
+                currentStock,
+            );
             await tx.fGSafetyStock.upsert({
                 where: { fg_id_month_year: { fg_id, month, year } },
                 create: {
