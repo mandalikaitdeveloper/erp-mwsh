@@ -21,6 +21,22 @@ import type {
 import type { PaginatedResponse } from "../../../types/index.js";
 import { GetPagination } from "../../../lib/utils/pagination.js";
 import { runForecastEngine, type ForecastModelKey } from "./forecast.engine.js";
+import type {
+    ForecastPeriod,
+    ForecastPeriodKey,
+    SalesHistoryTuple,
+} from "./internal/forecast.types.shared.js";
+import { ZERO_SALES_HISTORY } from "./internal/forecast.types.shared.js";
+import {
+    buildForecastKeyWhere,
+    buildSafetyStockResetWhere,
+    monthDate,
+    periodForward,
+    resettablePeriod,
+    shiftMonth,
+} from "./internal/forecast.period.utils.js";
+
+export { buildSafetyStockResetWhere } from "./internal/forecast.period.utils.js";
 
 const FG_SELECT = {
     id: true,
@@ -32,9 +48,6 @@ const FG_SELECT = {
 
 type SelectedFG = Prisma.FinishGoodGetPayload<{ select: typeof FG_SELECT }>;
 
-const monthDate = (year: number, month: number) =>
-    new Date(Date.UTC(year, month - 1, 1));
-
 const SYSTEM_RATIO_MIN = -99_999.99;
 const SYSTEM_RATIO_MAX = 99_999.99;
 
@@ -42,11 +55,6 @@ const DEFAULT_FORECAST_HORIZON = 4;
 const FORECAST_ELIGIBLE_FG_STATUSES = ["ACTIVE", "FAVOURITE"] as const;
 const FORECAST_RUN_CHUNK_SIZE = 500;
 const FORECAST_RUN_TRANSACTION_TIMEOUT_MS = 120_000;
-
-const shiftMonth = (year: number, month: number, delta: number) => {
-    const d = new Date(Date.UTC(year, month - 1 + delta, 1));
-    return { month: d.getUTCMonth() + 1, year: d.getUTCFullYear() };
-};
 
 const trend = (forecast: number, input: number): "UP" | "DOWN" | "STABLE" => {
     if (forecast > input) return "UP";
@@ -84,16 +92,6 @@ const lockForecast = async (
     `;
     return forecast ?? null;
 };
-
-type SalesHistoryEntry = { month: number; year: number; actual_sales: number };
-type SalesHistoryTuple = [SalesHistoryEntry, SalesHistoryEntry, SalesHistoryEntry];
-type ForecastPeriod = { month: number; year: number };
-
-const ZERO_SALES_HISTORY: SalesHistoryTuple = [
-    { month: 0, year: 0, actual_sales: 0 },
-    { month: 0, year: 0, actual_sales: 0 },
-    { month: 0, year: 0, actual_sales: 0 },
-];
 
 const fetchSalesHistory = async (
     fgIds: string[],
@@ -1243,49 +1241,6 @@ export const finalize = async (
     return { count: result.count };
 };
 
-const periodForward = (
-    month: number,
-    year: number,
-): Prisma.ForecastWhereInput => ({
-    OR: [{ year: { gt: year } }, { year, month: { gte: month } }],
-});
-
-const resettablePeriod = (
-    month: number,
-    year: number,
-): Prisma.ForecastWhereInput => ({
-    status: { not: "FINALIZED" },
-    ...periodForward(month, year),
-});
-
-type ForecastPeriodKey = { fg_id: string; month: number; year: number };
-
-export const buildSafetyStockResetWhere = (
-    keys: ForecastPeriodKey[],
-): Prisma.FGSafetyStockWhereInput => {
-    const fgIdsByPeriod = new Map<
-        string,
-        { month: number; year: number; fg_ids: string[] }
-    >();
-    for (const key of keys) {
-        const periodKey = `${key.year}-${key.month}`;
-        const period = fgIdsByPeriod.get(periodKey) ?? {
-            month: key.month,
-            year: key.year,
-            fg_ids: [],
-        };
-        period.fg_ids.push(key.fg_id);
-        fgIdsByPeriod.set(periodKey, period);
-    }
-    return {
-        OR: [...fgIdsByPeriod.values()].map(({ month, year, fg_ids }) => ({
-            month,
-            year,
-            fg_id: { in: fg_ids },
-        })),
-    };
-};
-
 const lockResetForecasts = async (
     tx: Prisma.TransactionClient,
     where: Prisma.ForecastWhereInput,
@@ -1314,12 +1269,6 @@ const lockResetForecasts = async (
     `;
     return locked;
 };
-
-const buildForecastKeyWhere = (
-    keys: ForecastPeriodKey[],
-): Prisma.ForecastWhereInput => ({
-    OR: keys.map(({ fg_id, month, year }) => ({ fg_id, month, year })),
-});
 
 export const deleteByPeriod = async (
     data: Required<Pick<QueryForecastDTO, "month" | "year">>,
