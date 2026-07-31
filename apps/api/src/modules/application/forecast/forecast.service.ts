@@ -19,17 +19,13 @@ import type {
     ResponseForecastSettingDTO,
 } from "./forecast.schema.js";
 import type { PaginatedResponse } from "../../../types/index.js";
-import { GetPagination } from "../../../lib/utils/pagination.js";
 import type {
-    ForecastPeriod,
     ForecastPeriodKey,
-    SalesHistoryTuple,
     SelectedFG,
 } from "./internal/forecast.types.shared.js";
 import {
     FG_SELECT,
     FORECAST_ELIGIBLE_FG_STATUSES,
-    ZERO_SALES_HISTORY,
 } from "./internal/forecast.types.shared.js";
 import {
     buildForecastKeyWhere,
@@ -52,10 +48,9 @@ import {
     processRunChunk,
 } from "./internal/forecast.run.shared.js";
 import {
-    buildForecastResponse,
-    buildSalesHistoryMap,
-    type SafetyStockRow,
-} from "./internal/forecast.mapper.utils.js";
+    getForecast,
+    getForecastDetail,
+} from "./internal/forecast.read.shared.js";
 
 export { buildSafetyStockResetWhere } from "./internal/forecast.period.utils.js";
 
@@ -94,28 +89,6 @@ const lockForecast = async (
     return forecast ?? null;
 };
 
-const fetchSalesHistory = async (
-    fgIds: string[],
-    startYear: number,
-    startMonth: number,
-): Promise<Map<string, SalesHistoryTuple>> => {
-    const periods: [ForecastPeriod, ForecastPeriod, ForecastPeriod] = [
-        shiftMonth(startYear, startMonth, -3),
-        shiftMonth(startYear, startMonth, -2),
-        shiftMonth(startYear, startMonth, -1),
-    ];
-    const result = new Map<string, SalesHistoryTuple>();
-    if (fgIds.length === 0) return result;
-    const rows = await prisma.fGIssuance.groupBy({
-        by: ["fg_id", "year", "month"] as ["fg_id", "year", "month"],
-        _sum: { qty: true },
-        where: {
-            fg_id: { in: fgIds },
-            OR: periods.map((p) => ({ year: p.year, month: p.month })),
-        },
-    });
-    return buildSalesHistoryMap(fgIds, periods, rows);
-};
 
 export const run = async (
     body: Pick<RequestForecastDTO, "fg_slug" | "horizon" | "model_used"> &
@@ -311,261 +284,28 @@ export const run = async (
     };
 };
 
-const buildFGSearchWhere = (
-    query: QueryForecastDTO,
-): Prisma.FinishGoodWhereInput => ({
-    deleted_at: null,
-    status: { in: [...FORECAST_ELIGIBLE_FG_STATUSES] },
-    ...(query.search && {
-        OR: [
-            { name: { contains: query.search, mode: "insensitive" as const } },
-            {
-                code: {
-                    startsWith: query.search,
-                    mode: "insensitive" as const,
-                },
-            },
-        ],
-    }),
-});
-
 export const get = async (
     query: QueryForecastDTO,
-): Promise<PaginatedResponse<ResponseForecastDTO, QueryForecastDTO>> => {
-    const now = new Date();
-    const anchorMonth =
-        query.start_month !== undefined
-            ? Number(query.start_month)
-            : now.getUTCMonth() + 1;
-    const anchorYear =
-        query.start_year !== undefined
-            ? Number(query.start_year)
-            : now.getUTCFullYear();
-    const horizon = Number(query.horizon ?? DEFAULT_FORECAST_HORIZON);
-    const monthsWindow = Array.from({ length: horizon }, (_, i) =>
-        shiftMonth(anchorYear, anchorMonth, i),
-    );
-    const { skip, take } = GetPagination(
-        Number(query.page ?? 1),
-        Number(query.take ?? 25),
-    );
-    const page = Number(query.page ?? 1);
-    const fgWhere = buildFGSearchWhere(query);
-
-    let fgIds: string[];
-    let total: number;
-
-    if (query.sortBy === "need_produce") {
-        const forecastWhere: Prisma.ForecastWhereInput = {
-            year: anchorYear,
-            month: anchorMonth,
-            ...(query.status && { status: query.status }),
-            fg: fgWhere,
-        };
-        total = await prisma.forecast.count({ where: forecastWhere });
-        if (total === 0) return { items: [], total: 0, page, take, query };
-        const forecastPage = await prisma.forecast.findMany({
-            where: forecastWhere,
-            skip,
-            take,
-            orderBy: [
-                { need_produce: query.sortOrder ?? "asc" },
-                { fg_id: "asc" },
-            ],
-            select: { fg_id: true },
-        });
-        fgIds = forecastPage.map((p) => p.fg_id);
-    } else if (query.status) {
-        const forecastWhere: Prisma.ForecastWhereInput = {
-            year: anchorYear,
-            month: anchorMonth,
-            status: query.status,
-            fg: fgWhere,
-        };
-        total = await prisma.forecast.count({ where: forecastWhere });
-        if (total === 0) return { items: [], total: 0, page, take, query };
-        // sortBy === "need_produce" is fully handled by the branch above, so
-        // this can only ever be "code" — ordering directly on it (no fallback)
-        // makes that reachability explicit instead of implying otherwise.
-        const forecastPage = await prisma.forecast.findMany({
-            where: forecastWhere,
-            skip,
-            take,
-            orderBy: { fg: { code: query.sortOrder ?? "asc" } },
-            select: { fg_id: true },
-        });
-        fgIds = forecastPage.map((p) => p.fg_id);
-    } else {
-        total = await prisma.finishGood.count({ where: fgWhere });
-        if (total === 0) return { items: [], total: 0, page, take, query };
-        const fgPage = await prisma.finishGood.findMany({
-            where: fgWhere,
-            skip,
-            take,
-            orderBy: { [query.sortBy ?? "code"]: query.sortOrder ?? "asc" },
-            select: { id: true },
-        });
-        fgIds = fgPage.map((p) => p.id);
-    }
-
-    const fgs = await prisma.finishGood.findMany({
-        where: { id: { in: fgIds } },
-        select: { ...FG_SELECT },
-    });
-    const fgById = new Map(fgs.map((f) => [f.id, f]));
-    const orderedFgs = fgIds
-        .map((id) => fgById.get(id))
-        .filter((f): f is SelectedFG => f !== undefined);
-
-    const windowPeriods = monthsWindow.map((m) => ({
-        year: m.year,
-        month: m.month,
-    }));
-
-    const [forecasts, safetyStocks, currentStockRows, salesHistoryMap] =
-        await Promise.all([
-            prisma.forecast.findMany({
-                where: {
-                    fg_id: { in: fgIds },
-                    OR: windowPeriods.map((m) => ({
-                        year: m.year,
-                        month: m.month,
-                    })),
-                },
-            }),
-            prisma.fGSafetyStock.findMany({
-                where: {
-                    fg_id: { in: fgIds },
-                    OR: windowPeriods.map((m) => ({
-                        year: m.year,
-                        month: m.month,
-                    })),
-                },
-            }),
-            prisma.fGStock.groupBy({
-                by: ["fg_id"] as ["fg_id"],
-                _sum: { qty: true },
-                where: {
-                    fg_id: { in: fgIds },
-                    period_month: monthDate(anchorYear, anchorMonth),
-                },
-            }),
-            fetchSalesHistory(fgIds, anchorYear, anchorMonth),
-        ]);
-
-    const forecastsByFg = new Map<string, typeof forecasts>();
-    for (const f of forecasts) {
-        const arr = forecastsByFg.get(f.fg_id) ?? [];
-        arr.push(f);
-        forecastsByFg.set(f.fg_id, arr);
-    }
-    const ssByFgPeriod = new Map<string, Map<string, SafetyStockRow>>();
-    for (const s of safetyStocks) {
-        const inner =
-            ssByFgPeriod.get(s.fg_id) ?? new Map<string, SafetyStockRow>();
-        inner.set(`${s.month}|${s.year}`, s);
-        ssByFgPeriod.set(s.fg_id, inner);
-    }
-    const stockByFg = new Map<string, number>(
-        currentStockRows.map(
-            (r) => [r.fg_id, Number(r._sum.qty ?? 0)] as [string, number],
-        ),
-    );
-
-    const items: ResponseForecastDTO[] = orderedFgs.map((fg) =>
-        buildForecastResponse(
-            fg,
-            monthsWindow,
-            forecastsByFg.get(fg.id) ?? [],
-            ssByFgPeriod.get(fg.id) ?? new Map(),
-            salesHistoryMap.get(fg.id) ?? ZERO_SALES_HISTORY,
-            stockByFg.get(fg.id) ?? 0,
-        ),
-    );
-
-    return { items, total, page, take, query };
-};
+): Promise<PaginatedResponse<ResponseForecastDTO, QueryForecastDTO>> =>
+    getForecast(prisma, query);
 
 export const detail = async (
     fg_slug: string,
     month: number,
     year: number,
     horizon = DEFAULT_FORECAST_HORIZON,
-): Promise<ResponseForecastDTO> => {
-    const fg = await prisma.finishGood.findFirst({
-        where: {
-            slug: fg_slug,
-            deleted_at: null,
-            status: { in: [...FORECAST_ELIGIBLE_FG_STATUSES] },
-        },
-        select: { ...FG_SELECT },
-    });
-    if (!fg) throw new NotFoundError("FG tidak ditemukan / tidak aktif");
-
-    const fg_id = fg.id;
-    const anchorForecast = await prisma.forecast.findFirst({
-        where: { fg_id, month, year },
-    });
-    if (!anchorForecast)
-        throw new NotFoundError("Forecast untuk periode ini belum di-run");
-
-    const monthsWindow = Array.from({ length: horizon }, (_, i) =>
-        shiftMonth(year, month, i),
-    );
-    const windowPeriods = monthsWindow.map((m) => ({
-        year: m.year,
-        month: m.month,
-    }));
-
-    const [forecasts, safetyStocks, currentStockRows, salesHistoryMap] =
-        await Promise.all([
-            prisma.forecast.findMany({
-                where: {
-                    fg_id,
-                    OR: windowPeriods.map((m) => ({
-                        year: m.year,
-                        month: m.month,
-                    })),
-                },
-            }),
-            prisma.fGSafetyStock.findMany({
-                where: {
-                    fg_id,
-                    OR: windowPeriods.map((m) => ({
-                        year: m.year,
-                        month: m.month,
-                    })),
-                },
-            }),
-            prisma.fGStock.groupBy({
-                by: ["fg_id"] as ["fg_id"],
-                _sum: { qty: true },
-                where: { fg_id, period_month: monthDate(year, month) },
-            }),
-            fetchSalesHistory([fg_id], year, month),
-        ]);
-
-    const ssByPeriod = new Map<string, SafetyStockRow>();
-    for (const s of safetyStocks) {
-        ssByPeriod.set(`${s.month}|${s.year}`, s);
-    }
-
-    return buildForecastResponse(
-        fg,
-        monthsWindow,
-        forecasts,
-        ssByPeriod,
-        salesHistoryMap.get(fg_id) ?? ZERO_SALES_HISTORY,
-        Number(currentStockRows[0]?._sum.qty ?? 0),
-    );
-};
+): Promise<ResponseForecastDTO> =>
+    getForecastDetail(prisma, fg_slug, month, year, horizon);
 
 export const updateManual = async (
     body: Required<Pick<RequestForecastDTO, "fg_slug" | "month" | "year">> &
         Pick<RequestForecastDTO, "final_forecast" | "additional_ratio">,
     actorEmail: string,
 ): Promise<ResponseForecastMutationDTO> => {
-    const fg = await prisma.finishGood.findFirst({ where: { slug: body.fg_slug, deleted_at: null }, select: { id: true } });
+    const fg = await prisma.finishGood.findFirst({
+        where: { slug: body.fg_slug, deleted_at: null },
+        select: { id: true },
+    });
     if (!fg) throw new NotFoundError("FG tidak ditemukan / sudah dihapus");
     const fg_id = fg.id;
     const month = Number(body.month);
@@ -674,7 +414,10 @@ export const upsertSafetyRatio = async (
     >,
     actorEmail: string,
 ): Promise<ResponseForecastMutationDTO> => {
-    const fg = await prisma.finishGood.findFirst({ where: { slug: body.fg_slug, deleted_at: null }, select: { id: true } });
+    const fg = await prisma.finishGood.findFirst({
+        where: { slug: body.fg_slug, deleted_at: null },
+        select: { id: true },
+    });
     if (!fg) throw new NotFoundError("FG tidak ditemukan / sudah dihapus");
     const fg_id = fg.id;
     const month = Number(body.month);
@@ -867,7 +610,10 @@ export const resetByFg = async (
     year: number,
     actorEmail: string,
 ): Promise<ResponseForecastResetDTO> => {
-    const fg = await prisma.finishGood.findFirst({ where: { slug: fg_slug, deleted_at: null }, select: { id: true } });
+    const fg = await prisma.finishGood.findFirst({
+        where: { slug: fg_slug, deleted_at: null },
+        select: { id: true },
+    });
     if (!fg) throw new NotFoundError("FG tidak ditemukan / sudah dihapus");
     const fg_id = fg.id;
     return prisma.$transaction(async (tx) => {
