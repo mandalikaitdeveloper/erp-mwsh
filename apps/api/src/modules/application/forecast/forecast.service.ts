@@ -63,6 +63,10 @@ import {
     resetForecastByFg,
     bulkResetForecast,
 } from "./internal/forecast.reset.shared.js";
+import {
+    getForecastSetting,
+    updateForecastSetting,
+} from "./internal/forecast.settings.shared.js";
 
 export { buildSafetyStockResetWhere } from "./internal/forecast.period.utils.js";
 
@@ -329,81 +333,13 @@ export const bulkReset = async (
 ): Promise<ResponseForecastResetDTO> =>
     bulkResetForecast(prisma, fg_slugs, month, year, actorEmail);
 
-    export const getSettingResponse =
-    async (): Promise<ResponseForecastSettingDTO> => {
-        let setting: {
-            use_lead_time: boolean;
-            updated_by: string | null;
-            updated_at: Date;
-        };
-        try {
-            setting = await prisma.forecastSetting.upsert({
-                where: { id: 1 },
-                create: { id: 1, use_lead_time: false },
-                update: {},
-            });
-        } catch (err) {
-            if (isPrismaUniqueError(err)) {
-                setting = await prisma.forecastSetting.findUniqueOrThrow({
-                    where: { id: 1 },
-                });
-            } else {
-                throw err;
-            }
-        }
-        return {
-            use_lead_time: setting.use_lead_time,
-            updated_by: setting.updated_by,
-            updated_at: setting.updated_at,
-        };
-    };
+export const getSettingResponse =
+    async (): Promise<ResponseForecastSettingDTO> =>
+        getForecastSetting(prisma);
 
 export const updateSetting = async (
     body: RequestForecastSettingDTO,
     actorEmail: string,
-): Promise<ResponseForecastSettingDTO> => {
-    let setting: {
-        use_lead_time: boolean;
-        updated_by: string | null;
-        updated_at: Date;
-    };
-    try {
-        setting = await prisma.$transaction(async (tx) =>
-            tx.forecastSetting.upsert({
-                where: { id: 1 },
-                create: {
-                    id: 1,
-                    use_lead_time: body.use_lead_time,
-                    updated_by: actorEmail,
-                },
-                update: {
-                    use_lead_time: body.use_lead_time,
-                    updated_by: actorEmail,
-                },
-            }),
-        );
-    } catch (err) {
-        if (isPrismaUniqueError(err)) {
-            // The loser of a concurrent first-create race still owns a write —
-            // `update` here (not findUniqueOrThrow) so this caller's
-            // use_lead_time/actorEmail actually lands instead of silently
-            // reading back whatever the winner wrote.
-            setting = await prisma.$transaction(async (tx) =>
-                tx.forecastSetting.update({
-                    where: { id: 1 },
-                    data: {
-                        use_lead_time: body.use_lead_time,
-                        updated_by: actorEmail,
-                    },
-                }),
-            );
-        } else {
-            throw err;
-        }
-    }
-    return {
-        use_lead_time: setting.use_lead_time,
-        updated_by: setting.updated_by,
-        updated_at: setting.updated_at,
-    };
-};
+): Promise<ResponseForecastSettingDTO> =>
+    updateForecastSetting(prisma, body, actorEmail);
+
