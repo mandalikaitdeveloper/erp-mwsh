@@ -20,7 +20,6 @@ import type {
 } from "./forecast.schema.js";
 import type { PaginatedResponse } from "../../../types/index.js";
 import { GetPagination } from "../../../lib/utils/pagination.js";
-import { runForecastEngine, type ForecastModelKey } from "./forecast.engine.js";
 import type {
     ForecastPeriod,
     ForecastPeriodKey,
@@ -44,14 +43,12 @@ import {
     SYSTEM_RATIO_MIN,
     calculateNeedProduce,
     getTrend,
-    isSystemRatioOutOfRange,
-    leadTimeFactor,
     resolveFinalForecast,
-    resolveMae,
-    safetyStockQty,
-    safetyStockRatio,
-    systemRatio,
 } from "./internal/forecast.formula.utils.js";
+import {
+    groupRowsByFg,
+    prepareRunCandidates,
+} from "./internal/forecast.run.shared.js";
 import {
     buildForecastResponse,
     buildSalesHistoryMap,
@@ -220,112 +217,19 @@ export const run = async (
         );
     }
 
-    type BatchRow = {
-        fg_id: string;
-        month: number;
-        year: number;
-        base_forecast: number;
-        trend: "UP" | "DOWN" | "STABLE";
-        model_used: ForecastModelKey;
-        system_ratio: number;
-        is_actionable: boolean;
-        absolute_error: number;
-        current_stock: number;
-    };
-    type SafetyStockSeed = {
-        fg_id: string;
-        mae: number;
-        ss_qty: number;
-        ss_ratio: number;
-        z_value: number;
-        lead_time_used: number;
-        total_forecast: number;
-        avg_forecast: number;
-    };
-
-    const batch: BatchRow[] = [];
-    const ssSeed = new Map<string, SafetyStockSeed>();
-    const skippedFgIds: string[] = [];
-    const skippedReasons = new Map<string, "NO_ANCHOR_ISSUANCE" | "SYSTEM_RATIO_OUT_OF_RANGE">();
-
-    for (const fg of fgs) {
-        const rawHistory = histPeriods.map(
-            (p) => issuanceMap.get(`${fg.id}|${p.year}|${p.month}`) ?? 0,
-        );
-        const anchorIssuance =
-            issuanceMap.get(`${fg.id}|${anchor.year}|${anchor.month}`) ?? 0;
-        if (anchorIssuance <= 0) {
-            skippedFgIds.push(fg.code ?? fg.id);
-            skippedReasons.set(fg.code ?? fg.id, "NO_ANCHOR_ISSUANCE");
-            continue;
-        }
-
-        const firstNonZero = rawHistory.findIndex((v) => v > 0);
-        const engineHistory =
-            firstNonZero >= 0 ? rawHistory.slice(firstNonZero) : [];
-        const lastActual = rawHistory[rawHistory.length - 1] ?? 0;
-
-        const {
-            forecasted,
-            modelActuallyUsed,
-            mae: engineMae,
-        } = runForecastEngine(
-            model_used,
-            engineHistory.length >= 2 ? engineHistory : [0, 0],
+    const { batch, ssSeed, skippedFgIds, skippedReasons } =
+        prepareRunCandidates({
+            fgs,
+            isTargetedRun: Boolean(fg_slug),
+            anchor,
+            histPeriods,
+            monthsRange,
             horizon,
-        );
-
-        const firstForecastVal = forecasted[0] ?? 0;
-        const mae = resolveMae(engineMae, firstForecastVal, lastActual);
-
-        const zValue = Number(fg.forecast_param?.z_value ?? 1.65);
-        const leadTimeDays = fg.forecast_param?.lead_time ?? 30;
-        const ltFactor = leadTimeFactor(setting.use_lead_time, leadTimeDays);
-        const ssQty = safetyStockQty(zValue, mae, ltFactor);
-        const totalFc = forecasted.reduce((a, b) => a + b, 0);
-        const ssRatio = safetyStockRatio(ssQty, firstForecastVal);
-        const sysRatio = systemRatio(firstForecastVal, lastActual);
-        const currentStockVal = stockMap.get(fg.id) ?? 0;
-
-        if (isSystemRatioOutOfRange(sysRatio)) {
-            const message = `System ratio FG ${fg.code ?? fg.id} di luar batas ${SYSTEM_RATIO_MIN} sampai ${SYSTEM_RATIO_MAX}`;
-            if (fg_slug) throw new BadRequestError(message);
-            skippedFgIds.push(fg.code ?? fg.id);
-            skippedReasons.set(fg.code ?? fg.id, "SYSTEM_RATIO_OUT_OF_RANGE");
-            continue;
-        }
-
-        for (let i = 0; i < monthsRange.length; i++) {
-            const m = monthsRange[i]!;
-            const projected = Number.isFinite(forecasted[i])
-                ? forecasted[i]!
-                : 0;
-            const isActionable = i === 0;
-            batch.push({
-                fg_id: fg.id,
-                month: m.month,
-                year: m.year,
-                base_forecast: projected,
-                trend: getTrend(projected, lastActual),
-                model_used: modelActuallyUsed,
-                system_ratio: sysRatio,
-                is_actionable: isActionable,
-                absolute_error: Number.isFinite(mae) ? mae : 0,
-                current_stock: currentStockVal,
-            });
-        }
-
-        ssSeed.set(fg.id, {
-            fg_id: fg.id,
-            mae: Number.isFinite(mae) ? mae : 0,
-            ss_qty: Number.isFinite(ssQty) ? ssQty : 0,
-            ss_ratio: Number.isFinite(ssRatio) ? ssRatio : 0,
-            z_value: zValue,
-            lead_time_used: leadTimeDays,
-            total_forecast: totalFc,
-            avg_forecast: firstForecastVal,
+            modelUsed: model_used,
+            useLeadTime: setting.use_lead_time,
+            issuanceMap,
+            stockMap,
         });
-    }
 
     if (batch.length === 0) {
         const allRatioOverflow = skippedFgIds.every(
@@ -346,12 +250,7 @@ export const run = async (
     const generatedInStr = generatedIn.toISOString().slice(0, 10);
 
     const fgIdsForRun = [...new Set(batch.map((r) => r.fg_id))].sort();
-    const rowsByFg = new Map<string, BatchRow[]>();
-    for (const row of batch) {
-        const rows = rowsByFg.get(row.fg_id) ?? [];
-        rows.push(row);
-        rowsByFg.set(row.fg_id, rows);
-    }
+    const rowsByFg = groupRowsByFg(batch);
 
     let processedRecordCount = 0;
     let processedFgCount = 0;
