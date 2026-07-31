@@ -35,6 +35,19 @@ import {
     resettablePeriod,
     shiftMonth,
 } from "./internal/forecast.period.utils.js";
+import {
+    SYSTEM_RATIO_MAX,
+    SYSTEM_RATIO_MIN,
+    calculateNeedProduce,
+    getTrend,
+    isSystemRatioOutOfRange,
+    leadTimeFactor,
+    resolveFinalForecast,
+    resolveMae,
+    safetyStockQty,
+    safetyStockRatio,
+    systemRatio,
+} from "./internal/forecast.formula.utils.js";
 
 export { buildSafetyStockResetWhere } from "./internal/forecast.period.utils.js";
 
@@ -48,19 +61,10 @@ const FG_SELECT = {
 
 type SelectedFG = Prisma.FinishGoodGetPayload<{ select: typeof FG_SELECT }>;
 
-const SYSTEM_RATIO_MIN = -99_999.99;
-const SYSTEM_RATIO_MAX = 99_999.99;
-
 const DEFAULT_FORECAST_HORIZON = 4;
 const FORECAST_ELIGIBLE_FG_STATUSES = ["ACTIVE", "FAVOURITE"] as const;
 const FORECAST_RUN_CHUNK_SIZE = 500;
 const FORECAST_RUN_TRANSACTION_TIMEOUT_MS = 120_000;
-
-const trend = (forecast: number, input: number): "UP" | "DOWN" | "STABLE" => {
-    if (forecast > input) return "UP";
-    if (forecast < input) return "DOWN";
-    return "STABLE";
-};
 
 const getSetting = async () => {
     const setting = await prisma.forecastSetting.findUnique({
@@ -288,29 +292,18 @@ export const run = async (
         );
 
         const firstForecastVal = forecasted[0] ?? 0;
-        const deviation = Math.abs(firstForecastVal - lastActual);
-        const mae = engineMae > 0 ? engineMae : deviation;
+        const mae = resolveMae(engineMae, firstForecastVal, lastActual);
 
         const zValue = Number(fg.forecast_param?.z_value ?? 1.65);
         const leadTimeDays = fg.forecast_param?.lead_time ?? 30;
-        const leadTimeFactor = setting.use_lead_time
-            ? Math.sqrt(leadTimeDays / 30)
-            : 1;
-        const ssQty = zValue * mae * leadTimeFactor;
+        const ltFactor = leadTimeFactor(setting.use_lead_time, leadTimeDays);
+        const ssQty = safetyStockQty(zValue, mae, ltFactor);
         const totalFc = forecasted.reduce((a, b) => a + b, 0);
-        const ssRatio =
-            firstForecastVal > 0 ? (ssQty / firstForecastVal) * 100 : 0;
-        const systemRatio =
-            lastActual > 0
-                ? ((firstForecastVal - lastActual) / lastActual) * 100
-                : 0;
+        const ssRatio = safetyStockRatio(ssQty, firstForecastVal);
+        const sysRatio = systemRatio(firstForecastVal, lastActual);
         const currentStockVal = stockMap.get(fg.id) ?? 0;
 
-        if (
-            !Number.isFinite(systemRatio) ||
-            systemRatio < SYSTEM_RATIO_MIN ||
-            systemRatio > SYSTEM_RATIO_MAX
-        ) {
+        if (isSystemRatioOutOfRange(sysRatio)) {
             const message = `System ratio FG ${fg.code ?? fg.id} di luar batas ${SYSTEM_RATIO_MIN} sampai ${SYSTEM_RATIO_MAX}`;
             if (fg_slug) throw new BadRequestError(message);
             skippedFgIds.push(fg.code ?? fg.id);
@@ -329,9 +322,9 @@ export const run = async (
                 month: m.month,
                 year: m.year,
                 base_forecast: projected,
-                trend: trend(projected, lastActual),
+                trend: getTrend(projected, lastActual),
                 model_used: modelActuallyUsed,
-                system_ratio: systemRatio,
+                system_ratio: sysRatio,
                 is_actionable: isActionable,
                 absolute_error: Number.isFinite(mae) ? mae : 0,
                 current_stock: currentStockVal,
@@ -486,13 +479,18 @@ export const run = async (
             const seed = ssSeed.get(r.fg_id)!;
             const baseSsRatio = Math.round(seed.ss_ratio * 100) / 100;
             const addSsRatio = addSsRatioByFg.get(r.fg_id) ?? 0;
-            const effectiveRatio = r.is_actionable
-                ? baseSsRatio + addSsRatio + addRatio
-                : addRatio;
-            const finalForecast = base * (1 + effectiveRatio / 100);
-            const needProduce = r.is_actionable
-                ? Math.max(0, finalForecast - r.current_stock)
-                : 0;
+            const finalForecast = resolveFinalForecast(
+                r.is_actionable,
+                base,
+                baseSsRatio,
+                addSsRatio,
+                addRatio,
+            );
+            const needProduce = calculateNeedProduce(
+                r.is_actionable,
+                finalForecast,
+                r.current_stock,
+            );
             // Single source of truth for need_produce — FGSafetyStock's copy
             // (below) reuses this instead of recomputing from a different
             // ratio subset, so the two tables can never drift apart.
@@ -1092,7 +1090,7 @@ export const updateManual = async (
                           additional_ratio: resolvedRatio,
                           status: "ADJUSTED",
                           need_produce: needProduce,
-                          trend: trend(resolvedFinal, resolvedBase),
+                          trend: getTrend(resolvedFinal, resolvedBase),
                           adjusted_at: adjustedAt,
                           updated_by: actorEmail,
                       };
