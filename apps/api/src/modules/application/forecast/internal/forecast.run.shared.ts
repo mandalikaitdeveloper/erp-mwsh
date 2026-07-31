@@ -1,4 +1,5 @@
-import { BadRequestError } from "../../../../lib/errors.js";
+import { Prisma } from "@prisma/client";
+import { BadRequestError, NotFoundError } from "../../../../lib/errors.js";
 import {
     runForecastEngine,
     type ForecastModelKey,
@@ -6,18 +7,22 @@ import {
 import {
     SYSTEM_RATIO_MAX,
     SYSTEM_RATIO_MIN,
+    calculateNeedProduce,
     getTrend,
     isSystemRatioOutOfRange,
     leadTimeFactor,
+    resolveFinalForecast,
     resolveMae,
     safetyStockQty,
     safetyStockRatio,
     systemRatio,
     type ForecastTrend,
 } from "./forecast.formula.utils.js";
-import type {
-    ForecastPeriod,
-    SelectedFG,
+import { monthDate } from "./forecast.period.utils.js";
+import {
+    FORECAST_ELIGIBLE_FG_STATUSES,
+    type ForecastPeriod,
+    type SelectedFG,
 } from "./forecast.types.shared.js";
 
 export type ForecastSkipReason =
@@ -175,4 +180,285 @@ export const groupRowsByFg = (batch: BatchRow[]): Map<string, BatchRow[]> => {
         rowsByFg.set(row.fg_id, rows);
     }
     return rowsByFg;
+};
+
+export type ProcessRunChunkArgs = {
+    tx: Prisma.TransactionClient;
+    chunkFgIds: string[];
+    isTargetedRun: boolean;
+    rowsByFg: Map<string, BatchRow[]>;
+    safetyStockSeeds: Map<string, SafetyStockSeed>;
+    existingAdditionalRatios: Map<string, number>;
+    monthsRange: ForecastPeriod[];
+    startMonth: number;
+    startYear: number;
+    generatedIn: string;
+    actorEmail: string;
+};
+
+export type ProcessRunChunkResult = {
+    recordCount: number;
+    fgCount: number;
+    skippedFgIds: string[];
+};
+
+export const processRunChunk = async ({
+    tx,
+    chunkFgIds,
+    isTargetedRun,
+    rowsByFg,
+    safetyStockSeeds,
+    existingAdditionalRatios,
+    monthsRange,
+    startMonth,
+    startYear,
+    generatedIn,
+    actorEmail,
+}: ProcessRunChunkArgs): Promise<ProcessRunChunkResult> => {
+    const lockedFgs = await tx.$queryRaw<
+        Array<{
+            id: string;
+            status: "PENDING" | "ACTIVE" | "FAVOURITE";
+            deleted_at: Date | null;
+        }>
+    >`
+            SELECT id, status, deleted_at
+            FROM "finish_goods"
+            WHERE id IN (${Prisma.join(chunkFgIds)})
+            ORDER BY id ASC
+            FOR UPDATE
+        `;
+    const eligibleFgIds = new Set(
+        lockedFgs
+            .filter(
+                (fg) =>
+                    fg.deleted_at === null &&
+                    FORECAST_ELIGIBLE_FG_STATUSES.some(
+                        (status) => status === fg.status,
+                    ),
+            )
+            .map((fg) => fg.id),
+    );
+    const concurrentlySkippedFgIds = chunkFgIds.filter(
+        (id) => !eligibleFgIds.has(id),
+    );
+    if (isTargetedRun && concurrentlySkippedFgIds.length > 0) {
+        throw new NotFoundError("FG tidak ditemukan / tidak aktif");
+    }
+
+    const eligibleChunkFgIds = chunkFgIds.filter((id) => eligibleFgIds.has(id));
+    const chunkRows = eligibleChunkFgIds.flatMap((id) => rowsByFg.get(id) ?? []);
+    if (chunkRows.length === 0) {
+        return {
+            recordCount: 0,
+            fgCount: 0,
+            skippedFgIds: concurrentlySkippedFgIds,
+        };
+    }
+
+    const locked = await tx.$queryRaw<
+        Array<{
+            fg_id: string;
+            month: number;
+            year: number;
+            additional_ratio: Prisma.Decimal | null;
+        }>
+    >`
+            SELECT fg_id, month, year, additional_ratio
+            FROM "forecasts"
+            WHERE fg_id IN (${Prisma.join(eligibleChunkFgIds)})
+              AND (${Prisma.join(
+                  monthsRange.map(
+                      (period) =>
+                          Prisma.sql`(month = ${period.month} AND year = ${period.year})`,
+                  ),
+                  " OR ",
+              )})
+            ORDER BY fg_id ASC, year ASC, month ASC
+            FOR UPDATE
+        `;
+    const lockedByPeriod = new Map<string, number>();
+    for (const l of locked) {
+        lockedByPeriod.set(
+            `${l.fg_id}|${l.year}|${l.month}`,
+            Number(l.additional_ratio ?? 0),
+        );
+    }
+
+    const lockedSafetyStocks = await tx.$queryRaw<
+        Array<{
+            fg_id: string;
+            additional_ratio: Prisma.Decimal | null;
+        }>
+    >`
+            SELECT fg_id, additional_ratio
+            FROM "fg_safety_stocks"
+            WHERE fg_id IN (${Prisma.join(eligibleChunkFgIds)})
+              AND month = ${startMonth}
+              AND year = ${startYear}
+            ORDER BY fg_id ASC
+            FOR UPDATE
+        `;
+    const addSsRatioByFg = new Map(
+        lockedSafetyStocks.map((row) => [
+            row.fg_id,
+            Number(row.additional_ratio ?? 0),
+        ]),
+    );
+
+    const needProduceByPeriod = new Map<string, number>();
+    const forecastValues = chunkRows.map((r) => {
+        const lockedRatio = lockedByPeriod.get(
+            `${r.fg_id}|${r.year}|${r.month}`,
+        );
+        const base = r.base_forecast;
+        const addRatio =
+            lockedRatio !== undefined
+                ? lockedRatio
+                : (existingAdditionalRatios.get(
+                      `${r.fg_id}|${r.month}|${r.year}`,
+                  ) ?? 0);
+        const seed = safetyStockSeeds.get(r.fg_id)!;
+        const baseSsRatio = Math.round(seed.ss_ratio * 100) / 100;
+        const addSsRatio = addSsRatioByFg.get(r.fg_id) ?? 0;
+        const finalForecast = resolveFinalForecast(
+            r.is_actionable,
+            base,
+            baseSsRatio,
+            addSsRatio,
+            addRatio,
+        );
+        const needProduce = calculateNeedProduce(
+            r.is_actionable,
+            finalForecast,
+            r.current_stock,
+        );
+        // Single source of truth for need_produce — FGSafetyStock's copy
+        // (below) reuses this instead of recomputing from a different
+        // ratio subset, so the two tables can never drift apart.
+        needProduceByPeriod.set(`${r.fg_id}|${r.year}|${r.month}`, needProduce);
+        return {
+            fg_id: r.fg_id,
+            month: r.month,
+            year: r.year,
+            trend: r.trend,
+            base_forecast: base,
+            final_forecast: finalForecast,
+            model_used: r.model_used,
+            system_ratio: r.system_ratio,
+            additional_ratio: addRatio,
+            forecast_for: monthDate(r.year, r.month).toISOString(),
+            generated_in: generatedIn,
+            is_actionable: r.is_actionable,
+            absolute_error: r.absolute_error,
+            need_produce: needProduce,
+        };
+    });
+
+    const result = await tx.$queryRaw<
+        Array<{ fg_id: string; month: number; year: number }>
+    >`
+            WITH input AS (
+                SELECT * FROM jsonb_to_recordset(${JSON.stringify(forecastValues)}::jsonb) AS x(
+                    fg_id uuid, month integer, year integer, trend "ForecastTrend",
+                    base_forecast numeric, final_forecast numeric,
+                    model_used "ForecastModel", system_ratio numeric, additional_ratio numeric,
+                    forecast_for date, generated_in date, is_actionable boolean,
+                    absolute_error numeric, need_produce numeric
+                )
+            )
+            INSERT INTO "forecasts" (
+                fg_id, month, year, trend, status,
+                base_forecast, final_forecast,
+                model_used, system_ratio, additional_ratio,
+                forecast_for, generated_in,
+                is_actionable, absolute_error, need_produce, updated_by, created_at, updated_at
+            )
+            SELECT fg_id, month, year, trend, 'DRAFT'::"ForecastStatus",
+                   base_forecast, final_forecast, model_used, system_ratio, additional_ratio,
+                   forecast_for, generated_in, is_actionable, absolute_error, need_produce,
+                   ${actorEmail}, now(), now()
+            FROM input
+            ON CONFLICT (fg_id, month, year) DO UPDATE SET
+                trend            = EXCLUDED.trend,
+                base_forecast    = EXCLUDED.base_forecast,
+                final_forecast   = EXCLUDED.final_forecast,
+                model_used       = EXCLUDED.model_used,
+                system_ratio     = EXCLUDED.system_ratio,
+                additional_ratio = EXCLUDED.additional_ratio,
+                forecast_for     = EXCLUDED.forecast_for,
+                generated_in     = EXCLUDED.generated_in,
+                is_actionable    = EXCLUDED.is_actionable,
+                absolute_error   = EXCLUDED.absolute_error,
+                need_produce     = EXCLUDED.need_produce,
+                updated_by       = EXCLUDED.updated_by,
+                updated_at       = now()
+            WHERE "forecasts".status <> 'FINALIZED'
+            RETURNING fg_id, month, year
+        `;
+
+    const affected = new Set(
+        result.map((r) => `${r.fg_id}|${r.month}|${r.year}`),
+    );
+    const ssValues = chunkRows
+        .filter((r) => affected.has(`${r.fg_id}|${r.month}|${r.year}`))
+        .map((r) => {
+            const seed = safetyStockSeeds.get(r.fg_id)!;
+            const needProduce =
+                needProduceByPeriod.get(`${r.fg_id}|${r.year}|${r.month}`) ?? 0;
+            return {
+                fg_id: r.fg_id,
+                month: r.month,
+                year: r.year,
+                mean_absolute_error: seed.mae,
+                safety_stock_quantity: seed.ss_qty,
+                safety_stock_ratio: seed.ss_ratio,
+                z_value_used: seed.z_value,
+                lead_time_used: seed.lead_time_used,
+                avg_forecast: seed.avg_forecast,
+                total_forecast: seed.total_forecast,
+                need_produce: needProduce,
+                additional_ratio: r.is_actionable
+                    ? (addSsRatioByFg.get(r.fg_id) ?? 0)
+                    : 0,
+            };
+        });
+    if (ssValues.length > 0) {
+        await tx.$executeRaw`
+                WITH input AS (
+                    SELECT * FROM jsonb_to_recordset(${JSON.stringify(ssValues)}::jsonb) AS x(
+                        fg_id uuid, month integer, year integer,
+                        mean_absolute_error numeric, safety_stock_quantity numeric,
+                        safety_stock_ratio numeric, z_value_used numeric, lead_time_used integer,
+                        avg_forecast numeric, total_forecast numeric, need_produce numeric,
+                        additional_ratio numeric
+                    )
+                )
+                INSERT INTO "fg_safety_stocks" (
+                    fg_id, month, year, mean_absolute_error, safety_stock_quantity,
+                    safety_stock_ratio, z_value_used, lead_time_used, avg_forecast,
+                    total_forecast, need_produce, additional_ratio, created_at, updated_at
+                )
+                SELECT fg_id, month, year, mean_absolute_error, safety_stock_quantity,
+                       safety_stock_ratio, z_value_used, lead_time_used, avg_forecast,
+                       total_forecast, need_produce, additional_ratio, now(), now()
+                FROM input
+                ON CONFLICT (fg_id, month, year) DO UPDATE SET
+                    mean_absolute_error   = EXCLUDED.mean_absolute_error,
+                    safety_stock_quantity = EXCLUDED.safety_stock_quantity,
+                    safety_stock_ratio    = EXCLUDED.safety_stock_ratio,
+                    z_value_used          = EXCLUDED.z_value_used,
+                    lead_time_used        = EXCLUDED.lead_time_used,
+                    avg_forecast          = EXCLUDED.avg_forecast,
+                    total_forecast        = EXCLUDED.total_forecast,
+                    need_produce          = EXCLUDED.need_produce,
+                    updated_at            = now()
+            `;
+    }
+
+    return {
+        recordCount: result.length,
+        fgCount: new Set(result.map((row) => row.fg_id)).size,
+        skippedFgIds: concurrentlySkippedFgIds,
+    };
 };

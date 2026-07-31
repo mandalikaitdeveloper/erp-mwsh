@@ -1,5 +1,7 @@
 import type { Prisma } from "@prisma/client";
 
+export const FORECAST_ELIGIBLE_FG_STATUSES = ["ACTIVE", "FAVOURITE"] as const;
+
 export const FG_SELECT = {
     id: true,
     slug: true,
