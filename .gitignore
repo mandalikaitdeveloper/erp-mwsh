@@ -32,3 +32,6 @@ bun.lock
 .kilo
 .qwen
 .superpowers
+.gemini
+CLAUDE.md
+bun.lock
