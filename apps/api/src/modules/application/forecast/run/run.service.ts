@@ -1,16 +1,20 @@
+import { randomUUID } from "node:crypto";
 import { ConflictError, NotFoundError } from "../../../../lib/errors.js";
 import { redisClient } from "../../../../config/redis.js";
-import { ForecastRunJobPayloadSchema, ForecastRunJobResultSchema } from "./run.schema.js";
+import {
+    ForecastRunJobPayloadSchema,
+    ForecastRunJobResultSchema,
+} from "./run.schema.js";
 import { z } from "zod";
-import { RequestForecastSchema } from "@erp/shared/forecast/forecast.schema";
-import type { RequestForecastDTO } from "@erp/shared/forecast/forecast.schema";
-import type {
-    ResponseForecastRunEnqueueDTO,
-    ResponseForecastRunStatusDTO,
+import {
+    RequestForecastSchema,
+    type ResponseForecastRunEnqueueDTO,
+    type ResponseForecastRunStatusDTO,
 } from "@erp/shared/forecast/forecast.schema";
 import {
     enqueueForecastRun,
     getForecastRunQueue,
+    releaseGlobalLock,
     GLOBAL_FORECAST_RUN_JOB_ID,
     GLOBAL_FORECAST_RUN_LOCK_KEY,
 } from "./queue/run.queue.js";
@@ -27,11 +31,23 @@ export async function enqueue(
         Required<Pick<z.infer<typeof RequestForecastSchema>, "start_month" | "start_year">>,
     actorEmail: string,
 ): Promise<ResponseForecastRunEnqueueDTO> {
-    let globalLockAcquired = false;
-    if (!request.fg_slug) {
+    const parsedRequest = RequestForecastSchema
+        .pick({
+            fg_slug: true,
+            horizon: true,
+            model_used: true,
+            start_month: true,
+            start_year: true,
+        })
+        .required({ start_month: true, start_year: true })
+        .parse(request);
+
+    let lockToken: string | undefined;
+    if (!parsedRequest.fg_slug) {
+        lockToken = randomUUID();
         const locked = await redisClient.set(
             GLOBAL_FORECAST_RUN_LOCK_KEY,
-            actorEmail,
+            lockToken,
             "EX",
             3600,
             "NX",
@@ -39,14 +55,13 @@ export async function enqueue(
         if (!locked) {
             throw new ConflictError("Global forecast run sedang berjalan");
         }
-        globalLockAcquired = true;
         const existing = await getForecastRunQueue().getJob(
             GLOBAL_FORECAST_RUN_JOB_ID,
         );
         if (existing) {
             const state = await existing.getState();
             if (["waiting", "active", "delayed", "prioritized"].includes(state)) {
-                await redisClient.del(GLOBAL_FORECAST_RUN_LOCK_KEY);
+                await releaseGlobalLock(lockToken);
                 throw new ConflictError("Global forecast run sedang berjalan");
             }
             await existing.remove();
@@ -54,11 +69,11 @@ export async function enqueue(
     }
 
     try {
-        const jobId = await enqueueForecastRun({ request, actorEmail });
+        const jobId = await enqueueForecastRun({ request: parsedRequest, actorEmail, lockToken });
         return { jobId, state: "queued" };
     } catch (error) {
-        if (globalLockAcquired) {
-            await redisClient.del(GLOBAL_FORECAST_RUN_LOCK_KEY);
+        if (lockToken) {
+            await releaseGlobalLock(lockToken);
         }
         throw error;
     }

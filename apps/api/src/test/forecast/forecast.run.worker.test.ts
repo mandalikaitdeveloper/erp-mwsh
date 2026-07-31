@@ -104,13 +104,15 @@ describe("forecast run worker", () => {
     });
 
     test("keeps the global lock when BullMQ will retry the failed job", async () => {
-        await redisClient.set(GLOBAL_FORECAST_RUN_LOCK_KEY, ACTOR, "EX", 3600);
+        const lockToken = crypto.randomUUID();
+        await redisClient.set(GLOBAL_FORECAST_RUN_LOCK_KEY, lockToken, "EX", 3600);
 
         await expect(
             processForecastRunJob({
                 data: {
                     request: { start_month: 1, start_year: 2026 },
                     actorEmail: ACTOR,
+                    lockToken,
                 },
                 attemptsMade: 0,
                 opts: { attempts: 3 },
@@ -118,6 +120,28 @@ describe("forecast run worker", () => {
             }),
         ).rejects.toThrow();
 
-        expect(await redisClient.exists(GLOBAL_FORECAST_RUN_LOCK_KEY)).toBe(1);
+        const lockValue = await redisClient.get(GLOBAL_FORECAST_RUN_LOCK_KEY);
+        expect(lockValue).toBe(lockToken);
+    });
+
+    test("does NOT delete the lock when token does not match (ownership guard)", async () => {
+        const otherToken = crypto.randomUUID();
+        await redisClient.set(GLOBAL_FORECAST_RUN_LOCK_KEY, otherToken, "EX", 3600);
+
+        await expect(
+            processForecastRunJob({
+                data: {
+                    request: { start_month: 1, start_year: 2026 },
+                    actorEmail: ACTOR,
+                    lockToken: crypto.randomUUID(),
+                },
+                attemptsMade: 2,
+                opts: { attempts: 3 },
+                updateProgress: async () => undefined,
+            }),
+        ).rejects.toThrow();
+
+        const lockValue = await redisClient.get(GLOBAL_FORECAST_RUN_LOCK_KEY);
+        expect(lockValue).toBe(otherToken);
     });
 });

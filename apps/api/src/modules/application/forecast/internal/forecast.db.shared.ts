@@ -1,4 +1,4 @@
-import type { Prisma, PrismaClient } from "@prisma/client";
+import type { PrismaClient } from "@prisma/client";
 
 export type ForecastReadDb = Pick<
     PrismaClient,
@@ -33,5 +33,3 @@ export type ForecastRunDb = Pick<
     | "forecast"
     | "$transaction"
 >;
-
-export type ForecastTransaction = Prisma.TransactionClient;

@@ -12,9 +12,6 @@ import type {
 } from "./forecast.schema.js";
 import type { PaginatedResponse } from "../../../types/index.js";
 import {
-    buildSafetyStockResetWhere,
-} from "./internal/forecast.period.utils.js";
-import {
     runForecast,
 } from "./internal/forecast.run.shared.js";
 import {
@@ -25,8 +22,6 @@ import {
     updateManualForecast,
     updateSafetyRatio,
     finalizeForecastPeriod,
-    type ManualForecastRequest,
-    type SafetyRatioRequest,
 } from "./internal/forecast.mutation.shared.js";
 import {
     deleteForecastByPeriod,
@@ -117,4 +112,3 @@ export const updateSetting = async (
     actorEmail: string,
 ): Promise<ResponseForecastSettingDTO> =>
     updateForecastSetting(prisma, body, actorEmail);
-
