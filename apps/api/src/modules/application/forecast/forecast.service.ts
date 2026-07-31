@@ -58,6 +58,11 @@ import {
     type ManualForecastRequest,
     type SafetyRatioRequest,
 } from "./internal/forecast.mutation.shared.js";
+import {
+    deleteForecastByPeriod,
+    resetForecastByFg,
+    bulkResetForecast,
+} from "./internal/forecast.reset.shared.js";
 
 export { buildSafetyStockResetWhere } from "./internal/forecast.period.utils.js";
 
@@ -302,174 +307,29 @@ export const finalize = async (
 ): Promise<ResponseForecastCountDTO> =>
     finalizeForecastPeriod(prisma, data, actorEmail);
 
-const lockResetForecasts = async (
-    tx: Prisma.TransactionClient,
-    where: Prisma.ForecastWhereInput,
-): Promise<ForecastPeriodKey[]> => {
-    const rows = await tx.forecast.findMany({
-        where,
-        select: { fg_id: true, month: true, year: true },
-        orderBy: [{ fg_id: "asc" }, { year: "asc" }, { month: "asc" }],
-    });
-
-    if (rows.length === 0) return [];
-
-    const locked = await tx.$queryRaw<ForecastPeriodKey[]>`
-        SELECT fg_id, month, year
-        FROM "forecasts"
-        WHERE (${Prisma.join(
-            rows.map(
-                (row) =>
-                    Prisma.sql`(fg_id = ${row.fg_id} AND month = ${row.month} AND year = ${row.year})`,
-            ),
-            " OR ",
-        )})
-          AND status <> 'FINALIZED'
-        ORDER BY fg_id ASC, year ASC, month ASC
-        FOR UPDATE
-    `;
-    return locked;
-};
-
 export const deleteByPeriod = async (
     data: Required<Pick<QueryForecastDTO, "month" | "year">>,
     actorEmail: string,
-): Promise<ResponseForecastResetDTO> => {
-    const month = Number(data.month);
-    const year = Number(data.year);
-    return prisma.$transaction(async (tx) => {
-        const periodWhere: Prisma.ForecastWhereInput = { month, year };
-        const where: Prisma.ForecastWhereInput = {
-            ...periodWhere,
-            status: { not: "FINALIZED" },
-        };
-        const total = await tx.forecast.count({ where: periodWhere });
-        const resettableRows = await lockResetForecasts(tx, where);
-        const forecastResult =
-            resettableRows.length > 0
-                ? await tx.forecast.deleteMany({
-                      where: buildForecastKeyWhere(resettableRows),
-                  })
-                : { count: 0 };
-        const safetyStockResult =
-            resettableRows.length > 0
-                ? await tx.fGSafetyStock.deleteMany({
-                      where: buildSafetyStockResetWhere(resettableRows),
-                  })
-                : { count: 0 };
-        const result = {
-            forecast: forecastResult.count,
-            safety_stock: safetyStockResult.count,
-            skipped_count: total - resettableRows.length,
-        };
-        await logActivityForTransaction(
-            tx,
-            actorEmail,
-            "DELETE",
-            `Forecast Delete Period: ${result.forecast} forecast, ${result.safety_stock} safety stock untuk ${month}/${year}`,
-        );
-        return result;
-    });
-};
+): Promise<ResponseForecastResetDTO> =>
+    deleteForecastByPeriod(prisma, data, actorEmail);
 
 export const resetByFg = async (
     fg_slug: string,
     month: number,
     year: number,
     actorEmail: string,
-): Promise<ResponseForecastResetDTO> => {
-    const fg = await prisma.finishGood.findFirst({
-        where: { slug: fg_slug, deleted_at: null },
-        select: { id: true },
-    });
-    if (!fg) throw new NotFoundError("FG tidak ditemukan / sudah dihapus");
-    const fg_id = fg.id;
-    return prisma.$transaction(async (tx) => {
-        const scopedWhere: Prisma.ForecastWhereInput = {
-            fg_id,
-            ...periodForward(month, year),
-        };
-        const where: Prisma.ForecastWhereInput = {
-            fg_id,
-            ...resettablePeriod(month, year),
-        };
-        const scopedCount = await tx.forecast.count({ where: scopedWhere });
-        const resettableRows = await lockResetForecasts(tx, where);
-        const forecastResult =
-            resettableRows.length > 0
-                ? await tx.forecast.deleteMany({
-                      where: buildForecastKeyWhere(resettableRows),
-                  })
-                : { count: 0 };
-        const safetyStockResult =
-            resettableRows.length > 0
-                ? await tx.fGSafetyStock.deleteMany({
-                      where: buildSafetyStockResetWhere(resettableRows),
-                  })
-                : { count: 0 };
-        const result = {
-            forecast: forecastResult.count,
-            safety_stock: safetyStockResult.count,
-            skipped_count:
-                scopedCount > 0 && resettableRows.length === 0 ? 1 : 0,
-        };
-        await logActivityForTransaction(
-            tx,
-            actorEmail,
-            "DELETE",
-            `Forecast Reset FG: ${fg_slug} - ${result.forecast} forecast, ${result.safety_stock} safety stock removed, ${result.skipped_count} dilewati`,
-        );
-        return result;
-    });
-};
+): Promise<ResponseForecastResetDTO> =>
+    resetForecastByFg(prisma, fg_slug, month, year, actorEmail);
 
 export const bulkReset = async (
     fg_slugs: string[],
     month: number,
     year: number,
     actorEmail: string,
-): Promise<ResponseForecastResetDTO> => {
-    const requestedFgSlugs = [...new Set(fg_slugs)];
-    const fgs = await prisma.finishGood.findMany({
-        where: { slug: { in: requestedFgSlugs }, deleted_at: null },
-        select: { id: true },
-    });
-    const requestedFgIds = fgs.map((fg) => fg.id);
-    return prisma.$transaction(async (tx) => {
-        const where: Prisma.ForecastWhereInput = {
-            fg_id: { in: requestedFgIds },
-            ...resettablePeriod(month, year),
-        };
-        const resettableRows = await lockResetForecasts(tx, where);
-        const touchedFgIds = new Set(resettableRows.map((row) => row.fg_id));
-        const forecastResult =
-            resettableRows.length > 0
-                ? await tx.forecast.deleteMany({
-                      where: buildForecastKeyWhere(resettableRows),
-                  })
-                : { count: 0 };
-        const safetyStockResult =
-            resettableRows.length > 0
-                ? await tx.fGSafetyStock.deleteMany({
-                      where: buildSafetyStockResetWhere(resettableRows),
-                  })
-                : { count: 0 };
-        const result = {
-            forecast: forecastResult.count,
-            safety_stock: safetyStockResult.count,
-            skipped_count: requestedFgSlugs.length - touchedFgIds.size,
-        };
-        await logActivityForTransaction(
-            tx,
-            actorEmail,
-            "DELETE",
-            `Forecast Bulk Reset: ${requestedFgSlugs.length} FG diminta, ${result.forecast} forecast + ${result.safety_stock} safety-stock terhapus, ${result.skipped_count} dilewati (tidak ditemukan atau tidak resettable)`,
-        );
-        return result;
-    });
-};
+): Promise<ResponseForecastResetDTO> =>
+    bulkResetForecast(prisma, fg_slugs, month, year, actorEmail);
 
-export const getSettingResponse =
+    export const getSettingResponse =
     async (): Promise<ResponseForecastSettingDTO> => {
         let setting: {
             use_lead_time: boolean;
