@@ -1,3 +1,17 @@
+import type { Prisma } from "@prisma/client";
+
+export const FG_SELECT = {
+    id: true,
+    slug: true,
+    code: true,
+    name: true,
+    forecast_param: { select: { z_value: true, lead_time: true } },
+} as const;
+
+export type SelectedFG = Prisma.FinishGoodGetPayload<{
+    select: typeof FG_SELECT;
+}>;
+
 export type ForecastPeriod = { month: number; year: number };
 
 export type ForecastPeriodKey = { fg_id: string; month: number; year: number };
