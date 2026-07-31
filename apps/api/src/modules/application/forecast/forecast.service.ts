@@ -1,12 +1,4 @@
 import prisma from "../../../config/prisma.js";
-import { logActivityForTransaction } from "../../../lib/activity-logger.js";
-import { Prisma } from "@prisma/client";
-import {
-    BadRequestError,
-    NotFoundError,
-    ConflictError,
-} from "../../../lib/errors.js";
-import { isPrismaUniqueError } from "../../../lib/prisma-errors.js";
 import type {
     RequestForecastDTO,
     QueryForecastDTO,
@@ -19,33 +11,15 @@ import type {
     ResponseForecastSettingDTO,
 } from "./forecast.schema.js";
 import type { PaginatedResponse } from "../../../types/index.js";
-import type {
-    ForecastPeriodKey,
-    SelectedFG,
-} from "./internal/forecast.types.shared.js";
+import type { SelectedFG } from "./internal/forecast.types.shared.js";
 import {
-    FG_SELECT,
-    FORECAST_ELIGIBLE_FG_STATUSES,
-} from "./internal/forecast.types.shared.js";
-import {
-    buildForecastKeyWhere,
     buildSafetyStockResetWhere,
-    monthDate,
-    periodForward,
-    resettablePeriod,
-    shiftMonth,
 } from "./internal/forecast.period.utils.js";
-import {
-    SYSTEM_RATIO_MAX,
-    SYSTEM_RATIO_MIN,
-    calculateNeedProduce,
-    getTrend,
-    resolveFinalForecast,
-} from "./internal/forecast.formula.utils.js";
 import {
     groupRowsByFg,
     prepareRunCandidates,
     processRunChunk,
+    runForecast,
 } from "./internal/forecast.run.shared.js";
 import {
     getForecast,
@@ -74,12 +48,6 @@ const DEFAULT_FORECAST_HORIZON = 4;
 const FORECAST_RUN_CHUNK_SIZE = 500;
 const FORECAST_RUN_TRANSACTION_TIMEOUT_MS = 120_000;
 
-const getSetting = async () => {
-    const setting = await prisma.forecastSetting.findUnique({
-        where: { id: 1 },
-    });
-    return setting ?? { use_lead_time: false };
-};
 
 
 
@@ -87,195 +55,8 @@ export const run = async (
     body: Pick<RequestForecastDTO, "fg_slug" | "horizon" | "model_used"> &
         Required<Pick<RequestForecastDTO, "start_month" | "start_year">>,
     actorEmail: string,
-): Promise<ResponseForecastRunDTO> => {
-    const fg_slug = body.fg_slug;
-    const start_year = Number(body.start_year);
-    const start_month = Number(body.start_month);
-    const horizon = Number(body.horizon ?? DEFAULT_FORECAST_HORIZON);
-    const model_used = body.model_used ?? "AUTO";
-
-    const anchor = shiftMonth(start_year, start_month, -1);
-    const monthsRange = Array.from({ length: horizon }, (_, i: number) =>
-        shiftMonth(start_year, start_month, i),
-    );
-
-    const fgs: SelectedFG[] = fg_slug
-        ? await prisma.finishGood.findMany({
-              where: {
-                  slug: fg_slug,
-                  deleted_at: null,
-                  status: { in: [...FORECAST_ELIGIBLE_FG_STATUSES] },
-              },
-              select: FG_SELECT,
-          })
-        : await prisma.finishGood.findMany({
-              where: {
-                  deleted_at: null,
-                  status: { in: [...FORECAST_ELIGIBLE_FG_STATUSES] },
-              },
-              select: FG_SELECT,
-          });
-
-    if (fgs.length === 0)
-        throw new NotFoundError("FG tidak ditemukan / tidak aktif");
-    const fgIds = fgs.map((f) => f.id);
-
-    const histMonths = 14;
-    const histPeriods = Array.from({ length: histMonths }, (_, i) =>
-        shiftMonth(anchor.year, anchor.month, -(histMonths - 1) + i),
-    );
-
-    const [issuanceRows, currentStockRows, existingForecasts, setting] =
-        await Promise.all([
-            prisma.fGIssuance.groupBy({
-                by: ["fg_id", "year", "month"] as ["fg_id", "year", "month"],
-                _sum: { qty: true },
-                where: {
-                    fg_id: { in: fgIds },
-                    OR: histPeriods.map((p) => ({
-                        year: p.year,
-                        month: p.month,
-                    })),
-                },
-            }),
-            prisma.fGStock.groupBy({
-                by: ["fg_id"] as ["fg_id"],
-                _sum: { qty: true },
-                where: {
-                    fg_id: { in: fgIds },
-                    period_month: monthDate(start_year, start_month),
-                },
-            }),
-            prisma.forecast.findMany({
-                where: {
-                    fg_id: { in: fgIds },
-                    OR: monthsRange.map((m) => ({
-                        year: m.year,
-                        month: m.month,
-                    })),
-                },
-                select: {
-                    fg_id: true,
-                    month: true,
-                    year: true,
-                    additional_ratio: true,
-                },
-            }),
-            getSetting(),
-        ]);
-
-    const issuanceMap = new Map<string, number>();
-    for (const row of issuanceRows) {
-        issuanceMap.set(
-            `${row.fg_id}|${row.year}|${row.month}`,
-            Number(row._sum.qty ?? 0),
-        );
-    }
-    const stockMap = new Map<string, number>(
-        currentStockRows.map(
-            (r) => [r.fg_id, Number(r._sum.qty ?? 0)] as [string, number],
-        ),
-    );
-    const addRatioMap = new Map<string, number>();
-    for (const f of existingForecasts) {
-        addRatioMap.set(
-            `${f.fg_id}|${f.month}|${f.year}`,
-            Number(f.additional_ratio ?? 0),
-        );
-    }
-
-    const { batch, ssSeed, skippedFgIds, skippedReasons } =
-        prepareRunCandidates({
-            fgs,
-            isTargetedRun: Boolean(fg_slug),
-            anchor,
-            histPeriods,
-            monthsRange,
-            horizon,
-            modelUsed: model_used,
-            useLeadTime: setting.use_lead_time,
-            issuanceMap,
-            stockMap,
-        });
-
-    if (batch.length === 0) {
-        const allRatioOverflow = skippedFgIds.every(
-            (code) => skippedReasons.get(code) === "SYSTEM_RATIO_OUT_OF_RANGE",
-        );
-        if (allRatioOverflow) {
-            throw new BadRequestError(
-                `Semua FG dilewati karena system ratio di luar batas ${SYSTEM_RATIO_MIN} sampai ${SYSTEM_RATIO_MAX} (${skippedFgIds.length} FG)`,
-            );
-        }
-        throw new BadRequestError(
-            `Tidak ada data issuance pada bulan anchor ${anchor.month}/${anchor.year}`,
-        );
-    }
-
-    const generatedIn = new Date();
-    generatedIn.setUTCHours(0, 0, 0, 0);
-    const generatedInStr = generatedIn.toISOString().slice(0, 10);
-
-    const fgIdsForRun = [...new Set(batch.map((r) => r.fg_id))].sort();
-    const rowsByFg = groupRowsByFg(batch);
-
-    let processedRecordCount = 0;
-    let processedFgCount = 0;
-
-    let firstChunkError: unknown = null;
-    for (let i = 0; i < fgIdsForRun.length; i += FORECAST_RUN_CHUNK_SIZE) {
-        const chunk = fgIdsForRun.slice(i, i + FORECAST_RUN_CHUNK_SIZE);
-        try {
-            const chunkResult = await prisma.$transaction(
-                (tx) =>
-                    processRunChunk({
-                        tx,
-                        chunkFgIds: chunk,
-                        isTargetedRun: Boolean(fg_slug),
-                        rowsByFg,
-                        safetyStockSeeds: ssSeed,
-                        existingAdditionalRatios: addRatioMap,
-                        monthsRange,
-                        startMonth: start_month,
-                        startYear: start_year,
-                        generatedIn: generatedInStr,
-                        actorEmail,
-                    }),
-                { timeout: FORECAST_RUN_TRANSACTION_TIMEOUT_MS },
-            );
-            processedRecordCount += chunkResult.recordCount;
-            processedFgCount += chunkResult.fgCount;
-            for (const skippedId of chunkResult.skippedFgIds) {
-                const skippedFg = fgs.find((fg) => fg.id === skippedId);
-                skippedFgIds.push(skippedFg?.code ?? skippedId);
-            }
-        } catch (err) {
-            if (fg_slug && err instanceof NotFoundError) throw err;
-            // Prior chunks already committed and persist. Fail-fast: stop and
-            // surface a clear, explainable error with counts committed so far.
-            firstChunkError = err;
-            break;
-        }
-    }
-
-    if (firstChunkError) {
-        throw new Error(
-            `Forecast global run gagal pada sebagian FG (sudah tersimpan ${processedRecordCount} record / ${processedFgCount} FG): ${
-                firstChunkError instanceof Error
-                    ? firstChunkError.message
-                    : String(firstChunkError)
-            }`,
-        );
-    }
-
-    return {
-        message: `Forecast berhasil disimpan: ${processedRecordCount} record.`,
-        processed_fg_count: processedFgCount,
-        processed_record_count: processedRecordCount,
-        skipped_fg_count: skippedFgIds.length,
-        skipped_fgs: skippedFgIds,
-    };
-};
+): Promise<ResponseForecastRunDTO> =>
+    runForecast(prisma, body, actorEmail);
 
 export const get = async (
     query: QueryForecastDTO,
