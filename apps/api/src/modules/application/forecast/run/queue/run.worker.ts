@@ -1,7 +1,6 @@
 import { Worker, type Job } from "bullmq";
 import { bullConnection, QUEUES } from "../../../../../config/queue.js";
 import { logActivityFor } from "../../../../../lib/activity-logger.js";
-import { redisClient } from "../../../../../config/redis.js";
 import * as forecastService from "../../forecast.service.js";
 import {
     ForecastRunJobPayloadSchema,
@@ -9,7 +8,7 @@ import {
     type ForecastRunJobResultDTO,
 } from "../run.schema.js";
 import { RequestForecastSchema } from "@erp/shared/forecast/forecast.schema";
-import { GLOBAL_FORECAST_RUN_LOCK_KEY } from "./run.queue.js";
+import { releaseGlobalLock } from "./run.queue.js";
 
 type ForecastRunJob = Pick<
     Job<ForecastRunJobPayloadDTO>,
@@ -43,15 +42,15 @@ export async function processForecastRunJob(
             "CREATE",
             `Forecast Run: ${result.processed_record_count} record(s) untuk ${payload.request.start_month}/${payload.request.start_year}`,
         );
-        if (!payload.request.fg_slug) {
-            await redisClient.del(GLOBAL_FORECAST_RUN_LOCK_KEY);
+        if (!payload.request.fg_slug && payload.lockToken) {
+            await releaseGlobalLock(payload.lockToken);
         }
         return result;
     } catch (error) {
         const attempts = job.opts?.attempts ?? 1;
         const isFinalAttempt = (job.attemptsMade ?? 0) + 1 >= attempts;
-        if (!payload.request.fg_slug && isFinalAttempt) {
-            await redisClient.del(GLOBAL_FORECAST_RUN_LOCK_KEY);
+        if (!payload.request.fg_slug && isFinalAttempt && payload.lockToken) {
+            await releaseGlobalLock(payload.lockToken);
         }
         throw error;
     }

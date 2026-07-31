@@ -311,9 +311,14 @@ describe("ForecastMonthCell tooltip", () => {
         const trigger = screen.getByRole("button", {
             name: /ubah forecast parfum a periode jan 2026, nilai 120/i,
         });
-        trigger.focus();
+        await act(async () => {
+            trigger.focus();
+        });
         expect(document.activeElement).toBe(trigger);
-        fireEvent.click(trigger, { detail: 0 });
+
+        await act(async () => {
+            fireEvent.click(trigger, { detail: 0 });
+        });
 
         expect(await screen.findByText("Penyesuaian Forecast")).toBeTruthy();
         expect(screen.getByLabelText("Add Ratio")).toBeTruthy();

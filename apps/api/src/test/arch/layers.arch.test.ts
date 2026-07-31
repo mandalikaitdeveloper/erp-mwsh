@@ -1,4 +1,4 @@
-import { test } from "bun:test";
+import { test, expect } from "bun:test";
 import { projectFiles } from "archunit";
 import { expectNoViolations } from "./_helpers.js";
 
@@ -51,4 +51,22 @@ test("D1: controller/route/schema must not import config/prisma.ts", async () =>
                 .inPath("**/config/prisma.ts"),
         );
     }
+});
+
+// D1 (forecast): internal modules must not import the Prisma singleton — they
+// receive typed database dependencies instead.
+test("D1 forecast: internal modules do not import the Prisma singleton", async () => {
+    const offenders: string[] = [];
+    const glob = new Bun.Glob(
+        "src/modules/application/forecast/internal/**/*.ts",
+    );
+
+    for await (const path of glob.scan(".")) {
+        const source = await Bun.file(path).text();
+        if (/from\s+["'][^"']*config\/prisma(?:\.js|\.ts)?["']/.test(source)) {
+            offenders.push(path);
+        }
+    }
+
+    expect(offenders).toEqual([]);
 });

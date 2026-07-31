@@ -1,6 +1,7 @@
 import { Queue } from "bullmq";
 import { randomUUID } from "node:crypto";
 import { bullConnection, QUEUES } from "../../../../../config/queue.js";
+import { redisClient } from "../../../../../config/redis.js";
 import type { ForecastRunJobPayloadDTO } from "../run.schema.js";
 
 export const GLOBAL_FORECAST_RUN_JOB_ID = "forecast-run-global";
@@ -15,6 +16,21 @@ export function getForecastRunQueue(): Queue<ForecastRunJobPayloadDTO> {
         });
     }
     return queue;
+}
+
+export async function releaseGlobalLock(token: string): Promise<boolean> {
+    const result = (await redisClient.eval(
+        `
+        if redis.call("get", KEYS[1]) == ARGV[1] then
+            return redis.call("del", KEYS[1])
+        end
+        return 0
+        `,
+        1,
+        GLOBAL_FORECAST_RUN_LOCK_KEY,
+        token,
+    )) as number;
+    return result === 1;
 }
 
 export async function enqueueForecastRun(

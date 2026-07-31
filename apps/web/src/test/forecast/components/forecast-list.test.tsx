@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import type { ReactNode } from "react";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Provider as JotaiProvider } from "jotai";
 import { createStore } from "jotai/vanilla";
@@ -183,7 +183,9 @@ describe("ForecastList", () => {
         const trigger = screen.getByRole("button", {
             name: "Lihat formula Total Forecast",
         });
-        trigger.focus();
+        await act(async () => {
+            trigger.focus();
+        });
 
         expect(document.activeElement).toBe(trigger);
         const tooltip = await screen.findByRole("tooltip");
@@ -191,6 +193,10 @@ describe("ForecastList", () => {
         expect(
             within(tooltip).getByText("Total Fc = Σ Final Forecast (sepanjang horizon)"),
         ).toBeTruthy();
+
+        await act(async () => {
+            trigger.blur();
+        });
     });
 
     test("shows month and year above Sales History and Forecast values", () => {
