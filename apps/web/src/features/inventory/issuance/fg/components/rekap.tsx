@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { Database, Download, FilterX, Printer, Search } from "lucide-react";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { usePageTitle } from "@/components/providers/page-title";
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
@@ -160,16 +161,20 @@ export function IssuanceRekap() {
               </div>
             </div>
             <div className="flex items-center gap-2">
-              <Button
-                variant="ghost"
-                size="sm"
-                className={cn("h-9", !table.hasActiveFilters && "invisible")}
-                onClick={table.resetFilters}
-                aria-label="Reset filter"
-                title="Reset filter"
-              >
-                <FilterX className="h-4 w-4" />
-              </Button>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className={cn("h-9", !table.hasActiveFilters && "invisible")}
+                    onClick={table.resetFilters}
+                    aria-label="Reset filter"
+                  >
+                    <FilterX className="h-4 w-4" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent side="top">Reset filter</TooltipContent>
+              </Tooltip>
             </div>
           </div>
         </CardHeader>

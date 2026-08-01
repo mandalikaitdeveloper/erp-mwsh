@@ -12,8 +12,8 @@ import {
     ResponseForecastMutationSchema,
     ResponseForecastCountSchema,
     ResponseForecastResetSchema,
-    ResponseForecastSettingSchema,
 } from "@erp/shared/forecast/forecast.schema";
+import { ResponseForecastSettingSchema } from "@erp/shared/forecast/settings/settings.schema";
 import { z } from "zod";
 import { GLOBAL_FORECAST_RUN_LOCK_KEY, getForecastRunQueue } from "../../modules/application/forecast/run/queue/run.queue.js";
 import { redisClient } from "../../config/redis.js";

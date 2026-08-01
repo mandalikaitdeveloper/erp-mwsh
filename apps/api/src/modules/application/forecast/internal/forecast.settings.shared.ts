@@ -5,7 +5,8 @@ import type {
 } from "../forecast.schema.js";
 import type { ForecastSettingsDb } from "./forecast.db.shared.js";
 
-type ForecastSettingResult = {
+type PrismaSettingRow = {
+    id: number;
     use_lead_time: boolean;
     updated_by: string | null;
     updated_at: Date;
@@ -14,7 +15,7 @@ type ForecastSettingResult = {
 export const getForecastSetting = async (
     db: ForecastSettingsDb,
 ): Promise<ResponseForecastSettingDTO> => {
-    let setting: ForecastSettingResult;
+    let setting: PrismaSettingRow;
     try {
         setting = await db.forecastSetting.upsert({
             where: { id: 1 },
@@ -31,7 +32,10 @@ export const getForecastSetting = async (
         }
     }
     return {
+        forecast_method: "MODEL" as const,
         use_lead_time: setting.use_lead_time,
+        sales_history_months: 3,
+        safety_window_months: 4,
         updated_by: setting.updated_by,
         updated_at: setting.updated_at,
     };
@@ -42,7 +46,7 @@ export const updateForecastSetting = async (
     body: RequestForecastSettingDTO,
     actorEmail: string,
 ): Promise<ResponseForecastSettingDTO> => {
-    let setting: ForecastSettingResult;
+    let setting: PrismaSettingRow;
     try {
         setting = await db.$transaction(async (tx) =>
             tx.forecastSetting.upsert({
@@ -78,7 +82,10 @@ export const updateForecastSetting = async (
         }
     }
     return {
+        forecast_method: "MODEL" as const,
         use_lead_time: setting.use_lead_time,
+        sales_history_months: 3,
+        safety_window_months: 4,
         updated_by: setting.updated_by,
         updated_at: setting.updated_at,
     };

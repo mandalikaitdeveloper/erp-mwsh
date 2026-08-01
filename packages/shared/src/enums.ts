@@ -31,6 +31,15 @@ export const FORECAST_MODEL = [
   "THETA",
   "AUTO",
 ] as const;
+export const FORECAST_METHOD = ["MODEL", "PERCENTAGE"] as const;
+export const FORECAST_ROLE = ["ANCHOR", "MIRROR", "FULL_ATOM", "INDEPENDENT"] as const;
+export const FORECAST_DIAGNOSTIC_CODE = [
+  "MISSING_ROLE", "MISSING_MIRROR_SOURCE", "INVALID_MIRROR_SOURCE", "NO_ANCHOR",
+  "EDAR_TOTAL_NOT_100", "ACUAN_TOTAL_NOT_100", "FG_NOT_ELIGIBLE", "AMBIGUOUS_SUGGESTION",
+] as const;
+export const FORECAST_DIAGNOSTIC_SEVERITY = ["WARNING"] as const;
+export const FORECAST_HISTORY_ENTITY = ["SETTINGS", "GROUP", "MEMBER", "PERCENTAGE", "BOOTSTRAP"] as const;
+export const FORECAST_HISTORY_ACTION = ["CREATE", "UPDATE", "DELETE", "CONFIRM"] as const;
 
 // z.enum wrappers + DTOs
 export const StatusEnumSchema = z.enum(STATUS);
@@ -52,6 +61,12 @@ export const LogActivitiesEnumSchema = z.enum(LogActivities);
 export const ForecastTrendEnumSchema = z.enum(FORECAST_TREND);
 export const ForecastStatusEnumSchema = z.enum(FORECAST_STATUS);
 export const ForecastModelEnumSchema = z.enum(FORECAST_MODEL);
+export const ForecastMethodEnumSchema = z.enum(FORECAST_METHOD);
+export const ForecastRoleEnumSchema = z.enum(FORECAST_ROLE);
+export const ForecastDiagnosticCodeEnumSchema = z.enum(FORECAST_DIAGNOSTIC_CODE);
+export const ForecastDiagnosticSeverityEnumSchema = z.enum(FORECAST_DIAGNOSTIC_SEVERITY);
+export const ForecastHistoryEntityEnumSchema = z.enum(FORECAST_HISTORY_ENTITY);
+export const ForecastHistoryActionEnumSchema = z.enum(FORECAST_HISTORY_ACTION);
 
 export type StatusEnumDTO = z.infer<typeof StatusEnumSchema>;
 export type FGStatusEnumDTO = z.infer<typeof FGStatusEnumSchema>;
@@ -65,3 +80,9 @@ export type LogActivitiesDTO = z.infer<typeof LogActivitiesEnumSchema>;
 export type ForecastTrendDTO = z.infer<typeof ForecastTrendEnumSchema>;
 export type ForecastStatusDTO = z.infer<typeof ForecastStatusEnumSchema>;
 export type ForecastModelDTO = z.infer<typeof ForecastModelEnumSchema>;
+export type ForecastMethodDTO = z.infer<typeof ForecastMethodEnumSchema>;
+export type ForecastRoleDTO = z.infer<typeof ForecastRoleEnumSchema>;
+export type ForecastDiagnosticCodeDTO = z.infer<typeof ForecastDiagnosticCodeEnumSchema>;
+export type ForecastDiagnosticSeverityDTO = z.infer<typeof ForecastDiagnosticSeverityEnumSchema>;
+export type ForecastHistoryEntityDTO = z.infer<typeof ForecastHistoryEntityEnumSchema>;
+export type ForecastHistoryActionDTO = z.infer<typeof ForecastHistoryActionEnumSchema>;

@@ -10,9 +10,8 @@ import {
     type ResponseForecastMutationDTO,
     type ResponseForecastCountDTO,
     type ResponseForecastResetDTO,
-    type RequestForecastSettingDTO,
-    type ResponseForecastSettingDTO,
 } from "@erp/shared/forecast/forecast.schema";
+import { type RequestForecastSettingDTO, type ResponseForecastSettingDTO } from "@erp/shared/forecast/settings/settings.schema";
 
 const BASE = "/forecast";
 

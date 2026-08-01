@@ -176,11 +176,9 @@ export function WarehouseDetail({ slug }: Props) {
                         <label className="text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground mb-1 block">
                             Diperbarui
                         </label>
-                        <p className="text-xs text-foreground uppercase">
-                            {ParseDate(warehouse.updated_at)}{" "}
-                            <span className="text-muted-foreground normal-case">
-                                oleh {warehouse.updated_by ?? "—"}
-                            </span>
+                        <p className="text-xs text-foreground uppercase">{ParseDate(warehouse.updated_at)}</p>
+                        <p className="text-[10px] text-muted-foreground font-mono mt-0.5">
+                            oleh {warehouse.updated_by ?? "—"}
                         </p>
                     </div>
                 </CardContent>

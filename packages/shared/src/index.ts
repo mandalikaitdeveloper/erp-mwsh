@@ -16,3 +16,4 @@ export type PaginationQuery = z.infer<typeof paginationQuerySchema>;
 export * from "./enums.js";
 export * from "./http.js";
 export * from "./types.js";
+export * from "./forecast/settings/index.js";

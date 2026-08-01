@@ -1,0 +1,51 @@
+# <Module> Module
+
+<1-2 kalimat deskripsi modul & ranah bisnisnya.>
+
+**Base path**: `/api/app/<base-path>`
+**Source**: `src/modules/application/<module-path>/`
+**Routes aggregator**: `<module>.routes.ts` (mengelompokkan sub-modul di bawah `/<base-path>`)
+**Frontend integration**: [frontend-integration.md](./frontend-integration.md) — schema mirror, service, hooks, component map untuk seluruh sub-modul `<module>`.
+
+---
+
+## Sub-modul
+
+| Sub  | Mount path                       | Source                                          | Status      | Dok                              |
+| :--- | :------------------------------- | :---------------------------------------------- | :---------- | :------------------------------- |
+| <FG> | `/api/app/<base-path>/<scope>`   | `src/modules/application/<module>/<scope>`       | ✅ Ready    | [<scope>/README.md](./<scope>/README.md) |
+| <RM> | `/api/app/<base-path>/<scope2>`  | `src/modules/application/<module>/<scope2>`      | 🚧 WIP      | _(TBD)_                          |
+
+> Tambahkan/edit baris saat scope baru di-dokumentasikan. Hapus baris ini setelah semua scope siap.
+
+---
+
+## Konvensi modul <module>
+
+- **Layer SOP**: schema (Zod) → service (Prisma + transaksi) → controller (Hono Context) → routes (Hono). Lihat [CONVENTIONS.md](../../CONVENTIONS.md).
+- **Type safety**: tidak boleh ada `any`/`unknown` implisit. Cast `as` hanya untuk principal token `c.get("user")` (di-set authMiddleware) / payload tervalidasi `getValidated<DTO>(c, ...)`.
+- **Cache**: <policy cache untuk modul ini — Redis on/off, TTL, kalau ada>.
+- **Error handling**: lempar `ApiError(status, message)`. Tangkap `Prisma.PrismaClientKnownRequestError` kode `P2002` / `P2003` / `P2025`.
+- **Soft delete**: <pattern soft delete yang dipakai di modul ini, kalau ada>.
+- **Export**: <batas baris export, format file>.
+
+---
+
+## Frontend integration (singkat)
+
+Frontend modul `<Module>` mirror struktur backend:
+
+- Module folder: `apps/web/src/app/(application)/<module>/`
+- Components: `apps/web/src/components/pages/<module>/`
+- Schema/Service/Hooks: di folder `features/` masing-masing sub-module (leaf-prefix naming).
+
+**Detail lengkap** (path mirror, schema mirror per scope, service registry, hooks registry, component map, end-to-end flow): lihat [frontend-integration.md](./frontend-integration.md). SOP canonical FE: [frontend-dev-flow](../../../../../.claude/skills/frontend-dev-flow/SKILL.md).
+
+---
+
+## Cross-link
+
+- Frontend integration: [./frontend-integration.md](./frontend-integration.md)
+- Postman collection: [`apps/api/docs/postman/erp-mandalika.postman_collection.json`](../../postman/erp-mandalika.postman_collection.json) — folder `<Module>`.
+- Arsitektur: [ARCHITECTURE.md](../../ARCHITECTURE.md)
+- Database schema: [DATABASE.md](../../DATABASE.md)

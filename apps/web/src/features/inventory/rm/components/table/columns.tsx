@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { SortableHeader } from "@/components/ui/table/sortable";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
-import { ParseDate } from "@/lib/utils";
+import { ParseDate, cn } from "@/lib/utils";
 import type { ResponseRMDTO } from "@erp/shared/inventory/rm/rm.schema";
 
 interface Props {
@@ -117,15 +117,20 @@ export const RMColumns = ({
                         </span>
                     </TooltipTrigger>
                     {list.length > 0 && (
-                        <TooltipContent>
-                            <ul className="space-y-1 text-xs">
+                        <TooltipContent variant="light" side="top" className="w-64 overflow-hidden p-0">
+                            <div className="border-b border-border bg-muted/70 px-3 py-2">
+                                <p className="text-[9px] font-black uppercase tracking-widest text-muted-foreground">Supplier</p>
+                                <p className="mt-0.5 text-xs font-bold text-foreground">{list.length} supplier</p>
+                            </div>
+                            <ul className="space-y-1.5 px-3 py-2.5">
                                 {list.map((s) => (
-                                    <li key={s.supplier_slug}>
-                                        <span className={s.is_preferred ? "font-bold" : ""}>
+                                    <li key={s.supplier_slug} className="flex items-center justify-between gap-2">
+                                        <span className={cn("text-xs", s.is_preferred && "font-bold text-foreground")}>
                                             {s.supplier_name}
                                         </span>
-                                        {" — "}
-                                        {s.unit_price.toLocaleString()} {s.supplier_currency}
+                                        <span className="font-mono text-[10px] font-bold tabular-nums text-muted-foreground">
+                                            {s.unit_price.toLocaleString()} {s.supplier_currency}
+                                        </span>
                                     </li>
                                 ))}
                             </ul>

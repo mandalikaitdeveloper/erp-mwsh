@@ -1,0 +1,10 @@
+{
+    "guidelinesPaths": [
+        "GEMINI.md",
+        "CLAUDE.md",
+        ".claude/CLAUDE.md",
+        ".agents/prompt.txt"
+    ],
+    "skillsPath": ".agents/skills",
+    "defaultPackageManager": "bun"
+}

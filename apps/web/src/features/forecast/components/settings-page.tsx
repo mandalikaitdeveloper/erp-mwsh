@@ -83,7 +83,7 @@ export function ForecastSettingsPage() {
                             <Switch
                                 id="use_lead_time"
                                 checked={setting.use_lead_time}
-                                onCheckedChange={(checked) => updateSetting.mutate({ use_lead_time: checked })}
+                                onCheckedChange={(checked) => updateSetting.mutate({ forecast_method: "MODEL", use_lead_time: checked, sales_history_months: 3, safety_window_months: 4 })}
                                 disabled={updateSetting.isPending}
                             />
                             <Label htmlFor="use_lead_time" className="font-medium text-foreground">

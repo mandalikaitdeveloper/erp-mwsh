@@ -49,20 +49,7 @@ export const ParamForecastSchema = z.object({
 });
 export type ParamForecastDTO = z.input<typeof ParamForecastSchema>;
 
-export const RequestForecastSettingSchema = z.object({
-  use_lead_time: z.boolean(),
-});
-export type RequestForecastSettingDTO = z.input<
-  typeof RequestForecastSettingSchema
->;
-export const ResponseForecastSettingSchema = z.object({
-  use_lead_time: z.boolean(),
-  updated_by: z.string().nullable(),
-  updated_at: z.coerce.date(),
-});
-export type ResponseForecastSettingDTO = z.infer<
-  typeof ResponseForecastSettingSchema
->;
+
 
 const forecastSalesHistorySchema = z.object({
   month: z.number(),

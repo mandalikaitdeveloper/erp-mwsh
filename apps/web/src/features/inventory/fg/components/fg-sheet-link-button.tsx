@@ -53,7 +53,7 @@ export function FGSheetLinkButton({ asMenuItem }: Props) {
                         </Button>
                     </span>
                 </TooltipTrigger>
-                <TooltipContent>URL Google Sheet belum dikonfigurasi</TooltipContent>
+                <TooltipContent variant="light" side="top">URL Google Sheet belum dikonfigurasi</TooltipContent>
             </Tooltip>
         );
     }

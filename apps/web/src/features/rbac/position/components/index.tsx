@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Plus, Search, Pencil, KeyRound, Trash2, Lock } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Button } from "@/components/ui/button";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { DataTable } from "@/components/ui/table/data";
@@ -54,9 +55,14 @@ export function PositionPanel() {
                             <p className="font-mono text-[10px] text-muted-foreground">{row.original.slug}</p>
                         </div>
                         {row.original.is_system && (
-                            <span title="Posisi sistem">
-                                <Lock className="h-3 w-3 text-warning" />
-                            </span>
+                            <Tooltip>
+                                <TooltipTrigger asChild>
+                                    <span>
+                                        <Lock className="h-3 w-3 text-warning" />
+                                    </span>
+                                </TooltipTrigger>
+                                <TooltipContent side="top">Posisi sistem</TooltipContent>
+                            </Tooltip>
                         )}
                     </div>
                 ),
@@ -84,15 +90,19 @@ export function PositionPanel() {
                 header: () => <span className="text-[9px] font-black uppercase">AKSI</span>,
                 cell: ({ row }) => (
                     <div className="flex items-center gap-1">
-                        <Button
-                            variant="outline"
-                            size="sm"
-                            className="h-7 px-2 text-[10px] font-bold"
-                            onClick={() => setPermTarget(row.original)}
-                            title="Atur hak akses"
-                        >
-                            <KeyRound className="h-3.5 w-3.5 mr-1" /> Hak Akses
-                        </Button>
+                        <Tooltip>
+                            <TooltipTrigger asChild>
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    className="h-7 px-2 text-[10px] font-bold"
+                                    onClick={() => setPermTarget(row.original)}
+                                >
+                                    <KeyRound className="h-3.5 w-3.5 mr-1" /> Hak Akses
+                                </Button>
+                            </TooltipTrigger>
+                            <TooltipContent side="top">Atur hak akses</TooltipContent>
+                        </Tooltip>
                         <Button
                             variant="outline"
                             size="sm"
@@ -109,14 +119,18 @@ export function PositionPanel() {
                                 variant="destructive"
                                 onConfirm={async () => { await softDelete.mutateAsync(row.original.id); }}
                                 trigger={
-                                    <Button
-                                        variant="outline"
-                                        size="sm"
-                                        className="h-7 w-7 p-0 text-destructive hover:bg-destructive/10 border-destructive/30"
-                                        title="Hapus posisi"
-                                    >
-                                        <Trash2 className="h-3.5 w-3.5" />
-                                    </Button>
+                                    <Tooltip>
+                                        <TooltipTrigger asChild>
+                                            <Button
+                                                variant="outline"
+                                                size="sm"
+                                                className="h-7 w-7 p-0 text-destructive hover:bg-destructive/10 border-destructive/30"
+                                            >
+                                                <Trash2 className="h-3.5 w-3.5" />
+                                            </Button>
+                                        </TooltipTrigger>
+                                        <TooltipContent side="top">Hapus posisi</TooltipContent>
+                                    </Tooltip>
                                 }
                             />
                         )}

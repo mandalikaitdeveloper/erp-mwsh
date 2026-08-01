@@ -5,11 +5,7 @@ test("getAllPermissions returns every catalog entry with key/description/module"
   const all = getAllPermissions();
   expect(all.length).toBeGreaterThan(0);
   expect(new Set(all.map((permission) => permission.key)).size).toBe(all.length);
-  expect(all).toContainEqual({
-    key: "warehouse:read",
-    description: "Lihat data gudang",
-    module: "warehouse",
-  });
+  expect(all).toContainEqual({ key: "warehouse:read", description: "Lihat data gudang", module: "warehouse" });
 });
 
 test("PERMISSIONS exposes flat string leaves matching the catalog keys", () => {
@@ -28,7 +24,6 @@ test("PERMISSIONS exposes flat string leaves matching the catalog keys", () => {
   expect(PERMISSIONS.inventory.rmIssuanceLock).toBe("inventory:rm-issuance:lock");
   expect(PERMISSIONS.inventory.rmIssuanceExport).toBe("inventory:rm-issuance:export");
   expect(PERMISSIONS.inventory.rmIssuanceImport).toBe("inventory:rm-issuance:import");
-  // Kept until persisted roles and runtime consumers migrate to issuanceChannelManage.
   expect(PERMISSIONS.inventory.fgIssuanceChManage).toBe("inventory:fg-issuance-channel:manage");
 });
 
@@ -41,13 +36,7 @@ test("PERMISSIONS exposes every forecast permission leaf", () => {
 });
 
 test("forecast permission keys are registered", () => {
-  for (const key of [
-    "forecast:read",
-    "forecast:run",
-    "forecast:adjust",
-    "forecast:finalize",
-    "forecast:settings",
-  ]) {
+  for (const key of ["forecast:read", "forecast:run", "forecast:adjust", "forecast:finalize", "forecast:settings"]) {
     expect(isValidPermissionKey(key)).toBe(true);
   }
 });
@@ -66,4 +55,13 @@ test("getAllPermissionKeys returns every catalog key with no duplicates", () => 
   expect(new Set(keys).size).toBe(keys.length);
   expect(keys.length).toBe(catalogKeys.length);
   expect(keys.every((key) => catalogKeys.includes(key))).toBe(true);
+});
+
+test("registers Forecast Settings field permissions", () => {
+  expect(PERMISSIONS.forecast.acuanManage).toBe("forecast:acuan-manage");
+  expect(PERMISSIONS.forecast.edarManage).toBe("forecast:edar-manage");
+  expect(getAllPermissionKeys()).toEqual(expect.arrayContaining([
+    "forecast:acuan-manage",
+    "forecast:edar-manage",
+  ]));
 });

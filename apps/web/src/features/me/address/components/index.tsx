@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { MapPin, Plus, Pencil, Trash2, Home, Loader2, Save, Star } from "lucide-react";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -86,16 +87,20 @@ export function MeAddressListPage() {
                                 </div>
                                 <div className="flex gap-2">
                                     {!address.is_default && (
-                                        <Button
-                                            variant="outline"
-                                            size="sm"
-                                            className="h-8 w-8 p-0 border-warning/25 text-warning hover:bg-warning/10"
-                                            disabled={setDefault.isPending}
-                                            title="Jadikan alamat utama"
-                                            onClick={() => setDefault.mutate(address.id)}
-                                        >
-                                            <Star className="w-4 h-4" />
-                                        </Button>
+                                        <Tooltip>
+                                            <TooltipTrigger asChild>
+                                                <Button
+                                                    variant="outline"
+                                                    size="sm"
+                                                    className="h-8 w-8 p-0 border-warning/25 text-warning hover:bg-warning/10"
+                                                    disabled={setDefault.isPending}
+                                                    onClick={() => setDefault.mutate(address.id)}
+                                                >
+                                                    <Star className="w-4 h-4" />
+                                                </Button>
+                                            </TooltipTrigger>
+                                            <TooltipContent side="top">Jadikan alamat utama</TooltipContent>
+                                        </Tooltip>
                                     )}
                                     <Button
                                         variant="outline"

@@ -13,9 +13,8 @@ import {
     type ResponseForecastCountDTO,
     type ResponseForecastResetDTO,
     type ResponseForecastMutationDTO,
-    type ResponseForecastSettingDTO,
-    type RequestForecastSettingDTO,
 } from "@erp/shared/forecast/forecast.schema";
+import { type ResponseForecastSettingDTO, type RequestForecastSettingDTO } from "@erp/shared/forecast/settings/settings.schema";
 import type { z } from "zod";
 import { forecastQueries, forecastKeys, getCurrentPeriod } from "./forecast.queries";
 import * as forecastService from "./forecast.service";
