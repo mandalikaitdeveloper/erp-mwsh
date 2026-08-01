@@ -148,13 +148,15 @@ export const SupplierColumns = ({
                         {ParseDate(row.original.updated_at)}
                     </span>
                 </TooltipTrigger>
-                <TooltipContent>
-                    <p className="text-xs">
-                        Diubah oleh:{" "}
-                        <span className="font-mono font-bold">
-                            {row.original.updated_by ?? "—"}
-                        </span>
-                    </p>
+                <TooltipContent variant="light" side="top" className="w-56 overflow-hidden p-0">
+                    <div className="border-b border-border bg-muted/70 px-3 py-2">
+                        <p className="text-[9px] font-black uppercase tracking-widest text-muted-foreground">Diperbarui</p>
+                        <p className="mt-0.5 text-xs font-bold text-foreground">{ParseDate(row.original.updated_at)}</p>
+                    </div>
+                    <div className="px-3 py-2">
+                        <p className="text-[9px] font-black uppercase tracking-widest text-muted-foreground">Diubah oleh</p>
+                        <p className="mt-0.5 font-mono text-xs font-bold text-foreground">{row.original.updated_by ?? "—"}</p>
+                    </div>
                 </TooltipContent>
             </Tooltip>
         ),

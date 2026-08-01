@@ -5,8 +5,6 @@ import {
   QueryForecastSchema,
   ParamForecastSchema,
   ResponseForecastSchema,
-  RequestForecastSettingSchema,
-  ResponseForecastSettingSchema,
   ResponseForecastRunSchema,
   ResponseForecastRunEnqueueSchema,
   ResponseForecastRunStatusSchema,
@@ -361,17 +359,6 @@ describe("RequestForecastSchema — route derivative (safety)", () => {
   test("enforces add_ss_ratio inclusive bounds", () => {
     expect(safetySchema.parse({ fg_slug: FG_SLUG, month: 1, year: 2026, add_ss_ratio: 999.99 }).add_ss_ratio).toBe(999.99);
     expect(() => safetySchema.parse({ fg_slug: FG_SLUG, month: 1, year: 2026, add_ss_ratio: -101 })).toThrow();
-  });
-});
-
-describe("Settings schemas", () => {
-  test("RequestForecastSettingSchema requires boolean", () => {
-    expect(RequestForecastSettingSchema.parse({ use_lead_time: true }).use_lead_time).toBe(true);
-    expect(() => RequestForecastSettingSchema.parse({})).toThrow();
-  });
-  test("ResponseForecastSettingSchema validates shape", () => {
-    const parsed = ResponseForecastSettingSchema.parse({ use_lead_time: false, updated_by: null, updated_at: new Date() });
-    expect(parsed.use_lead_time).toBe(false);
   });
 });
 

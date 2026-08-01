@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Plus, Search, Pencil, EyeOff, Trash2 } from "lucide-react";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -87,9 +88,14 @@ export function DivisionPanel() {
                             confirmLabel="Sembunyikan"
                             onConfirm={async () => { await hide.mutateAsync(row.original.id); }}
                             trigger={
-                                <Button variant="outline" size="sm" className="h-7 w-7 p-0" title="Sembunyikan">
-                                    <EyeOff className="h-3.5 w-3.5" />
-                                </Button>
+                                <Tooltip>
+                                    <TooltipTrigger asChild>
+                                        <Button variant="outline" size="sm" className="h-7 w-7 p-0">
+                                            <EyeOff className="h-3.5 w-3.5" />
+                                        </Button>
+                                    </TooltipTrigger>
+                                    <TooltipContent side="top">Sembunyikan</TooltipContent>
+                                </Tooltip>
                             }
                         />
                         <ConfirmDialog
@@ -99,14 +105,18 @@ export function DivisionPanel() {
                             variant="destructive"
                             onConfirm={async () => { await hardDelete.mutateAsync(row.original.id); }}
                             trigger={
-                                <Button
-                                    variant="outline"
-                                    size="sm"
-                                    className="h-7 w-7 p-0 text-destructive hover:bg-destructive/10 border-destructive/30"
-                                    title="Hapus permanen"
-                                >
-                                    <Trash2 className="h-3.5 w-3.5" />
-                                </Button>
+                                <Tooltip>
+                                    <TooltipTrigger asChild>
+                                        <Button
+                                            variant="outline"
+                                            size="sm"
+                                            className="h-7 w-7 p-0 text-destructive hover:bg-destructive/10 border-destructive/30"
+                                        >
+                                            <Trash2 className="h-3.5 w-3.5" />
+                                        </Button>
+                                    </TooltipTrigger>
+                                    <TooltipContent side="top">Hapus permanen</TooltipContent>
+                                </Tooltip>
                             }
                         />
                     </div>

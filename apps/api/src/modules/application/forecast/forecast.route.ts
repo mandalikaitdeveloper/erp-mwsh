@@ -5,8 +5,8 @@ import {
     RequestForecastSchema,
     QueryForecastSchema,
     ParamForecastSchema,
-    RequestForecastSettingSchema,
 } from "@erp/shared/forecast/forecast.schema";
+import { RequestForecastSettingSchema } from "@erp/shared/forecast/settings/settings.schema";
 import {
     listHandler, detailHandler, manualUpdateHandler, safetyRatioHandler,
     finalizeHandler, deleteByPeriodHandler, resetHandler, bulkResetHandler, getSettingHandler, updateSettingHandler,

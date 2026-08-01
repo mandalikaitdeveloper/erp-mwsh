@@ -111,11 +111,13 @@ Backend-internal order remains Database, Shared Schema/Re-export, Service, Contr
 packages/shared/src/forecast/settings/
 ├── settings.schema.ts
 ├── group.schema.ts
+├── fg-option.schema.ts
+├── bootstrap.schema.ts
 ├── percentage.schema.ts
 └── history.schema.ts
 ```
 
-Each file follows the canonical Request/Response/Query/Param schema and DTO rules. Named action contracts may be composed from base schemas without introducing forbidden create/update mirror DTOs. Shared enums are exported from `@erp/shared`.
+Each file exports only the canonical pairs used by its routes: global settings uses Request + Response; groups use Request + Response + Query + Param; FG options use Query + Response; bootstrap preview uses Request + Response and exposes a reusable non-persisted candidate base; percentages use Request + Response + Query; history uses Query + Response. Create/update/confirm runtime variants are composed inline by route consumers with `.omit()`/`.required()`/`.extend()` and are never exported as `RequestCreate*` or `RequestUpdate*` mirrors. Shared enums are exported from `@erp/shared`.
 
 ### 5.2 Backend
 
@@ -179,6 +181,20 @@ enum ForecastRole {
   MIRROR
   FULL_ATOM
   INDEPENDENT
+}
+
+enum ForecastHistoryEntity {
+  SETTINGS
+  GROUP
+  PERCENTAGE
+  BOOTSTRAP
+}
+
+enum ForecastHistoryAction {
+  CREATE
+  UPDATE
+  DELETE
+  CONFIRM
 }
 ```
 
@@ -249,6 +265,10 @@ Add an immutable unified history model:
 
 Indexes support `(created_at)`, `(entity_type, created_at)`, `(group_id, created_at)`, and `(actor_email, created_at)` filters. Services validate typed snapshots before persistence and response serialization.
 
+`entity_id` is an opaque bounded string because entity identities differ: group IDs are UUIDs, global settings use singleton identity `1`, and percentage operations may use a `YYYY-MM` period key. `group_id`, when present, is always a UUID and is the indexed group filter.
+
+History entity types are `SETTINGS`, `GROUP`, `PERCENTAGE`, and `BOOTSTRAP`. Member changes are nested inside the `GROUP` aggregate snapshot and never produce standalone `MEMBER` rows. Typed snapshots use a discriminated `kind` union matching those four entities: settings snapshots contain the four global setting values; group snapshots contain one immutable aggregate snapshot; percentage snapshots contain ordered period/value entries; bootstrap snapshots contain normalized-name-ordered group snapshots whose members are FG-code ordered. This permits bootstrap arrays without accepting arbitrary untyped JSON records.
+
 History has no update or delete service/route. List ordering is deterministic by `(created_at DESC, id DESC)` so pagination does not reorder events that share a timestamp.
 
 ## 7. FG Group Domain Rules
@@ -260,8 +280,10 @@ History has no update or delete service/route. List ordering is deterministic by
 - A mismatch returns `409` without overwriting either side.
 - Authorization is computed from the actual field diff, not merely the endpoint.
 - Structural validation runs before mutation.
-- Group, member params, version increment, activity record, and audit history are written in one transaction.
+- Group, member params, version increment, and `ForecastConfigHistory` domain audit are written in one transaction.
 - Diagnostics are recalculated from persisted state and returned with the aggregate.
+
+The normal controller `logActivity` call is a separate fail-safe request activity written only after service success, as required by R002. It is not part of the domain transaction and must not be confused with transactional `ForecastConfigHistory`.
 
 ### 7.2 Structural Errors
 
@@ -335,6 +357,8 @@ Preview queries only `ACTIVE` or `FAVOURITE`, non-deleted, ungrouped FG records.
 
 Confirm treats the reviewed payload as authoritative input, then re-queries affected FG records inside the transaction. If any candidate became unavailable or grouped after preview, the whole confirmation returns `409`. No partial groups are persisted.
 
+Preview candidates never carry persisted group IDs, versions, or timestamps. Confirmation accepts `{ groups: candidateGroups, reason? }` and returns `{ groups: persistedAggregates, diagnostics }` with status `201`. Its service batches all submitted FG slugs into one relation-aware query, validates them in memory, and does not query once per candidate/member.
+
 ## 9. Monthly Growth
 
 - GET by year returns exactly 12 slots ordered January through December.
@@ -368,7 +392,7 @@ All endpoints are mounted below `/api/app/forecast/settings` and explicitly gate
 
 ### 10.1 Shared Wire Shapes
 
-All responses use the project's `ApiResponse.sendSuccess` envelope. Paginated data uses `{ items, total, page, take, query }`. List defaults are `page=1`, `take=25`; `take` is bounded to `1..100`. Search uses `z.string().trim().max(100).transform(value => value || undefined).optional()`.
+All responses use the project `sendSuccess(c, data, status)` envelope. Paginated data uses `{ items, total, page, take, query }`. List defaults are `page=1`, `take=25`; `take` is bounded to `1..100`. Search uses `z.string().trim().max(100).transform(value => value || undefined).optional()`.
 
 The shared contract locks these domain shapes before BE/FE implementation:
 
@@ -414,6 +438,17 @@ type ForecastDiagnostic = {
   details: string;
 };
 
+type ForecastGroupSummary = {
+  id: string;
+  name: string;
+  is_others: boolean;
+  version: number;
+  member_count: number;
+  warning_count: number;
+  totals: { edar: number; acuan: number };
+  updated_at: Date;
+};
+
 type ForecastGroupAggregate = {
   id: string;
   name: string;
@@ -435,9 +470,17 @@ type ForecastPercentageSlot = {
 };
 ```
 
-Group create/update requests carry `{ name, is_others, version?, members, reason? }`; member mutation identity is `fg_slug`, never a display label or raw UUID. Update requires `version`; create omits it. Bootstrap preview accepts optional bounded search/filter input and returns reviewed candidate aggregates without persisted IDs. Bootstrap confirm accepts those candidate aggregate request shapes plus optional reason.
+Group create/update base requests carry `{ name, is_others, version?, members, reason? }`; member mutation identity is `fg_slug`, never a display label or raw UUID. The POST route validates `RequestForecastGroupSchema.omit({ version: true })`; the PUT route validates `RequestForecastGroupSchema.required({ version: true })`. These runtime variants remain inline consumers, not shared named derivative exports.
 
-Percentage GET query is `{ year: 2000..2100 }`. Percentage PUT is `{ year, values: Array<{ month, value: number | null }>, reason? }`, with unique months. History query supports `entity_type`, `action`, `group_id`, `actor`, `start_date`, `end_date`, `page`, and `take`. Audit enums include `SETTINGS`, `GROUP`, `MEMBER`, `PERCENTAGE`, and `BOOTSTRAP` entity types plus `CREATE`, `UPDATE`, `DELETE`, and `CONFIRM` actions.
+Group list items use the explicit `ForecastGroupSummary` read model and never load all member rows merely to render the left workspace list. Group detail/create/update responses use `ForecastGroupAggregate`. Group delete returns a canonical mutation response `{ message: string }`.
+
+FG options have their own Query + Response contract: bounded normalized search with page/take and items containing `fg_slug`, nullable `fg_code`, `fg_name`, and eligible FG status. The list envelope is `PaginatedResponse<ResponseForecastFgOptionDTO, QueryForecastFgOptionDTO>` at the service consumer; no `ResponseList*Schema` is created.
+
+Bootstrap preview accepts `{ search? }`, normalizes whitespace-only search to absent, and returns editable `RequestForecastBootstrapCandidateDTO` aggregates without persisted IDs/version/timestamps. Bootstrap confirm validates an inline composition `z.object({ groups: z.array(RequestForecastBootstrapCandidateSchema).min(1), reason: z.string().trim().max(500).optional() })` and returns `{ groups: ForecastGroupAggregate[], diagnostics: ForecastDiagnostic[] }`. The candidate schema/DTO is a reusable base domain contract, not a create/update derivative.
+
+Percentage GET query is `{ year: 2000..2100 }`. Percentage PUT is `{ year, values: Array<{ month, value: number | null }>, reason? }`, with unique months. Both GET and PUT return the complete ordered twelve-slot year after the operation.
+
+History query supports `entity_type`, `action`, UUID `group_id`, `actor`, `start_date`, `end_date`, `page`, and `take`; it has no ambiguous general `search` field. Dates use `YYYY-MM-DD` UTC semantics: `start_date` is inclusive at `00:00:00Z`, `end_date` is inclusive through the calendar day by querying `< next-day 00:00:00Z`, and `start_date > end_date` is rejected by shared validation. Audit enums include `SETTINGS`, `GROUP`, `PERCENTAGE`, and `BOOTSTRAP` entity types plus `CREATE`, `UPDATE`, `DELETE`, and `CONFIRM` actions.
 
 Shared Zod source will express these shapes through canonical base schema/DTO pairs and composed action fields. This section is the locked semantic contract; implementation must not invent additional required fields independently on BE or FE.
 
@@ -451,6 +494,16 @@ Shared Zod source will express these shapes through canonical base schema/DTO pa
 - Backend is authoritative. Frontend route guard, sidebar visibility, and `<Can>` controls are UX only.
 - A mixed payload that changes any unauthorized field is rejected as a whole with `403`; fields are never silently stripped.
 - Inventory FG create initializes a new param with EDAR `0`. Inventory FG update and import stop accepting `distribution_percentage`; existing API/UI/import fields are removed in this feature so EDAR cannot bypass `forecast:edar-manage`.
+
+Route authorization and service authorization have distinct responsibilities:
+
+| Endpoint category | Explicit route middleware | Service authorization |
+|---|---|---|
+| All GET and bootstrap preview | `requirePerm("forecast:read")` | None beyond validated current data scope |
+| Global settings, growth, group create/delete, bootstrap confirm | `requirePerm("forecast:settings")` | Create/confirm additionally compare current member ACUAN/EDAR against submitted values and require their field permissions when changed |
+| Group aggregate update | `requireAnyPerm("forecast:settings", "forecast:acuan-manage", "forecast:edar-manage")` | Persisted-state diff wholly rejects every unauthorized changed field |
+
+Controllers pass a concrete internal permission context `{ canManageStructure, canManageAcuan, canManageEdar }` to create/update/confirm services. Services never receive Hono Context and never call `hasPerm` themselves. System users retain middleware bypass, and the controller permission context treats `is_system` as all three capabilities.
 
 ### 10.3 Query Behavior
 
@@ -471,6 +524,58 @@ Shared Zod source will express these shapes through canonical base schema/DTO pa
 | 422 | Shared Zod validation failure |
 
 Configuration warnings are successful response data, not HTTP failures.
+
+P2002 mapping is operation/constraint-aware rather than global: normalized `ForecastGroup.name_key` collisions map to `400`; singleton first-write preserves the existing winner/loser retry behavior; percentage period races resolve inside the transaction to one final value without duplicate rows. Concurrent assignment of the same FG is not delegated to P2002: member attachment uses conditional `updateMany` guarded by `forecast_group_id IS NULL` or the same aggregate, and `count !== expected` maps to `409`. P2025 maps to `404` only when the requested persisted resource disappeared; a failed version-guard `updateMany` maps to `409`.
+
+### 10.5 Backend Service Contract
+
+The functional public service exports and signatures are locked as follows; derivative request types remain inline:
+
+```ts
+getGlobalSettings(): Promise<ResponseForecastSettingDTO>
+updateGlobalSettings(data: RequestForecastSettingDTO, actorEmail: string): Promise<ResponseForecastSettingDTO>
+listGroups(query: QueryForecastGroupDTO): Promise<PaginatedResponse<ResponseForecastGroupSummaryDTO, QueryForecastGroupDTO>>
+getGroup(id: string): Promise<ResponseForecastGroupDTO>
+createGroup(data: Omit<RequestForecastGroupDTO, "version">, permissions: ForecastSettingsPermissions, actorEmail: string): Promise<ResponseForecastGroupDTO>
+updateGroup(id: string, data: RequestForecastGroupDTO & Required<Pick<RequestForecastGroupDTO, "version">>, permissions: ForecastSettingsPermissions, actorEmail: string): Promise<ResponseForecastGroupDTO>
+deleteGroup(id: string, actorEmail: string): Promise<ResponseForecastMutationDTO>
+listFgOptions(query: QueryForecastFgOptionDTO): Promise<PaginatedResponse<ResponseForecastFgOptionDTO, QueryForecastFgOptionDTO>>
+previewBootstrap(data: RequestForecastBootstrapDTO): Promise<ResponseForecastBootstrapDTO>
+confirmBootstrap(data: { groups: RequestForecastBootstrapCandidateDTO[]; reason?: string }, permissions: ForecastSettingsPermissions, actorEmail: string): Promise<ResponseForecastBootstrapConfirmDTO>
+getPercentages(query: QueryForecastPercentageDTO): Promise<ResponseForecastPercentageDTO[]>
+updatePercentages(data: RequestForecastPercentageDTO, actorEmail: string): Promise<ResponseForecastPercentageDTO[]>
+listHistory(query: QueryForecastHistoryDTO): Promise<PaginatedResponse<ResponseForecastHistoryDTO, QueryForecastHistoryDTO>>
+```
+
+`settings.service.ts` is the only owner of the Prisma singleton. Internal service units are still service-layer code and may query typed injected database/transaction dependencies; schema, controller, route, pure bootstrap, and diagnostics files never touch the database. `listGroups`, `listFgOptions`, and `listHistory` use `GetPagination` and echo the validated query in the paginated response.
+
+Aggregate update transaction ordering is fixed: load aggregate and all submitted FG params inside the transaction; validate version/eligibility/membership/mirrors; compute authorization from persisted values; execute version-guarded group `updateMany` and require `count === 1`; detach removed members; attach submitted members with conditional `updateMany` ownership guards and require the expected count; update remaining member fields; re-read the aggregate; compute diagnostics; append one typed `ForecastConfigHistory`; commit. Create and bootstrap confirmation compare submitted ACUAN/EDAR to existing `FinishGoodForecastParam` values, not to synthetic zero/null baselines.
+
+Stable ordering is fixed: groups `(updated_at DESC, id DESC)`, FG options `(code ASC NULLS LAST, slug ASC)` implemented with Prisma-compatible deterministic ordering, percentages `month ASC`, and history `(created_at DESC, id DESC)`. Bootstrap confirmation performs one batched candidate query and in-memory maps, never per-member await queries.
+
+Global settings persist all four mutable values after migration. The concurrent first-write fallback must atomically write the winning request's complete setting values and exactly one corresponding history row per successful update operation.
+
+### 10.6 Controller, Route, And Activity Contract
+
+Controllers are thin: `getValidated` payload, typed user/permission context, one service call, mutation `logActivity`, then `sendSuccess(c, data, status)`. `ForecastConfigHistory` is transactional domain audit; controller `logActivity` is fail-safe request activity after service success. A successful no-op PUT still creates ActivityLog because a request mutation occurred, while it creates no domain history when persisted values did not change.
+
+| Method/path below `/forecast/settings` | Middleware | Validation | Status | Activity |
+|---|---|---|---|---|
+| GET `/` | `forecast:read` | none | 200 | none |
+| PUT `/` | `forecast:settings` | global Request | 200 | UPDATE |
+| GET `/groups` | `forecast:read` | group Query | 200 | none |
+| GET `/groups/:id` | `forecast:read` | group Param | 200 | none |
+| POST `/groups` | `forecast:settings` | group Request omit version | 201 | CREATE |
+| PUT `/groups/:id` | any settings/acuan/edar | group Param + Request required version | 200 | UPDATE |
+| DELETE `/groups/:id` | `forecast:settings` | group Param | 200 | DELETE |
+| GET `/fg-options` | `forecast:read` | FG-option Query | 200 | none |
+| POST `/groups/bootstrap-preview` | `forecast:read` | bootstrap preview Request | 200 | none |
+| POST `/groups/bootstrap-confirm` | `forecast:settings` | inline confirm Request | 201 | CREATE with created-group count |
+| GET `/percentages` | `forecast:read` | percentage Query | 200 | none |
+| PUT `/percentages` | `forecast:settings` | percentage Request | 200 | UPDATE |
+| GET `/history` | `forecast:read` | history Query | 200 | none |
+
+Static bootstrap routes are registered before `/groups/:id`. `settings.route.ts` default-exports its Hono instance and `forecast.route.ts` mounts it once at `/settings`; every row above declares its own permission middleware.
 
 ## 11. Audit Design
 
@@ -559,6 +664,16 @@ The route guard and Settings sidebar item require `forecast:read`, matching GET 
 - Migration verification proving existing Forecast rows and settings survive with `forecast_method=MODEL`.
 - Regression tests proving Settings mutations do not write Forecast result rows and existing Run remains MODEL.
 
+Backend tests use the real PostgreSQL test database and real route stack; Prisma is not mocked. Service fixtures use unique prefixes and scoped cleanup. Route tokens use `TEST_SUPERADMIN_ID`/`TEST_STAFF_ID` with this matrix: system superuser; read-only; settings plus read; ACUAN plus read; EDAR plus read; exact mixed combinations; and no-permission `is_system:false`.
+
+Field authorization tests assert persisted state before and after the entire rejected payload: structure-only with settings succeeds; ACUAN-only with ACUAN succeeds; EDAR-only with EDAR succeeds; ACUAN+EDAR with only one permission returns `403` and changes neither; structure+ACUAN with settings only returns `403` and changes neither; system user bypass succeeds.
+
+Race outcomes are deterministic: concurrent normalized-name creates produce one success and one `400`; concurrent assignment of one FG to different groups produces one success and one `409`; concurrent updates with the same expected version produce one success and one `409`; stale bootstrap confirmation produces `409` and zero groups; concurrent singleton GETs both succeed with one row; concurrent first-write PUTs persist complete untorn requests and one domain history row per successful update.
+
+Every paginated route test asserts HTTP status and envelope fields, then parses each item with its shared item response schema; no list response schema is introduced. Representative global/group/growth/bootstrap mutations record `Forecast` and `FGSafetyStock` counts before and after and prove Settings never writes result rows.
+
+Transaction rollback tests use real database constraints/races or typed injected transaction dependencies, never a mocked Prisma singleton. Migration preservation is tested with a pre-target-migration database harness when available; otherwise the test is explicitly named a schema/default compatibility test and migration SQL is inspected for additive-only behavior rather than making a false pre/post migration claim.
+
 ### 13.3 Frontend
 
 - Service endpoint and serialization tests.
@@ -585,7 +700,7 @@ Existing Forecast data remains valid. No migration infers group membership. Exis
 
 ## 15. Security Considerations
 
-- Every route has explicit `requirePerm`; no permission is inherited implicitly from the parent route.
+- Every route has explicit `requirePerm` or the existing explicit `requireAnyPerm`; no permission is inherited implicitly from the parent route.
 - Field authorization uses persisted-state diffs to prevent unauthorized values hidden inside aggregate payloads.
 - Group/member IDs are validated against current database state to prevent IDOR and cross-group mirror injection.
 - Search inputs and filters are shared-schema validated and bounded.
@@ -603,7 +718,7 @@ Existing Forecast data remains valid. No migration infers group membership. Exis
 | Mutation handler `logActivity` (R002) | Yes | Every settings POST/PUT/DELETE handler logs after successful service completion. |
 | Two or more mutations use `$transaction` (R003) | Yes | Group aggregate, bootstrap confirm, group delete, growth/history, and domain/history writes are atomic. |
 | Single mutation try/catch (R007) | Yes | Singleton updates and any isolated mutation map P2002/P2025 with project Prisma error helpers. |
-| `ApiResponse`, not `c.json` (R004) | Yes | Thin controllers return `ApiResponse.sendSuccess` with explicit status codes. |
+| `ApiResponse`, not `c.json` (R004) | Yes | Thin controllers call the named `sendSuccess(c, data, status)` export with explicit status codes. |
 | Route default export (R006) | Yes | `settings.route.ts` default-exports its Hono instance and is mounted by `forecast.route.ts`. |
 | DB isolation, only service touches Prisma (D1) | Yes | Public service/internal service units are the only DB access layer; controllers and routes do not import Prisma. |
 | Layer direction, naming, cycles (L1-L3, N1/N2, B1, C1, C2, S1) | Yes | One `forecast/settings` feature follows route, controller, service, schema direction; internal files stay in the same feature and do not import upper layers. |

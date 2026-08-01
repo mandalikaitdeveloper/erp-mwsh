@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { Download, FilterX, Lock, Plus, Printer, Search } from "lucide-react";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Link } from "@tanstack/react-router";
 import { usePageTitle } from "@/components/providers/page-title";
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
@@ -228,17 +229,21 @@ export function IssuanceList() {
                                 placeholder="Semua Channel"
                                 className="h-9 text-xs"
                             />
-                            <Button
-                                variant="ghost"
-                                size="sm"
-                                className={cn("h-9", !table.hasActiveFilters && "invisible")}
-                                onClick={table.resetFilters}
-                                data-testid="reset-filter-btn"
-                                aria-label="Reset filter"
-                                title="Reset filter"
-                            >
-                                <FilterX className="h-4 w-4" />
-                            </Button>
+                            <Tooltip>
+                                <TooltipTrigger asChild>
+                                    <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        className={cn("h-9", !table.hasActiveFilters && "invisible")}
+                                        onClick={table.resetFilters}
+                                        data-testid="reset-filter-btn"
+                                        aria-label="Reset filter"
+                                    >
+                                        <FilterX className="h-4 w-4" />
+                                    </Button>
+                                </TooltipTrigger>
+                                <TooltipContent side="top">Reset filter</TooltipContent>
+                            </Tooltip>
                         </div>
                     </div>
                 </CardHeader>

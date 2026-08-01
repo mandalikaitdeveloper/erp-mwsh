@@ -3,11 +3,11 @@ import {
   ForecastMethodEnumSchema,
   ForecastRoleEnumSchema,
   QueryForecastSettingsHistorySchema,
-  QueryForecastSettingsSchema,
+  QueryForecastPercentageSchema,
   RequestForecastGroupSchema,
   RequestForecastPercentageSchema,
   RequestForecastSettingSchema,
-  ResponseForecastPercentageSlotSchema,
+  ResponseForecastPercentageSchema,
 } from "./index.ts";
 
 describe("Forecast Settings contracts", () => {
@@ -67,7 +67,7 @@ describe("Forecast Settings contracts", () => {
   });
 
   test("distinguishes growth zero from missing and rejects duplicate months", () => {
-    expect(ResponseForecastPercentageSlotSchema.parse({
+    expect(ResponseForecastPercentageSchema.parse({
       year: 2026,
       month: 1,
       value: 0,
@@ -87,7 +87,7 @@ describe("Forecast Settings contracts", () => {
   test("normalizes search and enforces pagination and year bounds", () => {
     expect(QueryForecastSettingsHistorySchema.parse({ search: "  " }).search).toBeUndefined();
     expect(QueryForecastSettingsHistorySchema.safeParse({ take: 101 }).success).toBe(false);
-    expect(QueryForecastSettingsSchema.safeParse({ year: 1999 }).success).toBe(false);
-    expect(QueryForecastSettingsSchema.parse({ year: 2026 }).year).toBe(2026);
+    expect(QueryForecastPercentageSchema.safeParse({ year: 1999 }).success).toBe(false);
+    expect(QueryForecastPercentageSchema.parse({ year: 2026 }).year).toBe(2026);
   });
 });

@@ -18,8 +18,3 @@ export const ResponseForecastSettingSchema = z.object({
   updated_at: z.coerce.date(),
 });
 export type ResponseForecastSettingDTO = z.infer<typeof ResponseForecastSettingSchema>;
-
-export const QueryForecastSettingsSchema = z.object({
-  year: z.coerce.number().int().min(2000).max(2100),
-});
-export type QueryForecastSettingsDTO = z.input<typeof QueryForecastSettingsSchema>;

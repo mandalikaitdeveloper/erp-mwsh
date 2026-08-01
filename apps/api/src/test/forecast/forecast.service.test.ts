@@ -1013,8 +1013,8 @@ describe("forecast.service — updateSetting concurrent first-write race (fix #4
         // silently returned the winner's value via findUniqueOrThrow. It
         // must now `update` with its own body instead.
         const [a, b] = await Promise.all([
-            updateSetting({ use_lead_time: true }, "actor-a@test.local"),
-            updateSetting({ use_lead_time: false }, "actor-b@test.local"),
+            updateSetting({ forecast_method: "MODEL", use_lead_time: true, sales_history_months: 3, safety_window_months: 4 }, "actor-a@test.local"),
+            updateSetting({ forecast_method: "MODEL", use_lead_time: false, sales_history_months: 3, safety_window_months: 4 }, "actor-b@test.local"),
         ]);
         expect(a.use_lead_time).toBe(true);
         expect(a.updated_by).toBe("actor-a@test.local");

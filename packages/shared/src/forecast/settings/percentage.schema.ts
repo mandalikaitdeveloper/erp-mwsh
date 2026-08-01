@@ -8,8 +8,6 @@ export const ResponseForecastPercentageSchema = z.object({
   updated_at: z.coerce.date().nullable(),
 });
 export type ResponseForecastPercentageDTO = z.infer<typeof ResponseForecastPercentageSchema>;
-export const ResponseForecastPercentageSlotSchema = ResponseForecastPercentageSchema;
-export type ResponseForecastPercentageSlotDTO = ResponseForecastPercentageDTO;
 
 const valueSchema = z.object({ month: z.coerce.number().int().min(1).max(12), value: z.coerce.number().min(-100).max(999.99).nullable() });
 export const RequestForecastPercentageSchema = z.object({
@@ -20,3 +18,8 @@ export const RequestForecastPercentageSchema = z.object({
   reason: z.string().trim().max(500).optional(),
 });
 export type RequestForecastPercentageDTO = z.input<typeof RequestForecastPercentageSchema>;
+
+export const QueryForecastPercentageSchema = z.object({
+  year: z.coerce.number().int().min(2000).max(2100),
+});
+export type QueryForecastPercentageDTO = z.input<typeof QueryForecastPercentageSchema>;

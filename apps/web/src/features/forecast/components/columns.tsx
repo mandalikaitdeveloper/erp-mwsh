@@ -49,12 +49,17 @@ function SkuCell({ row, onRun }: { row: ResponseForecastDTO; onRun: (row: Respon
     return (
         <div className="flex items-center gap-2">
             <Can perm={PERMISSIONS.forecast.run}>
-                <Button
-                    variant="outline" size="icon" className="h-7 w-7 bg-primary/5 hover:bg-primary/10 border-primary/20"
-                    title="Run Forecast FG ini" onClick={() => onRun(row)}
-                >
-                    <TrendingUpDown className="size-3.5 text-primary" />
-                </Button>
+                <Tooltip>
+                    <TooltipTrigger asChild>
+                        <Button
+                            variant="outline" size="icon" className="h-7 w-7 bg-primary/5 hover:bg-primary/10 border-primary/20"
+                            onClick={() => onRun(row)}
+                        >
+                            <TrendingUpDown className="size-3.5 text-primary" />
+                        </Button>
+                    </TooltipTrigger>
+                    <TooltipContent side="top">Run Forecast FG ini</TooltipContent>
+                </Tooltip>
             </Can>
             <span className="font-mono text-sm font-bold text-foreground">{row.fg_code}</span>
         </div>

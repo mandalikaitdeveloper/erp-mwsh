@@ -5,4 +5,8 @@ export * from "./history.schema.js";
 export {
   ForecastMethodEnumSchema,
   ForecastRoleEnumSchema,
+  ForecastDiagnosticCodeEnumSchema,
+  ForecastDiagnosticSeverityEnumSchema,
+  ForecastHistoryEntityEnumSchema,
+  ForecastHistoryActionEnumSchema,
 } from "../../enums.js";

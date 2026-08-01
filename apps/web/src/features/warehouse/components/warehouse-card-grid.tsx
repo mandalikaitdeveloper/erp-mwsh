@@ -93,13 +93,15 @@ export function WarehouseCardGrid({
                                                 {ParseDate(warehouse.updated_at)}
                                             </span>
                                         </TooltipTrigger>
-                                        <TooltipContent>
-                                            <p className="text-xs">
-                                                Diubah oleh:{" "}
-                                                <span className="font-mono font-bold">
-                                                    {warehouse.updated_by ?? "—"}
-                                                </span>
-                                            </p>
+                                        <TooltipContent variant="light" side="top" className="w-56 overflow-hidden p-0">
+                                            <div className="border-b border-border bg-muted/70 px-3 py-2">
+                                                <p className="text-[9px] font-black uppercase tracking-widest text-muted-foreground">Diperbarui</p>
+                                                <p className="mt-0.5 text-xs font-bold text-foreground">{ParseDate(warehouse.updated_at)}</p>
+                                            </div>
+                                            <div className="px-3 py-2">
+                                                <p className="text-[9px] font-black uppercase tracking-widest text-muted-foreground">Diubah oleh</p>
+                                                <p className="mt-0.5 font-mono text-xs font-bold text-foreground">{warehouse.updated_by ?? "—"}</p>
+                                            </div>
                                         </TooltipContent>
                                     </Tooltip>
                                 </div>

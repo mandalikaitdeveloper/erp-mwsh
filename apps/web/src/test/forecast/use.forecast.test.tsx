@@ -65,12 +65,11 @@ import { ApiClientError } from "@/lib/api";
 import { errorAtom, notificationAtom } from "@/shared/store";
 import type {
     RequestForecastDTO,
-    RequestForecastSettingDTO,
     ResponseForecastCountDTO,
     ResponseForecastMutationDTO,
     ResponseForecastResetDTO,
-    ResponseForecastSettingDTO,
 } from "@erp/shared/forecast/forecast.schema";
+import { type RequestForecastSettingDTO, type ResponseForecastSettingDTO } from "@erp/shared/forecast/settings/settings.schema";
 
 function makeWrapper() {
     const store = createStore();
@@ -99,7 +98,10 @@ const forecastCacheKey = forecastKeys.list(normalizedParams);
 const resetResponse: ResponseForecastResetDTO = { forecast: 1, safety_stock: 1, skipped_count: 0 };
 const mutationResponse: ResponseForecastMutationDTO = { message: "ok" };
 const settingResponse: ResponseForecastSettingDTO = {
+    forecast_method: "MODEL",
     use_lead_time: true,
+    sales_history_months: 3,
+    safety_window_months: 4,
     updated_by: "tester@example.com",
     updated_at: new Date("2026-07-30T00:00:00.000Z"),
 };
@@ -451,7 +453,7 @@ describe("forecast mutations — delegation + invalidation", () => {
 
     it("settings delegates the exact body and invalidates Forecast and settings caches", async () => {
         const { store, qc, wrapper } = makeWrapper();
-        const body: RequestForecastSettingDTO = { use_lead_time: true };
+        const body: RequestForecastSettingDTO = { forecast_method: "MODEL", use_lead_time: true, sales_history_months: 3, safety_window_months: 4 };
         seedForecastCache(qc);
         qc.setQueryData(forecastKeys.setting(), settingResponse);
         updateSettingMock.mockResolvedValueOnce(settingResponse);
@@ -544,7 +546,7 @@ describe("forecast mutations — delegation + invalidation", () => {
         updateSettingMock.mockRejectedValueOnce(apiError);
         const { result } = renderHook(() => useFormForecastSettings(), { wrapper });
 
-        act(() => result.current.mutate({ use_lead_time: false }));
+        act(() => result.current.mutate({ forecast_method: "MODEL", use_lead_time: false, sales_history_months: 3, safety_window_months: 4 }));
 
         await waitFor(() => expect(result.current.isError).toBe(true));
         expect(result.current.error).toBe(apiError);

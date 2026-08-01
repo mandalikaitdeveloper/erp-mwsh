@@ -127,13 +127,19 @@ export const OutletColumns = ({
                             )}
                         </div>
                     </TooltipTrigger>
-                    <TooltipContent>
-                        <div className="text-xs space-y-0.5">
-                            <p className="font-bold mb-1">Urutan prioritas pemasok:</p>
+                    <TooltipContent variant="light" side="top" className="w-64 overflow-hidden p-0">
+                        <div className="border-b border-border bg-muted/70 px-3 py-2">
+                            <p className="text-[9px] font-black uppercase tracking-widest text-muted-foreground">Prioritas Pemasok</p>
+                            <p className="mt-0.5 text-xs font-bold text-foreground">{supplies.length} gudang</p>
+                        </div>
+                        <div className="space-y-1 px-3 py-2.5">
                             {supplies.map((s) => (
-                                <p key={s.warehouse_slug}>
-                                    <span className="font-mono font-bold">{s.priority}.</span> {s.name}
-                                </p>
+                                <div key={s.warehouse_slug} className="flex items-center gap-2">
+                                    <span className="flex size-5 shrink-0 items-center justify-center rounded-sm border border-border bg-muted text-[9px] font-black tabular-nums text-muted-foreground">
+                                        {s.priority}
+                                    </span>
+                                    <span className="text-xs text-foreground">{s.name}</span>
+                                </div>
                             ))}
                         </div>
                     </TooltipContent>
@@ -169,13 +175,15 @@ export const OutletColumns = ({
                         {ParseDate(row.original.updated_at)}
                     </span>
                 </TooltipTrigger>
-                <TooltipContent>
-                    <p className="text-xs">
-                        Diubah oleh:{" "}
-                        <span className="font-mono font-bold">
-                            {row.original.updated_by ?? "—"}
-                        </span>
-                    </p>
+                <TooltipContent variant="light" side="top" className="w-56 overflow-hidden p-0">
+                    <div className="border-b border-border bg-muted/70 px-3 py-2">
+                        <p className="text-[9px] font-black uppercase tracking-widest text-muted-foreground">Diperbarui</p>
+                        <p className="mt-0.5 text-xs font-bold text-foreground">{ParseDate(row.original.updated_at)}</p>
+                    </div>
+                    <div className="px-3 py-2">
+                        <p className="text-[9px] font-black uppercase tracking-widest text-muted-foreground">Diubah oleh</p>
+                        <p className="mt-0.5 font-mono text-xs font-bold text-foreground">{row.original.updated_by ?? "—"}</p>
+                    </div>
                 </TooltipContent>
             </Tooltip>
         ),
