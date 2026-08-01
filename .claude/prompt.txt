@@ -1,0 +1,55 @@
+/superpowers:brainstorming /start-feature
+  Sekarang saya akan melakukan sebuah perancangan saya tanpa eksekusi untuk membuat module "Inventory:  Finish Goods" core feature dulu dan saya ingin anda selalu diskusikan
+  kesaya terkait fitur, flow, database dan semua layer yang memang perlu anda pahami sehingga kita tidak salah context dan saat development juga tidak terjadi kesalahan.
+
+  SOP gate: '/Users/mandalika/Documents/ERP-FLAMBOYAN/docs/conventions'
+  Refrence Docs:
+  - '/Users/mandalika/Documents/ERP-FLAMBOYAN/apps/api/_temp/inventory/fg/README.md'
+  - '/Users/mandalika/Documents/ERP-FLAMBOYAN/apps/api/_temp/inventory/fg/frontend-integration.md'
+
+  Dan selalu membaca SKILLS SOP dalam perancangan sehingga anda bisa mengikuti SOP secara ketat.
+
+  Invoke skills SOP:
+  /backend-dev-flow
+  /backend-database
+  /backend-schema-dto
+  /backend-service
+  /backend-controller-routes
+  /backend-type-safety
+  /backend-code-review
+  /backend-security-review
+  /backend-testing
+
+
+## 
+/start-feature 
+/brainstorming
+
+Saya akan mencoba untuk melanjutkan proses pengembangan fitur module terkait FE Suppliers. Kita akan mulai melakukan perancangan dan planning mulai dari Flow, PRD, ERD hingga spec yang dibutuhkan. Kita akan memulai untuk berdiskusi sehingga kita bisa menyamakan context yang akan kita kerjakan. 
+
+SOP gate: @docs/conventions/ 
+
+References: 
+- (Api) 
+
+Dan selalu membaca SKILLS SOP dalam perancangan sehingga anda bisa mengikuti SOP secara ketat. @.agents/ 
+
+Berikan saran dan kita pastikan diskusi dengan matang dan berikan beberapa pertanyaan yang sesuai untuk menentukan bagaimana module ini dibagun. Jangan sampai anda halucinate sehingga menyebabkan ketidak sesuaian flow. 
+
+## REVIEW
+Sekarang saya ingin anda membantu saya untuk melakukan review code dengan skills dan SOP lalu dokumen plan dan spec yang sesuai untuk menjaga quality of code. 
+
+Docs: 
+- @docs/superpowers/plans/2026-07-17-warehouse-detail-outlets-card-grid.md 
+- @docs/superpowers/specs/2026-07-17-warehouse-detail-outlets-design.md 
+- @apps/api/docs/application/warehouse/frontend-integration.md 
+
+[codebase]: 
+@apps/web/src/app/(application)/warehouse/index.tsx 
+@apps/web/src/features/warehouse/ 
+
+Atau di plans itu anda hanya melakukan Task 5 bagian review code
+
+Invoke skills:
+/code-review
+/frontend-code-review
