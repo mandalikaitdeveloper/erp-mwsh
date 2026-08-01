@@ -61,6 +61,8 @@ const CATALOG = {
     adjust: { key: "forecast:adjust", description: "Override manual forecast & safety ratio per FG" },
     finalize: { key: "forecast:finalize", description: "Finalize/lock periode forecast, reset periode" },
     settingsManage: { key: "forecast:settings", description: "Ubah pengaturan global forecast (lead_time toggle)" },
+    acuanManage: { key: "forecast:acuan-manage", description: "Kelola persentase ACUAN forecast" },
+    edarManage: { key: "forecast:edar-manage", description: "Kelola persentase EDAR forecast" },
   },
   warehouse: {
     read: { key: "warehouse:read", description: "Lihat data gudang" },
