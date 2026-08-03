@@ -1,11 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
+import { readdir } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
 import { Client } from "pg";
 import { env } from "../../../config/env.js";
 
-const MIGRATION = new URL(
-  "../../../../prisma/migrations/20260803000000_forecast_settings_grouping/migration.sql",
-  import.meta.url,
-);
+const MIGRATIONS_DIRECTORY = new URL("../../../../prisma/migrations/", import.meta.url);
+const TARGET_MIGRATION = "20260803000000_forecast_settings_grouping";
+const CORRECTIVE_MIGRATION = "20260803010000_drop_redundant_forecast_percentage_index";
 
 const schemaName = `test_settings_migration_${process.pid}_${Date.now()}`;
 const client = new Client({ connectionString: env.DATABASE_URL });
@@ -13,37 +14,31 @@ const client = new Client({ connectionString: env.DATABASE_URL });
 beforeAll(async () => {
   await client.connect();
   await client.query(`CREATE SCHEMA "${schemaName}"`);
-  // Include `public` so pg_trgm / enum types created there resolve.
+  // Extensions remain installed in public; all application objects are created
+  // in this isolated schema by the real migration chain.
   await client.query(`SET search_path TO "${schemaName}", public`);
 
-  // Pre-state: tables the migration extends, matching the schema BEFORE this
-  // migration (no group/percentage/history models, no ACUAN/group/role columns).
-  await client.query(`
-    CREATE TABLE "finish_goods" (
-      "id" VARCHAR(36) PRIMARY KEY,
-      "code" VARCHAR(40) NOT NULL,
-      "name" VARCHAR(200) NOT NULL,
-      "status" VARCHAR(20) NOT NULL DEFAULT 'ACTIVE',
-      "deleted_at" TIMESTAMP(3)
-    );
-    CREATE TABLE "finish_good_forecast_params" (
-      "fg_id" VARCHAR(36) PRIMARY KEY,
-      "z_value" DECIMAL(5,2),
-      "lead_time" INTEGER,
-      "distribution_percentage" DECIMAL(5,2) NOT NULL DEFAULT 0,
-      "safety_percentage" DECIMAL(5,2) NOT NULL DEFAULT 0,
-      "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-      "updated_at" TIMESTAMP(3) NOT NULL
-    );
-    CREATE TABLE "forecast_settings" (
-      "id" INTEGER PRIMARY KEY,
-      "use_lead_time" BOOLEAN NOT NULL DEFAULT false,
-      "updated_by" VARCHAR(100),
-      "updated_at" TIMESTAMP(3) NOT NULL
-    );
-  `);
+  const migrationDirectories = (await readdir(fileURLToPath(MIGRATIONS_DIRECTORY), {
+    withFileTypes: true,
+  }))
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name)
+    .sort();
+
+  const migrationsBeforeTarget = migrationDirectories.filter(
+    (directory) => directory < TARGET_MIGRATION,
+  );
+  expect(migrationsBeforeTarget.length).toBeGreaterThan(0);
+  for (const directory of migrationsBeforeTarget) {
+    const migration = new URL(`${directory}/migration.sql`, MIGRATIONS_DIRECTORY);
+    await client.query(await Bun.file(migration).text());
+  }
 
   // Seed rows that must survive the migration untouched.
+  await client.query(
+    `INSERT INTO "finish_goods" ("id","code","slug","name","updated_at")
+     VALUES ('fg-seed-1', 'FG-SEED-1', 'fg-seed-1', 'FG Seed 1', now())`,
+  );
   await client.query(
     `INSERT INTO "finish_good_forecast_params"
        ("fg_id","z_value","lead_time","distribution_percentage","safety_percentage","updated_at")
@@ -54,7 +49,12 @@ beforeAll(async () => {
      VALUES (1, true, 'seed@test.local', now())`,
   );
 
-  await client.query(await Bun.file(MIGRATION).text());
+  await client.query(
+    await Bun.file(new URL(`${TARGET_MIGRATION}/migration.sql`, MIGRATIONS_DIRECTORY)).text(),
+  );
+  await client.query(
+    await Bun.file(new URL(`${CORRECTIVE_MIGRATION}/migration.sql`, MIGRATIONS_DIRECTORY)).text(),
+  );
 });
 
 afterAll(async () => {
@@ -134,6 +134,7 @@ describe("Migration: forecast_settings_grouping preservation", () => {
     ).rows.map((r) => r.indexname);
     expect(indexes).toContain("forecast_groups_name_key_key");
     expect(indexes).toContain("forecast_percentages_year_month_key");
+    expect(indexes).not.toContain("forecast_percentages_year_month_idx");
     expect(indexes).toContain("forecast_config_histories_group_id_created_at_idx");
   });
 

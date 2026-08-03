@@ -60,7 +60,7 @@ const CATALOG = {
     run: { key: "forecast:run", description: "Jalankan forecast engine" },
     adjust: { key: "forecast:adjust", description: "Override manual forecast & safety ratio per FG" },
     finalize: { key: "forecast:finalize", description: "Finalize/lock periode forecast, reset periode" },
-    settingsManage: { key: "forecast:settings", description: "Ubah pengaturan global forecast (lead_time toggle)" },
+    settingsManage: { key: "forecast:settings", description: "Kelola pengaturan, grouping, dan growth forecast" },
     acuanManage: { key: "forecast:acuan-manage", description: "Kelola persentase ACUAN forecast" },
     edarManage: { key: "forecast:edar-manage", description: "Kelola persentase EDAR forecast" },
   },

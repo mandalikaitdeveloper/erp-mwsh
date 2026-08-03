@@ -1,9 +1,10 @@
 // src/middleware/permission.ts
 import type { MiddlewareHandler } from 'hono';
+import type { PermissionKey } from '@erp/shared/rbac/permissions';
 import { ForbiddenError } from '../lib/errors.js';
 import type { RequestUser } from '../types/index.js';
 
-export const requirePerm = (key: string): MiddlewareHandler<{ Variables: { user: RequestUser } }> =>
+export const requirePerm = (key: PermissionKey): MiddlewareHandler<{ Variables: { user: RequestUser } }> =>
   async (c, next) => {
     const user = c.get('user');
     // System positions bypass per-key checks — access must not depend on the
@@ -18,7 +19,7 @@ export const requirePerm = (key: string): MiddlewareHandler<{ Variables: { user:
     await next();
   };
 
-export const requireAnyPerm = (...keys: string[]): MiddlewareHandler<{ Variables: { user: RequestUser } }> =>
+export const requireAnyPerm = (...keys: PermissionKey[]): MiddlewareHandler<{ Variables: { user: RequestUser } }> =>
   async (c, next) => {
     const user = c.get('user');
     if (user?.is_system || keys.some((key) => user?.perms?.includes(key))) {

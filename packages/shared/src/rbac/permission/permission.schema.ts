@@ -6,8 +6,3 @@ export const ResponsePermissionItemSchema = z.object({
   module: z.string({ message: 'Modul harus berupa teks' }).max(100, 'Modul maksimal 100 karakter'),
 });
 export type ResponsePermissionItemDTO = z.infer<typeof ResponsePermissionItemSchema>;
-
-export const ResponsePermissionSchema = z.object({
-  data: z.array(ResponsePermissionItemSchema, { message: 'Data harus berupa array' }),
-});
-export type ResponsePermissionDTO = z.infer<typeof ResponsePermissionSchema>;
