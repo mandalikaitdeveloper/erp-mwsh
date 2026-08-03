@@ -11,12 +11,24 @@ dist/
 **/.env.*
 !**/.env.example
 
-# External AI tooling (Google Antigravity/Gemini, OpenCode) — local, not part
-# of the monorepo source. Managed by those tools, kept out of git
+# Local AI tooling. Keep only the repository instruction entry points tracked:
+# AGENTS.md, CLAUDE.md, and .claude/CLAUDE.md.
+.agents/
+.codegraph/
+.cursor/
+.gemini/
+.kilo/
+.kilocode/
+.opencode/
+.qwen/
+.roo/
+.superpowers/
+.windsurf/
+.continue/
+.aider*
+GEMINI.md
 
-# AI agent config/skills (Claude Code + vendored copies for other tools) —
-# local, not part of the monorepo source. Ignoring the whole directory means
-# any nested .gitignore allow-list inside .claude/ or .agents/ no longer has
-# effect (git won't descend into an ignored dir to check it) — that's
-# expected, not a bug.
+.claude/*
+!.claude/CLAUDE.md
+
 bun.lock
