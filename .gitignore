@@ -11,10 +11,19 @@ dist/
 **/.env.*
 !**/.env.example
 
-# Local AI tooling. Keep only the repository instruction entry points tracked:
+# Local AI tooling. Keep only these repository instruction entry points tracked:
 # AGENTS.md, CLAUDE.md, and .claude/CLAUDE.md.
 .agents/
+.aider*
+.anthropic/
+.chatgpt/
+.claude/*
+!.claude/CLAUDE.md
+.cline/
 .codegraph/
+.codex/
+.continue/
+.copilot/
 .cursor/
 .gemini/
 .kilo/
@@ -24,11 +33,6 @@ dist/
 .roo/
 .superpowers/
 .windsurf/
-.continue/
-.aider*
 GEMINI.md
-
-.claude/*
-!.claude/CLAUDE.md
 
 bun.lock
