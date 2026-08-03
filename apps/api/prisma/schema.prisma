@@ -253,16 +253,27 @@ model FinishGood {
 }
 
 model FinishGoodForecastParam {
-  fg_id                   String   @id
-  z_value                 Decimal? @default(1.65) @db.Decimal(5, 2)
-  lead_time               Int?     @default(30)
-  distribution_percentage Decimal  @default(0) @db.Decimal(5, 2)
-  safety_percentage       Decimal  @default(0) @db.Decimal(5, 2)
-  created_at              DateTime @default(now())
-  updated_at              DateTime @updatedAt
+  fg_id                            String       @id
+  z_value                          Decimal?     @default(1.65) @db.Decimal(5, 2)
+  lead_time                        Int?         @default(30)
+  reference_distribution_percentage Decimal?     @db.Decimal(5, 2)
+  distribution_percentage           Decimal      @default(0) @db.Decimal(5, 2)
+  safety_percentage                 Decimal      @default(0) @db.Decimal(5, 2)
+  forecast_group_id                 String?      @db.VarChar(36)
+  forecast_role                     ForecastRole?
+  mirror_source_fg_id               String?      @db.VarChar(36)
+  created_at                        DateTime     @default(now())
+  updated_at                        DateTime     @updatedAt
 
-  fg FinishGood @relation(fields: [fg_id], references: [id], onDelete: Cascade)
+  fg             FinishGood                @relation(fields: [fg_id], references: [id], onDelete: Cascade)
+  forecast_group ForecastGroup?            @relation(fields: [forecast_group_id], references: [id], onDelete: SetNull)
+  mirror_source  FinishGoodForecastParam?  @relation("ForecastParamMirror", fields: [mirror_source_fg_id], references: [fg_id], onDelete: SetNull)
+  mirror_targets FinishGoodForecastParam[] @relation("ForecastParamMirror")
 
+  @@index([forecast_group_id])
+  @@index([forecast_role])
+  @@index([mirror_source_fg_id])
+  @@index([forecast_group_id, forecast_role])
   @@map("finish_good_forecast_params")
 }
 
@@ -320,12 +331,65 @@ model FGSafetyStock {
 }
 
 model ForecastSetting {
-  id            Int      @id @default(1)
-  use_lead_time Boolean  @default(false)
-  updated_by    String?  @db.VarChar(100)
-  updated_at    DateTime @updatedAt
+  id                   Int            @id @default(1)
+  use_lead_time        Boolean        @default(false)
+  forecast_method      ForecastMethod @default(MODEL)
+  sales_history_months Int            @default(3)
+  safety_window_months Int            @default(4)
+  updated_by           String?        @db.VarChar(100)
+  updated_at           DateTime       @updatedAt
 
   @@map("forecast_settings")
+}
+
+model ForecastGroup {
+  id         String    @id @default(uuid())
+  name       String    @db.VarChar(100)
+  name_key   String    @unique @db.VarChar(100)
+  is_others  Boolean   @default(false)
+  version    Int       @default(1)
+  created_by String?   @db.VarChar(100)
+  updated_by String?   @db.VarChar(100)
+  created_at DateTime  @default(now())
+  updated_at DateTime  @updatedAt
+
+  members FinishGoodForecastParam[]
+
+  @@index([is_others, updated_at])
+  @@map("forecast_groups")
+}
+
+model ForecastPercentage {
+  id         Int      @id @default(autoincrement())
+  year       Int      @db.SmallInt
+  month      Int      @db.SmallInt
+  value      Decimal  @db.Decimal(7, 2)
+  updated_by String?  @db.VarChar(100)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  @@unique([year, month])
+  @@index([year, month])
+  @@map("forecast_percentages")
+}
+
+model ForecastConfigHistory {
+  id          Int                    @id @default(autoincrement())
+  entity_type ForecastHistoryEntity
+  entity_id   String?                @db.VarChar(36)
+  action      ForecastHistoryAction
+  before      Json?
+  after       Json?
+  group_id    String?                @db.VarChar(36)
+  actor_email String                 @db.VarChar(100)
+  reason      String?                @db.VarChar(500)
+  created_at  DateTime               @default(now())
+
+  @@index([created_at])
+  @@index([entity_type, created_at])
+  @@index([group_id, created_at])
+  @@index([actor_email, created_at])
+  @@map("forecast_config_histories")
 }
 
 model FGSheetSyncFailure {
@@ -715,4 +779,30 @@ enum ForecastModel {
   ETS
   THETA
   AUTO
+}
+
+enum ForecastMethod {
+  MODEL
+  PERCENTAGE
+}
+
+enum ForecastRole {
+  ANCHOR
+  MIRROR
+  FULL_ATOM
+  INDEPENDENT
+}
+
+enum ForecastHistoryEntity {
+  SETTINGS
+  GROUP
+  PERCENTAGE
+  BOOTSTRAP
+}
+
+enum ForecastHistoryAction {
+  CREATE
+  UPDATE
+  DELETE
+  CONFIRM
 }
