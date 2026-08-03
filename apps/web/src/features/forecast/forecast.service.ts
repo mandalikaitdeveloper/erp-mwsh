@@ -11,7 +11,6 @@ import {
     type ResponseForecastCountDTO,
     type ResponseForecastResetDTO,
 } from "@erp/shared/forecast/forecast.schema";
-import { type RequestForecastSettingDTO, type ResponseForecastSettingDTO } from "@erp/shared/forecast/settings/settings.schema";
 
 const BASE = "/forecast";
 
@@ -85,9 +84,3 @@ export const bulkReset = (
     body: Required<Pick<RequestForecastDTO, "fg_slugs" | "month" | "year">>,
 ): Promise<ResponseForecastResetDTO> =>
     apiFetch<ResponseForecastResetDTO>(`${BASE}/bulk-reset`, { method: "PATCH", json: body });
-
-export const getSetting = (): Promise<ResponseForecastSettingDTO> =>
-    apiFetch<ResponseForecastSettingDTO>(`${BASE}/settings`);
-
-export const updateSetting = (body: RequestForecastSettingDTO): Promise<ResponseForecastSettingDTO> =>
-    apiFetch<ResponseForecastSettingDTO>(`${BASE}/settings`, { method: "PUT", json: body });

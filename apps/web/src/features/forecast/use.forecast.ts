@@ -14,7 +14,6 @@ import {
     type ResponseForecastResetDTO,
     type ResponseForecastMutationDTO,
 } from "@erp/shared/forecast/forecast.schema";
-import { type ResponseForecastSettingDTO, type RequestForecastSettingDTO } from "@erp/shared/forecast/settings/settings.schema";
 import type { z } from "zod";
 import { forecastQueries, forecastKeys, getCurrentPeriod } from "./forecast.queries";
 import * as forecastService from "./forecast.service";
@@ -33,10 +32,6 @@ export function useForecast(params: QueryForecastDTO) {
         isFetching: list.isFetching,
         refetch: list.refetch,
     };
-}
-
-export function useForecastSetting() {
-    return useQuery(forecastQueries.setting());
 }
 
 export function useForecastQuery(params: QueryForecastDTO) {
@@ -327,20 +322,5 @@ export function useFormForecastSafetyRatio() {
             invalidate();
         },
         onError: (err) => setError({ message: err.message || "Gagal memperbarui safety ratio" }),
-    });
-}
-
-export function useFormForecastSettings() {
-    const setNotif = useSetAtom(notificationAtom);
-    const setError = useSetAtom(errorAtom);
-    const invalidate = useInvalidateForecast();
-    return useMutation<ResponseForecastSettingDTO, ApiClientError, RequestForecastSettingDTO>({
-        mutationKey: ["forecast", "settings"],
-        mutationFn: (body) => forecastService.updateSetting(body),
-        onSuccess: () => {
-            setNotif({ title: "Pengaturan Forecast", message: "Pengaturan disimpan" });
-            invalidate();
-        },
-        onError: (err) => setError({ message: err.message || "Gagal menyimpan pengaturan" }),
     });
 }

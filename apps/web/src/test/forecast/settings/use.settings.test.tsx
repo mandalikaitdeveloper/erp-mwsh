@@ -1,0 +1,232 @@
+/** @vitest-environment jsdom */
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { renderHook, waitFor, act } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { Provider as JotaiProvider } from "jotai";
+import { createStore } from "jotai/vanilla";
+import type { ReactNode } from "react";
+import { errorAtom } from "@/shared/store";
+import { ApiClientError } from "@/lib/api";
+
+const getGlobalSettingsMock = vi.fn();
+const listGroupsMock = vi.fn();
+const getGroupMock = vi.fn();
+const listFgOptionsMock = vi.fn();
+const getPercentagesMock = vi.fn();
+const listHistoryMock = vi.fn();
+const updateGlobalSettingsMock = vi.fn();
+const createGroupMock = vi.fn();
+const updateGroupMock = vi.fn();
+const deleteGroupMock = vi.fn();
+const updatePercentagesMock = vi.fn();
+const previewBootstrapMock = vi.fn();
+const confirmBootstrapMock = vi.fn();
+
+vi.mock("@/features/forecast/settings/settings.service", () => ({
+    getGlobalSettings: (...a: unknown[]) => getGlobalSettingsMock(...a),
+    listGroups: (...a: unknown[]) => listGroupsMock(...a),
+    getGroup: (...a: unknown[]) => getGroupMock(...a),
+    listFgOptions: (...a: unknown[]) => listFgOptionsMock(...a),
+    getPercentages: (...a: unknown[]) => getPercentagesMock(...a),
+    listHistory: (...a: unknown[]) => listHistoryMock(...a),
+    updateGlobalSettings: (...a: unknown[]) => updateGlobalSettingsMock(...a),
+    createGroup: (...a: unknown[]) => createGroupMock(...a),
+    updateGroup: (...a: unknown[]) => updateGroupMock(...a),
+    deleteGroup: (...a: unknown[]) => deleteGroupMock(...a),
+    updatePercentages: (...a: unknown[]) => updatePercentagesMock(...a),
+    previewBootstrap: (...a: unknown[]) => previewBootstrapMock(...a),
+    confirmBootstrap: (...a: unknown[]) => confirmBootstrapMock(...a),
+}));
+
+const navigateMock = vi.fn();
+let searchState: Record<string, unknown> = {};
+
+vi.mock("@tanstack/react-router", () => ({
+    useNavigate: () => navigateMock,
+    useSearch: () => searchState,
+}));
+
+import {
+    useFormSettingsGlobal,
+    useFormSettingsGroup,
+    useFormSettingsPercentages,
+    useActionSettingsBootstrap,
+    useGlobalSettings,
+    useGroups,
+    useGroup,
+    useGroupsQuery,
+} from "@/features/forecast/settings/use.settings";
+import { settingsKeys } from "@/features/forecast/settings/settings.queries";
+import type { ResponseForecastSettingDTO } from "@erp/shared/forecast/settings/settings.schema";
+import type { ResponseForecastGroupDTO } from "@erp/shared/forecast/settings/group.schema";
+
+function makeWrapper() {
+    const store = createStore();
+    const qc = new QueryClient({
+        defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+    const wrapper = ({ children }: { children: ReactNode }) => (
+        <QueryClientProvider client={qc}>
+            <JotaiProvider store={store}>{children}</JotaiProvider>
+        </QueryClientProvider>
+    );
+    return { store, qc, wrapper };
+}
+
+const settingResponse: ResponseForecastSettingDTO = {
+    forecast_method: "MODEL",
+    use_lead_time: true,
+    sales_history_months: 3,
+    safety_window_months: 4,
+    updated_by: "tester@example.com",
+    updated_at: new Date("2026-07-30T00:00:00.000Z"),
+};
+
+afterEach(() => {
+    vi.resetAllMocks();
+    searchState = {};
+});
+
+describe("useFormSettingsGlobal", () => {
+    it("has explicit ApiClientError generic and invalidates global key on success", async () => {
+        updateGlobalSettingsMock.mockResolvedValueOnce(settingResponse);
+        const { qc, wrapper } = makeWrapper();
+        qc.setQueryData(settingsKeys.global(), settingResponse);
+        const { result } = renderHook(() => useFormSettingsGlobal(), { wrapper });
+        act(() => {
+            result.current.mutate({ forecast_method: "MODEL", use_lead_time: false, sales_history_months: 3, safety_window_months: 4 });
+        });
+        await waitFor(() => expect(result.current.isSuccess).toBe(true));
+        expect(updateGlobalSettingsMock).toHaveBeenCalled();
+        expect(qc.getQueryState(settingsKeys.global())?.isInvalidated).toBe(true);
+    });
+
+    it("writes the API error message to errorAtom on failure", async () => {
+        updateGlobalSettingsMock.mockRejectedValueOnce(
+            new ApiClientError(403, "Permission required: forecast:settings"),
+        );
+        const { store, wrapper } = makeWrapper();
+        const { result } = renderHook(() => useFormSettingsGlobal(), { wrapper });
+        act(() => {
+            result.current.mutate({ forecast_method: "MODEL", use_lead_time: false, sales_history_months: 3, safety_window_months: 4 });
+        });
+        await waitFor(() => expect(result.current.isError).toBe(true));
+        expect(store.get(errorAtom)).toEqual({
+            message: "Permission required: forecast:settings",
+        });
+    });
+});
+
+describe("useFormSettingsGroup", () => {
+    it("create uses explicit ResponseForecastGroupDTO generic and invalidates groups key", async () => {
+        const groupResponse = { id: "g-1", name: "G", is_others: false, version: 1, members: [], diagnostics: [], totals: { edar: 0, acuan: 0 }, created_at: new Date(), updated_at: new Date() } as ResponseForecastGroupDTO;
+        createGroupMock.mockResolvedValueOnce(groupResponse);
+        const { qc, wrapper } = makeWrapper();
+        qc.setQueryData(settingsKeys.groups({ page: 1, take: 25 }), { items: [], total: 0, page: 1, take: 25, query: {} });
+        const { result } = renderHook(() => useFormSettingsGroup(), { wrapper });
+        act(() => {
+            result.current.create.mutate({ name: "G", is_others: false, members: [] });
+        });
+        await waitFor(() => expect(result.current.create.isSuccess).toBe(true));
+        expect(createGroupMock).toHaveBeenCalledWith({ name: "G", is_others: false, members: [] });
+        expect(qc.getQueryState(settingsKeys.groups({ page: 1, take: 25 }))?.isInvalidated).toBe(true);
+    });
+
+    it("update passes id and version-bearing body and invalidates group detail", async () => {
+        const groupResponse = { id: "g-1", name: "G", is_others: false, version: 2, members: [], diagnostics: [], totals: { edar: 0, acuan: 0 }, created_at: new Date(), updated_at: new Date() } as ResponseForecastGroupDTO;
+        updateGroupMock.mockResolvedValueOnce(groupResponse);
+        const { qc, wrapper } = makeWrapper();
+        qc.setQueryData(settingsKeys.group("g-1"), groupResponse);
+        const { result } = renderHook(() => useFormSettingsGroup(), { wrapper });
+        act(() => {
+            result.current.update.mutate({ id: "g-1", body: { name: "G", is_others: false, version: 2, members: [] } });
+        });
+        await waitFor(() => expect(result.current.update.isSuccess).toBe(true));
+        expect(updateGroupMock).toHaveBeenCalledWith("g-1", { name: "G", is_others: false, version: 2, members: [] });
+        expect(qc.getQueryState(settingsKeys.group("g-1"))?.isInvalidated).toBe(true);
+    });
+
+    it("delete invalidates groups list on success", async () => {
+        deleteGroupMock.mockResolvedValueOnce({ message: "ok" });
+        const { qc, wrapper } = makeWrapper();
+        qc.setQueryData(settingsKeys.groups({ page: 1, take: 25 }), { items: [], total: 0, page: 1, take: 25, query: {} });
+        const { result } = renderHook(() => useFormSettingsGroup(), { wrapper });
+        act(() => {
+            result.current.remove.mutate({ id: "g-1" });
+        });
+        await waitFor(() => expect(result.current.remove.isSuccess).toBe(true));
+        expect(deleteGroupMock).toHaveBeenCalledWith("g-1");
+        expect(qc.getQueryState(settingsKeys.groups({ page: 1, take: 25 }))?.isInvalidated).toBe(true);
+    });
+});
+
+describe("useFormSettingsPercentages", () => {
+    it("invalidates percentages key on success", async () => {
+        updatePercentagesMock.mockResolvedValueOnce([]);
+        const { qc, wrapper } = makeWrapper();
+        qc.setQueryData(settingsKeys.percentages({ year: 2026 }), []);
+        const { result } = renderHook(() => useFormSettingsPercentages(), { wrapper });
+        act(() => {
+            result.current.mutate({ year: 2026, values: [{ month: 1, value: 5 }] });
+        });
+        await waitFor(() => expect(result.current.isSuccess).toBe(true));
+        expect(qc.getQueryState(settingsKeys.percentages({ year: 2026 }))?.isInvalidated).toBe(true);
+    });
+});
+
+describe("useActionSettingsBootstrap", () => {
+    it("confirm invalidates groups key on success", async () => {
+        confirmBootstrapMock.mockResolvedValueOnce({ groups: [], diagnostics: [] });
+        const { qc, wrapper } = makeWrapper();
+        qc.setQueryData(settingsKeys.groups({ page: 1, take: 25 }), { items: [], total: 0, page: 1, take: 25, query: {} });
+        const { result } = renderHook(() => useActionSettingsBootstrap(), { wrapper });
+        act(() => {
+            result.current.confirm.mutate({ groups: [{ name: "G", is_others: false, members: [] }] });
+        });
+        await waitFor(() => expect(result.current.confirm.isSuccess).toBe(true));
+        expect(qc.getQueryState(settingsKeys.groups({ page: 1, take: 25 }))?.isInvalidated).toBe(true);
+    });
+});
+
+describe("useGlobalSettings / useGroups / useGroup query key scoping", () => {
+    it("useGlobalSettings reads the global key", async () => {
+        getGlobalSettingsMock.mockResolvedValueOnce(settingResponse);
+        const { wrapper } = makeWrapper();
+        const { result } = renderHook(() => useGlobalSettings(), { wrapper });
+        await waitFor(() => expect(result.current.isSuccess).toBe(true));
+        expect(getGlobalSettingsMock).toHaveBeenCalled();
+    });
+
+    it("useGroups reads the scoped groups key", async () => {
+        listGroupsMock.mockResolvedValueOnce({ items: [], total: 0, page: 1, take: 25, query: {} });
+        const { wrapper } = makeWrapper();
+        const { result } = renderHook(() => useGroups({ page: 1, take: 25 }), { wrapper });
+        await waitFor(() => expect(result.current.isSuccess).toBe(true));
+        expect(listGroupsMock).toHaveBeenCalledWith({ page: 1, take: 25 });
+    });
+
+    it("useGroup with undefined id uses skipToken and reads no detail", async () => {
+        const { wrapper } = makeWrapper();
+        const { result } = renderHook(() => useGroup(undefined), { wrapper });
+        await waitFor(() => expect(result.current.isLoading).toBe(false));
+        expect(getGroupMock).not.toHaveBeenCalled();
+    });
+
+    it("useGroup with id reads the detail key", async () => {
+        getGroupMock.mockResolvedValueOnce({ id: "g-1", name: "G", is_others: false, version: 1, members: [], diagnostics: [], totals: { edar: 0, acuan: 0 }, created_at: new Date(), updated_at: new Date() } as ResponseForecastGroupDTO);
+        const { wrapper } = makeWrapper();
+        const { result } = renderHook(() => useGroup("g-1"), { wrapper });
+        await waitFor(() => expect(result.current.isSuccess).toBe(true));
+        expect(getGroupMock).toHaveBeenCalledWith("g-1");
+    });
+});
+
+describe("useGroupsQuery wrapper", () => {
+    it("flattens items into data and exposes meta", async () => {
+        listGroupsMock.mockResolvedValueOnce({ items: [{ id: "g-1", name: "G", is_others: false, version: 1, member_count: 0, warning_count: 0, totals: { edar: 0, acuan: 0 }, updated_at: new Date() }], total: 1, page: 1, take: 25, query: {} });
+        const { wrapper } = makeWrapper();
+        const { result } = renderHook(() => useGroupsQuery({ page: 1, take: 25 }), { wrapper });
+        await waitFor(() => expect(result.current.data).toHaveLength(1));
+        expect(result.current.meta?.total).toBe(1);
+    });
+});

@@ -1,0 +1,133 @@
+import { Trash2 } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from "@/components/ui/select";
+import { FORECAST_ROLE, type ForecastRoleDTO } from "@erp/shared";
+import type {
+    RequestForecastGroupMemberDTO,
+} from "@erp/shared/forecast/settings/group.schema";
+
+interface BootstrapMemberRowProps {
+    member: RequestForecastGroupMemberDTO;
+    groupMembers: RequestForecastGroupMemberDTO[];
+    onPatch: (patch: Partial<RequestForecastGroupMemberDTO>) => void;
+    onRemove: () => void;
+}
+
+function formatValue(value: unknown): string {
+    return value === null || value === undefined ? "" : String(value);
+}
+
+export function BootstrapMemberRow({ member, groupMembers, onPatch, onRemove }: BootstrapMemberRowProps) {
+    const mirrorCandidates = groupMembers.filter((m) => m.fg_slug !== member.fg_slug);
+
+    const handleAcuan = (value: string) => {
+        onPatch({
+            reference_distribution_percentage: value === "" ? null : Number(value),
+        });
+    };
+
+    const handleEdar = (value: string) => {
+        onPatch({ distribution_percentage: Number(value) });
+    };
+
+    return (
+        <div className="flex flex-col gap-2 rounded-md border border-border bg-card p-3">
+            <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0 flex-1">
+                    <div className="truncate text-xs font-bold text-foreground">{member.fg_slug}</div>
+                </div>
+                <button
+                    type="button"
+                    onClick={onRemove}
+                    className="flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                    aria-label={`Hapus ${member.fg_slug}`}
+                >
+                    <Trash2 className="size-3.5" />
+                </button>
+            </div>
+
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <div className="space-y-1">
+                    <Label className="text-[9px] font-extrabold uppercase text-muted-foreground">Role</Label>
+                    <Select
+                        value={member.role ?? "none"}
+                        onValueChange={(value) =>
+                            onPatch({ role: value === "none" ? null : (value as ForecastRoleDTO) })
+                        }
+                    >
+                        <SelectTrigger className="h-8 w-full text-xs">
+                            <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="none">—</SelectItem>
+                            {FORECAST_ROLE.map((role) => (
+                                <SelectItem key={role} value={role} className="text-xs">
+                                    {role}
+                                </SelectItem>
+                            ))}
+                        </SelectContent>
+                    </Select>
+                </div>
+
+                {member.role === "MIRROR" && (
+                    <div className="space-y-1">
+                        <Label className="text-[9px] font-extrabold uppercase text-muted-foreground">
+                            Sumber Mirror
+                        </Label>
+                        <Select
+                            value={member.mirror_source_fg_slug ?? "none"}
+                            onValueChange={(value) =>
+                                onPatch({ mirror_source_fg_slug: value === "none" ? null : value })
+                            }
+                        >
+                            <SelectTrigger className="h-8 w-full text-xs">
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="none">—</SelectItem>
+                                {mirrorCandidates.map((m) => (
+                                    <SelectItem key={m.fg_slug} value={m.fg_slug} className="text-xs">
+                                        {m.fg_slug}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+                    </div>
+                )}
+
+                <div className="space-y-1">
+                    <Label className="text-[9px] font-extrabold uppercase text-muted-foreground">ACUAN (%)</Label>
+                    <Input
+                        type="number"
+                        min={0}
+                        max={200}
+                        step={0.01}
+                        value={formatValue(member.reference_distribution_percentage)}
+                        onChange={(e) => handleAcuan(e.target.value)}
+                        className="h-8 text-xs"
+                    />
+                </div>
+
+                <div className="space-y-1">
+                    <Label className="text-[9px] font-extrabold uppercase text-muted-foreground">EDAR (%)</Label>
+                    <Input
+                        type="number"
+                        min={0}
+                        max={200}
+                        step={0.01}
+                        value={formatValue(member.distribution_percentage)}
+                        onChange={(e) => handleEdar(e.target.value)}
+                        className="h-8 text-xs"
+                    />
+                </div>
+            </div>
+        </div>
+    );
+}

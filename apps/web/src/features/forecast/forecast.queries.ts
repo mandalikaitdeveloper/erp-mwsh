@@ -5,7 +5,6 @@ import type { QueryForecastDTO } from "@erp/shared/forecast/forecast.schema";
 export const forecastKeys = {
     all: ["forecast"] as const,
     list: (params: QueryForecastDTO) => [...forecastKeys.all, "list", params] as const,
-    setting: () => [...forecastKeys.all, "settings"] as const,
     runStatus: (jobId: string) => [...forecastKeys.all, "run", jobId] as const,
 };
 
@@ -35,11 +34,6 @@ export const forecastQueries = {
         queryOptions({
             queryKey: forecastKeys.list(params),
             queryFn: () => forecastService.list(params),
-        }),
-    setting: () =>
-        queryOptions({
-            queryKey: forecastKeys.setting(),
-            queryFn: () => forecastService.getSetting(),
         }),
     runStatus: (jobId: string) =>
         queryOptions({

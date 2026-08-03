@@ -3,14 +3,12 @@ import { QueryClient } from "@tanstack/react-query";
 
 vi.mock("@/features/forecast/forecast.service", () => ({
     list: vi.fn(),
-    getSetting: vi.fn(),
 }));
 
 import * as forecastService from "@/features/forecast/forecast.service";
 import { forecastQueries, forecastKeys, normalizeForecastQuery } from "@/features/forecast/forecast.queries";
 
 const listMock = vi.mocked(forecastService.list);
-const settingMock = vi.mocked(forecastService.getSetting);
 
 const params = {
     page: 2,
@@ -26,9 +24,6 @@ describe("forecastKeys", () => {
     it("builds a stable list key with params", () => {
         expect(forecastKeys.list(params)).toEqual(["forecast", "list", params]);
     });
-    it("builds a settings key without params", () => {
-        expect(forecastKeys.setting()).toEqual(["forecast", "settings"]);
-    });
 });
 
 describe("forecastQueries", () => {
@@ -40,16 +35,6 @@ describe("forecastQueries", () => {
         });
         await queryClient.fetchQuery(forecastQueries.list(params));
         expect(listMock).toHaveBeenCalledWith(params);
-    });
-
-    it("delegates setting to the service", async () => {
-        settingMock.mockResolvedValueOnce({ use_lead_time: false, updated_by: null, updated_at: new Date() } as never);
-
-        const queryClient = new QueryClient({
-            defaultOptions: { queries: { retry: false } },
-        });
-        await queryClient.fetchQuery(forecastQueries.setting());
-        expect(settingMock).toHaveBeenCalled();
     });
 });
 

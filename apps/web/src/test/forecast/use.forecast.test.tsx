@@ -9,18 +9,15 @@ import type { ReactNode } from "react";
 const listMock = vi.fn();
 const runMock = vi.fn();
 const getRunStatusMock = vi.fn();
-const getSettingMock = vi.fn();
 const manualUpdateMock = vi.fn();
 const upsertSafetyRatioMock = vi.fn();
 const finalizeMock = vi.fn();
 const deleteByPeriodMock = vi.fn();
 const resetByFgMock = vi.fn();
 const bulkResetMock = vi.fn();
-const updateSettingMock = vi.fn();
 
 vi.mock("@/features/forecast/forecast.service", () => ({
     list: (...a: unknown[]) => listMock(...a),
-    getSetting: (...a: unknown[]) => getSettingMock(...a),
     run: (...a: unknown[]) => runMock(...a),
     getRunStatus: (...a: unknown[]) => getRunStatusMock(...a),
     manualUpdate: (...a: unknown[]) => manualUpdateMock(...a),
@@ -29,7 +26,6 @@ vi.mock("@/features/forecast/forecast.service", () => ({
     deleteByPeriod: (...a: unknown[]) => deleteByPeriodMock(...a),
     resetByFg: (...a: unknown[]) => resetByFgMock(...a),
     bulkReset: (...a: unknown[]) => bulkResetMock(...a),
-    updateSetting: (...a: unknown[]) => updateSettingMock(...a),
 }));
 
 const navigateMock = vi.fn();
@@ -58,7 +54,6 @@ import {
     useForecastRunStatus,
     useFormForecastManualUpdate,
     useFormForecastSafetyRatio,
-    useFormForecastSettings,
 } from "@/features/forecast/use.forecast";
 import { forecastKeys, forecastQueries } from "@/features/forecast/forecast.queries";
 import { ApiClientError } from "@/lib/api";
@@ -69,7 +64,6 @@ import type {
     ResponseForecastMutationDTO,
     ResponseForecastResetDTO,
 } from "@erp/shared/forecast/forecast.schema";
-import { type RequestForecastSettingDTO, type ResponseForecastSettingDTO } from "@erp/shared/forecast/settings/settings.schema";
 
 function makeWrapper() {
     const store = createStore();
@@ -97,14 +91,6 @@ const normalizedParams = {
 const forecastCacheKey = forecastKeys.list(normalizedParams);
 const resetResponse: ResponseForecastResetDTO = { forecast: 1, safety_stock: 1, skipped_count: 0 };
 const mutationResponse: ResponseForecastMutationDTO = { message: "ok" };
-const settingResponse: ResponseForecastSettingDTO = {
-    forecast_method: "MODEL",
-    use_lead_time: true,
-    sales_history_months: 3,
-    safety_window_months: 4,
-    updated_by: "tester@example.com",
-    updated_at: new Date("2026-07-30T00:00:00.000Z"),
-};
 
 function seedForecastCache(qc: QueryClient): void {
     qc.setQueryData(forecastCacheKey, { items: [] });
@@ -451,28 +437,6 @@ describe("forecast mutations — delegation + invalidation", () => {
         expectForecastCacheInvalidated(qc);
     });
 
-    it("settings delegates the exact body and invalidates Forecast and settings caches", async () => {
-        const { store, qc, wrapper } = makeWrapper();
-        const body: RequestForecastSettingDTO = { forecast_method: "MODEL", use_lead_time: true, sales_history_months: 3, safety_window_months: 4 };
-        seedForecastCache(qc);
-        qc.setQueryData(forecastKeys.setting(), settingResponse);
-        updateSettingMock.mockResolvedValueOnce(settingResponse);
-        const { result } = renderHook(() => useFormForecastSettings(), { wrapper });
-
-        act(() => result.current.mutate(body));
-
-        await waitFor(() => expect(updateSettingMock).toHaveBeenCalledTimes(1));
-        expect(updateSettingMock).toHaveBeenCalledWith(body);
-        await waitFor(() => expect(result.current.isSuccess).toBe(true));
-        expect(result.current.data).toEqual(settingResponse);
-        expect(store.get(notificationAtom)).toEqual({
-            title: "Pengaturan Forecast",
-            message: "Pengaturan disimpan",
-        });
-        expectForecastCacheInvalidated(qc);
-        expect(qc.getQueryState(forecastKeys.setting())?.isInvalidated).toBe(true);
-    });
-
     it("finalize exposes ApiClientError and writes its message to errorAtom", async () => {
         const { store, wrapper } = makeWrapper();
         const apiError = new ApiClientError(409, "Periode sudah finalized", { code: "CONFLICT" });
@@ -536,23 +500,6 @@ describe("forecast mutations — delegation + invalidation", () => {
         await waitFor(() => expect(result.current.isError).toBe(true));
         expect(result.current.error).toBe(apiError);
         expect(store.get(errorAtom)).toEqual({ message: "Safety ratio tidak valid" });
-    });
-
-    it("settings exposes ApiClientError and writes its message to errorAtom", async () => {
-        const { store, wrapper } = makeWrapper();
-        const apiError = new ApiClientError(403, "Permission required: forecast:settings-manage", {
-            code: "FORBIDDEN",
-        });
-        updateSettingMock.mockRejectedValueOnce(apiError);
-        const { result } = renderHook(() => useFormForecastSettings(), { wrapper });
-
-        act(() => result.current.mutate({ forecast_method: "MODEL", use_lead_time: false, sales_history_months: 3, safety_window_months: 4 }));
-
-        await waitFor(() => expect(result.current.isError).toBe(true));
-        expect(result.current.error).toBe(apiError);
-        expect(store.get(errorAtom)).toEqual({
-            message: "Permission required: forecast:settings-manage",
-        });
     });
 
     it("preserves ApiClientError on failure", async () => {
