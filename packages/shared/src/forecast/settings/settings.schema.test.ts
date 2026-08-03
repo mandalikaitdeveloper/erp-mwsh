@@ -71,10 +71,53 @@ describe("Forecast Settings contracts", () => {
         fg_slug: "fg-100",
         role: "ANCHOR",
         mirror_source_fg_slug: null,
-        reference_distribution_percentage: 101,
+        reference_distribution_percentage: 200.01,
         distribution_percentage: 0,
       }],
     }).success).toBe(false);
+  });
+
+  test.each([0, 100, 125, 200])("accepts Forecast member percentage value %s", (value) => {
+    expect(RequestForecastGroupSchema.safeParse({
+      name: "EDP 100",
+      is_others: false,
+      members: [{
+        fg_slug: "fg-100",
+        role: "ANCHOR",
+        mirror_source_fg_slug: null,
+        reference_distribution_percentage: value,
+        distribution_percentage: value,
+      }],
+    }).success).toBe(true);
+  });
+
+  test.each([-0.01, 200.01])("rejects Forecast member percentage value %s", (value) => {
+    expect(RequestForecastGroupSchema.safeParse({
+      name: "EDP 100",
+      is_others: false,
+      members: [{
+        fg_slug: "fg-100",
+        role: "ANCHOR",
+        mirror_source_fg_slug: null,
+        reference_distribution_percentage: value,
+        distribution_percentage: value,
+      }],
+    }).success).toBe(false);
+  });
+
+  test.each(["GROUP", "BOOTSTRAP"] as const)("accepts 200 in %s history snapshots", (kind) => {
+    const members = [{
+      fg_slug: "fg-100",
+      role: "ANCHOR" as const,
+      mirror_source_fg_slug: null,
+      reference_distribution_percentage: 200,
+      distribution_percentage: 200,
+    }];
+    const snapshot = kind === "GROUP"
+      ? { kind, name: "EDP 100", is_others: false, version: 1, members }
+      : { kind, groups: [{ name: "EDP 100", is_others: false, members }] };
+
+    expect(ForecastConfigSnapshotSchema.safeParse(snapshot).success).toBe(true);
   });
 
   test("composes group create and update variants only at the consumer", () => {

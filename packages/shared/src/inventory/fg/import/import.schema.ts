@@ -40,9 +40,10 @@ export const FGImportRowSchema = z.object({
   [FG_IMPORT_HEADERS.distribution]: z.coerce
     .number()
     .min(0)
+    .max(200)
     .optional()
     .default(0),
-  [FG_IMPORT_HEADERS.safety]: z.coerce.number().min(0).optional().default(0),
+  [FG_IMPORT_HEADERS.safety]: z.coerce.number().min(0).max(200).optional().default(0),
   [FG_IMPORT_HEADERS.zValue]: z.coerce.number().min(0).optional(),
   [FG_IMPORT_HEADERS.leadTime]: z.coerce.number().int().min(1).optional(),
 });

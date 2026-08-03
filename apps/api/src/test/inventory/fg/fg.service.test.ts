@@ -28,7 +28,11 @@ afterEach(cleanupFG);
 
 describe("fgService.create", () => {
     test("creates FG with forecast_param", async () => {
-        const result = await fgService.create(BASE_FG, ACTOR);
+        const result = await fgService.create({
+            ...BASE_FG,
+            distribution_percentage: 125,
+            safety_percentage: 150,
+        }, ACTOR);
 
         expect(result.code).toBe("TEST-FG-001");
         expect(result.slug).toBe("test-fg-001");
@@ -39,6 +43,8 @@ describe("fgService.create", () => {
         expect(result.forecast_param).not.toBeNull();
         expect(result.forecast_param?.z_value).toBe(1.65);
         expect(result.forecast_param?.lead_time).toBe(30);
+        expect(result.forecast_param?.distribution_percentage).toBe(125);
+        expect(result.forecast_param?.safety_percentage).toBe(150);
     });
 
     test("z_value/lead_time explicitly null → stored as null, response falls back to defaults", async () => {
@@ -92,6 +98,47 @@ describe("fgService.update", () => {
         const result = await fgService.update("test-fg-001", { z_value: 2.05, lead_time: 21 }, ACTOR);
         expect(result.forecast_param?.z_value).toBe(2.05);
         expect(result.forecast_param?.lead_time).toBe(21);
+    });
+
+    test("updates EDAR and SAFETY independently and preserves omitted fields", async () => {
+        await fgService.create({
+            ...BASE_FG,
+            distribution_percentage: 125,
+            safety_percentage: 150,
+        }, ACTOR);
+
+        const edarUpdate = await fgService.update(
+            "test-fg-001",
+            { distribution_percentage: 175 },
+            ACTOR,
+        );
+        expect(edarUpdate.forecast_param?.distribution_percentage).toBe(175);
+        expect(edarUpdate.forecast_param?.safety_percentage).toBe(150);
+
+        const safetyUpdate = await fgService.update(
+            "test-fg-001",
+            { safety_percentage: 180 },
+            ACTOR,
+        );
+        expect(safetyUpdate.forecast_param?.distribution_percentage).toBe(175);
+        expect(safetyUpdate.forecast_param?.safety_percentage).toBe(180);
+    });
+
+    test("explicit null resets only the supplied percentage to zero", async () => {
+        await fgService.create({
+            ...BASE_FG,
+            distribution_percentage: 125,
+            safety_percentage: 150,
+        }, ACTOR);
+
+        const result = await fgService.update(
+            "test-fg-001",
+            { distribution_percentage: null },
+            ACTOR,
+        );
+
+        expect(result.forecast_param?.distribution_percentage).toBe(0);
+        expect(result.forecast_param?.safety_percentage).toBe(150);
     });
 
     test("explicit null on z_value/lead_time resets to default (not coerced to 0)", async () => {

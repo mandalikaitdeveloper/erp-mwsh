@@ -25,8 +25,8 @@ export const RequestFGSchema = z.object({
   description: z.string().optional(),
   z_value: z.coerce.number().positive().nullable().optional(),
   lead_time: z.coerce.number().int().min(0).nullable().optional(),
-  distribution_percentage: z.coerce.number().min(0).max(100).nullable().optional(),
-  safety_percentage: z.coerce.number().min(0).max(100).nullable().optional(),
+  distribution_percentage: z.coerce.number().min(0).max(200).nullable().optional(),
+  safety_percentage: z.coerce.number().min(0).max(200).nullable().optional(),
 });
 export type RequestFGDTO = {
   code: string;

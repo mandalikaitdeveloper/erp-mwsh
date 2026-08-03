@@ -13,6 +13,7 @@ const FG_PERMS_NO_FORECAST = ALL_PERMS.filter((p) => !p.startsWith("inventory:fg
 let superToken: string;
 let noPermToken: string;
 let noFcstToken: string;
+let inventoryWriterToken: string;
 
 async function cleanupRouteFG() {
     await prisma.finishGood.deleteMany({ where: { code: { startsWith: "RT-" } } });
@@ -43,6 +44,13 @@ beforeAll(async () => {
         perms: FG_PERMS_NO_FORECAST,
         is_system: false,
         email: "superadmin@test.local",
+    });
+    inventoryWriterToken = await encryptAccess({
+        sub: TEST_STAFF_ID,
+        role: "staff",
+        perms: ["inventory:fg:write"],
+        is_system: false,
+        email: "staff@test.local",
     });
     await cleanupRouteFG();
 });
@@ -134,6 +142,26 @@ describe("POST /api/app/inventory/fg", () => {
         expect(body.data.slug).toBe("rt-fg-001");
     });
 
+    test("inventory writer creates EDAR and SAFETY without forecast permissions", async () => {
+        const res = await app.request("/api/app/inventory/fg", {
+            method: "POST",
+            headers: json(inventoryWriterToken),
+            body: JSON.stringify({
+                ...BASE_BODY,
+                distribution_percentage: 125,
+                safety_percentage: 150,
+            }),
+        });
+        expect(res.status).toBe(201);
+
+        const created = await prisma.finishGood.findUniqueOrThrow({
+            where: { code: BASE_BODY.code },
+            include: { forecast_param: true },
+        });
+        expect(created.forecast_param?.distribution_percentage.toNumber()).toBe(125);
+        expect(created.forecast_param?.safety_percentage.toNumber()).toBe(150);
+    });
+
     test("400 on duplicate code", async () => {
         await createFG();
         const res = await app.request("/api/app/inventory/fg", {
@@ -151,6 +179,7 @@ describe("POST /api/app/inventory/fg", () => {
             body:    JSON.stringify(BASE_BODY),
         });
         expect(res.status).toBe(403);
+        expect(await prisma.finishGood.count({ where: { code: BASE_BODY.code } })).toBe(0);
     });
 
     test("422 on missing required field", async () => {
@@ -189,6 +218,46 @@ describe("PATCH /api/app/inventory/fg/:slug", () => {
         expect(res.status).toBe(200);
         const body = (await res.json()) as { data: { name: string } };
         expect(body.data.name).toBe("Updated Name");
+    });
+
+    test("inventory writer updates EDAR and SAFETY without forecast permissions", async () => {
+        await createFG({ distribution_percentage: 25, safety_percentage: 30 });
+        const res = await app.request("/api/app/inventory/fg/rt-fg-001", {
+            method: "PATCH",
+            headers: json(inventoryWriterToken),
+            body: JSON.stringify({
+                distribution_percentage: 125,
+                safety_percentage: 150,
+            }),
+        });
+        expect(res.status).toBe(200);
+
+        const updated = await prisma.finishGood.findUniqueOrThrow({
+            where: { code: BASE_BODY.code },
+            include: { forecast_param: true },
+        });
+        expect(updated.forecast_param?.distribution_percentage.toNumber()).toBe(125);
+        expect(updated.forecast_param?.safety_percentage.toNumber()).toBe(150);
+    });
+
+    test("403 without inventory write preserves EDAR and SAFETY", async () => {
+        await createFG({ distribution_percentage: 25, safety_percentage: 30 });
+        const res = await app.request("/api/app/inventory/fg/rt-fg-001", {
+            method: "PATCH",
+            headers: json(noPermToken),
+            body: JSON.stringify({
+                distribution_percentage: 125,
+                safety_percentage: 150,
+            }),
+        });
+        expect(res.status).toBe(403);
+
+        const unchanged = await prisma.finishGood.findUniqueOrThrow({
+            where: { code: BASE_BODY.code },
+            include: { forecast_param: true },
+        });
+        expect(unchanged.forecast_param?.distribution_percentage.toNumber()).toBe(25);
+        expect(unchanged.forecast_param?.safety_percentage.toNumber()).toBe(30);
     });
 
     test("404 on unknown slug", async () => {

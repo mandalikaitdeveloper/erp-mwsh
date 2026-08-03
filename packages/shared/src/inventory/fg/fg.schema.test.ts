@@ -23,3 +23,47 @@ describe("FG code spreadsheet safety", () => {
     expect(FGIssuanceImportRowSchema.safeParse({ CODE: code, QTY: 1 }).success).toBe(false);
   });
 });
+
+describe("FG percentage bounds", () => {
+  test.each([0, 100, 125, 200])("accepts CRUD percentage value %s", (value) => {
+    expect(RequestFGSchema.safeParse({
+      code: "FG-001",
+      name: "Test FG",
+      size: 1,
+      distribution_percentage: value,
+      safety_percentage: value,
+    }).success).toBe(true);
+  });
+
+  test.each([-0.01, 200.01])("rejects CRUD percentage value %s", (value) => {
+    expect(RequestFGSchema.safeParse({
+      code: "FG-001",
+      name: "Test FG",
+      size: 1,
+      distribution_percentage: value,
+      safety_percentage: value,
+    }).success).toBe(false);
+  });
+
+  test.each([0, 100, 125, 200])("accepts import percentage value %s", (value) => {
+    expect(FGImportRowSchema.safeParse({
+      CODE: "FG-001",
+      NAME: "Test FG",
+      GENDER: "UNISEX",
+      SIZE: 1,
+      DISTRIBUTION: value,
+      SAFETY: value,
+    }).success).toBe(true);
+  });
+
+  test.each([-0.01, 200.01])("rejects import percentage value %s", (value) => {
+    expect(FGImportRowSchema.safeParse({
+      CODE: "FG-001",
+      NAME: "Test FG",
+      GENDER: "UNISEX",
+      SIZE: 1,
+      DISTRIBUTION: value,
+      SAFETY: value,
+    }).success).toBe(false);
+  });
+});

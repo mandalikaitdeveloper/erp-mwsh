@@ -27,8 +27,8 @@ const groupMemberSnapshotSchema = z.object({
   fg_slug: z.string().min(1).max(150),
   role: ForecastRoleEnumSchema.nullable(),
   mirror_source_fg_slug: z.string().min(1).max(150).nullable(),
-  reference_distribution_percentage: z.number().min(0).max(100).nullable(),
-  distribution_percentage: z.number().min(0).max(100),
+  reference_distribution_percentage: z.number().min(0).max(200).nullable(),
+  distribution_percentage: z.number().min(0).max(200),
 });
 
 const groupSnapshotSchema = z.object({
