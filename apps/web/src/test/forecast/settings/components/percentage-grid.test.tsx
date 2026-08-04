@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import type { ReactNode } from "react";
-import { render, screen } from "@testing-library/react";
+import { render, screen, fireEvent } from "@testing-library/react";
 import { describe, expect, test, vi, beforeEach } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Provider as JotaiProvider } from "jotai";
@@ -32,11 +32,20 @@ const mockPercentages = [
     { year: 2026, month: 12, value: null, updated_by: null, updated_at: null },
 ];
 
+const percentagesQueryState = vi.hoisted(() => ({
+    isLoading: false,
+    isError: false,
+    isFetching: false,
+    refetch: vi.fn(),
+}));
+
 vi.mock("@/features/forecast/settings/use.settings", () => ({
     usePercentages: ({ year }: { year: number }) => ({
         data: year === 2026 ? mockPercentages : [],
-        isLoading: false,
-        isError: false,
+        isLoading: percentagesQueryState.isLoading,
+        isError: percentagesQueryState.isError,
+        isFetching: percentagesQueryState.isFetching,
+        refetch: percentagesQueryState.refetch,
     }),
     useFormSettingsPercentages: () => ({
         mutate: updatePercentagesMock,
@@ -60,6 +69,9 @@ describe("PercentageGrid", () => {
     beforeEach(() => {
         vi.clearAllMocks();
         permissionState.permissions = new Set(["forecast:read", "forecast:settings"]);
+        percentagesQueryState.isLoading = false;
+        percentagesQueryState.isError = false;
+        percentagesQueryState.isFetching = false;
     });
 
     test("renders 12 month slots in order", () => {
@@ -84,16 +96,62 @@ describe("PercentageGrid", () => {
         expect(emptyInputs.length).toBeGreaterThan(0);
     });
 
+    test("marks missing values with a distinct warning state", () => {
+        render(<PercentageGrid />, { wrapper });
+        // Feb and Apr..Dec are null in the mock: 10 missing months
+        const warnings = screen.getAllByText(/belum diisi/i);
+        expect(warnings.length).toBe(10);
+    });
+
     test("has a Save button that submits changed growth values", async () => {
         render(<PercentageGrid />, { wrapper });
         const saveBtn = screen.getByRole("button", { name: /simpan/i });
         expect(saveBtn).toBeTruthy();
     });
 
+    test("submits the optional reason together with changed values", () => {
+        render(<PercentageGrid />, { wrapper });
+        const reasonInput = screen.getByLabelText(/alasan perubahan/i);
+        fireEvent.change(reasonInput, { target: { value: "Penyesuaian Q1" } });
+        const janInput = screen.getByDisplayValue("5");
+        fireEvent.change(janInput, { target: { value: "6" } });
+        fireEvent.click(screen.getByRole("button", { name: /simpan/i }));
+        expect(updatePercentagesMock).toHaveBeenCalledWith(
+            { year: 2026, values: [{ month: 1, value: 6 }], reason: "Penyesuaian Q1" },
+            expect.anything(),
+        );
+    });
+
+    test("omits the reason when it is left blank", () => {
+        render(<PercentageGrid />, { wrapper });
+        const janInput = screen.getByDisplayValue("5");
+        fireEvent.change(janInput, { target: { value: "6" } });
+        fireEvent.click(screen.getByRole("button", { name: /simpan/i }));
+        expect(updatePercentagesMock).toHaveBeenCalledWith(
+            { year: 2026, values: [{ month: 1, value: 6 }] },
+            expect.anything(),
+        );
+    });
+
     test("hides Save button when user lacks forecast:settings", () => {
         permissionState.permissions = new Set(["forecast:read"]);
         render(<PercentageGrid />, { wrapper });
         expect(screen.queryByRole("button", { name: /simpan/i })).toBeNull();
+    });
+
+    test("disables month inputs when user lacks forecast:settings", () => {
+        permissionState.permissions = new Set(["forecast:read"]);
+        render(<PercentageGrid />, { wrapper });
+        const inputs = screen.getAllByRole("spinbutton") as HTMLInputElement[];
+        expect(inputs.length).toBe(12);
+        inputs.forEach((input) => expect(input.disabled).toBe(true));
+    });
+
+    test("keeps month inputs editable for forecast:settings users", () => {
+        render(<PercentageGrid />, { wrapper });
+        const inputs = screen.getAllByRole("spinbutton") as HTMLInputElement[];
+        expect(inputs.length).toBe(12);
+        inputs.forEach((input) => expect(input.disabled).toBe(false));
     });
 
     test("preserves local edits on mutation error", async () => {
@@ -105,5 +163,39 @@ describe("PercentageGrid", () => {
     test("shows year selector", () => {
         render(<PercentageGrid />, { wrapper });
         expect(screen.getByText("2026")).toBeTruthy();
+    });
+
+    test("disables next-year navigation at the 2100 upper bound", () => {
+        render(<PercentageGrid />, { wrapper });
+        const nextBtn = screen.getByRole("button", { name: /tahun berikutnya/i }) as HTMLButtonElement;
+        for (let i = 0; i < 100 && !nextBtn.disabled; i++) {
+            fireEvent.click(nextBtn);
+        }
+        expect(screen.getByText("2100")).toBeTruthy();
+        expect(nextBtn.disabled).toBe(true);
+    });
+
+    test("disables prev-year navigation at the 2000 lower bound", () => {
+        render(<PercentageGrid />, { wrapper });
+        const prevBtn = screen.getByRole("button", { name: /tahun sebelumnya/i }) as HTMLButtonElement;
+        for (let i = 0; i < 100 && !prevBtn.disabled; i++) {
+            fireEvent.click(prevBtn);
+        }
+        expect(screen.getByText("2000")).toBeTruthy();
+        expect(prevBtn.disabled).toBe(true);
+    });
+
+    test("shows a panel-level skeleton during the initial load", () => {
+        percentagesQueryState.isLoading = true;
+        const { container } = render(<PercentageGrid />, { wrapper });
+        expect(container.querySelectorAll('[data-slot="skeleton"]').length).toBeGreaterThan(0);
+    });
+
+    test("shows an error state with a retry action that refetches", () => {
+        percentagesQueryState.isError = true;
+        render(<PercentageGrid />, { wrapper });
+        expect(screen.getByText("Data growth bulanan gagal dimuat.")).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: /coba lagi/i }));
+        expect(percentagesQueryState.refetch).toHaveBeenCalled();
     });
 });

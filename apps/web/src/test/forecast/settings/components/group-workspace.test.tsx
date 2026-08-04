@@ -42,6 +42,13 @@ const groupFormState = vi.hoisted(() => {
     return state;
 });
 
+const groupsQueryState = vi.hoisted(() => ({
+    isLoading: false,
+    isError: false,
+    isFetching: false,
+    refetch: vi.fn(),
+}));
+
 vi.mock("@/features/forecast/settings/use.settings", () => ({
     useGroups: () => ({ data: groupsMock, isLoading: false, isError: false }),
     useGroup: (id: string | undefined) => ({
@@ -50,7 +57,12 @@ vi.mock("@/features/forecast/settings/use.settings", () => ({
         refetch: groupFormState.refetchGroup,
     }),
     useGroupsQuery: () => ({
-        data: groupsMock.items, meta: groupsMock, isLoading: false, isError: false,
+        data: groupsMock.items,
+        meta: groupsMock,
+        isLoading: groupsQueryState.isLoading,
+        isError: groupsQueryState.isError,
+        isFetching: groupsQueryState.isFetching,
+        refetch: groupsQueryState.refetch,
     }),
     useFgOptionsQuery: () => ({
         data: [
@@ -105,6 +117,10 @@ describe("GroupWorkspace", () => {
         permissionState.permissions = new Set(["forecast:read", "forecast:settings"]);
         groupFormState.conflict = false;
         groupFormState.refetchGroup.mockReset();
+        groupsQueryState.isLoading = false;
+        groupsQueryState.isError = false;
+        groupsQueryState.isFetching = false;
+        groupsQueryState.refetch.mockReset();
     });
 
     test("renders group list and workspace title", () => {
@@ -143,6 +159,20 @@ describe("GroupWorkspace", () => {
     test("renders without crashing when no data", () => {
         render(<GroupWorkspace />, { wrapper });
         expect(screen.getByText("Parfum A")).toBeTruthy();
+    });
+
+    test("shows a panel-level skeleton during the initial load", () => {
+        groupsQueryState.isLoading = true;
+        const { container } = render(<GroupWorkspace />, { wrapper });
+        expect(container.querySelectorAll('[data-slot="skeleton"]').length).toBeGreaterThan(0);
+    });
+
+    test("shows an error state with a retry action that refetches the group list", () => {
+        groupsQueryState.isError = true;
+        render(<GroupWorkspace />, { wrapper });
+        expect(screen.getByText("Grup FG gagal dimuat.")).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: /coba lagi/i }));
+        expect(groupsQueryState.refetch).toHaveBeenCalled();
     });
 
     test("shows a conflict banner with reload and keep options on a 409 update", () => {

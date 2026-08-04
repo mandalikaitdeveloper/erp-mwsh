@@ -257,4 +257,18 @@ describe("HistoryPanel", () => {
         render(<HistoryPanel />);
         expect(screen.getByText("Riwayat konfigurasi gagal dimuat.")).toBeTruthy();
     });
+
+    test("shows a panel-level skeleton during the initial load", () => {
+        historyQueryMock.value = { ...queryResult([]), isLoading: true };
+        const { container } = render(<HistoryPanel />);
+        expect(container.querySelectorAll('[data-slot="skeleton"]').length).toBeGreaterThan(0);
+    });
+
+    test("error state retry action refetches the history query", () => {
+        const refetch = vi.fn();
+        historyQueryMock.value = { ...queryResult([]), isError: true, refetch };
+        render(<HistoryPanel />);
+        fireEvent.click(screen.getByRole("button", { name: /coba lagi/i }));
+        expect(refetch).toHaveBeenCalled();
+    });
 });

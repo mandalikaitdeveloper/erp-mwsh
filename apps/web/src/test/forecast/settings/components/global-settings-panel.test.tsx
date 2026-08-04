@@ -25,11 +25,21 @@ const mockSetting = {
     updated_by: "tester@example.com",
     updated_at: new Date("2026-07-30T00:00:00.000Z"),
 };
+
+const globalQueryState = vi.hoisted(() => ({
+    isLoading: false,
+    isError: false,
+    isFetching: false,
+    refetch: vi.fn(),
+}));
+
 vi.mock("@/features/forecast/settings/use.settings", () => ({
     useGlobalSettings: () => ({
-        data: mockSetting,
-        isLoading: false,
-        isError: false,
+        data: globalQueryState.isLoading || globalQueryState.isError ? undefined : mockSetting,
+        isLoading: globalQueryState.isLoading,
+        isError: globalQueryState.isError,
+        isFetching: globalQueryState.isFetching,
+        refetch: globalQueryState.refetch,
     }),
     useFormSettingsGlobal: () => ({
         mutate: updateGlobalSettingsMock,
@@ -53,6 +63,9 @@ describe("GlobalSettingsPanel", () => {
     beforeEach(() => {
         vi.clearAllMocks();
         permissionState.permissions = new Set(["forecast:read", "forecast:settings"]);
+        globalQueryState.isLoading = false;
+        globalQueryState.isError = false;
+        globalQueryState.isFetching = false;
     });
 
     test("renders MODEL as active and PERCENTAGE as disabled", () => {
@@ -96,5 +109,19 @@ describe("GlobalSettingsPanel", () => {
     test("renders panel title", () => {
         render(<GlobalSettingsPanel />, { wrapper });
         expect(screen.getByText("Global & Engine")).toBeTruthy();
+    });
+
+    test("shows a panel-level skeleton during the initial load", () => {
+        globalQueryState.isLoading = true;
+        const { container } = render(<GlobalSettingsPanel />, { wrapper });
+        expect(container.querySelectorAll('[data-slot="skeleton"]').length).toBeGreaterThan(0);
+    });
+
+    test("shows an error state with a retry action that refetches", () => {
+        globalQueryState.isError = true;
+        render(<GlobalSettingsPanel />, { wrapper });
+        expect(screen.getByText("Pengaturan global gagal dimuat.")).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: /coba lagi/i }));
+        expect(globalQueryState.refetch).toHaveBeenCalled();
     });
 });

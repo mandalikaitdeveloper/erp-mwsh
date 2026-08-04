@@ -15,6 +15,7 @@ import { GroupMemberEditor } from "./group-member-editor";
 import { GroupDiagnostics } from "./group-diagnostics";
 import { ConflictBanner } from "./conflict-banner";
 import { BootstrapPreviewDialog } from "./bootstrap-preview-dialog";
+import { PanelError, PanelLoading } from "./panel-state";
 import {
     useGroupsQuery,
     useGroup,
@@ -26,7 +27,7 @@ import type { ResponseForecastFgOptionDTO } from "@erp/shared/forecast/settings/
 
 export function GroupWorkspace() {
     const { queryParams, search: groupSearch, setSearch, setPage, setPageSize } = useGroupTableState();
-    const { data: groups, meta: groupsMeta, isLoading, isError } = useGroupsQuery(queryParams);
+    const { data: groups, meta: groupsMeta, isLoading, isError, refetch, isFetching } = useGroupsQuery(queryParams);
     const [selectedId, setSelectedId] = useState<string | null>(null);
     const { data: selectedGroup, refetch: refetchGroup } = useGroup(selectedId ?? undefined);
     const { create, update, remove } = useFormSettingsGroup();
@@ -159,27 +160,24 @@ export function GroupWorkspace() {
 
     if (isLoading) {
         return (
-            <Card className="rounded-md border-border shadow-none">
-                <CardHeader className="flex flex-row items-center gap-3 p-6">
-                    <div className="p-2.5 bg-primary/10 rounded-md">
-                        <Layers className="size-5 text-primary" />
-                    </div>
-                    <div>
-                        <div className="text-base font-bold text-foreground">Grup FG</div>
-                        <p className="text-[11px] text-muted-foreground">Memuat grup...</p>
-                    </div>
-                </CardHeader>
-            </Card>
+            <PanelLoading
+                icon={Layers}
+                title="Grup FG"
+                description="Memuat grup..."
+            />
         );
     }
 
     if (isError) {
         return (
-            <Card className="rounded-md border-border shadow-none">
-                <CardContent className="p-6">
-                    <p className="text-sm text-destructive">Grup FG gagal dimuat.</p>
-                </CardContent>
-            </Card>
+            <PanelError
+                icon={Layers}
+                title="Grup FG"
+                description="Kelola grup Finish Good untuk forecast."
+                message="Grup FG gagal dimuat."
+                onRetry={() => void refetch()}
+                isRetrying={isFetching}
+            />
         );
     }
 

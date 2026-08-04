@@ -28,6 +28,7 @@ import {
   useHistoryTableState,
 } from "@/features/forecast/settings/use.settings";
 import { SnapshotDiff } from "./history-snapshot-diff";
+import { PanelError, PanelLoading } from "./panel-state";
 
 function formatDate(value: Date | string | null | undefined): string {
   if (value === null || value === undefined || value === "") return "—";
@@ -161,38 +162,31 @@ export function HistoryPanel() {
     meta,
     isLoading,
     isError,
+    refetch,
+    isFetching,
   } = useHistoryQuery(queryParams);
   const [expandedId, setExpandedId] = useState<number | null>(null);
 
   if (isLoading) {
     return (
-      <Card className="rounded-md border-border shadow-none">
-        <CardHeader className="flex flex-row items-center gap-3 p-6">
-          <div className="rounded-md bg-primary/10 p-2.5">
-            <History className="size-5 text-primary" />
-          </div>
-          <div>
-            <div className="text-base font-bold text-foreground">
-              Audit History
-            </div>
-            <p className="text-[11px] text-muted-foreground">
-              Memuat riwayat konfigurasi...
-            </p>
-          </div>
-        </CardHeader>
-      </Card>
+      <PanelLoading
+        icon={History}
+        title="Audit History"
+        description="Memuat riwayat konfigurasi..."
+      />
     );
   }
 
   if (isError) {
     return (
-      <Card className="rounded-md border-border shadow-none">
-        <CardContent className="p-6">
-          <p className="text-sm text-destructive">
-            Riwayat konfigurasi gagal dimuat.
-          </p>
-        </CardContent>
-      </Card>
+      <PanelError
+        icon={History}
+        title="Audit History"
+        description="Riwayat perubahan pengaturan, grup, growth, dan bootstrap."
+        message="Riwayat konfigurasi gagal dimuat."
+        onRetry={() => void refetch()}
+        isRetrying={isFetching}
+      />
     );
   }
 

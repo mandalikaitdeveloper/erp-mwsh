@@ -9,6 +9,7 @@ import { CheckboxForm } from "@/components/ui/form/checkbox";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
 import { useGlobalSettings, useFormSettingsGlobal } from "@/features/forecast/settings/use.settings";
+import { PanelError, PanelLoading } from "./panel-state";
 import type { RequestForecastSettingDTO } from "@erp/shared/forecast/settings/settings.schema";
 
 interface GlobalSettingsFormValues {
@@ -18,7 +19,7 @@ interface GlobalSettingsFormValues {
 }
 
 export function GlobalSettingsPanel() {
-    const { data: setting, isLoading, isError } = useGlobalSettings();
+    const { data: setting, isLoading, isError, refetch, isFetching } = useGlobalSettings();
     const updateSettings = useFormSettingsGlobal();
 
     const form = useForm<GlobalSettingsFormValues>({
@@ -41,27 +42,24 @@ export function GlobalSettingsPanel() {
 
     if (isLoading) {
         return (
-            <Card className="rounded-md border-border shadow-none">
-                <CardHeader className="flex flex-row items-center gap-3 p-6">
-                    <div className="p-2.5 bg-primary/10 rounded-md">
-                        <Settings className="size-5 text-primary" />
-                    </div>
-                    <div>
-                        <div className="text-base font-bold text-foreground">Global & Engine</div>
-                        <p className="text-[11px] text-muted-foreground">Memuat pengaturan...</p>
-                    </div>
-                </CardHeader>
-            </Card>
+            <PanelLoading
+                icon={Settings}
+                title="Global & Engine"
+                description="Memuat pengaturan..."
+            />
         );
     }
 
     if (isError || !setting) {
         return (
-            <Card className="rounded-md border-border shadow-none">
-                <CardContent className="p-6">
-                    <p className="text-sm text-destructive">Pengaturan global gagal dimuat.</p>
-                </CardContent>
-            </Card>
+            <PanelError
+                icon={Settings}
+                title="Global & Engine"
+                description="Konfigurasi metode forecast dan jendela waktu."
+                message="Pengaturan global gagal dimuat."
+                onRetry={() => void refetch()}
+                isRetrying={isFetching}
+            />
         );
     }
 

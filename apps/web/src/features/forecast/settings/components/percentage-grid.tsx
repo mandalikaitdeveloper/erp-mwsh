@@ -5,18 +5,28 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/in
 import { Button } from "@/components/ui/button";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
+import { usePermissions } from "@/features/auth/use.permissions";
+import { cn } from "@/lib/utils";
 import { usePercentages, useFormSettingsPercentages } from "@/features/forecast/settings/use.settings";
+import { PanelError, PanelLoading } from "./panel-state";
 import type { ResponseForecastPercentageDTO } from "@erp/shared/forecast/settings/percentage.schema";
 
 const MONTH_LABELS = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
 
+// Mirrors the shared QueryForecastPercentageSchema year bounds (2000..2100).
+const MIN_YEAR = 2000;
+const MAX_YEAR = 2100;
+
 export function PercentageGrid() {
     const [year, setYear] = useState(() => new Date().getFullYear());
-    const { data: percentages, isLoading, isError } = usePercentages({ year });
+    const { data: percentages, isLoading, isError, refetch, isFetching } = usePercentages({ year });
     const updatePercentages = useFormSettingsPercentages();
+    const { has } = usePermissions();
+    const canWrite = has(PERMISSIONS.forecast.settingsManage);
 
     const [localValues, setLocalValues] = useState<Record<number, string>>({});
     const [initialized, setInitialized] = useState(false);
+    const [reason, setReason] = useState("");
 
     useEffect(() => {
         if (percentages && !initialized) {
@@ -62,7 +72,15 @@ export function PercentageGrid() {
         }
 
         if (changedValues.length > 0) {
-            updatePercentages.mutate({ year, values: changedValues });
+            const trimmedReason = reason.trim();
+            updatePercentages.mutate(
+                {
+                    year,
+                    values: changedValues,
+                    ...(trimmedReason ? { reason: trimmedReason } : {}),
+                },
+                { onSuccess: () => setReason("") },
+            );
         }
     };
 
@@ -73,27 +91,24 @@ export function PercentageGrid() {
 
     if (isLoading) {
         return (
-            <Card className="rounded-md border-border shadow-none">
-                <CardHeader className="flex flex-row items-center gap-3 p-6">
-                    <div className="p-2.5 bg-primary/10 rounded-md">
-                        <TrendingUp className="size-5 text-primary" />
-                    </div>
-                    <div>
-                        <div className="text-base font-bold text-foreground">Growth Bulanan</div>
-                        <p className="text-[11px] text-muted-foreground">Memuat data growth...</p>
-                    </div>
-                </CardHeader>
-            </Card>
+            <PanelLoading
+                icon={TrendingUp}
+                title="Growth Bulanan"
+                description="Memuat data growth..."
+            />
         );
     }
 
     if (isError) {
         return (
-            <Card className="rounded-md border-border shadow-none">
-                <CardContent className="p-6">
-                    <p className="text-sm text-destructive">Data growth bulanan gagal dimuat.</p>
-                </CardContent>
-            </Card>
+            <PanelError
+                icon={TrendingUp}
+                title="Growth Bulanan"
+                description="Asumsi pertumbuhan bulanan dalam persen."
+                message="Data growth bulanan gagal dimuat."
+                onRetry={() => void refetch()}
+                isRetrying={isFetching}
+            />
         );
     }
 
@@ -111,7 +126,7 @@ export function PercentageGrid() {
                 </div>
             </CardHeader>
             <CardContent className="border-t border-border p-6">
-                {/* Year Selector */}
+                {/* Year Selector — guarded to the shared 2000..2100 contract */}
                 <div className="mb-4 flex items-center gap-2">
                     <span className="text-sm font-bold text-foreground">{year}</span>
                     <div className="flex gap-1">
@@ -119,7 +134,9 @@ export function PercentageGrid() {
                             type="button"
                             variant="outline"
                             size="xs"
-                            onClick={() => setYear((y) => y - 1)}
+                            aria-label="Tahun sebelumnya"
+                            disabled={year <= MIN_YEAR}
+                            onClick={() => setYear((y) => Math.max(MIN_YEAR, y - 1))}
                             className="h-7 px-2 text-xs"
                         >
                             &lt;
@@ -128,7 +145,9 @@ export function PercentageGrid() {
                             type="button"
                             variant="outline"
                             size="xs"
-                            onClick={() => setYear((y) => y + 1)}
+                            aria-label="Tahun berikutnya"
+                            disabled={year >= MAX_YEAR}
+                            onClick={() => setYear((y) => Math.min(MAX_YEAR, y + 1))}
                             className="h-7 px-2 text-xs"
                         >
                             &gt;
@@ -140,12 +159,13 @@ export function PercentageGrid() {
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                     {MONTH_LABELS.map((label, idx) => {
                         const month = idx + 1;
+                        const isMissing = (localValues[month] ?? "") === "";
                         return (
                             <div key={month} className="space-y-1.5">
                                 <label className="block text-[10px] font-extrabold uppercase text-muted-foreground">
                                     {label}
                                 </label>
-                                <InputGroup>
+                                <InputGroup className={cn(isMissing && "border-warning/25 bg-warning/10")}>
                                     <InputGroupInput
                                         type="number"
                                         min={-100}
@@ -154,10 +174,16 @@ export function PercentageGrid() {
                                         value={localValues[month] ?? ""}
                                         onChange={(e) => handleValueChange(month, e.target.value)}
                                         placeholder={getPlaceholder(month)}
+                                        disabled={!canWrite}
                                         className="h-9 text-sm tabular-nums text-foreground"
                                     />
                                     <InputGroupAddon align="inline-end">%</InputGroupAddon>
                                 </InputGroup>
+                                {isMissing && (
+                                    <span className="block text-[9px] font-bold uppercase tracking-widest text-warning">
+                                        Belum diisi
+                                    </span>
+                                )}
                             </div>
                         );
                     })}
@@ -165,18 +191,39 @@ export function PercentageGrid() {
 
                 {/* Save Action */}
                 <Can perm={PERMISSIONS.forecast.settingsManage}>
-                    <div className="mt-6 flex flex-col gap-3 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-between">
-                        <p className="text-[10px] text-muted-foreground">
-                            Nilai 0% berarti pertumbuhan flat. Kosongkan untuk menghapus.
-                        </p>
-                        <Button
-                            type="button"
-                            onClick={handleSave}
-                            disabled={updatePercentages.isPending}
-                            className="bg-success text-success-foreground hover:bg-success/90"
-                        >
-                            {updatePercentages.isPending ? "Menyimpan..." : "Simpan"}
-                        </Button>
+                    <div className="mt-6 flex flex-col gap-3 border-t border-border pt-4">
+                        <div className="space-y-1.5">
+                            <label
+                                htmlFor="growth-reason"
+                                className="block text-[10px] font-extrabold uppercase text-muted-foreground"
+                            >
+                                Alasan Perubahan (opsional)
+                            </label>
+                            <InputGroup>
+                                <InputGroupInput
+                                    id="growth-reason"
+                                    type="text"
+                                    maxLength={500}
+                                    value={reason}
+                                    onChange={(e) => setReason(e.target.value)}
+                                    placeholder="Alasan perubahan growth..."
+                                    className="h-9 text-sm text-foreground"
+                                />
+                            </InputGroup>
+                        </div>
+                        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                            <p className="text-[10px] text-muted-foreground">
+                                Nilai 0% berarti pertumbuhan flat. Kosongkan untuk menghapus.
+                            </p>
+                            <Button
+                                type="button"
+                                onClick={handleSave}
+                                disabled={updatePercentages.isPending}
+                                className="bg-success text-success-foreground hover:bg-success/90"
+                            >
+                                {updatePercentages.isPending ? "Menyimpan..." : "Simpan"}
+                            </Button>
+                        </div>
                     </div>
                 </Can>
             </CardContent>
