@@ -25,8 +25,8 @@ import type { ResponseForecastGroupMemberDTO } from "@erp/shared/forecast/settin
 import type { ResponseForecastFgOptionDTO } from "@erp/shared/forecast/settings/fg-option.schema";
 
 export function GroupWorkspace() {
-    const { queryParams, search: groupSearch, setSearch } = useGroupTableState();
-    const { data: groups, isLoading, isError } = useGroupsQuery(queryParams);
+    const { queryParams, search: groupSearch, setSearch, setPage, setPageSize } = useGroupTableState();
+    const { data: groups, meta: groupsMeta, isLoading, isError } = useGroupsQuery(queryParams);
     const [selectedId, setSelectedId] = useState<string | null>(null);
     const { data: selectedGroup, refetch: refetchGroup } = useGroup(selectedId ?? undefined);
     const { create, update, remove } = useFormSettingsGroup();
@@ -231,6 +231,17 @@ export function GroupWorkspace() {
                             onSelect={handleSelect}
                             search={groupSearch}
                             onSearchChange={setSearch}
+                            pagination={
+                                groupsMeta
+                                    ? {
+                                          total: groupsMeta.total,
+                                          page: groupsMeta.page,
+                                          take: groupsMeta.take,
+                                          onPageChange: setPage,
+                                          onPageSizeChange: setPageSize,
+                                      }
+                                    : undefined
+                            }
                         />
                     </div>
 

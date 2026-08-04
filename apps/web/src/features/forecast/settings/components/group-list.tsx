@@ -1,8 +1,26 @@
-import { Layers, AlertTriangle, Search } from "lucide-react";
+import { Layers, AlertTriangle, Search, ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { StatusPill } from "@/components/ui/status-pill";
+import { Button } from "@/components/ui/button";
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from "@/components/ui/select";
 import type { ResponseForecastGroupSummaryDTO } from "@erp/shared/forecast/settings/group.schema";
+
+const GROUP_PAGE_SIZES = [25, 50, 100] as const;
+
+interface GroupListPagination {
+    total: number;
+    page: number;
+    take: number;
+    onPageChange: (page: number) => void;
+    onPageSizeChange: (take: number) => void;
+}
 
 interface GroupListProps {
     groups: ResponseForecastGroupSummaryDTO[];
@@ -10,9 +28,20 @@ interface GroupListProps {
     onSelect: (id: string) => void;
     search: string;
     onSearchChange: (value: string) => void;
+    pagination?: GroupListPagination;
 }
 
-export function GroupList({ groups, selectedId, onSelect, search, onSearchChange }: GroupListProps) {
+export function GroupList({
+    groups,
+    selectedId,
+    onSelect,
+    search,
+    onSearchChange,
+    pagination,
+}: GroupListProps) {
+    const totalPages = pagination
+        ? Math.max(1, Math.ceil(pagination.total / pagination.take))
+        : 1;
     return (
         <div className="flex flex-col gap-3">
             {/* Search */}
@@ -76,6 +105,62 @@ export function GroupList({ groups, selectedId, onSelect, search, onSearchChange
                             )}
                         </button>
                     ))}
+                </div>
+            )}
+
+            {/* Pagination */}
+            {pagination && pagination.total > 0 && (
+                <div className="flex items-center justify-between gap-2 border-t border-border pt-3">
+                    <div className="flex items-center gap-1.5">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                            Baris
+                        </span>
+                        <Select
+                            value={pagination.take.toString()}
+                            onValueChange={(v) => pagination.onPageSizeChange(Number(v))}
+                        >
+                            <SelectTrigger size="sm" className="h-7 w-auto gap-1 px-2 text-xs font-bold">
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent align="start" className="min-w-0">
+                                {GROUP_PAGE_SIZES.map((s) => (
+                                    <SelectItem key={s} value={s.toString()} className="text-xs">
+                                        {s}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+                    </div>
+
+                    <div className="flex items-center gap-1.5">
+                        <div className="flex h-7 items-center justify-center rounded-md bg-muted/50 px-2.5 text-xs font-bold tabular-nums text-foreground">
+                            {pagination.page}
+                            <span className="mx-1.5 font-normal text-muted-foreground">/</span>
+                            {totalPages}
+                        </div>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="icon"
+                            className="h-7 w-7 rounded-md shadow-none"
+                            onClick={() => pagination.onPageChange(pagination.page - 1)}
+                            disabled={pagination.page <= 1}
+                            aria-label="Halaman sebelumnya"
+                        >
+                            <ChevronLeft size={14} />
+                        </Button>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="icon"
+                            className="h-7 w-7 rounded-md shadow-none"
+                            onClick={() => pagination.onPageChange(pagination.page + 1)}
+                            disabled={pagination.page >= totalPages}
+                            aria-label="Halaman berikutnya"
+                        >
+                            <ChevronRight size={14} />
+                        </Button>
+                    </div>
                 </div>
             )}
         </div>

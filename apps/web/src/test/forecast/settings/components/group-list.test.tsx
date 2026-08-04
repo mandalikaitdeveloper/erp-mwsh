@@ -86,4 +86,51 @@ describe("GroupList", () => {
         renderList({ groups: [] });
         expect(screen.getByText(/belum ada grup/i)).toBeTruthy();
     });
+
+    test("renders compact pagination and navigates between group pages", () => {
+        const onPageChange = vi.fn();
+        const onPageSizeChange = vi.fn();
+
+        renderList({
+            pagination: {
+                total: 60,
+                page: 2,
+                take: 25,
+                onPageChange,
+                onPageSizeChange,
+            },
+        });
+
+        expect(
+            screen.getAllByText((_, element) => element?.textContent === "2/3").length,
+        ).toBeGreaterThan(0);
+        expect(screen.getByText("Baris")).toBeTruthy();
+
+        fireEvent.click(screen.getByRole("button", { name: /halaman sebelumnya/i }));
+        expect(onPageChange).toHaveBeenCalledWith(1);
+
+        fireEvent.click(screen.getByRole("button", { name: /halaman berikutnya/i }));
+        expect(onPageChange).toHaveBeenCalledWith(3);
+    });
+
+    test("disables unavailable page navigation", () => {
+        renderList({
+            pagination: {
+                total: 2,
+                page: 1,
+                take: 25,
+                onPageChange: vi.fn(),
+                onPageSizeChange: vi.fn(),
+            },
+        });
+
+        expect(
+            (screen.getByRole("button", { name: /halaman sebelumnya/i }) as HTMLButtonElement)
+                .disabled,
+        ).toBe(true);
+        expect(
+            (screen.getByRole("button", { name: /halaman berikutnya/i }) as HTMLButtonElement)
+                .disabled,
+        ).toBe(true);
+    });
 });
