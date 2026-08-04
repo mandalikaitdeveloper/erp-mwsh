@@ -9,7 +9,7 @@ import { DivisionPanel } from "@/features/rbac/division/components";
 import { PositionPanel } from "@/features/rbac/position/components";
 
 export function RbacSettingsPage() {
-    usePageTitle("Pengaturan");
+    usePageTitle("Divisi & Hak Akses");
     const { has } = usePermissions();
     const canDivision = has(PERMISSIONS.system.divisionManage);
     const canPosition = has(PERMISSIONS.system.positionManage);
@@ -27,7 +27,7 @@ export function RbacSettingsPage() {
         <div className="flex flex-col gap-5">
             <div>
                 <h1 className="text-2xl font-bold tracking-tight bg-linear-to-r from-primary to-primary/60 bg-clip-text text-transparent uppercase">
-                    Pengaturan
+                    Divisi & Hak Akses
                 </h1>
                 <p className="text-sm text-muted-foreground font-medium">
                     Kelola struktur organisasi: divisi, posisi (jabatan), dan hak akses.
