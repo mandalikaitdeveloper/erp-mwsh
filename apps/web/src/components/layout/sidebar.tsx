@@ -10,13 +10,15 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { cn } from "@/lib/utils";
 
 /**
  * Sidebar shell — brand, scrollable nav, user footer. Rendered as a fixed column
  * on desktop and inside a Sheet drawer on mobile (see the layout route). `onNavigate`
- * lets the mobile drawer close itself after a link is followed.
+ * lets the mobile drawer close itself after a link is followed. `collapsed` collapses
+ * the desktop rail to icon-only (toggled via the layout route, e.g. ⌘B / Ctrl+B).
  */
-export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
+export function Sidebar({ onNavigate, collapsed = false }: { onNavigate?: () => void; collapsed?: boolean }) {
   const { user } = useAuthQuery();
   const { logout } = useActionAuth();
 
@@ -30,23 +32,25 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
       <div className="pointer-events-none absolute inset-y-0 right-0 hidden w-px bg-gradient-to-b from-transparent via-primary/30 to-transparent lg:block" />
 
       {/* Brand */}
-      <div className="flex h-14 shrink-0 items-center gap-3 px-5">
+      <div className={cn("flex h-14 shrink-0 items-center gap-3 px-5", collapsed && "justify-center px-0")}>
         <span className="grid size-8 place-items-center rounded-md bg-gradient-to-br from-accent to-primary text-[15px] font-black text-primary-foreground shadow-card">
           F
         </span>
-        <div className="flex flex-col leading-none">
-          <span className="text-sm font-bold tracking-tight">
-            ERP Flamboyan
-          </span>
-          <span className="mt-0.5 text-[10px] font-medium uppercase tracking-[0.2em] text-sidebar-foreground/40">
-            v1.0.0
-          </span>
-        </div>
+        {!collapsed && (
+          <div className="flex flex-col leading-none">
+            <span className="text-sm font-bold tracking-tight">
+              ERP Flamboyan
+            </span>
+            <span className="mt-0.5 text-[10px] font-medium uppercase tracking-[0.2em] text-sidebar-foreground/40">
+              v1.0.0
+            </span>
+          </div>
+        )}
       </div>
 
       <div className="mx-5 h-px accent-rule" />
 
-      <SidebarNav onNavigate={onNavigate} />
+      <SidebarNav onNavigate={onNavigate} collapsed={collapsed} />
 
       {/* User chip */}
       <div className="shrink-0 border-t border-white/[0.06] p-3">
@@ -54,20 +58,27 @@ export function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
           <DropdownMenuTrigger asChild>
             <button
               type="button"
-              className="flex w-full items-center gap-3 rounded-md px-2 py-2 text-left transition-colors hover:bg-card/[0.04]"
+              className={cn(
+                "flex w-full items-center gap-3 rounded-md px-2 py-2 text-left transition-colors hover:bg-card/[0.04]",
+                collapsed && "justify-center px-0",
+              )}
             >
               <span className="grid size-9 shrink-0 place-items-center rounded-full bg-sidebar-accent/15 text-xs font-bold text-sidebar-accent ring-1 ring-sidebar-accent/30">
                 {initials}
               </span>
-              <span className="flex min-w-0 flex-1 flex-col leading-tight">
-                <span className="truncate text-[13px] font-semibold">
-                  {user?.profile.first_name} {user?.profile.last_name}
-                </span>
-                <span className="truncate text-[11px] text-sidebar-foreground/45">
-                  {user?.role}
-                </span>
-              </span>
-              <ChevronsUpDown className="size-3.5 text-sidebar-foreground/30" />
+              {!collapsed && (
+                <>
+                  <span className="flex min-w-0 flex-1 flex-col leading-tight">
+                    <span className="truncate text-[13px] font-semibold">
+                      {user?.profile.first_name} {user?.profile.last_name}
+                    </span>
+                    <span className="truncate text-[11px] text-sidebar-foreground/45">
+                      {user?.role}
+                    </span>
+                  </span>
+                  <ChevronsUpDown className="size-3.5 text-sidebar-foreground/30" />
+                </>
+              )}
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent
