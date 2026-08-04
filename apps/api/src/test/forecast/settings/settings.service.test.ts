@@ -484,6 +484,48 @@ describe("forecast settings group aggregate", () => {
         );
     });
 
+    test("rejects inactive or deleted FG on manual group create", async () => {
+        const inactive = await createFg("CREATE-INACTIVE", {
+            status: "PENDING",
+            edar: 100,
+            acuan: 100,
+        });
+        const deleted = await createFg("CREATE-DELETED", {
+            deleted: true,
+            edar: 100,
+            acuan: 100,
+        });
+
+        for (const fg of [inactive, deleted]) {
+            await expect(
+                createGroup(
+                    {
+                        name: `${PREFIX}${fg.code.replace(PREFIX, "")}`,
+                        is_others: false,
+                        members: [
+                            {
+                                fg_slug: fg.slug,
+                                role: "ANCHOR",
+                                mirror_source_fg_slug: null,
+                                reference_distribution_percentage: 100,
+                                distribution_percentage: 100,
+                                safety_percentage: 20,
+                            },
+                        ],
+                    },
+                    ALL_PERMISSIONS,
+                    ACTOR,
+                ),
+            ).rejects.toMatchObject({ statusCode: 400 });
+        }
+
+        expect(
+            await prisma.forecastGroup.count({
+                where: { name_key: { startsWith: PREFIX } },
+            }),
+        ).toBe(0);
+    });
+
     test("keeps persisted inactive members editable as diagnostics", async () => {
         const inactive = await createFg("INACTIVE", { edar: 60, acuan: 60 });
         const active = await createFg("ACTIVE", { edar: 40, acuan: 40 });

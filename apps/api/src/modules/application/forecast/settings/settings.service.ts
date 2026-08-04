@@ -425,7 +425,7 @@ async function validateMembers(
     const rows = slugs.map((slug) => bySlug.get(slug)!);
     for (const member of members) {
         const row = bySlug.get(member.fg_slug)!;
-        const isExistingMember = row.forecast_group_id === groupId;
+        const isExistingMember = groupId !== null && row.forecast_group_id === groupId;
         if (
             !isExistingMember &&
             (row.fg.deleted_at !== null || !eligible.in.includes(row.fg.status))
