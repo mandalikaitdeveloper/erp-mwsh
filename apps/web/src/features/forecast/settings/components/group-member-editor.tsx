@@ -1,7 +1,9 @@
 import { useState, useCallback } from "react";
-import { Search, Plus, Loader2 } from "lucide-react";
-import { Input } from "@/components/ui/input";
+import { Plus, Loader2 } from "lucide-react";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { Button } from "@/components/ui/button";
+import { Separator } from "@/components/ui/separator";
+import { Search } from "lucide-react";
 import { GroupMemberCard } from "./group-member-card";
 import { GroupDiagnostics } from "./group-diagnostics";
 import { Can } from "@/components/auth/can";
@@ -58,11 +60,12 @@ export function GroupMemberEditor({
             <GroupDiagnostics diagnostics={diagnostics} />
 
             {/* Totals */}
-            <div className="flex items-center gap-4 rounded-md bg-muted p-3">
+            <div className="flex items-center gap-5 rounded-md border border-border bg-muted/50 p-3">
                 <div className="flex items-center gap-2">
                     <span className="text-[10px] font-extrabold uppercase text-muted-foreground">Total EDAR</span>
                     <span className="text-sm font-bold tabular-nums text-foreground">{totals.edar}%</span>
                 </div>
+                <Separator orientation="vertical" className="h-5" />
                 <div className="flex items-center gap-2">
                     <span className="text-[10px] font-extrabold uppercase text-muted-foreground">Total ACUAN</span>
                     <span className="text-sm font-bold tabular-nums text-foreground">{totals.acuan}%</span>
@@ -86,16 +89,18 @@ export function GroupMemberEditor({
             {/* FG Search */}
             <Can perm={PERMISSIONS.forecast.settingsManage}>
                 <div className="space-y-2">
-                    <div className="relative">
-                        <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-                        <Input
+                    <InputGroup className="bg-card">
+                        <InputGroupAddon>
+                            <Search className="h-4 w-4 text-muted-foreground" />
+                        </InputGroupAddon>
+                        <InputGroupInput
                             type="text"
                             placeholder="Cari Finish Good..."
                             value={fgSearch}
                             onChange={(e) => setFgSearch(e.target.value)}
-                            className="h-9 pl-8 text-sm"
+                            className="h-9 text-sm"
                         />
-                    </div>
+                    </InputGroup>
 
                     {showResults && (
                         <div className="max-h-56 space-y-1 overflow-y-auto rounded-md border border-border bg-card p-1.5">

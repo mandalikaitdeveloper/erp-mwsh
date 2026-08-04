@@ -193,14 +193,16 @@ export function BootstrapPreviewDialog({ open, onOpenChange }: BootstrapPreviewD
                                                     Others
                                                 </span>
                                             </div>
-                                            <button
+                                            <Button
                                                 type="button"
+                                                variant="ghost"
+                                                size="icon"
                                                 onClick={() => removeGroup(gi)}
-                                                className="flex size-6 items-center justify-center rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                                                className="size-8 shrink-0 rounded-md hover:bg-destructive/10 hover:text-destructive"
                                                 aria-label={`Hapus grup ${group.name}`}
                                             >
                                                 <Trash2 className="size-3.5" />
-                                            </button>
+                                            </Button>
                                         </div>
 
                                         {group.members.length === 0 ? (

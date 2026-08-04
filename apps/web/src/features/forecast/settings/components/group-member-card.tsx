@@ -1,5 +1,7 @@
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import { StatusPill } from "@/components/ui/status-pill";
 import type { ResponseForecastGroupMemberDTO } from "@erp/shared/forecast/settings/group.schema";
 
 interface GroupMemberCardProps {
@@ -29,9 +31,14 @@ export function GroupMemberCard({ member, onRemove }: GroupMemberCardProps) {
                 {/* Role + Mirror + Percentages */}
                 <div className="flex flex-wrap items-center gap-2">
                     {member.role && (
-                        <span className={cn("rounded-full px-2 py-0.5 text-[9px] font-black uppercase tracking-widest", ROLE_STYLES[member.role] || ROLE_STYLES.INDEPENDENT)}>
+                        <StatusPill
+                            className={cn(
+                                "border px-2 py-0.5 text-[9px] font-black uppercase tracking-widest",
+                                ROLE_STYLES[member.role] || ROLE_STYLES.INDEPENDENT,
+                            )}
+                        >
                             {member.role}
-                        </span>
+                        </StatusPill>
                     )}
                     {member.mirror_source_fg_slug && (
                         <span className="text-[10px] text-muted-foreground">
@@ -50,14 +57,16 @@ export function GroupMemberCard({ member, onRemove }: GroupMemberCardProps) {
             </div>
 
             {/* Remove */}
-            <button
+            <Button
                 type="button"
+                variant="ghost"
+                size="icon"
                 onClick={() => onRemove(member.fg_slug)}
-                className="flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                className="size-8 shrink-0 rounded-md hover:bg-destructive/10 hover:text-destructive"
                 aria-label={`Hapus ${member.fg_name}`}
             >
                 <X className="size-4" />
-            </button>
+            </Button>
         </div>
     );
 }

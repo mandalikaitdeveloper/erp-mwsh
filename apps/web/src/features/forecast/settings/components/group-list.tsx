@@ -1,7 +1,7 @@
-import { Layers, Search, AlertTriangle } from "lucide-react";
+import { Layers, AlertTriangle, Search } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
+import { StatusPill } from "@/components/ui/status-pill";
 import type { ResponseForecastGroupSummaryDTO } from "@erp/shared/forecast/settings/group.schema";
 
 interface GroupListProps {
@@ -16,16 +16,18 @@ export function GroupList({ groups, selectedId, onSelect, search, onSearchChange
     return (
         <div className="flex flex-col gap-3">
             {/* Search */}
-            <div className="relative">
-                <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-                <Input
+            <InputGroup className="bg-card">
+                <InputGroupAddon>
+                    <Search className="h-4 w-4 text-muted-foreground" />
+                </InputGroupAddon>
+                <InputGroupInput
                     type="text"
                     placeholder="Cari grup..."
                     value={search}
                     onChange={(e) => onSearchChange(e.target.value)}
-                    className="h-9 pl-8 text-sm"
+                    className="h-9 text-sm"
                 />
-            </div>
+            </InputGroup>
 
             {/* Group list */}
             {groups.length === 0 ? (
@@ -55,9 +57,9 @@ export function GroupList({ groups, selectedId, onSelect, search, onSearchChange
                                 <div className="flex items-center gap-2">
                                     <span className="truncate text-sm font-bold text-foreground">{g.name}</span>
                                     {g.is_others && (
-                                        <Badge variant="secondary" className="rounded-full px-1.5 py-0 text-[9px] font-black uppercase tracking-widest">
+                                        <StatusPill className="border px-1.5 py-0 text-[9px] font-black uppercase tracking-widest">
                                             Others
-                                        </Badge>
+                                        </StatusPill>
                                     )}
                                 </div>
                                 <div className="flex items-center gap-3 text-[10px] text-muted-foreground">
@@ -67,10 +69,10 @@ export function GroupList({ groups, selectedId, onSelect, search, onSearchChange
                                 </div>
                             </div>
                             {g.warning_count > 0 && (
-                                <div className="flex items-center gap-1 rounded-full bg-warning/10 px-2 py-0.5 text-[10px] font-bold text-warning">
-                                    <AlertTriangle className="size-3" />
+                                <StatusPill className="border-warning/25 bg-warning/10 text-warning border px-2 py-0.5 text-[10px] font-black">
+                                    <AlertTriangle className="mr-1 size-3" />
                                     {g.warning_count}
-                                </div>
+                                </StatusPill>
                             )}
                         </button>
                     ))}

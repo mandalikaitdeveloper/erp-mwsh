@@ -1,4 +1,5 @@
 import { AlertTriangle } from "lucide-react";
+import { StatusPill } from "@/components/ui/status-pill";
 import type { ResponseForecastDiagnosticDTO } from "@erp/shared/forecast/settings/group.schema";
 
 interface GroupDiagnosticsProps {
@@ -18,9 +19,9 @@ export function GroupDiagnostics({ diagnostics }: GroupDiagnosticsProps) {
                     <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" />
                     <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2">
-                            <span className="rounded bg-warning/10 px-1.5 py-0.5 text-[9px] font-bold text-warning">
+                            <StatusPill className="border-warning/25 bg-warning/10 text-warning border px-1.5 py-0 text-[9px] font-black">
                                 {d.code}
-                            </span>
+                            </StatusPill>
                             {d.fg_slug && (
                                 <span className="text-[10px] text-muted-foreground">{d.fg_slug}</span>
                             )}

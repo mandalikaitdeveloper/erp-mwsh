@@ -1,9 +1,10 @@
 import { useState, useCallback } from "react";
+import { useForm } from "react-hook-form";
 import { Layers, Plus, Wand2 } from "lucide-react";
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Separator } from "@/components/ui/separator";
+import { InputForm } from "@/components/ui/form/input";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
 import { GroupList } from "./group-list";
@@ -27,15 +28,16 @@ export function GroupWorkspace() {
     const { create, update, remove } = useFormSettingsGroup();
     const [bootstrapOpen, setBootstrapOpen] = useState(false);
 
+    const nameForm = useForm<{ name: string }>({ defaultValues: { name: "" } });
+
     // Local draft state for editing the selected group
-    const [draftName, setDraftName] = useState("");
     const [draftMembers, setDraftMembers] = useState<ResponseForecastGroupMemberDTO[]>([]);
     const [draftInitialized, setDraftInitialized] = useState(false);
     const [isCreating, setIsCreating] = useState(false);
 
     // Initialize draft when selected group changes
     if (selectedGroup && !draftInitialized && !isCreating) {
-        setDraftName(selectedGroup.name);
+        nameForm.reset({ name: selectedGroup.name });
         setDraftMembers(selectedGroup.members);
         setDraftInitialized(true);
     }
@@ -49,12 +51,14 @@ export function GroupWorkspace() {
     const handleCreateNew = useCallback(() => {
         setSelectedId(null);
         setIsCreating(true);
-        setDraftName("");
+        nameForm.reset({ name: "" });
         setDraftMembers([]);
         setDraftInitialized(true);
-    }, []);
+    }, [nameForm]);
 
     const handleSave = useCallback(() => {
+        const name = nameForm.getValues("name").trim();
+        if (!name) return;
         const members = draftMembers.map((m) => ({
             fg_slug: m.fg_slug,
             role: m.role,
@@ -64,14 +68,14 @@ export function GroupWorkspace() {
         }));
 
         if (isCreating) {
-            create.mutate({ name: draftName, is_others: false, members });
+            create.mutate({ name, is_others: false, members });
         } else if (selectedId && selectedGroup) {
             update.mutate({
                 id: selectedId,
-                body: { name: draftName, is_others: selectedGroup.is_others, version: selectedGroup.version, members },
+                body: { name, is_others: selectedGroup.is_others, version: selectedGroup.version, members },
             });
         }
-    }, [draftName, draftMembers, isCreating, selectedId, selectedGroup, create, update]);
+    }, [nameForm, draftMembers, isCreating, selectedId, selectedGroup, create, update]);
 
     const handleDelete = useCallback(() => {
         if (selectedId) {
@@ -195,25 +199,21 @@ export function GroupWorkspace() {
                         {isCreating || selectedId ? (
                             <div className="flex flex-col gap-4">
                                 {/* Group Name */}
-                                <div className="space-y-2">
-                                    <Label className="text-[10px] font-extrabold uppercase text-muted-foreground">
-                                        Nama Grup
-                                    </Label>
-                                    <Input
-                                        type="text"
-                                        value={draftName}
-                                        onChange={(e) => setDraftName(e.target.value)}
-                                        placeholder="Nama grup..."
-                                        className="h-9"
-                                    />
-                                </div>
+                                <InputForm
+                                    control={nameForm.control}
+                                    name="name"
+                                    label="Nama Grup"
+                                    placeholder="Nama grup..."
+                                    required
+                                />
 
                                 {/* Totals */}
-                                <div className="flex items-center gap-4 rounded-md bg-muted p-3">
+                                <div className="flex items-center gap-5 rounded-md border border-border bg-muted/50 p-3">
                                     <div className="flex items-center gap-2">
                                         <span className="text-[10px] font-extrabold uppercase text-muted-foreground">Total EDAR</span>
                                         <span className="text-sm font-bold tabular-nums text-foreground">{totals.edar}%</span>
                                     </div>
+                                    <Separator orientation="vertical" className="h-5" />
                                     <div className="flex items-center gap-2">
                                         <span className="text-[10px] font-extrabold uppercase text-muted-foreground">Total ACUAN</span>
                                         <span className="text-sm font-bold tabular-nums text-foreground">{totals.acuan}%</span>
@@ -249,7 +249,7 @@ export function GroupWorkspace() {
                                         <Button
                                             type="button"
                                             onClick={handleSave}
-                                            disabled={!draftName.trim() || create.isPending || update.isPending}
+                                            disabled={!nameForm.watch("name").trim() || create.isPending || update.isPending}
                                             className="bg-success text-success-foreground hover:bg-success/90"
                                         >
                                             {create.isPending || update.isPending ? "Menyimpan..." : "Simpan Grup"}

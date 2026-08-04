@@ -1,5 +1,6 @@
 import { Trash2 } from "lucide-react";
-import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { Label } from "@/components/ui/label";
 import {
     Select,
@@ -43,14 +44,16 @@ export function BootstrapMemberRow({ member, groupMembers, onPatch, onRemove }: 
                 <div className="min-w-0 flex-1">
                     <div className="truncate text-xs font-bold text-foreground">{member.fg_slug}</div>
                 </div>
-                <button
+                <Button
                     type="button"
+                    variant="ghost"
+                    size="icon"
                     onClick={onRemove}
-                    className="flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                    className="size-8 shrink-0 rounded-md hover:bg-destructive/10 hover:text-destructive"
                     aria-label={`Hapus ${member.fg_slug}`}
                 >
                     <Trash2 className="size-3.5" />
-                </button>
+                </Button>
             </div>
 
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -104,28 +107,34 @@ export function BootstrapMemberRow({ member, groupMembers, onPatch, onRemove }: 
 
                 <div className="space-y-1">
                     <Label className="text-[9px] font-extrabold uppercase text-muted-foreground">ACUAN (%)</Label>
-                    <Input
-                        type="number"
-                        min={0}
-                        max={200}
-                        step={0.01}
-                        value={formatValue(member.reference_distribution_percentage)}
-                        onChange={(e) => handleAcuan(e.target.value)}
-                        className="h-8 text-xs"
-                    />
+                    <InputGroup>
+                        <InputGroupInput
+                            type="number"
+                            min={0}
+                            max={200}
+                            step={0.01}
+                            value={formatValue(member.reference_distribution_percentage)}
+                            onChange={(e) => handleAcuan(e.target.value)}
+                            className="h-8 text-xs"
+                        />
+                        <InputGroupAddon align="inline-end">%</InputGroupAddon>
+                    </InputGroup>
                 </div>
 
                 <div className="space-y-1">
                     <Label className="text-[9px] font-extrabold uppercase text-muted-foreground">EDAR (%)</Label>
-                    <Input
-                        type="number"
-                        min={0}
-                        max={200}
-                        step={0.01}
-                        value={formatValue(member.distribution_percentage)}
-                        onChange={(e) => handleEdar(e.target.value)}
-                        className="h-8 text-xs"
-                    />
+                    <InputGroup>
+                        <InputGroupInput
+                            type="number"
+                            min={0}
+                            max={200}
+                            step={0.01}
+                            value={formatValue(member.distribution_percentage)}
+                            onChange={(e) => handleEdar(e.target.value)}
+                            className="h-8 text-xs"
+                        />
+                        <InputGroupAddon align="inline-end">%</InputGroupAddon>
+                    </InputGroup>
                 </div>
             </div>
         </div>
