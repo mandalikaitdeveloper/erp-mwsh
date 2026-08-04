@@ -78,6 +78,48 @@ const fixtures: ResponseForecastHistoryDTO[] = [
         reason: "Inisialisasi grup",
         created_at: new Date("2026-07-29T02:00:00.000Z"),
     },
+    {
+        id: 3,
+        entity_type: "GROUP",
+        entity_id: "g-2",
+        action: "UPDATE",
+        before: {
+            kind: "GROUP",
+            name: "Parfum 100ml",
+            is_others: false,
+            version: 1,
+            members: [
+                {
+                    fg_slug: "parfum-100",
+                    role: "ANCHOR",
+                    mirror_source_fg_slug: null,
+                    reference_distribution_percentage: 50,
+                    distribution_percentage: 50,
+                    safety_percentage: 20,
+                },
+            ],
+        },
+        after: {
+            kind: "GROUP",
+            name: "Parfum 100ml",
+            is_others: false,
+            version: 2,
+            members: [
+                {
+                    fg_slug: "parfum-100",
+                    role: "MIRROR",
+                    mirror_source_fg_slug: "parfum-hampers",
+                    reference_distribution_percentage: 60,
+                    distribution_percentage: 75,
+                    safety_percentage: 20,
+                },
+            ],
+        },
+        group_id: "g-2",
+        actor_email: "planner@flamboyan.test",
+        reason: null,
+        created_at: new Date("2026-07-28T02:00:00.000Z"),
+    },
 ];
 
 function queryResult(items: ResponseForecastHistoryDTO[]) {
@@ -128,6 +170,24 @@ describe("HistoryPanel", () => {
         expect(screen.getByText("Sebelum")).toBeTruthy();
         fireEvent.click(screen.getByRole("button", { name: /ciutkan detail/i }));
         expect(screen.queryByText("Sebelum")).toBeNull();
+    });
+
+    test("expands a GROUP update and shows per-member role, mirror, ACUAN, and EDAR changes", () => {
+        render(<HistoryPanel />);
+        // Third row (index 2) is the GROUP UPDATE fixture where only member fields change.
+        fireEvent.click(screen.getAllByRole("button", { name: /perluas detail/i })[2]!);
+        // Field labels for the changed member are present.
+        expect(screen.getByText(/parfum-100 · EDAR/i)).toBeTruthy();
+        expect(screen.getByText(/parfum-100 · ACUAN/i)).toBeTruthy();
+        expect(screen.getByText(/parfum-100 · Peran/i)).toBeTruthy();
+        expect(screen.getByText(/parfum-100 · Sumber Mirror/i)).toBeTruthy();
+        // EDAR 50 -> 75 is visible on both sides even though the slug list is unchanged.
+        expect(screen.getAllByText("50%").length).toBeGreaterThan(0);
+        expect(screen.getByText("75%")).toBeTruthy();
+        // Role and mirror source changes surface.
+        expect(screen.getByText("ANCHOR")).toBeTruthy();
+        expect(screen.getByText("MIRROR")).toBeTruthy();
+        expect(screen.getByText("parfum-hampers")).toBeTruthy();
     });
 
     test("renders filter controls", () => {
