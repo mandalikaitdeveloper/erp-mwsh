@@ -1,0 +1,238 @@
+import type { ResponseForecastBootstrapDTO } from "@erp/shared/forecast/settings/bootstrap.schema";
+import type {
+    ResponseForecastDiagnosticDTO,
+    ResponseForecastGroupMemberDTO,
+} from "@erp/shared/forecast/settings/group.schema";
+
+type ForecastBootstrapMetadata = {
+    fg_slug: string;
+    fg_code: string | null;
+    fg_name: string;
+    category_slug: string;
+    category_name: string;
+    size: number;
+    distribution_percentage: number;
+    reference_distribution_percentage: number | null;
+};
+
+type ForecastBootstrapCandidate =
+    ResponseForecastBootstrapDTO["groups"][number];
+type ForecastRole = ResponseForecastGroupMemberDTO["role"];
+
+const OTHERS_CATEGORY_SLUGS = [
+    "display",
+    "kertas",
+    "botol",
+    "paper-bag",
+    "kartu-garansi",
+    "canvas-bag",
+    "box-uk",
+    "others",
+] as const;
+const FORECAST_CATEGORY_FAMILIES = new Set(["edp", "parfum", "perfume"]);
+const ANCHOR_SIZES = new Set([100, 110, 120]);
+const MIRROR_SIZE_PRIORITY = new Map([
+    [100, 0],
+    [110, 1],
+    [120, 2],
+]);
+
+const normalizeCategorySlug = (categorySlug: string): string =>
+    categorySlug.trim().toLowerCase();
+
+const categoryFamily = (categorySlug: string): string =>
+    normalizeCategorySlug(categorySlug).replace(/^hampers-/, "");
+
+const isHampersCategory = (categorySlug: string): boolean =>
+    normalizeCategorySlug(categorySlug).startsWith("hampers-");
+
+const isOthersFamily = (categorySlug: string): boolean => {
+    const normalized = normalizeCategorySlug(categorySlug);
+    return OTHERS_CATEGORY_SLUGS.some((slug) => normalized.includes(slug));
+};
+
+const sortByCode = (
+    left: ForecastBootstrapMetadata,
+    right: ForecastBootstrapMetadata,
+): number => {
+    const codeComparison = (left.fg_code ?? "").localeCompare(
+        right.fg_code ?? "",
+    );
+    return codeComparison || left.fg_slug.localeCompare(right.fg_slug);
+};
+
+const sortMirrorSources = (
+    left: ForecastBootstrapMetadata,
+    right: ForecastBootstrapMetadata,
+): number => {
+    const sizeComparison =
+        (MIRROR_SIZE_PRIORITY.get(left.size) ?? Number.MAX_SAFE_INTEGER) -
+        (MIRROR_SIZE_PRIORITY.get(right.size) ?? Number.MAX_SAFE_INTEGER);
+    return sizeComparison || sortByCode(left, right);
+};
+
+export function normalizeForecastGroupName(name: string): string {
+    const normalized = name
+        .trim()
+        .toUpperCase()
+        .replace(/^HAMPERS(?:\s+|$)/, "")
+        .trim();
+    return normalized.replace(/\s+(?:2|100|110|120)$/, "").trim();
+}
+
+const ambiguityDiagnostic = (
+    item: ForecastBootstrapMetadata,
+    field: string | undefined,
+    details: string,
+): ResponseForecastDiagnosticDTO => ({
+    code: "AMBIGUOUS_SUGGESTION",
+    severity: "WARNING",
+    fg_slug: item.fg_slug,
+    ...(field ? { field } : {}),
+    details,
+});
+
+const matchingAnchors = (
+    item: ForecastBootstrapMetadata,
+    groupMembers: ForecastBootstrapMetadata[],
+    hampersOnly: boolean,
+): ForecastBootstrapMetadata[] =>
+    groupMembers
+        .filter(
+            (member) =>
+                member.fg_slug !== item.fg_slug &&
+                categoryFamily(member.category_slug) ===
+                    categoryFamily(item.category_slug) &&
+                ANCHOR_SIZES.has(member.size) &&
+                (!hampersOnly || isHampersCategory(member.category_slug)),
+        )
+        .sort(sortMirrorSources);
+
+const resolveRole = (
+    item: ForecastBootstrapMetadata,
+    groupMembers: ForecastBootstrapMetadata[],
+): {
+    role: ForecastRole;
+    mirrorSourceFgSlug: string | null;
+    diagnostic?: ResponseForecastDiagnosticDTO;
+} => {
+    const normalizedCategory = normalizeCategorySlug(item.category_slug);
+    const family = categoryFamily(normalizedCategory);
+
+    if (isOthersFamily(normalizedCategory)) {
+        return {
+            role: "INDEPENDENT",
+            mirrorSourceFgSlug: null,
+        };
+    }
+
+    if (normalizedCategory === "atomizer") {
+        return { role: "FULL_ATOM", mirrorSourceFgSlug: null };
+    }
+
+    if (
+        FORECAST_CATEGORY_FAMILIES.has(family) &&
+        !isHampersCategory(normalizedCategory)
+    ) {
+        const hampersAnchors = matchingAnchors(item, groupMembers, true);
+        if (
+            hampersAnchors.length > 0 &&
+            (ANCHOR_SIZES.has(item.size) || item.size === 2)
+        ) {
+            return {
+                role: "MIRROR",
+                mirrorSourceFgSlug: hampersAnchors[0]!.fg_slug,
+            };
+        }
+    }
+
+    if (FORECAST_CATEGORY_FAMILIES.has(family) && item.size === 2) {
+        const anchors = matchingAnchors(item, groupMembers, false);
+        if (anchors.length > 0) {
+            return {
+                role: "MIRROR",
+                mirrorSourceFgSlug: anchors[0]!.fg_slug,
+            };
+        }
+        return {
+            role: "INDEPENDENT",
+            mirrorSourceFgSlug: null,
+            diagnostic: ambiguityDiagnostic(
+                item,
+                "size",
+                "Ukuran 2 tidak punya anchor yang cocok",
+            ),
+        };
+    }
+
+    if (FORECAST_CATEGORY_FAMILIES.has(family) && ANCHOR_SIZES.has(item.size)) {
+        return { role: "ANCHOR", mirrorSourceFgSlug: null };
+    }
+
+    return {
+        role: "INDEPENDENT",
+        mirrorSourceFgSlug: null,
+        diagnostic: ambiguityDiagnostic(
+            item,
+            undefined,
+            "Metadata belum cukup untuk memberi peran yang lebih kuat",
+        ),
+    };
+};
+
+const buildMemberSuggestion = (
+    item: ForecastBootstrapMetadata,
+    groupMembers: ForecastBootstrapMetadata[],
+): {
+    member: ForecastBootstrapCandidate["members"][number];
+    diagnostic?: ResponseForecastDiagnosticDTO;
+} => {
+    const resolved = resolveRole(item, groupMembers);
+    return {
+        member: {
+            fg_slug: item.fg_slug,
+            role: resolved.role,
+            mirror_source_fg_slug: resolved.mirrorSourceFgSlug,
+            reference_distribution_percentage:
+                item.reference_distribution_percentage ??
+                item.distribution_percentage,
+            distribution_percentage: item.distribution_percentage,
+        },
+        diagnostic: resolved.diagnostic,
+    };
+};
+
+export function suggestForecastGroups(
+    items: ForecastBootstrapMetadata[],
+): ResponseForecastBootstrapDTO {
+    const groupsByName = new Map<string, ForecastBootstrapMetadata[]>();
+
+    for (const item of items) {
+        const name = normalizeForecastGroupName(item.fg_name);
+        const members = groupsByName.get(name) ?? [];
+        members.push(item);
+        groupsByName.set(name, members);
+    }
+
+    const diagnostics: ResponseForecastDiagnosticDTO[] = [];
+    const groups = Array.from(groupsByName.entries(), ([name, members]) => {
+        const sortedMembers = [...members].sort(sortByCode);
+        const candidate: ForecastBootstrapCandidate = {
+            name,
+            is_others: sortedMembers.some((member) =>
+                isOthersFamily(member.category_slug),
+            ),
+            members: [],
+        };
+
+        for (const member of sortedMembers) {
+            const suggestion = buildMemberSuggestion(member, sortedMembers);
+            candidate.members.push(suggestion.member);
+            if (suggestion.diagnostic) diagnostics.push(suggestion.diagnostic);
+        }
+
+        return candidate;
+    });
+
+    return { groups, diagnostics };
+}
