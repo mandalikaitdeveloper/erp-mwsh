@@ -145,4 +145,56 @@ describe("settings diagnostics", () => {
             ),
         ).toBe(true);
     });
+
+    test("warns when an OTHERS group contains regular forecast metadata", () => {
+        const diagnostics = diagnoseForecastGroup({
+            name: "DISPLAY MATERIAL",
+            is_others: true,
+            members: [
+                member({
+                    fg_slug: "fg-regular-edp",
+                    fg_code: "REG-100",
+                    fg_name: "Rose EDP 100",
+                    role: "ANCHOR",
+                    distribution_percentage: 100,
+                    reference_distribution_percentage: 100,
+                }),
+            ],
+        });
+
+        expect(diagnostics).toEqual(
+            expect.arrayContaining([
+                expect.objectContaining({
+                    code: "AMBIGUOUS_SUGGESTION",
+                    fg_slug: "fg-regular-edp",
+                    field: "is_others",
+                }),
+            ]),
+        );
+    });
+
+    test("warns when a regular group contains OTHERS-like metadata", () => {
+        const diagnostics = diagnoseForecastGroup(
+            group([
+                member({
+                    fg_slug: "fg-display-box",
+                    fg_code: "BOX-001",
+                    fg_name: "DISPLAY BOX UK",
+                    role: "INDEPENDENT",
+                    distribution_percentage: 100,
+                    reference_distribution_percentage: 100,
+                }),
+            ]),
+        );
+
+        expect(diagnostics).toEqual(
+            expect.arrayContaining([
+                expect.objectContaining({
+                    code: "AMBIGUOUS_SUGGESTION",
+                    fg_slug: "fg-display-box",
+                    field: "is_others",
+                }),
+            ]),
+        );
+    });
 });

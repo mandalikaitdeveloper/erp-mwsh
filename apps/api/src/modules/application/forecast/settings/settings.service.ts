@@ -29,7 +29,10 @@ import {
     ForbiddenError,
     NotFoundError,
 } from "../../../../lib/errors.js";
-import { isPrismaUniqueError } from "../../../../lib/prisma-errors.js";
+import {
+    isPrismaNotFoundError,
+    isPrismaUniqueError,
+} from "../../../../lib/prisma-errors.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
 import type { PaginatedResponse } from "../../../../types/index.js";
 import { diagnoseForecastGroup } from "./settings.diagnostics.engine.js";
@@ -795,35 +798,41 @@ export async function deleteGroup(
     id: string,
     actorEmail: string,
 ): Promise<{ message: string }> {
-    return prisma.$transaction(async (tx) => {
-        const group = await getGroupRow(tx, id);
-        const before = groupSnapshot({
-            name: group.name,
-            is_others: group.is_others,
-            version: group.version,
-            members: inputMembers(group),
+    try {
+        return await prisma.$transaction(async (tx) => {
+            const group = await getGroupRow(tx, id);
+            const before = groupSnapshot({
+                name: group.name,
+                is_others: group.is_others,
+                version: group.version,
+                members: inputMembers(group),
+            });
+            await tx.finishGoodForecastParam.updateMany({
+                where: { forecast_group_id: id },
+                data: {
+                    forecast_group_id: null,
+                    forecast_role: null,
+                    mirror_source_fg_id: null,
+                },
+            });
+            await tx.forecastGroup.delete({ where: { id } });
+            await tx.forecastConfigHistory.create({
+                data: {
+                    entity_type: "GROUP",
+                    entity_id: id,
+                    group_id: id,
+                    action: "DELETE",
+                    before,
+                    actor_email: actorEmail,
+                },
+            });
+            return { message: "Forecast group berhasil dihapus" };
         });
-        await tx.finishGoodForecastParam.updateMany({
-            where: { forecast_group_id: id },
-            data: {
-                forecast_group_id: null,
-                forecast_role: null,
-                mirror_source_fg_id: null,
-            },
-        });
-        await tx.forecastGroup.delete({ where: { id } });
-        await tx.forecastConfigHistory.create({
-            data: {
-                entity_type: "GROUP",
-                entity_id: id,
-                group_id: id,
-                action: "DELETE",
-                before,
-                actor_email: actorEmail,
-            },
-        });
-        return { message: "Forecast group berhasil dihapus" };
-    });
+    } catch (error) {
+        if (isPrismaNotFoundError(error))
+            throw new NotFoundError("Forecast group tidak ditemukan");
+        throw error;
+    }
 }
 
 export async function listFgOptions(
@@ -1153,49 +1162,84 @@ export async function updatePercentages(
         month: Number(input.month),
         value: input.value === null ? null : Number(input.value),
     }));
-    const existingRows = await prisma.forecastPercentage.findMany({
-        where: { year, month: { in: entries.map((entry) => entry.month) } },
-    });
-    const oldByMonth = new Map(existingRows.map((row) => [row.month, row]));
-    const changed = entries.flatMap((entry) => {
-        const old = oldByMonth.get(entry.month);
-        const oldValue = old ? Number(old.value) : null;
-        if (oldValue === entry.value) return [];
-        return [{ ...entry, oldValue }];
-    });
-
-    if (changed.length === 0) return getPercentages({ year });
-
-    const deletes = changed.filter((entry) => entry.value === null);
-    const upserts = changed.filter(
-        (entry): entry is (typeof changed)[number] & { value: number } =>
-            entry.value !== null,
-    );
-    const historyRows = changed.map((entry) => ({
-        entity_type: "PERCENTAGE" as const,
-        entity_id: `${year}-${String(entry.month).padStart(2, "0")}`,
-        action: "UPDATE" as const,
-        before: snapshotValid({
-            kind: "PERCENTAGE",
-            entries: [{ year, month: entry.month, value: entry.oldValue }],
-        }),
-        after: snapshotValid({
-            kind: "PERCENTAGE",
-            entries: [{ year, month: entry.month, value: entry.value }],
-        }),
-        actor_email: actorEmail,
-        reason: data.reason,
-    }));
-
     await prisma.$transaction(async (tx) => {
-        if (deletes.length > 0)
-            await tx.forecastPercentage.deleteMany({
-                where: {
-                    year,
-                    month: { in: deletes.map((entry) => entry.month) },
-                },
-            });
-        if (upserts.length > 0)
+        const existingRows = await tx.forecastPercentage.findMany({
+            where: { year, month: { in: entries.map((entry) => entry.month) } },
+        });
+        const oldByMonth = new Map(existingRows.map((row) => [row.month, row]));
+        const changed = entries.flatMap((entry) => {
+            const old = oldByMonth.get(entry.month);
+            const oldValue = old ? Number(old.value) : null;
+            if (oldValue === entry.value) return [];
+            return [{ ...entry, oldValue, existed: old !== undefined }];
+        });
+
+        if (changed.length === 0) return;
+
+        const deletes = changed.filter(
+            (entry): entry is (typeof changed)[number] & {
+                value: null;
+                oldValue: number;
+            } => entry.value === null && entry.existed,
+        );
+        const updates = changed.filter(
+            (entry): entry is (typeof changed)[number] & {
+                value: number;
+                oldValue: number;
+            } => entry.value !== null && entry.existed,
+        );
+        const inserts = changed.filter(
+            (entry): entry is (typeof changed)[number] & { value: number } =>
+                entry.value !== null && !entry.existed,
+        );
+
+        if (deletes.length > 0) {
+            const deleted = await tx.$queryRaw<Array<{ month: number }>>`
+                DELETE FROM "forecast_percentages" AS "p"
+                USING (
+                    SELECT *
+                    FROM unnest(
+                        ${deletes.map((entry) => year)}::smallint[],
+                        ${deletes.map((entry) => entry.month)}::smallint[],
+                        ${deletes.map((entry) => entry.oldValue)}::numeric[]
+                    )
+                ) AS "v"("year", "month", "old_value")
+                WHERE "p"."year" = "v"."year"
+                  AND "p"."month" = "v"."month"
+                  AND "p"."value" = "v"."old_value"
+                RETURNING "p"."month"
+            `;
+            if (deleted.length !== deletes.length)
+                throw new ConflictError("Forecast percentage berubah selama penyimpanan");
+        }
+
+        if (updates.length > 0) {
+            const updated = await tx.$queryRaw<Array<{ month: number }>>`
+                UPDATE "forecast_percentages" AS "p"
+                SET
+                    "value" = "v"."value",
+                    "updated_by" = "v"."updated_by",
+                    "updated_at" = NOW()
+                FROM (
+                    SELECT *
+                    FROM unnest(
+                        ${updates.map((entry) => year)}::smallint[],
+                        ${updates.map((entry) => entry.month)}::smallint[],
+                        ${updates.map((entry) => entry.value)}::numeric[],
+                        ${updates.map((entry) => entry.oldValue)}::numeric[],
+                        ${updates.map(() => actorEmail)}::text[]
+                    )
+                ) AS "v"("year", "month", "value", "old_value", "updated_by")
+                WHERE "p"."year" = "v"."year"
+                  AND "p"."month" = "v"."month"
+                  AND "p"."value" = "v"."old_value"
+                RETURNING "p"."month"
+            `;
+            if (updated.length !== updates.length)
+                throw new ConflictError("Forecast percentage berubah selama penyimpanan");
+        }
+
+        if (inserts.length > 0)
             await tx.$executeRaw`
                 INSERT INTO "forecast_percentages" (
                     "year",
@@ -1207,16 +1251,32 @@ export async function updatePercentages(
                 )
                 SELECT "year", "month", "value", "updated_by", NOW(), NOW()
                 FROM unnest(
-                    ${upserts.map((entry) => year)}::smallint[],
-                    ${upserts.map((entry) => entry.month)}::smallint[],
-                    ${upserts.map((entry) => entry.value)}::numeric[],
-                    ${upserts.map(() => actorEmail)}::text[]
+                    ${inserts.map((entry) => year)}::smallint[],
+                    ${inserts.map((entry) => entry.month)}::smallint[],
+                    ${inserts.map((entry) => entry.value)}::numeric[],
+                    ${inserts.map(() => actorEmail)}::text[]
                 ) AS "v"("year", "month", "value", "updated_by")
                 ON CONFLICT ("year", "month") DO UPDATE SET
                     "value" = EXCLUDED."value",
                     "updated_by" = EXCLUDED."updated_by",
                     "updated_at" = NOW()
             `;
+
+        const historyRows = changed.map((entry) => ({
+            entity_type: "PERCENTAGE" as const,
+            entity_id: `${year}-${String(entry.month).padStart(2, "0")}`,
+            action: "UPDATE" as const,
+            before: snapshotValid({
+                kind: "PERCENTAGE",
+                entries: [{ year, month: entry.month, value: entry.oldValue }],
+            }),
+            after: snapshotValid({
+                kind: "PERCENTAGE",
+                entries: [{ year, month: entry.month, value: entry.value }],
+            }),
+            actor_email: actorEmail,
+            reason: data.reason,
+        }));
         await tx.forecastConfigHistory.createMany({ data: historyRows });
     });
     return getPercentages({ year });

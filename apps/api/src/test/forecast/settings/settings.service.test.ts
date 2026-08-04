@@ -26,7 +26,7 @@ const ALL_PERMISSIONS = {
 
 async function cleanup(): Promise<void> {
     await prisma.forecastConfigHistory.deleteMany({ where: { actor_email: ACTOR } });
-    await prisma.forecastPercentage.deleteMany({ where: { year: { in: [2097, 2098] } } });
+    await prisma.forecastPercentage.deleteMany({ where: { year: { in: [2096, 2097, 2098] } } });
     await prisma.finishGoodForecastParam.updateMany({
         where: { fg: { code: { startsWith: PREFIX } } },
         data: { forecast_group_id: null, forecast_role: null, mirror_source_fg_id: null },
@@ -89,6 +89,44 @@ beforeEach(cleanup);
 afterEach(cleanup);
 
 describe("forecast settings global service", () => {
+    test("keeps concurrent singleton first writes complete", async () => {
+        await prisma.forecastConfigHistory.deleteMany({
+            where: { actor_email: ACTOR, entity_type: "SETTINGS" },
+        });
+        await prisma.forecastSetting.deleteMany({ where: { id: 1 } });
+
+        const first = {
+            forecast_method: "MODEL" as const,
+            use_lead_time: true,
+            sales_history_months: 2,
+            safety_window_months: 3,
+        };
+        const second = {
+            forecast_method: "MODEL" as const,
+            use_lead_time: false,
+            sales_history_months: 7,
+            safety_window_months: 8,
+        };
+
+        const results = await Promise.allSettled([
+            updateGlobalSettings(first, ACTOR),
+            updateGlobalSettings(second, ACTOR),
+        ]);
+
+        expect(results.every((result) => result.status === "fulfilled")).toBe(true);
+        const persisted = await getGlobalSettings();
+        expect([first, second]).toContainEqual({
+            forecast_method: persisted.forecast_method,
+            use_lead_time: persisted.use_lead_time,
+            sales_history_months: persisted.sales_history_months,
+            safety_window_months: persisted.safety_window_months,
+        });
+        expect(await prisma.forecastSetting.count({ where: { id: 1 } })).toBe(1);
+        expect(await prisma.forecastConfigHistory.count({
+            where: { actor_email: ACTOR, entity_type: "SETTINGS" },
+        })).toBe(2);
+    });
+
     test("persists every global field and writes typed history atomically", async () => {
         const current = await getGlobalSettings();
         const salesHistory = current.sales_history_months === 8 ? 7 : 8;
@@ -336,6 +374,32 @@ describe("forecast settings group aggregate", () => {
         expect((await getGroup(group.id)).version).toBe(group.version + 1);
         expect(await prisma.forecastConfigHistory.count({
             where: { actor_email: ACTOR, group_id: group.id, action: "UPDATE" },
+        })).toBe(1);
+    });
+
+    test("maps concurrent delete disappearance to canonical 404", async () => {
+        const fg = await createFg("DELETE-RACE", { edar: 100, acuan: 100 });
+        const group = await createGroup(
+            {
+                name: `${PREFIX}DELETE-RACE`,
+                is_others: false,
+                members: [{ fg_slug: fg.slug, role: "ANCHOR", mirror_source_fg_slug: null, reference_distribution_percentage: 100, distribution_percentage: 100, safety_percentage: 20 }],
+            },
+            ALL_PERMISSIONS,
+            ACTOR,
+        );
+
+        const results = await Promise.allSettled([
+            deleteGroup(group.id, ACTOR),
+            deleteGroup(group.id, ACTOR),
+        ]);
+
+        expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+        const rejected = results.filter((result) => result.status === "rejected");
+        expect(rejected).toHaveLength(1);
+        expect(rejected[0]?.reason).toMatchObject({ statusCode: 404 });
+        expect(await prisma.forecastConfigHistory.count({
+            where: { actor_email: ACTOR, group_id: group.id, action: "DELETE" },
         })).toBe(1);
     });
 
@@ -698,6 +762,64 @@ describe("forecast settings percentages and history", () => {
         })).toBe(historyCount);
         await updatePercentages({ year: 2097, values: [{ month: 1, value: null }] }, ACTOR);
         expect((await getPercentages({ year: 2097 }))[0]?.value).toBeNull();
+    });
+
+    test("keeps concurrent percentage upsert as one final row", async () => {
+        const results = await Promise.allSettled([
+            updatePercentages({ year: 2096, values: [{ month: 1, value: 11 }] }, ACTOR),
+            updatePercentages({ year: 2096, values: [{ month: 1, value: 22 }] }, ACTOR),
+        ]);
+
+        expect(results.every((result) => result.status === "fulfilled")).toBe(true);
+        const rows = await prisma.forecastPercentage.findMany({
+            where: { year: 2096, month: 1 },
+        });
+        expect(rows).toHaveLength(1);
+        expect([11, 22]).toContain(Number(rows[0]?.value));
+    });
+
+    test("rolls back all percentage periods and history for the losing multi-period race", async () => {
+        await prisma.forecastPercentage.createMany({
+            data: [
+                { year: 2096, month: 2, value: 10, updated_by: ACTOR },
+                { year: 2096, month: 3, value: 20, updated_by: ACTOR },
+            ],
+        });
+        const firstPayload = {
+            year: 2096,
+            values: [
+                { month: 2, value: 15 },
+                { month: 3, value: 25 },
+            ],
+        };
+        const secondPayload = {
+            year: 2096,
+            values: [
+                { month: 2, value: 16 },
+                { month: 3, value: 26 },
+            ],
+        };
+
+        const results = await Promise.allSettled([
+            updatePercentages(firstPayload, ACTOR),
+            updatePercentages(secondPayload, ACTOR),
+        ]);
+
+        expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+        const rejected = results.filter((result) => result.status === "rejected");
+        expect(rejected).toHaveLength(1);
+        expect(rejected[0]?.reason).toMatchObject({ statusCode: 409 });
+        const rows = await prisma.forecastPercentage.findMany({
+            where: { year: 2096, month: { in: [2, 3] } },
+            orderBy: { month: "asc" },
+        });
+        expect([
+            [15, 25],
+            [16, 26],
+        ]).toContainEqual(rows.map((row) => Number(row.value)));
+        expect(await prisma.forecastConfigHistory.count({
+            where: { actor_email: ACTOR, entity_type: "PERCENTAGE", entity_id: { in: ["2096-02", "2096-03"] } },
+        })).toBe(2);
     });
 
     test("returns typed, filtered, deterministic paginated history", async () => {

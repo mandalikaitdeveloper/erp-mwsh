@@ -50,6 +50,28 @@ const findMirrorCycle = (members: ForecastGroupMember[]): string | null => {
     return null;
 };
 
+const OTHERS_KEYWORDS = [
+    "DISPLAY",
+    "KERTAS",
+    "BOTOL",
+    "PAPER BAG",
+    "PAPER-BAG",
+    "KARTU GARANSI",
+    "CANVAS BAG",
+    "BOX UK",
+    "OTHERS",
+];
+
+const REGULAR_KEYWORDS = [" EDP", "PARFUM", "PERFUME"];
+
+const normalizedText = (value: string): string =>
+    value.toUpperCase().replace(/[_-]+/g, " ").replace(/\s+/g, " ").trim();
+
+const hasKeyword = (value: string, keywords: string[]): boolean => {
+    const normalized = normalizedText(value);
+    return keywords.some((keyword) => normalized.includes(keyword));
+};
+
 export function diagnoseForecastGroup(
     group: ForecastDiagnosticGroup,
 ): ResponseForecastDiagnosticDTO[] {
@@ -98,6 +120,20 @@ export function diagnoseForecastGroup(
                 severity: "WARNING",
                 fg_slug: member.fg_slug,
                 details: "FG tidak eligible",
+            });
+        }
+
+        const metadata = `${group.name} ${member.fg_code ?? ""} ${member.fg_name}`;
+        if (
+            (group.is_others && hasKeyword(metadata, REGULAR_KEYWORDS)) ||
+            (!group.is_others && hasKeyword(metadata, OTHERS_KEYWORDS))
+        ) {
+            diagnostics.push({
+                code: "AMBIGUOUS_SUGGESTION",
+                severity: "WARNING",
+                fg_slug: member.fg_slug,
+                field: "is_others",
+                details: "Klasifikasi OTHERS tidak cocok dengan metadata FG",
             });
         }
     }
