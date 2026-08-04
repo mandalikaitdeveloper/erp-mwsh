@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { TrendingUp } from "lucide-react";
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { Button } from "@/components/ui/button";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
@@ -145,8 +145,8 @@ export function PercentageGrid() {
                                 <label className="block text-[10px] font-extrabold uppercase text-muted-foreground">
                                     {label}
                                 </label>
-                                <div className="relative">
-                                    <Input
+                                <InputGroup>
+                                    <InputGroupInput
                                         type="number"
                                         min={-100}
                                         max={999.99}
@@ -154,14 +154,10 @@ export function PercentageGrid() {
                                         value={localValues[month] ?? ""}
                                         onChange={(e) => handleValueChange(month, e.target.value)}
                                         placeholder={getPlaceholder(month)}
-                                        className="h-9 pr-7 text-sm tabular-nums text-foreground"
+                                        className="h-9 text-sm tabular-nums text-foreground"
                                     />
-                                    {localValues[month] !== undefined && localValues[month] !== "" && (
-                                        <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] text-muted-foreground">
-                                            %
-                                        </span>
-                                    )}
-                                </div>
+                                    <InputGroupAddon align="inline-end">%</InputGroupAddon>
+                                </InputGroup>
                             </div>
                         );
                     })}

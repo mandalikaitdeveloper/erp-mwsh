@@ -17,16 +17,17 @@ vi.mock("@/features/auth/use.permissions", () => ({
 }));
 
 const updateGlobalSettingsMock = vi.fn();
+const mockSetting = {
+    forecast_method: "MODEL" as const,
+    use_lead_time: true,
+    sales_history_months: 3,
+    safety_window_months: 4,
+    updated_by: "tester@example.com",
+    updated_at: new Date("2026-07-30T00:00:00.000Z"),
+};
 vi.mock("@/features/forecast/settings/use.settings", () => ({
     useGlobalSettings: () => ({
-        data: {
-            forecast_method: "MODEL" as const,
-            use_lead_time: true,
-            sales_history_months: 3,
-            safety_window_months: 4,
-            updated_by: "tester@example.com",
-            updated_at: new Date("2026-07-30T00:00:00.000Z"),
-        },
+        data: mockSetting,
         isLoading: false,
         isError: false,
     }),
@@ -72,9 +73,9 @@ describe("GlobalSettingsPanel", () => {
         expect(inputs.length).toBeGreaterThanOrEqual(2);
     });
 
-    test("renders lead time switch", () => {
+    test("renders lead time toggle", () => {
         render(<GlobalSettingsPanel />, { wrapper });
-        expect(screen.getByRole("switch")).toBeTruthy();
+        expect(screen.getByRole("checkbox")).toBeTruthy();
     });
 
     test("has a Save button that submits global settings", async () => {

@@ -1,30 +1,43 @@
-import { useState } from "react";
+import { useEffect } from "react";
+import { useForm } from "react-hook-form";
 import { Settings } from "lucide-react";
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
-import { Switch } from "@/components/ui/switch";
-import { Label } from "@/components/ui/label";
-import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { Form } from "@/components/ui/form/main";
+import { InputForm } from "@/components/ui/form/input";
+import { CheckboxForm } from "@/components/ui/form/checkbox";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
 import { useGlobalSettings, useFormSettingsGlobal } from "@/features/forecast/settings/use.settings";
 import type { RequestForecastSettingDTO } from "@erp/shared/forecast/settings/settings.schema";
 
+interface GlobalSettingsFormValues {
+    sales_history_months: number;
+    safety_window_months: number;
+    use_lead_time: boolean;
+}
+
 export function GlobalSettingsPanel() {
     const { data: setting, isLoading, isError } = useGlobalSettings();
     const updateSettings = useFormSettingsGlobal();
 
-    const [useLeadTime, setUseLeadTime] = useState(false);
-    const [salesHistoryMonths, setSalesHistoryMonths] = useState(3);
-    const [safetyWindowMonths, setSafetyWindowMonths] = useState(4);
-    const [initialized, setInitialized] = useState(false);
+    const form = useForm<GlobalSettingsFormValues>({
+        defaultValues: {
+            sales_history_months: 3,
+            safety_window_months: 4,
+            use_lead_time: false,
+        },
+    });
 
-    if (!initialized && setting) {
-        setUseLeadTime(setting.use_lead_time);
-        setSalesHistoryMonths(setting.sales_history_months);
-        setSafetyWindowMonths(setting.safety_window_months);
-        setInitialized(true);
-    }
+    useEffect(() => {
+        if (setting) {
+            form.reset({
+                sales_history_months: setting.sales_history_months,
+                safety_window_months: setting.safety_window_months,
+                use_lead_time: setting.use_lead_time,
+            });
+        }
+    }, [setting, form]);
 
     if (isLoading) {
         return (
@@ -52,12 +65,12 @@ export function GlobalSettingsPanel() {
         );
     }
 
-    const handleSave = () => {
+    const onSubmit = (values: GlobalSettingsFormValues) => {
         const body: RequestForecastSettingDTO = {
             forecast_method: "MODEL",
-            use_lead_time: useLeadTime,
-            sales_history_months: salesHistoryMonths,
-            safety_window_months: safetyWindowMonths,
+            use_lead_time: values.use_lead_time,
+            sales_history_months: values.sales_history_months,
+            safety_window_months: values.safety_window_months,
         };
         updateSettings.mutate(body);
     };
@@ -78,9 +91,9 @@ export function GlobalSettingsPanel() {
             <CardContent className="space-y-6 border-t border-border p-6">
                 {/* Engine Selection */}
                 <div className="space-y-3">
-                    <Label className="text-[10px] font-extrabold uppercase text-muted-foreground">
-                    Engine Forecast
-                    </Label>
+                    <span className="block text-[10px] font-extrabold uppercase text-muted-foreground">
+                        Engine Forecast
+                    </span>
                     <div className="flex gap-4">
                         <div className="flex items-center gap-2 rounded-md border border-primary/30 bg-primary/5 px-4 py-2.5">
                             <div className="size-2 rounded-full bg-primary" />
@@ -98,59 +111,44 @@ export function GlobalSettingsPanel() {
 
                 {/* Windows */}
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    <div className="space-y-2">
-                        <Label className="text-[10px] font-extrabold uppercase text-muted-foreground">
-                            Riwayat Penjualan (bulan)
-                        </Label>
-                        <Input
-                            type="number"
-                            min={1}
-                            max={12}
-                            value={salesHistoryMonths}
-                            onChange={(e) => setSalesHistoryMonths(Number(e.target.value))}
-                            className="h-9"
-                        />
-                    </div>
-                    <div className="space-y-2">
-                        <Label className="text-[10px] font-extrabold uppercase text-muted-foreground">
-                            Window Safety Stock (bulan)
-                        </Label>
-                        <Input
-                            type="number"
-                            min={1}
-                            max={12}
-                            value={safetyWindowMonths}
-                            onChange={(e) => setSafetyWindowMonths(Number(e.target.value))}
-                            className="h-9"
-                        />
-                    </div>
+                    <InputForm
+                        control={form.control}
+                        name="sales_history_months"
+                        label="Riwayat Penjualan (bulan)"
+                        type="number"
+                        min={1}
+                        max={12}
+                    />
+                    <InputForm
+                        control={form.control}
+                        name="safety_window_months"
+                        label="Window Safety Stock (bulan)"
+                        type="number"
+                        min={1}
+                        max={12}
+                    />
                 </div>
 
                 {/* Lead Time Toggle */}
                 <div className="flex items-center gap-3 rounded-md bg-muted p-4">
-                    <Switch
-                        id="use_lead_time"
-                        checked={useLeadTime}
-                        onCheckedChange={setUseLeadTime}
-                        disabled={updateSettings.isPending}
+                    <CheckboxForm
+                        control={form.control}
+                        name="use_lead_time"
+                        label="Gunakan lead time dalam formula safety stock"
                     />
-                    <Label htmlFor="use_lead_time" className="font-medium text-foreground">
-                        Gunakan lead time dalam formula safety stock
-                    </Label>
                 </div>
 
                 {/* Save Action */}
                 <Can perm={PERMISSIONS.forecast.settingsManage}>
-                    <div className="flex justify-end border-t border-border pt-4">
+                    <Form methods={form} onSubmit={form.handleSubmit(onSubmit)} className="flex justify-end border-t border-border pt-4">
                         <Button
-                            type="button"
-                            onClick={handleSave}
+                            type="submit"
                             disabled={updateSettings.isPending}
                             className="bg-success text-success-foreground hover:bg-success/90"
                         >
                             {updateSettings.isPending ? "Menyimpan..." : "Simpan Pengaturan"}
                         </Button>
-                    </div>
+                    </Form>
                 </Can>
             </CardContent>
         </Card>
