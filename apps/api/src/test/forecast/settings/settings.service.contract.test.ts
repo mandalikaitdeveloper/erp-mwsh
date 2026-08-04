@@ -1,9 +1,12 @@
 import { expect, test } from "bun:test";
+import { readFile } from "node:fs/promises";
+
+const servicePath =
+    "../../../modules/application/forecast/settings/settings.service.js";
+const serviceSourcePath =
+    new URL("../../../modules/application/forecast/settings/settings.service.ts", import.meta.url);
 
 test("forecast settings service exposes the Task 5 functional API", async () => {
-    const servicePath =
-        "../../../modules/application/forecast/settings/settings.service.js";
-
     let service: object | null = null;
     try {
         service = await import(servicePath);
@@ -29,4 +32,17 @@ test("forecast settings service exposes the Task 5 functional API", async () => 
             "updatePercentages",
         ].sort(),
     );
+});
+
+test("bootstrap confirmation persistence stays batched", async () => {
+    const source = await readFile(serviceSourcePath, "utf8");
+    const confirmBody = source.slice(
+        source.indexOf("export async function confirmBootstrap"),
+        source.indexOf("export async function getPercentages"),
+    );
+
+    expect(confirmBody).not.toContain("persistGroup(");
+    expect(confirmBody).not.toContain("for (const candidate");
+    expect(confirmBody).toContain("createManyAndReturn");
+    expect(confirmBody).toContain("$queryRaw<Array<{ fg_id: string }>>");
 });

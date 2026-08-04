@@ -843,11 +843,21 @@ export async function confirmBootstrap(
     actorEmail: string,
 ): Promise<ResponseForecastBootstrapConfirmDTO> {
     return prisma.$transaction(async (tx) => {
+        if (!permissions.canManageStructure)
+            throw new ForbiddenError("Perubahan struktur tidak diizinkan");
         const slugs = data.groups.flatMap((group) =>
             group.members.map((member) => member.fg_slug),
         );
         if (new Set(slugs).size !== slugs.length)
             throw new BadRequestError("FG duplikat dalam bootstrap");
+        const candidates = data.groups.map((candidate) => ({
+            name: candidate.name,
+            nameKey: normalizeForecastGroupName(candidate.name),
+            isOthers: candidate.is_others,
+            members: normalizeMembers(candidate.members),
+        }));
+        if (new Set(candidates.map((candidate) => candidate.nameKey)).size !== candidates.length)
+            throw new BadRequestError("Nama group sudah digunakan");
         const rows = await tx.finishGoodForecastParam.findMany({
             where: { fg: { slug: { in: slugs } } },
             include: { fg: true },
@@ -863,25 +873,132 @@ export async function confirmBootstrap(
         )
             throw new ConflictError("Bootstrap sudah tidak berlaku");
         const bySlug = new Map(rows.map((row) => [row.fg.slug, row]));
-        const groups: ResponseForecastGroupDTO[] = [];
-        for (const candidate of data.groups)
-            groups.push(
-                await persistGroup(
+        await Promise.all(
+            candidates.map((candidate) =>
+                validateMembers(
                     tx,
-                    {
-                        name: candidate.name,
-                        is_others: candidate.is_others,
-                        members: normalizeMembers(candidate.members),
-                        version: 1,
-                    },
+                    candidate.members,
+                    null,
                     permissions,
-                    actorEmail,
-                    "CREATE",
-                    data.reason,
-                    false,
                     bySlug,
                 ),
+            ),
+        );
+        let createdGroups: Array<{
+            id: string;
+            name_key: string;
+        }>;
+        try {
+            createdGroups = await tx.forecastGroup.createManyAndReturn({
+                data: candidates.map((candidate) => ({
+                    name: candidate.name,
+                    name_key: candidate.nameKey,
+                    is_others: candidate.isOthers,
+                    created_by: actorEmail,
+                    updated_by: actorEmail,
+                })),
+                select: { id: true, name_key: true },
+            });
+        } catch (error) {
+            if (isPrismaUniqueError(error))
+                throw new BadRequestError("Nama group sudah digunakan");
+            throw error;
+        }
+        const groupIdByNameKey = new Map(
+            createdGroups.map((group) => [group.name_key, group.id]),
+        );
+        const memberWrites = candidates.flatMap((candidate) => {
+            const groupId = groupIdByNameKey.get(candidate.nameKey);
+            if (!groupId) throw new ConflictError("Bootstrap sudah tidak berlaku");
+            const rowBySlug = new Map(
+                candidate.members.map((member) => [member.fg_slug, bySlug.get(member.fg_slug)!]),
             );
+            return candidate.members.map((member) => {
+                const row = rowBySlug.get(member.fg_slug)!;
+                const source = member.mirror_source_fg_slug
+                    ? rowBySlug.get(member.mirror_source_fg_slug)
+                    : null;
+                return {
+                    groupId,
+                    fgId: row.fg_id,
+                    role: member.role,
+                    mirrorSourceFgId: source?.fg_id ?? null,
+                    referenceDistributionPercentage:
+                        row.reference_distribution_percentage === null
+                            ? (member.reference_distribution_percentage ??
+                              Number(row.distribution_percentage))
+                            : member.reference_distribution_percentage,
+                    distributionPercentage: member.distribution_percentage,
+                    safetyPercentage: member.safety_percentage,
+                    expectedDistributionPercentage: Number(
+                        row.distribution_percentage,
+                    ),
+                    expectedReferenceDistributionPercentage:
+                        row.reference_distribution_percentage === null
+                            ? null
+                            : Number(row.reference_distribution_percentage),
+                    expectedSafetyPercentage: Number(row.safety_percentage),
+                };
+            });
+        });
+        if (memberWrites.length > 0) {
+            const updatedParams = await tx.$queryRaw<Array<{ fg_id: string }>>`
+                UPDATE "finish_good_forecast_params" AS "p"
+                SET
+                    "forecast_group_id" = "v"."group_id",
+                    "forecast_role" = "v"."role"::"ForecastRole",
+                    "mirror_source_fg_id" = "v"."mirror_source_fg_id",
+                    "reference_distribution_percentage" = "v"."reference_distribution_percentage",
+                    "distribution_percentage" = "v"."distribution_percentage",
+                    "safety_percentage" = "v"."safety_percentage",
+                    "updated_at" = NOW()
+                FROM (
+                    SELECT *
+                    FROM unnest(
+                        ${memberWrites.map((write) => write.fgId)}::text[],
+                        ${memberWrites.map((write) => write.groupId)}::text[],
+                        ${memberWrites.map((write) => write.role)}::text[],
+                        ${memberWrites.map((write) => write.mirrorSourceFgId)}::text[],
+                        ${memberWrites.map((write) => write.referenceDistributionPercentage)}::numeric[],
+                        ${memberWrites.map((write) => write.distributionPercentage)}::numeric[],
+                        ${memberWrites.map((write) => write.safetyPercentage)}::numeric[],
+                        ${memberWrites.map((write) => write.expectedDistributionPercentage)}::numeric[],
+                        ${memberWrites.map((write) => write.expectedReferenceDistributionPercentage)}::numeric[],
+                        ${memberWrites.map((write) => write.expectedSafetyPercentage)}::numeric[]
+                    )
+                ) AS "v"(
+                    "fg_id",
+                    "group_id",
+                    "role",
+                    "mirror_source_fg_id",
+                    "reference_distribution_percentage",
+                    "distribution_percentage",
+                    "safety_percentage",
+                    "expected_distribution_percentage",
+                    "expected_reference_distribution_percentage",
+                    "expected_safety_percentage"
+                )
+                WHERE "p"."fg_id" = "v"."fg_id"
+                  AND "p"."forecast_group_id" IS NULL
+                  AND "p"."distribution_percentage" = "v"."expected_distribution_percentage"
+                  AND "p"."reference_distribution_percentage" IS NOT DISTINCT FROM "v"."expected_reference_distribution_percentage"
+                  AND "p"."safety_percentage" = "v"."expected_safety_percentage"
+                RETURNING "p"."fg_id"
+            `;
+            if (updatedParams.length !== memberWrites.length)
+                throw new ConflictError("Bootstrap sudah tidak berlaku");
+        }
+        const groupRows = await tx.forecastGroup.findMany({
+            where: { id: { in: createdGroups.map((group) => group.id) } },
+            include: groupInclude,
+        });
+        const groupById = new Map(groupRows.map((group) => [group.id, group]));
+        const groups = candidates.map((candidate) => {
+            const groupId = groupIdByNameKey.get(candidate.nameKey);
+            const group = groupId ? groupById.get(groupId) : null;
+            if (!group) throw new ConflictError("Bootstrap sudah tidak berlaku");
+            return responseGroup(group);
+        });
         const diagnostics = groups.flatMap((group) => group.diagnostics);
         const orderedGroups = [...groups].sort((left, right) =>
             normalizeForecastGroupName(left.name).localeCompare(
