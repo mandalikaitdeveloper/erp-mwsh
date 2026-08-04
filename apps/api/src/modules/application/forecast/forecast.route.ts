@@ -6,20 +6,18 @@ import {
     QueryForecastSchema,
     ParamForecastSchema,
 } from "@erp/shared/forecast/forecast.schema";
-import { RequestForecastSettingSchema } from "@erp/shared/forecast/settings/settings.schema";
 import {
     listHandler, detailHandler, manualUpdateHandler, safetyRatioHandler,
-    finalizeHandler, deleteByPeriodHandler, resetHandler, bulkResetHandler, getSettingHandler, updateSettingHandler,
+    finalizeHandler, deleteByPeriodHandler, resetHandler, bulkResetHandler,
 } from "./forecast.controller.js";
 import type { RequestUser } from "../../../types/index.js";
 import runRoute from "./run/run.route.js";
+import settingsRoute from "./settings/settings.route.js";
 
 const forecastRoute = new Hono<{ Variables: { user: RequestUser } }>();
 
 // Static paths — MUST come before /:fg_slug
-forecastRoute.get("/settings", requirePerm("forecast:read"), getSettingHandler);
-forecastRoute.put("/settings", requirePerm("forecast:settings"), validate("json", RequestForecastSettingSchema), updateSettingHandler);
-
+forecastRoute.route("/settings", settingsRoute);
 forecastRoute.route("/run", runRoute);
 forecastRoute.patch(
     "/manual-update",
