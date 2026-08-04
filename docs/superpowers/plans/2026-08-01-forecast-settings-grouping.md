@@ -745,7 +745,7 @@ Use `apiFetch`, import shared schemas/DTOs directly, declare explicit `Promise<R
 
 Use one query-options factory for route loaders and hooks. Split hooks into read queries, `useFormSettings*` mutations, `useActionSettings*` bootstrap actions, table state, and query wrappers. Invalidate only affected settings keys after mutation.
 
-- [ ] **Step 4: Run frontend data checks and commit.**
+- [x] **Step 4: Run frontend data checks and commit.**
 
 ```bash
 rtk test bun test src/test/forecast/settings
@@ -774,7 +774,7 @@ Use shared request schema and never submit `PERCENTAGE`. Show the disabled engin
 
 Keep string input state so empty input serializes to `null` and the string `"0"` serializes to numeric zero. Render exactly January through December and preserve local edits on mutation errors.
 
-- [ ] **Step 4: Run UI tests and commit.**
+- [x] **Step 4: Run UI tests and commit.**
 
 ```bash
 rtk test bun test src/test/forecast/settings
@@ -803,7 +803,7 @@ Use `version` and a complete member draft. Display code/name labels, role, condi
 
 Preview is read-only until the user edits candidates. Confirmation sends reviewed candidates, handles 409 without discarding edits, and asks for a fresh preview. Do not expose database UUIDs as labels.
 
-- [ ] **Step 4: Run workspace tests and commit.**
+- [x] **Step 4: Run workspace tests and commit.**
 
 ```bash
 rtk test bun test src/test/forecast/settings
@@ -840,7 +840,7 @@ Render readable field diffs with inline-expanded details, filters, pagination, a
 
 Delete old Forecast settings data-layer imports only after all new imports migrate. Keep Inventory FG create/edit `%EDAR` and `%SAFETY` controls plus import `DISTRIBUTION`/`SAFETY` columns operational. Forecast Settings adds a second EDAR editing workflow and must not remove or disable the Inventory FG workflow.
 
-- [ ] **Step 5: Run frontend integration checks and commit.**
+- [x] **Step 5: Run frontend integration checks and commit.**
 
 ```bash
 rtk test bun test src/test/forecast/settings src/test/forecast src/test/layout/sidebar.permissions.test.ts
