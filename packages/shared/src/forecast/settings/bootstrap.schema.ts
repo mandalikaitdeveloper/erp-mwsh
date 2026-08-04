@@ -5,26 +5,41 @@ import {
   ResponseForecastDiagnosticSchema,
 } from "./group.schema.js";
 
-export const RequestForecastBootstrapCandidateSchema = z.object({
-  name: z.string().trim().min(1).max(100),
-  is_others: z.boolean(),
-  members: z.array(RequestForecastGroupMemberSchema),
-}).strict();
-export type RequestForecastBootstrapCandidateDTO = z.input<typeof RequestForecastBootstrapCandidateSchema>;
+export const RequestForecastBootstrapCandidateSchema = z
+  .object({
+    name: z.string().trim().min(1).max(100),
+    is_others: z.boolean(),
+    members: z.array(RequestForecastGroupMemberSchema),
+  })
+  .strict();
+export type RequestForecastBootstrapCandidateDTO = z.input<
+  typeof RequestForecastBootstrapCandidateSchema
+>;
 
 export const RequestForecastBootstrapSchema = z.object({
-  search: z.string().trim().max(100).transform((value) => value || undefined).optional(),
+  search: z
+    .string()
+    .trim()
+    .max(100)
+    .transform((value) => value || undefined)
+    .optional(),
 });
-export type RequestForecastBootstrapDTO = z.input<typeof RequestForecastBootstrapSchema>;
+export type RequestForecastBootstrapDTO = z.input<
+  typeof RequestForecastBootstrapSchema
+>;
 
 export const ResponseForecastBootstrapSchema = z.object({
   groups: z.array(RequestForecastBootstrapCandidateSchema),
   diagnostics: z.array(ResponseForecastDiagnosticSchema),
 });
-export type ResponseForecastBootstrapDTO = z.infer<typeof ResponseForecastBootstrapSchema>;
+export type ResponseForecastBootstrapDTO = z.infer<
+  typeof ResponseForecastBootstrapSchema
+>;
 
 export const ResponseForecastBootstrapConfirmSchema = z.object({
   groups: z.array(ResponseForecastGroupSchema),
   diagnostics: z.array(ResponseForecastDiagnosticSchema),
 });
-export type ResponseForecastBootstrapConfirmDTO = z.infer<typeof ResponseForecastBootstrapConfirmSchema>;
+export type ResponseForecastBootstrapConfirmDTO = z.infer<
+  typeof ResponseForecastBootstrapConfirmSchema
+>;
