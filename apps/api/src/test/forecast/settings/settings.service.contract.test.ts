@@ -46,3 +46,14 @@ test("bootstrap confirmation persistence stays batched", async () => {
     expect(confirmBody).toContain("createManyAndReturn");
     expect(confirmBody).toContain("$queryRaw<Array<{ fg_id: string }>>");
 });
+
+test("group summaries do not materialize full group aggregates", async () => {
+    const source = await readFile(serviceSourcePath, "utf8");
+    const listBody = source.slice(
+        source.indexOf("export async function listGroups"),
+        source.indexOf("export async function getGroup"),
+    );
+
+    expect(listBody).not.toContain("include: groupInclude");
+    expect(listBody).not.toContain("responseGroup(");
+});

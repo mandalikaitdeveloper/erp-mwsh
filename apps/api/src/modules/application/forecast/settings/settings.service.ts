@@ -198,6 +198,22 @@ type GroupRow = Prisma.ForecastGroupGetPayload<{
         };
     };
 }>;
+type GroupSummaryRow = Prisma.ForecastGroupGetPayload<{
+    select: {
+        id: true;
+        name: true;
+        is_others: true;
+        version: true;
+        updated_at: true;
+    };
+}>;
+type GroupSummaryAggregateRow = {
+    forecast_group_id: string;
+    member_count: number;
+    edar_total: Prisma.Decimal | number | string | null;
+    acuan_total: Prisma.Decimal | number | string | null;
+    warning_count: number;
+};
 
 function responseMember(param: ParamRow): ResponseForecastGroupMemberDTO {
     return {
@@ -255,6 +271,25 @@ function responseGroup(group: GroupRow): ResponseForecastGroupDTO {
             ),
         },
         created_at: group.created_at,
+        updated_at: group.updated_at,
+    };
+}
+
+function responseGroupSummary(
+    group: GroupSummaryRow,
+    aggregate?: GroupSummaryAggregateRow,
+): ResponseForecastGroupSummaryDTO {
+    return {
+        id: group.id,
+        name: group.name,
+        is_others: group.is_others,
+        version: group.version,
+        member_count: aggregate?.member_count ?? 0,
+        warning_count: aggregate?.warning_count ?? 3,
+        totals: {
+            edar: round2(Number(aggregate?.edar_total ?? 0)),
+            acuan: round2(Number(aggregate?.acuan_total ?? 0)),
+        },
         updated_at: group.updated_at,
     };
 }
@@ -339,24 +374,80 @@ export async function listGroups(
             skip,
             take,
             orderBy: [{ updated_at: "desc" }, { id: "desc" }],
-            include: groupInclude,
+            select: {
+                id: true,
+                name: true,
+                is_others: true,
+                version: true,
+                updated_at: true,
+            },
         }),
         prisma.forecastGroup.count({ where }),
     ]);
+    const groupIds = groups.map((group) => group.id);
+    const aggregateRows = groupIds.length
+        ? await prisma.$queryRaw<GroupSummaryAggregateRow[]>`
+            WITH member_flags AS (
+                SELECT
+                    p.forecast_group_id,
+                    p.fg_id,
+                    p.forecast_role,
+                    p.mirror_source_fg_id,
+                    p.reference_distribution_percentage,
+                    p.distribution_percentage,
+                    fg.status,
+                    fg.deleted_at,
+                    source.forecast_group_id AS source_group_id
+                FROM finish_good_forecast_params p
+                JOIN finish_goods fg ON fg.id = p.fg_id
+                LEFT JOIN finish_good_forecast_params source
+                    ON source.fg_id = p.mirror_source_fg_id
+                WHERE p.forecast_group_id IN (${Prisma.join(groupIds)})
+            ), grouped AS (
+                SELECT
+                    forecast_group_id,
+                    COUNT(*)::int AS member_count,
+                    COALESCE(SUM(distribution_percentage), 0) AS edar_total,
+                    COALESCE(SUM(COALESCE(reference_distribution_percentage, 0)), 0) AS acuan_total,
+                    COUNT(*) FILTER (WHERE forecast_role IS NULL)::int AS missing_role_count,
+                    COUNT(*) FILTER (
+                        WHERE forecast_role = 'MIRROR' AND mirror_source_fg_id IS NULL
+                    )::int AS missing_mirror_count,
+                    COUNT(*) FILTER (
+                        WHERE mirror_source_fg_id IS NOT NULL
+                          AND (mirror_source_fg_id = fg_id OR source_group_id IS DISTINCT FROM forecast_group_id)
+                    )::int AS invalid_mirror_count,
+                    COUNT(*) FILTER (
+                        WHERE deleted_at IS NOT NULL OR status NOT IN ('ACTIVE', 'FAVOURITE')
+                    )::int AS ineligible_count,
+                    COUNT(*) FILTER (WHERE forecast_role = 'ANCHOR')::int AS anchor_count
+                FROM member_flags
+                GROUP BY forecast_group_id
+            )
+            SELECT
+                forecast_group_id,
+                member_count,
+                edar_total,
+                acuan_total,
+                (
+                    missing_role_count
+                    + missing_mirror_count
+                    + invalid_mirror_count
+                    + ineligible_count
+                    + CASE WHEN anchor_count = 0 THEN 1 ELSE 0 END
+                    + CASE WHEN ROUND(edar_total * 100) <> 10000 THEN 1 ELSE 0 END
+                    + CASE WHEN ROUND(acuan_total * 100) <> 10000 THEN 1 ELSE 0 END
+                )::int AS warning_count
+            FROM grouped
+        `
+        : [];
+    const aggregateByGroupId = new Map(
+        aggregateRows.map((row) => [row.forecast_group_id, row]),
+    );
     return {
-        items: groups.map((group) => {
-            const item = responseGroup(group);
-            return {
-                id: item.id,
-                name: item.name,
-                is_others: item.is_others,
-                version: item.version,
-                member_count: item.members.length,
-                warning_count: item.diagnostics.length,
-                totals: item.totals,
-                updated_at: item.updated_at,
-            };
-        }),
+        items: groups.map((group) =>
+            responseGroupSummary(group, aggregateByGroupId.get(group.id)),
+        ),
         total,
         page,
         take,
