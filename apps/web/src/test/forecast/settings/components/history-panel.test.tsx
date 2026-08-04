@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { describe, expect, test, vi, beforeEach } from "vitest";
 import type { ResponseForecastHistoryDTO } from "@erp/shared/forecast/settings/history.schema";
 
@@ -11,8 +11,7 @@ const tableStateMock = vi.hoisted(() => ({
         setActor: vi.fn(),
         setEntityType: vi.fn(),
         setAction: vi.fn(),
-        setStartDate: vi.fn(),
-        setEndDate: vi.fn(),
+        setDateRange: vi.fn(),
         resetFilters: vi.fn(),
         hasFilters: false,
         setPage: vi.fn(),
@@ -70,6 +69,7 @@ const fixtures: ResponseForecastHistoryDTO[] = [
                     mirror_source_fg_slug: null,
                     reference_distribution_percentage: 100,
                     distribution_percentage: 100,
+                    safety_percentage: 20,
                 },
             ],
         },
@@ -135,8 +135,7 @@ describe("HistoryPanel", () => {
         expect(screen.getByText("Entitas")).toBeTruthy();
         expect(screen.getByText("Aksi")).toBeTruthy();
         expect(screen.getByText("Aktor")).toBeTruthy();
-        expect(screen.getByText("Dari")).toBeTruthy();
-        expect(screen.getByText("Sampai")).toBeTruthy();
+        expect(screen.getByText("Periode")).toBeTruthy();
     });
 
     test("debounced actor input calls setActor", () => {
@@ -146,18 +145,32 @@ describe("HistoryPanel", () => {
         expect(tableStateMock.value.setActor).toHaveBeenCalledWith("admin");
     });
 
-    test("date pickers open a calendar and call their setters", async () => {
+    test("range picker opens a single calendar and calls setDateRange with from/to", async () => {
         const { container } = render(<HistoryPanel />);
-        const dateTriggers = Array.from(
+        const rangeTrigger = Array.from(
             container.querySelectorAll<HTMLButtonElement>("button"),
-        ).filter((button) => button.textContent?.includes("Pilih tanggal"));
-        expect(dateTriggers.length).toBe(2);
+        ).find((button) => button.textContent?.includes("Pilih rentang tanggal"));
+        expect(rangeTrigger).toBeTruthy();
 
-        fireEvent.click(dateTriggers[0]!);
-        const day = await screen.findByRole("button", { name: /^Today, / });
-        fireEvent.click(day);
-        expect(tableStateMock.value.setStartDate).toHaveBeenCalledWith(expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/));
-        expect(tableStateMock.value.setEndDate).not.toHaveBeenCalled();
+        fireEvent.click(rangeTrigger!);
+        await waitFor(() => {
+            expect(
+                document.querySelectorAll<HTMLButtonElement>("button[data-day]").length,
+            ).toBeGreaterThan(1);
+        });
+
+        const dayButtons = Array.from(
+            document.querySelectorAll<HTMLButtonElement>("button[data-day]"),
+        );
+        fireEvent.click(dayButtons[0]!);
+        fireEvent.click(dayButtons[1]!);
+
+        expect(tableStateMock.value.setDateRange).toHaveBeenCalledWith(
+            expect.objectContaining({
+                from: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+                to: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+            }),
+        );
     });
 
     test("shows the reset button only when filters are active", () => {

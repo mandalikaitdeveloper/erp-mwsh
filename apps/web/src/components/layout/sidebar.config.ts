@@ -95,6 +95,7 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
           {
             title: "Produk Jadi (FG)",
             icon: Boxes,
+            perm: PERMISSIONS.inventory.fgRead,
             items: [
               {
                 title: "Daftar Produk",
@@ -126,6 +127,7 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
           {
             title: "Bahan Baku (RM)",
             icon: Recycle,
+            perm: PERMISSIONS.inventory.rmRead,
             items: [
               {
                 title: "Daftar RM",

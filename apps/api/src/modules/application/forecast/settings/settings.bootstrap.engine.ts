@@ -13,6 +13,7 @@ type ForecastBootstrapMetadata = {
     size: number;
     distribution_percentage: number;
     reference_distribution_percentage: number | null;
+    safety_percentage: number;
 };
 
 type ForecastBootstrapCandidate =
@@ -197,6 +198,7 @@ const buildMemberSuggestion = (
                 item.reference_distribution_percentage ??
                 item.distribution_percentage,
             distribution_percentage: item.distribution_percentage,
+            safety_percentage: item.safety_percentage,
         },
         diagnostic: resolved.diagnostic,
     };

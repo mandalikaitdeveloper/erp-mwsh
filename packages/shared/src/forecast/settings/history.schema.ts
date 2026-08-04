@@ -29,6 +29,7 @@ const groupMemberSnapshotSchema = z.object({
   mirror_source_fg_slug: z.string().min(1).max(150).nullable(),
   reference_distribution_percentage: z.number().min(0).max(200).nullable(),
   distribution_percentage: z.number().min(0).max(200),
+  safety_percentage: z.number().min(0).max(200),
 });
 
 const groupSnapshotSchema = z.object({

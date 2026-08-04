@@ -62,6 +62,7 @@ describe("Forecast Settings contracts", () => {
         mirror_source_fg_slug: null,
         reference_distribution_percentage: null,
         distribution_percentage: 0,
+        safety_percentage: 0,
       }],
     }).success).toBe(true);
     expect(RequestForecastGroupSchema.safeParse({
@@ -73,6 +74,7 @@ describe("Forecast Settings contracts", () => {
         mirror_source_fg_slug: null,
         reference_distribution_percentage: 200.01,
         distribution_percentage: 0,
+        safety_percentage: 0,
       }],
     }).success).toBe(false);
   });
@@ -87,6 +89,7 @@ describe("Forecast Settings contracts", () => {
         mirror_source_fg_slug: null,
         reference_distribution_percentage: value,
         distribution_percentage: value,
+        safety_percentage: value,
       }],
     }).success).toBe(true);
   });
@@ -101,6 +104,7 @@ describe("Forecast Settings contracts", () => {
         mirror_source_fg_slug: null,
         reference_distribution_percentage: value,
         distribution_percentage: value,
+        safety_percentage: value,
       }],
     }).success).toBe(false);
   });
@@ -112,6 +116,7 @@ describe("Forecast Settings contracts", () => {
       mirror_source_fg_slug: null,
       reference_distribution_percentage: 200,
       distribution_percentage: 200,
+      safety_percentage: 200,
     }];
     const snapshot = kind === "GROUP"
       ? { kind, name: "EDP 100", is_others: false, version: 1, members }
@@ -275,7 +280,7 @@ describe("Forecast Settings contracts", () => {
         name: "EDP 100",
         is_others: false,
         version: 1,
-        members: [{ fg_slug: "fg-1", role: null, mirror_source_fg_slug: null, reference_distribution_percentage: null, distribution_percentage: 0 }],
+        members: [{ fg_slug: "fg-1", role: null, mirror_source_fg_slug: null, reference_distribution_percentage: null, distribution_percentage: 0, safety_percentage: 0 }],
       }).success,
     ).toBe(true);
     expect(ForecastConfigSnapshotSchema.safeParse({ kind: "PERCENTAGE", entries: [{ year: 2026, month: 1, value: 5 }] }).success).toBe(true);

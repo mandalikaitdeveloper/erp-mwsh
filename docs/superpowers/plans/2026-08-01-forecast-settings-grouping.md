@@ -797,7 +797,7 @@ Cover loading/error/empty states, group selection, FG search, role-dependent sam
 
 - [x] **Step 2: Implement local aggregate draft and responsive editor.**
 
-Use `version` and a complete member draft. Display code/name labels, role, conditional mirror source, ACUAN, EDAR, totals, diagnostics, optional reason, and remove action. Gate structure/ACUAN/EDAR controls independently. Keep components under 400 lines and do not use a horizontally scrolling editing table on mobile.
+Use `version` and a complete member draft. Display code/name labels, role, conditional mirror source, ACUAN, EDAR, SAFETY, totals, diagnostics, optional reason, and remove action. Gate structure/ACUAN/EDAR controls independently; SAFETY is gated by `forecast:settings`. Keep components under 400 lines and do not use a horizontally scrolling editing table on mobile.
 
 - [x] **Step 3: Implement bootstrap preview and confirmation.**
 

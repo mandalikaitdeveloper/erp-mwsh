@@ -44,6 +44,13 @@ export function GroupMemberEditor({
         [members, onChange],
     );
 
+    const handlePatch = useCallback(
+        (fgSlug: string, patch: Partial<ResponseForecastGroupMemberDTO>) => {
+            onChange(members.map((m) => (m.fg_slug === fgSlug ? { ...m, ...patch } : m)));
+        },
+        [members, onChange],
+    );
+
     const totals = members.reduce(
         (acc, m) => ({
             edar: acc.edar + m.distribution_percentage,
@@ -75,7 +82,13 @@ export function GroupMemberEditor({
             {/* Members */}
             <div className="space-y-2">
                 {members.map((m) => (
-                    <GroupMemberCard key={m.fg_slug} member={m} onRemove={handleRemove} />
+                    <GroupMemberCard
+                        key={m.fg_slug}
+                        member={m}
+                        groupMembers={members}
+                        onPatch={(patch) => handlePatch(m.fg_slug, patch)}
+                        onRemove={handleRemove}
+                    />
                 ))}
             </div>
 

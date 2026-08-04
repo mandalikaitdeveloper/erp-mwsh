@@ -133,6 +133,7 @@ describe("forecast settings group aggregate", () => {
                     mirror_source_fg_slug: null,
                  reference_distribution_percentage: 35,
                     distribution_percentage: 45,
+                    safety_percentage: 25,
                 },
                 {
                     fg_slug: zeroAcuan.slug,
@@ -140,6 +141,7 @@ describe("forecast settings group aggregate", () => {
                     mirror_source_fg_slug: null,
                     reference_distribution_percentage: 0,
                     distribution_percentage: 55,
+                    safety_percentage: 25,
                 },
             ],
         };
@@ -219,8 +221,8 @@ describe("forecast settings group aggregate", () => {
                 name: `${PREFIX}MIRROR`,
                 is_others: false,
                 members: [
-                    { fg_slug: first.slug, role: "ANCHOR", mirror_source_fg_slug: null, reference_distribution_percentage: 50, distribution_percentage: 50 },
-                    { fg_slug: second.slug, role: "MIRROR", mirror_source_fg_slug: first.slug, reference_distribution_percentage: 50, distribution_percentage: 50 },
+                    { fg_slug: first.slug, role: "ANCHOR", mirror_source_fg_slug: null, reference_distribution_percentage: 50, distribution_percentage: 50, safety_percentage: 20 },
+                    { fg_slug: second.slug, role: "MIRROR", mirror_source_fg_slug: first.slug, reference_distribution_percentage: 50, distribution_percentage: 50, safety_percentage: 20 },
                 ],
             },
             ALL_PERMISSIONS,
@@ -239,6 +241,7 @@ describe("forecast settings group aggregate", () => {
                         mirror_source_fg_slug: member.mirror_source_fg_slug,
                         reference_distribution_percentage: member.reference_distribution_percentage,
                         distribution_percentage: member.distribution_percentage,
+                        safety_percentage: member.safety_percentage,
                     })),
                 },
                 ALL_PERMISSIONS,
@@ -256,6 +259,7 @@ describe("forecast settings group aggregate", () => {
                 mirror_source_fg_slug: member.mirror_source_fg_slug,
                 reference_distribution_percentage: member.reference_distribution_percentage,
                 distribution_percentage: member.distribution_percentage,
+                safety_percentage: member.safety_percentage,
             })),
         };
         await expect(
@@ -297,7 +301,7 @@ describe("forecast settings group aggregate", () => {
             {
                 name: `${PREFIX}VERSION-RACE`,
                 is_others: false,
-                members: [{ fg_slug: fg.slug, role: "ANCHOR", mirror_source_fg_slug: null, reference_distribution_percentage: 100, distribution_percentage: 100 }],
+                members: [{ fg_slug: fg.slug, role: "ANCHOR", mirror_source_fg_slug: null, reference_distribution_percentage: 100, distribution_percentage: 100, safety_percentage: 20 }],
             },
             ALL_PERMISSIONS,
             ACTOR,
@@ -314,6 +318,7 @@ describe("forecast settings group aggregate", () => {
                     mirror_source_fg_slug: member.mirror_source_fg_slug,
                     reference_distribution_percentage: member.reference_distribution_percentage,
                     distribution_percentage: member.distribution_percentage,
+                    safety_percentage: member.safety_percentage,
                 })),
             },
             ALL_PERMISSIONS,
@@ -342,8 +347,8 @@ describe("forecast settings group aggregate", () => {
                 name: `${PREFIX}FIELD`,
                 is_others: false,
                 members: [
-                    { fg_slug: anchor.slug, role: "ANCHOR", mirror_source_fg_slug: null, reference_distribution_percentage: 60, distribution_percentage: 60 },
-                    { fg_slug: mirror.slug, role: "MIRROR", mirror_source_fg_slug: anchor.slug, reference_distribution_percentage: 40, distribution_percentage: 40 },
+                    { fg_slug: anchor.slug, role: "ANCHOR", mirror_source_fg_slug: null, reference_distribution_percentage: 60, distribution_percentage: 60, safety_percentage: 20 },
+                    { fg_slug: mirror.slug, role: "MIRROR", mirror_source_fg_slug: anchor.slug, reference_distribution_percentage: 40, distribution_percentage: 40, safety_percentage: 20 },
                 ],
             },
             ALL_PERMISSIONS,
@@ -365,6 +370,7 @@ describe("forecast settings group aggregate", () => {
                             ? 35
                             : member.reference_distribution_percentage,
                     distribution_percentage: member.distribution_percentage,
+                    safety_percentage: member.safety_percentage,
                 })),
             },
             {
@@ -402,8 +408,8 @@ describe("forecast settings group aggregate", () => {
                 name: `${PREFIX}DETAIL`,
                 is_others: false,
                 members: [
-                    { fg_slug: anchor.slug, role: "ANCHOR", mirror_source_fg_slug: null, reference_distribution_percentage: 50, distribution_percentage: 50 },
-                    { fg_slug: mirror.slug, role: "MIRROR", mirror_source_fg_slug: anchor.slug, reference_distribution_percentage: 50, distribution_percentage: 50 },
+                    { fg_slug: anchor.slug, role: "ANCHOR", mirror_source_fg_slug: null, reference_distribution_percentage: 50, distribution_percentage: 50, safety_percentage: 20 },
+                    { fg_slug: mirror.slug, role: "MIRROR", mirror_source_fg_slug: anchor.slug, reference_distribution_percentage: 50, distribution_percentage: 50, safety_percentage: 20 },
                 ],
             },
             ALL_PERMISSIONS,
@@ -421,7 +427,7 @@ describe("forecast settings group aggregate", () => {
         const candidate = (name: string, fgSlug: string) => ({
             name,
             is_others: false,
-            members: [{ fg_slug: fgSlug, role: "ANCHOR" as const, mirror_source_fg_slug: null, reference_distribution_percentage: 100, distribution_percentage: 100 }],
+            members: [{ fg_slug: fgSlug, role: "ANCHOR" as const, mirror_source_fg_slug: null, reference_distribution_percentage: 100, distribution_percentage: 100, safety_percentage: 20 }],
         });
         const nameRace = await Promise.allSettled([
             createGroup(candidate(`${PREFIX}RACE`, first.slug), ALL_PERMISSIONS, ACTOR),
@@ -460,6 +466,7 @@ describe("forecast settings group aggregate", () => {
                         mirror_source_fg_slug: null,
                         reference_distribution_percentage: 100,
                         distribution_percentage: 100,
+                        safety_percentage: 20,
                     },
                 ],
             },
@@ -485,8 +492,8 @@ describe("forecast settings group aggregate", () => {
                 name: `${PREFIX}INELIGIBLE`,
                 is_others: false,
                 members: [
-                    { fg_slug: inactive.slug, role: "ANCHOR", mirror_source_fg_slug: null, reference_distribution_percentage: 60, distribution_percentage: 60 },
-                    { fg_slug: active.slug, role: "INDEPENDENT", mirror_source_fg_slug: null, reference_distribution_percentage: 40, distribution_percentage: 40 },
+                    { fg_slug: inactive.slug, role: "ANCHOR", mirror_source_fg_slug: null, reference_distribution_percentage: 60, distribution_percentage: 60, safety_percentage: 20 },
+                    { fg_slug: active.slug, role: "INDEPENDENT", mirror_source_fg_slug: null, reference_distribution_percentage: 40, distribution_percentage: 40, safety_percentage: 20 },
                 ],
             },
             ALL_PERMISSIONS,
@@ -510,6 +517,7 @@ describe("forecast settings group aggregate", () => {
                     mirror_source_fg_slug: member.mirror_source_fg_slug,
                     reference_distribution_percentage: member.fg_slug === active.slug ? 45 : member.reference_distribution_percentage,
                     distribution_percentage: member.distribution_percentage,
+                    safety_percentage: member.safety_percentage,
                 })),
             },
             ALL_PERMISSIONS,
@@ -558,15 +566,15 @@ describe("forecast settings bootstrap and options", () => {
                         name: `${PREFIX}MULTI-ONE`,
                         is_others: false,
                         members: [
-                            { fg_slug: anchor.slug, role: "ANCHOR", mirror_source_fg_slug: null, reference_distribution_percentage: null, distribution_percentage: 60 },
-                            { fg_slug: mirror.slug, role: "MIRROR", mirror_source_fg_slug: anchor.slug, reference_distribution_percentage: null, distribution_percentage: 40 },
+                            { fg_slug: anchor.slug, role: "ANCHOR", mirror_source_fg_slug: null, reference_distribution_percentage: null, distribution_percentage: 60, safety_percentage: 20 },
+                            { fg_slug: mirror.slug, role: "MIRROR", mirror_source_fg_slug: anchor.slug, reference_distribution_percentage: null, distribution_percentage: 40, safety_percentage: 20 },
                         ],
                     },
                     {
                         name: `${PREFIX}MULTI-TWO`,
                         is_others: false,
                         members: [
-                            { fg_slug: solo.slug, role: "ANCHOR", mirror_source_fg_slug: null, reference_distribution_percentage: null, distribution_percentage: 100 },
+                            { fg_slug: solo.slug, role: "ANCHOR", mirror_source_fg_slug: null, reference_distribution_percentage: null, distribution_percentage: 100, safety_percentage: 20 },
                         ],
                     },
                 ],
@@ -598,8 +606,8 @@ describe("forecast settings bootstrap and options", () => {
             confirmBootstrap(
                 {
                     groups: [
-                        { name: `${PREFIX}DUP`, is_others: false, members: [{ fg_slug: first.slug, role: "ANCHOR", mirror_source_fg_slug: null, reference_distribution_percentage: 100, distribution_percentage: 100 }] },
-                        { name: `hampers ${PREFIX.toLowerCase()}dup 100`, is_others: false, members: [{ fg_slug: second.slug, role: "ANCHOR", mirror_source_fg_slug: null, reference_distribution_percentage: 100, distribution_percentage: 100 }] },
+                        { name: `${PREFIX}DUP`, is_others: false, members: [{ fg_slug: first.slug, role: "ANCHOR", mirror_source_fg_slug: null, reference_distribution_percentage: 100, distribution_percentage: 100, safety_percentage: 20 }] },
+                        { name: `hampers ${PREFIX.toLowerCase()}dup 100`, is_others: false, members: [{ fg_slug: second.slug, role: "ANCHOR", mirror_source_fg_slug: null, reference_distribution_percentage: 100, distribution_percentage: 100, safety_percentage: 20 }] },
                     ],
                 },
                 ALL_PERMISSIONS,
@@ -617,7 +625,7 @@ describe("forecast settings bootstrap and options", () => {
             {
                 name: `${PREFIX}BOOT-OWNER`,
                 is_others: false,
-                members: [{ fg_slug: stale.slug, role: "ANCHOR", mirror_source_fg_slug: null, reference_distribution_percentage: 100, distribution_percentage: 100 }],
+                members: [{ fg_slug: stale.slug, role: "ANCHOR", mirror_source_fg_slug: null, reference_distribution_percentage: 100, distribution_percentage: 100, safety_percentage: 20 }],
             },
             ALL_PERMISSIONS,
             ACTOR,

@@ -17,6 +17,7 @@ const mkFg = (
         distribution_percentage: overrides.distribution_percentage ?? 100,
         reference_distribution_percentage:
             overrides.reference_distribution_percentage ?? null,
+        safety_percentage: overrides.safety_percentage ?? 20,
     }) satisfies Parameters<typeof suggestForecastGroups>[0][number];
 
 describe("normalizeForecastGroupName", () => {

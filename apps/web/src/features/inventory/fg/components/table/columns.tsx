@@ -27,7 +27,65 @@ interface Props {
     onResync?: (slug: string) => void;
     resyncDisabled?: boolean;
     isTrashMode?: boolean;
+    canViewForecast?: boolean;
 }
+
+const formatPct = (v: number | null | undefined): string =>
+    v == null ? "—" : `${v}%`;
+
+const formatLeadTime = (v: number | null | undefined): string =>
+    v == null ? "—" : `${v} hari`;
+
+const forecastColumns: ColumnDef<ResponseFGDTO>[] = [
+    {
+        id: "safety_percentage",
+        accessorKey: "forecast_param.safety_percentage",
+        header: () => (
+            <span className="text-[9px] font-black uppercase">% SAFETY</span>
+        ),
+        cell: ({ row }) => (
+            <span className="font-mono text-[11px] font-bold text-warning">
+                {formatPct(row.original.forecast_param?.safety_percentage)}
+            </span>
+        ),
+    },
+    {
+        id: "distribution_percentage",
+        accessorKey: "forecast_param.distribution_percentage",
+        header: () => (
+            <span className="text-[9px] font-black uppercase">% DISTRIBUSI</span>
+        ),
+        cell: ({ row }) => (
+            <span className="font-mono text-[11px] font-bold text-info">
+                {formatPct(row.original.forecast_param?.distribution_percentage)}
+            </span>
+        ),
+    },
+    {
+        id: "z_value",
+        accessorKey: "forecast_param.z_value",
+        header: () => (
+            <span className="text-[9px] font-black uppercase">Z VALUE</span>
+        ),
+        cell: ({ row }) => (
+            <span className="font-mono text-[11px] font-bold text-foreground">
+                {row.original.forecast_param?.z_value ?? "—"}
+            </span>
+        ),
+    },
+    {
+        id: "lead_time",
+        accessorKey: "forecast_param.lead_time",
+        header: () => (
+            <span className="text-[9px] font-black uppercase">LEAD TIME</span>
+        ),
+        cell: ({ row }) => (
+            <span className="font-mono text-[11px] font-bold text-foreground">
+                {formatLeadTime(row.original.forecast_param?.lead_time)}
+            </span>
+        ),
+    },
+];
 
 const STATUS_META: Record<
     FGStatusEnumDTO,
@@ -61,6 +119,7 @@ export const FGColumns = ({
     onResync,
     resyncDisabled,
     isTrashMode,
+    canViewForecast,
 }: Props): ColumnDef<ResponseFGDTO>[] => [
     {
         id: "code",
@@ -145,6 +204,7 @@ export const FGColumns = ({
             </StatusPill>
         ),
     },
+    ...(canViewForecast ? forecastColumns : []),
     {
         id: "status",
         header: () => <span className="text-[9px] font-black uppercase">STATUS</span>,

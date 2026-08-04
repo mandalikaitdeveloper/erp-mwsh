@@ -11,6 +11,7 @@ export const RequestForecastGroupMemberSchema = z.object({
   mirror_source_fg_slug: z.string().trim().min(1).max(150).nullable(),
   reference_distribution_percentage: z.coerce.number().min(0).max(200).nullable(),
   distribution_percentage: z.coerce.number().min(0).max(200),
+  safety_percentage: z.coerce.number().min(0).max(200),
 });
 export type RequestForecastGroupMemberDTO = z.input<typeof RequestForecastGroupMemberSchema>;
 
@@ -22,6 +23,7 @@ const ResponseForecastGroupMemberSchema = z.object({
   mirror_source_fg_slug: z.string().min(1).max(150).nullable(),
   reference_distribution_percentage: z.number().min(0).max(200).nullable(),
   distribution_percentage: z.number().min(0).max(200),
+  safety_percentage: z.number().min(0).max(200),
   is_forecast_eligible: z.boolean(),
 });
 export type ResponseForecastGroupMemberDTO = z.infer<typeof ResponseForecastGroupMemberSchema>;

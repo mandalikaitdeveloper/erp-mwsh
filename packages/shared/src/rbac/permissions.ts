@@ -47,7 +47,6 @@ const CATALOG = {
     fgIssuanceLock: { key: "inventory:fg-issuance:lock", description: "Lock/unlock pengeluaran FG" },
     fgIssuanceExport: { key: "inventory:fg-issuance:export", description: "Export CSV pengeluaran FG" },
     issuanceChannelManage: { key: "inventory:issuance-channel:manage", description: "Kelola channel pengeluaran" },
-    fgIssuanceChManage: { key: "inventory:fg-issuance-channel:manage", description: "Kelola channel pengeluaran FG" },
     fgIssuanceImport: { key: "inventory:fg-issuance:import", description: "Import CSV pengeluaran FG" },
     rmIssuanceRead: { key: "inventory:rm-issuance:read", description: "Lihat data pengeluaran RM" },
     rmIssuanceWrite: { key: "inventory:rm-issuance:write", description: "Tambah/edit pengeluaran RM" },

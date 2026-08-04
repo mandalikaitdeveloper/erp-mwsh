@@ -9,6 +9,8 @@ import {
     SelectTrigger,
     SelectValue,
 } from "@/components/ui/select";
+import { Can } from "@/components/auth/can";
+import { PERMISSIONS } from "@/shared/permissions";
 import { FORECAST_ROLE, type ForecastRoleDTO } from "@erp/shared";
 import type {
     RequestForecastGroupMemberDTO,
@@ -20,6 +22,8 @@ interface BootstrapMemberRowProps {
     onPatch: (patch: Partial<RequestForecastGroupMemberDTO>) => void;
     onRemove: () => void;
 }
+
+const FIELD_LABEL = "text-[9px] font-extrabold uppercase text-muted-foreground";
 
 function formatValue(value: unknown): string {
     return value === null || value === undefined ? "" : String(value);
@@ -106,35 +110,83 @@ export function BootstrapMemberRow({ member, groupMembers, onPatch, onRemove }: 
                 )}
 
                 <div className="space-y-1">
-                    <Label className="text-[9px] font-extrabold uppercase text-muted-foreground">ACUAN (%)</Label>
-                    <InputGroup>
-                        <InputGroupInput
-                            type="number"
-                            min={0}
-                            max={200}
-                            step={0.01}
-                            value={formatValue(member.reference_distribution_percentage)}
-                            onChange={(e) => handleAcuan(e.target.value)}
-                            className="h-8 text-xs"
-                        />
-                        <InputGroupAddon align="inline-end">%</InputGroupAddon>
-                    </InputGroup>
+                    <Label className={FIELD_LABEL}>ACUAN (%)</Label>
+                    <Can
+                        perm={PERMISSIONS.forecast.acuanManage}
+                        fallback={
+                            <span className="text-xs text-muted-foreground">
+                                ACUAN:{" "}
+                                {member.reference_distribution_percentage === null
+                                    ? "—"
+                                    : `${member.reference_distribution_percentage}%`}
+                            </span>
+                        }
+                    >
+                        <InputGroup>
+                            <InputGroupInput
+                                type="number"
+                                min={0}
+                                max={200}
+                                step={0.01}
+                                value={formatValue(member.reference_distribution_percentage)}
+                                onChange={(e) => handleAcuan(e.target.value)}
+                                className="h-8 text-xs"
+                            />
+                            <InputGroupAddon align="inline-end">%</InputGroupAddon>
+                        </InputGroup>
+                    </Can>
                 </div>
 
                 <div className="space-y-1">
-                    <Label className="text-[9px] font-extrabold uppercase text-muted-foreground">EDAR (%)</Label>
-                    <InputGroup>
-                        <InputGroupInput
-                            type="number"
-                            min={0}
-                            max={200}
-                            step={0.01}
-                            value={formatValue(member.distribution_percentage)}
-                            onChange={(e) => handleEdar(e.target.value)}
-                            className="h-8 text-xs"
-                        />
-                        <InputGroupAddon align="inline-end">%</InputGroupAddon>
-                    </InputGroup>
+                    <Label className={FIELD_LABEL}>EDAR (%)</Label>
+                    <Can
+                        perm={PERMISSIONS.forecast.edarManage}
+                        fallback={
+                            <span className="text-xs text-muted-foreground">
+                                EDAR: {formatValue(member.distribution_percentage)}%
+                            </span>
+                        }
+                    >
+                        <InputGroup>
+                            <InputGroupInput
+                                type="number"
+                                min={0}
+                                max={200}
+                                step={0.01}
+                                value={formatValue(member.distribution_percentage)}
+                                onChange={(e) => handleEdar(e.target.value)}
+                                className="h-8 text-xs"
+                            />
+                            <InputGroupAddon align="inline-end">%</InputGroupAddon>
+                        </InputGroup>
+                    </Can>
+                </div>
+
+                <div className="space-y-1">
+                    <Label className={FIELD_LABEL}>SAFETY (%)</Label>
+                    <Can
+                        perm={PERMISSIONS.forecast.settingsManage}
+                        fallback={
+                            <span className="text-xs text-muted-foreground">
+                                SAFETY: {formatValue(member.safety_percentage)}%
+                            </span>
+                        }
+                    >
+                        <InputGroup>
+                            <InputGroupInput
+                                type="number"
+                                min={0}
+                                max={200}
+                                step={0.01}
+                                value={formatValue(member.safety_percentage)}
+                                onChange={(e) =>
+                                    onPatch({ safety_percentage: Number(e.target.value) })
+                                }
+                                className="h-8 text-xs"
+                            />
+                            <InputGroupAddon align="inline-end">%</InputGroupAddon>
+                        </InputGroup>
+                    </Can>
                 </div>
             </div>
         </div>

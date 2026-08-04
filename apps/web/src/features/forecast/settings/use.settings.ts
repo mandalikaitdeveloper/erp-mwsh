@@ -159,7 +159,10 @@ export function useFormSettingsGroup() {
             setNotif({ title: "Update Grup FG", message: "Grup berhasil diperbarui" });
             invalidateGroupKeys();
         },
-        onError: (err) => setError({ message: err.message || "Gagal memperbarui grup" }),
+        onError: (err) => {
+            if (err instanceof ApiClientError && err.status === 409) return;
+            setError({ message: err.message || "Gagal memperbarui grup" });
+        },
     });
 
     const remove = useMutation<void, ApiClientError, { id: string }>({
@@ -308,12 +311,13 @@ export function useHistoryTableState() {
         (action: ForecastHistoryActionDTO | undefined) => patch({ action, page: 1 }),
         [patch],
     );
-    const setStartDate = useCallback(
-        (start_date: string | undefined) => patch({ start_date: start_date || undefined, page: 1 }),
-        [patch],
-    );
-    const setEndDate = useCallback(
-        (end_date: string | undefined) => patch({ end_date: end_date || undefined, page: 1 }),
+    const setDateRange = useCallback(
+        (range: { from?: string; to?: string }) =>
+            patch({
+                start_date: range.from || undefined,
+                end_date: range.to || undefined,
+                page: 1,
+            }),
         [patch],
     );
     const resetFilters = useCallback(() => {
@@ -344,8 +348,7 @@ export function useHistoryTableState() {
         setActor: setActorInput,
         setEntityType,
         setAction,
-        setStartDate,
-        setEndDate,
+        setDateRange,
         resetFilters,
         hasFilters,
         setPage: (page: number) => patch({ page }),

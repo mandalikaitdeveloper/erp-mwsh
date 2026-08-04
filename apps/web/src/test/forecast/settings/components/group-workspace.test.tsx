@@ -1,10 +1,11 @@
 /** @vitest-environment jsdom */
 import type { ReactNode } from "react";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { describe, expect, test, vi, beforeEach } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Provider as JotaiProvider } from "jotai";
 import { createStore } from "jotai/vanilla";
+import { ApiClientError } from "@/lib/api";
 
 const permissionState = vi.hoisted(() => ({ permissions: new Set<string>() }));
 
@@ -23,18 +24,30 @@ const groupsMock = { items: [
 const groupMock = {
     id: "g-1", name: "Parfum A", is_others: false, version: 1,
     members: [
-        { fg_slug: "fg-1", fg_code: "FG001", fg_name: "Parfum A EDP", role: "ANCHOR" as const, mirror_source_fg_slug: null, reference_distribution_percentage: 50, distribution_percentage: 50, is_forecast_eligible: true },
+        { fg_slug: "fg-1", fg_code: "FG001", fg_name: "Parfum A EDP", role: "ANCHOR" as const, mirror_source_fg_slug: null, reference_distribution_percentage: 50, distribution_percentage: 50, safety_percentage: 20, is_forecast_eligible: true },
     ],
     diagnostics: [],
     totals: { edar: 100, acuan: 100 },
     created_at: new Date(), updated_at: new Date(),
 };
 
+const groupFormState = vi.hoisted(() => {
+    const state = {
+        conflict: false,
+        refetchGroup: vi.fn(),
+        reset: () => {
+            state.conflict = false;
+        },
+    };
+    return state;
+});
+
 vi.mock("@/features/forecast/settings/use.settings", () => ({
     useGroups: () => ({ data: groupsMock, isLoading: false, isError: false }),
     useGroup: (id: string | undefined) => ({
         data: id ? groupMock : undefined,
         isLoading: false, isError: false,
+        refetch: groupFormState.refetchGroup,
     }),
     useGroupsQuery: () => ({
         data: groupsMock.items, meta: groupsMock, isLoading: false, isError: false,
@@ -49,7 +62,19 @@ vi.mock("@/features/forecast/settings/use.settings", () => ({
     }),
     useFormSettingsGroup: () => ({
         create: { mutate: vi.fn(), isPending: false },
-        update: { mutate: vi.fn(), isPending: false },
+        update: {
+            mutate: vi.fn(),
+            isPending: false,
+            get isError() {
+                return groupFormState.conflict;
+            },
+            get error() {
+                return groupFormState.conflict
+                    ? new ApiClientError(409, "Forecast group version sudah berubah")
+                    : undefined;
+            },
+            reset: groupFormState.reset,
+        },
         remove: { mutate: vi.fn(), isPending: false },
     }),
     useGroupTableState: () => ({
@@ -78,6 +103,8 @@ function wrapper({ children }: { children: ReactNode }) {
 describe("GroupWorkspace", () => {
     beforeEach(() => {
         permissionState.permissions = new Set(["forecast:read", "forecast:settings"]);
+        groupFormState.conflict = false;
+        groupFormState.refetchGroup.mockReset();
     });
 
     test("renders group list and workspace title", () => {
@@ -116,5 +143,69 @@ describe("GroupWorkspace", () => {
     test("renders without crashing when no data", () => {
         render(<GroupWorkspace />, { wrapper });
         expect(screen.getByText("Parfum A")).toBeTruthy();
+    });
+
+    test("shows a conflict banner with reload and keep options on a 409 update", () => {
+        const { rerender } = render(<GroupWorkspace />, { wrapper });
+        fireEvent.click(screen.getByText("Parfum A"));
+        groupFormState.conflict = true;
+        rerender(<GroupWorkspace />);
+        expect(screen.getByText("Grup diubah oleh pengguna lain")).toBeTruthy();
+        expect(
+            screen.getByRole("button", { name: /pertahankan perubahanku/i }),
+        ).toBeTruthy();
+        expect(
+            screen.getByRole("button", { name: /muat ulang data terbaru/i }),
+        ).toBeTruthy();
+    });
+
+    test("keep draft dismisses the banner and preserves local edits", () => {
+        const { rerender } = render(<GroupWorkspace />, { wrapper });
+        fireEvent.click(screen.getByText("Parfum A"));
+        groupFormState.conflict = true;
+        rerender(<GroupWorkspace />);
+        expect(screen.getByText("Grup diubah oleh pengguna lain")).toBeTruthy();
+        fireEvent.click(
+            screen.getByRole("button", { name: /pertahankan perubahanku/i }),
+        );
+        rerender(<GroupWorkspace />);
+        expect(screen.queryByText("Grup diubah oleh pengguna lain")).toBeNull();
+        expect(screen.getByText("FG001")).toBeTruthy();
+    });
+
+    test("reload latest refetches the aggregate and reinitializes the draft", async () => {
+        const freshGroup = {
+            id: "g-1",
+            name: "Parfum A v2",
+            is_others: false,
+            version: 2,
+            members: [
+                {
+                    fg_slug: "fg-2",
+                    fg_code: "FG002",
+                    fg_name: "Parfum A Hampers",
+                    role: "ANCHOR" as const,
+                    mirror_source_fg_slug: null,
+                    reference_distribution_percentage: 100,
+                    distribution_percentage: 100,
+                    is_forecast_eligible: true,
+                },
+            ],
+            diagnostics: [],
+            totals: { edar: 100, acuan: 100 },
+            created_at: new Date(),
+            updated_at: new Date(),
+        };
+        groupFormState.refetchGroup.mockResolvedValue({ data: freshGroup });
+        const { rerender } = render(<GroupWorkspace />, { wrapper });
+        fireEvent.click(screen.getByText("Parfum A"));
+        groupFormState.conflict = true;
+        rerender(<GroupWorkspace />);
+        fireEvent.click(
+            screen.getByRole("button", { name: /muat ulang data terbaru/i }),
+        );
+        await waitFor(() => expect(groupFormState.refetchGroup).toHaveBeenCalled());
+        await waitFor(() => expect(screen.getByText("FG002")).toBeTruthy());
+        expect(screen.queryByText("Grup diubah oleh pengguna lain")).toBeNull();
     });
 });

@@ -76,7 +76,7 @@ describe("requirePerm", () => {
 
 describe("requireAnyPerm", () => {
     const keyA: PermissionKey = "inventory:fg-issuance:read";
-    const keyB: PermissionKey = "inventory:fg-issuance-channel:manage";
+    const keyB: PermissionKey = "inventory:issuance-channel:manage";
     const keys: PermissionKey[] = [keyA, keyB];
 
     test("403 when user holds neither key", async () => {

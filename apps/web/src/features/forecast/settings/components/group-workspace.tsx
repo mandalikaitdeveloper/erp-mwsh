@@ -4,12 +4,16 @@ import { Layers, Plus, Wand2 } from "lucide-react";
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
+import { Switch } from "@/components/ui/switch";
+import { Label } from "@/components/ui/label";
 import { InputForm } from "@/components/ui/form/input";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
+import { ApiClientError } from "@/lib/api";
 import { GroupList } from "./group-list";
 import { GroupMemberEditor } from "./group-member-editor";
 import { GroupDiagnostics } from "./group-diagnostics";
+import { ConflictBanner } from "./conflict-banner";
 import { BootstrapPreviewDialog } from "./bootstrap-preview-dialog";
 import {
     useGroupsQuery,
@@ -24,11 +28,13 @@ export function GroupWorkspace() {
     const { queryParams, search: groupSearch, setSearch } = useGroupTableState();
     const { data: groups, isLoading, isError } = useGroupsQuery(queryParams);
     const [selectedId, setSelectedId] = useState<string | null>(null);
-    const { data: selectedGroup } = useGroup(selectedId ?? undefined);
+    const { data: selectedGroup, refetch: refetchGroup } = useGroup(selectedId ?? undefined);
     const { create, update, remove } = useFormSettingsGroup();
     const [bootstrapOpen, setBootstrapOpen] = useState(false);
 
-    const nameForm = useForm<{ name: string }>({ defaultValues: { name: "" } });
+    const nameForm = useForm<{ name: string; is_others: boolean; reason: string }>({
+        defaultValues: { name: "", is_others: false, reason: "" },
+    });
 
     // Local draft state for editing the selected group
     const [draftMembers, setDraftMembers] = useState<ResponseForecastGroupMemberDTO[]>([]);
@@ -37,7 +43,7 @@ export function GroupWorkspace() {
 
     // Initialize draft when selected group changes
     if (selectedGroup && !draftInitialized && !isCreating) {
-        nameForm.reset({ name: selectedGroup.name });
+        nameForm.reset({ name: selectedGroup.name, is_others: selectedGroup.is_others, reason: "" });
         setDraftMembers(selectedGroup.members);
         setDraftInitialized(true);
     }
@@ -46,33 +52,44 @@ export function GroupWorkspace() {
         setSelectedId(id);
         setIsCreating(false);
         setDraftInitialized(false);
-    }, []);
+        update.reset();
+    }, [update]);
 
     const handleCreateNew = useCallback(() => {
         setSelectedId(null);
         setIsCreating(true);
-        nameForm.reset({ name: "" });
+        nameForm.reset({ name: "", is_others: false, reason: "" });
         setDraftMembers([]);
         setDraftInitialized(true);
-    }, [nameForm]);
+        update.reset();
+    }, [nameForm, update]);
 
     const handleSave = useCallback(() => {
-        const name = nameForm.getValues("name").trim();
+        const values = nameForm.getValues();
+        const name = values.name.trim();
         if (!name) return;
+        const reason = values.reason.trim() || undefined;
         const members = draftMembers.map((m) => ({
             fg_slug: m.fg_slug,
             role: m.role,
             mirror_source_fg_slug: m.mirror_source_fg_slug,
             reference_distribution_percentage: m.reference_distribution_percentage,
             distribution_percentage: m.distribution_percentage,
+            safety_percentage: m.safety_percentage,
         }));
 
         if (isCreating) {
-            create.mutate({ name, is_others: false, members });
+            create.mutate({ name, is_others: values.is_others, members, reason });
         } else if (selectedId && selectedGroup) {
             update.mutate({
                 id: selectedId,
-                body: { name, is_others: selectedGroup.is_others, version: selectedGroup.version, members },
+                body: {
+                    name,
+                    is_others: values.is_others,
+                    version: selectedGroup.version,
+                    members,
+                    reason,
+                },
             });
         }
     }, [nameForm, draftMembers, isCreating, selectedId, selectedGroup, create, update]);
@@ -85,6 +102,28 @@ export function GroupWorkspace() {
             setDraftInitialized(false);
         }
     }, [selectedId, remove]);
+
+    // A 409 group update conflict preserves the local draft (design §12.6). The
+    // banner offers reload of the latest aggregate or keeping the local edits.
+    const updateConflict =
+        !isCreating &&
+        update.isError &&
+        update.error instanceof ApiClientError &&
+        update.error.status === 409;
+
+    const handleKeepDraft = useCallback(() => {
+        update.reset();
+    }, [update]);
+
+    const handleReloadLatest = useCallback(async () => {
+        update.reset();
+        const fresh = await refetchGroup();
+        if (fresh.data) {
+            nameForm.reset({ name: fresh.data.name, is_others: fresh.data.is_others, reason: "" });
+            setDraftMembers(fresh.data.members);
+            setDraftInitialized(true);
+        }
+    }, [nameForm, refetchGroup, update]);
 
     const handleMemberChange = useCallback((members: ResponseForecastGroupMemberDTO[]) => {
         setDraftMembers(members);
@@ -103,6 +142,7 @@ export function GroupWorkspace() {
                     mirror_source_fg_slug: null,
                     reference_distribution_percentage: null,
                     distribution_percentage: 0,
+                    safety_percentage: 0,
                     is_forecast_eligible: true,
                 },
             ];
@@ -198,14 +238,67 @@ export function GroupWorkspace() {
                     <div className="min-w-0 flex-1">
                         {isCreating || selectedId ? (
                             <div className="flex flex-col gap-4">
+                                {/* Conflict banner (409) — draft preserved, never auto-overwritten */}
+                                {updateConflict && (
+                                    <ConflictBanner
+                                        onKeepDraft={handleKeepDraft}
+                                        onReloadLatest={handleReloadLatest}
+                                    />
+                                )}
+
                                 {/* Group Name */}
-                                <InputForm
-                                    control={nameForm.control}
-                                    name="name"
-                                    label="Nama Grup"
-                                    placeholder="Nama grup..."
-                                    required
-                                />
+                                <Can
+                                    perm={PERMISSIONS.forecast.settingsManage}
+                                    fallback={
+                                        <div className="space-y-1.5">
+                                            <span className="block text-[10px] font-extrabold uppercase text-muted-foreground">
+                                                Nama Grup
+                                            </span>
+                                            <span className="text-sm font-bold text-foreground">
+                                                {nameForm.watch("name") || "—"}
+                                            </span>
+                                        </div>
+                                    }
+                                >
+                                    <InputForm
+                                        control={nameForm.control}
+                                        name="name"
+                                        label="Nama Grup"
+                                        placeholder="Nama grup..."
+                                        required
+                                    />
+                                </Can>
+
+                                {/* Others toggle */}
+                                <Can
+                                    perm={PERMISSIONS.forecast.settingsManage}
+                                    fallback={
+                                        <div className="flex items-center gap-2">
+                                            <span className="text-[10px] font-extrabold uppercase text-muted-foreground">
+                                                Grup Others
+                                            </span>
+                                            <span className="text-xs text-foreground">
+                                                {nameForm.watch("is_others") ? "Ya" : "Tidak"}
+                                            </span>
+                                        </div>
+                                    }
+                                >
+                                    <div className="flex items-center gap-2.5">
+                                        <Switch
+                                            id="group-is-others"
+                                            checked={nameForm.watch("is_others")}
+                                            onCheckedChange={(checked) =>
+                                                nameForm.setValue("is_others", checked)
+                                            }
+                                        />
+                                        <Label
+                                            htmlFor="group-is-others"
+                                            className="text-[10px] font-extrabold uppercase text-muted-foreground"
+                                        >
+                                            Grup Others (mandiri/independent)
+                                        </Label>
+                                    </div>
+                                </Can>
 
                                 {/* Totals */}
                                 <div className="flex items-center gap-5 rounded-md border border-border bg-muted/50 p-3">
@@ -234,26 +327,42 @@ export function GroupWorkspace() {
                                 />
 
                                 {/* Actions */}
-                                <Can perm={PERMISSIONS.forecast.settingsManage}>
-                                    <div className="flex items-center justify-between border-t border-border pt-4">
-                                        <Button
-                                            type="button"
-                                            variant="outline"
-                                            size="sm"
-                                            onClick={handleDelete}
-                                            disabled={isCreating || remove.isPending}
-                                            className="h-8 text-xs text-destructive hover:bg-destructive/10"
-                                        >
-                                            Hapus Grup
-                                        </Button>
-                                        <Button
-                                            type="button"
-                                            onClick={handleSave}
-                                            disabled={!nameForm.watch("name").trim() || create.isPending || update.isPending}
-                                            className="bg-success text-success-foreground hover:bg-success/90"
-                                        >
-                                            {create.isPending || update.isPending ? "Menyimpan..." : "Simpan Grup"}
-                                        </Button>
+                                <Can
+                                    anyOf={[
+                                        PERMISSIONS.forecast.settingsManage,
+                                        PERMISSIONS.forecast.acuanManage,
+                                        PERMISSIONS.forecast.edarManage,
+                                    ]}
+                                >
+                                    <div className="flex flex-col gap-4 border-t border-border pt-4">
+                                        <InputForm
+                                            control={nameForm.control}
+                                            name="reason"
+                                            label="Alasan Perubahan (opsional)"
+                                            placeholder="Alasan perubahan konfigurasi..."
+                                        />
+                                        <div className="flex items-center justify-between">
+                                            <Can perm={PERMISSIONS.forecast.settingsManage} fallback={<span />}>
+                                                <Button
+                                                    type="button"
+                                                    variant="outline"
+                                                    size="sm"
+                                                    onClick={handleDelete}
+                                                    disabled={isCreating || remove.isPending}
+                                                    className="h-8 text-xs text-destructive hover:bg-destructive/10"
+                                                >
+                                                    Hapus Grup
+                                                </Button>
+                                            </Can>
+                                            <Button
+                                                type="button"
+                                                onClick={handleSave}
+                                                disabled={!nameForm.watch("name").trim() || create.isPending || update.isPending}
+                                                className="bg-success text-success-foreground hover:bg-success/90"
+                                            >
+                                                {create.isPending || update.isPending ? "Menyimpan..." : "Simpan Grup"}
+                                            </Button>
+                                        </div>
                                     </div>
                                 </Can>
                             </div>

@@ -13,6 +13,7 @@ const member = (overrides: Partial<MemberInput>): MemberInput => ({
     reference_distribution_percentage:
         overrides.reference_distribution_percentage ?? 100,
     distribution_percentage: overrides.distribution_percentage ?? 100,
+    safety_percentage: overrides.safety_percentage ?? 20,
     is_forecast_eligible: overrides.is_forecast_eligible ?? true,
 });
 

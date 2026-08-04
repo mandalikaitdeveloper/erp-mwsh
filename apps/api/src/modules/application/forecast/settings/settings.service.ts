@@ -26,6 +26,7 @@ type GroupMemberInput = {
     mirror_source_fg_slug: string | null;
     reference_distribution_percentage: number | null;
     distribution_percentage: number;
+    safety_percentage: number;
 };
 type Tx = Prisma.TransactionClient;
 
@@ -43,6 +44,7 @@ const normalizeMembers = (members: RequestForecastGroupDTO["members"]): GroupMem
                 ? null
                 : Number(member.reference_distribution_percentage),
         distribution_percentage: Number(member.distribution_percentage),
+        safety_percentage: Number(member.safety_percentage),
     }));
 
 function settingResponse(row: { forecast_method: "MODEL" | "PERCENTAGE"; use_lead_time: boolean; sales_history_months: number; safety_window_months: number; updated_by: string | null; updated_at: Date }): ResponseForecastSettingDTO {
@@ -53,13 +55,14 @@ function snapshotValid(snapshot: ForecastConfigSnapshotDTO): ForecastConfigSnaps
     return ForecastConfigSnapshotSchema.parse(snapshot);
 }
 
-function memberSnapshot(member: GroupMemberInput): ForecastConfigSnapshotDTO["kind"] extends never ? never : { fg_slug: string; role: GroupMemberInput["role"]; mirror_source_fg_slug: string | null; reference_distribution_percentage: number | null; distribution_percentage: number } {
+function memberSnapshot(member: GroupMemberInput): ForecastConfigSnapshotDTO["kind"] extends never ? never : { fg_slug: string; role: GroupMemberInput["role"]; mirror_source_fg_slug: string | null; reference_distribution_percentage: number | null; distribution_percentage: number; safety_percentage: number } {
     return {
         fg_slug: member.fg_slug,
         role: member.role,
         mirror_source_fg_slug: member.mirror_source_fg_slug,
         reference_distribution_percentage: member.reference_distribution_percentage,
         distribution_percentage: member.distribution_percentage,
+        safety_percentage: member.safety_percentage,
     };
 }
 
@@ -90,7 +93,7 @@ type ParamRow = Prisma.FinishGoodForecastParamGetPayload<{ include: { fg: { incl
 type GroupRow = Prisma.ForecastGroupGetPayload<{ include: { members: { include: { fg: { include: { category: true; size: true } } } } } }>;
 
 function responseMember(param: ParamRow): ResponseForecastGroupMemberDTO {
-    return { fg_slug: param.fg.slug, fg_code: param.fg.code, fg_name: param.fg.name, role: param.forecast_role, mirror_source_fg_slug: null, reference_distribution_percentage: asNumber(param.reference_distribution_percentage), distribution_percentage: Number(param.distribution_percentage), is_forecast_eligible: param.fg.deleted_at === null && (param.fg.status === "ACTIVE" || param.fg.status === "FAVOURITE") };
+    return { fg_slug: param.fg.slug, fg_code: param.fg.code, fg_name: param.fg.name, role: param.forecast_role, mirror_source_fg_slug: null, reference_distribution_percentage: asNumber(param.reference_distribution_percentage), distribution_percentage: Number(param.distribution_percentage), safety_percentage: Number(param.safety_percentage), is_forecast_eligible: param.fg.deleted_at === null && (param.fg.status === "ACTIVE" || param.fg.status === "FAVOURITE") };
 }
 
 function responseGroup(group: GroupRow): ResponseForecastGroupDTO {
@@ -115,6 +118,7 @@ function inputMembers(group: GroupRow): GroupMemberInput[] {
             member.reference_distribution_percentage,
         ),
         distribution_percentage: Number(member.distribution_percentage),
+        safety_percentage: Number(member.safety_percentage),
     }));
 }
 
@@ -139,7 +143,8 @@ function hasStructureDiff(
         return (
             !submitted ||
             submitted.role !== member.role ||
-            submitted.mirror_source_fg_slug !== member.mirror_source_fg_slug
+            submitted.mirror_source_fg_slug !== member.mirror_source_fg_slug ||
+            submitted.safety_percentage !== member.safety_percentage
         );
     });
 }
@@ -244,6 +249,7 @@ async function persistGroup(tx: Tx, data: { id?: string; name: string; is_others
                 forecast_group_id: id,
                 distribution_percentage: row.distribution_percentage,
                 reference_distribution_percentage: row.reference_distribution_percentage,
+                safety_percentage: row.safety_percentage,
             },
             data: {
                 forecast_group_id: id,
@@ -251,11 +257,12 @@ async function persistGroup(tx: Tx, data: { id?: string; name: string; is_others
                 mirror_source_fg_id: source ? rows.find((item) => item.fg.slug === source.fg_slug)!.fg_id : null,
                 reference_distribution_percentage: referenceDistributionPercentage,
                 distribution_percentage: member.distribution_percentage,
+                safety_percentage: member.safety_percentage,
             },
         });
         if (updated.count !== 1) throw new ConflictError("Finish Good berubah selama penyimpanan");
     }
-    const result = responseGroup(await getGroupRow(tx, id)); const before = existing ? groupSnapshot({ name: existing.name, is_others: existing.is_others, version: existing.version, members: inputMembers(existing) }) : null; const after = groupSnapshot({ name: result.name, is_others: result.is_others, version: result.version, members: result.members.map((item) => ({ fg_slug: item.fg_slug, role: item.role, mirror_source_fg_slug: item.mirror_source_fg_slug, reference_distribution_percentage: item.reference_distribution_percentage, distribution_percentage: item.distribution_percentage })) });
+    const result = responseGroup(await getGroupRow(tx, id)); const before = existing ? groupSnapshot({ name: existing.name, is_others: existing.is_others, version: existing.version, members: inputMembers(existing) }) : null; const after = groupSnapshot({ name: result.name, is_others: result.is_others, version: result.version, members: result.members.map((item) => ({ fg_slug: item.fg_slug, role: item.role, mirror_source_fg_slug: item.mirror_source_fg_slug, reference_distribution_percentage: item.reference_distribution_percentage, distribution_percentage: item.distribution_percentage, safety_percentage: item.safety_percentage })) });
     if (writeHistory) await tx.forecastConfigHistory.create({ data: { entity_type: "GROUP", entity_id: id, group_id: id, action, ...(before ? { before } : {}), after, actor_email: actorEmail, reason } });
     return result;
 }
@@ -265,7 +272,7 @@ export async function updateGroup(id: string, data: RequestForecastGroupDTO & Re
 export async function deleteGroup(id: string, actorEmail: string): Promise<{ message: string }> { return prisma.$transaction(async (tx) => { const group = await getGroupRow(tx, id); const before = groupSnapshot({ name: group.name, is_others: group.is_others, version: group.version, members: inputMembers(group) }); await tx.finishGoodForecastParam.updateMany({ where: { forecast_group_id: id }, data: { forecast_group_id: null, forecast_role: null, mirror_source_fg_id: null } }); await tx.forecastGroup.delete({ where: { id } }); await tx.forecastConfigHistory.create({ data: { entity_type: "GROUP", entity_id: id, group_id: id, action: "DELETE", before, actor_email: actorEmail } }); return { message: "Forecast group berhasil dihapus" }; }); }
 
 export async function listFgOptions(query: QueryForecastFgOptionDTO): Promise<PaginatedResponse<ResponseForecastFgOptionDTO, QueryForecastFgOptionDTO>> { const page = Number(query.page ?? 1); const { skip, take } = GetPagination(page, Number(query.take ?? 25)); const where: Prisma.FinishGoodWhereInput = { deleted_at: null, status: eligible, ...(query.search ? { OR: [{ code: { contains: query.search, mode: "insensitive" } }, { name: { contains: query.search, mode: "insensitive" } }] } : {}) }; const [items, total] = await Promise.all([prisma.finishGood.findMany({ where, skip, take, orderBy: [{ code: "asc" }, { slug: "asc" }] }), prisma.finishGood.count({ where })]); return { items: items.map((item) => ({ fg_slug: item.slug, fg_code: item.code, fg_name: item.name, status: item.status })), total, page, take, query }; }
-export async function previewBootstrap(data: RequestForecastBootstrapDTO): Promise<ResponseForecastBootstrapDTO> { const rows = await prisma.finishGoodForecastParam.findMany({ where: { forecast_group_id: null, fg: { deleted_at: null, status: eligible, ...(data.search ? { OR: [{ code: { contains: data.search, mode: "insensitive" } }, { name: { contains: data.search, mode: "insensitive" } }] } : {}) } }, include: { fg: { include: { category: true, size: true } } }, orderBy: { fg: { code: "asc" } } }); return suggestForecastGroups(rows.map((row) => ({ fg_slug: row.fg.slug, fg_code: row.fg.code, fg_name: row.fg.name, category_slug: row.fg.category?.slug ?? "", category_name: row.fg.category?.name ?? "", size: row.fg.size?.size ?? 0, distribution_percentage: Number(row.distribution_percentage), reference_distribution_percentage: asNumber(row.reference_distribution_percentage) }))); }
+export async function previewBootstrap(data: RequestForecastBootstrapDTO): Promise<ResponseForecastBootstrapDTO> { const rows = await prisma.finishGoodForecastParam.findMany({ where: { forecast_group_id: null, fg: { deleted_at: null, status: eligible, ...(data.search ? { OR: [{ code: { contains: data.search, mode: "insensitive" } }, { name: { contains: data.search, mode: "insensitive" } }] } : {}) } }, include: { fg: { include: { category: true, size: true } } }, orderBy: { fg: { code: "asc" } } }); return suggestForecastGroups(rows.map((row) => ({ fg_slug: row.fg.slug, fg_code: row.fg.code, fg_name: row.fg.name, category_slug: row.fg.category?.slug ?? "", category_name: row.fg.category?.name ?? "", size: row.fg.size?.size ?? 0, distribution_percentage: Number(row.distribution_percentage), reference_distribution_percentage: asNumber(row.reference_distribution_percentage), safety_percentage: Number(row.safety_percentage) }))); }
 export async function confirmBootstrap(data: { groups: RequestForecastBootstrapCandidateDTO[]; reason?: string }, permissions: ForecastSettingsPermissions, actorEmail: string): Promise<ResponseForecastBootstrapConfirmDTO> { return prisma.$transaction(async (tx) => { const slugs = data.groups.flatMap((group) => group.members.map((member) => member.fg_slug)); if (new Set(slugs).size !== slugs.length) throw new BadRequestError("FG duplikat dalam bootstrap"); const rows = await tx.finishGoodForecastParam.findMany({ where: { fg: { slug: { in: slugs } } }, include: { fg: { include: { category: true, size: true } } } }); if (rows.length !== slugs.length || rows.some((row) => row.forecast_group_id !== null || row.fg.deleted_at !== null || !eligible.in.includes(row.fg.status))) throw new ConflictError("Bootstrap sudah tidak berlaku"); const bySlug = new Map(rows.map((row) => [row.fg.slug, row])); const groups: ResponseForecastGroupDTO[] = []; for (const candidate of data.groups) groups.push(await persistGroup(tx, { name: candidate.name, is_others: candidate.is_others, members: normalizeMembers(candidate.members), version: 1 }, permissions, actorEmail, "CREATE", data.reason, false, bySlug)); const diagnostics = groups.flatMap((group) => group.diagnostics); const orderedGroups = [...groups].sort((left, right) => nameKey(left.name).localeCompare(nameKey(right.name))); await tx.forecastConfigHistory.create({ data: { entity_type: "BOOTSTRAP", action: "CONFIRM", actor_email: actorEmail, reason: data.reason, after: snapshotValid({ kind: "BOOTSTRAP", groups: orderedGroups.map((group) => ({ name: group.name, is_others: group.is_others, members: [...group.members].sort((left, right) => (left.fg_code ?? "").localeCompare(right.fg_code ?? "") || left.fg_slug.localeCompare(right.fg_slug)).map((member) => memberSnapshot(member)) })) }) } }); return { groups, diagnostics }; }); }
 
 export async function getPercentages(query: QueryForecastPercentageDTO): Promise<ResponseForecastPercentageDTO[]> { const year = Number(query.year); const rows = await prisma.forecastPercentage.findMany({ where: { year }, orderBy: { month: "asc" } }); const byMonth = new Map(rows.map((row) => [row.month, row])); return Array.from({ length: 12 }, (_, index) => { const row = byMonth.get(index + 1); return { year, month: index + 1, value: row ? Number(row.value) : null, updated_by: row?.updated_by ?? null, updated_at: row?.updated_at ?? null }; }); }

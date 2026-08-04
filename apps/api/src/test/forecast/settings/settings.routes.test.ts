@@ -116,13 +116,14 @@ async function createFg(
     return fg;
 }
 
-function member(fg: { slug: string }, acuan = 100, edar = 100) {
+function member(fg: { slug: string }, acuan = 100, edar = 100, safety = 20) {
     return {
         fg_slug: fg.slug,
         role: "ANCHOR" as const,
         mirror_source_fg_slug: null,
         reference_distribution_percentage: acuan,
         distribution_percentage: edar,
+        safety_percentage: safety,
     };
 }
 

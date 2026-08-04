@@ -146,6 +146,32 @@ describe("useFormSettingsGroup", () => {
         expect(qc.getQueryState(settingsKeys.group("g-1"))?.isInvalidated).toBe(true);
     });
 
+    it("update suppresses the global error toast for a 409 conflict", async () => {
+        updateGroupMock.mockRejectedValueOnce(new ApiClientError(409, "Forecast group version sudah berubah"));
+        const { store, wrapper } = makeWrapper();
+        const { result } = renderHook(() => useFormSettingsGroup(), { wrapper });
+        act(() => {
+            result.current.update.mutate({ id: "g-1", body: { name: "G", is_others: false, version: 1, members: [] } });
+        });
+        await waitFor(() => expect(result.current.update.isError).toBe(true));
+        expect(store.get(errorAtom)).toEqual({ message: "", details: [] });
+    });
+
+    it("update writes non-409 API errors to errorAtom", async () => {
+        updateGroupMock.mockRejectedValueOnce(
+            new ApiClientError(403, "Permission required: forecast:settings"),
+        );
+        const { store, wrapper } = makeWrapper();
+        const { result } = renderHook(() => useFormSettingsGroup(), { wrapper });
+        act(() => {
+            result.current.update.mutate({ id: "g-1", body: { name: "G", is_others: false, version: 1, members: [] } });
+        });
+        await waitFor(() => expect(result.current.update.isError).toBe(true));
+        expect(store.get(errorAtom)).toEqual({
+            message: "Permission required: forecast:settings",
+        });
+    });
+
     it("delete invalidates groups list on success", async () => {
         deleteGroupMock.mockResolvedValueOnce({ message: "ok" });
         const { qc, wrapper } = makeWrapper();

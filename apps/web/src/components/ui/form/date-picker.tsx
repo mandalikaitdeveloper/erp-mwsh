@@ -1,5 +1,6 @@
 import * as React from "react";
-import { format } from "date-fns";
+import { format, parseISO } from "date-fns";
+import type { DateRange } from "react-day-picker";
 import { Calendar as CalendarIcon, ChevronDown, X } from "lucide-react";
 import { Controller } from "react-hook-form";
 
@@ -91,26 +92,52 @@ export function DatePickerForm({
     );
 }
 
-// ─── Standalone Filter Date (tanpa react-hook-form) ───────────────────────────
-type DatePickerFilterProps = {
-    value?: string | null;
-    onChange: (value: string | undefined) => void;
-    onReset?: () => void;
+// ─── Standalone Filter Date Range (tanpa react-hook-form) ────────────────────
+export type DateRangeFilterValue = { from?: string; to?: string };
+
+type DateRangePickerFilterProps = {
+    from?: string | null;
+    to?: string | null;
+    onChange: (value: DateRangeFilterValue) => void;
     placeholder?: string;
     className?: string;
     disabled?: boolean;
 };
 
-export function DatePickerFilter({
-    value,
+export function DateRangePickerFilter({
+    from,
+    to,
     onChange,
-    onReset,
-    placeholder = "Pilih tanggal",
+    placeholder = "Pilih rentang tanggal",
     className,
     disabled,
-}: DatePickerFilterProps) {
+}: DateRangePickerFilterProps) {
     const [open, setOpen] = React.useState(false);
-    const isActive = value !== undefined && value !== null && value !== "";
+    const fromDate = from ? parseISO(from) : undefined;
+    const toDate = to ? parseISO(to) : undefined;
+    const isActive = Boolean(from || to);
+
+    const displayText = React.useMemo(() => {
+        if (fromDate && toDate) {
+            return `${format(fromDate, "dd MMM yyyy")} - ${format(toDate, "dd MMM yyyy")}`;
+        }
+        if (fromDate) return `${format(fromDate, "dd MMM yyyy")} - ...`;
+        if (toDate) return `... - ${format(toDate, "dd MMM yyyy")}`;
+        return placeholder;
+    }, [fromDate, toDate, placeholder]);
+
+    const handleSelect = (range: DateRange | undefined) => {
+        onChange({
+            from: range?.from ? format(range.from, "yyyy-MM-dd") : undefined,
+            to: range?.to ? format(range.to, "yyyy-MM-dd") : undefined,
+        });
+        if (range?.from && range?.to) setOpen(false);
+    };
+
+    const handleReset = () => {
+        onChange({ from: undefined, to: undefined });
+        setOpen(false);
+    };
 
     return (
         <div className={cn("relative", className)}>
@@ -121,25 +148,24 @@ export function DatePickerFilter({
                         role="combobox"
                         aria-expanded={open}
                         disabled={disabled}
-                        className={cn("w-full justify-between border-border shadow-none h-9 text-xs font-medium")}
+                        className={cn(
+                            "w-full justify-between border-border shadow-none h-9 text-xs font-medium",
+                        )}
                     >
                         <span className="flex min-w-0 items-center truncate">
                             <CalendarIcon className="mr-2 h-4 w-4 shrink-0 opacity-50" />
-                            {isActive ? (
-                                <span>{format(new Date(value!), "PPP")}</span>
-                            ) : (
-                                <span className="text-muted-foreground">{placeholder}</span>
-                            )}
+                            <span className={cn(!isActive && "text-muted-foreground")}>
+                                {displayText}
+                            </span>
                         </span>
                         <span className="flex shrink-0 items-center">
-                            {isActive && onReset ? (
+                            {isActive ? (
                                 <X
                                     className="h-4 w-4 cursor-pointer opacity-70 transition-opacity hover:opacity-100"
                                     onClick={(e) => {
                                         e.preventDefault();
                                         e.stopPropagation();
-                                        onReset();
-                                        setOpen(false);
+                                        handleReset();
                                     }}
                                 />
                             ) : (
@@ -150,16 +176,27 @@ export function DatePickerFilter({
                 </PopoverTrigger>
                 <PopoverContent className="w-auto p-0" align="start">
                     <Calendar
-                        mode="single"
-                        selected={isActive ? new Date(value!) : undefined}
-                        onSelect={(date) => {
-                            if (date) {
-                                onChange(format(date, "yyyy-MM-dd"));
-                                setOpen(false);
-                            }
-                        }}
+                        mode="range"
+                        selected={{ from: fromDate, to: toDate }}
+                        onSelect={handleSelect}
+                        numberOfMonths={2}
                         autoFocus
                     />
+                    <div className="flex items-center justify-between gap-2 border-t border-border p-2">
+                        <span className="text-[9px] text-muted-foreground">
+                            Klik tanggal pertama &amp; kedua untuk rentang
+                        </span>
+                        {isActive && (
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={handleReset}
+                                className="h-7 text-[10px] font-bold text-muted-foreground"
+                            >
+                                Reset
+                            </Button>
+                        )}
+                    </div>
                 </PopoverContent>
             </Popover>
         </div>

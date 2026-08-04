@@ -24,7 +24,6 @@ test("PERMISSIONS exposes flat string leaves matching the catalog keys", () => {
   expect(PERMISSIONS.inventory.rmIssuanceLock).toBe("inventory:rm-issuance:lock");
   expect(PERMISSIONS.inventory.rmIssuanceExport).toBe("inventory:rm-issuance:export");
   expect(PERMISSIONS.inventory.rmIssuanceImport).toBe("inventory:rm-issuance:import");
-  expect(PERMISSIONS.inventory.fgIssuanceChManage).toBe("inventory:fg-issuance-channel:manage");
 });
 
 test("PERMISSIONS exposes every forecast permission leaf", () => {

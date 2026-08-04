@@ -36,7 +36,7 @@ The current Forecast Run remains on the existing `MODEL` engine. This release st
 - Deleting a group clears membership, role, and mirror source only.
 - Growth is stored in percentage points within `-100..999.99`. `0` is valid and differs from a missing record.
 - Mutation reasons are optional. Actor, timestamp, action, and before/after state are mandatory.
-- `%EDAR` (`distribution_percentage`) and `%SAFETY` (`safety_percentage`) remain writable through Inventory FG create, update, and import under the existing `inventory:fg:write` authority. Forecast Settings is an additional authorized EDAR editor gated by `forecast:edar-manage`; it does not replace or revoke the Inventory FG write path.
+- `%EDAR` (`distribution_percentage`) and `%SAFETY` (`safety_percentage`) remain writable through Inventory FG create, update, and import under the existing `inventory:fg:write` authority. Forecast Settings is an additional authorized EDAR editor gated by `forecast:edar-manage`, and an additional authorized SAFETY editor within the group aggregate gated by `forecast:settings`; it does not replace or revoke the Inventory FG write path.
 - Group edits use aggregate save and optimistic concurrency, not autosave.
 - Audit history is retained without an application-level limit and exposed through server-side pagination.
 
@@ -414,6 +414,7 @@ type ForecastGroupMember = {
   mirror_source_fg_slug: string | null;
   reference_distribution_percentage: number | null;
   distribution_percentage: number;
+  safety_percentage: number;
   is_forecast_eligible: boolean;
 };
 
@@ -484,7 +485,7 @@ Shared Zod source will express these shapes through canonical base schema/DTO pa
 ### 10.2 Permissions
 
 - Existing `forecast:read` gates every read and preview endpoint.
-- Existing `forecast:settings` gates global settings, growth, group identity, `is_others`, membership, role, mirror source, group create/delete, and bootstrap confirmation.
+- Existing `forecast:settings` gates global settings, growth, group identity, `is_others`, membership, role, mirror source, group SAFETY (`safety_percentage`), group create/delete, and bootstrap confirmation.
 - New `forecast:acuan-manage` gates every ACUAN write, including automatic first-group initialization from EDAR.
 - New `forecast:edar-manage` gates EDAR changes made through Forecast Settings.
 - System users retain the existing `is_system` bypass.
@@ -599,7 +600,7 @@ One route, `/forecast/settings`, contains a local left sidebar:
 
 The selected panel is stored in a validated URL search parameter such as `?section=groups`. Refresh, browser history, and deep links preserve context without introducing additional routes or feature folders.
 
-The route guard and Settings sidebar item require `forecast:read`, matching GET authorization. Users who only have read permission can inspect every panel. Structure, global, and growth controls use `forecast:settings`; ACUAN controls use `forecast:acuan-manage`; EDAR controls use `forecast:edar-manage`. Role provisioning must grant `forecast:read` alongside any settings mutation permission.
+The route guard and Settings sidebar item require `forecast:read`, matching GET authorization. Users who only have read permission can inspect every panel. Structure, global, and growth controls use `forecast:settings`; ACUAN controls use `forecast:acuan-manage`; EDAR controls use `forecast:edar-manage`; SAFETY controls in the group editor use `forecast:settings`. Role provisioning must grant `forecast:read` alongside any settings mutation permission.
 
 ### 12.2 Global & Engine
 
@@ -614,7 +615,7 @@ The route guard and Settings sidebar item require `forecast:read`, matching GET 
 - Desktop uses searchable groups on the left and the selected aggregate editor on the right.
 - Mobile uses a stacked navigation flow and member cards, not a horizontally scrolling table.
 - Readiness, total EDAR, total ACUAN, and warning counts remain visible near the aggregate header.
-- Member rows/cards show FG code and name, role, conditional mirror source, ACUAN, EDAR, and remove action.
+- Member rows/cards show FG code and name, role, conditional mirror source, ACUAN, EDAR, SAFETY, and remove action.
 - Raw UUIDs are never used as labels.
 - Edits remain local until Save Group.
 - Bootstrap opens a review dialog before confirmation.

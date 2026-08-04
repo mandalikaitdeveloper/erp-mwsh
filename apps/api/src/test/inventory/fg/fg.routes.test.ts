@@ -13,6 +13,7 @@ const FG_PERMS_NO_FORECAST = ALL_PERMS.filter((p) => !p.startsWith("inventory:fg
 let superToken: string;
 let noPermToken: string;
 let noFcstToken: string;
+let isSystemNoFcstToken: string;
 let inventoryWriterToken: string;
 
 async function cleanupRouteFG() {
@@ -43,6 +44,15 @@ beforeAll(async () => {
         role: "superadmin",
         perms: FG_PERMS_NO_FORECAST,
         is_system: false,
+        email: "superadmin@test.local",
+    });
+    // is_system=true but WITHOUT the forecast perm — data-level gating (hasPerm)
+    // must bypass for system claims just like requirePerm does.
+    isSystemNoFcstToken = await encryptAccess({
+        sub: TEST_SUPERADMIN_ID,
+        role: "superadmin",
+        perms: FG_PERMS_NO_FORECAST,
+        is_system: true,
         email: "superadmin@test.local",
     });
     inventoryWriterToken = await encryptAccess({
@@ -117,6 +127,16 @@ describe("GET /api/app/inventory/fg", () => {
         };
         const item = body.data.items.find((i) => i.code === "RT-FG-001");
         expect(item?.forecast_param).toBeNull();
+    });
+
+    test("forecast_param present for is_system user even without inventory:fg-forecast:read", async () => {
+        await createFG();
+        const res = await app.request("/api/app/inventory/fg", { headers: auth(isSystemNoFcstToken) });
+        const body = (await res.json()) as {
+            data: { items: Array<{ code: string; forecast_param: unknown }> };
+        };
+        const item = body.data.items.find((i) => i.code === "RT-FG-001");
+        expect(item?.forecast_param).not.toBeNull();
     });
 
     test("trash=true returns only soft-deleted", async () => {
