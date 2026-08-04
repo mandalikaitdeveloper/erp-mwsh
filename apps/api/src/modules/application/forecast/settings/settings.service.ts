@@ -1,37 +1,27 @@
 import { Prisma } from "@prisma/client";
 import type {
-    RequestForecastSettingDTO,
-    ResponseForecastSettingDTO,
-} from "@erp/shared/forecast/settings/settings.schema";
-import type {
     QueryForecastGroupDTO,
+    QueryForecastFgOptionDTO,
+    QueryForecastHistoryDTO,
+    QueryForecastPercentageDTO,
+    RequestForecastBootstrapCandidateDTO,
+    RequestForecastBootstrapDTO,
     RequestForecastGroupDTO,
+    RequestForecastPercentageDTO,
+    RequestForecastSettingDTO,
+    ResponseForecastBootstrapConfirmDTO,
+    ResponseForecastBootstrapDTO,
+    ResponseForecastFgOptionDTO,
     ResponseForecastGroupDTO,
     ResponseForecastGroupMemberDTO,
     ResponseForecastGroupSummaryDTO,
-} from "@erp/shared/forecast/settings/group.schema";
-import type {
-    QueryForecastFgOptionDTO,
-    ResponseForecastFgOptionDTO,
-} from "@erp/shared/forecast/settings/fg-option.schema";
-import type {
-    RequestForecastBootstrapCandidateDTO,
-    RequestForecastBootstrapDTO,
-    ResponseForecastBootstrapConfirmDTO,
-    ResponseForecastBootstrapDTO,
-} from "@erp/shared/forecast/settings/bootstrap.schema";
-import type {
-    QueryForecastPercentageDTO,
-    RequestForecastPercentageDTO,
-    ResponseForecastPercentageDTO,
-} from "@erp/shared/forecast/settings/percentage.schema";
-import type {
-    ForecastConfigSnapshotDTO,
-    QueryForecastHistoryDTO,
     ResponseForecastHistoryDTO,
-} from "@erp/shared/forecast/settings/history.schema";
+    ResponseForecastPercentageDTO,
+    ForecastConfigSnapshotDTO,
+    ResponseForecastSettingDTO,
+} from "./settings.schema.js";
 import type { FGStatus } from "@prisma/client";
-import { ForecastConfigSnapshotSchema } from "@erp/shared/forecast/settings/history.schema";
+import { ForecastConfigSnapshotSchema } from "./settings.schema.js";
 import prisma from "../../../../config/prisma.js";
 import {
     BadRequestError,
@@ -951,53 +941,75 @@ export async function updatePercentages(
     actorEmail: string,
 ): Promise<ResponseForecastPercentageDTO[]> {
     const year = Number(data.year);
+    const entries = data.values.map((input) => ({
+        month: Number(input.month),
+        value: input.value === null ? null : Number(input.value),
+    }));
+    const existingRows = await prisma.forecastPercentage.findMany({
+        where: { year, month: { in: entries.map((entry) => entry.month) } },
+    });
+    const oldByMonth = new Map(existingRows.map((row) => [row.month, row]));
+    const changed = entries.flatMap((entry) => {
+        const old = oldByMonth.get(entry.month);
+        const oldValue = old ? Number(old.value) : null;
+        if (oldValue === entry.value) return [];
+        return [{ ...entry, oldValue }];
+    });
+
+    if (changed.length === 0) return getPercentages({ year });
+
+    const deletes = changed.filter((entry) => entry.value === null);
+    const upserts = changed.filter(
+        (entry): entry is (typeof changed)[number] & { value: number } =>
+            entry.value !== null,
+    );
+    const historyRows = changed.map((entry) => ({
+        entity_type: "PERCENTAGE" as const,
+        entity_id: `${year}-${String(entry.month).padStart(2, "0")}`,
+        action: "UPDATE" as const,
+        before: snapshotValid({
+            kind: "PERCENTAGE",
+            entries: [{ year, month: entry.month, value: entry.oldValue }],
+        }),
+        after: snapshotValid({
+            kind: "PERCENTAGE",
+            entries: [{ year, month: entry.month, value: entry.value }],
+        }),
+        actor_email: actorEmail,
+        reason: data.reason,
+    }));
+
     await prisma.$transaction(async (tx) => {
-        for (const input of data.values) {
-            const entry = {
-                month: Number(input.month),
-                value: input.value === null ? null : Number(input.value),
-            };
-            const old = await tx.forecastPercentage.findUnique({
-                where: { year_month: { year, month: entry.month } },
-            });
-            const oldValue = old ? Number(old.value) : null;
-            if (oldValue === entry.value) continue;
-            const before = snapshotValid({
-                kind: "PERCENTAGE",
-                entries: [{ year, month: entry.month, value: oldValue }],
-            });
-            const after = snapshotValid({
-                kind: "PERCENTAGE",
-                entries: [{ year, month: entry.month, value: entry.value }],
-            });
-            if (entry.value === null) {
-                if (old)
-                    await tx.forecastPercentage.delete({
-                        where: { id: old.id },
-                    });
-            } else
-                await tx.forecastPercentage.upsert({
-                    where: { year_month: { year, month: entry.month } },
-                    create: {
-                        year,
-                        month: entry.month,
-                        value: entry.value,
-                        updated_by: actorEmail,
-                    },
-                    update: { value: entry.value, updated_by: actorEmail },
-                });
-            await tx.forecastConfigHistory.create({
-                data: {
-                    entity_type: "PERCENTAGE",
-                    entity_id: `${year}-${String(entry.month).padStart(2, "0")}`,
-                    action: "UPDATE",
-                    before,
-                    after,
-                    actor_email: actorEmail,
-                    reason: data.reason,
+        if (deletes.length > 0)
+            await tx.forecastPercentage.deleteMany({
+                where: {
+                    year,
+                    month: { in: deletes.map((entry) => entry.month) },
                 },
             });
-        }
+        if (upserts.length > 0)
+            await tx.$executeRaw`
+                INSERT INTO "forecast_percentages" (
+                    "year",
+                    "month",
+                    "value",
+                    "updated_by",
+                    "created_at",
+                    "updated_at"
+                )
+                SELECT "year", "month", "value", "updated_by", NOW(), NOW()
+                FROM unnest(
+                    ${upserts.map((entry) => year)}::smallint[],
+                    ${upserts.map((entry) => entry.month)}::smallint[],
+                    ${upserts.map((entry) => entry.value)}::numeric[],
+                    ${upserts.map(() => actorEmail)}::text[]
+                ) AS "v"("year", "month", "value", "updated_by")
+                ON CONFLICT ("year", "month") DO UPDATE SET
+                    "value" = EXCLUDED."value",
+                    "updated_by" = EXCLUDED."updated_by",
+                    "updated_at" = NOW()
+            `;
+        await tx.forecastConfigHistory.createMany({ data: historyRows });
     });
     return getPercentages({ year });
 }
