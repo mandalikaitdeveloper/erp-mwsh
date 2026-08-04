@@ -74,12 +74,18 @@ export function SnapshotDiff({ before, after }: SnapshotDiffProps) {
 
     return (
         <div className="overflow-x-auto rounded-md border border-border">
-            <table className="w-full text-left">
+            <table className="w-full border-collapse text-left">
                 <thead>
-                    <tr className="border-b border-border bg-muted/50">
-                        <th className="px-3 py-2 text-[9px] uppercase text-muted-foreground">Field</th>
-                        <th className="px-3 py-2 text-[9px] uppercase text-muted-foreground">Sebelum</th>
-                        <th className="px-3 py-2 text-[9px] uppercase text-muted-foreground">Sesudah</th>
+                    <tr className="border-b border-border bg-muted">
+                        <th className="px-3 py-2 text-[9px] font-extrabold uppercase tracking-widest text-muted-foreground">
+                            Field
+                        </th>
+                        <th className="px-3 py-2 text-[9px] font-extrabold uppercase tracking-widest text-muted-foreground">
+                            Sebelum
+                        </th>
+                        <th className="px-3 py-2 text-[9px] font-extrabold uppercase tracking-widest text-muted-foreground">
+                            Sesudah
+                        </th>
                     </tr>
                 </thead>
                 <tbody>
@@ -92,7 +98,7 @@ export function SnapshotDiff({ before, after }: SnapshotDiffProps) {
                                 </td>
                                 <td
                                     className={cn(
-                                        "px-3 py-2 text-xs",
+                                        "px-3 py-2 font-mono text-xs",
                                         changed ? "text-destructive" : "text-muted-foreground",
                                     )}
                                 >
@@ -100,7 +106,7 @@ export function SnapshotDiff({ before, after }: SnapshotDiffProps) {
                                 </td>
                                 <td
                                     className={cn(
-                                        "px-3 py-2 text-xs",
+                                        "px-3 py-2 font-mono text-xs",
                                         changed ? "font-bold text-success" : "text-foreground",
                                     )}
                                 >

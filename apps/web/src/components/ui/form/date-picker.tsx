@@ -1,5 +1,6 @@
+import * as React from "react";
 import { format } from "date-fns";
-import { Calendar as CalendarIcon } from "lucide-react";
+import { Calendar as CalendarIcon, ChevronDown, X } from "lucide-react";
 import { Controller } from "react-hook-form";
 
 import { cn } from "@/lib/utils";
@@ -87,5 +88,80 @@ export function DatePickerForm({
                 </div>
             )}
         />
+    );
+}
+
+// ─── Standalone Filter Date (tanpa react-hook-form) ───────────────────────────
+type DatePickerFilterProps = {
+    value?: string | null;
+    onChange: (value: string | undefined) => void;
+    onReset?: () => void;
+    placeholder?: string;
+    className?: string;
+    disabled?: boolean;
+};
+
+export function DatePickerFilter({
+    value,
+    onChange,
+    onReset,
+    placeholder = "Pilih tanggal",
+    className,
+    disabled,
+}: DatePickerFilterProps) {
+    const [open, setOpen] = React.useState(false);
+    const isActive = value !== undefined && value !== null && value !== "";
+
+    return (
+        <div className={cn("relative", className)}>
+            <Popover open={open} onOpenChange={setOpen} modal={true}>
+                <PopoverTrigger asChild>
+                    <Button
+                        variant={isActive ? "default" : "outline"}
+                        role="combobox"
+                        aria-expanded={open}
+                        disabled={disabled}
+                        className={cn("w-full justify-between border-border shadow-none h-9 text-xs font-medium")}
+                    >
+                        <span className="flex min-w-0 items-center truncate">
+                            <CalendarIcon className="mr-2 h-4 w-4 shrink-0 opacity-50" />
+                            {isActive ? (
+                                <span>{format(new Date(value!), "PPP")}</span>
+                            ) : (
+                                <span className="text-muted-foreground">{placeholder}</span>
+                            )}
+                        </span>
+                        <span className="flex shrink-0 items-center">
+                            {isActive && onReset ? (
+                                <X
+                                    className="h-4 w-4 cursor-pointer opacity-70 transition-opacity hover:opacity-100"
+                                    onClick={(e) => {
+                                        e.preventDefault();
+                                        e.stopPropagation();
+                                        onReset();
+                                        setOpen(false);
+                                    }}
+                                />
+                            ) : (
+                                <ChevronDown className="ml-2 h-4 w-4 opacity-50" />
+                            )}
+                        </span>
+                    </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-auto p-0" align="start">
+                    <Calendar
+                        mode="single"
+                        selected={isActive ? new Date(value!) : undefined}
+                        onSelect={(date) => {
+                            if (date) {
+                                onChange(format(date, "yyyy-MM-dd"));
+                                setOpen(false);
+                            }
+                        }}
+                        autoFocus
+                    />
+                </PopoverContent>
+            </Popover>
+        </div>
     );
 }

@@ -113,7 +113,7 @@ describe("HistoryPanel", () => {
 
     test("expands a row and shows a readable before/after diff", () => {
         render(<HistoryPanel />);
-        fireEvent.click(screen.getByText("admin@flamboyan.test"));
+        fireEvent.click(screen.getAllByRole("button", { name: /perluas detail/i })[0]!);
         expect(screen.getByText("Sebelum")).toBeTruthy();
         expect(screen.getByText("Sesudah")).toBeTruthy();
         expect(screen.getByText("Nonaktif")).toBeTruthy();
@@ -123,10 +123,10 @@ describe("HistoryPanel", () => {
 
     test("collapses the expanded row on a second click", () => {
         render(<HistoryPanel />);
-        const actor = screen.getByText("admin@flamboyan.test");
-        fireEvent.click(actor);
+        const toggle = screen.getAllByRole("button", { name: /perluas detail/i })[0]!;
+        fireEvent.click(toggle);
         expect(screen.getByText("Sebelum")).toBeTruthy();
-        fireEvent.click(actor);
+        fireEvent.click(screen.getByRole("button", { name: /ciutkan detail/i }));
         expect(screen.queryByText("Sebelum")).toBeNull();
     });
 
@@ -146,14 +146,18 @@ describe("HistoryPanel", () => {
         expect(tableStateMock.value.setActor).toHaveBeenCalledWith("admin");
     });
 
-    test("date inputs call their setters", () => {
+    test("date pickers open a calendar and call their setters", async () => {
         const { container } = render(<HistoryPanel />);
-        const dateInputs = Array.from(container.querySelectorAll<HTMLInputElement>('input[type="date"]'));
-        expect(dateInputs.length).toBe(2);
-        fireEvent.change(dateInputs[0]!, { target: { value: "2026-07-01" } });
-        expect(tableStateMock.value.setStartDate).toHaveBeenCalledWith("2026-07-01");
-        fireEvent.change(dateInputs[1]!, { target: { value: "2026-07-31" } });
-        expect(tableStateMock.value.setEndDate).toHaveBeenCalledWith("2026-07-31");
+        const dateTriggers = Array.from(
+            container.querySelectorAll<HTMLButtonElement>("button"),
+        ).filter((button) => button.textContent?.includes("Pilih tanggal"));
+        expect(dateTriggers.length).toBe(2);
+
+        fireEvent.click(dateTriggers[0]!);
+        const day = await screen.findByRole("button", { name: /^Today, / });
+        fireEvent.click(day);
+        expect(tableStateMock.value.setStartDate).toHaveBeenCalledWith(expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/));
+        expect(tableStateMock.value.setEndDate).not.toHaveBeenCalled();
     });
 
     test("shows the reset button only when filters are active", () => {

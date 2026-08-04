@@ -28,7 +28,7 @@ export function ForecastSettingsPage() {
     return (
         <div className="flex w-full flex-col gap-5">
             <div>
-                <h1 className="text-2xl font-bold tracking-tight uppercase">
+                <h1 className="text-2xl font-bold tracking-tight bg-linear-to-r from-primary to-primary/60 bg-clip-text text-transparent uppercase">
                     Pengaturan Forecast
                 </h1>
                 <p className="text-sm font-medium text-muted-foreground">

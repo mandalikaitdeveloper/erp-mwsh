@@ -1,6 +1,7 @@
 import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
 import { cn } from "@/lib/utils";
+import { Card, CardContent } from "@/components/ui/card";
 import { Settings, Layers, TrendingUp, History } from "lucide-react";
 import type { ForecastSettingsSection } from "@/features/forecast/settings/use.settings";
 
@@ -26,24 +27,29 @@ export function SettingsSidebar({ section, onSectionChange }: SettingsSidebarPro
     }
 
     return (
-        <nav className="flex w-full flex-col gap-1 lg:w-56" aria-label="Panel Pengaturan">
-            {SECTIONS.map((s) => (
-                <button
-                    key={s.key}
-                    type="button"
-                    onClick={() => onSectionChange(s.key)}
-                    aria-current={section === s.key ? "page" : undefined}
-                    className={cn(
-                        "flex items-center gap-3 rounded-md border px-3 py-2.5 text-left text-sm font-medium transition-colors",
-                        section === s.key
-                            ? "border-primary/30 bg-primary/10 text-primary"
-                            : "border-transparent text-muted-foreground hover:bg-muted/60 hover:text-foreground",
-                    )}
-                >
-                    {s.icon}
-                    {s.label}
-                </button>
-            ))}
-        </nav>
+        <Card className="w-full shrink-0 rounded-md border-border shadow-none lg:w-56">
+            <CardContent className="flex flex-col gap-1 p-3">
+                <p className="px-3 pb-2 pt-1 text-[10px] font-black uppercase tracking-widest text-muted-foreground">
+                    Panel Pengaturan
+                </p>
+                {SECTIONS.map((s) => (
+                    <button
+                        key={s.key}
+                        type="button"
+                        onClick={() => onSectionChange(s.key)}
+                        aria-current={section === s.key ? "page" : undefined}
+                        className={cn(
+                            "flex items-center gap-3 rounded-md border px-3 py-2.5 text-left text-sm font-medium transition-colors",
+                            section === s.key
+                                ? "border-primary/30 bg-primary/10 text-primary"
+                                : "border-transparent text-muted-foreground hover:bg-muted/60 hover:text-foreground",
+                        )}
+                    >
+                        {s.icon}
+                        {s.label}
+                    </button>
+                ))}
+            </CardContent>
+        </Card>
     );
 }
