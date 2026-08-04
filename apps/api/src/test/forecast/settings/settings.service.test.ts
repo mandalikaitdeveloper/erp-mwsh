@@ -546,6 +546,70 @@ describe("forecast settings bootstrap and options", () => {
         })).toBe(1);
     });
 
+    test("confirms multiple reviewed groups and members atomically", async () => {
+        const anchor = await createFg("MULTI-ANCHOR", { edar: 60, acuan: null, category: "edp", size: 100 });
+        const mirror = await createFg("MULTI-MIRROR", { edar: 40, acuan: null, category: "edp", size: 2 });
+        const solo = await createFg("MULTI-SOLO", { edar: 100, acuan: null, category: "parfum", size: 100 });
+
+        const confirmed = await confirmBootstrap(
+            {
+                groups: [
+                    {
+                        name: `${PREFIX}MULTI-ONE`,
+                        is_others: false,
+                        members: [
+                            { fg_slug: anchor.slug, role: "ANCHOR", mirror_source_fg_slug: null, reference_distribution_percentage: null, distribution_percentage: 60 },
+                            { fg_slug: mirror.slug, role: "MIRROR", mirror_source_fg_slug: anchor.slug, reference_distribution_percentage: null, distribution_percentage: 40 },
+                        ],
+                    },
+                    {
+                        name: `${PREFIX}MULTI-TWO`,
+                        is_others: false,
+                        members: [
+                            { fg_slug: solo.slug, role: "ANCHOR", mirror_source_fg_slug: null, reference_distribution_percentage: null, distribution_percentage: 100 },
+                        ],
+                    },
+                ],
+                reason: "multi setup",
+            },
+            ALL_PERMISSIONS,
+            ACTOR,
+        );
+
+        expect(confirmed.groups).toHaveLength(2);
+        const mirrorMember = confirmed.groups.flatMap((group) => group.members).find((member) => member.fg_slug === mirror.slug);
+        expect(mirrorMember).toMatchObject({ role: "MIRROR", mirror_source_fg_slug: anchor.slug });
+        // null ACUAN initialized from active EDAR on first grouping
+        expect(confirmed.groups.flatMap((group) => group.members).map((member) => Number(member.reference_distribution_percentage)).sort((a, b) => a - b)).toEqual([40, 60, 100]);
+        expect(await prisma.forecastConfigHistory.count({
+            where: { actor_email: ACTOR, entity_type: "BOOTSTRAP", action: "CONFIRM" },
+        })).toBe(1);
+        expect(await prisma.finishGoodForecastParam.count({
+            where: { fg: { code: { startsWith: PREFIX } }, forecast_group_id: { not: null } },
+        })).toBe(3);
+    });
+
+    test("rejects duplicate group name_key across bootstrap candidates atomically", async () => {
+        const first = await createFg("DUP-KEY-A", { edar: 100, acuan: 100, category: "edp", size: 100 });
+        const second = await createFg("DUP-KEY-B", { edar: 100, acuan: 100, category: "edp", size: 100 });
+        const beforeGroups = await prisma.forecastGroup.count();
+
+        await expect(
+            confirmBootstrap(
+                {
+                    groups: [
+                        { name: `${PREFIX}DUP`, is_others: false, members: [{ fg_slug: first.slug, role: "ANCHOR", mirror_source_fg_slug: null, reference_distribution_percentage: 100, distribution_percentage: 100 }] },
+                        { name: `hampers ${PREFIX.toLowerCase()}dup 100`, is_others: false, members: [{ fg_slug: second.slug, role: "ANCHOR", mirror_source_fg_slug: null, reference_distribution_percentage: 100, distribution_percentage: 100 }] },
+                    ],
+                },
+                ALL_PERMISSIONS,
+                ACTOR,
+            ),
+        ).rejects.toMatchObject({ statusCode: 400 });
+        expect(await prisma.forecastGroup.count()).toBe(beforeGroups);
+        expect(await prisma.forecastConfigHistory.count({ where: { actor_email: ACTOR, entity_type: "BOOTSTRAP" } })).toBe(0);
+    });
+
     test("rejects stale bootstrap without partial groups or history", async () => {
         const stale = await createFg("BOOT-STALE", { edar: 100, acuan: 100, category: "edp", size: 100 });
         const preview = await previewBootstrap({ search: stale.code });

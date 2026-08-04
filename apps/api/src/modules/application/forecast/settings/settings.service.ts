@@ -160,12 +160,42 @@ export async function listGroups(query: QueryForecastGroupDTO): Promise<Paginate
 
 export async function getGroup(id: string): Promise<ResponseForecastGroupDTO> { return responseGroup(await getGroupRow(prisma, id)); }
 
-async function validateMembers(tx: Tx, members: GroupMemberInput[], groupId: string | null, permissions: ForecastSettingsPermissions): Promise<ParamRow[]> {
+function validateCandidateStructure(members: GroupMemberInput[]): void {
+    const memberSlugs = new Set(members.map((member) => member.fg_slug));
+    for (const member of members) {
+        if (member.mirror_source_fg_slug && (member.mirror_source_fg_slug === member.fg_slug || !memberSlugs.has(member.mirror_source_fg_slug))) {
+            throw new BadRequestError("Mirror source tidak valid");
+        }
+    }
+    const edges = new Map(members.map((member) => [member.fg_slug, member.mirror_source_fg_slug]));
+    const visiting = new Set<string>();
+    const visited = new Set<string>();
+    const visit = (slug: string): boolean => {
+        if (visiting.has(slug)) return true;
+        if (visited.has(slug)) return false;
+        visiting.add(slug);
+        const source = edges.get(slug);
+        const cycle = source ? visit(source) : false;
+        visiting.delete(slug);
+        visited.add(slug);
+        return cycle;
+    };
+    if (members.map((member) => member.fg_slug).some(visit)) throw new BadRequestError("Mirror cycle terdeteksi");
+}
+
+async function validateMembers(tx: Tx, members: GroupMemberInput[], groupId: string | null, permissions: ForecastSettingsPermissions, preloadedBySlug?: Map<string, ParamRow>): Promise<ParamRow[]> {
     const slugs = members.map((member) => member.fg_slug);
     if (new Set(slugs).size !== slugs.length) throw new BadRequestError("FG duplikat dalam group");
-    const rows = await tx.finishGoodForecastParam.findMany({ where: { fg: { slug: { in: slugs } } }, include: { fg: { include: { category: true, size: true } } } });
-    if (rows.length !== slugs.length) throw new NotFoundError("Finish Good tidak ditemukan");
-    const bySlug = new Map(rows.map((row) => [row.fg.slug, row]));
+    let bySlug: Map<string, ParamRow>;
+    if (preloadedBySlug) {
+        bySlug = preloadedBySlug;
+        if (slugs.some((slug) => !bySlug.has(slug))) throw new NotFoundError("Finish Good tidak ditemukan");
+    } else {
+        const rows = await tx.finishGoodForecastParam.findMany({ where: { fg: { slug: { in: slugs } } }, include: { fg: { include: { category: true, size: true } } } });
+        if (rows.length !== slugs.length) throw new NotFoundError("Finish Good tidak ditemukan");
+        bySlug = new Map(rows.map((row) => [row.fg.slug, row]));
+    }
+    const rows = slugs.map((slug) => bySlug.get(slug)!);
     for (const member of members) {
         const row = bySlug.get(member.fg_slug)!;
         const isExistingMember = row.forecast_group_id === groupId;
@@ -175,20 +205,16 @@ async function validateMembers(tx: Tx, members: GroupMemberInput[], groupId: str
         if (!permissions.canManageAcuan && (row.reference_distribution_percentage === null || member.reference_distribution_percentage !== effectiveAcuan)) throw new ForbiddenError("Perubahan ACUAN tidak diizinkan");
         if (!permissions.canManageEdar && member.distribution_percentage !== Number(row.distribution_percentage)) throw new ForbiddenError("Perubahan EDAR tidak diizinkan");
     }
-    const memberSlugs = new Set(slugs);
-    for (const member of members) if (member.mirror_source_fg_slug && (member.mirror_source_fg_slug === member.fg_slug || !memberSlugs.has(member.mirror_source_fg_slug))) throw new BadRequestError("Mirror source tidak valid");
-    const edges = new Map(members.map((member) => [member.fg_slug, member.mirror_source_fg_slug])); const visiting = new Set<string>(); const visited = new Set<string>();
-    const visit = (slug: string): boolean => { if (visiting.has(slug)) return true; if (visited.has(slug)) return false; visiting.add(slug); const source = edges.get(slug); const cycle = source ? visit(source) : false; visiting.delete(slug); visited.add(slug); return cycle; };
-    if (slugs.some(visit)) throw new BadRequestError("Mirror cycle terdeteksi");
+    validateCandidateStructure(members);
     return rows;
 }
 
-async function persistGroup(tx: Tx, data: { id?: string; name: string; is_others: boolean; members: GroupMemberInput[]; version: number }, permissions: ForecastSettingsPermissions, actorEmail: string, action: "CREATE" | "UPDATE", reason?: string, writeHistory = true): Promise<ResponseForecastGroupDTO> {
+async function persistGroup(tx: Tx, data: { id?: string; name: string; is_others: boolean; members: GroupMemberInput[]; version: number }, permissions: ForecastSettingsPermissions, actorEmail: string, action: "CREATE" | "UPDATE", reason?: string, writeHistory = true, preloadedBySlug?: Map<string, ParamRow>): Promise<ResponseForecastGroupDTO> {
     const key = nameKey(data.name); const existing = data.id ? await getGroupRow(tx, data.id) : null;
     if (existing && existing.name_key !== key) { /* name diff is covered below */ }
     if (existing && existing.version !== data.version) throw new ConflictError("Forecast group version sudah berubah");
     if (!permissions.canManageStructure && hasStructureDiff(existing, data)) throw new ForbiddenError("Perubahan struktur tidak diizinkan");
-    const rows = await validateMembers(tx, data.members, data.id ?? null, permissions);
+    const rows = await validateMembers(tx, data.members, data.id ?? null, permissions, preloadedBySlug);
     let group = existing;
     try {
         if (existing) {
@@ -240,7 +266,7 @@ export async function deleteGroup(id: string, actorEmail: string): Promise<{ mes
 
 export async function listFgOptions(query: QueryForecastFgOptionDTO): Promise<PaginatedResponse<ResponseForecastFgOptionDTO, QueryForecastFgOptionDTO>> { const page = Number(query.page ?? 1); const { skip, take } = GetPagination(page, Number(query.take ?? 25)); const where: Prisma.FinishGoodWhereInput = { deleted_at: null, status: eligible, ...(query.search ? { OR: [{ code: { contains: query.search, mode: "insensitive" } }, { name: { contains: query.search, mode: "insensitive" } }] } : {}) }; const [items, total] = await Promise.all([prisma.finishGood.findMany({ where, skip, take, orderBy: [{ code: "asc" }, { slug: "asc" }] }), prisma.finishGood.count({ where })]); return { items: items.map((item) => ({ fg_slug: item.slug, fg_code: item.code, fg_name: item.name, status: item.status })), total, page, take, query }; }
 export async function previewBootstrap(data: RequestForecastBootstrapDTO): Promise<ResponseForecastBootstrapDTO> { const rows = await prisma.finishGoodForecastParam.findMany({ where: { forecast_group_id: null, fg: { deleted_at: null, status: eligible, ...(data.search ? { OR: [{ code: { contains: data.search, mode: "insensitive" } }, { name: { contains: data.search, mode: "insensitive" } }] } : {}) } }, include: { fg: { include: { category: true, size: true } } }, orderBy: { fg: { code: "asc" } } }); return suggestForecastGroups(rows.map((row) => ({ fg_slug: row.fg.slug, fg_code: row.fg.code, fg_name: row.fg.name, category_slug: row.fg.category?.slug ?? "", category_name: row.fg.category?.name ?? "", size: row.fg.size?.size ?? 0, distribution_percentage: Number(row.distribution_percentage), reference_distribution_percentage: asNumber(row.reference_distribution_percentage) }))); }
-export async function confirmBootstrap(data: { groups: RequestForecastBootstrapCandidateDTO[]; reason?: string }, permissions: ForecastSettingsPermissions, actorEmail: string): Promise<ResponseForecastBootstrapConfirmDTO> { return prisma.$transaction(async (tx) => { const slugs = data.groups.flatMap((group) => group.members.map((member) => member.fg_slug)); if (new Set(slugs).size !== slugs.length) throw new BadRequestError("FG duplikat dalam bootstrap"); const rows = await tx.finishGoodForecastParam.findMany({ where: { fg: { slug: { in: slugs } } }, include: { fg: { include: { category: true, size: true } } } }); if (rows.length !== slugs.length || rows.some((row) => row.forecast_group_id !== null || row.fg.deleted_at !== null || !eligible.in.includes(row.fg.status))) throw new ConflictError("Bootstrap sudah tidak berlaku"); const groups: ResponseForecastGroupDTO[] = []; for (const candidate of data.groups) groups.push(await persistGroup(tx, { name: candidate.name, is_others: candidate.is_others, members: normalizeMembers(candidate.members), version: 1 }, permissions, actorEmail, "CREATE", data.reason, false)); const diagnostics = groups.flatMap((group) => group.diagnostics); const orderedGroups = [...groups].sort((left, right) => nameKey(left.name).localeCompare(nameKey(right.name))); await tx.forecastConfigHistory.create({ data: { entity_type: "BOOTSTRAP", action: "CONFIRM", actor_email: actorEmail, reason: data.reason, after: snapshotValid({ kind: "BOOTSTRAP", groups: orderedGroups.map((group) => ({ name: group.name, is_others: group.is_others, members: [...group.members].sort((left, right) => (left.fg_code ?? "").localeCompare(right.fg_code ?? "") || left.fg_slug.localeCompare(right.fg_slug)).map((member) => memberSnapshot(member)) })) }) } }); return { groups, diagnostics }; }); }
+export async function confirmBootstrap(data: { groups: RequestForecastBootstrapCandidateDTO[]; reason?: string }, permissions: ForecastSettingsPermissions, actorEmail: string): Promise<ResponseForecastBootstrapConfirmDTO> { return prisma.$transaction(async (tx) => { const slugs = data.groups.flatMap((group) => group.members.map((member) => member.fg_slug)); if (new Set(slugs).size !== slugs.length) throw new BadRequestError("FG duplikat dalam bootstrap"); const rows = await tx.finishGoodForecastParam.findMany({ where: { fg: { slug: { in: slugs } } }, include: { fg: { include: { category: true, size: true } } } }); if (rows.length !== slugs.length || rows.some((row) => row.forecast_group_id !== null || row.fg.deleted_at !== null || !eligible.in.includes(row.fg.status))) throw new ConflictError("Bootstrap sudah tidak berlaku"); const bySlug = new Map(rows.map((row) => [row.fg.slug, row])); const groups: ResponseForecastGroupDTO[] = []; for (const candidate of data.groups) groups.push(await persistGroup(tx, { name: candidate.name, is_others: candidate.is_others, members: normalizeMembers(candidate.members), version: 1 }, permissions, actorEmail, "CREATE", data.reason, false, bySlug)); const diagnostics = groups.flatMap((group) => group.diagnostics); const orderedGroups = [...groups].sort((left, right) => nameKey(left.name).localeCompare(nameKey(right.name))); await tx.forecastConfigHistory.create({ data: { entity_type: "BOOTSTRAP", action: "CONFIRM", actor_email: actorEmail, reason: data.reason, after: snapshotValid({ kind: "BOOTSTRAP", groups: orderedGroups.map((group) => ({ name: group.name, is_others: group.is_others, members: [...group.members].sort((left, right) => (left.fg_code ?? "").localeCompare(right.fg_code ?? "") || left.fg_slug.localeCompare(right.fg_slug)).map((member) => memberSnapshot(member)) })) }) } }); return { groups, diagnostics }; }); }
 
 export async function getPercentages(query: QueryForecastPercentageDTO): Promise<ResponseForecastPercentageDTO[]> { const year = Number(query.year); const rows = await prisma.forecastPercentage.findMany({ where: { year }, orderBy: { month: "asc" } }); const byMonth = new Map(rows.map((row) => [row.month, row])); return Array.from({ length: 12 }, (_, index) => { const row = byMonth.get(index + 1); return { year, month: index + 1, value: row ? Number(row.value) : null, updated_by: row?.updated_by ?? null, updated_at: row?.updated_at ?? null }; }); }
 export async function updatePercentages(data: RequestForecastPercentageDTO, actorEmail: string): Promise<ResponseForecastPercentageDTO[]> { const year = Number(data.year); await prisma.$transaction(async (tx) => { for (const input of data.values) { const entry = { month: Number(input.month), value: input.value === null ? null : Number(input.value) }; const old = await tx.forecastPercentage.findUnique({ where: { year_month: { year, month: entry.month } } }); const oldValue = old ? Number(old.value) : null; if (oldValue === entry.value) continue; const before = snapshotValid({ kind: "PERCENTAGE", entries: [{ year, month: entry.month, value: oldValue }] }); const after = snapshotValid({ kind: "PERCENTAGE", entries: [{ year, month: entry.month, value: entry.value }] }); if (entry.value === null) { if (old) await tx.forecastPercentage.delete({ where: { id: old.id } }); } else await tx.forecastPercentage.upsert({ where: { year_month: { year, month: entry.month } }, create: { year, month: entry.month, value: entry.value, updated_by: actorEmail }, update: { value: entry.value, updated_by: actorEmail } }); await tx.forecastConfigHistory.create({ data: { entity_type: "PERCENTAGE", entity_id: `${year}-${String(entry.month).padStart(2, "0")}`, action: "UPDATE", before, after, actor_email: actorEmail, reason: data.reason } }); } }); return getPercentages({ year }); }
