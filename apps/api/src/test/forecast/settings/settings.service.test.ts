@@ -1,0 +1,606 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import prisma from "../../../config/prisma.js";
+import {
+    confirmBootstrap,
+    createGroup,
+    deleteGroup,
+    getGlobalSettings,
+    getGroup,
+    getPercentages,
+    listFgOptions,
+    listGroups,
+    listHistory,
+    previewBootstrap,
+    updateGlobalSettings,
+    updateGroup,
+    updatePercentages,
+} from "../../../modules/application/forecast/settings/settings.service.js";
+
+const PREFIX = "FG-SET-SVC-";
+const ACTOR = "forecast-settings-service@test.local";
+const ALL_PERMISSIONS = {
+    canManageStructure: true,
+    canManageAcuan: true,
+    canManageEdar: true,
+};
+
+async function cleanup(): Promise<void> {
+    await prisma.forecastConfigHistory.deleteMany({ where: { actor_email: ACTOR } });
+    await prisma.forecastPercentage.deleteMany({ where: { year: { in: [2097, 2098] } } });
+    await prisma.finishGoodForecastParam.updateMany({
+        where: { fg: { code: { startsWith: PREFIX } } },
+        data: { forecast_group_id: null, forecast_role: null, mirror_source_fg_id: null },
+    });
+    await prisma.forecastGroup.deleteMany({ where: { name_key: { startsWith: PREFIX } } });
+    await prisma.finishGoodForecastParam.deleteMany({ where: { fg: { code: { startsWith: PREFIX } } } });
+    await prisma.finishGood.deleteMany({ where: { code: { startsWith: PREFIX } } });
+    await prisma.finishGoodCategory.deleteMany({ where: { slug: { startsWith: "fg-set-svc-" } } });
+    await prisma.finishGoodSize.deleteMany({ where: { size: { gte: 9700 } } });
+}
+
+async function createFg(
+    suffix: string,
+    options: {
+        edar?: number;
+        acuan?: number | null;
+        status?: "ACTIVE" | "FAVOURITE" | "PENDING";
+        deleted?: boolean;
+        category?: string;
+        size?: number;
+    } = {},
+) {
+    const categorySlug = `fg-set-svc-${options.category ?? suffix.toLowerCase()}`;
+    const category = await prisma.finishGoodCategory.upsert({
+        where: { slug: categorySlug },
+        create: { slug: categorySlug, name: options.category ?? "EDP" },
+        update: {},
+    });
+    const sizeValue = options.size ?? 9700 + suffix.charCodeAt(0);
+    const size = await prisma.finishGoodSize.upsert({
+        where: { size: sizeValue },
+        create: { size: sizeValue },
+        update: {},
+    });
+    const fg = await prisma.finishGood.create({
+        data: {
+            code: `${PREFIX}${suffix}`,
+            slug: `${PREFIX}${suffix}`.toLowerCase(),
+            name: `${PREFIX}${suffix} 100`,
+            status: options.status ?? "ACTIVE",
+            deleted_at: options.deleted ? new Date() : null,
+            category_id: category.id,
+            size_id: size.id,
+        },
+    });
+    await prisma.finishGoodForecastParam.create({
+        data: {
+            fg_id: fg.id,
+            distribution_percentage: options.edar ?? 40,
+            reference_distribution_percentage: options.acuan,
+            safety_percentage: 25,
+            z_value: 1.8,
+            lead_time: 17,
+        },
+    });
+    return fg;
+}
+
+beforeEach(cleanup);
+afterEach(cleanup);
+
+describe("forecast settings global service", () => {
+    test("persists every global field and writes typed history atomically", async () => {
+        const current = await getGlobalSettings();
+        const salesHistory = current.sales_history_months === 8 ? 7 : 8;
+        const safetyWindow = current.safety_window_months === 9 ? 10 : 9;
+        const updated = await updateGlobalSettings(
+            {
+                forecast_method: "MODEL",
+                use_lead_time: true,
+                sales_history_months: salesHistory,
+                safety_window_months: safetyWindow,
+            },
+            ACTOR,
+        );
+
+        expect(updated).toMatchObject({
+            forecast_method: "MODEL",
+            use_lead_time: true,
+            sales_history_months: salesHistory,
+            safety_window_months: safetyWindow,
+            updated_by: ACTOR,
+        });
+        expect(await getGlobalSettings()).toMatchObject(updated);
+        const history = await prisma.forecastConfigHistory.findFirst({
+            where: { actor_email: ACTOR, entity_type: "SETTINGS" },
+        });
+        expect(history?.action).toBe("UPDATE");
+        expect(history?.after).toMatchObject({ kind: "SETTINGS", sales_history_months: salesHistory });
+    });
+});
+
+describe("forecast settings group aggregate", () => {
+    test("initializes only null ACUAN, enforces persisted-diff permissions, and retains parameters on delete", async () => {
+        const nullAcuan = await createFg("GROUP-A", { edar: 45, acuan: null });
+        const zeroAcuan = await createFg("GROUP-B", { edar: 55, acuan: 0 });
+        const data = {
+            name: `${PREFIX}GROUP`,
+            is_others: false,
+            members: [
+                {
+                    fg_slug: nullAcuan.slug,
+                    role: "ANCHOR" as const,
+                    mirror_source_fg_slug: null,
+                 reference_distribution_percentage: 35,
+                    distribution_percentage: 45,
+                },
+                {
+                    fg_slug: zeroAcuan.slug,
+                    role: "INDEPENDENT" as const,
+                    mirror_source_fg_slug: null,
+                    reference_distribution_percentage: 0,
+                    distribution_percentage: 55,
+                },
+            ],
+        };
+
+        await expect(
+            createGroup(
+                data,
+                { ...ALL_PERMISSIONS, canManageAcuan: false },
+                ACTOR,
+            ),
+        ).rejects.toMatchObject({ statusCode: 403 });
+        expect((await prisma.forecastGroup.count({ where: { name_key: { startsWith: PREFIX } } }))).toBe(0);
+
+        const group = await createGroup(data, ALL_PERMISSIONS, ACTOR);
+         expect(group.members.map((member) => member.reference_distribution_percentage)).toEqual([35, 0]);
+        expect((await listGroups({ page: 1, take: 25 })).items[0]).toMatchObject({
+            id: group.id,
+            member_count: 2,
+             totals: { edar: 100, acuan: 35 },
+        });
+
+        const edited = await updateGroup(
+            group.id,
+            {
+                ...data,
+                version: group.version,
+                members: data.members.map((member) =>
+                    member.fg_slug === nullAcuan.slug
+                        ? {
+                              ...member,
+                              reference_distribution_percentage: 35,
+                              distribution_percentage: 50,
+                          }
+                        : member,
+                ),
+            },
+            ALL_PERMISSIONS,
+            ACTOR,
+        );
+        expect(
+            edited.members.find((member) => member.fg_slug === nullAcuan.slug),
+        ).toMatchObject({
+            reference_distribution_percentage: 35,
+            distribution_percentage: 50,
+        });
+
+        await expect(
+            updateGroup(
+                edited.id,
+                { ...data, version: edited.version, name: `${PREFIX}RENAMED` },
+                { ...ALL_PERMISSIONS, canManageStructure: false },
+                ACTOR,
+            ),
+        ).rejects.toMatchObject({ statusCode: 403 });
+
+        await deleteGroup(edited.id, ACTOR);
+        const retained = await prisma.finishGoodForecastParam.findUniqueOrThrow({
+            where: { fg_id: nullAcuan.id },
+        });
+        expect(retained).toMatchObject({
+            forecast_group_id: null,
+            forecast_role: null,
+            mirror_source_fg_id: null,
+            lead_time: 17,
+        });
+        expect(Number(retained.distribution_percentage)).toBe(50);
+        expect(Number(retained.reference_distribution_percentage)).toBe(35);
+        expect(Number(retained.safety_percentage)).toBe(25);
+        expect(Number(retained.z_value)).toBe(1.8);
+    });
+
+    test("rejects stale versions and structural mirror violations", async () => {
+        const first = await createFg("MIRROR-A", { edar: 50, acuan: 50 });
+        const second = await createFg("MIRROR-B", { edar: 50, acuan: 50 });
+        const group = await createGroup(
+            {
+                name: `${PREFIX}MIRROR`,
+                is_others: false,
+                members: [
+                    { fg_slug: first.slug, role: "ANCHOR", mirror_source_fg_slug: null, reference_distribution_percentage: 50, distribution_percentage: 50 },
+                    { fg_slug: second.slug, role: "MIRROR", mirror_source_fg_slug: first.slug, reference_distribution_percentage: 50, distribution_percentage: 50 },
+                ],
+            },
+            ALL_PERMISSIONS,
+            ACTOR,
+        );
+        await expect(
+            updateGroup(
+                group.id,
+                {
+                    name: group.name,
+                    is_others: group.is_others,
+                    version: group.version - 1,
+                    members: group.members.map((member) => ({
+                        fg_slug: member.fg_slug,
+                        role: member.role,
+                        mirror_source_fg_slug: member.mirror_source_fg_slug,
+                        reference_distribution_percentage: member.reference_distribution_percentage,
+                        distribution_percentage: member.distribution_percentage,
+                    })),
+                },
+                ALL_PERMISSIONS,
+                ACTOR,
+            ),
+        ).rejects.toMatchObject({ statusCode: 409 });
+
+        const base = {
+            name: group.name,
+            is_others: group.is_others,
+            version: group.version,
+            members: group.members.map((member) => ({
+                fg_slug: member.fg_slug,
+                role: member.role,
+                mirror_source_fg_slug: member.mirror_source_fg_slug,
+                reference_distribution_percentage: member.reference_distribution_percentage,
+                distribution_percentage: member.distribution_percentage,
+            })),
+        };
+        await expect(
+            updateGroup(
+                group.id,
+                {
+                    ...base,
+                    members: base.members.map((member) =>
+                        member.fg_slug === second.slug
+                            ? { ...member, mirror_source_fg_slug: second.slug }
+                            : member,
+                    ),
+                },
+                ALL_PERMISSIONS,
+                ACTOR,
+            ),
+        ).rejects.toMatchObject({ statusCode: 400 });
+        await expect(
+            updateGroup(
+                group.id,
+                {
+                    ...base,
+                    members: base.members.map((member) => ({
+                        ...member,
+                        role: "MIRROR" as const,
+                        mirror_source_fg_slug: member.fg_slug === first.slug ? second.slug : first.slug,
+                    })),
+                },
+                ALL_PERMISSIONS,
+                ACTOR,
+            ),
+        ).rejects.toMatchObject({ statusCode: 400 });
+        expect((await getGroup(group.id)).version).toBe(group.version);
+    });
+
+    test("allows exactly one concurrent update for the same aggregate version", async () => {
+        const fg = await createFg("VERSION-RACE", { edar: 100, acuan: 100 });
+        const group = await createGroup(
+            {
+                name: `${PREFIX}VERSION-RACE`,
+                is_others: false,
+                members: [{ fg_slug: fg.slug, role: "ANCHOR", mirror_source_fg_slug: null, reference_distribution_percentage: 100, distribution_percentage: 100 }],
+            },
+            ALL_PERMISSIONS,
+            ACTOR,
+        );
+        const update = (name: string) => updateGroup(
+            group.id,
+            {
+                name,
+                is_others: false,
+                version: group.version,
+                members: group.members.map((member) => ({
+                    fg_slug: member.fg_slug,
+                    role: member.role,
+                    mirror_source_fg_slug: member.mirror_source_fg_slug,
+                    reference_distribution_percentage: member.reference_distribution_percentage,
+                    distribution_percentage: member.distribution_percentage,
+                })),
+            },
+            ALL_PERMISSIONS,
+            ACTOR,
+        );
+
+        const results = await Promise.allSettled([
+            update(`${PREFIX}VERSION-RACE-A`),
+            update(`${PREFIX}VERSION-RACE-B`),
+        ]);
+        expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+        const rejected = results.filter((result) => result.status === "rejected");
+        expect(rejected).toHaveLength(1);
+        expect(rejected[0]?.reason).toMatchObject({ statusCode: 409 });
+        expect((await getGroup(group.id)).version).toBe(group.version + 1);
+        expect(await prisma.forecastConfigHistory.count({
+            where: { actor_email: ACTOR, group_id: group.id, action: "UPDATE" },
+        })).toBe(1);
+    });
+
+    test("allows field-only edits without structure permission and preserves mirror snapshots", async () => {
+        const anchor = await createFg("FIELD-A", { edar: 60, acuan: 60 });
+        const mirror = await createFg("FIELD-B", { edar: 40, acuan: 40 });
+        const group = await createGroup(
+            {
+                name: `${PREFIX}FIELD`,
+                is_others: false,
+                members: [
+                    { fg_slug: anchor.slug, role: "ANCHOR", mirror_source_fg_slug: null, reference_distribution_percentage: 60, distribution_percentage: 60 },
+                    { fg_slug: mirror.slug, role: "MIRROR", mirror_source_fg_slug: anchor.slug, reference_distribution_percentage: 40, distribution_percentage: 40 },
+                ],
+            },
+            ALL_PERMISSIONS,
+            ACTOR,
+        );
+
+        const updated = await updateGroup(
+            group.id,
+            {
+                name: group.name,
+                is_others: group.is_others,
+                version: group.version,
+                members: group.members.map((member) => ({
+                    fg_slug: member.fg_slug,
+                    role: member.role,
+                    mirror_source_fg_slug: member.mirror_source_fg_slug,
+                    reference_distribution_percentage:
+                        member.fg_slug === mirror.slug
+                            ? 35
+                            : member.reference_distribution_percentage,
+                    distribution_percentage: member.distribution_percentage,
+                })),
+            },
+            {
+                canManageStructure: false,
+                canManageAcuan: true,
+                canManageEdar: false,
+            },
+            ACTOR,
+        );
+
+        expect(updated.members.find((member) => member.fg_slug === mirror.slug)).toMatchObject({
+            mirror_source_fg_slug: anchor.slug,
+            reference_distribution_percentage: 35,
+        });
+        const history = await prisma.forecastConfigHistory.findFirstOrThrow({
+            where: { actor_email: ACTOR, group_id: group.id, action: "UPDATE" },
+            orderBy: { id: "desc" },
+        });
+        expect(history.before).toMatchObject({
+            kind: "GROUP",
+            members: expect.arrayContaining([
+                expect.objectContaining({
+                    fg_slug: mirror.slug,
+                    mirror_source_fg_slug: anchor.slug,
+                }),
+            ]),
+        });
+    });
+
+    test("returns persisted mirror links from group detail", async () => {
+        const anchor = await createFg("DETAIL-A", { edar: 50, acuan: 50 });
+        const mirror = await createFg("DETAIL-B", { edar: 50, acuan: 50 });
+        const created = await createGroup(
+            {
+                name: `${PREFIX}DETAIL`,
+                is_others: false,
+                members: [
+                    { fg_slug: anchor.slug, role: "ANCHOR", mirror_source_fg_slug: null, reference_distribution_percentage: 50, distribution_percentage: 50 },
+                    { fg_slug: mirror.slug, role: "MIRROR", mirror_source_fg_slug: anchor.slug, reference_distribution_percentage: 50, distribution_percentage: 50 },
+                ],
+            },
+            ALL_PERMISSIONS,
+            ACTOR,
+        );
+
+        expect((await getGroup(created.id)).members.find((member) => member.fg_slug === mirror.slug)).toMatchObject({
+            mirror_source_fg_slug: anchor.slug,
+        });
+    });
+
+    test("maps normalized-name and membership races without partial writes", async () => {
+        const first = await createFg("RACE-A", { edar: 100, acuan: 100 });
+        const second = await createFg("RACE-B", { edar: 100, acuan: 100 });
+        const candidate = (name: string, fgSlug: string) => ({
+            name,
+            is_others: false,
+            members: [{ fg_slug: fgSlug, role: "ANCHOR" as const, mirror_source_fg_slug: null, reference_distribution_percentage: 100, distribution_percentage: 100 }],
+        });
+        const nameRace = await Promise.allSettled([
+            createGroup(candidate(`${PREFIX}RACE`, first.slug), ALL_PERMISSIONS, ACTOR),
+            createGroup(candidate(`hampers ${PREFIX.toLowerCase()}race 100`, second.slug), ALL_PERMISSIONS, ACTOR),
+        ]);
+        expect(nameRace.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+        const rejectedName = nameRace.filter((result) => result.status === "rejected");
+        expect(rejectedName).toHaveLength(1);
+        expect(rejectedName[0]?.reason).toMatchObject({ statusCode: 400 });
+
+        const ungrouped = first.slug === (nameRace.find((result) => result.status === "fulfilled")?.value.members[0]?.fg_slug) ? second : first;
+        const membershipRace = await Promise.allSettled([
+            createGroup(candidate(`${PREFIX}OWNER-A`, ungrouped.slug), ALL_PERMISSIONS, ACTOR),
+            createGroup(candidate(`${PREFIX}OWNER-B`, ungrouped.slug), ALL_PERMISSIONS, ACTOR),
+        ]);
+        expect(membershipRace.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+        const rejectedMembership = membershipRace.filter((result) => result.status === "rejected");
+        expect(rejectedMembership).toHaveLength(1);
+        expect(rejectedMembership[0]?.reason).toMatchObject({ statusCode: 409 });
+        expect(await prisma.forecastGroup.count({
+            where: { name_key: { in: [`${PREFIX}OWNER-A`, `${PREFIX}OWNER-B`] } },
+        })).toBe(1);
+    });
+
+    test("allows staged MIRROR members without a source as a warning", async () => {
+        const member = await createFg("STAGED", { edar: 100, acuan: 100 });
+
+        const group = await createGroup(
+            {
+                name: `${PREFIX}STAGED`,
+                is_others: false,
+                members: [
+                    {
+                        fg_slug: member.slug,
+                        role: "MIRROR",
+                        mirror_source_fg_slug: null,
+                        reference_distribution_percentage: 100,
+                        distribution_percentage: 100,
+                    },
+                ],
+            },
+            ALL_PERMISSIONS,
+            ACTOR,
+        );
+
+        expect(group.diagnostics).toEqual(
+            expect.arrayContaining([
+                expect.objectContaining({
+                    code: "MISSING_MIRROR_SOURCE",
+                    fg_slug: member.slug,
+                }),
+            ]),
+        );
+    });
+
+    test("keeps persisted inactive members editable as diagnostics", async () => {
+        const inactive = await createFg("INACTIVE", { edar: 60, acuan: 60 });
+        const active = await createFg("ACTIVE", { edar: 40, acuan: 40 });
+        const group = await createGroup(
+            {
+                name: `${PREFIX}INELIGIBLE`,
+                is_others: false,
+                members: [
+                    { fg_slug: inactive.slug, role: "ANCHOR", mirror_source_fg_slug: null, reference_distribution_percentage: 60, distribution_percentage: 60 },
+                    { fg_slug: active.slug, role: "INDEPENDENT", mirror_source_fg_slug: null, reference_distribution_percentage: 40, distribution_percentage: 40 },
+                ],
+            },
+            ALL_PERMISSIONS,
+            ACTOR,
+        );
+
+        await prisma.finishGood.update({
+            where: { id: inactive.id },
+            data: { status: "PENDING" },
+        });
+
+        const updated = await updateGroup(
+            group.id,
+            {
+                name: group.name,
+                is_others: group.is_others,
+                version: group.version,
+                members: group.members.map((member) => ({
+                    fg_slug: member.fg_slug,
+                    role: member.role,
+                    mirror_source_fg_slug: member.mirror_source_fg_slug,
+                    reference_distribution_percentage: member.fg_slug === active.slug ? 45 : member.reference_distribution_percentage,
+                    distribution_percentage: member.distribution_percentage,
+                })),
+            },
+            ALL_PERMISSIONS,
+            ACTOR,
+        );
+
+        expect(updated.members.find((member) => member.fg_slug === inactive.slug)?.is_forecast_eligible).toBe(false);
+        expect(updated.diagnostics).toEqual(
+            expect.arrayContaining([
+                expect.objectContaining({ code: "FG_NOT_ELIGIBLE", fg_slug: inactive.slug }),
+            ]),
+        );
+    });
+});
+
+describe("forecast settings bootstrap and options", () => {
+    test("filters preview/options and confirms all reviewed groups atomically", async () => {
+        const eligible = await createFg("BOOT-A", { edar: 100, acuan: null, category: "edp", size: 100 });
+        await createFg("BOOT-PENDING", { status: "PENDING", category: "edp", size: 110 });
+        const before = await prisma.forecastGroup.count();
+        const preview = await previewBootstrap({ search: eligible.code });
+        expect(preview.groups.flatMap((group) => group.members).map((member) => member.fg_slug)).toEqual([eligible.slug]);
+        expect(await prisma.forecastGroup.count()).toBe(before);
+        expect((await listFgOptions({ search: eligible.code, page: 1, take: 25 })).items).toHaveLength(1);
+
+        const confirmed = await confirmBootstrap(
+            { groups: preview.groups, reason: "initial setup" },
+            ALL_PERMISSIONS,
+            ACTOR,
+        );
+        expect(confirmed.groups).toHaveLength(1);
+        expect(await prisma.forecastConfigHistory.count({
+            where: { actor_email: ACTOR, entity_type: "BOOTSTRAP", action: "CONFIRM" },
+        })).toBe(1);
+    });
+
+    test("rejects stale bootstrap without partial groups or history", async () => {
+        const stale = await createFg("BOOT-STALE", { edar: 100, acuan: 100, category: "edp", size: 100 });
+        const preview = await previewBootstrap({ search: stale.code });
+        await createGroup(
+            {
+                name: `${PREFIX}BOOT-OWNER`,
+                is_others: false,
+                members: [{ fg_slug: stale.slug, role: "ANCHOR", mirror_source_fg_slug: null, reference_distribution_percentage: 100, distribution_percentage: 100 }],
+            },
+            ALL_PERMISSIONS,
+            ACTOR,
+        );
+        const beforeGroups = await prisma.forecastGroup.count();
+
+        await expect(
+            confirmBootstrap({ groups: preview.groups }, ALL_PERMISSIONS, ACTOR),
+        ).rejects.toMatchObject({ statusCode: 409 });
+        expect(await prisma.forecastGroup.count()).toBe(beforeGroups);
+        expect(await prisma.forecastConfigHistory.count({
+            where: { actor_email: ACTOR, entity_type: "BOOTSTRAP" },
+        })).toBe(0);
+    });
+});
+
+describe("forecast settings percentages and history", () => {
+    test("returns 12 slots and preserves zero, null deletion, and no-op history semantics", async () => {
+        expect(await getPercentages({ year: 2097 })).toHaveLength(12);
+        await updatePercentages({ year: 2097, values: [{ month: 1, value: 0 }] }, ACTOR);
+        expect((await getPercentages({ year: 2097 }))[0]?.value).toBe(0);
+        const historyCount = await prisma.forecastConfigHistory.count({
+            where: { actor_email: ACTOR, entity_type: "PERCENTAGE" },
+        });
+        await updatePercentages({ year: 2097, values: [{ month: 1, value: 0 }] }, ACTOR);
+        expect(await prisma.forecastConfigHistory.count({
+            where: { actor_email: ACTOR, entity_type: "PERCENTAGE" },
+        })).toBe(historyCount);
+        await updatePercentages({ year: 2097, values: [{ month: 1, value: null }] }, ACTOR);
+        expect((await getPercentages({ year: 2097 }))[0]?.value).toBeNull();
+    });
+
+    test("returns typed, filtered, deterministic paginated history", async () => {
+        await updatePercentages({ year: 2098, values: [{ month: 2, value: 12.5 }], reason: "growth" }, ACTOR);
+        const result = await listHistory({
+            entity_type: "PERCENTAGE",
+            actor: ACTOR,
+            start_date: "2000-01-01",
+            end_date: "2100-12-31",
+            page: 1,
+            take: 1,
+        });
+        expect(result).toMatchObject({ total: 1, page: 1, take: 1 });
+        expect(result.items[0]).toMatchObject({
+            entity_type: "PERCENTAGE",
+            actor_email: ACTOR,
+            reason: "growth",
+        });
+    });
+});
