@@ -107,6 +107,19 @@ describe("settings diagnostics", () => {
         );
     });
 
+    test("does not warn for exact two-decimal totals affected by floating point math", () => {
+        const diagnostics = diagnoseForecastGroup(
+            group([
+                member({ fg_slug: "fg-a", distribution_percentage: 43.7, reference_distribution_percentage: 43.7 }),
+                member({ fg_slug: "fg-b", role: "INDEPENDENT", distribution_percentage: 28.1, reference_distribution_percentage: 28.1 }),
+                member({ fg_slug: "fg-c", role: "INDEPENDENT", distribution_percentage: 28.2, reference_distribution_percentage: 28.2 }),
+            ]),
+        );
+
+        expect(diagnostics.map((item) => item.code)).not.toContain("EDAR_TOTAL_NOT_100");
+        expect(diagnostics.map((item) => item.code)).not.toContain("ACUAN_TOTAL_NOT_100");
+    });
+
     test("detects a simple mirror cycle", () => {
         const diagnostics = diagnoseForecastGroup(
             group([

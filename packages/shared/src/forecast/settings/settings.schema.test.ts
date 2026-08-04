@@ -177,6 +177,9 @@ describe("Forecast Settings contracts", () => {
         fg_code: null,
         fg_name: "EDP 100",
         status: "FAVOURITE",
+        reference_distribution_percentage: 75,
+        distribution_percentage: 80,
+        safety_percentage: 25,
       }).success,
     ).toBe(true);
   });

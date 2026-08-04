@@ -34,6 +34,7 @@ const groupMock = {
 const groupFormState = vi.hoisted(() => {
     const state = {
         conflict: false,
+        updateMutate: vi.fn(),
         refetchGroup: vi.fn(),
         reset: () => {
             state.conflict = false;
@@ -66,7 +67,15 @@ vi.mock("@/features/forecast/settings/use.settings", () => ({
     }),
     useFgOptionsQuery: () => ({
         data: [
-            { fg_slug: "fg-new", fg_code: "FG999", fg_name: "New FG", status: "ACTIVE" },
+            {
+                fg_slug: "fg-new",
+                fg_code: "FG999",
+                fg_name: "New FG",
+                status: "ACTIVE",
+                reference_distribution_percentage: 75,
+                distribution_percentage: 80,
+                safety_percentage: 25,
+            },
         ],
         meta: { total: 1, page: 1, take: 25, query: {} },
         isLoading: false,
@@ -75,7 +84,7 @@ vi.mock("@/features/forecast/settings/use.settings", () => ({
     useFormSettingsGroup: () => ({
         create: { mutate: vi.fn(), isPending: false },
         update: {
-            mutate: vi.fn(),
+            mutate: groupFormState.updateMutate,
             isPending: false,
             get isError() {
                 return groupFormState.conflict;
@@ -116,6 +125,7 @@ describe("GroupWorkspace", () => {
     beforeEach(() => {
         permissionState.permissions = new Set(["forecast:read", "forecast:settings"]);
         groupFormState.conflict = false;
+        groupFormState.updateMutate.mockReset();
         groupFormState.refetchGroup.mockReset();
         groupsQueryState.isLoading = false;
         groupsQueryState.isError = false;
@@ -154,6 +164,29 @@ describe("GroupWorkspace", () => {
         fireEvent.change(searchInput, { target: { value: "new" } });
         fireEvent.click(screen.getByRole("button", { name: /tambah/i }));
         expect(screen.getByRole("button", { name: /sudah ada/i })).toBeTruthy();
+    });
+
+    test("seeds manually added FG from persisted percentages before save", () => {
+        render(<GroupWorkspace />, { wrapper });
+        fireEvent.click(screen.getByText("Parfum A"));
+        const searchInput = screen.getByPlaceholderText(/cari finish good/i);
+        fireEvent.change(searchInput, { target: { value: "new" } });
+        fireEvent.click(screen.getByRole("button", { name: /tambah/i }));
+        fireEvent.click(screen.getByRole("button", { name: /simpan grup/i }));
+
+        expect(groupFormState.updateMutate).toHaveBeenCalledWith({
+            id: "g-1",
+            body: expect.objectContaining({
+                members: expect.arrayContaining([
+                    expect.objectContaining({
+                        fg_slug: "fg-new",
+                        reference_distribution_percentage: 75,
+                        distribution_percentage: 80,
+                        safety_percentage: 25,
+                    }),
+                ]),
+            }),
+        });
     });
 
     test("renders without crashing when no data", () => {

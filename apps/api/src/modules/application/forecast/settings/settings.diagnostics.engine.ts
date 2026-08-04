@@ -10,11 +10,16 @@ type ForecastDiagnosticGroup = Pick<
 >;
 type ForecastGroupMember = ResponseForecastGroupMemberDTO;
 
+// Sum in integer basis points so valid Decimal(5,2) values like
+// 43.7 + 28.1 + 28.2 compare as exactly 100% instead of 100.00000000000001.
 const sumPercentage = (
     members: ForecastGroupMember[],
     key: "distribution_percentage" | "reference_distribution_percentage",
 ): number =>
-    members.reduce((total, member) => total + Number(member[key] ?? 0), 0);
+    members.reduce(
+        (total, member) => total + Math.round(Number(member[key] ?? 0) * 100),
+        0,
+    );
 
 const findMirrorCycle = (members: ForecastGroupMember[]): string | null => {
     const memberBySlug = new Map(
@@ -105,7 +110,7 @@ export function diagnoseForecastGroup(
         });
     }
 
-    if (sumPercentage(group.members, "distribution_percentage") !== 100) {
+    if (sumPercentage(group.members, "distribution_percentage") !== 10000) {
         diagnostics.push({
             code: "EDAR_TOTAL_NOT_100",
             severity: "WARNING",
@@ -115,7 +120,7 @@ export function diagnoseForecastGroup(
 
     if (
         sumPercentage(group.members, "reference_distribution_percentage") !==
-        100
+        10000
     ) {
         diagnostics.push({
             code: "ACUAN_TOTAL_NOT_100",

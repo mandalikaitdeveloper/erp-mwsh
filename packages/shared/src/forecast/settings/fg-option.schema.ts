@@ -13,5 +13,8 @@ export const ResponseForecastFgOptionSchema = z.object({
   fg_code: z.string().nullable(),
   fg_name: z.string(),
   status: FGStatusEnumSchema,
+  reference_distribution_percentage: z.number().min(0).max(200).nullable(),
+  distribution_percentage: z.number().min(0).max(200),
+  safety_percentage: z.number().min(0).max(200),
 });
 export type ResponseForecastFgOptionDTO = z.infer<typeof ResponseForecastFgOptionSchema>;

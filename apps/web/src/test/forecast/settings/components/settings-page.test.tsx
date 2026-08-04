@@ -2,11 +2,11 @@
 import { render, screen, fireEvent } from "@testing-library/react";
 import { describe, expect, test, vi, beforeEach } from "vitest";
 
-const mocks = vi.hoisted(() => ({
+const mocks = {
     navigate: vi.fn(),
     search: {} as Record<string, unknown>,
     permissions: new Set<string>(["forecast:read"]),
-}));
+};
 
 vi.mock("@tanstack/react-router", () => ({
     useNavigate: () => mocks.navigate,

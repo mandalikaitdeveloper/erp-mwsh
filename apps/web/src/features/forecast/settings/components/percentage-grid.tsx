@@ -9,13 +9,17 @@ import { usePermissions } from "@/features/auth/use.permissions";
 import { cn } from "@/lib/utils";
 import { usePercentages, useFormSettingsPercentages } from "@/features/forecast/settings/use.settings";
 import { PanelError, PanelLoading } from "./panel-state";
-import type { ResponseForecastPercentageDTO } from "@erp/shared/forecast/settings/percentage.schema";
+import {
+    FORECAST_PERCENTAGE_YEAR_MAX,
+    FORECAST_PERCENTAGE_YEAR_MIN,
+    type ResponseForecastPercentageDTO,
+} from "@erp/shared/forecast/settings/percentage.schema";
 
 const MONTH_LABELS = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
 
-// Mirrors the shared QueryForecastPercentageSchema year bounds (2000..2100).
-const MIN_YEAR = 2000;
-const MAX_YEAR = 2100;
+// Year bounds are single-sourced in @erp/shared (QueryForecastPercentageSchema).
+const MIN_YEAR = FORECAST_PERCENTAGE_YEAR_MIN;
+const MAX_YEAR = FORECAST_PERCENTAGE_YEAR_MAX;
 
 export function PercentageGrid() {
     const [year, setYear] = useState(() => new Date().getFullYear());

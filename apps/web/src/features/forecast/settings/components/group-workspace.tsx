@@ -1,4 +1,4 @@
-import { useState, useCallback } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useForm } from "react-hook-form";
 import { Layers, Plus, Wand2 } from "lucide-react";
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
@@ -42,12 +42,16 @@ export function GroupWorkspace() {
     const [draftInitialized, setDraftInitialized] = useState(false);
     const [isCreating, setIsCreating] = useState(false);
 
-    // Initialize draft when selected group changes
-    if (selectedGroup && !draftInitialized && !isCreating) {
-        nameForm.reset({ name: selectedGroup.name, is_others: selectedGroup.is_others, reason: "" });
-        setDraftMembers(selectedGroup.members);
-        setDraftInitialized(true);
-    }
+    // Initialize the draft once per selection inside an effect (not during
+    // render) so selecting a group does not synchronously re-render the whole
+    // workspace subtree or run the form reset mid-render.
+    useEffect(() => {
+        if (selectedGroup && !draftInitialized && !isCreating) {
+            nameForm.reset({ name: selectedGroup.name, is_others: selectedGroup.is_others, reason: "" });
+            setDraftMembers(selectedGroup.members);
+            setDraftInitialized(true);
+        }
+    }, [selectedGroup, draftInitialized, isCreating, nameForm]);
 
     const handleSelect = useCallback((id: string) => {
         setSelectedId(id);
@@ -95,12 +99,20 @@ export function GroupWorkspace() {
         }
     }, [nameForm, draftMembers, isCreating, selectedId, selectedGroup, create, update]);
 
+    // Clear the selection/draft only after the delete succeeds so a failed
+    // mutation preserves unsaved form state (design §12.6).
     const handleDelete = useCallback(() => {
         if (selectedId) {
-            remove.mutate({ id: selectedId });
-            setSelectedId(null);
-            setIsCreating(false);
-            setDraftInitialized(false);
+            remove.mutate(
+                { id: selectedId },
+                {
+                    onSuccess: () => {
+                        setSelectedId(null);
+                        setIsCreating(false);
+                        setDraftInitialized(false);
+                    },
+                },
+            );
         }
     }, [selectedId, remove]);
 
@@ -133,6 +145,8 @@ export function GroupWorkspace() {
     const handleAddMember = useCallback((fg: ResponseForecastFgOptionDTO) => {
         setDraftMembers((prev) => {
             if (prev.some((m) => m.fg_slug === fg.fg_slug)) return prev;
+            // Seed with the FG's persisted percentages so saving the group never
+            // silently overwrites Inventory-managed ACUAN/EDAR/SAFETY values.
             return [
                 ...prev,
                 {
@@ -141,22 +155,30 @@ export function GroupWorkspace() {
                     fg_name: fg.fg_name,
                     role: null,
                     mirror_source_fg_slug: null,
-                    reference_distribution_percentage: null,
-                    distribution_percentage: 0,
-                    safety_percentage: 0,
+                    reference_distribution_percentage: fg.reference_distribution_percentage,
+                    distribution_percentage: fg.distribution_percentage,
+                    safety_percentage: fg.safety_percentage,
                     is_forecast_eligible: true,
                 },
             ];
         });
     }, []);
 
-    const totals = draftMembers.reduce(
-        (acc, m) => ({
-            edar: acc.edar + m.distribution_percentage,
-            acuan: acc.acuan + (m.reference_distribution_percentage ?? 0),
-        }),
-        { edar: 0, acuan: 0 },
-    );
+    // Round to 2 decimals so float artifacts (e.g. 43.7 + 28.1 + 28.2) never
+    // surface as 100.00000000000001% in the totals display.
+    const totals = (() => {
+        const raw = draftMembers.reduce(
+            (acc, m) => ({
+                edar: acc.edar + m.distribution_percentage,
+                acuan: acc.acuan + (m.reference_distribution_percentage ?? 0),
+            }),
+            { edar: 0, acuan: 0 },
+        );
+        return {
+            edar: Math.round(raw.edar * 100) / 100,
+            acuan: Math.round(raw.acuan * 100) / 100,
+        };
+    })();
 
     if (isLoading) {
         return (

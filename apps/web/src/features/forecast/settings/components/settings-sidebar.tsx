@@ -5,8 +5,6 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Settings, Layers, TrendingUp, History } from "lucide-react";
 import type { ForecastSettingsSection } from "@/features/forecast/settings/use.settings";
 
-export type { ForecastSettingsSection as SettingsSection };
-
 interface SettingsSidebarProps {
     section: ForecastSettingsSection;
     onSectionChange: (section: ForecastSettingsSection) => void;

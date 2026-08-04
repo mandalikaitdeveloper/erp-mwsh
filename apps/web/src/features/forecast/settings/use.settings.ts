@@ -7,16 +7,19 @@ import { useDebounce } from "@/shared/hooks";
 import { errorAtom, notificationAtom } from "@/shared/store";
 import { ApiClientError } from "@/lib/api";
 import {
-    ForecastHistoryActionEnumSchema,
-    ForecastHistoryEntityEnumSchema,
     type ForecastHistoryActionDTO,
     type ForecastHistoryEntityDTO,
 } from "@erp/shared";
-import type {
-    QueryForecastGroupDTO,
-    RequestForecastGroupDTO,
-    ResponseForecastGroupDTO,
+import {
+    QueryForecastGroupSchema,
+    type QueryForecastGroupDTO,
+    type RequestForecastGroupDTO,
+    type ResponseForecastGroupDTO,
 } from "@erp/shared/forecast/settings/group.schema";
+import {
+    QueryForecastHistorySchema,
+    type QueryForecastHistoryDTO,
+} from "@erp/shared/forecast/settings/history.schema";
 import type {
     RequestForecastBootstrapCandidateDTO,
     ResponseForecastBootstrapDTO,
@@ -26,9 +29,6 @@ import type {
     QueryForecastFgOptionDTO,
 } from "@erp/shared/forecast/settings/fg-option.schema";
 import type { ResponseForecastPercentageDTO } from "@erp/shared/forecast/settings/percentage.schema";
-import type {
-    QueryForecastHistoryDTO,
-} from "@erp/shared/forecast/settings/history.schema";
 import type { RequestForecastSettingDTO, ResponseForecastSettingDTO } from "@erp/shared/forecast/settings/settings.schema";
 import { settingsQueries, settingsKeys } from "./settings.queries";
 import * as settingsService from "./settings.service";
@@ -38,28 +38,50 @@ const ROUTE_ID = "/(application)/forecast/settings" as const;
 
 /* ─── WORKSPACE SECTION (FE-only URL state) ────────────────────────────────── */
 
-export const FORECAST_SETTINGS_SECTION_VALUES = ["global", "groups", "growth", "history"] as const;
+const FORECAST_SETTINGS_SECTION_VALUES = ["global", "groups", "growth", "history"] as const;
 export type ForecastSettingsSection = (typeof FORECAST_SETTINGS_SECTION_VALUES)[number];
 
 const sectionSchema = z.enum(FORECAST_SETTINGS_SECTION_VALUES);
+
+// URL search fields are picked from the shared query contracts (with URL-style
+// optionality) so frontend validation can never drift weaker than the shared
+// wire schema — including the history date-range rule delegated below.
+const sharedHistorySearchFields = z
+    .object({
+        entity_type: QueryForecastHistorySchema.shape.entity_type,
+        action: QueryForecastHistorySchema.shape.action,
+        group_id: QueryForecastHistorySchema.shape.group_id,
+        actor: QueryForecastHistorySchema.shape.actor,
+        start_date: QueryForecastHistorySchema.shape.start_date,
+        end_date: QueryForecastHistorySchema.shape.end_date,
+        page: QueryForecastHistorySchema.shape.page,
+        take: QueryForecastHistorySchema.shape.take,
+    })
+    .partial();
 
 /**
  * Validated URL search for the single `/forecast/settings` workspace. `section`
  * holds the active panel; the remaining keys echo the shared table-state query
  * params used by the groups, FG-options, and history panels.
  */
-export const ForecastSettingsSearchSchema = z.object({
-    section: sectionSchema.catch("global").optional(),
-    search: z.string().trim().max(100).transform((value) => value || undefined).optional(),
-    page: z.coerce.number().int().min(1).optional(),
-    take: z.coerce.number().int().min(1).max(100).optional(),
-    entity_type: ForecastHistoryEntityEnumSchema.optional(),
-    action: ForecastHistoryActionEnumSchema.optional(),
-    group_id: z.string().uuid().optional(),
-    actor: z.string().trim().max(150).optional(),
-    start_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-    end_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-});
+export const ForecastSettingsSearchSchema = z
+    .object({
+        section: sectionSchema.catch("global").optional(),
+        search: QueryForecastGroupSchema.shape.search,
+        ...sharedHistorySearchFields.shape,
+    })
+    .superRefine((value, ctx) => {
+        if (!value.start_date || !value.end_date) return;
+        const result = QueryForecastHistorySchema.safeParse({
+            start_date: value.start_date,
+            end_date: value.end_date,
+        });
+        if (!result.success) {
+            for (const issue of result.error.issues) {
+                ctx.addIssue({ code: "custom", message: issue.message });
+            }
+        }
+    });
 export type ForecastSettingsRouteSearch = z.output<typeof ForecastSettingsSearchSchema>;
 
 /** Resolve an arbitrary `?section=` value to a known panel, defaulting to `global`. */
@@ -117,6 +139,7 @@ export function useFormSettingsGlobal() {
         onSuccess: () => {
             setNotif({ title: "Pengaturan Forecast", message: "Pengaturan global berhasil disimpan" });
             qc.invalidateQueries({ queryKey: settingsKeys.global(), type: "all" });
+            qc.invalidateQueries({ queryKey: [...settingsKeys.all, "history"], type: "all" });
         },
         onError: (err) => setError({ message: err.message || "Gagal menyimpan pengaturan global" }),
     });
@@ -134,6 +157,8 @@ export function useFormSettingsGroup() {
     const invalidateGroupKeys = useCallback(() => {
         qc.invalidateQueries({ queryKey: [...settingsKeys.all, "groups"], type: "all" });
         qc.invalidateQueries({ queryKey: [...settingsKeys.all, "group"], type: "all" });
+        // Every group mutation also appends ForecastConfigHistory rows server-side.
+        qc.invalidateQueries({ queryKey: [...settingsKeys.all, "history"], type: "all" });
     }, [qc]);
 
     const create = useMutation<
@@ -193,6 +218,7 @@ export function useFormSettingsPercentages() {
         onSuccess: () => {
             setNotif({ title: "Growth Bulanan", message: "Growth bulanan berhasil disimpan" });
             qc.invalidateQueries({ queryKey: [...settingsKeys.all, "percentages"], type: "all" });
+            qc.invalidateQueries({ queryKey: [...settingsKeys.all, "history"], type: "all" });
         },
         onError: (err) => setError({ message: err.message || "Gagal menyimpan growth bulanan" }),
     });
@@ -225,6 +251,7 @@ export function useActionSettingsBootstrap() {
         onSuccess: () => {
             setNotif({ title: "Konfirmasi Bootstrap", message: "Grup berhasil dibuat dari saran" });
             qc.invalidateQueries({ queryKey: [...settingsKeys.all, "groups"], type: "all" });
+            qc.invalidateQueries({ queryKey: [...settingsKeys.all, "history"], type: "all" });
         },
         onError: (err) => setError({ message: err.message || "Gagal mengonfirmasi saran grup" }),
     });

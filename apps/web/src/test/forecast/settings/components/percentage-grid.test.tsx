@@ -6,7 +6,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Provider as JotaiProvider } from "jotai";
 import { createStore } from "jotai/vanilla";
 
-const permissionState = vi.hoisted(() => ({ permissions: new Set<string>() }));
+const permissionState = { permissions: new Set<string>() };
 
 vi.mock("@/features/auth/use.permissions", () => ({
     usePermissions: () => ({
@@ -32,12 +32,12 @@ const mockPercentages = [
     { year: 2026, month: 12, value: null, updated_by: null, updated_at: null },
 ];
 
-const percentagesQueryState = vi.hoisted(() => ({
+const percentagesQueryState = {
     isLoading: false,
     isError: false,
     isFetching: false,
     refetch: vi.fn(),
-}));
+};
 
 vi.mock("@/features/forecast/settings/use.settings", () => ({
     usePercentages: ({ year }: { year: number }) => ({
@@ -191,11 +191,26 @@ describe("PercentageGrid", () => {
         expect(container.querySelectorAll('[data-slot="skeleton"]').length).toBeGreaterThan(0);
     });
 
+    test("keeps existing growth content visible during background refetch", () => {
+        percentagesQueryState.isFetching = true;
+        const { container } = render(<PercentageGrid />, { wrapper });
+        expect(screen.getByDisplayValue("5")).toBeTruthy();
+        expect(container.querySelectorAll('[data-slot="skeleton"]')).toHaveLength(0);
+    });
+
     test("shows an error state with a retry action that refetches", () => {
         percentagesQueryState.isError = true;
         render(<PercentageGrid />, { wrapper });
         expect(screen.getByText("Data growth bulanan gagal dimuat.")).toBeTruthy();
         fireEvent.click(screen.getByRole("button", { name: /coba lagi/i }));
         expect(percentagesQueryState.refetch).toHaveBeenCalled();
+    });
+
+    test("disables the retry action while retrying", () => {
+        percentagesQueryState.isError = true;
+        percentagesQueryState.isFetching = true;
+        render(<PercentageGrid />, { wrapper });
+        const retryButton = screen.getByRole("button", { name: /memuat ulang/i }) as HTMLButtonElement;
+        expect(retryButton.disabled).toBe(true);
     });
 });
