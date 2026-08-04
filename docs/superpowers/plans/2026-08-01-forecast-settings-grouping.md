@@ -645,15 +645,17 @@ rtk git commit -m "feat(forecast): expose settings workspace routes"
 
 **Files:** only confirmed backend settings/Inventory FG files and regression tests.
 
-- [ ] **Step 1: Audit authorization and data boundaries.**
+**Completed:** `750d9ec fix(forecast): batched bootstrap confirm and duplicate-key regression`. Audit found no new authorization defects; required race/security outcomes covered and passing (468 backend tests, conventions 0/0, arch 16 pass, tsc clean).
+
+- [x] **Step 1: Audit authorization and data boundaries.**
 
 Verify every route uses explicit `requirePerm`/`requireAnyPerm`; `is_system:false` fixtures prove 403; controller permission context cannot overstate token capabilities; service persisted-diff authorization rejects mixed payloads atomically; FG eligibility/deleted state is revalidated; UUID/slug identities resist IDOR; mirror sources cannot cross groups; bootstrap confirmation revalidates all candidates in transaction; Inventory FG EDAR/SAFETY writes require `inventory:fg:write` while Forecast Settings EDAR writes require `forecast:edar-manage`; snapshots exclude unrelated/sensitive fields; all search/sort/date inputs are bounded/allowlisted; and no unsafe SQL/N+1 query pattern is introduced.
 
-- [ ] **Step 2: Add a failing regression test for each confirmed defect, then apply the smallest fix.**
+- [x] **Step 2: Add a failing regression test for each confirmed defect, then apply the smallest fix.**
 
 Do not amend previous commits. Keep fixes limited to the confirmed finding and preserve unrelated worktree changes.
 
-- [ ] **Step 3: Run the complete backend targeted gate.**
+- [x] **Step 3: Run the complete backend targeted gate.**
 
 ```bash
 rtk test bun test src/test/forecast/settings src/test/forecast src/test/inventory/fg
@@ -674,7 +676,7 @@ system user: bypass succeeds
 representative settings mutations: Forecast and FGSafetyStock unchanged
 ```
 
-- [ ] **Step 4: Commit only confirmed review fixes.**
+- [x] **Step 4: Commit only confirmed review fixes.**
 
 ```bash
 rtk git add apps/api packages/shared/src/inventory/fg
