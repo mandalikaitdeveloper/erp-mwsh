@@ -8,7 +8,7 @@ import { PERMISSIONS } from "@/shared/permissions";
 export const Route = createFileRoute("/(application)/inventory/fg/stock/")({
     validateSearch: (search) => QueryFGStockSchema.parse(search),
     loaderDeps: ({ search }) => ({ search }),
-    beforeLoad: ({ context }) => requirePermission(context.store, PERMISSIONS.inventory.fgRead),
+    beforeLoad: ({ context }) => requirePermission(context.store, PERMISSIONS.inventory.fgStockRead),
     loader: ({ context, deps }) =>
         context.queryClient.ensureQueryData(stockQueries.list(deps.search)),
     component: () => <FGStockList />,

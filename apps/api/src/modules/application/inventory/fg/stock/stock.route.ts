@@ -11,19 +11,19 @@ const fgStockRoute = new Hono<{ Variables: { user: RequestUser } }>();
 fgStockRoute.route("/import", importRoute);
 
 fgStockRoute.get("/",
-    requirePerm("inventory:fg:read"),
+    requirePerm("inventory:fg-stock:read"),
     validate("query", QueryFGStockSchema),
     listHandler,
 );
 
 fgStockRoute.get("/summary",
-    requirePerm("inventory:fg:read"),
+    requirePerm("inventory:fg-stock:read"),
     validate("query", QueryFGStockSummarySchema),
     summaryHandler,
 );
 
 fgStockRoute.post("/adjust",
-    requirePerm("inventory:fg:write"),
+    requirePerm("inventory:fg-stock:write"),
     validate("json", RequestAdjustFGStockSchema),
     adjustHandler,
 );

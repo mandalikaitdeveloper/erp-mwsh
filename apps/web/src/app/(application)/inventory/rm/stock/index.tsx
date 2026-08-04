@@ -8,7 +8,7 @@ import { PERMISSIONS } from "@/shared/permissions";
 export const Route = createFileRoute("/(application)/inventory/rm/stock/")({
     validateSearch: (search) => QueryRMStockSchema.parse(search),
     loaderDeps: ({ search }) => ({ search }),
-    beforeLoad: ({ context }) => requirePermission(context.store, PERMISSIONS.inventory.rmRead),
+    beforeLoad: ({ context }) => requirePermission(context.store, PERMISSIONS.inventory.rmStockRead),
     loader: ({ context, deps }) =>
         context.queryClient.ensureQueryData(stockQueries.list(deps.search)),
     component: () => <RMStockList />,

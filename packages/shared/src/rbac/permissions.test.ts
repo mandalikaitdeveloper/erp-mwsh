@@ -12,6 +12,10 @@ test("PERMISSIONS exposes flat string leaves matching the catalog keys", () => {
   expect(PERMISSIONS.warehouse.read).toBe("warehouse:read");
   expect(PERMISSIONS.supplier.fragranceRead).toBe("supplier:fragrance:read");
   expect(PERMISSIONS.inventory.fgRead).toBe("inventory:fg:read");
+  expect(PERMISSIONS.inventory.fgStockRead).toBe("inventory:fg-stock:read");
+  expect(PERMISSIONS.inventory.fgStockWrite).toBe("inventory:fg-stock:write");
+  expect(PERMISSIONS.inventory.rmStockRead).toBe("inventory:rm-stock:read");
+  expect(PERMISSIONS.inventory.rmStockWrite).toBe("inventory:rm-stock:write");
   expect(PERMISSIONS.system.positionManage).toBe("system:position:manage");
   expect(PERMISSIONS.inventory.rmIssuanceRead).toBe("inventory:rm-issuance:read");
   expect(PERMISSIONS.inventory.issuanceChannelManage).toBe("inventory:issuance-channel:manage");

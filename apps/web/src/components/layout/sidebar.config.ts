@@ -16,6 +16,7 @@ import {
   Users,
   Upload,
   RadioTower,
+  ShieldCheck,
   type LucideIcon,
 } from "lucide-react";
 import { PERMISSIONS, type PermissionKey } from "@/shared/permissions";
@@ -86,6 +87,8 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
         perm: [
           PERMISSIONS.inventory.fgRead,
           PERMISSIONS.inventory.rmRead,
+          PERMISSIONS.inventory.fgStockRead,
+          PERMISSIONS.inventory.rmStockRead,
           PERMISSIONS.inventory.fgIssuanceRead,
           PERMISSIONS.inventory.rmIssuanceRead,
           PERMISSIONS.inventory.issuanceChannelManage,
@@ -95,7 +98,7 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
           {
             title: "Produk Jadi (FG)",
             icon: Boxes,
-            perm: PERMISSIONS.inventory.fgRead,
+            perm: [PERMISSIONS.inventory.fgRead, PERMISSIONS.inventory.fgStockRead],
             items: [
               {
                 title: "Daftar Produk",
@@ -108,26 +111,26 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
                 title: "Stok FG",
                 url: "/inventory/fg/stock",
                 icon: Warehouse,
-                perm: PERMISSIONS.inventory.fgRead,
+                perm: PERMISSIONS.inventory.fgStockRead,
               },
               {
                 title: "Summary Stok FG",
                 url: "/inventory/fg/stock/summary",
                 icon: TrendingUp,
-                perm: PERMISSIONS.inventory.fgRead,
+                perm: PERMISSIONS.inventory.fgStockRead,
               },
               {
                 title: "Import Stok FG",
                 url: "/inventory/fg/stock/import",
                 icon: Upload,
-                perm: PERMISSIONS.inventory.fgWrite,
+                perm: PERMISSIONS.inventory.fgStockWrite,
               },
             ],
           },
           {
             title: "Bahan Baku (RM)",
             icon: Recycle,
-            perm: PERMISSIONS.inventory.rmRead,
+            perm: [PERMISSIONS.inventory.rmRead, PERMISSIONS.inventory.rmStockRead],
             items: [
               {
                 title: "Daftar RM",
@@ -140,19 +143,19 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
                 title: "Stok RM",
                 url: "/inventory/rm/stock",
                 icon: Warehouse,
-                perm: PERMISSIONS.inventory.rmRead,
+                perm: PERMISSIONS.inventory.rmStockRead,
               },
               {
                 title: "Summary Stok RM",
                 url: "/inventory/rm/stock/summary",
                 icon: TrendingUp,
-                perm: PERMISSIONS.inventory.rmRead,
+                perm: PERMISSIONS.inventory.rmStockRead,
               },
               {
                 title: "Import Stok RM",
                 url: "/inventory/rm/stock/import",
                 icon: Upload,
-                perm: PERMISSIONS.inventory.rmWrite,
+                perm: PERMISSIONS.inventory.rmStockWrite,
               },
             ],
           },
@@ -298,12 +301,6 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
     label: "System",
     items: [
       { title: "Kurs Valuta", url: "/master/exchange-rate", icon: TrendingUp },
-      {
-        title: "Pengaturan",
-        url: "/settings",
-        icon: Settings,
-        perm: SYSTEM_ADMIN_PERMS,
-      },
     ],
   },
   {
@@ -316,6 +313,12 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
         url: "/user",
         icon: Users,
         perm: PERMISSIONS.user.read,
+      },
+      {
+        title: "Divisi & Hak Akses",
+        url: "/settings",
+        icon: ShieldCheck,
+        perm: SYSTEM_ADMIN_PERMS,
       },
       {
         title: "Log Aktivitas",

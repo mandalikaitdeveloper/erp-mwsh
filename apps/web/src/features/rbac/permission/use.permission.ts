@@ -9,6 +9,8 @@ export type PermissionGroup = {
 };
 
 const INVENTORY_SUB = [
+    ["inventory:fg-stock:", "Inventory — FG Stock"],
+    ["inventory:rm-stock:", "Inventory — RM Stock"],
     ["inventory:fg-forecast:", "Inventory — FG Forecast"],
     ["inventory:fg-issuance:", "Inventory — FG Issuance"],
     ["inventory:rm-issuance:", "Inventory — RM Issuance"],

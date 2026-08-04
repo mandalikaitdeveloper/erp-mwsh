@@ -61,7 +61,7 @@ export const RMStockColumns = ({ sortBy, sortOrder, onSort, onAdjust, locationKe
             id: "actions",
             header: "AKSI",
             cell: ({ row }) => (
-                <Can perm={PERMISSIONS.inventory.rmWrite}>
+                <Can perm={PERMISSIONS.inventory.rmStockWrite}>
                     <Button
                         variant="outline" size="sm"
                         className="h-7 text-[10px] py-0 px-2 font-bold text-info hover:bg-info/10 border-info/25"
