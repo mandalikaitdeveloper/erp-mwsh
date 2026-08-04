@@ -11,6 +11,7 @@ const ALL_PERMS = getAllPermissions().map((p) => p.key);
 let superToken: string;
 let noPermToken: string;
 let inventoryWriterToken: string;
+let forecastEdarToken: string;
 
 const previewSpy    = spyOn(importService, "preview");
 const getPreviewSpy = spyOn(importService, "getPreview");
@@ -28,6 +29,10 @@ beforeAll(async () => {
     });
     inventoryWriterToken = await encryptAccess({
         sub: TEST_STAFF_ID, role: "staff", perms: ["inventory:fg:write"],
+        is_system: false, email: "staff@test.local",
+    });
+    forecastEdarToken = await encryptAccess({
+        sub: TEST_STAFF_ID, role: "staff", perms: ["forecast:edar-manage"],
         is_system: false, email: "staff@test.local",
     });
 });
@@ -197,6 +202,18 @@ describe("POST /api/app/inventory/fg/import/execute", () => {
         });
 
         expect(res.status).toBe(403);
+        expect(executeSpy).not.toHaveBeenCalled();
+    });
+
+    test("403 with forecast:edar-manage alone and no enqueue", async () => {
+        const res = await app.request("/api/app/inventory/fg/import/execute", {
+            method: "POST",
+            headers: { ...auth(forecastEdarToken), "Content-Type": "application/json" },
+            body: JSON.stringify({ import_id: IMPORT_ID, mode: "update" }),
+        });
+
+        expect(res.status).toBe(403);
+        expect(executeSpy).not.toHaveBeenCalled();
     });
 
     test("409 when lock conflict", async () => {
