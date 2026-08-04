@@ -23,6 +23,15 @@ import type {
     RequestForecastGroupMemberDTO,
 } from "@erp/shared/forecast/settings/group.schema";
 
+type BootstrapPreviewMember = RequestForecastGroupMemberDTO & {
+    fg_code?: string | null;
+    fg_name?: string;
+};
+
+type BootstrapPreviewCandidate = Omit<RequestForecastBootstrapCandidateDTO, "members"> & {
+    members: BootstrapPreviewMember[];
+};
+
 interface BootstrapPreviewDialogProps {
     open: boolean;
     onOpenChange: (open: boolean) => void;
@@ -30,7 +39,7 @@ interface BootstrapPreviewDialogProps {
 
 export function BootstrapPreviewDialog({ open, onOpenChange }: BootstrapPreviewDialogProps) {
     const { preview, confirm } = useActionSettingsBootstrap();
-    const [candidates, setCandidates] = useState<RequestForecastBootstrapCandidateDTO[] | null>(null);
+    const [candidates, setCandidates] = useState<BootstrapPreviewCandidate[] | null>(null);
     const [dirty, setDirty] = useState(false);
     const [reason, setReason] = useState("");
 
@@ -59,7 +68,7 @@ export function BootstrapPreviewDialog({ open, onOpenChange }: BootstrapPreviewD
     }, [preview]);
 
     const patchGroup = useCallback(
-        (index: number, patch: Partial<RequestForecastBootstrapCandidateDTO>) => {
+        (index: number, patch: Partial<BootstrapPreviewCandidate>) => {
             setDirty(true);
             setCandidates((prev) =>
                 prev?.map((group, i) => (i === index ? { ...group, ...patch } : group)) ?? prev,
@@ -102,6 +111,19 @@ export function BootstrapPreviewDialog({ open, onOpenChange }: BootstrapPreviewD
         setDirty(true);
         setCandidates((prev) => prev?.filter((_, i) => i !== index) ?? prev);
     }, []);
+
+    const requestCandidates: RequestForecastBootstrapCandidateDTO[] | undefined = candidates?.map((group) => ({
+        name: group.name,
+        is_others: group.is_others,
+        members: group.members.map((member) => ({
+            fg_slug: member.fg_slug,
+            role: member.role,
+            mirror_source_fg_slug: member.mirror_source_fg_slug,
+            reference_distribution_percentage: member.reference_distribution_percentage,
+            distribution_percentage: member.distribution_percentage,
+            safety_percentage: member.safety_percentage,
+        })),
+    }));
 
     if (!open) return null;
 
@@ -264,7 +286,7 @@ export function BootstrapPreviewDialog({ open, onOpenChange }: BootstrapPreviewD
                                         size="sm"
                                         onClick={() =>
                                             confirm.mutate({
-                                                groups: candidates,
+                                                groups: requestCandidates ?? [],
                                                 reason: reason || undefined,
                                             })
                                         }

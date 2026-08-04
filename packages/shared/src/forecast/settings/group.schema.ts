@@ -5,14 +5,16 @@ import {
   ForecastDiagnosticSeverityEnumSchema,
 } from "../../enums.js";
 
-export const RequestForecastGroupMemberSchema = z.object({
-  fg_slug: z.string().trim().min(1).max(150),
-  role: ForecastRoleEnumSchema.nullable(),
-  mirror_source_fg_slug: z.string().trim().min(1).max(150).nullable(),
-  reference_distribution_percentage: z.coerce.number().min(0).max(200).nullable(),
-  distribution_percentage: z.coerce.number().min(0).max(200),
-  safety_percentage: z.coerce.number().min(0).max(200),
-});
+export const RequestForecastGroupMemberSchema = z
+  .object({
+    fg_slug: z.string().trim().min(1).max(150),
+    role: ForecastRoleEnumSchema.nullable(),
+    mirror_source_fg_slug: z.string().trim().min(1).max(150).nullable(),
+    reference_distribution_percentage: z.coerce.number().min(0).max(200).nullable(),
+    distribution_percentage: z.coerce.number().min(0).max(200),
+    safety_percentage: z.coerce.number().min(0).max(200),
+  })
+  .strict();
 export type RequestForecastGroupMemberDTO = z.input<typeof RequestForecastGroupMemberSchema>;
 
 const ResponseForecastGroupMemberSchema = z.object({

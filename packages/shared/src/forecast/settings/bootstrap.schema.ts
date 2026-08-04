@@ -16,6 +16,17 @@ export type RequestForecastBootstrapCandidateDTO = z.input<
   typeof RequestForecastBootstrapCandidateSchema
 >;
 
+const ResponseForecastBootstrapMemberSchema = RequestForecastGroupMemberSchema.extend({
+  fg_code: z.string().nullable(),
+  fg_name: z.string(),
+});
+
+const ResponseForecastBootstrapCandidateSchema = z.object({
+  name: z.string(),
+  is_others: z.boolean(),
+  members: z.array(ResponseForecastBootstrapMemberSchema),
+});
+
 export const RequestForecastBootstrapSchema = z.object({
   search: z
     .string()
@@ -29,7 +40,7 @@ export type RequestForecastBootstrapDTO = z.input<
 >;
 
 export const ResponseForecastBootstrapSchema = z.object({
-  groups: z.array(RequestForecastBootstrapCandidateSchema),
+  groups: z.array(ResponseForecastBootstrapCandidateSchema),
   diagnostics: z.array(ResponseForecastDiagnosticSchema),
 });
 export type ResponseForecastBootstrapDTO = z.infer<

@@ -73,6 +73,8 @@ const previewPayload = {
             members: [
                 {
                     fg_slug: "parfum-a",
+                    fg_code: "FG001",
+                    fg_name: "Parfum A EDP 100ml",
                     role: null,
                     mirror_source_fg_slug: null,
                     reference_distribution_percentage: null,
@@ -123,6 +125,9 @@ describe("BootstrapPreviewDialog", () => {
         previewState.data = previewPayload;
         rerender(<BootstrapPreviewDialog open onOpenChange={() => {}} />);
         expect(screen.getByDisplayValue("Parfum EDP")).toBeTruthy();
+        expect(screen.getByText("FG001")).toBeTruthy();
+        expect(screen.getByText("Parfum A EDP 100ml")).toBeTruthy();
+        expect(screen.queryByText("parfum-a")).toBeNull();
     });
 
     test("confirm submits the reviewed candidates with optional reason", () => {

@@ -214,8 +214,21 @@ describe("Forecast Settings contracts", () => {
   });
 
   test("bootstrap candidate carries no persisted id/version/timestamps", () => {
+    const member = {
+      fg_slug: "fg-100",
+      role: "ANCHOR" as const,
+      mirror_source_fg_slug: null,
+      reference_distribution_percentage: null,
+      distribution_percentage: 0,
+      safety_percentage: 20,
+    };
     const candidate = { name: "HAMPERS EDP", is_others: false, members: [] };
+    const previewCandidate = {
+      ...candidate,
+      members: [{ ...member, fg_code: "FG-100", fg_name: "Parfum EDP 100" }],
+    };
     expect(RequestForecastBootstrapCandidateSchema.safeParse(candidate).success).toBe(true);
+    expect(RequestForecastBootstrapCandidateSchema.safeParse(previewCandidate).success).toBe(false);
     expect(
       RequestForecastBootstrapCandidateSchema.safeParse({
         ...candidate,
@@ -228,13 +241,7 @@ describe("Forecast Settings contracts", () => {
     expect(
       RequestForecastBootstrapCandidateSchema.safeParse({
         ...candidate,
-        members: [{
-          fg_slug: "fg-100",
-          role: "ADMIN",
-          mirror_source_fg_slug: null,
-          reference_distribution_percentage: null,
-          distribution_percentage: 0,
-        }],
+        members: [{ ...member, role: "ADMIN" }],
       }).success,
     ).toBe(false);
 
@@ -247,7 +254,7 @@ describe("Forecast Settings contracts", () => {
       confirmSchema.safeParse({ groups: [] }).success,
     ).toBe(false);
     expect(
-      ResponseForecastBootstrapSchema.safeParse({ groups: [candidate], diagnostics: [] }).success,
+      ResponseForecastBootstrapSchema.safeParse({ groups: [previewCandidate], diagnostics: [] }).success,
     ).toBe(true);
     expect(
       ResponseForecastBootstrapConfirmSchema.safeParse({

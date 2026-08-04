@@ -192,6 +192,8 @@ const buildMemberSuggestion = (
     return {
         member: {
             fg_slug: item.fg_slug,
+            fg_code: item.fg_code,
+            fg_name: item.fg_name,
             role: resolved.role,
             mirror_source_fg_slug: resolved.mirrorSourceFgSlug,
             reference_distribution_percentage:

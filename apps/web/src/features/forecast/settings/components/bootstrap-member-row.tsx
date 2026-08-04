@@ -16,9 +16,14 @@ import type {
     RequestForecastGroupMemberDTO,
 } from "@erp/shared/forecast/settings/group.schema";
 
+type BootstrapMember = RequestForecastGroupMemberDTO & {
+    fg_code?: string | null;
+    fg_name?: string;
+};
+
 interface BootstrapMemberRowProps {
-    member: RequestForecastGroupMemberDTO;
-    groupMembers: RequestForecastGroupMemberDTO[];
+    member: BootstrapMember;
+    groupMembers: BootstrapMember[];
     onPatch: (patch: Partial<RequestForecastGroupMemberDTO>) => void;
     onRemove: () => void;
 }
@@ -27,6 +32,10 @@ const FIELD_LABEL = "text-[9px] font-extrabold uppercase text-muted-foreground";
 
 function formatValue(value: unknown): string {
     return value === null || value === undefined ? "" : String(value);
+}
+
+function memberLabel(member: BootstrapMember): string {
+    return member.fg_name || member.fg_slug;
 }
 
 export function BootstrapMemberRow({ member, groupMembers, onPatch, onRemove }: BootstrapMemberRowProps) {
@@ -46,7 +55,10 @@ export function BootstrapMemberRow({ member, groupMembers, onPatch, onRemove }: 
         <div className="flex flex-col gap-2 rounded-md border border-border bg-card p-3">
             <div className="flex items-center justify-between gap-2">
                 <div className="min-w-0 flex-1">
-                    <div className="truncate text-xs font-bold text-foreground">{member.fg_slug}</div>
+                    {member.fg_code && (
+                        <div className="text-[10px] font-bold text-muted-foreground">{member.fg_code}</div>
+                    )}
+                    <div className="truncate text-xs font-bold text-foreground">{memberLabel(member)}</div>
                 </div>
                 <Button
                     type="button"
@@ -54,7 +66,7 @@ export function BootstrapMemberRow({ member, groupMembers, onPatch, onRemove }: 
                     size="icon"
                     onClick={onRemove}
                     className="size-8 shrink-0 rounded-md hover:bg-destructive/10 hover:text-destructive"
-                    aria-label={`Hapus ${member.fg_slug}`}
+                    aria-label={`Hapus ${memberLabel(member)}`}
                 >
                     <Trash2 className="size-3.5" />
                 </Button>
@@ -101,7 +113,7 @@ export function BootstrapMemberRow({ member, groupMembers, onPatch, onRemove }: 
                                 <SelectItem value="none">—</SelectItem>
                                 {mirrorCandidates.map((m) => (
                                     <SelectItem key={m.fg_slug} value={m.fg_slug} className="text-xs">
-                                        {m.fg_slug}
+                                        {memberLabel(m)}
                                     </SelectItem>
                                 ))}
                             </SelectContent>
