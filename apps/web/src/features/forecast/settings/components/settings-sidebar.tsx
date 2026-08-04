@@ -26,17 +26,18 @@ export function SettingsSidebar({ section, onSectionChange }: SettingsSidebarPro
     }
 
     return (
-        <nav className="flex w-full flex-col gap-1 lg:w-56">
+        <nav className="flex w-full flex-col gap-1 lg:w-56" aria-label="Panel Pengaturan">
             {SECTIONS.map((s) => (
                 <button
                     key={s.key}
                     type="button"
                     onClick={() => onSectionChange(s.key)}
+                    aria-current={section === s.key ? "page" : undefined}
                     className={cn(
-                        "flex items-center gap-3 rounded-md px-3 py-2.5 text-left text-sm font-medium transition-colors",
+                        "flex items-center gap-3 rounded-md border px-3 py-2.5 text-left text-sm font-medium transition-colors",
                         section === s.key
-                            ? "bg-sidebar-accent/15 text-sidebar-accent shadow-[inset_2px_0_0_var(--sidebar-accent)]"
-                            : "text-sidebar-foreground/65 hover:bg-sidebar-foreground/[0.04]",
+                            ? "border-primary/30 bg-primary/10 text-primary"
+                            : "border-transparent text-muted-foreground hover:bg-muted/60 hover:text-foreground",
                     )}
                 >
                     {s.icon}

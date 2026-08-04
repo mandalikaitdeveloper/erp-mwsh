@@ -30,7 +30,8 @@ describe("SettingsSidebar", () => {
     test("highlights the active section", () => {
         render(<SettingsSidebar section="groups" onSectionChange={() => {}} />);
         const activeBtn = screen.getByText("FG Grouping").closest("button");
-        expect(activeBtn?.className).toContain("bg-sidebar-accent");
+        expect(activeBtn?.className).toContain("bg-primary/10");
+        expect(activeBtn?.getAttribute("aria-current")).toBe("page");
     });
 
     test("calls onSectionChange when a section is clicked", () => {
