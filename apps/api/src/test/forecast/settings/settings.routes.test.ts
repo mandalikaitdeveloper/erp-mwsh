@@ -12,6 +12,7 @@ import {
 import {
     ResponseForecastBootstrapConfirmSchema,
     ResponseForecastBootstrapSchema,
+    RequestForecastBootstrapCandidateSchema,
 } from "@erp/shared/forecast/settings/bootstrap.schema";
 import {
     QueryForecastFgOptionSchema,
@@ -454,11 +455,25 @@ describe("forecast settings options, bootstrap, percentages, and history routes"
         expect(previewResponse.status).toBe(200);
         const preview = successEnvelope(ResponseForecastBootstrapSchema).parse(await previewResponse.json()).data;
         expect(preview.groups).toHaveLength(1);
+        const reviewedGroups = preview.groups.map((group) =>
+            RequestForecastBootstrapCandidateSchema.parse({
+                name: group.name,
+                is_others: group.is_others,
+                members: group.members.map((item) => ({
+                    fg_slug: item.fg_slug,
+                    role: item.role,
+                    mirror_source_fg_slug: item.mirror_source_fg_slug,
+                    reference_distribution_percentage: item.reference_distribution_percentage,
+                    distribution_percentage: item.distribution_percentage,
+                    safety_percentage: item.safety_percentage,
+                })),
+            }),
+        );
 
         const denied = await app.request(`${BASE}/groups/bootstrap-confirm`, {
             method: "POST",
             headers: json(settingsToken),
-            body: JSON.stringify({ groups: preview.groups }),
+            body: JSON.stringify({ groups: reviewedGroups }),
         });
         expect(denied.status).toBe(403);
         expect(await prisma.forecastGroup.count({ where: { name_key: { startsWith: PREFIX } } })).toBe(0);
@@ -466,7 +481,7 @@ describe("forecast settings options, bootstrap, percentages, and history routes"
         const confirmedResponse = await app.request(`${BASE}/groups/bootstrap-confirm`, {
             method: "POST",
             headers: json(settingsAcuanToken),
-            body: JSON.stringify({ groups: preview.groups, reason: "route bootstrap" }),
+            body: JSON.stringify({ groups: reviewedGroups, reason: "route bootstrap" }),
         });
         expect(confirmedResponse.status).toBe(201);
         expect(successEnvelope(ResponseForecastBootstrapConfirmSchema).parse(await confirmedResponse.json()).data.groups).toHaveLength(1);

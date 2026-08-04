@@ -25,6 +25,7 @@ const groupMock = {
     id: "g-1", name: "Parfum A", is_others: false, version: 1,
     members: [
         { fg_slug: "fg-1", fg_code: "FG001", fg_name: "Parfum A EDP", role: "ANCHOR" as const, mirror_source_fg_slug: null, reference_distribution_percentage: 50, distribution_percentage: 50, safety_percentage: 20, is_forecast_eligible: true },
+        { fg_slug: "fg-2", fg_code: "FG002", fg_name: "Parfum A EDP 2ml", role: "MIRROR" as const, mirror_source_fg_slug: "fg-1", reference_distribution_percentage: 50, distribution_percentage: 50, safety_percentage: 25, is_forecast_eligible: true },
     ],
     diagnostics: [],
     totals: { edar: 100, acuan: 100 },
@@ -189,6 +190,43 @@ describe("GroupWorkspace", () => {
         });
     });
 
+    test("save submits role, mirror, ACUAN, EDAR, SAFETY, is_others, and reason", () => {
+        render(<GroupWorkspace />, { wrapper });
+        fireEvent.click(screen.getByText("Parfum A"));
+        fireEvent.change(screen.getByLabelText(/alasan perubahan/i), {
+            target: { value: "Review konfigurasi grup" },
+        });
+        fireEvent.click(screen.getByRole("button", { name: /simpan grup/i }));
+
+        expect(groupFormState.updateMutate).toHaveBeenCalledWith({
+            id: "g-1",
+            body: {
+                name: "Parfum A",
+                is_others: false,
+                version: 1,
+                reason: "Review konfigurasi grup",
+                members: [
+                    {
+                        fg_slug: "fg-1",
+                        role: "ANCHOR",
+                        mirror_source_fg_slug: null,
+                        reference_distribution_percentage: 50,
+                        distribution_percentage: 50,
+                        safety_percentage: 20,
+                    },
+                    {
+                        fg_slug: "fg-2",
+                        role: "MIRROR",
+                        mirror_source_fg_slug: "fg-1",
+                        reference_distribution_percentage: 50,
+                        distribution_percentage: 50,
+                        safety_percentage: 25,
+                    },
+                ],
+            },
+        });
+    });
+
     test("renders without crashing when no data", () => {
         render(<GroupWorkspace />, { wrapper });
         expect(screen.getByText("Parfum A")).toBeTruthy();
@@ -251,6 +289,7 @@ describe("GroupWorkspace", () => {
                     mirror_source_fg_slug: null,
                     reference_distribution_percentage: 100,
                     distribution_percentage: 100,
+                    safety_percentage: 20,
                     is_forecast_eligible: true,
                 },
             ],

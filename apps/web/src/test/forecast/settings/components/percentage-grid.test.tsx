@@ -154,10 +154,22 @@ describe("PercentageGrid", () => {
         inputs.forEach((input) => expect(input.disabled).toBe(false));
     });
 
-    test("preserves local edits on mutation error", async () => {
+    test("preserves local edits and reason on mutation error", () => {
+        updatePercentagesMock.mockImplementationOnce(
+            (_body: unknown, options?: { onError?: (error: Error) => void }) => {
+                options?.onError?.(new Error("save failed"));
+            },
+        );
         render(<PercentageGrid />, { wrapper });
-        // Render the panel - it should show the grid
-        expect(screen.getByText("Growth Bulanan")).toBeTruthy();
+        const reasonInput = screen.getByLabelText(/alasan perubahan/i);
+        const janInput = screen.getByDisplayValue("5");
+
+        fireEvent.change(reasonInput, { target: { value: "Tetap simpan draft" } });
+        fireEvent.change(janInput, { target: { value: "7" } });
+        fireEvent.click(screen.getByRole("button", { name: /simpan/i }));
+
+        expect(screen.getByDisplayValue("7")).toBeTruthy();
+        expect(screen.getByDisplayValue("Tetap simpan draft")).toBeTruthy();
     });
 
     test("shows year selector", () => {

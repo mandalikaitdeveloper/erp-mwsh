@@ -44,7 +44,12 @@ function renderEditor(props: Partial<React.ComponentProps<typeof GroupMemberEdit
 describe("GroupMemberEditor", () => {
     beforeEach(() => {
         vi.clearAllMocks();
-        permissionState.permissions = new Set(["forecast:read", "forecast:settings"]);
+        permissionState.permissions = new Set([
+            "forecast:read",
+            "forecast:settings",
+            "forecast:acuan-manage",
+            "forecast:edar-manage",
+        ]);
         fgOptionsQueryMock.mockReturnValue(fgOptionResult);
     });
 
@@ -106,5 +111,49 @@ describe("GroupMemberEditor", () => {
         renderEditor({ onChange });
         fireEvent.click(screen.getByRole("button", { name: /hapus parfum a/i }));
         expect(onChange).toHaveBeenCalledWith([members[1]]);
+    });
+
+    test("editing ACUAN, EDAR, and SAFETY emits a complete updated member draft", () => {
+        const onChange = vi.fn();
+        renderEditor({ onChange });
+
+        fireEvent.change(screen.getByLabelText(/ACUAN Parfum A/i), { target: { value: "125" } });
+        expect(onChange).toHaveBeenLastCalledWith([
+            expect.objectContaining({
+                fg_slug: "fg-1",
+                role: "ANCHOR",
+                mirror_source_fg_slug: null,
+                reference_distribution_percentage: 125,
+                distribution_percentage: 50,
+                safety_percentage: 20,
+            }),
+            members[1],
+        ]);
+
+        fireEvent.change(screen.getByLabelText(/EDAR Parfum A/i), { target: { value: "80" } });
+        expect(onChange).toHaveBeenLastCalledWith([
+            expect.objectContaining({
+                fg_slug: "fg-1",
+                role: "ANCHOR",
+                mirror_source_fg_slug: null,
+                reference_distribution_percentage: 50,
+                distribution_percentage: 80,
+                safety_percentage: 20,
+            }),
+            members[1],
+        ]);
+
+        fireEvent.change(screen.getByLabelText(/SAFETY Parfum A/i), { target: { value: "35" } });
+        expect(onChange).toHaveBeenLastCalledWith([
+            expect.objectContaining({
+                fg_slug: "fg-1",
+                role: "ANCHOR",
+                mirror_source_fg_slug: null,
+                reference_distribution_percentage: 50,
+                distribution_percentage: 50,
+                safety_percentage: 35,
+            }),
+            members[1],
+        ]);
     });
 });
