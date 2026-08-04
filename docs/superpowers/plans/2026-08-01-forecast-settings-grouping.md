@@ -685,6 +685,8 @@ rtk git commit -m "fix(forecast): harden settings authorization"
 
 ### Task 8: Backend Scope Documentation And Postman
 
+**Status:** SKIPPED by decision (2026-08-04). Monorepo: BE/FE wire contract already lives in `packages/shared` (single source), and design/implementation docs exist in `docs/superpowers/specs|plans`. No `apps/api/docs/application/forecast/settings/*` or Postman update is created; `postman:validate` remains unused for this feature.
+
 **REQUIRED SKILL:** `module-documentation`, `backend-controller-routes`
 
 **Files:**
