@@ -70,14 +70,14 @@ The current Forecast Run remains on the existing `MODEL` engine. This release st
 
 ## 4. Architecture
 
-The configuration plane consists of four independently testable units behind one route boundary:
+The configuration plane consists of four independently testable business areas behind one route boundary. They are implemented in the canonical feature layers, not in an `internal/` directory or repository layer:
 
-1. Global settings owns method availability, windows, and the existing lead-time toggle.
-2. FG group aggregate owns group identity, membership, roles, mirror links, ACUAN, EDAR, and readiness.
-3. Monthly growth owns one optional percentage value per calendar month.
-4. Unified audit owns immutable before/after records for all configuration mutations.
+1. Global settings owns method availability, windows, and the existing lead-time toggle inside `settings.service.ts`.
+2. FG group aggregate owns group identity, membership, roles, mirror links, ACUAN, EDAR, and readiness inside `settings.service.ts`.
+3. Monthly growth owns one optional percentage value per calendar month inside `settings.service.ts`.
+4. Unified audit owns immutable before/after records for all configuration mutations inside `settings.service.ts`.
 
-Bootstrap suggestion is a pure domain operation attached to the FG group unit. It reads master metadata and returns candidates without writing to the database. Bootstrap confirmation accepts a user-reviewed candidate payload and persists it through the same aggregate validation rules used by normal group creation.
+Bootstrap suggestion is a pure domain operation in `settings.bootstrap.engine.ts` at the feature root. It receives already-filtered metadata and returns candidates without writing to the database. Diagnostics are implemented in `settings.diagnostics.engine.ts`. Bootstrap confirmation accepts a user-reviewed candidate payload and persists it through the same aggregate validation rules used by normal group creation in `settings.service.ts`.
 
 ```mermaid
 flowchart LR
@@ -127,17 +127,11 @@ apps/api/src/modules/application/forecast/settings/
 ├── settings.service.ts
 ├── settings.controller.ts
 ├── settings.route.ts
-└── internal/
-    ├── settings.global.ts
-    ├── settings.group.ts
-    ├── settings.bootstrap.ts
-    ├── settings.percentage.ts
-    ├── settings.history.ts
-    ├── settings.diagnostics.ts
-    └── settings.types.ts
+├── settings.bootstrap.engine.ts
+└── settings.diagnostics.engine.ts
 ```
 
-`settings.schema.ts` only re-exports `@erp/shared/forecast/settings/*`. The public service remains functional. Internal units keep business operations focused while remaining inside the same feature boundary. `forecast.route.ts` mounts `settings.route.ts` at `/settings`; the public URLs do not change.
+`settings.schema.ts` only re-exports `@erp/shared/forecast/settings/*`. Pure bootstrap and diagnostics engines use the N1-approved `.engine.ts` suffix and consume DTOs and enums from `@erp/shared`; algorithm-only metadata that never crosses the wire is a non-exported type in its consumer file. No local DTO mirror, repository layer, or extra service-unit directory is allowed. All Prisma access and business orchestration remain in the functional `settings.service.ts`; controllers and routes stay thin. `forecast.route.ts` mounts `settings.route.ts` at `/settings`; the public URLs do not change.
 
 ### 5.3 Frontend
 
@@ -330,11 +324,14 @@ The suggestion engine is a pure function over normalized FG metadata. It returns
 
 ### 8.1 Inputs
 
-- FG ID, slug, code, and name.
+- FG slug, code, and name.
 - Category slug/name.
 - Size.
 - Existing EDAR and ACUAN. A `null` ACUAN candidate is initialized from EDAR only when the FG is first persisted into a group; an existing non-null ACUAN is preserved.
-- Forecast eligibility/deleted state, filtered before invocation.
+- The service filters status `ACTIVE | FAVOURITE`, `deleted_at=null`, and empty membership before invoking the pure suggestion.
+- `fg_id`, deleted state, status, and `forecast_group_id` remain persistence details in the service and are not pure-suggestion inputs.
+
+Pure bootstrap and diagnostics use DTOs and enums from `@erp/shared`. Metadata used only for classification is defined as a non-exported type in the consuming unit; no local DTO mirror or `settings.types.ts` is introduced.
 
 ### 8.2 Rules Derived From the Reference
 
@@ -724,8 +721,8 @@ Existing Forecast data remains valid. No migration infers group membership. Exis
 | Single mutation try/catch (R007) | Yes | Singleton updates and any isolated mutation map P2002/P2025 with project Prisma error helpers. |
 | `ApiResponse`, not `c.json` (R004) | Yes | Thin controllers call the named `sendSuccess(c, data, status)` export with explicit status codes. |
 | Route default export (R006) | Yes | `settings.route.ts` default-exports its Hono instance and is mounted by `forecast.route.ts`. |
-| DB isolation, only service touches Prisma (D1) | Yes | Public service/internal service units are the only DB access layer; controllers and routes do not import Prisma. |
-| Layer direction, naming, cycles (L1-L3, N1/N2, B1, C1, C2, S1) | Yes | One `forecast/settings` feature follows route, controller, service, schema direction; internal files stay in the same feature and do not import upper layers. |
+| DB isolation, only service touches Prisma (D1) | Yes | Only the functional `settings.service.ts` imports Prisma; pure engines, schema, controller, and route do not access DB. |
+| Layer direction, naming, cycles (L1-L3, N1/N2, B1, C1, C2, S1) | Yes | The feature uses only `settings.{schema,service,controller,route}.ts` plus root-level N1-approved `settings.*.engine.ts` pure units; no `internal/` directory, repository layer, cross-feature service import, or upward import is allowed. |
 | Index design (backend-database) | Yes | Indexes cover group normalized name, membership, role, mirror source, percentage periods, and all supported history filters; migration is required. |
 | Raw SQL safety (backend-service §B) | N/A | The design requires no raw SQL; Prisma fluent queries and transactions are sufficient. |
 | HTTP status codes (backend-controller-routes) | Yes | Reads/updates return 200, aggregate creates/confirm return 201, and documented 4xx mappings follow project rules. |

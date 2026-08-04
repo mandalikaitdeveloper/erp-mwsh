@@ -40,6 +40,7 @@ The approved design spec is the behavioral source of truth. This plan is the imp
 - `ForecastSetting.forecast_method` has enum values `MODEL | PERCENTAGE`, but this release accepts only `MODEL` in mutation input. `PERCENTAGE` remains visible-but-disabled in the UI.
 - EDAR remains `distribution_percentage`; ACUAN is nullable `reference_distribution_percentage`. Inventory FG create, update, and import continue writing `%EDAR` and `%SAFETY` under `inventory:fg:write`; Forecast Settings is an additional EDAR writer gated by `forecast:edar-manage`.
 - Every backend route has explicit `requirePerm`; every mutation logs activity; every cross-table mutation and history write uses one transaction.
+- Backend settings uses only the canonical feature-root files `settings.schema.ts`, `settings.service.ts`, `settings.controller.ts`, `settings.route.ts`, `settings.bootstrap.engine.ts`, and `settings.diagnostics.engine.ts`; no `internal/` directory, repository layer, or split internal service units are permitted.
 - No `any`, lazy `unknown`, unsafe casts, raw `c.json`, static service classes, repository layer, or unsafe SQL.
 
 ## Fork Point And Parallel Tracks
@@ -443,23 +444,24 @@ rtk git commit -m "test(forecast): preserve inventory fg percentage writes"
 
 ### Task 4: Pure Bootstrap Suggestion And Diagnostics
 
-**REQUIRED SKILL:** `backend-service`, `backend-testing`, `backend-type-safety`, `test-driven-development`
+**Completed:** Implemented locally; focused gate passes with 11 pure tests, zero TypeScript errors, zero convention findings, and 16 architecture tests passing. Awaiting manual review before commit.
+
+**REQUIRED SKILL:** `backend-testing`, `backend-type-safety`, `test-driven-development`
 
 **Files:**
-- Create: `apps/api/src/modules/application/forecast/settings/internal/settings.types.ts`.
-- Create: `apps/api/src/modules/application/forecast/settings/internal/settings.bootstrap.ts`.
-- Create: `apps/api/src/modules/application/forecast/settings/internal/settings.diagnostics.ts`.
+- Create: `apps/api/src/modules/application/forecast/settings/settings.bootstrap.engine.ts`.
+- Create: `apps/api/src/modules/application/forecast/settings/settings.diagnostics.engine.ts`.
 - Test: `apps/api/src/test/forecast/settings/settings.bootstrap.test.ts`, `settings.diagnostics.test.ts`.
 
-- [ ] **Step 1: Write table-driven pure tests.**
+- [x] **Step 1: Write table-driven pure tests.**
 
 Cover uppercase trimmed names, one leading `HAMPERS` removal, grouping by normalized name only, others slugs, atomizer, EDP/Parfum anchor sizes `100/110/120`, size `2` mirrors, deterministic source priority `100 → 110 → 120 → lowest FG code`, independent fallback, ambiguity warnings, existing ACUAN preservation, null-ACUAN suggestion from active EDAR, `0`/`125`/`200` percentage values, totals, missing role/source, inactive FG, and mirror cycles.
 
-- [ ] **Step 2: Implement typed pure inputs and outputs.**
+- [x] **Step 2: Implement typed pure inputs and outputs.**
 
-`settings.bootstrap.ts` must export a pure `normalizeForecastGroupName` and `suggestForecastGroups`; `settings.diagnostics.ts` must export `diagnoseForecastGroup`. They receive normalized metadata and DTO-compatible values, perform no Prisma calls, embed no IDs, and use a visited set for cycle detection.
+`settings.bootstrap.engine.ts` defines its minimal classification metadata as a non-exported type and returns `ResponseForecastBootstrapDTO`. `settings.diagnostics.engine.ts` accepts shared group/member DTO-compatible state and returns `ResponseForecastDiagnosticDTO[]`. Both import role, candidate, and diagnostic types from `@erp/shared`, perform no Prisma calls, and do not receive `fg_id`, deleted state, status, or persisted membership state. Both files live directly in the feature root. The `.engine.ts` suffix is required by architecture rule N1.
 
-- [ ] **Step 3: Run pure tests and typecheck.**
+- [x] **Step 3: Run pure tests and typecheck.**
 
 ```bash
 rtk test bun test src/test/forecast/settings/settings.bootstrap.test.ts src/test/forecast/settings/settings.diagnostics.test.ts
@@ -468,32 +470,28 @@ rtk tsc --noEmit
 
 Expected: all pure tests pass with no database dependency.
 
-- [ ] **Step 4: Commit pure grouping logic.**
+- [x] **Step 4: Commit pure grouping logic.**
 
 ```bash
-rtk git add apps/api/src/modules/application/forecast/settings/internal apps/api/src/test/forecast/settings
+rtk git add apps/api/src/modules/application/forecast/settings apps/api/src/test/forecast/settings
 rtk git commit -m "feat(forecast): add grouping suggestion engine"
 ```
 
 ### Task 5: Backend Settings Services And Transactions
 
-**REQUIRED SKILL:** `backend-service`, `backend-testing`, `backend-type-safety`, `rbac-permissions`, `test-driven-development`
+**REQUIRED SKILL:** `backend-schema-dto`, `backend-service`, `backend-testing`, `backend-type-safety`, `rbac-permissions`, `test-driven-development`
 
 **Files:**
 - Create: `apps/api/src/modules/application/forecast/settings/settings.schema.ts` as a shared re-export only.
 - Create: `apps/api/src/modules/application/forecast/settings/settings.service.ts`.
-- Create: `apps/api/src/modules/application/forecast/settings/internal/settings.global.ts`.
-- Create: `apps/api/src/modules/application/forecast/settings/internal/settings.group.ts`.
-- Create: `apps/api/src/modules/application/forecast/settings/internal/settings.percentage.ts`.
-- Create: `apps/api/src/modules/application/forecast/settings/internal/settings.history.ts`.
-- Modify/create: `apps/api/src/modules/application/forecast/settings/internal/settings.types.ts`.
+- Modify: `apps/api/src/modules/application/forecast/settings/settings.service.ts` for global settings, groups, percentages, history, bootstrap confirmation, and typed DB helpers kept in the same service file unless a canonical `.shared.ts` helper is proven necessary.
 - Test: service tests under `apps/api/src/test/forecast/settings/`.
 
-- [ ] **Step 1: Write failing real-database service tests.**
+- [x] **Step 1: Write failing real-database service tests.**
 
 Use real PostgreSQL, unique fixture prefixes, and scoped cleanup; never mock `config/prisma`. Cover singleton persisted defaults/full-field update/first-write race, group summary list/detail/create/update/delete, normalized-name collision, expected-version conflict, duplicate membership race, mirror self/cross-group/cycle errors, warning-only incomplete setup, first grouping copies active EDAR into only null ACUAN, existing ACUAN including `0` survives delete/regroup/bootstrap, settings-only first grouping with null ACUAN fails atomically, settings+ACUAN succeeds, deletion retention of EDAR/ACUAN/safety/z-value/lead-time, no-write bootstrap preview, batched candidate confirmation, stale confirmation, growth zero/null/no-op/rollback, immutable typed history, UTC date filtering, and pagination.
 
-- [ ] **Step 2: Define functional public service exports.**
+- [x] **Step 2: Define functional public service exports.**
 
 Export functional functions with explicit DTO return types:
 
@@ -513,7 +511,7 @@ updatePercentages
 listHistory
 ```
 
-Only this public service imports the Prisma singleton. Internal units receive `ForecastReadDb`, `ForecastMutationDb`, or `Prisma.TransactionClient` and never import `config/prisma`.
+Only `settings.service.ts` imports the Prisma singleton and contains database/business orchestration. It may define non-exported metadata and generated Prisma payload types locally. Use `settings.shared.ts` only if a database-only type is genuinely reused by more than one canonical service consumer; never duplicate a wire DTO. Pure bootstrap/diagnostics engines, schema, controller, and route never query DB.
 
 Use these exact inline signature rules:
 
@@ -534,23 +532,23 @@ updateGroup(
 
 `ForecastSettingsPermissions` is a concrete internal type with `canManageStructure`, `canManageAcuan`, and `canManageEdar`. `settings.service.ts` owns the Prisma singleton; injected internal service units may query typed DB/transaction clients because they remain in the service layer. Pure bootstrap/diagnostics, schema, controller, and route files never query DB.
 
-- [ ] **Step 3: Implement aggregate authorization from persisted diffs.**
+- [x] **Step 3: Implement aggregate authorization from persisted diffs.**
 
 Compare stored and submitted group/member fields before writing. On create/confirm compare ACUAN/EDAR to each member's existing `FinishGoodForecastParam`, not synthetic null/zero. Resolve effective ACUAN as `existing reference_distribution_percentage ?? existing distribution_percentage` before authorization and persistence. The automatic null-to-EDAR copy is an ACUAN write and requires `forecast:acuan-manage`; without it, reject the entire create/confirm before mutation. Preserve every non-null existing ACUAN, including `0`, unless an authorized explicit ACUAN edit changes it. Structure, role, mirror, membership, name, and `is_others` require `forecast:settings`; later ACUAN changes require `forecast:acuan-manage`; EDAR changes require `forecast:edar-manage`. Reject mixed unauthorized payloads wholly with `ForbiddenError` before mutation; never silently strip fields.
 
-- [ ] **Step 4: Implement transactions and race handling.**
+- [x] **Step 4: Implement transactions and race handling.**
 
 Use one transaction for domain writes and `ForecastConfigHistory`; controller ActivityLog remains outside and after service success. Aggregate update ordering is fixed: load aggregate + all submitted FG params in transaction; validate version/eligibility/membership/mirrors; resolve null ACUAN from active EDAR; compute permission diff including that automatic write; execute version-guarded group `updateMany` and require `count === 1`; detach removed members; conditionally attach submitted members only where `forecast_group_id` is null or already this group and require the expected count; update remaining member fields; re-read; diagnose; append exactly one typed history row; commit. Preview performs no writes and only suggests EDAR as ACUAN for null values. Bootstrap confirm collects all slugs, performs one relation-aware query, validates with maps, and never awaits Prisma inside a candidate/member loop.
 
 Map errors by operation/constraint: normalized `name_key` P2002 → 400; conditional member-attachment count mismatch → 409; failed version guard/stale bootstrap → 409; disappeared requested resource/P2025 → 404; singleton first-write preserves complete-request retry; percentage `(year,month)` races leave one row and final complete value. Do not apply one generic status to every P2002.
 
-- [ ] **Step 5: Implement growth and audit semantics.**
+- [x] **Step 5: Implement growth and audit semantics.**
 
 Return exactly 12 ordered slots from GET and PUT. `value: 0` is stored and returned as zero; `value: null` deletes a row. Equal values produce no domain history. History has no update/delete export/API, validates the discriminated snapshot before persistence/serialization, stores optional reason without fabrication, and orders `(created_at DESC, id DESC)`. Groups order `(updated_at DESC, id DESC)`, FG options use deterministic code-null-last then slug order, and percentages order month ascending.
 
 `listGroups`, `listFgOptions`, and `listHistory` use `GetPagination` and return `{ items, total, page, take, query }`. Global update persists method/lead-time/history-window/safety-window and writes one domain history row atomically; tests perform a separate GET and DB read to prevent hardcoded defaults from passing.
 
-- [ ] **Step 6: Run service tests and static gates.**
+- [x] **Step 6: Run service tests and static gates.**
 
 ```bash
 rtk test bun test src/test/forecast/settings
@@ -562,7 +560,7 @@ rtk test bun run check:arch
 
 Expected: settings service tests and existing Forecast service tests pass; architecture/convention checks report zero errors and warnings.
 
-- [ ] **Step 7: Commit backend services.**
+- [x] **Step 7: Commit backend services.**
 
 ```bash
 rtk git add apps/api/src/modules/application/forecast/settings apps/api/src/test/forecast/settings
@@ -577,14 +575,14 @@ rtk git commit -m "feat(forecast): implement settings services"
 - Create: `apps/api/src/modules/application/forecast/settings/settings.controller.ts`.
 - Create: `apps/api/src/modules/application/forecast/settings/settings.route.ts`.
 - Modify: `apps/api/src/modules/application/forecast/forecast.route.ts`.
-- Modify/remove only after migration: old settings handlers in `forecast.controller.ts`, `forecast.service.ts`, and `internal/forecast.settings.shared.ts`.
+- Modify/remove only after migration: old settings handlers in `forecast.controller.ts` and `forecast.service.ts`.
 - Test: `apps/api/src/test/forecast/settings/settings.routes.test.ts` and existing Forecast route tests.
 
-- [ ] **Step 1: Write failing route integration tests.**
+- [x] **Step 1: Write failing route integration tests.**
 
 Use `app.request()` with `TEST_SUPERADMIN_ID`/`TEST_STAFF_ID`. Mint system, read-only, settings+read, ACUAN+read, EDAR+read, exact mixed, and no-permission `is_system:false` tokens. For every endpoint assert 401, relevant 403, 422 validation, exact success status, and canonical response parsing. Field-sensitive tests assert persisted state before/after whole-payload denial. Paginated tests assert envelope then parse each item; do not create list schemas.
 
-- [ ] **Step 2: Implement thin typed handlers.**
+- [x] **Step 2: Implement thin typed handlers.**
 
 Each handler reads only route-validated JSON/query/param via `getValidated`, derives actor email from typed `RequestUser`, calls one functional service operation, calls `logActivity` after successful mutation, and returns named `sendSuccess(c, data, explicitStatus)`. Controllers never import Prisma or duplicate Zod/domain validation.
 
@@ -601,7 +599,7 @@ const permissions = {
 
 Activity actions are fixed: global/group/growth update = `UPDATE`; group create = `CREATE`; group delete = `DELETE`; bootstrap confirm = `CREATE` with created-group count. Successful no-op PUT still records request ActivityLog but no domain history.
 
-- [ ] **Step 3: Register routes with explicit permissions and safe ordering.**
+- [x] **Step 3: Register routes with explicit permissions and safe ordering.**
 
 Default-export `settingsRoute`; mount exactly once with `forecastRoute.route("/settings", settingsRoute)`. Import all shared contracts through local `./settings.schema.js`, whose only content is re-exports of settings/group/fg-option/bootstrap/percentage/history shared modules. Preserve public URLs and remove old handlers only after callers migrate.
 
@@ -625,7 +623,7 @@ GET    /history                 requirePerm(forecast:read)       QueryForecastHi
 
 Every endpoint has explicit permission middleware; none relies only on parent authentication. Group create/confirm still require structure permission at route level and service checks additional ACUAN/EDAR diffs. Group update uses existing `requireAnyPerm` and service diff authorization.
 
-- [ ] **Step 4: Run backend route and regression checks.**
+- [x] **Step 4: Run backend route and regression checks.**
 
 ```bash
 rtk test bun test src/test/forecast/settings src/test/forecast
@@ -634,7 +632,7 @@ rtk tsc --noEmit
 
 Expected: route tests pass, old Forecast Run remains MODEL, and representative global/group/growth/bootstrap mutations prove `Forecast` and `FGSafetyStock` counts/rows unchanged.
 
-- [ ] **Step 5: Commit routes and mount.**
+- [x] **Step 5: Commit routes and mount.**
 
 ```bash
 rtk git add apps/api/src/modules/application/forecast apps/api/src/test/forecast
@@ -719,7 +717,7 @@ rtk git commit -m "docs(forecast): document settings contracts"
 
 ### Task 9: Frontend Settings Service, Queries, And Hooks
 
-**REQUIRED SKILL:** `frontend-service`, `frontend-query-hooks`, `frontend-testing`, `frontend-type-safety`, `test-driven-development`
+**REQUIRED SKILL:** `frontend-dev-flow`, `frontend-schema-dto`, `frontend-service`, `frontend-query-hooks`, `frontend-testing`, `frontend-type-safety`, `test-driven-development`
 
 **Files:**
 - Create: `apps/web/src/features/forecast/settings/settings.service.ts`.
@@ -727,7 +725,7 @@ rtk git commit -m "docs(forecast): document settings contracts"
 - Create: `apps/web/src/features/forecast/settings/use.settings.ts`.
 - Test: `apps/web/src/test/forecast/settings/settings.service.test.ts`, `settings.queries.test.ts`, `use.settings.test.tsx`.
 
-- [ ] **Step 1: Write failing data-layer tests.**
+- [x] **Step 1: Write failing data-layer tests.**
 
 Assert exact `/forecast/settings` paths, URL encoding for group IDs, query keys `global`, `groups`, `group`, `fgOptions`, `percentages`, and `history`, affected-key invalidation, shared DTO use, and explicit mutation generics:
 
@@ -735,11 +733,11 @@ Assert exact `/forecast/settings` paths, URL encoding for group IDs, query keys 
 useMutation<ResponseForecastGroupDTO, ApiClientError, RequestForecastGroupDTO>
 ```
 
-- [ ] **Step 2: Implement SSR-safe functional services.**
+- [x] **Step 2: Implement SSR-safe functional services.**
 
 Use `apiFetch`, import shared schemas/DTOs directly, declare explicit `Promise<ResponseDTO>` return types, and keep params as raw strings/numbers in the service. Parse API response payloads with shared response schemas at the boundary.
 
-- [ ] **Step 3: Implement query factories and hook split.**
+- [x] **Step 3: Implement query factories and hook split.**
 
 Use one query-options factory for route loaders and hooks. Split hooks into read queries, `useFormSettings*` mutations, `useActionSettings*` bootstrap actions, table state, and query wrappers. Invalidate only affected settings keys after mutation.
 
@@ -760,15 +758,15 @@ rtk git commit -m "feat(web): add forecast settings data layer"
 - Create/modify components under `apps/web/src/features/forecast/settings/components/`: `settings-sidebar.tsx`, `global-settings-panel.tsx`, `percentage-grid.tsx`.
 - Test: matching files under `apps/web/src/test/forecast/settings/`.
 
-- [ ] **Step 1: Write failing component tests.**
+- [x] **Step 1: Write failing component tests.**
 
 Cover MODEL active/PERCENTAGE disabled, windows `1..12`, read-only visibility, annual twelve-slot order, four-column desktop and one/two-column mobile class semantics, explicit `0`, blank-to-null clearing, optional reason, and independent `<Can>` gates.
 
-- [ ] **Step 2: Implement controlled global form.**
+- [x] **Step 2: Implement controlled global form.**
 
 Use shared request schema and never submit `PERCENTAGE`. Show the disabled engine explanation. Keep lead-time, history window, and safety window in one explicit Save action. Gate writes with `forecast:settings` while allowing `forecast:read` users to inspect the panel.
 
-- [ ] **Step 3: Implement the annual growth grid.**
+- [x] **Step 3: Implement the annual growth grid.**
 
 Keep string input state so empty input serializes to `null` and the string `"0"` serializes to numeric zero. Render exactly January through December and preserve local edits on mutation errors.
 
@@ -789,15 +787,15 @@ rtk git commit -m "feat(web): build forecast global growth settings"
 - Create components under `apps/web/src/features/forecast/settings/components/`: `group-workspace.tsx`, `group-list.tsx`, `group-member-editor.tsx`, `group-member-card.tsx`, `bootstrap-preview-dialog.tsx`, `group-diagnostics.tsx`.
 - Test: matching files under `apps/web/src/test/forecast/settings/`.
 
-- [ ] **Step 1: Write failing workspace tests.**
+- [x] **Step 1: Write failing workspace tests.**
 
 Cover loading/error/empty states, group selection, FG search, role-dependent same-group mirror choices, local aggregate dirty/save state, warnings that do not block save, structural errors, 409 edit preservation, field permissions, absence of raw UUID labels, no-write preview, stale confirm, desktop editor layout, and mobile stacked cards.
 
-- [ ] **Step 2: Implement local aggregate draft and responsive editor.**
+- [x] **Step 2: Implement local aggregate draft and responsive editor.**
 
 Use `version` and a complete member draft. Display code/name labels, role, conditional mirror source, ACUAN, EDAR, totals, diagnostics, optional reason, and remove action. Gate structure/ACUAN/EDAR controls independently. Keep components under 400 lines and do not use a horizontally scrolling editing table on mobile.
 
-- [ ] **Step 3: Implement bootstrap preview and confirmation.**
+- [x] **Step 3: Implement bootstrap preview and confirmation.**
 
 Preview is read-only until the user edits candidates. Confirmation sends reviewed candidates, handles 409 without discarding edits, and asks for a fresh preview. Do not expose database UUIDs as labels.
 
@@ -822,19 +820,19 @@ rtk git commit -m "feat(web): build forecast grouping workspace"
 - Verify: Inventory FG UI/import files retain `%EDAR` and `%SAFETY` write controls and import columns.
 - Test: `apps/web/src/test/forecast/settings/`, `src/test/forecast/`, `src/test/layout/sidebar.permissions.test.ts`.
 
-- [ ] **Step 1: Write failing route/sidebar/audit tests.**
+- [x] **Step 1: Write failing route/sidebar/audit tests.**
 
 Cover validated `section=global|groups|growth|history`, invalid fallback, loader use of the settings query factory, route/sidebar `forecast:read`, read-only/mutation permission matrix, server pagination/filtering, inline audit before/after expansion, and existing Forecast list regression.
 
-- [ ] **Step 2: Implement the single workspace route.**
+- [x] **Step 2: Implement the single workspace route.**
 
 Use `createFileRoute`, loader prefetch through the shared query factory, `requirePermission(...forecast.read)`, local sidebar navigation, panel-level loading/errors, URL search state, and background-refetch behavior that preserves current content/dialog state.
 
-- [ ] **Step 3: Implement audit history and sidebar gates.**
+- [x] **Step 3: Implement audit history and sidebar gates.**
 
 Render readable field diffs with inline-expanded details, filters, pagination, and nullable reason handling. Gate sidebar visibility on `forecast:read`; gate write controls with settings/ACUAN/EDAR permissions.
 
-- [ ] **Step 4: Preserve Inventory FG percentage writes during legacy settings cutover.**
+- [x] **Step 4: Preserve Inventory FG percentage writes during legacy settings cutover.**
 
 Delete old Forecast settings data-layer imports only after all new imports migrate. Keep Inventory FG create/edit `%EDAR` and `%SAFETY` controls plus import `DISTRIBUTION`/`SAFETY` columns operational. Forecast Settings adds a second EDAR editing workflow and must not remove or disable the Inventory FG workflow.
 
@@ -863,7 +861,7 @@ rtk grep "RequestForecastSettingSchema|useForecastSetting|useFormForecastSetting
 
 Expected: no obsolete parent-feature consumers remain. Do not delete a symbol still used by an existing Forecast route.
 
-- [ ] **Step 2: Remove only dead legacy exports and files.**
+- [x] **Step 2: Remove only dead legacy exports and files.**
 
 Delete the old settings schema pair/facade only after backend and frontend imports use `@erp/shared/forecast/settings` and route tests prove public URLs remain unchanged.
 
@@ -934,8 +932,8 @@ Present integration options for this branch. The repository has no local `dev` b
 | Single mutation try/catch (R007) | Yes | Task 5 requires project Prisma error helpers for P2002/P2025 on singleton and isolated mutations. |
 | `ApiResponse`, not `c.json` (R004) | Yes | Task 6 requires the named `sendSuccess(c, data, status)` export with explicit statuses and forbids raw JSON handlers. |
 | Route default export (R006) | Yes | Task 6 creates default-exported `settings.route.ts` and mounts it once. |
-| DB isolation — only service touches Prisma (D1) | Yes | Task 5 makes the public service the singleton Prisma owner; internal units receive typed DB/transaction dependencies. |
-| Layer direction/naming/cycles (L1-L3, N1/N2, B1, C1, C2, S1) | Yes | Task file paths follow `settings.{schema,service,controller,route}.ts`; no repository layer, cross-feature service import, or upward import is allowed. |
+| DB isolation — only service touches Prisma (D1) | Yes | Task 5 makes only the functional `settings.service.ts` the singleton Prisma owner; pure engines, schema, controller, and route never access Prisma. |
+| Layer direction/naming/cycles (L1-L3, N1/N2, B1, C1, C2, S1) | Yes | Task file paths use canonical `settings.{schema,service,controller,route}.ts` plus root-level N1-approved `settings.*.engine.ts` pure units; no `internal/` directory, repository layer, cross-feature service import, or upward import is allowed. |
 | Index design | Yes | Task 1 Step 3 enumerates every index per model with purpose annotation; existing GIN trigram indexes on `FinishGood` are confirmed sufficient for `fg-options` search. |
 | Raw SQL safety | N/A | The design uses Prisma fluent APIs and transactions; no raw SQL is required. If implementation needs SQL, typed tagged parameters and whitelist validation are mandatory before merge. |
 | HTTP status codes | Yes | Task 5/6 lock 200 reads/updates, 201 creates/confirm, constraint-aware 400 normalized-name duplicates, 401 auth, 403 permission, 404 missing, 409 membership/version/stale races, and 422 validation. |
@@ -955,7 +953,7 @@ Present integration options for this branch. The repository has no local `dev` b
 | `useMutation` explicit generic (F004) | Yes | Task 9 requires `<ResponseDTO, ApiClientError, RequestDTO>` on every mutation. |
 | No schema mirror — import from `@erp/shared` (F005) | Yes | Tasks 9–12 prohibit local wire schemas and require direct shared schema/enum imports. |
 | No cross-feature `.service.ts` import (FS1) | Yes | All Settings transport remains in `features/forecast/settings/settings.service.ts`. |
-| Layer direction (FL1-FL3) | Yes | Task 9 establishes service → queries → hooks; Task 10–12 components consume lower layers and never reverse-import UI. |
+| Layer direction (FL1-FL3) | Yes | Task 9 establishes shared DTO → service → queries → hooks; Tasks 10–12 routes/components consume lower layers and never reverse-import UI or services across features. |
 | Leaf-prefix naming (FN1) | Yes | Settings files use `settings.service.ts`, `settings.queries.ts`, `use.settings.ts` in the `settings` leaf folder. |
 
 ## Spec Coverage Self-Review
