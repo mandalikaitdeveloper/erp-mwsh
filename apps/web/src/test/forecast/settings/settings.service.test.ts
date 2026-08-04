@@ -21,6 +21,11 @@ describe("settingsService.getGlobalSettings", () => {
         await settingsService.getGlobalSettings();
         expect(apiFetchMock).toHaveBeenCalledWith("/forecast/settings");
     });
+
+    it("rejects a malformed payload with the shared Response schema at the boundary", async () => {
+        apiFetchMock.mockResolvedValueOnce({ forecast_method: "MODEL", use_lead_time: false } as never);
+        await expect(settingsService.getGlobalSettings()).rejects.toThrow();
+    });
 });
 
 describe("settingsService.updateGlobalSettings", () => {
@@ -38,11 +43,23 @@ describe("settingsService.listGroups", () => {
         await settingsService.listGroups({ page: 2, take: 10, search: "g1" });
         expect(apiFetchMock).toHaveBeenCalledWith("/forecast/settings/groups", { searchParams: { page: 2, take: 10, search: "g1" } });
     });
+
+    it("rejects a paginated item that violates the shared summary schema", async () => {
+        apiFetchMock.mockResolvedValueOnce({
+            items: [{ id: "not-a-guid" }],
+            total: 1,
+            page: 1,
+            take: 25,
+            query: {},
+        } as never);
+        await expect(settingsService.listGroups()).rejects.toThrow();
+    });
 });
 
 describe("settingsService.getGroup", () => {
     it("GETs /forecast/settings/groups/:id with URL-encoded id", async () => {
-        apiFetchMock.mockResolvedValueOnce({} as never);
+        const group = { id: "11111111-1111-4111-8111-111111111111", name: "G1", is_others: false, version: 1, members: [], diagnostics: [], totals: { edar: 0, acuan: 0 }, created_at: new Date(), updated_at: new Date() };
+        apiFetchMock.mockResolvedValueOnce(group as never);
         await settingsService.getGroup("abc-123");
         expect(apiFetchMock).toHaveBeenCalledWith("/forecast/settings/groups/abc-123");
     });
@@ -51,7 +68,8 @@ describe("settingsService.getGroup", () => {
 describe("settingsService.createGroup", () => {
     it("POSTs to /forecast/settings/groups without version", async () => {
         const body = { name: "G1", is_others: false, members: [] };
-        apiFetchMock.mockResolvedValueOnce({} as never);
+        const group = { id: "11111111-1111-4111-8111-111111111111", name: "G1", is_others: false, version: 1, members: [], diagnostics: [], totals: { edar: 0, acuan: 0 }, created_at: new Date(), updated_at: new Date() };
+        apiFetchMock.mockResolvedValueOnce(group as never);
         await settingsService.createGroup(body);
         expect(apiFetchMock).toHaveBeenCalledWith("/forecast/settings/groups", { method: "POST", json: body });
     });
@@ -60,7 +78,8 @@ describe("settingsService.createGroup", () => {
 describe("settingsService.updateGroup", () => {
     it("PUTs to /forecast/settings/groups/:id with version", async () => {
         const body = { name: "G1", is_others: false, version: 2, members: [] };
-        apiFetchMock.mockResolvedValueOnce({} as never);
+        const group = { id: "11111111-1111-4111-8111-111111111111", name: "G1", is_others: false, version: 2, members: [], diagnostics: [], totals: { edar: 0, acuan: 0 }, created_at: new Date(), updated_at: new Date() };
+        apiFetchMock.mockResolvedValueOnce(group as never);
         await settingsService.updateGroup("gid", body);
         expect(apiFetchMock).toHaveBeenCalledWith("/forecast/settings/groups/gid", { method: "PUT", json: body });
     });
