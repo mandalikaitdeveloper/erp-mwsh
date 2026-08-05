@@ -179,10 +179,12 @@ export function GlobalSettingsPanel({ onEngineChange }: { onEngineChange?: (meth
         sales_history_months: setting.sales_history_months,
         safety_window_months: setting.safety_window_months,
         use_lead_time: setting.use_lead_time,
-        forecast_method: "MODEL",
+        forecast_method: setting.forecast_method,
       });
+      setMethodUI(setting.forecast_method);
+      onEngineChange?.(setting.forecast_method);
     }
-  }, [setting, form]);
+  }, [setting, form, onEngineChange]);
 
   if (isLoading) {
     return (
@@ -243,7 +245,11 @@ export function GlobalSettingsPanel({ onEngineChange }: { onEngineChange?: (meth
             <div className="flex flex-col gap-3 sm:flex-row">
               <Button
                 type="button"
-                onClick={() => { setMethodUI("MODEL"); onEngineChange?.("MODEL"); }}
+                onClick={() => {
+                  setMethodUI("MODEL");
+                  form.setValue("forecast_method", "MODEL", { shouldDirty: true });
+                  onEngineChange?.("MODEL");
+                }}
                 aria-pressed={methodUI === "MODEL"}
                 disabled={!canWrite}
                 className={cn(
@@ -265,7 +271,11 @@ export function GlobalSettingsPanel({ onEngineChange }: { onEngineChange?: (meth
               </Button>
               <Button
                 type="button"
-                onClick={() => { setMethodUI("PERCENTAGE"); onEngineChange?.("PERCENTAGE"); }}
+                onClick={() => {
+                  setMethodUI("PERCENTAGE");
+                  form.setValue("forecast_method", "PERCENTAGE", { shouldDirty: true });
+                  onEngineChange?.("PERCENTAGE");
+                }}
                 aria-pressed={methodUI === "PERCENTAGE"}
                 disabled={!canWrite}
                 className={cn(

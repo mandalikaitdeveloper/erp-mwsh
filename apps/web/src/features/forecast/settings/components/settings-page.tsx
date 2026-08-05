@@ -4,6 +4,7 @@ import { usePageTitle } from "@/components/providers/page-title";
 import {
   resolveSettingsSection,
   useSettingsSearch,
+  useGlobalSettings,
   type ForecastSettingsSection,
 } from "@/features/forecast/settings/use.settings";
 import { SettingsSidebar, SECTIONS } from "./settings-sidebar";
@@ -17,7 +18,12 @@ export function ForecastSettingsPage() {
     const search = useSettingsSearch();
     const section = resolveSettingsSection(search.section);
     const navigate = useNavigate({ from: "/forecast/settings" });
-    const [engine, setEngine] = useState<"MODEL" | "PERCENTAGE">("MODEL");
+    // Baseline comes straight from the persisted setting (not from the
+    // "global" panel mounting) so deep-linking/refreshing on any section
+    // shows the right sidebar even before the user visits Global & Engine.
+    const { data: setting } = useGlobalSettings();
+    const [engineOverride, setEngineOverride] = useState<"MODEL" | "PERCENTAGE" | null>(null);
+    const engine = engineOverride ?? setting?.forecast_method ?? "MODEL";
 
     const onSectionChange = useCallback(
         (next: ForecastSettingsSection) => {
@@ -30,14 +36,14 @@ export function ForecastSettingsPage() {
         ? {
             sidebar: SECTIONS.filter(s => s.key !== "groups" && s.key !== "growth"),
             content: (key: ForecastSettingsSection) =>
-                key === "global" ? <GlobalSettingsPanel onEngineChange={setEngine} /> :
+                key === "global" ? <GlobalSettingsPanel onEngineChange={setEngineOverride} /> :
                 key === "history" ? <HistoryPanel /> :
                 null,
           }
         : {
             sidebar: SECTIONS,
             content: (key: ForecastSettingsSection) =>
-                key === "global" ? <GlobalSettingsPanel onEngineChange={setEngine} /> :
+                key === "global" ? <GlobalSettingsPanel onEngineChange={setEngineOverride} /> :
                 key === "groups" ? <GroupWorkspace /> :
                 key === "growth" ? <PercentageGrid /> :
                 key === "history" ? <HistoryPanel /> :

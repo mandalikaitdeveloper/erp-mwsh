@@ -24,8 +24,15 @@ vi.mock("@/features/auth/use.permissions", () => ({
 }));
 
 const updateGlobalSettingsMock = vi.fn();
-const mockSetting = {
-    forecast_method: "MODEL" as const,
+const mockSetting: {
+    forecast_method: "MODEL" | "PERCENTAGE";
+    use_lead_time: boolean;
+    sales_history_months: number;
+    safety_window_months: number;
+    updated_by: string;
+    updated_at: Date;
+} = {
+    forecast_method: "MODEL",
     use_lead_time: true,
     sales_history_months: 3,
     safety_window_months: 4,
@@ -81,6 +88,7 @@ describe("GlobalSettingsPanel", () => {
         globalQueryState.isLoading = false;
         globalQueryState.isError = false;
         globalQueryState.isFetching = false;
+        mockSetting.forecast_method = "MODEL";
     });
 
     test("renders MODEL as active (pressed) by default", () => {
@@ -95,6 +103,21 @@ describe("GlobalSettingsPanel", () => {
         fireEvent.click(screen.getByRole("button", { name: "PERCENTAGE" }));
         expect(screen.getByText("Growth Bulanan")).toBeTruthy();
         expect(screen.getByLabelText("Jan")).toBeTruthy();
+    });
+
+    test("initializes engine toggle from the persisted forecast_method", () => {
+        mockSetting.forecast_method = "PERCENTAGE";
+        render(<GlobalSettingsPanel />, { wrapper });
+        expect(screen.getByRole("button", { name: "PERCENTAGE" }).getAttribute("aria-pressed")).toBe("true");
+        expect(screen.getByRole("button", { name: "MODEL" }).getAttribute("aria-pressed")).toBe("false");
+    });
+
+    test("submits forecast_method matching the selected engine toggle", async () => {
+        render(<GlobalSettingsPanel />, { wrapper });
+        fireEvent.click(screen.getByRole("button", { name: "PERCENTAGE" }));
+        fireEvent.click(screen.getByRole("button", { name: /simpan pengaturan/i }));
+        await waitFor(() => expect(updateGlobalSettingsMock).toHaveBeenCalled());
+        expect(updateGlobalSettingsMock.mock.calls[0]?.[0]).toMatchObject({ forecast_method: "PERCENTAGE" });
     });
 
     test("renders sales history and safety window with current values as comboboxes", () => {

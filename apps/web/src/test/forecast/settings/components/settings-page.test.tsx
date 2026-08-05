@@ -6,6 +6,7 @@ const mocks = {
     navigate: vi.fn(),
     search: {} as Record<string, unknown>,
     permissions: new Set<string>(["forecast:read"]),
+    engine: "MODEL" as "MODEL" | "PERCENTAGE",
 };
 
 vi.mock("@tanstack/react-router", () => ({
@@ -22,6 +23,14 @@ vi.mock("@/features/auth/use.permissions", () => ({
         hasAll: (permissions: string[]) => permissions.every((p) => mocks.permissions.has(p)),
     }),
 }));
+
+vi.mock("@/features/forecast/settings/use.settings", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("@/features/forecast/settings/use.settings")>();
+    return {
+        ...actual,
+        useGlobalSettings: () => ({ data: { forecast_method: mocks.engine } }),
+    };
+});
 
 vi.mock("@/features/forecast/settings/components/global-settings-panel", () => ({
     GlobalSettingsPanel: () => <div>MockGlobalPanel</div>,
@@ -42,15 +51,23 @@ describe("ForecastSettingsPage workspace", () => {
     beforeEach(() => {
         mocks.navigate.mockClear();
         mocks.search = {};
+        mocks.engine = "MODEL";
     });
 
-    test("renders heading and sidebar sections", () => {
+    test("renders heading and hides FG Grouping/Growth Bulanan while engine is MODEL", () => {
         render(<ForecastSettingsPage />);
         expect(screen.getByText("Pengaturan Forecast")).toBeTruthy();
         expect(screen.getByText("Global & Engine")).toBeTruthy();
+        expect(screen.getByText("Audit History")).toBeTruthy();
+        expect(screen.queryByText("FG Grouping")).toBeNull();
+        expect(screen.queryByText("Growth Bulanan")).toBeNull();
+    });
+
+    test("shows FG Grouping and Growth Bulanan in the sidebar once engine is PERCENTAGE", () => {
+        mocks.engine = "PERCENTAGE";
+        render(<ForecastSettingsPage />);
         expect(screen.getByText("FG Grouping")).toBeTruthy();
         expect(screen.getByText("Growth Bulanan")).toBeTruthy();
-        expect(screen.getByText("Audit History")).toBeTruthy();
     });
 
     test("defaults to the global panel without a section param", () => {
@@ -59,16 +76,24 @@ describe("ForecastSettingsPage workspace", () => {
         expect(screen.queryByText("MockGroupPanel")).toBeNull();
     });
 
-    test("renders the group workspace for section=groups", () => {
+    test("renders the group workspace for section=groups when engine is PERCENTAGE", () => {
+        mocks.engine = "PERCENTAGE";
         mocks.search = { section: "groups" };
         render(<ForecastSettingsPage />);
         expect(screen.getByText("MockGroupPanel")).toBeTruthy();
     });
 
-    test("renders the growth grid for section=growth", () => {
+    test("renders the growth grid for section=growth when engine is PERCENTAGE", () => {
+        mocks.engine = "PERCENTAGE";
         mocks.search = { section: "growth" };
         render(<ForecastSettingsPage />);
         expect(screen.getByText("MockGrowthPanel")).toBeTruthy();
+    });
+
+    test("hides group/growth content for section=groups while engine is MODEL", () => {
+        mocks.search = { section: "groups" };
+        render(<ForecastSettingsPage />);
+        expect(screen.queryByText("MockGroupPanel")).toBeNull();
     });
 
     test("renders the audit panel for section=history", () => {
@@ -84,6 +109,7 @@ describe("ForecastSettingsPage workspace", () => {
     });
 
     test("navigates with the new section when a sidebar item is clicked", () => {
+        mocks.engine = "PERCENTAGE";
         render(<ForecastSettingsPage />);
         fireEvent.click(screen.getByText("FG Grouping"));
         expect(mocks.navigate).toHaveBeenCalledTimes(1);
