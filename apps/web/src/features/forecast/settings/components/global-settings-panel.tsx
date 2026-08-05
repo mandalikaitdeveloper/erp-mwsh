@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Settings } from "lucide-react";
+import { Settings, Cpu, TrendingUp } from "lucide-react";
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Form } from "@/components/ui/form/main";
@@ -160,7 +160,10 @@ export function GlobalSettingsPanel() {
                                         : "border-transparent bg-transparent text-muted-foreground hover:border-primary/20 hover:bg-primary/10 hover:text-primary",
                                 )}
                             >
-                                <div className={cn("size-2 rounded-full", methodUI === "MODEL" ? "bg-primary" : "bg-muted-foreground")} />
+                                <Cpu className={cn(
+                                    "size-4 transition-all duration-300",
+                                    methodUI === "MODEL" ? "text-primary animate-pulse" : "text-muted-foreground",
+                                )} />
                                 <span className="text-sm font-bold">MODEL</span>
                             </Button>
                             <Button
@@ -175,7 +178,10 @@ export function GlobalSettingsPanel() {
                                         : "border-transparent bg-transparent text-muted-foreground hover:border-primary/20 hover:bg-primary/10 hover:text-primary",
                                 )}
                             >
-                                <div className={cn("size-2 rounded-full", methodUI === "PERCENTAGE" ? "bg-primary" : "bg-muted-foreground")} />
+                                <TrendingUp className={cn(
+                                    "size-4 transition-all duration-300",
+                                    methodUI === "PERCENTAGE" ? "text-primary animate-pulse" : "text-muted-foreground",
+                                )} />
                                 <span className="text-sm font-bold">PERCENTAGE</span>
                             </Button>
                         </div>
