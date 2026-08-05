@@ -28,10 +28,9 @@ export function ForecastSettingsPage() {
 
     const visibleSections = engine === "MODEL"
         ? {
-            sidebar: SECTIONS.filter(s => s.key !== "groups"),
+            sidebar: SECTIONS.filter(s => s.key !== "groups" && s.key !== "growth"),
             content: (key: ForecastSettingsSection) =>
                 key === "global" ? <GlobalSettingsPanel onEngineChange={setEngine} /> :
-                key === "growth" ? <PercentageGrid /> :
                 key === "history" ? <HistoryPanel /> :
                 null,
           }
