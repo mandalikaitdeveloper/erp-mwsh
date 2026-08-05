@@ -3,7 +3,6 @@ import { useForm } from "react-hook-form";
 import { Layers } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { InputForm } from "@/components/ui/form/input";
@@ -171,25 +170,9 @@ export function GroupWorkspace() {
                 },
             ];
         });
-    }, []);
+}, []);
 
-    // Round to 2 decimals so float artifacts (e.g. 43.7 + 28.1 + 28.2) never
-    // surface as 100.00000000000001% in the totals display.
-    const totals = (() => {
-        const raw = draftMembers.reduce(
-            (acc, m) => ({
-                edar: acc.edar + m.distribution_percentage,
-                acuan: acc.acuan + (m.reference_distribution_percentage ?? 0),
-            }),
-            { edar: 0, acuan: 0 },
-        );
-        return {
-            edar: Math.round(raw.edar * 100) / 100,
-            acuan: Math.round(raw.acuan * 100) / 100,
-        };
-    })();
-
-    if (isLoading) {
+	if (isLoading) {
         return (
             <PanelLoading
                 icon={Layers}
@@ -313,19 +296,6 @@ export function GroupWorkspace() {
                                         </Label>
                                     </div>
                                 </Can>
-
-                                {/* Totals */}
-                                <div className="flex items-center gap-5 rounded-md border border-border bg-muted/50 p-3">
-                                    <div className="flex items-center gap-2">
-                                        <span className="text-[10px] font-extrabold uppercase text-muted-foreground">Total EDAR</span>
-                                        <span className="text-sm font-bold tabular-nums text-foreground">{totals.edar}%</span>
-                                    </div>
-                                    <Separator orientation="vertical" className="h-5" />
-                                    <div className="flex items-center gap-2">
-                                        <span className="text-[10px] font-extrabold uppercase text-muted-foreground">Total ACUAN</span>
-                                        <span className="text-sm font-bold tabular-nums text-foreground">{totals.acuan}%</span>
-                                    </div>
-                                </div>
 
                                 {/* Members */}
                                 <GroupMemberEditor
