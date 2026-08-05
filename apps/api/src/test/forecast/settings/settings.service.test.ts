@@ -14,6 +14,7 @@ import {
     updateGlobalSettings,
     updateGroup,
     updatePercentages,
+    clearHistory,
 } from "../../../modules/application/forecast/settings/settings.service.js";
 
 const PREFIX = "FG-SET-SVC-";
@@ -1165,5 +1166,37 @@ describe("forecast settings percentages and history", () => {
             actor_email: ACTOR,
             reason: "growth",
         });
+    });
+});
+
+describe("forecast settings clearHistory", () => {
+    test("olderThan deletes only rows past the cutoff and returns the deleted count", async () => {
+        const now = new Date();
+        const old = new Date(now.getTime() - 40 * 24 * 60 * 60 * 1000);
+        const recent = new Date(now.getTime() - 5 * 24 * 60 * 60 * 1000);
+        await prisma.forecastConfigHistory.createMany({
+            data: [
+                { entity_type: "SETTINGS", action: "UPDATE", actor_email: ACTOR, created_at: old },
+                { entity_type: "SETTINGS", action: "UPDATE", actor_email: ACTOR, created_at: old },
+                { entity_type: "SETTINGS", action: "UPDATE", actor_email: ACTOR, created_at: recent },
+            ],
+        });
+
+        const result = await clearHistory({ mode: "olderThan", days: 30 });
+        expect(result.count).toBe(2);
+        expect(await prisma.forecastConfigHistory.count({ where: { actor_email: ACTOR } })).toBe(1);
+    });
+
+    test("all deletes every row and returns the deleted count", async () => {
+        await prisma.forecastConfigHistory.createMany({
+            data: [
+                { entity_type: "GROUP", action: "CREATE", actor_email: ACTOR },
+                { entity_type: "PERCENTAGE", action: "UPDATE", actor_email: ACTOR },
+            ],
+        });
+
+        const result = await clearHistory({ mode: "all" });
+        expect(result.count).toBeGreaterThanOrEqual(2);
+        expect(await prisma.forecastConfigHistory.count()).toBe(0);
     });
 });

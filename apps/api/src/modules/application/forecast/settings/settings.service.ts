@@ -7,6 +7,7 @@ import type {
     RequestForecastBootstrapCandidateDTO,
     RequestForecastBootstrapDTO,
     RequestForecastGroupDTO,
+    RequestForecastHistoryClearDTO,
     RequestForecastPercentageDTO,
     RequestForecastSettingDTO,
     ResponseForecastBootstrapConfirmDTO,
@@ -21,6 +22,7 @@ import type {
     ResponseForecastSettingDTO,
 } from "./settings.schema.js";
 import type { FGStatus } from "@prisma/client";
+import type { ResponseForecastCountDTO } from "../forecast.schema.js";
 import { ForecastConfigSnapshotSchema } from "./settings.schema.js";
 import prisma from "../../../../config/prisma.js";
 import {
@@ -1441,4 +1443,16 @@ export async function listHistory(
         take,
         query,
     };
+}
+
+export async function clearHistory(
+    input: RequestForecastHistoryClearDTO,
+): Promise<ResponseForecastCountDTO> {
+    const where: Prisma.ForecastConfigHistoryWhereInput =
+        input.mode === "olderThan"
+            ? { created_at: { lt: new Date(Date.now() - input.days * 24 * 60 * 60 * 1000) } }
+            : {};
+    // Bulk delete; deleteMany never raises P2025/P2002 → no try/catch (R007 N/A).
+    const { count } = await prisma.forecastConfigHistory.deleteMany({ where });
+    return { count };
 }
