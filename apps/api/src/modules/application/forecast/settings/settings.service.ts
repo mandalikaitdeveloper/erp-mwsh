@@ -150,7 +150,7 @@ export async function updateGlobalSettings(
     data: RequestForecastSettingDTO,
     actorEmail: string,
 ): Promise<ResponseForecastSettingDTO> {
-    return prisma.$transaction(async (tx) => {
+    const persist = () => prisma.$transaction(async (tx) => {
         const before = await loadSetting(tx);
         const after = await tx.forecastSetting.update({
             where: { id: 1 },
@@ -189,6 +189,12 @@ export async function updateGlobalSettings(
             });
         return settingResponse(after);
     });
+    try {
+        return await persist();
+    } catch (error) {
+        if (isPrismaUniqueError(error)) return persist();
+        throw error;
+    }
 }
 
 type ParamRow = Prisma.FinishGoodForecastParamGetPayload<{

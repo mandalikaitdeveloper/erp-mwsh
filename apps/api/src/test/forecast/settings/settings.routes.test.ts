@@ -23,7 +23,10 @@ import {
     QueryForecastHistorySchema,
     ResponseForecastHistorySchema,
 } from "@erp/shared/forecast/settings/history.schema";
-import { ResponseForecastPercentageSchema } from "@erp/shared/forecast/settings/percentage.schema";
+import {
+    QueryForecastPercentageSchema,
+    ResponseForecastPercentageSchema,
+} from "@erp/shared/forecast/settings/percentage.schema";
 
 const BASE = "/api/app/forecast/settings";
 const PREFIX = "FG-SET-ROUTE-";
@@ -46,6 +49,7 @@ const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
 const json = (token: string) => ({ ...auth(token), "content-type": "application/json" });
 const successEnvelope = <T extends z.ZodType>(schema: T) =>
     z.object({ status: z.literal("success"), data: schema });
+const mutationEnvelope = successEnvelope(z.object({ message: z.string() }));
 const paginatedEnvelope = <T extends z.ZodType, Q extends z.ZodType>(item: T, query: Q) =>
     successEnvelope(z.object({
         items: z.array(item),
@@ -54,6 +58,8 @@ const paginatedEnvelope = <T extends z.ZodType, Q extends z.ZodType>(item: T, qu
         take: z.number().int().positive(),
         query,
     }));
+
+const percentageEnvelope = successEnvelope(z.array(ResponseForecastPercentageSchema).length(12));
 
 async function cleanup(): Promise<void> {
     await prisma.loggingActivity.deleteMany({ where: { email: ACTOR } });
@@ -235,6 +241,88 @@ describe("forecast settings empty-permission system bypass", () => {
     });
 });
 
+describe("forecast settings shared response parsing", () => {
+    test("parses every Settings endpoint response data with the shared schemas", async () => {
+        const fg = await createFg("PARSE", { edar: 100, acuan: 100, size: 100 });
+
+        const globalResponse = await app.request(BASE, { headers: auth(readToken) });
+        expect(globalResponse.status).toBe(200);
+        successEnvelope(ResponseForecastSettingSchema).parse(await globalResponse.json());
+
+        const globalUpdateResponse = await app.request(BASE, {
+            method: "PUT",
+            headers: json(settingsToken),
+            body: JSON.stringify({
+                forecast_method: "MODEL",
+                use_lead_time: true,
+                sales_history_months: 4,
+                safety_window_months: 5,
+            }),
+        });
+        expect(globalUpdateResponse.status).toBe(200);
+        successEnvelope(ResponseForecastSettingSchema).parse(await globalUpdateResponse.json());
+
+        const groupCreateResponse = await postGroup(settingsToken, "PARSE", fg);
+        expect(groupCreateResponse.status).toBe(201);
+        const group = successEnvelope(ResponseForecastGroupSchema).parse(await groupCreateResponse.json()).data;
+
+        const groupListResponse = await app.request(`${BASE}/groups?page=1&take=25`, { headers: auth(readToken) });
+        expect(groupListResponse.status).toBe(200);
+        paginatedEnvelope(ResponseForecastGroupSummarySchema, QueryForecastGroupSchema).parse(await groupListResponse.json());
+
+        const groupDetailResponse = await app.request(`${BASE}/groups/${group.id}`, { headers: auth(readToken) });
+        expect(groupDetailResponse.status).toBe(200);
+        successEnvelope(ResponseForecastGroupSchema).parse(await groupDetailResponse.json());
+
+        const groupUpdateResponse = await app.request(`${BASE}/groups/${group.id}`, {
+            method: "PUT",
+            headers: json(settingsToken),
+            body: JSON.stringify({
+                name: `${PREFIX}PARSE-UPDATED`,
+                is_others: group.is_others,
+                version: group.version,
+                members: [member(fg)],
+            }),
+        });
+        expect(groupUpdateResponse.status).toBe(200);
+        successEnvelope(ResponseForecastGroupSchema).parse(await groupUpdateResponse.json());
+
+        const fgOptionsResponse = await app.request(`${BASE}/fg-options?search=${encodeURIComponent(fg.code)}&page=1&take=25`, { headers: auth(readToken) });
+        expect(fgOptionsResponse.status).toBe(200);
+        paginatedEnvelope(ResponseForecastFgOptionSchema, QueryForecastFgOptionSchema).parse(await fgOptionsResponse.json());
+
+        const previewResponse = await app.request(`${BASE}/groups/bootstrap-preview`, {
+            method: "POST",
+            headers: json(readToken),
+            body: JSON.stringify({ search: "missing-preview-candidate" }),
+        });
+        expect(previewResponse.status).toBe(200);
+        successEnvelope(ResponseForecastBootstrapSchema).parse(await previewResponse.json());
+
+        const percentageGetResponse = await app.request(`${BASE}/percentages?year=2095`, { headers: auth(readToken) });
+        expect(percentageGetResponse.status).toBe(200);
+        percentageEnvelope.parse(await percentageGetResponse.json());
+
+        const percentagePutResponse = await app.request(`${BASE}/percentages`, {
+            method: "PUT",
+            headers: json(settingsToken),
+            body: JSON.stringify({ year: 2095, values: [{ month: 1, value: 0 }], reason: "parse route" }),
+        });
+        expect(percentagePutResponse.status).toBe(200);
+        percentageEnvelope.parse(await percentagePutResponse.json());
+
+        const historyResponse = await app.request(`${BASE}/history?entity_type=PERCENTAGE&actor=${encodeURIComponent(ACTOR)}&page=1&take=25`, { headers: auth(readToken) });
+        expect(historyResponse.status).toBe(200);
+        paginatedEnvelope(ResponseForecastHistorySchema, QueryForecastHistorySchema).parse(await historyResponse.json());
+
+        const deleteResponse = await app.request(`${BASE}/groups/${group.id}`, { method: "DELETE", headers: auth(settingsToken) });
+        expect(deleteResponse.status).toBe(200);
+        mutationEnvelope.parse(await deleteResponse.json());
+
+        QueryForecastPercentageSchema.parse({ year: 2095 });
+    });
+});
+
 describe("forecast settings global routes", () => {
     test("GET and PUT use the canonical contract and PUT records request activity", async () => {
         const getResponse = await app.request(BASE, { headers: auth(readToken) });
@@ -291,7 +379,7 @@ describe("forecast settings group CRUD and field permissions", () => {
 
         const deleteResponse = await app.request(`${BASE}/groups/${created.id}`, { method: "DELETE", headers: auth(settingsToken) });
         expect(deleteResponse.status).toBe(200);
-        expect(successEnvelope(z.object({ message: z.string() })).parse(await deleteResponse.json()).data.message).toContain("berhasil");
+        expect(mutationEnvelope.parse(await deleteResponse.json()).data.message).toContain("berhasil");
         expect((await latestActivity("DELETE"))?.description).toContain("Forecast Group");
     });
 
@@ -491,7 +579,7 @@ describe("forecast settings options, bootstrap, percentages, and history routes"
     test("returns complete percentage slots, updates growth, and lists canonical history", async () => {
         const getResponse = await app.request(`${BASE}/percentages?year=2095`, { headers: auth(readToken) });
         expect(getResponse.status).toBe(200);
-        expect(successEnvelope(z.array(ResponseForecastPercentageSchema).length(12)).parse(await getResponse.json()).data.map((slot) => slot.month)).toEqual(Array.from({ length: 12 }, (_, index) => index + 1));
+        expect(percentageEnvelope.parse(await getResponse.json()).data.map((slot) => slot.month)).toEqual(Array.from({ length: 12 }, (_, index) => index + 1));
 
         const updateResponse = await app.request(`${BASE}/percentages`, {
             method: "PUT",
@@ -499,7 +587,7 @@ describe("forecast settings options, bootstrap, percentages, and history routes"
             body: JSON.stringify({ year: 2095, values: [{ month: 1, value: 0 }], reason: "route growth" }),
         });
         expect(updateResponse.status).toBe(200);
-        expect(successEnvelope(z.array(ResponseForecastPercentageSchema).length(12)).parse(await updateResponse.json()).data[0]?.value).toBe(0);
+        expect(percentageEnvelope.parse(await updateResponse.json()).data[0]?.value).toBe(0);
         expect((await latestActivity("UPDATE"))?.description).toContain("Forecast Growth");
 
         const historyResponse = await app.request(`${BASE}/history?entity_type=PERCENTAGE&actor=${encodeURIComponent(ACTOR)}&page=1&take=25`, { headers: auth(readToken) });

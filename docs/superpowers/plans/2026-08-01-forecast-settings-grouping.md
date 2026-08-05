@@ -855,7 +855,7 @@ rtk git commit -m "feat(web): assemble forecast settings workspace"
 
 **Files:** stale imports and tests only after all consumers migrate.
 
-- [ ] **Step 1: Search for old contracts and parent-feature settings consumers.**
+- [x] **Step 1: Search for old contracts and parent-feature settings consumers.**
 
 Run:
 
@@ -869,16 +869,16 @@ Expected: no obsolete parent-feature consumers remain. Do not delete a symbol st
 
 Delete the old settings schema pair/facade only after backend and frontend imports use `@erp/shared/forecast/settings` and route tests prove public URLs remain unchanged.
 
-- [ ] **Step 3: Add shared response parse tests.**
+- [x] **Step 3: Add shared response parse tests.**
 
 For every Settings endpoint, parse the response data with the corresponding shared response schema, including nullable dates, nullable snapshots, paginated envelopes, twelve growth slots, and diagnostic arrays.
 
-- [ ] **Step 4: Run all targeted suites and typechecks.**
+- [x] **Step 4: Run all targeted suites and typechecks.**
 
 ```bash
 rtk test bun test packages/shared/src/forecast packages/shared/src/rbac
 rtk test bun test apps/api/src/test/forecast/settings apps/api/src/test/forecast apps/api/src/test/inventory/fg
-rtk test bun test apps/web/src/test/forecast/settings apps/web/src/test/forecast apps/web/src/test/layout/sidebar.permissions.test.ts
+(cd apps/web && rtk test bunx vitest run src/test/forecast/settings src/test/forecast src/test/layout/sidebar.permissions.test.ts)
 rtk tsc --noEmit
 ```
 
