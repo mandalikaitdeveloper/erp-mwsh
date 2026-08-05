@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -14,14 +15,24 @@ import {
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
 import { FORECAST_ROLE, type ForecastRoleDTO } from "@erp/shared";
-import type { ResponseForecastGroupMemberDTO } from "@erp/shared/forecast/settings/group.schema";
+import { z } from "zod";
+import {
+    RequestForecastGroupMemberSchema,
+    type ResponseForecastGroupMemberDTO,
+} from "@erp/shared/forecast/settings/group.schema";
+
+type GroupMemberPatch = Partial<Omit<z.output<typeof RequestForecastGroupMemberSchema>, "fg_slug">>;
 
 interface GroupMemberCardProps {
     member: ResponseForecastGroupMemberDTO;
     /** Other members of the same group — the only valid mirror sources. */
     groupMembers: ResponseForecastGroupMemberDTO[];
-    onPatch: (patch: Partial<ResponseForecastGroupMemberDTO>) => void;
+    onPatch: (patch: GroupMemberPatch) => void;
     onRemove: (fgSlug: string) => void;
+    onValidityChange?: (
+        field: "distribution_percentage" | "safety_percentage",
+        valid: boolean,
+    ) => void;
 }
 
 const ROLE_STYLES: Record<string, string> = {
@@ -42,8 +53,25 @@ function formatNumber(value: number | null): string {
     return value === null || value === undefined ? "" : String(value);
 }
 
-export function GroupMemberCard({ member, groupMembers, onPatch, onRemove }: GroupMemberCardProps) {
+export function GroupMemberCard({ member, groupMembers, onPatch, onRemove, onValidityChange }: GroupMemberCardProps) {
     const mirrorCandidates = groupMembers.filter((m) => m.fg_slug !== member.fg_slug);
+    const [edar, setEdar] = useState(formatNumber(member.distribution_percentage));
+    const [safety, setSafety] = useState(formatNumber(member.safety_percentage));
+
+    useEffect(() => setEdar(formatNumber(member.distribution_percentage)), [member.distribution_percentage]);
+    useEffect(() => setSafety(formatNumber(member.safety_percentage)), [member.safety_percentage]);
+
+    const patchRequiredPercentage = (
+        value: string,
+        field: "distribution_percentage" | "safety_percentage",
+    ) => {
+        if (field === "distribution_percentage") setEdar(value);
+        else setSafety(value);
+        const parsed = Number(value);
+        const valid = value !== "" && Number.isFinite(parsed) && parsed >= 0 && parsed <= 200;
+        onValidityChange?.(field, valid);
+        if (valid) onPatch({ [field]: parsed });
+    };
 
     const mirrorLabel = (slug: string): string =>
         groupMembers.find((m) => m.fg_slug === slug)?.fg_name ?? slug;
@@ -209,10 +237,8 @@ export function GroupMemberCard({ member, groupMembers, onPatch, onRemove }: Gro
                                 min={0}
                                 max={200}
                                 step={0.01}
-                                value={formatNumber(member.distribution_percentage)}
-                                onChange={(e) =>
-                                    onPatch({ distribution_percentage: Number(e.target.value) })
-                                }
+                                value={edar}
+                                onChange={(e) => patchRequiredPercentage(e.target.value, "distribution_percentage")}
                                 className="h-8 text-xs"
                                 aria-label={`EDAR ${member.fg_name}`}
                             />
@@ -238,10 +264,8 @@ export function GroupMemberCard({ member, groupMembers, onPatch, onRemove }: Gro
                                 min={0}
                                 max={200}
                                 step={0.01}
-                                value={formatNumber(member.safety_percentage)}
-                                onChange={(e) =>
-                                    onPatch({ safety_percentage: Number(e.target.value) })
-                                }
+                                value={safety}
+                                onChange={(e) => patchRequiredPercentage(e.target.value, "safety_percentage")}
                                 className="h-8 text-xs"
                                 aria-label={`SAFETY ${member.fg_name}`}
                             />

@@ -105,6 +105,22 @@ describe("GroupMemberCard", () => {
         expect(onPatch).toHaveBeenCalledWith({ safety_percentage: 30 });
     });
 
+    test.each(["EDAR", "SAFETY"])("preserves blank %s as transient invalid input", (field) => {
+        const onPatch = vi.fn();
+        const onValidityChange = vi.fn();
+        renderCard({ onPatch, onValidityChange });
+        const input = screen.getByLabelText(new RegExp(`${field} Parfum A EDP 100ml`, "i")) as HTMLInputElement;
+        fireEvent.change(input, { target: { value: "" } });
+        expect(input.value).toBe("");
+        expect(onPatch).not.toHaveBeenCalledWith(expect.objectContaining({
+            [field === "EDAR" ? "distribution_percentage" : "safety_percentage"]: 0,
+        }));
+        expect(onValidityChange).toHaveBeenLastCalledWith(
+            field === "EDAR" ? "distribution_percentage" : "safety_percentage",
+            false,
+        );
+    });
+
     test("clearing ACUAN calls onPatch with null", () => {
         const onPatch = vi.fn();
         renderCard({ onPatch });

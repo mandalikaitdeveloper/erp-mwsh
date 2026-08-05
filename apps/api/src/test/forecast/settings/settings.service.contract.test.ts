@@ -56,4 +56,6 @@ test("group summaries do not materialize full group aggregates", async () => {
 
     expect(listBody).not.toContain("include: groupInclude");
     expect(listBody).not.toContain("responseGroup(");
+    expect(listBody).not.toContain("WITH RECURSIVE");
+    expect(listBody).not.toContain("mirror_walk");
 });

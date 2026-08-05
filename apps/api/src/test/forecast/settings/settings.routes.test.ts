@@ -605,19 +605,92 @@ describe("forecast settings options, bootstrap, percentages, and history routes"
         expect((await app.request(`${BASE}/history?start_date=2026-02-01&end_date=2026-01-01`, { headers: auth(readToken) })).status).toBe(422);
     });
 
-    test("representative settings mutations never write Forecast result rows", async () => {
-        const before = {
-            forecast: await prisma.forecast.count(),
-            safety: await prisma.fGSafetyStock.count(),
-        };
-        const fg = await createFg("RESULT-GUARD", { acuan: 100 });
-        expect((await postGroup(settingsToken, "RESULT-GUARD", fg)).status).toBe(201);
+    test("representative settings mutations preserve Forecast result rows exactly", async () => {
+        const sentinel = await createFg("RESULT-SENTINEL", { acuan: 100 });
+        await prisma.forecast.create({
+            data: {
+                fg_id: sentinel.id,
+                month: 11,
+                year: 2094,
+                base_forecast: 123.45,
+                final_forecast: 234.56,
+                system_ratio: 12.34,
+                additional_ratio: 5.67,
+                need_produce: 210.12,
+                forecast_for: new Date("2094-11-01T00:00:00.000Z"),
+                generated_in: new Date("2094-10-01T00:00:00.000Z"),
+                updated_by: "sentinel@test.local",
+            },
+        });
+        await prisma.fGSafetyStock.create({
+            data: {
+                fg_id: sentinel.id,
+                month: 11,
+                year: 2094,
+                mean_absolute_error: 10.11,
+                safety_stock_quantity: 20.22,
+                safety_stock_ratio: 30.33,
+                z_value_used: 1.65,
+                lead_time_used: 17,
+                additional_ratio: 4.44,
+                avg_forecast: 50.55,
+                total_forecast: 60.66,
+                need_produce: 70.77,
+            },
+        });
+        const snapshot = async () => ({
+            forecastCount: await prisma.forecast.count(),
+            safetyCount: await prisma.fGSafetyStock.count(),
+            forecast: await prisma.forecast.findUniqueOrThrow({
+                where: { fg_id_month_year: { fg_id: sentinel.id, month: 11, year: 2094 } },
+            }),
+            safety: await prisma.fGSafetyStock.findUniqueOrThrow({
+                where: { fg_id_month_year: { fg_id: sentinel.id, month: 11, year: 2094 } },
+            }),
+        });
+        const before = await snapshot();
+
+        const global = await app.request(BASE, {
+            method: "PUT",
+            headers: json(settingsToken),
+            body: JSON.stringify({ forecast_method: "MODEL", use_lead_time: true, sales_history_months: 5, safety_window_months: 6 }),
+        });
+        expect(global.status).toBe(200);
+        const grouped = await createFg("RESULT-GROUP", { acuan: 100 });
+        expect((await postGroup(settingsToken, "RESULT-GROUP", grouped)).status).toBe(201);
         expect((await app.request(`${BASE}/percentages`, {
             method: "PUT",
             headers: json(settingsToken),
             body: JSON.stringify({ year: 2096, values: [{ month: 2, value: 12.5 }] }),
         })).status).toBe(200);
-        expect(await prisma.forecast.count()).toBe(before.forecast);
-        expect(await prisma.fGSafetyStock.count()).toBe(before.safety);
+        const bootstrapFg = await createFg("RESULT-BOOTSTRAP", { acuan: 100, size: 100 });
+        const previewResponse = await app.request(`${BASE}/groups/bootstrap-preview`, {
+            method: "POST",
+            headers: json(readToken),
+            body: JSON.stringify({ search: bootstrapFg.code }),
+        });
+        const preview = successEnvelope(ResponseForecastBootstrapSchema).parse(await previewResponse.json()).data;
+        const reviewedGroups = preview.groups.map((group) =>
+            RequestForecastBootstrapCandidateSchema.parse({
+                name: group.name,
+                is_others: group.is_others,
+                members: group.members.map((item) => ({
+                    fg_slug: item.fg_slug,
+                    role: item.role,
+                    mirror_source_fg_slug: item.mirror_source_fg_slug,
+                    reference_distribution_percentage: item.reference_distribution_percentage,
+                    distribution_percentage: item.distribution_percentage,
+                    safety_percentage: item.safety_percentage,
+                })),
+            }),
+        );
+        const confirm = await app.request(`${BASE}/groups/bootstrap-confirm`, {
+            method: "POST",
+            headers: json(settingsAcuanToken),
+            body: JSON.stringify({ groups: reviewedGroups }),
+        });
+        expect(confirm.status).toBe(201);
+
+        expect(await snapshot()).toEqual(before);
     });
 });

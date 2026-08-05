@@ -8,6 +8,8 @@ const member = (overrides: Partial<MemberInput>): MemberInput => ({
     fg_slug: overrides.fg_slug ?? "fg-anchor",
     fg_code: overrides.fg_code ?? "FG-100",
     fg_name: overrides.fg_name ?? "Rose 100",
+    category_slug:
+        overrides.category_slug === undefined ? "parfum" : overrides.category_slug,
     role: overrides.role === undefined ? "ANCHOR" : overrides.role,
     mirror_source_fg_slug: overrides.mirror_source_fg_slug ?? null,
     reference_distribution_percentage:
@@ -146,15 +148,38 @@ describe("settings diagnostics", () => {
         ).toBe(true);
     });
 
-    test("warns when an OTHERS group contains regular forecast metadata", () => {
+    test("accepts a valid resolved mirror source", () => {
+        const diagnostics = diagnoseForecastGroup(
+            group([
+                member({ fg_slug: "fg-anchor" }),
+                member({
+                    fg_slug: "fg-mirror",
+                    role: "MIRROR",
+                    mirror_source_fg_slug: "fg-anchor",
+                    distribution_percentage: 0,
+                    reference_distribution_percentage: 0,
+                }),
+            ]),
+        );
+
+        expect(diagnostics.map((item) => item.code)).not.toContain(
+            "MISSING_MIRROR_SOURCE",
+        );
+        expect(diagnostics.map((item) => item.code)).not.toContain(
+            "INVALID_MIRROR_SOURCE",
+        );
+    });
+
+    test("warns when an OTHERS group contains a regular forecast category", () => {
         const diagnostics = diagnoseForecastGroup({
-            name: "DISPLAY MATERIAL",
+            name: "NEUTRAL GROUP",
             is_others: true,
             members: [
                 member({
                     fg_slug: "fg-regular-edp",
-                    fg_code: "REG-100",
-                    fg_name: "Rose EDP 100",
+                    fg_code: "FG-REGULAR-100",
+                    fg_name: "Neutral Product 100",
+                    category_slug: "hampers-parfum",
                     role: "ANCHOR",
                     distribution_percentage: 100,
                     reference_distribution_percentage: 100,
@@ -173,13 +198,14 @@ describe("settings diagnostics", () => {
         );
     });
 
-    test("warns when a regular group contains OTHERS-like metadata", () => {
+    test("warns when a regular group contains an OTHERS category", () => {
         const diagnostics = diagnoseForecastGroup(
             group([
                 member({
                     fg_slug: "fg-display-box",
-                    fg_code: "BOX-001",
-                    fg_name: "DISPLAY BOX UK",
+                    fg_code: "FG-OTHER-001",
+                    fg_name: "Neutral Product 001",
+                    category_slug: "premium-display",
                     role: "INDEPENDENT",
                     distribution_percentage: 100,
                     reference_distribution_percentage: 100,
@@ -196,5 +222,22 @@ describe("settings diagnostics", () => {
                 }),
             ]),
         );
+    });
+
+    test("treats missing category as ambiguous for both group types", () => {
+        for (const isOthers of [false, true]) {
+            const diagnostics = diagnoseForecastGroup({
+                name: "NEUTRAL GROUP",
+                is_others: isOthers,
+                members: [member({ category_slug: null })],
+            });
+
+            expect(diagnostics).toEqual([
+                expect.objectContaining({
+                    code: "AMBIGUOUS_SUGGESTION",
+                    field: "is_others",
+                }),
+            ]);
+        }
     });
 });

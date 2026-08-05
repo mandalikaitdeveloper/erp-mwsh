@@ -332,4 +332,39 @@ describe("Forecast Settings contracts", () => {
       }).success,
     ).toBe(false);
   });
+
+  test("legacy history defaults only a missing safety percentage", () => {
+    const legacy = {
+      kind: "GROUP",
+      name: "Legacy",
+      is_others: false,
+      version: 1,
+      members: [{
+        fg_slug: "legacy-fg",
+        role: null,
+        mirror_source_fg_slug: null,
+        reference_distribution_percentage: null,
+        distribution_percentage: 0,
+      }],
+    };
+    const parsed = ForecastConfigSnapshotSchema.parse(legacy);
+    expect(parsed.kind === "GROUP" && parsed.members[0]?.safety_percentage).toBe(0);
+  });
+
+  test.each(["invalid", -1, 201])("history rejects provided malformed safety percentage %s", (value) => {
+    expect(ForecastConfigSnapshotSchema.safeParse({
+      kind: "GROUP",
+      name: "Malformed",
+      is_others: false,
+      version: 1,
+      members: [{
+        fg_slug: "bad-fg",
+        role: null,
+        mirror_source_fg_slug: null,
+        reference_distribution_percentage: null,
+        distribution_percentage: 0,
+        safety_percentage: value,
+      }],
+    }).success).toBe(false);
+  });
 });

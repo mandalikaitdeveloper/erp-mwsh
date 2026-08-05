@@ -29,7 +29,7 @@ interface Props {
 // `/master/size` and `/master/unit` — select existing or type a new value;
 // the FG create/update endpoint getOrCreates category/unit by name and size
 // by value either way. The forecast (planning) fields are gated behind
-// `inventory:fg-forecast:write` — accounts without it create FGs with the BE
+// `inventory:fg:write` — accounts without it create FGs with the BE
 // defaults.
 export function CreateFGBody({ onSuccess, onCancel }: Props) {
     const { create } = useFormInventoryFG();
@@ -143,7 +143,7 @@ export function CreateFGBody({ onSuccess, onCancel }: Props) {
                     />
                 </div>
 
-                <Can perm={PERMISSIONS.inventory.fgForecastWrite}>
+                <Can perm={PERMISSIONS.inventory.fgWrite}>
                     <div className="space-y-4">
                         <p className="uppercase text-[10px] font-extrabold text-muted-foreground">
                             Parameter Perencanaan

@@ -85,7 +85,7 @@ export function InputForm({
                         )}
                     </div>
 
-                    {error?.message && <p className="text-destructive text-xs mt-1">{error.message}</p>}
+                    {error?.message && <p role="alert" className="text-destructive text-xs mt-1">{error.message}</p>}
                 </div>
             )}
         />

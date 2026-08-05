@@ -87,10 +87,38 @@ const previewPayload = {
     diagnostics: [],
 };
 
+const mirrorPreviewPayload = {
+    groups: [
+        {
+            name: "Mirror Group",
+            is_others: false,
+            members: [
+                {
+                    ...previewPayload.groups[0]!.members[0]!,
+                    role: "MIRROR" as const,
+                    mirror_source_fg_slug: "parfum-source",
+                },
+                {
+                    ...previewPayload.groups[0]!.members[0]!,
+                    fg_slug: "parfum-source",
+                    fg_code: "FG002",
+                    fg_name: "Parfum Source",
+                    role: "ANCHOR" as const,
+                },
+            ],
+        },
+    ],
+    diagnostics: [],
+};
+
 describe("BootstrapPreviewDialog", () => {
     beforeEach(() => {
         vi.clearAllMocks();
-        permissionState.permissions = new Set(["forecast:read", "forecast:settings"]);
+        permissionState.permissions = new Set([
+            "forecast:read",
+            "forecast:settings",
+            "forecast:edar-manage",
+        ]);
         previewState.mutate.mockReset();
         previewState.isPending = false;
         previewState.isError = false;
@@ -158,6 +186,72 @@ describe("BootstrapPreviewDialog", () => {
             ],
             reason: undefined,
         });
+    });
+
+    test.each(["EDAR", "SAFETY"])("keeps blank bootstrap %s invalid and blocks confirm", (field) => {
+        const { rerender } = render(<BootstrapPreviewDialog open onOpenChange={() => {}} />, { wrapper });
+        previewState.data = previewPayload;
+        rerender(<BootstrapPreviewDialog open onOpenChange={() => {}} />);
+        const input = screen.getByLabelText(new RegExp(`${field} Parfum A EDP 100ml`, "i")) as HTMLInputElement;
+        fireEvent.change(input, { target: { value: "" } });
+        expect(input.value).toBe("");
+        expect((screen.getByRole("button", { name: /konfirmasi/i }) as HTMLButtonElement).disabled).toBe(true);
+        fireEvent.click(screen.getByRole("button", { name: /konfirmasi/i }));
+        expect(confirmState.mutate).not.toHaveBeenCalled();
+    });
+
+    test("keeps confirm blocked when another percentage field becomes valid", () => {
+        const { rerender } = render(<BootstrapPreviewDialog open onOpenChange={() => {}} />, { wrapper });
+        previewState.data = previewPayload;
+        rerender(<BootstrapPreviewDialog open onOpenChange={() => {}} />);
+        fireEvent.change(screen.getByLabelText(/EDAR Parfum A EDP 100ml/i), { target: { value: "" } });
+        fireEvent.change(screen.getByLabelText(/SAFETY Parfum A EDP 100ml/i), { target: { value: "25" } });
+        expect((screen.getByRole("button", { name: /konfirmasi/i }) as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    test("clears invalid state when preview is replaced", () => {
+        const { rerender } = render(<BootstrapPreviewDialog open onOpenChange={() => {}} />, { wrapper });
+        previewState.data = previewPayload;
+        rerender(<BootstrapPreviewDialog open onOpenChange={() => {}} />);
+        fireEvent.change(screen.getAllByLabelText(/SAFETY Parfum A EDP 100ml/i)[0]!, { target: { value: "" } });
+        expect((screen.getByRole("button", { name: /konfirmasi/i }) as HTMLButtonElement).disabled).toBe(true);
+
+        fireEvent.click(screen.getByRole("button", { name: /preview ulang/i }));
+        previewState.data = mirrorPreviewPayload;
+        rerender(<BootstrapPreviewDialog open onOpenChange={() => {}} />);
+        expect((screen.getByRole("button", { name: /konfirmasi/i }) as HTMLButtonElement).disabled).toBe(false);
+    });
+
+    test("prunes invalid state when the invalid member is removed", () => {
+        const { rerender } = render(<BootstrapPreviewDialog open onOpenChange={() => {}} />, { wrapper });
+        previewState.data = mirrorPreviewPayload;
+        rerender(<BootstrapPreviewDialog open onOpenChange={() => {}} />);
+        fireEvent.change(screen.getAllByLabelText(/SAFETY Parfum A EDP 100ml/i)[0]!, { target: { value: "" } });
+        fireEvent.click(screen.getByRole("button", { name: /hapus parfum a edp 100ml/i }));
+        expect((screen.getByRole("button", { name: /konfirmasi/i }) as HTMLButtonElement).disabled).toBe(false);
+    });
+
+    test("prunes invalid state when the invalid group is removed", () => {
+        const twoGroups = {
+            ...mirrorPreviewPayload,
+            groups: [...mirrorPreviewPayload.groups, { ...previewPayload.groups[0]!, name: "Second Group" }],
+        };
+        const { rerender } = render(<BootstrapPreviewDialog open onOpenChange={() => {}} />, { wrapper });
+        previewState.data = twoGroups;
+        rerender(<BootstrapPreviewDialog open onOpenChange={() => {}} />);
+        fireEvent.change(screen.getAllByLabelText(/SAFETY Parfum A EDP 100ml/i)[0]!, { target: { value: "" } });
+        fireEvent.click(screen.getByRole("button", { name: /hapus grup mirror group/i }));
+        expect((screen.getByRole("button", { name: /konfirmasi/i }) as HTMLButtonElement).disabled).toBe(false);
+    });
+
+    test("labels Others, role, mirror source, and reason controls", () => {
+        const { rerender } = render(<BootstrapPreviewDialog open onOpenChange={() => {}} />, { wrapper });
+        previewState.data = mirrorPreviewPayload;
+        rerender(<BootstrapPreviewDialog open onOpenChange={() => {}} />);
+        expect(screen.getByRole("switch", { name: /others mirror group/i })).toBeTruthy();
+        expect(screen.getByRole("combobox", { name: /role parfum a edp 100ml/i })).toBeTruthy();
+        expect(screen.getByRole("combobox", { name: /sumber mirror parfum a edp 100ml/i })).toBeTruthy();
+        expect(screen.getByRole("textbox", { name: /alasan/i })).toBeTruthy();
     });
 
     test("shows stale message on 409 confirm error", () => {

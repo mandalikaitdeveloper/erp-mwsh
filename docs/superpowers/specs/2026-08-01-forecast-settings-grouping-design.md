@@ -638,7 +638,7 @@ The route guard and Settings sidebar item require `forecast:read`, matching GET 
 
 - Initial panel loading uses panel-level skeletons.
 - Background refetch does not replace existing content or close dialogs.
-- Query errors preserve selected panel and provide retry.
+- Query errors preserve the selected panel and show a panel-level error state without a retry action. Recovery uses the next normal query lifecycle or navigation rather than a feature-specific retry control.
 - Field errors render near their controls.
 - Mutation failure preserves unsaved form state.
 - A `409` preserves local edits and offers reload of the latest aggregate; it never overwrites automatically.
@@ -725,7 +725,7 @@ Existing Forecast data remains valid. No migration infers group membership. Exis
 | DB isolation, only service touches Prisma (D1) | Yes | Only the functional `settings.service.ts` imports Prisma; pure engines, schema, controller, and route do not access DB. |
 | Layer direction, naming, cycles (L1-L3, N1/N2, B1, C1, C2, S1) | Yes | The feature uses only `settings.{schema,service,controller,route}.ts` plus root-level N1-approved `settings.*.engine.ts` pure units; no `internal/` directory, repository layer, cross-feature service import, or upward import is allowed. |
 | Index design (backend-database) | Yes | Indexes cover group normalized name, membership, role, mirror source, percentage periods, and all supported history filters; migration is required. |
-| Raw SQL safety (backend-service §B) | N/A | The design requires no raw SQL; Prisma fluent queries and transactions are sufficient. |
+| Raw SQL safety (backend-service §B) | Yes | Summary aggregation and guarded bulk writes use typed, parameterized Prisma tagged SQL with `Prisma.join`, fixed SQL identifiers, row-count guards, and transaction boundaries. No unsafe interpolation or `$queryRawUnsafe` is permitted. |
 | HTTP status codes (backend-controller-routes) | Yes | Reads/updates return 200, aggregate creates/confirm return 201, and documented 4xx mappings follow project rules. |
 | Type safety, no `any`, `Record<string, any>`, bare `Function` (R001) | Yes | DTOs, diagnostics, history snapshots, Prisma rows, and transaction clients use concrete types and Zod narrowing. |
 | Testing, unit plus integration (backend-testing) | Yes | Pure suggestion/service/race tests and real route integration tests are specified. |

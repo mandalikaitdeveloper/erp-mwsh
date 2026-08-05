@@ -89,6 +89,12 @@ describe("PercentageGrid", () => {
         expect(marInput).toBeTruthy();
     });
 
+    test("provides an accessible label for every growth month", () => {
+        render(<PercentageGrid />, { wrapper });
+        expect(screen.getByLabelText("Growth Jan 2026")).toBeTruthy();
+        expect(screen.getByLabelText("Growth Des 2026")).toBeTruthy();
+    });
+
     test("shows empty input for null values", () => {
         render(<PercentageGrid />, { wrapper });
         // April has null value - should show empty/placeholder

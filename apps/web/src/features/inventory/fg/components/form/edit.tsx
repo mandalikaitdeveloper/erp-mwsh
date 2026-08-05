@@ -31,7 +31,7 @@ export function EditFGBody({ slug, onSuccess, onCancel }: Props) {
     const { fg, isLoading } = useInventoryFG(undefined, slug);
     const { update } = useFormInventoryFG();
     const { has } = usePermissions();
-    const canEditForecast = has(PERMISSIONS.inventory.fgForecastWrite);
+    const canEditForecast = has(PERMISSIONS.inventory.fgWrite);
     const [unitSearch, setUnitSearch] = useState("");
     const [categorySearch, setCategorySearch] = useState("");
     const sizeSelector = useSizeSelector();
@@ -58,7 +58,7 @@ export function EditFGBody({ slug, onSuccess, onCancel }: Props) {
     useEffect(() => {
         if (fg) {
             // Planning fields are nested under forecast_param (null when the BE
-            // stripped them for lack of fg-forecast:read) — fall back to defaults.
+            // omitted them from a legacy response) — fall back to defaults.
             form.reset({
                 code: fg.code,
                 name: fg.name,
@@ -78,7 +78,7 @@ export function EditFGBody({ slug, onSuccess, onCancel }: Props) {
 
     const onSubmit: SubmitHandler<RequestFGDTO> = async (data) => {
         try {
-            // Without fg-forecast:write the BE strips forecast_param from the
+            // Without inventory:fg:write, never send fallback forecast values.
             // response (null), so the form holds only fallback defaults — never
             // send them back or we'd silently overwrite the stored params.
             const {
@@ -183,7 +183,7 @@ export function EditFGBody({ slug, onSuccess, onCancel }: Props) {
                     />
                 </div>
 
-                <Can perm={PERMISSIONS.inventory.fgForecastWrite}>
+                <Can perm={PERMISSIONS.inventory.fgWrite}>
                     <div className="space-y-4">
                         <p className="uppercase text-[10px] font-extrabold text-muted-foreground">
                             Parameter Perencanaan

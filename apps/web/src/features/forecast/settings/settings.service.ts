@@ -7,6 +7,7 @@ import type {
     ResponseForecastSettingDTO,
 } from "@erp/shared/forecast/settings/settings.schema";
 import {
+    QueryForecastGroupSchema,
     ResponseForecastGroupSchema,
     ResponseForecastGroupSummarySchema,
 } from "@erp/shared/forecast/settings/group.schema";
@@ -16,7 +17,10 @@ import type {
     ResponseForecastGroupDTO,
     ResponseForecastGroupSummaryDTO,
 } from "@erp/shared/forecast/settings/group.schema";
-import { ResponseForecastFgOptionSchema } from "@erp/shared/forecast/settings/fg-option.schema";
+import {
+    QueryForecastFgOptionSchema,
+    ResponseForecastFgOptionSchema,
+} from "@erp/shared/forecast/settings/fg-option.schema";
 import type {
     QueryForecastFgOptionDTO,
     ResponseForecastFgOptionDTO,
@@ -37,32 +41,53 @@ import type {
     RequestForecastPercentageDTO,
     ResponseForecastPercentageDTO,
 } from "@erp/shared/forecast/settings/percentage.schema";
-import { ResponseForecastHistorySchema } from "@erp/shared/forecast/settings/history.schema";
+import {
+    QueryForecastHistorySchema,
+    ResponseForecastHistorySchema,
+} from "@erp/shared/forecast/settings/history.schema";
 import type {
     QueryForecastHistoryDTO,
     ResponseForecastHistoryDTO,
 } from "@erp/shared/forecast/settings/history.schema";
-import { ResponseForecastMutationSchema } from "@erp/shared/forecast/forecast.schema";
+import {
+    ResponseForecastMutationSchema,
+    type ResponseForecastMutationDTO,
+} from "@erp/shared/forecast/forecast.schema";
 
 const BASE = "/forecast/settings";
 
-/** Group delete returns a canonical mutation response (spec §10.1). */
-export type SettingsMutationResponse = { message: string };
-
 type SearchParams = Record<string, string | number | boolean | null | undefined>;
 
-/**
- * Validate a paginated envelope's items with the shared item schema at the
- * boundary — `PaginatedResponse` is only a compile-time shape, so each item is
- * read-parsed here. The envelope fields (`total/page/take/query`) are echoed
- * verbatim from the server.
- */
-function parseItems<T>(
-    items: T[],
-    schema: z.ZodType<T>,
-): T[] {
-    return items.map((item) => schema.parse(item));
-}
+const StrictResponseQuerySchema = z.record(z.string(), z.unknown())
+    .superRefine((value, ctx) => {
+        for (const field of ["page", "take"] as const) {
+            if (!(field in value)) {
+                ctx.addIssue({ code: "custom", path: [field], message: `${field} wajib ada` });
+            } else if (typeof value[field] !== "number") {
+                ctx.addIssue({ code: "custom", path: [field], message: `${field} harus number` });
+            }
+        }
+    });
+
+const parseResponseQuery = <T>(data: unknown, canonicalSchema: z.ZodType<T>): T => {
+    const rawQuery = StrictResponseQuerySchema.parse(data);
+    return canonicalSchema.parse(rawQuery);
+};
+
+const parsePage = <T, Q extends object>(
+    data: unknown,
+    itemParser: z.ZodType<T>,
+    queryParser: (query: unknown) => Q,
+): PaginatedResponse<T, Q> => {
+    const page = z.object({
+        items: z.array(itemParser),
+        total: z.number().int().nonnegative(),
+        page: z.number().int().positive(),
+        take: z.number().int().min(1).max(100),
+        query: z.unknown(),
+    }).strict().parse(data);
+    return { ...page, query: queryParser(page.query) };
+};
 
 /* ─── GLOBAL SETTINGS ───────────────────────────────────────────────────────── */
 
@@ -85,7 +110,8 @@ export const listGroups = async (
         `${BASE}/groups`,
         { searchParams: params as SearchParams },
     );
-    return { ...data, items: parseItems(data.items, ResponseForecastGroupSummarySchema) };
+    return parsePage(data, ResponseForecastGroupSummarySchema, (query) =>
+        parseResponseQuery(query, QueryForecastGroupSchema));
 };
 
 export const getGroup = async (id: string): Promise<ResponseForecastGroupDTO> =>
@@ -111,9 +137,9 @@ export const updateGroup = async (
         }),
     );
 
-export const deleteGroup = async (id: string): Promise<SettingsMutationResponse> =>
+export const deleteGroup = async (id: string): Promise<ResponseForecastMutationDTO> =>
     ResponseForecastMutationSchema.parse(
-        await apiFetch<SettingsMutationResponse>(`${BASE}/groups/${encodeURIComponent(id)}`, {
+        await apiFetch<ResponseForecastMutationDTO>(`${BASE}/groups/${encodeURIComponent(id)}`, {
             method: "DELETE",
         }),
     );
@@ -127,7 +153,8 @@ export const listFgOptions = async (
         `${BASE}/fg-options`,
         { searchParams: params as SearchParams },
     );
-    return { ...data, items: parseItems(data.items, ResponseForecastFgOptionSchema) };
+    return parsePage(data, ResponseForecastFgOptionSchema, (query) =>
+        parseResponseQuery(query, QueryForecastFgOptionSchema));
 };
 
 /* ─── BOOTSTRAP ─────────────────────────────────────────────────────────────── */
@@ -182,5 +209,6 @@ export const listHistory = async (
         `${BASE}/history`,
         { searchParams: params as SearchParams },
     );
-    return { ...data, items: parseItems(data.items, ResponseForecastHistorySchema) };
+    return parsePage(data, ResponseForecastHistorySchema, (query) =>
+        parseResponseQuery(query, QueryForecastHistorySchema));
 };

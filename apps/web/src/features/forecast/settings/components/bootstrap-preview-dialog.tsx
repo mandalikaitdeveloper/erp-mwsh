@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
+import { z } from "zod";
 import { Wand2, Loader2, Trash2 } from "lucide-react";
 import {
     Dialog,
@@ -18,19 +19,11 @@ import { useActionSettingsBootstrap } from "@/features/forecast/settings/use.set
 import { BootstrapMemberRow } from "./bootstrap-member-row";
 import type {
     RequestForecastBootstrapCandidateDTO,
+    ResponseForecastBootstrapDTO,
 } from "@erp/shared/forecast/settings/bootstrap.schema";
-import type {
-    RequestForecastGroupMemberDTO,
-} from "@erp/shared/forecast/settings/group.schema";
+import { RequestForecastGroupMemberSchema } from "@erp/shared/forecast/settings/group.schema";
 
-type BootstrapPreviewMember = RequestForecastGroupMemberDTO & {
-    fg_code?: string | null;
-    fg_name?: string;
-};
-
-type BootstrapPreviewCandidate = Omit<RequestForecastBootstrapCandidateDTO, "members"> & {
-    members: BootstrapPreviewMember[];
-};
+type BootstrapPreviewCandidate = ResponseForecastBootstrapDTO["groups"][number];
 
 interface BootstrapPreviewDialogProps {
     open: boolean;
@@ -42,10 +35,12 @@ export function BootstrapPreviewDialog({ open, onOpenChange }: BootstrapPreviewD
     const [candidates, setCandidates] = useState<BootstrapPreviewCandidate[] | null>(null);
     const [dirty, setDirty] = useState(false);
     const [reason, setReason] = useState("");
+    const [invalidMembers, setInvalidMembers] = useState<Set<string>>(new Set());
 
     useEffect(() => {
         if (preview.data && !dirty) {
             setCandidates(preview.data.groups);
+            setInvalidMembers(new Set());
         }
     }, [preview.data, dirty]);
 
@@ -54,6 +49,7 @@ export function BootstrapPreviewDialog({ open, onOpenChange }: BootstrapPreviewD
             setCandidates(null);
             setDirty(false);
             setReason("");
+            setInvalidMembers(new Set());
         }
     }, [open]);
 
@@ -64,6 +60,7 @@ export function BootstrapPreviewDialog({ open, onOpenChange }: BootstrapPreviewD
     const handlePreview = useCallback(() => {
         setCandidates(null);
         setDirty(false);
+        setInvalidMembers(new Set());
         preview.mutate({});
     }, [preview]);
 
@@ -78,7 +75,7 @@ export function BootstrapPreviewDialog({ open, onOpenChange }: BootstrapPreviewD
     );
 
     const patchMember = useCallback(
-        (groupIndex: number, memberIndex: number, patch: Partial<RequestForecastGroupMemberDTO>) => {
+        (groupIndex: number, memberIndex: number, patch: Partial<Omit<z.output<typeof RequestForecastGroupMemberSchema>, "fg_slug">>) => {
             setDirty(true);
             setCandidates((prev) =>
                 prev?.map((group, i) =>
@@ -98,6 +95,12 @@ export function BootstrapPreviewDialog({ open, onOpenChange }: BootstrapPreviewD
 
     const removeMember = useCallback((groupIndex: number, memberIndex: number) => {
         setDirty(true);
+        const removedSlug = candidates?.[groupIndex]?.members[memberIndex]?.fg_slug;
+        if (removedSlug) {
+            setInvalidMembers((current) =>
+                new Set([...current].filter((key) => !key.startsWith(`${groupIndex}:${removedSlug}:`))),
+            );
+        }
         setCandidates((prev) =>
             prev?.map((group, i) =>
                 i === groupIndex
@@ -105,10 +108,29 @@ export function BootstrapPreviewDialog({ open, onOpenChange }: BootstrapPreviewD
                     : group,
             ) ?? prev,
         );
+    }, [candidates]);
+
+    const handleMemberValidity = useCallback((key: string, valid: boolean) => {
+        setInvalidMembers((current) => {
+            const next = new Set(current);
+            if (valid) next.delete(key);
+            else next.add(key);
+            return next;
+        });
     }, []);
 
     const removeGroup = useCallback((index: number) => {
         setDirty(true);
+        setInvalidMembers((current) => {
+            const next = new Set<string>();
+            for (const key of current) {
+                const separator = key.indexOf(":");
+                const groupIndex = Number(key.slice(0, separator));
+                if (groupIndex === index) continue;
+                next.add(groupIndex > index ? `${groupIndex - 1}${key.slice(separator)}` : key);
+            }
+            return next;
+        });
         setCandidates((prev) => prev?.filter((_, i) => i !== index) ?? prev);
     }, []);
 
@@ -206,6 +228,8 @@ export function BootstrapPreviewDialog({ open, onOpenChange }: BootstrapPreviewD
                                             />
                                             <div className="flex items-center gap-2">
                                                 <Switch
+                                                    id={`bootstrap-others-${gi}`}
+                                                    aria-label={`Others ${group.name}`}
                                                     checked={group.is_others}
                                                     onCheckedChange={(checked) =>
                                                         patchGroup(gi, { is_others: checked })
@@ -242,6 +266,7 @@ export function BootstrapPreviewDialog({ open, onOpenChange }: BootstrapPreviewD
                                                             patchMember(gi, mi, patch)
                                                         }
                                                         onRemove={() => removeMember(gi, mi)}
+                                                        onValidityChange={(field, valid) => handleMemberValidity(`${gi}:${member.fg_slug}:${field}`, valid)}
                                                     />
                                                 ))}
                                             </div>
@@ -254,6 +279,8 @@ export function BootstrapPreviewDialog({ open, onOpenChange }: BootstrapPreviewD
                                         Alasan (opsional)
                                     </Label>
                                     <Input
+                                        id="bootstrap-reason"
+                                        aria-label="Alasan"
                                         type="text"
                                         value={reason}
                                         onChange={(e) => setReason(e.target.value)}
@@ -290,7 +317,7 @@ export function BootstrapPreviewDialog({ open, onOpenChange }: BootstrapPreviewD
                                                 reason: reason || undefined,
                                             })
                                         }
-                                        disabled={confirm.isPending}
+                                        disabled={confirm.isPending || invalidMembers.size > 0}
                                         className="h-8 bg-success text-success-foreground text-xs hover:bg-success/90"
                                     >
                                         {confirm.isPending ? "Menyimpan..." : "Konfirmasi"}

@@ -12,7 +12,6 @@ import { PERMISSIONS } from "@/shared/permissions";
 import { ApiClientError } from "@/lib/api";
 import { GroupList } from "./group-list";
 import { GroupMemberEditor } from "./group-member-editor";
-import { GroupDiagnostics } from "./group-diagnostics";
 import { ConflictBanner } from "./conflict-banner";
 import { BootstrapPreviewDialog } from "./bootstrap-preview-dialog";
 import { PanelError, PanelLoading } from "./panel-state";
@@ -30,7 +29,12 @@ export function GroupWorkspace() {
     const { queryParams, search: groupSearch, setSearch, setPage, setPageSize } = useGroupTableState();
     const { data: groups, meta: groupsMeta, isLoading, isError } = useGroupsQuery(queryParams);
     const [selectedId, setSelectedId] = useState<string | null>(null);
-    const { data: selectedGroup, refetch: refetchGroup } = useGroup(selectedId ?? undefined);
+    const {
+        data: selectedGroup,
+        isLoading: isGroupLoading,
+        isError: isGroupError,
+        refetch: refetchGroup,
+    } = useGroup(selectedId ?? undefined);
     const { create, update, remove } = useFormSettingsGroup();
     const [bootstrapOpen, setBootstrapOpen] = useState(false);
 
@@ -38,26 +42,27 @@ export function GroupWorkspace() {
         defaultValues: { name: "", is_others: false, reason: "" },
     });
 
-    // Local draft state for editing the selected group
     const [draftMembers, setDraftMembers] = useState<ResponseForecastGroupMemberDTO[]>([]);
     const [draftInitialized, setDraftInitialized] = useState(false);
     const [isCreating, setIsCreating] = useState(false);
+    const [membersValid, setMembersValid] = useState(true);
+    const [editorRevision, setEditorRevision] = useState(0);
 
-    // Initialize the draft once per selection inside an effect (not during
-    // render) so selecting a group does not synchronously re-render the whole
-    // workspace subtree or run the form reset mid-render.
+    // Reset the form in an effect so selection never mutates form state during render.
     useEffect(() => {
-        if (selectedGroup && !draftInitialized && !isCreating) {
+        if (selectedGroup?.id === selectedId && !draftInitialized && !isCreating) {
             nameForm.reset({ name: selectedGroup.name, is_others: selectedGroup.is_others, reason: "" });
             setDraftMembers(selectedGroup.members);
             setDraftInitialized(true);
         }
-    }, [selectedGroup, draftInitialized, isCreating, nameForm]);
+    }, [selectedGroup, selectedId, draftInitialized, isCreating, nameForm]);
 
     const handleSelect = useCallback((id: string) => {
         setSelectedId(id);
         setIsCreating(false);
         setDraftInitialized(false);
+        setDraftMembers([]);
+        setMembersValid(true);
         update.reset();
     }, [update]);
 
@@ -67,13 +72,14 @@ export function GroupWorkspace() {
         nameForm.reset({ name: "", is_others: false, reason: "" });
         setDraftMembers([]);
         setDraftInitialized(true);
+        setMembersValid(true);
         update.reset();
     }, [nameForm, update]);
 
     const handleSave = useCallback(() => {
         const values = nameForm.getValues();
         const name = values.name.trim();
-        if (!name) return;
+        if (!name || !membersValid) return;
         const reason = values.reason.trim() || undefined;
         const members = draftMembers.map((m) => ({
             fg_slug: m.fg_slug,
@@ -86,7 +92,7 @@ export function GroupWorkspace() {
 
         if (isCreating) {
             create.mutate({ name, is_others: values.is_others, members, reason });
-        } else if (selectedId && selectedGroup) {
+        } else if (selectedId && selectedGroup?.id === selectedId && draftInitialized) {
             update.mutate({
                 id: selectedId,
                 body: {
@@ -98,7 +104,7 @@ export function GroupWorkspace() {
                 },
             });
         }
-    }, [nameForm, draftMembers, isCreating, selectedId, selectedGroup, create, update]);
+    }, [nameForm, draftMembers, isCreating, selectedId, selectedGroup, draftInitialized, membersValid, create, update]);
 
     // Clear the selection/draft only after the delete succeeds so a failed
     // mutation preserves unsaved form state (design §12.6).
@@ -136,6 +142,8 @@ export function GroupWorkspace() {
             nameForm.reset({ name: fresh.data.name, is_others: fresh.data.is_others, reason: "" });
             setDraftMembers(fresh.data.members);
             setDraftInitialized(true);
+            setMembersValid(true);
+            setEditorRevision((revision) => revision + 1);
         }
     }, [nameForm, refetchGroup, update]);
 
@@ -234,7 +242,15 @@ export function GroupWorkspace() {
 
                     {/* Group Editor — right panel */}
                     <div className="min-w-0 flex-1">
-                        {isCreating || selectedId ? (
+                        {selectedId && isGroupLoading ? (
+                            <p className="py-16 text-center text-sm text-muted-foreground">
+                                Memuat detail grup...
+                            </p>
+                        ) : selectedId && isGroupError ? (
+                            <p className="py-16 text-center text-sm text-destructive">
+                                Detail grup gagal dimuat.
+                            </p>
+                        ) : isCreating || (selectedId && selectedGroup?.id === selectedId && draftInitialized) ? (
                             <div className="flex flex-col gap-4">
                                 {/* Conflict banner (409) — draft preserved, never auto-overwritten */}
                                 {updateConflict && (
@@ -311,17 +327,14 @@ export function GroupWorkspace() {
                                     </div>
                                 </div>
 
-                                {/* Diagnostics */}
-                                {selectedGroup?.diagnostics && selectedGroup.diagnostics.length > 0 && (
-                                    <GroupDiagnostics diagnostics={selectedGroup.diagnostics} />
-                                )}
-
                                 {/* Members */}
                                 <GroupMemberEditor
+                                    key={`${isCreating ? "new" : selectedId}:${editorRevision}`}
                                     members={draftMembers}
                                     diagnostics={selectedGroup?.diagnostics}
                                     onChange={handleMemberChange}
                                     onAddMember={handleAddMember}
+                                    onValidityChange={setMembersValid}
                                 />
 
                                 {/* Actions */}
@@ -355,7 +368,7 @@ export function GroupWorkspace() {
                                             <Button
                                                 type="button"
                                                 onClick={handleSave}
-                                                disabled={!nameForm.watch("name").trim() || create.isPending || update.isPending}
+                                                disabled={!nameForm.watch("name").trim() || !membersValid || create.isPending || update.isPending}
                                                 className="bg-success text-success-foreground hover:bg-success/90"
                                             >
                                                 {create.isPending || update.isPending ? "Menyimpan..." : "Simpan Grup"}

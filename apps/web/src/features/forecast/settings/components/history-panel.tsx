@@ -221,6 +221,8 @@ export function HistoryPanel() {
                   <Search className="h-4 w-4 text-muted-foreground" />
                 </InputGroupAddon>
                 <InputGroupInput
+                  id="history-actor"
+                  aria-label="Aktor"
                   type="text"
                   placeholder="Cari email..."
                   value={actor}
@@ -244,6 +246,7 @@ export function HistoryPanel() {
           <div className="flex flex-col gap-3 sm:flex-row sm:items-end lg:ml-auto">
             <FilterField label="Entitas" className="w-full sm:w-auto sm:min-w-32">
               <SelectFilter
+                aria-label="Entitas"
                 value={queryParams.entity_type ?? "all"}
                 onChange={(value) =>
                   setEntityType(
@@ -266,6 +269,7 @@ export function HistoryPanel() {
 
             <FilterField label="Aksi" className="w-full sm:w-auto sm:min-w-28">
               <SelectFilter
+                aria-label="Aksi"
                 value={queryParams.action ?? "all"}
                 onChange={(value) =>
                   setAction(

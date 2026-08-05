@@ -3,12 +3,15 @@ import type {
     ResponseForecastGroupDTO,
     ResponseForecastGroupMemberDTO,
 } from "@erp/shared/forecast/settings/group.schema";
+import { isOthersCategorySlug } from "./settings.bootstrap.engine.js";
 
+type ForecastGroupMember = ResponseForecastGroupMemberDTO & {
+    category_slug: string | null;
+};
 type ForecastDiagnosticGroup = Pick<
     ResponseForecastGroupDTO,
-    "name" | "is_others" | "members"
->;
-type ForecastGroupMember = ResponseForecastGroupMemberDTO;
+    "name" | "is_others"
+> & { members: ForecastGroupMember[] };
 
 // Sum in integer basis points so valid Decimal(5,2) values like
 // 43.7 + 28.1 + 28.2 compare as exactly 100% instead of 100.00000000000001.
@@ -48,28 +51,6 @@ const findMirrorCycle = (members: ForecastGroupMember[]): string | null => {
         if (cycleSlug) return cycleSlug;
     }
     return null;
-};
-
-const OTHERS_KEYWORDS = [
-    "DISPLAY",
-    "KERTAS",
-    "BOTOL",
-    "PAPER BAG",
-    "PAPER-BAG",
-    "KARTU GARANSI",
-    "CANVAS BAG",
-    "BOX UK",
-    "OTHERS",
-];
-
-const REGULAR_KEYWORDS = [" EDP", "PARFUM", "PERFUME"];
-
-const normalizedText = (value: string): string =>
-    value.toUpperCase().replace(/[_-]+/g, " ").replace(/\s+/g, " ").trim();
-
-const hasKeyword = (value: string, keywords: string[]): boolean => {
-    const normalized = normalizedText(value);
-    return keywords.some((keyword) => normalized.includes(keyword));
 };
 
 export function diagnoseForecastGroup(
@@ -123,11 +104,8 @@ export function diagnoseForecastGroup(
             });
         }
 
-        const metadata = `${group.name} ${member.fg_code ?? ""} ${member.fg_name}`;
-        if (
-            (group.is_others && hasKeyword(metadata, REGULAR_KEYWORDS)) ||
-            (!group.is_others && hasKeyword(metadata, OTHERS_KEYWORDS))
-        ) {
+        const suggestedIsOthers = isOthersCategorySlug(member.category_slug);
+        if (suggestedIsOthers === null || group.is_others !== suggestedIsOthers) {
             diagnostics.push({
                 code: "AMBIGUOUS_SUGGESTION",
                 severity: "WARNING",

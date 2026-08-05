@@ -6,6 +6,13 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Provider as JotaiProvider } from "jotai";
 import { createStore } from "jotai/vanilla";
 
+class ResizeObserverMock {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+}
+vi.stubGlobal("ResizeObserver", ResizeObserverMock);
+
 const permissionState = vi.hoisted(() => ({ permissions: new Set<string>() }));
 
 vi.mock("@/features/auth/use.permissions", () => ({
@@ -70,9 +77,8 @@ describe("GlobalSettingsPanel", () => {
 
     test("renders MODEL as active and PERCENTAGE as disabled", () => {
         render(<GlobalSettingsPanel />, { wrapper });
-        expect(screen.getByText("MODEL")).toBeTruthy();
-        const percentage = screen.getByText("PERCENTAGE");
-        expect(percentage).toBeTruthy();
+        expect((screen.getByRole("button", { name: "MODEL" }) as HTMLButtonElement).disabled).toBe(true);
+        expect((screen.getByRole("button", { name: "PERCENTAGE" }) as HTMLButtonElement).disabled).toBe(true);
     });
 
     test("shows disabled engine explanation text", () => {
@@ -100,10 +106,35 @@ describe("GlobalSettingsPanel", () => {
         });
     });
 
+    test("places validated fields and submit action in the same form", () => {
+        render(<GlobalSettingsPanel />, { wrapper });
+        const salesHistory = screen.getByLabelText(/riwayat penjualan/i);
+        const save = screen.getByRole("button", { name: /simpan pengaturan/i });
+        expect(salesHistory.closest("form")).toBe(save.closest("form"));
+        expect(salesHistory.closest("form")).not.toBeNull();
+    });
+
+    test("validates request schema and exposes field errors without submitting", async () => {
+        render(<GlobalSettingsPanel />, { wrapper });
+        fireEvent.change(screen.getByLabelText(/riwayat penjualan/i), { target: { value: "13" } });
+        fireEvent.change(screen.getByLabelText(/window safety stock/i), { target: { value: "" } });
+        fireEvent.submit(screen.getByRole("button", { name: /simpan pengaturan/i }).closest("form")!);
+        await waitFor(() => expect(updateGlobalSettingsMock).not.toHaveBeenCalled());
+        expect(screen.getAllByRole("alert").length).toBeGreaterThanOrEqual(2);
+    });
+
     test("hides Save button when user lacks forecast:settings", () => {
         permissionState.permissions = new Set(["forecast:read"]);
         render(<GlobalSettingsPanel />, { wrapper });
         expect(screen.queryByRole("button", { name: /simpan pengaturan/i })).toBeNull();
+    });
+
+    test("disables all form controls for read-only users", () => {
+        permissionState.permissions = new Set(["forecast:read"]);
+        render(<GlobalSettingsPanel />, { wrapper });
+        expect((screen.getByLabelText(/riwayat penjualan/i) as HTMLInputElement).disabled).toBe(true);
+        expect((screen.getByLabelText(/window safety stock/i) as HTMLInputElement).disabled).toBe(true);
+        expect((screen.getByRole("checkbox") as HTMLButtonElement).disabled).toBe(true);
     });
 
     test("renders panel title", () => {

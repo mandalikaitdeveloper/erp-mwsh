@@ -1,4 +1,5 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect, useRef } from "react";
+import { z } from "zod";
 import { Plus, Loader2 } from "lucide-react";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { Button } from "@/components/ui/button";
@@ -14,6 +15,7 @@ import type {
     ResponseForecastGroupMemberDTO,
     ResponseForecastDiagnosticDTO,
 } from "@erp/shared/forecast/settings/group.schema";
+import { RequestForecastGroupMemberSchema } from "@erp/shared/forecast/settings/group.schema";
 import type { ResponseForecastFgOptionDTO } from "@erp/shared/forecast/settings/fg-option.schema";
 
 interface GroupMemberEditorProps {
@@ -21,6 +23,7 @@ interface GroupMemberEditorProps {
     diagnostics?: ResponseForecastDiagnosticDTO[];
     onChange: (members: ResponseForecastGroupMemberDTO[]) => void;
     onAddMember: (fg: ResponseForecastFgOptionDTO) => void;
+    onValidityChange?: (valid: boolean) => void;
 }
 
 export function GroupMemberEditor({
@@ -28,8 +31,10 @@ export function GroupMemberEditor({
     diagnostics = [],
     onChange,
     onAddMember,
+    onValidityChange,
 }: GroupMemberEditorProps) {
     const [fgSearch, setFgSearch] = useState("");
+    const invalidMembersRef = useRef(new Set<string>());
     const debouncedSearch = useDebounce(fgSearch, 500);
     const { data: options, isLoading: optionsLoading } = useFgOptionsQuery({
         page: 1,
@@ -40,12 +45,16 @@ export function GroupMemberEditor({
     const handleRemove = useCallback(
         (fgSlug: string) => {
             onChange(members.filter((m) => m.fg_slug !== fgSlug));
+            invalidMembersRef.current = new Set(
+                [...invalidMembersRef.current].filter((key) => !key.startsWith(`${fgSlug}:`)),
+            );
+            onValidityChange?.(invalidMembersRef.current.size === 0);
         },
-        [members, onChange],
+        [members, onChange, onValidityChange],
     );
 
     const handlePatch = useCallback(
-        (fgSlug: string, patch: Partial<ResponseForecastGroupMemberDTO>) => {
+        (fgSlug: string, patch: Partial<Omit<z.output<typeof RequestForecastGroupMemberSchema>, "fg_slug">>) => {
             onChange(members.map((m) => (m.fg_slug === fgSlug ? { ...m, ...patch } : m)));
         },
         [members, onChange],
@@ -60,6 +69,22 @@ export function GroupMemberEditor({
     );
 
     const showResults = fgSearch.trim().length > 0;
+
+    const handleMemberValidity = useCallback((key: string, valid: boolean) => {
+        const next = new Set(invalidMembersRef.current);
+        if (valid) next.delete(key);
+        else next.add(key);
+        invalidMembersRef.current = next;
+        onValidityChange?.(next.size === 0);
+    }, [onValidityChange]);
+
+    useEffect(() => {
+        const memberSlugs = new Set(members.map((member) => member.fg_slug));
+        const current = invalidMembersRef.current;
+        const next = new Set([...current].filter((key) => memberSlugs.has(key.split(":")[0]!)));
+        invalidMembersRef.current = next;
+        if (next.size !== current.size) onValidityChange?.(next.size === 0);
+    }, [members, onValidityChange]);
 
     return (
         <div className="flex flex-col gap-4">
@@ -88,6 +113,7 @@ export function GroupMemberEditor({
                         groupMembers={members}
                         onPatch={(patch) => handlePatch(m.fg_slug, patch)}
                         onRemove={handleRemove}
+                        onValidityChange={(field, valid) => handleMemberValidity(`${m.fg_slug}:${field}`, valid)}
                     />
                 ))}
             </div>
@@ -107,7 +133,8 @@ export function GroupMemberEditor({
                             <Search className="h-4 w-4 text-muted-foreground" />
                         </InputGroupAddon>
                         <InputGroupInput
-                            type="text"
+                            type="search"
+                            aria-label="Cari Finish Good"
                             placeholder="Cari Finish Good..."
                             value={fgSearch}
                             onChange={(e) => setFgSearch(e.target.value)}

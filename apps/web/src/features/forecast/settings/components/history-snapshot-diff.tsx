@@ -2,13 +2,14 @@ import { cn } from "@/lib/utils";
 import type { ForecastConfigSnapshotDTO } from "@erp/shared/forecast/settings/history.schema";
 
 interface DiffRow {
+    key: string;
     label: string;
     before: string;
     after: string;
 }
 
 /** Value-only row: the diff builder fills `before` by matching labels across snapshots. */
-type SnapshotValueRow = { label: string; value: string };
+type SnapshotValueRow = { key: string; label: string; value: string };
 
 /** Member snapshot shape, derived from the shared GROUP snapshot so roles/mirror stay in sync with the contract. */
 type SnapshotMember = Extract<ForecastConfigSnapshotDTO, { kind: "GROUP" }>["members"][number];
@@ -28,24 +29,25 @@ function formatMirror(source: string | null, labelBySlug: Map<string, string>): 
     return labelBySlug.get(source) ?? "Finish Good";
 }
 
-function memberLabel(member: SnapshotMember): string {
+function memberLabel(member: SnapshotMember, legacyIndex?: number): string {
     const code = member.fg_code?.trim();
     const name = member.fg_name?.trim();
     if (code && name) return `${code} - ${name}`;
     if (code) return code;
     if (name) return name;
-    return "Finish Good";
+    return `Finish Good (legacy) ${legacyIndex ?? 1}`;
 }
 
 /** Expand one member into per-field rows so role, mirror source, ACUAN, EDAR, and SAFETY changes are visible. */
-function memberRows(prefix: string, member: SnapshotMember, labelBySlug: Map<string, string>): SnapshotValueRow[] {
-    const label = `${prefix}${memberLabel(member)}`;
+function memberRows(prefix: string, member: SnapshotMember, labelBySlug: Map<string, string>, legacyIndex?: number): SnapshotValueRow[] {
+    const label = `${prefix}${memberLabel(member, legacyIndex)}`;
+    const key = `${prefix}${member.fg_slug}`;
     return [
-        { label: `${label} · Peran`, value: formatRole(member.role) },
-        { label: `${label} · Sumber Mirror`, value: formatMirror(member.mirror_source_fg_slug, labelBySlug) },
-        { label: `${label} · ACUAN`, value: formatPercent(member.reference_distribution_percentage) },
-        { label: `${label} · EDAR`, value: formatPercent(member.distribution_percentage) },
-        { label: `${label} · SAFETY`, value: formatPercent(member.safety_percentage) },
+        { key: `${key}:role`, label: `${label} · Peran`, value: formatRole(member.role) },
+        { key: `${key}:mirror`, label: `${label} · Sumber Mirror`, value: formatMirror(member.mirror_source_fg_slug, labelBySlug) },
+        { key: `${key}:acuan`, label: `${label} · ACUAN`, value: formatPercent(member.reference_distribution_percentage) },
+        { key: `${key}:edar`, label: `${label} · EDAR`, value: formatPercent(member.distribution_percentage) },
+        { key: `${key}:safety`, label: `${label} · SAFETY`, value: formatPercent(member.safety_percentage) },
     ];
 }
 
@@ -53,37 +55,38 @@ function snapshotRows(snapshot: ForecastConfigSnapshotDTO): SnapshotValueRow[] {
     switch (snapshot.kind) {
         case "SETTINGS":
             return [
-                { label: "Metode", value: snapshot.forecast_method },
-                { label: "Lead Time", value: snapshot.use_lead_time ? "Aktif" : "Nonaktif" },
-                { label: "Riwayat Penjualan", value: `${snapshot.sales_history_months} bulan` },
-                { label: "Window Safety", value: `${snapshot.safety_window_months} bulan` },
+                { key: "settings:method", label: "Metode", value: snapshot.forecast_method },
+                { key: "settings:lead-time", label: "Lead Time", value: snapshot.use_lead_time ? "Aktif" : "Nonaktif" },
+                { key: "settings:sales-history", label: "Riwayat Penjualan", value: `${snapshot.sales_history_months} bulan` },
+                { key: "settings:safety-window", label: "Window Safety", value: `${snapshot.safety_window_months} bulan` },
             ];
         case "GROUP": {
-            const groupLabelBySlug = new Map(snapshot.members.map((member) => [member.fg_slug, memberLabel(member)]));
+            const groupLabelBySlug = new Map(snapshot.members.map((member, index) => [member.fg_slug, memberLabel(member, index + 1)]));
             return [
-                { label: "Nama Grup", value: snapshot.name },
-                { label: "Tipe", value: snapshot.is_others ? "Others" : "Reguler" },
-                { label: "Versi", value: String(snapshot.version) },
-                { label: "Jumlah Anggota", value: String(snapshot.members.length) },
-                ...snapshot.members.flatMap((member) => memberRows("", member, groupLabelBySlug)),
+                { key: "group:name", label: "Nama Grup", value: snapshot.name },
+                { key: "group:type", label: "Tipe", value: snapshot.is_others ? "Others" : "Reguler" },
+                { key: "group:version", label: "Versi", value: String(snapshot.version) },
+                { key: "group:count", label: "Jumlah Anggota", value: String(snapshot.members.length) },
+                ...snapshot.members.flatMap((member, index) => memberRows("", member, groupLabelBySlug, index + 1)),
             ];
         }
         case "PERCENTAGE":
             return snapshot.entries.length === 0
-                ? [{ label: "Periode", value: "(kosong)" }]
+                ? [{ key: "percentage:empty", label: "Periode", value: "(kosong)" }]
                 : snapshot.entries.map((entry) => ({
+                      key: `percentage:${entry.year}-${entry.month}`,
                       label: `${entry.year}-${String(entry.month).padStart(2, "0")}`,
                       value: entry.value === null ? MISSING : `${entry.value}%`,
                   }));
         case "BOOTSTRAP":
             return snapshot.groups.length === 0
-                ? [{ label: "Grup", value: "(kosong)" }]
+                ? [{ key: "bootstrap:empty", label: "Grup", value: "(kosong)" }]
                 : snapshot.groups.flatMap((group) => {
-                      const labelBySlug = new Map(group.members.map((member) => [member.fg_slug, memberLabel(member)]));
+                      const labelBySlug = new Map(group.members.map((member, index) => [member.fg_slug, memberLabel(member, index + 1)]));
                       return [
-                          { label: `${group.name} · Tipe`, value: group.is_others ? "Others" : "Reguler" },
-                          { label: `${group.name} · Jumlah Anggota`, value: String(group.members.length) },
-                          ...group.members.flatMap((member) => memberRows(`${group.name} / `, member, labelBySlug)),
+                          { key: `bootstrap:${group.name}:type`, label: `${group.name} · Tipe`, value: group.is_others ? "Others" : "Reguler" },
+                          { key: `bootstrap:${group.name}:count`, label: `${group.name} · Jumlah Anggota`, value: String(group.members.length) },
+                          ...group.members.flatMap((member, index) => memberRows(`${group.name} / `, member, labelBySlug, index + 1)),
                       ];
                   });
     }
@@ -97,23 +100,24 @@ function buildDiff(
     const afterRows = after ? snapshotRows(after) : [];
     if (beforeRows.length === 0 && afterRows.length === 0) return [];
 
-    const beforeByLabel = new Map(beforeRows.map((row) => [row.label, row.value]));
-    const afterByLabel = new Map(afterRows.map((row) => [row.label, row.value]));
+    const beforeByKey = new Map(beforeRows.map((row) => [row.key, row]));
+    const afterByKey = new Map(afterRows.map((row) => [row.key, row]));
 
     // Preserve after ordering first, then append labels that only exist in the before snapshot (removals).
-    const labels: string[] = [];
+    const keys: string[] = [];
     const seen = new Set<string>();
     for (const row of [...afterRows, ...beforeRows]) {
-        if (!seen.has(row.label)) {
-            seen.add(row.label);
-            labels.push(row.label);
+        if (!seen.has(row.key)) {
+            seen.add(row.key);
+            keys.push(row.key);
         }
     }
 
-    return labels.map((label) => ({
-        label,
-        before: beforeByLabel.has(label) ? beforeByLabel.get(label)! : MISSING,
-        after: afterByLabel.has(label) ? afterByLabel.get(label)! : MISSING,
+    return keys.map((key) => ({
+        key,
+        label: afterByKey.get(key)?.label ?? beforeByKey.get(key)?.label ?? "Field",
+        before: beforeByKey.get(key)?.value ?? MISSING,
+        after: afterByKey.get(key)?.value ?? MISSING,
     }));
 }
 
@@ -150,7 +154,7 @@ export function SnapshotDiff({ before, after }: SnapshotDiffProps) {
                     {rows.map((row) => {
                         const changed = row.before !== MISSING && row.before !== row.after;
                         return (
-                            <tr key={row.label} className="border-b border-border last:border-b-0">
+                            <tr key={row.key} className="border-b border-border last:border-b-0">
                                 <td className="px-3 py-2 text-[10px] font-extrabold uppercase text-muted-foreground">
                                     {row.label}
                                 </td>

@@ -67,8 +67,8 @@ Run only after all implementation tasks and review fixes:
 rtk test bun run check
 rtk test bun run gate
 rtk git status --short --branch
-rtk git diff main...HEAD --stat
-rtk git log --oneline main..HEAD
+rtk git diff origin/main...HEAD --stat
+rtk git log --oneline origin/main..HEAD
 ```
 
 Expected: repository checks and gate pass; the final status shows only intentional feature changes plus pre-existing unrelated worktree changes; no unrelated file is staged.
@@ -444,7 +444,7 @@ rtk git commit -m "test(forecast): preserve inventory fg percentage writes"
 
 ### Task 4: Pure Bootstrap Suggestion And Diagnostics
 
-**Completed:** Implemented locally; focused gate passes with 11 pure tests, zero TypeScript errors, zero convention findings, and 16 architecture tests passing. Awaiting manual review before commit.
+**Completed:** `a71047b feat(forecast): add grouping suggestion engine`; focused pure tests, TypeScript, conventions, and architecture checks pass.
 
 **REQUIRED SKILL:** `backend-testing`, `backend-type-safety`, `test-driven-development`
 
@@ -882,7 +882,9 @@ rtk test bun test apps/api/src/test/forecast/settings apps/api/src/test/forecast
 rtk tsc --noEmit
 ```
 
-- [ ] **Step 5: Commit cleanup.**
+- [x] **Step 5: Commit cleanup.**
+
+Completed by `0232be2 refactor(forecast): complete settings boundary migration`.
 
 ```bash
 rtk git add packages/shared/src/forecast apps/api/src/modules/application/forecast apps/web/src/features/forecast apps/api/src/test/forecast apps/web/src/test/forecast
@@ -895,26 +897,28 @@ rtk git commit -m "refactor(forecast): complete settings boundary migration"
 
 **Files:** only confirmed review fixes.
 
-- [ ] **Step 1: Review the entire branch against the approved spec.**
+- [x] **Step 1: Review the entire branch against the approved spec.**
 
 Inspect all commits since the branch base, not only the last diff. Confirm no RM grouping, percentage calculation engine, Forecast Run mutation, compare, manual seed, or settings file import/export was introduced.
 
-- [ ] **Step 2: Run backend and frontend security reviews.**
+- [x] **Step 2: Run backend and frontend security reviews.**
 
 Check explicit permissions, IDOR, cross-group mirror injection, stale bootstrap races, transaction/history atomicity, the intentional dual EDAR write authorities (`inventory:fg:write` and `forecast:edar-manage`), snapshot exposure, frontend route/control gates, unsafe rendering, token handling, and redirects.
 
-- [ ] **Step 3: Fix confirmed findings TDD-first.**
+- [x] **Step 3: Fix confirmed findings TDD-first.**
 
 Add a failing regression test before each smallest fix. Commit fixes separately; never amend previous commits.
 
-- [ ] **Step 4: Run final repository verification.**
+- [x] **Step 4: Run final repository verification.**
+
+Fresh verification on 2026-08-05 used Turbo `--force`: `check` and `gate` completed 4/4 tasks with zero cached tasks. Targeted shared, backend, and frontend suites also passed from their package contexts.
 
 ```bash
 rtk test bun run check
 rtk test bun run gate
 rtk git status --short --branch
-rtk git diff main...HEAD --stat
-rtk git log --oneline main..HEAD
+rtk git diff origin/main...HEAD --stat
+rtk git log --oneline origin/main..HEAD
 ```
 
 Expected: all gates pass, intended feature files are complete, and unrelated pre-existing worktree changes remain untouched.
@@ -939,7 +943,7 @@ Present integration options for this branch. The repository has no local `dev` b
 | DB isolation — only service touches Prisma (D1) | Yes | Task 5 makes only the functional `settings.service.ts` the singleton Prisma owner; pure engines, schema, controller, and route never access Prisma. |
 | Layer direction/naming/cycles (L1-L3, N1/N2, B1, C1, C2, S1) | Yes | Task file paths use canonical `settings.{schema,service,controller,route}.ts` plus root-level N1-approved `settings.*.engine.ts` pure units; no `internal/` directory, repository layer, cross-feature service import, or upward import is allowed. |
 | Index design | Yes | Task 1 Step 3 enumerates every index per model with purpose annotation; existing GIN trigram indexes on `FinishGood` are confirmed sufficient for `fg-options` search. |
-| Raw SQL safety | N/A | The design uses Prisma fluent APIs and transactions; no raw SQL is required. If implementation needs SQL, typed tagged parameters and whitelist validation are mandatory before merge. |
+| Raw SQL safety | Yes | Group summary aggregation and guarded bulk persistence use typed Prisma tagged SQL, `Prisma.join`, fixed identifiers, parameterized values, row-count guards, and transaction boundaries; unsafe SQL APIs and string interpolation remain forbidden. |
 | HTTP status codes | Yes | Task 5/6 lock 200 reads/updates, 201 creates/confirm, constraint-aware 400 normalized-name duplicates, 401 auth, 403 permission, 404 missing, 409 membership/version/stale races, and 422 validation. |
 | Type safety — no `any`, `Record<string, any>`, bare `Function` (R001) | Yes | Every task requires concrete DTOs, typed transaction clients, explicit raw rows if needed, and no unsafe casts. |
 | Testing — unit + integration | Yes | Tasks 4–7 require pure, real-database service/race, and `app.request()` route tests. |

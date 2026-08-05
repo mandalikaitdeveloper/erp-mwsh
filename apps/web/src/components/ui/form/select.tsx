@@ -191,6 +191,7 @@ type SelectFilterProps = {
     canSearching?: boolean;
     disabled?: boolean;
     size?: ButtonProps["size"];
+    "aria-label"?: string;
 };
 
 export function SelectFilter({
@@ -204,6 +205,7 @@ export function SelectFilter({
     canSearching = false,
     disabled = false,
     size,
+    "aria-label": ariaLabel,
 }: SelectFilterProps) {
     const [open, setOpen] = React.useState(false);
     const [search, setSearch] = React.useState("");
@@ -230,6 +232,7 @@ export function SelectFilter({
                         variant={isActive ? "default" : "outline"}
                         role="combobox"
                         aria-expanded={open}
+                        aria-label={ariaLabel}
                         disabled={isLoading || disabled}
                         className={cn("w-full justify-between border-border shadow-none h-9 text-xs font-medium")}
                     >

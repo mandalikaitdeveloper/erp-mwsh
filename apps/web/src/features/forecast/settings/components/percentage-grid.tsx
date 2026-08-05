@@ -164,12 +164,14 @@ export function PercentageGrid() {
                         const isMissing = (localValues[month] ?? "") === "";
                         return (
                             <div key={month} className="space-y-1.5">
-                                <label className="block text-[10px] font-extrabold uppercase text-muted-foreground">
+                                <label htmlFor={`growth-${month}`} className="block text-[10px] font-extrabold uppercase text-muted-foreground">
                                     {label}
                                 </label>
                                 <InputGroup className={cn(isMissing && "border-warning/25 bg-warning/10")}>
                                     <InputGroupInput
                                         type="number"
+                                        id={`growth-${month}`}
+                                        aria-label={`Growth ${label} ${year}`}
                                         min={-100}
                                         max={999.99}
                                         step={0.01}

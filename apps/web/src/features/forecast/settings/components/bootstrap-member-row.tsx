@@ -1,3 +1,5 @@
+import { useEffect, useState } from "react";
+import { z } from "zod";
 import { Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
@@ -12,20 +14,21 @@ import {
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
 import { FORECAST_ROLE, type ForecastRoleDTO } from "@erp/shared";
-import type {
-    RequestForecastGroupMemberDTO,
-} from "@erp/shared/forecast/settings/group.schema";
+import { RequestForecastGroupMemberSchema } from "@erp/shared/forecast/settings/group.schema";
+import type { ResponseForecastBootstrapDTO } from "@erp/shared/forecast/settings/bootstrap.schema";
 
-type BootstrapMember = RequestForecastGroupMemberDTO & {
-    fg_code?: string | null;
-    fg_name?: string;
-};
+type BootstrapMember = ResponseForecastBootstrapDTO["groups"][number]["members"][number];
+type BootstrapMemberPatch = Partial<Omit<z.output<typeof RequestForecastGroupMemberSchema>, "fg_slug">>;
 
 interface BootstrapMemberRowProps {
     member: BootstrapMember;
     groupMembers: BootstrapMember[];
-    onPatch: (patch: Partial<RequestForecastGroupMemberDTO>) => void;
+    onPatch: (patch: BootstrapMemberPatch) => void;
     onRemove: () => void;
+    onValidityChange?: (
+        field: "distribution_percentage" | "safety_percentage",
+        valid: boolean,
+    ) => void;
 }
 
 const FIELD_LABEL = "text-[9px] font-extrabold uppercase text-muted-foreground";
@@ -38,8 +41,13 @@ function memberLabel(member: BootstrapMember): string {
     return member.fg_name || member.fg_slug;
 }
 
-export function BootstrapMemberRow({ member, groupMembers, onPatch, onRemove }: BootstrapMemberRowProps) {
+export function BootstrapMemberRow({ member, groupMembers, onPatch, onRemove, onValidityChange }: BootstrapMemberRowProps) {
     const mirrorCandidates = groupMembers.filter((m) => m.fg_slug !== member.fg_slug);
+    const [edar, setEdar] = useState(formatValue(member.distribution_percentage));
+    const [safety, setSafety] = useState(formatValue(member.safety_percentage));
+
+    useEffect(() => setEdar(formatValue(member.distribution_percentage)), [member.distribution_percentage]);
+    useEffect(() => setSafety(formatValue(member.safety_percentage)), [member.safety_percentage]);
 
     const handleAcuan = (value: string) => {
         onPatch({
@@ -48,7 +56,19 @@ export function BootstrapMemberRow({ member, groupMembers, onPatch, onRemove }: 
     };
 
     const handleEdar = (value: string) => {
-        onPatch({ distribution_percentage: Number(value) });
+        setEdar(value);
+        const parsed = Number(value);
+        const valid = value !== "" && Number.isFinite(parsed) && parsed >= 0 && parsed <= 200;
+        onValidityChange?.("distribution_percentage", valid);
+        if (valid) onPatch({ distribution_percentage: parsed });
+    };
+
+    const handleSafety = (value: string) => {
+        setSafety(value);
+        const parsed = Number(value);
+        const valid = value !== "" && Number.isFinite(parsed) && parsed >= 0 && parsed <= 200;
+        onValidityChange?.("safety_percentage", valid);
+        if (valid) onPatch({ safety_percentage: parsed });
     };
 
     return (
@@ -81,7 +101,10 @@ export function BootstrapMemberRow({ member, groupMembers, onPatch, onRemove }: 
                             onPatch({ role: value === "none" ? null : (value as ForecastRoleDTO) })
                         }
                     >
-                        <SelectTrigger className="h-8 w-full text-xs">
+                        <SelectTrigger
+                            aria-label={`Role ${memberLabel(member)}`}
+                            className="h-8 w-full text-xs"
+                        >
                             <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
@@ -106,7 +129,10 @@ export function BootstrapMemberRow({ member, groupMembers, onPatch, onRemove }: 
                                 onPatch({ mirror_source_fg_slug: value === "none" ? null : value })
                             }
                         >
-                            <SelectTrigger className="h-8 w-full text-xs">
+                            <SelectTrigger
+                                aria-label={`Sumber Mirror ${memberLabel(member)}`}
+                                className="h-8 w-full text-xs"
+                            >
                                 <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
@@ -143,6 +169,7 @@ export function BootstrapMemberRow({ member, groupMembers, onPatch, onRemove }: 
                                 value={formatValue(member.reference_distribution_percentage)}
                                 onChange={(e) => handleAcuan(e.target.value)}
                                 className="h-8 text-xs"
+                                aria-label={`ACUAN ${memberLabel(member)}`}
                             />
                             <InputGroupAddon align="inline-end">%</InputGroupAddon>
                         </InputGroup>
@@ -165,9 +192,10 @@ export function BootstrapMemberRow({ member, groupMembers, onPatch, onRemove }: 
                                 min={0}
                                 max={200}
                                 step={0.01}
-                                value={formatValue(member.distribution_percentage)}
+                                value={edar}
                                 onChange={(e) => handleEdar(e.target.value)}
                                 className="h-8 text-xs"
+                                aria-label={`EDAR ${memberLabel(member)}`}
                             />
                             <InputGroupAddon align="inline-end">%</InputGroupAddon>
                         </InputGroup>
@@ -190,11 +218,10 @@ export function BootstrapMemberRow({ member, groupMembers, onPatch, onRemove }: 
                                 min={0}
                                 max={200}
                                 step={0.01}
-                                value={formatValue(member.safety_percentage)}
-                                onChange={(e) =>
-                                    onPatch({ safety_percentage: Number(e.target.value) })
-                                }
+                                value={safety}
+                                onChange={(e) => handleSafety(e.target.value)}
                                 className="h-8 text-xs"
+                                aria-label={`SAFETY ${memberLabel(member)}`}
                             />
                             <InputGroupAddon align="inline-end">%</InputGroupAddon>
                         </InputGroup>

@@ -39,7 +39,7 @@ describe("settingsService.updateGlobalSettings", () => {
 
 describe("settingsService.listGroups", () => {
     it("GETs /forecast/settings/groups with searchParams", async () => {
-        apiFetchMock.mockResolvedValueOnce({ items: [], total: 0, page: 1, take: 25, query: {} } as never);
+        apiFetchMock.mockResolvedValueOnce({ items: [], total: 0, page: 1, take: 25, query: { page: 2, take: 10, search: "g1" } } as never);
         await settingsService.listGroups({ page: 2, take: 10, search: "g1" });
         expect(apiFetchMock).toHaveBeenCalledWith("/forecast/settings/groups", { searchParams: { page: 2, take: 10, search: "g1" } });
     });
@@ -52,6 +52,33 @@ describe("settingsService.listGroups", () => {
             take: 25,
             query: {},
         } as never);
+        await expect(settingsService.listGroups()).rejects.toThrow();
+    });
+
+    it.each([
+        ["total", -1],
+        ["page", 0],
+        ["take", 101],
+        ["query", { page: 0, take: 25 }],
+    ])("rejects malformed paginated %s", async (field, value) => {
+        apiFetchMock.mockResolvedValueOnce({
+            items: [],
+            total: 0,
+            page: 1,
+            take: 25,
+            query: {},
+            [field]: value,
+        } as never);
+        await expect(settingsService.listGroups()).rejects.toThrow();
+    });
+
+    it.each([
+        ["missing page", { take: 25 }],
+        ["missing take", { page: 1 }],
+        ["string page", { page: "1", take: 25 }],
+        ["string take", { page: 1, take: "25" }],
+    ])("rejects response query with %s", async (_case, query) => {
+        apiFetchMock.mockResolvedValueOnce({ items: [], total: 0, page: 1, take: 25, query } as never);
         await expect(settingsService.listGroups()).rejects.toThrow();
     });
 });
@@ -95,9 +122,14 @@ describe("settingsService.deleteGroup", () => {
 
 describe("settingsService.listFgOptions", () => {
     it("GETs /forecast/settings/fg-options", async () => {
-        apiFetchMock.mockResolvedValueOnce({ items: [], total: 0, page: 1, take: 25, query: {} } as never);
+        apiFetchMock.mockResolvedValueOnce({ items: [], total: 0, page: 1, take: 25, query: { page: 1, take: 25, search: "parfum" } } as never);
         await settingsService.listFgOptions({ search: "parfum" });
         expect(apiFetchMock).toHaveBeenCalledWith("/forecast/settings/fg-options", { searchParams: { search: "parfum" } });
+    });
+
+    it("rejects malformed pagination query metadata", async () => {
+        apiFetchMock.mockResolvedValueOnce({ items: [], total: 0, page: 1, take: 25, query: { take: 0 } } as never);
+        await expect(settingsService.listFgOptions()).rejects.toThrow();
     });
 });
 
@@ -137,8 +169,13 @@ describe("settingsService.updatePercentages", () => {
 
 describe("settingsService.listHistory", () => {
     it("GETs /forecast/settings/history with searchParams", async () => {
-        apiFetchMock.mockResolvedValueOnce({ items: [], total: 0, page: 1, take: 25, query: {} } as never);
+        apiFetchMock.mockResolvedValueOnce({ items: [], total: 0, page: 1, take: 25, query: { page: 1, take: 25, entity_type: "GROUP" } } as never);
         await settingsService.listHistory({ page: 1, take: 25, entity_type: "GROUP" });
         expect(apiFetchMock).toHaveBeenCalledWith("/forecast/settings/history", { searchParams: { page: 1, take: 25, entity_type: "GROUP" } });
+    });
+
+    it("rejects malformed pagination metadata", async () => {
+        apiFetchMock.mockResolvedValueOnce({ items: [], total: "0", page: 1, take: 25, query: {} } as never);
+        await expect(settingsService.listHistory()).rejects.toThrow();
     });
 });

@@ -67,7 +67,7 @@ describe("GroupMemberEditor", () => {
 
     test("shows FG search input", () => {
         renderEditor();
-        expect(screen.getByPlaceholderText(/cari finish good/i)).toBeTruthy();
+        expect(screen.getByRole("searchbox", { name: /cari finish good/i })).toBeTruthy();
     });
 
     test("does not expose raw UUIDs", () => {

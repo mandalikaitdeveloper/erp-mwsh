@@ -8,7 +8,7 @@ type ForecastBootstrapMetadata = {
     fg_slug: string;
     fg_code: string | null;
     fg_name: string;
-    category_slug: string;
+    category_slug: string | null;
     category_name: string;
     size: number;
     distribution_percentage: number;
@@ -20,7 +20,7 @@ type ForecastBootstrapCandidate =
     ResponseForecastBootstrapDTO["groups"][number];
 type ForecastRole = ResponseForecastGroupMemberDTO["role"];
 
-const OTHERS_CATEGORY_SLUGS = [
+export const OTHERS_CATEGORY_SLUGS = [
     "display",
     "kertas",
     "botol",
@@ -38,16 +38,19 @@ const MIRROR_SIZE_PRIORITY = new Map([
     [120, 2],
 ]);
 
-const normalizeCategorySlug = (categorySlug: string): string =>
-    categorySlug.trim().toLowerCase();
+const normalizeCategorySlug = (categorySlug: string | null): string =>
+    categorySlug?.trim().toLowerCase() ?? "";
 
-const categoryFamily = (categorySlug: string): string =>
+const categoryFamily = (categorySlug: string | null): string =>
     normalizeCategorySlug(categorySlug).replace(/^hampers-/, "");
 
-const isHampersCategory = (categorySlug: string): boolean =>
+const isHampersCategory = (categorySlug: string | null): boolean =>
     normalizeCategorySlug(categorySlug).startsWith("hampers-");
 
-const isOthersFamily = (categorySlug: string): boolean => {
+export const isOthersCategorySlug = (
+    categorySlug: string | null,
+): boolean | null => {
+    if (categorySlug === null || categorySlug.trim() === "") return null;
     const normalized = normalizeCategorySlug(categorySlug);
     return OTHERS_CATEGORY_SLUGS.some((slug) => normalized.includes(slug));
 };
@@ -120,7 +123,7 @@ const resolveRole = (
     const normalizedCategory = normalizeCategorySlug(item.category_slug);
     const family = categoryFamily(normalizedCategory);
 
-    if (isOthersFamily(normalizedCategory)) {
+    if (isOthersCategorySlug(normalizedCategory) === true) {
         return {
             role: "INDEPENDENT",
             mirrorSourceFgSlug: null,
@@ -223,8 +226,8 @@ export function suggestForecastGroups(
         const sortedMembers = [...members].sort(sortByCode);
         const candidate: ForecastBootstrapCandidate = {
             name,
-            is_others: sortedMembers.some((member) =>
-                isOthersFamily(member.category_slug),
+            is_others: sortedMembers.some(
+                (member) => isOthersCategorySlug(member.category_slug) === true,
             ),
             members: [],
         };

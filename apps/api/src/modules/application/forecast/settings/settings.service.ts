@@ -37,6 +37,7 @@ import { GetPagination } from "../../../../lib/utils/pagination.js";
 import type { PaginatedResponse } from "../../../../types/index.js";
 import { diagnoseForecastGroup } from "./settings.diagnostics.engine.js";
 import {
+    OTHERS_CATEGORY_SLUGS,
     suggestForecastGroups,
     normalizeForecastGroupName,
 } from "./settings.bootstrap.engine.js";
@@ -206,10 +207,13 @@ export async function updateGlobalSettings(
 type ParamRow = Prisma.FinishGoodForecastParamGetPayload<{
     include: { fg: true };
 }>;
+type GroupParamRow = Prisma.FinishGoodForecastParamGetPayload<{
+    include: { fg: { include: { category: true } } };
+}>;
 type GroupRow = Prisma.ForecastGroupGetPayload<{
     include: {
         members: {
-            include: { fg: true };
+            include: { fg: { include: { category: true } } };
         };
     };
 }>;
@@ -229,6 +233,49 @@ type GroupSummaryAggregateRow = {
     acuan_total: Prisma.Decimal | number | string | null;
     warning_count: number;
 };
+type GroupMirrorEdgeRow = {
+    forecast_group_id: string;
+    fg_id: string;
+    mirror_source_fg_id: string | null;
+};
+
+function groupsWithMirrorCycle(edges: GroupMirrorEdgeRow[]): Set<string> {
+    const edgesByGroup = new Map<string, GroupMirrorEdgeRow[]>();
+    for (const edge of edges) {
+        const groupEdges = edgesByGroup.get(edge.forecast_group_id) ?? [];
+        groupEdges.push(edge);
+        edgesByGroup.set(edge.forecast_group_id, groupEdges);
+    }
+    const cyclicGroups = new Set<string>();
+    for (const [groupId, groupEdges] of edgesByGroup) {
+        const memberIds = new Set(groupEdges.map((edge) => edge.fg_id));
+        const nextById = new Map(
+            groupEdges
+                .filter(
+                    (edge) =>
+                        edge.mirror_source_fg_id !== null &&
+                        memberIds.has(edge.mirror_source_fg_id),
+                )
+                .map((edge) => [edge.fg_id, edge.mirror_source_fg_id!]),
+        );
+        const completed = new Set<string>();
+        for (const startId of memberIds) {
+            if (completed.has(startId)) continue;
+            const path = new Set<string>();
+            let currentId: string | undefined = startId;
+            while (currentId && !completed.has(currentId)) {
+                if (path.has(currentId)) {
+                    cyclicGroups.add(groupId);
+                    break;
+                }
+                path.add(currentId);
+                currentId = nextById.get(currentId);
+            }
+            for (const memberId of path) completed.add(memberId);
+        }
+    }
+    return cyclicGroups;
+}
 
 function responseMember(param: ParamRow): ResponseForecastGroupMemberDTO {
     return {
@@ -260,7 +307,10 @@ function responseGroup(group: GroupRow): ResponseForecastGroupDTO {
     const diagnostics = diagnoseForecastGroup({
         name: group.name,
         is_others: group.is_others,
-        members,
+        members: members.map((member, index) => ({
+            ...member,
+            category_slug: group.members[index]!.fg.category?.slug ?? null,
+        })),
     });
     return {
         id: group.id,
@@ -359,7 +409,7 @@ function hasStructureDiff(
 }
 
 const groupInclude = {
-    members: { include: { fg: true } },
+    members: { include: { fg: { include: { category: true } } } },
 } as const;
 async function getGroupRow(
     client: typeof prisma | Tx,
@@ -402,8 +452,12 @@ export async function listGroups(
         prisma.forecastGroup.count({ where }),
     ]);
     const groupIds = groups.map((group) => group.id);
-    const aggregateRows = groupIds.length
-        ? await prisma.$queryRaw<GroupSummaryAggregateRow[]>`
+    const othersCategoryPatterns = OTHERS_CATEGORY_SLUGS.map(
+        (slug) => `%${slug}%`,
+    );
+    const [aggregateRows, mirrorEdges] = groupIds.length
+        ? await Promise.all([
+              prisma.$queryRaw<GroupSummaryAggregateRow[]>`
             WITH member_flags AS (
                 SELECT
                     p.forecast_group_id,
@@ -414,9 +468,13 @@ export async function listGroups(
                     p.distribution_percentage,
                     fg.status,
                     fg.deleted_at,
+                    g.is_others,
+                    LOWER(category.slug) AS category_slug,
                     source.forecast_group_id AS source_group_id
                 FROM finish_good_forecast_params p
                 JOIN finish_goods fg ON fg.id = p.fg_id
+                JOIN forecast_groups g ON g.id = p.forecast_group_id
+                LEFT JOIN finish_good_categories category ON category.id = fg.category_id
                 LEFT JOIN finish_good_forecast_params source
                     ON source.fg_id = p.mirror_source_fg_id
                 WHERE p.forecast_group_id IN (${Prisma.join(groupIds)})
@@ -438,6 +496,15 @@ export async function listGroups(
                         WHERE deleted_at IS NOT NULL OR status NOT IN ('ACTIVE', 'FAVOURITE')
                     )::int AS ineligible_count,
                     COUNT(*) FILTER (WHERE forecast_role = 'ANCHOR')::int AS anchor_count
+                    ,COUNT(*) FILTER (
+                        WHERE category_slug IS NULL
+                           OR BTRIM(category_slug, E' \t\n\r\f\v') = ''
+                           OR is_others IS DISTINCT FROM EXISTS (
+                               SELECT 1
+                               FROM unnest(${othersCategoryPatterns}::text[]) AS pattern
+                               WHERE category_slug LIKE pattern
+                           )
+                    )::int AS is_others_mismatch_count
                 FROM member_flags
                 GROUP BY forecast_group_id
             )
@@ -451,15 +518,31 @@ export async function listGroups(
                     + missing_mirror_count
                     + invalid_mirror_count
                     + ineligible_count
+                    + is_others_mismatch_count
                     + CASE WHEN anchor_count = 0 THEN 1 ELSE 0 END
                     + CASE WHEN ROUND(edar_total * 100) <> 10000 THEN 1 ELSE 0 END
                     + CASE WHEN ROUND(acuan_total * 100) <> 10000 THEN 1 ELSE 0 END
                 )::int AS warning_count
             FROM grouped
-        `
-        : [];
+        `,
+              prisma.$queryRaw<GroupMirrorEdgeRow[]>`
+                SELECT forecast_group_id, fg_id, mirror_source_fg_id
+                FROM finish_good_forecast_params
+                WHERE forecast_group_id IN (${Prisma.join(groupIds)})
+            `,
+          ])
+        : [[], []];
+    const cyclicGroupIds = groupsWithMirrorCycle(mirrorEdges);
     const aggregateByGroupId = new Map(
-        aggregateRows.map((row) => [row.forecast_group_id, row]),
+        aggregateRows.map((row) => [
+            row.forecast_group_id,
+            {
+                ...row,
+                warning_count:
+                    row.warning_count +
+                    (cyclicGroupIds.has(row.forecast_group_id) ? 1 : 0),
+            },
+        ]),
     );
     return {
         items: groups.map((group) =>
@@ -942,7 +1025,7 @@ export async function previewBootstrap(
             fg_slug: row.fg.slug,
             fg_code: row.fg.code,
             fg_name: row.fg.name,
-            category_slug: row.fg.category?.slug ?? "",
+            category_slug: row.fg.category?.slug ?? null,
             category_name: row.fg.category?.name ?? "",
             size: row.fg.size?.size ?? 0,
             distribution_percentage: Number(row.distribution_percentage),

@@ -23,6 +23,8 @@ const ALL_PERMISSIONS = {
     canManageAcuan: true,
     canManageEdar: true,
 };
+const createdSizeIds = new Set<number>();
+const createdCategoryIds = new Set<number>();
 
 async function cleanup(): Promise<void> {
     await prisma.forecastConfigHistory.deleteMany({ where: { actor_email: ACTOR } });
@@ -35,7 +37,18 @@ async function cleanup(): Promise<void> {
     await prisma.finishGoodForecastParam.deleteMany({ where: { fg: { code: { startsWith: PREFIX } } } });
     await prisma.finishGood.deleteMany({ where: { code: { startsWith: PREFIX } } });
     await prisma.finishGoodCategory.deleteMany({ where: { slug: { startsWith: "fg-set-svc-" } } });
-    await prisma.finishGoodSize.deleteMany({ where: { size: { gte: 9700 } } });
+    if (createdCategoryIds.size > 0) {
+        await prisma.finishGoodCategory.deleteMany({
+            where: { id: { in: [...createdCategoryIds] } },
+        });
+        createdCategoryIds.clear();
+    }
+    if (createdSizeIds.size > 0) {
+        await prisma.finishGoodSize.deleteMany({
+            where: { id: { in: [...createdSizeIds] } },
+        });
+        createdSizeIds.clear();
+    }
 }
 
 async function createFg(
@@ -45,22 +58,36 @@ async function createFg(
         acuan?: number | null;
         status?: "ACTIVE" | "FAVOURITE" | "PENDING";
         deleted?: boolean;
-        category?: string;
+        category?: string | null;
         size?: number;
     } = {},
 ) {
     const categorySlug = `fg-set-svc-${options.category ?? suffix.toLowerCase()}`;
-    const category = await prisma.finishGoodCategory.upsert({
-        where: { slug: categorySlug },
-        create: { slug: categorySlug, name: options.category ?? "EDP" },
-        update: {},
-    });
+    const existingCategory = options.category === null
+        ? null
+        : await prisma.finishGoodCategory.findUnique({
+              where: { slug: categorySlug },
+              select: { id: true },
+          });
+    const category = options.category === null
+        ? null
+        : await prisma.finishGoodCategory.upsert({
+              where: { slug: categorySlug },
+              create: { slug: categorySlug, name: options.category ?? "EDP" },
+              update: {},
+          });
+    if (category && !existingCategory) createdCategoryIds.add(category.id);
     const sizeValue = options.size ?? 9700 + suffix.charCodeAt(0);
+    const existingSize = await prisma.finishGoodSize.findUnique({
+        where: { size: sizeValue },
+        select: { id: true },
+    });
     const size = await prisma.finishGoodSize.upsert({
         where: { size: sizeValue },
         create: { size: sizeValue },
         update: {},
     });
+    if (!existingSize) createdSizeIds.add(size.id);
     const fg = await prisma.finishGood.create({
         data: {
             code: `${PREFIX}${suffix}`,
@@ -68,7 +95,7 @@ async function createFg(
             name: `${PREFIX}${suffix} 100`,
             status: options.status ?? "ACTIVE",
             deleted_at: options.deleted ? new Date() : null,
-            category_id: category.id,
+            category_id: category?.id ?? null,
             size_id: size.id,
         },
     });
@@ -484,6 +511,305 @@ describe("forecast settings group aggregate", () => {
         expect((await getGroup(created.id)).members.find((member) => member.fg_slug === mirror.slug)).toMatchObject({
             mirror_source_fg_slug: anchor.slug,
         });
+    });
+
+    test("keeps detail diagnostics and list warning counts aligned for both is_others mismatch directions", async () => {
+        const regularCategory = await createFg("MISMATCH-REGULAR", {
+            edar: 100,
+            acuan: 100,
+            category: "parfum",
+        });
+        const othersCategory = await createFg("MISMATCH-OTHERS", {
+            edar: 100,
+            acuan: 100,
+            category: "display",
+        });
+        const regularInOthers = await createGroup(
+            {
+                name: `${PREFIX}NEUTRAL-OTHERS`,
+                is_others: true,
+                members: [{ fg_slug: regularCategory.slug, role: "ANCHOR", mirror_source_fg_slug: null, reference_distribution_percentage: 100, distribution_percentage: 100, safety_percentage: 20 }],
+            },
+            ALL_PERMISSIONS,
+            ACTOR,
+        );
+        const othersInRegular = await createGroup(
+            {
+                name: `${PREFIX}NEUTRAL-REGULAR`,
+                is_others: false,
+                members: [{ fg_slug: othersCategory.slug, role: "ANCHOR", mirror_source_fg_slug: null, reference_distribution_percentage: 100, distribution_percentage: 100, safety_percentage: 20 }],
+            },
+            ALL_PERMISSIONS,
+            ACTOR,
+        );
+
+        const summaries = await listGroups({ page: 1, take: 25 });
+        for (const group of [regularInOthers, othersInRegular]) {
+            const detail = await getGroup(group.id);
+            expect(detail.diagnostics).toEqual([
+                expect.objectContaining({
+                    code: "AMBIGUOUS_SUGGESTION",
+                    field: "is_others",
+                    fg_slug: group.members[0]!.fg_slug,
+                }),
+            ]);
+            expect(summaries.items.find((item) => item.id === group.id)?.warning_count).toBe(
+                detail.diagnostics.length,
+            );
+        }
+    });
+
+    test("keeps valid mirror detail and list diagnostics empty", async () => {
+        const anchor = await createFg("PARITY-VALID-A", { edar: 60, acuan: 60 });
+        const mirror = await createFg("PARITY-VALID-B", { edar: 40, acuan: 40 });
+        const group = await createGroup(
+            {
+                name: `${PREFIX}PARITY-VALID`,
+                is_others: false,
+                members: [
+                    { fg_slug: anchor.slug, role: "ANCHOR", mirror_source_fg_slug: null, reference_distribution_percentage: 60, distribution_percentage: 60, safety_percentage: 20 },
+                    { fg_slug: mirror.slug, role: "MIRROR", mirror_source_fg_slug: anchor.slug, reference_distribution_percentage: 40, distribution_percentage: 40, safety_percentage: 20 },
+                ],
+            },
+            ALL_PERMISSIONS,
+            ACTOR,
+        );
+
+        const detail = await getGroup(group.id);
+        const summary = (await listGroups({ page: 1, take: 25 })).items.find(
+            (item) => item.id === group.id,
+        );
+        expect(detail.diagnostics).toEqual([]);
+        expect(summary?.warning_count).toBe(detail.diagnostics.length);
+    });
+
+    test("keeps cycle detail and list warning counts aligned", async () => {
+        const anchor = await createFg("PARITY-CYCLE-A", { edar: 40, acuan: 40 });
+        const first = await createFg("PARITY-CYCLE-B", { edar: 30, acuan: 30 });
+        const second = await createFg("PARITY-CYCLE-C", { edar: 30, acuan: 30 });
+        const group = await createGroup(
+            {
+                name: `${PREFIX}PARITY-CYCLE`,
+                is_others: false,
+                members: [
+                    { fg_slug: anchor.slug, role: "ANCHOR", mirror_source_fg_slug: null, reference_distribution_percentage: 40, distribution_percentage: 40, safety_percentage: 20 },
+                    { fg_slug: first.slug, role: "MIRROR", mirror_source_fg_slug: anchor.slug, reference_distribution_percentage: 30, distribution_percentage: 30, safety_percentage: 20 },
+                    { fg_slug: second.slug, role: "MIRROR", mirror_source_fg_slug: anchor.slug, reference_distribution_percentage: 30, distribution_percentage: 30, safety_percentage: 20 },
+                ],
+            },
+            ALL_PERMISSIONS,
+            ACTOR,
+        );
+        await prisma.$transaction([
+            prisma.finishGoodForecastParam.update({
+                where: { fg_id: first.id },
+                data: { mirror_source_fg_id: second.id },
+            }),
+            prisma.finishGoodForecastParam.update({
+                where: { fg_id: second.id },
+                data: { mirror_source_fg_id: first.id },
+            }),
+        ]);
+
+        const detail = await getGroup(group.id);
+        const summary = (await listGroups({ page: 1, take: 25 })).items.find(
+            (item) => item.id === group.id,
+        );
+        expect(detail.diagnostics.map((item) => item.code)).toEqual([
+            "INVALID_MIRROR_SOURCE",
+        ]);
+        expect(detail.diagnostics[0]?.details.toLowerCase()).toContain("cycle");
+        expect(summary?.warning_count).toBe(detail.diagnostics.length);
+    });
+
+    test("counts self-reference as invalid source and cycle in detail and list", async () => {
+        const anchor = await createFg("PARITY-SELF-A", { edar: 50, acuan: 50 });
+        const mirror = await createFg("PARITY-SELF-B", { edar: 50, acuan: 50 });
+        const group = await createGroup(
+            {
+                name: `${PREFIX}PARITY-SELF`,
+                is_others: false,
+                members: [
+                    { fg_slug: anchor.slug, role: "ANCHOR", mirror_source_fg_slug: null, reference_distribution_percentage: 50, distribution_percentage: 50, safety_percentage: 20 },
+                    { fg_slug: mirror.slug, role: "MIRROR", mirror_source_fg_slug: anchor.slug, reference_distribution_percentage: 50, distribution_percentage: 50, safety_percentage: 20 },
+                ],
+            },
+            ALL_PERMISSIONS,
+            ACTOR,
+        );
+        await prisma.finishGoodForecastParam.update({
+            where: { fg_id: mirror.id },
+            data: { mirror_source_fg_id: mirror.id },
+        });
+
+        const detail = await getGroup(group.id);
+        const summary = (await listGroups({ page: 1, take: 25 })).items.find(
+            (item) => item.id === group.id,
+        );
+        expect(detail.diagnostics.map((item) => item.code)).toEqual([
+            "INVALID_MIRROR_SOURCE",
+            "INVALID_MIRROR_SOURCE",
+        ]);
+        expect(summary?.warning_count).toBe(detail.diagnostics.length);
+    });
+
+    test("treats missing category as one ambiguous warning for both group types", async () => {
+        const groups = [];
+        for (const [suffix, isOthers] of [
+            ["NULL-CATEGORY-REGULAR", false],
+            ["NULL-CATEGORY-OTHERS", true],
+        ] as const) {
+            const fg = await createFg(suffix, {
+                edar: 100,
+                acuan: 100,
+                category: null,
+            });
+            groups.push(
+                await createGroup(
+                    {
+                        name: `${PREFIX}${suffix}`,
+                        is_others: isOthers,
+                        members: [{ fg_slug: fg.slug, role: "ANCHOR", mirror_source_fg_slug: null, reference_distribution_percentage: 100, distribution_percentage: 100, safety_percentage: 20 }],
+                    },
+                    ALL_PERMISSIONS,
+                    ACTOR,
+                ),
+            );
+        }
+
+        const summaries = await listGroups({ page: 1, take: 25 });
+        for (const group of groups) {
+            const detail = await getGroup(group.id);
+            expect(detail.diagnostics.map((item) => item.code)).toEqual([
+                "AMBIGUOUS_SUGGESTION",
+            ]);
+            expect(summaries.items.find((item) => item.id === group.id)?.warning_count).toBe(1);
+        }
+    });
+
+    test("treats whitespace category as ambiguous in detail and list", async () => {
+        const fg = await createFg("WHITESPACE-CATEGORY", {
+            edar: 100,
+            acuan: 100,
+        });
+        await prisma.finishGoodCategory.update({
+            where: { id: fg.category_id! },
+            data: { slug: " ".repeat(20 + fg.id.charCodeAt(0)) },
+        });
+        const group = await createGroup(
+            {
+                name: `${PREFIX}WHITESPACE-CATEGORY`,
+                is_others: false,
+                members: [{ fg_slug: fg.slug, role: "ANCHOR", mirror_source_fg_slug: null, reference_distribution_percentage: 100, distribution_percentage: 100, safety_percentage: 20 }],
+            },
+            ALL_PERMISSIONS,
+            ACTOR,
+        );
+
+        const detail = await getGroup(group.id);
+        const summary = (await listGroups({ page: 1, take: 25 })).items.find(
+            (item) => item.id === group.id,
+        );
+        expect(detail.diagnostics.map((item) => item.code)).toEqual([
+            "AMBIGUOUS_SUGGESTION",
+        ]);
+        expect(summary?.warning_count).toBe(detail.diagnostics.length);
+    });
+
+    test("treats tab and newline category as ambiguous in detail and list", async () => {
+        const fg = await createFg("CONTROL-WHITESPACE-CATEGORY", {
+            edar: 100,
+            acuan: 100,
+        });
+        await prisma.finishGoodCategory.update({
+            where: { id: fg.category_id! },
+            data: { slug: "\t\n\r\f\v" },
+        });
+        const group = await createGroup(
+            {
+                name: `${PREFIX}CONTROL-WHITESPACE-CATEGORY`,
+                is_others: false,
+                members: [{ fg_slug: fg.slug, role: "ANCHOR", mirror_source_fg_slug: null, reference_distribution_percentage: 100, distribution_percentage: 100, safety_percentage: 20 }],
+            },
+            ALL_PERMISSIONS,
+            ACTOR,
+        );
+
+        const detail = await getGroup(group.id);
+        const summary = (await listGroups({ page: 1, take: 25 })).items.find(
+            (item) => item.id === group.id,
+        );
+        expect(detail.diagnostics.map((item) => item.code)).toEqual([
+            "AMBIGUOUS_SUGGESTION",
+        ]);
+        expect(summary?.warning_count).toBe(detail.diagnostics.length);
+    });
+
+    test("keeps a long acyclic mirror chain warning-free in detail and list", async () => {
+        const fgs = await Promise.all(
+            Array.from({ length: 30 }, (_, index) =>
+                createFg(`LONG-CHAIN-${String(index).padStart(2, "0")}`, {
+                    edar: index === 0 ? 3.43 : 3.33,
+                    acuan: index === 0 ? 3.43 : 3.33,
+                    size: 9800 + index,
+                }),
+            ),
+        );
+        const group = await createGroup(
+            {
+                name: `${PREFIX}LONG-CHAIN`,
+                is_others: false,
+                members: fgs.map((fg, index) => ({
+                    fg_slug: fg.slug,
+                    role: index === 0 ? "ANCHOR" as const : "MIRROR" as const,
+                    mirror_source_fg_slug: index === 0 ? null : fgs[0]!.slug,
+                    reference_distribution_percentage: index === 0 ? 3.43 : 3.33,
+                    distribution_percentage: index === 0 ? 3.43 : 3.33,
+                    safety_percentage: 20,
+                })),
+            },
+            ALL_PERMISSIONS,
+            ACTOR,
+        );
+        await prisma.$transaction(
+            fgs.slice(1).map((fg, index) =>
+                prisma.finishGoodForecastParam.update({
+                    where: { fg_id: fg.id },
+                    data: { mirror_source_fg_id: fgs[index]!.id },
+                }),
+            ),
+        );
+
+        const detail = await getGroup(group.id);
+        const summary = (await listGroups({ page: 1, take: 25 })).items.find(
+            (item) => item.id === group.id,
+        );
+        expect(detail.diagnostics).toEqual([]);
+        expect(summary?.warning_count).toBe(0);
+    });
+
+    test("restores exact bootstrap size fixture state during cleanup", async () => {
+        const exactSizes = [2, 100, 110];
+        const before = await prisma.finishGoodSize.findMany({
+            where: { size: { in: exactSizes } },
+            select: { id: true, size: true },
+            orderBy: { size: "asc" },
+        });
+        await Promise.all(
+            exactSizes.map((size) =>
+                createFg(`CLEANUP-SIZE-${size}`, { size }),
+            ),
+        );
+
+        await cleanup();
+
+        expect(
+            await prisma.finishGoodSize.findMany({
+                where: { size: { in: exactSizes } },
+                select: { id: true, size: true },
+                orderBy: { size: "asc" },
+            }),
+        ).toEqual(before);
     });
 
     test("maps normalized-name and membership races without partial writes", async () => {

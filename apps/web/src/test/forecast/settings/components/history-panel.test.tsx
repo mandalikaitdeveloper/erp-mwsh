@@ -203,6 +203,9 @@ describe("HistoryPanel", () => {
         expect(screen.getByText("Aksi")).toBeTruthy();
         expect(screen.getByText("Aktor")).toBeTruthy();
         expect(screen.getByText("Periode")).toBeTruthy();
+        expect(screen.getByRole("textbox", { name: "Aktor" })).toBeTruthy();
+        expect(screen.getByRole("combobox", { name: "Entitas" })).toBeTruthy();
+        expect(screen.getByRole("combobox", { name: "Aksi" })).toBeTruthy();
     });
 
     test("debounced actor input calls setActor", () => {
