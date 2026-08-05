@@ -24,6 +24,25 @@ vi.mock("@/features/forecast/settings/use.settings", () => ({
     useHistoryTableState: () => tableStateMock.value,
 }));
 
+const permissionState = vi.hoisted(() => ({ permissions: new Set<string>() }));
+
+vi.mock("@/features/auth/use.permissions", () => ({
+    usePermissions: () => ({
+        has: (perm: string) => permissionState.permissions.has(perm),
+        hasAny: (perms: string[]) => perms.some((p) => permissionState.permissions.has(p)),
+        hasAll: (perms: string[]) => perms.every((p) => permissionState.permissions.has(p)),
+    }),
+}));
+
+vi.mock("@/features/forecast/settings/components/clear-history-dialog", () => ({
+    ClearHistoryDialog: ({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) =>
+        open ? (
+            <div data-testid="clear-history-dialog">
+                <button onClick={() => onOpenChange(false)}>close-dialog</button>
+            </div>
+        ) : null,
+}));
+
 import { HistoryPanel } from "@/features/forecast/settings/components/history-panel";
 
 const fixtures: ResponseForecastHistoryDTO[] = [
@@ -142,6 +161,7 @@ function queryResult(items: ResponseForecastHistoryDTO[]) {
 describe("HistoryPanel", () => {
     beforeEach(() => {
         vi.clearAllMocks();
+        permissionState.permissions = new Set();
         historyQueryMock.value = queryResult(fixtures);
         tableStateMock.value = {
             ...tableStateMock.value,
@@ -280,5 +300,18 @@ describe("HistoryPanel", () => {
         render(<HistoryPanel />);
         expect(screen.queryByRole("button", { name: /coba lagi/i })).toBeNull();
         expect(refetch).not.toHaveBeenCalled();
+    });
+
+    test("hides the Clear History trigger without the permission", () => {
+        render(<HistoryPanel />);
+        expect(screen.queryByRole("button", { name: /bersihkan riwayat/i })).toBeNull();
+    });
+
+    test("shows the Clear History trigger with forecast:history-clear and opens the dialog", () => {
+        permissionState.permissions.add("forecast:history-clear");
+        render(<HistoryPanel />);
+        const trigger = screen.getByRole("button", { name: /bersihkan riwayat/i });
+        fireEvent.click(trigger);
+        expect(screen.getByTestId("clear-history-dialog")).toBeTruthy();
     });
 });

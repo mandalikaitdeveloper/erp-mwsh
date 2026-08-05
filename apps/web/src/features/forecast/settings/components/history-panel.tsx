@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { ChevronDown, FilterX, History, Search } from "lucide-react";
+import { ChevronDown, FilterX, History, Search, Trash2 } from "lucide-react";
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import {
@@ -29,6 +29,9 @@ import {
 } from "@/features/forecast/settings/use.settings";
 import { SnapshotDiff } from "./history-snapshot-diff";
 import { PanelError, PanelLoading } from "./panel-state";
+import { Can } from "@/components/auth/can";
+import { PERMISSIONS } from "@/shared/permissions";
+import { ClearHistoryDialog } from "./clear-history-dialog";
 
 function formatDate(value: Date | string | null | undefined): string {
   if (value === null || value === undefined || value === "") return "—";
@@ -164,6 +167,7 @@ export function HistoryPanel() {
     isError,
   } = useHistoryQuery(queryParams);
   const [expandedId, setExpandedId] = useState<number | null>(null);
+  const [clearOpen, setClearOpen] = useState(false);
 
   if (isLoading) {
     return (
@@ -204,6 +208,18 @@ export function HistoryPanel() {
             Riwayat perubahan pengaturan, grup, growth, dan bootstrap.
           </p>
         </div>
+        <Can perm={PERMISSIONS.forecast.historyClear}>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="ml-auto shrink-0 border-destructive/30 text-destructive hover:bg-destructive/10"
+            onClick={() => setClearOpen(true)}
+          >
+            <Trash2 className="mr-1.5 size-3.5" />
+            Bersihkan Riwayat
+          </Button>
+        </Can>
       </CardHeader>
 
       {/* Filters */}
@@ -342,6 +358,7 @@ export function HistoryPanel() {
           />
         </CardContent>
       )}
+      <ClearHistoryDialog open={clearOpen} onOpenChange={setClearOpen} />
     </Card>
   );
 }
