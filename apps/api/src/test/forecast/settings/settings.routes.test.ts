@@ -44,6 +44,7 @@ let edarToken: string;
 let acuanEdarToken: string;
 let settingsAcuanToken: string;
 let allToken: string;
+let historyClearToken: string;
 
 const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
 const json = (token: string) => ({ ...auth(token), "content-type": "application/json" });
@@ -157,7 +158,7 @@ beforeAll(async () => {
         is_system: isSystem,
         email: systemAccount ? "superadmin@test.local" : ACTOR,
     });
-    [systemToken, noPermToken, readToken, settingsToken, acuanToken, edarToken, acuanEdarToken, settingsAcuanToken, allToken] = await Promise.all([
+    [systemToken, noPermToken, readToken, settingsToken, acuanToken, edarToken, acuanEdarToken, settingsAcuanToken, allToken, historyClearToken] = await Promise.all([
         mint([], true, true),
         mint([]),
         mint(["forecast:read"]),
@@ -167,6 +168,7 @@ beforeAll(async () => {
         mint(["forecast:read", "forecast:acuan-manage", "forecast:edar-manage"]),
         mint(["forecast:read", "forecast:settings", "forecast:acuan-manage"]),
         mint(["forecast:read", "forecast:settings", "forecast:acuan-manage", "forecast:edar-manage"]),
+        mint(["forecast:read", "forecast:history-clear"]),
     ]);
 });
 
@@ -187,6 +189,7 @@ const endpointCases = [
     { name: "percentage read", path: `${BASE}/percentages?year=2095`, method: "GET", denied: () => noPermToken },
     { name: "percentage update", path: `${BASE}/percentages`, method: "PUT", denied: () => readToken, body: { year: 2095, values: [] } },
     { name: "history", path: `${BASE}/history`, method: "GET", denied: () => noPermToken },
+    { name: "history clear", path: `${BASE}/history/clear`, method: "POST", denied: () => readToken, body: { mode: "all" } },
 ] as const;
 
 describe("forecast settings route authentication and explicit permissions", () => {
@@ -692,5 +695,53 @@ describe("forecast settings options, bootstrap, percentages, and history routes"
         expect(confirm.status).toBe(201);
 
         expect(await snapshot()).toEqual(before);
+    });
+
+    test("clears history: olderThan removes stale rows, all removes the rest, both return the deleted count", async () => {
+        const now = new Date();
+        const old = new Date(now.getTime() - 40 * 24 * 60 * 60 * 1000);
+        const recent = new Date(now.getTime() - 5 * 24 * 60 * 60 * 1000);
+        await prisma.forecastConfigHistory.createMany({
+            data: [
+                { entity_type: "SETTINGS", action: "UPDATE", actor_email: ACTOR, created_at: old },
+                { entity_type: "SETTINGS", action: "UPDATE", actor_email: ACTOR, created_at: old },
+                { entity_type: "SETTINGS", action: "UPDATE", actor_email: ACTOR, created_at: recent },
+            ],
+        });
+
+        const olderThanResponse = await app.request(`${BASE}/history/clear`, {
+            method: "POST",
+            headers: json(historyClearToken),
+            body: JSON.stringify({ mode: "olderThan", days: 30 }),
+        });
+        expect(olderThanResponse.status).toBe(200);
+        expect((await olderThanResponse.json()).data.count).toBe(2);
+        expect(await prisma.forecastConfigHistory.count({ where: { actor_email: ACTOR } })).toBe(1);
+        expect((await latestActivity("DELETE"))?.description).toContain("Cleared 2 forecast config history");
+
+        const allResponse = await app.request(`${BASE}/history/clear`, {
+            method: "POST",
+            headers: json(historyClearToken),
+            body: JSON.stringify({ mode: "all" }),
+        });
+        expect(allResponse.status).toBe(200);
+        expect((await allResponse.json()).data.count).toBeGreaterThanOrEqual(1);
+        expect(await prisma.forecastConfigHistory.count()).toBe(0);
+    });
+
+    test("history clear validates the request body", async () => {
+        const invalidDays = await app.request(`${BASE}/history/clear`, {
+            method: "POST",
+            headers: json(historyClearToken),
+            body: JSON.stringify({ mode: "olderThan", days: 0 }),
+        });
+        expect(invalidDays.status).toBe(422);
+
+        const unknownMode = await app.request(`${BASE}/history/clear`, {
+            method: "POST",
+            headers: json(historyClearToken),
+            body: JSON.stringify({ mode: "someday" }),
+        });
+        expect(unknownMode.status).toBe(422);
     });
 });

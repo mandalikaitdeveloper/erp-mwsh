@@ -17,6 +17,7 @@ test("forecast settings service exposes the Task 5 functional API", async () => 
     expect(service).not.toBeNull();
     expect(Object.keys(service ?? {}).sort()).toEqual(
         [
+            "clearHistory",
             "confirmBootstrap",
             "createGroup",
             "deleteGroup",
