@@ -23,7 +23,7 @@ import {
 } from "./index.ts";
 
 describe("Forecast Settings contracts", () => {
-  test("accepts MODEL and rejects PERCENTAGE for global updates", () => {
+  test("accepts both MODEL and PERCENTAGE for global updates", () => {
     expect(ForecastMethodEnumSchema.parse("MODEL")).toBe("MODEL");
     expect(ForecastMethodEnumSchema.parse("PERCENTAGE")).toBe("PERCENTAGE");
     expect(RequestForecastSettingSchema.safeParse({
@@ -34,6 +34,12 @@ describe("Forecast Settings contracts", () => {
     }).success).toBe(true);
     expect(RequestForecastSettingSchema.safeParse({
       forecast_method: "PERCENTAGE",
+      use_lead_time: true,
+      sales_history_months: 3,
+      safety_window_months: 4,
+    }).success).toBe(true);
+    expect(RequestForecastSettingSchema.safeParse({
+      forecast_method: "UNKNOWN",
       use_lead_time: true,
       sales_history_months: 3,
       safety_window_months: 4,
