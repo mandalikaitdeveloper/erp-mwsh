@@ -162,8 +162,6 @@ export function HistoryPanel() {
     meta,
     isLoading,
     isError,
-    refetch,
-    isFetching,
   } = useHistoryQuery(queryParams);
   const [expandedId, setExpandedId] = useState<number | null>(null);
 
@@ -184,8 +182,6 @@ export function HistoryPanel() {
         title="Audit History"
         description="Riwayat perubahan pengaturan, grup, growth, dan bootstrap."
         message="Riwayat konfigurasi gagal dimuat."
-        onRetry={() => void refetch()}
-        isRetrying={isFetching}
       />
     );
   }

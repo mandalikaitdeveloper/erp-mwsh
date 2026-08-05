@@ -117,11 +117,11 @@ describe("GlobalSettingsPanel", () => {
         expect(container.querySelectorAll('[data-slot="skeleton"]').length).toBeGreaterThan(0);
     });
 
-    test("shows an error state with a retry action that refetches", () => {
+    test("shows an error state without a retry action", () => {
         globalQueryState.isError = true;
         render(<GlobalSettingsPanel />, { wrapper });
         expect(screen.getByText("Pengaturan global gagal dimuat.")).toBeTruthy();
-        fireEvent.click(screen.getByRole("button", { name: /coba lagi/i }));
-        expect(globalQueryState.refetch).toHaveBeenCalled();
+        expect(screen.queryByRole("button", { name: /coba lagi/i })).toBeNull();
+        expect(globalQueryState.refetch).not.toHaveBeenCalled();
     });
 });

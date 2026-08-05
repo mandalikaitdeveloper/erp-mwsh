@@ -23,7 +23,7 @@ const MAX_YEAR = FORECAST_PERCENTAGE_YEAR_MAX;
 
 export function PercentageGrid() {
     const [year, setYear] = useState(() => new Date().getFullYear());
-    const { data: percentages, isLoading, isError, refetch, isFetching } = usePercentages({ year });
+    const { data: percentages, isLoading, isError } = usePercentages({ year });
     const updatePercentages = useFormSettingsPercentages();
     const { has } = usePermissions();
     const canWrite = has(PERMISSIONS.forecast.settingsManage);
@@ -110,8 +110,6 @@ export function PercentageGrid() {
                 title="Growth Bulanan"
                 description="Asumsi pertumbuhan bulanan dalam persen."
                 message="Data growth bulanan gagal dimuat."
-                onRetry={() => void refetch()}
-                isRetrying={isFetching}
             />
         );
     }

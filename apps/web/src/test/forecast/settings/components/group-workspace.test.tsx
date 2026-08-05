@@ -238,12 +238,12 @@ describe("GroupWorkspace", () => {
         expect(container.querySelectorAll('[data-slot="skeleton"]').length).toBeGreaterThan(0);
     });
 
-    test("shows an error state with a retry action that refetches the group list", () => {
+    test("shows an error state without a retry action", () => {
         groupsQueryState.isError = true;
         render(<GroupWorkspace />, { wrapper });
         expect(screen.getByText("Grup FG gagal dimuat.")).toBeTruthy();
-        fireEvent.click(screen.getByRole("button", { name: /coba lagi/i }));
-        expect(groupsQueryState.refetch).toHaveBeenCalled();
+        expect(screen.queryByRole("button", { name: /coba lagi/i })).toBeNull();
+        expect(groupsQueryState.refetch).not.toHaveBeenCalled();
     });
 
     test("shows a conflict banner with reload and keep options on a 409 update", () => {

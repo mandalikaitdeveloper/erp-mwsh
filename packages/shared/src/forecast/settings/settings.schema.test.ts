@@ -112,6 +112,8 @@ describe("Forecast Settings contracts", () => {
   test.each(["GROUP", "BOOTSTRAP"] as const)("accepts 200 in %s history snapshots", (kind) => {
     const members = [{
       fg_slug: "fg-100",
+      fg_code: "FG100",
+      fg_name: "EDP 100",
       role: "ANCHOR" as const,
       mirror_source_fg_slug: null,
       reference_distribution_percentage: 200,
@@ -123,6 +125,25 @@ describe("Forecast Settings contracts", () => {
       : { kind, groups: [{ name: "EDP 100", is_others: false, members }] };
 
     expect(ForecastConfigSnapshotSchema.safeParse(snapshot).success).toBe(true);
+  });
+
+  test("history member snapshots may carry display labels for UI diffs", () => {
+    expect(ForecastConfigSnapshotSchema.safeParse({
+      kind: "GROUP",
+      name: "EDP 100",
+      is_others: false,
+      version: 1,
+      members: [{
+        fg_slug: "fg-100",
+        fg_code: "FG100",
+        fg_name: "Parfum EDP 100",
+        role: "ANCHOR",
+        mirror_source_fg_slug: null,
+        reference_distribution_percentage: 100,
+        distribution_percentage: 100,
+        safety_percentage: 20,
+      }],
+    }).success).toBe(true);
   });
 
   test("composes group create and update variants only at the consumer", () => {

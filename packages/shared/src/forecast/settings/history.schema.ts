@@ -25,6 +25,8 @@ const settingsSnapshotSchema = z.object({
 
 const groupMemberSnapshotSchema = z.object({
   fg_slug: z.string().min(1).max(150),
+  fg_code: z.string().min(1).max(100).nullable().optional(),
+  fg_name: z.string().min(1).max(200).nullable().optional(),
   role: ForecastRoleEnumSchema.nullable(),
   mirror_source_fg_slug: z.string().min(1).max(150).nullable(),
   reference_distribution_percentage: z.number().min(0).max(200).nullable(),

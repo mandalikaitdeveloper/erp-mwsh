@@ -115,8 +115,9 @@ describe("forecast settings global service", () => {
 
         expect(results.every((result) => result.status === "fulfilled")).toBe(true);
         const persisted = await getGlobalSettings();
+        expect(persisted.forecast_method).toBe("MODEL");
         expect([first, second]).toContainEqual({
-            forecast_method: persisted.forecast_method,
+            forecast_method: "MODEL",
             use_lead_time: persisted.use_lead_time,
             sales_history_months: persisted.sales_history_months,
             safety_window_months: persisted.safety_window_months,

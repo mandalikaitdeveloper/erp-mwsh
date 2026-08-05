@@ -210,19 +210,18 @@ describe("PercentageGrid", () => {
         expect(container.querySelectorAll('[data-slot="skeleton"]')).toHaveLength(0);
     });
 
-    test("shows an error state with a retry action that refetches", () => {
+    test("shows an error state without a retry action", () => {
         percentagesQueryState.isError = true;
         render(<PercentageGrid />, { wrapper });
         expect(screen.getByText("Data growth bulanan gagal dimuat.")).toBeTruthy();
-        fireEvent.click(screen.getByRole("button", { name: /coba lagi/i }));
-        expect(percentagesQueryState.refetch).toHaveBeenCalled();
+        expect(screen.queryByRole("button", { name: /coba lagi/i })).toBeNull();
+        expect(percentagesQueryState.refetch).not.toHaveBeenCalled();
     });
 
-    test("disables the retry action while retrying", () => {
+    test("does not show a retry action while refetching after an error", () => {
         percentagesQueryState.isError = true;
         percentagesQueryState.isFetching = true;
         render(<PercentageGrid />, { wrapper });
-        const retryButton = screen.getByRole("button", { name: /memuat ulang/i }) as HTMLButtonElement;
-        expect(retryButton.disabled).toBe(true);
+        expect(screen.queryByRole("button", { name: /memuat ulang/i })).toBeNull();
     });
 });

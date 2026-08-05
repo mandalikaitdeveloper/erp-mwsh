@@ -65,6 +65,8 @@ const fixtures: ResponseForecastHistoryDTO[] = [
             members: [
                 {
                     fg_slug: "parfum-100",
+                    fg_code: "FG100",
+                    fg_name: "Parfum 100ml",
                     role: "ANCHOR",
                     mirror_source_fg_slug: null,
                     reference_distribution_percentage: 100,
@@ -91,6 +93,8 @@ const fixtures: ResponseForecastHistoryDTO[] = [
             members: [
                 {
                     fg_slug: "parfum-100",
+                    fg_code: "FG100",
+                    fg_name: "Parfum 100ml",
                     role: "ANCHOR",
                     mirror_source_fg_slug: null,
                     reference_distribution_percentage: 50,
@@ -107,6 +111,8 @@ const fixtures: ResponseForecastHistoryDTO[] = [
             members: [
                 {
                     fg_slug: "parfum-100",
+                    fg_code: "FG100",
+                    fg_name: "Parfum 100ml",
                     role: "MIRROR",
                     mirror_source_fg_slug: "parfum-hampers",
                     reference_distribution_percentage: 60,
@@ -177,17 +183,18 @@ describe("HistoryPanel", () => {
         // Third row (index 2) is the GROUP UPDATE fixture where only member fields change.
         fireEvent.click(screen.getAllByRole("button", { name: /perluas detail/i })[2]!);
         // Field labels for the changed member are present.
-        expect(screen.getByText(/parfum-100 · EDAR/i)).toBeTruthy();
-        expect(screen.getByText(/parfum-100 · ACUAN/i)).toBeTruthy();
-        expect(screen.getByText(/parfum-100 · Peran/i)).toBeTruthy();
-        expect(screen.getByText(/parfum-100 · Sumber Mirror/i)).toBeTruthy();
+        expect(screen.getByText(/FG100 - Parfum 100ml · EDAR/i)).toBeTruthy();
+        expect(screen.getByText(/FG100 - Parfum 100ml · ACUAN/i)).toBeTruthy();
+        expect(screen.getByText(/FG100 - Parfum 100ml · Peran/i)).toBeTruthy();
+        expect(screen.getByText(/FG100 - Parfum 100ml · Sumber Mirror/i)).toBeTruthy();
+        expect(screen.queryByText(/parfum-100 · EDAR/i)).toBeNull();
         // EDAR 50 -> 75 is visible on both sides even though the slug list is unchanged.
         expect(screen.getAllByText("50%").length).toBeGreaterThan(0);
         expect(screen.getByText("75%")).toBeTruthy();
         // Role and mirror source changes surface.
         expect(screen.getByText("ANCHOR")).toBeTruthy();
         expect(screen.getByText("MIRROR")).toBeTruthy();
-        expect(screen.getByText("parfum-hampers")).toBeTruthy();
+        expect(screen.queryByText("parfum-hampers")).toBeNull();
     });
 
     test("renders filter controls", () => {
@@ -264,11 +271,11 @@ describe("HistoryPanel", () => {
         expect(container.querySelectorAll('[data-slot="skeleton"]').length).toBeGreaterThan(0);
     });
 
-    test("error state retry action refetches the history query", () => {
+    test("error state does not expose a retry action", () => {
         const refetch = vi.fn();
         historyQueryMock.value = { ...queryResult([]), isError: true, refetch };
         render(<HistoryPanel />);
-        fireEvent.click(screen.getByRole("button", { name: /coba lagi/i }));
-        expect(refetch).toHaveBeenCalled();
+        expect(screen.queryByRole("button", { name: /coba lagi/i })).toBeNull();
+        expect(refetch).not.toHaveBeenCalled();
     });
 });

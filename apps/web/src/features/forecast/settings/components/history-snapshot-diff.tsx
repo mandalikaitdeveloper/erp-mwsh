@@ -23,16 +23,26 @@ function formatRole(role: SnapshotMember["role"]): string {
     return role ?? MISSING;
 }
 
-function formatMirror(source: string | null): string {
-    return source ?? MISSING;
+function formatMirror(source: string | null, labelBySlug: Map<string, string>): string {
+    if (!source) return MISSING;
+    return labelBySlug.get(source) ?? "Finish Good";
+}
+
+function memberLabel(member: SnapshotMember): string {
+    const code = member.fg_code?.trim();
+    const name = member.fg_name?.trim();
+    if (code && name) return `${code} - ${name}`;
+    if (code) return code;
+    if (name) return name;
+    return "Finish Good";
 }
 
 /** Expand one member into per-field rows so role, mirror source, ACUAN, EDAR, and SAFETY changes are visible. */
-function memberRows(prefix: string, member: SnapshotMember): SnapshotValueRow[] {
-    const label = `${prefix}${member.fg_slug}`;
+function memberRows(prefix: string, member: SnapshotMember, labelBySlug: Map<string, string>): SnapshotValueRow[] {
+    const label = `${prefix}${memberLabel(member)}`;
     return [
         { label: `${label} · Peran`, value: formatRole(member.role) },
-        { label: `${label} · Sumber Mirror`, value: formatMirror(member.mirror_source_fg_slug) },
+        { label: `${label} · Sumber Mirror`, value: formatMirror(member.mirror_source_fg_slug, labelBySlug) },
         { label: `${label} · ACUAN`, value: formatPercent(member.reference_distribution_percentage) },
         { label: `${label} · EDAR`, value: formatPercent(member.distribution_percentage) },
         { label: `${label} · SAFETY`, value: formatPercent(member.safety_percentage) },
@@ -48,14 +58,16 @@ function snapshotRows(snapshot: ForecastConfigSnapshotDTO): SnapshotValueRow[] {
                 { label: "Riwayat Penjualan", value: `${snapshot.sales_history_months} bulan` },
                 { label: "Window Safety", value: `${snapshot.safety_window_months} bulan` },
             ];
-        case "GROUP":
+        case "GROUP": {
+            const groupLabelBySlug = new Map(snapshot.members.map((member) => [member.fg_slug, memberLabel(member)]));
             return [
                 { label: "Nama Grup", value: snapshot.name },
                 { label: "Tipe", value: snapshot.is_others ? "Others" : "Reguler" },
                 { label: "Versi", value: String(snapshot.version) },
                 { label: "Jumlah Anggota", value: String(snapshot.members.length) },
-                ...snapshot.members.flatMap((member) => memberRows("", member)),
+                ...snapshot.members.flatMap((member) => memberRows("", member, groupLabelBySlug)),
             ];
+        }
         case "PERCENTAGE":
             return snapshot.entries.length === 0
                 ? [{ label: "Periode", value: "(kosong)" }]
@@ -66,11 +78,14 @@ function snapshotRows(snapshot: ForecastConfigSnapshotDTO): SnapshotValueRow[] {
         case "BOOTSTRAP":
             return snapshot.groups.length === 0
                 ? [{ label: "Grup", value: "(kosong)" }]
-                : snapshot.groups.flatMap((group) => [
-                      { label: `${group.name} · Tipe`, value: group.is_others ? "Others" : "Reguler" },
-                      { label: `${group.name} · Jumlah Anggota`, value: String(group.members.length) },
-                      ...group.members.flatMap((member) => memberRows(`${group.name} / `, member)),
-                  ]);
+                : snapshot.groups.flatMap((group) => {
+                      const labelBySlug = new Map(group.members.map((member) => [member.fg_slug, memberLabel(member)]));
+                      return [
+                          { label: `${group.name} · Tipe`, value: group.is_others ? "Others" : "Reguler" },
+                          { label: `${group.name} · Jumlah Anggota`, value: String(group.members.length) },
+                          ...group.members.flatMap((member) => memberRows(`${group.name} / `, member, labelBySlug)),
+                      ];
+                  });
     }
 }
 

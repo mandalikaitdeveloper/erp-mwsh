@@ -19,7 +19,7 @@ interface GlobalSettingsFormValues {
 }
 
 export function GlobalSettingsPanel() {
-    const { data: setting, isLoading, isError, refetch, isFetching } = useGlobalSettings();
+    const { data: setting, isLoading, isError } = useGlobalSettings();
     const updateSettings = useFormSettingsGlobal();
 
     const form = useForm<GlobalSettingsFormValues>({
@@ -57,8 +57,6 @@ export function GlobalSettingsPanel() {
                 title="Global & Engine"
                 description="Konfigurasi metode forecast dan jendela waktu."
                 message="Pengaturan global gagal dimuat."
-                onRetry={() => void refetch()}
-                isRetrying={isFetching}
             />
         );
     }

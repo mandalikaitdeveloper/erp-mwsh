@@ -1,6 +1,5 @@
-import { RotateCcw, type LucideIcon } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 
 interface PanelLoadingProps {
@@ -42,16 +41,9 @@ interface PanelErrorProps {
     title: string;
     description: string;
     message: string;
-    onRetry: () => void;
-    isRetrying: boolean;
 }
 
-/**
- * Panel-level query error with an explicit retry action (design §12.6). The
- * panel chrome (icon/title) stays mounted so the selected workspace section is
- * preserved while the user retries the failed query.
- */
-export function PanelError({ icon: Icon, title, description, message, onRetry, isRetrying }: PanelErrorProps) {
+export function PanelError({ icon: Icon, title, description, message }: PanelErrorProps) {
     return (
         <Card className="rounded-md border-border shadow-none">
             <CardHeader className="flex flex-row items-center gap-3 p-6">
@@ -64,20 +56,7 @@ export function PanelError({ icon: Icon, title, description, message, onRetry, i
                 </div>
             </CardHeader>
             <CardContent className="border-t border-border p-6">
-                <div className="flex flex-col items-start gap-3">
-                    <p className="text-sm text-destructive">{message}</p>
-                    <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={onRetry}
-                        disabled={isRetrying}
-                        className="h-8 text-xs"
-                    >
-                        <RotateCcw className="mr-1 size-3.5" />
-                        {isRetrying ? "Memuat ulang..." : "Coba Lagi"}
-                    </Button>
-                </div>
+                <p className="text-sm text-destructive">{message}</p>
             </CardContent>
         </Card>
     );

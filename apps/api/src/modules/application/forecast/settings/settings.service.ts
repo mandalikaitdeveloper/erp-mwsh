@@ -48,6 +48,8 @@ type ForecastSettingsPermissions = {
 };
 type GroupMemberInput = {
     fg_slug: string;
+    fg_code?: string | null;
+    fg_name?: string | null;
     role: "ANCHOR" | "MIRROR" | "FULL_ATOM" | "INDEPENDENT" | null;
     mirror_source_fg_slug: string | null;
     reference_distribution_percentage: number | null;
@@ -97,7 +99,9 @@ function memberSnapshot(
 ): ForecastConfigSnapshotDTO["kind"] extends never
     ? never
     : {
-          fg_slug: string;
+           fg_slug: string;
+          fg_code?: string | null;
+          fg_name?: string | null;
           role: GroupMemberInput["role"];
           mirror_source_fg_slug: string | null;
           reference_distribution_percentage: number | null;
@@ -106,6 +110,8 @@ function memberSnapshot(
       } {
     return {
         fg_slug: member.fg_slug,
+        fg_code: member.fg_code,
+        fg_name: member.fg_name,
         role: member.role,
         mirror_source_fg_slug: member.mirror_source_fg_slug,
         reference_distribution_percentage:
@@ -309,6 +315,8 @@ function inputMembers(group: GroupRow): GroupMemberInput[] {
     );
     return group.members.map((member) => ({
         fg_slug: member.fg.slug,
+        fg_code: member.fg.code,
+        fg_name: member.fg.name,
         role: member.forecast_role,
         mirror_source_fg_slug: member.mirror_source_fg_id
             ? (slugById.get(member.mirror_source_fg_id) ?? null)
@@ -731,6 +739,8 @@ async function persistGroup(
         version: result.version,
         members: result.members.map((item) => ({
             fg_slug: item.fg_slug,
+            fg_code: item.fg_code,
+            fg_name: item.fg_name,
             role: item.role,
             mirror_source_fg_slug: item.mirror_source_fg_slug,
             reference_distribution_percentage:

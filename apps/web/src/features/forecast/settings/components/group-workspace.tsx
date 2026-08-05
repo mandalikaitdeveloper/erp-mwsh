@@ -28,7 +28,7 @@ import type { ResponseForecastFgOptionDTO } from "@erp/shared/forecast/settings/
 
 export function GroupWorkspace() {
     const { queryParams, search: groupSearch, setSearch, setPage, setPageSize } = useGroupTableState();
-    const { data: groups, meta: groupsMeta, isLoading, isError, refetch, isFetching } = useGroupsQuery(queryParams);
+    const { data: groups, meta: groupsMeta, isLoading, isError } = useGroupsQuery(queryParams);
     const [selectedId, setSelectedId] = useState<string | null>(null);
     const { data: selectedGroup, refetch: refetchGroup } = useGroup(selectedId ?? undefined);
     const { create, update, remove } = useFormSettingsGroup();
@@ -198,8 +198,6 @@ export function GroupWorkspace() {
                 title="Grup FG"
                 description="Kelola grup Finish Good untuk forecast."
                 message="Grup FG gagal dimuat."
-                onRetry={() => void refetch()}
-                isRetrying={isFetching}
             />
         );
     }
