@@ -21,6 +21,7 @@ const deleteGroupMock = vi.fn();
 const updatePercentagesMock = vi.fn();
 const previewBootstrapMock = vi.fn();
 const confirmBootstrapMock = vi.fn();
+const clearHistoryMock = vi.fn();
 
 vi.mock("@/features/forecast/settings/settings.service", () => ({
     getGlobalSettings: (...a: unknown[]) => getGlobalSettingsMock(...a),
@@ -36,6 +37,7 @@ vi.mock("@/features/forecast/settings/settings.service", () => ({
     updatePercentages: (...a: unknown[]) => updatePercentagesMock(...a),
     previewBootstrap: (...a: unknown[]) => previewBootstrapMock(...a),
     confirmBootstrap: (...a: unknown[]) => confirmBootstrapMock(...a),
+    clearHistory: (...a: unknown[]) => clearHistoryMock(...a),
 }));
 
 const navigateMock = vi.fn();
@@ -51,6 +53,7 @@ import {
     useFormSettingsGroup,
     useFormSettingsPercentages,
     useActionSettingsBootstrap,
+    useActionClearHistory,
     useGlobalSettings,
     useGroups,
     useGroup,
@@ -211,6 +214,21 @@ describe("useActionSettingsBootstrap", () => {
         });
         await waitFor(() => expect(result.current.confirm.isSuccess).toBe(true));
         expect(qc.getQueryState(settingsKeys.groups({ page: 1, take: 25 }))?.isInvalidated).toBe(true);
+    });
+});
+
+describe("useActionClearHistory", () => {
+    it("invalidates the history key on success", async () => {
+        clearHistoryMock.mockResolvedValueOnce({ count: 2 });
+        const { qc, wrapper } = makeWrapper();
+        qc.setQueryData(settingsKeys.history({ page: 1, take: 25 }), { items: [], total: 0, page: 1, take: 25, query: {} });
+        const { result } = renderHook(() => useActionClearHistory(), { wrapper });
+        act(() => {
+            result.current.mutate({ mode: "all" });
+        });
+        await waitFor(() => expect(result.current.isSuccess).toBe(true));
+        expect(clearHistoryMock).toHaveBeenCalledWith({ mode: "all" });
+        expect(qc.getQueryState(settingsKeys.history({ page: 1, take: 25 }))?.isInvalidated).toBe(true);
     });
 });
 

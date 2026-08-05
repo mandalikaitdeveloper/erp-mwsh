@@ -19,6 +19,7 @@ import {
 import {
     QueryForecastHistorySchema,
     type QueryForecastHistoryDTO,
+    type RequestForecastHistoryClearDTO,
 } from "@erp/shared/forecast/settings/history.schema";
 import type {
     RequestForecastBootstrapCandidateDTO,
@@ -30,6 +31,7 @@ import type {
 } from "@erp/shared/forecast/settings/fg-option.schema";
 import type { ResponseForecastPercentageDTO } from "@erp/shared/forecast/settings/percentage.schema";
 import type { RequestForecastSettingDTO, ResponseForecastSettingDTO } from "@erp/shared/forecast/settings/settings.schema";
+import type { ResponseForecastCountDTO } from "@erp/shared/forecast/forecast.schema";
 import { settingsQueries, settingsKeys } from "./settings.queries";
 import * as settingsService from "./settings.service";
 
@@ -257,6 +259,23 @@ export function useActionSettingsBootstrap() {
     });
 
     return { preview, confirm };
+}
+
+/* ─── ACTION: CLEAR HISTORY ─────────────────────────────────────────────────── */
+
+export function useActionClearHistory() {
+    const setNotif = useSetAtom(notificationAtom);
+    const setError = useSetAtom(errorAtom);
+    const qc = useQueryClient();
+
+    return useMutation<ResponseForecastCountDTO, ApiClientError, RequestForecastHistoryClearDTO>({
+        mutationFn: (body) => settingsService.clearHistory(body),
+        onSuccess: (result) => {
+            setNotif({ title: "Riwayat Konfigurasi", message: `${result.count} riwayat berhasil dihapus` });
+            qc.invalidateQueries({ queryKey: [...settingsKeys.all, "history"], type: "all" });
+        },
+        onError: (err) => setError({ message: err.message || "Gagal menghapus riwayat konfigurasi" }),
+    });
 }
 
 /* ─── TABLE STATE: GROUPS ──────────────────────────────────────────────────── */
