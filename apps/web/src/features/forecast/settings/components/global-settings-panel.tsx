@@ -156,11 +156,11 @@ export function GlobalSettingsPanel() {
                                 className={cn(
                                     "h-auto w-full justify-start gap-2 border px-4 py-2.5 sm:w-auto",
                                     methodUI === "MODEL"
-                                        ? "border-primary/30 bg-primary/15 text-primary shadow-[inset_2px_0_0_var(--primary)] hover:text-primary-foreground"
+                                        ? "border-primary bg-primary text-primary-foreground shadow-[inset_2px_0_0_var(--primary-foreground)] hover:bg-primary/90"
                                         : "border-transparent text-muted-foreground hover:border-primary/20 hover:bg-primary hover:text-white",
                                 )}
                             >
-                                <div className={cn("size-2 rounded-full", methodUI === "MODEL" ? "bg-primary" : "bg-muted-foreground")} />
+                                <div className={cn("size-2 rounded-full", methodUI === "MODEL" ? "bg-primary-foreground" : "bg-muted-foreground")} />
                                 <span className="text-sm font-bold">MODEL</span>
                             </Button>
                             <Button
@@ -171,7 +171,7 @@ export function GlobalSettingsPanel() {
                                 className={cn(
                                     "h-auto w-full justify-start gap-2 border px-4 py-2.5 sm:w-auto",
                                     methodUI === "PERCENTAGE"
-                                        ? "border-primary/30 bg-primary/15 text-primary shadow-[inset_2px_0_0_var(--primary)] hover:text-primary-foreground"
+                                        ? "border-primary bg-primary text-primary-foreground shadow-[inset_2px_0_0_var(--primary-foreground)] hover:bg-primary/90"
                                         : "border-transparent text-muted-foreground hover:border-primary/20 hover:bg-primary hover:text-white",
                                 )}
                             >
