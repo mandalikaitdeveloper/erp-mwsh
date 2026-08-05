@@ -22,6 +22,49 @@ const MONTH_OPTIONS: Option[] = Array.from({ length: 12 }, (_, i) => {
     return { value: month, label: String(month) };
 });
 
+const FORECAST_MODEL_OPTIONS: Array<{ value: string; label: string; description: string }> = [
+    {
+        value: "SIMPLE_MOVING_AVERAGE",
+        label: "Simple Moving Average",
+        description: "Rata-rata sederhana dari N bulan terakhir. Cocok untuk permintaan stabil tanpa tren.",
+    },
+    {
+        value: "WEIGHTED_MOVING_AVERAGE",
+        label: "Weighted Moving Average",
+        description: "Rata-rata berbobot dengan bulan terdekat mendapat bobot lebih besar.",
+    },
+    {
+        value: "EXPONENTIAL_SMOOTHING",
+        label: "Exponential Smoothing",
+        description: "Memperhatikan seluruh riwayat dengan bobot meluruh secara eksponensial.",
+    },
+    {
+        value: "HOLT_WINTERS",
+        label: "Holt-Winters",
+        description: "Memodelkan tren dan musim (seasonality) pada data historis.",
+    },
+    {
+        value: "LINEAR_REGRESSION",
+        label: "Linear Regression",
+        description: "Proyeksi garis tren linier berdasarkan waktu.",
+    },
+    {
+        value: "ETS",
+        label: "ETS (Error Trend Seasonality)",
+        description: "Keluarga model eksponensial dengan komponen error, tren, dan musim.",
+    },
+    {
+        value: "THETA",
+        label: "Theta Method",
+        description: "Dekomposisi deret waktu menjadi garis tren dengan pelandaian (flattening).",
+    },
+    {
+        value: "AUTO",
+        label: "Auto",
+        description: "Sistem memilih model terbaik secara otomatis dari metrik akurasi.",
+    },
+];
+
 export function GlobalSettingsPanel() {
     const { data: setting, isLoading, isError } = useGlobalSettings();
     const updateSettings = useFormSettingsGlobal();
@@ -123,6 +166,29 @@ export function GlobalSettingsPanel() {
                         <p className="mt-3 text-[10px] italic text-muted-foreground">
                             Engine PERCENTAGE sedang dalam pengembangan dan akan tersedia di rilis mendatang.
                         </p>
+
+                        {form.watch("forecast_method") === "MODEL" && (
+                            <div className="mt-4 border-t border-border pt-4">
+                                <span className="block text-[10px] font-extrabold uppercase text-muted-foreground">
+                                    Model Forecast
+                                </span>
+                                <ul className="mt-3 flex flex-col gap-2">
+                                    {FORECAST_MODEL_OPTIONS.map((model) => (
+                                        <li
+                                            key={model.value}
+                                            className="rounded-md border border-border bg-muted/40 p-3"
+                                        >
+                                            <div className="text-sm font-bold text-foreground">
+                                                {model.label}
+                                            </div>
+                                            <p className="mt-0.5 text-[11px] text-muted-foreground">
+                                                {model.description}
+                                            </p>
+                                        </li>
+                                    ))}
+                                </ul>
+                            </div>
+                        )}
                     </section>
 
                     {/* Windows */}
