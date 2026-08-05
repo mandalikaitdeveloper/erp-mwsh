@@ -8,21 +8,24 @@ import type { ForecastSettingsSection } from "@/features/forecast/settings/use.s
 interface SettingsSidebarProps {
     section: ForecastSettingsSection;
     onSectionChange: (section: ForecastSettingsSection) => void;
+    visibleSections?: { key: ForecastSettingsSection; label: string; icon: React.ReactNode }[];
 }
 
-const SECTIONS: { key: ForecastSettingsSection; label: string; icon: React.ReactNode }[] = [
+export const SECTIONS: { key: ForecastSettingsSection; label: string; icon: React.ReactNode }[] = [
     { key: "global", label: "Global & Engine", icon: <Settings className="size-4" /> },
     { key: "groups", label: "FG Grouping", icon: <Layers className="size-4" /> },
     { key: "growth", label: "Growth Bulanan", icon: <TrendingUp className="size-4" /> },
     { key: "history", label: "Audit History", icon: <History className="size-4" /> },
 ];
 
-export function SettingsSidebar({ section, onSectionChange }: SettingsSidebarProps) {
+export function SettingsSidebar({ section, onSectionChange, visibleSections }: SettingsSidebarProps) {
     const { has } = usePermissions();
 
     if (!has(PERMISSIONS.forecast.read)) {
         return null;
     }
+
+    const items = visibleSections ?? SECTIONS;
 
     return (
         <Card className="w-full shrink-0 rounded-md border-border shadow-none lg:w-56">
@@ -30,7 +33,7 @@ export function SettingsSidebar({ section, onSectionChange }: SettingsSidebarPro
                 <p className="px-3 pb-2 pt-1 text-[10px] font-black uppercase tracking-widest text-muted-foreground">
                     Panel Pengaturan
                 </p>
-                {SECTIONS.map((s) => (
+                {items.map((s) => (
                     <button
                         key={s.key}
                         type="button"

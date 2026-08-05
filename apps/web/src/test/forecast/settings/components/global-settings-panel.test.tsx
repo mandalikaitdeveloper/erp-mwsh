@@ -38,7 +38,10 @@ const globalQueryState = vi.hoisted(() => ({
     isError: false,
     isFetching: false,
     refetch: vi.fn(),
+    percentages: [] as Array<{ month: number; value: number | null }>,
 }));
+
+const updatePercentagesMock = vi.fn();
 
 vi.mock("@/features/forecast/settings/use.settings", () => ({
     useGlobalSettings: () => ({
@@ -50,6 +53,11 @@ vi.mock("@/features/forecast/settings/use.settings", () => ({
     }),
     useFormSettingsGlobal: () => ({
         mutate: updateGlobalSettingsMock,
+        isPending: false,
+    }),
+    usePercentages: () => ({ data: globalQueryState.percentages ?? [] }),
+    useFormSettingsPercentages: () => ({
+        mutate: updatePercentagesMock,
         isPending: false,
     }),
 }));
@@ -81,11 +89,12 @@ describe("GlobalSettingsPanel", () => {
         expect(screen.getByRole("button", { name: "PERCENTAGE" }).getAttribute("aria-pressed")).toBe("false");
     });
 
-    test("shows engine explanation text when PERCENTAGE is selected", async () => {
+    test("shows growth grid when PERCENTAGE is selected", async () => {
         render(<GlobalSettingsPanel />, { wrapper });
-        expect(screen.queryByText(/sedang dalam pengembangan/i)).toBeNull();
+        expect(screen.queryByText("Growth Bulanan")).toBeNull();
         fireEvent.click(screen.getByRole("button", { name: "PERCENTAGE" }));
-        expect(screen.getByText(/sedang dalam pengembangan/i)).toBeTruthy();
+        expect(screen.getByText("Growth Bulanan")).toBeTruthy();
+        expect(screen.getByLabelText("Jan")).toBeTruthy();
     });
 
     test("renders sales history and safety window with current values as comboboxes", () => {
