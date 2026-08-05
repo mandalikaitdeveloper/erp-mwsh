@@ -75,14 +75,16 @@ describe("GlobalSettingsPanel", () => {
         globalQueryState.isFetching = false;
     });
 
-    test("renders MODEL as active and PERCENTAGE as disabled", () => {
+    test("renders MODEL as active (pressed) by default", () => {
         render(<GlobalSettingsPanel />, { wrapper });
-        expect((screen.getByRole("button", { name: "MODEL" }) as HTMLButtonElement).disabled).toBe(true);
-        expect((screen.getByRole("button", { name: "PERCENTAGE" }) as HTMLButtonElement).disabled).toBe(true);
+        expect(screen.getByRole("button", { name: "MODEL" }).getAttribute("aria-pressed")).toBe("true");
+        expect(screen.getByRole("button", { name: "PERCENTAGE" }).getAttribute("aria-pressed")).toBe("false");
     });
 
-    test("shows disabled engine explanation text", () => {
+    test("shows engine explanation text when PERCENTAGE is selected", async () => {
         render(<GlobalSettingsPanel />, { wrapper });
+        expect(screen.queryByText(/sedang dalam pengembangan/i)).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "PERCENTAGE" }));
         expect(screen.getByText(/sedang dalam pengembangan/i)).toBeTruthy();
     });
 

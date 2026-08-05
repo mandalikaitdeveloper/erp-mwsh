@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Settings } from "lucide-react";
@@ -9,6 +9,7 @@ import { SelectForm, type Option } from "@/components/ui/form/select";
 import { CheckboxForm } from "@/components/ui/form/checkbox";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
+import { cn } from "@/lib/utils";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { useGlobalSettings, useFormSettingsGlobal } from "@/features/forecast/settings/use.settings";
 import { PanelError, PanelLoading } from "./panel-state";
@@ -16,6 +17,8 @@ import {
     RequestForecastSettingSchema,
     type RequestForecastSettingDTO,
 } from "@erp/shared/forecast/settings/settings.schema";
+
+type ForecastMethodUI = "MODEL" | "PERCENTAGE";
 
 const MONTH_OPTIONS: Option[] = Array.from({ length: 12 }, (_, i) => {
     const month = i + 1;
@@ -70,6 +73,8 @@ export function GlobalSettingsPanel() {
     const updateSettings = useFormSettingsGlobal();
     const { has } = usePermissions();
     const canWrite = has(PERMISSIONS.forecast.settingsManage);
+
+    const [methodUI, setMethodUI] = useState<ForecastMethodUI>("MODEL");
 
     const form = useForm<RequestForecastSettingDTO>({
         resolver: zodResolver(RequestForecastSettingSchema),
@@ -145,29 +150,42 @@ export function GlobalSettingsPanel() {
                         <div className="flex flex-col gap-3 sm:flex-row">
                             <Button
                                 type="button"
-                                disabled
-                                aria-pressed="true"
-                                className="h-auto w-full justify-start gap-2 border border-primary/30 bg-primary/10 px-4 py-2.5 text-primary sm:w-auto"
+                                onClick={() => setMethodUI("MODEL")}
+                                aria-pressed={methodUI === "MODEL"}
+                                disabled={!canWrite}
+                                className={cn(
+                                    "h-auto w-full justify-start gap-2 border px-4 py-2.5 sm:w-auto",
+                                    methodUI === "MODEL"
+                                        ? "border-primary/30 bg-primary/10 text-primary"
+                                        : "border-border bg-muted text-muted-foreground hover:border-primary/20 hover:bg-muted/80 hover:text-foreground",
+                                )}
                             >
-                                <div className="size-2 rounded-full bg-primary" />
-                                <span className="text-sm font-bold text-primary">MODEL</span>
+                                <div className={cn("size-2 rounded-full", methodUI === "MODEL" ? "bg-primary" : "bg-muted-foreground")} />
+                                <span className="text-sm font-bold">MODEL</span>
                             </Button>
                             <Button
                                 type="button"
-                                disabled
-                                variant="outline"
-                                aria-pressed="false"
-                                className="h-auto w-full justify-start gap-2 bg-muted px-4 py-2.5 sm:w-auto"
+                                onClick={() => setMethodUI("PERCENTAGE")}
+                                aria-pressed={methodUI === "PERCENTAGE"}
+                                disabled={!canWrite}
+                                className={cn(
+                                    "h-auto w-full justify-start gap-2 border px-4 py-2.5 sm:w-auto",
+                                    methodUI === "PERCENTAGE"
+                                        ? "border-primary/30 bg-primary/10 text-primary"
+                                        : "border-border bg-muted text-muted-foreground hover:border-primary/20 hover:bg-muted/80 hover:text-foreground",
+                                )}
                             >
-                                <div className="size-2 rounded-full bg-muted-foreground" />
-                                <span className="text-sm text-muted-foreground">PERCENTAGE</span>
+                                <div className={cn("size-2 rounded-full", methodUI === "PERCENTAGE" ? "bg-primary" : "bg-muted-foreground")} />
+                                <span className="text-sm font-bold">PERCENTAGE</span>
                             </Button>
                         </div>
-                        <p className="mt-3 text-[10px] italic text-muted-foreground">
-                            Engine PERCENTAGE sedang dalam pengembangan dan akan tersedia di rilis mendatang.
-                        </p>
+                        {methodUI === "PERCENTAGE" && (
+                            <p className="mt-3 text-[10px] italic text-muted-foreground">
+                                Engine PERCENTAGE sedang dalam pengembangan dan akan tersedia di rilis mendatang.
+                            </p>
+                        )}
 
-                        {form.watch("forecast_method") === "MODEL" && (
+                        {methodUI === "MODEL" && (
                             <div className="mt-4 border-t border-border pt-4">
                                 <span className="block text-[10px] font-extrabold uppercase text-muted-foreground">
                                     Model Forecast
