@@ -12,10 +12,12 @@ import {
     RequestForecastBootstrapCandidateSchema,
     RequestForecastBootstrapSchema,
     RequestForecastGroupSchema,
+    RequestForecastHistoryClearSchema,
     RequestForecastPercentageSchema,
     RequestForecastSettingSchema,
 } from "./settings.schema.js";
 import {
+    clearHistoryHandler,
     confirmBootstrapHandler,
     createGroupHandler,
     deleteGroupHandler,
@@ -115,6 +117,12 @@ settingsRoute.get(
     requirePerm("forecast:read"),
     validate("query", QueryForecastHistorySchema),
     listHistoryHandler,
+);
+settingsRoute.post(
+    "/history/clear",
+    requirePerm("forecast:history-clear"),
+    validate("json", RequestForecastHistoryClearSchema),
+    clearHistoryHandler,
 );
 
 export default settingsRoute;
