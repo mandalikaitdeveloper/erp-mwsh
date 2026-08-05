@@ -13,6 +13,7 @@ import {
   RequestForecastBootstrapCandidateSchema,
   RequestForecastPercentageSchema,
   RequestForecastSettingSchema,
+  RequestForecastHistoryClearSchema,
   ResponseForecastBootstrapConfirmSchema,
   ResponseForecastDiagnosticSchema,
   ResponseForecastFgOptionSchema,
@@ -217,6 +218,16 @@ describe("Forecast Settings contracts", () => {
     expect(QueryForecastHistorySchema.safeParse({ start_date: "2026-02-31" }).success).toBe(false);
     expect(QueryForecastHistorySchema.safeParse({ start_date: "2024-02-29" }).success).toBe(true);
     expect(QueryForecastHistorySchema.safeParse({ start_date: "2026-1-1" }).success).toBe(false);
+  });
+
+  test("history clear schema accepts olderThan/all and rejects invalid days", () => {
+    expect(RequestForecastHistoryClearSchema.safeParse({ mode: "all" }).success).toBe(true);
+    expect(RequestForecastHistoryClearSchema.safeParse({ mode: "olderThan", days: 30 }).success).toBe(true);
+    expect(RequestForecastHistoryClearSchema.safeParse({ mode: "olderThan", days: 0 }).success).toBe(false);
+    expect(RequestForecastHistoryClearSchema.safeParse({ mode: "olderThan", days: -5 }).success).toBe(false);
+    expect(RequestForecastHistoryClearSchema.safeParse({ mode: "olderThan", days: 1.5 }).success).toBe(false);
+    expect(RequestForecastHistoryClearSchema.safeParse({ mode: "olderThan" }).success).toBe(false);
+    expect(RequestForecastHistoryClearSchema.safeParse({ mode: "unknown" }).success).toBe(false);
   });
 
   test("group summary carries counts/totals and no members", () => {

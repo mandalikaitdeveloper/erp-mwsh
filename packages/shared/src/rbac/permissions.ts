@@ -66,6 +66,7 @@ const CATALOG = {
     settingsManage: { key: "forecast:settings", description: "Kelola pengaturan, grouping, dan growth forecast" },
     acuanManage: { key: "forecast:acuan-manage", description: "Kelola persentase ACUAN forecast" },
     edarManage: { key: "forecast:edar-manage", description: "Kelola persentase EDAR forecast" },
+    historyClear: { key: "forecast:history-clear", description: "Bersihkan riwayat konfigurasi forecast" },
   },
   warehouse: {
     read: { key: "warehouse:read", description: "Lihat data gudang" },

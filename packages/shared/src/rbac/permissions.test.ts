@@ -38,6 +38,7 @@ test("PERMISSIONS exposes every forecast permission leaf", () => {
   expect(PERMISSIONS.forecast.settingsManage).toBe("forecast:settings");
   expect(PERMISSIONS.forecast.acuanManage).toBe("forecast:acuan-manage");
   expect(PERMISSIONS.forecast.edarManage).toBe("forecast:edar-manage");
+  expect(PERMISSIONS.forecast.historyClear).toBe("forecast:history-clear");
 });
 
 test("forecast permission keys are registered", () => {
@@ -49,6 +50,7 @@ test("forecast permission keys are registered", () => {
     "forecast:settings",
     "forecast:acuan-manage",
     "forecast:edar-manage",
+    "forecast:history-clear",
   ]) {
     expect(isValidPermissionKey(key)).toBe(true);
   }

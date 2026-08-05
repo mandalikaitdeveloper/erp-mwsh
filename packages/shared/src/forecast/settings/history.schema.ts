@@ -104,3 +104,9 @@ export const QueryForecastHistorySchema = z
     }
   });
 export type QueryForecastHistoryDTO = z.input<typeof QueryForecastHistorySchema>;
+
+export const RequestForecastHistoryClearSchema = z.discriminatedUnion("mode", [
+  z.object({ mode: z.literal("olderThan"), days: z.number().int().min(1, "days minimal 1") }),
+  z.object({ mode: z.literal("all") }),
+]);
+export type RequestForecastHistoryClearDTO = z.input<typeof RequestForecastHistoryClearSchema>;
