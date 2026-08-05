@@ -25,43 +25,43 @@ const MONTH_OPTIONS: Option[] = Array.from({ length: 12 }, (_, i) => {
 const FORECAST_MODEL_OPTIONS: Array<{ value: string; label: string; description: string }> = [
     {
         value: "SIMPLE_MOVING_AVERAGE",
-        label: "Simple Moving Average",
-        description: "Rata-rata sederhana dari N bulan terakhir. Cocok untuk permintaan stabil tanpa tren.",
+        label: "Simple Moving Average (SMA)",
+        description: "Rata-rata aritmatika dari N periode terakhir. Setiap periode memiliki bobot yang sama. Cocok untuk permintaan stabil tanpa tren atau musim — mulus tapi lambat merespons perubahan.",
     },
     {
         value: "WEIGHTED_MOVING_AVERAGE",
-        label: "Weighted Moving Average",
-        description: "Rata-rata berbobot dengan bulan terdekat mendapat bobot lebih besar.",
+        label: "Weighted Moving Average (WMA)",
+        description: "Variasi SMA dengan bobot menurun secara linier — data terbaru mendapat bobot lebih besar. Lebih responsif terhadap perubahan terkini dibanding SMA murni.",
     },
     {
         value: "EXPONENTIAL_SMOOTHING",
-        label: "Exponential Smoothing",
-        description: "Memperhatikan seluruh riwayat dengan bobot meluruh secara eksponensial.",
+        label: "Exponential Smoothing (SES)",
+        description: "Menghaluskan data dengan bobot yang meluruh secara eksponensial ke masa lalu. Parameter α (alpha) mengontrol seberapa cepat bobot meluruh — α tinggi = lebih responsif, α rendah = lebih halus.",
     },
     {
         value: "HOLT_WINTERS",
-        label: "Holt-Winters",
-        description: "Memodelkan tren dan musim (seasonality) pada data historis.",
+        label: "Holt-Winters (Triple ES)",
+        description: "Ekspansi dari exponential smoothing yang menangani tiga komponen sekaligus: level, tren (β/beta), dan musim (γ/gamma). Model multiplikatif atau aditif. Ideal untuk data dengan pola musiman jelas seperti penjualan parfum musim liburan.",
     },
     {
         value: "LINEAR_REGRESSION",
         label: "Linear Regression",
-        description: "Proyeksi garis tren linier berdasarkan waktu.",
+        description: "Membangun garis lurus y = a + bx dari data historis menggunakan metode kuadrat terkecil (OLS). Asumsi hubungan linier antara waktu dan permintaan — sederhana tapi tidak menangkap musim.",
     },
     {
         value: "ETS",
-        label: "ETS (Error Trend Seasonality)",
-        description: "Keluarga model eksponensial dengan komponen error, tren, dan musim.",
+        label: "ETS (Error-Trend-Seasonality)",
+        description: "Framework model state-space yang secara otomatis memilih kombinasi Error (A/M), Trend (N/A/Ad), dan Seasonality (N/A/M). Lebih fleksibel dari Holt-Winters karena mencakup 30 variasi model dan memilih yang terbaik via AIC.",
     },
     {
         value: "THETA",
         label: "Theta Method",
-        description: "Dekomposisi deret waktu menjadi garis tren dengan pelandaian (flattening).",
+        description: "Mengalikan data dengan koefisien theta (theta < 1) untuk mengekstrak garis tren jangka panjang yang lebih datar (flattened trend). Komponen musim dipisahkan dengan seasonal decomposition. Sering unggul di kompetisi forecasting M3.",
     },
     {
         value: "AUTO",
         label: "Auto",
-        description: "Sistem memilih model terbaik secara otomatis dari metrik akurasi.",
+        description: "Sistem menjalankan seluruh model di atas secara paralel, membandingkan metrik akurasi (RMSE, MAE, MAPE) pada data validasi, dan memilih model dengan error terendah untuk setiap FG secara otomatis.",
     },
 ];
 
@@ -221,13 +221,36 @@ export function GlobalSettingsPanel() {
                     </section>
 
                     {/* Lead Time Toggle */}
-                    <section className="flex items-center gap-3 rounded-md border border-border bg-muted p-4">
+                    <section className="flex flex-col gap-3 rounded-md border border-border bg-muted p-4">
                         <CheckboxForm
                             control={form.control}
                             name="use_lead_time"
                             label="Gunakan lead time dalam formula safety stock"
                             disabled={!canWrite}
                         />
+                        <div className="ml-7 text-[11px] text-muted-foreground">
+                            {form.watch("use_lead_time") ? (
+                                <div className="flex flex-col gap-2">
+                                    <div className="rounded border border-info/25 bg-info/5 px-3 py-2 font-mono text-xs text-info">
+                                        <span className="font-bold">SS = Z × σ × √LT</span>
+                                        <span className="ml-2 text-muted-foreground">(dengan lead time)</span>
+                                    </div>
+                                    <p>
+                                        Safety stock memperhitungkan variabilitas permintaan selama lead time. Semakin panjang lead time supplier, semakin besar buffer yang dibutuhkan.
+                                    </p>
+                                </div>
+                            ) : (
+                                <div className="flex flex-col gap-2">
+                                    <div className="rounded border border-border bg-card px-3 py-2 font-mono text-xs text-muted-foreground">
+                                        <span className="font-bold">SS = Z × σ × √1</span>
+                                        <span className="ml-2">(tanpa lead time, LT = 1 periode)</span>
+                                    </div>
+                                    <p>
+                                        Safety stock hanya berdasarkan standar deviasi permintaan per periode tanpa memperhitungkan durasi lead time. Cocok bila lead time supplier konsisten pendek atau tidak diketahui.
+                                    </p>
+                                </div>
+                            )}
+                        </div>
                     </section>
 
                     {/* Save Action */}

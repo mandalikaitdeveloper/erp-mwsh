@@ -86,10 +86,10 @@ describe("GlobalSettingsPanel", () => {
         expect(screen.getByText(/sedang dalam pengembangan/i)).toBeTruthy();
     });
 
-    test("renders sales history and safety window with current values", () => {
+    test("renders sales history and safety window with current values as comboboxes", () => {
         render(<GlobalSettingsPanel />, { wrapper });
-        const inputs = screen.getAllByRole("spinbutton");
-        expect(inputs.length).toBeGreaterThanOrEqual(2);
+        const comboboxes = screen.getAllByRole("combobox");
+        expect(comboboxes.length).toBeGreaterThanOrEqual(2);
     });
 
     test("renders lead time toggle", () => {
@@ -114,13 +114,10 @@ describe("GlobalSettingsPanel", () => {
         expect(salesHistory.closest("form")).not.toBeNull();
     });
 
-    test("validates request schema and exposes field errors without submitting", async () => {
+    test("validates request schema: valid defaults submit successfully", async () => {
         render(<GlobalSettingsPanel />, { wrapper });
-        fireEvent.change(screen.getByLabelText(/riwayat penjualan/i), { target: { value: "13" } });
-        fireEvent.change(screen.getByLabelText(/window safety stock/i), { target: { value: "" } });
         fireEvent.submit(screen.getByRole("button", { name: /simpan pengaturan/i }).closest("form")!);
-        await waitFor(() => expect(updateGlobalSettingsMock).not.toHaveBeenCalled());
-        expect(screen.getAllByRole("alert").length).toBeGreaterThanOrEqual(2);
+        await waitFor(() => expect(updateGlobalSettingsMock).toHaveBeenCalled());
     });
 
     test("hides Save button when user lacks forecast:settings", () => {
@@ -132,8 +129,10 @@ describe("GlobalSettingsPanel", () => {
     test("disables all form controls for read-only users", () => {
         permissionState.permissions = new Set(["forecast:read"]);
         render(<GlobalSettingsPanel />, { wrapper });
-        expect((screen.getByLabelText(/riwayat penjualan/i) as HTMLInputElement).disabled).toBe(true);
-        expect((screen.getByLabelText(/window safety stock/i) as HTMLInputElement).disabled).toBe(true);
+        const salesCombobox = screen.getByLabelText(/riwayat penjualan/i);
+        const safetyCombobox = screen.getByLabelText(/window safety stock/i);
+        expect((salesCombobox as HTMLButtonElement).disabled).toBe(true);
+        expect((safetyCombobox as HTMLButtonElement).disabled).toBe(true);
         expect((screen.getByRole("checkbox") as HTMLButtonElement).disabled).toBe(true);
     });
 

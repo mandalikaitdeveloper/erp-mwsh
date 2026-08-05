@@ -76,7 +76,7 @@ export function SelectForm({
                 return (
                     <div className={cn("w-full", className)}>
                         {label && (
-                            <label className="block uppercase text-[10px] font-extrabold text-muted-foreground mb-1.5">
+                            <label htmlFor={name} className="block uppercase text-[10px] font-extrabold text-muted-foreground mb-1.5">
                                 {label}
                                 {required && <span className="text-destructive ml-1">*</span>}
                             </label>
@@ -85,6 +85,7 @@ export function SelectForm({
                         <Popover open={open} onOpenChange={setOpen} modal={true}>
                             <PopoverTrigger asChild>
                                 <Button
+                                    id={name}
                                     variant="outline"
                                     role="combobox"
                                     aria-expanded={open}
@@ -167,7 +168,7 @@ export function SelectForm({
                             </PopoverContent>
                         </Popover>
 
-                        {error?.message && <p className="text-xs text-destructive">{error.message}</p>}
+                        {error?.message && <p role="alert" className="text-xs text-destructive">{error.message}</p>}
 
                         {description && !error && (
                             <p className="text-xs text-muted-foreground">{description}</p>
