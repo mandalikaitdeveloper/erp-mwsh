@@ -14,6 +14,7 @@ import type {
     QueryForecastPercentageDTO,
     RequestForecastBootstrapCandidateDTO,
     RequestForecastBootstrapDTO,
+    RequestForecastHistoryClearDTO,
     RequestForecastPercentageDTO,
     RequestForecastSettingDTO,
 } from "./settings.schema.js";
@@ -113,4 +114,11 @@ export const updatePercentagesHandler = async (c: Context) => {
 export const listHistoryHandler = async (c: Context) => {
     const query = getValidated<QueryForecastHistoryDTO>(c, "query");
     return sendSuccess(c, await settingsService.listHistory(query), 200);
+};
+
+export const clearHistoryHandler = async (c: Context) => {
+    const body = getValidated<RequestForecastHistoryClearDTO>(c, "json");
+    const result = await settingsService.clearHistory(body);
+    await logActivity(c, "DELETE", `Cleared ${result.count} forecast config history record(s)`);
+    return sendSuccess(c, result, 200);
 };
