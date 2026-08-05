@@ -47,8 +47,13 @@ import {
 } from "@erp/shared/forecast/settings/history.schema";
 import type {
     QueryForecastHistoryDTO,
+    RequestForecastHistoryClearDTO,
     ResponseForecastHistoryDTO,
 } from "@erp/shared/forecast/settings/history.schema";
+import {
+    ResponseForecastCountSchema,
+    type ResponseForecastCountDTO,
+} from "@erp/shared/forecast/forecast.schema";
 import {
     ResponseForecastMutationSchema,
     type ResponseForecastMutationDTO,
@@ -212,3 +217,12 @@ export const listHistory = async (
     return parsePage(data, ResponseForecastHistorySchema, (query) =>
         parseResponseQuery(query, QueryForecastHistorySchema));
 };
+
+/* ─── CLEAR HISTORY ─────────────────────────────────────────────────────────── */
+
+export const clearHistory = async (
+    body: RequestForecastHistoryClearDTO,
+): Promise<ResponseForecastCountDTO> =>
+    ResponseForecastCountSchema.parse(
+        await apiFetch<ResponseForecastCountDTO>(`${BASE}/history/clear`, { method: "POST", json: body }),
+    );

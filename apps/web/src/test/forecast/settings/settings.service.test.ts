@@ -179,3 +179,20 @@ describe("settingsService.listHistory", () => {
         await expect(settingsService.listHistory()).rejects.toThrow();
     });
 });
+
+describe("settingsService.clearHistory", () => {
+    it("POSTs to /forecast/settings/history/clear with the mode payload", async () => {
+        apiFetchMock.mockResolvedValueOnce({ count: 3 } as never);
+        const result = await settingsService.clearHistory({ mode: "olderThan", days: 30 });
+        expect(apiFetchMock).toHaveBeenCalledWith("/forecast/settings/history/clear", {
+            method: "POST",
+            json: { mode: "olderThan", days: 30 },
+        });
+        expect(result.count).toBe(3);
+    });
+
+    it("rejects a malformed count response", async () => {
+        apiFetchMock.mockResolvedValueOnce({ count: "3" } as never);
+        await expect(settingsService.clearHistory({ mode: "all" })).rejects.toThrow();
+    });
+});
