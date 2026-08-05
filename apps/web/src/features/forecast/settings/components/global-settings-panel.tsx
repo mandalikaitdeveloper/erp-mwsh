@@ -156,8 +156,8 @@ export function GlobalSettingsPanel() {
                                 className={cn(
                                     "h-auto w-full justify-start gap-2 border px-4 py-2.5 sm:w-auto",
                                     methodUI === "MODEL"
-                                        ? "border-primary/30 bg-primary/10 text-primary"
-                                        : "border-border bg-muted text-muted-foreground hover:border-primary/20 hover:bg-muted/80 hover:text-foreground",
+                                        ? "border-primary/30 bg-primary/10 text-primary hover:text-primary-foreground"
+                                        : "border-border bg-muted text-muted-foreground hover:border-primary/20 hover:bg-primary hover:text-white",
                                 )}
                             >
                                 <div className={cn("size-2 rounded-full", methodUI === "MODEL" ? "bg-primary" : "bg-muted-foreground")} />
@@ -171,8 +171,8 @@ export function GlobalSettingsPanel() {
                                 className={cn(
                                     "h-auto w-full justify-start gap-2 border px-4 py-2.5 sm:w-auto",
                                     methodUI === "PERCENTAGE"
-                                        ? "border-primary/30 bg-primary/10 text-primary"
-                                        : "border-border bg-muted text-muted-foreground hover:border-primary/20 hover:bg-muted/80 hover:text-foreground",
+                                        ? "border-primary/30 bg-primary/10 text-primary hover:text-primary-foreground"
+                                        : "border-border bg-muted text-muted-foreground hover:border-primary/20 hover:bg-primary hover:text-white",
                                 )}
                             >
                                 <div className={cn("size-2 rounded-full", methodUI === "PERCENTAGE" ? "bg-primary" : "bg-muted-foreground")} />
