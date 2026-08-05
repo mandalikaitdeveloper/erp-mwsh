@@ -1,13 +1,25 @@
 import { describe, expect, test } from "bun:test";
+import { z } from "zod";
 import {
+  ForecastConfigSnapshotSchema,
   ForecastMethodEnumSchema,
   ForecastRoleEnumSchema,
-  QueryForecastSettingsHistorySchema,
+  QueryForecastHistorySchema,
   QueryForecastPercentageSchema,
+  QueryForecastFgOptionSchema,
+  ParamForecastGroupSchema,
+  RequestForecastBootstrapSchema,
   RequestForecastGroupSchema,
+  RequestForecastBootstrapCandidateSchema,
   RequestForecastPercentageSchema,
   RequestForecastSettingSchema,
+  RequestForecastHistoryClearSchema,
+  ResponseForecastBootstrapConfirmSchema,
+  ResponseForecastDiagnosticSchema,
+  ResponseForecastFgOptionSchema,
+  ResponseForecastGroupSummarySchema,
   ResponseForecastPercentageSchema,
+  ResponseForecastBootstrapSchema,
 } from "./index.ts";
 
 describe("Forecast Settings contracts", () => {
@@ -51,6 +63,7 @@ describe("Forecast Settings contracts", () => {
         mirror_source_fg_slug: null,
         reference_distribution_percentage: null,
         distribution_percentage: 0,
+        safety_percentage: 0,
       }],
     }).success).toBe(true);
     expect(RequestForecastGroupSchema.safeParse({
@@ -60,10 +73,99 @@ describe("Forecast Settings contracts", () => {
         fg_slug: "fg-100",
         role: "ANCHOR",
         mirror_source_fg_slug: null,
-        reference_distribution_percentage: 101,
+        reference_distribution_percentage: 200.01,
         distribution_percentage: 0,
+        safety_percentage: 0,
       }],
     }).success).toBe(false);
+  });
+
+  test.each([0, 100, 125, 200])("accepts Forecast member percentage value %s", (value) => {
+    expect(RequestForecastGroupSchema.safeParse({
+      name: "EDP 100",
+      is_others: false,
+      members: [{
+        fg_slug: "fg-100",
+        role: "ANCHOR",
+        mirror_source_fg_slug: null,
+        reference_distribution_percentage: value,
+        distribution_percentage: value,
+        safety_percentage: value,
+      }],
+    }).success).toBe(true);
+  });
+
+  test.each([-0.01, 200.01])("rejects Forecast member percentage value %s", (value) => {
+    expect(RequestForecastGroupSchema.safeParse({
+      name: "EDP 100",
+      is_others: false,
+      members: [{
+        fg_slug: "fg-100",
+        role: "ANCHOR",
+        mirror_source_fg_slug: null,
+        reference_distribution_percentage: value,
+        distribution_percentage: value,
+        safety_percentage: value,
+      }],
+    }).success).toBe(false);
+  });
+
+  test.each(["GROUP", "BOOTSTRAP"] as const)("accepts 200 in %s history snapshots", (kind) => {
+    const members = [{
+      fg_slug: "fg-100",
+      fg_code: "FG100",
+      fg_name: "EDP 100",
+      role: "ANCHOR" as const,
+      mirror_source_fg_slug: null,
+      reference_distribution_percentage: 200,
+      distribution_percentage: 200,
+      safety_percentage: 200,
+    }];
+    const snapshot = kind === "GROUP"
+      ? { kind, name: "EDP 100", is_others: false, version: 1, members }
+      : { kind, groups: [{ name: "EDP 100", is_others: false, members }] };
+
+    expect(ForecastConfigSnapshotSchema.safeParse(snapshot).success).toBe(true);
+  });
+
+  test("history member snapshots may carry display labels for UI diffs", () => {
+    expect(ForecastConfigSnapshotSchema.safeParse({
+      kind: "GROUP",
+      name: "EDP 100",
+      is_others: false,
+      version: 1,
+      members: [{
+        fg_slug: "fg-100",
+        fg_code: "FG100",
+        fg_name: "Parfum EDP 100",
+        role: "ANCHOR",
+        mirror_source_fg_slug: null,
+        reference_distribution_percentage: 100,
+        distribution_percentage: 100,
+        safety_percentage: 20,
+      }],
+    }).success).toBe(true);
+  });
+
+  test("composes group create and update variants only at the consumer", () => {
+    const createSchema = RequestForecastGroupSchema.omit({ version: true });
+    const updateSchema = RequestForecastGroupSchema.required({ version: true });
+    const group = { name: "EDP 100", is_others: false, members: [] };
+
+    expect(createSchema.safeParse(group).success).toBe(true);
+    expect(updateSchema.safeParse(group).success).toBe(false);
+    expect(updateSchema.safeParse({ ...group, version: 1 }).success).toBe(true);
+  });
+
+  test("requires UUID group identities and optional diagnostic context", () => {
+    expect(ParamForecastGroupSchema.safeParse({ id: "not-a-uuid" }).success).toBe(false);
+    expect(
+      ResponseForecastDiagnosticSchema.safeParse({
+        code: "NO_ANCHOR",
+        severity: "WARNING",
+        details: "Group has no anchor",
+      }).success,
+    ).toBe(true);
   });
 
   test("distinguishes growth zero from missing and rejects duplicate months", () => {
@@ -84,10 +186,196 @@ describe("Forecast Settings contracts", () => {
     }).success).toBe(false);
   });
 
-  test("normalizes search and enforces pagination and year bounds", () => {
-    expect(QueryForecastSettingsHistorySchema.parse({ search: "  " }).search).toBeUndefined();
-    expect(QueryForecastSettingsHistorySchema.safeParse({ take: 101 }).success).toBe(false);
+  test("normalizes fg-option search and enforces pagination and year bounds", () => {
+    expect(QueryForecastFgOptionSchema.parse({ search: "  " }).search).toBeUndefined();
+    expect(QueryForecastFgOptionSchema.parse({}).page).toBe(1);
+    expect(QueryForecastFgOptionSchema.parse({}).take).toBe(25);
+    expect(QueryForecastFgOptionSchema.safeParse({ take: 101 }).success).toBe(false);
     expect(QueryForecastPercentageSchema.safeParse({ year: 1999 }).success).toBe(false);
     expect(QueryForecastPercentageSchema.parse({ year: 2026 }).year).toBe(2026);
+    expect(
+      ResponseForecastFgOptionSchema.safeParse({
+        fg_slug: "fg-100",
+        fg_code: null,
+        fg_name: "EDP 100",
+        status: "FAVOURITE",
+        reference_distribution_percentage: 75,
+        distribution_percentage: 80,
+        safety_percentage: 25,
+      }).success,
+    ).toBe(true);
+  });
+
+  test("history query rejects ambiguous search and invalid date ordering", () => {
+    expect(QueryForecastHistorySchema.safeParse({ search: "x" }).success).toBe(false);
+    expect(QueryForecastHistorySchema.parse({ start_date: "2026-01-01", end_date: "2026-01-31" }).end_date).toBe(
+      "2026-01-31",
+    );
+    expect(QueryForecastHistorySchema.safeParse({ start_date: "2026-02-01", end_date: "2026-01-01" }).success).toBe(
+      false,
+    );
+    expect(QueryForecastHistorySchema.safeParse({ start_date: "2026-13-01" }).success).toBe(false);
+    expect(QueryForecastHistorySchema.safeParse({ start_date: "2026-02-31" }).success).toBe(false);
+    expect(QueryForecastHistorySchema.safeParse({ start_date: "2024-02-29" }).success).toBe(true);
+    expect(QueryForecastHistorySchema.safeParse({ start_date: "2026-1-1" }).success).toBe(false);
+  });
+
+  test("history clear schema accepts olderThan/all and rejects invalid days", () => {
+    expect(RequestForecastHistoryClearSchema.safeParse({ mode: "all" }).success).toBe(true);
+    expect(RequestForecastHistoryClearSchema.safeParse({ mode: "olderThan", days: 30 }).success).toBe(true);
+    expect(RequestForecastHistoryClearSchema.safeParse({ mode: "olderThan", days: 0 }).success).toBe(false);
+    expect(RequestForecastHistoryClearSchema.safeParse({ mode: "olderThan", days: -5 }).success).toBe(false);
+    expect(RequestForecastHistoryClearSchema.safeParse({ mode: "olderThan", days: 1.5 }).success).toBe(false);
+    expect(RequestForecastHistoryClearSchema.safeParse({ mode: "olderThan" }).success).toBe(false);
+    expect(RequestForecastHistoryClearSchema.safeParse({ mode: "unknown" }).success).toBe(false);
+  });
+
+  test("group summary carries counts/totals and no members", () => {
+    expect(
+      ResponseForecastGroupSummarySchema.safeParse({
+        id: "a1b2c3d4-0000-4000-8000-000000000000",
+        name: "EDP 100",
+        is_others: false,
+        version: 1,
+        member_count: 2,
+        warning_count: 0,
+        totals: { edar: 100, acuan: 100 },
+        updated_at: new Date().toISOString(),
+      }).success,
+    ).toBe(true);
+  });
+
+  test("bootstrap candidate carries no persisted id/version/timestamps", () => {
+    const member = {
+      fg_slug: "fg-100",
+      role: "ANCHOR" as const,
+      mirror_source_fg_slug: null,
+      reference_distribution_percentage: null,
+      distribution_percentage: 0,
+      safety_percentage: 20,
+    };
+    const candidate = { name: "HAMPERS EDP", is_others: false, members: [] };
+    const previewCandidate = {
+      ...candidate,
+      members: [{ ...member, fg_code: "FG-100", fg_name: "Parfum EDP 100" }],
+    };
+    expect(RequestForecastBootstrapCandidateSchema.safeParse(candidate).success).toBe(true);
+    expect(RequestForecastBootstrapCandidateSchema.safeParse(previewCandidate).success).toBe(false);
+    expect(
+      RequestForecastBootstrapCandidateSchema.safeParse({
+        ...candidate,
+        id: "a1b2c3d4-0000-4000-8000-000000000000",
+        version: 1,
+        created_at: "2026-08-03T00:00:00.000Z",
+      }).success,
+    ).toBe(false);
+    expect(RequestForecastBootstrapSchema.parse({ search: "   " }).search).toBeUndefined();
+    expect(
+      RequestForecastBootstrapCandidateSchema.safeParse({
+        ...candidate,
+        members: [{ ...member, role: "ADMIN" }],
+      }).success,
+    ).toBe(false);
+
+    const confirmSchema = z.object({
+      groups: z.array(RequestForecastBootstrapCandidateSchema).min(1),
+      reason: z.string().trim().max(500).optional(),
+    });
+    expect(confirmSchema.safeParse({ groups: [candidate] }).success).toBe(true);
+    expect(
+      confirmSchema.safeParse({ groups: [] }).success,
+    ).toBe(false);
+    expect(
+      ResponseForecastBootstrapSchema.safeParse({ groups: [previewCandidate], diagnostics: [] }).success,
+    ).toBe(true);
+    expect(
+      ResponseForecastBootstrapConfirmSchema.safeParse({
+        groups: [{
+          id: "a1b2c3d4-0000-4000-8000-000000000000",
+          name: "HAMPERS EDP",
+          is_others: false,
+          version: 1,
+          members: [],
+          diagnostics: [],
+          totals: { edar: 0, acuan: 0 },
+          created_at: "2026-08-03T00:00:00.000Z",
+          updated_at: "2026-08-03T00:00:00.000Z",
+        }],
+        diagnostics: [],
+      }).success,
+    ).toBe(true);
+  });
+
+  test("typed history snapshots are discriminated by kind", () => {
+    expect(
+      ForecastConfigSnapshotSchema.safeParse({
+        kind: "SETTINGS",
+        forecast_method: "MODEL",
+        use_lead_time: true,
+        sales_history_months: 3,
+        safety_window_months: 4,
+      }).success,
+    ).toBe(true);
+    expect(
+      ForecastConfigSnapshotSchema.safeParse({
+        kind: "GROUP",
+        name: "EDP 100",
+        is_others: false,
+        version: 1,
+        members: [{ fg_slug: "fg-1", role: null, mirror_source_fg_slug: null, reference_distribution_percentage: null, distribution_percentage: 0, safety_percentage: 0 }],
+      }).success,
+    ).toBe(true);
+    expect(ForecastConfigSnapshotSchema.safeParse({ kind: "PERCENTAGE", entries: [{ year: 2026, month: 1, value: 5 }] }).success).toBe(true);
+    expect(ForecastConfigSnapshotSchema.safeParse({ kind: "BOOTSTRAP", groups: [] }).success).toBe(true);
+    expect(
+      ForecastConfigSnapshotSchema.safeParse({
+        kind: "SETTINGS",
+        forecast_method: "UNKNOWN",
+        use_lead_time: true,
+        sales_history_months: 3,
+        safety_window_months: 4,
+      }).success,
+    ).toBe(false);
+    expect(
+      ForecastConfigSnapshotSchema.safeParse({
+        kind: "PERCENTAGE",
+        entries: [{ year: 2026, month: 1, value: 1000 }],
+      }).success,
+    ).toBe(false);
+  });
+
+  test("legacy history defaults only a missing safety percentage", () => {
+    const legacy = {
+      kind: "GROUP",
+      name: "Legacy",
+      is_others: false,
+      version: 1,
+      members: [{
+        fg_slug: "legacy-fg",
+        role: null,
+        mirror_source_fg_slug: null,
+        reference_distribution_percentage: null,
+        distribution_percentage: 0,
+      }],
+    };
+    const parsed = ForecastConfigSnapshotSchema.parse(legacy);
+    expect(parsed.kind === "GROUP" && parsed.members[0]?.safety_percentage).toBe(0);
+  });
+
+  test.each(["invalid", -1, 201])("history rejects provided malformed safety percentage %s", (value) => {
+    expect(ForecastConfigSnapshotSchema.safeParse({
+      kind: "GROUP",
+      name: "Malformed",
+      is_others: false,
+      version: 1,
+      members: [{
+        fg_slug: "bad-fg",
+        role: null,
+        mirror_source_fg_slug: null,
+        reference_distribution_percentage: null,
+        distribution_percentage: 0,
+        safety_percentage: value,
+      }],
+    }).success).toBe(false);
   });
 });

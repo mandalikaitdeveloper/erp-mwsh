@@ -117,6 +117,61 @@ describe("FG Import Worker (Task 4 & 7)", () => {
 
         expect(res.total).toBe(1);
         expect(res.created).toBe(1);
+
+        const created = await prisma.finishGood.findFirst({
+            where: { code: uniqueCode },
+            include: { forecast_param: true },
+        });
+        expect(created?.forecast_param?.distribution_percentage.toNumber()).toBe(50);
+        expect(created?.forecast_param?.safety_percentage.toNumber()).toBe(10);
+    });
+
+    test("mode=update overwrites EDAR and SAFETY", async () => {
+        const fg = await createTestFG({ code: "IWK-PERCENTAGE" });
+        await prisma.finishGoodForecastParam.create({
+            data: {
+                fg_id: fg.id,
+                distribution_percentage: 25,
+                safety_percentage: 30,
+            },
+        });
+        seedCache([row({
+            code: fg.code,
+            distribution_percentage: 125,
+            safety_percentage: 150,
+        })]);
+
+        await processFGImportJob(fakeJob({ mode: "update" }));
+
+        const updated = await prisma.finishGoodForecastParam.findUniqueOrThrow({
+            where: { fg_id: fg.id },
+        });
+        expect(updated.distribution_percentage.toNumber()).toBe(125);
+        expect(updated.safety_percentage.toNumber()).toBe(150);
+    });
+
+    test("mode=update applies parsed zero defaults for missing percentages", async () => {
+        const fg = await createTestFG({ code: "IWK-PERCENTAGE-ZERO" });
+        await prisma.finishGoodForecastParam.create({
+            data: {
+                fg_id: fg.id,
+                distribution_percentage: 25,
+                safety_percentage: 30,
+            },
+        });
+        seedCache([row({
+            code: fg.code,
+            distribution_percentage: 0,
+            safety_percentage: 0,
+        })]);
+
+        await processFGImportJob(fakeJob({ mode: "update" }));
+
+        const updated = await prisma.finishGoodForecastParam.findUniqueOrThrow({
+            where: { fg_id: fg.id },
+        });
+        expect(updated.distribution_percentage.toNumber()).toBe(0);
+        expect(updated.safety_percentage.toNumber()).toBe(0);
     });
 
     test("counter akurat: mix create + update + slug row", async () => {
@@ -175,4 +230,3 @@ describe("FG Import Worker (Task 4 & 7)", () => {
         expect(fg?.forecast_param?.lead_time).toBeNull();
     });
 });
-

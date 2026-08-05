@@ -2,7 +2,7 @@
 
 **Date:** 2026-08-01  
 **Status:** Approved design  
-**Branch:** `feature/forecast-settings-grouping`  
+**Branch:** `feature/forecast-settings-implementation`  
 **Scope boundary:** `/forecast/settings`
 
 ## 1. Purpose
@@ -30,13 +30,13 @@ The current Forecast Run remains on the existing `MODEL` engine. This release st
 - Group configuration may be saved while incomplete. Readiness issues are diagnostics, not save failures.
 - Structural violations remain errors: duplicate membership, self-mirror, mirror across groups, mirror cycles, stale aggregate versions, and inactive/deleted additions.
 - `distribution_percentage` remains EDAR. A new `reference_distribution_percentage` stores ACUAN.
-- ACUAN is nullable so an intentional `0` remains distinguishable from an uninitialized value. Bootstrap preserves an existing ACUAN, otherwise it suggests the existing EDAR value. Later ACUAN and EDAR edits are independent.
-- ACUAN and EDAR are percentage points in `0..100` per member. Group totals may differ from `100%` and produce diagnostics rather than validation failures.
+- ACUAN is nullable so an intentional `0` remains distinguishable from an uninitialized value. When an FG first enters a Forecast Group, group create or bootstrap confirmation copies the active EDAR into ACUAN only when ACUAN is `null`. Existing ACUAN, including intentional `0`, is preserved across bootstrap, group deletion, and regrouping. Later ACUAN and EDAR edits are independent.
+- ACUAN, EDAR, and SAFETY are percentage points in `0..200`; values such as `125%` are valid. Group EDAR/ACUAN totals may differ from `100%` and produce diagnostics rather than validation failures.
 - ACUAN, EDAR, z-value, lead time, and safety percentage remain in `FinishGoodForecastParam` when a group is deleted.
 - Deleting a group clears membership, role, and mirror source only.
 - Growth is stored in percentage points within `-100..999.99`. `0` is valid and differs from a missing record.
 - Mutation reasons are optional. Actor, timestamp, action, and before/after state are mandatory.
-- `/forecast/settings` becomes the only write authority for EDAR. Inventory FG create/import initializes EDAR to `0`, but Inventory FG update/import contracts no longer accept later EDAR changes; this prevents bypassing `forecast:edar-manage`.
+- `%EDAR` (`distribution_percentage`) and `%SAFETY` (`safety_percentage`) remain writable through Inventory FG create, update, and import under the existing `inventory:fg:write` authority. Forecast Settings is an additional authorized EDAR editor gated by `forecast:edar-manage`, and an additional authorized SAFETY editor within the group aggregate gated by `forecast:settings`; it does not replace or revoke the Inventory FG write path.
 - Group edits use aggregate save and optimistic concurrency, not autosave.
 - Audit history is retained without an application-level limit and exposed through server-side pagination.
 
@@ -66,18 +66,18 @@ The current Forecast Run remains on the existing `MODEL` engine. This release st
 - Import/export files for settings or groups.
 - UI editing of bootstrap classification rules.
 - Automatic regrouping after master-data or algorithm changes.
-- General Inventory FG management, except removing legacy EDAR write inputs so Settings remains the only authorized EDAR writer.
+- General Inventory FG management. This feature preserves the existing Inventory FG `%EDAR` and `%SAFETY` create/update/import contract without otherwise redesigning that module.
 
 ## 4. Architecture
 
-The configuration plane consists of four independently testable units behind one route boundary:
+The configuration plane consists of four independently testable business areas behind one route boundary. They are implemented in the canonical feature layers, not in an `internal/` directory or repository layer:
 
-1. Global settings owns method availability, windows, and the existing lead-time toggle.
-2. FG group aggregate owns group identity, membership, roles, mirror links, ACUAN, EDAR, and readiness.
-3. Monthly growth owns one optional percentage value per calendar month.
-4. Unified audit owns immutable before/after records for all configuration mutations.
+1. Global settings owns method availability, windows, and the existing lead-time toggle inside `settings.service.ts`.
+2. FG group aggregate owns group identity, membership, roles, mirror links, ACUAN, EDAR, and readiness inside `settings.service.ts`.
+3. Monthly growth owns one optional percentage value per calendar month inside `settings.service.ts`.
+4. Unified audit owns immutable before/after records for all configuration mutations inside `settings.service.ts`.
 
-Bootstrap suggestion is a pure domain operation attached to the FG group unit. It reads master metadata and returns candidates without writing to the database. Bootstrap confirmation accepts a user-reviewed candidate payload and persists it through the same aggregate validation rules used by normal group creation.
+Bootstrap suggestion is a pure domain operation in `settings.bootstrap.engine.ts` at the feature root. It receives already-filtered metadata and returns candidates without writing to the database. Diagnostics are implemented in `settings.diagnostics.engine.ts`. Bootstrap confirmation accepts a user-reviewed candidate payload and persists it through the same aggregate validation rules used by normal group creation in `settings.service.ts`.
 
 ```mermaid
 flowchart LR
@@ -127,17 +127,11 @@ apps/api/src/modules/application/forecast/settings/
 ├── settings.service.ts
 ├── settings.controller.ts
 ├── settings.route.ts
-└── internal/
-    ├── settings.global.ts
-    ├── settings.group.ts
-    ├── settings.bootstrap.ts
-    ├── settings.percentage.ts
-    ├── settings.history.ts
-    ├── settings.diagnostics.ts
-    └── settings.types.ts
+├── settings.bootstrap.engine.ts
+└── settings.diagnostics.engine.ts
 ```
 
-`settings.schema.ts` only re-exports `@erp/shared/forecast/settings/*`. The public service remains functional. Internal units keep business operations focused while remaining inside the same feature boundary. `forecast.route.ts` mounts `settings.route.ts` at `/settings`; the public URLs do not change.
+`settings.schema.ts` only re-exports `@erp/shared/forecast/settings/*`. Pure bootstrap and diagnostics engines use the N1-approved `.engine.ts` suffix and consume DTOs and enums from `@erp/shared`; algorithm-only metadata that never crosses the wire is a non-exported type in its consumer file. No local DTO mirror, repository layer, or extra service-unit directory is allowed. All Prisma access and business orchestration remain in the functional `settings.service.ts`; controllers and routes stay thin. `forecast.route.ts` mounts `settings.route.ts` at `/settings`; the public URLs do not change.
 
 ### 5.3 Frontend
 
@@ -235,7 +229,7 @@ Extend with:
 - Relation to `ForecastGroup` with group deletion setting `forecast_group_id` to null.
 - Self-relation uses the same UUID/string FK type as `fg_id` and `onDelete: SetNull`.
 
-The service explicitly clears role and mirror source when deleting a group because FK behavior alone only clears the group ID. EDAR, ACUAN, safety, z-value, and lead time are retained.
+The service explicitly clears role and mirror source when deleting a group because FK behavior alone only clears the group ID. EDAR, ACUAN, safety, z-value, and lead time are retained. Because ACUAN remains non-null after its first initialization, regrouping never copies EDAR over that retained ACUAN.
 
 Add a composite index on `(forecast_group_id, forecast_role)` for group member and readiness queries. Direct membership on the one-to-one FG param guarantees one group per FG.
 
@@ -330,11 +324,14 @@ The suggestion engine is a pure function over normalized FG metadata. It returns
 
 ### 8.1 Inputs
 
-- FG ID, slug, code, and name.
+- FG slug, code, and name.
 - Category slug/name.
 - Size.
-- Existing EDAR and ACUAN.
-- Forecast eligibility/deleted state, filtered before invocation.
+- Existing EDAR and ACUAN. A `null` ACUAN candidate is initialized from EDAR only when the FG is first persisted into a group; an existing non-null ACUAN is preserved.
+- The service filters status `ACTIVE | FAVOURITE`, `deleted_at=null`, and empty membership before invoking the pure suggestion.
+- `fg_id`, deleted state, status, and `forecast_group_id` remain persistence details in the service and are not pure-suggestion inputs.
+
+Pure bootstrap and diagnostics use DTOs and enums from `@erp/shared`. Metadata used only for classification is defined as a non-exported type in the consuming unit; no local DTO mirror or `settings.types.ts` is introduced.
 
 ### 8.2 Rules Derived From the Reference
 
@@ -417,6 +414,7 @@ type ForecastGroupMember = {
   mirror_source_fg_slug: string | null;
   reference_distribution_percentage: number | null;
   distribution_percentage: number;
+  safety_percentage: number;
   is_forecast_eligible: boolean;
 };
 
@@ -487,13 +485,17 @@ Shared Zod source will express these shapes through canonical base schema/DTO pa
 ### 10.2 Permissions
 
 - Existing `forecast:read` gates every read and preview endpoint.
-- Existing `forecast:settings` gates global settings, growth, group identity, `is_others`, membership, role, mirror source, group create/delete, and bootstrap confirmation.
-- New `forecast:acuan-manage` gates ACUAN changes.
-- New `forecast:edar-manage` gates EDAR changes.
+- Existing `forecast:settings` gates global settings, growth, group identity, `is_others`, membership, role, mirror source, group SAFETY (`safety_percentage`), group create/delete, and bootstrap confirmation.
+- New `forecast:acuan-manage` gates every ACUAN write, including automatic first-group initialization from EDAR.
+- New `forecast:edar-manage` gates EDAR changes made through Forecast Settings.
 - System users retain the existing `is_system` bypass.
 - Backend is authoritative. Frontend route guard, sidebar visibility, and `<Can>` controls are UX only.
 - A mixed payload that changes any unauthorized field is rejected as a whole with `403`; fields are never silently stripped.
-- Inventory FG create initializes a new param with EDAR `0`. Inventory FG update and import stop accepting `distribution_percentage`; existing API/UI/import fields are removed in this feature so EDAR cannot bypass `forecast:edar-manage`.
+- Inventory FG create, update, and import continue accepting both `distribution_percentage` and `safety_percentage` under `inventory:fg:write`. Omitted values retain the existing create/import defaults and partial-update semantics. Forecast Settings edits of EDAR independently require `forecast:edar-manage`.
+
+Inventory FG and Forecast Settings are both valid writers of the same persisted `FinishGoodForecastParam.distribution_percentage`; the last successful transaction supplies the active EDAR value. Inventory FG mutations retain their existing ActivityLog behavior, while mutations through Forecast Settings additionally write `ForecastConfigHistory` in the Settings transaction.
+
+For group create and bootstrap confirmation, automatic `ACUAN = EDAR` initialization is an ACUAN write. If any affected FG has `reference_distribution_percentage = null` and the actor lacks `forecast:acuan-manage`, the whole operation returns `403` before mutation. No group, membership, ACUAN, version, or history row is partially written. Once ACUAN is non-null, including intentional `0`, unchanged ACUAN is preserved and does not require `forecast:acuan-manage`; an explicit later ACUAN change does.
 
 Route authorization and service authorization have distinct responsibilities:
 
@@ -549,7 +551,7 @@ listHistory(query: QueryForecastHistoryDTO): Promise<PaginatedResponse<ResponseF
 
 `settings.service.ts` is the only owner of the Prisma singleton. Internal service units are still service-layer code and may query typed injected database/transaction dependencies; schema, controller, route, pure bootstrap, and diagnostics files never touch the database. `listGroups`, `listFgOptions`, and `listHistory` use `GetPagination` and echo the validated query in the paginated response.
 
-Aggregate update transaction ordering is fixed: load aggregate and all submitted FG params inside the transaction; validate version/eligibility/membership/mirrors; compute authorization from persisted values; execute version-guarded group `updateMany` and require `count === 1`; detach removed members; attach submitted members with conditional `updateMany` ownership guards and require the expected count; update remaining member fields; re-read the aggregate; compute diagnostics; append one typed `ForecastConfigHistory`; commit. Create and bootstrap confirmation compare submitted ACUAN/EDAR to existing `FinishGoodForecastParam` values, not to synthetic zero/null baselines.
+Aggregate update transaction ordering is fixed: load aggregate and all submitted FG params inside the transaction; validate version/eligibility/membership/mirrors; compute authorization from persisted values; execute version-guarded group `updateMany` and require `count === 1`; detach removed members; attach submitted members with conditional `updateMany` ownership guards and require the expected count; update remaining member fields; re-read the aggregate; compute diagnostics; append one typed `ForecastConfigHistory`; commit. Create and bootstrap confirmation compare submitted ACUAN/EDAR to existing `FinishGoodForecastParam` values, not to synthetic zero/null baselines. Before diff authorization, they resolve each member's effective ACUAN as `existing ACUAN ?? existing EDAR`; this first-write copy is persisted atomically with membership and requires `forecast:acuan-manage`. A non-null existing ACUAN always wins over bootstrap fallback data unless the authorized user explicitly edits it.
 
 Stable ordering is fixed: groups `(updated_at DESC, id DESC)`, FG options `(code ASC NULLS LAST, slug ASC)` implemented with Prisma-compatible deterministic ordering, percentages `month ASC`, and history `(created_at DESC, id DESC)`. Bootstrap confirmation performs one batched candidate query and in-memory maps, never per-member await queries.
 
@@ -598,7 +600,7 @@ One route, `/forecast/settings`, contains a local left sidebar:
 
 The selected panel is stored in a validated URL search parameter such as `?section=groups`. Refresh, browser history, and deep links preserve context without introducing additional routes or feature folders.
 
-The route guard and Settings sidebar item require `forecast:read`, matching GET authorization. Users who only have read permission can inspect every panel. Structure, global, and growth controls use `forecast:settings`; ACUAN controls use `forecast:acuan-manage`; EDAR controls use `forecast:edar-manage`. Role provisioning must grant `forecast:read` alongside any settings mutation permission.
+The route guard and Settings sidebar item require `forecast:read`, matching GET authorization. Users who only have read permission can inspect every panel. Structure, global, and growth controls use `forecast:settings`; ACUAN controls use `forecast:acuan-manage`; EDAR controls use `forecast:edar-manage`; SAFETY controls in the group editor use `forecast:settings`. Role provisioning must grant `forecast:read` alongside any settings mutation permission.
 
 ### 12.2 Global & Engine
 
@@ -613,7 +615,7 @@ The route guard and Settings sidebar item require `forecast:read`, matching GET 
 - Desktop uses searchable groups on the left and the selected aggregate editor on the right.
 - Mobile uses a stacked navigation flow and member cards, not a horizontally scrolling table.
 - Readiness, total EDAR, total ACUAN, and warning counts remain visible near the aggregate header.
-- Member rows/cards show FG code and name, role, conditional mirror source, ACUAN, EDAR, and remove action.
+- Member rows/cards show FG code and name, role, conditional mirror source, ACUAN, EDAR, SAFETY, and remove action.
 - Raw UUIDs are never used as labels.
 - Edits remain local until Save Group.
 - Bootstrap opens a review dialog before confirmation.
@@ -636,7 +638,7 @@ The route guard and Settings sidebar item require `forecast:read`, matching GET 
 
 - Initial panel loading uses panel-level skeletons.
 - Background refetch does not replace existing content or close dialogs.
-- Query errors preserve selected panel and provide retry.
+- Query errors preserve the selected panel and show a panel-level error state without a retry action. Recovery uses the next normal query lifecycle or navigation rather than a feature-specific retry control.
 - Field errors render near their controls.
 - Mutation failure preserves unsaved form state.
 - A `409` preserves local edits and offers reload of the latest aggregate; it never overwrites automatically.
@@ -655,7 +657,7 @@ The route guard and Settings sidebar item require `forecast:read`, matching GET 
 
 - Pure bootstrap tests for base-name normalization, `HAMPERS`, anchors, full atom, mirror pairing, independent fallback, `is_others`, and ambiguous metadata.
 - Service tests for aggregate transaction rollback, duplicate membership race, normalized-name race, version conflict, mirror self/cross-group/cycle rejection, and non-blocking diagnostics.
-- Field-sensitive authorization tests for structure, ACUAN, EDAR, and mixed payloads.
+- Field-sensitive authorization tests for structure, ACUAN, EDAR, automatic null-ACUAN initialization, and mixed payloads.
 - Growth tests for missing, explicit zero, bounds, no-op updates, and transaction rollback.
 - Growth tests for clearing an existing value with `null` back to missing.
 - Audit snapshot, actor, optional reason, filtering, and pagination tests.
@@ -666,7 +668,7 @@ The route guard and Settings sidebar item require `forecast:read`, matching GET 
 
 Backend tests use the real PostgreSQL test database and real route stack; Prisma is not mocked. Service fixtures use unique prefixes and scoped cleanup. Route tokens use `TEST_SUPERADMIN_ID`/`TEST_STAFF_ID` with this matrix: system superuser; read-only; settings plus read; ACUAN plus read; EDAR plus read; exact mixed combinations; and no-permission `is_system:false`.
 
-Field authorization tests assert persisted state before and after the entire rejected payload: structure-only with settings succeeds; ACUAN-only with ACUAN succeeds; EDAR-only with EDAR succeeds; ACUAN+EDAR with only one permission returns `403` and changes neither; structure+ACUAN with settings only returns `403` and changes neither; system user bypass succeeds.
+Field authorization tests assert persisted state before and after the entire rejected payload: structure-only with settings succeeds only when every affected FG already has non-null ACUAN; first grouping with null ACUAN and settings-only returns `403` with no writes; settings+ACUAN initializes ACUAN from EDAR; ACUAN-only with ACUAN succeeds; EDAR-only with EDAR succeeds; ACUAN+EDAR with only one permission returns `403` and changes neither; structure+ACUAN with settings only returns `403` and changes neither; system user bypass succeeds.
 
 Race outcomes are deterministic: concurrent normalized-name creates produce one success and one `400`; concurrent assignment of one FG to different groups produces one success and one `409`; concurrent updates with the same expected version produce one success and one `409`; stale bootstrap confirmation produces `409` and zero groups; concurrent singleton GETs both succeed with one row; concurrent first-write PUTs persist complete untorn requests and one domain history row per successful update.
 
@@ -696,7 +698,7 @@ Transaction rollback tests use real database constraints/races or typed injected
 4. Configure and review groups, ACUAN, EDAR, windows, and growth while Run remains MODEL.
 5. Implement percentage calculation and enable `PERCENTAGE` selection in a separate feature cycle.
 
-Existing Forecast data remains valid. No migration infers group membership. Existing `distribution_percentage` remains EDAR. Inventory FG's legacy EDAR update/import field is intentionally removed so Forecast Settings becomes the only write authority. Existing settings GET/PUT URLs remain compatible, but their response/request contracts gain the approved global fields.
+Existing Forecast data remains valid. No migration infers group membership. Existing `distribution_percentage` remains EDAR. Inventory FG retains `%EDAR` and `%SAFETY` fields across create, update, import, response, export, and sheet workflows. Forecast Settings adds a separately permissioned EDAR editing path without removing Inventory FG compatibility. Existing settings GET/PUT URLs remain compatible, but their response/request contracts gain the approved global fields.
 
 ## 15. Security Considerations
 
@@ -720,10 +722,10 @@ Existing Forecast data remains valid. No migration infers group membership. Exis
 | Single mutation try/catch (R007) | Yes | Singleton updates and any isolated mutation map P2002/P2025 with project Prisma error helpers. |
 | `ApiResponse`, not `c.json` (R004) | Yes | Thin controllers call the named `sendSuccess(c, data, status)` export with explicit status codes. |
 | Route default export (R006) | Yes | `settings.route.ts` default-exports its Hono instance and is mounted by `forecast.route.ts`. |
-| DB isolation, only service touches Prisma (D1) | Yes | Public service/internal service units are the only DB access layer; controllers and routes do not import Prisma. |
-| Layer direction, naming, cycles (L1-L3, N1/N2, B1, C1, C2, S1) | Yes | One `forecast/settings` feature follows route, controller, service, schema direction; internal files stay in the same feature and do not import upper layers. |
+| DB isolation, only service touches Prisma (D1) | Yes | Only the functional `settings.service.ts` imports Prisma; pure engines, schema, controller, and route do not access DB. |
+| Layer direction, naming, cycles (L1-L3, N1/N2, B1, C1, C2, S1) | Yes | The feature uses only `settings.{schema,service,controller,route}.ts` plus root-level N1-approved `settings.*.engine.ts` pure units; no `internal/` directory, repository layer, cross-feature service import, or upward import is allowed. |
 | Index design (backend-database) | Yes | Indexes cover group normalized name, membership, role, mirror source, percentage periods, and all supported history filters; migration is required. |
-| Raw SQL safety (backend-service §B) | N/A | The design requires no raw SQL; Prisma fluent queries and transactions are sufficient. |
+| Raw SQL safety (backend-service §B) | Yes | Summary aggregation and guarded bulk writes use typed, parameterized Prisma tagged SQL with `Prisma.join`, fixed SQL identifiers, row-count guards, and transaction boundaries. No unsafe interpolation or `$queryRawUnsafe` is permitted. |
 | HTTP status codes (backend-controller-routes) | Yes | Reads/updates return 200, aggregate creates/confirm return 201, and documented 4xx mappings follow project rules. |
 | Type safety, no `any`, `Record<string, any>`, bare `Function` (R001) | Yes | DTOs, diagnostics, history snapshots, Prisma rows, and transaction clients use concrete types and Zod narrowing. |
 | Testing, unit plus integration (backend-testing) | Yes | Pure suggestion/service/race tests and real route integration tests are specified. |
@@ -757,8 +759,9 @@ Existing Forecast data remains valid. No migration infers group membership. Exis
 - Users can manage annual growth with explicit distinction between `0%` and missing.
 - Users can clear a configured growth period back to missing.
 - Read-only users can open Settings; each mutation control is independently permission-gated while backend field-diff authorization remains authoritative.
-- Inventory FG endpoints and import can no longer modify EDAR after initialization.
-- Every mutation produces activity and unified audit records; history is filterable and paginated.
+- Inventory FG create, update, and import continue to persist `%EDAR` and `%SAFETY`; Forecast Settings can also edit EDAR when the actor has `forecast:edar-manage`.
+- ACUAN, EDAR, and SAFETY accept `0..200`; first grouping initializes only null ACUAN from current EDAR and requires `forecast:acuan-manage`.
+- Every Forecast Settings mutation produces ActivityLog and transactional ForecastConfigHistory. Inventory FG EDAR/SAFETY mutations retain existing ActivityLog behavior and do not create ForecastConfigHistory.
 - The responsive UI matches the approved sidebar workspace, desktop editor, mobile cards, annual grid, and inline audit detail.
 - Existing Forecast Run behavior and result persistence remain MODEL-only and unchanged.
 - Shared, backend, and frontend targeted tests plus repository checks pass before completion.

@@ -1,5 +1,5 @@
 import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Sidebar } from "@/components/layout/sidebar";
 import { Topbar } from "@/components/layout/topbar";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
@@ -8,6 +8,19 @@ import { resolveAuthToken } from "@/features/auth/auth.guard";
 import { clearSessionAtom, currentUserAtom } from "@/features/auth/auth.store";
 import * as authService from "@/features/auth/auth.service";
 import { ApiClientError } from "@/lib/api";
+import { cn } from "@/lib/utils";
+
+const SIDEBAR_COLLAPSED_KEY = "flamboyan.sidebar.collapsed";
+
+function isEditableTarget(target: EventTarget | null): boolean {
+    if (!(target instanceof HTMLElement)) return false;
+    return (
+        target.isContentEditable ||
+        target.tagName === "INPUT" ||
+        target.tagName === "TEXTAREA" ||
+        target.tagName === "SELECT"
+    );
+}
 
 /**
  * Account jadi non-ACTIVE/terhapus saat sesi berjalan → BE `/api/auth/me`
@@ -69,12 +82,47 @@ export const Route = createFileRoute("/(application)")({
 
 function AppLayout() {
     const [mobileOpen, setMobileOpen] = useState(false);
+    const [collapsed, setCollapsed] = useState<boolean>(() => {
+        try {
+            return window.localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === "1";
+        } catch {
+            return false;
+        }
+    });
+
+    const toggleSidebar = useCallback(() => {
+        setCollapsed((prev) => {
+            const next = !prev;
+            try {
+                window.localStorage.setItem(SIDEBAR_COLLAPSED_KEY, next ? "1" : "0");
+            } catch {
+                /* storage unavailable — collapse still works for this session */
+            }
+            return next;
+        });
+    }, []);
+
+    useEffect(() => {
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "b") return;
+            if (isEditableTarget(event.target)) return;
+            event.preventDefault();
+            toggleSidebar();
+        };
+        window.addEventListener("keydown", onKeyDown);
+        return () => window.removeEventListener("keydown", onKeyDown);
+    }, [toggleSidebar]);
 
     return (
         <div className="flex h-screen w-full overflow-hidden bg-background">
-            {/* Desktop sidebar — fixed column */}
-            <aside className="hidden w-64 shrink-0 lg:block">
-                <Sidebar />
+            {/* Desktop sidebar — fixed column, collapsible to an icon rail (⌘B / Ctrl+B) */}
+            <aside
+                className={cn(
+                    "hidden shrink-0 overflow-hidden transition-[width] duration-200 ease-in-out lg:block",
+                    collapsed ? "w-16" : "w-64",
+                )}
+            >
+                <Sidebar collapsed={collapsed} />
             </aside>
 
             {/* Mobile sidebar — slide-over drawer */}
@@ -90,7 +138,11 @@ function AppLayout() {
             </Sheet>
 
             <div className="flex min-w-0 flex-1 flex-col">
-                <Topbar onMenuClick={() => setMobileOpen(true)} />
+                <Topbar
+                    onMenuClick={() => setMobileOpen(true)}
+                    onToggleSidebar={toggleSidebar}
+                    sidebarCollapsed={collapsed}
+                />
                 {/* Full-width main — no max-width container; pages own their layout */}
                 <main className="flex-1 overflow-auto p-4 md:p-6">
                     <Outlet />

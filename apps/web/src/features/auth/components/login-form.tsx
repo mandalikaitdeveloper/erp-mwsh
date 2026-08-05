@@ -49,7 +49,8 @@ export function LoginForm({ next }: LoginFormProps) {
     }
   };
 
-  const globalError = login.error && login.error.status !== 400 ? login.error.message : null;
+  const globalError =
+    login.error && login.error.status !== 400 ? login.error.message : null;
 
   return (
     <Form methods={form} onSubmit={form.handleSubmit(onSubmit)}>
@@ -88,14 +89,17 @@ export function LoginForm({ next }: LoginFormProps) {
       </div>
 
       <div className="flex items-center justify-end mt-2">
-        <button type="button" className="text-[11px] font-bold text-primary hover:text-primary/80 transition-colors">
+        <button
+          type="button"
+          className="text-[11px] font-bold text-primary hover:text-primary/80 transition-colors"
+        >
           Lupa Kata Sandi?
         </button>
       </div>
 
       <Button
         type="submit"
-        className="mt-8 w-full font-bold bg-primary hover:bg-primary/90 text-sidebar h-11 transition-all active:scale-[0.98]"
+        className="mt-8 w-full font-bold bg-primary hover:bg-primary/90 text-white h-11 transition-all active:scale-[0.98]"
         disabled={login.isPending}
       >
         {login.isPending ? (

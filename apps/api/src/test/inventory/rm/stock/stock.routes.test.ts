@@ -6,7 +6,7 @@ import { getAllPermissions } from "../../../../lib/permissions.js";
 import { TEST_SUPERADMIN_ID, TEST_STAFF_ID } from "../../../setup.js";
 
 const ALL_PERMS = getAllPermissions().map((p) => p.key);
-const RM_READ_PERMS = ALL_PERMS.filter((p) => p !== "inventory:rm:write" && p !== "inventory:rm:delete");
+const RM_READ_PERMS = ALL_PERMS.filter((p) => p !== "inventory:rm:write" && p !== "inventory:rm:delete" && p !== "inventory:rm-stock:write");
 
 let superToken: string;
 let noPermToken: string;
@@ -43,7 +43,7 @@ describe("GET /api/app/inventory/rm/stock", () => {
         expect((await app.request("/api/app/inventory/rm/stock")).status).toBe(401);
     });
 
-    test("403 without inventory:rm:read", async () => {
+    test("403 without inventory:rm-stock:read", async () => {
         const res = await app.request("/api/app/inventory/rm/stock", { headers: auth(noPermToken) });
         expect(res.status).toBe(403);
     });
@@ -107,7 +107,7 @@ describe("POST /api/app/inventory/rm/stock/adjust", () => {
         expect(body.data.qty).toBe(15);
     });
 
-    test("403 without inventory:rm:write", async () => {
+    test("403 without inventory:rm-stock:write", async () => {
         const res = await app.request("/api/app/inventory/rm/stock/adjust", {
             method: "POST",
             headers: json(readOnlyToken),

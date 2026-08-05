@@ -9,7 +9,6 @@ import type {
     ResponseForecastMutationDTO,
     ResponseForecastResetDTO,
 } from "@erp/shared/forecast/forecast.schema";
-import { type ResponseForecastSettingDTO } from "@erp/shared/forecast/settings/settings.schema";
 
 const apiFetchMock = vi.mocked(apiFetch);
 
@@ -231,46 +230,6 @@ describe("forecastService mutations", () => {
 
         expect(apiFetchMock).toHaveBeenCalledWith("/forecast/bulk-reset", {
             method: "PATCH",
-            json: body,
-        });
-        expect(result).toBe(response);
-    });
-});
-
-describe("forecastService settings", () => {
-    it("gets settings without request options", async () => {
-        const response = {
-            forecast_method: "MODEL" as const,
-            use_lead_time: true,
-            sales_history_months: 3,
-            safety_window_months: 4,
-            updated_by: "planner@example.com",
-            updated_at: new Date("2026-01-01T00:00:00.000Z"),
-        } satisfies ResponseForecastSettingDTO;
-        apiFetchMock.mockResolvedValueOnce(response as never);
-
-        const result = await forecastService.getSetting();
-
-        expect(apiFetchMock).toHaveBeenCalledWith("/forecast/settings");
-        expect(result).toBe(response);
-    });
-
-    it("updates settings with the exact request body", async () => {
-        const body = { forecast_method: "MODEL" as const, use_lead_time: false, sales_history_months: 3, safety_window_months: 4 };
-        const response = {
-            forecast_method: "MODEL" as const,
-            use_lead_time: false,
-            sales_history_months: 3,
-            safety_window_months: 4,
-            updated_by: "planner@example.com",
-            updated_at: new Date("2026-01-02T00:00:00.000Z"),
-        } satisfies ResponseForecastSettingDTO;
-        apiFetchMock.mockResolvedValueOnce(response as never);
-
-        const result = await forecastService.updateSetting(body);
-
-        expect(apiFetchMock).toHaveBeenCalledWith("/forecast/settings", {
-            method: "PUT",
             json: body,
         });
         expect(result).toBe(response);

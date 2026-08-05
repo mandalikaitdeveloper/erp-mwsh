@@ -7,7 +7,6 @@ import type {
     RequestForecastDTO,
     QueryForecastDTO,
     ParamForecastDTO,
-    RequestForecastSettingDTO,
 } from "./forecast.schema.js";
 import type { RequestUser } from "../../../types/index.js";
 
@@ -105,21 +104,5 @@ export const bulkResetHandler = async (c: Context) => {
         actorEmail,
     );
     await logActivity(c, "DELETE", `Forecast Bulk Reset: ${body.fg_slugs.length} FG untuk ${body.month}/${body.year}`);
-    return sendSuccess(c, result, 200);
-};
-
-export const getSettingHandler = async (c: Context) => {
-    return sendSuccess(c, await forecastService.getSettingResponse(), 200);
-};
-
-export const updateSettingHandler = async (c: Context) => {
-    const body = getValidated<RequestForecastSettingDTO>(c, "json");
-    const actorEmail = (c.get("user") as RequestUser).email;
-    const result = await forecastService.updateSetting(body, actorEmail);
-    await logActivity(
-        c,
-        "UPDATE",
-        `Forecast Setting: use_lead_time -> ${body.use_lead_time}`,
-    );
     return sendSuccess(c, result, 200);
 };

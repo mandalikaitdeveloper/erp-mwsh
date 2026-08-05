@@ -1,0 +1,157 @@
+import { useEffect } from "react";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { Settings } from "lucide-react";
+import { Card, CardHeader, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Form } from "@/components/ui/form/main";
+import { InputForm } from "@/components/ui/form/input";
+import { CheckboxForm } from "@/components/ui/form/checkbox";
+import { Can } from "@/components/auth/can";
+import { PERMISSIONS } from "@/shared/permissions";
+import { usePermissions } from "@/features/auth/use.permissions";
+import { useGlobalSettings, useFormSettingsGlobal } from "@/features/forecast/settings/use.settings";
+import { PanelError, PanelLoading } from "./panel-state";
+import {
+    RequestForecastSettingSchema,
+    type RequestForecastSettingDTO,
+} from "@erp/shared/forecast/settings/settings.schema";
+
+export function GlobalSettingsPanel() {
+    const { data: setting, isLoading, isError } = useGlobalSettings();
+    const updateSettings = useFormSettingsGlobal();
+    const { has } = usePermissions();
+    const canWrite = has(PERMISSIONS.forecast.settingsManage);
+
+    const form = useForm<RequestForecastSettingDTO>({
+        resolver: zodResolver(RequestForecastSettingSchema),
+        defaultValues: {
+            forecast_method: "MODEL",
+            sales_history_months: 3,
+            safety_window_months: 4,
+            use_lead_time: false,
+        },
+    });
+
+    useEffect(() => {
+        if (setting) {
+            form.reset({
+                sales_history_months: setting.sales_history_months,
+                safety_window_months: setting.safety_window_months,
+                use_lead_time: setting.use_lead_time,
+                forecast_method: "MODEL",
+            });
+        }
+    }, [setting, form]);
+
+    if (isLoading) {
+        return (
+            <PanelLoading
+                icon={Settings}
+                title="Global & Engine"
+                description="Memuat pengaturan..."
+            />
+        );
+    }
+
+    if (isError || !setting) {
+        return (
+            <PanelError
+                icon={Settings}
+                title="Global & Engine"
+                description="Konfigurasi metode forecast dan jendela waktu."
+                message="Pengaturan global gagal dimuat."
+            />
+        );
+    }
+
+    const onSubmit = (values: RequestForecastSettingDTO) => {
+        updateSettings.mutate(values);
+    };
+
+    return (
+        <Card className="rounded-md border-border shadow-none">
+            <CardHeader className="flex flex-row items-center gap-3 p-6">
+                <div className="p-2.5 bg-primary/10 rounded-md">
+                    <Settings className="size-5 text-primary" />
+                </div>
+                <div>
+                    <div className="text-base font-bold text-foreground">Global & Engine</div>
+                    <p className="text-[11px] text-muted-foreground">
+                        Konfigurasi metode forecast dan jendela waktu.
+                    </p>
+                </div>
+            </CardHeader>
+            <CardContent className="space-y-6 border-t border-border p-6">
+                <Form methods={form} onSubmit={form.handleSubmit(onSubmit)} className="contents">
+                {/* Engine Selection */}
+                <div className="space-y-3">
+                    <span className="block text-[10px] font-extrabold uppercase text-muted-foreground">
+                        Engine Forecast
+                    </span>
+                    <div className="flex gap-4">
+                        <Button type="button" disabled className="h-auto gap-2 border border-primary/30 bg-primary/5 px-4 py-2.5 text-primary opacity-100">
+                            <div className="size-2 rounded-full bg-primary" />
+                            <span className="text-sm font-bold text-primary">MODEL</span>
+                        </Button>
+                        <Button type="button" disabled variant="outline" className="h-auto gap-2 bg-muted/50 px-4 py-2.5">
+                            <div className="size-2 rounded-full bg-muted-foreground" />
+                            <span className="text-sm text-muted-foreground">PERCENTAGE</span>
+                        </Button>
+                    </div>
+                    <p className="text-[10px] text-muted-foreground italic">
+                        Engine PERCENTAGE sedang dalam pengembangan dan akan tersedia di rilis mendatang.
+                    </p>
+                </div>
+
+                {/* Windows */}
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <InputForm
+                        control={form.control}
+                        name="sales_history_months"
+                        label="Riwayat Penjualan (bulan)"
+                        type="number"
+                        min={1}
+                        max={12}
+                        disabled={!canWrite}
+                        error={form.formState.errors.sales_history_months}
+                    />
+                    <InputForm
+                        control={form.control}
+                        name="safety_window_months"
+                        label="Window Safety Stock (bulan)"
+                        type="number"
+                        min={1}
+                        max={12}
+                        disabled={!canWrite}
+                        error={form.formState.errors.safety_window_months}
+                    />
+                </div>
+
+                {/* Lead Time Toggle */}
+                <div className="flex items-center gap-3 rounded-md bg-muted p-4">
+                    <CheckboxForm
+                        control={form.control}
+                        name="use_lead_time"
+                        label="Gunakan lead time dalam formula safety stock"
+                        disabled={!canWrite}
+                    />
+                </div>
+
+                {/* Save Action */}
+                <Can perm={PERMISSIONS.forecast.settingsManage}>
+                    <div className="flex justify-end border-t border-border pt-4">
+                        <Button
+                            type="submit"
+                            disabled={updateSettings.isPending}
+                            className="bg-success text-success-foreground hover:bg-success/90"
+                        >
+                            {updateSettings.isPending ? "Menyimpan..." : "Simpan Pengaturan"}
+                        </Button>
+                    </div>
+                </Can>
+                </Form>
+            </CardContent>
+        </Card>
+    );
+}

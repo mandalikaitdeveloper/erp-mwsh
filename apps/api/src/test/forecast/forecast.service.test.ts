@@ -3,9 +3,10 @@ import { Pool, type PoolClient } from "pg";
 import prisma from "../../config/prisma.js";
 import { env } from "../../config/env.js";
 import {
-    run, get, detail, updateManual, upsertSafetyRatio, finalize, deleteByPeriod, resetByFg, bulkReset, updateSetting,
-    buildSafetyStockResetWhere, getSettingResponse,
+    run, get, detail, updateManual, upsertSafetyRatio, finalize, deleteByPeriod, resetByFg, bulkReset,
+    buildSafetyStockResetWhere,
 } from "../../modules/application/forecast/forecast.service.js";
+import { updateGlobalSettings } from "../../modules/application/forecast/settings/settings.service.js";
 
 const ACTOR = "forecast.service@test.local";
 const FG_PREFIX = "FC-SVC-";
@@ -992,8 +993,12 @@ describe("forecast.service — lead_time toggle", () => {
     });
 });
 
-describe("forecast.service — updateSetting concurrent first-write race (fix #4)", () => {
-    let originalSetting: { use_lead_time: boolean } | null = null;
+describe("forecast settings service — updateGlobalSettings concurrent first-write race", () => {
+    let originalSetting: {
+        use_lead_time: boolean;
+        sales_history_months: number;
+        safety_window_months: number;
+    } | null = null;
 
     beforeEach(async () => {
         originalSetting = await prisma.forecastSetting.findUnique({ where: { id: 1 } });
@@ -1003,22 +1008,29 @@ describe("forecast.service — updateSetting concurrent first-write race (fix #4
     afterEach(async () => {
         await prisma.forecastSetting.deleteMany({ where: { id: 1 } });
         if (originalSetting) {
-            await prisma.forecastSetting.create({ data: { id: 1, use_lead_time: originalSetting.use_lead_time } });
+            await prisma.forecastSetting.create({
+                data: {
+                    id: 1,
+                    use_lead_time: originalSetting.use_lead_time,
+                    sales_history_months: originalSetting.sales_history_months,
+                    safety_window_months: originalSetting.safety_window_months,
+                },
+            });
         }
     });
 
-    test("both callers' own values land — the P2002 loser must not read back the winner's value instead of writing its own", async () => {
-        // Starts with no row (id:1 deleted above). Whichever call's upsert
-        // creates first wins; the other previously caught P2002 and
-        // silently returned the winner's value via findUniqueOrThrow. It
-        // must now `update` with its own body instead.
+    test("both callers' complete values land from concurrent first write", async () => {
         const [a, b] = await Promise.all([
-            updateSetting({ forecast_method: "MODEL", use_lead_time: true, sales_history_months: 3, safety_window_months: 4 }, "actor-a@test.local"),
-            updateSetting({ forecast_method: "MODEL", use_lead_time: false, sales_history_months: 3, safety_window_months: 4 }, "actor-b@test.local"),
+            updateGlobalSettings({ forecast_method: "MODEL", use_lead_time: true, sales_history_months: 3, safety_window_months: 4 }, "actor-a@test.local"),
+            updateGlobalSettings({ forecast_method: "MODEL", use_lead_time: false, sales_history_months: 5, safety_window_months: 6 }, "actor-b@test.local"),
         ]);
         expect(a.use_lead_time).toBe(true);
+        expect(a.sales_history_months).toBe(3);
+        expect(a.safety_window_months).toBe(4);
         expect(a.updated_by).toBe("actor-a@test.local");
         expect(b.use_lead_time).toBe(false);
+        expect(b.sales_history_months).toBe(5);
+        expect(b.safety_window_months).toBe(6);
         expect(b.updated_by).toBe("actor-b@test.local");
     });
 });
@@ -1622,11 +1634,6 @@ describe("forecast.service — race matrix (Task 7d Step 5)", () => {
         expect(Number(safety.additional_ratio)).toBe(8);
     });
 
-    test("concurrent getSettingResponse on a never-configured row both resolve without error", async () => {
-        await prisma.forecastSetting.deleteMany({ where: { id: 1 } });
-        const results = await Promise.allSettled([getSettingResponse(), getSettingResponse()]);
-        expect(results.every((r) => r.status === "fulfilled")).toBe(true);
-    });
 });
 
 describe("forecast.service — system_ratio percentage point", () => {

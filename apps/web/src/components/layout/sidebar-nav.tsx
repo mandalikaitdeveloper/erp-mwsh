@@ -17,6 +17,16 @@ function branchIsActive(item: SidebarItemConfig, pathname: string): boolean {
     return item.items?.some((child) => branchIsActive(child, pathname)) ?? false;
 }
 
+/** First reachable URL in a branch (its own `url`, else the first leaf's). */
+function firstUrlOf(item: SidebarItemConfig): string | null {
+    if (item.url) return item.url;
+    for (const child of item.items ?? []) {
+        const url = firstUrlOf(child);
+        if (url) return url;
+    }
+    return null;
+}
+
 const activeItemClass =
     "bg-sidebar-accent/15 text-sidebar-accent shadow-[inset_2px_0_0_var(--sidebar-accent)] font-semibold";
 const idleItemClass =
@@ -27,11 +37,13 @@ function LeafItem({
     pathname,
     depth,
     onNavigate,
+    collapsed,
 }: {
     item: SidebarItemConfig;
     pathname: string;
     depth: number;
     onNavigate?: () => void;
+    collapsed?: boolean;
 }) {
     if (!item.url) return null;
     const active =
@@ -43,9 +55,11 @@ function LeafItem({
         <Link
             to={item.url}
             onClick={onNavigate}
+            title={collapsed ? item.title : undefined}
             className={cn(
                 "group relative flex items-center gap-3 rounded-md px-3 py-2 text-[13px] transition-all duration-200",
                 depth > 0 && "text-[12px]",
+                collapsed && "justify-center px-0",
                 active ? activeItemClass : idleItemClass,
             )}
         >
@@ -57,8 +71,8 @@ function LeafItem({
                     )}
                 />
             )}
-            <span className="truncate">{item.title}</span>
-            {item.badge ? (
+            {!collapsed && <span className="truncate">{item.title}</span>}
+            {!collapsed && item.badge ? (
                 <span className="ml-auto rounded-full bg-sidebar-accent/15 px-1.5 text-[10px] font-bold text-sidebar-accent">
                     {item.badge}
                 </span>
@@ -72,11 +86,13 @@ function BranchItem({
     pathname,
     depth,
     onNavigate,
+    collapsed,
 }: {
     item: SidebarItemConfig;
     pathname: string;
     depth: number;
     onNavigate?: () => void;
+    collapsed?: boolean;
 }) {
     const active = branchIsActive(item, pathname);
     const [open, setOpen] = useState(active);
@@ -85,6 +101,25 @@ function BranchItem({
     useEffect(() => {
         if (active) setOpen(true);
     }, [active]);
+
+    if (collapsed) {
+        const target = firstUrlOf(item);
+        if (!target) return null;
+        return (
+            <Link
+                to={target}
+                onClick={onNavigate}
+                title={item.title}
+                className={cn(
+                    "group relative flex items-center gap-3 rounded-md px-3 py-2 text-[13px] transition-all duration-200",
+                    "justify-center px-0",
+                    active ? activeItemClass : idleItemClass,
+                )}
+            >
+                {Icon && <Icon className={cn("size-4 shrink-0", active && "text-sidebar-accent")} />}
+            </Link>
+        );
+    }
 
     return (
         <Collapsible open={open} onOpenChange={setOpen}>
@@ -118,11 +153,13 @@ function NavItems({
     pathname,
     depth,
     onNavigate,
+    collapsed,
 }: {
     items: SidebarItemConfig[];
     pathname: string;
     depth: number;
     onNavigate?: () => void;
+    collapsed?: boolean;
 }) {
     return (
         <>
@@ -145,6 +182,7 @@ function NavItems({
                             pathname={pathname}
                             depth={depth}
                             onNavigate={onNavigate}
+                            collapsed={collapsed}
                         />
                     );
                 }
@@ -155,6 +193,7 @@ function NavItems({
                         pathname={pathname}
                         depth={depth}
                         onNavigate={onNavigate}
+                        collapsed={collapsed}
                     />
                 );
             })}
@@ -162,7 +201,13 @@ function NavItems({
     );
 }
 
-export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
+export function SidebarNav({
+    onNavigate,
+    collapsed = false,
+}: {
+    onNavigate?: () => void;
+    collapsed?: boolean;
+}) {
     const pathname = useRouterState({ select: (s) => s.location.pathname });
     const { hasAny } = usePermissions();
 
@@ -175,12 +220,18 @@ export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
         <nav className="flex flex-1 flex-col gap-5 overflow-y-auto px-3 py-5">
             {groups.map((group, idx) => (
                 <div key={group.label ?? idx} className="flex flex-col gap-0.5">
-                    {group.label && (
+                    {!collapsed && group.label && (
                         <span className="px-3 pb-1 text-[10px] font-bold uppercase tracking-[0.2em] text-sidebar-foreground/35">
                             {group.label}
                         </span>
                     )}
-                    <NavItems items={group.items} pathname={pathname} depth={0} onNavigate={onNavigate} />
+                    <NavItems
+                        items={group.items}
+                        pathname={pathname}
+                        depth={0}
+                        onNavigate={onNavigate}
+                        collapsed={collapsed}
+                    />
                 </div>
             ))}
         </nav>

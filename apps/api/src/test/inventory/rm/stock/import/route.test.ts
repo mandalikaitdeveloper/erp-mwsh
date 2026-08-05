@@ -56,7 +56,7 @@ describe("POST /api/app/inventory/rm/stock/import/preview", () => {
     expect(res.status).toBe(401);
   });
 
-  test("403 without inventory:rm:write", async () => {
+  test("403 without inventory:rm-stock:write", async () => {
     const formData = new FormData();
     formData.append(
       "file",

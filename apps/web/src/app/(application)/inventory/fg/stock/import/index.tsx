@@ -8,6 +8,6 @@ export const Route = createFileRoute(
   "/(application)/inventory/fg/stock/import/",
 )({
   beforeLoad: ({ context }) =>
-    requirePermission(context.store, PERMISSIONS.inventory.fgWrite),
+    requirePermission(context.store, PERMISSIONS.inventory.fgStockWrite),
   component: () => <FGStockImportWizard />,
 });

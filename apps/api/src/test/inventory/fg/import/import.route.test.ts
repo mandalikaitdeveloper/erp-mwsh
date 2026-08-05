@@ -10,6 +10,8 @@ const ALL_PERMS = getAllPermissions().map((p) => p.key);
 
 let superToken: string;
 let noPermToken: string;
+let inventoryWriterToken: string;
+let forecastEdarToken: string;
 
 const previewSpy    = spyOn(importService, "preview");
 const getPreviewSpy = spyOn(importService, "getPreview");
@@ -23,6 +25,14 @@ beforeAll(async () => {
     });
     noPermToken = await encryptAccess({
         sub: TEST_STAFF_ID, role: "staff", perms: [],
+        is_system: false, email: "staff@test.local",
+    });
+    inventoryWriterToken = await encryptAccess({
+        sub: TEST_STAFF_ID, role: "staff", perms: ["inventory:fg:write"],
+        is_system: false, email: "staff@test.local",
+    });
+    forecastEdarToken = await encryptAccess({
+        sub: TEST_STAFF_ID, role: "staff", perms: ["forecast:edar-manage"],
         is_system: false, email: "staff@test.local",
     });
 });
@@ -67,6 +77,27 @@ describe("POST /api/app/inventory/fg/import/preview", () => {
         expect(res.status).toBe(201);
         const body = await res.json() as { data: { import_id: string } };
         expect(body.data.import_id).toBe(IMPORT_ID);
+    });
+
+    test("201 with inventory write and no forecast permissions", async () => {
+        previewSpy.mockResolvedValueOnce({
+            import_id: IMPORT_ID,
+            total: 1,
+            valid: 1,
+            invalid: 0,
+            rows: [],
+            createdAt: Date.now(),
+        });
+        const formData = new FormData();
+        formData.append("file", new File(["dummy"], "test.csv", { type: "text/csv" }));
+
+        const res = await app.request("/api/app/inventory/fg/import/preview", {
+            method: "POST",
+            headers: auth(inventoryWriterToken),
+            body: formData,
+        });
+
+        expect(res.status).toBe(201);
     });
 
     test("401 without token", async () => {
@@ -146,6 +177,43 @@ describe("POST /api/app/inventory/fg/import/execute", () => {
         });
 
         expect(res.status).toBe(202);
+    });
+
+    test("202 with inventory write and no forecast permissions", async () => {
+        executeSpy.mockResolvedValueOnce({
+            import_id: IMPORT_ID,
+            jobId: IMPORT_ID,
+            state: "queued",
+        });
+        const res = await app.request("/api/app/inventory/fg/import/execute", {
+            method: "POST",
+            headers: { ...auth(inventoryWriterToken), "Content-Type": "application/json" },
+            body: JSON.stringify({ import_id: IMPORT_ID, mode: "update" }),
+        });
+
+        expect(res.status).toBe(202);
+    });
+
+    test("403 without inventory write", async () => {
+        const res = await app.request("/api/app/inventory/fg/import/execute", {
+            method: "POST",
+            headers: { ...auth(noPermToken), "Content-Type": "application/json" },
+            body: JSON.stringify({ import_id: IMPORT_ID, mode: "update" }),
+        });
+
+        expect(res.status).toBe(403);
+        expect(executeSpy).not.toHaveBeenCalled();
+    });
+
+    test("403 with forecast:edar-manage alone and no enqueue", async () => {
+        const res = await app.request("/api/app/inventory/fg/import/execute", {
+            method: "POST",
+            headers: { ...auth(forecastEdarToken), "Content-Type": "application/json" },
+            body: JSON.stringify({ import_id: IMPORT_ID, mode: "update" }),
+        });
+
+        expect(res.status).toBe(403);
+        expect(executeSpy).not.toHaveBeenCalled();
     });
 
     test("409 when lock conflict", async () => {

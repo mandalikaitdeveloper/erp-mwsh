@@ -12,6 +12,10 @@ test("PERMISSIONS exposes flat string leaves matching the catalog keys", () => {
   expect(PERMISSIONS.warehouse.read).toBe("warehouse:read");
   expect(PERMISSIONS.supplier.fragranceRead).toBe("supplier:fragrance:read");
   expect(PERMISSIONS.inventory.fgRead).toBe("inventory:fg:read");
+  expect(PERMISSIONS.inventory.fgStockRead).toBe("inventory:fg-stock:read");
+  expect(PERMISSIONS.inventory.fgStockWrite).toBe("inventory:fg-stock:write");
+  expect(PERMISSIONS.inventory.rmStockRead).toBe("inventory:rm-stock:read");
+  expect(PERMISSIONS.inventory.rmStockWrite).toBe("inventory:rm-stock:write");
   expect(PERMISSIONS.system.positionManage).toBe("system:position:manage");
   expect(PERMISSIONS.inventory.rmIssuanceRead).toBe("inventory:rm-issuance:read");
   expect(PERMISSIONS.inventory.issuanceChannelManage).toBe("inventory:issuance-channel:manage");
@@ -24,7 +28,6 @@ test("PERMISSIONS exposes flat string leaves matching the catalog keys", () => {
   expect(PERMISSIONS.inventory.rmIssuanceLock).toBe("inventory:rm-issuance:lock");
   expect(PERMISSIONS.inventory.rmIssuanceExport).toBe("inventory:rm-issuance:export");
   expect(PERMISSIONS.inventory.rmIssuanceImport).toBe("inventory:rm-issuance:import");
-  expect(PERMISSIONS.inventory.fgIssuanceChManage).toBe("inventory:fg-issuance-channel:manage");
 });
 
 test("PERMISSIONS exposes every forecast permission leaf", () => {
@@ -33,10 +36,22 @@ test("PERMISSIONS exposes every forecast permission leaf", () => {
   expect(PERMISSIONS.forecast.adjust).toBe("forecast:adjust");
   expect(PERMISSIONS.forecast.finalize).toBe("forecast:finalize");
   expect(PERMISSIONS.forecast.settingsManage).toBe("forecast:settings");
+  expect(PERMISSIONS.forecast.acuanManage).toBe("forecast:acuan-manage");
+  expect(PERMISSIONS.forecast.edarManage).toBe("forecast:edar-manage");
+  expect(PERMISSIONS.forecast.historyClear).toBe("forecast:history-clear");
 });
 
 test("forecast permission keys are registered", () => {
-  for (const key of ["forecast:read", "forecast:run", "forecast:adjust", "forecast:finalize", "forecast:settings"]) {
+  for (const key of [
+    "forecast:read",
+    "forecast:run",
+    "forecast:adjust",
+    "forecast:finalize",
+    "forecast:settings",
+    "forecast:acuan-manage",
+    "forecast:edar-manage",
+    "forecast:history-clear",
+  ]) {
     expect(isValidPermissionKey(key)).toBe(true);
   }
 });

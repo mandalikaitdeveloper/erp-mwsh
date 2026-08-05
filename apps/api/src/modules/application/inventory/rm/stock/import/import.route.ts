@@ -15,25 +15,25 @@ import type { RequestUser } from "../../../../../../types/index.js";
 
 const importRoute = new Hono<{ Variables: { user: RequestUser } }>();
 
-importRoute.post("/preview", requirePerm("inventory:rm:write"), previewHandler);
+importRoute.post("/preview", requirePerm("inventory:rm-stock:write"), previewHandler);
 
 importRoute.get(
   "/preview/:import_id",
-  requirePerm("inventory:rm:read"),
+  requirePerm("inventory:rm-stock:read"),
   validate("param", ParamRMStockImportSchema),
   getPreviewHandler,
 );
 
 importRoute.post(
   "/execute",
-  requirePerm("inventory:rm:write"),
+  requirePerm("inventory:rm-stock:write"),
   validate("json", RequestExecuteRMStockImportSchema),
   executeHandler,
 );
 
 importRoute.get(
   "/status/:import_id",
-  requirePerm("inventory:rm:read"),
+  requirePerm("inventory:rm-stock:read"),
   validate("param", ParamRMStockImportSchema),
   getStatusHandler,
 );

@@ -1,0 +1,96 @@
+/** @vitest-environment jsdom */
+import { render, screen, fireEvent } from "@testing-library/react";
+import { describe, expect, test, vi, beforeEach } from "vitest";
+
+const mocks = {
+    navigate: vi.fn(),
+    search: {} as Record<string, unknown>,
+    permissions: new Set<string>(["forecast:read"]),
+};
+
+vi.mock("@tanstack/react-router", () => ({
+    useNavigate: () => mocks.navigate,
+    useSearch: () => mocks.search,
+}));
+
+vi.mock("@/components/providers/page-title", () => ({ usePageTitle: vi.fn() }));
+
+vi.mock("@/features/auth/use.permissions", () => ({
+    usePermissions: () => ({
+        has: (permission: string) => mocks.permissions.has(permission),
+        hasAny: (permissions: string[]) => permissions.some((p) => mocks.permissions.has(p)),
+        hasAll: (permissions: string[]) => permissions.every((p) => mocks.permissions.has(p)),
+    }),
+}));
+
+vi.mock("@/features/forecast/settings/components/global-settings-panel", () => ({
+    GlobalSettingsPanel: () => <div>MockGlobalPanel</div>,
+}));
+vi.mock("@/features/forecast/settings/components/group-workspace", () => ({
+    GroupWorkspace: () => <div>MockGroupPanel</div>,
+}));
+vi.mock("@/features/forecast/settings/components/percentage-grid", () => ({
+    PercentageGrid: () => <div>MockGrowthPanel</div>,
+}));
+vi.mock("@/features/forecast/settings/components/history-panel", () => ({
+    HistoryPanel: () => <div>MockHistoryPanel</div>,
+}));
+
+import { ForecastSettingsPage } from "@/features/forecast/settings/components/settings-page";
+
+describe("ForecastSettingsPage workspace", () => {
+    beforeEach(() => {
+        mocks.navigate.mockClear();
+        mocks.search = {};
+    });
+
+    test("renders heading and sidebar sections", () => {
+        render(<ForecastSettingsPage />);
+        expect(screen.getByText("Pengaturan Forecast")).toBeTruthy();
+        expect(screen.getByText("Global & Engine")).toBeTruthy();
+        expect(screen.getByText("FG Grouping")).toBeTruthy();
+        expect(screen.getByText("Growth Bulanan")).toBeTruthy();
+        expect(screen.getByText("Audit History")).toBeTruthy();
+    });
+
+    test("defaults to the global panel without a section param", () => {
+        render(<ForecastSettingsPage />);
+        expect(screen.getByText("MockGlobalPanel")).toBeTruthy();
+        expect(screen.queryByText("MockGroupPanel")).toBeNull();
+    });
+
+    test("renders the group workspace for section=groups", () => {
+        mocks.search = { section: "groups" };
+        render(<ForecastSettingsPage />);
+        expect(screen.getByText("MockGroupPanel")).toBeTruthy();
+    });
+
+    test("renders the growth grid for section=growth", () => {
+        mocks.search = { section: "growth" };
+        render(<ForecastSettingsPage />);
+        expect(screen.getByText("MockGrowthPanel")).toBeTruthy();
+    });
+
+    test("renders the audit panel for section=history", () => {
+        mocks.search = { section: "history" };
+        render(<ForecastSettingsPage />);
+        expect(screen.getByText("MockHistoryPanel")).toBeTruthy();
+    });
+
+    test("falls back to the global panel for an invalid section", () => {
+        mocks.search = { section: "bogus" };
+        render(<ForecastSettingsPage />);
+        expect(screen.getByText("MockGlobalPanel")).toBeTruthy();
+    });
+
+    test("navigates with the new section when a sidebar item is clicked", () => {
+        render(<ForecastSettingsPage />);
+        fireEvent.click(screen.getByText("FG Grouping"));
+        expect(mocks.navigate).toHaveBeenCalledTimes(1);
+        const options = mocks.navigate.mock.calls[0]?.[0] as {
+            search?: (prev: Record<string, unknown>) => Record<string, unknown>;
+        };
+        const next = options.search?.({ section: "global" });
+        expect(next?.section).toBe("groups");
+    });
+});

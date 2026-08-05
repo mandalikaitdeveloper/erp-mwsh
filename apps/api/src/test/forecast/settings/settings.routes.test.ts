@@ -1,0 +1,747 @@
+import { afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import { z } from "zod";
+import app from "../../../app.js";
+import prisma from "../../../config/prisma.js";
+import { encryptAccess } from "../../../lib/paseto.js";
+import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../setup.js";
+import {
+    QueryForecastGroupSchema,
+    ResponseForecastGroupSchema,
+    ResponseForecastGroupSummarySchema,
+} from "@erp/shared/forecast/settings/group.schema";
+import {
+    ResponseForecastBootstrapConfirmSchema,
+    ResponseForecastBootstrapSchema,
+    RequestForecastBootstrapCandidateSchema,
+} from "@erp/shared/forecast/settings/bootstrap.schema";
+import {
+    QueryForecastFgOptionSchema,
+    ResponseForecastFgOptionSchema,
+} from "@erp/shared/forecast/settings/fg-option.schema";
+import { ResponseForecastSettingSchema } from "@erp/shared/forecast/settings/settings.schema";
+import {
+    QueryForecastHistorySchema,
+    ResponseForecastHistorySchema,
+} from "@erp/shared/forecast/settings/history.schema";
+import {
+    QueryForecastPercentageSchema,
+    ResponseForecastPercentageSchema,
+} from "@erp/shared/forecast/settings/percentage.schema";
+
+const BASE = "/api/app/forecast/settings";
+const PREFIX = "FG-SET-ROUTE-";
+const CATEGORY_PREFIX = "fg-set-route-";
+const ACTOR = "forecast-settings-route@test.local";
+const YEARS = [2095, 2096];
+const VALID_ID = "11111111-1111-4111-8111-111111111111";
+
+let systemToken: string;
+let noPermToken: string;
+let readToken: string;
+let settingsToken: string;
+let acuanToken: string;
+let edarToken: string;
+let acuanEdarToken: string;
+let settingsAcuanToken: string;
+let allToken: string;
+let historyClearToken: string;
+
+const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
+const json = (token: string) => ({ ...auth(token), "content-type": "application/json" });
+const successEnvelope = <T extends z.ZodType>(schema: T) =>
+    z.object({ status: z.literal("success"), data: schema });
+const mutationEnvelope = successEnvelope(z.object({ message: z.string() }));
+const paginatedEnvelope = <T extends z.ZodType, Q extends z.ZodType>(item: T, query: Q) =>
+    successEnvelope(z.object({
+        items: z.array(item),
+        total: z.number().int().nonnegative(),
+        page: z.number().int().positive(),
+        take: z.number().int().positive(),
+        query,
+    }));
+
+const percentageEnvelope = successEnvelope(z.array(ResponseForecastPercentageSchema).length(12));
+
+async function cleanup(): Promise<void> {
+    await prisma.loggingActivity.deleteMany({ where: { email: ACTOR } });
+    await prisma.forecastConfigHistory.deleteMany({ where: { actor_email: ACTOR } });
+    await prisma.forecastPercentage.deleteMany({ where: { year: { in: YEARS } } });
+    await prisma.finishGoodForecastParam.updateMany({
+        where: { fg: { code: { startsWith: PREFIX } } },
+        data: { forecast_group_id: null, forecast_role: null, mirror_source_fg_id: null },
+    });
+    await prisma.forecastGroup.deleteMany({ where: { name_key: { startsWith: PREFIX } } });
+    await prisma.finishGoodForecastParam.deleteMany({ where: { fg: { code: { startsWith: PREFIX } } } });
+    await prisma.finishGood.deleteMany({ where: { code: { startsWith: PREFIX } } });
+    await prisma.finishGoodCategory.deleteMany({ where: { slug: { startsWith: CATEGORY_PREFIX } } });
+    await prisma.finishGoodSize.deleteMany({ where: { size: { gte: 9500, lte: 9699 } } });
+    await prisma.forecastSetting.upsert({
+        where: { id: 1 },
+        create: { id: 1 },
+        update: {
+            forecast_method: "MODEL",
+            use_lead_time: false,
+            sales_history_months: 3,
+            safety_window_months: 4,
+            updated_by: null,
+        },
+    });
+}
+
+async function createFg(
+    suffix: string,
+    options: { edar?: number; acuan?: number | null; status?: "ACTIVE" | "FAVOURITE" | "PENDING"; size?: number } = {},
+) {
+    const category = await prisma.finishGoodCategory.create({
+        data: { slug: `${CATEGORY_PREFIX}${suffix.toLowerCase()}`, name: "EDP" },
+    });
+    const sizeValue = options.size ?? 9500 + suffix.charCodeAt(0);
+    const size = await prisma.finishGoodSize.upsert({
+        where: { size: sizeValue },
+        create: { size: sizeValue },
+        update: {},
+    });
+    const fg = await prisma.finishGood.create({
+        data: {
+            code: `${PREFIX}${suffix}`,
+            slug: `${PREFIX}${suffix}`.toLowerCase(),
+            name: `${PREFIX}${suffix} 100`,
+            status: options.status ?? "ACTIVE",
+            category_id: category.id,
+            size_id: size.id,
+        },
+    });
+    await prisma.finishGoodForecastParam.create({
+        data: {
+            fg_id: fg.id,
+            distribution_percentage: options.edar ?? 100,
+            reference_distribution_percentage: options.acuan,
+            safety_percentage: 25,
+            z_value: 1.8,
+            lead_time: 17,
+        },
+    });
+    return fg;
+}
+
+function member(fg: { slug: string }, acuan = 100, edar = 100, safety = 20) {
+    return {
+        fg_slug: fg.slug,
+        role: "ANCHOR" as const,
+        mirror_source_fg_slug: null,
+        reference_distribution_percentage: acuan,
+        distribution_percentage: edar,
+        safety_percentage: safety,
+    };
+}
+
+async function postGroup(token: string, suffix: string, fg: { slug: string }, acuan = 100, edar = 100) {
+    return app.request(`${BASE}/groups`, {
+        method: "POST",
+        headers: json(token),
+        body: JSON.stringify({ name: `${PREFIX}${suffix}`, is_others: false, members: [member(fg, acuan, edar)] }),
+    });
+}
+
+async function latestActivity(action: "CREATE" | "UPDATE" | "DELETE") {
+    return prisma.loggingActivity.findFirst({
+        where: { email: ACTOR, activity: action },
+        orderBy: { id: "desc" },
+    });
+}
+
+beforeAll(async () => {
+    const mint = (perms: string[], isSystem = false, systemAccount = false) => encryptAccess({
+        sub: systemAccount ? TEST_SUPERADMIN_ID : TEST_STAFF_ID,
+        role: systemAccount ? "superadmin" : "staff",
+        perms,
+        is_system: isSystem,
+        email: systemAccount ? "superadmin@test.local" : ACTOR,
+    });
+    [systemToken, noPermToken, readToken, settingsToken, acuanToken, edarToken, acuanEdarToken, settingsAcuanToken, allToken, historyClearToken] = await Promise.all([
+        mint([], true, true),
+        mint([]),
+        mint(["forecast:read"]),
+        mint(["forecast:read", "forecast:settings"]),
+        mint(["forecast:read", "forecast:acuan-manage"]),
+        mint(["forecast:read", "forecast:edar-manage"]),
+        mint(["forecast:read", "forecast:acuan-manage", "forecast:edar-manage"]),
+        mint(["forecast:read", "forecast:settings", "forecast:acuan-manage"]),
+        mint(["forecast:read", "forecast:settings", "forecast:acuan-manage", "forecast:edar-manage"]),
+        mint(["forecast:read", "forecast:history-clear"]),
+    ]);
+});
+
+beforeEach(cleanup);
+afterEach(cleanup);
+
+const endpointCases = [
+    { name: "global read", path: BASE, method: "GET", denied: () => noPermToken },
+    { name: "global update", path: BASE, method: "PUT", denied: () => readToken, body: { forecast_method: "MODEL", use_lead_time: false, sales_history_months: 3, safety_window_months: 4 } },
+    { name: "group list", path: `${BASE}/groups`, method: "GET", denied: () => noPermToken },
+    { name: "group create", path: `${BASE}/groups`, method: "POST", denied: () => readToken, body: { name: "Auth", is_others: false, members: [] } },
+    { name: "bootstrap preview", path: `${BASE}/groups/bootstrap-preview`, method: "POST", denied: () => noPermToken, body: {} },
+    { name: "bootstrap confirm", path: `${BASE}/groups/bootstrap-confirm`, method: "POST", denied: () => readToken, body: { groups: [{ name: "Auth", is_others: false, members: [] }] } },
+    { name: "group detail", path: `${BASE}/groups/${VALID_ID}`, method: "GET", denied: () => noPermToken },
+    { name: "group update", path: `${BASE}/groups/${VALID_ID}`, method: "PUT", denied: () => readToken, body: { name: "Auth", is_others: false, version: 1, members: [] } },
+    { name: "group delete", path: `${BASE}/groups/${VALID_ID}`, method: "DELETE", denied: () => readToken },
+    { name: "FG options", path: `${BASE}/fg-options`, method: "GET", denied: () => noPermToken },
+    { name: "percentage read", path: `${BASE}/percentages?year=2095`, method: "GET", denied: () => noPermToken },
+    { name: "percentage update", path: `${BASE}/percentages`, method: "PUT", denied: () => readToken, body: { year: 2095, values: [] } },
+    { name: "history", path: `${BASE}/history`, method: "GET", denied: () => noPermToken },
+    { name: "history clear", path: `${BASE}/history/clear`, method: "POST", denied: () => readToken, body: { mode: "all" } },
+] as const;
+
+describe("forecast settings route authentication and explicit permissions", () => {
+    for (const endpoint of endpointCases) {
+        test(`${endpoint.name}: 401 without authentication`, async () => {
+            const hasBody = "body" in endpoint;
+            const response = await app.request(endpoint.path, {
+                method: endpoint.method,
+                headers: hasBody ? { "content-type": "application/json" } : undefined,
+                body: hasBody ? JSON.stringify(endpoint.body) : undefined,
+            });
+            expect(response.status).toBe(401);
+        });
+
+        test(`${endpoint.name}: 403 without the explicit route permission`, async () => {
+            const hasBody = "body" in endpoint;
+            const response = await app.request(endpoint.path, {
+                method: endpoint.method,
+                headers: hasBody ? json(endpoint.denied()) : auth(endpoint.denied()),
+                body: hasBody ? JSON.stringify(endpoint.body) : undefined,
+            });
+            expect(response.status).toBe(403);
+        });
+    }
+});
+
+describe("forecast settings empty-permission system bypass", () => {
+    const readEndpoints = [
+        { name: "global read", path: BASE },
+        { name: "group list", path: `${BASE}/groups` },
+        { name: "FG options", path: `${BASE}/fg-options` },
+        { name: "percentage read", path: `${BASE}/percentages?year=2095` },
+        { name: "history", path: `${BASE}/history` },
+    ] as const;
+
+    for (const endpoint of readEndpoints) {
+        test(`${endpoint.name}: empty-permission system account is not blocked`, async () => {
+            const response = await app.request(endpoint.path, { headers: auth(systemToken) });
+            expect(response.status).not.toBe(401);
+            expect(response.status).not.toBe(403);
+        });
+    }
+
+    test("bootstrap preview: empty-permission system account is not blocked", async () => {
+        const response = await app.request(`${BASE}/groups/bootstrap-preview`, {
+            method: "POST",
+            headers: json(systemToken),
+            body: JSON.stringify({}),
+        });
+        expect(response.status).not.toBe(401);
+        expect(response.status).not.toBe(403);
+    });
+});
+
+describe("forecast settings shared response parsing", () => {
+    test("parses every Settings endpoint response data with the shared schemas", async () => {
+        const fg = await createFg("PARSE", { edar: 100, acuan: 100, size: 100 });
+
+        const globalResponse = await app.request(BASE, { headers: auth(readToken) });
+        expect(globalResponse.status).toBe(200);
+        successEnvelope(ResponseForecastSettingSchema).parse(await globalResponse.json());
+
+        const globalUpdateResponse = await app.request(BASE, {
+            method: "PUT",
+            headers: json(settingsToken),
+            body: JSON.stringify({
+                forecast_method: "MODEL",
+                use_lead_time: true,
+                sales_history_months: 4,
+                safety_window_months: 5,
+            }),
+        });
+        expect(globalUpdateResponse.status).toBe(200);
+        successEnvelope(ResponseForecastSettingSchema).parse(await globalUpdateResponse.json());
+
+        const groupCreateResponse = await postGroup(settingsToken, "PARSE", fg);
+        expect(groupCreateResponse.status).toBe(201);
+        const group = successEnvelope(ResponseForecastGroupSchema).parse(await groupCreateResponse.json()).data;
+
+        const groupListResponse = await app.request(`${BASE}/groups?page=1&take=25`, { headers: auth(readToken) });
+        expect(groupListResponse.status).toBe(200);
+        paginatedEnvelope(ResponseForecastGroupSummarySchema, QueryForecastGroupSchema).parse(await groupListResponse.json());
+
+        const groupDetailResponse = await app.request(`${BASE}/groups/${group.id}`, { headers: auth(readToken) });
+        expect(groupDetailResponse.status).toBe(200);
+        successEnvelope(ResponseForecastGroupSchema).parse(await groupDetailResponse.json());
+
+        const groupUpdateResponse = await app.request(`${BASE}/groups/${group.id}`, {
+            method: "PUT",
+            headers: json(settingsToken),
+            body: JSON.stringify({
+                name: `${PREFIX}PARSE-UPDATED`,
+                is_others: group.is_others,
+                version: group.version,
+                members: [member(fg)],
+            }),
+        });
+        expect(groupUpdateResponse.status).toBe(200);
+        successEnvelope(ResponseForecastGroupSchema).parse(await groupUpdateResponse.json());
+
+        const fgOptionsResponse = await app.request(`${BASE}/fg-options?search=${encodeURIComponent(fg.code)}&page=1&take=25`, { headers: auth(readToken) });
+        expect(fgOptionsResponse.status).toBe(200);
+        paginatedEnvelope(ResponseForecastFgOptionSchema, QueryForecastFgOptionSchema).parse(await fgOptionsResponse.json());
+
+        const previewResponse = await app.request(`${BASE}/groups/bootstrap-preview`, {
+            method: "POST",
+            headers: json(readToken),
+            body: JSON.stringify({ search: "missing-preview-candidate" }),
+        });
+        expect(previewResponse.status).toBe(200);
+        successEnvelope(ResponseForecastBootstrapSchema).parse(await previewResponse.json());
+
+        const percentageGetResponse = await app.request(`${BASE}/percentages?year=2095`, { headers: auth(readToken) });
+        expect(percentageGetResponse.status).toBe(200);
+        percentageEnvelope.parse(await percentageGetResponse.json());
+
+        const percentagePutResponse = await app.request(`${BASE}/percentages`, {
+            method: "PUT",
+            headers: json(settingsToken),
+            body: JSON.stringify({ year: 2095, values: [{ month: 1, value: 0 }], reason: "parse route" }),
+        });
+        expect(percentagePutResponse.status).toBe(200);
+        percentageEnvelope.parse(await percentagePutResponse.json());
+
+        const historyResponse = await app.request(`${BASE}/history?entity_type=PERCENTAGE&actor=${encodeURIComponent(ACTOR)}&page=1&take=25`, { headers: auth(readToken) });
+        expect(historyResponse.status).toBe(200);
+        paginatedEnvelope(ResponseForecastHistorySchema, QueryForecastHistorySchema).parse(await historyResponse.json());
+
+        const deleteResponse = await app.request(`${BASE}/groups/${group.id}`, { method: "DELETE", headers: auth(settingsToken) });
+        expect(deleteResponse.status).toBe(200);
+        mutationEnvelope.parse(await deleteResponse.json());
+
+        QueryForecastPercentageSchema.parse({ year: 2095 });
+    });
+});
+
+describe("forecast settings global routes", () => {
+    test("GET and PUT use the canonical contract and PUT records request activity", async () => {
+        const getResponse = await app.request(BASE, { headers: auth(readToken) });
+        expect(getResponse.status).toBe(200);
+        const current = successEnvelope(ResponseForecastSettingSchema).parse(await getResponse.json()).data;
+
+        const response = await app.request(BASE, {
+            method: "PUT",
+            headers: json(settingsToken),
+            body: JSON.stringify({
+                forecast_method: "MODEL",
+                use_lead_time: !current.use_lead_time,
+                sales_history_months: current.sales_history_months === 8 ? 7 : 8,
+                safety_window_months: current.safety_window_months === 9 ? 10 : 9,
+            }),
+        });
+        expect(response.status).toBe(200);
+        expect(successEnvelope(ResponseForecastSettingSchema).parse(await response.json()).data.updated_by).toBe(ACTOR);
+        expect((await latestActivity("UPDATE"))?.description).toContain("Forecast Settings");
+    });
+
+    test("PUT rejects an incomplete request with 422", async () => {
+        const response = await app.request(BASE, { method: "PUT", headers: json(settingsToken), body: "{}" });
+        expect(response.status).toBe(422);
+    });
+});
+
+describe("forecast settings group CRUD and field permissions", () => {
+    test("creates, lists, reads, updates, and deletes a group with canonical responses", async () => {
+        const fg = await createFg("CRUD", { acuan: 100 });
+        const createResponse = await postGroup(settingsToken, "CRUD", fg);
+        expect(createResponse.status).toBe(201);
+        const created = successEnvelope(ResponseForecastGroupSchema).parse(await createResponse.json()).data;
+        expect((await latestActivity("CREATE"))?.description).toContain("Forecast Group");
+
+        const listResponse = await app.request(`${BASE}/groups?page=1&take=25`, { headers: auth(readToken) });
+        expect(listResponse.status).toBe(200);
+        const list = paginatedEnvelope(ResponseForecastGroupSummarySchema, QueryForecastGroupSchema).parse(await listResponse.json()).data;
+        expect(list.items.some((item) => item.id === created.id)).toBe(true);
+
+        const detailResponse = await app.request(`${BASE}/groups/${created.id}`, { headers: auth(readToken) });
+        expect(detailResponse.status).toBe(200);
+        successEnvelope(ResponseForecastGroupSchema).parse(await detailResponse.json());
+
+        const updateResponse = await app.request(`${BASE}/groups/${created.id}`, {
+            method: "PUT",
+            headers: json(settingsToken),
+            body: JSON.stringify({ name: `${PREFIX}CRUD-UPDATED`, is_others: true, version: created.version, members: [member(fg)] }),
+        });
+        expect(updateResponse.status).toBe(200);
+        const updated = successEnvelope(ResponseForecastGroupSchema).parse(await updateResponse.json()).data;
+        expect(updated.version).toBe(created.version + 1);
+        expect((await latestActivity("UPDATE"))?.description).toContain("Forecast Group");
+
+        const deleteResponse = await app.request(`${BASE}/groups/${created.id}`, { method: "DELETE", headers: auth(settingsToken) });
+        expect(deleteResponse.status).toBe(200);
+        expect(mutationEnvelope.parse(await deleteResponse.json()).data.message).toContain("berhasil");
+        expect((await latestActivity("DELETE"))?.description).toContain("Forecast Group");
+    });
+
+    test("requires ACUAN permission for first grouping and rejects the whole payload", async () => {
+        const fg = await createFg("NULL-ACUAN", { edar: 80, acuan: null });
+        const beforeHistory = await prisma.forecastConfigHistory.count({ where: { actor_email: ACTOR } });
+        const denied = await postGroup(settingsToken, "NULL-ACUAN-DENIED", fg, 80, 80);
+        expect(denied.status).toBe(403);
+        expect(await prisma.forecastGroup.count({ where: { name_key: { startsWith: PREFIX } } })).toBe(0);
+        const persisted = await prisma.finishGoodForecastParam.findUniqueOrThrow({ where: { fg_id: fg.id } });
+        expect(persisted.forecast_group_id).toBeNull();
+        expect(persisted.reference_distribution_percentage).toBeNull();
+        expect(await prisma.forecastConfigHistory.count({ where: { actor_email: ACTOR } })).toBe(beforeHistory);
+
+        const allowed = await postGroup(settingsAcuanToken, "NULL-ACUAN-OK", fg, 80, 80);
+        expect(allowed.status).toBe(201);
+        expect(successEnvelope(ResponseForecastGroupSchema).parse(await allowed.json()).data.members[0]?.reference_distribution_percentage).toBe(80);
+    });
+
+    test("allows independent ACUAN and EDAR updates and atomically rejects a mixed unauthorized update", async () => {
+        const fg = await createFg("FIELDS", { edar: 100, acuan: 100 });
+        const createdResponse = await postGroup(settingsToken, "FIELDS", fg);
+        const created = successEnvelope(ResponseForecastGroupSchema).parse(await createdResponse.json()).data;
+
+        const acuanResponse = await app.request(`${BASE}/groups/${created.id}`, {
+            method: "PUT",
+            headers: json(acuanToken),
+            body: JSON.stringify({ name: created.name, is_others: created.is_others, version: created.version, members: [member(fg, 90, 100)] }),
+        });
+        expect(acuanResponse.status).toBe(200);
+        const acuanUpdated = successEnvelope(ResponseForecastGroupSchema).parse(await acuanResponse.json()).data;
+
+        const edarResponse = await app.request(`${BASE}/groups/${created.id}`, {
+            method: "PUT",
+            headers: json(edarToken),
+            body: JSON.stringify({ name: acuanUpdated.name, is_others: acuanUpdated.is_others, version: acuanUpdated.version, members: [member(fg, 90, 95)] }),
+        });
+        expect(edarResponse.status).toBe(200);
+        const edarUpdated = successEnvelope(ResponseForecastGroupSchema).parse(await edarResponse.json()).data;
+        const historyBefore = await prisma.forecastConfigHistory.count({ where: { actor_email: ACTOR, group_id: created.id } });
+
+        const denied = await app.request(`${BASE}/groups/${created.id}`, {
+            method: "PUT",
+            headers: json(acuanToken),
+            body: JSON.stringify({ name: edarUpdated.name, is_others: edarUpdated.is_others, version: edarUpdated.version, members: [member(fg, 85, 90)] }),
+        });
+        expect(denied.status).toBe(403);
+        const unchanged = await prisma.finishGoodForecastParam.findUniqueOrThrow({ where: { fg_id: fg.id } });
+        expect(Number(unchanged.reference_distribution_percentage)).toBe(90);
+        expect(Number(unchanged.distribution_percentage)).toBe(95);
+        expect((await prisma.forecastGroup.findUniqueOrThrow({ where: { id: created.id } })).version).toBe(edarUpdated.version);
+        expect(await prisma.forecastConfigHistory.count({ where: { actor_email: ACTOR, group_id: created.id } })).toBe(historyBefore);
+
+        const mixed = await app.request(`${BASE}/groups/${created.id}`, {
+            method: "PUT",
+            headers: json(acuanEdarToken),
+            body: JSON.stringify({ name: edarUpdated.name, is_others: edarUpdated.is_others, version: edarUpdated.version, members: [member(fg, 85, 90)] }),
+        });
+        expect(mixed.status).toBe(200);
+    });
+
+    test("rejects structural changes from field-only tokens without any write", async () => {
+        const fg = await createFg("STRUCT", { edar: 100, acuan: 100 });
+        const other = await createFg("STRUCT-OTHER", { edar: 100, acuan: 100 });
+        const createdResponse = await postGroup(settingsToken, "STRUCT", fg);
+        const created = successEnvelope(ResponseForecastGroupSchema).parse(await createdResponse.json()).data;
+
+        const structuralPayloads = [
+            { token: acuanToken, body: { name: `${PREFIX}STRUCT-RENAME`, is_others: created.is_others, version: created.version, members: [member(fg)] } },
+            { token: acuanToken, body: { name: created.name, is_others: !created.is_others, version: created.version, members: [member(fg)] } },
+            { token: edarToken, body: { name: created.name, is_others: created.is_others, version: created.version, members: [member(fg), member(other)] } },
+            { token: acuanEdarToken, body: { name: `${PREFIX}STRUCT-BOTH`, is_others: created.is_others, version: created.version, members: [member(fg)] } },
+        ];
+
+        for (const payload of structuralPayloads) {
+            const response = await app.request(`${BASE}/groups/${created.id}`, {
+                method: "PUT",
+                headers: json(payload.token),
+                body: JSON.stringify(payload.body),
+            });
+            expect(response.status).toBe(403);
+        }
+
+        const persistedGroup = await prisma.forecastGroup.findUniqueOrThrow({ where: { id: created.id } });
+        expect(persistedGroup).toMatchObject({ name: created.name, is_others: created.is_others, version: created.version });
+        expect(await prisma.finishGoodForecastParam.count({ where: { forecast_group_id: created.id } })).toBe(1);
+        expect((await prisma.finishGoodForecastParam.findUniqueOrThrow({ where: { fg_id: other.id } })).forecast_group_id).toBeNull();
+        expect(await prisma.forecastConfigHistory.count({ where: { actor_email: ACTOR, group_id: created.id, action: "UPDATE" } })).toBe(0);
+    });
+
+    test("rejects ACUAN/EDAR changes from a structure-only token without any write", async () => {
+        const fg = await createFg("STRUCT-ONLY", { edar: 100, acuan: 100 });
+        const createdResponse = await postGroup(settingsToken, "STRUCT-ONLY", fg);
+        const created = successEnvelope(ResponseForecastGroupSchema).parse(await createdResponse.json()).data;
+
+        const denied = await app.request(`${BASE}/groups/${created.id}`, {
+            method: "PUT",
+            headers: json(settingsToken),
+            body: JSON.stringify({ name: created.name, is_others: created.is_others, version: created.version, members: [member(fg, 80, 70)] }),
+        });
+        expect(denied.status).toBe(403);
+        const unchanged = await prisma.finishGoodForecastParam.findUniqueOrThrow({ where: { fg_id: fg.id } });
+        expect(Number(unchanged.reference_distribution_percentage)).toBe(100);
+        expect(Number(unchanged.distribution_percentage)).toBe(100);
+        expect((await prisma.forecastGroup.findUniqueOrThrow({ where: { id: created.id } })).version).toBe(created.version);
+    });
+
+    test("system permission context permits structure, ACUAN, and EDAR changes", async () => {
+        const fg = await createFg("SYSTEM", { edar: 100, acuan: 100 });
+        const createdResponse = await postGroup(allToken, "SYSTEM", fg);
+        const created = successEnvelope(ResponseForecastGroupSchema).parse(await createdResponse.json()).data;
+        const response = await app.request(`${BASE}/groups/${created.id}`, {
+            method: "PUT",
+            headers: json(systemToken),
+            body: JSON.stringify({ name: `${PREFIX}SYSTEM-UPDATED`, is_others: true, version: created.version, members: [member(fg, 80, 90)] }),
+        });
+        expect(response.status).toBe(200);
+        expect(successEnvelope(ResponseForecastGroupSchema).parse(await response.json()).data).toMatchObject({
+            name: `${PREFIX}SYSTEM-UPDATED`,
+            is_others: true,
+            members: [expect.objectContaining({ reference_distribution_percentage: 80, distribution_percentage: 90 })],
+        });
+    });
+
+    test("returns 422 for route variants, 404 for missing group, and 409 for stale version", async () => {
+        expect((await app.request(`${BASE}/groups?page=0`, { headers: auth(readToken) })).status).toBe(422);
+        expect((await app.request(`${BASE}/groups`, { method: "POST", headers: json(settingsToken), body: JSON.stringify({ name: "", is_others: false, members: [] }) })).status).toBe(422);
+        expect((await app.request(`${BASE}/groups/not-a-guid`, { headers: auth(readToken) })).status).toBe(422);
+        expect((await app.request(`${BASE}/groups/${VALID_ID}`, { headers: auth(readToken) })).status).toBe(404);
+
+        const fg = await createFg("STALE", { acuan: 100 });
+        const createdResponse = await postGroup(settingsToken, "STALE", fg);
+        const created = successEnvelope(ResponseForecastGroupSchema).parse(await createdResponse.json()).data;
+        expect((await app.request(`${BASE}/groups/${created.id}`, {
+            method: "PUT",
+            headers: json(settingsToken),
+            body: JSON.stringify({ name: created.name, is_others: false, members: [member(fg)] }),
+        })).status).toBe(422);
+        expect((await app.request(`${BASE}/groups/${created.id}`, {
+            method: "PUT",
+            headers: json(settingsToken),
+            body: JSON.stringify({ name: created.name, is_others: false, version: created.version + 1, members: [member(fg)] }),
+        })).status).toBe(409);
+    });
+});
+
+describe("forecast settings options, bootstrap, percentages, and history routes", () => {
+    test("lists eligible FG options and performs preview plus authorized confirmation", async () => {
+        const fg = await createFg("BOOT", { edar: 100, acuan: null, size: 100 });
+        await createFg("PENDING", { status: "PENDING" });
+        const optionResponse = await app.request(`${BASE}/fg-options?search=${encodeURIComponent(fg.code)}&page=1&take=25`, { headers: auth(readToken) });
+        expect(optionResponse.status).toBe(200);
+        const options = paginatedEnvelope(ResponseForecastFgOptionSchema, QueryForecastFgOptionSchema).parse(await optionResponse.json()).data;
+        expect(options.items.map((item) => item.fg_slug)).toEqual([fg.slug]);
+
+        const previewResponse = await app.request(`${BASE}/groups/bootstrap-preview`, {
+            method: "POST",
+            headers: json(readToken),
+            body: JSON.stringify({ search: fg.code }),
+        });
+        expect(previewResponse.status).toBe(200);
+        const preview = successEnvelope(ResponseForecastBootstrapSchema).parse(await previewResponse.json()).data;
+        expect(preview.groups).toHaveLength(1);
+        const reviewedGroups = preview.groups.map((group) =>
+            RequestForecastBootstrapCandidateSchema.parse({
+                name: group.name,
+                is_others: group.is_others,
+                members: group.members.map((item) => ({
+                    fg_slug: item.fg_slug,
+                    role: item.role,
+                    mirror_source_fg_slug: item.mirror_source_fg_slug,
+                    reference_distribution_percentage: item.reference_distribution_percentage,
+                    distribution_percentage: item.distribution_percentage,
+                    safety_percentage: item.safety_percentage,
+                })),
+            }),
+        );
+
+        const denied = await app.request(`${BASE}/groups/bootstrap-confirm`, {
+            method: "POST",
+            headers: json(settingsToken),
+            body: JSON.stringify({ groups: reviewedGroups }),
+        });
+        expect(denied.status).toBe(403);
+        expect(await prisma.forecastGroup.count({ where: { name_key: { startsWith: PREFIX } } })).toBe(0);
+
+        const confirmedResponse = await app.request(`${BASE}/groups/bootstrap-confirm`, {
+            method: "POST",
+            headers: json(settingsAcuanToken),
+            body: JSON.stringify({ groups: reviewedGroups, reason: "route bootstrap" }),
+        });
+        expect(confirmedResponse.status).toBe(201);
+        expect(successEnvelope(ResponseForecastBootstrapConfirmSchema).parse(await confirmedResponse.json()).data.groups).toHaveLength(1);
+        expect((await latestActivity("CREATE"))?.description).toContain("Bootstrap");
+    });
+
+    test("returns complete percentage slots, updates growth, and lists canonical history", async () => {
+        const getResponse = await app.request(`${BASE}/percentages?year=2095`, { headers: auth(readToken) });
+        expect(getResponse.status).toBe(200);
+        expect(percentageEnvelope.parse(await getResponse.json()).data.map((slot) => slot.month)).toEqual(Array.from({ length: 12 }, (_, index) => index + 1));
+
+        const updateResponse = await app.request(`${BASE}/percentages`, {
+            method: "PUT",
+            headers: json(settingsToken),
+            body: JSON.stringify({ year: 2095, values: [{ month: 1, value: 0 }], reason: "route growth" }),
+        });
+        expect(updateResponse.status).toBe(200);
+        expect(percentageEnvelope.parse(await updateResponse.json()).data[0]?.value).toBe(0);
+        expect((await latestActivity("UPDATE"))?.description).toContain("Forecast Growth");
+
+        const historyResponse = await app.request(`${BASE}/history?entity_type=PERCENTAGE&actor=${encodeURIComponent(ACTOR)}&page=1&take=25`, { headers: auth(readToken) });
+        expect(historyResponse.status).toBe(200);
+        const history = paginatedEnvelope(ResponseForecastHistorySchema, QueryForecastHistorySchema).parse(await historyResponse.json()).data;
+        expect(history.items[0]).toMatchObject({ entity_type: "PERCENTAGE", actor_email: ACTOR, reason: "route growth" });
+    });
+
+    test("validates every query and mutation composition at the route boundary", async () => {
+        expect((await app.request(`${BASE}/fg-options?take=101`, { headers: auth(readToken) })).status).toBe(422);
+        expect((await app.request(`${BASE}/groups/bootstrap-preview`, { method: "POST", headers: json(readToken), body: JSON.stringify({ search: "x".repeat(101) }) })).status).toBe(422);
+        expect((await app.request(`${BASE}/groups/bootstrap-confirm`, { method: "POST", headers: json(settingsToken), body: JSON.stringify({ groups: [] }) })).status).toBe(422);
+        expect((await app.request(`${BASE}/percentages`, { method: "PUT", headers: json(settingsToken), body: JSON.stringify({ year: 2095, values: [{ month: 1, value: 1 }, { month: 1, value: 2 }] }) })).status).toBe(422);
+        expect((await app.request(`${BASE}/percentages?year=1999`, { headers: auth(readToken) })).status).toBe(422);
+        expect((await app.request(`${BASE}/history?start_date=2026-02-01&end_date=2026-01-01`, { headers: auth(readToken) })).status).toBe(422);
+    });
+
+    test("representative settings mutations preserve Forecast result rows exactly", async () => {
+        const sentinel = await createFg("RESULT-SENTINEL", { acuan: 100 });
+        await prisma.forecast.create({
+            data: {
+                fg_id: sentinel.id,
+                month: 11,
+                year: 2094,
+                base_forecast: 123.45,
+                final_forecast: 234.56,
+                system_ratio: 12.34,
+                additional_ratio: 5.67,
+                need_produce: 210.12,
+                forecast_for: new Date("2094-11-01T00:00:00.000Z"),
+                generated_in: new Date("2094-10-01T00:00:00.000Z"),
+                updated_by: "sentinel@test.local",
+            },
+        });
+        await prisma.fGSafetyStock.create({
+            data: {
+                fg_id: sentinel.id,
+                month: 11,
+                year: 2094,
+                mean_absolute_error: 10.11,
+                safety_stock_quantity: 20.22,
+                safety_stock_ratio: 30.33,
+                z_value_used: 1.65,
+                lead_time_used: 17,
+                additional_ratio: 4.44,
+                avg_forecast: 50.55,
+                total_forecast: 60.66,
+                need_produce: 70.77,
+            },
+        });
+        const snapshot = async () => ({
+            forecastCount: await prisma.forecast.count(),
+            safetyCount: await prisma.fGSafetyStock.count(),
+            forecast: await prisma.forecast.findUniqueOrThrow({
+                where: { fg_id_month_year: { fg_id: sentinel.id, month: 11, year: 2094 } },
+            }),
+            safety: await prisma.fGSafetyStock.findUniqueOrThrow({
+                where: { fg_id_month_year: { fg_id: sentinel.id, month: 11, year: 2094 } },
+            }),
+        });
+        const before = await snapshot();
+
+        const global = await app.request(BASE, {
+            method: "PUT",
+            headers: json(settingsToken),
+            body: JSON.stringify({ forecast_method: "MODEL", use_lead_time: true, sales_history_months: 5, safety_window_months: 6 }),
+        });
+        expect(global.status).toBe(200);
+        const grouped = await createFg("RESULT-GROUP", { acuan: 100 });
+        expect((await postGroup(settingsToken, "RESULT-GROUP", grouped)).status).toBe(201);
+        expect((await app.request(`${BASE}/percentages`, {
+            method: "PUT",
+            headers: json(settingsToken),
+            body: JSON.stringify({ year: 2096, values: [{ month: 2, value: 12.5 }] }),
+        })).status).toBe(200);
+        const bootstrapFg = await createFg("RESULT-BOOTSTRAP", { acuan: 100, size: 100 });
+        const previewResponse = await app.request(`${BASE}/groups/bootstrap-preview`, {
+            method: "POST",
+            headers: json(readToken),
+            body: JSON.stringify({ search: bootstrapFg.code }),
+        });
+        const preview = successEnvelope(ResponseForecastBootstrapSchema).parse(await previewResponse.json()).data;
+        const reviewedGroups = preview.groups.map((group) =>
+            RequestForecastBootstrapCandidateSchema.parse({
+                name: group.name,
+                is_others: group.is_others,
+                members: group.members.map((item) => ({
+                    fg_slug: item.fg_slug,
+                    role: item.role,
+                    mirror_source_fg_slug: item.mirror_source_fg_slug,
+                    reference_distribution_percentage: item.reference_distribution_percentage,
+                    distribution_percentage: item.distribution_percentage,
+                    safety_percentage: item.safety_percentage,
+                })),
+            }),
+        );
+        const confirm = await app.request(`${BASE}/groups/bootstrap-confirm`, {
+            method: "POST",
+            headers: json(settingsAcuanToken),
+            body: JSON.stringify({ groups: reviewedGroups }),
+        });
+        expect(confirm.status).toBe(201);
+
+        expect(await snapshot()).toEqual(before);
+    });
+
+    test("clears history: olderThan removes stale rows, all removes the rest, both return the deleted count", async () => {
+        const now = new Date();
+        const old = new Date(now.getTime() - 40 * 24 * 60 * 60 * 1000);
+        const recent = new Date(now.getTime() - 5 * 24 * 60 * 60 * 1000);
+        await prisma.forecastConfigHistory.createMany({
+            data: [
+                { entity_type: "SETTINGS", action: "UPDATE", actor_email: ACTOR, created_at: old },
+                { entity_type: "SETTINGS", action: "UPDATE", actor_email: ACTOR, created_at: old },
+                { entity_type: "SETTINGS", action: "UPDATE", actor_email: ACTOR, created_at: recent },
+            ],
+        });
+
+        const olderThanResponse = await app.request(`${BASE}/history/clear`, {
+            method: "POST",
+            headers: json(historyClearToken),
+            body: JSON.stringify({ mode: "olderThan", days: 30 }),
+        });
+        expect(olderThanResponse.status).toBe(200);
+        expect((await olderThanResponse.json()).data.count).toBe(2);
+        expect(await prisma.forecastConfigHistory.count({ where: { actor_email: ACTOR } })).toBe(1);
+        expect((await latestActivity("DELETE"))?.description).toContain("Cleared 2 forecast config history");
+
+        const allResponse = await app.request(`${BASE}/history/clear`, {
+            method: "POST",
+            headers: json(historyClearToken),
+            body: JSON.stringify({ mode: "all" }),
+        });
+        expect(allResponse.status).toBe(200);
+        expect((await allResponse.json()).data.count).toBeGreaterThanOrEqual(1);
+        expect(await prisma.forecastConfigHistory.count()).toBe(0);
+    });
+
+    test("history clear validates the request body", async () => {
+        const invalidDays = await app.request(`${BASE}/history/clear`, {
+            method: "POST",
+            headers: json(historyClearToken),
+            body: JSON.stringify({ mode: "olderThan", days: 0 }),
+        });
+        expect(invalidDays.status).toBe(422);
+
+        const unknownMode = await app.request(`${BASE}/history/clear`, {
+            method: "POST",
+            headers: json(historyClearToken),
+            body: JSON.stringify({ mode: "someday" }),
+        });
+        expect(unknownMode.status).toBe(422);
+    });
+});

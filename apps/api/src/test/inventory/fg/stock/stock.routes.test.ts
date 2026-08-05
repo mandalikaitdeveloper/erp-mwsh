@@ -6,7 +6,7 @@ import { getAllPermissions } from "../../../../lib/permissions.js";
 import { TEST_SUPERADMIN_ID, TEST_STAFF_ID } from "../../../setup.js";
 
 const ALL_PERMS = getAllPermissions().map((p) => p.key);
-const FG_READ_PERMS = ALL_PERMS.filter((p) => p !== "inventory:fg:write" && p !== "inventory:fg:delete");
+const FG_READ_PERMS = ALL_PERMS.filter((p) => p !== "inventory:fg:write" && p !== "inventory:fg:delete" && p !== "inventory:fg-stock:write");
 
 let superToken: string;
 let noPermToken: string;
@@ -43,7 +43,7 @@ describe("GET /api/app/inventory/fg/stock", () => {
         expect((await app.request("/api/app/inventory/fg/stock")).status).toBe(401);
     });
 
-    test("403 without inventory:fg:read", async () => {
+    test("403 without inventory:fg-stock:read", async () => {
         const res = await app.request("/api/app/inventory/fg/stock", { headers: auth(noPermToken) });
         expect(res.status).toBe(403);
     });
@@ -108,7 +108,7 @@ describe("POST /api/app/inventory/fg/stock/adjust", () => {
         expect(body.data.qty).toBe(20);
     });
 
-    test("403 without inventory:fg:write", async () => {
+    test("403 without inventory:fg-stock:write", async () => {
         const res = await app.request("/api/app/inventory/fg/stock/adjust", {
             method: "POST",
             headers: json(readOnlyToken),

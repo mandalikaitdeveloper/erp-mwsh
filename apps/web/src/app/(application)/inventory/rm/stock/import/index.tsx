@@ -8,6 +8,6 @@ export const Route = createFileRoute(
   "/(application)/inventory/rm/stock/import/",
 )({
   beforeLoad: ({ context }) =>
-    requirePermission(context.store, PERMISSIONS.inventory.rmWrite),
+    requirePermission(context.store, PERMISSIONS.inventory.rmStockWrite),
   component: () => <RMStockImportWizard />,
 });

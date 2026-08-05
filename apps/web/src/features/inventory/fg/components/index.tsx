@@ -22,6 +22,7 @@ import { getSelectedIds } from "@/components/ui/table/export";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { cn } from "@/lib/utils";
 import { Can } from "@/components/auth/can";
+import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
 import { useInventoryFGQuery, useInventoryFGTableState, useActionInventoryFG } from "../use.fg";
 import { FGColumns } from "./table/columns";
@@ -52,6 +53,8 @@ export function FGList() {
     const { changeStatus, remove, restore, clean, exportCsv, printAll } = useActionInventoryFG();
     const sheetSync = useFGSheetSync();
     const setError = useSetAtom(errorAtom);
+    const { has } = usePermissions();
+    const canViewForecast = has(PERMISSIONS.inventory.fgForecastRead);
 
     const columns = useMemo(() =>
         FGColumns({
@@ -62,9 +65,10 @@ export function FGList() {
             onRestore: (slug) => restore.mutate(slug),
             onResync: (slug) => sheetSync.resyncOne.mutate(slug),
             resyncDisabled: sheetSync.disabled,
-            isTrashMode: table.isTrashMode
+            isTrashMode: table.isTrashMode,
+            canViewForecast
         })
-    , [table.sortBy, table.sortOrder, table.isTrashMode, table.onSort, changeStatus, remove, restore, sheetSync.resyncOne, sheetSync.disabled]);
+    , [table.sortBy, table.sortOrder, table.isTrashMode, table.onSort, changeStatus, remove, restore, sheetSync.resyncOne, sheetSync.disabled, canViewForecast]);
 
     const selectedSlugs = getSelectedIds(rowSelection);
     const hasSelected = selectedSlugs.length > 0;

@@ -1,0 +1,441 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useMutation, useQuery, useQueryClient, skipToken } from "@tanstack/react-query";
+import { useNavigate, useSearch } from "@tanstack/react-router";
+import { useSetAtom } from "jotai";
+import { z } from "zod";
+import { useDebounce } from "@/shared/hooks";
+import { errorAtom, notificationAtom } from "@/shared/store";
+import { ApiClientError } from "@/lib/api";
+import {
+    type ForecastHistoryActionDTO,
+    type ForecastHistoryEntityDTO,
+} from "@erp/shared";
+import {
+    QueryForecastGroupSchema,
+    type QueryForecastGroupDTO,
+    type RequestForecastGroupDTO,
+    type ResponseForecastGroupDTO,
+} from "@erp/shared/forecast/settings/group.schema";
+import {
+    QueryForecastHistorySchema,
+    type QueryForecastHistoryDTO,
+    type RequestForecastHistoryClearDTO,
+} from "@erp/shared/forecast/settings/history.schema";
+import type {
+    RequestForecastBootstrapCandidateDTO,
+    ResponseForecastBootstrapDTO,
+    ResponseForecastBootstrapConfirmDTO,
+} from "@erp/shared/forecast/settings/bootstrap.schema";
+import type {
+    QueryForecastFgOptionDTO,
+} from "@erp/shared/forecast/settings/fg-option.schema";
+import type { ResponseForecastPercentageDTO } from "@erp/shared/forecast/settings/percentage.schema";
+import type { RequestForecastSettingDTO, ResponseForecastSettingDTO } from "@erp/shared/forecast/settings/settings.schema";
+import type { ResponseForecastCountDTO } from "@erp/shared/forecast/forecast.schema";
+import { settingsQueries, settingsKeys } from "./settings.queries";
+import * as settingsService from "./settings.service";
+
+const ROUTE_PATH = "/forecast/settings" as const;
+const ROUTE_ID = "/(application)/forecast/settings" as const;
+
+/* ─── WORKSPACE SECTION (FE-only URL state) ────────────────────────────────── */
+
+const FORECAST_SETTINGS_SECTION_VALUES = ["global", "groups", "growth", "history"] as const;
+export type ForecastSettingsSection = (typeof FORECAST_SETTINGS_SECTION_VALUES)[number];
+
+const sectionSchema = z.enum(FORECAST_SETTINGS_SECTION_VALUES);
+
+// URL search fields are picked from the shared query contracts (with URL-style
+// optionality) so frontend validation can never drift weaker than the shared
+// wire schema — including the history date-range rule delegated below.
+const sharedHistorySearchFields = z
+    .object({
+        entity_type: QueryForecastHistorySchema.shape.entity_type,
+        action: QueryForecastHistorySchema.shape.action,
+        group_id: QueryForecastHistorySchema.shape.group_id,
+        actor: QueryForecastHistorySchema.shape.actor,
+        start_date: QueryForecastHistorySchema.shape.start_date,
+        end_date: QueryForecastHistorySchema.shape.end_date,
+        page: QueryForecastHistorySchema.shape.page,
+        take: QueryForecastHistorySchema.shape.take,
+    })
+    .partial();
+
+/**
+ * Validated URL search for the single `/forecast/settings` workspace. `section`
+ * holds the active panel; the remaining keys echo the shared table-state query
+ * params used by the groups, FG-options, and history panels.
+ */
+export const ForecastSettingsSearchSchema = z
+    .object({
+        section: sectionSchema.catch("global").optional(),
+        search: QueryForecastGroupSchema.shape.search,
+        ...sharedHistorySearchFields.shape,
+    })
+    .superRefine((value, ctx) => {
+        if (!value.start_date || !value.end_date) return;
+        const result = QueryForecastHistorySchema.safeParse({
+            start_date: value.start_date,
+            end_date: value.end_date,
+        });
+        if (!result.success) {
+            for (const issue of result.error.issues) {
+                ctx.addIssue({ code: "custom", message: issue.message });
+            }
+        }
+    });
+export type ForecastSettingsRouteSearch = z.output<typeof ForecastSettingsSearchSchema>;
+
+/** Resolve an arbitrary `?section=` value to a known panel, defaulting to `global`. */
+export function resolveSettingsSection(value: unknown): ForecastSettingsSection {
+    const parsed = sectionSchema.safeParse(value);
+    return parsed.success ? parsed.data : "global";
+}
+
+/** Typed access to the validated workspace search state. */
+export function useSettingsSearch() {
+    return useSearch({ from: ROUTE_ID });
+}
+
+/* ─── READ ─────────────────────────────────────────────────────────────────── */
+
+export function useGlobalSettings() {
+    return useQuery(settingsQueries.global());
+}
+
+export function useGroups(params: QueryForecastGroupDTO) {
+    return useQuery(settingsQueries.groups(params));
+}
+
+export function useGroup(id: string | undefined) {
+    return useQuery({
+        ...settingsQueries.group(id ?? ""),
+        queryFn: id ? settingsQueries.group(id).queryFn : skipToken,
+    });
+}
+
+export function useFgOptions(params: QueryForecastFgOptionDTO) {
+    return useQuery({
+        ...settingsQueries.fgOptions(params),
+        queryFn: params.search ? settingsQueries.fgOptions(params).queryFn : skipToken,
+    });
+}
+
+export function usePercentages(params: { year: number }) {
+    return useQuery(settingsQueries.percentages(params));
+}
+
+export function useHistory(params: QueryForecastHistoryDTO) {
+    return useQuery(settingsQueries.history(params));
+}
+
+/* ─── WRITE: GLOBAL SETTINGS ────────────────────────────────────────────────── */
+
+export function useFormSettingsGlobal() {
+    const setNotif = useSetAtom(notificationAtom);
+    const setError = useSetAtom(errorAtom);
+    const qc = useQueryClient();
+
+    const mutation = useMutation<ResponseForecastSettingDTO, ApiClientError, RequestForecastSettingDTO>({
+        mutationFn: (body) => settingsService.updateGlobalSettings(body),
+        onSuccess: () => {
+            setNotif({ title: "Pengaturan Forecast", message: "Pengaturan global berhasil disimpan" });
+            qc.invalidateQueries({ queryKey: settingsKeys.global(), type: "all" });
+            qc.invalidateQueries({ queryKey: [...settingsKeys.all, "history"], type: "all" });
+        },
+        onError: (err) => setError({ message: err.message || "Gagal menyimpan pengaturan global" }),
+    });
+
+    return mutation;
+}
+
+/* ─── WRITE: GROUP FORM (create/update/delete) ─────────────────────────────── */
+
+export function useFormSettingsGroup() {
+    const setNotif = useSetAtom(notificationAtom);
+    const setError = useSetAtom(errorAtom);
+    const qc = useQueryClient();
+
+    const invalidateGroupKeys = useCallback(() => {
+        qc.invalidateQueries({ queryKey: [...settingsKeys.all, "groups"], type: "all" });
+        qc.invalidateQueries({ queryKey: [...settingsKeys.all, "group"], type: "all" });
+        // Every group mutation also appends ForecastConfigHistory rows server-side.
+        qc.invalidateQueries({ queryKey: [...settingsKeys.all, "history"], type: "all" });
+    }, [qc]);
+
+    const create = useMutation<
+        ResponseForecastGroupDTO,
+        ApiClientError,
+        Omit<RequestForecastGroupDTO, "version">
+    >({
+        mutationFn: (body) => settingsService.createGroup(body),
+        onSuccess: () => {
+            setNotif({ title: "Buat Grup FG", message: "Grup berhasil dibuat" });
+            invalidateGroupKeys();
+        },
+        onError: (err) => setError({ message: err.message || "Gagal membuat grup" }),
+    });
+
+    const update = useMutation<
+        ResponseForecastGroupDTO,
+        ApiClientError,
+        { id: string; body: RequestForecastGroupDTO & Required<Pick<RequestForecastGroupDTO, "version">> }
+    >({
+        mutationFn: ({ id, body }) => settingsService.updateGroup(id, body),
+        onSuccess: () => {
+            setNotif({ title: "Update Grup FG", message: "Grup berhasil diperbarui" });
+            invalidateGroupKeys();
+        },
+        onError: (err) => {
+            if (err instanceof ApiClientError && err.status === 409) return;
+            setError({ message: err.message || "Gagal memperbarui grup" });
+        },
+    });
+
+    const remove = useMutation<void, ApiClientError, { id: string }>({
+        mutationFn: ({ id }) => settingsService.deleteGroup(id).then(() => undefined),
+        onSuccess: () => {
+            setNotif({ title: "Hapus Grup FG", message: "Grup berhasil dihapus" });
+            invalidateGroupKeys();
+        },
+        onError: (err) => setError({ message: err.message || "Gagal menghapus grup" }),
+    });
+
+    return { create, update, remove };
+}
+
+/* ─── WRITE: PERCENTAGES ───────────────────────────────────────────────────── */
+
+export function useFormSettingsPercentages() {
+    const setNotif = useSetAtom(notificationAtom);
+    const setError = useSetAtom(errorAtom);
+    const qc = useQueryClient();
+
+    const mutation = useMutation<
+        ResponseForecastPercentageDTO[],
+        ApiClientError,
+        { year: number; values: Array<{ month: number; value: number | null }>; reason?: string }
+    >({
+        mutationFn: (body) => settingsService.updatePercentages(body),
+        onSuccess: () => {
+            setNotif({ title: "Growth Bulanan", message: "Growth bulanan berhasil disimpan" });
+            qc.invalidateQueries({ queryKey: [...settingsKeys.all, "percentages"], type: "all" });
+            qc.invalidateQueries({ queryKey: [...settingsKeys.all, "history"], type: "all" });
+        },
+        onError: (err) => setError({ message: err.message || "Gagal menyimpan growth bulanan" }),
+    });
+
+    return mutation;
+}
+
+/* ─── ACTION: BOOTSTRAP (preview/confirm) ──────────────────────────────────── */
+
+export function useActionSettingsBootstrap() {
+    const setNotif = useSetAtom(notificationAtom);
+    const setError = useSetAtom(errorAtom);
+    const qc = useQueryClient();
+
+    const preview = useMutation<
+        ResponseForecastBootstrapDTO,
+        ApiClientError,
+        { search?: string }
+    >({
+        mutationFn: (body) => settingsService.previewBootstrap(body),
+        onError: (err) => setError({ message: err.message || "Gagal memuat saran grup" }),
+    });
+
+    const confirm = useMutation<
+        ResponseForecastBootstrapConfirmDTO,
+        ApiClientError,
+        { groups: RequestForecastBootstrapCandidateDTO[]; reason?: string }
+    >({
+        mutationFn: (body) => settingsService.confirmBootstrap(body),
+        onSuccess: () => {
+            setNotif({ title: "Konfirmasi Bootstrap", message: "Grup berhasil dibuat dari saran" });
+            qc.invalidateQueries({ queryKey: [...settingsKeys.all, "groups"], type: "all" });
+            qc.invalidateQueries({ queryKey: [...settingsKeys.all, "history"], type: "all" });
+        },
+        onError: (err) => setError({ message: err.message || "Gagal mengonfirmasi saran grup" }),
+    });
+
+    return { preview, confirm };
+}
+
+/* ─── ACTION: CLEAR HISTORY ─────────────────────────────────────────────────── */
+
+export function useActionClearHistory() {
+    const setNotif = useSetAtom(notificationAtom);
+    const setError = useSetAtom(errorAtom);
+    const qc = useQueryClient();
+
+    return useMutation<ResponseForecastCountDTO, ApiClientError, RequestForecastHistoryClearDTO>({
+        mutationFn: (body) => settingsService.clearHistory(body),
+        onSuccess: (result) => {
+            setNotif({ title: "Riwayat Konfigurasi", message: `${result.count} riwayat berhasil dihapus` });
+            qc.invalidateQueries({ queryKey: [...settingsKeys.all, "history"], type: "all" });
+        },
+        onError: (err) => setError({ message: err.message || "Gagal menghapus riwayat konfigurasi" }),
+    });
+}
+
+/* ─── TABLE STATE: GROUPS ──────────────────────────────────────────────────── */
+
+export function useGroupTableState() {
+    const navigate = useNavigate({ from: ROUTE_PATH });
+    const search = useSearch({ from: ROUTE_ID });
+
+    const patch = useCallback(
+        (next: Partial<ForecastSettingsRouteSearch>) =>
+            navigate({ search: (prev) => ({ ...prev, ...next }) }),
+        [navigate],
+    );
+
+    const [searchInput, setSearchInput] = useState(search.search ?? "");
+    const debouncedSearch = useDebounce(searchInput, 500);
+
+    useEffect(() => {
+        patch({ search: debouncedSearch || undefined, page: 1 });
+    }, [debouncedSearch, patch]);
+
+    const queryParams = useMemo<QueryForecastGroupDTO>(
+        () => ({
+            page: search.page ?? 1,
+            take: search.take ?? 25,
+            search: search.search ?? undefined,
+        }),
+        [search],
+    );
+
+    return {
+        search: searchInput,
+        setSearch: setSearchInput,
+        queryParams,
+        setPage: (page: number) => patch({ page }),
+        setPageSize: (take: number) => patch({ take, page: 1 }),
+        debouncedSearch,
+    };
+}
+
+/* ─── TABLE STATE: HISTORY ─────────────────────────────────────────────────── */
+
+export function useHistoryTableState() {
+    const navigate = useNavigate({ from: ROUTE_PATH });
+    const search = useSearch({ from: ROUTE_ID });
+
+    const patch = useCallback(
+        (next: Partial<ForecastSettingsRouteSearch>) =>
+            navigate({ search: (prev) => ({ ...prev, ...next }) }),
+        [navigate],
+    );
+
+    const [actorInput, setActorInput] = useState(search.actor ?? "");
+    const debouncedActor = useDebounce(actorInput, 500);
+
+    useEffect(() => {
+        patch({ actor: debouncedActor || undefined, page: 1 });
+    }, [debouncedActor, patch]);
+
+    const queryParams = useMemo<QueryForecastHistoryDTO>(
+        () => ({
+            page: search.page ?? 1,
+            take: search.take ?? 25,
+            entity_type: search.entity_type,
+            action: search.action,
+            group_id: search.group_id,
+            actor: search.actor,
+            start_date: search.start_date,
+            end_date: search.end_date,
+        }),
+        [search],
+    );
+
+    const setEntityType = useCallback(
+        (entity_type: ForecastHistoryEntityDTO | undefined) => patch({ entity_type, page: 1 }),
+        [patch],
+    );
+    const setAction = useCallback(
+        (action: ForecastHistoryActionDTO | undefined) => patch({ action, page: 1 }),
+        [patch],
+    );
+    const setDateRange = useCallback(
+        (range: { from?: string; to?: string }) =>
+            patch({
+                start_date: range.from || undefined,
+                end_date: range.to || undefined,
+                page: 1,
+            }),
+        [patch],
+    );
+    const resetFilters = useCallback(() => {
+        setActorInput("");
+        patch({
+            entity_type: undefined,
+            action: undefined,
+            group_id: undefined,
+            actor: undefined,
+            start_date: undefined,
+            end_date: undefined,
+            page: 1,
+        });
+    }, [patch]);
+
+    const hasFilters = Boolean(
+        search.entity_type ||
+            search.action ||
+            search.group_id ||
+            search.actor ||
+            search.start_date ||
+            search.end_date,
+    );
+
+    return {
+        queryParams,
+        actor: actorInput,
+        setActor: setActorInput,
+        setEntityType,
+        setAction,
+        setDateRange,
+        resetFilters,
+        hasFilters,
+        setPage: (page: number) => patch({ page }),
+        setPageSize: (take: number) => patch({ take, page: 1 }),
+    };
+}
+
+/* ─── QUERY WRAPPERS ───────────────────────────────────────────────────────── */
+
+export function useGroupsQuery(params: QueryForecastGroupDTO) {
+    const query = useGroups(params);
+    return {
+        data: query.data?.items ?? [],
+        meta: query.data,
+        isLoading: query.isLoading,
+        isError: query.isError,
+        isFetching: query.isFetching,
+        refetch: query.refetch,
+    };
+}
+
+export function useFgOptionsQuery(params: QueryForecastFgOptionDTO) {
+    const query = useFgOptions(params);
+    return {
+        data: query.data?.items ?? [],
+        meta: query.data,
+        isLoading: query.isLoading,
+        isError: query.isError,
+        isFetching: query.isFetching,
+        refetch: query.refetch,
+    };
+}
+
+export function useHistoryQuery(params: QueryForecastHistoryDTO) {
+    const query = useHistory(params);
+    return {
+        data: query.data?.items ?? [],
+        meta: query.data,
+        isLoading: query.isLoading,
+        isError: query.isError,
+        isFetching: query.isFetching,
+        refetch: query.refetch,
+    };
+}

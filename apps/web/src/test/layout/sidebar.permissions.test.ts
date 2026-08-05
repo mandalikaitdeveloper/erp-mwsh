@@ -53,6 +53,7 @@ const GATED = [
     "Toko / Outlet",
     "Suppliers",
     "Pengaturan",
+    "Divisi & Hak Akses",
     "Manajemen User",
     "Log Aktivitas",
 ] as const;
@@ -71,11 +72,16 @@ describe("sidebar permission filtering", () => {
         for (const t of [...GATED, ...UNGATED]) expect(titles.has(t), `${t} should be visible`).toBe(true);
     });
 
-    it("shows inventory + FG list but not admin surfaces for an inventory:fg:read-only user", () => {
+it("shows inventory + FG list but not stock monitoring for an inventory:fg:read-only user", () => {
         const can = canFrom([PERMISSIONS.inventory.fgRead]);
         const titles = titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, can));
         expect(titles.has("Inventory")).toBe(true);
         expect(titles.has("Daftar Produk")).toBe(true);
+        // Stock monitoring gates on its own fg-stock:read key — master-data read
+        // alone does not expose the monitoring section.
+        expect(titles.has("Stok FG")).toBe(false);
+        expect(titles.has("Summary Stok FG")).toBe(false);
+        expect(titles.has("Import Stok FG")).toBe(false);
         // RM leaf gates on its own key; other domains stay hidden.
         expect(titles.has("Daftar RM")).toBe(false);
         expect(titles.has("Gudang")).toBe(false);
@@ -84,12 +90,35 @@ describe("sidebar permission filtering", () => {
         expect(titles.has("Manajemen User")).toBe(false);
     });
 
+    it("shows FG stock monitoring but not master list for an inventory:fg-stock:read-only user", () => {
+        const can = canFrom([PERMISSIONS.inventory.fgStockRead]);
+        const titles = titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, can));
+        expect(titles.has("Inventory")).toBe(true);
+        expect(titles.has("Produk Jadi (FG)")).toBe(true);
+        expect(titles.has("Stok FG")).toBe(true);
+        expect(titles.has("Summary Stok FG")).toBe(true);
+        expect(titles.has("Daftar Produk")).toBe(false);
+        expect(titles.has("Import Stok FG")).toBe(false);
+    });
+
     it("shows inventory + RM list but hides FG list for an inventory:rm:read-only user", () => {
         const can = canFrom([PERMISSIONS.inventory.rmRead]);
         const titles = titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, can));
         expect(titles.has("Inventory")).toBe(true);
         expect(titles.has("Daftar RM")).toBe(true);
+        expect(titles.has("Stok RM")).toBe(false);
         expect(titles.has("Daftar Produk")).toBe(false);
+    });
+
+    it("shows RM stock monitoring but not master list for an inventory:rm-stock:read-only user", () => {
+        const can = canFrom([PERMISSIONS.inventory.rmStockRead]);
+        const titles = titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, can));
+        expect(titles.has("Inventory")).toBe(true);
+        expect(titles.has("Bahan Baku (RM)")).toBe(true);
+        expect(titles.has("Stok RM")).toBe(true);
+        expect(titles.has("Summary Stok RM")).toBe(true);
+        expect(titles.has("Daftar RM")).toBe(false);
+        expect(titles.has("Import Stok RM")).toBe(false);
     });
 
     it("shows Gudang only for a holder of warehouse:read", () => {
@@ -98,7 +127,7 @@ describe("sidebar permission filtering", () => {
         expect(titles.has("Gudang")).toBe(true);
         // Distinct permission domain from the outlet.
         expect(titles.has("Toko / Outlet")).toBe(false);
-        expect(titles.has("Pengaturan")).toBe(false);
+        expect(titles.has("Divisi & Hak Akses")).toBe(false);
     });
 
     it("shows Toko / Outlet only for a holder of outlet:read", () => {
@@ -106,13 +135,13 @@ describe("sidebar permission filtering", () => {
         const titles = titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, can));
         expect(titles.has("Toko / Outlet")).toBe(true);
         expect(titles.has("Gudang")).toBe(false);
-        expect(titles.has("Pengaturan")).toBe(false);
+        expect(titles.has("Divisi & Hak Akses")).toBe(false);
     });
 
     it("unlocks admin surfaces for a user holding any system management permission", () => {
         const can = canFrom([PERMISSIONS.system.positionManage]);
         const titles = titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, can));
-        expect(titles.has("Pengaturan")).toBe(true);
+        expect(titles.has("Divisi & Hak Akses")).toBe(true);
         // Manajemen User gates on its own user:read key since the per-route
         // requirePerm migration — a system perm alone no longer unlocks it.
         expect(titles.has("Manajemen User")).toBe(false);
@@ -126,7 +155,7 @@ describe("sidebar permission filtering", () => {
         const can = canFrom([PERMISSIONS.user.read]);
         const titles = titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, can));
         expect(titles.has("Manajemen User")).toBe(true);
-        expect(titles.has("Pengaturan")).toBe(false);
+        expect(titles.has("Divisi & Hak Akses")).toBe(false);
         expect(titles.has("Inventory")).toBe(false);
     });
 
@@ -138,21 +167,21 @@ describe("sidebar permission filtering", () => {
         expect(titles.has("Inventory")).toBe(false);
     });
 
-    it("shows Forecast settings for a settings-only user", () => {
-        const groups = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.forecast.settingsManage]));
-        const titles = titlesOf(groups);
-
-        expect(titles.has("Forecast")).toBe(true);
-        expect(titles.has("Pengaturan")).toBe(true);
-        expect(titles.has("Daftar Forecast")).toBe(false);
-    });
-
-    it("shows Forecast list but not settings for a read-only user", () => {
+    it("shows Forecast list and settings for a read-only user", () => {
         const groups = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.forecast.read]));
         const titles = titlesOf(groups);
 
         expect(titles.has("Forecast")).toBe(true);
         expect(titles.has("Daftar Forecast")).toBe(true);
+        expect(titles.has("Pengaturan")).toBe(true);
+    });
+
+    it("hides the Forecast group for a settings-only user (provisioning requires forecast:read)", () => {
+        const groups = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.forecast.settingsManage]));
+        const titles = titlesOf(groups);
+
+        expect(titles.has("Forecast")).toBe(false);
+        expect(titles.has("Daftar Forecast")).toBe(false);
         expect(titles.has("Pengaturan")).toBe(false);
     });
 

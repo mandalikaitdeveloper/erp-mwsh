@@ -84,17 +84,17 @@ describe("forecast RBAC — route beforeLoad guards", () => {
         expectDashboardRedirect(() => ForecastListRoute.options.beforeLoad?.(context));
     });
 
-    it("settings route allows a holder of forecast:settings", () => {
+    it("settings route allows a holder of forecast:read", () => {
         const context = routeContext(
-            makeUser({ permissions: [PERMISSIONS.forecast.settingsManage] }),
+            makeUser({ permissions: [PERMISSIONS.forecast.read] }),
         ) as SettingsBeforeLoadContext;
 
         expect(() => ForecastSettingsRoute.options.beforeLoad?.(context)).not.toThrow();
     });
 
-    it("settings route redirects a forecast:read-only user", () => {
+    it("settings route redirects a settings-only user (no forecast:read)", () => {
         const context = routeContext(
-            makeUser({ permissions: [PERMISSIONS.forecast.read] }),
+            makeUser({ permissions: [PERMISSIONS.forecast.settingsManage] }),
         ) as SettingsBeforeLoadContext;
 
         expectDashboardRedirect(() => ForecastSettingsRoute.options.beforeLoad?.(context));

@@ -1,4 +1,4 @@
-import { ChevronRight, Menu, LogOut, Shield } from "lucide-react";
+import { ChevronRight, Menu, LogOut, Shield, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { useActionAuth, useAuthQuery } from "@/features/auth/use.auth";
 import {
     DropdownMenu,
@@ -12,9 +12,11 @@ import { useCurrentPageTitle } from "@/components/providers/page-title";
 
 interface TopbarProps {
     onMenuClick?: () => void;
+    onToggleSidebar?: () => void;
+    sidebarCollapsed?: boolean;
 }
 
-export function Topbar({ onMenuClick }: TopbarProps) {
+export function Topbar({ onMenuClick, onToggleSidebar, sidebarCollapsed = false }: TopbarProps) {
     const { user } = useAuthQuery();
     const { logout } = useActionAuth();
     const title = useCurrentPageTitle();
@@ -34,6 +36,22 @@ export function Topbar({ onMenuClick }: TopbarProps) {
                 >
                     <Menu className="size-4.5" />
                 </button>
+
+                {onToggleSidebar && (
+                    <button
+                        type="button"
+                        onClick={onToggleSidebar}
+                        className="hidden size-9 shrink-0 place-items-center rounded-md border border-border text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground lg:grid"
+                        aria-label={sidebarCollapsed ? "Perluas sidebar" : "Ciutkan sidebar"}
+                        title={sidebarCollapsed ? "Perluas sidebar (⌘B / Ctrl+B)" : "Ciutkan sidebar (⌘B / Ctrl+B)"}
+                    >
+                        {sidebarCollapsed ? (
+                            <PanelLeftOpen className="size-4.5" />
+                        ) : (
+                            <PanelLeftClose className="size-4.5" />
+                        )}
+                    </button>
+                )}
 
                 <nav className="flex min-w-0 items-center gap-1.5 text-sm" aria-label="Breadcrumb">
                     <span className="hidden text-muted-foreground sm:inline">Flamboyan</span>

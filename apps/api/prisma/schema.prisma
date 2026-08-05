@@ -369,7 +369,6 @@ model ForecastPercentage {
   updated_at DateTime @updatedAt
 
   @@unique([year, month])
-  @@index([year, month])
   @@map("forecast_percentages")
 }
 

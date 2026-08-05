@@ -1,6 +1,10 @@
 import { describe, test, expect } from "bun:test";
 import { Hono } from "hono";
+import type { PermissionKey } from "@erp/shared/rbac/permissions";
 import { requirePerm, requireAnyPerm } from "../../middleware/permission.js";
+
+// @ts-expect-error permission middleware must reject keys outside the shared registry
+requirePerm("forecast:acuan-mange");
 import { errorHandler } from "../../middleware/error.handler.js";
 import type { RequestUser } from "../../types/index.js";
 
@@ -10,7 +14,7 @@ import type { RequestUser } from "../../types/index.js";
  * isolation from the auth stack.
  */
 
-function appWith(user: RequestUser | undefined, key = "inventory:fg:read") {
+function appWith(user: RequestUser | undefined, key: PermissionKey = "inventory:fg:read") {
     const app = new Hono<{ Variables: { user: RequestUser } }>();
     app.onError(errorHandler);
     app.use("*", async (c, next) => {
@@ -21,7 +25,7 @@ function appWith(user: RequestUser | undefined, key = "inventory:fg:read") {
     return app;
 }
 
-function appWithAny(user: RequestUser | undefined, ...keys: string[]) {
+function appWithAny(user: RequestUser | undefined, ...keys: PermissionKey[]) {
     const app = new Hono<{ Variables: { user: RequestUser } }>();
     app.onError(errorHandler);
     app.use("*", async (c, next) => {
@@ -71,9 +75,9 @@ describe("requirePerm", () => {
 });
 
 describe("requireAnyPerm", () => {
-    const keyA = "inventory:fg-issuance:read";
-    const keyB = "inventory:fg-issuance-channel:manage";
-    const keys = [keyA, keyB];
+    const keyA: PermissionKey = "inventory:fg-issuance:read";
+    const keyB: PermissionKey = "inventory:issuance-channel:manage";
+    const keys: PermissionKey[] = [keyA, keyB];
 
     test("403 when user holds neither key", async () => {
         const res = await appWithAny({ ...baseUser, perms: ["inventory:rm:read"] }, ...keys).request("/guarded");

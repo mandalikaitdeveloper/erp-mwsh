@@ -47,8 +47,8 @@ describe("FG Import Service (Task 5)", () => {
 
     test("preview parses buffer, caches result, and returns preview DTO", async () => {
         const mockRows = [
-            ["SLUG", "CODE", "NAME", "GENDER", "SIZE"],
-            ["", "CODE-1", "FG 1", "UNISEX", "40"],
+            ["SLUG", "CODE", "NAME", "GENDER", "SIZE", "DISTRIBUTION", "SAFETY"],
+            ["", "CODE-1", "FG 1", "UNISEX", "40", "125", "150"],
         ];
         spyOn(csv, "ParseCSV").mockReturnValueOnce(mockRows);
         spyOn(ImportCacheService, "save").mockResolvedValueOnce();
@@ -58,6 +58,22 @@ describe("FG Import Service (Task 5)", () => {
         expect(res.total).toBe(1);
         expect(res.valid).toBe(1);
         expect(res.rows[0]!.code).toBe("CODE-1");
+        expect(res.rows[0]!.distribution_percentage).toBe(125);
+        expect(res.rows[0]!.safety_percentage).toBe(150);
+    });
+
+    test("preview defaults missing EDAR and SAFETY columns to zero", async () => {
+        const mockRows = [
+            ["SLUG", "CODE", "NAME", "GENDER", "SIZE"],
+            ["", "CODE-DEFAULT", "FG Default", "UNISEX", "40"],
+        ];
+        spyOn(csv, "ParseCSV").mockReturnValueOnce(mockRows);
+        spyOn(ImportCacheService, "save").mockResolvedValueOnce();
+
+        const res = await preview(Buffer.from("dummy"), "owner@test.local");
+
+        expect(res.rows[0]!.distribution_percentage).toBe(0);
+        expect(res.rows[0]!.safety_percentage).toBe(0);
     });
 
     test("getPreview throws NotFoundError when cache is missing", async () => {
@@ -298,4 +314,3 @@ describe("preview — slug matching matrix", () => {
         expect(res.rows[0]!.warnings.some((w) => w.includes("di trash"))).toBe(true);
     });
 });
-

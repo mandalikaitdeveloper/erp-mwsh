@@ -13,7 +13,6 @@ import {
     ResponseForecastCountSchema,
     ResponseForecastResetSchema,
 } from "@erp/shared/forecast/forecast.schema";
-import { ResponseForecastSettingSchema } from "@erp/shared/forecast/settings/settings.schema";
 import { z } from "zod";
 import { GLOBAL_FORECAST_RUN_LOCK_KEY, getForecastRunQueue } from "../../modules/application/forecast/run/queue/run.queue.js";
 import { redisClient } from "../../config/redis.js";
@@ -25,7 +24,6 @@ let readToken: string;
 let runToken: string;
 let adjustToken: string;
 let finalizeToken: string;
-let settingsToken: string;
 
 const ROUTE_ACTOR_EMAIL = "forecast-route@test.local";
 const FG_PREFIX = "FC-ROUTE-";
@@ -54,8 +52,6 @@ const endpointAuthCases = [
     { name: "delete period", path: "/api/app/forecast/period?month=1&year=2026", method: "DELETE" as const, deniedToken: () => readToken },
     { name: "reset FG", path: "/api/app/forecast/reset/11111111-1111-4111-8111-111111111111?month=1&year=2026", method: "DELETE" as const, deniedToken: () => readToken },
     { name: "bulk reset", path: "/api/app/forecast/bulk-reset", method: "PATCH" as const, body: { fg_slugs: ["forecast-fixture"], month: 1, year: 2026 }, deniedToken: () => readToken },
-    { name: "get settings", path: "/api/app/forecast/settings", method: "GET" as const, deniedToken: () => noPermToken },
-    { name: "update settings", path: "/api/app/forecast/settings", method: "PUT" as const, body: { use_lead_time: true }, deniedToken: () => adjustToken },
 ] as const;
 
 async function cleanupRouteFixtures() {
@@ -76,7 +72,13 @@ async function restoreRouteForecastSetting() {
     await prisma.forecastSetting.upsert({
         where: { id: 1 },
         create: { id: 1, use_lead_time: false, updated_by: null },
-        update: { use_lead_time: false, updated_by: null },
+        update: {
+            forecast_method: "MODEL",
+            use_lead_time: false,
+            sales_history_months: 3,
+            safety_window_months: 4,
+            updated_by: null,
+        },
     });
 }
 
@@ -97,7 +99,6 @@ beforeAll(async () => {
     runToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["forecast:run"], is_system: false, email: ROUTE_ACTOR_EMAIL });
     adjustToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["forecast:adjust"], is_system: false, email: ROUTE_ACTOR_EMAIL });
     finalizeToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["forecast:finalize"], is_system: false, email: ROUTE_ACTOR_EMAIL });
-    settingsToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["forecast:settings"], is_system: false, email: ROUTE_ACTOR_EMAIL });
 });
 
 async function seedFgWithHistory(suffix: string) {
@@ -707,41 +708,6 @@ describe("PATCH /api/app/forecast/bulk-reset", () => {
         const res = await app.request("/api/app/forecast/bulk-reset", {
             method: "PATCH", headers: json(adjustToken),
             body: JSON.stringify({ fg_slugs, month: 1, year: 2026 }),
-        });
-        expect(res.status).toBe(422);
-    });
-});
-
-describe("GET /api/app/forecast/settings", () => {
-    test("200 returns the settings singleton parsed with canonical schema", async () => {
-        const res = await app.request("/api/app/forecast/settings", { headers: auth(readToken) });
-        expect(res.status).toBe(200);
-        const body = await res.json() as unknown;
-        expect(ResponseForecastSettingSchema.safeParse((body as { data: unknown }).data).success).toBe(true);
-    });
-});
-
-describe("PUT /api/app/forecast/settings", () => {
-    test("200 updates use_lead_time and logs UPDATE", async () => {
-        const res = await app.request("/api/app/forecast/settings", {
-            method: "PUT", headers: json(settingsToken),
-            body: JSON.stringify({ use_lead_time: true }),
-        });
-        expect(res.status).toBe(200);
-        const body = await res.json() as unknown;
-        const parsed = ResponseForecastSettingSchema.safeParse((body as { data: unknown }).data);
-        expect(parsed.success).toBe(true);
-        expect(parsed.data!.use_lead_time).toBe(true);
-        const stored = await prisma.forecastSetting.findUnique({ where: { id: 1 } });
-        expect(stored!.use_lead_time).toBe(true);
-        expect(stored!.updated_by).toBe(ROUTE_ACTOR_EMAIL);
-        await assertActivity("UPDATE", "Forecast Setting:");
-    });
-
-    test("422 when use_lead_time missing", async () => {
-        const res = await app.request("/api/app/forecast/settings", {
-            method: "PUT", headers: json(settingsToken),
-            body: JSON.stringify({}),
         });
         expect(res.status).toBe(422);
     });

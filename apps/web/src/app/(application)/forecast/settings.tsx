@@ -1,11 +1,13 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { forecastQueries } from "@/features/forecast/forecast.queries";
-import { ForecastSettingsPage } from "@/features/forecast/components/settings-page";
+import { settingsQueries } from "@/features/forecast/settings/settings.queries";
+import { ForecastSettingsPage } from "@/features/forecast/settings/components/settings-page";
+import { ForecastSettingsSearchSchema } from "@/features/forecast/settings/use.settings";
 import { requirePermission } from "@/features/auth/require-permission";
 import { PERMISSIONS } from "@/shared/permissions";
 
 export const Route = createFileRoute("/(application)/forecast/settings")({
-    loader: ({ context }) => context.queryClient.ensureQueryData(forecastQueries.setting()),
-    beforeLoad: ({ context }) => requirePermission(context.store, PERMISSIONS.forecast.settingsManage),
+    validateSearch: (search) => ForecastSettingsSearchSchema.parse(search),
+    loader: ({ context }) => context.queryClient.ensureQueryData(settingsQueries.global()),
+    beforeLoad: ({ context }) => requirePermission(context.store, PERMISSIONS.forecast.read),
     component: ForecastSettingsPage,
 });

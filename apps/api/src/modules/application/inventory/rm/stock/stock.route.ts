@@ -11,19 +11,19 @@ const rmStockRoute = new Hono<{ Variables: { user: RequestUser } }>();
 rmStockRoute.route("/import", importRoute);
 
 rmStockRoute.get("/",
-    requirePerm("inventory:rm:read"),
+    requirePerm("inventory:rm-stock:read"),
     validate("query", QueryRMStockSchema),
     listHandler,
 );
 
 rmStockRoute.get("/summary",
-    requirePerm("inventory:rm:read"),
+    requirePerm("inventory:rm-stock:read"),
     validate("query", QueryRMStockSummarySchema),
     summaryHandler,
 );
 
 rmStockRoute.post("/adjust",
-    requirePerm("inventory:rm:write"),
+    requirePerm("inventory:rm-stock:write"),
     validate("json", RequestAdjustRMStockSchema),
     adjustHandler,
 );

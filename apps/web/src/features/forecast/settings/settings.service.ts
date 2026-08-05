@@ -1,0 +1,228 @@
+import { apiFetch } from "@/lib/api";
+import { z } from "zod";
+import type { PaginatedResponse } from "@erp/shared";
+import { ResponseForecastSettingSchema } from "@erp/shared/forecast/settings/settings.schema";
+import type {
+    RequestForecastSettingDTO,
+    ResponseForecastSettingDTO,
+} from "@erp/shared/forecast/settings/settings.schema";
+import {
+    QueryForecastGroupSchema,
+    ResponseForecastGroupSchema,
+    ResponseForecastGroupSummarySchema,
+} from "@erp/shared/forecast/settings/group.schema";
+import type {
+    QueryForecastGroupDTO,
+    RequestForecastGroupDTO,
+    ResponseForecastGroupDTO,
+    ResponseForecastGroupSummaryDTO,
+} from "@erp/shared/forecast/settings/group.schema";
+import {
+    QueryForecastFgOptionSchema,
+    ResponseForecastFgOptionSchema,
+} from "@erp/shared/forecast/settings/fg-option.schema";
+import type {
+    QueryForecastFgOptionDTO,
+    ResponseForecastFgOptionDTO,
+} from "@erp/shared/forecast/settings/fg-option.schema";
+import {
+    ResponseForecastBootstrapConfirmSchema,
+    ResponseForecastBootstrapSchema,
+} from "@erp/shared/forecast/settings/bootstrap.schema";
+import type {
+    RequestForecastBootstrapDTO,
+    RequestForecastBootstrapCandidateDTO,
+    ResponseForecastBootstrapDTO,
+    ResponseForecastBootstrapConfirmDTO,
+} from "@erp/shared/forecast/settings/bootstrap.schema";
+import { ResponseForecastPercentageSchema } from "@erp/shared/forecast/settings/percentage.schema";
+import type {
+    QueryForecastPercentageDTO,
+    RequestForecastPercentageDTO,
+    ResponseForecastPercentageDTO,
+} from "@erp/shared/forecast/settings/percentage.schema";
+import {
+    QueryForecastHistorySchema,
+    ResponseForecastHistorySchema,
+} from "@erp/shared/forecast/settings/history.schema";
+import type {
+    QueryForecastHistoryDTO,
+    RequestForecastHistoryClearDTO,
+    ResponseForecastHistoryDTO,
+} from "@erp/shared/forecast/settings/history.schema";
+import {
+    ResponseForecastCountSchema,
+    type ResponseForecastCountDTO,
+} from "@erp/shared/forecast/forecast.schema";
+import {
+    ResponseForecastMutationSchema,
+    type ResponseForecastMutationDTO,
+} from "@erp/shared/forecast/forecast.schema";
+
+const BASE = "/forecast/settings";
+
+type SearchParams = Record<string, string | number | boolean | null | undefined>;
+
+const StrictResponseQuerySchema = z.record(z.string(), z.unknown())
+    .superRefine((value, ctx) => {
+        for (const field of ["page", "take"] as const) {
+            if (!(field in value)) {
+                ctx.addIssue({ code: "custom", path: [field], message: `${field} wajib ada` });
+            } else if (typeof value[field] !== "number") {
+                ctx.addIssue({ code: "custom", path: [field], message: `${field} harus number` });
+            }
+        }
+    });
+
+const parseResponseQuery = <T>(data: unknown, canonicalSchema: z.ZodType<T>): T => {
+    const rawQuery = StrictResponseQuerySchema.parse(data);
+    return canonicalSchema.parse(rawQuery);
+};
+
+const parsePage = <T, Q extends object>(
+    data: unknown,
+    itemParser: z.ZodType<T>,
+    queryParser: (query: unknown) => Q,
+): PaginatedResponse<T, Q> => {
+    const page = z.object({
+        items: z.array(itemParser),
+        total: z.number().int().nonnegative(),
+        page: z.number().int().positive(),
+        take: z.number().int().min(1).max(100),
+        query: z.unknown(),
+    }).strict().parse(data);
+    return { ...page, query: queryParser(page.query) };
+};
+
+/* ─── GLOBAL SETTINGS ───────────────────────────────────────────────────────── */
+
+export const getGlobalSettings = async (): Promise<ResponseForecastSettingDTO> =>
+    ResponseForecastSettingSchema.parse(await apiFetch<ResponseForecastSettingDTO>(`${BASE}`));
+
+export const updateGlobalSettings = async (
+    body: RequestForecastSettingDTO,
+): Promise<ResponseForecastSettingDTO> =>
+    ResponseForecastSettingSchema.parse(
+        await apiFetch<ResponseForecastSettingDTO>(`${BASE}`, { method: "PUT", json: body }),
+    );
+
+/* ─── FG GROUPS ─────────────────────────────────────────────────────────────── */
+
+export const listGroups = async (
+    params: QueryForecastGroupDTO = {},
+): Promise<PaginatedResponse<ResponseForecastGroupSummaryDTO, QueryForecastGroupDTO>> => {
+    const data = await apiFetch<PaginatedResponse<ResponseForecastGroupSummaryDTO, QueryForecastGroupDTO>>(
+        `${BASE}/groups`,
+        { searchParams: params as SearchParams },
+    );
+    return parsePage(data, ResponseForecastGroupSummarySchema, (query) =>
+        parseResponseQuery(query, QueryForecastGroupSchema));
+};
+
+export const getGroup = async (id: string): Promise<ResponseForecastGroupDTO> =>
+    ResponseForecastGroupSchema.parse(
+        await apiFetch<ResponseForecastGroupDTO>(`${BASE}/groups/${encodeURIComponent(id)}`),
+    );
+
+export const createGroup = async (
+    body: Omit<RequestForecastGroupDTO, "version">,
+): Promise<ResponseForecastGroupDTO> =>
+    ResponseForecastGroupSchema.parse(
+        await apiFetch<ResponseForecastGroupDTO>(`${BASE}/groups`, { method: "POST", json: body }),
+    );
+
+export const updateGroup = async (
+    id: string,
+    body: RequestForecastGroupDTO & Required<Pick<RequestForecastGroupDTO, "version">>,
+): Promise<ResponseForecastGroupDTO> =>
+    ResponseForecastGroupSchema.parse(
+        await apiFetch<ResponseForecastGroupDTO>(`${BASE}/groups/${encodeURIComponent(id)}`, {
+            method: "PUT",
+            json: body,
+        }),
+    );
+
+export const deleteGroup = async (id: string): Promise<ResponseForecastMutationDTO> =>
+    ResponseForecastMutationSchema.parse(
+        await apiFetch<ResponseForecastMutationDTO>(`${BASE}/groups/${encodeURIComponent(id)}`, {
+            method: "DELETE",
+        }),
+    );
+
+/* ─── FG OPTIONS ────────────────────────────────────────────────────────────── */
+
+export const listFgOptions = async (
+    params: QueryForecastFgOptionDTO = {},
+): Promise<PaginatedResponse<ResponseForecastFgOptionDTO, QueryForecastFgOptionDTO>> => {
+    const data = await apiFetch<PaginatedResponse<ResponseForecastFgOptionDTO, QueryForecastFgOptionDTO>>(
+        `${BASE}/fg-options`,
+        { searchParams: params as SearchParams },
+    );
+    return parsePage(data, ResponseForecastFgOptionSchema, (query) =>
+        parseResponseQuery(query, QueryForecastFgOptionSchema));
+};
+
+/* ─── BOOTSTRAP ─────────────────────────────────────────────────────────────── */
+
+export const previewBootstrap = async (
+    body: RequestForecastBootstrapDTO,
+): Promise<ResponseForecastBootstrapDTO> =>
+    ResponseForecastBootstrapSchema.parse(
+        await apiFetch<ResponseForecastBootstrapDTO>(`${BASE}/groups/bootstrap-preview`, {
+            method: "POST",
+            json: body,
+        }),
+    );
+
+export const confirmBootstrap = async (
+    body: { groups: RequestForecastBootstrapCandidateDTO[]; reason?: string },
+): Promise<ResponseForecastBootstrapConfirmDTO> =>
+    ResponseForecastBootstrapConfirmSchema.parse(
+        await apiFetch<ResponseForecastBootstrapConfirmDTO>(`${BASE}/groups/bootstrap-confirm`, {
+            method: "POST",
+            json: body,
+        }),
+    );
+
+/* ─── PERCENTAGES ───────────────────────────────────────────────────────────── */
+
+export const getPercentages = async (
+    params: QueryForecastPercentageDTO,
+): Promise<ResponseForecastPercentageDTO[]> =>
+    ResponseForecastPercentageSchema.array().parse(
+        await apiFetch<ResponseForecastPercentageDTO[]>(`${BASE}/percentages`, {
+            searchParams: params as SearchParams,
+        }),
+    );
+
+export const updatePercentages = async (
+    body: RequestForecastPercentageDTO,
+): Promise<ResponseForecastPercentageDTO[]> =>
+    ResponseForecastPercentageSchema.array().parse(
+        await apiFetch<ResponseForecastPercentageDTO[]>(`${BASE}/percentages`, {
+            method: "PUT",
+            json: body,
+        }),
+    );
+
+/* ─── HISTORY ───────────────────────────────────────────────────────────────── */
+
+export const listHistory = async (
+    params: QueryForecastHistoryDTO = {},
+): Promise<PaginatedResponse<ResponseForecastHistoryDTO, QueryForecastHistoryDTO>> => {
+    const data = await apiFetch<PaginatedResponse<ResponseForecastHistoryDTO, QueryForecastHistoryDTO>>(
+        `${BASE}/history`,
+        { searchParams: params as SearchParams },
+    );
+    return parsePage(data, ResponseForecastHistorySchema, (query) =>
+        parseResponseQuery(query, QueryForecastHistorySchema));
+};
+
+/* ─── CLEAR HISTORY ─────────────────────────────────────────────────────────── */
+
+export const clearHistory = async (
+    body: RequestForecastHistoryClearDTO,
+): Promise<ResponseForecastCountDTO> =>
+    ResponseForecastCountSchema.parse(
+        await apiFetch<ResponseForecastCountDTO>(`${BASE}/history/clear`, { method: "POST", json: body }),
+    );

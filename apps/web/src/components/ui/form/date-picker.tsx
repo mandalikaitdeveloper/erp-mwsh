@@ -1,5 +1,7 @@
-import { format } from "date-fns";
-import { Calendar as CalendarIcon } from "lucide-react";
+import * as React from "react";
+import { format, parseISO } from "date-fns";
+import type { DateRange } from "react-day-picker";
+import { Calendar as CalendarIcon, ChevronDown, X } from "lucide-react";
 import { Controller } from "react-hook-form";
 
 import { cn } from "@/lib/utils";
@@ -87,5 +89,116 @@ export function DatePickerForm({
                 </div>
             )}
         />
+    );
+}
+
+// ─── Standalone Filter Date Range (tanpa react-hook-form) ────────────────────
+export type DateRangeFilterValue = { from?: string; to?: string };
+
+type DateRangePickerFilterProps = {
+    from?: string | null;
+    to?: string | null;
+    onChange: (value: DateRangeFilterValue) => void;
+    placeholder?: string;
+    className?: string;
+    disabled?: boolean;
+};
+
+export function DateRangePickerFilter({
+    from,
+    to,
+    onChange,
+    placeholder = "Pilih rentang tanggal",
+    className,
+    disabled,
+}: DateRangePickerFilterProps) {
+    const [open, setOpen] = React.useState(false);
+    const fromDate = from ? parseISO(from) : undefined;
+    const toDate = to ? parseISO(to) : undefined;
+    const isActive = Boolean(from || to);
+
+    const displayText = React.useMemo(() => {
+        if (fromDate && toDate) {
+            return `${format(fromDate, "dd MMM yyyy")} - ${format(toDate, "dd MMM yyyy")}`;
+        }
+        if (fromDate) return `${format(fromDate, "dd MMM yyyy")} - ...`;
+        if (toDate) return `... - ${format(toDate, "dd MMM yyyy")}`;
+        return placeholder;
+    }, [fromDate, toDate, placeholder]);
+
+    const handleSelect = (range: DateRange | undefined) => {
+        onChange({
+            from: range?.from ? format(range.from, "yyyy-MM-dd") : undefined,
+            to: range?.to ? format(range.to, "yyyy-MM-dd") : undefined,
+        });
+        if (range?.from && range?.to) setOpen(false);
+    };
+
+    const handleReset = () => {
+        onChange({ from: undefined, to: undefined });
+        setOpen(false);
+    };
+
+    return (
+        <div className={cn("relative", className)}>
+            <Popover open={open} onOpenChange={setOpen} modal={true}>
+                <PopoverTrigger asChild>
+                    <Button
+                        variant={isActive ? "default" : "outline"}
+                        role="combobox"
+                        aria-expanded={open}
+                        disabled={disabled}
+                        className={cn(
+                            "w-full justify-between border-border shadow-none h-9 text-xs font-medium",
+                        )}
+                    >
+                        <span className="flex min-w-0 items-center truncate">
+                            <CalendarIcon className="mr-2 h-4 w-4 shrink-0 opacity-50" />
+                            <span className={cn(!isActive && "text-muted-foreground")}>
+                                {displayText}
+                            </span>
+                        </span>
+                        <span className="flex shrink-0 items-center">
+                            {isActive ? (
+                                <X
+                                    className="h-4 w-4 cursor-pointer opacity-70 transition-opacity hover:opacity-100"
+                                    onClick={(e) => {
+                                        e.preventDefault();
+                                        e.stopPropagation();
+                                        handleReset();
+                                    }}
+                                />
+                            ) : (
+                                <ChevronDown className="ml-2 h-4 w-4 opacity-50" />
+                            )}
+                        </span>
+                    </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-auto p-0" align="start">
+                    <Calendar
+                        mode="range"
+                        selected={{ from: fromDate, to: toDate }}
+                        onSelect={handleSelect}
+                        numberOfMonths={2}
+                        autoFocus
+                    />
+                    <div className="flex items-center justify-between gap-2 border-t border-border p-2">
+                        <span className="text-[9px] text-muted-foreground">
+                            Klik tanggal pertama &amp; kedua untuk rentang
+                        </span>
+                        {isActive && (
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={handleReset}
+                                className="h-7 text-[10px] font-bold text-muted-foreground"
+                            >
+                                Reset
+                            </Button>
+                        )}
+                    </div>
+                </PopoverContent>
+            </Popover>
+        </div>
     );
 }

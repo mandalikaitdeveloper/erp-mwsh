@@ -7,8 +7,6 @@ import type {
     ResponseForecastResetDTO,
     ResponseForecastCountDTO,
     ResponseForecastMutationDTO,
-    RequestForecastSettingDTO,
-    ResponseForecastSettingDTO,
 } from "./forecast.schema.js";
 import type { PaginatedResponse } from "../../../types/index.js";
 import {
@@ -28,10 +26,6 @@ import {
     resetForecastByFg,
     bulkResetForecast,
 } from "./internal/forecast.reset.shared.js";
-import {
-    getForecastSetting,
-    updateForecastSetting,
-} from "./internal/forecast.settings.shared.js";
 
 export { buildSafetyStockResetWhere } from "./internal/forecast.period.utils.js";
 
@@ -102,13 +96,3 @@ export const bulkReset = async (
     actorEmail: string,
 ): Promise<ResponseForecastResetDTO> =>
     bulkResetForecast(prisma, fg_slugs, month, year, actorEmail);
-
-export const getSettingResponse =
-    async (): Promise<ResponseForecastSettingDTO> =>
-        getForecastSetting(prisma);
-
-export const updateSetting = async (
-    body: RequestForecastSettingDTO,
-    actorEmail: string,
-): Promise<ResponseForecastSettingDTO> =>
-    updateForecastSetting(prisma, body, actorEmail);
