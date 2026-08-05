@@ -5,7 +5,7 @@ import { Settings } from "lucide-react";
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Form } from "@/components/ui/form/main";
-import { InputForm } from "@/components/ui/form/input";
+import { SelectForm, type Option } from "@/components/ui/form/select";
 import { CheckboxForm } from "@/components/ui/form/checkbox";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
@@ -16,6 +16,11 @@ import {
     RequestForecastSettingSchema,
     type RequestForecastSettingDTO,
 } from "@erp/shared/forecast/settings/settings.schema";
+
+const MONTH_OPTIONS: Option[] = Array.from({ length: 12 }, (_, i) => {
+    const month = i + 1;
+    return { value: month, label: String(month) };
+});
 
 export function GlobalSettingsPanel() {
     const { data: setting, isLoading, isError } = useGlobalSettings();
@@ -128,23 +133,21 @@ export function GlobalSettingsPanel() {
                             </span>
                         </div>
                         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                            <InputForm
+                            <SelectForm
                                 control={form.control}
                                 name="sales_history_months"
                                 label="Riwayat Penjualan (bulan)"
-                                type="number"
-                                min={1}
-                                max={12}
+                                options={MONTH_OPTIONS}
+                                placeholder="Pilih jumlah bulan"
                                 disabled={!canWrite}
                                 error={form.formState.errors.sales_history_months}
                             />
-                            <InputForm
+                            <SelectForm
                                 control={form.control}
                                 name="safety_window_months"
                                 label="Window Safety Stock (bulan)"
-                                type="number"
-                                min={1}
-                                max={12}
+                                options={MONTH_OPTIONS}
+                                placeholder="Pilih jumlah bulan"
                                 disabled={!canWrite}
                                 error={form.formState.errors.safety_window_months}
                             />
