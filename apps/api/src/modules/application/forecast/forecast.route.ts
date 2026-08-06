@@ -13,12 +13,14 @@ import {
 import type { RequestUser } from "../../../types/index.js";
 import runRoute from "./run/run.route.js";
 import settingsRoute from "./settings/settings.route.js";
+import rmForecastRoute from "./rm/rm-forecast.route.js";
 
 const forecastRoute = new Hono<{ Variables: { user: RequestUser } }>();
 
 // Static paths — MUST come before /:fg_slug
 forecastRoute.route("/settings", settingsRoute);
 forecastRoute.route("/run", runRoute);
+forecastRoute.route("/rm", rmForecastRoute);
 forecastRoute.patch(
     "/manual-update",
     requirePerm("forecast:adjust"),
