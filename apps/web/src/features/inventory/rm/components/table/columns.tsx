@@ -100,6 +100,15 @@ export const RMColumns = ({
             ),
     },
     {
+        id: "z_value",
+        header: () => <span className="text-[9px] uppercase">Z-Value</span>,
+        cell: ({ row }) => (
+            <span className="font-mono text-sm tabular-nums">
+                {row.original.z_value != null ? row.original.z_value.toFixed(2) : "-"}
+            </span>
+        ),
+    },
+    {
         id: "suppliers",
         header: () => <span className="text-[9px] font-black uppercase">SUPPLIERS</span>,
         cell: ({ row }) => {

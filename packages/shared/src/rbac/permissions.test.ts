@@ -72,6 +72,28 @@ test("getAllPermissionKeys returns every catalog key with no duplicates", () => 
   expect(keys.every((key) => catalogKeys.includes(key))).toBe(true);
 });
 
+test("PERMISSIONS exposes every forecastRm permission leaf", () => {
+  expect(PERMISSIONS.forecastRm.read).toBe("forecast:rm:read");
+  expect(PERMISSIONS.forecastRm.run).toBe("forecast:rm:run");
+  expect(PERMISSIONS.forecastRm.adjust).toBe("forecast:rm:adjust");
+  expect(PERMISSIONS.forecastRm.finalize).toBe("forecast:rm:finalize");
+});
+
+test("forecastRm permission keys are registered", () => {
+  const keys = [
+    "forecast:rm:read",
+    "forecast:rm:run",
+    "forecast:rm:adjust",
+    "forecast:rm:finalize",
+  ];
+  for (const key of keys) expect(isValidPermissionKey(key)).toBe(true);
+});
+
+test("PERMISSIONS exposes rmForecastRead/Write on inventory", () => {
+  expect(PERMISSIONS.inventory.rmForecastRead).toBe("inventory:rm-forecast:read");
+  expect(PERMISSIONS.inventory.rmForecastWrite).toBe("inventory:rm-forecast:write");
+});
+
 test("registers Forecast Settings field permissions", () => {
   expect(PERMISSIONS.forecast.acuanManage).toBe("forecast:acuan-manage");
   expect(PERMISSIONS.forecast.edarManage).toBe("forecast:edar-manage");

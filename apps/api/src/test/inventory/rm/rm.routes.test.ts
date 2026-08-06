@@ -7,9 +7,11 @@ import { ResponseRMSchema } from "../../../modules/application/inventory/rm/rm.s
 import { TEST_SUPERADMIN_ID, TEST_STAFF_ID } from "../../setup.js";
 
 const ALL_PERMS = getAllPermissions().map((p) => p.key);
+const RM_PERMS_NO_FORECAST = ALL_PERMS.filter((p) => !p.startsWith("inventory:rm-forecast"));
 
 let superToken: string;
 let noPermToken: string;
+let noFcstToken: string;
 
 async function cleanupRoute() {
     await prisma.rawMaterial.deleteMany({ where: { name: { startsWith: "RT-RM-" } } });
@@ -26,6 +28,12 @@ beforeAll(async () => {
     noPermToken = await encryptAccess({
         sub: TEST_STAFF_ID, role: "staff",
         perms: [], is_system: false, email: "staff@test.local",
+    });
+    // is_system MUST be false here: system claims bypass requirePerm entirely,
+    // and this token exists to prove the forecast perm is enforced.
+    noFcstToken = await encryptAccess({
+        sub: TEST_SUPERADMIN_ID, role: "superadmin",
+        perms: RM_PERMS_NO_FORECAST, is_system: false, email: "superadmin@test.local",
     });
     await cleanupRoute();
     await prisma.exchangeRateHistory.deleteMany({ where: { usd_sell: { gte: 15999 } } });
@@ -82,6 +90,22 @@ describe("GET /api/app/inventory/rm", () => {
         expect(Array.isArray(body.data.items)).toBe(true);
         expect(typeof body.data.total).toBe("number");
     });
+
+    test("z_value present with inventory:rm-forecast:read", async () => {
+        const rm = await createRM({ z_value: 1.8 });
+        const res = await app.request("/api/app/inventory/rm", { headers: auth(superToken) });
+        const body = (await res.json()) as { data: { items: Array<{ slug: string; z_value: number | null }> } };
+        const item = body.data.items.find((i) => i.slug === rm.slug);
+        expect(item?.z_value).toBe(1.8);
+    });
+
+    test("z_value null without inventory:rm-forecast:read", async () => {
+        const rm = await createRM({ z_value: 1.8 });
+        const res = await app.request("/api/app/inventory/rm", { headers: auth(noFcstToken) });
+        const body = (await res.json()) as { data: { items: Array<{ slug: string; z_value: number | null }> } };
+        const item = body.data.items.find((i) => i.slug === rm.slug);
+        expect(item?.z_value).toBeNull();
+    });
 });
 
 // POST /
@@ -102,6 +126,19 @@ describe("POST /api/app/inventory/rm", () => {
             body: JSON.stringify({ unit: "RT-RM-Unit-KG" }),
         });
         expect(res.status).toBe(422);
+    });
+
+    test("z_value null in response without inventory:rm-forecast:read, even though it was persisted", async () => {
+        const res = await app.request("/api/app/inventory/rm", {
+            method: "POST", headers: json(noFcstToken),
+            body: JSON.stringify({ ...BASE_BODY, z_value: 1.8 }),
+        });
+        const body = (await res.json()) as { data: { slug: string; z_value: number | null } };
+        expect(res.status).toBe(201);
+        expect(body.data.z_value).toBeNull();
+        const rm = await prisma.rawMaterial.findUniqueOrThrow({ where: { slug: body.data.slug } });
+        const param = await prisma.rawMaterialForecastParam.findUnique({ where: { rm_id: rm.id } });
+        expect(Number(param?.z_value)).toBe(1.8);
     });
 });
 
@@ -152,6 +189,13 @@ describe("GET /api/app/inventory/rm/:slug", () => {
         const res = await app.request("/api/app/inventory/rm/rm-not-exist-999", { headers: auth(superToken) });
         expect(res.status).toBe(404);
     });
+
+    test("z_value null without inventory:rm-forecast:read", async () => {
+        const rm = await createRM({ z_value: 1.8 });
+        const res = await app.request(`/api/app/inventory/rm/${rm.slug}`, { headers: auth(noFcstToken) });
+        const body = (await res.json()) as { data: { z_value: number | null } };
+        expect(body.data.z_value).toBeNull();
+    });
 });
 
 // PUT /:slug
@@ -165,6 +209,20 @@ describe("PUT /api/app/inventory/rm/:slug", () => {
         const body = (await res.json()) as { data: { name: string } };
         expect(res.status).toBe(200);
         expect(body.data.name).toBe("RT-RM-Updated Oil");
+    });
+
+    test("z_value null in response without inventory:rm-forecast:read, even though it was persisted", async () => {
+        const rm = await createRM();
+        const res = await app.request(`/api/app/inventory/rm/${rm.slug}`, {
+            method: "PUT", headers: json(noFcstToken),
+            body: JSON.stringify({ z_value: 1.9 }),
+        });
+        const body = (await res.json()) as { data: { z_value: number | null } };
+        expect(res.status).toBe(200);
+        expect(body.data.z_value).toBeNull();
+        const row = await prisma.rawMaterial.findUniqueOrThrow({ where: { slug: rm.slug } });
+        const param = await prisma.rawMaterialForecastParam.findUnique({ where: { rm_id: row.id } });
+        expect(Number(param?.z_value)).toBe(1.9);
     });
 });
 
@@ -279,6 +337,28 @@ describe("GET /api/app/inventory/rm/export", () => {
         expect(header).toContain("SLUG");
         expect(header).toContain("MATERIAL NAME");
         expect(header).not.toContain("CATEGORY");
+    });
+
+    test("Z_VALUE column absent without inventory:rm-forecast:read", async () => {
+        const res = await app.request(
+            "/api/app/inventory/rm/export",
+            { headers: auth(noFcstToken) },
+        );
+        expect(res.status).toBe(200);
+        const text   = await res.text();
+        const header = text.replace(/^﻿/, "").split("\n")[0];
+        expect(header).not.toContain("Z_VALUE");
+    });
+
+    test("Z_VALUE column present with inventory:rm-forecast:read", async () => {
+        const res = await app.request(
+            "/api/app/inventory/rm/export",
+            { headers: auth(superToken) },
+        );
+        expect(res.status).toBe(200);
+        const text   = await res.text();
+        const header = text.replace(/^﻿/, "").split("\n")[0];
+        expect(header).toContain("Z_VALUE");
     });
 });
 

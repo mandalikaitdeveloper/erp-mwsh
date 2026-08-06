@@ -131,6 +131,48 @@ describe("processRMImportJob — DB integration", () => {
         expect((await prisma.rawMaterial.findUnique({ where: { id: existing.id } }))?.is_can_forecast).toBe(true);
     });
 
+    test("new row persists z_value into a RawMaterialForecastParam row", async () => {
+        const bc = barcode();
+        mockCacheWithRows([makeRow({ barcode: bc, z_value: 1.8 })]);
+        await processRMImportJob(makeJob("update"));
+        const rm = await prisma.rawMaterial.findUniqueOrThrow({ where: { barcode: bc } });
+        const param = await prisma.rawMaterialForecastParam.findUnique({ where: { rm_id: rm.id } });
+        expect(Number(param?.z_value)).toBe(1.8);
+    });
+
+    test("blank z_value on a create leaves no RawMaterialForecastParam row (matches single-record create())", async () => {
+        const bc = barcode();
+        mockCacheWithRows([makeRow({ barcode: bc, z_value: undefined })]);
+        await processRMImportJob(makeJob("update"));
+        const rm = await prisma.rawMaterial.findUniqueOrThrow({ where: { barcode: bc } });
+        const param = await prisma.rawMaterialForecastParam.findUnique({ where: { rm_id: rm.id } });
+        expect(param).toBeNull();
+    });
+
+    test("blank z_value on an update preserves the existing override", async () => {
+        const bc = barcode();
+        const existing = await prisma.rawMaterial.create({
+            data: { barcode: bc, slug: `zvalue-${bc.toLowerCase()}`, name: "ZValue Existing" },
+        });
+        await prisma.rawMaterialForecastParam.create({ data: { rm_id: existing.id, z_value: 2.1 } });
+        mockCacheWithRows([makeRow({ slug: existing.slug, barcode: bc, z_value: undefined })]);
+        await processRMImportJob(makeJob("update"));
+        const param = await prisma.rawMaterialForecastParam.findUnique({ where: { rm_id: existing.id } });
+        expect(Number(param?.z_value)).toBe(2.1);
+    });
+
+    test("explicit z_value on an update overwrites the existing override", async () => {
+        const bc = barcode();
+        const existing = await prisma.rawMaterial.create({
+            data: { barcode: bc, slug: `zvalue-ow-${bc.toLowerCase()}`, name: "ZValue Overwrite" },
+        });
+        await prisma.rawMaterialForecastParam.create({ data: { rm_id: existing.id, z_value: 2.1 } });
+        mockCacheWithRows([makeRow({ slug: existing.slug, barcode: bc, z_value: 1.5 })]);
+        await processRMImportJob(makeJob("update"));
+        const param = await prisma.rawMaterialForecastParam.findUnique({ where: { rm_id: existing.id } });
+        expect(Number(param?.z_value)).toBe(1.5);
+    });
+
     test("links existing supplier by code and sets is_preferred", async () => {
         const bc      = barcode();
         const supCode = `S${bc.slice(-5).toUpperCase()}`;

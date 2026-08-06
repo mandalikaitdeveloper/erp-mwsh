@@ -26,6 +26,7 @@ export const RM_INCLUDE = {
     unit: true,
     raw_mat_category: true,
     supplier_materials: { include: { supplier: true } },
+    forecast_param: true,
 } as const;
 
 export type RMWithRelations = Prisma.RawMaterialGetPayload<{ include: typeof RM_INCLUDE }>;
@@ -51,6 +52,7 @@ export const mapResponse = (row: RMWithRelations): ResponseRMDTO => ({
         is_preferred:      sm.is_preferred,
     })),
     is_can_forecast: row.is_can_forecast,
+    z_value: row.forecast_param?.z_value != null ? Number(row.forecast_param.z_value) : null,
     updated_by: row.updated_by,
     created_at: row.created_at,
     updated_at: row.updated_at,
@@ -229,6 +231,12 @@ export const create = async (data: RequestRMDTO, actorEmail: string): Promise<Re
                 await syncSuppliers(tx, created.id, data.suppliers);
             }
 
+            if (data.z_value != null) {
+                await tx.rawMaterialForecastParam.create({
+                    data: { rm_id: created.id, z_value: Number(data.z_value) },
+                });
+            }
+
             return tx.rawMaterial.findFirstOrThrow({
                 where:   { id: created.id },
                 include: RM_INCLUDE,
@@ -280,6 +288,15 @@ export const update = async (
 
             if (data.suppliers !== undefined) {
                 await syncSuppliers(tx, existing.id, data.suppliers);
+            }
+
+            if (data.z_value !== undefined) {
+                const zValue = data.z_value != null ? Number(data.z_value) : null;
+                await tx.rawMaterialForecastParam.upsert({
+                    where: { rm_id: existing.id },
+                    update: { z_value: zValue },
+                    create: { rm_id: existing.id, z_value: zValue },
+                });
             }
 
             return tx.rawMaterial.findFirstOrThrow({
@@ -382,12 +399,15 @@ const toIdr = (price: number, currency: string, rates: RatesMap): number => {
 
 type RMExportRow = Record<string, string | number>;
 
+const RM_FORECAST_EXPORT_KEYS = new Set(["zValue"]);
+
 // Shared by exportCsv (CSV download) and exportRows (JSON, for the FE print
 // column-picker) — same column resolution + Prisma fetch + row shape, only the
 // output format differs downstream.
 const resolveRMExportRows = async (
     query: QueryRMDTO,
     rates: RatesMap,
+    options: { includeForecast: boolean },
 ): Promise<{ allowedKeys: Array<keyof typeof RM_EXPORT_ALL_HEADERS>; rows: RMExportRow[] }> => {
     const where = buildRMWhere(query);
     const total = await prisma.rawMaterial.count({ where });
@@ -397,7 +417,7 @@ const resolveRMExportRows = async (
         );
     }
 
-    const allowedKeys: Array<keyof typeof RM_EXPORT_ALL_HEADERS> = query.visibleColumns
+    const requestedKeys: Array<keyof typeof RM_EXPORT_ALL_HEADERS> = query.visibleColumns
         ? query.visibleColumns
               .split(",")
               .map((k) => k.trim())
@@ -405,6 +425,9 @@ const resolveRMExportRows = async (
                   Object.hasOwn(RM_EXPORT_ALL_HEADERS, k),
               )
         : RM_EXPORT_COLUMN_KEYS;
+    const allowedKeys = options.includeForecast
+        ? requestedKeys
+        : requestedKeys.filter((k) => !RM_FORECAST_EXPORT_KEYS.has(k));
 
     const orderBy = buildRMOrderBy(query);
 
@@ -419,6 +442,7 @@ const resolveRMExportRows = async (
                 include: { supplier: true },
                 take:    1,
             },
+            forecast_param: true,
         },
     });
 
@@ -436,6 +460,7 @@ const resolveRMExportRows = async (
             supplier:  preferred?.supplier.code         ?? "",
             price:     preferred?.unit_price.toNumber() ?? 0,
             canForecast: rm.is_can_forecast ? "TRUE" : "FALSE",
+            zValue:    rm.forecast_param?.z_value != null ? rm.forecast_param.z_value.toNumber() : "",
             currency:  preferred?.supplier.currency     ?? "",
             priceIdr:  preferred
                 ? toIdr(preferred.unit_price.toNumber(), preferred.supplier.currency, rates)
@@ -447,8 +472,12 @@ const resolveRMExportRows = async (
     return { allowedKeys, rows };
 };
 
-export const exportCsv = async (query: QueryRMDTO, rates: RatesMap): Promise<Buffer> => {
-    const { allowedKeys, rows } = await resolveRMExportRows(query, rates);
+export const exportCsv = async (
+    query: QueryRMDTO,
+    rates: RatesMap,
+    options: { includeForecast: boolean },
+): Promise<Buffer> => {
+    const { allowedKeys, rows } = await resolveRMExportRows(query, rates, options);
 
     const wb    = new ExcelJS.Workbook();
     const sheet = wb.addWorksheet("Raw Materials");
@@ -470,8 +499,9 @@ export const exportCsv = async (query: QueryRMDTO, rates: RatesMap): Promise<Buf
 export const exportRows = async (
     query: QueryRMDTO,
     rates: RatesMap,
+    options: { includeForecast: boolean },
 ): Promise<ResponseRMExportRowsDTO> => {
-    const { allowedKeys, rows } = await resolveRMExportRows(query, rates);
+    const { allowedKeys, rows } = await resolveRMExportRows(query, rates, options);
     return {
         columns: allowedKeys.map((key) => ({ key, label: RM_EXPORT_ALL_HEADERS[key] })),
         // Unlike exportCsv (where ExcelJS's sheet.columns definition silently

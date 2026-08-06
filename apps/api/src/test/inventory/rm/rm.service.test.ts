@@ -438,7 +438,7 @@ const MOCK_RATES = { USD: 16_000, CNY: 2_200, EUR: 17_500 };
 describe("rmService.exportCsv", () => {
     test("returns Buffer with UTF-8 BOM as first 3 bytes", async () => {
         await createTestRM();
-        const buf = await rmService.exportCsv({}, MOCK_RATES);
+        const buf = await rmService.exportCsv({}, MOCK_RATES, { includeForecast: true });
         expect(Buffer.isBuffer(buf)).toBe(true);
         expect(buf[0]).toBe(0xef);
         expect(buf[1]).toBe(0xbb);
@@ -447,7 +447,7 @@ describe("rmService.exportCsv", () => {
 
     test("CSV header includes CURRENCY and PRICE IDR", async () => {
         await createTestRM();
-        const buf  = await rmService.exportCsv({}, MOCK_RATES);
+        const buf  = await rmService.exportCsv({}, MOCK_RATES, { includeForecast: true });
         const text = buf.toString("utf8").replace(/^﻿/, "");
         const header = text.split("\n")[0];
         expect(header).toContain("CURRENCY");
@@ -457,7 +457,7 @@ describe("rmService.exportCsv", () => {
 
     test("visibleColumns filters to only requested columns", async () => {
         await createTestRM();
-        const buf  = await rmService.exportCsv({ visibleColumns: "slug,name" }, MOCK_RATES);
+        const buf  = await rmService.exportCsv({ visibleColumns: "slug,name" }, MOCK_RATES, { includeForecast: true });
         const text = buf.toString("utf8").replace(/^﻿/, "");
         const header = text.split("\n")[0];
         expect(header).toContain("SLUG");
@@ -468,7 +468,7 @@ describe("rmService.exportCsv", () => {
 
     test("visibleColumns invalid keys are silently ignored", async () => {
         await createTestRM();
-        const buf  = await rmService.exportCsv({ visibleColumns: "slug,__invalid__" }, MOCK_RATES);
+        const buf  = await rmService.exportCsv({ visibleColumns: "slug,__invalid__" }, MOCK_RATES, { includeForecast: true });
         const text = buf.toString("utf8").replace(/^﻿/, "");
         const header = text.split("\n")[0];
         expect(header).toContain("SLUG");
@@ -477,33 +477,65 @@ describe("rmService.exportCsv", () => {
 
     test("round-trip: exported CSV passes import preview with 0 invalid", async () => {
         await createTestRM();
-        const buf    = await rmService.exportCsv({}, MOCK_RATES);
+        const buf    = await rmService.exportCsv({}, MOCK_RATES, { includeForecast: true });
         const result = await importService.preview(buf, ACTOR);
         expect(result.total).toBeGreaterThanOrEqual(1);
         expect(result.invalid).toBe(0);
     });
+
+    test("includeForecast: false — Z_VALUE column absent", async () => {
+        await createTestRM();
+        const buf  = await rmService.exportCsv({}, MOCK_RATES, { includeForecast: false });
+        const text = buf.toString("utf8").replace(/^﻿/, "");
+        const header = text.split("\n")[0];
+        expect(header).not.toContain("Z_VALUE");
+    });
+
+    test("includeForecast: true — Z_VALUE column present", async () => {
+        await createTestRM();
+        const buf  = await rmService.exportCsv({}, MOCK_RATES, { includeForecast: true });
+        const text = buf.toString("utf8").replace(/^﻿/, "");
+        const header = text.split("\n")[0];
+        expect(header).toContain("Z_VALUE");
+    });
 });
 
 describe("rmService.exportRows", () => {
-    test("returns all 13 columns by default, same shape as exportCsv", async () => {
+    test("returns all 15 columns by default, same shape as exportCsv", async () => {
         await createTestRM();
-        const data = await rmService.exportRows({}, MOCK_RATES);
-        expect(data.columns).toHaveLength(14);
+        const data = await rmService.exportRows({}, MOCK_RATES, { includeForecast: true });
+        expect(data.columns).toHaveLength(15);
         expect(data.columns.map((c) => c.key)).toContain("currency");
         expect(data.columns.map((c) => c.key)).toContain("priceIdr");
+        expect(data.columns.map((c) => c.key)).toContain("zValue");
         expect(data.rows.length).toBeGreaterThanOrEqual(1);
+    });
+
+    test("zValue column reflects the RM's forecast_param z_value override", async () => {
+        const rm = await createTestRM();
+        await rmService.update(rm.slug, { z_value: 1.9 }, "test@local");
+        const data = await rmService.exportRows({}, MOCK_RATES, { includeForecast: true });
+        const row = data.rows.find((r) => r.slug === rm.slug);
+        expect(row?.zValue).toBe(1.9);
     });
 
     test("visibleColumns filters to only requested columns", async () => {
         await createTestRM();
-        const data = await rmService.exportRows({ visibleColumns: "slug,name" }, MOCK_RATES);
+        const data = await rmService.exportRows({ visibleColumns: "slug,name" }, MOCK_RATES, { includeForecast: true });
         expect(data.columns.map((c) => c.key)).toEqual(["slug", "name"]);
         expect(Object.keys(data.rows[0]!).sort()).toEqual(["name", "slug"]);
     });
 
     test("visibleColumns invalid keys are silently ignored", async () => {
         await createTestRM();
-        const data = await rmService.exportRows({ visibleColumns: "slug,__invalid__" }, MOCK_RATES);
+        const data = await rmService.exportRows({ visibleColumns: "slug,__invalid__" }, MOCK_RATES, { includeForecast: true });
         expect(data.columns.map((c) => c.key)).toEqual(["slug"]);
+    });
+
+    test("includeForecast: false — zValue column absent from both columns and rows", async () => {
+        await createTestRM();
+        const data = await rmService.exportRows({}, MOCK_RATES, { includeForecast: false });
+        expect(data.columns.map((c) => c.key)).not.toContain("zValue");
+        expect(Object.keys(data.rows[0]!)).not.toContain("zValue");
     });
 });

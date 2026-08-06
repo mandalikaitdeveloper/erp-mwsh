@@ -584,6 +584,9 @@ model RawMaterial {
   supplier_materials SupplierMaterial[]
   rm_stocks          RMStock[]
   rm_issuances       RMIssuance[]
+  forecast_param     RawMaterialForecastParam?
+  rm_forecasts       RMForecast[]
+  rm_safety_stocks   RMSafetyStock[]
 
   @@index([deleted_at])
   @@index([unit_id])
@@ -755,6 +758,70 @@ model RMIssuance {
   @@index([rm_id, year, month])
   @@index([channel_id, year, month])
   @@map("rm_issuances")
+}
+
+model RawMaterialForecastParam {
+  rm_id      String   @id
+  z_value    Decimal? @default(1.65) @db.Decimal(5, 2)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+
+  rm RawMaterial @relation(fields: [rm_id], references: [id], onDelete: Cascade)
+
+  @@map("raw_material_forecast_params")
+}
+
+model RMForecast {
+  id               Int            @id @default(autoincrement())
+  rm_id            String         @db.VarChar(36)
+  month            Int            @db.SmallInt
+  year             Int            @db.SmallInt
+  trend            ForecastTrend  @default(STABLE)
+  model_used       ForecastModel  @default(LINEAR_REGRESSION)
+  status           ForecastStatus @default(DRAFT)
+  base_forecast    Decimal        @db.Decimal(18, 2)
+  final_forecast   Decimal        @db.Decimal(18, 2)
+  system_ratio     Decimal?       @db.Decimal(7, 2)
+  additional_ratio Decimal?       @db.Decimal(7, 2)
+  absolute_error   Decimal?       @db.Decimal(18, 2)
+  need_produce     Decimal        @default(0) @db.Decimal(18, 2)
+  is_actionable    Boolean        @default(false)
+  forecast_for     DateTime       @db.Date
+  generated_in     DateTime       @db.Date
+  adjusted_at      DateTime?
+  updated_by       String?        @db.VarChar(100)
+  created_at       DateTime       @default(now())
+  updated_at       DateTime       @updatedAt
+
+  rm RawMaterial @relation(fields: [rm_id], references: [id], onDelete: Cascade)
+
+  @@unique([rm_id, month, year])
+  @@index([status, year, month])
+  @@index([year, month, need_produce])
+  @@map("rm_forecasts")
+}
+
+model RMSafetyStock {
+  id                    Int      @id @default(autoincrement())
+  rm_id                 String   @db.VarChar(36)
+  month                 Int      @db.SmallInt
+  year                  Int      @db.SmallInt
+  mean_absolute_error   Decimal  @db.Decimal(18, 2)
+  safety_stock_quantity Decimal  @db.Decimal(18, 2)
+  safety_stock_ratio    Decimal  @db.Decimal(18, 2)
+  z_value_used          Decimal  @db.Decimal(5, 2)
+  lead_time_used        Int?
+  additional_ratio      Decimal  @default(0) @db.Decimal(7, 2)
+  avg_forecast          Decimal? @db.Decimal(18, 2)
+  total_forecast        Decimal? @db.Decimal(18, 2)
+  need_produce          Decimal  @default(0) @db.Decimal(18, 2)
+  created_at            DateTime @default(now())
+  updated_at            DateTime @updatedAt
+
+  rm RawMaterial @relation(fields: [rm_id], references: [id], onDelete: Cascade)
+
+  @@unique([rm_id, month, year])
+  @@map("rm_safety_stocks")
 }
 
 enum ForecastTrend {

@@ -190,6 +190,43 @@ export const prepareRunCandidates = ({
     return { batch, ssSeed, skippedFgIds, skippedReasons };
 };
 
+export type ResolveEmptyBatchOutcomeArgs = {
+    isTargetedRun: boolean;
+    skippedFgIds: string[];
+    skippedReasons: Map<string, ForecastSkipReason>;
+    anchor: ForecastPeriod;
+};
+
+// When every FG candidate got skipped, a targeted run (single fg_slug) has
+// nowhere else to report the failure but an error — the user asked for one
+// specific FG and it can't be forecasted. A bulk run has no single target to
+// blame: skipping everyone is a valid outcome (e.g. a fresh anchor month with
+// no issuance yet), not a system failure, so it must complete successfully
+// with a full skip report instead of failing the whole background job.
+export const resolveEmptyBatchOutcome = ({
+    isTargetedRun,
+    skippedFgIds,
+    skippedReasons,
+    anchor,
+}: ResolveEmptyBatchOutcomeArgs): ResponseForecastRunDTO => {
+    const allRatioOverflow = skippedFgIds.every(
+        (code) => skippedReasons.get(code) === "SYSTEM_RATIO_OUT_OF_RANGE",
+    );
+    const message = allRatioOverflow
+        ? `Semua FG dilewati karena system ratio di luar batas ${SYSTEM_RATIO_MIN} sampai ${SYSTEM_RATIO_MAX} (${skippedFgIds.length} FG)`
+        : `Tidak ada data issuance pada bulan anchor ${anchor.month}/${anchor.year}`;
+
+    if (isTargetedRun) throw new BadRequestError(message);
+
+    return {
+        message: `${message} — ${skippedFgIds.length} FG dilewati, tidak ada yang diproses.`,
+        processed_fg_count: 0,
+        processed_record_count: 0,
+        skipped_fg_count: skippedFgIds.length,
+        skipped_fgs: skippedFgIds,
+    };
+};
+
 export const groupRowsByFg = (batch: BatchRow[]): Map<string, BatchRow[]> => {
     const rowsByFg = new Map<string, BatchRow[]>();
     for (const row of batch) {
@@ -605,17 +642,12 @@ export const runForecast = async (
         });
 
     if (batch.length === 0) {
-        const allRatioOverflow = skippedFgIds.every(
-            (code) => skippedReasons.get(code) === "SYSTEM_RATIO_OUT_OF_RANGE",
-        );
-        if (allRatioOverflow) {
-            throw new BadRequestError(
-                `Semua FG dilewati karena system ratio di luar batas ${SYSTEM_RATIO_MIN} sampai ${SYSTEM_RATIO_MAX} (${skippedFgIds.length} FG)`,
-            );
-        }
-        throw new BadRequestError(
-            `Tidak ada data issuance pada bulan anchor ${anchor.month}/${anchor.year}`,
-        );
+        return resolveEmptyBatchOutcome({
+            isTargetedRun: Boolean(fg_slug),
+            skippedFgIds,
+            skippedReasons,
+            anchor,
+        });
     }
 
     const generatedIn = new Date();

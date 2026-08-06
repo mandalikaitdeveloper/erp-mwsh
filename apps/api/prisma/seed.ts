@@ -474,6 +474,69 @@ async function main() {
         });
     }
 
+    // ─── FG & RM Issuance (Jul 2025 - Jul 2026, random) ───
+    console.log("Seeding FG & RM Issuance (Jul 2025 - Jul 2026, random)...");
+
+    function randInt(min: number, max: number): number {
+        return Math.floor(Math.random() * (max - min + 1)) + min;
+    }
+    function pickRandomSubset<T>(items: T[], min: number, max: number): T[] {
+        const shuffled = [...items].sort(() => Math.random() - 0.5);
+        return shuffled.slice(0, randInt(min, Math.min(max, items.length)));
+    }
+
+    const ISSUANCE_MONTHS: { year: number; month: number }[] = [
+        ...Array.from({ length: 6 }, (_, i) => ({ year: 2025, month: 7 + i })), // Jul-Des 2025
+        ...Array.from({ length: 7 }, (_, i) => ({ year: 2026, month: 1 + i })), // Jan-Jul 2026
+    ];
+
+    const issuanceChannels = await prisma.issuanceChannel.findMany({
+        where: { code: { in: CHANNELS.filter((c) => c.code !== "ALL").map((c) => c.code) } },
+        select: { id: true },
+    });
+    const seededFgs = await prisma.finishGood.findMany({
+        where: { code: { in: FINISH_GOODS.map((f) => f.code) } },
+        select: { id: true },
+    });
+    const seededRms = await prisma.rawMaterial.findMany({
+        where: { slug: { in: RAW_MATERIALS.map((r) => r.slug) } },
+        select: { id: true },
+    });
+
+    await prisma.fGIssuance.deleteMany({ where: { fg_id: { in: seededFgs.map((f) => f.id) } } });
+    const fgIssuanceRows = seededFgs.flatMap((fg) =>
+        ISSUANCE_MONTHS.flatMap((period) =>
+            pickRandomSubset(issuanceChannels, 1, 3).map((channel) => ({
+                fg_id: fg.id,
+                channel_id: channel.id,
+                year: period.year,
+                month: period.month,
+                qty: randInt(20, 500),
+                created_by: "system@flamboyan.local",
+                updated_by: "system@flamboyan.local",
+            })),
+        ),
+    );
+    await prisma.fGIssuance.createMany({ data: fgIssuanceRows, skipDuplicates: true });
+    console.log("  FG Issuance rows: %d", fgIssuanceRows.length);
+
+    await prisma.rMIssuance.deleteMany({ where: { rm_id: { in: seededRms.map((r) => r.id) } } });
+    const rmIssuanceRows = seededRms.flatMap((rm) =>
+        ISSUANCE_MONTHS.flatMap((period) =>
+            pickRandomSubset(issuanceChannels, 1, 3).map((channel) => ({
+                rm_id: rm.id,
+                channel_id: channel.id,
+                year: period.year,
+                month: period.month,
+                qty: randInt(5, 300),
+                created_by: "system@flamboyan.local",
+                updated_by: "system@flamboyan.local",
+            })),
+        ),
+    );
+    await prisma.rMIssuance.createMany({ data: rmIssuanceRows, skipDuplicates: true });
+    console.log("  RM Issuance rows: %d", rmIssuanceRows.length);
+
     console.log("Seed complete.");
 }
 

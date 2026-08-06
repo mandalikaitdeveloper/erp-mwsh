@@ -1,0 +1,106 @@
+import { Hono } from "hono";
+import { requirePerm } from "../../../../middleware/permission.js";
+import { validate } from "../../../../lib/validator.js";
+import {
+    RequestForecastRmSchema,
+    QueryForecastRmSchema,
+    ParamForecastRmSchema,
+} from "@erp/shared/forecast/rm/rm-forecast.schema";
+import {
+    listHandler,
+    detailHandler,
+    manualUpdateHandler,
+    safetyRatioHandler,
+    finalizeHandler,
+    deleteByPeriodHandler,
+    resetHandler,
+    bulkResetHandler,
+} from "./rm-forecast.controller.js";
+import type { RequestUser } from "../../../../types/index.js";
+import runRmRoute from "./run/run.route.js";
+
+const rmForecastRoute = new Hono<{ Variables: { user: RequestUser } }>();
+
+// Static paths — MUST come before /:rm_slug
+rmForecastRoute.route("/run", runRmRoute);
+rmForecastRoute.patch(
+    "/manual-update",
+    requirePerm("forecast:rm:adjust"),
+    validate(
+        "json",
+        RequestForecastRmSchema
+            .pick({ rm_slug: true, month: true, year: true, final_forecast: true, additional_ratio: true })
+            .required({ rm_slug: true, month: true, year: true })
+            .refine(
+                (body) => (body.final_forecast === undefined) !== (body.additional_ratio === undefined),
+                { message: "Isi tepat satu dari final_forecast atau additional_ratio" },
+            ),
+    ),
+    manualUpdateHandler,
+);
+rmForecastRoute.patch(
+    "/safety-ratio",
+    requirePerm("forecast:rm:adjust"),
+    validate(
+        "json",
+        RequestForecastRmSchema
+            .pick({ rm_slug: true, month: true, year: true, add_ss_ratio: true })
+            .required({ rm_slug: true, month: true, year: true, add_ss_ratio: true }),
+    ),
+    safetyRatioHandler,
+);
+rmForecastRoute.patch(
+    "/finalize",
+    requirePerm("forecast:rm:finalize"),
+    validate(
+        "json",
+        RequestForecastRmSchema.pick({ month: true, year: true }).required({ month: true, year: true }),
+    ),
+    finalizeHandler,
+);
+rmForecastRoute.delete(
+    "/period",
+    requirePerm("forecast:rm:finalize"),
+    validate(
+        "query",
+        QueryForecastRmSchema.pick({ month: true, year: true }).required({ month: true, year: true }),
+    ),
+    deleteByPeriodHandler,
+);
+rmForecastRoute.patch(
+    "/bulk-reset",
+    requirePerm("forecast:rm:adjust"),
+    validate(
+        "json",
+        RequestForecastRmSchema
+            .pick({ rm_slugs: true, month: true, year: true })
+            .required({ rm_slugs: true, month: true, year: true }),
+    ),
+    bulkResetHandler,
+);
+rmForecastRoute.delete(
+    "/reset/:rm_slug",
+    requirePerm("forecast:rm:adjust"),
+    validate("param", ParamForecastRmSchema),
+    validate(
+        "query",
+        QueryForecastRmSchema.pick({ month: true, year: true }).required({ month: true, year: true }),
+    ),
+    resetHandler,
+);
+
+rmForecastRoute.get("/", requirePerm("forecast:rm:read"), validate("query", QueryForecastRmSchema), listHandler);
+
+// Parameterized routes last
+rmForecastRoute.get(
+    "/:rm_slug",
+    requirePerm("forecast:rm:read"),
+    validate("param", ParamForecastRmSchema),
+    validate(
+        "query",
+        QueryForecastRmSchema.pick({ month: true, year: true, horizon: true }).required({ month: true, year: true }),
+    ),
+    detailHandler,
+);
+
+export default rmForecastRoute;

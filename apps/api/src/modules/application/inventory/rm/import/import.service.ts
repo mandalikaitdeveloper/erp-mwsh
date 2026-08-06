@@ -53,6 +53,7 @@ export const preview = async (buffer: Buffer, ownerEmail: string): Promise<Respo
         supplier: headers.indexOf(RM_IMPORT_HEADERS.supplier),
         price:    headers.indexOf(RM_IMPORT_HEADERS.price),
         canForecast: headers.indexOf(RM_IMPORT_HEADERS.canForecast),
+        zValue: headers.indexOf(RM_IMPORT_HEADERS.zValue),
     };
 
     const dataRows = rawRows.slice(1);
@@ -77,6 +78,7 @@ export const preview = async (buffer: Buffer, ownerEmail: string): Promise<Respo
             [RM_IMPORT_HEADERS.supplier]: colIdx.supplier >= 0 ? r[colIdx.supplier] : undefined,
             [RM_IMPORT_HEADERS.price]:    colIdx.price    >= 0 ? r[colIdx.price]    : undefined,
             [RM_IMPORT_HEADERS.canForecast]: colIdx.canForecast >= 0 ? r[colIdx.canForecast] : undefined,
+            [RM_IMPORT_HEADERS.zValue]: colIdx.zValue >= 0 ? r[colIdx.zValue] : undefined,
         };
 
         const parsed = RMImportRowSchema.safeParse(rowObj);
@@ -96,6 +98,7 @@ export const preview = async (buffer: Buffer, ownerEmail: string): Promise<Respo
                 supplier:  rowObj[RM_IMPORT_HEADERS.supplier] || null,
                 price:     0,
                 is_can_forecast: undefined,
+                z_value:   undefined,
                 errors,
                 warnings:  [],
             });
@@ -115,6 +118,7 @@ export const preview = async (buffer: Buffer, ownerEmail: string): Promise<Respo
                 supplier:  data[RM_IMPORT_HEADERS.supplier] || null,
                 price:     data[RM_IMPORT_HEADERS.price],
                 is_can_forecast: data[RM_IMPORT_HEADERS.canForecast],
+                z_value:   data[RM_IMPORT_HEADERS.zValue],
                 errors:    [],
                 warnings:  [],
             });

@@ -319,6 +319,26 @@ describe("forecast mutations — delegation + invalidation", () => {
         await waitFor(() => expect(result.current.data?.state).toBe("failed"));
     });
 
+    it("invalidates the forecast cache exactly once when the run completes", async () => {
+        const { wrapper, qc } = makeWrapper();
+        seedForecastCache(qc);
+        const invalidateSpy = vi.spyOn(qc, "invalidateQueries");
+        getRunStatusMock.mockResolvedValue({
+            jobId: "job-done",
+            state: "completed",
+            progress: { processed_fg_count: 4, processed_record_count: 80 },
+            result: {
+                message: "Selesai", processed_fg_count: 4, processed_record_count: 80,
+                skipped_fg_count: 0, skipped_fgs: [],
+            },
+        } as never);
+        const { rerender } = renderHook(() => useForecastRunStatus("job-done"), { wrapper });
+        await waitFor(() => expectForecastCacheInvalidated(qc));
+        rerender();
+        rerender();
+        expect(invalidateSpy).toHaveBeenCalledTimes(1);
+    });
+
     it("manual-update delegates the exact variable", async () => {
         const { wrapper } = makeWrapper();
         manualUpdateMock.mockResolvedValueOnce({ message: "ok" } as never);

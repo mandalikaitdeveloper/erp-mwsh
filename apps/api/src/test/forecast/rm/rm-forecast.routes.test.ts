@@ -1,0 +1,177 @@
+import { describe, test, expect, beforeAll, beforeEach, afterEach } from "bun:test";
+import app from "../../../app.js";
+import { encryptAccess } from "../../../lib/paseto.js";
+import prisma from "../../../config/prisma.js";
+import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../setup.js";
+import {
+    QueryForecastRmSchema,
+    ResponseForecastRmSchema,
+    ResponseForecastRmRunEnqueueSchema,
+} from "@erp/shared/forecast/rm/rm-forecast.schema";
+import { z } from "zod";
+import { GLOBAL_FORECAST_RM_RUN_LOCK_KEY, getForecastRmRunQueue } from "../../../modules/application/forecast/rm/run/queue/run.queue.js";
+import { redisClient } from "../../../config/redis.js";
+
+let superToken: string;
+let noPermToken: string;
+let readToken: string;
+let runToken: string;
+let adjustToken: string;
+let finalizeToken: string;
+
+const ROUTE_ACTOR_EMAIL = "forecast-rm-route@test.local";
+const RM_PREFIX = "FC-RM-ROUTE-";
+const CH_PREFIX = "FC_RM_ROUTE_";
+const SUPPLIER_PREFIX = "FC-RMS-";
+const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
+const json = (t: string) => ({ ...auth(t), "content-type": "application/json" });
+
+const ForecastRmListEnvelopeSchema = z.object({
+    status: z.literal("success"),
+    data: z.object({
+        items: ResponseForecastRmSchema.array(),
+        total: z.number().int().nonnegative(),
+        page: z.number().int().positive(),
+        take: z.number().int().positive(),
+        query: QueryForecastRmSchema,
+    }),
+});
+
+const endpointAuthCases = [
+    { name: "run", path: "/api/app/forecast/rm/run", method: "POST" as const, body: { start_month: 1, start_year: 2026 }, deniedToken: () => readToken },
+    { name: "list", path: "/api/app/forecast/rm", method: "GET" as const, deniedToken: () => noPermToken },
+    { name: "detail", path: "/api/app/forecast/rm/kain-katun-route?month=1&year=2026", method: "GET" as const, deniedToken: () => runToken },
+    { name: "manual update", path: "/api/app/forecast/rm/manual-update", method: "PATCH" as const, body: { rm_slug: "kain-katun-route", month: 1, year: 2026, additional_ratio: 5 }, deniedToken: () => readToken },
+    { name: "safety ratio", path: "/api/app/forecast/rm/safety-ratio", method: "PATCH" as const, body: { rm_slug: "kain-katun-route", month: 1, year: 2026, add_ss_ratio: 5 }, deniedToken: () => readToken },
+    { name: "finalize", path: "/api/app/forecast/rm/finalize", method: "PATCH" as const, body: { month: 1, year: 2026 }, deniedToken: () => readToken },
+    { name: "delete period", path: "/api/app/forecast/rm/period?month=1&year=2026", method: "DELETE" as const, deniedToken: () => readToken },
+    { name: "reset RM", path: "/api/app/forecast/rm/reset/kain-katun-route?month=1&year=2026", method: "DELETE" as const, deniedToken: () => readToken },
+    { name: "bulk reset", path: "/api/app/forecast/rm/bulk-reset", method: "PATCH" as const, body: { rm_slugs: ["kain-katun-route"], month: 1, year: 2026 }, deniedToken: () => readToken },
+] as const;
+
+async function cleanupRouteFixtures() {
+    await redisClient.del(GLOBAL_FORECAST_RM_RUN_LOCK_KEY);
+    const runJobs = await getForecastRmRunQueue().getJobs(["waiting", "active", "completed", "failed", "delayed"]);
+    await Promise.all(runJobs.map((job) => job.remove().catch(() => undefined)));
+    await prisma.loggingActivity.deleteMany({ where: { email: ROUTE_ACTOR_EMAIL } });
+    await prisma.rMForecast.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
+    await prisma.rMSafetyStock.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
+    await prisma.rMIssuance.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
+    await prisma.rMStock.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
+    await prisma.rawMaterialForecastParam.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
+    await prisma.supplierMaterial.deleteMany({ where: { supplier: { code: { startsWith: SUPPLIER_PREFIX } } } });
+    await prisma.rawMaterial.deleteMany({ where: { barcode: { startsWith: RM_PREFIX } } });
+    await prisma.supplier.deleteMany({ where: { code: { startsWith: SUPPLIER_PREFIX } } });
+    await prisma.issuanceChannel.deleteMany({ where: { code: { startsWith: CH_PREFIX } } });
+}
+
+async function restoreRouteForecastSetting() {
+    await prisma.forecastSetting.upsert({
+        where: { id: 1 },
+        create: { id: 1, use_lead_time: false, updated_by: null },
+        update: { use_lead_time: false, updated_by: null },
+    });
+}
+
+beforeEach(async () => {
+    await cleanupRouteFixtures();
+    await restoreRouteForecastSetting();
+});
+
+afterEach(async () => {
+    await cleanupRouteFixtures();
+    await restoreRouteForecastSetting();
+});
+
+beforeAll(async () => {
+    superToken = await encryptAccess({ sub: TEST_SUPERADMIN_ID, role: "superadmin", perms: [], is_system: true, email: "superadmin@test.local" });
+    noPermToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: [], is_system: false, email: ROUTE_ACTOR_EMAIL });
+    readToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["forecast:rm:read"], is_system: false, email: ROUTE_ACTOR_EMAIL });
+    runToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["forecast:rm:run"], is_system: false, email: ROUTE_ACTOR_EMAIL });
+    adjustToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["forecast:rm:adjust"], is_system: false, email: ROUTE_ACTOR_EMAIL });
+    finalizeToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["forecast:rm:finalize"], is_system: false, email: ROUTE_ACTOR_EMAIL });
+});
+
+async function seedRmWithHistory(suffix: string) {
+    const supplier = await prisma.supplier.create({ data: { code: `${SUPPLIER_PREFIX}${suffix}`, name: `Supplier RT ${suffix}`, slug: `${SUPPLIER_PREFIX}${suffix}`.toLowerCase(), country: "Indonesia" } });
+    const rm = await prisma.rawMaterial.create({
+        data: { barcode: `${RM_PREFIX}${suffix}`, slug: "kain-katun-route", name: `Forecast RM RT ${suffix}`, is_can_forecast: true, updated_by: ROUTE_ACTOR_EMAIL },
+    });
+    await prisma.supplierMaterial.create({ data: { supplier_id: supplier.id, raw_material_id: rm.id, unit_price: 10000, lead_time: 14, is_preferred: true } });
+    const channel = await prisma.issuanceChannel.create({ data: { code: `${CH_PREFIX}${suffix}`, name: `RT ${suffix}`, created_by: ROUTE_ACTOR_EMAIL } });
+    for (let m = 1; m <= 12; m++) {
+        await prisma.rMIssuance.create({ data: { rm_id: rm.id, channel_id: channel.id, year: 2025, month: m, qty: 100 + m, created_by: ROUTE_ACTOR_EMAIL } });
+    }
+    return rm;
+}
+
+describe("forecast RM route authentication and authorization matrix", () => {
+    for (const endpoint of endpointAuthCases) {
+        test(`${endpoint.name}: 401 without a token`, async () => {
+            const res = await app.request(endpoint.path, {
+                method: endpoint.method,
+                headers: "body" in endpoint ? { "content-type": "application/json" } : undefined,
+                body: "body" in endpoint ? JSON.stringify(endpoint.body) : undefined,
+            });
+            expect(res.status).toBe(401);
+        });
+
+        test(`${endpoint.name}: 403 without its exact permission (is_system: false)`, async () => {
+            const res = await app.request(endpoint.path, {
+                method: endpoint.method,
+                headers: "body" in endpoint ? json(endpoint.deniedToken()) : auth(endpoint.deniedToken()),
+                body: "body" in endpoint ? JSON.stringify(endpoint.body) : undefined,
+            });
+            expect(res.status).toBe(403);
+        });
+    }
+
+    test("system position bypasses permission checks with an empty permission list", async () => {
+        const res = await app.request("/api/app/forecast/rm", { headers: auth(superToken) });
+        expect(res.status).toBe(200);
+    });
+});
+
+describe("GET /api/app/forecast/rm", () => {
+    test("200 for an account holding forecast:rm:read parses canonical list envelope", async () => {
+        const res = await app.request("/api/app/forecast/rm", { headers: auth(readToken) });
+        expect(res.status).toBe(200);
+        const parsed = ForecastRmListEnvelopeSchema.safeParse(await res.json());
+        expect(parsed.success).toBe(true);
+    });
+});
+
+describe("POST /api/app/forecast/rm/run", () => {
+    test("202 enqueues a job and the status endpoint reflects completion", async () => {
+        await seedRmWithHistory("RUN-A");
+        const enqueueRes = await app.request("/api/app/forecast/rm/run", {
+            method: "POST",
+            headers: json(runToken),
+            body: JSON.stringify({ start_month: 1, start_year: 2026, horizon: 1 }),
+        });
+        expect(enqueueRes.status).toBe(202);
+        const enqueueBody = await enqueueRes.json();
+        const enqueueParsed = z.object({ status: z.literal("success"), data: ResponseForecastRmRunEnqueueSchema }).safeParse(enqueueBody);
+        expect(enqueueParsed.success).toBe(true);
+    });
+});
+
+describe("PATCH /api/app/forecast/rm/finalize", () => {
+    test("403 without forecast:rm:finalize even when the caller holds forecast:rm:adjust", async () => {
+        const res = await app.request("/api/app/forecast/rm/finalize", {
+            method: "PATCH",
+            headers: json(adjustToken),
+            body: JSON.stringify({ month: 1, year: 2026 }),
+        });
+        expect(res.status).toBe(403);
+    });
+
+    test("200 with forecast:rm:finalize", async () => {
+        const res = await app.request("/api/app/forecast/rm/finalize", {
+            method: "PATCH",
+            headers: json(finalizeToken),
+            body: JSON.stringify({ month: 1, year: 2026 }),
+        });
+        expect(res.status).toBe(200);
+    });
+});

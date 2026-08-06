@@ -44,6 +44,7 @@ export function EditRMBody({
             raw_mat_category: "",
             suppliers: [],
             is_can_forecast: false,
+            z_value: null,
         },
     });
 
@@ -63,6 +64,7 @@ export function EditRMBody({
                     is_preferred: s.is_preferred,
                 })),
                 is_can_forecast: rm.is_can_forecast ?? false,
+                z_value: rm.z_value ?? null,
             });
         }
     }, [rm, form]);
@@ -116,6 +118,17 @@ export function EditRMBody({
                     />
                 </div>
                 <RMSupplierTable />
+                <Field label="Z-Value (Forecast Safety Stock)" error={form.formState.errors.z_value?.message}>
+                    <Input
+                        id="rm-edit-z-value"
+                        type="number"
+                        step="0.01"
+                        min={0}
+                        max={99.99}
+                        placeholder="Default 1.65"
+                        {...form.register("z_value")}
+                    />
+                </Field>
                 <div className="flex items-center gap-2">
                     <Checkbox id="rm-edit-forecast" checked={form.watch("is_can_forecast")} onCheckedChange={(v) => form.setValue("is_can_forecast", v === true)} />
                     <label htmlFor="rm-edit-forecast" className="text-xs font-bold text-muted-foreground cursor-pointer">Dapat digunakan untuk forecasting RM Issuance</label>
