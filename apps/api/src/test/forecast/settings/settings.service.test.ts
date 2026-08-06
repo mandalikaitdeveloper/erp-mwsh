@@ -184,6 +184,52 @@ describe("forecast settings global service", () => {
         expect(history?.action).toBe("UPDATE");
         expect(history?.after).toMatchObject({ kind: "SETTINGS", sales_history_months: salesHistory });
     });
+
+    test("persists fg_forecast_active, auto_selection_metric, and auto_mape_threshold, including clearing the threshold back to null", async () => {
+        const withThreshold = await updateGlobalSettings(
+            {
+                forecast_method: "MODEL",
+                use_lead_time: true,
+                sales_history_months: 3,
+                safety_window_months: 4,
+                fg_forecast_active: false,
+                auto_selection_metric: "MAPE",
+                auto_mape_threshold: 15.5,
+            },
+            ACTOR,
+        );
+        expect(withThreshold.fg_forecast_active).toBe(false);
+        expect(withThreshold.auto_selection_metric).toBe("MAPE");
+        expect(withThreshold.auto_mape_threshold).toBe(15.5);
+
+        const history = await prisma.forecastConfigHistory.findFirst({
+            where: { actor_email: ACTOR, entity_type: "SETTINGS" },
+            orderBy: { id: "desc" },
+        });
+        expect(history?.after).toMatchObject({
+            kind: "SETTINGS",
+            fg_forecast_active: false,
+            auto_selection_metric: "MAPE",
+            auto_mape_threshold: 15.5,
+        });
+
+        const cleared = await updateGlobalSettings(
+            {
+                forecast_method: "MODEL",
+                use_lead_time: true,
+                sales_history_months: 3,
+                safety_window_months: 4,
+                fg_forecast_active: true,
+                auto_selection_metric: "MAE",
+                auto_mape_threshold: null,
+            },
+            ACTOR,
+        );
+        expect(cleared.fg_forecast_active).toBe(true);
+        expect(cleared.auto_selection_metric).toBe("MAE");
+        expect(cleared.auto_mape_threshold).toBeNull();
+        expect(await getGlobalSettings()).toMatchObject(cleared);
+    });
 });
 
 describe("forecast settings group aggregate", () => {

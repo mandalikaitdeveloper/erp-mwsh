@@ -85,10 +85,16 @@ function settingResponse(row: {
     use_lead_time: boolean;
     sales_history_months: number;
     safety_window_months: number;
+    fg_forecast_active: boolean;
+    auto_selection_metric: "MAE" | "MAPE";
+    auto_mape_threshold: Prisma.Decimal | null;
     updated_by: string | null;
     updated_at: Date;
 }): ResponseForecastSettingDTO {
-    return row;
+    return {
+        ...row,
+        auto_mape_threshold: asNumber(row.auto_mape_threshold),
+    };
 }
 
 function snapshotValid(
@@ -168,6 +174,12 @@ export async function updateGlobalSettings(
                 use_lead_time: data.use_lead_time,
                 sales_history_months: Number(data.sales_history_months),
                 safety_window_months: Number(data.safety_window_months),
+                fg_forecast_active: data.fg_forecast_active,
+                auto_selection_metric: data.auto_selection_metric,
+                auto_mape_threshold:
+                    data.auto_mape_threshold === null || data.auto_mape_threshold === undefined
+                        ? null
+                        : Number(data.auto_mape_threshold),
                 updated_by: actorEmail,
             },
         });
@@ -177,6 +189,9 @@ export async function updateGlobalSettings(
             use_lead_time: before.use_lead_time,
             sales_history_months: before.sales_history_months,
             safety_window_months: before.safety_window_months,
+            fg_forecast_active: before.fg_forecast_active,
+            auto_selection_metric: before.auto_selection_metric,
+            auto_mape_threshold: asNumber(before.auto_mape_threshold),
         });
         const afterSnapshot = snapshotValid({
             kind: "SETTINGS",
@@ -184,6 +199,9 @@ export async function updateGlobalSettings(
             use_lead_time: after.use_lead_time,
             sales_history_months: after.sales_history_months,
             safety_window_months: after.safety_window_months,
+            fg_forecast_active: after.fg_forecast_active,
+            auto_selection_metric: after.auto_selection_metric,
+            auto_mape_threshold: asNumber(after.auto_mape_threshold),
         });
         if (JSON.stringify(beforeSnapshot) !== JSON.stringify(afterSnapshot))
             await tx.forecastConfigHistory.create({

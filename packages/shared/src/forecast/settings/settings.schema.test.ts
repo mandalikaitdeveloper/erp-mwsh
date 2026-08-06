@@ -320,6 +320,9 @@ describe("Forecast Settings contracts", () => {
         use_lead_time: true,
         sales_history_months: 3,
         safety_window_months: 4,
+        fg_forecast_active: true,
+        auto_selection_metric: "MAE",
+        auto_mape_threshold: null,
       }).success,
     ).toBe(true);
     expect(
@@ -383,5 +386,79 @@ describe("Forecast Settings contracts", () => {
         safety_percentage: value,
       }],
     }).success).toBe(false);
+  });
+
+  test("fg_forecast_active/auto_selection_metric/auto_mape_threshold default when omitted", () => {
+    const parsed = RequestForecastSettingSchema.parse({
+      forecast_method: "MODEL",
+      use_lead_time: true,
+      sales_history_months: 3,
+      safety_window_months: 4,
+    });
+    expect(parsed.fg_forecast_active).toBe(true);
+    expect(parsed.auto_selection_metric).toBe("MAE");
+    expect(parsed.auto_mape_threshold).toBeNull();
+  });
+
+  test.each(["MAE", "MAPE"] as const)("accepts auto_selection_metric value %s", (value) => {
+    expect(RequestForecastSettingSchema.safeParse({
+      forecast_method: "MODEL",
+      use_lead_time: true,
+      sales_history_months: 3,
+      safety_window_months: 4,
+      auto_selection_metric: value,
+    }).success).toBe(true);
+  });
+
+  test("rejects an unknown auto_selection_metric value", () => {
+    expect(RequestForecastSettingSchema.safeParse({
+      forecast_method: "MODEL",
+      use_lead_time: true,
+      sales_history_months: 3,
+      safety_window_months: 4,
+      auto_selection_metric: "RMSE",
+    }).success).toBe(false);
+  });
+
+  test.each([0, 500, 999.99])("accepts auto_mape_threshold value %s", (value) => {
+    expect(RequestForecastSettingSchema.safeParse({
+      forecast_method: "MODEL",
+      use_lead_time: true,
+      sales_history_months: 3,
+      safety_window_months: 4,
+      auto_mape_threshold: value,
+    }).success).toBe(true);
+  });
+
+  test.each([-0.01, 1000])("rejects auto_mape_threshold value %s", (value) => {
+    expect(RequestForecastSettingSchema.safeParse({
+      forecast_method: "MODEL",
+      use_lead_time: true,
+      sales_history_months: 3,
+      safety_window_months: 4,
+      auto_mape_threshold: value,
+    }).success).toBe(false);
+  });
+
+  test("auto_mape_threshold accepts explicit null", () => {
+    expect(RequestForecastSettingSchema.safeParse({
+      forecast_method: "MODEL",
+      use_lead_time: true,
+      sales_history_months: 3,
+      safety_window_months: 4,
+      auto_mape_threshold: null,
+    }).success).toBe(true);
+  });
+
+  test("SETTINGS snapshot requires fg_forecast_active, auto_selection_metric, and auto_mape_threshold", () => {
+    expect(
+      ForecastConfigSnapshotSchema.safeParse({
+        kind: "SETTINGS",
+        forecast_method: "MODEL",
+        use_lead_time: true,
+        sales_history_months: 3,
+        safety_window_months: 4,
+      }).success,
+    ).toBe(false);
   });
 });

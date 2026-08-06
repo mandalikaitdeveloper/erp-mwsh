@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   ForecastMethodEnumSchema,
+  ForecastAutoMetricEnumSchema,
   ForecastRoleEnumSchema,
   ForecastHistoryActionEnumSchema,
   ForecastHistoryEntityEnumSchema,
@@ -21,6 +22,9 @@ const settingsSnapshotSchema = z.object({
   use_lead_time: z.boolean(),
   sales_history_months: z.number().int().min(1).max(12),
   safety_window_months: z.number().int().min(1).max(12),
+  fg_forecast_active: z.boolean(),
+  auto_selection_metric: ForecastAutoMetricEnumSchema,
+  auto_mape_threshold: z.number().min(0).max(999.99).nullable(),
 });
 
 const groupMemberSnapshotSchema = z.object({
