@@ -1,0 +1,321 @@
+import { useEffect, useState, useCallback, useMemo, useRef } from "react";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useNavigate, useSearch } from "@tanstack/react-router";
+import { useSetAtom } from "jotai";
+import { useDebounce } from "@/shared/hooks";
+import { notificationAtom, errorAtom } from "@/shared/store";
+import { ApiClientError } from "@/lib/api";
+import {
+    QueryForecastRmSchema,
+    type QueryForecastRmDTO,
+    type RequestForecastRmDTO,
+    type ResponseForecastRmRunEnqueueDTO,
+    type ResponseForecastRmCountDTO,
+    type ResponseForecastRmResetDTO,
+    type ResponseForecastRmMutationDTO,
+} from "@erp/shared/forecast/rm/rm-forecast.schema";
+import type { z } from "zod";
+import { forecastRmQueries, forecastRmKeys, getCurrentPeriod } from "./rm.queries";
+import * as forecastRmService from "./rm.service";
+
+const ROUTE_ID = "/(application)/forecast/rm";
+const ROUTE_PATH = "/forecast/rm";
+
+/* ─── READ ──────────────────────────────────────────────────────────────── */
+
+export function useForecastRm(params: QueryForecastRmDTO) {
+    const list = useQuery(forecastRmQueries.list(params));
+    return {
+        forecasts: list.data,
+        isLoading: list.isLoading,
+        isError: list.isError,
+        isFetching: list.isFetching,
+        refetch: list.refetch,
+    };
+}
+
+export function useForecastRmQuery(params: QueryForecastRmDTO) {
+    const query = useForecastRm(params);
+    return {
+        data: query.forecasts?.items ?? [],
+        meta: query.forecasts,
+        ...query,
+    };
+}
+
+/* ─── TABLE STATE ─────────────────────────────────────────────────────────── */
+
+export function useForecastRmTableState() {
+    const navigate = useNavigate({ from: ROUTE_PATH });
+    const search = useSearch({ from: ROUTE_ID }) as z.infer<typeof QueryForecastRmSchema>;
+
+    const patch = useCallback(
+        (next: Partial<QueryForecastRmDTO>) =>
+            navigate({ search: (prev) => ({ ...prev, ...next }) }),
+        [navigate],
+    );
+
+    const urlSearch = search.search ?? "";
+    const [searchInput, setSearchInput] = useState(urlSearch);
+    const observedUrlSearch = useRef(urlSearch);
+    const selfNavigationSearch = useRef<string | null>(null);
+    const externalSyncSearch = useRef<string | null>(null);
+    const debouncedSearch = useDebounce(searchInput, 500);
+    const setSearch = useCallback((value: string) => {
+        externalSyncSearch.current = null;
+        setSearchInput(value);
+    }, []);
+
+    useEffect(() => {
+        if (urlSearch === observedUrlSearch.current) return;
+        observedUrlSearch.current = urlSearch;
+        if (urlSearch === selfNavigationSearch.current) {
+            selfNavigationSearch.current = null;
+            return;
+        }
+        selfNavigationSearch.current = null;
+        externalSyncSearch.current = urlSearch;
+        setSearchInput(urlSearch);
+    }, [urlSearch]);
+
+    useEffect(() => {
+        if (externalSyncSearch.current !== null) {
+            if (debouncedSearch === externalSyncSearch.current) {
+                externalSyncSearch.current = null;
+            }
+            return;
+        }
+        if (debouncedSearch === urlSearch) return;
+        selfNavigationSearch.current = debouncedSearch;
+        patch({ search: debouncedSearch || undefined, page: 1 });
+    }, [debouncedSearch, urlSearch, patch]);
+
+    const sortBy = search.sortBy ?? "code";
+    const sortOrder = search.sortOrder ?? "asc";
+    const onSort = useCallback(
+        (key: string) => {
+            const nextSortBy = key as QueryForecastRmDTO["sortBy"];
+            const nextSortOrder =
+                sortBy === key && sortOrder === "asc" ? "desc" : "asc";
+            patch({ sortBy: nextSortBy, sortOrder: nextSortOrder, page: 1 });
+        },
+        [sortBy, sortOrder, patch],
+    );
+
+    const horizon = search.horizon ?? 4;
+    const currentPeriod = getCurrentPeriod();
+    const start_month = search.start_month ?? currentPeriod.month;
+    const start_year = search.start_year ?? currentPeriod.year;
+
+    const setStatus = useCallback(
+        (status: QueryForecastRmDTO["status"] | null) => patch({ status: status ?? undefined, page: 1 }),
+        [patch],
+    );
+    const setPageSize = useCallback((take: number) => patch({ take, page: 1 }), [patch]);
+    const setHorizon = useCallback((horizon: number) => patch({ horizon, page: 1 }), [patch]);
+    const setStartPeriod = useCallback(
+        (start_month: number, start_year: number) =>
+            patch({ start_month, start_year, page: 1 }),
+        [patch],
+    );
+
+    const queryParams = useMemo<z.infer<typeof QueryForecastRmSchema>>(
+        () => ({
+            page: search.page ?? 1,
+            take: search.take ?? 25,
+            search: search.search ?? undefined,
+            sortBy,
+            sortOrder,
+            horizon: search.horizon ?? 4,
+            start_month: search.start_month ?? undefined,
+            start_year: search.start_year ?? undefined,
+            status: search.status,
+            month: search.month,
+            year: search.year,
+        }),
+        [search, sortBy, sortOrder],
+    );
+
+    return {
+        search: searchInput,
+        setSearch,
+        sortBy,
+        sortOrder,
+        onSort,
+        status: search.status,
+        setStatus,
+        queryParams,
+        horizon,
+        start_month,
+        start_year,
+        setPage: (p: number) => patch({ page: p }),
+        setPageSize,
+        setHorizon,
+        setStartPeriod,
+    };
+}
+
+/* ─── CACHE INVALIDATION ──────────────────────────────────────────────────── */
+
+function useInvalidateForecastRm() {
+    const qc = useQueryClient();
+    return () => qc.invalidateQueries({ queryKey: forecastRmKeys.all, type: "all" });
+}
+
+/* ─── ACTION ──────────────────────────────────────────────────────────────── */
+
+export function useActionRunForecastRm() {
+    const setNotif = useSetAtom(notificationAtom);
+    const setError = useSetAtom(errorAtom);
+    const [jobId, setJobId] = useState<string | null>(null);
+    const mutation = useMutation<
+        ResponseForecastRmRunEnqueueDTO,
+        ApiClientError,
+        Pick<RequestForecastRmDTO, "rm_slug" | "horizon" | "model_used"> &
+            Required<Pick<RequestForecastRmDTO, "start_month" | "start_year">>
+    >({
+        mutationKey: ["forecast-rm", "run"],
+        mutationFn: (body) => forecastRmService.run(body),
+        onSuccess: (data) => {
+            setJobId(data.jobId);
+            setNotif({ title: "Run Forecast RM", message: "Forecast RM run masuk antrean" });
+        },
+        onError: (err) => setError({ message: err.message || "Gagal menjalankan forecast RM" }),
+    });
+    const clearJob = useCallback(() => setJobId(null), []);
+    return { ...mutation, jobId, clearJob };
+}
+
+export function useForecastRmRunStatus(jobId: string | null) {
+    return useQuery({
+        ...forecastRmQueries.runStatus(jobId ?? ""),
+        enabled: jobId !== null,
+    });
+}
+
+export function useActionFinalizeForecastRm() {
+    const setNotif = useSetAtom(notificationAtom);
+    const setError = useSetAtom(errorAtom);
+    const invalidate = useInvalidateForecastRm();
+    return useMutation<
+        ResponseForecastRmCountDTO,
+        ApiClientError,
+        Required<Pick<RequestForecastRmDTO, "month" | "year">>
+    >({
+        mutationKey: ["forecast-rm", "finalize"],
+        mutationFn: (body) => forecastRmService.finalize(body),
+        onSuccess: (data) => {
+            setNotif({ title: "Finalize", message: `${data.count} periode di-lock` });
+            invalidate();
+        },
+        onError: (err) => setError({ message: err.message || "Gagal finalize periode" }),
+    });
+}
+
+export function useActionDeleteForecastRmPeriod() {
+    const setNotif = useSetAtom(notificationAtom);
+    const setError = useSetAtom(errorAtom);
+    const invalidate = useInvalidateForecastRm();
+    return useMutation<
+        ResponseForecastRmResetDTO,
+        ApiClientError,
+        Required<Pick<QueryForecastRmDTO, "month" | "year">>
+    >({
+        mutationFn: (params) => forecastRmService.deleteByPeriod(params),
+        onSuccess: () => {
+            setNotif({ title: "Hapus Periode", message: "Forecast RM periode dihapus" });
+            invalidate();
+        },
+        onError: (err) => setError({ message: err.message || "Gagal menghapus periode" }),
+    });
+}
+
+export function useActionResetForecastRm() {
+    const setNotif = useSetAtom(notificationAtom);
+    const setError = useSetAtom(errorAtom);
+    const invalidate = useInvalidateForecastRm();
+    return useMutation<ResponseForecastRmResetDTO, ApiClientError, { rm_slug: string; month: number; year: number }>({
+        mutationFn: ({ rm_slug, month, year }) => forecastRmService.resetByRm(rm_slug, { month, year }),
+        onSuccess: (data) => {
+            setNotif({
+                title: "Reset Forecast RM",
+                message: data.skipped_count > 0
+                    ? "Periode ini sudah finalized, tidak ada yang direset"
+                    : "Data forecast RM ini direset",
+            });
+            invalidate();
+        },
+        onError: (err) => setError({ message: err.message || "Gagal reset forecast RM" }),
+    });
+}
+
+export function useActionBulkResetForecastRm() {
+    const setNotif = useSetAtom(notificationAtom);
+    const setError = useSetAtom(errorAtom);
+    const invalidate = useInvalidateForecastRm();
+    return useMutation<
+        ResponseForecastRmResetDTO,
+        ApiClientError,
+        Required<Pick<RequestForecastRmDTO, "rm_slugs" | "month" | "year">>
+    >({
+        mutationFn: (body) => forecastRmService.bulkReset(body),
+        onSuccess: (data) => {
+            setNotif({
+                title: "Bulk Reset",
+                message: data.skipped_count > 0
+                    ? `${data.forecast} forecast RM direset, ${data.skipped_count} RM dilewati (sudah finalized)`
+                    : `${data.forecast} forecast RM direset`,
+            });
+            invalidate();
+        },
+        onError: (err) => setError({ message: err.message || "Gagal bulk reset forecast RM" }),
+    });
+}
+
+/* ─── WRITE ───────────────────────────────────────────────────────────────── */
+
+export function useFormForecastRmManualUpdate() {
+    const setNotif = useSetAtom(notificationAtom);
+    const setError = useSetAtom(errorAtom);
+    const invalidate = useInvalidateForecastRm();
+    return useMutation<
+        ResponseForecastRmMutationDTO,
+        ApiClientError,
+        Required<Pick<RequestForecastRmDTO, "rm_slug" | "month" | "year">> &
+            (
+                | {
+                      final_forecast: NonNullable<RequestForecastRmDTO["final_forecast"]>;
+                      additional_ratio?: never;
+                  }
+                | {
+                      final_forecast?: never;
+                      additional_ratio: NonNullable<RequestForecastRmDTO["additional_ratio"]>;
+                  }
+            )
+    >({
+        mutationFn: (body) => forecastRmService.manualUpdate(body),
+        onSuccess: () => {
+            setNotif({ title: "Manual Override", message: "Forecast RM diperbarui" });
+            invalidate();
+        },
+        onError: (err) => setError({ message: err.message || "Gagal memperbarui forecast RM" }),
+    });
+}
+
+export function useFormForecastRmSafetyRatio() {
+    const setNotif = useSetAtom(notificationAtom);
+    const setError = useSetAtom(errorAtom);
+    const invalidate = useInvalidateForecastRm();
+    return useMutation<
+        ResponseForecastRmMutationDTO,
+        ApiClientError,
+        Required<Pick<RequestForecastRmDTO, "rm_slug" | "month" | "year" | "add_ss_ratio">>
+    >({
+        mutationFn: (body) => forecastRmService.upsertSafetyRatio(body),
+        onSuccess: () => {
+            setNotif({ title: "%SAFETY", message: "Safety ratio diperbarui" });
+            invalidate();
+        },
+        onError: (err) => setError({ message: err.message || "Gagal memperbarui safety ratio" }),
+    });
+}

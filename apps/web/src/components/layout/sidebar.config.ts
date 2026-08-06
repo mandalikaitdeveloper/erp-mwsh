@@ -13,6 +13,7 @@ import {
   User,
   ClipboardList,
   TrendingUp,
+  TrendingUpDown,
   Users,
   Upload,
   RadioTower,
@@ -282,6 +283,31 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
           },
         ],
       },
+      {
+        title: "Forecast",
+        icon: TrendingUp,
+        perm: [PERMISSIONS.forecast.read, PERMISSIONS.forecast.settingsManage, PERMISSIONS.forecastRm.read],
+        items: [
+          {
+            title: "Daftar Forecast",
+            url: "/forecast",
+            icon: TrendingUp,
+            perm: PERMISSIONS.forecast.read,
+          },
+          {
+            title: "Forecast RM",
+            url: "/forecast/rm",
+            icon: TrendingUpDown,
+            perm: PERMISSIONS.forecastRm.read,
+          },
+          {
+            title: "Pengaturan",
+            url: "/forecast/settings",
+            icon: Settings,
+            perm: PERMISSIONS.forecast.read,
+          },
+        ],
+      },
     ],
   },
   {
@@ -356,6 +382,9 @@ const BLOCKED_SUBMODULES = new Set([
   // "Daftar Forecast" (/forecast) inside the Forecast group must not stay
   // active on its /settings child — that child has its own "Pengaturan" nav item.
   "settings",
+  // "Daftar Forecast" (/forecast) inside the Forecast group must not stay
+  // active on its /rm child — that child has its own "Forecast RM" nav item.
+  "rm",
 ]);
 
 export function isPathActive(pathname: string, target: string) {

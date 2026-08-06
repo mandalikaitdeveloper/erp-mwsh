@@ -491,6 +491,9 @@ export function GlobalSettingsPanel({ onEngineChange }: { onEngineChange?: (meth
                   </div>
                 )}
               </div>
+              <p className="text-[10px] text-muted-foreground italic">
+                Berlaku juga untuk Forecast RM — satu pengaturan global untuk kedua modul.
+              </p>
             </div>
           </section>
 

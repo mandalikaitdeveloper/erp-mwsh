@@ -14,6 +14,7 @@ describe("ResponseRMSchema (slug-based flamboyan shape)", () => {
         min_stock: 10,
         unit: "Kilogram",
         is_can_forecast: false,
+        z_value: 1.65,
         raw_mat_category: { slug: "fragrance", name: "Fragrance" },
         suppliers: [
             {

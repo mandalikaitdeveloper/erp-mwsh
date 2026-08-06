@@ -188,4 +188,9 @@ describe("GlobalSettingsPanel", () => {
         expect(screen.queryByRole("button", { name: /coba lagi/i })).toBeNull();
         expect(globalQueryState.refetch).not.toHaveBeenCalled();
     });
+
+    test("shows a caption noting the lead-time toggle also applies to Forecast RM", () => {
+        render(<GlobalSettingsPanel />, { wrapper });
+        expect(screen.getByText(/berlaku juga untuk forecast rm/i)).toBeTruthy();
+    });
 });
