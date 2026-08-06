@@ -399,12 +399,15 @@ const toIdr = (price: number, currency: string, rates: RatesMap): number => {
 
 type RMExportRow = Record<string, string | number>;
 
+const RM_FORECAST_EXPORT_KEYS = new Set(["zValue"]);
+
 // Shared by exportCsv (CSV download) and exportRows (JSON, for the FE print
 // column-picker) — same column resolution + Prisma fetch + row shape, only the
 // output format differs downstream.
 const resolveRMExportRows = async (
     query: QueryRMDTO,
     rates: RatesMap,
+    options: { includeForecast: boolean },
 ): Promise<{ allowedKeys: Array<keyof typeof RM_EXPORT_ALL_HEADERS>; rows: RMExportRow[] }> => {
     const where = buildRMWhere(query);
     const total = await prisma.rawMaterial.count({ where });
@@ -414,7 +417,7 @@ const resolveRMExportRows = async (
         );
     }
 
-    const allowedKeys: Array<keyof typeof RM_EXPORT_ALL_HEADERS> = query.visibleColumns
+    const requestedKeys: Array<keyof typeof RM_EXPORT_ALL_HEADERS> = query.visibleColumns
         ? query.visibleColumns
               .split(",")
               .map((k) => k.trim())
@@ -422,6 +425,9 @@ const resolveRMExportRows = async (
                   Object.hasOwn(RM_EXPORT_ALL_HEADERS, k),
               )
         : RM_EXPORT_COLUMN_KEYS;
+    const allowedKeys = options.includeForecast
+        ? requestedKeys
+        : requestedKeys.filter((k) => !RM_FORECAST_EXPORT_KEYS.has(k));
 
     const orderBy = buildRMOrderBy(query);
 
@@ -466,8 +472,12 @@ const resolveRMExportRows = async (
     return { allowedKeys, rows };
 };
 
-export const exportCsv = async (query: QueryRMDTO, rates: RatesMap): Promise<Buffer> => {
-    const { allowedKeys, rows } = await resolveRMExportRows(query, rates);
+export const exportCsv = async (
+    query: QueryRMDTO,
+    rates: RatesMap,
+    options: { includeForecast: boolean },
+): Promise<Buffer> => {
+    const { allowedKeys, rows } = await resolveRMExportRows(query, rates, options);
 
     const wb    = new ExcelJS.Workbook();
     const sheet = wb.addWorksheet("Raw Materials");
@@ -489,8 +499,9 @@ export const exportCsv = async (query: QueryRMDTO, rates: RatesMap): Promise<Buf
 export const exportRows = async (
     query: QueryRMDTO,
     rates: RatesMap,
+    options: { includeForecast: boolean },
 ): Promise<ResponseRMExportRowsDTO> => {
-    const { allowedKeys, rows } = await resolveRMExportRows(query, rates);
+    const { allowedKeys, rows } = await resolveRMExportRows(query, rates, options);
     return {
         columns: allowedKeys.map((key) => ({ key, label: RM_EXPORT_ALL_HEADERS[key] })),
         // Unlike exportCsv (where ExcelJS's sheet.columns definition silently

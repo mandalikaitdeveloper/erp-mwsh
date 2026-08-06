@@ -10,6 +10,15 @@ describe("RM forecast param field", () => {
     expect(RequestRMSchema.safeParse({ name: "Kain Katun", unit: "Meter" }).success).toBe(true);
   });
 
+  test("RequestRMSchema does not silently default an omitted z_value to 1.65", () => {
+    // No schema-level default — omission must stay undefined so the service
+    // layer's `data.z_value != null` check can tell "not provided" apart from
+    // "explicitly set", and only create a RawMaterialForecastParam row when
+    // the caller actually sent a value.
+    const parsed = RequestRMSchema.parse({ name: "Kain Katun", unit: "Meter" });
+    expect(parsed.z_value).toBeUndefined();
+  });
+
   test("ResponseRMSchema includes a nullable z_value", () => {
     const parsed = ResponseRMSchema.safeParse({
       slug: "kain-katun",
