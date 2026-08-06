@@ -337,7 +337,7 @@ export function RunForecastRmDialog({ open, onOpenChange, rm_slug, rm_name }: Pr
 
                 {isCompleted && (
                     <div className="flex flex-col items-center gap-2 py-6 text-center">
-                        <CheckCircle2 className="w-6 h-6 text-emerald-600" />
+                        <CheckCircle2 className="w-6 h-6 text-success" />
                         <p className="text-sm font-medium text-foreground">
                             {runStatus.data?.result?.message ?? "Forecast RM selesai diproses"}
                         </p>
@@ -778,7 +778,7 @@ export function RunForecastDialog({ open, onOpenChange, fg_slug, fg_name }: Prop
 
                 {isCompleted && (
                     <div className="flex flex-col items-center gap-2 py-6 text-center">
-                        <CheckCircle2 className="w-6 h-6 text-emerald-600" />
+                        <CheckCircle2 className="w-6 h-6 text-success" />
                         <p className="text-sm font-medium text-foreground">
                             {runStatus.data?.result?.message ?? "Forecast selesai diproses"}
                         </p>
