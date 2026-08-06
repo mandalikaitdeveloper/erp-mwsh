@@ -1,20 +1,28 @@
 import type { Context } from "hono";
 import { sendSuccess, csvResponse } from "../../../../lib/api.response.js";
-import { getValidated } from "../../../../lib/validator.js";
+import { getValidated, hasPerm } from "../../../../lib/validator.js";
 import { logActivity } from "../../../../lib/activity-logger.js";
 import * as rmService from "./rm.service.js";
 import * as exchangeRateService from "../../master/exchange-rate/exchange-rate.service.js";
-import type { RequestRMDTO, QueryRMDTO, ParamRMDTO, RequestRMBulkForecastDTO } from "./rm.schema.js";
+import type { RequestRMDTO, QueryRMDTO, ParamRMDTO, RequestRMBulkForecastDTO, ResponseRMDTO } from "./rm.schema.js";
 import type { RequestUser } from "../../../../types/index.js";
+
+const stripForecastParam = (item: ResponseRMDTO, can: boolean): ResponseRMDTO => ({
+    ...item,
+    z_value: can ? item.z_value : null,
+});
 
 export const listHandler = async (c: Context) => {
     const query = getValidated<QueryRMDTO>(c, "query");
-    return sendSuccess(c, await rmService.list(query), 200);
+    const can = hasPerm(c, "inventory:rm-forecast:read");
+    const data = await rmService.list(query);
+    return sendSuccess(c, { ...data, items: data.items.map((item) => stripForecastParam(item, can)) }, 200);
 };
 
 export const detailHandler = async (c: Context) => {
     const { slug } = getValidated<ParamRMDTO>(c, "param");
-    return sendSuccess(c, await rmService.detail(slug), 200);
+    const can = hasPerm(c, "inventory:rm-forecast:read");
+    return sendSuccess(c, stripForecastParam(await rmService.detail(slug), can), 200);
 };
 
 export const createHandler = async (c: Context) => {

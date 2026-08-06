@@ -485,13 +485,22 @@ describe("rmService.exportCsv", () => {
 });
 
 describe("rmService.exportRows", () => {
-    test("returns all 13 columns by default, same shape as exportCsv", async () => {
+    test("returns all 15 columns by default, same shape as exportCsv", async () => {
         await createTestRM();
         const data = await rmService.exportRows({}, MOCK_RATES);
-        expect(data.columns).toHaveLength(14);
+        expect(data.columns).toHaveLength(15);
         expect(data.columns.map((c) => c.key)).toContain("currency");
         expect(data.columns.map((c) => c.key)).toContain("priceIdr");
+        expect(data.columns.map((c) => c.key)).toContain("zValue");
         expect(data.rows.length).toBeGreaterThanOrEqual(1);
+    });
+
+    test("zValue column reflects the RM's forecast_param z_value override", async () => {
+        const rm = await createTestRM();
+        await rmService.update(rm.slug, { z_value: 1.9 }, "test@local");
+        const data = await rmService.exportRows({}, MOCK_RATES);
+        const row = data.rows.find((r) => r.slug === rm.slug);
+        expect(row?.zValue).toBe(1.9);
     });
 
     test("visibleColumns filters to only requested columns", async () => {
