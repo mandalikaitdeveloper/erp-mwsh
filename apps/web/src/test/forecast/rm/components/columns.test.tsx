@@ -28,6 +28,17 @@ function TestTable() {
     const table = useReactTable({ data: [rowData], columns, getCoreRowModel: getCoreRowModel() });
     return (
         <table>
+            <thead>
+                {table.getHeaderGroups().map((headerGroup) => (
+                    <tr key={headerGroup.id}>
+                        {headerGroup.headers.map((header) => (
+                            <th key={header.id}>
+                                {header.isPlaceholder ? null : flexRender(header.column.columnDef.header, header.getContext())}
+                            </th>
+                        ))}
+                    </tr>
+                ))}
+            </thead>
             <tbody>
                 {table.getRowModel().rows.map((row) => (
                     <tr key={row.id}>
@@ -50,5 +61,15 @@ describe("getForecastRmColumns", () => {
         );
         expect(screen.getByText("RM-001")).toBeTruthy();
         expect(screen.getByText("Kain Katun")).toBeTruthy();
+    });
+
+    test("names the RM column header 'Nama RM', not the FG source's 'Nama FG'", () => {
+        render(
+            <QueryClientProvider client={new QueryClient()}>
+                <TestTable />
+            </QueryClientProvider>,
+        );
+        expect(screen.getByText("Nama RM")).toBeTruthy();
+        expect(screen.queryByText("Nama FG")).toBeNull();
     });
 });

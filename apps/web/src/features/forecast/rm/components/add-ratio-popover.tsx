@@ -25,10 +25,10 @@ type Props = {
     children: React.ReactNode;
 };
 
-// Sends additional_ratio only — never final_forecast — so this never hits
-// the direct-final_forecast path fixed in Task 7c. Preview math
-// (base_forecast * (1 + ratio/100)) must match what the BE persists via
-// the Mother Formula for the same call.
+// Sends additional_ratio only — never final_forecast — to stay on the
+// ratio-based Mother Formula path the backend applies. Preview math
+// (base_forecast * (1 + ratio/100)) must match what the BE persists
+// for the same call.
 export function AddRatioPopover({ rm_slug, rm_name, month, children }: Props) {
     const [open, setOpen] = useState(false);
     const manualUpdate = useFormForecastRmManualUpdate();

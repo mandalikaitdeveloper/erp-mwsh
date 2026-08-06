@@ -19,7 +19,7 @@ export function ResetConfirmDialog({ open, onOpenChange, rm_slug, rm_name, month
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent className="max-w-sm">
                 <DialogHeader>
-                    <DialogTitle className="text-base font-bold text-foreground">Reset Forecast</DialogTitle>
+                    <DialogTitle className="text-base font-bold text-foreground">Reset Forecast RM</DialogTitle>
                 </DialogHeader>
                 <p className="text-sm text-muted-foreground">
                     Hapus data forecast &amp; safety stock periode berjalan ke depan untuk <strong>{rm_name}</strong>?
