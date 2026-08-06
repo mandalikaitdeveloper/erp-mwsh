@@ -2,7 +2,7 @@
 import { useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Play } from "lucide-react";
+import { CheckCircle2, Loader2, Play, XCircle } from "lucide-react";
 import type { z } from "zod";
 import { RequestForecastRmSchema } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import { FORECAST_MODEL } from "@erp/shared/enums";
@@ -32,6 +32,11 @@ type Props = {
 export function RunForecastRmDialog({ open, onOpenChange, rm_slug, rm_name }: Props) {
     const runForecast = useActionRunForecastRm();
     const runStatus = useForecastRmRunStatus(runForecast.jobId);
+    const state = runStatus.data?.state;
+    const isRunning = runForecast.jobId != null && state !== "completed" && state !== "failed";
+    const isCompleted = state === "completed";
+    const isFailed = state === "failed";
+
     const defaults = (): RunForecastForm => {
         const currentPeriod = getCurrentPeriod();
         return {
@@ -55,23 +60,35 @@ export function RunForecastRmDialog({ open, onOpenChange, rm_slug, rm_name }: Pr
         if (open) form.reset(defaults());
     }, [open, rm_slug, form]);
 
+    const clearJob = runForecast.clearJob;
     useEffect(() => {
-        if (runStatus.data?.state === "completed" || runStatus.data?.state === "failed") {
+        if (!isCompleted) return;
+        const timer = setTimeout(() => {
             onOpenChange(false);
-            runForecast.clearJob();
-        }
-    }, [runStatus.data?.state, onOpenChange, runForecast.clearJob]);
+            clearJob();
+        }, 1000);
+        return () => clearTimeout(timer);
+    }, [isCompleted, onOpenChange, clearJob]);
 
     const onSubmit = form.handleSubmit((values) => {
         runForecast.mutate(values, {
-            onSuccess: () => onOpenChange(false),
             onError: (err) => handleApiFormError(err, form.setError),
         });
     });
 
+    const handleOpenChange = (next: boolean) => {
+        if (!next && isRunning) return;
+        onOpenChange(next);
+    };
+
+    const handleClose = () => {
+        onOpenChange(false);
+        clearJob();
+    };
+
     return (
-        <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="max-w-md">
+        <Dialog open={open} onOpenChange={handleOpenChange}>
+            <DialogContent className="max-w-md" showCloseButton={!isRunning}>
                 <DialogHeader className="flex flex-row items-center gap-3">
                     <div className="p-2.5 bg-primary/10 rounded-md">
                         <Play className="w-5 h-5 text-primary" />
@@ -85,24 +102,65 @@ export function RunForecastRmDialog({ open, onOpenChange, rm_slug, rm_name }: Pr
                         </p>
                     </div>
                 </DialogHeader>
-                <Form methods={form} onSubmit={onSubmit} className="flex flex-col gap-4">
-                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                        <SelectForm name="start_month" control={form.control} label="Bulan Mulai" options={MONTH_OPTIONS} error={form.formState.errors.start_month} required />
-                        <SelectForm name="start_year" control={form.control} label="Tahun Mulai" options={YEAR_OPTIONS} error={form.formState.errors.start_year} canSearching required />
+
+                {runForecast.jobId == null && (
+                    <Form methods={form} onSubmit={onSubmit} className="flex flex-col gap-4">
+                        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                            <SelectForm name="start_month" control={form.control} label="Bulan Mulai" options={MONTH_OPTIONS} error={form.formState.errors.start_month} required />
+                            <SelectForm name="start_year" control={form.control} label="Tahun Mulai" options={YEAR_OPTIONS} error={form.formState.errors.start_year} canSearching required />
+                        </div>
+                        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                            <SelectForm name="horizon" control={form.control} label="Horizon" options={HORIZON_OPTIONS} error={form.formState.errors.horizon} />
+                            <SelectForm name="model_used" control={form.control} label="Model" options={MODEL_OPTIONS} error={form.formState.errors.model_used} />
+                        </div>
+                        <div className="flex justify-end gap-2 border-t pt-4">
+                            <Button type="button" variant="ghost" size="sm" className="w-1/4 font-bold text-muted-foreground" onClick={() => onOpenChange(false)}>
+                                Batal
+                            </Button>
+                            <Button type="submit" size="sm" disabled={runForecast.isPending} className="w-1/2 font-bold">
+                                {runForecast.isPending ? "Mengirim..." : "Run Forecast RM"}
+                            </Button>
+                        </div>
+                    </Form>
+                )}
+
+                {isRunning && (
+                    <div className="flex flex-col items-center gap-3 py-6 text-center">
+                        <Loader2 className="w-6 h-6 animate-spin text-primary" />
+                        <p className="text-sm font-medium text-foreground">
+                            {state === "active" ? "Memproses forecast RM..." : "Job masuk antrean..."}
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                            {runStatus.data?.progress.processed_rm_count ?? 0} RM / {runStatus.data?.progress.processed_record_count ?? 0} record diproses
+                        </p>
                     </div>
-                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                        <SelectForm name="horizon" control={form.control} label="Horizon" options={HORIZON_OPTIONS} error={form.formState.errors.horizon} />
-                        <SelectForm name="model_used" control={form.control} label="Model" options={MODEL_OPTIONS} error={form.formState.errors.model_used} />
+                )}
+
+                {isCompleted && (
+                    <div className="flex flex-col items-center gap-2 py-6 text-center">
+                        <CheckCircle2 className="w-6 h-6 text-success" />
+                        <p className="text-sm font-medium text-foreground">
+                            {runStatus.data?.result?.message ?? "Forecast RM selesai diproses"}
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                            {runStatus.data?.result?.processed_rm_count ?? 0} RM diproses
+                            {(runStatus.data?.result?.skipped_rm_count ?? 0) > 0
+                                ? `, ${runStatus.data?.result?.skipped_rm_count} dilewati`
+                                : ""}
+                        </p>
                     </div>
-                    <div className="flex justify-end gap-2 border-t pt-4">
-                        <Button type="button" variant="ghost" size="sm" className="w-1/4 font-bold text-muted-foreground" onClick={() => onOpenChange(false)}>
-                            Batal
+                )}
+
+                {isFailed && (
+                    <div className="flex flex-col items-center gap-3 py-6 text-center">
+                        <XCircle className="w-6 h-6 text-destructive" />
+                        <p className="text-sm font-medium text-destructive">Forecast RM gagal diproses</p>
+                        <p className="text-xs text-muted-foreground">{runStatus.data?.error}</p>
+                        <Button type="button" size="sm" onClick={handleClose}>
+                            Tutup
                         </Button>
-                        <Button type="submit" size="sm" disabled={runForecast.isPending || runStatus.isFetching} className="w-1/2 font-bold">
-                            {runForecast.isPending ? "Memproses di background..." : "Run Forecast RM"}
-                        </Button>
                     </div>
-                </Form>
+                )}
             </DialogContent>
         </Dialog>
     );
