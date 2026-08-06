@@ -1,27 +1,91 @@
 // @vitest-environment jsdom
-import { describe, test, expect, vi } from "vitest";
+import { describe, test, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 const runMock = vi.fn();
-vi.mock("@/features/forecast/rm/rm.service", () => ({ run: (...a: unknown[]) => runMock(...a), getRunStatus: vi.fn() }));
+const getRunStatusMock = vi.fn();
+vi.mock("@/features/forecast/rm/rm.service", () => ({
+    run: (...a: unknown[]) => runMock(...a),
+    getRunStatus: (...a: unknown[]) => getRunStatusMock(...a),
+}));
 
 import { RunForecastRmDialog } from "@/features/forecast/rm/components/run-dialog";
 
-function renderDialog() {
+function renderDialog(onOpenChange = vi.fn()) {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    return render(
+    render(
         <QueryClientProvider client={qc}>
-            <RunForecastRmDialog open onOpenChange={vi.fn()} />
+            <RunForecastRmDialog open onOpenChange={onOpenChange} />
         </QueryClientProvider>,
     );
+    return { onOpenChange };
 }
 
 describe("RunForecastRmDialog", () => {
+    beforeEach(() => {
+        runMock.mockReset();
+        getRunStatusMock.mockReset();
+    });
+
     test("submits and calls forecastRmService.run", async () => {
         runMock.mockResolvedValue({ jobId: "job-1", state: "queued" });
+        getRunStatusMock.mockResolvedValue({
+            jobId: "job-1",
+            state: "queued",
+            progress: { processed_rm_count: 0, processed_record_count: 0 },
+        });
         renderDialog();
         fireEvent.click(screen.getByRole("button", { name: /run forecast/i }));
         await waitFor(() => expect(runMock).toHaveBeenCalled());
+    });
+
+    test("shows live progress while active and blocks the close button", async () => {
+        runMock.mockResolvedValue({ jobId: "job-2", state: "queued" });
+        getRunStatusMock.mockResolvedValue({
+            jobId: "job-2",
+            state: "active",
+            progress: { processed_rm_count: 2, processed_record_count: 40 },
+        });
+        renderDialog();
+        fireEvent.click(screen.getByRole("button", { name: /run forecast/i }));
+        await waitFor(() => expect(screen.getByText(/2 RM \/ 40 record diproses/i)).toBeTruthy());
+        expect(screen.queryByRole("button", { name: /close/i })).toBeNull();
+    });
+
+    test("invalidates the list and auto-closes on completed", async () => {
+        runMock.mockResolvedValue({ jobId: "job-3", state: "queued" });
+        getRunStatusMock.mockResolvedValue({
+            jobId: "job-3",
+            state: "completed",
+            progress: { processed_rm_count: 5, processed_record_count: 100 },
+            result: {
+                message: "5 RM berhasil diproses",
+                processed_rm_count: 5,
+                processed_record_count: 100,
+                skipped_rm_count: 0,
+                skipped_rms: [],
+            },
+        });
+        const { onOpenChange } = renderDialog();
+        fireEvent.click(screen.getByRole("button", { name: /run forecast/i }));
+        await waitFor(() => expect(screen.getByText(/5 RM berhasil diproses/i)).toBeTruthy());
+        await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false), { timeout: 2000 });
+    });
+
+    test("shows the error and stays open until Tutup is clicked on failed", async () => {
+        runMock.mockResolvedValue({ jobId: "job-4", state: "queued" });
+        getRunStatusMock.mockResolvedValue({
+            jobId: "job-4",
+            state: "failed",
+            progress: { processed_rm_count: 0, processed_record_count: 0 },
+            error: "Forecast engine gagal konek ke model server",
+        });
+        const { onOpenChange } = renderDialog();
+        fireEvent.click(screen.getByRole("button", { name: /run forecast/i }));
+        await waitFor(() => expect(screen.getByText(/forecast engine gagal konek/i)).toBeTruthy());
+        expect(onOpenChange).not.toHaveBeenCalledWith(false);
+        fireEvent.click(screen.getByRole("button", { name: /^tutup$/i }));
+        expect(onOpenChange).toHaveBeenCalledWith(false);
     });
 });
