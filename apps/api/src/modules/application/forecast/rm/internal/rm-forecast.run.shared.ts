@@ -1,0 +1,627 @@
+import { Prisma } from "@prisma/client";
+import { BadRequestError, NotFoundError } from "../../../../../lib/errors.js";
+import type {
+    RequestForecastRmDTO,
+    ResponseForecastRmRunDTO,
+} from "@erp/shared/forecast/rm/rm-forecast.schema";
+import {
+    runForecastEngine,
+    type ForecastModelKey,
+} from "../../forecast.engine.js";
+import {
+    SYSTEM_RATIO_MAX,
+    SYSTEM_RATIO_MIN,
+    calculateNeedProduce,
+    getTrend,
+    isSystemRatioOutOfRange,
+    leadTimeFactor,
+    resolveFinalForecast,
+    resolveMae,
+    safetyStockQty,
+    safetyStockRatio,
+    systemRatio,
+    type ForecastTrend,
+} from "../../internal/forecast.formula.utils.js";
+import { monthDate, shiftMonth } from "../../internal/forecast.period.utils.js";
+import {
+    RM_SELECT,
+    type ForecastRmPeriod,
+    type SelectedRM,
+} from "./rm-forecast.types.shared.js";
+import type { ForecastRmRunDb } from "./rm-forecast.db.shared.js";
+
+export type RunForecastRmRequest = Pick<
+    RequestForecastRmDTO,
+    "rm_slug" | "horizon" | "model_used"
+> &
+    Required<Pick<RequestForecastRmDTO, "start_month" | "start_year">>;
+
+const DEFAULT_FORECAST_HORIZON = 4;
+const FORECAST_RUN_CHUNK_SIZE = 500;
+const FORECAST_RUN_TRANSACTION_TIMEOUT_MS = 120_000;
+const FORECAST_HISTORY_MONTHS = 14;
+
+export type ForecastRmSkipReason =
+    | "NO_ANCHOR_ISSUANCE"
+    | "SYSTEM_RATIO_OUT_OF_RANGE"
+    | "NO_PREFERRED_SUPPLIER";
+
+export type BatchRmRow = {
+    rm_id: string;
+    month: number;
+    year: number;
+    base_forecast: number;
+    trend: ForecastTrend;
+    model_used: ForecastModelKey;
+    system_ratio: number;
+    is_actionable: boolean;
+    absolute_error: number;
+    current_stock: number;
+};
+
+export type SafetyStockRmSeed = {
+    rm_id: string;
+    mae: number;
+    ss_qty: number;
+    ss_ratio: number;
+    z_value: number;
+    lead_time_used: number | null;
+    total_forecast: number;
+    avg_forecast: number;
+};
+
+export type PreparedRmRun = {
+    batch: BatchRmRow[];
+    ssSeed: Map<string, SafetyStockRmSeed>;
+    skippedRmIds: string[];
+    skippedReasons: Map<string, ForecastRmSkipReason>;
+};
+
+export type PrepareRmRunCandidatesArgs = {
+    rms: SelectedRM[];
+    isTargetedRun: boolean;
+    anchor: ForecastRmPeriod;
+    histPeriods: ForecastRmPeriod[];
+    monthsRange: ForecastRmPeriod[];
+    horizon: number;
+    modelUsed: ForecastModelKey;
+    useLeadTime: boolean;
+    issuanceMap: Map<string, number>;
+    stockMap: Map<string, number>;
+    leadTimeMap: Map<string, number>;
+    zValueMap: Map<string, number>;
+};
+
+export const prepareRmRunCandidates = ({
+    rms,
+    isTargetedRun,
+    anchor,
+    histPeriods,
+    monthsRange,
+    horizon,
+    modelUsed,
+    useLeadTime,
+    issuanceMap,
+    stockMap,
+    leadTimeMap,
+    zValueMap,
+}: PrepareRmRunCandidatesArgs): PreparedRmRun => {
+    const batch: BatchRmRow[] = [];
+    const ssSeed = new Map<string, SafetyStockRmSeed>();
+    const skippedRmIds: string[] = [];
+    const skippedReasons = new Map<string, ForecastRmSkipReason>();
+
+    for (const rm of rms) {
+        const rawHistory = histPeriods.map(
+            (p) => issuanceMap.get(`${rm.id}|${p.year}|${p.month}`) ?? 0,
+        );
+        const anchorIssuance =
+            issuanceMap.get(`${rm.id}|${anchor.year}|${anchor.month}`) ?? 0;
+        if (anchorIssuance <= 0) {
+            skippedRmIds.push(rm.barcode ?? rm.id);
+            skippedReasons.set(rm.barcode ?? rm.id, "NO_ANCHOR_ISSUANCE");
+            continue;
+        }
+
+        const leadTimeDays = leadTimeMap.get(rm.id);
+        if (leadTimeDays === undefined) {
+            skippedRmIds.push(rm.barcode ?? rm.id);
+            skippedReasons.set(rm.barcode ?? rm.id, "NO_PREFERRED_SUPPLIER");
+            continue;
+        }
+
+        const firstNonZero = rawHistory.findIndex((v) => v > 0);
+        const engineHistory = firstNonZero >= 0 ? rawHistory.slice(firstNonZero) : [];
+        const lastActual = rawHistory[rawHistory.length - 1] ?? 0;
+
+        const { forecasted, modelActuallyUsed, mae: engineMae } = runForecastEngine(
+            modelUsed,
+            engineHistory.length >= 2 ? engineHistory : [0, 0],
+            horizon,
+        );
+
+        const firstForecastVal = forecasted[0] ?? 0;
+        const mae = resolveMae(engineMae, firstForecastVal, lastActual);
+
+        const zValue = zValueMap.get(rm.id) ?? Number(rm.forecast_param?.z_value ?? 1.65);
+        const ltFactor = leadTimeFactor(useLeadTime, leadTimeDays);
+        const ssQty = safetyStockQty(zValue, mae, ltFactor);
+        const totalFc = forecasted.reduce((a, b) => a + b, 0);
+        const ssRatio = safetyStockRatio(ssQty, firstForecastVal);
+        const sysRatio = systemRatio(firstForecastVal, lastActual);
+        const currentStockVal = stockMap.get(rm.id) ?? 0;
+
+        if (isSystemRatioOutOfRange(sysRatio)) {
+            const message = `System ratio RM ${rm.barcode ?? rm.id} di luar batas ${SYSTEM_RATIO_MIN} sampai ${SYSTEM_RATIO_MAX}`;
+            if (isTargetedRun) throw new BadRequestError(message);
+            skippedRmIds.push(rm.barcode ?? rm.id);
+            skippedReasons.set(rm.barcode ?? rm.id, "SYSTEM_RATIO_OUT_OF_RANGE");
+            continue;
+        }
+
+        for (let i = 0; i < monthsRange.length; i++) {
+            const m = monthsRange[i]!;
+            const projected = Number.isFinite(forecasted[i]) ? forecasted[i]! : 0;
+            const isActionable = i === 0;
+            batch.push({
+                rm_id: rm.id,
+                month: m.month,
+                year: m.year,
+                base_forecast: projected,
+                trend: getTrend(projected, lastActual),
+                model_used: modelActuallyUsed,
+                system_ratio: sysRatio,
+                is_actionable: isActionable,
+                absolute_error: Number.isFinite(mae) ? mae : 0,
+                current_stock: currentStockVal,
+            });
+        }
+
+        ssSeed.set(rm.id, {
+            rm_id: rm.id,
+            mae: Number.isFinite(mae) ? mae : 0,
+            ss_qty: Number.isFinite(ssQty) ? ssQty : 0,
+            ss_ratio: Number.isFinite(ssRatio) ? ssRatio : 0,
+            z_value: zValue,
+            lead_time_used: leadTimeDays,
+            total_forecast: totalFc,
+            avg_forecast: firstForecastVal,
+        });
+    }
+
+    return { batch, ssSeed, skippedRmIds, skippedReasons };
+};
+
+export const groupRmRowsByRm = (batch: BatchRmRow[]): Map<string, BatchRmRow[]> => {
+    const rowsByRm = new Map<string, BatchRmRow[]>();
+    for (const row of batch) {
+        const rows = rowsByRm.get(row.rm_id) ?? [];
+        rows.push(row);
+        rowsByRm.set(row.rm_id, rows);
+    }
+    return rowsByRm;
+};
+
+export type ProcessRmRunChunkArgs = {
+    tx: Prisma.TransactionClient;
+    chunkRmIds: string[];
+    isTargetedRun: boolean;
+    rowsByRm: Map<string, BatchRmRow[]>;
+    safetyStockSeeds: Map<string, SafetyStockRmSeed>;
+    existingAdditionalRatios: Map<string, number>;
+    monthsRange: ForecastRmPeriod[];
+    startMonth: number;
+    startYear: number;
+    generatedIn: string;
+    actorEmail: string;
+};
+
+export type ProcessRmRunChunkResult = {
+    recordCount: number;
+    rmCount: number;
+    skippedRmIds: string[];
+};
+
+export const processRmRunChunk = async ({
+    tx,
+    chunkRmIds,
+    isTargetedRun,
+    rowsByRm,
+    safetyStockSeeds,
+    existingAdditionalRatios,
+    monthsRange,
+    startMonth,
+    startYear,
+    generatedIn,
+    actorEmail,
+}: ProcessRmRunChunkArgs): Promise<ProcessRmRunChunkResult> => {
+    const lockedRms = await tx.$queryRaw<
+        Array<{ id: string; is_can_forecast: boolean; deleted_at: Date | null }>
+    >`
+        SELECT id, is_can_forecast, deleted_at
+        FROM "raw_materials"
+        WHERE id IN (${Prisma.join(chunkRmIds)})
+        ORDER BY id ASC
+        FOR UPDATE
+    `;
+    const eligibleRmIds = new Set(
+        lockedRms
+            .filter((rm) => rm.deleted_at === null && rm.is_can_forecast)
+            .map((rm) => rm.id),
+    );
+    const concurrentlySkippedRmIds = chunkRmIds.filter((id) => !eligibleRmIds.has(id));
+    if (isTargetedRun && concurrentlySkippedRmIds.length > 0) {
+        throw new NotFoundError("RM tidak ditemukan / tidak eligible forecast");
+    }
+
+    const eligibleChunkRmIds = chunkRmIds.filter((id) => eligibleRmIds.has(id));
+    const chunkRows = eligibleChunkRmIds.flatMap((id) => rowsByRm.get(id) ?? []);
+    if (chunkRows.length === 0) {
+        return { recordCount: 0, rmCount: 0, skippedRmIds: concurrentlySkippedRmIds };
+    }
+
+    const locked = await tx.$queryRaw<
+        Array<{ rm_id: string; month: number; year: number; additional_ratio: Prisma.Decimal | null }>
+    >`
+        SELECT rm_id, month, year, additional_ratio
+        FROM "rm_forecasts"
+        WHERE rm_id IN (${Prisma.join(eligibleChunkRmIds)})
+          AND (${Prisma.join(
+              monthsRange.map(
+                  (period) => Prisma.sql`(month = ${period.month} AND year = ${period.year})`,
+              ),
+              " OR ",
+          )})
+        ORDER BY rm_id ASC, year ASC, month ASC
+        FOR UPDATE
+    `;
+    const lockedByPeriod = new Map<string, number>();
+    for (const l of locked) {
+        lockedByPeriod.set(`${l.rm_id}|${l.year}|${l.month}`, Number(l.additional_ratio ?? 0));
+    }
+
+    const lockedSafetyStocks = await tx.$queryRaw<
+        Array<{ rm_id: string; additional_ratio: Prisma.Decimal | null }>
+    >`
+        SELECT rm_id, additional_ratio
+        FROM "rm_safety_stocks"
+        WHERE rm_id IN (${Prisma.join(eligibleChunkRmIds)})
+          AND month = ${startMonth}
+          AND year = ${startYear}
+        ORDER BY rm_id ASC
+        FOR UPDATE
+    `;
+    const addSsRatioByRm = new Map(
+        lockedSafetyStocks.map((row) => [row.rm_id, Number(row.additional_ratio ?? 0)]),
+    );
+
+    const needProduceByPeriod = new Map<string, number>();
+    const forecastValues = chunkRows.map((r) => {
+        const lockedRatio = lockedByPeriod.get(`${r.rm_id}|${r.year}|${r.month}`);
+        const base = r.base_forecast;
+        const addRatio =
+            lockedRatio !== undefined
+                ? lockedRatio
+                : (existingAdditionalRatios.get(`${r.rm_id}|${r.month}|${r.year}`) ?? 0);
+        const seed = safetyStockSeeds.get(r.rm_id)!;
+        const baseSsRatio = Math.round(seed.ss_ratio * 100) / 100;
+        const addSsRatio = addSsRatioByRm.get(r.rm_id) ?? 0;
+        const finalForecast = resolveFinalForecast(r.is_actionable, base, baseSsRatio, addSsRatio, addRatio);
+        const needProduce = calculateNeedProduce(r.is_actionable, finalForecast, r.current_stock);
+        needProduceByPeriod.set(`${r.rm_id}|${r.year}|${r.month}`, needProduce);
+        return {
+            rm_id: r.rm_id,
+            month: r.month,
+            year: r.year,
+            trend: r.trend,
+            base_forecast: base,
+            final_forecast: finalForecast,
+            model_used: r.model_used,
+            system_ratio: r.system_ratio,
+            additional_ratio: addRatio,
+            forecast_for: monthDate(r.year, r.month).toISOString(),
+            generated_in: generatedIn,
+            is_actionable: r.is_actionable,
+            absolute_error: r.absolute_error,
+            need_produce: needProduce,
+        };
+    });
+
+    const result = await tx.$queryRaw<
+        Array<{ rm_id: string; month: number; year: number }>
+    >`
+        WITH input AS (
+            SELECT * FROM jsonb_to_recordset(${JSON.stringify(forecastValues)}::jsonb) AS x(
+                rm_id uuid, month integer, year integer, trend "ForecastTrend",
+                base_forecast numeric, final_forecast numeric,
+                model_used "ForecastModel", system_ratio numeric, additional_ratio numeric,
+                forecast_for date, generated_in date, is_actionable boolean,
+                absolute_error numeric, need_produce numeric
+            )
+        )
+        INSERT INTO "rm_forecasts" (
+            rm_id, month, year, trend, status,
+            base_forecast, final_forecast,
+            model_used, system_ratio, additional_ratio,
+            forecast_for, generated_in,
+            is_actionable, absolute_error, need_produce, updated_by, created_at, updated_at
+        )
+        SELECT rm_id, month, year, trend, 'DRAFT'::"ForecastStatus",
+               base_forecast, final_forecast, model_used, system_ratio, additional_ratio,
+               forecast_for, generated_in, is_actionable, absolute_error, need_produce,
+               ${actorEmail}, now(), now()
+        FROM input
+        ON CONFLICT (rm_id, month, year) DO UPDATE SET
+            trend            = EXCLUDED.trend,
+            base_forecast    = EXCLUDED.base_forecast,
+            final_forecast   = EXCLUDED.final_forecast,
+            model_used       = EXCLUDED.model_used,
+            system_ratio     = EXCLUDED.system_ratio,
+            additional_ratio = EXCLUDED.additional_ratio,
+            forecast_for     = EXCLUDED.forecast_for,
+            generated_in     = EXCLUDED.generated_in,
+            is_actionable    = EXCLUDED.is_actionable,
+            absolute_error   = EXCLUDED.absolute_error,
+            need_produce     = EXCLUDED.need_produce,
+            updated_by       = EXCLUDED.updated_by,
+            updated_at       = now()
+        WHERE "rm_forecasts".status <> 'FINALIZED'
+        RETURNING rm_id, month, year
+    `;
+
+    const affected = new Set(result.map((r) => `${r.rm_id}|${r.month}|${r.year}`));
+    const ssValues = chunkRows
+        .filter((r) => affected.has(`${r.rm_id}|${r.month}|${r.year}`))
+        .map((r) => {
+            const seed = safetyStockSeeds.get(r.rm_id)!;
+            const needProduce = needProduceByPeriod.get(`${r.rm_id}|${r.year}|${r.month}`) ?? 0;
+            return {
+                rm_id: r.rm_id,
+                month: r.month,
+                year: r.year,
+                mean_absolute_error: seed.mae,
+                safety_stock_quantity: seed.ss_qty,
+                safety_stock_ratio: seed.ss_ratio,
+                z_value_used: seed.z_value,
+                lead_time_used: seed.lead_time_used,
+                avg_forecast: seed.avg_forecast,
+                total_forecast: seed.total_forecast,
+                need_produce: needProduce,
+                additional_ratio: r.is_actionable ? (addSsRatioByRm.get(r.rm_id) ?? 0) : 0,
+            };
+        });
+    if (ssValues.length > 0) {
+        await tx.$executeRaw`
+            WITH input AS (
+                SELECT * FROM jsonb_to_recordset(${JSON.stringify(ssValues)}::jsonb) AS x(
+                    rm_id uuid, month integer, year integer,
+                    mean_absolute_error numeric, safety_stock_quantity numeric,
+                    safety_stock_ratio numeric, z_value_used numeric, lead_time_used integer,
+                    avg_forecast numeric, total_forecast numeric, need_produce numeric,
+                    additional_ratio numeric
+                )
+            )
+            INSERT INTO "rm_safety_stocks" (
+                rm_id, month, year, mean_absolute_error, safety_stock_quantity,
+                safety_stock_ratio, z_value_used, lead_time_used, avg_forecast,
+                total_forecast, need_produce, additional_ratio, created_at, updated_at
+            )
+            SELECT rm_id, month, year, mean_absolute_error, safety_stock_quantity,
+                   safety_stock_ratio, z_value_used, lead_time_used, avg_forecast,
+                   total_forecast, need_produce, additional_ratio, now(), now()
+            FROM input
+            ON CONFLICT (rm_id, month, year) DO UPDATE SET
+                mean_absolute_error   = EXCLUDED.mean_absolute_error,
+                safety_stock_quantity = EXCLUDED.safety_stock_quantity,
+                safety_stock_ratio    = EXCLUDED.safety_stock_ratio,
+                z_value_used          = EXCLUDED.z_value_used,
+                lead_time_used        = EXCLUDED.lead_time_used,
+                avg_forecast          = EXCLUDED.avg_forecast,
+                total_forecast        = EXCLUDED.total_forecast,
+                need_produce          = EXCLUDED.need_produce,
+                updated_at            = now()
+        `;
+    }
+
+    return {
+        recordCount: result.length,
+        rmCount: new Set(result.map((row) => row.rm_id)).size,
+        skippedRmIds: concurrentlySkippedRmIds,
+    };
+};
+
+const getRunSetting = async (
+    db: ForecastRmRunDb,
+): Promise<{ use_lead_time: boolean }> => {
+    const setting = await db.forecastSetting.findUnique({ where: { id: 1 } });
+    return setting ?? { use_lead_time: false };
+};
+
+export const runRmForecast = async (
+    db: ForecastRmRunDb,
+    body: RunForecastRmRequest,
+    actorEmail: string,
+): Promise<ResponseForecastRmRunDTO> => {
+    const rm_slug = body.rm_slug;
+    const start_year = Number(body.start_year);
+    const start_month = Number(body.start_month);
+    const horizon = Number(body.horizon ?? DEFAULT_FORECAST_HORIZON);
+    const model_used = body.model_used ?? "AUTO";
+
+    const anchor = shiftMonth(start_year, start_month, -1);
+    const monthsRange = Array.from({ length: horizon }, (_, i: number) =>
+        shiftMonth(start_year, start_month, i),
+    );
+
+    const eligibleWhere = { deleted_at: null, is_can_forecast: true };
+    const rms: SelectedRM[] = rm_slug
+        ? await db.rawMaterial.findMany({
+              where: { ...eligibleWhere, slug: rm_slug },
+              select: RM_SELECT,
+          })
+        : await db.rawMaterial.findMany({
+              where: eligibleWhere,
+              select: RM_SELECT,
+          });
+
+    if (rms.length === 0) throw new NotFoundError("RM tidak ditemukan / tidak aktif");
+    const rmIds = rms.map((r) => r.id);
+
+    const histPeriods = Array.from({ length: FORECAST_HISTORY_MONTHS }, (_, i) =>
+        shiftMonth(anchor.year, anchor.month, -(FORECAST_HISTORY_MONTHS - 1) + i),
+    );
+
+    const [issuanceRows, currentStockRows, existingForecasts, setting, preferredSuppliers, forecastParams] =
+        await Promise.all([
+            db.rMIssuance.groupBy({
+                by: ["rm_id", "year", "month"] as ["rm_id", "year", "month"],
+                _sum: { qty: true },
+                where: {
+                    rm_id: { in: rmIds },
+                    OR: histPeriods.map((p) => ({
+                        year: p.year,
+                        month: p.month,
+                    })),
+                },
+            }),
+            db.rMStock.groupBy({
+                by: ["rm_id"] as ["rm_id"],
+                _sum: { qty: true },
+                where: {
+                    rm_id: { in: rmIds },
+                    period_month: monthDate(start_year, start_month),
+                },
+            }),
+            db.rMForecast.findMany({
+                where: {
+                    rm_id: { in: rmIds },
+                    OR: monthsRange.map((m) => ({
+                        year: m.year,
+                        month: m.month,
+                    })),
+                },
+                select: {
+                    rm_id: true,
+                    month: true,
+                    year: true,
+                    additional_ratio: true,
+                },
+            }),
+            getRunSetting(db),
+            db.supplierMaterial.findMany({
+                where: { raw_material_id: { in: rmIds }, is_preferred: true },
+            }),
+            db.rawMaterialForecastParam.findMany({
+                where: { rm_id: { in: rmIds } },
+            }),
+        ]);
+
+    const issuanceMap = new Map<string, number>();
+    for (const row of issuanceRows) {
+        issuanceMap.set(`${row.rm_id}|${row.year}|${row.month}`, Number(row._sum.qty ?? 0));
+    }
+    const stockMap = new Map<string, number>(
+        currentStockRows.map((r) => [r.rm_id, Number(r._sum.qty ?? 0)] as [string, number]),
+    );
+    const addRatioMap = new Map<string, number>();
+    for (const f of existingForecasts) {
+        addRatioMap.set(`${f.rm_id}|${f.month}|${f.year}`, Number(f.additional_ratio ?? 0));
+    }
+    const leadTimeMap = new Map<string, number>();
+    for (const sm of preferredSuppliers) {
+        if (sm.lead_time !== null) leadTimeMap.set(sm.raw_material_id, sm.lead_time);
+    }
+    const zValueMap = new Map<string, number>();
+    for (const fp of forecastParams) {
+        if (fp.z_value !== null) zValueMap.set(fp.rm_id, Number(fp.z_value));
+    }
+
+    const { batch, ssSeed, skippedRmIds, skippedReasons } = prepareRmRunCandidates({
+        rms,
+        isTargetedRun: Boolean(rm_slug),
+        anchor,
+        histPeriods,
+        monthsRange,
+        horizon,
+        modelUsed: model_used,
+        useLeadTime: setting.use_lead_time,
+        issuanceMap,
+        stockMap,
+        leadTimeMap,
+        zValueMap,
+    });
+
+    if (batch.length === 0) {
+        const allRatioOverflow = skippedRmIds.every(
+            (code) => skippedReasons.get(code) === "SYSTEM_RATIO_OUT_OF_RANGE",
+        );
+        if (allRatioOverflow) {
+            throw new BadRequestError(
+                `Semua RM dilewati karena system ratio di luar batas ${SYSTEM_RATIO_MIN} sampai ${SYSTEM_RATIO_MAX} (${skippedRmIds.length} RM)`,
+            );
+        }
+        throw new BadRequestError(
+            `Tidak ada data issuance pada bulan anchor ${anchor.month}/${anchor.year}`,
+        );
+    }
+
+    const generatedIn = new Date();
+    generatedIn.setUTCHours(0, 0, 0, 0);
+    const generatedInStr = generatedIn.toISOString().slice(0, 10);
+
+    const rmIdsForRun = [...new Set(batch.map((r) => r.rm_id))].sort();
+    const rowsByRm = groupRmRowsByRm(batch);
+
+    let processedRecordCount = 0;
+    let processedRmCount = 0;
+
+    let firstChunkError: unknown = null;
+    for (let i = 0; i < rmIdsForRun.length; i += FORECAST_RUN_CHUNK_SIZE) {
+        const chunk = rmIdsForRun.slice(i, i + FORECAST_RUN_CHUNK_SIZE);
+        try {
+            const chunkResult = await db.$transaction(
+                (tx) =>
+                    processRmRunChunk({
+                        tx,
+                        chunkRmIds: chunk,
+                        isTargetedRun: Boolean(rm_slug),
+                        rowsByRm,
+                        safetyStockSeeds: ssSeed,
+                        existingAdditionalRatios: addRatioMap,
+                        monthsRange,
+                        startMonth: start_month,
+                        startYear: start_year,
+                        generatedIn: generatedInStr,
+                        actorEmail,
+                    }),
+                { timeout: FORECAST_RUN_TRANSACTION_TIMEOUT_MS },
+            );
+            processedRecordCount += chunkResult.recordCount;
+            processedRmCount += chunkResult.rmCount;
+            for (const skippedId of chunkResult.skippedRmIds) {
+                const skippedRm = rms.find((r) => r.id === skippedId);
+                skippedRmIds.push(skippedRm?.barcode ?? skippedId);
+            }
+        } catch (err) {
+            if (rm_slug && err instanceof NotFoundError) throw err;
+            firstChunkError = err;
+            break;
+        }
+    }
+
+    if (firstChunkError) {
+        throw new Error(
+            `Forecast global run RM gagal pada sebagian RM (sudah tersimpan ${processedRecordCount} record / ${processedRmCount} RM): ${
+                firstChunkError instanceof Error ? firstChunkError.message : String(firstChunkError)
+            }`,
+        );
+    }
+
+    return {
+        message: `Forecast RM berhasil disimpan: ${processedRecordCount} record.`,
+        processed_rm_count: processedRmCount,
+        processed_record_count: processedRecordCount,
+        skipped_rm_count: skippedRmIds.length,
+        skipped_rms: skippedRmIds,
+    };
+};
