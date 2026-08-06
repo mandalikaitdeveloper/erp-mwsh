@@ -12,6 +12,7 @@ import {
 import {
     bulkUpsertRawMaterials,
     bulkUpsertSupplierMaterials,
+    bulkUpsertRMForecastParams,
     chunkArray,
 } from "../bulk/bulk.upsert.js";
 import {
@@ -108,6 +109,7 @@ export async function processRMImportJob(
                         tx, chunk, mode, categoryMap, unitMap, actorEmail,
                     );
                     await bulkUpsertSupplierMaterials(tx, result.upserted, chunk, supplierMap);
+                    await bulkUpsertRMForecastParams(tx, result.upserted, chunk);
                     return result;
                 }, { maxWait: 10000, timeout: 60000 });
 

@@ -239,3 +239,38 @@ export async function bulkUpsertSupplierMaterials(
             updated_at   = NOW()
     `;
 }
+
+// z_value lives on raw_material_forecast_params (1:1 via rm_id), not on
+// raw_materials itself — a row is only touched when the import cell was
+// actually filled in, same "only if present" contract create()/update()
+// use for the single-record form path (rm.service.ts).
+export async function bulkUpsertRMForecastParams(
+    db: PrismaClient | Prisma.TransactionClient,
+    upserted: UpsertedRM[],
+    chunk: RMImportPreviewRow[],
+): Promise<void> {
+    if (upserted.length === 0) return;
+
+    const rowMap = new Map(chunk.map((r) => [r.barcode, r]));
+
+    const withZValue = upserted.filter((u) => {
+        const row = rowMap.get(u.barcode);
+        return row?.z_value != null;
+    });
+
+    if (withZValue.length === 0) return;
+
+    const now = new Date();
+    const paramValues = withZValue.map((u) => {
+        const row = rowMap.get(u.barcode)!;
+        return Prisma.sql`(${u.id}, ${row.z_value}, ${now}, ${now})`;
+    });
+
+    await db.$executeRaw`
+        INSERT INTO raw_material_forecast_params (rm_id, z_value, created_at, updated_at)
+        VALUES ${Prisma.join(paramValues)}
+        ON CONFLICT (rm_id) DO UPDATE SET
+            z_value    = EXCLUDED.z_value,
+            updated_at = NOW()
+    `;
+}
