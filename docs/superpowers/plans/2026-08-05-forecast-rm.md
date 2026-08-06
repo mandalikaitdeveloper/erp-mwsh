@@ -1823,6 +1823,8 @@ git commit -m "feat(forecast): tambah read flow (list+detail) Forecast RM"
 
 Straight port of `forecast.mutation.shared.ts` — no behavioral divergence from FG here (the lead-time/z-value logic only affects the *run* flow, not manual adjustment of an already-computed `final_forecast`/`add_ss_ratio`). Field renames only: `fg_id`→`rm_id`, `finishGood`→`rawMaterial`, `forecast`→`rMForecast`, `fGSafetyStock`→`rMSafetyStock`, `fGStock`→`rMStock`, `fg_slug`→`rm_slug`.
 
+**Why this file is written out in full instead of `cp` + `sed` (unlike Tasks 17/18/21/22's FE ports):** this file's renames touch raw SQL string literals (`"forecasts"` → `"rm_forecasts"`, `fg_id` → `rm_id` inside `$queryRaw` template strings) and Prisma client property names (`Prisma.ForecastUpdateManyMutationInput` → `Prisma.RMForecastUpdateManyMutationInput`). A wrong substitution in either still compiles cleanly — TypeScript can't see inside a SQL string, and a stale Prisma type only fails at `tsc` time if the shape actually diverges — so it can silently query the wrong table/column instead of erroring. The FE ports' mistakes get caught by `tsc`/tests every time; these wouldn't be. Before using the content below, diff it against the *current* `forecast.mutation.shared.ts` — if that file has changed since this plan was written, prefer its current structure over this snapshot.
+
 - [ ] **Step 1: Write the failing test — the FINALIZED-lock invariant**
 
 This is the one behavior worth a dedicated regression test (it is the trickiest invariant in the ported code — a manual update must never succeed against a finalized period):
@@ -2069,6 +2071,8 @@ git commit -m "feat(forecast): tambah mutation flow (manual override, safety rat
 
 Port of `forecast.reset.shared.ts`. Note: `forecast.period.utils.ts`'s `periodForward`/`resettablePeriod`/`buildForecastKeyWhere`/`buildSafetyStockResetWhere` are typed against `Prisma.ForecastWhereInput`/`Prisma.FGSafetyStockWhereInput` specifically — they do not type-check against `RMForecast`/`RMSafetyStock`. Only `monthDate`/`shiftMonth` (untyped, pure date math) are reused from that file; the four `Forecast`-typed helpers get RM-typed twins defined locally in this file (small enough — 4 functions, ~20 lines — not worth a separate `rm-forecast.period.utils.ts` for a single consumer).
 
+**Written out in full, not `cp` + `sed`** — same reasoning as Task 10: raw SQL table names (`"rm_forecasts"`) and Prisma types (`Prisma.RMForecastWhereInput`, `Prisma.RMSafetyStockWhereInput`) are compile-invisible if a substitution goes wrong. Diff against the current `forecast.reset.shared.ts` before use; prefer its current shape if it has drifted since this plan was written.
+
 - [ ] **Step 1: Write the failing test**
 
 ```ts
@@ -2245,6 +2249,8 @@ git commit -m "feat(forecast): tambah reset flow (delete period, reset per-RM, b
 - Create: `apps/api/src/modules/application/forecast/rm/rm-forecast.route.ts`
 
 Thin re-export/wiring layer — no test file (behavior is already covered by Tasks 8–11's unit tests and Task 16's route/RBAC integration tests).
+
+**Also kept as full body, not `cp` + `sed`** — tried it during plan verification and it wasn't a clean win like Tasks 17/18/21/22 were: FG's `forecast.service.ts` re-exports `buildSafetyStockResetWhere` from `forecast.period.utils.js`, but Task 11 put the RM-typed equivalent (`buildSafetyStockRmResetWhere`) directly inside `rm-forecast.reset.shared.ts`, not a separate period-utils file — a blind `cp`+sed produces an import pointing at a file that doesn't exist in this plan's layout. That's a structural mismatch to fix by hand regardless, on top of the same BSD-sed `\b`-doesn't-match gotcha Task 22 hit. Given the fix-up cost was comparable to writing it directly, the content below is the reviewed, correct version — no cp recipe provided for this task.
 
 - [ ] **Step 1: `rm-forecast.schema.ts`** — re-export from `@erp/shared`, matching `forecast.schema.ts`'s pattern:
 
@@ -3264,131 +3270,62 @@ describe("forecastRmService", () => {
 Run: `cd apps/web && bunx vitest run src/test/forecast/rm/rm.service.test.ts`
 Expected: FAIL — module not found.
 
-- [ ] **Step 3: Write `rm.service.ts`**
+- [ ] **Step 3: `cp` + `sed` — `rm.service.ts`**
 
-Port of `apps/web/src/features/forecast/forecast.service.ts`, `BASE = "/forecast/rm"`, `fg_slug`→`rm_slug`, DTOs from `@erp/shared/forecast/rm`:
+This exact pipeline was run against the current `forecast.service.ts` and diff-verified (whitespace-only delta, matching that file's real indent style — do not hand-retype instead of running this):
 
-```ts
-// apps/web/src/features/forecast/rm/rm.service.ts
-import { apiFetch } from "@/lib/api";
-import type { PaginatedResponse } from "@erp/shared";
-import {
-  QueryForecastRmSchema,
-  type RequestForecastRmDTO,
-  type QueryForecastRmDTO,
-  type ResponseForecastRmDTO,
-  type ResponseForecastRmRunEnqueueDTO,
-  type ResponseForecastRmRunStatusDTO,
-  type ResponseForecastRmMutationDTO,
-  type ResponseForecastRmCountDTO,
-  type ResponseForecastRmResetDTO,
-} from "@erp/shared/forecast/rm";
+```bash
+cp apps/web/src/features/forecast/forecast.service.ts apps/web/src/features/forecast/rm/rm.service.ts
 
-const BASE = "/forecast/rm";
-
-type QueryParams = Record<string, string | number | boolean | null | undefined>;
-const toParams = (query: QueryForecastRmDTO): QueryParams => {
-  const parsed = QueryForecastRmSchema.parse(query);
-  return {
-    search: parsed.search,
-    status: parsed.status,
-    sortBy: parsed.sortBy,
-    sortOrder: parsed.sortOrder,
-    page: parsed.page,
-    take: parsed.take,
-    horizon: parsed.horizon,
-    start_month: parsed.start_month,
-    start_year: parsed.start_year,
-    month: parsed.month,
-    year: parsed.year,
-  };
-};
-
-export const list = (params: QueryForecastRmDTO): Promise<PaginatedResponse<ResponseForecastRmDTO, QueryForecastRmDTO>> =>
-  apiFetch<PaginatedResponse<ResponseForecastRmDTO, QueryForecastRmDTO>>(BASE, { searchParams: toParams(params) });
-
-export const run = (
-  body: Pick<RequestForecastRmDTO, "rm_slug" | "horizon" | "model_used"> & Required<Pick<RequestForecastRmDTO, "start_month" | "start_year">>,
-): Promise<ResponseForecastRmRunEnqueueDTO> => apiFetch<ResponseForecastRmRunEnqueueDTO>(`${BASE}/run`, { method: "POST", json: body });
-
-export const getRunStatus = (jobId: string): Promise<ResponseForecastRmRunStatusDTO> =>
-  apiFetch<ResponseForecastRmRunStatusDTO>(`${BASE}/run/${encodeURIComponent(jobId)}`);
-
-export const manualUpdate = (
-  body: Required<Pick<RequestForecastRmDTO, "rm_slug" | "month" | "year">> &
-    (
-      | { final_forecast: NonNullable<RequestForecastRmDTO["final_forecast"]>; additional_ratio?: never }
-      | { final_forecast?: never; additional_ratio: NonNullable<RequestForecastRmDTO["additional_ratio"]> }
-    ),
-): Promise<ResponseForecastRmMutationDTO> => apiFetch<ResponseForecastRmMutationDTO>(`${BASE}/manual-update`, { method: "PATCH", json: body });
-
-export const upsertSafetyRatio = (
-  body: Required<Pick<RequestForecastRmDTO, "rm_slug" | "month" | "year" | "add_ss_ratio">>,
-): Promise<ResponseForecastRmMutationDTO> => apiFetch<ResponseForecastRmMutationDTO>(`${BASE}/safety-ratio`, { method: "PATCH", json: body });
-
-export const finalize = (body: Required<Pick<RequestForecastRmDTO, "month" | "year">>): Promise<ResponseForecastRmCountDTO> =>
-  apiFetch<ResponseForecastRmCountDTO>(`${BASE}/finalize`, { method: "PATCH", json: body });
-
-export const deleteByPeriod = (params: Required<Pick<QueryForecastRmDTO, "month" | "year">>): Promise<ResponseForecastRmResetDTO> =>
-  apiFetch<ResponseForecastRmResetDTO>(`${BASE}/period`, { method: "DELETE", searchParams: toParams(params) });
-
-export const resetByRm = (rm_slug: string, params: Required<Pick<QueryForecastRmDTO, "month" | "year">>): Promise<ResponseForecastRmResetDTO> =>
-  apiFetch<ResponseForecastRmResetDTO>(`${BASE}/reset/${encodeURIComponent(rm_slug)}`, { method: "DELETE", searchParams: toParams(params) });
-
-export const bulkReset = (body: Required<Pick<RequestForecastRmDTO, "rm_slugs" | "month" | "year">>): Promise<ResponseForecastRmResetDTO> =>
-  apiFetch<ResponseForecastRmResetDTO>(`${BASE}/bulk-reset`, { method: "PATCH", json: body });
+sed -i '' \
+  -e 's/@erp\/shared\/forecast\/forecast\.schema/@erp\/shared\/forecast\/rm/g' \
+  -e 's/ResponseForecastRunEnqueueDTO/ResponseForecastRmRunEnqueueDTO/g' \
+  -e 's/ResponseForecastRunStatusDTO/ResponseForecastRmRunStatusDTO/g' \
+  -e 's/ResponseForecastMutationDTO/ResponseForecastRmMutationDTO/g' \
+  -e 's/ResponseForecastCountDTO/ResponseForecastRmCountDTO/g' \
+  -e 's/ResponseForecastResetDTO/ResponseForecastRmResetDTO/g' \
+  -e 's/ResponseForecastDTO/ResponseForecastRmDTO/g' \
+  -e 's/QueryForecastSchema/QueryForecastRmSchema/g' \
+  -e 's/QueryForecastDTO/QueryForecastRmDTO/g' \
+  -e 's/RequestForecastDTO/RequestForecastRmDTO/g' \
+  -e 's/fg_slug/rm_slug/g' \
+  -e 's/resetByFg/resetByRm/g' \
+  -e 's#const BASE = "/forecast";#const BASE = "/forecast/rm";#' \
+  -e 's#// apps/web/src/features/forecast/forecast.service.ts#// apps/web/src/features/forecast/rm/rm.service.ts#' \
+  apps/web/src/features/forecast/rm/rm.service.ts
 ```
 
-- [ ] **Step 4: Write `rm.queries.ts`**
+Order matters for the `ResponseForecast*DTO` lines — longest/most-specific names first, so e.g. `ResponseForecastRunEnqueueDTO` gets its own full match before the bare `ResponseForecastDTO` pattern would otherwise partially clobber it.
 
-Port of `forecast.queries.ts`:
+- [ ] **Step 4: `cp` + `sed` — `rm.queries.ts`**
 
-```ts
-// apps/web/src/features/forecast/rm/rm.queries.ts
-import { queryOptions } from "@tanstack/react-query";
-import * as forecastRmService from "./rm.service";
-import type { QueryForecastRmDTO } from "@erp/shared/forecast/rm";
+Also verified end-to-end against the current `forecast.queries.ts`:
 
-export const forecastRmKeys = {
-  all: ["forecast-rm"] as const,
-  list: (params: QueryForecastRmDTO) => [...forecastRmKeys.all, "list", params] as const,
-  runStatus: (jobId: string) => [...forecastRmKeys.all, "run", jobId] as const,
-};
+```bash
+cp apps/web/src/features/forecast/forecast.queries.ts apps/web/src/features/forecast/rm/rm.queries.ts
 
-export function getCurrentPeriod(now: Date = new Date()): { month: number; year: number } {
-  return { month: now.getMonth() + 1, year: now.getFullYear() };
-}
-
-export function normalizeForecastRmQuery(params: QueryForecastRmDTO, now: Date = new Date()): QueryForecastRmDTO {
-  const current = getCurrentPeriod(now);
-  return {
-    ...params,
-    page: params.page ?? 1,
-    take: params.take ?? 25,
-    sortBy: params.sortBy ?? "code",
-    sortOrder: params.sortOrder ?? "asc",
-    horizon: params.horizon ?? 4,
-    start_month: params.start_month ?? current.month,
-    start_year: params.start_year ?? current.year,
-  };
-}
-
-export const forecastRmQueries = {
-  list: (params: QueryForecastRmDTO) =>
-    queryOptions({ queryKey: forecastRmKeys.list(params), queryFn: () => forecastRmService.list(params) }),
-  runStatus: (jobId: string) =>
-    queryOptions({
-      queryKey: forecastRmKeys.runStatus(jobId),
-      queryFn: () => forecastRmService.getRunStatus(jobId),
-      refetchInterval: (query) => {
-        const state = query.state.data?.state;
-        return state === "completed" || state === "failed" ? false : 1500;
-      },
-    }),
-};
+sed -i '' \
+  -e 's/@erp\/shared\/forecast\/forecast\.schema/@erp\/shared\/forecast\/rm/g' \
+  -e 's/forecastService/forecastRmService/g' \
+  -e 's#\./forecast\.service#./rm.service#' \
+  -e 's/forecastKeys/forecastRmKeys/g' \
+  -e 's/\["forecast"\]/["forecast-rm"]/' \
+  -e 's/normalizeForecastQuery/normalizeForecastRmQuery/g' \
+  -e 's/forecastQueries/forecastRmQueries/g' \
+  -e 's/QueryForecastDTO/QueryForecastRmDTO/g' \
+  -e 's#// apps/web/src/features/forecast/forecast.queries.ts#// apps/web/src/features/forecast/rm/rm.queries.ts#' \
+  apps/web/src/features/forecast/rm/rm.queries.ts
 ```
 
-Note: `forecastRmKeys.all` is `["forecast-rm"]`, deliberately distinct from FG's `["forecast"]` — so `invalidateQueries({ queryKey: forecastRmKeys.all })` (Task 18) never touches FG's cache and vice versa.
+`forecastRmKeys.all` ends up `["forecast-rm"]`, deliberately distinct from FG's `["forecast"]` — so `invalidateQueries({ queryKey: forecastRmKeys.all })` (Task 18) never touches FG's cache and vice versa.
+
+- [ ] **Step 4b: Read both output files and confirm no leftover `fg`/bare-`Forecast` tokens**
+
+```bash
+grep -n "fg_slug\|fg_id" apps/web/src/features/forecast/rm/rm.service.ts apps/web/src/features/forecast/rm/rm.queries.ts
+```
+
+Expected: no matches. If any print, the sed run above didn't apply cleanly (e.g. ran against a `forecast.service.ts` that has drifted from the version this recipe was verified against) — resolve by hand before continuing, using the field/type renames listed in the sed commands as the reference mapping.
 
 - [ ] **Step 5: Run test to verify it passes**
 
@@ -3458,278 +3395,84 @@ describe("useActionRunForecastRm", () => {
 Run: `cd apps/web && bunx vitest run src/test/forecast/rm/use.rm.test.ts`
 Expected: FAIL — module not found.
 
-- [ ] **Step 3: Write `use.rm.ts`**
+- [ ] **Step 3: `cp` + `sed` — `use.rm.ts`**
 
-```ts
-// apps/web/src/features/forecast/rm/use.rm.ts
-import { useEffect, useState, useCallback, useMemo, useRef } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useNavigate, useSearch } from "@tanstack/react-router";
-import { useSetAtom } from "jotai";
-import { useDebounce } from "@/shared/hooks";
-import { notificationAtom, errorAtom } from "@/shared/store";
-import { ApiClientError } from "@/lib/api";
-import {
-  QueryForecastRmSchema,
-  type QueryForecastRmDTO,
-  type RequestForecastRmDTO,
-  type ResponseForecastRmRunEnqueueDTO,
-  type ResponseForecastRmCountDTO,
-  type ResponseForecastRmResetDTO,
-  type ResponseForecastRmMutationDTO,
-} from "@erp/shared/forecast/rm";
-import type { z } from "zod";
-import { forecastRmQueries, forecastRmKeys, getCurrentPeriod } from "./rm.queries";
-import * as forecastRmService from "./rm.service";
+Verified end-to-end (twice — the first pass left message-string/`FG` leftovers listed in Step 3b below, caught by the grep check and folded into this sed run) against the current `use.forecast.ts`:
 
-const ROUTE_ID = "/(application)/forecast/rm";
-const ROUTE_PATH = "/forecast/rm";
+```bash
+cp apps/web/src/features/forecast/use.forecast.ts apps/web/src/features/forecast/rm/use.rm.ts
 
-/* ─── READ ──────────────────────────────────────────────────────────────── */
-
-export function useForecastRm(params: QueryForecastRmDTO) {
-  const list = useQuery(forecastRmQueries.list(params));
-  return { forecasts: list.data, isLoading: list.isLoading, isError: list.isError, isFetching: list.isFetching, refetch: list.refetch };
-}
-
-export function useForecastRmQuery(params: QueryForecastRmDTO) {
-  const query = useForecastRm(params);
-  return { data: query.forecasts?.items ?? [], meta: query.forecasts, ...query };
-}
-
-/* ─── TABLE STATE ─────────────────────────────────────────────────────────── */
-
-export function useForecastRmTableState() {
-  const navigate = useNavigate({ from: ROUTE_PATH });
-  const search = useSearch({ from: ROUTE_ID }) as z.infer<typeof QueryForecastRmSchema>;
-
-  const patch = useCallback((next: Partial<QueryForecastRmDTO>) => navigate({ search: (prev) => ({ ...prev, ...next }) }), [navigate]);
-
-  const urlSearch = search.search ?? "";
-  const [searchInput, setSearchInput] = useState(urlSearch);
-  const observedUrlSearch = useRef(urlSearch);
-  const selfNavigationSearch = useRef<string | null>(null);
-  const externalSyncSearch = useRef<string | null>(null);
-  const debouncedSearch = useDebounce(searchInput, 500);
-  const setSearch = useCallback((value: string) => {
-    externalSyncSearch.current = null;
-    setSearchInput(value);
-  }, []);
-
-  useEffect(() => {
-    if (urlSearch === observedUrlSearch.current) return;
-    observedUrlSearch.current = urlSearch;
-    if (urlSearch === selfNavigationSearch.current) {
-      selfNavigationSearch.current = null;
-      return;
-    }
-    selfNavigationSearch.current = null;
-    externalSyncSearch.current = urlSearch;
-    setSearchInput(urlSearch);
-  }, [urlSearch]);
-
-  useEffect(() => {
-    if (externalSyncSearch.current !== null) {
-      if (debouncedSearch === externalSyncSearch.current) externalSyncSearch.current = null;
-      return;
-    }
-    if (debouncedSearch === urlSearch) return;
-    selfNavigationSearch.current = debouncedSearch;
-    patch({ search: debouncedSearch || undefined, page: 1 });
-  }, [debouncedSearch, urlSearch, patch]);
-
-  const sortBy = search.sortBy ?? "code";
-  const sortOrder = search.sortOrder ?? "asc";
-  const onSort = useCallback(
-    (key: string) => {
-      const nextSortBy = key as QueryForecastRmDTO["sortBy"];
-      const nextSortOrder = sortBy === key && sortOrder === "asc" ? "desc" : "asc";
-      patch({ sortBy: nextSortBy, sortOrder: nextSortOrder, page: 1 });
-    },
-    [sortBy, sortOrder, patch],
-  );
-
-  const horizon = search.horizon ?? 4;
-  const currentPeriod = getCurrentPeriod();
-  const start_month = search.start_month ?? currentPeriod.month;
-  const start_year = search.start_year ?? currentPeriod.year;
-
-  const setStatus = useCallback((status: QueryForecastRmDTO["status"] | null) => patch({ status: status ?? undefined, page: 1 }), [patch]);
-  const setPageSize = useCallback((take: number) => patch({ take, page: 1 }), [patch]);
-  const setHorizon = useCallback((horizon: number) => patch({ horizon, page: 1 }), [patch]);
-  const setStartPeriod = useCallback((start_month: number, start_year: number) => patch({ start_month, start_year, page: 1 }), [patch]);
-
-  const queryParams = useMemo<z.infer<typeof QueryForecastRmSchema>>(
-    () => ({
-      page: search.page ?? 1,
-      take: search.take ?? 25,
-      search: search.search ?? undefined,
-      sortBy,
-      sortOrder,
-      horizon: search.horizon ?? 4,
-      start_month: search.start_month ?? undefined,
-      start_year: search.start_year ?? undefined,
-      status: search.status,
-      month: search.month,
-      year: search.year,
-    }),
-    [search, sortBy, sortOrder],
-  );
-
-  return {
-    search: searchInput, setSearch, sortBy, sortOrder, onSort,
-    status: search.status, setStatus, queryParams, horizon, start_month, start_year,
-    setPage: (p: number) => patch({ page: p }), setPageSize, setHorizon, setStartPeriod,
-  };
-}
-
-/* ─── CACHE INVALIDATION ──────────────────────────────────────────────────── */
-
-function useInvalidateForecastRm() {
-  const qc = useQueryClient();
-  return () => qc.invalidateQueries({ queryKey: forecastRmKeys.all, type: "all" });
-}
-
-/* ─── ACTION ──────────────────────────────────────────────────────────────── */
-
-export function useActionRunForecastRm() {
-  const setNotif = useSetAtom(notificationAtom);
-  const setError = useSetAtom(errorAtom);
-  const [jobId, setJobId] = useState<string | null>(null);
-  const mutation = useMutation<
-    ResponseForecastRmRunEnqueueDTO,
-    ApiClientError,
-    Pick<RequestForecastRmDTO, "rm_slug" | "horizon" | "model_used"> & Required<Pick<RequestForecastRmDTO, "start_month" | "start_year">>
-  >({
-    mutationKey: ["forecast-rm", "run"],
-    mutationFn: (body) => forecastRmService.run(body),
-    onSuccess: (data) => {
-      setJobId(data.jobId);
-      setNotif({ title: "Run Forecast RM", message: "Forecast RM run masuk antrean" });
-    },
-    onError: (err) => setError({ message: err.message || "Gagal menjalankan forecast RM" }),
-  });
-  const clearJob = useCallback(() => setJobId(null), []);
-  return { ...mutation, jobId, clearJob };
-}
-
-export function useForecastRmRunStatus(jobId: string | null) {
-  return useQuery({ ...forecastRmQueries.runStatus(jobId ?? ""), enabled: jobId !== null });
-}
-
-export function useActionFinalizeForecastRm() {
-  const setNotif = useSetAtom(notificationAtom);
-  const setError = useSetAtom(errorAtom);
-  const invalidate = useInvalidateForecastRm();
-  return useMutation<ResponseForecastRmCountDTO, ApiClientError, Required<Pick<RequestForecastRmDTO, "month" | "year">>>({
-    mutationKey: ["forecast-rm", "finalize"],
-    mutationFn: (body) => forecastRmService.finalize(body),
-    onSuccess: (data) => {
-      setNotif({ title: "Finalize", message: `${data.count} periode RM di-lock` });
-      invalidate();
-    },
-    onError: (err) => setError({ message: err.message || "Gagal finalize periode RM" }),
-  });
-}
-
-export function useActionDeleteForecastRmPeriod() {
-  const setNotif = useSetAtom(notificationAtom);
-  const setError = useSetAtom(errorAtom);
-  const invalidate = useInvalidateForecastRm();
-  return useMutation<ResponseForecastRmResetDTO, ApiClientError, Required<Pick<QueryForecastRmDTO, "month" | "year">>>({
-    mutationKey: ["forecast-rm", "delete-period"],
-    mutationFn: (params) => forecastRmService.deleteByPeriod(params),
-    onSuccess: () => {
-      setNotif({ title: "Hapus Periode", message: "Forecast RM periode dihapus" });
-      invalidate();
-    },
-    onError: (err) => setError({ message: err.message || "Gagal menghapus periode RM" }),
-  });
-}
-
-export function useActionResetForecastRm() {
-  const setNotif = useSetAtom(notificationAtom);
-  const setError = useSetAtom(errorAtom);
-  const invalidate = useInvalidateForecastRm();
-  return useMutation<ResponseForecastRmResetDTO, ApiClientError, { rm_slug: string; month: number; year: number }>({
-    mutationKey: ["forecast-rm", "reset"],
-    mutationFn: ({ rm_slug, month, year }) => forecastRmService.resetByRm(rm_slug, { month, year }),
-    onSuccess: (data) => {
-      setNotif({
-        title: "Reset Forecast RM",
-        message: data.skipped_count > 0 ? "Periode ini sudah finalized, tidak ada yang direset" : "Data forecast RM ini direset",
-      });
-      invalidate();
-    },
-    onError: (err) => setError({ message: err.message || "Gagal reset forecast RM" }),
-  });
-}
-
-export function useActionBulkResetForecastRm() {
-  const setNotif = useSetAtom(notificationAtom);
-  const setError = useSetAtom(errorAtom);
-  const invalidate = useInvalidateForecastRm();
-  return useMutation<ResponseForecastRmResetDTO, ApiClientError, Required<Pick<RequestForecastRmDTO, "rm_slugs" | "month" | "year">>>({
-    mutationKey: ["forecast-rm", "bulk-reset"],
-    mutationFn: (body) => forecastRmService.bulkReset(body),
-    onSuccess: (data) => {
-      setNotif({
-        title: "Bulk Reset",
-        message: data.skipped_count > 0 ? `${data.forecast} forecast RM direset, ${data.skipped_count} RM dilewati (sudah finalized)` : `${data.forecast} forecast RM direset`,
-      });
-      invalidate();
-    },
-    onError: (err) => setError({ message: err.message || "Gagal bulk reset forecast RM" }),
-  });
-}
-
-/* ─── WRITE ───────────────────────────────────────────────────────────────── */
-
-export function useFormForecastRmManualUpdate() {
-  const setNotif = useSetAtom(notificationAtom);
-  const setError = useSetAtom(errorAtom);
-  const invalidate = useInvalidateForecastRm();
-  return useMutation<
-    ResponseForecastRmMutationDTO,
-    ApiClientError,
-    Required<Pick<RequestForecastRmDTO, "rm_slug" | "month" | "year">> &
-      (
-        | { final_forecast: NonNullable<RequestForecastRmDTO["final_forecast"]>; additional_ratio?: never }
-        | { final_forecast?: never; additional_ratio: NonNullable<RequestForecastRmDTO["additional_ratio"]> }
-      )
-  >({
-    mutationKey: ["forecast-rm", "manual-update"],
-    mutationFn: (body) => forecastRmService.manualUpdate(body),
-    onSuccess: () => {
-      setNotif({ title: "Manual Override", message: "Forecast RM diperbarui" });
-      invalidate();
-    },
-    onError: (err) => setError({ message: err.message || "Gagal memperbarui forecast RM" }),
-  });
-}
-
-export function useFormForecastRmSafetyRatio() {
-  const setNotif = useSetAtom(notificationAtom);
-  const setError = useSetAtom(errorAtom);
-  const invalidate = useInvalidateForecastRm();
-  return useMutation<ResponseForecastRmMutationDTO, ApiClientError, Required<Pick<RequestForecastRmDTO, "rm_slug" | "month" | "year" | "add_ss_ratio">>>({
-    mutationKey: ["forecast-rm", "safety-ratio"],
-    mutationFn: (body) => forecastRmService.upsertSafetyRatio(body),
-    onSuccess: () => {
-      setNotif({ title: "%SAFETY", message: "Safety ratio RM diperbarui" });
-      invalidate();
-    },
-    onError: (err) => setError({ message: err.message || "Gagal memperbarui safety ratio RM" }),
-  });
-}
+sed -i '' \
+  -e 's/@erp\/shared\/forecast\/forecast\.schema/@erp\/shared\/forecast\/rm/g' \
+  -e 's/ResponseForecastRunEnqueueDTO/ResponseForecastRmRunEnqueueDTO/g' \
+  -e 's/ResponseForecastCountDTO/ResponseForecastRmCountDTO/g' \
+  -e 's/ResponseForecastResetDTO/ResponseForecastRmResetDTO/g' \
+  -e 's/ResponseForecastMutationDTO/ResponseForecastRmMutationDTO/g' \
+  -e 's/QueryForecastSchema/QueryForecastRmSchema/g' \
+  -e 's/QueryForecastDTO/QueryForecastRmDTO/g' \
+  -e 's/RequestForecastDTO/RequestForecastRmDTO/g' \
+  -e 's/fg_slug/rm_slug/g' \
+  -e 's/from "\.\/forecast\.queries"/from ".\/rm.queries"/' \
+  -e 's/from "\.\/forecast\.service"/from ".\/rm.service"/' \
+  -e 's/forecastService/forecastRmService/g' \
+  -e 's/forecastQueries/forecastRmQueries/g' \
+  -e 's/forecastKeys/forecastRmKeys/g' \
+  -e 's#/(application)/forecast/#/(application)/forecast/rm#' \
+  -e 's#"/forecast/"#"/forecast/rm"#' \
+  -e 's/useForecastQuery/useForecastRmQuery/g' \
+  -e 's/useForecastTableState/useForecastRmTableState/g' \
+  -e 's/useForecastRunStatus/useForecastRmRunStatus/g' \
+  -e 's/useActionRunForecast/useActionRunForecastRm/g' \
+  -e 's/useActionFinalizeForecast/useActionFinalizeForecastRm/g' \
+  -e 's/useActionDeleteForecastPeriod/useActionDeleteForecastRmPeriod/g' \
+  -e 's/useActionResetForecast/useActionResetForecastRm/g' \
+  -e 's/useActionBulkResetForecast/useActionBulkResetForecastRm/g' \
+  -e 's/useFormForecastManualUpdate/useFormForecastRmManualUpdate/g' \
+  -e 's/useFormForecastSafetyRatio/useFormForecastRmSafetyRatio/g' \
+  -e 's/useInvalidateForecast/useInvalidateForecastRm/g' \
+  -e 's/useForecast(/useForecastRm(/g' \
+  -e 's/resetByFg/resetByRm/g' \
+  -e 's/\["forecast", /["forecast-rm", /g' \
+  -e 's/"Run Forecast"/"Run Forecast RM"/' \
+  -e 's/"Forecast run masuk antrean"/"Forecast RM run masuk antrean"/' \
+  -e 's/"Gagal menjalankan forecast"/"Gagal menjalankan forecast RM"/' \
+  -e 's/"Forecast periode dihapus"/"Forecast RM periode dihapus"/' \
+  -e 's/"Reset Forecast"/"Reset Forecast RM"/' \
+  -e 's/Data forecast FG ini direset/Data forecast RM ini direset/' \
+  -e 's/"Gagal reset forecast"/"Gagal reset forecast RM"/' \
+  -e 's/forecast direset, \${data.skipped_count} FG dilewati/forecast RM direset, \${data.skipped_count} RM dilewati/' \
+  -e 's/forecast direset\`,/forecast RM direset\`,/' \
+  -e 's/"Gagal bulk reset forecast"/"Gagal bulk reset forecast RM"/' \
+  -e 's/"Forecast diperbarui"/"Forecast RM diperbarui"/' \
+  -e 's/"Gagal memperbarui forecast"/"Gagal memperbarui forecast RM"/' \
+  -e 's#// apps/web/src/features/forecast/use.forecast.ts#// apps/web/src/features/forecast/rm/use.rm.ts#' \
+  apps/web/src/features/forecast/rm/use.rm.ts
 ```
 
-- [ ] **Step 4: Run test to verify it passes**
+The identifier-renaming lines (top block) and the notification-message lines (bottom block, `"Run Forecast"` onward) are two separate concerns — the first is pure mechanical renaming, the second is deliberately touching user-facing Indonesian toast copy so it reads "... RM" instead of bare "...". Keep them as two visually distinct groups if this command is split up.
+
+- [ ] **Step 3b: Confirm no leftover bare `Forecast`/`forecast`/`FG` tokens**
+
+```bash
+grep -n "Forecast\|forecast\|\bFG\b" apps/web/src/features/forecast/rm/use.rm.ts | grep -v "ForecastRm\|forecastRm\|Forecast RM\|forecast rm\|forecast-rm\|forecasts\b\|final_forecast\|@erp/shared/forecast/rm"
+```
+
+Expected: no output. This exact check caught 12 leftover message-string occurrences during verification (all now covered by the sed commands above) — if it prints anything, the source file has drifted since this recipe was written; resolve by hand using the same "RM" wording pattern the surrounding lines already use.
+
+- [ ] **Step 4: Verify the exported function list matches**
+
+```bash
+grep -n "^export function\|^export const\|^function " apps/web/src/features/forecast/rm/use.rm.ts
+```
+
+Expected — exactly these 12 names, in this order: `useForecastRm`, `useForecastRmQuery`, `useForecastRmTableState`, `useInvalidateForecastRm` (not exported, local), `useActionRunForecastRm`, `useForecastRmRunStatus`, `useActionFinalizeForecastRm`, `useActionDeleteForecastRmPeriod`, `useActionResetForecastRm`, `useActionBulkResetForecastRm`, `useFormForecastRmManualUpdate`, `useFormForecastRmSafetyRatio`.
+
+- [ ] **Step 5: Run test to verify it passes**
 
 Run: `cd apps/web && bunx vitest run src/test/forecast/rm/use.rm.test.ts`
 Expected: PASS
 
-- [ ] **Step 5: Commit**
+- [ ] **Step 6: Commit**
 
 ```bash
 git add apps/web/src/features/forecast/rm/use.rm.ts apps/web/src/test/forecast/rm/use.rm.test.ts
@@ -3952,452 +3695,79 @@ describe("getForecastRmColumns", () => {
 Run: `cd apps/web && bunx vitest run src/test/forecast/rm/components/columns.test.tsx`
 Expected: FAIL — module not found.
 
-- [ ] **Step 3: Write `add-ratio-popover.tsx`**
+- [ ] **Step 3: `cp` + `sed` — `add-ratio-popover.tsx` and `forecast-month-cell.tsx`**
 
-Port `apps/web/src/features/forecast/components/add-ratio-popover.tsx` verbatim except: import `RequestForecastRmSchema` from `@erp/shared/forecast/rm`; props `fg_slug`/`fg_name`→`rm_slug`/`rm_name`; import `useFormForecastManualUpdate` → `useFormForecastRmManualUpdate` from `"../use.rm"`; mutate payload key `fg_slug`→`rm_slug`.
+Both verified against the current source; they share the same substitution set:
 
-```tsx
-// apps/web/src/features/forecast/rm/components/add-ratio-popover.tsx
-import { useEffect, useState } from "react";
-import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
-import { Percent, RotateCcw } from "lucide-react";
-import type { z } from "zod";
-import { RequestForecastRmSchema } from "@erp/shared/forecast/rm";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Form } from "@/components/ui/form/main";
-import { InputForm } from "@/components/ui/form/input";
-import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
-import { handleApiFormError } from "@/lib/utils/error";
-import { useFormForecastRmManualUpdate } from "../use.rm";
-import { formatQty } from "@/features/forecast/components/period-label";
-import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm";
+```bash
+cp apps/web/src/features/forecast/components/add-ratio-popover.tsx apps/web/src/features/forecast/rm/components/add-ratio-popover.tsx
+cp apps/web/src/features/forecast/components/forecast-month-cell.tsx apps/web/src/features/forecast/rm/components/forecast-month-cell.tsx
 
-const addRatioSchema = RequestForecastRmSchema.pick({ additional_ratio: true }).required();
-type AddRatioForm = z.infer<typeof addRatioSchema>;
+for f in apps/web/src/features/forecast/rm/components/add-ratio-popover.tsx apps/web/src/features/forecast/rm/components/forecast-month-cell.tsx; do
+  sed -i '' \
+    -e 's/@erp\/shared\/forecast\/forecast\.schema/@erp\/shared\/forecast\/rm/g' \
+    -e 's/ResponseForecastDTO/ResponseForecastRmDTO/g' \
+    -e 's/PERMISSIONS\.forecast\./PERMISSIONS.forecastRm./g' \
+    -e 's/fg_slug/rm_slug/g' \
+    -e 's/fg_name/rm_name/g' \
+    -e 's/fg_code/rm_code/g' \
+    -e 's#\./period-label#@/features/forecast/components/period-label#' \
+    -e 's#// apps/web/src/features/forecast/components/#// apps/web/src/features/forecast/rm/components/#' \
+    "$f"
+done
 
-type Props = {
-    rm_slug: string;
-    rm_name: string;
-    month: ResponseForecastRmDTO["monthly_data"][number];
-    children: React.ReactNode;
-};
-
-export function AddRatioPopover({ rm_slug, rm_name, month, children }: Props) {
-    const [open, setOpen] = useState(false);
-    const manualUpdate = useFormForecastRmManualUpdate();
-    const form = useForm<z.input<typeof addRatioSchema>, unknown, AddRatioForm>({
-        resolver: zodResolver(addRatioSchema),
-        defaultValues: { additional_ratio: month.additional_ratio },
-    });
-
-    useEffect(() => {
-        if (open) form.reset({ additional_ratio: month.additional_ratio });
-    }, [open, month.additional_ratio, form]);
-
-    const ratio = Number(form.watch("additional_ratio") ?? 0);
-    const effectiveRatio = month.is_actionable ? month.safety_stock_ratio + month.add_ss_ratio + ratio : ratio;
-    const previewFinal = Math.round(month.base_forecast * (1 + effectiveRatio / 100));
-
-    const onSubmit = form.handleSubmit((values) => {
-        if (month.status === "FINALIZED") return;
-        manualUpdate.mutate(
-            { rm_slug, month: month.month, year: month.year, additional_ratio: values.additional_ratio },
-            { onSuccess: () => setOpen(false), onError: (error) => handleApiFormError(error, form.setError) },
-        );
-    });
-
-    return (
-        <Popover open={open} onOpenChange={setOpen}>
-            <PopoverTrigger asChild>{children}</PopoverTrigger>
-            <PopoverContent side="top" align="center" className="w-72 overflow-hidden p-0" onOpenAutoFocus={(e) => e.preventDefault()}>
-                <div className="flex items-center gap-3 border-b border-border bg-muted/70 px-4 py-3">
-                    <div className="rounded-md bg-primary/10 p-2.5"><Percent className="h-4 w-4 text-primary" /></div>
-                    <div className="min-w-0">
-                        <p className="text-xs font-bold text-foreground">Penyesuaian Forecast RM</p>
-                        <p className="truncate text-[10px] font-medium text-muted-foreground">{rm_name} · {String(month.month).padStart(2, "0")}/{month.year}</p>
-                    </div>
-                </div>
-                <Form methods={form} onSubmit={onSubmit} className="space-y-4 px-4 py-4">
-                    <div className="flex items-end gap-2">
-                        <InputForm
-                            name="additional_ratio" control={form.control} label="Add Ratio"
-                            type="number" step="0.5" min={-100} max={999.99} autoFocus placeholder="0"
-                            suffix={<span className="text-xs font-bold text-muted-foreground">%</span>}
-                            error={form.formState.errors.additional_ratio}
-                        />
-                        {ratio !== 0 && (
-                            <Button type="button" variant="outline" size="icon" aria-label="Reset Add Ratio"
-                                onClick={() => form.setValue("additional_ratio", 0, { shouldValidate: true })}
-                                className="size-9 shrink-0 text-muted-foreground hover:border-destructive/25 hover:bg-destructive/10 hover:text-destructive">
-                                <RotateCcw className="size-3.5" />
-                            </Button>
-                        )}
-                    </div>
-                    <div role="group" aria-label="Preview Forecast" className="space-y-2 rounded-md border border-border bg-muted/50 p-3">
-                        <p className="text-[9px] font-black uppercase tracking-widest text-muted-foreground">Preview Perhitungan</p>
-                        <div className="flex justify-between text-[10px] text-muted-foreground">
-                            <span>Base Forecast</span>
-                            <span className="font-mono font-bold tabular-nums text-foreground">{formatQty(month.base_forecast)}</span>
-                        </div>
-                        <div className="flex justify-between text-[10px] text-muted-foreground">
-                            <span>Add Ratio</span>
-                            <span className={cn("font-mono font-bold tabular-nums", ratio > 0 ? "text-success" : ratio < 0 ? "text-destructive" : "text-muted-foreground")}>
-                                {ratio >= 0 ? "+" : ""}{ratio}%
-                            </span>
-                        </div>
-                        <div className="flex items-end justify-between border-t border-border pt-2">
-                            <span className="font-bold">Final Forecast</span>
-                            <span className="font-mono text-base font-black tabular-nums text-primary">{formatQty(previewFinal)}</span>
-                        </div>
-                    </div>
-                    <div className="flex justify-end gap-2 border-t border-border pt-3">
-                        <Button type="button" size="sm" variant="ghost" className="font-bold text-muted-foreground" onClick={() => setOpen(false)}>Batal</Button>
-                        {month.status !== "FINALIZED" && (
-                            <Button type="submit" size="sm" className="min-w-24 font-bold" disabled={manualUpdate.isPending}>
-                                {manualUpdate.isPending ? "Menyimpan..." : "Simpan"}
-                            </Button>
-                        )}
-                    </div>
-                </Form>
-            </PopoverContent>
-        </Popover>
-    );
-}
+sed -i '' \
+  -e 's/useFormForecastManualUpdate/useFormForecastRmManualUpdate/g' \
+  -e 's/Penyesuaian Forecast/Penyesuaian Forecast RM/' \
+  apps/web/src/features/forecast/rm/components/add-ratio-popover.tsx
 ```
 
-- [ ] **Step 4: Write `forecast-month-cell.tsx`**
+`useFormForecastRmManualUpdate` is already imported from `"../use.rm"` in the source's relative-import position — no path fix needed, only the exported name.
 
-Port `apps/web/src/features/forecast/components/forecast-month-cell.tsx` verbatim except: `PERMISSIONS.forecast.adjust`→`PERMISSIONS.forecastRm.adjust`; `row.fg_slug/fg_name`→`row.rm_slug/rm_name`; import `AddRatioPopover` from `./add-ratio-popover` (this feature's own copy, Step 3); DTO import from `@erp/shared/forecast/rm`; `period-label` import stays pointed at `@/features/forecast/components/period-label`.
+- [ ] **Step 4: `cp` + `sed` — `columns.tsx`**
 
-```tsx
-// apps/web/src/features/forecast/rm/components/forecast-month-cell.tsx
-import { ArrowDown, ArrowUp, Minus } from "lucide-react";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { cn } from "@/lib/utils";
-import { usePermissions } from "@/features/auth/use.permissions";
-import { PERMISSIONS } from "@/shared/permissions";
-import { AddRatioPopover } from "./add-ratio-popover";
-import { formatForecastPeriod, formatQty } from "@/features/forecast/components/period-label";
-import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm";
+```bash
+cp apps/web/src/features/forecast/components/columns.tsx apps/web/src/features/forecast/rm/components/columns.tsx
 
-type Period = { month: number; year: number };
-
-export function ForecastMonthCell({ period, row }: { period: Period; row: ResponseForecastRmDTO }) {
-    const { has } = usePermissions();
-    const canAdjust = has(PERMISSIONS.forecastRm.adjust);
-    const found = row.monthly_data.find((m) => m.year === period.year && m.month === period.month);
-
-    if (!found) {
-        return (
-            <div className="flex min-w-[64px] flex-col items-center gap-1">
-                <span className="text-[9px] font-medium text-muted-foreground">{formatForecastPeriod(period.month, period.year)}</span>
-                <div className="flex h-9 w-full items-center justify-center rounded-md border border-transparent bg-muted/20">
-                    <span className="text-[10px] text-muted-foreground/50 italic">-</span>
-                </div>
-            </div>
-        );
-    }
-
-    const locked = found.status === "FINALIZED";
-    const hasAddRatio = found.additional_ratio !== 0;
-    const finalFc = found.final_forecast ?? found.base_forecast;
-    const TrendIcon = found.trend === "UP" ? ArrowUp : found.trend === "DOWN" ? ArrowDown : Minus;
-    const trendColor = found.trend === "UP" ? "text-success" : found.trend === "DOWN" ? "text-destructive" : "text-muted-foreground";
-
-    const cellContent = (
-        <>
-            <span className={cn("text-[10px] font-bold tabular-nums", hasAddRatio ? "text-primary" : "text-foreground")}>{formatQty(finalFc)}</span>
-            <TrendIcon className={cn("size-3", trendColor)} />
-            {hasAddRatio && (
-                <span className={cn("absolute -top-1.5 -right-1.5 text-[8px] font-black px-1 rounded-full text-primary-foreground", found.additional_ratio > 0 ? "bg-success" : "bg-destructive")}>
-                    {found.additional_ratio > 0 ? "+" : ""}{found.additional_ratio}%
-                </span>
-            )}
-        </>
-    );
-    const cellClassName = cn(
-        "relative flex items-center justify-center gap-1.5 p-1 rounded-md border min-w-[64px] h-9",
-        locked || !canAdjust ? "cursor-default" : "cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
-        hasAddRatio ? "bg-primary/5 border-primary/20" : "bg-card border-transparent hover:bg-muted/30",
-    );
-    const periodLabel = formatForecastPeriod(period.month, period.year);
-    const interactiveCell = (
-        <button type="button" aria-label={`Ubah forecast ${row.rm_name} periode ${periodLabel}, nilai ${formatQty(finalFc)}`} className={cellClassName}>
-            {cellContent}
-        </button>
-    );
-    const readOnlyCell = <div className={cn(cellClassName, "hover:bg-card")}>{cellContent}</div>;
-
-    const tooltip = (
-        <TooltipContent side="top" sideOffset={8} variant="light" className="w-72 overflow-hidden p-0 text-left">
-            <div className="flex items-center justify-between border-b border-border bg-muted/70 px-3 py-2.5">
-                <div>
-                    <p className="text-[9px] font-black uppercase tracking-widest text-muted-foreground">Periode Forecast</p>
-                    <p className="mt-0.5 text-xs font-bold text-foreground">{formatForecastPeriod(period.month, period.year)}</p>
-                </div>
-                {found.status && (
-                    <span className={cn(
-                        "rounded-full border px-2 py-0.5 text-[9px] font-black uppercase tracking-widest",
-                        found.status === "FINALIZED" && "border-success/25 bg-success/10 text-success",
-                        found.status === "ADJUSTED" && "border-warning/25 bg-warning/10 text-warning",
-                        found.status === "DRAFT" && "border-border bg-muted text-foreground",
-                    )}>
-                        {found.status}
-                    </span>
-                )}
-            </div>
-            <div className="space-y-2 px-3 py-3">
-                <div className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1.5 text-[10px]">
-                    <span className="text-muted-foreground">Base Forecast</span>
-                    <span className="font-mono font-bold tabular-nums text-foreground">{formatQty(found.base_forecast)}</span>
-                    {found.is_actionable ? (
-                        <>
-                            <span className="text-muted-foreground">Safety Stock Ratio</span>
-                            <span className="font-mono font-bold tabular-nums text-warning">{found.safety_stock_ratio >= 0 ? "+" : ""}{found.safety_stock_ratio}%</span>
-                            <span className="text-muted-foreground">Add Safety Ratio</span>
-                            <span className="font-mono font-bold tabular-nums text-warning">{found.add_ss_ratio >= 0 ? "+" : ""}{found.add_ss_ratio}%</span>
-                        </>
-                    ) : (
-                        <p className="col-span-2 rounded-md border border-info/25 bg-info/10 px-2 py-1.5 text-[9px] leading-normal text-info">
-                            Safety stock tidak berlaku untuk periode non-actionable.
-                        </p>
-                    )}
-                    <span className="text-muted-foreground">Manual Ratio</span>
-                    <span className={cn("font-mono font-bold tabular-nums", found.additional_ratio >= 0 ? "text-success" : "text-destructive")}>{found.additional_ratio >= 0 ? "+" : ""}{found.additional_ratio}%</span>
-                    {found.actual_sales != null && (
-                        <>
-                            <span className="text-muted-foreground">Actual Sales</span>
-                            <span className="font-mono font-bold tabular-nums text-info">{formatQty(found.actual_sales)}</span>
-                        </>
-                    )}
-                </div>
-                <div className="flex items-end justify-between border-t border-border pt-2">
-                    <div>
-                        <p className="text-[9px] font-bold uppercase tracking-wider text-muted-foreground">Final Forecast</p>
-                        {found.model_used && <p className="mt-0.5 text-[9px] font-bold text-info">Model {found.model_used.replace(/_/g, " ")}</p>}
-                    </div>
-                    <span className="font-mono text-lg font-black tabular-nums text-primary">{formatQty(finalFc)}</span>
-                </div>
-            </div>
-            {!locked && canAdjust && (
-                <div className="border-t border-border bg-muted/70 px-3 py-2 text-center text-[9px] font-medium text-muted-foreground">Klik nilai untuk mengubah Add Ratio</div>
-            )}
-        </TooltipContent>
-    );
-
-    return (
-        <div className="flex min-w-[64px] flex-col items-center gap-1">
-            <span className="text-[9px] font-medium text-muted-foreground">{formatForecastPeriod(period.month, period.year)}</span>
-            <TooltipProvider>
-                <Tooltip delayDuration={300}>
-                    {locked || !canAdjust ? (
-                        <TooltipTrigger asChild>{readOnlyCell}</TooltipTrigger>
-                    ) : (
-                        <AddRatioPopover rm_slug={row.rm_slug} rm_name={row.rm_name} month={found}>
-                            <TooltipTrigger asChild>{interactiveCell}</TooltipTrigger>
-                        </AddRatioPopover>
-                    )}
-                    {tooltip}
-                </Tooltip>
-            </TooltipProvider>
-        </div>
-    );
-}
+sed -i '' \
+  -e 's/@erp\/shared\/forecast\/forecast\.schema/@erp\/shared\/forecast\/rm/g' \
+  -e 's/ResponseForecastDTO/ResponseForecastRmDTO/g' \
+  -e 's/PERMISSIONS\.forecast\./PERMISSIONS.forecastRm./g' \
+  -e 's/fg_slug/rm_slug/g' \
+  -e 's/fg_name/rm_name/g' \
+  -e 's/fg_code/rm_code/g' \
+  -e 's#\./period-label#@/features/forecast/components/period-label#' \
+  -e 's/getForecastColumns/getForecastRmColumns/g' \
+  -e 's/Run Forecast FG ini/Run Forecast RM ini/' \
+  -e 's#// apps/web/src/features/forecast/components/#// apps/web/src/features/forecast/rm/components/#' \
+  apps/web/src/features/forecast/rm/components/columns.tsx
 ```
 
-- [ ] **Step 5: Write `columns.tsx`**
+- [ ] **Step 5: Manual content edits — `columns.tsx` (not mechanical renames, deliberate copy changes)**
 
-Port `apps/web/src/features/forecast/components/columns.tsx` verbatim except: function renamed `getForecastColumns`→`getForecastRmColumns`; `ResponseForecastDTO`→`ResponseForecastRmDTO` from `@erp/shared/forecast/rm`; `PERMISSIONS.forecast.*`→`PERMISSIONS.forecastRm.*`; `row.fg_code/fg_name/fg_slug`→`row.rm_code/rm_name/rm_slug`; `sales_history` label copy references "Sales History" unchanged (the column already reads generically as "issuance/consumption history" in numeric form — no FG-specific wording to swap); `ForecastMonthCell`/`getMutableSafetyAnchor`/`period-label` imports point at this feature's own copies (Steps 3–4, Task 20) and the shared `period-label` (Global Constraint 3).
+Four spots don't have an FG-equivalent string to substitute — RM's copy is intentionally different, not a rename. Edit these by hand:
 
-```tsx
-// apps/web/src/features/forecast/rm/components/columns.tsx
-import type { ColumnDef } from "@tanstack/react-table";
-import { TrendingUpDown, CircleHelp } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { SortableHeader } from "@/components/ui/table/sortable";
-import { Can } from "@/components/auth/can";
-import { PERMISSIONS } from "@/shared/permissions";
-import { ForecastMonthCell } from "./forecast-month-cell";
-import { getMutableSafetyAnchor } from "./safety-ratio-state";
-import { formatForecastPeriod, formatQty } from "@/features/forecast/components/period-label";
-import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm";
+1. `"Sales History"` header text → `"Riwayat Pemakaian"`.
+2. The `%Safety` column's `FormulaHint` for the `safety_stock` column — append to its `description`: `. Lead time bersumber dari supplier preferred RM ini.` after the existing `"...selain itu 1."` sentence.
+3. `<SortableHeader label="Need Prod." ...>` → `label="Need Purch."`.
+4. That same block's `FormulaHint`: `title="Need Produce"` → `title="Need Purchase"`, and `formula="Need Produce = ..."` → `formula="Need Purchase = ..."`.
 
-type Period = { month: number; year: number };
+Reasoning to carry into the edit: RM's number represents purchasing need, not production need — the column is kept for schema-pattern consistency (spec's "Out of Scope" note) even though its business meaning differs from FG's.
 
-function FormulaHint({ title, formula, description }: { title: string; formula: string; description?: string }) {
-    return (
-        <Tooltip delayDuration={150}>
-            <TooltipTrigger asChild>
-                <Button type="button" variant="ghost" size="icon" aria-label={`Lihat formula ${title}`} className="size-5 cursor-help rounded-md text-muted-foreground hover:bg-primary/10 hover:text-primary">
-                    <CircleHelp className="size-3" />
-                </Button>
-            </TooltipTrigger>
-            <TooltipContent variant="light" side="top" className="w-72 space-y-2 p-3">
-                <p className="border-b border-primary/10 pb-1 text-[10px] font-black uppercase tracking-wider text-primary">{title}</p>
-                <div className="wrap-break-word rounded-md border border-border bg-muted p-2 font-mono text-[10px] leading-relaxed text-foreground">{formula}</div>
-                {description && <p className="text-[10px] italic leading-normal text-muted-foreground">{description}</p>}
-            </TooltipContent>
-        </Tooltip>
-    );
-}
+- [ ] **Step 6: Confirm no leftover `fg` tokens across all three files**
 
-function SkuCell({ row, onRun }: { row: ResponseForecastRmDTO; onRun: (row: ResponseForecastRmDTO) => void }) {
-    return (
-        <div className="flex items-center gap-2">
-            <Can perm={PERMISSIONS.forecastRm.run}>
-                <Tooltip>
-                    <TooltipTrigger asChild>
-                        <Button variant="outline" size="icon" className="h-7 w-7 bg-primary/5 hover:bg-primary/10 border-primary/20" onClick={() => onRun(row)}>
-                            <TrendingUpDown className="size-3.5 text-primary" />
-                        </Button>
-                    </TooltipTrigger>
-                    <TooltipContent side="top">Run Forecast RM ini</TooltipContent>
-                </Tooltip>
-            </Can>
-            <span className="font-mono text-sm font-bold text-foreground">{row.rm_code}</span>
-        </div>
-    );
-}
-
-function RowActions({ row, onReset }: { row: ResponseForecastRmDTO; onReset: (row: ResponseForecastRmDTO) => void }) {
-    return (
-        <Can perm={PERMISSIONS.forecastRm.adjust}>
-            <Button variant="outline" size="sm" className="h-7 text-[10px] py-0 px-2 font-bold text-destructive hover:bg-destructive/10 border-destructive/25" onClick={() => onReset(row)}>
-                Reset
-            </Button>
-        </Can>
-    );
-}
-
-export function getForecastRmColumns({
-    periods, onEditSafetyRatio, onRunRow, onResetRow, sortBy, sortOrder, onSort,
-}: {
-    periods: Period[];
-    onEditSafetyRatio: (row: ResponseForecastRmDTO) => void;
-    onRunRow: (row: ResponseForecastRmDTO) => void;
-    onResetRow: (row: ResponseForecastRmDTO) => void;
-    sortBy?: string;
-    sortOrder?: "asc" | "desc";
-    onSort?: (key: string) => void;
-}): ColumnDef<ResponseForecastRmDTO>[] {
-    const sortProps = { activeSortBy: sortBy, activeSortOrder: sortOrder, onSort: onSort ?? (() => {}) };
-    return [
-        {
-            id: "rm_code", enableHiding: false,
-            header: () => <span className="flex items-center gap-1 text-[9px] uppercase"><SortableHeader label="Kode" sortKey="code" {...sortProps} /></span>,
-            cell: ({ row }) => <SkuCell row={row.original} onRun={onRunRow} />,
-        },
-        {
-            id: "rm_name", enableHiding: false,
-            header: () => <span className="text-[9px] uppercase">Nama RM</span>,
-            cell: ({ row }) => <span className="font-medium text-foreground">{row.original.rm_name}</span>,
-        },
-        {
-            id: "sales-history",
-            header: () => <span className="text-[9px] uppercase">Riwayat Pemakaian</span>,
-            cell: ({ row }) => (
-                <div className="flex items-center gap-2">
-                    {row.original.sales_history.map((h) => (
-                        <div key={`${h.year}-${h.month}`} className="flex min-w-[64px] flex-col items-center gap-1">
-                            <span className="text-[9px] font-medium text-muted-foreground">{formatForecastPeriod(h.month, h.year)}</span>
-                            <div className="flex h-9 w-full items-center justify-center rounded-md border border-info/25 bg-info/10">
-                                <span className="text-[10px] font-bold tabular-nums text-info">{formatQty(h.actual_sales)}</span>
-                            </div>
-                        </div>
-                    ))}
-                </div>
-            ),
-        },
-        {
-            id: "forecast-values",
-            header: () => <span className="text-[9px] uppercase">Forecast</span>,
-            cell: ({ row }) => (
-                <div className="flex items-center gap-2">
-                    {periods.map((p) => <ForecastMonthCell key={`${p.year}-${p.month}`} period={p} row={row.original} />)}
-                </div>
-            ),
-        },
-        {
-            id: "add_ss_ratio",
-            header: () => (
-                <span className="flex items-center gap-1 text-[9px] uppercase">
-                    %Safety
-                    <FormulaHint title="% Safety Stock" formula="% Safety = (SS Qty ÷ Forecast Bulan 1) × 100" description="SS Qty = Z-value × MAE × Faktor Lead Time. Klik nilai untuk tambah rasio manual." />
-                </span>
-            ),
-            cell: ({ row }) => {
-                const anchor = periods[0];
-                const systemRatio = row.original.safety_stock_summary?.safety_stock_ratio;
-                const manualRatio = row.original.add_ss_ratio;
-                const effectiveRatio = systemRatio == null ? null : systemRatio + manualRatio;
-                const canEdit = anchor ? getMutableSafetyAnchor(row.original, anchor.month, anchor.year) !== null : false;
-                const display = <span className="text-[10px] font-black tabular-nums">{effectiveRatio == null ? "-" : `${effectiveRatio.toFixed(1)}%`}</span>;
-                const content = systemRatio == null ? display : (
-                    <Tooltip delayDuration={150}>
-                        <TooltipTrigger asChild><span className="cursor-help">{display}</span></TooltipTrigger>
-                        <TooltipContent variant="light" side="top" className="w-56 space-y-1 p-3">
-                            <p className="border-b border-primary/10 pb-1 text-[10px] font-black uppercase tracking-wider text-primary">Rincian % Safety</p>
-                            <div className="flex items-center justify-between text-[10px]"><span className="text-muted-foreground">Sistem</span><span className="font-bold tabular-nums text-foreground">{systemRatio.toFixed(1)}%</span></div>
-                            <div className="flex items-center justify-between text-[10px]"><span className="text-muted-foreground">Manual</span><span className="font-bold tabular-nums text-warning">{manualRatio >= 0 ? "+" : ""}{manualRatio.toFixed(1)}%</span></div>
-                        </TooltipContent>
-                    </Tooltip>
-                );
-                const value = <span className="inline-flex min-w-24 justify-center rounded-md border border-border bg-muted px-2 py-1 text-center text-muted-foreground">{content}</span>;
-                if (!canEdit) return value;
-                return (
-                    <Can perm={PERMISSIONS.forecastRm.adjust} fallback={value}>
-                        <button type="button" aria-label={`Edit Total Safety ${effectiveRatio?.toFixed(1) ?? "-"}%`} onClick={() => onEditSafetyRatio(row.original)}
-                            className="inline-flex min-w-24 justify-center rounded-md border border-warning/25 bg-warning/10 px-2 py-1 text-center text-warning hover:bg-warning/10">
-                            {content}
-                        </button>
-                    </Can>
-                );
-            },
-        },
-        {
-            id: "total_forecast",
-            header: () => <span className="flex items-center gap-1 text-[9px] uppercase">Total Fc<FormulaHint title="Total Forecast" formula="Total Fc = Σ Final Forecast (sepanjang horizon)" description="Akumulasi seluruh forecast bulanan sepanjang horizon yang ditampilkan." /></span>,
-            cell: ({ row }) => <span className="font-mono text-sm tabular-nums">{row.original.total_forecast.toFixed(0)}</span>,
-        },
-        {
-            id: "safety_stock",
-            header: () => <span className="flex items-center gap-1 text-[9px] uppercase">Safety Stok<FormulaHint title="Safety Stock Quantity" formula="SS Qty = Z-value × MAE × Faktor Lead Time" description="Faktor Lead Time = √(lead time ÷ 30) jika toggle 'Gunakan Lead Time' aktif, selain itu 1. Lead time bersumber dari supplier preferred RM ini." /></span>,
-            cell: ({ row }) => <span className="font-mono text-sm tabular-nums">{row.original.safety_stock.toFixed(0)}</span>,
-        },
-        {
-            id: "total_demand",
-            header: () => <span className="flex items-center gap-1 text-[9px] uppercase">Total Demand<FormulaHint title="Total Demand" formula="Total Demand = Total Forecast + Safety Stock" description="Angka acuan kebutuhan total: total forecast ditambah stok pengaman." /></span>,
-            cell: ({ row }) => <span className="font-mono text-sm font-bold tabular-nums text-destructive">{row.original.total_demand.toFixed(0)}</span>,
-        },
-        {
-            id: "current_stock",
-            header: () => <span className="text-[9px] uppercase">Stok</span>,
-            cell: ({ row }) => <span className="font-mono text-sm tabular-nums">{row.original.current_stock.toFixed(0)}</span>,
-        },
-        {
-            id: "need_produce",
-            header: () => <span className="flex items-center gap-1 text-[9px] uppercase"><SortableHeader label="Need Purch." sortKey="need_produce" {...sortProps} /><FormulaHint title="Need Purchase" formula="Need Purchase = max(0, Final Forecast Bulan 1 − Stok Saat Ini)" description="Hanya dihitung untuk bulan pertama (bulan actionable); 0 jika belum actionable." /></span>,
-            cell: ({ row }) => <span className="font-mono text-sm font-bold tabular-nums text-warning">{row.original.need_produce > 0 ? row.original.need_produce.toFixed(0) : "-"}</span>,
-        },
-        {
-            id: "actions", header: "AKSI",
-            cell: ({ row }) => <RowActions row={row.original} onReset={onResetRow} />,
-        },
-    ];
-}
+```bash
+grep -n "\bfg\b\|PERMISSIONS.forecast\." apps/web/src/features/forecast/rm/components/add-ratio-popover.tsx apps/web/src/features/forecast/rm/components/forecast-month-cell.tsx apps/web/src/features/forecast/rm/components/columns.tsx
 ```
 
-Label change worth flagging: the `need_produce` column header reads "Need Purch." instead of FG's "Need Prod." — RM's number represents purchasing need, not production need, per the spec's "Out of Scope" note that the column is kept for schema-pattern consistency even though its business meaning differs.
+Expected: no output.
 
-- [ ] **Step 6: Run test to verify it passes**
+- [ ] **Step 7: Run test to verify it passes**
 
 Run: `cd apps/web && bunx vitest run src/test/forecast/rm/components/columns.test.tsx`
 Expected: PASS
 
-- [ ] **Step 7: Commit**
+- [ ] **Step 8: Commit**
 
 ```bash
 git add apps/web/src/features/forecast/rm/components/add-ratio-popover.tsx apps/web/src/features/forecast/rm/components/forecast-month-cell.tsx apps/web/src/features/forecast/rm/components/columns.tsx apps/web/src/test/forecast/rm/components/columns.test.tsx
@@ -4547,325 +3917,85 @@ describe("ResetConfirmDialog (RM)", () => {
 Run: `cd apps/web && bunx vitest run src/test/forecast/rm/components/run-dialog.test.tsx src/test/forecast/rm/components/safety-ratio-dialog.test.tsx src/test/forecast/rm/components/finalize-dialog.test.tsx src/test/forecast/rm/components/reset-confirm-dialog.test.tsx`
 Expected: FAIL — modules not found.
 
-- [ ] **Step 3: Write `run-dialog.tsx`**
+- [ ] **Step 3: `cp` + `sed` — all 5 dialogs**
 
-Port `apps/web/src/features/forecast/components/run-dialog.tsx`: `RequestForecastSchema`→`RequestForecastRmSchema` from `@erp/shared/forecast/rm`, `fg_slug`/`fg_name`→`rm_slug`/`rm_name`, `useActionRunForecast`/`useForecastRunStatus`→`useActionRunForecastRm`/`useForecastRmRunStatus` from `../use.rm`, `getCurrentPeriod` from `../rm.queries`, dialog copy "FG"→"RM".
+Verified end-to-end (including catching a JSX-brace-vs-template-literal mismatch in the bulk-reset dialog's title — fixed inline below, not left as a gotcha):
 
-```tsx
-// apps/web/src/features/forecast/rm/components/run-dialog.tsx
-import { useEffect } from "react";
-import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
-import { Play } from "lucide-react";
-import type { z } from "zod";
-import { RequestForecastRmSchema } from "@erp/shared/forecast/rm";
-import { FORECAST_MODEL } from "@erp/shared/enums";
-import { useActionRunForecastRm, useForecastRmRunStatus } from "../use.rm";
-import { getCurrentPeriod } from "../rm.queries";
-import { handleApiFormError } from "@/lib/utils/error";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Form } from "@/components/ui/form/main";
-import { SelectForm } from "@/components/ui/form/select";
-import { Button } from "@/components/ui/button";
-import { MONTH_OPTIONS, YEAR_OPTIONS } from "@/features/forecast/components/period-label";
+```bash
+DEST=apps/web/src/features/forecast/rm/components
+SRC=apps/web/src/features/forecast/components
 
-const runForecastRmSchema = RequestForecastRmSchema
-    .pick({ rm_slug: true, start_month: true, start_year: true, horizon: true, model_used: true })
-    .required({ start_month: true, start_year: true });
-type RunForecastRmForm = z.infer<typeof runForecastRmSchema>;
-const HORIZON_OPTIONS = Array.from({ length: 12 }, (_, index) => ({ label: `${index + 1} Bulan`, value: index + 1 }));
-const MODEL_OPTIONS = FORECAST_MODEL.map((model) => ({ label: model.replace(/_/g, " "), value: model }));
+cp "$SRC/run-dialog.tsx" "$DEST/run-dialog.tsx"
+cp "$SRC/safety-ratio-dialog.tsx" "$DEST/safety-ratio-dialog.tsx"
+cp "$SRC/finalize-dialog.tsx" "$DEST/finalize-dialog.tsx"
+cp "$SRC/reset-confirm-dialog.tsx" "$DEST/reset-confirm-dialog.tsx"
+cp "$SRC/bulk-reset-confirm-dialog.tsx" "$DEST/bulk-reset-confirm-dialog.tsx"
 
-type Props = { open: boolean; onOpenChange: (open: boolean) => void; rm_slug?: string; rm_name?: string };
+for f in "$DEST"/*.tsx; do
+  sed -i '' \
+    -e 's/@erp\/shared\/forecast\/forecast\.schema/@erp\/shared\/forecast\/rm/g' \
+    -e 's/RequestForecastSchema/RequestForecastRmSchema/g' \
+    -e 's/ResponseForecastDTO/ResponseForecastRmDTO/g' \
+    -e 's/fg_slug/rm_slug/g' \
+    -e 's/fg_name/rm_name/g' \
+    -e 's/fg_code/rm_code/g' \
+    -e 's#\./period-label#@/features/forecast/components/period-label#' \
+    -e 's/from "\.\.\/use\.forecast"/from ".\.\/use.rm"/' \
+    -e 's#// apps/web/src/features/forecast/components/#// apps/web/src/features/forecast/rm/components/#' \
+    "$f"
+done
 
-export function RunForecastRmDialog({ open, onOpenChange, rm_slug, rm_name }: Props) {
-    const runForecast = useActionRunForecastRm();
-    const runStatus = useForecastRmRunStatus(runForecast.jobId);
-    const defaults = (): RunForecastRmForm => {
-        const currentPeriod = getCurrentPeriod();
-        return { start_month: currentPeriod.month, start_year: currentPeriod.year, horizon: 12, model_used: "AUTO", rm_slug };
-    };
-    const form = useForm<z.input<typeof runForecastRmSchema>, unknown, RunForecastRmForm>({
-        resolver: zodResolver(runForecastRmSchema),
-        defaultValues: defaults(),
-    });
+sed -i '' \
+  -e 's/useActionRunForecast/useActionRunForecastRm/g' \
+  -e 's/useForecastRunStatus/useForecastRmRunStatus/g' \
+  -e 's/Run Forecast — /Run Forecast RM — /' \
+  -e 's/"Run Forecast"/"Run Forecast RM"/' \
+  -e 's/untuk FG ini\./untuk RM ini./' \
+  -e 's/semua FG aktif\./semua RM eligible./' \
+  "$DEST/run-dialog.tsx"
 
-    useEffect(() => {
-        if (open) form.reset(defaults());
-    }, [open, rm_slug, form]);
+sed -i '' \
+  -e 's/useFormForecastSafetyRatio/useFormForecastRmSafetyRatio/g' \
+  -e 's/%SAFETY — /%SAFETY RM — /' \
+  "$DEST/safety-ratio-dialog.tsx"
 
-    useEffect(() => {
-        if (runStatus.data?.state === "completed" || runStatus.data?.state === "failed") {
-            onOpenChange(false);
-            runForecast.clearJob();
-        }
-    }, [runStatus.data?.state, onOpenChange, runForecast.clearJob]);
+sed -i '' \
+  -e 's/useActionFinalizeForecast/useActionFinalizeForecastRm/g' \
+  -e 's/Finalize Periode Forecast/Finalize Periode Forecast RM/' \
+  -e 's/forecast DRAFT\/ADJUSTED/forecast RM DRAFT\/ADJUSTED/' \
+  "$DEST/finalize-dialog.tsx"
 
-    const onSubmit = form.handleSubmit((values) => {
-        runForecast.mutate(values, { onSuccess: () => onOpenChange(false), onError: (err) => handleApiFormError(err, form.setError) });
-    });
+sed -i '' \
+  -e 's/useActionResetForecast/useActionResetForecastRm/g' \
+  -e 's/Reset Forecast"/Reset Forecast RM"/' \
+  -e 's/>{fg_name}</>{rm_name}</' \
+  "$DEST/reset-confirm-dialog.tsx"
 
-    return (
-        <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="max-w-md">
-                <DialogHeader className="flex flex-row items-center gap-3">
-                    <div className="p-2.5 bg-primary/10 rounded-md"><Play className="w-5 h-5 text-primary" /></div>
-                    <div>
-                        <DialogTitle className="text-base font-bold text-foreground">{rm_slug ? `Run Forecast RM — ${rm_name}` : "Run Forecast RM"}</DialogTitle>
-                        <p className="text-[11px] text-muted-foreground">{rm_slug ? "Jalankan forecasting engine untuk RM ini." : "Jalankan forecasting engine untuk semua RM eligible."}</p>
-                    </div>
-                </DialogHeader>
-                <Form methods={form} onSubmit={onSubmit} className="flex flex-col gap-4">
-                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                        <SelectForm name="start_month" control={form.control} label="Bulan Mulai" options={MONTH_OPTIONS} error={form.formState.errors.start_month} required />
-                        <SelectForm name="start_year" control={form.control} label="Tahun Mulai" options={YEAR_OPTIONS} error={form.formState.errors.start_year} canSearching required />
-                    </div>
-                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                        <SelectForm name="horizon" control={form.control} label="Horizon" options={HORIZON_OPTIONS} error={form.formState.errors.horizon} />
-                        <SelectForm name="model_used" control={form.control} label="Model" options={MODEL_OPTIONS} error={form.formState.errors.model_used} />
-                    </div>
-                    <div className="flex justify-end gap-2 border-t pt-4">
-                        <Button type="button" variant="ghost" size="sm" className="w-1/4 font-bold text-muted-foreground" onClick={() => onOpenChange(false)}>Batal</Button>
-                        <Button type="submit" size="sm" disabled={runForecast.isPending || runStatus.isFetching} className="w-1/2 font-bold">
-                            {runForecast.isPending ? "Memproses di background..." : "Run Forecast"}
-                        </Button>
-                    </div>
-                </Form>
-            </DialogContent>
-        </Dialog>
-    );
-}
+sed -i '' \
+  -e 's/useActionBulkResetForecast/useActionBulkResetForecastRm/g' \
+  -e 's/({rows.length} FG)/({rows.length} RM)/' \
+  -e 's/pada FG berikut/pada RM berikut/' \
+  -e 's/Reset \${rows.length} FG/Reset \${rows.length} RM/' \
+  "$DEST/bulk-reset-confirm-dialog.tsx"
 ```
 
-- [ ] **Step 4: Write `safety-ratio-dialog.tsx`**
+Note the `useAction*Forecast`/`useFormForecastSafetyRatio` renames run **without** a `\b` word-boundary anchor — this repo's `sed` is BSD sed (macOS), which doesn't support `\b`; a pattern containing it silently fails to match instead of erroring, which is exactly the kind of silent failure Step 4 below is designed to catch.
 
-Port `apps/web/src/features/forecast/components/safety-ratio-dialog.tsx`: `fg_slug`→`rm_slug`, title "%SAFETY — {row.fg_name}"→"%SAFETY RM — {row.rm_name}", `useFormForecastSafetyRatio`→`useFormForecastRmSafetyRatio` from `../use.rm`, `getMutableSafetyAnchor` from `./safety-ratio-state` (this feature's copy, Task 20).
+- [ ] **Step 4: Confirm no leftover `fg`/`FG`/un-renamed hook names**
 
-```tsx
-// apps/web/src/features/forecast/rm/components/safety-ratio-dialog.tsx
-import { useEffect } from "react";
-import { useForm, useWatch } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
-import { ShieldCheck } from "lucide-react";
-import type { z } from "zod";
-import { RequestForecastRmSchema } from "@erp/shared/forecast/rm";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Form } from "@/components/ui/form/main";
-import { InputForm } from "@/components/ui/form/input";
-import { Button } from "@/components/ui/button";
-import { handleApiFormError } from "@/lib/utils/error";
-import { useFormForecastRmSafetyRatio } from "../use.rm";
-import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm";
-import { getMutableSafetyAnchor } from "./safety-ratio-state";
-
-const safetyRatioSchema = RequestForecastRmSchema.pick({ add_ss_ratio: true }).required();
-type SafetyRatioForm = z.infer<typeof safetyRatioSchema>;
-
-type Props = { open: boolean; onOpenChange: (open: boolean) => void; row: ResponseForecastRmDTO | null; month: number; year: number };
-
-export function SafetyRatioDialog({ open, onOpenChange, row, month, year }: Props) {
-    const upsert = useFormForecastRmSafetyRatio();
-    const form = useForm<z.input<typeof safetyRatioSchema>, unknown, SafetyRatioForm>({
-        resolver: zodResolver(safetyRatioSchema),
-        defaultValues: { add_ss_ratio: 0 },
-    });
-    const manualRatio = useWatch({ control: form.control, name: "add_ss_ratio" }) ?? 0;
-
-    useEffect(() => {
-        if (row && open) form.reset({ add_ss_ratio: row.add_ss_ratio });
-    }, [row, open, form]);
-
-    if (!row || !getMutableSafetyAnchor(row, month, year)) return null;
-
-    const systemRatio = row.safety_stock_summary?.safety_stock_ratio ?? 0;
-    const effectiveRatio = systemRatio + Number(manualRatio);
-
-    const onSubmit = form.handleSubmit((values) => {
-        upsert.mutate(
-            { rm_slug: row.rm_slug, month, year, add_ss_ratio: values.add_ss_ratio },
-            { onSuccess: () => onOpenChange(false), onError: (error) => handleApiFormError(error, form.setError) },
-        );
-    });
-
-    return (
-        <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="max-w-sm">
-                <DialogHeader className="flex flex-row items-center gap-3">
-                    <div className="rounded-md bg-primary/10 p-2.5"><ShieldCheck className="h-5 w-5 text-primary" /></div>
-                    <div>
-                        <DialogTitle className="text-base font-bold text-foreground">%SAFETY RM — {row.rm_name}</DialogTitle>
-                        <p className="text-[11px] text-muted-foreground">Edit komponen manual. Rasio sistem tidak berubah.</p>
-                    </div>
-                </DialogHeader>
-                <Form methods={form} onSubmit={onSubmit} className="space-y-4">
-                    <dl className="grid grid-cols-3 gap-2 rounded-md border border-border bg-muted/50 p-3 text-center">
-                        <div><dt className="text-[9px] font-extrabold uppercase text-muted-foreground">Sistem</dt><dd className="font-mono text-sm font-bold tabular-nums text-foreground">{systemRatio.toFixed(1)}%</dd></div>
-                        <div><dt className="text-[9px] font-extrabold uppercase text-muted-foreground">Manual</dt><dd className="font-mono text-sm font-bold tabular-nums text-warning">{Number(manualRatio) >= 0 ? "+" : ""}{Number(manualRatio).toFixed(1)}%</dd></div>
-                        <div><dt className="text-[9px] font-extrabold uppercase text-muted-foreground">Total</dt><dd className="font-mono text-sm font-bold tabular-nums text-primary">{effectiveRatio.toFixed(1)}%</dd></div>
-                    </dl>
-                    <InputForm name="add_ss_ratio" control={form.control} label="Tambahan Safety Ratio" type="number" step="0.5" min={-100} max={999.99} suffix={<span className="text-xs font-bold text-muted-foreground">%</span>} error={form.formState.errors.add_ss_ratio} required />
-                    <div className="flex justify-end gap-2 border-t pt-4">
-                        <Button type="button" variant="ghost" size="sm" className="w-1/4 font-bold text-muted-foreground" onClick={() => onOpenChange(false)}>Batal</Button>
-                        <Button type="submit" disabled={upsert.isPending} size="sm" className="w-1/2 font-bold">{upsert.isPending ? "Menyimpan..." : "Simpan"}</Button>
-                    </div>
-                </Form>
-            </DialogContent>
-        </Dialog>
-    );
-}
+```bash
+DEST=apps/web/src/features/forecast/rm/components
+grep -n "\bfg\b\|\bFG\b" "$DEST/run-dialog.tsx" "$DEST/safety-ratio-dialog.tsx" "$DEST/finalize-dialog.tsx" "$DEST/reset-confirm-dialog.tsx" "$DEST/bulk-reset-confirm-dialog.tsx"
 ```
 
-- [ ] **Step 5: Write `finalize-dialog.tsx`**
+Expected: no output. During verification this caught exactly one leftover — `Bulk Reset ({rows.length} FG)` in the dialog title, which uses JSX curly-brace interpolation (`{rows.length}`) rather than a template-literal `${rows.length}` the sed pattern above assumed. If this grep prints anything, check whether the leftover is JSX-brace syntax (`{expr} FG`) vs template-literal syntax (`` `${expr} FG` ``) before writing the fix — they need different sed escaping.
 
-Port `apps/web/src/features/forecast/components/finalize-dialog.tsx`: `RequestForecastSchema`→`RequestForecastRmSchema`, `useActionFinalizeForecast`→`useActionFinalizeForecastRm` from `../use.rm`, title "Finalize Periode Forecast"→"Finalize Periode Forecast RM", warning copy "FG"→"RM".
-
-```tsx
-// apps/web/src/features/forecast/rm/components/finalize-dialog.tsx
-import { useEffect } from "react";
-import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
-import { Lock } from "lucide-react";
-import type { z } from "zod";
-import { RequestForecastRmSchema } from "@erp/shared/forecast/rm";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Form } from "@/components/ui/form/main";
-import { SelectForm } from "@/components/ui/form/select";
-import { Button } from "@/components/ui/button";
-import { handleApiFormError } from "@/lib/utils/error";
-import { useActionFinalizeForecastRm } from "../use.rm";
-import { MONTH_OPTIONS, YEAR_OPTIONS } from "@/features/forecast/components/period-label";
-
-const finalizeForecastRmSchema = RequestForecastRmSchema.pick({ month: true, year: true }).required();
-type FinalizeForecastRmForm = z.infer<typeof finalizeForecastRmSchema>;
-
-type Props = { open: boolean; onOpenChange: (open: boolean) => void; defaultMonth: number; defaultYear: number };
-
-export function FinalizeForecastRmDialog({ open, onOpenChange, defaultMonth, defaultYear }: Props) {
-    const finalize = useActionFinalizeForecastRm();
-    const form = useForm<z.input<typeof finalizeForecastRmSchema>, unknown, FinalizeForecastRmForm>({
-        resolver: zodResolver(finalizeForecastRmSchema),
-        defaultValues: { month: defaultMonth, year: defaultYear },
-    });
-
-    useEffect(() => {
-        if (open) form.reset({ month: defaultMonth, year: defaultYear });
-    }, [open, defaultMonth, defaultYear, form]);
-
-    const onSubmit = form.handleSubmit((values) => {
-        finalize.mutate(values, { onSuccess: () => onOpenChange(false), onError: (error) => handleApiFormError(error, form.setError) });
-    });
-
-    return (
-        <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="max-w-md">
-                <DialogHeader className="flex flex-row items-center gap-3">
-                    <div className="p-2.5 bg-warning/10 rounded-md"><Lock className="w-5 h-5 text-warning" /></div>
-                    <div>
-                        <DialogTitle className="text-base font-bold text-foreground">Finalize Periode Forecast RM</DialogTitle>
-                        <p className="text-[11px] text-muted-foreground">Lock semua forecast RM DRAFT/ADJUSTED — tidak bisa di-run ulang.</p>
-                    </div>
-                </DialogHeader>
-                <Alert className="border-warning/25 bg-warning/10 text-warning">
-                    <Lock className="h-4 w-4" />
-                    <AlertDescription className="text-xs">Finalisasi bersifat permanen. Periode ini tidak dapat di-run ulang, di-adjust, dihapus, atau direset pada aplikasi saat ini.</AlertDescription>
-                </Alert>
-                <Form methods={form} onSubmit={onSubmit} className="space-y-4">
-                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                        <SelectForm name="month" control={form.control} label="Bulan" options={MONTH_OPTIONS} error={form.formState.errors.month} required />
-                        <SelectForm name="year" control={form.control} label="Tahun" options={YEAR_OPTIONS} error={form.formState.errors.year} canSearching required />
-                    </div>
-                    <div className="flex justify-end gap-2 border-t pt-4">
-                        <Button type="button" variant="ghost" size="sm" className="w-1/4 font-bold text-muted-foreground" onClick={() => onOpenChange(false)}>Batal</Button>
-                        <Button type="submit" disabled={finalize.isPending} variant="destructive" size="sm" className="w-1/2 font-bold">{finalize.isPending ? "Memproses..." : "Finalize Periode"}</Button>
-                    </div>
-                </Form>
-            </DialogContent>
-        </Dialog>
-    );
-}
-```
-
-- [ ] **Step 6: Write `reset-confirm-dialog.tsx`**
-
-Port `apps/web/src/features/forecast/components/reset-confirm-dialog.tsx`: `fg_slug`/`fg_name`→`rm_slug`/`rm_name`, `useActionResetForecast`→`useActionResetForecastRm` from `../use.rm`, copy "FG"→"RM".
-
-```tsx
-// apps/web/src/features/forecast/rm/components/reset-confirm-dialog.tsx
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Button } from "@/components/ui/button";
-import { useActionResetForecastRm } from "../use.rm";
-
-type Props = { open: boolean; onOpenChange: (open: boolean) => void; rm_slug: string; rm_name: string; month: number; year: number };
-
-export function ResetConfirmDialog({ open, onOpenChange, rm_slug, rm_name, month, year }: Props) {
-    const reset = useActionResetForecastRm();
-    const onConfirm = () => reset.mutate({ rm_slug, month, year }, { onSuccess: () => onOpenChange(false) });
-
-    return (
-        <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="max-w-sm">
-                <DialogHeader><DialogTitle className="text-base font-bold text-foreground">Reset Forecast RM</DialogTitle></DialogHeader>
-                <p className="text-sm text-muted-foreground">
-                    Hapus data forecast &amp; safety stock periode berjalan ke depan untuk <strong>{rm_name}</strong>?
-                    Periode lama dan yang sudah finalized tidak akan terhapus. Tindakan ini tidak bisa dibatalkan.
-                </p>
-                <div className="flex gap-2 pt-2">
-                    <Button type="button" variant="ghost" size="sm" className="w-1/4 font-bold text-muted-foreground" onClick={() => onOpenChange(false)}>Batal</Button>
-                    <Button onClick={onConfirm} disabled={reset.isPending} variant="destructive" size="sm" className="w-3/4 font-bold">{reset.isPending ? "Menghapus..." : "Reset Forecast"}</Button>
-                </div>
-            </DialogContent>
-        </Dialog>
-    );
-}
-```
-
-- [ ] **Step 7: Write `bulk-reset-confirm-dialog.tsx`**
-
-Port `apps/web/src/features/forecast/components/bulk-reset-confirm-dialog.tsx`: `fg_slug`/`fg_code`→`rm_slug`/`rm_code`, `useActionBulkResetForecast`→`useActionBulkResetForecastRm` from `../use.rm`, copy "FG"→"RM". No dedicated test file — covered end-to-end by Task 25's list-component test (bulk-reset button visibility + row-selection wiring).
-
-```tsx
-// apps/web/src/features/forecast/rm/components/bulk-reset-confirm-dialog.tsx
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Button } from "@/components/ui/button";
-import { useActionBulkResetForecastRm } from "../use.rm";
-
-type Row = { rm_slug: string; rm_code: string | null };
-
-type Props = { open: boolean; onOpenChange: (open: boolean) => void; rows: Row[]; month: number; year: number; onSuccess: () => void };
-
-export function BulkResetConfirmDialog({ open, onOpenChange, rows, month, year, onSuccess }: Props) {
-    const bulkReset = useActionBulkResetForecastRm();
-    const onConfirm = () => bulkReset.mutate({ rm_slugs: rows.map((r) => r.rm_slug), month, year }, { onSuccess: () => { onOpenChange(false); onSuccess(); } });
-
-    return (
-        <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="max-w-sm">
-                <DialogHeader><DialogTitle className="text-base font-bold text-foreground">Bulk Reset ({rows.length} RM)</DialogTitle></DialogHeader>
-                <div className="text-sm text-muted-foreground">
-                    <p>Hapus data forecast &amp; safety stock untuk periode berjalan ke depan pada RM berikut. Periode lama dan yang sudah <strong>finalized</strong> tidak akan terhapus. Tindakan ini tidak bisa dibatalkan.</p>
-                    <div className="mt-3 max-h-32 overflow-y-auto rounded-md border border-border bg-muted/50 p-2">
-                        <div className="flex flex-wrap gap-1.5">
-                            {rows.map((r) => <span key={r.rm_slug} className="rounded-md border border-border bg-card px-2 py-0.5 font-mono text-[11px] font-bold text-foreground">{r.rm_code}</span>)}
-                        </div>
-                    </div>
-                </div>
-                <div className="flex gap-2 pt-2">
-                    <Button type="button" variant="ghost" size="sm" className="w-1/4 font-bold text-muted-foreground" onClick={() => onOpenChange(false)}>Batal</Button>
-                    <Button onClick={onConfirm} disabled={bulkReset.isPending} variant="destructive" size="sm" className="w-3/4 font-bold">{bulkReset.isPending ? "Menghapus..." : `Reset ${rows.length} RM`}</Button>
-                </div>
-            </DialogContent>
-        </Dialog>
-    );
-}
-```
-
-- [ ] **Step 8: Run tests to verify they pass**
+- [ ] **Step 5: Run tests to verify they pass**
 
 Run: `cd apps/web && bunx vitest run src/test/forecast/rm/components/run-dialog.test.tsx src/test/forecast/rm/components/safety-ratio-dialog.test.tsx src/test/forecast/rm/components/finalize-dialog.test.tsx src/test/forecast/rm/components/reset-confirm-dialog.test.tsx`
 Expected: PASS
 
-- [ ] **Step 9: Commit**
+- [ ] **Step 6: Commit**
 
 ```bash
 git add apps/web/src/features/forecast/rm/components/run-dialog.tsx apps/web/src/features/forecast/rm/components/safety-ratio-dialog.tsx apps/web/src/features/forecast/rm/components/finalize-dialog.tsx apps/web/src/features/forecast/rm/components/reset-confirm-dialog.tsx apps/web/src/features/forecast/rm/components/bulk-reset-confirm-dialog.tsx apps/web/src/test/forecast/rm/components/

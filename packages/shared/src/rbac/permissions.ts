@@ -46,6 +46,8 @@ const CATALOG = {
     rmDelete: { key: "inventory:rm:delete", description: "Hapus/restore Raw Material" },
     rmStockRead: { key: "inventory:rm-stock:read", description: "Lihat monitoring stok Raw Material" },
     rmStockWrite: { key: "inventory:rm-stock:write", description: "Import/adjust stok Raw Material" },
+    rmForecastRead: { key: "inventory:rm-forecast:read", description: "Lihat parameter forecast RM" },
+    rmForecastWrite: { key: "inventory:rm-forecast:write", description: "Edit parameter forecast RM" },
     fgIssuanceRead: { key: "inventory:fg-issuance:read", description: "Lihat data pengeluaran FG" },
     fgIssuanceWrite: { key: "inventory:fg-issuance:write", description: "Tambah/edit pengeluaran FG" },
     fgIssuanceLock: { key: "inventory:fg-issuance:lock", description: "Lock/unlock pengeluaran FG" },
@@ -67,6 +69,12 @@ const CATALOG = {
     acuanManage: { key: "forecast:acuan-manage", description: "Kelola persentase ACUAN forecast" },
     edarManage: { key: "forecast:edar-manage", description: "Kelola persentase EDAR forecast" },
     historyClear: { key: "forecast:history-clear", description: "Bersihkan riwayat konfigurasi forecast" },
+  },
+  forecastRm: {
+    read: { key: "forecast:rm:read", description: "Lihat data forecast RM" },
+    run: { key: "forecast:rm:run", description: "Jalankan forecast engine RM" },
+    adjust: { key: "forecast:rm:adjust", description: "Override manual forecast & safety ratio per RM" },
+    finalize: { key: "forecast:rm:finalize", description: "Finalize/lock periode forecast RM, reset periode" },
   },
   warehouse: {
     read: { key: "warehouse:read", description: "Lihat data gudang" },
