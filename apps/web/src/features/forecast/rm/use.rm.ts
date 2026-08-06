@@ -159,7 +159,13 @@ export function useForecastRmTableState() {
 
 function useInvalidateForecastRm() {
     const qc = useQueryClient();
-    return () => qc.invalidateQueries({ queryKey: forecastRmKeys.all, type: "all" });
+    return useCallback(
+        () => qc.invalidateQueries({
+            predicate: (query) =>
+                query.queryKey[0] === forecastRmKeys.all[0] && query.queryKey[1] !== "run",
+        }),
+        [qc],
+    );
 }
 
 /* ─── ACTION ──────────────────────────────────────────────────────────────── */
@@ -187,10 +193,15 @@ export function useActionRunForecastRm() {
 }
 
 export function useForecastRmRunStatus(jobId: string | null) {
-    return useQuery({
+    const invalidate = useInvalidateForecastRm();
+    const query = useQuery({
         ...forecastRmQueries.runStatus(jobId ?? ""),
         enabled: jobId !== null,
     });
+    useEffect(() => {
+        if (query.data?.state === "completed") invalidate();
+    }, [query.data?.state, invalidate]);
+    return query;
 }
 
 export function useActionFinalizeForecastRm() {
