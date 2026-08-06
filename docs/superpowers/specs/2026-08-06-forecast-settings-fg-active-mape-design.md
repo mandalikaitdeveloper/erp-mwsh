@@ -66,11 +66,23 @@ export const RequestForecastSettingSchema = z.object({
   use_lead_time: z.boolean(),
   sales_history_months: z.coerce.number().int().min(1).max(12),
   safety_window_months: z.coerce.number().int().min(1).max(12),
-  fg_forecast_active: z.boolean(),
-  auto_mape_threshold: z.coerce.number().min(0).max(999.99).nullable(),
+  fg_forecast_active: z.boolean().default(true),
+  auto_mape_threshold: z.coerce.number().min(0).max(999.99).nullable().default(null),
 });
 export type RequestForecastSettingDTO = z.input<typeof RequestForecastSettingSchema>;
+```
 
+Both new fields use Zod `.default()` rather than being strictly required. This
+keeps them **optional on input** (`z.input` — the `RequestForecastSettingDTO`
+type) while the parsed/output value is always defined. Rationale: ~10 existing
+call sites across BE and FE tests construct a `RequestForecastSettingDTO`
+literal without these fields (`forecast.service.test.ts`,
+`settings.routes.test.ts`, FE `settings.service.test.ts`, etc.) — making the
+fields hard-required would force unrelated edits to every one of them for no
+behavioral gain. `.default()` is backward-compatible: old payloads still
+parse, new fields fall back to the same values as the Prisma column defaults.
+
+```ts
 export const ResponseForecastSettingSchema = z.object({
   forecast_method: ForecastMethodEnumSchema,
   use_lead_time: z.boolean(),
