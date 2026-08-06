@@ -172,7 +172,7 @@ it("shows inventory + FG list but not stock monitoring for an inventory:fg:read-
         const titles = titlesOf(groups);
 
         expect(titles.has("Forecast")).toBe(true);
-        expect(titles.has("Daftar Forecast")).toBe(true);
+        expect(titles.has("Forecast FG")).toBe(true);
         expect(titles.has("Pengaturan")).toBe(true);
     });
 
@@ -181,7 +181,7 @@ it("shows inventory + FG list but not stock monitoring for an inventory:fg:read-
         const titles = titlesOf(groups);
 
         expect(titles.has("Forecast")).toBe(false);
-        expect(titles.has("Daftar Forecast")).toBe(false);
+        expect(titles.has("Forecast FG")).toBe(false);
         expect(titles.has("Pengaturan")).toBe(false);
     });
 

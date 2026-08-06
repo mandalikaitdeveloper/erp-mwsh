@@ -2082,7 +2082,7 @@ describe("forecast.service — default horizon is 4 (contract)", () => {
     });
 });
 
-describe("forecast.service — global run error reflects real skip reason (fix #5)", () => {
+describe("forecast.service — global run skip reason reflected in result message (fix #5)", () => {
     const O_PREFIX = "FC-OVR-";
     async function cleanupOvr() {
         await prisma.forecast.deleteMany({ where: { fg: { code: { startsWith: O_PREFIX } } } });
@@ -2110,23 +2110,28 @@ describe("forecast.service — global run error reflects real skip reason (fix #
     beforeEach(cleanupOvr);
     afterEach(cleanupOvr);
 
-    test("global run with only overflow FGs reports the system-ratio error, not the missing-issuance error", async () => {
+    test("global run with only overflow FGs completes with 0 processed and the system-ratio message, not the missing-issuance message", async () => {
         await seedOverflow("A");
         await seedOverflow("B");
 
-        await expect(
-            run({ start_month: 2, start_year: 2026, horizon: 1, model_used: "SIMPLE_MOVING_AVERAGE" }, ACTOR),
-        ).rejects.toThrow(/system ratio di luar batas/);
-        await expect(
-            run({ start_month: 2, start_year: 2026, horizon: 1, model_used: "SIMPLE_MOVING_AVERAGE" }, ACTOR),
-        ).rejects.not.toThrow(/Tidak ada data issuance/);
+        const result = await run(
+            { start_month: 2, start_year: 2026, horizon: 1, model_used: "SIMPLE_MOVING_AVERAGE" },
+            ACTOR,
+        );
+        expect(result.message).toContain("system ratio di luar batas");
+        expect(result.message).not.toContain("Tidak ada data issuance");
+        expect(result.processed_fg_count).toBe(0);
+        expect(result.skipped_fg_count).toBe(2);
     });
 
-    test("global run with anchor issuance but mixed overflow still reports the ratio error", async () => {
+    test("global run with anchor issuance but mixed overflow still reports the ratio message", async () => {
         await seedOverflow("C");
-        await expect(
-            run({ start_month: 2, start_year: 2026, horizon: 1, model_used: "SIMPLE_MOVING_AVERAGE" }, ACTOR),
-        ).rejects.toThrow(/system ratio di luar batas/);
+        const result = await run(
+            { start_month: 2, start_year: 2026, horizon: 1, model_used: "SIMPLE_MOVING_AVERAGE" },
+            ACTOR,
+        );
+        expect(result.message).toContain("system ratio di luar batas");
+        expect(result.processed_fg_count).toBe(0);
     });
 });
 

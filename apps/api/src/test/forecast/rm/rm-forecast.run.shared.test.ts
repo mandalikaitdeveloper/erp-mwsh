@@ -1,5 +1,9 @@
 import { describe, test, expect } from "bun:test";
-import { prepareRmRunCandidates } from "../../../modules/application/forecast/rm/internal/rm-forecast.run.shared.js";
+import {
+    prepareRmRunCandidates,
+    resolveEmptyBatchOutcome,
+    type ForecastRmSkipReason,
+} from "../../../modules/application/forecast/rm/internal/rm-forecast.run.shared.js";
 import type { SelectedRM } from "../../../modules/application/forecast/rm/internal/rm-forecast.types.shared.js";
 
 const rm = (overrides: Partial<SelectedRM> = {}): SelectedRM => ({
@@ -144,5 +148,68 @@ describe("prepareRmRunCandidates — eligibility & skip reasons", () => {
         expect(withLeadTime.ssSeed.get("rm-1")!.ss_qty).toBeGreaterThan(
             withoutLeadTime.ssSeed.get("rm-1")!.ss_qty,
         );
+    });
+});
+
+describe("resolveEmptyBatchOutcome", () => {
+    test("bulk run: returns a zero-processed success result when every RM lacks anchor issuance", () => {
+        const skippedReasons = new Map<string, ForecastRmSkipReason>([
+            ["RM-001", "NO_ANCHOR_ISSUANCE"],
+            ["RM-002", "NO_ANCHOR_ISSUANCE"],
+        ]);
+        const result = resolveEmptyBatchOutcome({
+            isTargetedRun: false,
+            skippedRmIds: ["RM-001", "RM-002"],
+            skippedReasons,
+            anchor,
+        });
+        expect(result.processed_rm_count).toBe(0);
+        expect(result.processed_record_count).toBe(0);
+        expect(result.skipped_rm_count).toBe(2);
+        expect(result.skipped_rms).toEqual(["RM-001", "RM-002"]);
+        expect(result.message).toContain("1/2026");
+    });
+
+    test("bulk run: returns a zero-processed success result when every RM has ratio out of range", () => {
+        const skippedReasons = new Map<string, ForecastRmSkipReason>([
+            ["RM-001", "SYSTEM_RATIO_OUT_OF_RANGE"],
+        ]);
+        const result = resolveEmptyBatchOutcome({
+            isTargetedRun: false,
+            skippedRmIds: ["RM-001"],
+            skippedReasons,
+            anchor,
+        });
+        expect(result.processed_rm_count).toBe(0);
+        expect(result.skipped_rm_count).toBe(1);
+        expect(result.message).toContain("system ratio");
+    });
+
+    test("targeted run: throws when the single requested RM lacks anchor issuance", () => {
+        const skippedReasons = new Map<string, ForecastRmSkipReason>([
+            ["RM-001", "NO_ANCHOR_ISSUANCE"],
+        ]);
+        expect(() =>
+            resolveEmptyBatchOutcome({
+                isTargetedRun: true,
+                skippedRmIds: ["RM-001"],
+                skippedReasons,
+                anchor,
+            }),
+        ).toThrow("Tidak ada data issuance pada bulan anchor 1/2026");
+    });
+
+    test("targeted run: throws when the single requested RM has ratio out of range", () => {
+        const skippedReasons = new Map<string, ForecastRmSkipReason>([
+            ["RM-001", "SYSTEM_RATIO_OUT_OF_RANGE"],
+        ]);
+        expect(() =>
+            resolveEmptyBatchOutcome({
+                isTargetedRun: true,
+                skippedRmIds: ["RM-001"],
+                skippedReasons,
+                anchor,
+            }),
+        ).toThrow("system ratio di luar batas");
     });
 });
