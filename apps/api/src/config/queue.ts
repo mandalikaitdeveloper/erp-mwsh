@@ -27,4 +27,5 @@ export const QUEUES = {
   RM_SHEET_SYNC:                 `${prefix}rm-sheet-sync`,
   RM_ISSUANCE_IMPORT:            `${prefix}rm-issuance-import`,
   FORECAST_RUN:                  `${prefix}forecast-run`,
+  RM_FORECAST_RUN:               `${prefix}rm-forecast-run`,
 } as const;
