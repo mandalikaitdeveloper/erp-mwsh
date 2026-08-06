@@ -12,6 +12,7 @@ export const RM_IMPORT_HEADERS = {
   supplier: "SUPPLIER",
   price: "PRICE",
   canForecast: "CAN FORECAST",
+  zValue: "Z_VALUE",
 } as const;
 
 const importCanForecast = z.preprocess((value) => {
@@ -47,6 +48,7 @@ export const RMImportRowSchema = z.object({
   [RM_IMPORT_HEADERS.supplier]: z.string().max(15).optional(),
   [RM_IMPORT_HEADERS.price]: z.coerce.number().min(0).default(0),
   [RM_IMPORT_HEADERS.canForecast]: importCanForecast,
+  [RM_IMPORT_HEADERS.zValue]: z.coerce.number().min(0).max(99.99).optional(),
 });
 export type RMImportRowDTO = z.input<typeof RMImportRowSchema>;
 
@@ -94,6 +96,7 @@ export type RMImportPreviewRow = {
   supplier: string | null;
   price: number;
   is_can_forecast: boolean | undefined;
+  z_value: number | undefined;
   errors: string[];
   warnings: string[];
 };
