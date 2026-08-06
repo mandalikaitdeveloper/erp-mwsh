@@ -2,7 +2,12 @@ import type { PrismaClient } from "@prisma/client";
 
 export type ForecastRmReadDb = Pick<
     PrismaClient,
-    "rawMaterial" | "rMForecast" | "rMSafetyStock" | "rMStock" | "rMIssuance"
+    | "rawMaterial"
+    | "rMForecast"
+    | "rMSafetyStock"
+    | "rMStock"
+    | "rMIssuance"
+    | "supplierMaterial"
 >;
 
 export type ForecastRmMutationDb = Pick<PrismaClient, "rawMaterial" | "$transaction">;
