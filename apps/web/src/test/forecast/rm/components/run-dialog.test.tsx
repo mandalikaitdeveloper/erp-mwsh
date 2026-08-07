@@ -50,7 +50,7 @@ describe("RunForecastRmDialog", () => {
         renderDialog();
         fireEvent.click(screen.getByRole("button", { name: /run forecast/i }));
         await waitFor(() => expect(screen.getByText(/2 RM \/ 40 record diproses/i)).toBeTruthy());
-        expect(screen.queryByRole("button", { name: /close/i })).toBeNull();
+        expect(screen.queryByRole("button", { name: /^batal$/i })).toBeNull();
     });
 
     test("invalidates the list and auto-closes on completed", async () => {
