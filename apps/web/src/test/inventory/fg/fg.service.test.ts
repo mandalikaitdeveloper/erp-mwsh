@@ -127,3 +127,17 @@ describe("fgService.clean", () => {
         expect(res).toEqual({ count: 5 });
     });
 });
+
+describe("fgService.bulkForecast", () => {
+    it("PATCHes /inventory/fg/forecast-eligibility with slugs + is_others body", async () => {
+        apiFetchMock.mockResolvedValueOnce({ affected: 2 } as never);
+
+        const res = await fgService.bulkForecast({ slugs: ["fg-a", "fg-b"], is_others: true });
+
+        expect(apiFetchMock).toHaveBeenCalledWith("/inventory/fg/forecast-eligibility", {
+            method: "PATCH",
+            json: { slugs: ["fg-a", "fg-b"], is_others: true },
+        });
+        expect(res).toEqual({ affected: 2 });
+    });
+});

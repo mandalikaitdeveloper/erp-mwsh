@@ -13,7 +13,7 @@ import type {
     ResponseFGDTO,
     QueryFGDTO,
 } from "./fg.schema";
-import type { ResponseFGExportRowsDTO } from "@erp/shared/inventory/fg/fg.schema";
+import type { ResponseFGExportRowsDTO, RequestFGBulkForecastDTO } from "@erp/shared/inventory/fg/fg.schema";
 
 // `useSearch` resolves `from` against the route ID (group included);
 // `useNavigate` resolves `from` against the fullPath (group stripped).
@@ -172,6 +172,25 @@ export function useActionInventoryFG() {
         },
     });
 
+    const bulkForecast = useMutation<
+        { affected: number },
+        ApiClientError,
+        RequestFGBulkForecastDTO
+    >({
+        mutationKey: ["inventory.fg", "forecast-eligibility"],
+        mutationFn: (body) => fgService.bulkForecast(body),
+        onSuccess: (data) => {
+            setNotif({
+                title: "Ubah Status Others",
+                message: `${data.affected} produk diperbarui`,
+            });
+            invalidate();
+        },
+        onError: (err) => {
+            setError({ message: err.message || "Gagal mengubah status others" });
+        },
+    });
+
     return {
         changeStatus,
         remove,
@@ -179,6 +198,7 @@ export function useActionInventoryFG() {
         clean,
         exportCsv,
         printAll,
+        bulkForecast,
     };
 }
 
