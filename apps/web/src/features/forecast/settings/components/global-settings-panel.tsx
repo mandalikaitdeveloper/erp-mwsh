@@ -170,6 +170,9 @@ export function GlobalSettingsPanel({ onEngineChange }: { onEngineChange?: (meth
       sales_history_months: 3,
       safety_window_months: 4,
       use_lead_time: false,
+      fg_forecast_active: true,
+      auto_selection_metric: "MAE",
+      auto_mape_threshold: null,
     },
   });
 
@@ -180,6 +183,9 @@ export function GlobalSettingsPanel({ onEngineChange }: { onEngineChange?: (meth
         safety_window_months: setting.safety_window_months,
         use_lead_time: setting.use_lead_time,
         forecast_method: setting.forecast_method,
+        fg_forecast_active: setting.fg_forecast_active,
+        auto_selection_metric: setting.auto_selection_metric,
+        auto_mape_threshold: setting.auto_mape_threshold,
       });
       setMethodUI(setting.forecast_method);
       onEngineChange?.(setting.forecast_method);
@@ -232,6 +238,21 @@ export function GlobalSettingsPanel({ onEngineChange }: { onEngineChange?: (meth
           onSubmit={form.handleSubmit(onSubmit)}
           className="contents"
         >
+          {/* FG Forecast Active Toggle */}
+          <section className="flex flex-col gap-3 rounded-md border border-border bg-muted p-4">
+            <CheckboxForm
+              control={form.control}
+              name="fg_forecast_active"
+              label="FG Forecast Aktif"
+              disabled={!canWrite}
+            />
+            <p className="ml-7 text-[11px] text-muted-foreground">
+              Non-aktifkan untuk menghentikan proses forecast FG. Pengaturan
+              ini belum menghentikan proses apa pun — disimpan untuk
+              pemakaian mendatang.
+            </p>
+          </section>
+
           {/* Engine Selection */}
           <section className="rounded-md border border-border bg-card p-4">
             <div className="mb-3 flex flex-col gap-0.5">
@@ -414,6 +435,85 @@ export function GlobalSettingsPanel({ onEngineChange }: { onEngineChange?: (meth
                       <p className="mt-0.5 text-[11px] text-muted-foreground">
                         {model.description}
                       </p>
+                      {model.value === "AUTO" && (
+                        <div className="mt-3 flex flex-col gap-3">
+                          <div>
+                            <span className="block text-[10px] font-extrabold uppercase text-muted-foreground">
+                              Metrik Pemilihan Model
+                            </span>
+                            <div className="mt-1 flex gap-2">
+                              {(["MAE", "MAPE"] as const).map((metric) => (
+                                <Button
+                                  key={metric}
+                                  type="button"
+                                  variant="outline"
+                                  size="xs"
+                                  onClick={() => {
+                                    form.setValue("auto_selection_metric", metric, {
+                                      shouldDirty: true,
+                                    });
+                                    if (metric !== "MAPE") {
+                                      form.setValue("auto_mape_threshold", null, {
+                                        shouldDirty: true,
+                                      });
+                                    }
+                                  }}
+                                  aria-pressed={form.watch("auto_selection_metric") === metric}
+                                  disabled={!canWrite}
+                                  className={cn(
+                                    "h-7 text-xs",
+                                    form.watch("auto_selection_metric") === metric
+                                      ? "border-primary/30 bg-primary/10 text-primary"
+                                      : "text-muted-foreground",
+                                  )}
+                                >
+                                  {metric}
+                                </Button>
+                              ))}
+                            </div>
+                          </div>
+                          {form.watch("auto_selection_metric") === "MAPE" && (
+                          <div className="max-w-48">
+                            <label
+                              htmlFor="auto-mape-threshold"
+                              className="block text-[10px] font-extrabold uppercase text-muted-foreground"
+                            >
+                              Batas Ambang MAPE (%)
+                            </label>
+                            <InputGroup className="mt-1">
+                              <InputGroupInput
+                                id="auto-mape-threshold"
+                                type="number"
+                                min={0}
+                                max={999.99}
+                                step={0.01}
+                                value={(() => {
+                                  const v = form.watch("auto_mape_threshold");
+                                  return typeof v === "number" ? v : "";
+                                })()}
+                                onChange={(e) => {
+                                  const raw = e.target.value;
+                                  form.setValue(
+                                    "auto_mape_threshold",
+                                    raw === "" ? null : Number(raw),
+                                    { shouldDirty: true },
+                                  );
+                                }}
+                                placeholder="Tanpa batas"
+                                disabled={!canWrite}
+                                className="h-7 text-xs tabular-nums"
+                              />
+                              <InputGroupAddon align="inline-end">
+                                %
+                              </InputGroupAddon>
+                            </InputGroup>
+                            <p className="mt-1 text-[10px] text-muted-foreground">
+                              Berlaku saat Metrik Pemilihan Model = MAPE.
+                            </p>
+                          </div>
+                          )}
+                        </div>
+                      )}
                     </li>
                   ))}
                 </ul>

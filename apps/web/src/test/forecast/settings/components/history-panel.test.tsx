@@ -57,6 +57,9 @@ const fixtures: ResponseForecastHistoryDTO[] = [
             use_lead_time: false,
             sales_history_months: 3,
             safety_window_months: 4,
+            fg_forecast_active: true,
+            auto_selection_metric: "MAE",
+            auto_mape_threshold: null,
         },
         after: {
             kind: "SETTINGS",
@@ -64,6 +67,9 @@ const fixtures: ResponseForecastHistoryDTO[] = [
             use_lead_time: true,
             sales_history_months: 6,
             safety_window_months: 4,
+            fg_forecast_active: true,
+            auto_selection_metric: "MAE",
+            auto_mape_threshold: null,
         },
         group_id: null,
         actor_email: "admin@flamboyan.test",
@@ -185,7 +191,7 @@ describe("HistoryPanel", () => {
         expect(screen.getByText("Sebelum")).toBeTruthy();
         expect(screen.getByText("Sesudah")).toBeTruthy();
         expect(screen.getByText("Nonaktif")).toBeTruthy();
-        expect(screen.getByText("Aktif")).toBeTruthy();
+        expect(screen.getAllByText("Aktif").length).toBeGreaterThanOrEqual(1);
         expect(screen.getByText("6 bulan")).toBeTruthy();
     });
 

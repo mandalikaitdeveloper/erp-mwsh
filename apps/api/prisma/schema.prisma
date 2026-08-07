@@ -331,13 +331,16 @@ model FGSafetyStock {
 }
 
 model ForecastSetting {
-  id                   Int            @id @default(1)
-  use_lead_time        Boolean        @default(false)
-  forecast_method      ForecastMethod @default(MODEL)
-  sales_history_months Int            @default(3)
-  safety_window_months Int            @default(4)
-  updated_by           String?        @db.VarChar(100)
-  updated_at           DateTime       @updatedAt
+  id                    Int                @id @default(1)
+  use_lead_time         Boolean            @default(false)
+  forecast_method       ForecastMethod     @default(MODEL)
+  sales_history_months  Int                @default(3)
+  safety_window_months  Int                @default(4)
+  fg_forecast_active    Boolean            @default(true)
+  auto_selection_metric ForecastAutoMetric @default(MAE)
+  auto_mape_threshold   Decimal?           @db.Decimal(7, 2)
+  updated_by            String?            @db.VarChar(100)
+  updated_at            DateTime           @updatedAt
 
   @@map("forecast_settings")
 }
@@ -850,6 +853,11 @@ enum ForecastModel {
 enum ForecastMethod {
   MODEL
   PERCENTAGE
+}
+
+enum ForecastAutoMetric {
+  MAE
+  MAPE
 }
 
 enum ForecastRole {

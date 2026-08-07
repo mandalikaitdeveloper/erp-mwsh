@@ -81,6 +81,9 @@ const settingResponse: ResponseForecastSettingDTO = {
     use_lead_time: true,
     sales_history_months: 3,
     safety_window_months: 4,
+    fg_forecast_active: true,
+    auto_selection_metric: "MAE",
+    auto_mape_threshold: null,
     updated_by: "tester@example.com",
     updated_at: new Date("2026-07-30T00:00:00.000Z"),
 };
