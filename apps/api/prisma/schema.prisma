@@ -576,7 +576,7 @@ model RawMaterial {
   min_stock             Decimal?  @db.Decimal(18, 2)
   unit_id               Int?
   raw_mat_categories_id Int?
-  is_can_forecast       Boolean   @default(false)
+  is_others             Boolean   @default(false)
   updated_by            String?
   created_at            DateTime  @default(now())
   updated_at            DateTime? @updatedAt
@@ -598,7 +598,7 @@ model RawMaterial {
   @@index([created_at])
   @@index([name])
   @@index([deleted_at, updated_at])
-  @@index([is_can_forecast, deleted_at])
+  @@index([is_others, deleted_at])
   @@map("raw_materials")
 }
 
