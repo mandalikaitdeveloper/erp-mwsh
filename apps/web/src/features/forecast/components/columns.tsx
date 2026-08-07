@@ -45,10 +45,18 @@ function FormulaHint({ title, formula, description }: { title: string; formula: 
     );
 }
 
-function SkuCell({ row, onRun }: { row: ResponseForecastDTO; onRun: (row: ResponseForecastDTO) => void }) {
+export function SkuCell({
+    row,
+    onRun,
+    fgForecastActive,
+}: {
+    row: ResponseForecastDTO;
+    onRun: (row: ResponseForecastDTO) => void;
+    fgForecastActive: boolean;
+}) {
     return (
         <div className="flex items-center gap-2">
-            <Can perm={PERMISSIONS.forecast.run}>
+            {fgForecastActive && <Can perm={PERMISSIONS.forecast.run}>
                 <Tooltip>
                     <TooltipTrigger asChild>
                         <Button
@@ -60,7 +68,7 @@ function SkuCell({ row, onRun }: { row: ResponseForecastDTO; onRun: (row: Respon
                     </TooltipTrigger>
                     <TooltipContent side="top">Run Forecast FG ini</TooltipContent>
                 </Tooltip>
-            </Can>
+            </Can>}
             <span className="font-mono text-sm font-bold text-foreground">{row.fg_code}</span>
         </div>
     );
@@ -82,6 +90,7 @@ function RowActions({ row, onReset }: { row: ResponseForecastDTO; onReset: (row:
 
 export function getForecastColumns({
     periods,
+    fgForecastActive,
     onEditSafetyRatio,
     onRunRow,
     onResetRow,
@@ -90,6 +99,7 @@ export function getForecastColumns({
     onSort,
 }: {
     periods: Period[];
+    fgForecastActive?: boolean;
     onEditSafetyRatio: (row: ResponseForecastDTO) => void;
     onRunRow: (row: ResponseForecastDTO) => void;
     onResetRow: (row: ResponseForecastDTO) => void;
@@ -98,6 +108,55 @@ export function getForecastColumns({
     onSort?: (key: string) => void;
 }): ColumnDef<ResponseForecastDTO>[] {
     const sortProps = { activeSortBy: sortBy, activeSortOrder: sortOrder, onSort: onSort ?? (() => {}) };
+    // When nonaktif, return minimal 3-column set for audit only
+    const showFull = fgForecastActive !== false;
+    if (!showFull) {
+        return [
+            {
+                id: "fg_code", enableHiding: false,
+                header: () => (
+                    <span className="flex items-center gap-1 text-[9px] uppercase">
+                        <SortableHeader label="Kode" sortKey="code" {...sortProps} />
+                    </span>
+                ),
+                cell: ({ row }) => (
+                    <span className="font-mono text-sm font-bold text-foreground">
+                        {row.original.fg_code}
+                    </span>
+                ),
+            },
+            {
+                id: "fg_name", enableHiding: false,
+                header: () => <span className="text-[9px] uppercase">Nama FG</span>,
+                cell: ({ row }) => (
+                    <span className="font-medium text-foreground">
+                        {row.original.fg_name}
+                    </span>
+                ),
+            },
+            {
+                id: "sales-history",
+                header: () => <span className="text-[9px] uppercase">Sales History</span>,
+                cell: ({ row }) => (
+                    <div className="flex items-center gap-2">
+                        {row.original.sales_history.map((h) => (
+                            <div key={`${h.year}-${h.month}`} className="flex min-w-[64px] flex-col items-center gap-1">
+                                <span className="text-[9px] font-medium text-muted-foreground">
+                                    {formatForecastPeriod(h.month, h.year)}
+                                </span>
+                                <div className="flex h-9 w-full items-center justify-center rounded-md border border-info/25 bg-info/10">
+                                    <span className="text-[10px] font-bold tabular-nums text-info">
+                                        {formatQty(h.actual_sales)}
+                                    </span>
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                ),
+            },
+        ];
+    }
+
     return [
         {
             id: "fg_code", enableHiding: false,
@@ -106,7 +165,7 @@ export function getForecastColumns({
                     <SortableHeader label="Kode" sortKey="code" {...sortProps} />
                 </span>
             ),
-            cell: ({ row }) => <SkuCell row={row.original} onRun={onRunRow} />,
+            cell: ({ row }) => <SkuCell row={row.original} onRun={onRunRow} fgForecastActive />,
         },
         {
             id: "fg_name", enableHiding: false,
