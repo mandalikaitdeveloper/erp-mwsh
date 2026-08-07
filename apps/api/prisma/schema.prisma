@@ -238,6 +238,7 @@ model FinishGood {
   size             FinishGoodSize?          @relation(fields: [size_id], references: [id])
   unit             Unit?                    @relation(fields: [unit_id], references: [id])
   forecast_param   FinishGoodForecastParam?
+  recipe           FGRecipe?
   forecasts        Forecast[]
   fg_safety_stocks FGSafetyStock[]
   fg_stocks        FGStock[]
@@ -340,8 +341,9 @@ model ForecastSetting {
   safety_window_months  Int                @default(4)
   fg_forecast_active    Boolean            @default(true)
   auto_selection_metric ForecastAutoMetric @default(MAE)
-  auto_mape_threshold   Decimal?           @db.Decimal(7, 2)
-  updated_by            String?            @db.VarChar(100)
+  auto_mape_threshold    Decimal?           @db.Decimal(7, 2)
+  use_size_calc_default  Boolean            @default(false)
+  updated_by             String?            @db.VarChar(100)
   updated_at            DateTime           @updatedAt
 
   @@map("forecast_settings")
@@ -392,6 +394,37 @@ model ForecastConfigHistory {
   @@index([group_id, created_at])
   @@index([actor_email, created_at])
   @@map("forecast_config_histories")
+}
+
+model FGRecipe {
+  fg_id       String    @id
+  description String?
+  updated_by  String?
+  created_at  DateTime  @default(now())
+  updated_at  DateTime  @updatedAt
+
+  fg    FinishGood     @relation(fields: [fg_id], references: [id], onDelete: Cascade)
+  items FGRecipeItem[]
+
+  @@index([updated_at])
+  @@map("fg_recipes")
+}
+
+model FGRecipeItem {
+  id            Int      @id @default(autoincrement())
+  fg_id         String
+  rm_id         String
+  quantity      Decimal  @db.Decimal(18, 6)
+  use_size_calc Boolean  @default(false)
+  created_at    DateTime @default(now())
+  updated_at    DateTime @updatedAt
+
+  recipe FGRecipe    @relation(fields: [fg_id], references: [fg_id], onDelete: Cascade)
+  rm     RawMaterial @relation(fields: [rm_id], references: [id], onDelete: Restrict)
+
+  @@unique([fg_id, rm_id])
+  @@index([rm_id])
+  @@map("fg_recipe_items")
 }
 
 model FGSheetSyncFailure {
@@ -590,6 +623,7 @@ model RawMaterial {
   forecast_param     RawMaterialForecastParam?
   rm_forecasts       RMForecast[]
   rm_safety_stocks   RMSafetyStock[]
+  recipe_items       FGRecipeItem[]
 
   @@index([deleted_at])
   @@index([unit_id])
