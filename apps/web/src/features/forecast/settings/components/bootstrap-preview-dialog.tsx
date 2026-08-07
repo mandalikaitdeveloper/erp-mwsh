@@ -11,7 +11,6 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
 import { ApiClientError } from "@/lib/api";
@@ -136,7 +135,6 @@ export function BootstrapPreviewDialog({ open, onOpenChange }: BootstrapPreviewD
 
     const requestCandidates: RequestForecastBootstrapCandidateDTO[] | undefined = candidates?.map((group) => ({
         name: group.name,
-        is_others: group.is_others,
         members: group.members.map((member) => ({
             fg_slug: member.fg_slug,
             role: member.role,
@@ -226,19 +224,6 @@ export function BootstrapPreviewDialog({ open, onOpenChange }: BootstrapPreviewD
                                                 className="h-8 flex-1 text-xs"
                                                 aria-label={`Nama grup ${gi + 1}`}
                                             />
-                                            <div className="flex items-center gap-2">
-                                                <Switch
-                                                    id={`bootstrap-others-${gi}`}
-                                                    aria-label={`Others ${group.name}`}
-                                                    checked={group.is_others}
-                                                    onCheckedChange={(checked) =>
-                                                        patchGroup(gi, { is_others: checked })
-                                                    }
-                                                />
-                                                <span className="text-[10px] text-muted-foreground">
-                                                    Others
-                                                </span>
-                                            </div>
                                             <Button
                                                 type="button"
                                                 variant="ghost"

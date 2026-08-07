@@ -3,8 +3,6 @@ import { useForm } from "react-hook-form";
 import { Layers } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Switch } from "@/components/ui/switch";
-import { Label } from "@/components/ui/label";
 import { InputForm } from "@/components/ui/form/input";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
@@ -37,8 +35,8 @@ export function GroupWorkspace() {
     const { create, update, remove } = useFormSettingsGroup();
     const [bootstrapOpen, setBootstrapOpen] = useState(false);
 
-    const nameForm = useForm<{ name: string; is_others: boolean; reason: string }>({
-        defaultValues: { name: "", is_others: false, reason: "" },
+    const nameForm = useForm<{ name: string; reason: string }>({
+        defaultValues: { name: "", reason: "" },
     });
 
     const [draftMembers, setDraftMembers] = useState<ResponseForecastGroupMemberDTO[]>([]);
@@ -50,7 +48,7 @@ export function GroupWorkspace() {
     // Reset the form in an effect so selection never mutates form state during render.
     useEffect(() => {
         if (selectedGroup?.id === selectedId && !draftInitialized && !isCreating) {
-            nameForm.reset({ name: selectedGroup.name, is_others: selectedGroup.is_others, reason: "" });
+            nameForm.reset({ name: selectedGroup.name, reason: "" });
             setDraftMembers(selectedGroup.members);
             setDraftInitialized(true);
         }
@@ -68,7 +66,7 @@ export function GroupWorkspace() {
     const handleCreateNew = useCallback(() => {
         setSelectedId(null);
         setIsCreating(true);
-        nameForm.reset({ name: "", is_others: false, reason: "" });
+        nameForm.reset({ name: "", reason: "" });
         setDraftMembers([]);
         setDraftInitialized(true);
         setMembersValid(true);
@@ -90,13 +88,12 @@ export function GroupWorkspace() {
         }));
 
         if (isCreating) {
-            create.mutate({ name, is_others: values.is_others, members, reason });
+            create.mutate({ name, members, reason });
         } else if (selectedId && selectedGroup?.id === selectedId && draftInitialized) {
             update.mutate({
                 id: selectedId,
                 body: {
                     name,
-                    is_others: values.is_others,
                     version: selectedGroup.version,
                     members,
                     reason,
@@ -138,7 +135,7 @@ export function GroupWorkspace() {
         update.reset();
         const fresh = await refetchGroup();
         if (fresh.data) {
-            nameForm.reset({ name: fresh.data.name, is_others: fresh.data.is_others, reason: "" });
+            nameForm.reset({ name: fresh.data.name, reason: "" });
             setDraftMembers(fresh.data.members);
             setDraftInitialized(true);
             setMembersValid(true);
@@ -264,37 +261,6 @@ export function GroupWorkspace() {
                                         placeholder="Nama grup..."
                                         required
                                     />
-                                </Can>
-
-                                {/* Others toggle */}
-                                <Can
-                                    perm={PERMISSIONS.forecast.settingsManage}
-                                    fallback={
-                                        <div className="flex items-center gap-2">
-                                            <span className="text-[10px] font-extrabold uppercase text-muted-foreground">
-                                                Grup Others
-                                            </span>
-                                            <span className="text-xs text-foreground">
-                                                {nameForm.watch("is_others") ? "Ya" : "Tidak"}
-                                            </span>
-                                        </div>
-                                    }
-                                >
-                                    <div className="flex items-center gap-2.5">
-                                        <Switch
-                                            id="group-is-others"
-                                            checked={nameForm.watch("is_others")}
-                                            onCheckedChange={(checked) =>
-                                                nameForm.setValue("is_others", checked)
-                                            }
-                                        />
-                                        <Label
-                                            htmlFor="group-is-others"
-                                            className="text-[10px] font-extrabold uppercase text-muted-foreground"
-                                        >
-                                            Grup Others (mandiri/independent)
-                                        </Label>
-                                    </div>
                                 </Can>
 
                                 {/* Members */}
