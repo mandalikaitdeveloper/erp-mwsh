@@ -472,6 +472,7 @@ export function GlobalSettingsPanel({ onEngineChange }: { onEngineChange?: (meth
                               ))}
                             </div>
                           </div>
+                          {form.watch("auto_selection_metric") === "MAPE" && (
                           <div className="max-w-48">
                             <label
                               htmlFor="auto-mape-threshold"
@@ -510,6 +511,7 @@ export function GlobalSettingsPanel({ onEngineChange }: { onEngineChange?: (meth
                               Berlaku saat Metrik Pemilihan Model = MAPE.
                             </p>
                           </div>
+                          )}
                         </div>
                       )}
                     </li>

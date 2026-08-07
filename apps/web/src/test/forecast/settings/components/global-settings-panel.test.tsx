@@ -172,6 +172,7 @@ describe("GlobalSettingsPanel", () => {
 
     test("disables all form controls for read-only users", () => {
         permissionState.permissions = new Set(["forecast:read"]);
+        mockSetting.auto_selection_metric = "MAPE";
         render(<GlobalSettingsPanel />, { wrapper });
         const salesCombobox = screen.getByLabelText(/riwayat penjualan/i);
         const safetyCombobox = screen.getByLabelText(/window safety stock/i);
@@ -220,6 +221,8 @@ describe("GlobalSettingsPanel", () => {
         render(<GlobalSettingsPanel />, { wrapper });
         expect(screen.getByRole("button", { name: "MAE" })).toBeTruthy();
         expect(screen.getByRole("button", { name: "MAPE" })).toBeTruthy();
+        expect(screen.queryByLabelText(/batas ambang mape/i)).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "MAPE" }));
         expect(screen.getByLabelText(/batas ambang mape/i)).toBeTruthy();
         fireEvent.click(screen.getByRole("button", { name: "PERCENTAGE" }));
         expect(screen.queryByLabelText(/batas ambang mape/i)).toBeNull();
