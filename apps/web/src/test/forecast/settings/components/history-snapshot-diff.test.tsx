@@ -18,7 +18,6 @@ const member = (fgSlug: string, fgCode?: string, fgName?: string, edar = 10) => 
 const snapshot = (members: ReturnType<typeof member>[]): ForecastConfigSnapshotDTO => ({
     kind: "GROUP",
     name: "G1",
-    is_others: false,
     version: 1,
     members,
 });

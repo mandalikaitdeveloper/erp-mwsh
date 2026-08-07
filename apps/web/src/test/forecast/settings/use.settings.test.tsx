@@ -125,30 +125,30 @@ describe("useFormSettingsGlobal", () => {
 
 describe("useFormSettingsGroup", () => {
     it("create uses explicit ResponseForecastGroupDTO generic and invalidates groups key", async () => {
-        const groupResponse = { id: "g-1", name: "G", is_others: false, version: 1, members: [], diagnostics: [], totals: { edar: 0, acuan: 0 }, created_at: new Date(), updated_at: new Date() } as ResponseForecastGroupDTO;
+        const groupResponse = { id: "g-1", name: "G", version: 1, members: [], diagnostics: [], totals: { edar: 0, acuan: 0 }, created_at: new Date(), updated_at: new Date() } as ResponseForecastGroupDTO;
         createGroupMock.mockResolvedValueOnce(groupResponse);
         const { qc, wrapper } = makeWrapper();
         qc.setQueryData(settingsKeys.groups({ page: 1, take: 25 }), { items: [], total: 0, page: 1, take: 25, query: {} });
         const { result } = renderHook(() => useFormSettingsGroup(), { wrapper });
         act(() => {
-            result.current.create.mutate({ name: "G", is_others: false, members: [] });
+            result.current.create.mutate({ name: "G", members: [] });
         });
         await waitFor(() => expect(result.current.create.isSuccess).toBe(true));
-        expect(createGroupMock).toHaveBeenCalledWith({ name: "G", is_others: false, members: [] });
+        expect(createGroupMock).toHaveBeenCalledWith({ name: "G", members: [] });
         expect(qc.getQueryState(settingsKeys.groups({ page: 1, take: 25 }))?.isInvalidated).toBe(true);
     });
 
     it("update passes id and version-bearing body and invalidates group detail", async () => {
-        const groupResponse = { id: "g-1", name: "G", is_others: false, version: 2, members: [], diagnostics: [], totals: { edar: 0, acuan: 0 }, created_at: new Date(), updated_at: new Date() } as ResponseForecastGroupDTO;
+        const groupResponse = { id: "g-1", name: "G", version: 2, members: [], diagnostics: [], totals: { edar: 0, acuan: 0 }, created_at: new Date(), updated_at: new Date() } as ResponseForecastGroupDTO;
         updateGroupMock.mockResolvedValueOnce(groupResponse);
         const { qc, wrapper } = makeWrapper();
         qc.setQueryData(settingsKeys.group("g-1"), groupResponse);
         const { result } = renderHook(() => useFormSettingsGroup(), { wrapper });
         act(() => {
-            result.current.update.mutate({ id: "g-1", body: { name: "G", is_others: false, version: 2, members: [] } });
+            result.current.update.mutate({ id: "g-1", body: { name: "G", version: 2, members: [] } });
         });
         await waitFor(() => expect(result.current.update.isSuccess).toBe(true));
-        expect(updateGroupMock).toHaveBeenCalledWith("g-1", { name: "G", is_others: false, version: 2, members: [] });
+        expect(updateGroupMock).toHaveBeenCalledWith("g-1", { name: "G", version: 2, members: [] });
         expect(qc.getQueryState(settingsKeys.group("g-1"))?.isInvalidated).toBe(true);
     });
 
@@ -157,7 +157,7 @@ describe("useFormSettingsGroup", () => {
         const { store, wrapper } = makeWrapper();
         const { result } = renderHook(() => useFormSettingsGroup(), { wrapper });
         act(() => {
-            result.current.update.mutate({ id: "g-1", body: { name: "G", is_others: false, version: 1, members: [] } });
+            result.current.update.mutate({ id: "g-1", body: { name: "G", version: 1, members: [] } });
         });
         await waitFor(() => expect(result.current.update.isError).toBe(true));
         expect(store.get(errorAtom)).toEqual({ message: "", details: [] });
@@ -170,7 +170,7 @@ describe("useFormSettingsGroup", () => {
         const { store, wrapper } = makeWrapper();
         const { result } = renderHook(() => useFormSettingsGroup(), { wrapper });
         act(() => {
-            result.current.update.mutate({ id: "g-1", body: { name: "G", is_others: false, version: 1, members: [] } });
+            result.current.update.mutate({ id: "g-1", body: { name: "G", version: 1, members: [] } });
         });
         await waitFor(() => expect(result.current.update.isError).toBe(true));
         expect(store.get(errorAtom)).toEqual({
@@ -213,7 +213,7 @@ describe("useActionSettingsBootstrap", () => {
         qc.setQueryData(settingsKeys.groups({ page: 1, take: 25 }), { items: [], total: 0, page: 1, take: 25, query: {} });
         const { result } = renderHook(() => useActionSettingsBootstrap(), { wrapper });
         act(() => {
-            result.current.confirm.mutate({ groups: [{ name: "G", is_others: false, members: [] }] });
+            result.current.confirm.mutate({ groups: [{ name: "G", members: [] }] });
         });
         await waitFor(() => expect(result.current.confirm.isSuccess).toBe(true));
         expect(qc.getQueryState(settingsKeys.groups({ page: 1, take: 25 }))?.isInvalidated).toBe(true);
@@ -260,7 +260,7 @@ describe("useGlobalSettings / useGroups / useGroup query key scoping", () => {
     });
 
     it("useGroup with id reads the detail key", async () => {
-        getGroupMock.mockResolvedValueOnce({ id: "g-1", name: "G", is_others: false, version: 1, members: [], diagnostics: [], totals: { edar: 0, acuan: 0 }, created_at: new Date(), updated_at: new Date() } as ResponseForecastGroupDTO);
+        getGroupMock.mockResolvedValueOnce({ id: "g-1", name: "G", version: 1, members: [], diagnostics: [], totals: { edar: 0, acuan: 0 }, created_at: new Date(), updated_at: new Date() } as ResponseForecastGroupDTO);
         const { wrapper } = makeWrapper();
         const { result } = renderHook(() => useGroup("g-1"), { wrapper });
         await waitFor(() => expect(result.current.isSuccess).toBe(true));
@@ -270,7 +270,7 @@ describe("useGlobalSettings / useGroups / useGroup query key scoping", () => {
 
 describe("useGroupsQuery wrapper", () => {
     it("flattens items into data and exposes meta", async () => {
-        listGroupsMock.mockResolvedValueOnce({ items: [{ id: "g-1", name: "G", is_others: false, version: 1, member_count: 0, warning_count: 0, totals: { edar: 0, acuan: 0 }, updated_at: new Date() }], total: 1, page: 1, take: 25, query: {} });
+        listGroupsMock.mockResolvedValueOnce({ items: [{ id: "g-1", name: "G", version: 1, member_count: 0, warning_count: 0, totals: { edar: 0, acuan: 0 }, updated_at: new Date() }], total: 1, page: 1, take: 25, query: {} });
         const { wrapper } = makeWrapper();
         const { result } = renderHook(() => useGroupsQuery({ page: 1, take: 25 }), { wrapper });
         await waitFor(() => expect(result.current.data).toHaveLength(1));

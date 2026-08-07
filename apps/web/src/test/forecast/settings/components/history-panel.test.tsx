@@ -85,7 +85,6 @@ const fixtures: ResponseForecastHistoryDTO[] = [
         after: {
             kind: "GROUP",
             name: "Parfum 100ml",
-            is_others: false,
             version: 1,
             members: [
                 {
@@ -113,7 +112,6 @@ const fixtures: ResponseForecastHistoryDTO[] = [
         before: {
             kind: "GROUP",
             name: "Parfum 100ml",
-            is_others: false,
             version: 1,
             members: [
                 {
@@ -131,7 +129,6 @@ const fixtures: ResponseForecastHistoryDTO[] = [
         after: {
             kind: "GROUP",
             name: "Parfum 100ml",
-            is_others: false,
             version: 2,
             members: [
                 {

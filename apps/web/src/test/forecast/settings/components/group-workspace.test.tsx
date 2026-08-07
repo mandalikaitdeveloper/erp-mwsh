@@ -19,11 +19,11 @@ vi.mock("@/features/auth/use.permissions", () => ({
 }));
 
 const groupsMock = { items: [
-    { id: "g-1", name: "Parfum A", is_others: false, version: 1, member_count: 2, warning_count: 0, totals: { edar: 100, acuan: 100 }, updated_at: new Date() },
+    { id: "g-1", name: "Parfum A", version: 1, member_count: 2, warning_count: 0, totals: { edar: 100, acuan: 100 }, updated_at: new Date() },
 ], total: 1, page: 1, take: 25, query: {} };
 
 const groupMock: ResponseForecastGroupDTO = {
-    id: "g-1", name: "Parfum A", is_others: false, version: 1,
+    id: "g-1", name: "Parfum A", version: 1,
     members: [
         { fg_slug: "fg-1", fg_code: "FG001", fg_name: "Parfum A EDP", role: "ANCHOR" as const, mirror_source_fg_slug: null, reference_distribution_percentage: 50, distribution_percentage: 50, safety_percentage: 20, is_forecast_eligible: true },
         { fg_slug: "fg-2", fg_code: "FG002", fg_name: "Parfum A EDP 2ml", role: "MIRROR" as const, mirror_source_fg_slug: "fg-1", reference_distribution_percentage: 50, distribution_percentage: 50, safety_percentage: 25, is_forecast_eligible: true },
@@ -263,7 +263,7 @@ describe("GroupWorkspace", () => {
         });
     });
 
-    test("save submits role, mirror, ACUAN, EDAR, SAFETY, is_others, and reason", () => {
+    test("save submits role, mirror, ACUAN, EDAR, SAFETY, and reason", () => {
         render(<GroupWorkspace />, { wrapper });
         fireEvent.click(screen.getByText("Parfum A"));
         fireEvent.change(screen.getByLabelText(/alasan perubahan/i), {
@@ -275,7 +275,6 @@ describe("GroupWorkspace", () => {
             id: "g-1",
             body: {
                 name: "Parfum A",
-                is_others: false,
                 version: 1,
                 reason: "Review konfigurasi grup",
                 members: [
@@ -351,7 +350,6 @@ describe("GroupWorkspace", () => {
         const freshGroup: ResponseForecastGroupDTO = {
             id: "g-1",
             name: "Parfum A v2",
-            is_others: false,
             version: 2,
             members: [
                 {
