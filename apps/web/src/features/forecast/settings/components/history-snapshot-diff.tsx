@@ -67,7 +67,6 @@ function snapshotRows(snapshot: ForecastConfigSnapshotDTO): SnapshotValueRow[] {
             const groupLabelBySlug = new Map(snapshot.members.map((member, index) => [member.fg_slug, memberLabel(member, index + 1)]));
             return [
                 { key: "group:name", label: "Nama Grup", value: snapshot.name },
-                { key: "group:type", label: "Tipe", value: snapshot.is_others ? "Others" : "Reguler" },
                 { key: "group:version", label: "Versi", value: String(snapshot.version) },
                 { key: "group:count", label: "Jumlah Anggota", value: String(snapshot.members.length) },
                 ...snapshot.members.flatMap((member, index) => memberRows("", member, groupLabelBySlug, index + 1)),
@@ -87,7 +86,6 @@ function snapshotRows(snapshot: ForecastConfigSnapshotDTO): SnapshotValueRow[] {
                 : snapshot.groups.flatMap((group) => {
                       const labelBySlug = new Map(group.members.map((member, index) => [member.fg_slug, memberLabel(member, index + 1)]));
                       return [
-                          { key: `bootstrap:${group.name}:type`, label: `${group.name} · Tipe`, value: group.is_others ? "Others" : "Reguler" },
                           { key: `bootstrap:${group.name}:count`, label: `${group.name} · Jumlah Anggota`, value: String(group.members.length) },
                           ...group.members.flatMap((member, index) => memberRows(`${group.name} / `, member, labelBySlug, index + 1)),
                       ];

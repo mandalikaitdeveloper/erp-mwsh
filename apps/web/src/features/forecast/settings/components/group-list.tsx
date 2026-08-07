@@ -85,11 +85,6 @@ export function GroupList({
                             <div className="flex min-w-0 flex-1 flex-col">
                                 <div className="flex items-center gap-2">
                                     <span className="truncate text-sm font-bold text-foreground">{g.name}</span>
-                                    {g.is_others && (
-                                        <StatusPill className="border px-1.5 py-0 text-[9px] font-black uppercase tracking-widest">
-                                            Others
-                                        </StatusPill>
-                                    )}
                                 </div>
                                 <div className="flex items-center gap-3 text-[10px] text-muted-foreground">
                                     <span>{g.member_count} FG</span>
