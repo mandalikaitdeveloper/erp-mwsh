@@ -106,12 +106,10 @@ describe("GlobalSettingsPanel", () => {
         expect(screen.getByRole("button", { name: "PERCENTAGE" }).getAttribute("aria-pressed")).toBe("false");
     });
 
-    test("shows growth grid when PERCENTAGE is selected", async () => {
+    test("disables the PERCENTAGE engine and does not show the growth grid", () => {
         render(<GlobalSettingsPanel />, { wrapper });
+        expect((screen.getByRole("button", { name: "PERCENTAGE" }) as HTMLButtonElement).disabled).toBe(true);
         expect(screen.queryByText("Growth Bulanan")).toBeNull();
-        fireEvent.click(screen.getByRole("button", { name: "PERCENTAGE" }));
-        expect(screen.getByText("Growth Bulanan")).toBeTruthy();
-        expect(screen.getByLabelText("Jan")).toBeTruthy();
     });
 
     test("initializes engine toggle from the persisted forecast_method", () => {
@@ -123,10 +121,9 @@ describe("GlobalSettingsPanel", () => {
 
     test("submits forecast_method matching the selected engine toggle", async () => {
         render(<GlobalSettingsPanel />, { wrapper });
-        fireEvent.click(screen.getByRole("button", { name: "PERCENTAGE" }));
         fireEvent.click(screen.getByRole("button", { name: /simpan pengaturan/i }));
         await waitFor(() => expect(updateGlobalSettingsMock).toHaveBeenCalled());
-        expect(updateGlobalSettingsMock.mock.calls[0]?.[0]).toMatchObject({ forecast_method: "PERCENTAGE" });
+        expect(updateGlobalSettingsMock.mock.calls[0]?.[0]).toMatchObject({ forecast_method: "MODEL" });
     });
 
     test("renders sales history and safety window with current values as comboboxes", () => {
@@ -224,8 +221,7 @@ describe("GlobalSettingsPanel", () => {
         expect(screen.queryByLabelText(/batas ambang mape/i)).toBeNull();
         fireEvent.click(screen.getByRole("button", { name: "MAPE" }));
         expect(screen.getByLabelText(/batas ambang mape/i)).toBeTruthy();
-        fireEvent.click(screen.getByRole("button", { name: "PERCENTAGE" }));
-        expect(screen.queryByLabelText(/batas ambang mape/i)).toBeNull();
+        expect((screen.getByRole("button", { name: "PERCENTAGE" }) as HTMLButtonElement).disabled).toBe(true);
     });
 
     test("defaults the AUTO metric selector to MAE and submits MAPE when switched", async () => {
