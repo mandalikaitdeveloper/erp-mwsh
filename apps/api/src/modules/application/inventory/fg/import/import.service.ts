@@ -39,6 +39,7 @@ export const preview = async (buffer: Buffer, ownerEmail: string): Promise<Respo
         size:         headers.indexOf("SIZE"),
         uom:          headers.indexOf("UOM"),
         distribution: headers.indexOf("DISTRIBUTION"),
+        others:       headers.indexOf("OTHERS"),
         zValue:       headers.indexOf("Z VALUE"),
         leadTime:     headers.indexOf("LEAD TIME"),
     };
@@ -59,6 +60,7 @@ export const preview = async (buffer: Buffer, ownerEmail: string): Promise<Respo
             SIZE:         colIdx.size >= 0 ? r[colIdx.size] : undefined,
             UOM:          colIdx.uom >= 0 ? r[colIdx.uom] : undefined,
             DISTRIBUTION: colIdx.distribution >= 0 ? r[colIdx.distribution] : undefined,
+            OTHERS:       colIdx.others >= 0 ? r[colIdx.others] : undefined,
             "Z VALUE":    colIdx.zValue >= 0 ? r[colIdx.zValue] : undefined,
             "LEAD TIME":  colIdx.leadTime >= 0 ? r[colIdx.leadTime] : undefined,
         };
@@ -77,6 +79,7 @@ export const preview = async (buffer: Buffer, ownerEmail: string): Promise<Respo
                 uom: null,
                 distribution_percentage: 0,
                 safety_percentage: 0,
+                is_others: undefined,
                 z_value: null,
                 lead_time: null,
                 slug: rowObj.SLUG ?? null,
@@ -94,6 +97,7 @@ export const preview = async (buffer: Buffer, ownerEmail: string): Promise<Respo
                 uom: data.UOM ?? null,
                 distribution_percentage: data.DISTRIBUTION ?? 0,
                 safety_percentage: data.SAFETY ?? 0,
+                is_others: data.OTHERS,
                 z_value: data["Z VALUE"] ?? null,
                 lead_time: data["LEAD TIME"] ?? null,
                 slug: data.SLUG ?? null,

@@ -150,11 +150,11 @@ describe("processResyncAll", () => {
 
         const result = await processResyncAll(fakeJob);
 
-        expect(writeRangeSpy.mock.calls[0]![0]).toBe("A1:I1");
+        expect(writeRangeSpy.mock.calls[0]![0]).toBe("A1:J1");
         const [dataRange, dataValues] = writeRangeSpy.mock.calls[1] as [string, string[][]];
-        expect(dataRange).toBe(`A2:I${1 + result.total}`);
+        expect(dataRange).toBe(`A2:J${1 + result.total}`);
         expect(dataValues.some((row) => row[0] === fg!.slug)).toBe(true);
-        expect(clearRangeSpy).toHaveBeenCalledWith(`A${result.total + 2}:I`);
+        expect(clearRangeSpy).toHaveBeenCalledWith(`A${result.total + 2}:J`);
         expect(progressCalls.at(-1)).toMatchObject({ percent: 100 });
         const failure = await prisma.fGSheetSyncFailure.findFirst({ where: { fg_id: fg!.id } });
         expect(failure!.resolved_at).not.toBeNull();

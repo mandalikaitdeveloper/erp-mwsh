@@ -3,7 +3,7 @@ import { prisma } from "../../../../config/prisma.js";
 import { GoogleSheetsClient } from "../../../../lib/google-sheets.js";
 import { handle } from "../../../../modules/application/inventory/fg/sheet/sheet.service.js";
 
-const EXPECTED_HEADERS = ["SLUG", "CODE", "SAFETY", "NAME", "CATEGORY", "GENDER", "SIZE", "UOM", "DISTRIBUTION"];
+const EXPECTED_HEADERS = ["SLUG", "CODE", "SAFETY", "NAME", "CATEGORY", "GENDER", "SIZE", "UOM", "DISTRIBUTION", "OTHERS"];
 
 const readRangeSpy   = spyOn(GoogleSheetsClient.prototype, "readRange" as any);
 const writeRangeSpy  = spyOn(GoogleSheetsClient.prototype, "writeRange" as any);
@@ -33,7 +33,7 @@ beforeEach(async () => {
     appendRangeSpy.mockClear();
     deleteRowSpy.mockClear();
     readRangeSpy.mockImplementation(async (range: string) => {
-        if (range === "A1:I1") return [EXPECTED_HEADERS];
+        if (range === "A1:J1") return [EXPECTED_HEADERS];
         return [];
     });
     writeRangeSpy.mockImplementation(async () => {});
@@ -58,7 +58,7 @@ describe("handle — upsert (new row)", () => {
 
         expect(appendRangeSpy).toHaveBeenCalledTimes(1);
         const [range, values] = appendRangeSpy.mock.calls[0] as [string, string[][]];
-        expect(range).toBe("A:I");
+        expect(range).toBe("A:J");
         expect(values[0]![0]).toBe(dbFG!.slug);    // slug in col A
         expect(values[0]![1]).toBe("SH-FG-001"); // CODE in col B
     });
@@ -81,12 +81,12 @@ describe("handle — upsert (new row)", () => {
 });
 
 describe("handle — upsert (existing row)", () => {
-    test("updates B-I when slug found in sheet at row n", async () => {
+    test("updates B-J when slug found in sheet at row n", async () => {
         await createTestFG();
         const dbFG = await prisma.finishGood.findFirst({ where: { code: "SH-FG-001" } });
 
         readRangeSpy.mockImplementation(async (range: string) => {
-            if (range === "A1:I1") return [EXPECTED_HEADERS];
+            if (range === "A1:J1") return [EXPECTED_HEADERS];
             if (range === "A2:A")  return [[dbFG!.slug]];
             return [];
         });
@@ -95,8 +95,8 @@ describe("handle — upsert (existing row)", () => {
 
         expect(writeRangeSpy).toHaveBeenCalledTimes(1);
         const [range, values] = writeRangeSpy.mock.calls[0] as [string, string[][]];
-        expect(range).toBe("B2:I2");
-        expect(values[0]!).toHaveLength(8); // B-I only, no slug
+        expect(range).toBe("B2:J2");
+        expect(values[0]!).toHaveLength(9); // B-J only, no slug
         expect(appendRangeSpy).not.toHaveBeenCalled();
     });
 });
@@ -107,7 +107,7 @@ describe("handle — delete", () => {
         const dbFG = await prisma.finishGood.findFirst({ where: { code: "SH-FG-001" } });
 
         readRangeSpy.mockImplementation(async (range: string) => {
-            if (range === "A1:I1") return [EXPECTED_HEADERS];
+            if (range === "A1:J1") return [EXPECTED_HEADERS];
             if (range === "A2:A")  return [[dbFG!.slug]];
             return [];
         });
@@ -127,7 +127,7 @@ describe("handle — delete", () => {
         const dbFG = await prisma.finishGood.findFirst({ where: { code: "SH-FG-001" } });
 
         readRangeSpy.mockImplementation(async (range: string) => {
-            if (range === "A1:I1") return [["WRONG", "HEADERS"]];
+            if (range === "A1:J1") return [["WRONG", "HEADERS"]];
             if (range === "A2:A")  return [[dbFG!.slug]];
             return [];
         });
@@ -144,7 +144,7 @@ describe("handle — error cases", () => {
         const dbFG = await prisma.finishGood.findFirst({ where: { code: "SH-FG-001" } });
 
         readRangeSpy.mockImplementation(async (range: string) => {
-            if (range === "A1:I1") return [["WRONG", "HEADERS"]];
+            if (range === "A1:J1") return [["WRONG", "HEADERS"]];
             return [];
         });
 

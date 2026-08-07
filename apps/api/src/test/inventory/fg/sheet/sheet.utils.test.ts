@@ -22,6 +22,7 @@ function makeFG(overrides: Partial<FGWithRelations> = {}): FGWithRelations {
         size_id:     1,
         unit_id:     1,
         description: null,
+        is_others:   false,
         updated_by:  null,
         created_at:  new Date(),
         updated_at:  new Date(),
@@ -47,9 +48,9 @@ function makeFG(overrides: Partial<FGWithRelations> = {}): FGWithRelations {
 }
 
 describe("fgToDataRow", () => {
-    test("returns 8 values in correct order B-I", () => {
+    test("returns 9 values in correct order B-J", () => {
         const row = fgToDataRow(makeFG());
-        expect(row).toHaveLength(8);
+        expect(row).toHaveLength(9);
         expect(row[0]).toBe("FG-001");          // B: CODE
         expect(row[1]).toBe("15.25");           // C: SAFETY
         expect(row[2]).toBe("Test FG");         // D: NAME
@@ -58,6 +59,11 @@ describe("fgToDataRow", () => {
         expect(row[5]).toBe("40");              // G: SIZE
         expect(row[6]).toBe("PCS");             // H: UOM
         expect(row[7]).toBe("30.5");            // I: DISTRIBUTION
+        expect(row[8]).toBe("FALSE");           // J: OTHERS
+    });
+
+    test("is_others true writes uppercase TRUE", () => {
+        expect(fgToDataRow(makeFG({ is_others: true }))[8]).toBe("TRUE");
     });
 
     test("null category returns empty string", () => {

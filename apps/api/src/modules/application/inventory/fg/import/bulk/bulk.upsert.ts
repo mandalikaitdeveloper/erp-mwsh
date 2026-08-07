@@ -19,6 +19,7 @@ export type BulkFGRow = {
     unit_id: number | null;
     safety_percentage: number;
     distribution_percentage: number;
+    is_others: boolean | undefined;
     z_value: number | null;
     lead_time: number | null;
     updated_by: string;
@@ -52,6 +53,7 @@ export async function bulkUpsertFG(
                 ${row.category_id},
                 ${row.size_id},
                 ${row.unit_id},
+                ${row.is_others ?? null},
                 ${row.updated_by}
             )`,
         );
@@ -63,11 +65,12 @@ export async function bulkUpsertFG(
                 category_id = CAST(v.category_id AS INTEGER),
                 size_id     = CAST(v.size_id AS INTEGER),
                 unit_id     = CAST(v.unit_id AS INTEGER),
+                is_others   = COALESCE(CAST(v.is_others AS BOOLEAN), finish_goods.is_others),
                 updated_by  = v.updated_by,
                 updated_at  = NOW(),
                 deleted_at  = NULL
             FROM (VALUES ${Prisma.join(updateValues)})
-                AS v(slug, code, name, gender, category_id, size_id, unit_id, updated_by)
+                AS v(slug, code, name, gender, category_id, size_id, unit_id, is_others, updated_by)
             WHERE finish_goods.slug = v.slug
             RETURNING finish_goods.id, finish_goods.code
         `;
@@ -87,16 +90,20 @@ export async function bulkUpsertFG(
                 ${row.category_id},
                 ${row.size_id},
                 ${row.unit_id},
+                ${row.is_others ?? false},
                 ${row.updated_by},
                 ${now},
                 ${now}
             )`,
         );
+        const forecastEligibilityValues = codeRows.map((row) =>
+            Prisma.sql`(${row.code}, ${row.is_others ?? null})`,
+        );
 
         if (mode === "update") {
             const res = await tx.$queryRaw<UpsertedRow[]>`
                 INSERT INTO finish_goods
-                    (id, code, slug, name, gender, category_id, size_id, unit_id, updated_by, created_at, updated_at)
+                    (id, code, slug, name, gender, category_id, size_id, unit_id, is_others, updated_by, created_at, updated_at)
                 VALUES ${Prisma.join(fgValues)}
                 ON CONFLICT (code) DO UPDATE SET
                     name        = EXCLUDED.name,
@@ -104,6 +111,12 @@ export async function bulkUpsertFG(
                     category_id = EXCLUDED.category_id,
                     size_id     = EXCLUDED.size_id,
                     unit_id     = EXCLUDED.unit_id,
+                    is_others   = COALESCE(
+                        (SELECT CAST(f.is_others AS BOOLEAN)
+                         FROM (VALUES ${Prisma.join(forecastEligibilityValues)}) AS f(code, is_others)
+                         WHERE CAST(f.code AS VARCHAR(100)) = EXCLUDED.code),
+                        finish_goods.is_others
+                    ),
                     updated_by  = EXCLUDED.updated_by,
                     updated_at  = NOW(),
                     deleted_at  = NULL
@@ -113,7 +126,7 @@ export async function bulkUpsertFG(
         } else {
             const res = await tx.$queryRaw<UpsertedRow[]>`
                 INSERT INTO finish_goods
-                    (id, code, slug, name, gender, category_id, size_id, unit_id, updated_by, created_at, updated_at)
+                    (id, code, slug, name, gender, category_id, size_id, unit_id, is_others, updated_by, created_at, updated_at)
                 VALUES ${Prisma.join(fgValues)}
                 ON CONFLICT (code) DO NOTHING
                 RETURNING id, code
