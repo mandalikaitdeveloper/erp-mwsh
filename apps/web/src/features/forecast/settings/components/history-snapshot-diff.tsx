@@ -59,6 +59,9 @@ function snapshotRows(snapshot: ForecastConfigSnapshotDTO): SnapshotValueRow[] {
                 { key: "settings:lead-time", label: "Lead Time", value: snapshot.use_lead_time ? "Aktif" : "Nonaktif" },
                 { key: "settings:sales-history", label: "Riwayat Penjualan", value: `${snapshot.sales_history_months} bulan` },
                 { key: "settings:safety-window", label: "Window Safety", value: `${snapshot.safety_window_months} bulan` },
+                { key: "settings:fg-active", label: "FG Forecast", value: snapshot.fg_forecast_active ? "Aktif" : "Nonaktif" },
+                { key: "settings:auto-metric", label: "Metrik Pemilihan Model", value: snapshot.auto_selection_metric },
+                { key: "settings:mape-threshold", label: "Batas Ambang MAPE", value: snapshot.auto_mape_threshold === null ? MISSING : `${snapshot.auto_mape_threshold}%` },
             ];
         case "GROUP": {
             const groupLabelBySlug = new Map(snapshot.members.map((member, index) => [member.fg_slug, memberLabel(member, index + 1)]));

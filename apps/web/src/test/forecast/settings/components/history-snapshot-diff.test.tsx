@@ -48,3 +48,35 @@ describe("SnapshotDiff", () => {
         expect(screen.queryByText(/^legacy-alpha · EDAR$/)).toBeNull();
     });
 });
+
+describe("SnapshotDiff — SETTINGS kind", () => {
+    test("shows fg_forecast_active, auto_selection_metric, and auto_mape_threshold before/after", () => {
+        const before: ForecastConfigSnapshotDTO = {
+            kind: "SETTINGS",
+            forecast_method: "MODEL",
+            use_lead_time: true,
+            sales_history_months: 3,
+            safety_window_months: 4,
+            fg_forecast_active: true,
+            auto_selection_metric: "MAE",
+            auto_mape_threshold: null,
+        };
+        const after: ForecastConfigSnapshotDTO = {
+            kind: "SETTINGS",
+            forecast_method: "MODEL",
+            use_lead_time: true,
+            sales_history_months: 3,
+            safety_window_months: 4,
+            fg_forecast_active: false,
+            auto_selection_metric: "MAPE",
+            auto_mape_threshold: 15.5,
+        };
+        render(<SnapshotDiff before={before} after={after} />);
+        expect(screen.getByText("FG Forecast")).toBeTruthy();
+        expect(screen.getByText("Nonaktif")).toBeTruthy();
+        expect(screen.getByText("Metrik Pemilihan Model")).toBeTruthy();
+        expect(screen.getByText("MAPE")).toBeTruthy();
+        expect(screen.getByText("Batas Ambang MAPE")).toBeTruthy();
+        expect(screen.getByText("15.5%")).toBeTruthy();
+    });
+});
