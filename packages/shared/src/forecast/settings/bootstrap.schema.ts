@@ -8,7 +8,6 @@ import {
 export const RequestForecastBootstrapCandidateSchema = z
   .object({
     name: z.string().trim().min(1).max(100),
-    is_others: z.boolean(),
     members: z.array(RequestForecastGroupMemberSchema),
   })
   .strict();
@@ -23,7 +22,6 @@ const ResponseForecastBootstrapMemberSchema = RequestForecastGroupMemberSchema.e
 
 const ResponseForecastBootstrapCandidateSchema = z.object({
   name: z.string(),
-  is_others: z.boolean(),
   members: z.array(ResponseForecastBootstrapMemberSchema),
 });
 

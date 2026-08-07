@@ -28,6 +28,7 @@ const buildFGSearchWhere = (
     query: QueryForecastDTO,
 ): Prisma.FinishGoodWhereInput => ({
     deleted_at: null,
+    is_others: false,
     status: { in: [...FORECAST_ELIGIBLE_FG_STATUSES] },
     ...(query.search && {
         OR: [
@@ -234,6 +235,7 @@ export const getForecastDetail = async (
         where: {
             slug: fgSlug,
             deleted_at: null,
+            is_others: false,
             status: { in: [...FORECAST_ELIGIBLE_FG_STATUSES] },
         },
         select: { ...FG_SELECT },

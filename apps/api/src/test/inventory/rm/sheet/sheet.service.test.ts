@@ -3,7 +3,7 @@ import { prisma } from "../../../../config/prisma.js";
 import { GoogleSheetsClient } from "../../../../lib/google-sheets.js";
 import { handle } from "../../../../modules/application/inventory/rm/sheet/sheet.service.js";
 
-const EXPECTED_HEADERS = ["BARCODE", "CATEGORY", "MATERIAL NAME", "UOM", "SUPPLIER", "CURRENCY", "PRICE", "MOQ", "LEAD TIME", "MIN STOCK", "LOCAL/IMPORT", "CAN FORECAST"];
+const EXPECTED_HEADERS = ["BARCODE", "CATEGORY", "MATERIAL NAME", "UOM", "SUPPLIER", "CURRENCY", "PRICE", "MOQ", "LEAD TIME", "MIN STOCK", "LOCAL/IMPORT", "OTHERS"];
 
 const readRangeSpy   = spyOn(GoogleSheetsClient.prototype, "readRange" as any);
 const writeRangeSpy  = spyOn(GoogleSheetsClient.prototype, "writeRange" as any);

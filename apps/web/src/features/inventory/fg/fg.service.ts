@@ -1,7 +1,7 @@
 import { apiFetch, apiFetchBlob } from "@/lib/api";
 import type { RequestFGDTO, ResponseFGDTO, QueryFGDTO } from "./fg.schema";
 import type { FGStatusEnumDTO } from "@erp/shared";
-import type { ResponseFGExportRowsDTO } from "@erp/shared/inventory/fg/fg.schema";
+import type { ResponseFGExportRowsDTO, RequestFGBulkForecastDTO } from "@erp/shared/inventory/fg/fg.schema";
 
 const BASE = "/inventory/fg";
 
@@ -22,6 +22,7 @@ const toParams = (q: QueryFGDTO = {}): QueryParams => ({
     unit_id: q.unit_id,
     gender: q.gender,
     status: q.status,
+    is_others: q.is_others,
     trash: q.trash ? true : undefined,
     search: q.search,
     sortBy: q.sortBy,
@@ -54,6 +55,10 @@ export const changeStatus = (
         method: "PATCH",
         searchParams: { status },
     });
+
+// ─── BULK ──────────────────────────────────────────────────────────
+export const bulkForecast = (body: RequestFGBulkForecastDTO): Promise<{ affected: number }> =>
+    apiFetch(`${BASE}/forecast-eligibility`, { method: "PATCH", json: body });
 
 // Soft-delete → trash (BE returns the slug). Restore brings it back to active.
 export const softDelete = (slug: string): Promise<{ slug: string }> =>

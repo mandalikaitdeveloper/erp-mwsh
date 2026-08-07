@@ -5,7 +5,6 @@ export const RM_SELECT = {
     slug: true,
     barcode: true,
     name: true,
-    is_can_forecast: true,
     forecast_param: { select: { z_value: true } },
 } as const;
 

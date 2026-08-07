@@ -13,7 +13,7 @@ describe("ResponseRMSchema (slug-based flamboyan shape)", () => {
         name: "Fragrance Oil Rose",
         min_stock: 10,
         unit: "Kilogram",
-        is_can_forecast: false,
+        is_others: false,
         z_value: 1.65,
         raw_mat_category: { slug: "fragrance", name: "Fragrance" },
         suppliers: [

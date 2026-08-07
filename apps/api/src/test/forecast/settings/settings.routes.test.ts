@@ -139,7 +139,7 @@ async function postGroup(token: string, suffix: string, fg: { slug: string }, ac
     return app.request(`${BASE}/groups`, {
         method: "POST",
         headers: json(token),
-        body: JSON.stringify({ name: `${PREFIX}${suffix}`, is_others: false, members: [member(fg, acuan, edar)] }),
+        body: JSON.stringify({ name: `${PREFIX}${suffix}`, members: [member(fg, acuan, edar)] }),
     });
 }
 
@@ -179,11 +179,11 @@ const endpointCases = [
     { name: "global read", path: BASE, method: "GET", denied: () => noPermToken },
     { name: "global update", path: BASE, method: "PUT", denied: () => readToken, body: { forecast_method: "MODEL", use_lead_time: false, sales_history_months: 3, safety_window_months: 4 } },
     { name: "group list", path: `${BASE}/groups`, method: "GET", denied: () => noPermToken },
-    { name: "group create", path: `${BASE}/groups`, method: "POST", denied: () => readToken, body: { name: "Auth", is_others: false, members: [] } },
+    { name: "group create", path: `${BASE}/groups`, method: "POST", denied: () => readToken, body: { name: "Auth", members: [] } },
     { name: "bootstrap preview", path: `${BASE}/groups/bootstrap-preview`, method: "POST", denied: () => noPermToken, body: {} },
-    { name: "bootstrap confirm", path: `${BASE}/groups/bootstrap-confirm`, method: "POST", denied: () => readToken, body: { groups: [{ name: "Auth", is_others: false, members: [] }] } },
+    { name: "bootstrap confirm", path: `${BASE}/groups/bootstrap-confirm`, method: "POST", denied: () => readToken, body: { groups: [{ name: "Auth", members: [] }] } },
     { name: "group detail", path: `${BASE}/groups/${VALID_ID}`, method: "GET", denied: () => noPermToken },
-    { name: "group update", path: `${BASE}/groups/${VALID_ID}`, method: "PUT", denied: () => readToken, body: { name: "Auth", is_others: false, version: 1, members: [] } },
+    { name: "group update", path: `${BASE}/groups/${VALID_ID}`, method: "PUT", denied: () => readToken, body: { name: "Auth", version: 1, members: [] } },
     { name: "group delete", path: `${BASE}/groups/${VALID_ID}`, method: "DELETE", denied: () => readToken },
     { name: "FG options", path: `${BASE}/fg-options`, method: "GET", denied: () => noPermToken },
     { name: "percentage read", path: `${BASE}/percentages?year=2095`, method: "GET", denied: () => noPermToken },
@@ -282,7 +282,6 @@ describe("forecast settings shared response parsing", () => {
             headers: json(settingsToken),
             body: JSON.stringify({
                 name: `${PREFIX}PARSE-UPDATED`,
-                is_others: group.is_others,
                 version: group.version,
                 members: [member(fg)],
             }),
@@ -373,7 +372,7 @@ describe("forecast settings group CRUD and field permissions", () => {
         const updateResponse = await app.request(`${BASE}/groups/${created.id}`, {
             method: "PUT",
             headers: json(settingsToken),
-            body: JSON.stringify({ name: `${PREFIX}CRUD-UPDATED`, is_others: true, version: created.version, members: [member(fg)] }),
+            body: JSON.stringify({ name: `${PREFIX}CRUD-UPDATED`, version: created.version, members: [member(fg)] }),
         });
         expect(updateResponse.status).toBe(200);
         const updated = successEnvelope(ResponseForecastGroupSchema).parse(await updateResponse.json()).data;
@@ -410,7 +409,7 @@ describe("forecast settings group CRUD and field permissions", () => {
         const acuanResponse = await app.request(`${BASE}/groups/${created.id}`, {
             method: "PUT",
             headers: json(acuanToken),
-            body: JSON.stringify({ name: created.name, is_others: created.is_others, version: created.version, members: [member(fg, 90, 100)] }),
+            body: JSON.stringify({ name: created.name, version: created.version, members: [member(fg, 90, 100)] }),
         });
         expect(acuanResponse.status).toBe(200);
         const acuanUpdated = successEnvelope(ResponseForecastGroupSchema).parse(await acuanResponse.json()).data;
@@ -418,7 +417,7 @@ describe("forecast settings group CRUD and field permissions", () => {
         const edarResponse = await app.request(`${BASE}/groups/${created.id}`, {
             method: "PUT",
             headers: json(edarToken),
-            body: JSON.stringify({ name: acuanUpdated.name, is_others: acuanUpdated.is_others, version: acuanUpdated.version, members: [member(fg, 90, 95)] }),
+            body: JSON.stringify({ name: acuanUpdated.name, version: acuanUpdated.version, members: [member(fg, 90, 95)] }),
         });
         expect(edarResponse.status).toBe(200);
         const edarUpdated = successEnvelope(ResponseForecastGroupSchema).parse(await edarResponse.json()).data;
@@ -427,7 +426,7 @@ describe("forecast settings group CRUD and field permissions", () => {
         const denied = await app.request(`${BASE}/groups/${created.id}`, {
             method: "PUT",
             headers: json(acuanToken),
-            body: JSON.stringify({ name: edarUpdated.name, is_others: edarUpdated.is_others, version: edarUpdated.version, members: [member(fg, 85, 90)] }),
+            body: JSON.stringify({ name: edarUpdated.name, version: edarUpdated.version, members: [member(fg, 85, 90)] }),
         });
         expect(denied.status).toBe(403);
         const unchanged = await prisma.finishGoodForecastParam.findUniqueOrThrow({ where: { fg_id: fg.id } });
@@ -439,7 +438,7 @@ describe("forecast settings group CRUD and field permissions", () => {
         const mixed = await app.request(`${BASE}/groups/${created.id}`, {
             method: "PUT",
             headers: json(acuanEdarToken),
-            body: JSON.stringify({ name: edarUpdated.name, is_others: edarUpdated.is_others, version: edarUpdated.version, members: [member(fg, 85, 90)] }),
+            body: JSON.stringify({ name: edarUpdated.name, version: edarUpdated.version, members: [member(fg, 85, 90)] }),
         });
         expect(mixed.status).toBe(200);
     });
@@ -451,10 +450,9 @@ describe("forecast settings group CRUD and field permissions", () => {
         const created = successEnvelope(ResponseForecastGroupSchema).parse(await createdResponse.json()).data;
 
         const structuralPayloads = [
-            { token: acuanToken, body: { name: `${PREFIX}STRUCT-RENAME`, is_others: created.is_others, version: created.version, members: [member(fg)] } },
-            { token: acuanToken, body: { name: created.name, is_others: !created.is_others, version: created.version, members: [member(fg)] } },
-            { token: edarToken, body: { name: created.name, is_others: created.is_others, version: created.version, members: [member(fg), member(other)] } },
-            { token: acuanEdarToken, body: { name: `${PREFIX}STRUCT-BOTH`, is_others: created.is_others, version: created.version, members: [member(fg)] } },
+            { token: acuanToken, body: { name: `${PREFIX}STRUCT-RENAME`, version: created.version, members: [member(fg)] } },
+            { token: edarToken, body: { name: created.name, version: created.version, members: [member(fg), member(other)] } },
+            { token: acuanEdarToken, body: { name: `${PREFIX}STRUCT-BOTH`, version: created.version, members: [member(fg)] } },
         ];
 
         for (const payload of structuralPayloads) {
@@ -467,7 +465,7 @@ describe("forecast settings group CRUD and field permissions", () => {
         }
 
         const persistedGroup = await prisma.forecastGroup.findUniqueOrThrow({ where: { id: created.id } });
-        expect(persistedGroup).toMatchObject({ name: created.name, is_others: created.is_others, version: created.version });
+        expect(persistedGroup).toMatchObject({ name: created.name, version: created.version });
         expect(await prisma.finishGoodForecastParam.count({ where: { forecast_group_id: created.id } })).toBe(1);
         expect((await prisma.finishGoodForecastParam.findUniqueOrThrow({ where: { fg_id: other.id } })).forecast_group_id).toBeNull();
         expect(await prisma.forecastConfigHistory.count({ where: { actor_email: ACTOR, group_id: created.id, action: "UPDATE" } })).toBe(0);
@@ -481,7 +479,7 @@ describe("forecast settings group CRUD and field permissions", () => {
         const denied = await app.request(`${BASE}/groups/${created.id}`, {
             method: "PUT",
             headers: json(settingsToken),
-            body: JSON.stringify({ name: created.name, is_others: created.is_others, version: created.version, members: [member(fg, 80, 70)] }),
+            body: JSON.stringify({ name: created.name, version: created.version, members: [member(fg, 80, 70)] }),
         });
         expect(denied.status).toBe(403);
         const unchanged = await prisma.finishGoodForecastParam.findUniqueOrThrow({ where: { fg_id: fg.id } });
@@ -497,19 +495,18 @@ describe("forecast settings group CRUD and field permissions", () => {
         const response = await app.request(`${BASE}/groups/${created.id}`, {
             method: "PUT",
             headers: json(systemToken),
-            body: JSON.stringify({ name: `${PREFIX}SYSTEM-UPDATED`, is_others: true, version: created.version, members: [member(fg, 80, 90)] }),
+            body: JSON.stringify({ name: `${PREFIX}SYSTEM-UPDATED`, version: created.version, members: [member(fg, 80, 90)] }),
         });
         expect(response.status).toBe(200);
         expect(successEnvelope(ResponseForecastGroupSchema).parse(await response.json()).data).toMatchObject({
             name: `${PREFIX}SYSTEM-UPDATED`,
-            is_others: true,
             members: [expect.objectContaining({ reference_distribution_percentage: 80, distribution_percentage: 90 })],
         });
     });
 
     test("returns 422 for route variants, 404 for missing group, and 409 for stale version", async () => {
         expect((await app.request(`${BASE}/groups?page=0`, { headers: auth(readToken) })).status).toBe(422);
-        expect((await app.request(`${BASE}/groups`, { method: "POST", headers: json(settingsToken), body: JSON.stringify({ name: "", is_others: false, members: [] }) })).status).toBe(422);
+        expect((await app.request(`${BASE}/groups`, { method: "POST", headers: json(settingsToken), body: JSON.stringify({ name: "", members: [] }) })).status).toBe(422);
         expect((await app.request(`${BASE}/groups/not-a-guid`, { headers: auth(readToken) })).status).toBe(422);
         expect((await app.request(`${BASE}/groups/${VALID_ID}`, { headers: auth(readToken) })).status).toBe(404);
 
@@ -519,12 +516,12 @@ describe("forecast settings group CRUD and field permissions", () => {
         expect((await app.request(`${BASE}/groups/${created.id}`, {
             method: "PUT",
             headers: json(settingsToken),
-            body: JSON.stringify({ name: created.name, is_others: false, members: [member(fg)] }),
+            body: JSON.stringify({ name: created.name, members: [member(fg)] }),
         })).status).toBe(422);
         expect((await app.request(`${BASE}/groups/${created.id}`, {
             method: "PUT",
             headers: json(settingsToken),
-            body: JSON.stringify({ name: created.name, is_others: false, version: created.version + 1, members: [member(fg)] }),
+            body: JSON.stringify({ name: created.name, version: created.version + 1, members: [member(fg)] }),
         })).status).toBe(409);
     });
 });
@@ -549,7 +546,6 @@ describe("forecast settings options, bootstrap, percentages, and history routes"
         const reviewedGroups = preview.groups.map((group) =>
             RequestForecastBootstrapCandidateSchema.parse({
                 name: group.name,
-                is_others: group.is_others,
                 members: group.members.map((item) => ({
                     fg_slug: item.fg_slug,
                     role: item.role,
@@ -676,7 +672,6 @@ describe("forecast settings options, bootstrap, percentages, and history routes"
         const reviewedGroups = preview.groups.map((group) =>
             RequestForecastBootstrapCandidateSchema.parse({
                 name: group.name,
-                is_others: group.is_others,
                 members: group.members.map((item) => ({
                     fg_slug: item.fg_slug,
                     role: item.role,

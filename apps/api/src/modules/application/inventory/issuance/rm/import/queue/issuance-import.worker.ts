@@ -35,7 +35,7 @@ export const processRMIssuanceImportJob = async (
     const barcodes = [...new Set(cache.rows.filter((r) => r.errors.length === 0).map((r) => r.barcode))];
     const [rawMaterials, channel] = await Promise.all([
         prisma.rawMaterial.findMany({
-            where: { barcode: { in: barcodes }, deleted_at: null, is_can_forecast: true },
+            where: { barcode: { in: barcodes }, deleted_at: null, is_others: true },
             select: { id: true, barcode: true },
         }),
         prisma.issuanceChannel.findUnique({ where: { code: payload.channel_code } }),

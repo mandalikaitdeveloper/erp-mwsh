@@ -39,7 +39,6 @@ import { GetPagination } from "../../../../lib/utils/pagination.js";
 import type { PaginatedResponse } from "../../../../types/index.js";
 import { diagnoseForecastGroup } from "./settings.diagnostics.engine.js";
 import {
-    OTHERS_CATEGORY_SLUGS,
     suggestForecastGroups,
     normalizeForecastGroupName,
 } from "./settings.bootstrap.engine.js";
@@ -132,14 +131,12 @@ function memberSnapshot(
 
 function groupSnapshot(group: {
     name: string;
-    is_others: boolean;
     version: number;
     members: GroupMemberInput[];
 }): ForecastConfigSnapshotDTO {
     return snapshotValid({
         kind: "GROUP",
         name: group.name,
-        is_others: group.is_others,
         version: group.version,
         members: group.members.map(memberSnapshot),
     });
@@ -241,7 +238,6 @@ type GroupSummaryRow = Prisma.ForecastGroupGetPayload<{
     select: {
         id: true;
         name: true;
-        is_others: true;
         version: true;
         updated_at: true;
     };
@@ -326,7 +322,6 @@ function responseGroup(group: GroupRow): ResponseForecastGroupDTO {
             : null;
     const diagnostics = diagnoseForecastGroup({
         name: group.name,
-        is_others: group.is_others,
         members: members.map((member, index) => ({
             ...member,
             category_slug: group.members[index]!.fg.category?.slug ?? null,
@@ -335,7 +330,6 @@ function responseGroup(group: GroupRow): ResponseForecastGroupDTO {
     return {
         id: group.id,
         name: group.name,
-        is_others: group.is_others,
         version: group.version,
         members,
         diagnostics,
@@ -367,7 +361,6 @@ function responseGroupSummary(
     return {
         id: group.id,
         name: group.name,
-        is_others: group.is_others,
         version: group.version,
         member_count: aggregate?.member_count ?? 0,
         warning_count: aggregate?.warning_count ?? 3,
@@ -401,14 +394,13 @@ function inputMembers(group: GroupRow): GroupMemberInput[] {
 
 function hasStructureDiff(
     existing: GroupRow | null,
-    data: Pick<GroupRow, "name" | "is_others"> & {
+    data: Pick<GroupRow, "name"> & {
         members: GroupMemberInput[];
     },
 ): boolean {
     if (!existing) return true;
     if (
         existing.name !== data.name ||
-        existing.is_others !== data.is_others ||
         existing.members.length !== data.members.length
     ) {
         return true;
@@ -464,7 +456,6 @@ export async function listGroups(
             select: {
                 id: true,
                 name: true,
-                is_others: true,
                 version: true,
                 updated_at: true,
             },
@@ -472,9 +463,6 @@ export async function listGroups(
         prisma.forecastGroup.count({ where }),
     ]);
     const groupIds = groups.map((group) => group.id);
-    const othersCategoryPatterns = OTHERS_CATEGORY_SLUGS.map(
-        (slug) => `%${slug}%`,
-    );
     const [aggregateRows, mirrorEdges] = groupIds.length
         ? await Promise.all([
               prisma.$queryRaw<GroupSummaryAggregateRow[]>`
@@ -488,12 +476,10 @@ export async function listGroups(
                     p.distribution_percentage,
                     fg.status,
                     fg.deleted_at,
-                    g.is_others,
                     LOWER(category.slug) AS category_slug,
                     source.forecast_group_id AS source_group_id
                 FROM finish_good_forecast_params p
                 JOIN finish_goods fg ON fg.id = p.fg_id
-                JOIN forecast_groups g ON g.id = p.forecast_group_id
                 LEFT JOIN finish_good_categories category ON category.id = fg.category_id
                 LEFT JOIN finish_good_forecast_params source
                     ON source.fg_id = p.mirror_source_fg_id
@@ -516,15 +502,6 @@ export async function listGroups(
                         WHERE deleted_at IS NOT NULL OR status NOT IN ('ACTIVE', 'FAVOURITE')
                     )::int AS ineligible_count,
                     COUNT(*) FILTER (WHERE forecast_role = 'ANCHOR')::int AS anchor_count
-                    ,COUNT(*) FILTER (
-                        WHERE category_slug IS NULL
-                           OR BTRIM(category_slug, E' \t\n\r\f\v') = ''
-                           OR is_others IS DISTINCT FROM EXISTS (
-                               SELECT 1
-                               FROM unnest(${othersCategoryPatterns}::text[]) AS pattern
-                               WHERE category_slug LIKE pattern
-                           )
-                    )::int AS is_others_mismatch_count
                 FROM member_flags
                 GROUP BY forecast_group_id
             )
@@ -538,7 +515,6 @@ export async function listGroups(
                     + missing_mirror_count
                     + invalid_mirror_count
                     + ineligible_count
-                    + is_others_mismatch_count
                     + CASE WHEN anchor_count = 0 THEN 1 ELSE 0 END
                     + CASE WHEN ROUND(edar_total * 100) <> 10000 THEN 1 ELSE 0 END
                     + CASE WHEN ROUND(acuan_total * 100) <> 10000 THEN 1 ELSE 0 END
@@ -670,7 +646,6 @@ async function persistGroup(
     data: {
         id?: string;
         name: string;
-        is_others: boolean;
         members: GroupMemberInput[];
         version: number;
     },
@@ -707,7 +682,6 @@ async function persistGroup(
                 data: {
                     name: data.name,
                     name_key: key,
-                    is_others: data.is_others,
                     version: { increment: 1 },
                     updated_by: actorEmail,
                 },
@@ -720,7 +694,6 @@ async function persistGroup(
                 data: {
                     name: data.name,
                     name_key: key,
-                    is_others: data.is_others,
                     created_by: actorEmail,
                     updated_by: actorEmail,
                 },
@@ -831,14 +804,12 @@ async function persistGroup(
     const before = existing
         ? groupSnapshot({
               name: existing.name,
-              is_others: existing.is_others,
               version: existing.version,
               members: inputMembers(existing),
           })
         : null;
     const after = groupSnapshot({
         name: result.name,
-        is_others: result.is_others,
         version: result.version,
         members: result.members.map((item) => ({
             fg_slug: item.fg_slug,
@@ -878,7 +849,6 @@ export async function createGroup(
             tx,
             {
                 name: data.name,
-                is_others: data.is_others,
                 members: normalizeMembers(data.members),
                 version: 1,
             },
@@ -901,7 +871,6 @@ export async function updateGroup(
             tx,
             {
                 name: data.name,
-                is_others: data.is_others,
                 members: normalizeMembers(data.members),
                 id,
                 version: data.version,
@@ -922,7 +891,6 @@ export async function deleteGroup(
             const group = await getGroupRow(tx, id);
             const before = groupSnapshot({
                 name: group.name,
-                is_others: group.is_others,
                 version: group.version,
                 members: inputMembers(group),
             });
@@ -1072,7 +1040,6 @@ export async function confirmBootstrap(
         const candidates = data.groups.map((candidate) => ({
             name: candidate.name,
             nameKey: normalizeForecastGroupName(candidate.name),
-            isOthers: candidate.is_others,
             members: normalizeMembers(candidate.members),
         }));
         if (new Set(candidates.map((candidate) => candidate.nameKey)).size !== candidates.length)
@@ -1112,7 +1079,6 @@ export async function confirmBootstrap(
                 data: candidates.map((candidate) => ({
                     name: candidate.name,
                     name_key: candidate.nameKey,
-                    is_others: candidate.isOthers,
                     created_by: actorEmail,
                     updated_by: actorEmail,
                 })),
@@ -1234,7 +1200,6 @@ export async function confirmBootstrap(
                     kind: "BOOTSTRAP",
                     groups: orderedGroups.map((group) => ({
                         name: group.name,
-                        is_others: group.is_others,
                         members: [...group.members]
                             .sort(
                                 (left, right) =>

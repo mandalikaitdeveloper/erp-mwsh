@@ -2,6 +2,12 @@
 import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 
+globalThis.ResizeObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+};
+
 const permissionState = vi.hoisted(() => ({ permissions: new Set<string>() }));
 const inventoryDetailState = vi.hoisted(() => ({
     fg: {
@@ -14,6 +20,7 @@ const inventoryDetailState = vi.hoisted(() => ({
         category: "EDP",
         unit: "PCS",
         description: null,
+        is_others: false,
         forecast_param: {
             z_value: 1.65,
             lead_time: 30,

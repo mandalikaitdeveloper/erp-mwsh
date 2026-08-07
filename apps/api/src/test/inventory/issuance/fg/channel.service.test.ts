@@ -96,7 +96,7 @@ describe("channel.service", () => {
     test("delete with RM issuances → 409 CHANNEL_HAS_ISSUANCES", async () => {
         const channel = await channelService.create({ code: "SVC_CH_HAS_RM_ISS", name: "Has RM Issuance" }, ACTOR);
         const rm = await prisma.rawMaterial.create({
-            data: { barcode: "SVC-CH-RM", slug: "svc-ch-rm", name: "SVC CH RM", is_can_forecast: true, updated_by: ACTOR },
+            data: { barcode: "SVC-CH-RM", slug: "svc-ch-rm", name: "SVC CH RM", is_others: true, updated_by: ACTOR },
         });
         await prisma.rMIssuance.create({
             data: { rm_id: rm.id, channel_id: channel.id, year: 2026, month: 7, qty: 1, created_by: ACTOR },

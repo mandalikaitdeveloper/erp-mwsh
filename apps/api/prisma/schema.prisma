@@ -228,6 +228,7 @@ model FinishGood {
   size_id     Int?
   unit_id     Int?
   description String?
+  is_others   Boolean   @default(false)
   updated_by  String?
   created_at  DateTime  @default(now())
   updated_at  DateTime  @updatedAt
@@ -248,6 +249,7 @@ model FinishGood {
   @@index([status])
   @@index([updated_at])
   @@index([gender, status])
+  @@index([is_others, deleted_at])
   @@index([deleted_at])
   @@map("finish_goods")
 }
@@ -349,7 +351,6 @@ model ForecastGroup {
   id         String    @id @default(uuid())
   name       String    @db.VarChar(100)
   name_key   String    @unique @db.VarChar(100)
-  is_others  Boolean   @default(false)
   version    Int       @default(1)
   created_by String?   @db.VarChar(100)
   updated_by String?   @db.VarChar(100)
@@ -358,7 +359,6 @@ model ForecastGroup {
 
   members FinishGoodForecastParam[]
 
-  @@index([is_others, updated_at])
   @@map("forecast_groups")
 }
 
@@ -576,7 +576,7 @@ model RawMaterial {
   min_stock             Decimal?  @db.Decimal(18, 2)
   unit_id               Int?
   raw_mat_categories_id Int?
-  is_can_forecast       Boolean   @default(false)
+  is_others             Boolean   @default(false)
   updated_by            String?
   created_at            DateTime  @default(now())
   updated_at            DateTime? @updatedAt
@@ -598,7 +598,7 @@ model RawMaterial {
   @@index([created_at])
   @@index([name])
   @@index([deleted_at, updated_at])
-  @@index([is_can_forecast, deleted_at])
+  @@index([is_others, deleted_at])
   @@map("raw_materials")
 }
 

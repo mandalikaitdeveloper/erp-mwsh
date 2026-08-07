@@ -96,8 +96,7 @@ describe("suggestForecastGroups", () => {
                 .find((item) => item.fg_slug === slug);
         expect(
             result.groups.find((group) => group.name === "DISPLAY STAND")
-                ?.is_others,
-        ).toBe(true);
+        ).toBeDefined();
         expect(member("fg-others")?.role).toBe("INDEPENDENT");
         expect(member("fg-atom")?.role).toBe("FULL_ATOM");
         expect(member("fg-edp")?.role).toBe("ANCHOR");

@@ -43,7 +43,7 @@ export function EditRMBody({
             unit: "",
             raw_mat_category: "",
             suppliers: [],
-            is_can_forecast: false,
+            is_others: false,
             z_value: null,
         },
     });
@@ -63,7 +63,7 @@ export function EditRMBody({
                     lead_time: s.lead_time ?? null,
                     is_preferred: s.is_preferred,
                 })),
-                is_can_forecast: rm.is_can_forecast ?? false,
+                is_others: rm.is_others ?? false,
                 z_value: rm.z_value ?? null,
             });
         }
@@ -130,8 +130,8 @@ export function EditRMBody({
                     />
                 </Field>
                 <div className="flex items-center gap-2">
-                    <Checkbox id="rm-edit-forecast" checked={form.watch("is_can_forecast")} onCheckedChange={(v) => form.setValue("is_can_forecast", v === true)} />
-                    <label htmlFor="rm-edit-forecast" className="text-xs font-bold text-muted-foreground cursor-pointer">Dapat digunakan untuk forecasting RM Issuance</label>
+                    <Checkbox id="rm-edit-others" checked={form.watch("is_others")} onCheckedChange={(v) => form.setValue("is_others", v === true)} />
+                    <label htmlFor="rm-edit-others" className="text-xs font-bold text-muted-foreground cursor-pointer">Others — dapat digunakan untuk RM Issuance</label>
                 </div>
                 <DialogFooter>
                     <Button type="button" variant="outline" onClick={onCancel}>

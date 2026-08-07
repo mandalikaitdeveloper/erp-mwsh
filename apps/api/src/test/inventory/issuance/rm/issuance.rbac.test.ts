@@ -55,7 +55,7 @@ describe("RM Issuance RBAC matrix", () => {
             where: { slug: "rbac-rm-cat" }, update: {}, create: { slug: "rbac-rm-cat", name: "RBAC RM Cat" },
         });
         const rm = await prisma.rawMaterial.create({
-            data: { slug: `rbac-rm-${suffix}`, barcode: `RBAC-RM-${suffix}`, name: `RBAC RM ${suffix}`, is_can_forecast: true,
+            data: { slug: `rbac-rm-${suffix}`, barcode: `RBAC-RM-${suffix}`, name: `RBAC RM ${suffix}`, is_others: true,
                 raw_mat_categories_id: cat.id, updated_by: "test" },
         });
         const ch = await prisma.issuanceChannel.create({
@@ -82,7 +82,7 @@ describe("RM Issuance RBAC matrix", () => {
             where: { slug: "rbac-rm-cat" }, update: {}, create: { slug: "rbac-rm-cat", name: "RBAC RM Cat" },
         });
         const rm = await prisma.rawMaterial.create({
-            data: { slug: `rbac-rm-lock-${suffix}`, barcode: `RBAC-RM-LOCK-${suffix}`, name: "RBAC RM Lock", is_can_forecast: true,
+            data: { slug: `rbac-rm-lock-${suffix}`, barcode: `RBAC-RM-LOCK-${suffix}`, name: "RBAC RM Lock", is_others: true,
                 raw_mat_categories_id: cat.id, updated_by: "test" },
         });
         const ch = await prisma.issuanceChannel.create({

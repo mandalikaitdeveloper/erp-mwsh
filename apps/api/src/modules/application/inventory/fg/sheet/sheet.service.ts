@@ -21,10 +21,10 @@ import type {
 } from "./sheet.schema.js";
 
 const EXPECTED_HEADERS  = [...FG_SHEET_HEADERS];
-const HEADER_RANGE      = "A1:I1";
+const HEADER_RANGE      = "A1:J1";
 const SLUG_COLUMN_RANGE = "A2:A";
-const APPEND_ANCHOR     = "A:I";
-const rowDataRange = (n: number) => `B${n}:I${n}`;
+const APPEND_ANCHOR     = "A:J";
+const rowDataRange = (n: number) => `B${n}:J${n}`;
 const RESYNC_CHUNK = 5000;
 
 function getClient(): GoogleSheetsClient {
@@ -126,7 +126,7 @@ export const processResyncAll = async (job: Job): Promise<ResyncAllProgress> => 
     });
     const total = fgs.length;
 
-    await client.writeRange("A1:I1", [[...EXPECTED_HEADERS]]);
+    await client.writeRange("A1:J1", [[...EXPECTED_HEADERS]]);
 
     const matrix = fgs.map((fg) => [fg.slug, ...fgToDataRow(fg)]);
     const chunks = chunkArray(matrix, RESYNC_CHUNK);
@@ -134,7 +134,7 @@ export const processResyncAll = async (job: Job): Promise<ResyncAllProgress> => 
     let synced = 0;
     let rowCursor = 2;
     for (const chunk of chunks) {
-        await client.writeRange(`A${rowCursor}:I${rowCursor + chunk.length - 1}`, chunk);
+        await client.writeRange(`A${rowCursor}:J${rowCursor + chunk.length - 1}`, chunk);
         rowCursor += chunk.length;
         synced    += chunk.length;
         const percent = total === 0 ? 100 : Math.round((synced / total) * 1000) / 10;
@@ -142,7 +142,7 @@ export const processResyncAll = async (job: Job): Promise<ResyncAllProgress> => 
     }
 
     // Bersihkan sisa baris lama di bawah data (mis. dari sheet era UUID)
-    await client.clearRange(`A${total + 2}:I`);
+    await client.clearRange(`A${total + 2}:J`);
 
     await prisma.fGSheetSyncFailure.updateMany({
         where: { resolved_at: null },

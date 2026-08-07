@@ -17,7 +17,7 @@ function makeRM(overrides: Partial<RMSheetWithRelations> = {}): RMSheetWithRelat
         created_at:            new Date(),
         updated_at:            new Date(),
         deleted_at:            null,
-        is_can_forecast:       false,
+        is_others:       false,
         unit:                  { id: 1, name: "KG", slug: "kg" },
         raw_mat_category:      { id: 1, name: "Kain", slug: "kain", created_at: new Date(), updated_at: new Date() },
         supplier_materials: [],
@@ -187,8 +187,8 @@ describe("rmToDataRow", () => {
         expect(row[10]).toBe("IMPORT"); // L
     });
 
-    test("col M: CAN FORECAST writes uppercase TRUE or FALSE", () => {
-        expect(rmToDataRow(makeRM({ is_can_forecast: true }))[11]).toBe("TRUE");
-        expect(rmToDataRow(makeRM({ is_can_forecast: false }))[11]).toBe("FALSE");
+    test("col M: OTHERS writes uppercase TRUE or FALSE", () => {
+        expect(rmToDataRow(makeRM({ is_others: true }))[11]).toBe("TRUE");
+        expect(rmToDataRow(makeRM({ is_others: false }))[11]).toBe("FALSE");
     });
 });

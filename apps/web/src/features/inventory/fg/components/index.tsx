@@ -8,6 +8,7 @@ import {
     Printer,
     RefreshCw,
     FileSpreadsheet,
+    ToggleLeft,
 } from "lucide-react";
 import type { RowSelectionState } from "@tanstack/react-table";
 import { Link } from "@tanstack/react-router";
@@ -50,7 +51,7 @@ export function FGList() {
     const [syncDrawerOpen, setSyncDrawerOpen] = useState(false);
 
     const { data, meta, isLoading, isFetching, refetch } = useInventoryFGQuery(table.queryParams);
-    const { changeStatus, remove, restore, clean, exportCsv, printAll } = useActionInventoryFG();
+    const { changeStatus, remove, restore, clean, exportCsv, printAll, bulkForecast } = useActionInventoryFG();
     const sheetSync = useFGSheetSync();
     const setError = useSetAtom(errorAtom);
     const { has } = usePermissions();
@@ -228,6 +229,27 @@ export function FGList() {
                                 </span>
                                 <div className="h-4 w-px bg-primary/20" />
                                 <div className="flex items-center gap-2">
+                                    <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        className="h-8 text-xs font-bold text-success hover:bg-success/10"
+                                        disabled={bulkForecast.isPending}
+                                        onClick={() => bulkForecast.mutate({ slugs: selectedSlugs, is_others: true })}
+                                    >
+                                        <ToggleLeft className="h-3.5 w-3.5 mr-1.5" />
+                                        {bulkForecast.isPending ? "Memproses..." : "Tandai Others"}
+                                    </Button>
+                                    <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        className="h-8 text-xs font-bold text-foreground hover:bg-muted"
+                                        disabled={bulkForecast.isPending}
+                                        onClick={() => bulkForecast.mutate({ slugs: selectedSlugs, is_others: false })}
+                                    >
+                                        <ToggleLeft className="h-3.5 w-3.5 mr-1.5" />
+                                        {bulkForecast.isPending ? "Memproses..." : "Batal Others"}
+                                    </Button>
+                                    <div className="h-4 w-px bg-primary/20" />
                                     <Button
                                         variant="ghost"
                                         size="sm"

@@ -32,7 +32,6 @@ describe("buildForecastRmResponse", () => {
             slug: "kain-katun",
             barcode: null,
             name: "Kain Katun",
-            is_can_forecast: true,
             forecast_param: null,
         };
         const response = buildForecastRmResponse(

@@ -16,8 +16,8 @@ import { GroupList } from "@/features/forecast/settings/components/group-list";
 import type { ResponseForecastGroupSummaryDTO } from "@erp/shared/forecast/settings/group.schema";
 
 const groups: ResponseForecastGroupSummaryDTO[] = [
-    { id: "g-1", name: "Parfum A", is_others: false, version: 1, member_count: 3, warning_count: 1, totals: { edar: 100, acuan: 100 }, updated_at: new Date("2026-08-01") },
-    { id: "g-2", name: "Lainnya", is_others: true, version: 2, member_count: 5, warning_count: 0, totals: { edar: 200, acuan: 150 }, updated_at: new Date("2026-08-02") },
+    { id: "g-1", name: "Parfum A", version: 1, member_count: 3, warning_count: 1, totals: { edar: 100, acuan: 100 }, updated_at: new Date("2026-08-01") },
+    { id: "g-2", name: "Lainnya", version: 2, member_count: 5, warning_count: 0, totals: { edar: 200, acuan: 150 }, updated_at: new Date("2026-08-02") },
 ];
 
 function renderList(props: Partial<React.ComponentProps<typeof GroupList>> = {}) {
@@ -75,11 +75,6 @@ describe("GroupList", () => {
         expect((input as HTMLInputElement).value).toBe("parfum");
         fireEvent.change(input, { target: { value: "lain" } });
         expect(onSearchChange).toHaveBeenCalledWith("lain");
-    });
-
-    test("shows is_others badge", () => {
-        renderList();
-        expect(screen.getByText("Others")).toBeTruthy();
     });
 
     test("shows empty state when no groups", () => {

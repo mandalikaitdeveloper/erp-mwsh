@@ -69,7 +69,6 @@ const previewPayload = {
     groups: [
         {
             name: "Parfum EDP",
-            is_others: false,
             members: [
                 {
                     fg_slug: "parfum-a",
@@ -91,7 +90,6 @@ const mirrorPreviewPayload = {
     groups: [
         {
             name: "Mirror Group",
-            is_others: false,
             members: [
                 {
                     ...previewPayload.groups[0]!.members[0]!,
@@ -171,7 +169,6 @@ describe("BootstrapPreviewDialog", () => {
             groups: [
                 {
                     name: "Parfum EDP A",
-                    is_others: false,
                     members: [
                         {
                             fg_slug: "parfum-a",
@@ -244,11 +241,10 @@ describe("BootstrapPreviewDialog", () => {
         expect((screen.getByRole("button", { name: /konfirmasi/i }) as HTMLButtonElement).disabled).toBe(false);
     });
 
-    test("labels Others, role, mirror source, and reason controls", () => {
+    test("labels role, mirror source, and reason controls", () => {
         const { rerender } = render(<BootstrapPreviewDialog open onOpenChange={() => {}} />, { wrapper });
         previewState.data = mirrorPreviewPayload;
         rerender(<BootstrapPreviewDialog open onOpenChange={() => {}} />);
-        expect(screen.getByRole("switch", { name: /others mirror group/i })).toBeTruthy();
         expect(screen.getByRole("combobox", { name: /role parfum a edp 100ml/i })).toBeTruthy();
         expect(screen.getByRole("combobox", { name: /sumber mirror parfum a edp 100ml/i })).toBeTruthy();
         expect(screen.getByRole("textbox", { name: /alasan/i })).toBeTruthy();

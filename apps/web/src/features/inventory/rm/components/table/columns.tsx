@@ -86,10 +86,10 @@ export const RMColumns = ({
         ),
     },
     {
-        id: "is_can_forecast",
-        header: () => <span className="text-[9px] font-black uppercase">FORECAST</span>,
+        id: "is_others",
+        header: () => <span className="text-[9px] font-black uppercase">OTHERS</span>,
         cell: ({ row }) =>
-            row.original.is_can_forecast ? (
+            row.original.is_others ? (
                 <span className="rounded-full px-2 py-0.5 text-[9px] font-black border uppercase tracking-widest bg-success/10 text-success border-success/25">
                     AKTIF
                 </span>

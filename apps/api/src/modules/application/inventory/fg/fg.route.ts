@@ -5,6 +5,7 @@ import {
     RequestFGSchema,
     QueryFGSchema,
     ParamFGSchema,
+    RequestFGBulkForecastSchema,
 } from "./fg.schema.js";
 import {
     listHandler,
@@ -12,6 +13,7 @@ import {
     createHandler,
     updateHandler,
     changeStatusHandler,
+    setForecastEligibilityHandler,
     softDeleteHandler,
     restoreHandler,
     cleanHandler,
@@ -66,6 +68,13 @@ fgRoute.patch(
     validate("param", ParamFGSchema),
     validate("query", QueryFGSchema.pick({ status: true }).required()),
     changeStatusHandler,
+);
+
+fgRoute.patch(
+    "/forecast-eligibility",
+    requirePerm("inventory:fg:write"),
+    validate("json", RequestFGBulkForecastSchema),
+    setForecastEligibilityHandler,
 );
 
 fgRoute.patch(

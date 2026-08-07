@@ -54,6 +54,7 @@ export function useFormInventoryRM() {
   const invalidate = () => {
     qc.invalidateQueries({ queryKey: ["inventory.rm"], type: "all" });
     qc.invalidateQueries({ queryKey: ["inventory", "issuance", "rm"], type: "all" });
+    qc.invalidateQueries({ queryKey: ["forecast-rm"], type: "all" });
   };
 
   const create = useMutation<ResponseRMDTO, ApiClientError, RequestRMDTO>({
@@ -88,6 +89,7 @@ export function useActionInventoryRM() {
   const invalidate = () => {
     qc.invalidateQueries({ queryKey: ["inventory.rm"], type: "all" });
     qc.invalidateQueries({ queryKey: ["inventory", "issuance", "rm"], type: "all" });
+    qc.invalidateQueries({ queryKey: ["forecast-rm"], type: "all" });
   };
 
   const softDelete = useMutation<{ deleted: boolean }, ApiClientError, string>({

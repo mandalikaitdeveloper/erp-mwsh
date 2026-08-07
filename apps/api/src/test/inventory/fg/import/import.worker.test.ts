@@ -36,6 +36,7 @@ function row(overrides: Partial<FGImportPreviewRow> = {}): FGImportPreviewRow {
         uom: overrides.uom ?? "PCS",
         distribution_percentage: overrides.distribution_percentage ?? 50,
         safety_percentage: overrides.safety_percentage ?? 10,
+        is_others: overrides.is_others ?? undefined,
         z_value: overrides.z_value ?? 1.65,
         lead_time: overrides.lead_time ?? 14,
         errors: [],

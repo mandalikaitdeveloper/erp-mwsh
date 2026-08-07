@@ -36,7 +36,7 @@ function makeWrapper() {
             <JotaiProvider store={store}>{children}</JotaiProvider>
         </QueryClientProvider>
     );
-    return { store, wrapper };
+    return { store, qc, wrapper };
 }
 
 beforeEach(() => {
@@ -99,5 +99,18 @@ describe("useActionInventoryRM.clean", () => {
             await result.current.clean.mutateAsync();
         });
         expect(store.get(notificationAtom).message).toContain("7");
+    });
+});
+
+describe("useActionInventoryRM invalidation", () => {
+    it("invalidates the forecast-rm cache so Forecast RM refetches", async () => {
+        const { qc, wrapper } = makeWrapper();
+        const invalidateSpy = vi.spyOn(qc, "invalidateQueries");
+        restoreMock.mockResolvedValueOnce({ restored: true });
+        const { result } = renderHook(() => useActionInventoryRM(), { wrapper });
+        await act(async () => {
+            await result.current.restore.mutateAsync("fo-rose");
+        });
+        expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["forecast-rm"], type: "all" });
     });
 });

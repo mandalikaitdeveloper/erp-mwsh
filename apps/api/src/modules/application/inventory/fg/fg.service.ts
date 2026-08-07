@@ -55,6 +55,7 @@ const mapFGResponse = (fg: FGWithRelations): ResponseFGDTO => ({
     category: fg.category?.name ?? null,
     unit: fg.unit?.name ?? null,
     description: fg.description ?? null,
+    is_others: fg.is_others,
     updated_by: fg.updated_by ?? null,
     created_at: fg.created_at,
     updated_at: fg.updated_at,
@@ -74,11 +75,15 @@ const buildFGWhere = (query: QueryFGDTO): Prisma.FinishGoodWhereInput => ({
     deleted_at: query.trash ? { not: null } : null,
     ...(query.status && { status: query.status as FGStatus }),
     ...(query.gender && { gender: query.gender as GENDER }),
+    ...(typeof query.is_others === "boolean" && { is_others: query.is_others }),
     ...(query.category_id && { category_id: query.category_id }),
     ...(query.size_id && { size_id: query.size_id }),
     ...(query.unit_id && { unit_id: query.unit_id }),
     ...(query.search && {
-        name: { contains: String(query.search), mode: "insensitive" },
+        OR: [
+            { name: { contains: String(query.search), mode: "insensitive" } },
+            { code: { contains: String(query.search), mode: "insensitive" } },
+        ],
     }),
 });
 
@@ -154,6 +159,7 @@ export const create = async (
                     category_id: categoryRec.id,
                     unit_id: unitRec.id,
                     description: data.description ?? null,
+                    is_others: data.is_others ?? false,
                     updated_by: actorEmail,
                 },
             });
@@ -299,6 +305,25 @@ export const update = async (
     return result.response;
 };
 
+export const setForecastEligibility = async (
+    slugs: string[],
+    isOthers: boolean,
+    actorEmail: string,
+): Promise<{ affected: number }> => {
+    const active = await prisma.finishGood.findMany({
+        where: { slug: { in: slugs }, deleted_at: null },
+        select: { id: true },
+    });
+    const result = await prisma.finishGood.updateMany({
+        where: { id: { in: active.map((fg) => fg.id) } },
+        data: { is_others: isOthers, updated_by: actorEmail },
+    });
+    for (const fg of active) {
+        void enqueueFGSheetSync({ action: "upsert", fgId: fg.id });
+    }
+    return { affected: result.count };
+};
+
 export const changeStatus = async (
     slug: string,
     status: FGStatus,
@@ -428,6 +453,7 @@ const resolveFGExportRows = async (
         uom: fg.unit?.name ?? "",
         distribution: fg.forecast_param?.distribution_percentage?.toNumber() ?? 0,
         safety: fg.forecast_param?.safety_percentage?.toNumber() ?? 0,
+        others: fg.is_others ? "TRUE" : "FALSE",
         zValue: fg.forecast_param?.z_value?.toNumber() ?? "",
         leadTime: fg.forecast_param?.lead_time ?? "",
         status: fg.status,

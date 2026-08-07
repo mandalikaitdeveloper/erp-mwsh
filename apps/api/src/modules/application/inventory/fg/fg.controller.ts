@@ -3,7 +3,7 @@ import { sendSuccess, csvResponse } from "../../../../lib/api.response.js";
 import { logActivity } from "../../../../lib/activity-logger.js";
 import { getValidated, hasPerm } from "../../../../lib/validator.js";
 import * as fgService from "./fg.service.js";
-import type { RequestFGDTO, QueryFGDTO, ParamFGDTO, ResponseFGDTO } from "./fg.schema.js";
+import type { RequestFGDTO, QueryFGDTO, ParamFGDTO, ResponseFGDTO, RequestFGBulkForecastDTO } from "./fg.schema.js";
 import type { RequestUser } from "../../../../types/index.js";
 import type { FGStatus } from "@prisma/client";
 
@@ -51,6 +51,14 @@ export const changeStatusHandler = async (c: Context) => {
     const actorEmail = (c.get("user") as RequestUser).email;
     const data = await fgService.changeStatus(slug, status, actorEmail);
     await logActivity(c, "UPDATE", `Changed FG ${slug} status to ${status}`);
+    return sendSuccess(c, data, 200);
+};
+
+export const setForecastEligibilityHandler = async (c: Context) => {
+    const body = getValidated<RequestFGBulkForecastDTO>(c, "json");
+    const actorEmail = (c.get("user") as RequestUser).email;
+    const data = await fgService.setForecastEligibility(body.slugs, body.is_others, actorEmail);
+    await logActivity(c, "UPDATE", `Set is_others=${body.is_others} for ${data.affected} FG`);
     return sendSuccess(c, data, 200);
 };
 

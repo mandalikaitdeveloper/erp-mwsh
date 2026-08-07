@@ -11,7 +11,6 @@ const rm = (overrides: Partial<SelectedRM> = {}): SelectedRM => ({
     slug: "kain-katun",
     barcode: "RM-001",
     name: "Kain Katun",
-    is_can_forecast: true,
     forecast_param: null,
     ...overrides,
 });

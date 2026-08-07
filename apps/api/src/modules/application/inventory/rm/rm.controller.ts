@@ -47,8 +47,8 @@ export const updateHandler = async (c: Context) => {
 export const setForecastEligibilityHandler = async (c: Context) => {
     const body = getValidated<RequestRMBulkForecastDTO>(c, "json");
     const actorEmail = (c.get("user") as RequestUser).email;
-    const data = await rmService.setForecastEligibility(body.slugs, body.is_can_forecast, actorEmail);
-    await logActivity(c, "UPDATE", `Set forecast eligibility ${body.is_can_forecast} for ${data.affected} RM`);
+    const data = await rmService.setForecastEligibility(body.slugs, body.is_others, actorEmail);
+    await logActivity(c, "UPDATE", `Set is_others=${body.is_others} for ${data.affected} RM`);
     return sendSuccess(c, data, 200);
 };
 

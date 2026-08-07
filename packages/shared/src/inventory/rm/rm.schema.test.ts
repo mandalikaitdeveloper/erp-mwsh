@@ -32,7 +32,7 @@ describe("RM forecast param field", () => {
       created_at: new Date(),
       updated_at: null,
       deleted_at: null,
-      is_can_forecast: true,
+      is_others: true,
       z_value: null,
     });
     expect(parsed.success).toBe(true);

@@ -62,7 +62,6 @@ describe("Forecast Settings contracts", () => {
     expect(ForecastRoleEnumSchema.parse("ANCHOR")).toBe("ANCHOR");
     expect(RequestForecastGroupSchema.safeParse({
       name: "EDP 100",
-      is_others: false,
       members: [{
         fg_slug: "fg-100",
         role: null,
@@ -74,7 +73,6 @@ describe("Forecast Settings contracts", () => {
     }).success).toBe(true);
     expect(RequestForecastGroupSchema.safeParse({
       name: "EDP 100",
-      is_others: false,
       members: [{
         fg_slug: "fg-100",
         role: "ANCHOR",
@@ -89,7 +87,6 @@ describe("Forecast Settings contracts", () => {
   test.each([0, 100, 125, 200])("accepts Forecast member percentage value %s", (value) => {
     expect(RequestForecastGroupSchema.safeParse({
       name: "EDP 100",
-      is_others: false,
       members: [{
         fg_slug: "fg-100",
         role: "ANCHOR",
@@ -104,7 +101,6 @@ describe("Forecast Settings contracts", () => {
   test.each([-0.01, 200.01])("rejects Forecast member percentage value %s", (value) => {
     expect(RequestForecastGroupSchema.safeParse({
       name: "EDP 100",
-      is_others: false,
       members: [{
         fg_slug: "fg-100",
         role: "ANCHOR",
@@ -128,8 +124,8 @@ describe("Forecast Settings contracts", () => {
       safety_percentage: 200,
     }];
     const snapshot = kind === "GROUP"
-      ? { kind, name: "EDP 100", is_others: false, version: 1, members }
-      : { kind, groups: [{ name: "EDP 100", is_others: false, members }] };
+      ? { kind, name: "EDP 100", version: 1, members }
+      : { kind, groups: [{ name: "EDP 100", members }] };
 
     expect(ForecastConfigSnapshotSchema.safeParse(snapshot).success).toBe(true);
   });
@@ -138,7 +134,6 @@ describe("Forecast Settings contracts", () => {
     expect(ForecastConfigSnapshotSchema.safeParse({
       kind: "GROUP",
       name: "EDP 100",
-      is_others: false,
       version: 1,
       members: [{
         fg_slug: "fg-100",
@@ -156,7 +151,7 @@ describe("Forecast Settings contracts", () => {
   test("composes group create and update variants only at the consumer", () => {
     const createSchema = RequestForecastGroupSchema.omit({ version: true });
     const updateSchema = RequestForecastGroupSchema.required({ version: true });
-    const group = { name: "EDP 100", is_others: false, members: [] };
+    const group = { name: "EDP 100", members: [] };
 
     expect(createSchema.safeParse(group).success).toBe(true);
     expect(updateSchema.safeParse(group).success).toBe(false);
@@ -241,7 +236,6 @@ describe("Forecast Settings contracts", () => {
       ResponseForecastGroupSummarySchema.safeParse({
         id: "a1b2c3d4-0000-4000-8000-000000000000",
         name: "EDP 100",
-        is_others: false,
         version: 1,
         member_count: 2,
         warning_count: 0,
@@ -260,7 +254,7 @@ describe("Forecast Settings contracts", () => {
       distribution_percentage: 0,
       safety_percentage: 20,
     };
-    const candidate = { name: "HAMPERS EDP", is_others: false, members: [] };
+    const candidate = { name: "HAMPERS EDP", members: [] };
     const previewCandidate = {
       ...candidate,
       members: [{ ...member, fg_code: "FG-100", fg_name: "Parfum EDP 100" }],
@@ -299,7 +293,6 @@ describe("Forecast Settings contracts", () => {
         groups: [{
           id: "a1b2c3d4-0000-4000-8000-000000000000",
           name: "HAMPERS EDP",
-          is_others: false,
           version: 1,
           members: [],
           diagnostics: [],
@@ -329,7 +322,6 @@ describe("Forecast Settings contracts", () => {
       ForecastConfigSnapshotSchema.safeParse({
         kind: "GROUP",
         name: "EDP 100",
-        is_others: false,
         version: 1,
         members: [{ fg_slug: "fg-1", role: null, mirror_source_fg_slug: null, reference_distribution_percentage: null, distribution_percentage: 0, safety_percentage: 0 }],
       }).success,
@@ -357,7 +349,6 @@ describe("Forecast Settings contracts", () => {
     const legacy = {
       kind: "GROUP",
       name: "Legacy",
-      is_others: false,
       version: 1,
       members: [{
         fg_slug: "legacy-fg",
@@ -375,7 +366,6 @@ describe("Forecast Settings contracts", () => {
     expect(ForecastConfigSnapshotSchema.safeParse({
       kind: "GROUP",
       name: "Malformed",
-      is_others: false,
       version: 1,
       members: [{
         fg_slug: "bad-fg",

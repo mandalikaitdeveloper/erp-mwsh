@@ -51,7 +51,7 @@ export const mapResponse = (row: RMWithRelations): ResponseRMDTO => ({
         lead_time:         sm.lead_time,
         is_preferred:      sm.is_preferred,
     })),
-    is_can_forecast: row.is_can_forecast,
+    is_others: row.is_others,
     z_value: row.forecast_param?.z_value != null ? Number(row.forecast_param.z_value) : null,
     updated_by: row.updated_by,
     created_at: row.created_at,
@@ -61,14 +61,14 @@ export const mapResponse = (row: RMWithRelations): ResponseRMDTO => ({
 
 export const buildRMWhere = (query: QueryRMDTO): Prisma.RawMaterialWhereInput => ({
     deleted_at: query.trash ? { not: null } : null,
-    ...(typeof query.is_can_forecast === "boolean" ? { is_can_forecast: query.is_can_forecast } : {}),
+    ...(typeof query.is_others === "boolean" ? { is_others: query.is_others } : {}),
     ...(query.category_slug && { raw_mat_category: { slug: query.category_slug } }),
     ...(query.unit_slug     && { unit: { slug: query.unit_slug } }),
     ...(query.supplier_slug && { supplier_materials: { some: { supplier: { slug: query.supplier_slug } } } }),
     ...(query.search && {
         OR: [
             { name:    { contains: query.search, mode: "insensitive" } },
-            { barcode: { startsWith: query.search, mode: "insensitive" } },
+            { barcode: { contains: query.search, mode: "insensitive" } },
             { unit:    { name: { contains: query.search, mode: "insensitive" } } },
             { raw_mat_category: { name: { contains: query.search, mode: "insensitive" } } },
             { supplier_materials: { some: { supplier: { name: { contains: query.search, mode: "insensitive" } } } } },
@@ -221,7 +221,7 @@ export const create = async (data: RequestRMDTO, actorEmail: string): Promise<Re
                     min_stock:             data.min_stock != null ? Number(data.min_stock) : null,
                     unit_id:               unitId,
                     raw_mat_categories_id: catId,
-                    is_can_forecast:       data.is_can_forecast ?? false,
+                    is_others:             data.is_others ?? false,
                     updated_by:            actorEmail,
                 },
                 include: RM_INCLUDE,
@@ -281,7 +281,7 @@ export const update = async (
                     ...(data.min_stock        !== undefined && { min_stock:             data.min_stock != null ? Number(data.min_stock) : null }),
                     ...(unitId                !== undefined && { unit_id:               unitId }),
                     ...(catId                 !== undefined && { raw_mat_categories_id: catId }),
-                    ...(data.is_can_forecast  !== undefined && { is_can_forecast:       data.is_can_forecast }),
+                    ...(data.is_others        !== undefined && { is_others:             data.is_others }),
                     updated_by: actorEmail,
                 },
             });
@@ -317,7 +317,7 @@ export const update = async (
 
 export const setForecastEligibility = async (
     slugs: string[],
-    isCanForecast: boolean,
+    isOthers: boolean,
     actorEmail: string,
 ): Promise<{ affected: number }> => {
     const active = await prisma.rawMaterial.findMany({
@@ -326,7 +326,7 @@ export const setForecastEligibility = async (
     });
     const result = await prisma.rawMaterial.updateMany({
         where: { id: { in: active.map((rm) => rm.id) } },
-        data: { is_can_forecast: isCanForecast, updated_by: actorEmail },
+        data: { is_others: isOthers, updated_by: actorEmail },
     });
     for (const rm of active) {
         void enqueueRMSheetSync({ action: "upsert", rawMaterialId: rm.id });
@@ -459,7 +459,7 @@ const resolveRMExportRows = async (
             leadTime:  preferred?.lead_time             ?? 0,
             supplier:  preferred?.supplier.code         ?? "",
             price:     preferred?.unit_price.toNumber() ?? 0,
-            canForecast: rm.is_can_forecast ? "TRUE" : "FALSE",
+            others: rm.is_others ? "TRUE" : "FALSE",
             zValue:    rm.forecast_param?.z_value != null ? rm.forecast_param.z_value.toNumber() : "",
             currency:  preferred?.supplier.currency     ?? "",
             priceIdr:  preferred

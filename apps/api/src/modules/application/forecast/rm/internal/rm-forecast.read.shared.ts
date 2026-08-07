@@ -27,7 +27,7 @@ export const buildRMSearchWhere = (
     query: QueryForecastRmDTO,
 ): Prisma.RawMaterialWhereInput => ({
     deleted_at: null,
-    is_can_forecast: true,
+    is_others: false,
     ...(query.search && {
         OR: [
             { name: { contains: query.search, mode: "insensitive" as const } },
@@ -246,7 +246,7 @@ export const getForecastRmDetail = async (
     horizon = DEFAULT_FORECAST_HORIZON,
 ): Promise<ResponseForecastRmDTO> => {
     const rm = await db.rawMaterial.findFirst({
-        where: { slug: rmSlug, deleted_at: null, is_can_forecast: true },
+        where: { slug: rmSlug, deleted_at: null, is_others: false },
         select: { ...RM_SELECT },
     });
     if (!rm) throw new NotFoundError("RM tidak ditemukan / tidak eligible forecast");

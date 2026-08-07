@@ -226,9 +226,6 @@ export function suggestForecastGroups(
         const sortedMembers = [...members].sort(sortByCode);
         const candidate: ForecastBootstrapCandidate = {
             name,
-            is_others: sortedMembers.some(
-                (member) => isOthersCategorySlug(member.category_slug) === true,
-            ),
             members: [],
         };
 
