@@ -426,6 +426,7 @@ describe("Forecast Settings contracts", () => {
       use_lead_time: true,
       sales_history_months: 3,
       safety_window_months: 4,
+      auto_selection_metric: "MAPE",
       auto_mape_threshold: value,
     }).success).toBe(true);
   });
