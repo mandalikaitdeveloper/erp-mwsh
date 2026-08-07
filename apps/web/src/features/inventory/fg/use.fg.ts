@@ -47,6 +47,7 @@ export function useFormInventoryFG() {
     const invalidate = () => {
         qc.invalidateQueries({ queryKey: ["inventory.fg"], type: "all" });
         qc.invalidateQueries({ queryKey: ["master.fg"], type: "all" });
+        qc.invalidateQueries({ queryKey: ["forecast"], type: "all" });
     };
 
     const create = useMutation<ResponseFGDTO, ApiClientError, RequestFGDTO>({
@@ -87,6 +88,7 @@ export function useActionInventoryFG() {
     const invalidate = () => {
         qc.invalidateQueries({ queryKey: ["inventory.fg"], type: "all" });
         qc.invalidateQueries({ queryKey: ["master.fg"], type: "all" });
+        qc.invalidateQueries({ queryKey: ["forecast"], type: "all" });
     };
 
     // Lifecycle is a status enum; the BE PATCH /status/:slug sets it directly.

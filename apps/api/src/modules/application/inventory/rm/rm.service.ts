@@ -68,7 +68,7 @@ export const buildRMWhere = (query: QueryRMDTO): Prisma.RawMaterialWhereInput =>
     ...(query.search && {
         OR: [
             { name:    { contains: query.search, mode: "insensitive" } },
-            { barcode: { startsWith: query.search, mode: "insensitive" } },
+            { barcode: { contains: query.search, mode: "insensitive" } },
             { unit:    { name: { contains: query.search, mode: "insensitive" } } },
             { raw_mat_category: { name: { contains: query.search, mode: "insensitive" } } },
             { supplier_materials: { some: { supplier: { name: { contains: query.search, mode: "insensitive" } } } } },

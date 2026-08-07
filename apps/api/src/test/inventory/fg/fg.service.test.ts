@@ -198,6 +198,18 @@ describe("fgService.list is_others filter", () => {
     });
 });
 
+describe("fgService.list search", () => {
+    test("matches by code as well as name", async () => {
+        await fgService.create({ ...BASE_FG, code: "TEST-FG-CODEONLY", name: "Unrelated Label" }, ACTOR);
+
+        const byCode = await fgService.list({ search: "CODEONLY", page: 1, take: 20 });
+        expect(byCode.items.find((item) => item.code === "TEST-FG-CODEONLY")).toBeDefined();
+
+        const byName = await fgService.list({ search: "Unrelated", page: 1, take: 20 });
+        expect(byName.items.find((item) => item.code === "TEST-FG-CODEONLY")).toBeDefined();
+    });
+});
+
 describe("fgService.setForecastEligibility", () => {
     test("bulk-sets is_others on the given slugs, skipping soft-deleted", async () => {
         const fg1 = await fgService.create(BASE_FG, ACTOR);

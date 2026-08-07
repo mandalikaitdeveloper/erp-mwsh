@@ -80,7 +80,10 @@ const buildFGWhere = (query: QueryFGDTO): Prisma.FinishGoodWhereInput => ({
     ...(query.size_id && { size_id: query.size_id }),
     ...(query.unit_id && { unit_id: query.unit_id }),
     ...(query.search && {
-        name: { contains: String(query.search), mode: "insensitive" },
+        OR: [
+            { name: { contains: String(query.search), mode: "insensitive" } },
+            { code: { contains: String(query.search), mode: "insensitive" } },
+        ],
     }),
 });
 

@@ -100,6 +100,13 @@ describe("rmService.list", () => {
         expect(typeof found.min_stock).toBe("number");
         expect(found.min_stock).toBe(10.5);
     });
+
+    test("matches barcode substring, not only prefix", async () => {
+        const rm = await createTestRM({ name: "RM-TEST-BarcodeSearch" });
+        // barcode = "BC-rm-test-barcodesearch"; search a mid-string fragment.
+        const result = await rmService.list({ search: "barcodesearch" });
+        expect(result.items.find((i) => i.slug === rm.slug)).toBeDefined();
+    });
 });
 
 describe("rmService.detail", () => {
