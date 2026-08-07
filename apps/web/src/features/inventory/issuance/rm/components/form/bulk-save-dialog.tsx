@@ -23,7 +23,7 @@ import {
     type RequestRMIssuanceDTO,
 } from "@erp/shared/inventory/issuance/rm/issuance.schema";
 import { useFormRMIssuance, useActiveChannels, useRMIssuanceRekap } from "../../use.issuance";
-import { RmPicker } from "./rm-picker";
+import { RmPicker } from "@/features/inventory/rm/components/rm-picker";
 
 interface Props {
     open: boolean;

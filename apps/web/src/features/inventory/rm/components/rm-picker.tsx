@@ -21,18 +21,26 @@ interface Props {
     onChange: (slug: string) => void;
     placeholder?: string;
     disabled?: boolean;
+    excludeOthers?: boolean;
+    excludeSlugs?: string[];
 }
 
-export function RmPicker({ value, onChange, placeholder = "Pilih material RM", disabled }: Props) {
+export function RmPicker({
+    value, onChange, placeholder = "Pilih material RM", disabled,
+    excludeOthers = true, excludeSlugs = [],
+}: Props) {
     const [open, setOpen] = useState(false);
     const [searchInput, setSearchInput] = useState("");
     const debounced = useDebounce(searchInput, 400);
 
     const { data, isLoading } = useQuery(
-        inventoryRmQueries.list({ search: debounced || undefined, take: 50, sortBy: "name", sortOrder: "asc", page: 1, is_others: true }),
+        inventoryRmQueries.list({
+            search: debounced || undefined, take: 50, sortBy: "name", sortOrder: "asc", page: 1,
+            is_others: excludeOthers ? false : undefined,
+        }),
     );
 
-    const items = data?.items ?? [];
+    const items = (data?.items ?? []).filter((f) => !excludeSlugs.includes(f.slug));
     const selected = items.find((f) => f.slug === value) as ResponseRMDTO | undefined;
     const display = selected ? `${selected.barcode} — ${selected.name}` : value || undefined;
 

@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { ApiClientError } from "@/lib/api";
 
-vi.mock("@/features/inventory/issuance/rm/components/form/rm-picker", () => ({
+vi.mock("@/features/inventory/rm/components/rm-picker", () => ({
     RmPicker: ({ value, onChange }: { value: string; onChange: (slug: string) => void }) => (
         <select data-testid="rm-picker" value={value} onChange={(e) => onChange(e.target.value)}>
             <option value="">Pilih material RM</option>
