@@ -41,7 +41,6 @@ const groupMemberSnapshotSchema = z.object({
 const groupSnapshotSchema = z.object({
   kind: z.literal("GROUP"),
   name: z.string().min(1).max(100),
-  is_others: z.boolean(),
   version: z.number().int().positive(),
   members: z.array(groupMemberSnapshotSchema),
 });
@@ -59,7 +58,6 @@ const percentageSnapshotSchema = z.object({
 
 const bootstrapGroupSchema = z.object({
   name: z.string().min(1).max(100),
-  is_others: z.boolean(),
   members: z.array(groupMemberSnapshotSchema),
 });
 

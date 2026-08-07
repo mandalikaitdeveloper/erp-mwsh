@@ -32,7 +32,6 @@ export type ResponseForecastGroupMemberDTO = z.infer<typeof ResponseForecastGrou
 
 export const RequestForecastGroupSchema = z.object({
   name: z.string().trim().min(1).max(100),
-  is_others: z.boolean(),
   version: z.number().int().positive().optional(),
   members: z.array(RequestForecastGroupMemberSchema),
   reason: z.string().trim().max(500).optional(),
@@ -55,7 +54,6 @@ const ResponseForecastGroupTotalsSchema = z.object({
 export const ResponseForecastGroupSummarySchema = z.object({
   id: z.guid(),
   name: z.string(),
-  is_others: z.boolean(),
   version: z.number().int().positive(),
   member_count: z.number().int().nonnegative(),
   warning_count: z.number().int().nonnegative(),
@@ -67,7 +65,6 @@ export type ResponseForecastGroupSummaryDTO = z.infer<typeof ResponseForecastGro
 export const ResponseForecastGroupSchema = z.object({
   id: z.guid(),
   name: z.string(),
-  is_others: z.boolean(),
   version: z.number().int().positive(),
   members: z.array(ResponseForecastGroupMemberSchema),
   diagnostics: z.array(ResponseForecastDiagnosticSchema),
