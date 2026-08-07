@@ -442,6 +442,21 @@ describe("exportCsv", () => {
         ).rejects.toMatchObject({ statusCode: 400 });
     });
 
+    it("exports OTHERS column reflecting is_others", async () => {
+        prisma.finishGood.findMany = (() => Promise.resolve([{ ...mockFGForExport, is_others: true }])) as any;
+        const buf = await fgService.exportCsv(
+            { ...baseExportQuery, visibleColumns: "slug,code,others" },
+            { includeForecast: true },
+        );
+        const headers = parseCsvHeaders(buf);
+        expect(headers).toContain("OTHERS");
+        const lines = buf.toString("utf8").replace(/^﻿/, "").split(/\r?\n/).filter((l) => l.trim());
+        const values = (lines[1] ?? "").split(",").map((v) => v.trim().replace(/^"|"$/g, ""));
+        const obj: Record<string, string> = {};
+        headers.forEach((h: string, i: number) => { obj[h] = values[i] ?? ""; });
+        expect(obj["OTHERS"]).toBe("TRUE");
+    });
+
     it("round-trip: import-compatible columns pass FGImportRowSchema", async () => {
         const buf = await fgService.exportCsv(
             {
