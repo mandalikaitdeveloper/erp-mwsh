@@ -3,14 +3,13 @@ import type {
     ResponseForecastGroupDTO,
     ResponseForecastGroupMemberDTO,
 } from "@erp/shared/forecast/settings/group.schema";
-import { isOthersCategorySlug } from "./settings.bootstrap.engine.js";
 
 type ForecastGroupMember = ResponseForecastGroupMemberDTO & {
     category_slug: string | null;
 };
 type ForecastDiagnosticGroup = Pick<
     ResponseForecastGroupDTO,
-    "name" | "is_others"
+    "name"
 > & { members: ForecastGroupMember[] };
 
 // Sum in integer basis points so valid Decimal(5,2) values like
@@ -101,17 +100,6 @@ export function diagnoseForecastGroup(
                 severity: "WARNING",
                 fg_slug: member.fg_slug,
                 details: "FG tidak eligible",
-            });
-        }
-
-        const suggestedIsOthers = isOthersCategorySlug(member.category_slug);
-        if (suggestedIsOthers === null || group.is_others !== suggestedIsOthers) {
-            diagnostics.push({
-                code: "AMBIGUOUS_SUGGESTION",
-                severity: "WARNING",
-                fg_slug: member.fg_slug,
-                field: "is_others",
-                details: "Klasifikasi OTHERS tidak cocok dengan metadata FG",
             });
         }
     }
