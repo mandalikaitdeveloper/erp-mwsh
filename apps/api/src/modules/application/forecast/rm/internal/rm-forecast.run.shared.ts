@@ -490,7 +490,7 @@ export const runRmForecast = async (
         shiftMonth(start_year, start_month, i),
     );
 
-    const activeWhere = { deleted_at: null };
+    const activeWhere = { deleted_at: null, is_others: false };
     const rms: SelectedRM[] = rm_slug
         ? await db.rawMaterial.findMany({
               where: { ...activeWhere, slug: rm_slug },

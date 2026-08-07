@@ -548,6 +548,7 @@ export const runForecast = async (
               where: {
                   slug: fg_slug,
                   deleted_at: null,
+                  is_others: false,
                   status: { in: [...FORECAST_ELIGIBLE_FG_STATUSES] },
               },
               select: FG_SELECT,
@@ -555,6 +556,7 @@ export const runForecast = async (
         : await db.finishGood.findMany({
               where: {
                   deleted_at: null,
+                  is_others: false,
                   status: { in: [...FORECAST_ELIGIBLE_FG_STATUSES] },
               },
               select: FG_SELECT,
