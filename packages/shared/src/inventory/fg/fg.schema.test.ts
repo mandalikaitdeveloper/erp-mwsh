@@ -67,3 +67,43 @@ describe("FG percentage bounds", () => {
     }).success).toBe(false);
   });
 });
+
+describe("FG request validation messages", () => {
+  test("returns Bahasa Indonesia messages for invalid required and numeric fields", () => {
+    const result = RequestFGSchema.safeParse({
+      code: "",
+      name: "",
+      size: 0,
+      z_value: 0,
+      lead_time: -1,
+      distribution_percentage: 201,
+      safety_percentage: -1,
+    });
+
+    expect(result.success).toBe(false);
+    if (result.success) return;
+
+    expect(result.error.issues.map((issue) => issue.message)).toEqual([
+      "CODE wajib diisi",
+      "Nama FG wajib diisi",
+      "Ukuran minimal 1",
+      "Z value harus lebih dari 0",
+      "Lead time tidak boleh negatif",
+      "Persentase distribusi maksimal 200",
+      "Persentase safety tidak boleh negatif",
+    ]);
+  });
+
+  test("keeps empty category and unit as strings after trimming", () => {
+    const result = RequestFGSchema.parse({
+      code: "FG-001",
+      name: "Test FG",
+      size: 1,
+      category: "   ",
+      unit: "   ",
+    });
+
+    expect(result.category).toBe("");
+    expect(result.unit).toBe("");
+  });
+});

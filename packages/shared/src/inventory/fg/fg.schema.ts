@@ -6,9 +6,6 @@ export const FG_CODE_SCHEMA = z.string()
   .max(100, "Maksimal 100 karakter")
   .refine((v) => !/^['=+\-@\t\r]/.test(v), "CODE tidak boleh diawali ', =, +, -, @, tab, atau CR");
 
-const emptyToNull = (v: unknown) =>
-  typeof v === "string" && v.trim() === "" ? null : v;
-
 const queryBool = z.preprocess(
   (v) => (typeof v === "string" ? v === "true" : v),
   z.boolean(),
@@ -16,34 +13,40 @@ const queryBool = z.preprocess(
 
 export const RequestFGSchema = z.object({
   code: FG_CODE_SCHEMA,
-  name: z.string().trim().min(1).max(100),
-  size: z.coerce.number().int().min(1),
-  gender: z.enum(GENDER).default("UNISEX"),
-  status: z.enum(FG_STATUS).default("ACTIVE"),
-  category: z.preprocess(emptyToNull, z.string().trim().nullable().optional()),
-  unit: z.preprocess(emptyToNull, z.string().trim().nullable().optional()),
-  description: z.string().optional(),
-  is_others: z.boolean().optional().transform((value) => value ?? false),
-  z_value: z.coerce.number().positive().nullable().optional(),
-  lead_time: z.coerce.number().int().min(0).nullable().optional(),
-  distribution_percentage: z.coerce.number().min(0).max(200).nullable().optional(),
-  safety_percentage: z.coerce.number().min(0).max(200).nullable().optional(),
+  name: z.string({ message: "Nama FG wajib berupa teks" })
+    .trim()
+    .min(1, "Nama FG wajib diisi")
+    .max(100, "Nama FG maksimal 100 karakter"),
+  size: z.coerce.number<number>({ message: "Ukuran wajib berupa angka" })
+    .int("Ukuran harus bilangan bulat")
+    .min(1, "Ukuran minimal 1"),
+  gender: z.enum(GENDER, { message: "Gender tidak valid" }).default("UNISEX"),
+  status: z.enum(FG_STATUS, { message: "Status tidak valid" }).default("ACTIVE"),
+  category: z.string({ message: "Kategori wajib berupa teks" }).trim().nullable().optional(),
+  unit: z.string({ message: "Satuan wajib berupa teks" }).trim().nullable().optional(),
+  description: z.string({ message: "Deskripsi wajib berupa teks" }).optional(),
+  is_others: z.boolean({ message: "Penanda others wajib berupa boolean" }).optional().transform((value) => value ?? false),
+  z_value: z.coerce.number<number>({ message: "Z value wajib berupa angka" })
+    .positive("Z value harus lebih dari 0")
+    .nullable()
+    .optional(),
+  lead_time: z.coerce.number<number>({ message: "Lead time wajib berupa angka" })
+    .int("Lead time harus bilangan bulat")
+    .min(0, "Lead time tidak boleh negatif")
+    .nullable()
+    .optional(),
+  distribution_percentage: z.coerce.number<number>({ message: "Persentase distribusi wajib berupa angka" })
+    .min(0, "Persentase distribusi tidak boleh negatif")
+    .max(200, "Persentase distribusi maksimal 200")
+    .nullable()
+    .optional(),
+  safety_percentage: z.coerce.number<number>({ message: "Persentase safety wajib berupa angka" })
+    .min(0, "Persentase safety tidak boleh negatif")
+    .max(200, "Persentase safety maksimal 200")
+    .nullable()
+    .optional(),
 });
-export type RequestFGDTO = {
-  code: string;
-  name: string;
-  size: number;
-  gender?: "WOMEN" | "MEN" | "UNISEX";
-  status?: "PENDING" | "ACTIVE" | "FAVOURITE";
-  category?: string | null;
-  unit?: string | null;
-  description?: string;
-  is_others?: boolean;
-  z_value?: number | null;
-  lead_time?: number | null;
-  distribution_percentage?: number | null;
-  safety_percentage?: number | null;
-};
+export type RequestFGDTO = z.input<typeof RequestFGSchema>;
 
 export const ResponseFGSchema = z.object({
   code: z.string(),
