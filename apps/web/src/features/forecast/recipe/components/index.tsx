@@ -3,6 +3,7 @@ import { Trash2, FlaskConical } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { DataTable } from "@/components/ui/table/data";
+import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
 import { Can } from "@/components/auth/can";
 import { recipeColumns } from "./table/columns";
 import { RecipeDialog } from "./recipe-dialog";
@@ -13,7 +14,7 @@ import type { ResponseFGRecipeDTO } from "@erp/shared/forecast/recipe/recipe.sch
 
 export function RecipeList() {
     const { search, setSearch, queryParams, setPage, setPageSize } = useRecipeTableState();
-    const { data, meta } = useRecipeQuery(queryParams);
+    const { data, meta, isLoading, isError } = useRecipeQuery(queryParams);
     const [selected, setSelected] = useState<ResponseFGRecipeDTO | null>(null);
     const [deleteTarget, setDeleteTarget] = useState<ResponseFGRecipeDTO | null>(null);
 
@@ -64,15 +65,21 @@ export function RecipeList() {
                 />
             </div>
 
-            <DataTable
-                columns={columns}
-                data={data}
-                page={meta?.page ?? 1}
-                pageSize={meta?.take ?? 25}
-                total={meta?.total ?? 0}
-                onPageChange={setPage}
-                onPageSizeChange={setPageSize}
-            />
+            {isLoading ? (
+                <TableSkeleton />
+            ) : isError ? (
+                <p className="p-6 text-sm text-destructive">Gagal memuat data resep.</p>
+            ) : (
+                <DataTable
+                    columns={columns}
+                    data={data}
+                    page={meta?.page ?? 1}
+                    pageSize={meta?.take ?? 25}
+                    total={meta?.total ?? 0}
+                    onPageChange={setPage}
+                    onPageSizeChange={setPageSize}
+                />
+            )}
 
             {selected && (
                 <RecipeDialog

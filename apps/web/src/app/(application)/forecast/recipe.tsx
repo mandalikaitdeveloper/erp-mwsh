@@ -11,6 +11,7 @@ export const Route = createFileRoute("/(application)/forecast/recipe")({
     loader: ({ context, deps }) => context.queryClient.ensureQueryData(recipeQueries.list(deps.search)),
     beforeLoad: ({ context }) => requirePermission(context.store, PERMISSIONS.forecastRecipe.read),
     component: RecipePage,
+    pendingComponent: () => <div className="flex items-center justify-center py-20 text-sm text-muted-foreground">Loading data...</div>,
 });
 
 function RecipePage() {
