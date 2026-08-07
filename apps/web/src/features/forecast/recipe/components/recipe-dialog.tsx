@@ -53,8 +53,7 @@ export function RecipeDialog({ fgSlug, fgName, open, onOpenChange }: Props) {
                         <p className="text-[11px] text-muted-foreground">Kelola bahan baku (BOM) untuk produk ini</p>
                     </div>
                 </DialogHeader>
-                <Form methods={form}>
-                    <form onSubmit={onSubmit} className="flex flex-col gap-4">
+                <Form methods={form} onSubmit={onSubmit} className="flex flex-col gap-4">
                         <div className="flex flex-col gap-2">
                             {fields.map((field, idx) => (
                                 <RecipeItemRow
@@ -84,8 +83,7 @@ export function RecipeDialog({ fgSlug, fgName, open, onOpenChange }: Props) {
                         >
                             Simpan Resep
                         </Button>
-                    </form>
-                </Form>
+                    </Form>
             </DialogContent>
         </Dialog>
     );
