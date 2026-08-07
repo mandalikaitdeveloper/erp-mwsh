@@ -23,6 +23,7 @@ export const RequestFGSchema = z.object({
   category: z.preprocess(emptyToNull, z.string().trim().nullable().optional()),
   unit: z.preprocess(emptyToNull, z.string().trim().nullable().optional()),
   description: z.string().optional(),
+  is_others: z.boolean().optional().transform((value) => value ?? false),
   z_value: z.coerce.number().positive().nullable().optional(),
   lead_time: z.coerce.number().int().min(0).nullable().optional(),
   distribution_percentage: z.coerce.number().min(0).max(200).nullable().optional(),
@@ -37,6 +38,7 @@ export type RequestFGDTO = {
   category?: string | null;
   unit?: string | null;
   description?: string;
+  is_others?: boolean;
   z_value?: number | null;
   lead_time?: number | null;
   distribution_percentage?: number | null;
@@ -53,6 +55,7 @@ export const ResponseFGSchema = z.object({
   category: z.string().nullable(),
   unit: z.string().nullable(),
   description: z.string().nullable(),
+  is_others: z.boolean(),
   updated_by: z.string().nullable(),
   created_at: z.coerce.date(),
   updated_at: z.coerce.date(),
@@ -72,6 +75,7 @@ export const QueryFGSchema = z.object({
   unit_id: z.coerce.number().int().positive().optional(),
   gender: z.enum(GENDER).optional(),
   status: z.enum(FG_STATUS).optional(),
+  is_others: queryBool.optional(),
   trash: queryBool.default(false).optional(),
   page: z.coerce.number().int().min(1).default(1).optional(),
   take: z.coerce.number().int().min(1).max(500).default(25).optional(),
@@ -86,6 +90,7 @@ export type QueryFGDTO = {
   unit_id?: number;
   gender?: "WOMEN" | "MEN" | "UNISEX";
   status?: "PENDING" | "ACTIVE" | "FAVOURITE";
+  is_others?: boolean;
   trash?: boolean;
   page?: number;
   take?: number;
@@ -99,6 +104,12 @@ export const ParamFGSchema = z.object({
   slug: z.string().min(1),
 });
 export type ParamFGDTO = z.infer<typeof ParamFGSchema>;
+
+export const RequestFGBulkForecastSchema = z.object({
+  slugs: z.array(z.string().trim().min(1, "Slug FG tidak valid")).min(1).max(500),
+  is_others: z.boolean(),
+}).strict();
+export type RequestFGBulkForecastDTO = z.input<typeof RequestFGBulkForecastSchema>;
 
 export const ExportColumnSchema = z.object({
   key: z.string(),

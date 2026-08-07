@@ -11,6 +11,7 @@ export const FG_IMPORT_HEADERS = {
   size: "SIZE",
   uom: "UOM",
   distribution: "DISTRIBUTION",
+  others: "OTHERS",
   zValue: "Z VALUE",
   leadTime: "LEAD TIME",
 } as const;
@@ -25,7 +26,17 @@ export const FG_SHEET_HEADERS = [
   FG_IMPORT_HEADERS.size,
   FG_IMPORT_HEADERS.uom,
   FG_IMPORT_HEADERS.distribution,
+  FG_IMPORT_HEADERS.others,
 ] as const;
+
+const importOthers = z.preprocess((value) => {
+  if (typeof value !== "string") return value;
+  const normalized = value.trim().toUpperCase();
+  if (normalized === "") return undefined;
+  if (normalized === "TRUE") return true;
+  if (normalized === "FALSE") return false;
+  return value;
+}, z.boolean().optional());
 
 export const FGImportRowSchema = z.object({
   [FG_IMPORT_HEADERS.slug]: z.string().optional(),
@@ -44,6 +55,7 @@ export const FGImportRowSchema = z.object({
     .optional()
     .default(0),
   [FG_IMPORT_HEADERS.safety]: z.coerce.number().min(0).max(200).optional().default(0),
+  [FG_IMPORT_HEADERS.others]: importOthers,
   [FG_IMPORT_HEADERS.zValue]: z.coerce.number().min(0).optional(),
   [FG_IMPORT_HEADERS.leadTime]: z.coerce.number().int().min(1).optional(),
 });
@@ -77,6 +89,7 @@ export type FGImportPreviewRow = {
   uom: string | null;
   distribution_percentage: number;
   safety_percentage: number;
+  is_others: boolean | undefined;
   z_value: number | null;
   lead_time: number | null;
   slug: string | null;
