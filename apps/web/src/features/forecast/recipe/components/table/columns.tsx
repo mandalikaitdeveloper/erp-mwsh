@@ -1,8 +1,10 @@
 import type { ColumnDef } from "@tanstack/react-table";
 import type { ResponseFGRecipeDTO } from "@erp/shared/forecast/recipe/recipe.schema";
 
-function formatDate(date: Date): string {
-    return new Intl.DateTimeFormat("id-ID", { day: "2-digit", month: "short", year: "numeric" }).format(date);
+function formatDate(date: string | Date): string {
+    const d = typeof date === "string" ? new Date(date) : date;
+    if (isNaN(d.getTime())) return "-";
+    return new Intl.DateTimeFormat("id-ID", { day: "2-digit", month: "short", year: "numeric" }).format(d);
 }
 
 export const recipeColumns: ColumnDef<ResponseFGRecipeDTO>[] = [
