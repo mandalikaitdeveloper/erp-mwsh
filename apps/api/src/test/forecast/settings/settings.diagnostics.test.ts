@@ -21,7 +21,6 @@ const member = (overrides: Partial<MemberInput>): MemberInput => ({
 
 const group = (members: MemberInput[]): GroupInput => ({
     name: "ROSE",
-    is_others: false,
     members,
 });
 
@@ -168,76 +167,5 @@ describe("settings diagnostics", () => {
         expect(diagnostics.map((item) => item.code)).not.toContain(
             "INVALID_MIRROR_SOURCE",
         );
-    });
-
-    test("warns when an OTHERS group contains a regular forecast category", () => {
-        const diagnostics = diagnoseForecastGroup({
-            name: "NEUTRAL GROUP",
-            is_others: true,
-            members: [
-                member({
-                    fg_slug: "fg-regular-edp",
-                    fg_code: "FG-REGULAR-100",
-                    fg_name: "Neutral Product 100",
-                    category_slug: "hampers-parfum",
-                    role: "ANCHOR",
-                    distribution_percentage: 100,
-                    reference_distribution_percentage: 100,
-                }),
-            ],
-        });
-
-        expect(diagnostics).toEqual(
-            expect.arrayContaining([
-                expect.objectContaining({
-                    code: "AMBIGUOUS_SUGGESTION",
-                    fg_slug: "fg-regular-edp",
-                    field: "is_others",
-                }),
-            ]),
-        );
-    });
-
-    test("warns when a regular group contains an OTHERS category", () => {
-        const diagnostics = diagnoseForecastGroup(
-            group([
-                member({
-                    fg_slug: "fg-display-box",
-                    fg_code: "FG-OTHER-001",
-                    fg_name: "Neutral Product 001",
-                    category_slug: "premium-display",
-                    role: "INDEPENDENT",
-                    distribution_percentage: 100,
-                    reference_distribution_percentage: 100,
-                }),
-            ]),
-        );
-
-        expect(diagnostics).toEqual(
-            expect.arrayContaining([
-                expect.objectContaining({
-                    code: "AMBIGUOUS_SUGGESTION",
-                    fg_slug: "fg-display-box",
-                    field: "is_others",
-                }),
-            ]),
-        );
-    });
-
-    test("treats missing category as ambiguous for both group types", () => {
-        for (const isOthers of [false, true]) {
-            const diagnostics = diagnoseForecastGroup({
-                name: "NEUTRAL GROUP",
-                is_others: isOthers,
-                members: [member({ category_slug: null })],
-            });
-
-            expect(diagnostics).toEqual([
-                expect.objectContaining({
-                    code: "AMBIGUOUS_SUGGESTION",
-                    field: "is_others",
-                }),
-            ]);
-        }
     });
 });
