@@ -9,6 +9,7 @@ import { InputForm } from "@/components/ui/form/input";
 import { SelectForm } from "@/components/ui/form/select";
 import { TextareaForm } from "@/components/ui/form/text.area";
 import { EnhancedCreatableCombobox } from "@/components/ui/form/createable.combobox";
+import { Checkbox } from "@/components/ui/checkbox";
 import { handleApiFormError } from "@/lib/utils/error";
 import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
@@ -49,6 +50,7 @@ export function CreateFGBody({ onSuccess, onCancel }: Props) {
             category: "",
             unit: "",
             description: "",
+            is_others: false,
             z_value: 1.65,
             lead_time: 30,
             distribution_percentage: 0,
@@ -141,6 +143,10 @@ export function CreateFGBody({ onSuccess, onCancel }: Props) {
                         error={form.formState.errors.description}
                         className="h-[96px]"
                     />
+                    <div className="flex items-center gap-2">
+                        <Checkbox id="fg-create-others" checked={form.watch("is_others")} onCheckedChange={(v) => form.setValue("is_others", v === true)} />
+                        <label htmlFor="fg-create-others" className="text-xs font-bold text-muted-foreground cursor-pointer">Others</label>
+                    </div>
                 </div>
 
                 <Can perm={PERMISSIONS.inventory.fgWrite}>
