@@ -11,11 +11,11 @@ export const RM_IMPORT_HEADERS = {
   leadTime: "LEAD TIME",
   supplier: "SUPPLIER",
   price: "PRICE",
-  canForecast: "CAN FORECAST",
+  others: "OTHERS",
   zValue: "Z_VALUE",
 } as const;
 
-const importCanForecast = z.preprocess((value) => {
+const importOthers = z.preprocess((value) => {
   if (typeof value !== "string") return value;
   const normalized = value.trim().toUpperCase();
   if (normalized === "") return undefined;
@@ -47,7 +47,7 @@ export const RMImportRowSchema = z.object({
   [RM_IMPORT_HEADERS.leadTime]: z.coerce.number().int().min(0).default(0),
   [RM_IMPORT_HEADERS.supplier]: z.string().max(15).optional(),
   [RM_IMPORT_HEADERS.price]: z.coerce.number().min(0).default(0),
-  [RM_IMPORT_HEADERS.canForecast]: importCanForecast,
+  [RM_IMPORT_HEADERS.others]: importOthers,
   [RM_IMPORT_HEADERS.zValue]: z.coerce.number().min(0).max(99.99).optional(),
 });
 export type RMImportRowDTO = z.input<typeof RMImportRowSchema>;
@@ -95,7 +95,7 @@ export type RMImportPreviewRow = {
   lead_time: number;
   supplier: string | null;
   price: number;
-  is_can_forecast: boolean | undefined;
+  is_others: boolean | undefined;
   z_value: number | undefined;
   errors: string[];
   warnings: string[];

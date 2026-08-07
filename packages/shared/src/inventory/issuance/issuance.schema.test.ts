@@ -175,25 +175,25 @@ describe("RM contract behavior", () => {
   });
 
   test("parses eligibility query booleans", () => {
-    expect(QueryRMSchema.parse({ is_can_forecast: "true" }).is_can_forecast).toBe(true);
-    expect(QueryRMSchema.parse({ is_can_forecast: "false" }).is_can_forecast).toBe(false);
-    expect(QueryRMSchema.safeParse({ is_can_forecast: "invalid" }).success).toBe(false);
+    expect(QueryRMSchema.parse({ is_others: "true" }).is_others).toBe(true);
+    expect(QueryRMSchema.parse({ is_others: "false" }).is_others).toBe(false);
+    expect(QueryRMSchema.safeParse({ is_others: "invalid" }).success).toBe(false);
   });
 
   test("bounds bulk eligibility actions to 1 through 500 slugs", () => {
     const slugs = Array.from({ length: 500 }, (_, index) => `rm-${index}`);
-    expect(RequestRMBulkForecastSchema.safeParse({ slugs: [], is_can_forecast: true }).success).toBe(false);
-    expect(RequestRMBulkForecastSchema.safeParse({ slugs: ["rm-a"], is_can_forecast: true }).success).toBe(true);
-    expect(RequestRMBulkForecastSchema.safeParse({ slugs, is_can_forecast: false }).success).toBe(true);
-    expect(RequestRMBulkForecastSchema.safeParse({ slugs: [...slugs, "rm-500"], is_can_forecast: false }).success).toBe(false);
+    expect(RequestRMBulkForecastSchema.safeParse({ slugs: [], is_others: true }).success).toBe(false);
+    expect(RequestRMBulkForecastSchema.safeParse({ slugs: ["rm-a"], is_others: true }).success).toBe(true);
+    expect(RequestRMBulkForecastSchema.safeParse({ slugs, is_others: false }).success).toBe(true);
+    expect(RequestRMBulkForecastSchema.safeParse({ slugs: [...slugs, "rm-500"], is_others: false }).success).toBe(false);
   });
 
   test("defaults create eligibility without injecting it into partial updates", () => {
     const required = { name: "Alcohol", unit: "L" };
-    expect(RequestRMSchema.parse(required).is_can_forecast).toBe(false);
-    expect(RequestRMSchema.partial().parse({ name: "Updated" })).not.toHaveProperty("is_can_forecast");
-    expect(RequestRMSchema.partial().parse({ is_can_forecast: true }).is_can_forecast).toBe(true);
-    expect(RequestRMSchema.partial().parse({ is_can_forecast: false }).is_can_forecast).toBe(false);
+    expect(RequestRMSchema.parse(required).is_others).toBe(false);
+    expect(RequestRMSchema.partial().parse({ name: "Updated" })).not.toHaveProperty("is_others");
+    expect(RequestRMSchema.partial().parse({ is_others: true }).is_others).toBe(true);
+    expect(RequestRMSchema.partial().parse({ is_others: false }).is_others).toBe(false);
   });
 });
 
@@ -206,7 +206,7 @@ describe("boolean query filters", () => {
 
   test("retains native booleans for channel and RM filters", () => {
     expect(QueryIssuanceChannelSchema.parse({ is_active: false }).is_active).toBe(false);
-    expect(QueryRMSchema.parse({ is_can_forecast: true }).is_can_forecast).toBe(true);
+    expect(QueryRMSchema.parse({ is_others: true }).is_others).toBe(true);
   });
 });
 
@@ -237,7 +237,7 @@ describe("issuance import contracts", () => {
     }
   });
 
-  test("parses trimmed case-insensitive CAN FORECAST values", () => {
+  test("parses trimmed case-insensitive OTHERS values", () => {
     const row = RMImportRowSchema.parse({
       SLUG: "",
       BARCODE: "RM-001",
@@ -249,13 +249,13 @@ describe("issuance import contracts", () => {
       "LEAD TIME": 0,
       SUPPLIER: "",
       PRICE: 0,
-      "CAN FORECAST": " true ",
+      "OTHERS": " true ",
     });
 
-    expect(row[RM_IMPORT_HEADERS.canForecast]).toBe(true);
+    expect(row[RM_IMPORT_HEADERS.others]).toBe(true);
   });
 
-  test("preserves blank CAN FORECAST as undefined", () => {
+  test("preserves blank OTHERS as undefined", () => {
     const row = RMImportRowSchema.parse({
       SLUG: "",
       BARCODE: "RM-001",
@@ -267,18 +267,18 @@ describe("issuance import contracts", () => {
       "LEAD TIME": 0,
       SUPPLIER: "",
       PRICE: 0,
-      "CAN FORECAST": "   ",
+      "OTHERS": "   ",
     });
 
-    expect(row[RM_IMPORT_HEADERS.canForecast]).toBeUndefined();
+    expect(row[RM_IMPORT_HEADERS.others]).toBeUndefined();
   });
 
-  test("parses FALSE and rejects invalid CAN FORECAST values", () => {
+  test("parses FALSE and rejects invalid OTHERS values", () => {
     const base = {
       SLUG: "", BARCODE: "RM-001", "MATERIAL NAME": "Alcohol", CATEGORY: "Solvent",
       UOM: "L", MOQ: 0, "MIN STOCK": 0, "LEAD TIME": 0, SUPPLIER: "", PRICE: 0,
     };
-    expect(RMImportRowSchema.parse({ ...base, "CAN FORECAST": " false " })[RM_IMPORT_HEADERS.canForecast]).toBe(false);
-    expect(RMImportRowSchema.safeParse({ ...base, "CAN FORECAST": "YES" }).success).toBe(false);
+    expect(RMImportRowSchema.parse({ ...base, "OTHERS": " false " })[RM_IMPORT_HEADERS.others]).toBe(false);
+    expect(RMImportRowSchema.safeParse({ ...base, "OTHERS": "YES" }).success).toBe(false);
   });
 });

@@ -36,7 +36,7 @@ export const RequestRMSchema = z.object({
   unit: z.string().trim().min(1, "Unit tidak boleh kosong"),
   raw_mat_category: z.string().trim().optional(),
   suppliers: z.array(RequestSupplierMaterialSchema).optional(),
-  is_can_forecast: z.boolean().optional().transform((value) => value ?? false),
+  is_others: z.boolean().optional().transform((value) => value ?? false),
   z_value: z.coerce.number().min(0).max(99.99).nullable().optional(),
 });
 export type RequestRMDTO = z.input<typeof RequestRMSchema>;
@@ -66,7 +66,7 @@ export const ResponseRMSchema = z.object({
   created_at: z.coerce.date(),
   updated_at: z.coerce.date().nullable(),
   deleted_at: z.coerce.date().nullable(),
-  is_can_forecast: z.boolean(),
+  is_others: z.boolean(),
   z_value: z.number().nullable(),
 });
 export type ResponseRMDTO = z.infer<typeof ResponseRMSchema>;
@@ -84,7 +84,7 @@ export const QueryRMSchema = z.object({
   sortBy: z.enum(RM_SORT_KEYS).default("updated_at").optional(),
   sortOrder: z.enum(["asc", "desc"]).default("desc").optional(),
   visibleColumns: z.string().trim().optional(),
-  is_can_forecast: queryBool.optional(),
+  is_others: queryBool.optional(),
 });
 export type QueryRMDTO = z.input<typeof QueryRMSchema>;
 
@@ -95,7 +95,7 @@ export type ParamRMDTO = z.input<typeof ParamRMSchema>;
 
 export const RequestRMBulkForecastSchema = z.object({
   slugs: z.array(z.string().trim().min(1, "Slug raw material tidak valid")).min(1).max(500),
-  is_can_forecast: z.boolean(),
+  is_others: z.boolean(),
 }).strict();
 export type RequestRMBulkForecastDTO = z.input<typeof RequestRMBulkForecastSchema>;
 
