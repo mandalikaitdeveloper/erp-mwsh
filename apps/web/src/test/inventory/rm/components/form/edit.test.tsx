@@ -11,7 +11,7 @@ global.ResizeObserver = class ResizeObserver {
 
 const updateMock = vi.fn();
 vi.mock("../../../../features/inventory/rm/use.rm", () => ({
-    useInventoryRM: () => ({ rm: { name: "Kain Katun", slug: "kain-katun", unit: "Meter", suppliers: [], is_can_forecast: true, z_value: 1.8 } }),
+    useInventoryRM: () => ({ rm: { name: "Kain Katun", slug: "kain-katun", unit: "Meter", suppliers: [], is_others: true, z_value: 1.8 } }),
     useFormInventoryRM: () => ({ update: { mutateAsync: updateMock, isPending: false } }),
 }));
 vi.mock("@/features/master/unit/use.unit-picker", () => ({ useUnitSelector: () => ({ options: [], isLoading: false, isError: false, refetch: vi.fn() }) }));

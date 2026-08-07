@@ -273,9 +273,9 @@ export const processRmRunChunk = async ({
     actorEmail,
 }: ProcessRmRunChunkArgs): Promise<ProcessRmRunChunkResult> => {
     const lockedRms = await tx.$queryRaw<
-        Array<{ id: string; is_can_forecast: boolean; deleted_at: Date | null }>
+        Array<{ id: string; deleted_at: Date | null }>
     >`
-        SELECT id, is_can_forecast, deleted_at
+        SELECT id, deleted_at
         FROM "raw_materials"
         WHERE id IN (${Prisma.join(chunkRmIds)})
         ORDER BY id ASC
@@ -283,7 +283,7 @@ export const processRmRunChunk = async ({
     `;
     const eligibleRmIds = new Set(
         lockedRms
-            .filter((rm) => rm.deleted_at === null && rm.is_can_forecast)
+            .filter((rm) => rm.deleted_at === null)
             .map((rm) => rm.id),
     );
     const concurrentlySkippedRmIds = chunkRmIds.filter((id) => !eligibleRmIds.has(id));
@@ -490,14 +490,14 @@ export const runRmForecast = async (
         shiftMonth(start_year, start_month, i),
     );
 
-    const eligibleWhere = { deleted_at: null, is_can_forecast: true };
+    const activeWhere = { deleted_at: null };
     const rms: SelectedRM[] = rm_slug
         ? await db.rawMaterial.findMany({
-              where: { ...eligibleWhere, slug: rm_slug },
+              where: { ...activeWhere, slug: rm_slug },
               select: RM_SELECT,
           })
         : await db.rawMaterial.findMany({
-              where: eligibleWhere,
+              where: activeWhere,
               select: RM_SELECT,
           });
 

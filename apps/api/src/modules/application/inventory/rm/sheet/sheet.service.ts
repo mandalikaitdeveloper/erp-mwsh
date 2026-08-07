@@ -18,7 +18,7 @@ import type {
     RMSheetResyncState,
 } from "./sheet.schema.js";
 
-const EXPECTED_HEADERS  = ["BARCODE", "CATEGORY", "MATERIAL NAME", "UOM", "SUPPLIER", "CURRENCY", "PRICE", "MOQ", "LEAD TIME", "MIN STOCK", "LOCAL/IMPORT", "CAN FORECAST"];
+const EXPECTED_HEADERS  = ["BARCODE", "CATEGORY", "MATERIAL NAME", "UOM", "SUPPLIER", "CURRENCY", "PRICE", "MOQ", "LEAD TIME", "MIN STOCK", "LOCAL/IMPORT", "OTHERS"];
 const HEADER_RANGE      = "B1:M1";
 const SLUG_COLUMN_RANGE = "A2:A";
 const APPEND_ANCHOR     = "A:M";

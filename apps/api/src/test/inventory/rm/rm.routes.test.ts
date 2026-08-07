@@ -144,23 +144,23 @@ describe("POST /api/app/inventory/rm", () => {
 
 describe("PATCH /api/app/inventory/rm/forecast-eligibility", () => {
     test("200 updates bounded selected slugs", async () => {
-        const rm = await createRM({ is_can_forecast: false });
+        const rm = await createRM({ is_others: false });
         const res = await app.request("/api/app/inventory/rm/forecast-eligibility", {
             method: "PATCH",
             headers: json(superToken),
-            body: JSON.stringify({ slugs: [rm.slug], is_can_forecast: true }),
+            body: JSON.stringify({ slugs: [rm.slug], is_others: true }),
         });
         const body = (await res.json()) as { data: { affected: number } };
         expect(res.status).toBe(200);
         expect(body.data.affected).toBe(1);
-        expect((await prisma.rawMaterial.findUnique({ where: { slug: rm.slug } }))?.is_can_forecast).toBe(true);
+        expect((await prisma.rawMaterial.findUnique({ where: { slug: rm.slug } }))?.is_others).toBe(true);
     });
 
     test("403 without inventory:rm:write", async () => {
         const res = await app.request("/api/app/inventory/rm/forecast-eligibility", {
             method: "PATCH",
             headers: json(noPermToken),
-            body: JSON.stringify({ slugs: ["rm-a"], is_can_forecast: true }),
+            body: JSON.stringify({ slugs: ["rm-a"], is_others: true }),
         });
         expect(res.status).toBe(403);
     });
@@ -169,7 +169,7 @@ describe("PATCH /api/app/inventory/rm/forecast-eligibility", () => {
         const res = await app.request("/api/app/inventory/rm/forecast-eligibility", {
             method: "PATCH",
             headers: json(superToken),
-            body: JSON.stringify({ slugs: Array.from({ length: 501 }, (_, index) => `rm-${index}`), is_can_forecast: true }),
+            body: JSON.stringify({ slugs: Array.from({ length: 501 }, (_, index) => `rm-${index}`), is_others: true }),
         });
         expect(res.status).toBe(422);
     });

@@ -95,7 +95,7 @@ beforeAll(async () => {
 async function seedRmWithHistory(suffix: string) {
     const supplier = await prisma.supplier.create({ data: { code: `${SUPPLIER_PREFIX}${suffix}`, name: `Supplier RT ${suffix}`, slug: `${SUPPLIER_PREFIX}${suffix}`.toLowerCase(), country: "Indonesia" } });
     const rm = await prisma.rawMaterial.create({
-        data: { barcode: `${RM_PREFIX}${suffix}`, slug: "kain-katun-route", name: `Forecast RM RT ${suffix}`, is_can_forecast: true, updated_by: ROUTE_ACTOR_EMAIL },
+        data: { barcode: `${RM_PREFIX}${suffix}`, slug: "kain-katun-route", name: `Forecast RM RT ${suffix}`, is_others: true, updated_by: ROUTE_ACTOR_EMAIL },
     });
     await prisma.supplierMaterial.create({ data: { supplier_id: supplier.id, raw_material_id: rm.id, unit_price: 10000, lead_time: 14, is_preferred: true } });
     const channel = await prisma.issuanceChannel.create({ data: { code: `${CH_PREFIX}${suffix}`, name: `RT ${suffix}`, created_by: ROUTE_ACTOR_EMAIL } });

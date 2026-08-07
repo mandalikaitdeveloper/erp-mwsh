@@ -36,13 +36,13 @@ describe("RM Import Service (Task 4)", () => {
         expect(res.rows[0]!.supplier).toBeNull();
         expect(res.rows[0]!.slug).toBeNull();
         expect(res.rows[0]!.warnings).toBeDefined();
-        expect(res.rows[0]!.is_can_forecast).toBeUndefined();
+        expect(res.rows[0]!.is_others).toBeUndefined();
         expect(saveSpy).toHaveBeenCalled();
     });
 
-    test("preview parses trimmed case-insensitive CAN FORECAST values", async () => {
+    test("preview parses trimmed case-insensitive OTHERS values", async () => {
         spyOn(csv, "ParseCSV").mockReturnValueOnce([
-            ["BARCODE", "MATERIAL NAME", "CATEGORY", "UOM", "CAN FORECAST"],
+            ["BARCODE", "MATERIAL NAME", "CATEGORY", "UOM", "OTHERS"],
             ["RM-CF-TRUE", "Forecast True", "Kain", "Meter", " true "],
             ["RM-CF-FALSE", "Forecast False", "Kain", "Meter", "FaLsE"],
             ["RM-CF-BLANK", "Forecast Blank", "Kain", "Meter", ""],
@@ -51,7 +51,7 @@ describe("RM Import Service (Task 4)", () => {
 
         const res = await preview(Buffer.from("dummy"), "owner@test.local");
 
-        expect(res.rows.map((row) => row.is_can_forecast)).toEqual([true, false, undefined]);
+        expect(res.rows.map((row) => row.is_others)).toEqual([true, false, undefined]);
     });
 
     test("preview handles invalid rows and identifies error messages", async () => {

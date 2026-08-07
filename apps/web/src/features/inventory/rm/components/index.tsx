@@ -265,20 +265,20 @@ export function RMList() {
                                         size="sm"
                                         className="h-8 text-xs font-bold text-success hover:bg-success/10"
                                         disabled={bulkForecast.isPending}
-                                        onClick={() => bulkForecast.mutate({ slugs: selectedSlugs, is_can_forecast: true })}
+                                        onClick={() => bulkForecast.mutate({ slugs: selectedSlugs, is_others: true })}
                                     >
                                         <ToggleLeft className="h-3.5 w-3.5 mr-1.5" />
-                                        {bulkForecast.isPending ? "Memproses..." : "Aktifkan Forecast"}
+                                        {bulkForecast.isPending ? "Memproses..." : "Tandai Others"}
                                     </Button>
                                     <Button
                                         variant="ghost"
                                         size="sm"
                                         className="h-8 text-xs font-bold text-foreground hover:bg-muted"
                                         disabled={bulkForecast.isPending}
-                                        onClick={() => bulkForecast.mutate({ slugs: selectedSlugs, is_can_forecast: false })}
+                                        onClick={() => bulkForecast.mutate({ slugs: selectedSlugs, is_others: false })}
                                     >
                                         <ToggleLeft className="h-3.5 w-3.5 mr-1.5" />
-                                        {bulkForecast.isPending ? "Memproses..." : "Nonaktifkan Forecast"}
+                                        {bulkForecast.isPending ? "Memproses..." : "Batal Others"}
                                     </Button>
                                     <div className="h-4 w-px bg-primary/20" />
                                     <Button
