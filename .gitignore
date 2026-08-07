@@ -5,6 +5,7 @@ node_modules/
 dist/
 .output/
 .DS_Store
+*.tsbuildinfo
 
 # Belt-and-suspenders: never commit env secrets from anywhere.
 **/.env
