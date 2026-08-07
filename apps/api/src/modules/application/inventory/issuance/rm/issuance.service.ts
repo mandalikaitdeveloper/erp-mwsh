@@ -101,7 +101,7 @@ const mapResponse = (rm: RMWithUnit, issuances: IssuanceWithChannel[]): Response
 const REKAP_SORT_KEYS = new Set(["rm_barcode", "rm_name", "total_qty"]);
 const LIST_SORT_KEYS = new Set(["rm_barcode", "rm_name", "total_qty", "updated_at"]);
 export const EXPORT_MAX_ROWS = 50_000;
-const ELIGIBLE_WHERE = Prisma.sql`rm.deleted_at IS NULL AND rm.is_can_forecast = TRUE`;
+const ELIGIBLE_WHERE = Prisma.sql`rm.deleted_at IS NULL AND rm.is_others = TRUE`;
 
 const periodValue = (year: number, month: number) => year * 12 + month;
 
@@ -260,10 +260,10 @@ const throwWriteError = (error: unknown): never => {
 const resolveRm = async (slug: string) => {
     const rm = await prisma.rawMaterial.findFirst({
         where: { slug },
-        select: { id: true, slug: true, barcode: true, name: true, deleted_at: true, is_can_forecast: true, updated_at: true },
+        select: { id: true, slug: true, barcode: true, name: true, deleted_at: true, is_others: true, updated_at: true },
     });
     if (!rm || rm.deleted_at) throw new NotFoundError("Raw material tidak ditemukan", "RM_NOT_FOUND");
-    if (!rm.is_can_forecast) throw new BadRequestError("Raw material tidak eligible untuk pengeluaran", "RM_NOT_FORECASTABLE");
+    if (!rm.is_others) throw new BadRequestError("Raw material tidak eligible untuk pengeluaran", "RM_NOT_FORECASTABLE");
     return rm;
 };
 
@@ -312,7 +312,7 @@ export const bulkUpsert = async (
     try {
         return await prisma.$transaction(async (tx) => {
             const currentRm = await tx.rawMaterial.findFirst({
-                where: { id: rm.id, deleted_at: null, is_can_forecast: true },
+                where: { id: rm.id, deleted_at: null, is_others: true },
                 select: { ...rmSelect, deleted_at: true },
             });
             if (!currentRm) throw new BadRequestError("Raw material tidak eligible untuk pengeluaran", "RM_NOT_FORECASTABLE");

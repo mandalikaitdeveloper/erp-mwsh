@@ -56,7 +56,7 @@ export const preview = async (buffer: Buffer, ownerEmail: string): Promise<Respo
 
     const barcodes = [...new Set(parsedRows.map((row) => row.barcode).filter(Boolean))];
     const rawMaterials = await prisma.rawMaterial.findMany({
-        where: { barcode: { in: barcodes }, deleted_at: null, is_can_forecast: true },
+        where: { barcode: { in: barcodes }, deleted_at: null, is_others: true },
         select: { barcode: true },
     });
     const eligibleBarcodes = new Set(rawMaterials.map((rm) => rm.barcode));

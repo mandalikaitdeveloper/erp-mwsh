@@ -8,7 +8,7 @@ const ACTOR = "test@rm-issuance.local";
 const RM_PREFIX = "ri-svc-rm-";
 const CHANNEL_PREFIX = "ri-svc-ch-";
 
-async function createEligibleRM(suffix: string, overrides: Partial<{ slug: string; deleted_at: Date | null; is_can_forecast: boolean }> = {}) {
+async function createEligibleRM(suffix: string, overrides: Partial<{ slug: string; deleted_at: Date | null; is_others: boolean }> = {}) {
     const slug = overrides.slug ?? `${RM_PREFIX}${suffix}`;
     const cat = await prisma.rawMatCategories.upsert({
         where: { slug: "ri-svc-cat" },
@@ -27,7 +27,7 @@ async function createEligibleRM(suffix: string, overrides: Partial<{ slug: strin
             name: `RM Service ${suffix}`,
             raw_mat_categories_id: cat.id,
             unit_id: unit.id,
-            is_can_forecast: overrides.is_can_forecast ?? true,
+            is_others: overrides.is_others ?? true,
             deleted_at: overrides.deleted_at ?? null,
             updated_by: ACTOR,
         },
@@ -67,7 +67,7 @@ describe("rmIssuanceService.list", () => {
     test("excludes ineligible, deleted, and non-forecastable RM", async () => {
         const eligible = await createEligibleRM("Eligible");
         await createEligibleRM("Deleted", { deleted_at: new Date() });
-        await createEligibleRM("NotForecast", { is_can_forecast: false });
+        await createEligibleRM("NotForecast", { is_others: false });
         const ch = await createChannel("Elig");
         const cur = period(0);
         await prisma.rMIssuance.create({ data: { rm_id: eligible.id, channel_id: ch.id, ...cur, qty: 5, created_by: ACTOR } });
@@ -198,7 +198,7 @@ describe("rmIssuanceService.bulkUpsert", () => {
     });
 
     test("rejects ineligible RM", async () => {
-        const rm = await createEligibleRM("Inelig", { is_can_forecast: false });
+        const rm = await createEligibleRM("Inelig", { is_others: false });
         const ch = await createChannel("Inelig");
         const cur = period(0);
         await expect(rmIssuanceService.bulkUpsert({
