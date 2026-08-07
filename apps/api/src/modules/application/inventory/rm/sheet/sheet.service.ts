@@ -19,9 +19,6 @@ import type {
 } from "./sheet.schema.js";
 
 const EXPECTED_HEADERS  = ["BARCODE", "CATEGORY", "MATERIAL NAME", "UOM", "SUPPLIER", "CURRENCY", "PRICE", "MOQ", "LEAD TIME", "MIN STOCK", "LOCAL/IMPORT", "OTHERS"];
-// Legacy header before the is_can_forecast → is_others rename. Sheets created
-// pre-rename still carry "CAN FORECAST" in M; record syncs migrate it once.
-const LEGACY_HEADERS    = ["BARCODE", "CATEGORY", "MATERIAL NAME", "UOM", "SUPPLIER", "CURRENCY", "PRICE", "MOQ", "LEAD TIME", "MIN STOCK", "LOCAL/IMPORT", "CAN FORECAST"];
 const HEADER_RANGE      = "B1:M1";
 const SLUG_COLUMN_RANGE = "A2:A";
 const APPEND_ANCHOR     = "A:M";
@@ -40,10 +37,7 @@ export const handle = async (payload: RMSheetRecordSyncJobDTO): Promise<void> =>
 
     const headers    = await client.readRange(HEADER_RANGE);
     const headerRow  = headers[0] ?? [];
-    if (JSON.stringify(headerRow) !== JSON.stringify(EXPECTED_HEADERS)
-        && JSON.stringify(headerRow) === JSON.stringify(LEGACY_HEADERS)) {
-        await client.writeRange(HEADER_RANGE, [EXPECTED_HEADERS]);
-    } else if (JSON.stringify(headerRow) !== JSON.stringify(EXPECTED_HEADERS)) {
+    if (JSON.stringify(headerRow) !== JSON.stringify(EXPECTED_HEADERS)) {
         throw new ServiceUnavailableError(
             `Sheet header mismatch. Expected: ${JSON.stringify(EXPECTED_HEADERS)} Got: ${JSON.stringify(headerRow)}`,
         );

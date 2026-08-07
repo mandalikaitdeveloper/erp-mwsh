@@ -136,24 +136,6 @@ describe("handle — error cases", () => {
             .rejects.toThrow("Sheet header mismatch");
     });
 
-    test("migrates legacy CAN FORECAST header to OTHERS before syncing", async () => {
-        const rm = await createTestRM();
-        const dbRM = await prisma.rawMaterial.findFirst({ where: { slug: rm.slug } });
-        const LEGACY_HEADERS = ["BARCODE", "CATEGORY", "MATERIAL NAME", "UOM", "SUPPLIER", "CURRENCY", "PRICE", "MOQ", "LEAD TIME", "MIN STOCK", "LOCAL/IMPORT", "CAN FORECAST"];
-
-        readRangeSpy.mockImplementation(async (range: string) => {
-            if (range === "B1:M1") return [LEGACY_HEADERS];
-            if (range === "A2:A")  return [[dbRM!.slug]];
-            return [];
-        });
-
-        await handle({ action: "upsert", rawMaterialId: dbRM!.id });
-
-        const [range, values] = writeRangeSpy.mock.calls[0] as [string, string[][]];
-        expect(range).toBe("B1:M1");
-        expect(values[0]).toEqual(EXPECTED_HEADERS);
-    });
-
     test("throws NotFoundError when RM not in DB for upsert", async () => {
         await expect(handle({ action: "upsert", rawMaterialId: "00000000-0000-0000-0000-000000000099" }))
             .rejects.toThrow("not found in DB");
