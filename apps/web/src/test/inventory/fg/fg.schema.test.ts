@@ -18,6 +18,7 @@ const sampleResponse = {
     size: 60,
     unit: "ML",
     description: null,
+    is_others: false,
     updated_by: "user@test.com",
     created_at: "2026-06-20T03:00:00.000Z",
     updated_at: "2026-06-21T03:00:00.000Z",
