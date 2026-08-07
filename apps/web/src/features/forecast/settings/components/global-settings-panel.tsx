@@ -35,6 +35,10 @@ import {
 
 type ForecastMethodUI = "MODEL" | "PERCENTAGE";
 
+// PERCENTAGE engine temporarily disabled while the growth-rate data source
+// is being finalized. Re-enable by flipping this to false.
+const PERCENTAGE_ENGINE_DISABLED = true;
+
 const MONTH_OPTIONS: Option[] = Array.from({ length: 12 }, (_, i) => {
   const month = i + 1;
   return { value: month, label: String(month) };
@@ -298,7 +302,7 @@ export function GlobalSettingsPanel({ onEngineChange }: { onEngineChange?: (meth
                   onEngineChange?.("PERCENTAGE");
                 }}
                 aria-pressed={methodUI === "PERCENTAGE"}
-                disabled={!canWrite}
+                disabled={!canWrite || PERCENTAGE_ENGINE_DISABLED}
                 className={cn(
                   "h-auto w-full justify-start gap-2 border px-4 py-2.5 sm:w-auto",
                   methodUI === "PERCENTAGE"
