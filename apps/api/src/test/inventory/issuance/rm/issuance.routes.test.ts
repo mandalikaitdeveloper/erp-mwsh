@@ -33,7 +33,7 @@ async function createFixtures() {
     const rm = await prisma.rawMaterial.create({
         data: {
             slug: "rt-rm-iss-01", barcode: "RT-RM-ISS-01",
-            name: "RT RM Issuance", is_can_forecast: true,
+            name: "RT RM Issuance", is_others: true,
             raw_mat_categories_id: cat.id, unit_id: unit.id,
             updated_by: "test",
         },

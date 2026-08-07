@@ -70,7 +70,7 @@ describe("processRMImportJob — DB integration", () => {
         price:     50000,
         errors:    [],
         warnings:  [],
-        is_can_forecast: undefined,
+        is_others: undefined,
         ...overrides,
     });
 
@@ -91,44 +91,44 @@ describe("processRMImportJob — DB integration", () => {
         expect(rm).not.toBeNull();
         expect(unit).not.toBeNull();
         expect(c).not.toBeNull();
-        expect(rm?.is_can_forecast).toBe(false);
+        expect(rm?.is_others).toBe(false);
     });
 
     test("new row persists explicit forecast eligibility", async () => {
         const bc = barcode();
-        mockCacheWithRows([makeRow({ barcode: bc, is_can_forecast: true })]);
+        mockCacheWithRows([makeRow({ barcode: bc, is_others: true })]);
         await processRMImportJob(makeJob("update"));
-        expect((await prisma.rawMaterial.findUnique({ where: { barcode: bc } }))?.is_can_forecast).toBe(true);
+        expect((await prisma.rawMaterial.findUnique({ where: { barcode: bc } }))?.is_others).toBe(true);
     });
 
     test("blank update preserves existing forecast eligibility", async () => {
         const bc = barcode();
         const existing = await prisma.rawMaterial.create({
-            data: { barcode: bc, slug: `forecast-${bc.toLowerCase()}`, name: "Forecast Existing", is_can_forecast: true },
+            data: { barcode: bc, slug: `forecast-${bc.toLowerCase()}`, name: "Forecast Existing", is_others: true },
         });
-        mockCacheWithRows([makeRow({ slug: existing.slug, barcode: bc, is_can_forecast: undefined })]);
+        mockCacheWithRows([makeRow({ slug: existing.slug, barcode: bc, is_others: undefined })]);
         await processRMImportJob(makeJob("update"));
-        expect((await prisma.rawMaterial.findUnique({ where: { id: existing.id } }))?.is_can_forecast).toBe(true);
+        expect((await prisma.rawMaterial.findUnique({ where: { id: existing.id } }))?.is_others).toBe(true);
     });
 
     test("explicit FALSE update disables forecast eligibility", async () => {
         const bc = barcode();
         const existing = await prisma.rawMaterial.create({
-            data: { barcode: bc, slug: `forecast-false-${bc.toLowerCase()}`, name: "Forecast Existing", is_can_forecast: true },
+            data: { barcode: bc, slug: `forecast-false-${bc.toLowerCase()}`, name: "Forecast Existing", is_others: true },
         });
-        mockCacheWithRows([makeRow({ slug: existing.slug, barcode: bc, is_can_forecast: false })]);
+        mockCacheWithRows([makeRow({ slug: existing.slug, barcode: bc, is_others: false })]);
         await processRMImportJob(makeJob("update"));
-        expect((await prisma.rawMaterial.findUnique({ where: { id: existing.id } }))?.is_can_forecast).toBe(false);
+        expect((await prisma.rawMaterial.findUnique({ where: { id: existing.id } }))?.is_others).toBe(false);
     });
 
     test("skip mode leaves existing forecast eligibility unchanged", async () => {
         const bc = barcode();
         const existing = await prisma.rawMaterial.create({
-            data: { barcode: bc, slug: `forecast-skip-${bc.toLowerCase()}`, name: "Forecast Existing", is_can_forecast: true },
+            data: { barcode: bc, slug: `forecast-skip-${bc.toLowerCase()}`, name: "Forecast Existing", is_others: true },
         });
-        mockCacheWithRows([makeRow({ slug: existing.slug, barcode: bc, is_can_forecast: false })]);
+        mockCacheWithRows([makeRow({ slug: existing.slug, barcode: bc, is_others: false })]);
         await processRMImportJob(makeJob("skip"));
-        expect((await prisma.rawMaterial.findUnique({ where: { id: existing.id } }))?.is_can_forecast).toBe(true);
+        expect((await prisma.rawMaterial.findUnique({ where: { id: existing.id } }))?.is_others).toBe(true);
     });
 
     test("new row persists z_value into a RawMaterialForecastParam row", async () => {

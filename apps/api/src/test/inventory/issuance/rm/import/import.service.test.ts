@@ -24,7 +24,7 @@ async function createRM(suffix: string) {
     return prisma.rawMaterial.create({
         data: {
             slug: `imp-svc-rm-${suffix}`, barcode: `IMP-RM-${suffix}`,
-            name: `Import RM ${suffix}`, is_can_forecast: true,
+            name: `Import RM ${suffix}`, is_others: true,
             raw_mat_categories_id: cat.id, unit_id: unit.id, updated_by: ACTOR,
         },
     });
