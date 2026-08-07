@@ -9,6 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { SelectFilter } from "@/components/ui/form/select";
 import { Label } from "@/components/ui/label";
 import { DataTable } from "@/components/ui/table/data";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { getSelectedIds } from "@/components/ui/table/export";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
 import { Can } from "@/components/auth/can";
@@ -21,6 +22,7 @@ import { SafetyRatioDialog } from "./safety-ratio-dialog";
 import { BulkResetConfirmDialog } from "./bulk-reset-confirm-dialog";
 import { ResetConfirmDialog } from "./reset-confirm-dialog";
 import { getForecastColumns } from "./columns";
+import { useGlobalSettings } from "../settings/use.settings";
 import { FORECAST_MONTH_NAMES, YEAR_OPTIONS } from "./period-label";
 import type { ResponseForecastDTO } from "@erp/shared/forecast/forecast.schema";
 
@@ -65,10 +67,18 @@ export function ForecastList() {
     const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
     const selectedIds = getSelectedIds(rowSelection);
     const selectedRows = (forecasts ?? []).filter((r) => selectedIds.includes(r.fg_slug));
+    const { data: setting } = useGlobalSettings();
+    const fgForecastActive = setting?.fg_forecast_active ?? true; // default to aktif while loading
 
     useEffect(() => {
         setRowSelection({});
     }, [table.start_month, table.start_year, table.queryParams.page]);
+
+    useEffect(() => {
+        if (!fgForecastActive) {
+            setRowSelection({});
+        }
+    }, [fgForecastActive]);
 
     const periods = useMemo(
         () =>
@@ -83,6 +93,7 @@ export function ForecastList() {
         () =>
             getForecastColumns({
                 periods,
+                fgForecastActive,
                 onEditSafetyRatio: setSafetyRatioRow,
                 onRunRow: (row) => { setRunRow(row); setRunOpen(true); },
                 onResetRow: setResetRow,
@@ -90,7 +101,7 @@ export function ForecastList() {
                 sortOrder: table.sortOrder,
                 onSort: table.onSort,
             }),
-        [periods, table.sortBy, table.sortOrder, table.onSort],
+        [periods, fgForecastActive, table.sortBy, table.sortOrder, table.onSort],
     );
 
     return (
@@ -105,16 +116,16 @@ export function ForecastList() {
                     </p>
                 </div>
                 <div className="flex items-center gap-2">
-                    <Can perm={PERMISSIONS.forecast.finalize}>
+                    {fgForecastActive && <Can perm={PERMISSIONS.forecast.finalize}>
                         <Button size="sm" variant="outline" className="font-bold text-warning hover:bg-warning/10 border-warning/25" onClick={() => setFinalizeOpen(true)}>
                             <Lock className="h-4 w-4 mr-2" /> Finalize Periode
                         </Button>
-                    </Can>
-                    <Can perm={PERMISSIONS.forecast.run}>
+                    </Can>}
+                    {fgForecastActive && <Can perm={PERMISSIONS.forecast.run}>
                         <Button size="sm" className="font-bold bg-primary hover:bg-primary/90 text-primary-foreground shadow-none" onClick={() => { setRunRow(null); setRunOpen(true); }}>
                             <Play className="h-4 w-4 mr-2" /> Run Forecast
                         </Button>
-                    </Can>
+                    </Can>}
                 </div>
             </div>
 
@@ -138,16 +149,18 @@ export function ForecastList() {
                                     onChange={(e) => table.setSearch(e.target.value)}
                                 />
                             </InputGroup>
-                            <div className="w-full sm:w-40">
-                                <Label className="mb-1 block uppercase text-[10px] font-extrabold text-muted-foreground">Status</Label>
-                                <SelectFilter
-                                    value={table.status}
-                                    options={STATUS_OPTIONS}
-                                    placeholder="Semua Status"
-                                    onChange={(value) => table.setStatus(value as ResponseForecastDTO["monthly_data"][number]["status"])}
-                                    onReset={() => table.setStatus(undefined)}
-                                />
-                            </div>
+                            {fgForecastActive && (
+                                <div className="w-full sm:w-40">
+                                    <Label className="mb-1 block uppercase text-[10px] font-extrabold text-muted-foreground">Status</Label>
+                                    <SelectFilter
+                                        value={table.status}
+                                        options={STATUS_OPTIONS}
+                                        placeholder="Semua Status"
+                                        onChange={(value) => table.setStatus(value as ResponseForecastDTO["monthly_data"][number]["status"])}
+                                        onReset={() => table.setStatus(undefined)}
+                                    />
+                                </div>
+                            )}
                         </div>
 
                         <div
@@ -176,17 +189,19 @@ export function ForecastList() {
                                     </Select>
                                 </div>
                             </div>
-                            <div className="w-full sm:w-32">
-                                <Label className="mb-1 block uppercase text-[10px] font-extrabold text-muted-foreground">Horizon</Label>
-                                <Select value={String(table.horizon)} onValueChange={(v) => table.setHorizon(Number(v))}>
-                                    <SelectTrigger className="h-9 w-full bg-card text-xs font-bold"><SelectValue /></SelectTrigger>
-                                    <SelectContent>
-                                        {Array.from({ length: 12 }, (_, i) => i + 1).map((h) => (
-                                            <SelectItem key={h} value={String(h)}>{h} Bulan</SelectItem>
-                                        ))}
-                                    </SelectContent>
-                                </Select>
-                            </div>
+                            {fgForecastActive && (
+                                <div className="w-full sm:w-32">
+                                    <Label className="mb-1 block uppercase text-[10px] font-extrabold text-muted-foreground">Horizon</Label>
+                                    <Select value={String(table.horizon)} onValueChange={(v) => table.setHorizon(Number(v))}>
+                                        <SelectTrigger className="h-9 w-full bg-card text-xs font-bold"><SelectValue /></SelectTrigger>
+                                        <SelectContent>
+                                            {Array.from({ length: 12 }, (_, i) => i + 1).map((h) => (
+                                                <SelectItem key={h} value={String(h)}>{h} Bulan</SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
+                                </div>
+                            )}
                         </div>
                     </div>
                 </CardHeader>
@@ -199,6 +214,15 @@ export function ForecastList() {
                         <p className="text-sm text-muted-foreground text-center py-10">Tidak ada data forecast untuk periode ini.</p>
                     ) : (
                         <>
+                            {!fgForecastActive && (
+                                <Alert variant="default" className="mb-4">
+                                    <AlertTitle>FG Forecast Nonaktif</AlertTitle>
+                                    <AlertDescription>
+                                        Hanya Kode, Nama FG, dan Sales History yang ditampilkan.
+                                        Data forecast, safety stock, dan need produce tidak dihitung ulang.
+                                    </AlertDescription>
+                                </Alert>
+                            )}
                             {selectedIds.length > 0 && (
                                 <div className="flex items-center justify-between p-3 mb-4 bg-primary/5 border border-primary/20 rounded-md">
                                     <div className="flex items-center gap-3">
@@ -227,7 +251,7 @@ export function ForecastList() {
                                 onPageChange={table.setPage}
                                 onPageSizeChange={table.setPageSize}
                                 getRowId={(row: ResponseForecastDTO) => row.fg_slug}
-                                enableMultiSelect
+                                enableMultiSelect={fgForecastActive}
                                 rowSelection={rowSelection}
                                 onRowSelectionChange={setRowSelection}
                             />

@@ -50,6 +50,12 @@ vi.mock("@/features/auth/use.permissions", () => ({
     }),
 }));
 
+const settingsState = vi.hoisted(() => ({ fgForecastActive: true }));
+
+vi.mock("@/features/forecast/settings/use.settings", () => ({
+    useGlobalSettings: () => ({ data: { fg_forecast_active: settingsState.fgForecastActive } }),
+}));
+
 vi.mock("@/features/forecast/components/run-dialog", () => ({
     RunForecastDialog: () => null,
 }));
