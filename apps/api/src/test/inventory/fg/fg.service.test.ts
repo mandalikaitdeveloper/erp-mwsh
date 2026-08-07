@@ -19,7 +19,7 @@ async function cleanupFG() {
         where: { name: { in: ["Test Category 999", "Brand New Category 999"] } },
     });
     await prisma.finishGoodSize.deleteMany({
-        where: { size: { in: [99901, 99902] } },
+        where: { size: { in: [99901, 99902, 99903] } },
     });
 }
 
@@ -75,6 +75,16 @@ describe("fgService.create", () => {
         expect(result.category).toBe("Brand New Category 999");
         const cat = await prisma.finishGoodCategory.findFirst({ where: { name: "Brand New Category 999" } });
         expect(cat).not.toBeNull();
+    });
+
+    test("defaults is_others to false when omitted", async () => {
+        const result = await fgService.create(BASE_FG, ACTOR);
+        expect(result.is_others).toBe(false);
+    });
+
+    test("persists explicit is_others true", async () => {
+        const result = await fgService.create({ ...BASE_FG, is_others: true }, ACTOR);
+        expect(result.is_others).toBe(true);
     });
 });
 
@@ -168,6 +178,43 @@ describe("fgService.update", () => {
     test("throws 404 on unknown slug", async () => {
         await expect(fgService.update("does-not-exist", { name: "x" }, ACTOR))
             .rejects.toMatchObject({ statusCode: 404 });
+    });
+
+    test("flips is_others on an existing FG", async () => {
+        await fgService.create(BASE_FG, ACTOR);
+        const result = await fgService.update("test-fg-001", { is_others: true }, ACTOR);
+        expect(result.is_others).toBe(true);
+    });
+});
+
+describe("fgService.list is_others filter", () => {
+    test("filters by is_others boolean", async () => {
+        await fgService.create(BASE_FG, ACTOR);
+        await fgService.create({ ...BASE_FG, code: "TEST-FG-002", name: "FG Two", size: 99902, is_others: true }, ACTOR);
+
+        const { items } = await fgService.list({ is_others: true, page: 1, take: 20 });
+        expect(items).toHaveLength(1);
+        expect(items[0]!.slug).toBe("test-fg-002");
+    });
+});
+
+describe("fgService.setForecastEligibility", () => {
+    test("bulk-sets is_others on the given slugs, skipping soft-deleted", async () => {
+        const fg1 = await fgService.create(BASE_FG, ACTOR);
+        const fg2 = await fgService.create({ ...BASE_FG, code: "TEST-FG-002", name: "FG Two", size: 99902 }, ACTOR);
+        await fgService.create({ ...BASE_FG, code: "TEST-FG-003", name: "FG Three", size: 99903 }, ACTOR);
+        await fgService.softDelete("test-fg-003", ACTOR);
+
+        const result = await fgService.setForecastEligibility(
+            [fg1.slug, fg2.slug, "test-fg-003"],
+            true,
+            ACTOR,
+        );
+
+        expect(result).toEqual({ affected: 2 });
+        expect((await prisma.finishGood.findFirst({ where: { slug: fg1.slug } }))?.is_others).toBe(true);
+        expect((await prisma.finishGood.findFirst({ where: { slug: fg2.slug } }))?.is_others).toBe(true);
+        expect((await prisma.finishGood.findFirst({ where: { slug: "test-fg-003" } }))?.is_others).toBe(false);
     });
 });
 
@@ -270,6 +317,7 @@ const mockFGForExport = {
     gender:      "UNISEX" as const,
     status:      "ACTIVE" as const,
     description: null,
+    is_others:   false,
     updated_by:  "admin@test.local",
     created_at:  new Date("2026-01-01"),
     updated_at:  new Date("2026-01-02"),
@@ -320,7 +368,7 @@ describe("exportCsv", () => {
         if (origFindMany) prisma.finishGood.findMany = origFindMany;
     });
 
-    it("returns Buffer with all 13 headers by default", async () => {
+    it("returns Buffer with all 14 headers by default", async () => {
         const buf = await fgService.exportCsv(baseExportQuery, { includeForecast: true });
         expect(buf).toBeInstanceOf(Buffer);
         const headers = parseCsvHeaders(buf);
@@ -329,7 +377,7 @@ describe("exportCsv", () => {
         expect(headers).toContain("NAME");
         expect(headers).toContain("STATUS");
         expect(headers).toContain("UPDATED BY");
-        expect(headers.length).toBe(13);
+        expect(headers.length).toBe(14);
 
         // Header order: SLUG first
         const csv = buf.toString("utf-8");
@@ -433,9 +481,9 @@ describe("exportRows", () => {
         if (origFindMany) prisma.finishGood.findMany = origFindMany;
     });
 
-    it("returns all 13 columns by default, same shape as exportCsv", async () => {
+    it("returns all 14 columns by default, same shape as exportCsv", async () => {
         const data = await fgService.exportRows(baseExportQuery, { includeForecast: true });
-        expect(data.columns).toHaveLength(13);
+        expect(data.columns).toHaveLength(14);
         expect(data.columns.map((c) => c.key)).toContain("slug");
         expect(data.columns[0]).toEqual({ key: "slug", label: "SLUG" });
         expect(data.rows).toHaveLength(1);

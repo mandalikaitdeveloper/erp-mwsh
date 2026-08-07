@@ -458,3 +458,29 @@ describe("GET /api/app/inventory/fg/export", () => {
         );
     });
 });
+
+describe("PATCH /api/app/inventory/fg/forecast-eligibility", () => {
+    test("200 bulk-sets is_others on the given slugs", async () => {
+        const fg1 = await createFG({ code: "RT-FG-ELIG-1" });
+        await createFG({ code: "RT-FG-ELIG-2" });
+
+        const res = await app.request("/api/app/inventory/fg/forecast-eligibility", {
+            method:  "PATCH",
+            headers: json(superToken),
+            body:    JSON.stringify({ slugs: [fg1.slug, "rt-fg-elig-2"], is_others: true }),
+        });
+
+        expect(res.status).toBe(200);
+        const body = (await res.json()) as { data: { affected: number } };
+        expect(body.data.affected).toBe(2);
+    });
+
+    test("403 without inventory:fg:write", async () => {
+        const res = await app.request("/api/app/inventory/fg/forecast-eligibility", {
+            method:  "PATCH",
+            headers: json(noPermToken),
+            body:    JSON.stringify({ slugs: ["rt-fg-elig-1"], is_others: true }),
+        });
+        expect(res.status).toBe(403);
+    });
+});
