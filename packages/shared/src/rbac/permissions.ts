@@ -76,6 +76,10 @@ const CATALOG = {
     adjust: { key: "forecast:rm:adjust", description: "Override manual forecast & safety ratio per RM" },
     finalize: { key: "forecast:rm:finalize", description: "Finalize/lock periode forecast RM, reset periode" },
   },
+  forecastRecipe: {
+    read:  { key: "forecast:recipe:read",  description: "Lihat resep (BOM) FG→RM" },
+    write: { key: "forecast:recipe:write", description: "Kelola resep (BOM) FG→RM" },
+  },
   warehouse: {
     read: { key: "warehouse:read", description: "Lihat data gudang" },
     create: { key: "warehouse:create", description: "Tambah gudang" },
