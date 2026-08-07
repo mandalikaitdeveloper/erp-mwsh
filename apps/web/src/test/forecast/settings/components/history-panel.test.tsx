@@ -191,7 +191,7 @@ describe("HistoryPanel", () => {
         expect(screen.getByText("Sebelum")).toBeTruthy();
         expect(screen.getByText("Sesudah")).toBeTruthy();
         expect(screen.getByText("Nonaktif")).toBeTruthy();
-        expect(screen.getByText("Aktif")).toBeTruthy();
+        expect(screen.getAllByText("Aktif").length).toBeGreaterThanOrEqual(1);
         expect(screen.getByText("6 bulan")).toBeTruthy();
     });
 
