@@ -312,3 +312,47 @@ No schema, route, or migration changes — the flag already exists in Forecast S
 
 Additive — no new migration, route, or module; no new permission. `fg_forecast_active` was already
 part of the Forecast Settings contract. R001/F001 remain satisfied.
+
+# Design Update v4 — 2026-08-08 (configurable safety-stock avg window)
+
+## Decision (confirmed with stakeholder)
+
+When `fg_forecast_active === false`, the **Safety Stok (Avg X Bln)** column previously averaged the
+BOM-derived RM demand over a hardcoded 4 months. The window is now configurable by the user via the
+existing Forecast Settings field **`safety_window_months`** ("Window Safety Stock (bulan)", default
+4, min 1 / max 12) — no new setting, no new UI control; the field was already persisted and exposed
+in the Global Settings panel but not consumed by any engine logic.
+
+| Aspect | Before v4 | After v4 |
+|---|---|---|
+| Avg window | hardcoded `4` in `fetchRmAvg4Sales` | `safety_window_months` from `forecast_settings` (fallback 4) |
+| Column header | `Safety Stok (Avg 4Bln)` (static) | `Safety Stok (Avg {N}Bln)` reflecting the setting |
+| Formula hint | static "4 bulan terakhir" | dynamic "N bulan terakhir" |
+| Visible only when | `fg_forecast_active === false` | unchanged |
+
+## v4.1 Backend changes
+
+| File | Change |
+|---|---|
+| `apps/api/.../rm/internal/rm-forecast.db.shared.ts` | `ForecastRmReadDb` gains `forecastSetting`. |
+| `apps/api/.../rm/internal/rm-forecast.read.shared.ts` | New `fetchSafetyWindowMonths` reads `safety_window_months` (fallback `DEFAULT_SAFETY_WINDOW_MONTHS = 4`). `fetchRmAvg4Sales` → `fetchRmAvgSales(db, rmIds, anchorYear, anchorMonth, months)` — periods and divisor now driven by the configured window. Both `getForecastRm` and `getForecastRmDetail` load the setting and pass it through. |
+
+## v4.2 Frontend changes
+
+| File | Change |
+|---|---|
+| `apps/web/.../rm/components/index.tsx` | `safetyWindowMonths = settings?.safety_window_months ?? 4` threaded into `getForecastRmColumns`. |
+| `apps/web/.../rm/components/columns.tsx` | `getForecastRmColumns` accepts optional `safetyWindowMonths = 4`; avg-column header, title, and formula hint render the dynamic window. |
+| `apps/web/.../settings/use.settings.ts` | `useFormSettingsGlobal` also invalidates the Forecast RM list queries on save, so the avg refetches with the new window instead of serving the 15-min-stale cached list. |
+
+## v4.3 Test delta
+
+- `apps/api` `rm-forecast.routes.test.ts`: new test sets `safety_window_months: 3` and asserts the
+  avg equals the BOM demand over the last 3 months (633), plus the existing default-4 test (631.5).
+- `apps/web` `columns.test.tsx`: new test asserts header `Safety Stok (Avg 6Bln)` when
+  `safetyWindowMonths={6}`.
+
+## v4.4 SOP Compliance delta
+
+Additive — reuse of existing setting + schema; no migration, route, permission, or module changes.
+R001/F001 remain satisfied.

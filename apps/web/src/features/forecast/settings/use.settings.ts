@@ -34,6 +34,7 @@ import type { RequestForecastSettingDTO, ResponseForecastSettingDTO } from "@erp
 import type { ResponseForecastCountDTO } from "@erp/shared/forecast/forecast.schema";
 import { settingsQueries, settingsKeys } from "./settings.queries";
 import * as settingsService from "./settings.service";
+import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
 
 const ROUTE_PATH = "/forecast/settings" as const;
 const ROUTE_ID = "/(application)/forecast/settings" as const;
@@ -142,6 +143,12 @@ export function useFormSettingsGlobal() {
             setNotif({ title: "Pengaturan Forecast", message: "Pengaturan global berhasil disimpan" });
             qc.invalidateQueries({ queryKey: settingsKeys.global(), type: "all" });
             qc.invalidateQueries({ queryKey: [...settingsKeys.all, "history"], type: "all" });
+            // RM forecast read depends on safety_window_months / fg_forecast_active,
+            // so saving global settings must also refetch the RM list.
+            qc.invalidateQueries({
+                predicate: (query) =>
+                    query.queryKey[0] === forecastRmKeys.all[0] && query.queryKey[1] !== "run",
+            });
         },
         onError: (err) => setError({ message: err.message || "Gagal menyimpan pengaturan global" }),
     });

@@ -24,8 +24,8 @@ const rowData: ResponseForecastRmDTO = {
     recipe_safety_stock_avg: 55.5,
 };
 
-function TestTable({ fgForecastActive = true }: { fgForecastActive?: boolean }) {
-    const columns = getForecastRmColumns({ periods: [{ month: 1, year: 2026 }], onEditSafetyRatio: vi.fn(), onRunRow: vi.fn(), onResetRow: vi.fn(), fgForecastActive });
+function TestTable({ fgForecastActive = true, safetyWindowMonths = 4 }: { fgForecastActive?: boolean; safetyWindowMonths?: number }) {
+    const columns = getForecastRmColumns({ periods: [{ month: 1, year: 2026 }], onEditSafetyRatio: vi.fn(), onRunRow: vi.fn(), onResetRow: vi.fn(), fgForecastActive, safetyWindowMonths });
     const table = useReactTable({ data: [rowData], columns, getCoreRowModel: getCoreRowModel() });
     return (
         <table>
@@ -82,6 +82,15 @@ describe("getForecastRmColumns", () => {
         );
         expect(screen.getByText("56")).toBeTruthy();
         expect(screen.getByText("Safety Stok (Avg 4Bln)")).toBeTruthy();
+    });
+
+    test("renders the configured safety window months in the avg column header", () => {
+        render(
+            <QueryClientProvider client={new QueryClient()}>
+                <TestTable fgForecastActive={false} safetyWindowMonths={6} />
+            </QueryClientProvider>,
+        );
+        expect(screen.getByText("Safety Stok (Avg 6Bln)")).toBeTruthy();
     });
 
     test("hides the Safety Stok (Avg 4Bln) column when FG Forecast is active (default formula mode)", () => {

@@ -274,12 +274,26 @@ describe("GET /api/app/forecast/rm — BOM-based sales history and safety avg", 
         expect(row?.recipe_safety_stock_avg).toBe(0);
     });
 
-    test("recipe_safety_stock_avg is the BOM 4-month average, independent of the RM's own RMIssuance", async () => {
+    test("recipe_safety_stock_avg is the BOM average over the default 4-month window, independent of the RM's own RMIssuance", async () => {
         const { rm } = await seedRecipeLinkedRm("SS-BOM", { quantity: 3, seedOwnRmIssuance: true });
         const res = await app.request("/api/app/forecast/rm?start_month=1&start_year=2026", { headers: auth(readToken) });
         const body = await res.json();
         const row = findRow(body.data.items, rm.slug);
         // FG issuance 2025 last 4 months: 209+210+211+212 = 842; quantity 3 → 2526 / 4 = 631.5
         expect(row?.recipe_safety_stock_avg).toBeCloseTo(631.5, 5);
+    });
+
+    test("recipe_safety_stock_avg follows the configured safety_window_months setting", async () => {
+        await prisma.forecastSetting.upsert({
+            where: { id: 1 },
+            create: { id: 1, safety_window_months: 3, updated_by: null },
+            update: { safety_window_months: 3, updated_by: null },
+        });
+        const { rm } = await seedRecipeLinkedRm("SS-WIN", { quantity: 3 });
+        const res = await app.request("/api/app/forecast/rm?start_month=1&start_year=2026", { headers: auth(readToken) });
+        const body = await res.json();
+        const row = findRow(body.data.items, rm.slug);
+        // FG issuance 2025 last 3 months: 210+211+212 = 633; quantity 3 → 1899 / 3 = 633
+        expect(row?.recipe_safety_stock_avg).toBeCloseTo(633, 5);
     });
 });

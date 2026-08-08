@@ -1362,3 +1362,38 @@ flag `fg_forecast_active` becomes the master switch for the RM safety-stock mach
 - API forecast suite: 364 pass (incl. new `fgForecastActive=false` zeroing test).
 - FE forecast/rm: 40 pass (columns active/inactive visibility). Shared package: 166 pass.
 - `bun run check` (turbo): all 4 tasks pass.
+
+---
+
+# Plan Update v4 — 2026-08-08 (configurable safety-stock avg window)
+
+Supersedes the hardcoded 4-month avg of the **Safety Stok (Avg 4Bln)** column (shown when
+`fg_forecast_active === false`). The window now follows the existing global setting
+`safety_window_months` (default 4, min 1 / max 12, already editable in the Global Settings panel).
+
+## What changed vs v3
+
+| Aspect | v3 (superseded) | v4 (implemented) |
+|---|---|---|
+| Avg window source | hardcoded `4` in `fetchRmAvg4Sales` | `safety_window_months` from `forecast_settings` (fallback 4) |
+| Column header | `Safety Stok (Avg 4Bln)` static | `Safety Stok (Avg {N}Bln)` — reflects the setting |
+| Formula hint | static "4 bulan terakhir" | dynamic "N bulan terakhir" |
+| Visibility gate | only when `fg_forecast_active === false` | unchanged |
+
+## Tasks completed in v4
+
+- **v4 Task 1 (backend):** `ForecastRmReadDb` gained `forecastSetting`. New `fetchSafetyWindowMonths`
+  reads the configured window (fallback `DEFAULT_SAFETY_WINDOW_MONTHS = 4`); `fetchRmAvg4Sales` →
+  `fetchRmAvgSales(db, rmIds, anchorYear, anchorMonth, months)` drives periods + divisor from it.
+  Both `getForecastRm` and `getForecastRmDetail` load the setting and pass it through.
+- **v4 Task 2 (frontend):** `ForecastRmList` threads `settings?.safety_window_months ?? 4` into
+  `getForecastRmColumns`; the avg column's header, title, and formula hint render the dynamic window.
+- **v4 Task 3 (frontend cache):** `useFormSettingsGlobal` now invalidates the Forecast RM list
+  queries on save, so `recipe_safety_stock_avg` refetches with the new `safety_window_months` instead
+  of serving the 15-min-stale cached list.
+
+## Verification
+
+- API forecast suite: routes test adds `safety_window_months: 3` → avg 633 (default-4 test keeps 631.5).
+- FE forecast/rm: 41 pass (new `Safety Stok (Avg 6Bln)` header assertion); settings save invalidates RM list.
+- `bun run check` (turbo): all 4 tasks pass.

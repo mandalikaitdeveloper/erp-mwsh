@@ -54,6 +54,7 @@ export function ForecastRmList() {
     const { data: forecasts, meta, isLoading, isError } = useForecastRmQuery(table.queryParams);
     const { data: settings } = useGlobalSettings();
     const fgForecastActive = settings?.fg_forecast_active ?? true;
+    const safetyWindowMonths = settings?.safety_window_months ?? 4;
     const {
         runOpen, setRunOpen, runRow, setRunRow,
         finalizeOpen, setFinalizeOpen,
@@ -87,8 +88,9 @@ export function ForecastRmList() {
             sortOrder: table.sortOrder,
             onSort: table.onSort,
             fgForecastActive,
+            safetyWindowMonths,
         }),
-        [periods, table.sortBy, table.sortOrder, table.onSort, fgForecastActive],
+        [periods, table.sortBy, table.sortOrder, table.onSort, fgForecastActive, safetyWindowMonths],
     );
 
     return (

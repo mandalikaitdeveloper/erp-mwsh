@@ -53,14 +53,22 @@ const fetchLeadTimeMap = async (
     return map;
 };
 
-const fetchRmAvg4Sales = async (
+const DEFAULT_SAFETY_WINDOW_MONTHS = 4;
+
+const fetchSafetyWindowMonths = async (db: ForecastRmReadDb): Promise<number> => {
+    const setting = await db.forecastSetting.findUnique({ where: { id: 1 } });
+    return setting?.safety_window_months ?? DEFAULT_SAFETY_WINDOW_MONTHS;
+};
+
+const fetchRmAvgSales = async (
     db: ForecastRmReadDb,
     rmIds: string[],
     anchorYear: number,
     anchorMonth: number,
+    months: number,
 ): Promise<Map<string, number>> => {
     if (rmIds.length === 0) return new Map();
-    const periods = Array.from({ length: 4 }, (_, i) => shiftMonth(anchorYear, anchorMonth, -(i + 1)));
+    const periods = Array.from({ length: months }, (_, i) => shiftMonth(anchorYear, anchorMonth, -(i + 1)));
     const bomMap = await fetchBomSalesMap(db, rmIds, periods);
     const result = new Map<string, number>();
     for (const rmId of rmIds) {
@@ -68,7 +76,7 @@ const fetchRmAvg4Sales = async (
             (acc, p) => acc + (bomMap.get(`${rmId}|${p.year}|${p.month}`) ?? 0),
             0,
         );
-        result.set(rmId, total / 4);
+        result.set(rmId, total / months);
     }
     return result;
 };
@@ -194,7 +202,9 @@ export const getForecastRm = async (
         month: m.month,
     }));
 
-    const [forecasts, safetyStocks, currentStockRows, salesHistoryMap, leadTimeMap, recipeAvg4Map] =
+    const safetyWindowMonths = await fetchSafetyWindowMonths(db);
+
+    const [forecasts, safetyStocks, currentStockRows, salesHistoryMap, leadTimeMap, recipeAvgMap] =
         await Promise.all([
             db.rMForecast.findMany({
                 where: {
@@ -224,7 +234,7 @@ export const getForecastRm = async (
             }),
             fetchSalesHistory(db, rmIds, anchorYear, anchorMonth),
             fetchLeadTimeMap(db, rmIds),
-            fetchRmAvg4Sales(db, rmIds, anchorYear, anchorMonth),
+            fetchRmAvgSales(db, rmIds, anchorYear, anchorMonth, safetyWindowMonths),
         ]);
 
     const forecastsByRm = new Map<string, typeof forecasts>();
@@ -254,7 +264,7 @@ export const getForecastRm = async (
             salesHistoryMap.get(rm.id) ?? ZERO_SALES_HISTORY,
             stockByRm.get(rm.id) ?? 0,
             leadTimeMap.get(rm.id) ?? null,
-            recipeAvg4Map.get(rm.id) ?? 0,
+            recipeAvgMap.get(rm.id) ?? 0,
         ),
     );
 
@@ -289,7 +299,9 @@ export const getForecastRmDetail = async (
         month: m.month,
     }));
 
-    const [forecasts, safetyStocks, currentStockRows, salesHistoryMap, leadTimeMap, recipeAvg4Map] =
+    const safetyWindowMonths = await fetchSafetyWindowMonths(db);
+
+    const [forecasts, safetyStocks, currentStockRows, salesHistoryMap, leadTimeMap, recipeAvgMap] =
         await Promise.all([
             db.rMForecast.findMany({
                 where: {
@@ -316,7 +328,7 @@ export const getForecastRmDetail = async (
             }),
             fetchSalesHistory(db, [rm_id], year, month),
             fetchLeadTimeMap(db, [rm_id]),
-            fetchRmAvg4Sales(db, [rm_id], year, month),
+            fetchRmAvgSales(db, [rm_id], year, month, safetyWindowMonths),
         ]);
 
     const ssByPeriod = new Map<string, RMSafetyStockRow>();
@@ -332,6 +344,6 @@ export const getForecastRmDetail = async (
         salesHistoryMap.get(rm_id) ?? ZERO_SALES_HISTORY,
         Number(currentStockRows[0]?._sum.qty ?? 0),
         leadTimeMap.get(rm_id) ?? null,
-        recipeAvg4Map.get(rm_id) ?? 0,
+        recipeAvgMap.get(rm_id) ?? 0,
     );
 };

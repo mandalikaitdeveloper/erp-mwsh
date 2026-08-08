@@ -89,6 +89,7 @@ export function getForecastRmColumns({
     sortOrder,
     onSort,
     fgForecastActive,
+    safetyWindowMonths = 4,
 }: {
     periods: Period[];
     onEditSafetyRatio: (row: ResponseForecastRmDTO) => void;
@@ -98,6 +99,7 @@ export function getForecastRmColumns({
     sortOrder?: "asc" | "desc";
     onSort?: (key: string) => void;
     fgForecastActive: boolean;
+    safetyWindowMonths?: number;
 }): ColumnDef<ResponseForecastRmDTO>[] {
     const sortProps = { activeSortBy: sortBy, activeSortOrder: sortOrder, onSort: onSort ?? (() => {}) };
     return [
@@ -311,11 +313,11 @@ export function getForecastRmColumns({
                       id: "recipe_safety_stock_avg",
                       header: () => (
                           <span className="flex items-center gap-1 text-[9px] uppercase">
-                              Safety Stok (Avg 4Bln)
+                              Safety Stok (Avg {safetyWindowMonths}Bln)
                               <FormulaHint
-                                  title="Safety Stock — Avg 4 Bulan"
-                                  formula="Safety Stock = AVG(penjualan RM dari BOM, 4 bulan terakhir)"
-                                  description="Info saja — rata-rata kebutuhan RM 4 bulan terakhir yang diturunkan dari pemakaian FG melalui resep (BOM). Tidak dipakai untuk menghitung kolom lain."
+                                  title={`Safety Stock — Avg ${safetyWindowMonths} Bulan`}
+                                  formula={`Safety Stock = AVG(penjualan RM dari BOM, ${safetyWindowMonths} bulan terakhir)`}
+                                  description={`Info saja — rata-rata kebutuhan RM ${safetyWindowMonths} bulan terakhir yang diturunkan dari pemakaian FG melalui resep (BOM). Tidak dipakai untuk menghitung kolom lain.`}
                               />
                           </span>
                       ),

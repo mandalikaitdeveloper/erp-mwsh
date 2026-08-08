@@ -10,6 +10,7 @@ export type ForecastRmReadDb = Pick<
     | "supplierMaterial"
     | "fGRecipeItem"
     | "fGIssuance"
+    | "forecastSetting"
 >;
 
 export type ForecastRmMutationDb = Pick<PrismaClient, "rawMaterial" | "$transaction">;
