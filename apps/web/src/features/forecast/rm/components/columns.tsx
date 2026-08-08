@@ -292,6 +292,56 @@ export function getForecastRmColumns({
             ),
         },
         {
+            id: "recipe_forecast_needed",
+            header: () => (
+                <span className="flex items-center gap-1 text-[9px] uppercase">
+                    Kebutuhan (Resep)
+                    <FormulaHint
+                        title="Kebutuhan dari Resep"
+                        formula="Kebutuhan = Σ(AVG FG ACT bulanan × qty resep × [size jika use_size_calc]) × horizon"
+                        description="Dihitung independen dari engine forecast di atas — explode histori sales aktual FG lewat resep (BOM) ke RM ini. '-' kalau RM tidak dipakai di resep manapun."
+                    />
+                </span>
+            ),
+            cell: ({ row }) => (
+                row.original.recipe_source_fg_count === 0
+                    ? <span className="text-muted-foreground">-</span>
+                    : <span className="font-mono text-sm tabular-nums">{row.original.recipe_forecast_needed.toFixed(0)}</span>
+            ),
+        },
+        {
+            id: "recipe_safety_stock_avg",
+            header: () => (
+                <span className="flex items-center gap-1 text-[9px] uppercase">
+                    Safety Stok (Avg 4Bln)
+                    <FormulaHint
+                        title="Safety Stock — Avg 4 Bulan"
+                        formula="Safety Stock = AVG(pemakaian RM aktual, 4 bulan terakhir)"
+                        description="Info saja — tidak dipakai untuk mengurangi/menambah Rekomendasi Beli."
+                    />
+                </span>
+            ),
+            cell: ({ row }) => <span className="font-mono text-sm tabular-nums text-muted-foreground">{row.original.recipe_safety_stock_avg.toFixed(0)}</span>,
+        },
+        {
+            id: "recipe_recommendation_qty",
+            header: () => (
+                <span className="flex items-center gap-1 text-[9px] uppercase">
+                    Rekomendasi Beli
+                    <FormulaHint
+                        title="Rekomendasi Beli"
+                        formula="Rekomendasi Beli = max(0, Kebutuhan (Resep) − Stok Saat Ini)"
+                        description="Tidak memperhitungkan safety stock atau PO terbuka (belum ada modul PO)."
+                    />
+                </span>
+            ),
+            cell: ({ row }) => (
+                row.original.recipe_source_fg_count === 0
+                    ? <span className="text-muted-foreground">-</span>
+                    : <span className="font-mono text-sm font-bold tabular-nums text-success">{row.original.recipe_recommendation_qty.toFixed(0)}</span>
+            ),
+        },
+        {
             id: "actions", header: "AKSI",
             cell: ({ row }) => <RowActions row={row.original} onReset={onResetRow} />,
         },

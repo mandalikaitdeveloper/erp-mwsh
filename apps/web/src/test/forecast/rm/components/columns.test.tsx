@@ -76,4 +76,42 @@ describe("getForecastRmColumns", () => {
         expect(screen.getByText("Nama RM")).toBeTruthy();
         expect(screen.queryByText("Nama FG")).toBeNull();
     });
+
+    test("renders the recipe-recommendation columns", () => {
+        render(
+            <QueryClientProvider client={new QueryClient()}>
+                <TestTable />
+            </QueryClientProvider>,
+        );
+        expect(screen.getByText("422")).toBeTruthy();
+        expect(screen.getByText("372")).toBeTruthy();
+        expect(screen.getByText("56")).toBeTruthy();
+    });
+
+    test("renders '-' for recipe columns when the RM has no recipe linkage", () => {
+        function ZeroLinkageTable() {
+            const columns = getForecastRmColumns({ periods: [{ month: 1, year: 2026 }], onEditSafetyRatio: vi.fn(), onRunRow: vi.fn(), onResetRow: vi.fn() });
+            const zeroRow = { ...rowData, recipe_forecast_needed: 0, recipe_recommendation_qty: 0, recipe_source_fg_count: 0 };
+            const table = useReactTable({ data: [zeroRow], columns, getCoreRowModel: getCoreRowModel() });
+            return (
+                <table>
+                    <tbody>
+                        {table.getRowModel().rows.map((row) => (
+                            <tr key={row.id}>
+                                {row.getVisibleCells().map((cell) => (
+                                    <td key={cell.id}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</td>
+                                ))}
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            );
+        }
+        render(
+            <QueryClientProvider client={new QueryClient()}>
+                <ZeroLinkageTable />
+            </QueryClientProvider>,
+        );
+        expect(screen.getAllByText("-").length).toBeGreaterThanOrEqual(2);
+    });
 });
