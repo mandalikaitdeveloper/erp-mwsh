@@ -36,6 +36,11 @@ type SMSeed = {
     supplierIdx: number; materialIdx: number; unit_price: number;
     min_buy: number; lead_time: number; is_preferred: boolean;
 };
+type RecipeSeed = {
+    fgIdx: number;
+    description?: string;
+    items: { rmSlug: string; quantity: number; use_size_calc?: boolean }[];
+};
 
 const SUPPLIERS: SupplierSeed[] = [
     { code: "SUP-001", name: "Givaudan Fragrance Indonesia", country: "Indonesia", phone: "021-5001001", source: "LOCAL", currency: "IDR", is_fragrance: true },
@@ -151,6 +156,260 @@ const SUPPLIER_MATERIALS: SMSeed[] = [
     { supplierIdx: 21, materialIdx: 3, unit_price: 175000, min_buy: 5, lead_time: 10, is_preferred: false },
     { supplierIdx: 24, materialIdx: 4, unit_price: 450000, min_buy: 1, lead_time: 30, is_preferred: true },
     { supplierIdx: 24, materialIdx: 14, unit_price: 480000, min_buy: 1, lead_time: 30, is_preferred: false },
+];
+
+const FG_RECIPES: RecipeSeed[] = [
+    {
+        fgIdx: 0,
+        description: "Extrait 50ML — alkohol tinggi, amber/vanilla oriental",
+        items: [
+            { rmSlug: "alcohol-denatured-96p", quantity: 42.5, use_size_calc: true },
+            { rmSlug: "dipropylene-glycol", quantity: 5 },
+            { rmSlug: "iso-e-super", quantity: 3, use_size_calc: true },
+            { rmSlug: "ambroxan-crystals", quantity: 0.5 },
+            { rmSlug: "tonka-bean-absolute", quantity: 0.5 },
+        ],
+    },
+    {
+        fgIdx: 1,
+        description: "EDP 100 ml — fresh marine/aromatic",
+        items: [
+            { rmSlug: "alcohol-denatured-96p", quantity: 84, use_size_calc: true },
+            { rmSlug: "bergamot-oil-italy", quantity: 3 },
+            { rmSlug: "limonene-d", quantity: 2.5 },
+            { rmSlug: "linalool-natural", quantity: 2 },
+            { rmSlug: "galaxolide-50p", quantity: 3 },
+        ],
+    },
+    {
+        fgIdx: 2,
+        description: "EDT 30ml — creamy vanilla cloud",
+        items: [
+            { rmSlug: "alcohol-denatured-96p", quantity: 25, use_size_calc: true },
+            { rmSlug: "vanillin-crystal", quantity: 1.6 },
+            { rmSlug: "tonka-bean-absolute", quantity: 1 },
+            { rmSlug: "coumarin-pure", quantity: 1 },
+        ],
+    },
+    {
+        fgIdx: 3,
+        description: "Luxury 50ml — oud woody sweet",
+        items: [
+            { rmSlug: "alcohol-denatured-96p", quantity: 43, use_size_calc: true },
+            { rmSlug: "oud-oil-indonesia", quantity: 1.5 },
+            { rmSlug: "sandalwood-base", quantity: 2 },
+            { rmSlug: "benzoin-resin-sumatra", quantity: 1 },
+            { rmSlug: "vanillin-crystal", quantity: 0.8 },
+        ],
+    },
+    {
+        fgIdx: 4,
+        description: "Discovery vial 5ml — citrus bright",
+        items: [
+            { rmSlug: "alcohol-denatured-96p", quantity: 4.2, use_size_calc: true },
+            { rmSlug: "bergamot-oil-italy", quantity: 0.4 },
+            { rmSlug: "limonene-d", quantity: 0.3 },
+        ],
+    },
+    {
+        fgIdx: 5,
+        description: "EDP 100 ml — rose floral",
+        items: [
+            { rmSlug: "alcohol-denatured-96p", quantity: 80, use_size_calc: true },
+            { rmSlug: "rose-absolute-turkey", quantity: 2.5 },
+            { rmSlug: "geraniol-fine", quantity: 1.5 },
+            { rmSlug: "linalool-natural", quantity: 2 },
+            { rmSlug: "galaxolide-50p", quantity: 2.5 },
+        ],
+    },
+    {
+        fgIdx: 6,
+        description: "Cologne 100 ml — dark leather",
+        items: [
+            { rmSlug: "alcohol-denatured-96p", quantity: 85, use_size_calc: true },
+            { rmSlug: "vetiver-oil-java", quantity: 2 },
+            { rmSlug: "cedarwood-oil-virginia", quantity: 1.5 },
+            { rmSlug: "sandalwood-base", quantity: 1 },
+        ],
+    },
+    {
+        fgIdx: 7,
+        description: "EDT 30ml — jasmine white-floral",
+        items: [
+            { rmSlug: "alcohol-denatured-96p", quantity: 25, use_size_calc: true },
+            { rmSlug: "jasmine-absolute-india", quantity: 1 },
+            { rmSlug: "linalool-natural", quantity: 1.5 },
+            { rmSlug: "galaxolide-50p", quantity: 1 },
+        ],
+    },
+    {
+        fgIdx: 8,
+        description: "Extrait 50ml — amber midnight",
+        items: [
+            { rmSlug: "alcohol-denatured-96p", quantity: 44, use_size_calc: true },
+            { rmSlug: "ambroxan-crystals", quantity: 0.6 },
+            { rmSlug: "benzoin-resin-sumatra", quantity: 1.2 },
+            { rmSlug: "cedarwood-oil-virginia", quantity: 1 },
+        ],
+    },
+    {
+        fgIdx: 9,
+        description: "Body mist 150ml — fresh linen clean",
+        items: [
+            { rmSlug: "alcohol-denatured-96p", quantity: 55, use_size_calc: true },
+            { rmSlug: "linalool-natural", quantity: 1.2 },
+            { rmSlug: "citronellol", quantity: 0.5 },
+            { rmSlug: "dipropylene-glycol", quantity: 8 },
+        ],
+    },
+    {
+        fgIdx: 10,
+        description: "EDT 30ml — mango tropical",
+        items: [
+            { rmSlug: "alcohol-denatured-96p", quantity: 25, use_size_calc: true },
+            { rmSlug: "bergamot-oil-italy", quantity: 1 },
+            { rmSlug: "limonene-d", quantity: 1.5 },
+            { rmSlug: "eugenol-synthetic", quantity: 0.5 },
+        ],
+    },
+    {
+        fgIdx: 11,
+        description: "EDP 100 ml — cool blue aquatic",
+        items: [
+            { rmSlug: "alcohol-denatured-96p", quantity: 84, use_size_calc: true },
+            { rmSlug: "hedione", quantity: 3 },
+            { rmSlug: "galaxolide-50p", quantity: 2 },
+            { rmSlug: "citronellol", quantity: 1 },
+        ],
+    },
+    {
+        fgIdx: 12,
+        description: "EDT 50ml — bamboo green",
+        items: [
+            { rmSlug: "alcohol-denatured-96p", quantity: 42, use_size_calc: true },
+            { rmSlug: "geraniol-fine", quantity: 1 },
+            { rmSlug: "galaxolide-50p", quantity: 1.5 },
+            { rmSlug: "linalool-natural", quantity: 1 },
+        ],
+    },
+    {
+        fgIdx: 13,
+        description: "Luxury 50ml — velvet musk",
+        items: [
+            { rmSlug: "alcohol-denatured-96p", quantity: 43, use_size_calc: true },
+            { rmSlug: "musk-ketone", quantity: 1.5 },
+            { rmSlug: "sandalwood-base", quantity: 1 },
+            { rmSlug: "tonka-bean-absolute", quantity: 0.5 },
+        ],
+    },
+    {
+        fgIdx: 14,
+        description: "Body mist 150ml — coconut beach",
+        items: [
+            { rmSlug: "alcohol-denatured-96p", quantity: 55, use_size_calc: true },
+            { rmSlug: "coumarin-pure", quantity: 1.2 },
+            { rmSlug: "vanillin-crystal", quantity: 0.8 },
+            { rmSlug: "dipropylene-glycol", quantity: 7 },
+        ],
+    },
+    {
+        fgIdx: 15,
+        description: "Extrait 50ml — sapphire noir deep blue",
+        items: [
+            { rmSlug: "alcohol-denatured-96p", quantity: 44, use_size_calc: true },
+            { rmSlug: "musk-ketone", quantity: 1.5 },
+            { rmSlug: "ambroxan-crystals", quantity: 0.4 },
+            { rmSlug: "hedione", quantity: 2 },
+        ],
+    },
+    {
+        fgIdx: 16,
+        description: "EDP 100 ml — peony pink floral",
+        items: [
+            { rmSlug: "alcohol-denatured-96p", quantity: 80, use_size_calc: true },
+            { rmSlug: "geraniol-fine", quantity: 2 },
+            { rmSlug: "rose-absolute-turkey", quantity: 1 },
+            { rmSlug: "galaxolide-50p", quantity: 2.5 },
+        ],
+    },
+    {
+        fgIdx: 17,
+        description: "EDT 50ml — cedar woody",
+        items: [
+            { rmSlug: "alcohol-denatured-96p", quantity: 42, use_size_calc: true },
+            { rmSlug: "cedarwood-oil-virginia", quantity: 2 },
+            { rmSlug: "vetiver-oil-java", quantity: 1 },
+            { rmSlug: "sandalwood-base", quantity: 1 },
+        ],
+    },
+    {
+        fgIdx: 18,
+        description: "Body oil 100ml — lavender calm",
+        items: [
+            { rmSlug: "dipropylene-glycol", quantity: 75 },
+            { rmSlug: "lavender-oil-bulgaria", quantity: 3 },
+            { rmSlug: "linalool-natural", quantity: 1 },
+        ],
+    },
+    {
+        fgIdx: 19,
+        description: "Luxury 100ml — golden oud rich",
+        items: [
+            { rmSlug: "alcohol-denatured-96p", quantity: 80, use_size_calc: true },
+            { rmSlug: "oud-oil-indonesia", quantity: 2.5 },
+            { rmSlug: "benzoin-resin-sumatra", quantity: 1.5 },
+            { rmSlug: "sandalwood-base", quantity: 2 },
+            { rmSlug: "vanillin-crystal", quantity: 1 },
+        ],
+    },
+    {
+        fgIdx: 20,
+        description: "Roll-on 10ml — cherry bloom",
+        items: [
+            { rmSlug: "dipropylene-glycol", quantity: 8 },
+            { rmSlug: "coumarin-pure", quantity: 0.6 },
+            { rmSlug: "vanillin-crystal", quantity: 0.3 },
+        ],
+    },
+    {
+        fgIdx: 21,
+        description: "Roll-on 10ml — ocean mineral",
+        items: [
+            { rmSlug: "dipropylene-glycol", quantity: 8 },
+            { rmSlug: "musk-ketone", quantity: 0.5 },
+            { rmSlug: "hedione", quantity: 0.4 },
+        ],
+    },
+    {
+        fgIdx: 22,
+        description: "EDP 100ml — hibiscus bloom",
+        items: [
+            { rmSlug: "alcohol-denatured-96p", quantity: 80, use_size_calc: true },
+            { rmSlug: "jasmine-absolute-india", quantity: 2 },
+            { rmSlug: "rose-absolute-turkey", quantity: 1 },
+            { rmSlug: "galaxolide-50p", quantity: 2 },
+        ],
+    },
+    {
+        fgIdx: 23,
+        description: "Cologne 100ml — dark vetiver",
+        items: [
+            { rmSlug: "alcohol-denatured-96p", quantity: 85, use_size_calc: true },
+            { rmSlug: "vetiver-oil-java", quantity: 2.5 },
+            { rmSlug: "cedarwood-oil-virginia", quantity: 1.5 },
+            { rmSlug: "musk-ketone", quantity: 1 },
+        ],
+    },
+    {
+        fgIdx: 24,
+        description: "EDT 50ml — caramel vanilla",
+        items: [
+            { rmSlug: "alcohol-denatured-96p", quantity: 42, use_size_calc: true },
+            { rmSlug: "vanillin-crystal", quantity: 2 },
+            { rmSlug: "coumarin-pure", quantity: 1 },
+            { rmSlug: "tonka-bean-absolute", quantity: 0.8 },
+        ],
+    },
 ];
 
 const WAREHOUSES: WarehouseSeed[] = [
@@ -385,6 +644,64 @@ async function main() {
             });
         }
     });
+
+    // ─── FG Recipes (BOM: FG → RM per unit) ───
+    console.log("Seeding FG Recipes (BOM) (%d)...", FG_RECIPES.length);
+
+    const fgCodesForRecipe = FINISH_GOODS.map((f) => f.code);
+    await prisma.fGRecipeItem.deleteMany({
+        where: { recipe: { fg: { code: { in: fgCodesForRecipe } } } },
+    });
+    await prisma.fGRecipe.deleteMany({
+        where: { fg: { code: { in: fgCodesForRecipe } } },
+    });
+
+    const recipeFgs = await prisma.finishGood.findMany({
+        where: { code: { in: fgCodesForRecipe } },
+        select: { id: true, code: true },
+    });
+    const recipeFgIdByCode = new Map(recipeFgs.map((f) => [f.code, f.id]));
+
+    const recipeRmSlugs = [...new Set(FG_RECIPES.flatMap((r) => r.items.map((i) => i.rmSlug)))];
+    const recipeRms = await prisma.rawMaterial.findMany({
+        where: { slug: { in: recipeRmSlugs } },
+        select: { id: true, slug: true },
+    });
+    const recipeRmIdBySlug = new Map(recipeRms.map((r) => [r.slug, r.id]));
+
+    for (const recipeSeed of FG_RECIPES) {
+        const fgCode = FINISH_GOODS[recipeSeed.fgIdx]!.code;
+        const fgId = recipeFgIdByCode.get(fgCode);
+        if (!fgId) continue;
+        const items = recipeSeed.items
+            .map((item) => {
+                const rm_id = recipeRmIdBySlug.get(item.rmSlug);
+                if (!rm_id) {
+                    console.warn("  [skip] Unknown RM slug in recipe for %s: %s", fgCode, item.rmSlug);
+                    return null;
+                }
+                return {
+                    rm_id,
+                    quantity: item.quantity,
+                    use_size_calc: item.use_size_calc ?? false,
+                };
+            })
+            .filter((item): item is NonNullable<typeof item> => item !== null);
+        if (items.length === 0) continue;
+
+        await prisma.fGRecipe.create({
+            data: {
+                fg_id: fgId,
+                description: recipeSeed.description ?? null,
+                updated_by: "system@flamboyan.local",
+                items: { create: items },
+            },
+        });
+    }
+    const recipeRowCount = await prisma.fGRecipeItem.count({
+        where: { recipe: { fg: { code: { in: fgCodesForRecipe } } } },
+    });
+    console.log("  FG RecipeItems: %d", recipeRowCount);
 
     // ─── Warehouses ───
     console.log("Seeding Warehouses (%d)...", WAREHOUSES.length);
