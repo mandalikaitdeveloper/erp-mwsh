@@ -156,6 +156,7 @@ const SUPPLIER_MATERIALS: SMSeed[] = [
     { supplierIdx: 21, materialIdx: 3, unit_price: 175000, min_buy: 5, lead_time: 10, is_preferred: false },
     { supplierIdx: 24, materialIdx: 4, unit_price: 450000, min_buy: 1, lead_time: 30, is_preferred: true },
     { supplierIdx: 24, materialIdx: 14, unit_price: 480000, min_buy: 1, lead_time: 30, is_preferred: false },
+    { supplierIdx: 2, materialIdx: 18, unit_price: 920000, min_buy: 1, lead_time: 28, is_preferred: true },
 ];
 
 const FG_RECIPES: RecipeSeed[] = [
@@ -605,6 +606,31 @@ async function main() {
                 is_preferred: sm.is_preferred,
             },
         });
+    }
+
+    // Guarantee every seeded RM has a preferred supplier — the forecast run
+    // requires one with a lead time, so a missing link would silently skip the
+    // RM. Promote the fastest (lowest lead_time) existing link if none is set.
+    console.log("Ensuring every RM has a preferred supplier...");
+    const allSeededRms = await prisma.rawMaterial.findMany({
+        where: { slug: { in: rmSlugs } },
+        select: { id: true },
+    });
+    for (const rm of allSeededRms) {
+        const links = await prisma.supplierMaterial.findMany({
+            where: { raw_material_id: rm.id },
+            orderBy: { lead_time: "asc" },
+        });
+        if (links.length === 0) {
+            console.warn("  [skip] RM %s has no supplier link", rm.id);
+            continue;
+        }
+        if (!links.some((l) => l.is_preferred)) {
+            await prisma.supplierMaterial.update({
+                where: { id: links[0]!.id },
+                data: { is_preferred: true },
+            });
+        }
     }
 
     // ─── Finish Goods ───
