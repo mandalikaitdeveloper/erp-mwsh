@@ -16,6 +16,15 @@ describe("forecastRmService", () => {
         expect(apiFetchMock).toHaveBeenCalledWith("/forecast/rm", expect.objectContaining({ searchParams: expect.any(Object) }));
     });
 
+    test("list() forwards recipe_sales_months and recipe_horizon_months to the query string", async () => {
+        apiFetchMock.mockResolvedValue({ items: [], total: 0, page: 1, take: 25, query: {} } as never);
+        await forecastRmService.list({ page: 1, take: 25, recipe_sales_months: 6, recipe_horizon_months: 2 });
+        expect(apiFetchMock).toHaveBeenCalledWith(
+            "/forecast/rm",
+            expect.objectContaining({ searchParams: expect.objectContaining({ recipe_sales_months: 6, recipe_horizon_months: 2 }) }),
+        );
+    });
+
     test("run() POSTs to /forecast/rm/run", async () => {
         apiFetchMock.mockResolvedValue({ jobId: "job-1", state: "queued" } as never);
         await forecastRmService.run({ start_month: 1, start_year: 2026 });

@@ -26,6 +26,8 @@ export function normalizeForecastRmQuery(
         horizon: params.horizon ?? 4,
         start_month: params.start_month ?? current.month,
         start_year: params.start_year ?? current.year,
+        recipe_sales_months: params.recipe_sales_months ?? 3,
+        recipe_horizon_months: params.recipe_horizon_months ?? 1,
     };
 }
 

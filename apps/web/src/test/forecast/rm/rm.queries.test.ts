@@ -49,12 +49,14 @@ describe("normalizeForecastRmQuery", () => {
             horizon: 4,
             start_month: 7,
             start_year: 2026,
+            recipe_sales_months: 3,
+            recipe_horizon_months: 1,
         });
         expect(input).toEqual({});
     });
 
     it("preserves caller-supplied fields over defaults", () => {
-        expect(normalizeForecastRmQuery({ page: 3, sortBy: "need_produce", sortOrder: "desc", horizon: 6, start_month: 1, start_year: 2026 }, new Date("2026-07-15T00:00:00Z"))).toEqual({
+        expect(normalizeForecastRmQuery({ page: 3, sortBy: "need_produce", sortOrder: "desc", horizon: 6, start_month: 1, start_year: 2026, recipe_sales_months: 6, recipe_horizon_months: 2 }, new Date("2026-07-15T00:00:00Z"))).toEqual({
             page: 3,
             take: 25,
             sortBy: "need_produce",
@@ -62,6 +64,8 @@ describe("normalizeForecastRmQuery", () => {
             horizon: 6,
             start_month: 1,
             start_year: 2026,
+            recipe_sales_months: 6,
+            recipe_horizon_months: 2,
         });
     });
 });
