@@ -1,0 +1,187 @@
+# Forecast RM — Recipe-Based Recommendation (Recomendation v2 adaptation)
+
+**Date:** 2026-08-08
+**Branch:** `feature/forecast-rm-recommendation`
+**Status:** Approved for planning
+
+## 1. Background
+
+The existing Forecast RM page (`apps/web/src/app/(application)/forecast/rm.tsx`, backed by
+`apps/api/src/modules/application/forecast/rm/`) computes raw-material need through the RM
+Forecast Engine (linear regression / other models, safety stock via Z-value × MAE). That engine
+requires an explicit "Run Forecast" action per RM per period before numbers appear.
+
+This feature adds a second, independent way to see RM demand — a **recipe-based (BOM) top-down
+recommendation** inspired by the `recomendation-v2` module in the reference repo
+(`erp-v0.1.1`). It explodes each Finish Good's actual sales history through its `FGRecipe` BOM
+into raw-material need, without requiring the RM Forecast Engine to have been run.
+
+**Explicit non-goal:** the RM Forecast Engine's existing calculation (`need_produce`,
+`total_forecast`, `safety_stock`, `total_demand`, `%Safety` columns) is unchanged. The two
+calculations coexist side by side in the same table as independent, clearly-labeled columns.
+
+## 2. Scope Decisions (confirmed with stakeholder)
+
+| Decision | Chosen | Rejected alternatives |
+|---|---|---|
+| Demand source | Top-down: FG actual sales (`FGIssuance`) exploded through `FGRecipe`/`FGRecipeItem` | Bottom-up RM's own issuance history; hybrid |
+| Purchase-order / work-order tracking | Out of scope — repo has no PO module at all | Building a minimal PO module now |
+| `use_size_calc` formula | `rm_per_unit = recipe_item.quantity × fg.size.size` when true, else `recipe_item.quantity` | — |
+| Safety stock in this feature | `AVG(RMIssuance.qty, last 4 months)` — **display-only**, not subtracted/added anywhere | Folding it into `recipe_recommendation_qty`; reusing engine's Z-value/MAE safety stock |
+| Sales/horizon window | User-adjustable query params (`recipe_sales_months` default 3, `recipe_horizon_months` default 1) | Fixed, non-adjustable window |
+| UI placement | New columns added to the existing Forecast RM table (`rm.tsx`) | New standalone page; new tab |
+
+## 3. Data Sources (no schema changes, no migration)
+
+All data already exists in `apps/api/prisma/schema.prisma`:
+
+- `FGRecipe` / `FGRecipeItem` — FG→RM BOM: `quantity`, `use_size_calc`, `rm_id`, `fg_id`.
+- `FinishGood.size_id` → `FinishGoodSize.size` (Int) — multiplier for `use_size_calc`.
+- `FGIssuance` — actual monthly FG sales/issuance (`fg_id`, `year`, `month`, `qty`). This is the
+  "ACT" history that drives the recipe explosion.
+- `RMIssuance` — actual monthly RM consumption (`rm_id`, `year`, `month`, `qty`). Already powers
+  the existing "Riwayat Pemakaian" 3-month column; reused here with a 4-month window for the new
+  info-only safety-stock column.
+- `RMStock` — current RM stock per `period_month` (already fetched by the existing read path;
+  reused, not re-queried).
+
+## 4. Calculation
+
+For a given anchor `(start_month, start_year)` — same anchor the engine already uses — and query
+params `recipe_sales_months` (N, default 3) and `recipe_horizon_months` (H, default 1):
+
+```
+1. FGRecipeItem WHERE rm_id IN (page's RM ids)
+     JOIN FGRecipe.fg WHERE fg.deleted_at IS NULL AND fg.is_others = false
+       AND fg.status = 'ACTIVE'
+2. For each distinct fg_id referenced above:
+     avg_fg_monthly = SUM(FGIssuance.qty for the N months before anchor) / N
+3. rm_per_unit = recipe_item.quantity × (use_size_calc ? fg.size.size : 1)
+     (if use_size_calc but fg.size_id is null → multiplier falls back to 1, not NaN)
+4. recipe_forecast_needed(rm) = Σ over all recipe rows for this rm of
+     (avg_fg_monthly(fg_id) × rm_per_unit)  × H
+
+5. recipe_recommendation_qty(rm) = max(0, recipe_forecast_needed(rm) − current_stock(rm))
+   (current_stock reused from the existing RMStock fetch; no open-PO/safety-stock subtracted)
+
+6. recipe_safety_stock_avg(rm) = AVG(RMIssuance.qty for this rm, last 4 months before anchor)
+   (independent computation — does NOT feed into step 4 or 5)
+
+7. recipe_source_fg_count(rm) = count of distinct fg_id linked to this rm via FGRecipeItem
+   (0 → rm not used in any recipe → all of the above are 0, UI shows "-")
+```
+
+Edge cases:
+- No `FGIssuance`/`RMIssuance` rows in the window → average is 0 (divisor stays N/4 fixed, not
+  "however many months had data").
+- `recipe_sales_months`/`recipe_horizon_months` outside 1–12 → rejected by Zod (400), same as the
+  existing `horizon` param.
+
+## 5. API Contract Changes (`packages/shared/src/forecast/rm/rm-forecast.schema.ts`)
+
+Endpoint unchanged: `GET /forecast/rm` (list) and the detail read path. No new route.
+
+**`QueryForecastRmSchema`** — add two optional fields:
+```ts
+recipe_sales_months: z.coerce.number().int().min(1).max(12).optional(),   // default 3
+recipe_horizon_months: z.coerce.number().int().min(1).max(12).optional(), // default 1
+```
+
+**`ResponseForecastRmSchema`** — add four fields:
+```ts
+recipe_forecast_needed: z.number(),
+recipe_recommendation_qty: z.number(),
+recipe_safety_stock_avg: z.number(),
+recipe_source_fg_count: z.number().int().nonnegative(),
+```
+
+This is additive-only: no `RequestCreate*`/derived exports, no breaking change to existing
+consumers of `ResponseForecastRmDTO`.
+
+## 6. Backend Implementation
+
+All changes inside the existing module — no new files, no new module directory.
+
+| File | Change |
+|---|---|
+| `apps/api/src/modules/application/forecast/rm/internal/rm-forecast.types.shared.ts` | Add `RecipeRecommendationRow` type: `{ forecast_needed: number; recommendation_qty: number; safety_stock_avg: number; source_fg_count: number }` |
+| `apps/api/src/modules/application/forecast/rm/internal/rm-forecast.read.shared.ts` | Add `fetchRecipeRecommendation(db, rmIds, anchorYear, anchorMonth, salesMonths, horizonMonths)` (one `FGRecipeItem.findMany` with `rm_id IN (...)` + FG join, one `FGIssuance.groupBy` over distinct fg ids — no per-RM loop) and `fetchRmAvg4Sales(db, rmIds, anchorYear, anchorMonth)` (one `RMIssuance.groupBy`, 4-month window). Call both in `Promise.all` alongside the existing fetches in `getForecastRm` and `getForecastRmDetail`. |
+| `apps/api/src/modules/application/forecast/rm/internal/rm-forecast.mapper.utils.ts` | `buildForecastRmResponse` gains one parameter (`recipeData: RecipeRecommendationRow`) and includes the 4 new fields in its return value. |
+| `apps/api/src/modules/application/forecast/rm/rm-forecast.controller.ts` | No change — new query params pass through `QueryForecastRmDTO` already. |
+
+No N+1: both new queries run once per page (`IN (rmIds)` / `IN (fgIds)`), matching the existing
+`fetchSalesHistory`/`fetchLeadTimeMap` pattern in the same file.
+
+## 7. Frontend Implementation
+
+All changes inside the existing feature — no new files, no new route.
+
+| File | Change |
+|---|---|
+| `apps/web/src/features/forecast/rm/rm.queries.ts` (`normalizeForecastRmQuery`) | Default `recipe_sales_months: 3`, `recipe_horizon_months: 1` |
+| `apps/web/src/features/forecast/rm/use.rm.ts` | Table-state hook reads/writes the 2 new params via `useSearch`, same pattern as `horizon` today |
+| `apps/web/src/features/forecast/rm/components/index.tsx` | 2 new filter inputs next to the existing horizon select: "Bulan Sales (Resep)" and "Horizon Resep" |
+| `apps/web/src/features/forecast/rm/components/columns.tsx` | 3 new columns after `need_produce`: **Kebutuhan (Resep)**, **Safety Stok (Avg 4Bln)** (info only), **Rekomendasi Beli** (bold, `FormulaHint` tooltip, renders "-" when `recipe_source_fg_count === 0`) |
+
+**Watch item:** `columns.tsx` is currently 299 lines; adding 3 columns with `FormulaHint`
+tooltips is projected to land near ~370–400 lines. If it crosses 400 (F003 advisory), extract the
+3 new column defs into a sibling `recipe-columns.tsx` and spread them into the array — this
+condition must be checked explicitly during the corresponding plan task, not assumed away.
+
+## 8. Testing
+
+- **Backend unit** (`backend-testing`): `fetchRecipeRecommendation` — multi-FG-per-RM summation,
+  `use_size_calc` true/false, FG exclusion (deleted / `is_others` / non-ACTIVE), RM with no
+  recipe linkage (all-zero). `fetchRmAvg4Sales` — correct 4-month window, RM with no history → 0.
+- **Backend integration**: `GET /forecast/rm` response includes the 4 new fields; default params
+  apply when omitted; custom `recipe_sales_months`/`recipe_horizon_months` are honored.
+- Update existing `apps/api/src/test/forecast/rm/rm-forecast.mapper.test.ts` for the new
+  `buildForecastRmResponse` parameter — assert existing engine fields are untouched.
+- **Frontend** (`frontend-testing`): extend/add `columns.test.tsx` — 3 new columns render
+  correctly; `recipe_source_fg_count === 0` renders "-".
+
+## 9. SOP Compliance — Backend (`docs/conventions/sop-design-rules.md`)
+
+| Rule (ID) | Applies? | How the design satisfies it |
+|---|---|---|
+| Schema in `@erp/shared` only — BE re-exports (R005 / CS1) | Yes | New fields added to `packages/shared/.../rm-forecast.schema.ts`; BE module file keeps re-exporting unchanged |
+| Schema 4-pair + Iron Law (R005) | Yes | Extends existing Query/Response pair; no new `RequestCreate*`/derived export |
+| Mutation handler logActivity (R002) | N/A | Read-only endpoint, no mutation added |
+| ≥2 mutations → $transaction (R003) | N/A | No writes |
+| Single mutation try/catch (R007) | N/A | No writes |
+| ApiResponse not c.json (R004) | Yes | Controller unchanged, already uses `sendSuccess` |
+| Route default export (R006) | N/A | No new route file |
+| DB-isolation — only service touches prisma (D1) | Yes | New queries added to `internal/rm-forecast.read.shared.ts`, same layer as existing DB access |
+| Layer direction / naming / cycles (L1-L3, N1/N2, B1, C1, C2, S1) | Yes | All changes inside existing `internal/` files of the same module; no cross-module import |
+| Index design (backend-database) | Yes | `FGRecipeItem.rm_id` (`@@index([rm_id])`), `FGIssuance` (`@@index([fg_id, year, month])`), `RMIssuance` (`@@index([rm_id, year, month])`) already cover the new queries — no migration needed |
+| Raw SQL safety (backend-service §B) | N/A | Uses Prisma `groupBy`/`findMany`, no raw SQL |
+| HTTP status codes (backend-controller-routes) | Yes | 200 read, unchanged |
+| Type safety — no any, Record<string, any>, bare Function (R001) | Yes | Explicit row types for new `groupBy` results and `RecipeRecommendationRow` |
+| Testing — unit + integration (backend-testing) | Yes | See §8 |
+| Import pipeline (backend-import-pipeline) | N/A | Not applicable |
+| Export CSV (backend-export-csv) | N/A | No export endpoint exists or is added for Forecast RM |
+
+## 10. SOP Compliance — Frontend (`docs/conventions/frontend-sop-design-rules.md`)
+
+| Rule (ID) | Applies? | How the design satisfies it |
+|---|---|---|
+| Type safety — no any, as any, Record<string, any>, bare Function (F001) | Yes | New fields consumed via `ResponseForecastRmDTO` from `@erp/shared`, no casts |
+| Return type `unknown` — use specific DTO (F006) | N/A | No new exported function with ambiguous return type |
+| Mutation-hook naming (F002) | N/A | No mutation added |
+| Component ≤400 lines (F003, advisory) | Advisory — watch | See §7 watch item; extraction condition stated explicitly for the plan |
+| useMutation explicit generic (F004) | N/A | No mutation added |
+| No schema mirror — import from @erp/shared (F005, BLOCKING) | Yes | `ResponseForecastRmDTO`/`QueryForecastRmDTO` imported from `@erp/shared`, no local `z.object` |
+| No cross-feature .service.ts import (FS1) | Yes | All changes contained within `features/forecast/rm/` |
+| Layer direction (FL1-FL3) | Yes | schema → queries → hooks → columns, direction preserved |
+| Leaf-prefix naming (FN1) | N/A | No new files |
+
+## 11. Out of Scope (v1)
+
+- Purchase Order / Work Order / Open PO tracking — no such module exists in this repo yet;
+  `recipe_recommendation_qty` is not reduced by open POs.
+- Server-side sort by `recipe_recommendation_qty` — would require cross-RM aggregation before
+  pagination (raw SQL or materialized view); deferred to avoid over-engineering v1.
+- CSV export for Forecast RM — no export endpoint exists today for this module; not added here.
+- `use_size_calc` formula (`recipe.quantity × fg.size.size`) is confirmed by the stakeholder for
+  this feature but not yet validated against production/domain documentation — recorded here as
+  a documented assumption.
