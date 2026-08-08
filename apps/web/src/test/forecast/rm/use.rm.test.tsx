@@ -16,8 +16,15 @@ vi.mock("jotai", async (importOriginal) => {
   return { ...actual, useSetAtom: () => vi.fn() };
 });
 
+const navigateMock = vi.fn();
+let searchState: Record<string, unknown> = {};
+vi.mock("@tanstack/react-router", () => ({
+  useNavigate: () => navigateMock,
+  useSearch: () => searchState,
+}));
+
 import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
-import { useActionRunForecastRm, useForecastRmRunStatus } from "@/features/forecast/rm/use.rm";
+import { useActionRunForecastRm, useForecastRmRunStatus, useForecastRmTableState } from "@/features/forecast/rm/use.rm";
 
 function wrapper({ children }: { children: ReactNode }) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -62,5 +69,34 @@ describe("useForecastRmRunStatus", () => {
     rerender();
     rerender();
     expect(invalidateSpy).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("useForecastRmTableState — recipe recommendation params", () => {
+  beforeEach(() => {
+    navigateMock.mockReset();
+    searchState = {};
+  });
+
+  test("defaults recipeSalesMonths to 3 and recipeHorizonMonths to 1", () => {
+    const { result } = renderHook(() => useForecastRmTableState(), { wrapper });
+    expect(result.current.recipeSalesMonths).toBe(3);
+    expect(result.current.recipeHorizonMonths).toBe(1);
+  });
+
+  test("setRecipeSalesMonths navigates with the new value and resets page to 1", () => {
+    searchState = { page: 5 };
+    const { result } = renderHook(() => useForecastRmTableState(), { wrapper });
+    result.current.setRecipeSalesMonths(6);
+    expect(navigateMock).toHaveBeenCalledTimes(1);
+    const call = navigateMock.mock.calls[0]![0] as { search: (p: Record<string, unknown>) => Record<string, unknown> };
+    expect(call.search({ page: 5 })).toMatchObject({ recipe_sales_months: 6, page: 1 });
+  });
+
+  test("setRecipeHorizonMonths navigates with the new value and resets page to 1", () => {
+    const { result } = renderHook(() => useForecastRmTableState(), { wrapper });
+    result.current.setRecipeHorizonMonths(2);
+    const call = navigateMock.mock.calls[0]![0] as { search: (p: Record<string, unknown>) => Record<string, unknown> };
+    expect(call.search({})).toMatchObject({ recipe_horizon_months: 2, page: 1 });
   });
 });

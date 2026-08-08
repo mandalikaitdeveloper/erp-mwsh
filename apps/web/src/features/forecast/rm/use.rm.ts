@@ -106,6 +106,8 @@ export function useForecastRmTableState() {
     const currentPeriod = getCurrentPeriod();
     const start_month = search.start_month ?? currentPeriod.month;
     const start_year = search.start_year ?? currentPeriod.year;
+    const recipeSalesMonths = search.recipe_sales_months ?? 3;
+    const recipeHorizonMonths = search.recipe_horizon_months ?? 1;
 
     const setStatus = useCallback(
         (status: QueryForecastRmDTO["status"] | null) => patch({ status: status ?? undefined, page: 1 }),
@@ -116,6 +118,14 @@ export function useForecastRmTableState() {
     const setStartPeriod = useCallback(
         (start_month: number, start_year: number) =>
             patch({ start_month, start_year, page: 1 }),
+        [patch],
+    );
+    const setRecipeSalesMonths = useCallback(
+        (recipe_sales_months: number) => patch({ recipe_sales_months, page: 1 }),
+        [patch],
+    );
+    const setRecipeHorizonMonths = useCallback(
+        (recipe_horizon_months: number) => patch({ recipe_horizon_months, page: 1 }),
         [patch],
     );
 
@@ -132,6 +142,8 @@ export function useForecastRmTableState() {
             status: search.status,
             month: search.month,
             year: search.year,
+            recipe_sales_months: search.recipe_sales_months ?? 3,
+            recipe_horizon_months: search.recipe_horizon_months ?? 1,
         }),
         [search, sortBy, sortOrder],
     );
@@ -152,6 +164,10 @@ export function useForecastRmTableState() {
         setPageSize,
         setHorizon,
         setStartPeriod,
+        recipeSalesMonths,
+        recipeHorizonMonths,
+        setRecipeSalesMonths,
+        setRecipeHorizonMonths,
     };
 }
 
