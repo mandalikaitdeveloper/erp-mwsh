@@ -164,9 +164,9 @@ const FG_RECIPES: RecipeSeed[] = [
         fgIdx: 0,
         description: "Extrait 50ML — alkohol tinggi, amber/vanilla oriental",
         items: [
-            { rmSlug: "alcohol-denatured-96p", quantity: 42.5, use_size_calc: true },
+            { rmSlug: "alcohol-denatured-96p", quantity: 42.5, use_size_calc: false },
             { rmSlug: "dipropylene-glycol", quantity: 5 },
-            { rmSlug: "iso-e-super", quantity: 3, use_size_calc: true },
+            { rmSlug: "iso-e-super", quantity: 3, use_size_calc: false },
             { rmSlug: "ambroxan-crystals", quantity: 0.5 },
             { rmSlug: "tonka-bean-absolute", quantity: 0.5 },
         ],
@@ -175,7 +175,7 @@ const FG_RECIPES: RecipeSeed[] = [
         fgIdx: 1,
         description: "EDP 100 ml — fresh marine/aromatic",
         items: [
-            { rmSlug: "alcohol-denatured-96p", quantity: 84, use_size_calc: true },
+            { rmSlug: "alcohol-denatured-96p", quantity: 84, use_size_calc: false },
             { rmSlug: "bergamot-oil-italy", quantity: 3 },
             { rmSlug: "limonene-d", quantity: 2.5 },
             { rmSlug: "linalool-natural", quantity: 2 },
@@ -186,7 +186,7 @@ const FG_RECIPES: RecipeSeed[] = [
         fgIdx: 2,
         description: "EDT 30ml — creamy vanilla cloud",
         items: [
-            { rmSlug: "alcohol-denatured-96p", quantity: 25, use_size_calc: true },
+            { rmSlug: "alcohol-denatured-96p", quantity: 25, use_size_calc: false },
             { rmSlug: "vanillin-crystal", quantity: 1.6 },
             { rmSlug: "tonka-bean-absolute", quantity: 1 },
             { rmSlug: "coumarin-pure", quantity: 1 },
@@ -196,7 +196,7 @@ const FG_RECIPES: RecipeSeed[] = [
         fgIdx: 3,
         description: "Luxury 50ml — oud woody sweet",
         items: [
-            { rmSlug: "alcohol-denatured-96p", quantity: 43, use_size_calc: true },
+            { rmSlug: "alcohol-denatured-96p", quantity: 43, use_size_calc: false },
             { rmSlug: "oud-oil-indonesia", quantity: 1.5 },
             { rmSlug: "sandalwood-base", quantity: 2 },
             { rmSlug: "benzoin-resin-sumatra", quantity: 1 },
@@ -207,7 +207,7 @@ const FG_RECIPES: RecipeSeed[] = [
         fgIdx: 4,
         description: "Discovery vial 5ml — citrus bright",
         items: [
-            { rmSlug: "alcohol-denatured-96p", quantity: 4.2, use_size_calc: true },
+            { rmSlug: "alcohol-denatured-96p", quantity: 4.2, use_size_calc: false },
             { rmSlug: "bergamot-oil-italy", quantity: 0.4 },
             { rmSlug: "limonene-d", quantity: 0.3 },
         ],
@@ -216,7 +216,7 @@ const FG_RECIPES: RecipeSeed[] = [
         fgIdx: 5,
         description: "EDP 100 ml — rose floral",
         items: [
-            { rmSlug: "alcohol-denatured-96p", quantity: 80, use_size_calc: true },
+            { rmSlug: "alcohol-denatured-96p", quantity: 80, use_size_calc: false },
             { rmSlug: "rose-absolute-turkey", quantity: 2.5 },
             { rmSlug: "geraniol-fine", quantity: 1.5 },
             { rmSlug: "linalool-natural", quantity: 2 },
@@ -227,7 +227,7 @@ const FG_RECIPES: RecipeSeed[] = [
         fgIdx: 6,
         description: "Cologne 100 ml — dark leather",
         items: [
-            { rmSlug: "alcohol-denatured-96p", quantity: 85, use_size_calc: true },
+            { rmSlug: "alcohol-denatured-96p", quantity: 85, use_size_calc: false },
             { rmSlug: "vetiver-oil-java", quantity: 2 },
             { rmSlug: "cedarwood-oil-virginia", quantity: 1.5 },
             { rmSlug: "sandalwood-base", quantity: 1 },
@@ -237,7 +237,7 @@ const FG_RECIPES: RecipeSeed[] = [
         fgIdx: 7,
         description: "EDT 30ml — jasmine white-floral",
         items: [
-            { rmSlug: "alcohol-denatured-96p", quantity: 25, use_size_calc: true },
+            { rmSlug: "alcohol-denatured-96p", quantity: 25, use_size_calc: false },
             { rmSlug: "jasmine-absolute-india", quantity: 1 },
             { rmSlug: "linalool-natural", quantity: 1.5 },
             { rmSlug: "galaxolide-50p", quantity: 1 },
@@ -247,7 +247,7 @@ const FG_RECIPES: RecipeSeed[] = [
         fgIdx: 8,
         description: "Extrait 50ml — amber midnight",
         items: [
-            { rmSlug: "alcohol-denatured-96p", quantity: 44, use_size_calc: true },
+            { rmSlug: "alcohol-denatured-96p", quantity: 44, use_size_calc: false },
             { rmSlug: "ambroxan-crystals", quantity: 0.6 },
             { rmSlug: "benzoin-resin-sumatra", quantity: 1.2 },
             { rmSlug: "cedarwood-oil-virginia", quantity: 1 },
@@ -257,7 +257,7 @@ const FG_RECIPES: RecipeSeed[] = [
         fgIdx: 9,
         description: "Body mist 150ml — fresh linen clean",
         items: [
-            { rmSlug: "alcohol-denatured-96p", quantity: 55, use_size_calc: true },
+            { rmSlug: "alcohol-denatured-96p", quantity: 55, use_size_calc: false },
             { rmSlug: "linalool-natural", quantity: 1.2 },
             { rmSlug: "citronellol", quantity: 0.5 },
             { rmSlug: "dipropylene-glycol", quantity: 8 },
@@ -267,7 +267,7 @@ const FG_RECIPES: RecipeSeed[] = [
         fgIdx: 10,
         description: "EDT 30ml — mango tropical",
         items: [
-            { rmSlug: "alcohol-denatured-96p", quantity: 25, use_size_calc: true },
+            { rmSlug: "alcohol-denatured-96p", quantity: 25, use_size_calc: false },
             { rmSlug: "bergamot-oil-italy", quantity: 1 },
             { rmSlug: "limonene-d", quantity: 1.5 },
             { rmSlug: "eugenol-synthetic", quantity: 0.5 },
@@ -277,7 +277,7 @@ const FG_RECIPES: RecipeSeed[] = [
         fgIdx: 11,
         description: "EDP 100 ml — cool blue aquatic",
         items: [
-            { rmSlug: "alcohol-denatured-96p", quantity: 84, use_size_calc: true },
+            { rmSlug: "alcohol-denatured-96p", quantity: 84, use_size_calc: false },
             { rmSlug: "hedione", quantity: 3 },
             { rmSlug: "galaxolide-50p", quantity: 2 },
             { rmSlug: "citronellol", quantity: 1 },
@@ -287,7 +287,7 @@ const FG_RECIPES: RecipeSeed[] = [
         fgIdx: 12,
         description: "EDT 50ml — bamboo green",
         items: [
-            { rmSlug: "alcohol-denatured-96p", quantity: 42, use_size_calc: true },
+            { rmSlug: "alcohol-denatured-96p", quantity: 42, use_size_calc: false },
             { rmSlug: "geraniol-fine", quantity: 1 },
             { rmSlug: "galaxolide-50p", quantity: 1.5 },
             { rmSlug: "linalool-natural", quantity: 1 },
@@ -297,7 +297,7 @@ const FG_RECIPES: RecipeSeed[] = [
         fgIdx: 13,
         description: "Luxury 50ml — velvet musk",
         items: [
-            { rmSlug: "alcohol-denatured-96p", quantity: 43, use_size_calc: true },
+            { rmSlug: "alcohol-denatured-96p", quantity: 43, use_size_calc: false },
             { rmSlug: "musk-ketone", quantity: 1.5 },
             { rmSlug: "sandalwood-base", quantity: 1 },
             { rmSlug: "tonka-bean-absolute", quantity: 0.5 },
@@ -307,7 +307,7 @@ const FG_RECIPES: RecipeSeed[] = [
         fgIdx: 14,
         description: "Body mist 150ml — coconut beach",
         items: [
-            { rmSlug: "alcohol-denatured-96p", quantity: 55, use_size_calc: true },
+            { rmSlug: "alcohol-denatured-96p", quantity: 55, use_size_calc: false },
             { rmSlug: "coumarin-pure", quantity: 1.2 },
             { rmSlug: "vanillin-crystal", quantity: 0.8 },
             { rmSlug: "dipropylene-glycol", quantity: 7 },
@@ -317,7 +317,7 @@ const FG_RECIPES: RecipeSeed[] = [
         fgIdx: 15,
         description: "Extrait 50ml — sapphire noir deep blue",
         items: [
-            { rmSlug: "alcohol-denatured-96p", quantity: 44, use_size_calc: true },
+            { rmSlug: "alcohol-denatured-96p", quantity: 44, use_size_calc: false },
             { rmSlug: "musk-ketone", quantity: 1.5 },
             { rmSlug: "ambroxan-crystals", quantity: 0.4 },
             { rmSlug: "hedione", quantity: 2 },
@@ -327,7 +327,7 @@ const FG_RECIPES: RecipeSeed[] = [
         fgIdx: 16,
         description: "EDP 100 ml — peony pink floral",
         items: [
-            { rmSlug: "alcohol-denatured-96p", quantity: 80, use_size_calc: true },
+            { rmSlug: "alcohol-denatured-96p", quantity: 80, use_size_calc: false },
             { rmSlug: "geraniol-fine", quantity: 2 },
             { rmSlug: "rose-absolute-turkey", quantity: 1 },
             { rmSlug: "galaxolide-50p", quantity: 2.5 },
@@ -337,7 +337,7 @@ const FG_RECIPES: RecipeSeed[] = [
         fgIdx: 17,
         description: "EDT 50ml — cedar woody",
         items: [
-            { rmSlug: "alcohol-denatured-96p", quantity: 42, use_size_calc: true },
+            { rmSlug: "alcohol-denatured-96p", quantity: 42, use_size_calc: false },
             { rmSlug: "cedarwood-oil-virginia", quantity: 2 },
             { rmSlug: "vetiver-oil-java", quantity: 1 },
             { rmSlug: "sandalwood-base", quantity: 1 },
@@ -356,7 +356,7 @@ const FG_RECIPES: RecipeSeed[] = [
         fgIdx: 19,
         description: "Luxury 100ml — golden oud rich",
         items: [
-            { rmSlug: "alcohol-denatured-96p", quantity: 80, use_size_calc: true },
+            { rmSlug: "alcohol-denatured-96p", quantity: 80, use_size_calc: false },
             { rmSlug: "oud-oil-indonesia", quantity: 2.5 },
             { rmSlug: "benzoin-resin-sumatra", quantity: 1.5 },
             { rmSlug: "sandalwood-base", quantity: 2 },
@@ -385,7 +385,7 @@ const FG_RECIPES: RecipeSeed[] = [
         fgIdx: 22,
         description: "EDP 100ml — hibiscus bloom",
         items: [
-            { rmSlug: "alcohol-denatured-96p", quantity: 80, use_size_calc: true },
+            { rmSlug: "alcohol-denatured-96p", quantity: 80, use_size_calc: false },
             { rmSlug: "jasmine-absolute-india", quantity: 2 },
             { rmSlug: "rose-absolute-turkey", quantity: 1 },
             { rmSlug: "galaxolide-50p", quantity: 2 },
@@ -395,7 +395,7 @@ const FG_RECIPES: RecipeSeed[] = [
         fgIdx: 23,
         description: "Cologne 100ml — dark vetiver",
         items: [
-            { rmSlug: "alcohol-denatured-96p", quantity: 85, use_size_calc: true },
+            { rmSlug: "alcohol-denatured-96p", quantity: 85, use_size_calc: false },
             { rmSlug: "vetiver-oil-java", quantity: 2.5 },
             { rmSlug: "cedarwood-oil-virginia", quantity: 1.5 },
             { rmSlug: "musk-ketone", quantity: 1 },
@@ -405,7 +405,7 @@ const FG_RECIPES: RecipeSeed[] = [
         fgIdx: 24,
         description: "EDT 50ml — caramel vanilla",
         items: [
-            { rmSlug: "alcohol-denatured-96p", quantity: 42, use_size_calc: true },
+            { rmSlug: "alcohol-denatured-96p", quantity: 42, use_size_calc: false },
             { rmSlug: "vanillin-crystal", quantity: 2 },
             { rmSlug: "coumarin-pure", quantity: 1 },
             { rmSlug: "tonka-bean-absolute", quantity: 0.8 },
