@@ -22,10 +22,7 @@ function row(monthly: Partial<ResponseForecastRmDTO["monthly_data"][number]>): R
             },
         ],
         safety_stock_summary: null,
-        recipe_forecast_needed: 0,
-        recipe_recommendation_qty: 0,
         recipe_safety_stock_avg: 0,
-        recipe_source_fg_count: 0,
     };
 }
 

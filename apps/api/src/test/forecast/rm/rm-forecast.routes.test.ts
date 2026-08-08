@@ -11,6 +11,7 @@ import {
 import { z } from "zod";
 import { GLOBAL_FORECAST_RM_RUN_LOCK_KEY, getForecastRmRunQueue } from "../../../modules/application/forecast/rm/run/queue/run.queue.js";
 import { redisClient } from "../../../config/redis.js";
+import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 
 let superToken: string;
 let noPermToken: string;
@@ -113,7 +114,7 @@ async function seedRecipeLinkedRm(suffix: string, opts: {
     useSizeCalc?: boolean;
     fgDeleted?: boolean;
     fgIsOthers?: boolean;
-    fgStatus?: "ACTIVE" | "INACTIVE";
+    fgStatus?: "ACTIVE" | "PENDING";
     quantity?: number;
     seedOwnRmIssuance?: boolean;
 } = {}) {
@@ -151,8 +152,8 @@ async function seedRecipeLinkedRm(suffix: string, opts: {
     return { rm, fg };
 }
 
-function findRow(items: unknown[], rmSlug: string) {
-    return (items as { rm_slug: string }[]).find((i) => i.rm_slug === rmSlug);
+function findRow(items: unknown[], rmSlug: string): ResponseForecastRmDTO | undefined {
+    return (items as ResponseForecastRmDTO[]).find((i) => i.rm_slug === rmSlug);
 }
 
 describe("forecast RM route authentication and authorization matrix", () => {
@@ -226,67 +227,59 @@ describe("PATCH /api/app/forecast/rm/finalize", () => {
     });
 });
 
-describe("GET /api/app/forecast/rm — recipe-based recommendation columns", () => {
-    test("explodes FG ACT history through the recipe with default params (3-month avg, horizon 1)", async () => {
-        const { rm } = await seedRecipeLinkedRm("EXPL-A", { quantity: 2 });
+describe("GET /api/app/forecast/rm — BOM-based sales history and safety avg", () => {
+    test("explodes FG ACT history through the recipe for the Riwayat Pemakaian column", async () => {
+        const { rm } = await seedRecipeLinkedRm("BOM-A", { quantity: 2 });
         const res = await app.request("/api/app/forecast/rm?start_month=1&start_year=2026", { headers: auth(readToken) });
         expect(res.status).toBe(200);
         const body = await res.json();
         const row = findRow(body.data.items, rm.slug);
-        expect(row?.recipe_forecast_needed).toBeCloseTo(422, 5);
-        expect(row?.recipe_recommendation_qty).toBeCloseTo(422, 5);
-        expect(row?.recipe_source_fg_count).toBe(1);
+        // FG issuance 2025: qty 200 + month → month 12 = 212, month 11 = 211,
+        // month 10 = 210; recipe qty 2 → RM BOM sales 424 / 422 / 420.
+        expect(row?.sales_history[0]!.actual_sales).toBeCloseTo(420, 5);
+        expect(row?.sales_history[1]!.actual_sales).toBeCloseTo(422, 5);
+        expect(row?.sales_history[2]!.actual_sales).toBeCloseTo(424, 5);
     });
 
-    test("applies the use_size_calc multiplier (fg.size.size)", async () => {
-        const { rm } = await seedRecipeLinkedRm("EXPL-SIZE", { quantity: 1, useSizeCalc: true });
+    test("applies the use_size_calc multiplier (fg.size.size) in the BOM sales", async () => {
+        const { rm } = await seedRecipeLinkedRm("BOM-SIZE", { quantity: 1, useSizeCalc: true });
         const res = await app.request("/api/app/forecast/rm?start_month=1&start_year=2026", { headers: auth(readToken) });
         const body = await res.json();
         const row = findRow(body.data.items, rm.slug);
-        expect(row?.recipe_forecast_needed).toBeCloseTo(211 * RECIPE_SIZE, 5);
+        expect(row?.sales_history[2]!.actual_sales).toBeCloseTo(212 * RECIPE_SIZE, 5);
     });
 
-    test("excludes a deleted FG from the explosion", async () => {
-        const { rm } = await seedRecipeLinkedRm("EXPL-DEL", { fgDeleted: true });
+    test("excludes a deleted FG from the BOM sales", async () => {
+        const { rm } = await seedRecipeLinkedRm("BOM-DEL", { fgDeleted: true });
         const res = await app.request("/api/app/forecast/rm?start_month=1&start_year=2026", { headers: auth(readToken) });
         const body = await res.json();
         const row = findRow(body.data.items, rm.slug);
-        expect(row?.recipe_forecast_needed).toBe(0);
-        expect(row?.recipe_source_fg_count).toBe(0);
+        expect(row?.sales_history[0]!.actual_sales).toBe(0);
     });
 
-    test("excludes an is_others FG from the explosion", async () => {
-        const { rm } = await seedRecipeLinkedRm("EXPL-OTH", { fgIsOthers: true });
+    test("excludes an is_others FG from the BOM sales", async () => {
+        const { rm } = await seedRecipeLinkedRm("BOM-OTH", { fgIsOthers: true });
         const res = await app.request("/api/app/forecast/rm?start_month=1&start_year=2026", { headers: auth(readToken) });
         const body = await res.json();
         const row = findRow(body.data.items, rm.slug);
-        expect(row?.recipe_forecast_needed).toBe(0);
+        expect(row?.sales_history[0]!.actual_sales).toBe(0);
     });
 
-    test("RM with no recipe linkage returns all-zero recipe fields", async () => {
+    test("RM with no recipe linkage returns zero BOM sales and zero safety avg", async () => {
         const rm = await seedRmWithHistory("NORECIPE");
         const res = await app.request("/api/app/forecast/rm?start_month=1&start_year=2026", { headers: auth(readToken) });
         const body = await res.json();
         const row = findRow(body.data.items, rm.slug);
-        expect(row?.recipe_forecast_needed).toBe(0);
-        expect(row?.recipe_recommendation_qty).toBe(0);
-        expect(row?.recipe_source_fg_count).toBe(0);
+        expect(row?.sales_history[0]!.actual_sales).toBe(0);
+        expect(row?.recipe_safety_stock_avg).toBe(0);
     });
 
-    test("honors custom recipe_sales_months and recipe_horizon_months", async () => {
-        const { rm } = await seedRecipeLinkedRm("EXPL-PARAM", { quantity: 1 });
-        const res = await app.request("/api/app/forecast/rm?start_month=1&start_year=2026&recipe_sales_months=2&recipe_horizon_months=3", { headers: auth(readToken) });
-        const body = await res.json();
-        const row = findRow(body.data.items, rm.slug);
-        expect(row?.recipe_forecast_needed).toBeCloseTo(634.5, 5);
-    });
-
-    test("recipe_safety_stock_avg is the RM's own 4-month issuance average and does not affect recipe_recommendation_qty", async () => {
-        const { rm } = await seedRecipeLinkedRm("EXPL-SS", { quantity: 0, seedOwnRmIssuance: true });
+    test("recipe_safety_stock_avg is the BOM 4-month average, independent of the RM's own RMIssuance", async () => {
+        const { rm } = await seedRecipeLinkedRm("SS-BOM", { quantity: 3, seedOwnRmIssuance: true });
         const res = await app.request("/api/app/forecast/rm?start_month=1&start_year=2026", { headers: auth(readToken) });
         const body = await res.json();
         const row = findRow(body.data.items, rm.slug);
-        expect(row?.recipe_safety_stock_avg).toBeCloseTo(110.5, 5);
-        expect(row?.recipe_recommendation_qty).toBe(0);
+        // FG issuance 2025 last 4 months: 209+210+211+212 = 842; quantity 3 → 2526 / 4 = 631.5
+        expect(row?.recipe_safety_stock_avg).toBeCloseTo(631.5, 5);
     });
 });

@@ -20,10 +20,11 @@ export type ForecastRmRunDb = Pick<
     PrismaClient,
     | "forecastSetting"
     | "rawMaterial"
-    | "rMIssuance"
     | "rMStock"
     | "rMForecast"
     | "supplierMaterial"
     | "rawMaterialForecastParam"
+    | "fGRecipeItem"
+    | "fGIssuance"
     | "$transaction"
 >;

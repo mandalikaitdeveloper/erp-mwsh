@@ -16,12 +16,12 @@ describe("forecastRmService", () => {
         expect(apiFetchMock).toHaveBeenCalledWith("/forecast/rm", expect.objectContaining({ searchParams: expect.any(Object) }));
     });
 
-    test("list() forwards recipe_sales_months and recipe_horizon_months to the query string", async () => {
+    test("list() does not forward the removed recipe params", async () => {
         apiFetchMock.mockResolvedValue({ items: [], total: 0, page: 1, take: 25, query: {} } as never);
-        await forecastRmService.list({ page: 1, take: 25, recipe_sales_months: 6, recipe_horizon_months: 2 });
+        await forecastRmService.list({ page: 1, take: 25 } as never);
         expect(apiFetchMock).toHaveBeenCalledWith(
             "/forecast/rm",
-            expect.objectContaining({ searchParams: expect.objectContaining({ recipe_sales_months: 6, recipe_horizon_months: 2 }) }),
+            expect.objectContaining({ searchParams: expect.not.objectContaining({ recipe_sales_months: expect.anything(), recipe_horizon_months: expect.anything() }) }),
         );
     });
 

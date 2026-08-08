@@ -142,20 +142,6 @@ export function ForecastRmList() {
                                     <SelectContent>{Array.from({ length: 12 }, (_, i) => i + 1).map((h) => <SelectItem key={h} value={String(h)}>{h} Bulan</SelectItem>)}</SelectContent>
                                 </Select>
                             </div>
-                            <div className="w-full sm:w-36">
-                                <Label className="mb-1 block uppercase text-[10px] font-extrabold text-muted-foreground">Bulan Sales (Resep)</Label>
-                                <Select value={String(table.recipeSalesMonths)} onValueChange={(v) => table.setRecipeSalesMonths(Number(v))}>
-                                    <SelectTrigger className="h-9 w-full bg-card text-xs font-bold"><SelectValue /></SelectTrigger>
-                                    <SelectContent>{Array.from({ length: 12 }, (_, i) => i + 1).map((m) => <SelectItem key={m} value={String(m)}>{m} Bulan</SelectItem>)}</SelectContent>
-                                </Select>
-                            </div>
-                            <div className="w-full sm:w-36">
-                                <Label className="mb-1 block uppercase text-[10px] font-extrabold text-muted-foreground">Horizon Resep</Label>
-                                <Select value={String(table.recipeHorizonMonths)} onValueChange={(v) => table.setRecipeHorizonMonths(Number(v))}>
-                                    <SelectTrigger className="h-9 w-full bg-card text-xs font-bold"><SelectValue /></SelectTrigger>
-                                    <SelectContent>{Array.from({ length: 12 }, (_, i) => i + 1).map((h) => <SelectItem key={h} value={String(h)}>{h} Bulan</SelectItem>)}</SelectContent>
-                                </Select>
-                            </div>
                         </div>
                     </div>
                 </CardHeader>

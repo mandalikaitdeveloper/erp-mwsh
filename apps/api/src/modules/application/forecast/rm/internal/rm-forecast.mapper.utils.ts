@@ -4,7 +4,6 @@ import type {
     ForecastRmPeriod,
     SalesHistoryTuple,
     SelectedRM,
-    RecipeExplosionRow,
 } from "./rm-forecast.types.shared.js";
 
 export type RMForecastRow = Prisma.RMForecastGetPayload<object>;
@@ -49,7 +48,6 @@ export function buildForecastRmResponse(
     salesHistory: SalesHistoryTuple,
     currentStock: number,
     leadTime: number | null,
-    recipeExplosion: RecipeExplosionRow,
     recipeSafetyStockAvg: number,
 ): ResponseForecastRmDTO {
     const monthly_data: ResponseForecastRmDTO["monthly_data"] = monthsWindow.map((m) => {
@@ -119,9 +117,6 @@ export function buildForecastRmResponse(
                   last_updated: anchorSs.updated_at,
               }
             : null,
-        recipe_forecast_needed: recipeExplosion.forecast_needed,
-        recipe_recommendation_qty: Math.max(0, recipeExplosion.forecast_needed - currentStock),
         recipe_safety_stock_avg: recipeSafetyStockAvg,
-        recipe_source_fg_count: recipeExplosion.source_fg_count,
     };
 }

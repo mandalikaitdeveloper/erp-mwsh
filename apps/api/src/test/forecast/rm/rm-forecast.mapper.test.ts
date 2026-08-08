@@ -46,17 +46,14 @@ describe("buildForecastRmResponse", () => {
             ],
             0,
             null,
-            { forecast_needed: 0, source_fg_count: 0 },
-            0,
+            30,
         );
         expect(response.z_value).toBe(1.65);
         expect(response.lead_time).toBeNull();
-        expect(response.recipe_forecast_needed).toBe(0);
-        expect(response.recipe_recommendation_qty).toBe(0);
-        expect(response.recipe_source_fg_count).toBe(0);
+        expect(response.recipe_safety_stock_avg).toBe(30);
     });
 
-    test("recipe_recommendation_qty floors at 0 when current_stock exceeds forecast_needed", () => {
+    test("carries the recipe_safety_stock_avg (BOM 4-month avg) into the response", () => {
         const rm: SelectedRM = {
             id: "rm-2",
             slug: "kain-linen",
@@ -76,12 +73,8 @@ describe("buildForecastRmResponse", () => {
             ],
             500,
             null,
-            { forecast_needed: 100, source_fg_count: 2 },
-            30,
+            55.5,
         );
-        expect(response.recipe_forecast_needed).toBe(100);
-        expect(response.recipe_recommendation_qty).toBe(0);
-        expect(response.recipe_safety_stock_avg).toBe(30);
-        expect(response.recipe_source_fg_count).toBe(2);
+        expect(response.recipe_safety_stock_avg).toBe(55.5);
     });
 });

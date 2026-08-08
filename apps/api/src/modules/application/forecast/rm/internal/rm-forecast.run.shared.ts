@@ -29,6 +29,7 @@ import {
     type SelectedRM,
 } from "./rm-forecast.types.shared.js";
 import type { ForecastRmRunDb } from "./rm-forecast.db.shared.js";
+import { fetchBomSalesMap } from "./rm-forecast.bom.shared.js";
 
 export type RunForecastRmRequest = Pick<
     RequestForecastRmDTO,
@@ -216,7 +217,7 @@ export const resolveEmptyBatchOutcome = ({
     );
     const message = allRatioOverflow
         ? `Semua RM dilewati karena system ratio di luar batas ${SYSTEM_RATIO_MIN} sampai ${SYSTEM_RATIO_MAX} (${skippedRmIds.length} RM)`
-        : `Tidak ada data issuance pada bulan anchor ${anchor.month}/${anchor.year}`;
+        : `Tidak ada penjualan RM dari BOM (anchor ${anchor.month}/${anchor.year})`;
 
     if (isTargetedRun) throw new BadRequestError(message);
 
@@ -510,17 +511,7 @@ export const runRmForecast = async (
 
     const [issuanceRows, currentStockRows, existingForecasts, setting, preferredSuppliers, forecastParams] =
         await Promise.all([
-            db.rMIssuance.groupBy({
-                by: ["rm_id", "year", "month"] as ["rm_id", "year", "month"],
-                _sum: { qty: true },
-                where: {
-                    rm_id: { in: rmIds },
-                    OR: histPeriods.map((p) => ({
-                        year: p.year,
-                        month: p.month,
-                    })),
-                },
-            }),
+            fetchBomSalesMap(db, rmIds, histPeriods),
             db.rMStock.groupBy({
                 by: ["rm_id"] as ["rm_id"],
                 _sum: { qty: true },
@@ -553,10 +544,7 @@ export const runRmForecast = async (
             }),
         ]);
 
-    const issuanceMap = new Map<string, number>();
-    for (const row of issuanceRows) {
-        issuanceMap.set(`${row.rm_id}|${row.year}|${row.month}`, Number(row._sum.qty ?? 0));
-    }
+    const issuanceMap = issuanceRows;
     const stockMap = new Map<string, number>(
         currentStockRows.map((r) => [r.rm_id, Number(r._sum.qty ?? 0)] as [string, number]),
     );

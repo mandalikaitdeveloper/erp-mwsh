@@ -195,7 +195,7 @@ describe("resolveEmptyBatchOutcome", () => {
                 skippedReasons,
                 anchor,
             }),
-        ).toThrow("Tidak ada data issuance pada bulan anchor 1/2026");
+        ).toThrow("Tidak ada penjualan RM dari BOM (anchor 1/2026)");
     });
 
     test("targeted run: throws when the single requested RM has ratio out of range", () => {

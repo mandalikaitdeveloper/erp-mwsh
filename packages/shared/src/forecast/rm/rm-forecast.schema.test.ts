@@ -44,10 +44,7 @@ describe("Forecast RM contracts", () => {
       add_ss_ratio: 0,
       monthly_data: [],
       safety_stock_summary: null,
-      recipe_forecast_needed: 0,
-      recipe_recommendation_qty: 0,
       recipe_safety_stock_avg: 0,
-      recipe_source_fg_count: 0,
     };
     expect(
       ResponseForecastRmSchema.safeParse({
@@ -85,7 +82,7 @@ describe("Forecast RM contracts", () => {
     expect(QueryForecastRmSchema.safeParse({ page: 1, take: 25, sortBy: "code" }).success).toBe(true);
   });
 
-  test("ResponseForecastRmSchema requires the recipe-recommendation fields", () => {
+  test("ResponseForecastRmSchema requires the recipe_safety_stock_avg field", () => {
     const base = {
       rm_slug: "kain-katun",
       rm_code: null,
@@ -110,17 +107,15 @@ describe("Forecast RM contracts", () => {
     expect(
       ResponseForecastRmSchema.safeParse({
         ...base,
-        recipe_forecast_needed: 120,
-        recipe_recommendation_qty: 20,
         recipe_safety_stock_avg: 55.5,
-        recipe_source_fg_count: 2,
       }).success,
     ).toBe(true);
   });
 
-  test("QueryForecastRmSchema accepts recipe_sales_months and recipe_horizon_months in range 1-12", () => {
-    expect(QueryForecastRmSchema.safeParse({ recipe_sales_months: 3, recipe_horizon_months: 1 }).success).toBe(true);
-    expect(QueryForecastRmSchema.safeParse({ recipe_sales_months: 0 }).success).toBe(false);
-    expect(QueryForecastRmSchema.safeParse({ recipe_horizon_months: 13 }).success).toBe(false);
+  test("QueryForecastRmSchema strips recipe_sales_months/recipe_horizon_months (no longer valid params)", () => {
+    const parsed = QueryForecastRmSchema.safeParse({ recipe_sales_months: 3, recipe_horizon_months: 1 });
+    expect(parsed.success).toBe(true);
+    expect(parsed.success && "recipe_sales_months" in parsed.data).toBe(false);
+    expect(parsed.success && "recipe_horizon_months" in parsed.data).toBe(false);
   });
 });

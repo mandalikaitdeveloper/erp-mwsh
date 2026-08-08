@@ -9,18 +9,16 @@ import type {
 import type { ForecastRmReadDb } from "./rm-forecast.db.shared.js";
 import {
     buildForecastRmResponse,
-    buildSalesHistoryMap,
     type RMSafetyStockRow,
 } from "./rm-forecast.mapper.utils.js";
+import { fetchBomSalesMap } from "./rm-forecast.bom.shared.js";
 import { monthDate, shiftMonth } from "../../internal/forecast.period.utils.js";
 import {
     RM_SELECT,
     ZERO_SALES_HISTORY,
-    ZERO_RECIPE_EXPLOSION,
     type ForecastRmPeriod,
     type SalesHistoryTuple,
     type SelectedRM,
-    type RecipeExplosionRow,
 } from "./rm-forecast.types.shared.js";
 
 const DEFAULT_FORECAST_HORIZON = 4;
@@ -55,73 +53,6 @@ const fetchLeadTimeMap = async (
     return map;
 };
 
-const fetchRecipeExplosion = async (
-    db: ForecastRmReadDb,
-    rmIds: string[],
-    anchorYear: number,
-    anchorMonth: number,
-    salesMonths: number,
-    horizonMonths: number,
-): Promise<Map<string, RecipeExplosionRow>> => {
-    if (rmIds.length === 0) return new Map();
-
-    const recipeItems = await db.fGRecipeItem.findMany({
-        where: {
-            rm_id: { in: rmIds },
-            recipe: { fg: { deleted_at: null, is_others: false, status: "ACTIVE" } },
-        },
-        select: {
-            rm_id: true,
-            fg_id: true,
-            quantity: true,
-            use_size_calc: true,
-            recipe: { select: { fg: { select: { size: { select: { size: true } } } } } },
-        },
-    });
-    if (recipeItems.length === 0) return new Map();
-
-    const fgIds = [...new Set(recipeItems.map((item) => item.fg_id))];
-    const salesPeriods = Array.from({ length: salesMonths }, (_, i) =>
-        shiftMonth(anchorYear, anchorMonth, -(i + 1)),
-    );
-    const issuanceRows = await db.fGIssuance.groupBy({
-        by: ["fg_id", "year", "month"] as ["fg_id", "year", "month"],
-        _sum: { qty: true },
-        where: {
-            fg_id: { in: fgIds },
-            OR: salesPeriods.map((period) => ({ year: period.year, month: period.month })),
-        },
-    });
-    const issuanceSumByFg = new Map<string, number>();
-    for (const row of issuanceRows) {
-        issuanceSumByFg.set(row.fg_id, (issuanceSumByFg.get(row.fg_id) ?? 0) + Number(row._sum.qty ?? 0));
-    }
-    const avgFgMonthly = new Map<string, number>();
-    for (const fgId of fgIds) {
-        avgFgMonthly.set(fgId, (issuanceSumByFg.get(fgId) ?? 0) / salesMonths);
-    }
-
-    const result = new Map<string, RecipeExplosionRow>();
-    const sourceFgByRm = new Map<string, Set<string>>();
-    for (const item of recipeItems) {
-        const avgMonthly = avgFgMonthly.get(item.fg_id) ?? 0;
-        const sizeMultiplier = item.use_size_calc ? (item.recipe.fg.size?.size ?? 1) : 1;
-        const contribution = avgMonthly * Number(item.quantity) * sizeMultiplier * horizonMonths;
-
-        const existing = result.get(item.rm_id) ?? { forecast_needed: 0, source_fg_count: 0 };
-        existing.forecast_needed += contribution;
-        result.set(item.rm_id, existing);
-
-        const fgSet = sourceFgByRm.get(item.rm_id) ?? new Set<string>();
-        fgSet.add(item.fg_id);
-        sourceFgByRm.set(item.rm_id, fgSet);
-    }
-    for (const [rmId, fgSet] of sourceFgByRm) {
-        result.get(rmId)!.source_fg_count = fgSet.size;
-    }
-    return result;
-};
-
 const fetchRmAvg4Sales = async (
     db: ForecastRmReadDb,
     rmIds: string[],
@@ -130,21 +61,14 @@ const fetchRmAvg4Sales = async (
 ): Promise<Map<string, number>> => {
     if (rmIds.length === 0) return new Map();
     const periods = Array.from({ length: 4 }, (_, i) => shiftMonth(anchorYear, anchorMonth, -(i + 1)));
-    const rows = await db.rMIssuance.groupBy({
-        by: ["rm_id", "year", "month"] as ["rm_id", "year", "month"],
-        _sum: { qty: true },
-        where: {
-            rm_id: { in: rmIds },
-            OR: periods.map((period) => ({ year: period.year, month: period.month })),
-        },
-    });
-    const sumByRm = new Map<string, number>();
-    for (const row of rows) {
-        sumByRm.set(row.rm_id, (sumByRm.get(row.rm_id) ?? 0) + Number(row._sum.qty ?? 0));
-    }
+    const bomMap = await fetchBomSalesMap(db, rmIds, periods);
     const result = new Map<string, number>();
     for (const rmId of rmIds) {
-        result.set(rmId, (sumByRm.get(rmId) ?? 0) / 4);
+        const total = periods.reduce(
+            (acc, p) => acc + (bomMap.get(`${rmId}|${p.year}|${p.month}`) ?? 0),
+            0,
+        );
+        result.set(rmId, total / 4);
     }
     return result;
 };
@@ -161,18 +85,19 @@ const fetchSalesHistory = async (
         shiftMonth(startYear, startMonth, -1),
     ];
     if (rmIds.length === 0) return new Map();
-    const rows = await db.rMIssuance.groupBy({
-        by: ["rm_id", "year", "month"] as ["rm_id", "year", "month"],
-        _sum: { qty: true },
-        where: {
-            rm_id: { in: rmIds },
-            OR: periods.map((period) => ({
-                year: period.year,
+    const bomMap = await fetchBomSalesMap(db, rmIds, periods);
+    const result = new Map<string, SalesHistoryTuple>();
+    for (const rmId of rmIds) {
+        result.set(
+            rmId,
+            periods.map((period) => ({
                 month: period.month,
-            })),
-        },
-    });
-    return buildSalesHistoryMap(rmIds, periods, rows);
+                year: period.year,
+                actual_sales: bomMap.get(`${rmId}|${period.year}|${period.month}`) ?? 0,
+            })) as SalesHistoryTuple,
+        );
+    }
+    return result;
 };
 
 export const getForecastRm = async (
@@ -269,7 +194,7 @@ export const getForecastRm = async (
         month: m.month,
     }));
 
-    const [forecasts, safetyStocks, currentStockRows, salesHistoryMap, leadTimeMap, recipeExplosionMap, recipeAvg4Map] =
+    const [forecasts, safetyStocks, currentStockRows, salesHistoryMap, leadTimeMap, recipeAvg4Map] =
         await Promise.all([
             db.rMForecast.findMany({
                 where: {
@@ -299,7 +224,6 @@ export const getForecastRm = async (
             }),
             fetchSalesHistory(db, rmIds, anchorYear, anchorMonth),
             fetchLeadTimeMap(db, rmIds),
-            fetchRecipeExplosion(db, rmIds, anchorYear, anchorMonth, Number(query.recipe_sales_months ?? 3), Number(query.recipe_horizon_months ?? 1)),
             fetchRmAvg4Sales(db, rmIds, anchorYear, anchorMonth),
         ]);
 
@@ -330,7 +254,6 @@ export const getForecastRm = async (
             salesHistoryMap.get(rm.id) ?? ZERO_SALES_HISTORY,
             stockByRm.get(rm.id) ?? 0,
             leadTimeMap.get(rm.id) ?? null,
-            recipeExplosionMap.get(rm.id) ?? ZERO_RECIPE_EXPLOSION,
             recipeAvg4Map.get(rm.id) ?? 0,
         ),
     );
@@ -366,7 +289,7 @@ export const getForecastRmDetail = async (
         month: m.month,
     }));
 
-    const [forecasts, safetyStocks, currentStockRows, salesHistoryMap, leadTimeMap, recipeExplosionMap, recipeAvg4Map] =
+    const [forecasts, safetyStocks, currentStockRows, salesHistoryMap, leadTimeMap, recipeAvg4Map] =
         await Promise.all([
             db.rMForecast.findMany({
                 where: {
@@ -393,7 +316,6 @@ export const getForecastRmDetail = async (
             }),
             fetchSalesHistory(db, [rm_id], year, month),
             fetchLeadTimeMap(db, [rm_id]),
-            fetchRecipeExplosion(db, [rm_id], year, month, 3, 1),
             fetchRmAvg4Sales(db, [rm_id], year, month),
         ]);
 
@@ -410,7 +332,6 @@ export const getForecastRmDetail = async (
         salesHistoryMap.get(rm_id) ?? ZERO_SALES_HISTORY,
         Number(currentStockRows[0]?._sum.qty ?? 0),
         leadTimeMap.get(rm_id) ?? null,
-        recipeExplosionMap.get(rm_id) ?? ZERO_RECIPE_EXPLOSION,
         recipeAvg4Map.get(rm_id) ?? 0,
     );
 };

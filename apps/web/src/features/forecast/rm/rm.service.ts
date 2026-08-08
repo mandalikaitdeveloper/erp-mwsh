@@ -29,8 +29,6 @@ const toParams = (query: QueryForecastRmDTO): QueryParams => {
         start_year: parsed.start_year,
         month: parsed.month,
         year: parsed.year,
-        recipe_sales_months: parsed.recipe_sales_months,
-        recipe_horizon_months: parsed.recipe_horizon_months,
     };
 };
 

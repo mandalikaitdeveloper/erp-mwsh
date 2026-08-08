@@ -185,3 +185,84 @@ condition must be checked explicitly during the corresponding plan task, not ass
 - `use_size_calc` formula (`recipe.quantity × fg.size.size`) is confirmed by the stakeholder for
   this feature but not yet validated against production/domain documentation — recorded here as
   a documented assumption.
+
+---
+
+# Design Update v2 — 2026-08-08 (archived: BOM-exploded engine, recipe display columns removed)
+
+## Pivot decision (confirmed with stakeholder)
+
+After v1 landed (display-only `Kebutuhan (Resep)` / `Rekomendasi Beli` columns + `recipe_sales_months` /
+`recipe_horizon_months` filters), the user re-pivoted: the recipe recommendation approach as a
+**parallel display** was the wrong mental model. The BOM is now the **single source of truth for RM
+demand** across both the engine and the read-only columns:
+
+1. **Engine `runRmForecast` now derives sales history from the BOM**, not `RMIssuance`:
+   every RM's per-month `issuanceMap` value = Σ over its active FG recipes of
+   `FGIssuance.qty × recipe_item.quantity × (use_size_calc ? fg.size.size : 1)`. The anchor gate
+   (`NO_ANCHOR_ISSUANCE` skip) now keys off BOM sales > 0 in the anchor month.
+2. **Read path columns follow the same BOM source**: the "Riwayat Pemakaian" 3-month column and the
+   info-only `recipe_safety_stock_avg` (4-month avg) are computed from the BOM explosion, not from
+   the RM's own `RMIssuance`.
+3. **Removed from the UI/contract** (per user): the `Kebutuhan (Resep)` and `Rekomendasi Beli`
+   columns, and the `recipe_sales_months` / `recipe_horizon_months` filter params.
+4. **Kept**: the `Safety Stok (Avg 4Bln)` info column (`recipe_safety_stock_avg`), now BOM-based.
+5. FG scope for the explosion is unchanged: all ACTIVE, non-`is_others`, non-deleted FGs with a
+   recipe (same filter as v1's `fetchRecipeExplosion`).
+
+Deferred per stakeholder: the `Rekomendasi Beli` decision (independent purchase calc) is out of
+scope for now — "kita fokus ke Sales menggunakan Recipe dulu saja."
+
+## v2 contract delta
+
+**`QueryForecastRmSchema`** — removed:
+```ts
+recipe_sales_months: z.coerce.number().int().min(1).max(12).optional(),   // was default 3
+recipe_horizon_months: z.coerce.number().int().min(1).max(12).optional(), // was default 1
+```
+
+**`ResponseForecastRmSchema`** — removed three fields, kept one:
+```ts
+// removed:
+recipe_forecast_needed: z.number(),
+recipe_recommendation_qty: z.number(),
+recipe_source_fg_count: z.number().int().nonnegative(),
+// kept (now BOM-sourced):
+recipe_safety_stock_avg: z.number(),
+```
+
+## v2.1 Backend changes (implemented)
+
+| File | Change |
+|---|---|
+| `apps/api/.../rm/internal/rm-forecast.bom.shared.ts` (NEW) | `fetchBomSalesMap(db, rmIds, periods)` — one `FGRecipeItem.findMany` (FG join: ACTIVE, non-deleted, non-others), one distinct-fg `FGIssuance.groupBy`, returns `Map<"\`rm\`\|year\|month", number>`. No per-RM loop. |
+| `apps/api/.../rm/internal/rm-forecast.run.shared.ts` | `issuanceRows` now `fetchBomSalesMap(db, rmIds, histPeriods)` instead of `rMIssuance.groupBy`; engine preputation for anchor/history → BOM. Skip message reworded to `Tidak ada penjualan RM dari BOM (anchor …)`. |
+| `apps/api/.../rm/internal/rm-forecast.db.shared.ts` | `ForecastRmRunDb` swaps `rMIssuance` → `fGRecipeItem` + `fGIssuance`. `ForecastRmReadDb` unchanged (already had both). |
+| `apps/api/.../rm/internal/rm-forecast.read.shared.ts` | `fetchSalesHistory` and `fetchRmAvg4Sales` both call `fetchBomSalesMap`; `fetchRecipeExplosion` (unrelated to v2) removed. |
+| `apps/api/.../rm/internal/rm-forecast.mapper.utils.ts` | `buildForecastRmResponse` drops the `recipeExplosion` param/fields, keeps `recipeSafetyStockAvg`. |
+| `apps/api/.../rm/internal/rm-forecast.types.shared.ts` | `RecipeExplosionRow` / `ZERO_RECIPE_EXPLOSION` deleted. |
+
+## v2.2 Frontend changes (implemented)
+
+| File | Change |
+|---|---|
+| `apps/web/.../rm/components/columns.tsx` | Removed **Kebutuhan (Resep)** and **Rekomendasi Beli** columns; kept **Safety Stok (Avg 4Bln)** with a BOM-sourced formula caption. |
+| `apps/web/.../rm/components/index.tsx` | Removed the "Bulan Sales (Resep)" and "Horizon Resep" filter selects. |
+| `apps/web/.../rm/use.rm.ts` | `recipeSalesMonths` / `recipeHorizonMonths` state removed from table-state hook. |
+| `apps/web/.../rm/rm.queries.ts` | `normalizeForecastRmQuery` no longer defaulting those params. |
+| `apps/web/.../rm/rm.service.ts` | `toParams` no longer forwards those params. |
+
+## v2.3 Test delta
+
+- `packages/shared` schema tests now assert the removed outputs are statues stripped from the query
+  schema and absent from the response contract.
+- `apps/api` added `rm-forecast.bom.shared.test.ts` (explosion math, size multiplier, non-ACTIVE FG
+  exclusion, unknown RM) and route tests now assert BOM-backed `sales_history` + `recipe_safety_stock_avg`.
+  Engine skip-message assertion updated.
+- FE forecast/rm tests updated: columns/settr/home service/queries assertions reflect the removed
+  params and columns while keeping the safety-avg column.
+
+## v2.4 SOP Compliance delta
+
+Change is additive to repo SOP state established for v1 — no new migration (data source swap only),
+no new route, no new module. R001/F001 remain satisfied (explicit row/map types, no `any`).

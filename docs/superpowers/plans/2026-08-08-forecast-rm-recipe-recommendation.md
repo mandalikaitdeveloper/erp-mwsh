@@ -1287,3 +1287,42 @@ git commit -m "feat(forecast-rm): add recipe sales/horizon month filters to the 
 - **Spec coverage:** §4 (calculation) → Task 2 Steps 3-6; §5 (contract) → Task 1; §6 (backend files) → Task 2; §7 (frontend files) → Tasks 3-6; §8 (testing) → integrated into each task's Step 1/verification; §9-10 (SOP tables) → satisfied by the layer choices made in each task (no raw SQL, no new route, Prisma-only, `@erp/shared`-only schema); §11 (out of scope) → not implemented, matches this plan's file list exactly.
 - **Type consistency verified:** `RecipeExplosionRow` (Task 2 Step 4) is used identically in `rm-forecast.read.shared.ts` (Step 5) and `rm-forecast.mapper.utils.ts` (Step 6); `recipeSalesMonths`/`recipeHorizonMonths`/`setRecipeSalesMonths`/`setRecipeHorizonMonths` names introduced in Task 4 are the exact names consumed in Task 6.
 - **No placeholders:** every step above contains complete, runnable code — no "add error handling" or "similar to Task N" shorthand.
+
+---
+
+# Plan Update v2 — 2026-08-08 (BOM-exploded engine; recipe display columns removed)
+
+Supersedes Tasks 1–6's v1 recipe-recommendation contract. Implemented post-v1 per the "Design
+Update v2" appendix of the design spec. All v1 Tasks 3–6 UI/contract work done in earlier commits
+was reverted/re-plumbed as described below and committed.
+
+## What changed vs v1
+
+| Aspect | v1 (superseded) | v2 (implemented) |
+|---|---|---|
+| RM engine history/anchor | `RMIssuance.groupBy` | `fetchBomSalesMap` (FGIssuance × FGRecipe explode), same `issuanceMap` shape |
+| "Riwayat Pemakaian" column | RM's own `RMIssuance` | BOM explode (3 months) |
+| `recipe_safety_stock_avg` | RM's own `RMIssuance` 4-month avg | BOM explode 4-month avg |
+| `Kebutuhan (Resep)` column | present | removed |
+| `Rekomendasi Beli` column | present | removed |
+| `recipe_sales_months`/`recipe_horizon_months` filters | present | removed |
+
+## Tasks completed in v2
+
+- **v2 Task 1 (shared schema):** removed `recipe_sales_months`/`recipe_horizon_months` from
+  `QueryForecastRmSchema`; removed `recipe_forecast_needed`/`recipe_recommendation_qty`/
+  `recipe_source_fg_count` from `ResponseForecastRmSchema`; kept `recipe_safety_stock_avg`.
+  Schema tests updated (assert stripping of removed query params + absence of removed response fields).
+- **v2 Task 2 (backend):** new `rm-forecast.bom.shared.ts` (`fetchBomSalesMap`); `run.shared.ts`
+  engine now sources history/anchor from BOM; `read.shared.ts` sales-history + safety-avg from BOM;
+  `mapper.utils.ts` + `types.shared.ts` cleaned; `db.shared.ts` RunDB type swapped. New
+  `rm-forecast.bom.shared.test.ts` + routes, mapper, run tests updated.
+- **v2 Task 3 (frontend):** `columns.tsx` dropped the two recipe columns, kept Safety Stok (Avg 4Bln)
+  with BOM caption; `index.tsx` dropped the two selects; `use.rm.ts`/`rm.queries.ts`/`rm.service.ts`
+  dropped the params. FE forecast/rm tests updated.
+
+## Verification
+
+- `bun run check` (turbo): 16 arch tests pass.
+- API forecast test suite: 362 pass (incl. new BOM helper + updated route/mapper/run tests).
+- FE forecast/rm: 38 pass. Shared package: 8 pass.

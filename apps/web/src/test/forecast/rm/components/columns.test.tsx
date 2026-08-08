@@ -21,10 +21,7 @@ const rowData: ResponseForecastRmDTO = {
         { month: 1, year: 2026, base_forecast: 100, final_forecast: 100, trend: "STABLE", status: "DRAFT", is_actionable: true, additional_ratio: 0, safety_stock_ratio: 0, add_ss_ratio: 0, system_ratio: 0, model_used: "AUTO", actual_sales: null },
     ],
     safety_stock_summary: null,
-    recipe_forecast_needed: 422,
-    recipe_recommendation_qty: 372,
     recipe_safety_stock_avg: 55.5,
-    recipe_source_fg_count: 1,
 };
 
 function TestTable() {
@@ -77,41 +74,23 @@ describe("getForecastRmColumns", () => {
         expect(screen.queryByText("Nama FG")).toBeNull();
     });
 
-    test("renders the recipe-recommendation columns", () => {
+    test("renders the BOM safety avg column", () => {
         render(
             <QueryClientProvider client={new QueryClient()}>
                 <TestTable />
             </QueryClientProvider>,
         );
-        expect(screen.getByText("422")).toBeTruthy();
-        expect(screen.getByText("372")).toBeTruthy();
         expect(screen.getByText("56")).toBeTruthy();
+        expect(screen.getByText("Safety Stok (Avg 4Bln)")).toBeTruthy();
     });
 
-    test("renders '-' for recipe columns when the RM has no recipe linkage", () => {
-        function ZeroLinkageTable() {
-            const columns = getForecastRmColumns({ periods: [{ month: 1, year: 2026 }], onEditSafetyRatio: vi.fn(), onRunRow: vi.fn(), onResetRow: vi.fn() });
-            const zeroRow = { ...rowData, recipe_forecast_needed: 0, recipe_recommendation_qty: 0, recipe_source_fg_count: 0 };
-            const table = useReactTable({ data: [zeroRow], columns, getCoreRowModel: getCoreRowModel() });
-            return (
-                <table>
-                    <tbody>
-                        {table.getRowModel().rows.map((row) => (
-                            <tr key={row.id}>
-                                {row.getVisibleCells().map((cell) => (
-                                    <td key={cell.id}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</td>
-                                ))}
-                            </tr>
-                        ))}
-                    </tbody>
-                </table>
-            );
-        }
+    test("does not render the removed recipe recommendation columns", () => {
         render(
             <QueryClientProvider client={new QueryClient()}>
-                <ZeroLinkageTable />
+                <TestTable />
             </QueryClientProvider>,
         );
-        expect(screen.getAllByText("-").length).toBeGreaterThanOrEqual(2);
+        expect(screen.queryByText("Kebutuhan (Resep)")).toBeNull();
+        expect(screen.queryByText("Rekomendasi Beli")).toBeNull();
     });
 });
