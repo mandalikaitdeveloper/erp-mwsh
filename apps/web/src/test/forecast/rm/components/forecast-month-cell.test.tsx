@@ -63,6 +63,10 @@ const row: ResponseForecastRmDTO = {
         mean_absolute_error: 5,
         last_updated: new Date("2026-01-01"),
     },
+    recipe_forecast_needed: 0,
+    recipe_recommendation_qty: 0,
+    recipe_safety_stock_avg: 0,
+    recipe_source_fg_count: 0,
 };
 
 describe("ForecastMonthCell (RM) tooltip", () => {

@@ -21,8 +21,10 @@ let finalizeToken: string;
 
 const ROUTE_ACTOR_EMAIL = "forecast-rm-route@test.local";
 const RM_PREFIX = "FC-RM-ROUTE-";
+const FG_PREFIX = "FC-RM-ROUTE-FG-";
 const CH_PREFIX = "FC_RM_ROUTE_";
 const SUPPLIER_PREFIX = "FC-RMS-";
+const RECIPE_SIZE = 88801;
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
 const json = (t: string) => ({ ...auth(t), "content-type": "application/json" });
 
@@ -60,6 +62,8 @@ async function cleanupRouteFixtures() {
     await prisma.rMStock.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
     await prisma.rawMaterialForecastParam.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
     await prisma.supplierMaterial.deleteMany({ where: { supplier: { code: { startsWith: SUPPLIER_PREFIX } } } });
+    await prisma.finishGood.deleteMany({ where: { code: { startsWith: FG_PREFIX } } });
+    await prisma.finishGoodSize.deleteMany({ where: { size: RECIPE_SIZE } });
     await prisma.rawMaterial.deleteMany({ where: { barcode: { startsWith: RM_PREFIX } } });
     await prisma.supplier.deleteMany({ where: { code: { startsWith: SUPPLIER_PREFIX } } });
     await prisma.issuanceChannel.deleteMany({ where: { code: { startsWith: CH_PREFIX } } });
@@ -103,6 +107,52 @@ async function seedRmWithHistory(suffix: string) {
         await prisma.rMIssuance.create({ data: { rm_id: rm.id, channel_id: channel.id, year: 2025, month: m, qty: 100 + m, created_by: ROUTE_ACTOR_EMAIL } });
     }
     return rm;
+}
+
+async function seedRecipeLinkedRm(suffix: string, opts: {
+    useSizeCalc?: boolean;
+    fgDeleted?: boolean;
+    fgIsOthers?: boolean;
+    fgStatus?: "ACTIVE" | "INACTIVE";
+    quantity?: number;
+    seedOwnRmIssuance?: boolean;
+} = {}) {
+    const rm = await prisma.rawMaterial.create({
+        data: { barcode: `${RM_PREFIX}${suffix}`, slug: `recipe-test-rm-${suffix}`, name: `Recipe RM ${suffix}`, is_others: false, updated_by: ROUTE_ACTOR_EMAIL },
+    });
+    const size = opts.useSizeCalc
+        ? await prisma.finishGoodSize.upsert({ where: { size: RECIPE_SIZE }, create: { size: RECIPE_SIZE }, update: {} })
+        : null;
+    const fg = await prisma.finishGood.create({
+        data: {
+            code: `${FG_PREFIX}${suffix}`,
+            slug: `${FG_PREFIX}${suffix}`.toLowerCase(),
+            name: `Recipe RT FG ${suffix}`,
+            status: opts.fgStatus ?? "ACTIVE",
+            deleted_at: opts.fgDeleted ? new Date() : null,
+            is_others: opts.fgIsOthers ?? false,
+            size_id: size?.id ?? null,
+            updated_by: ROUTE_ACTOR_EMAIL,
+        },
+    });
+    await prisma.fGRecipe.create({ data: { fg_id: fg.id, updated_by: ROUTE_ACTOR_EMAIL } });
+    await prisma.fGRecipeItem.create({
+        data: { fg_id: fg.id, rm_id: rm.id, quantity: opts.quantity ?? 2, use_size_calc: opts.useSizeCalc ?? false },
+    });
+    const channel = await prisma.issuanceChannel.create({ data: { code: `${CH_PREFIX}${suffix}`, name: `RT ${suffix}`, created_by: ROUTE_ACTOR_EMAIL } });
+    for (let m = 1; m <= 12; m++) {
+        await prisma.fGIssuance.create({ data: { fg_id: fg.id, channel_id: channel.id, year: 2025, month: m, qty: 200 + m, created_by: ROUTE_ACTOR_EMAIL } });
+    }
+    if (opts.seedOwnRmIssuance) {
+        for (let m = 1; m <= 12; m++) {
+            await prisma.rMIssuance.create({ data: { rm_id: rm.id, channel_id: channel.id, year: 2025, month: m, qty: 100 + m, created_by: ROUTE_ACTOR_EMAIL } });
+        }
+    }
+    return { rm, fg };
+}
+
+function findRow(items: unknown[], rmSlug: string) {
+    return (items as { rm_slug: string }[]).find((i) => i.rm_slug === rmSlug);
 }
 
 describe("forecast RM route authentication and authorization matrix", () => {
@@ -173,5 +223,70 @@ describe("PATCH /api/app/forecast/rm/finalize", () => {
             body: JSON.stringify({ month: 1, year: 2026 }),
         });
         expect(res.status).toBe(200);
+    });
+});
+
+describe("GET /api/app/forecast/rm — recipe-based recommendation columns", () => {
+    test("explodes FG ACT history through the recipe with default params (3-month avg, horizon 1)", async () => {
+        const { rm } = await seedRecipeLinkedRm("EXPL-A", { quantity: 2 });
+        const res = await app.request("/api/app/forecast/rm?start_month=1&start_year=2026", { headers: auth(readToken) });
+        expect(res.status).toBe(200);
+        const body = await res.json();
+        const row = findRow(body.data.items, rm.slug);
+        expect(row?.recipe_forecast_needed).toBeCloseTo(422, 5);
+        expect(row?.recipe_recommendation_qty).toBeCloseTo(422, 5);
+        expect(row?.recipe_source_fg_count).toBe(1);
+    });
+
+    test("applies the use_size_calc multiplier (fg.size.size)", async () => {
+        const { rm } = await seedRecipeLinkedRm("EXPL-SIZE", { quantity: 1, useSizeCalc: true });
+        const res = await app.request("/api/app/forecast/rm?start_month=1&start_year=2026", { headers: auth(readToken) });
+        const body = await res.json();
+        const row = findRow(body.data.items, rm.slug);
+        expect(row?.recipe_forecast_needed).toBeCloseTo(211 * RECIPE_SIZE, 5);
+    });
+
+    test("excludes a deleted FG from the explosion", async () => {
+        const { rm } = await seedRecipeLinkedRm("EXPL-DEL", { fgDeleted: true });
+        const res = await app.request("/api/app/forecast/rm?start_month=1&start_year=2026", { headers: auth(readToken) });
+        const body = await res.json();
+        const row = findRow(body.data.items, rm.slug);
+        expect(row?.recipe_forecast_needed).toBe(0);
+        expect(row?.recipe_source_fg_count).toBe(0);
+    });
+
+    test("excludes an is_others FG from the explosion", async () => {
+        const { rm } = await seedRecipeLinkedRm("EXPL-OTH", { fgIsOthers: true });
+        const res = await app.request("/api/app/forecast/rm?start_month=1&start_year=2026", { headers: auth(readToken) });
+        const body = await res.json();
+        const row = findRow(body.data.items, rm.slug);
+        expect(row?.recipe_forecast_needed).toBe(0);
+    });
+
+    test("RM with no recipe linkage returns all-zero recipe fields", async () => {
+        const rm = await seedRmWithHistory("NORECIPE");
+        const res = await app.request("/api/app/forecast/rm?start_month=1&start_year=2026", { headers: auth(readToken) });
+        const body = await res.json();
+        const row = findRow(body.data.items, rm.slug);
+        expect(row?.recipe_forecast_needed).toBe(0);
+        expect(row?.recipe_recommendation_qty).toBe(0);
+        expect(row?.recipe_source_fg_count).toBe(0);
+    });
+
+    test("honors custom recipe_sales_months and recipe_horizon_months", async () => {
+        const { rm } = await seedRecipeLinkedRm("EXPL-PARAM", { quantity: 1 });
+        const res = await app.request("/api/app/forecast/rm?start_month=1&start_year=2026&recipe_sales_months=2&recipe_horizon_months=3", { headers: auth(readToken) });
+        const body = await res.json();
+        const row = findRow(body.data.items, rm.slug);
+        expect(row?.recipe_forecast_needed).toBeCloseTo(634.5, 5);
+    });
+
+    test("recipe_safety_stock_avg is the RM's own 4-month issuance average and does not affect recipe_recommendation_qty", async () => {
+        const { rm } = await seedRecipeLinkedRm("EXPL-SS", { quantity: 0, seedOwnRmIssuance: true });
+        const res = await app.request("/api/app/forecast/rm?start_month=1&start_year=2026", { headers: auth(readToken) });
+        const body = await res.json();
+        const row = findRow(body.data.items, rm.slug);
+        expect(row?.recipe_safety_stock_avg).toBeCloseTo(110.5, 5);
+        expect(row?.recipe_recommendation_qty).toBe(0);
     });
 });

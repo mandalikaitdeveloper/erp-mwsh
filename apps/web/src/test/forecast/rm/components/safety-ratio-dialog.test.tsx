@@ -20,6 +20,10 @@ const row: ResponseForecastRmDTO = {
         { month: 1, year: 2026, base_forecast: 100, final_forecast: 100, trend: "STABLE", status: "DRAFT", is_actionable: true, additional_ratio: 0, safety_stock_ratio: 5, add_ss_ratio: 0, system_ratio: 0, model_used: "AUTO", actual_sales: null },
     ],
     safety_stock_summary: { safety_stock_quantity: 5, safety_stock_ratio: 5, mean_absolute_error: 1, last_updated: new Date() },
+    recipe_forecast_needed: 0,
+    recipe_recommendation_qty: 0,
+    recipe_safety_stock_avg: 0,
+    recipe_source_fg_count: 0,
 };
 
 function renderDialog() {

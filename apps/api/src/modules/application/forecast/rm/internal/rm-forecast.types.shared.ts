@@ -33,3 +33,13 @@ export const ZERO_SALES_HISTORY: SalesHistoryTuple = [
     { month: 0, year: 0, actual_sales: 0 },
     { month: 0, year: 0, actual_sales: 0 },
 ];
+
+export type RecipeExplosionRow = {
+    forecast_needed: number;
+    source_fg_count: number;
+};
+
+export const ZERO_RECIPE_EXPLOSION: RecipeExplosionRow = {
+    forecast_needed: 0,
+    source_fg_count: 0,
+};

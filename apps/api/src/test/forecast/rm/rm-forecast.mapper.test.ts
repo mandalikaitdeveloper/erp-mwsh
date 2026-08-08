@@ -46,8 +46,42 @@ describe("buildForecastRmResponse", () => {
             ],
             0,
             null,
+            { forecast_needed: 0, source_fg_count: 0 },
+            0,
         );
         expect(response.z_value).toBe(1.65);
         expect(response.lead_time).toBeNull();
+        expect(response.recipe_forecast_needed).toBe(0);
+        expect(response.recipe_recommendation_qty).toBe(0);
+        expect(response.recipe_source_fg_count).toBe(0);
+    });
+
+    test("recipe_recommendation_qty floors at 0 when current_stock exceeds forecast_needed", () => {
+        const rm: SelectedRM = {
+            id: "rm-2",
+            slug: "kain-linen",
+            barcode: null,
+            name: "Kain Linen",
+            forecast_param: null,
+        };
+        const response = buildForecastRmResponse(
+            rm,
+            [{ month: 1, year: 2026 }],
+            [],
+            new Map(),
+            [
+                { month: 11, year: 2025, actual_sales: 0 },
+                { month: 12, year: 2025, actual_sales: 0 },
+                { month: 1, year: 2026, actual_sales: 0 },
+            ],
+            500,
+            null,
+            { forecast_needed: 100, source_fg_count: 2 },
+            30,
+        );
+        expect(response.recipe_forecast_needed).toBe(100);
+        expect(response.recipe_recommendation_qty).toBe(0);
+        expect(response.recipe_safety_stock_avg).toBe(30);
+        expect(response.recipe_source_fg_count).toBe(2);
     });
 });
