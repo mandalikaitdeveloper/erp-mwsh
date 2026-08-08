@@ -45,4 +45,10 @@ describe("RecipeDialog", () => {
         expect(screen.queryByText(/Tambah Bahan Baku/i)).toBeNull();
         expect(screen.queryByRole("button", { name: /Simpan Resep/i })).toBeNull();
     });
+
+    it("shows the description field and an empty-state message when there are no items", () => {
+        renderDialog();
+        expect(screen.getByText(/Keterangan/i)).toBeDefined();
+        expect(screen.getByText(/Belum ada bahan baku/i)).toBeDefined();
+    });
 });
