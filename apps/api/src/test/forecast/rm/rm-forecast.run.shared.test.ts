@@ -198,6 +198,20 @@ describe("resolveEmptyBatchOutcome", () => {
         ).toThrow("Tidak ada penjualan RM dari BOM (anchor 1/2026)");
     });
 
+    test("targeted run: throws with the supplier message when the single requested RM lacks a preferred supplier", () => {
+        const skippedReasons = new Map<string, ForecastRmSkipReason>([
+            ["RM-001", "NO_PREFERRED_SUPPLIER"],
+        ]);
+        expect(() =>
+            resolveEmptyBatchOutcome({
+                isTargetedRun: true,
+                skippedRmIds: ["RM-001"],
+                skippedReasons,
+                anchor,
+            }),
+        ).toThrow("tidak ada supplier utama (preferred) dengan lead time");
+    });
+
     test("targeted run: throws when the single requested RM has ratio out of range", () => {
         const skippedReasons = new Map<string, ForecastRmSkipReason>([
             ["RM-001", "SYSTEM_RATIO_OUT_OF_RANGE"],

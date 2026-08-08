@@ -215,9 +215,14 @@ export const resolveEmptyBatchOutcome = ({
     const allRatioOverflow = skippedRmIds.every(
         (code) => skippedReasons.get(code) === "SYSTEM_RATIO_OUT_OF_RANGE",
     );
+    const allNoPreferredSupplier = skippedRmIds.every(
+        (code) => skippedReasons.get(code) === "NO_PREFERRED_SUPPLIER",
+    );
     const message = allRatioOverflow
         ? `Semua RM dilewati karena system ratio di luar batas ${SYSTEM_RATIO_MIN} sampai ${SYSTEM_RATIO_MAX} (${skippedRmIds.length} RM)`
-        : `Tidak ada penjualan RM dari BOM (anchor ${anchor.month}/${anchor.year})`;
+        : allNoPreferredSupplier
+          ? `Semua RM dilewati karena tidak ada supplier utama (preferred) dengan lead time (${skippedRmIds.length} RM)`
+          : `Tidak ada penjualan RM dari BOM (anchor ${anchor.month}/${anchor.year})`;
 
     if (isTargetedRun) throw new BadRequestError(message);
 
