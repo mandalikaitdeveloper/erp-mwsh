@@ -238,7 +238,7 @@ export function getForecastRmColumns({
                     />
                 </span>
             ),
-            cell: ({ row }) => <span className="font-mono text-sm tabular-nums">{row.original.total_forecast.toFixed(0)}</span>,
+            cell: ({ row }) => <span className="font-mono text-sm tabular-nums">{formatQty(row.original.total_forecast)}</span>,
         },
         {
             id: "safety_stock",
@@ -252,7 +252,7 @@ export function getForecastRmColumns({
                     />
                 </span>
             ),
-            cell: ({ row }) => <span className="font-mono text-sm tabular-nums">{row.original.safety_stock.toFixed(0)}</span>,
+            cell: ({ row }) => <span className="font-mono text-sm tabular-nums">{formatQty(row.original.safety_stock)}</span>,
         },
         {
             id: "total_demand",
@@ -266,12 +266,12 @@ export function getForecastRmColumns({
                     />
                 </span>
             ),
-            cell: ({ row }) => <span className="font-mono text-sm font-bold tabular-nums text-destructive">{row.original.total_demand.toFixed(0)}</span>,
+            cell: ({ row }) => <span className="font-mono text-sm font-bold tabular-nums text-destructive">{formatQty(row.original.total_demand)}</span>,
         },
         {
             id: "current_stock",
             header: () => <span className="text-[9px] uppercase">Stok</span>,
-            cell: ({ row }) => <span className="font-mono text-sm tabular-nums">{row.original.current_stock.toFixed(0)}</span>,
+            cell: ({ row }) => <span className="font-mono text-sm tabular-nums">{formatQty(row.original.current_stock)}</span>,
         },
         {
             id: "need_produce",
@@ -287,7 +287,7 @@ export function getForecastRmColumns({
             ),
             cell: ({ row }) => (
                 <span className="font-mono text-sm font-bold tabular-nums text-warning">
-                    {row.original.need_produce > 0 ? row.original.need_produce.toFixed(0) : "-"}
+                    {row.original.need_produce > 0 ? formatQty(row.original.need_produce) : "-"}
                 </span>
             ),
         },
@@ -303,7 +303,7 @@ export function getForecastRmColumns({
                     />
                 </span>
             ),
-            cell: ({ row }) => <span className="font-mono text-sm tabular-nums text-muted-foreground">{row.original.recipe_safety_stock_avg.toFixed(0)}</span>,
+            cell: ({ row }) => <span className="font-mono text-sm tabular-nums text-muted-foreground">{formatQty(row.original.recipe_safety_stock_avg)}</span>,
         },
         {
             id: "actions", header: "AKSI",
