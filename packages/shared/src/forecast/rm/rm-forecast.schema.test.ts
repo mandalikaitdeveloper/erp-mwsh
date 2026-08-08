@@ -44,6 +44,10 @@ describe("Forecast RM contracts", () => {
       add_ss_ratio: 0,
       monthly_data: [],
       safety_stock_summary: null,
+      recipe_forecast_needed: 0,
+      recipe_recommendation_qty: 0,
+      recipe_safety_stock_avg: 0,
+      recipe_source_fg_count: 0,
     };
     expect(
       ResponseForecastRmSchema.safeParse({
@@ -79,5 +83,44 @@ describe("Forecast RM contracts", () => {
 
   test("QueryForecastRmSchema mirrors QueryForecastSchema's shape", () => {
     expect(QueryForecastRmSchema.safeParse({ page: 1, take: 25, sortBy: "code" }).success).toBe(true);
+  });
+
+  test("ResponseForecastRmSchema requires the recipe-recommendation fields", () => {
+    const base = {
+      rm_slug: "kain-katun",
+      rm_code: null,
+      rm_name: "Kain Katun",
+      z_value: 1.65,
+      lead_time: 14,
+      current_stock: 100,
+      need_produce: 0,
+      total_forecast: 0,
+      safety_stock: 0,
+      total_demand: 0,
+      add_ss_ratio: 0,
+      sales_history: [
+        { month: 11, year: 2025, actual_sales: 0 },
+        { month: 12, year: 2025, actual_sales: 0 },
+        { month: 1, year: 2026, actual_sales: 0 },
+      ],
+      monthly_data: [],
+      safety_stock_summary: null,
+    };
+    expect(ResponseForecastRmSchema.safeParse(base).success).toBe(false);
+    expect(
+      ResponseForecastRmSchema.safeParse({
+        ...base,
+        recipe_forecast_needed: 120,
+        recipe_recommendation_qty: 20,
+        recipe_safety_stock_avg: 55.5,
+        recipe_source_fg_count: 2,
+      }).success,
+    ).toBe(true);
+  });
+
+  test("QueryForecastRmSchema accepts recipe_sales_months and recipe_horizon_months in range 1-12", () => {
+    expect(QueryForecastRmSchema.safeParse({ recipe_sales_months: 3, recipe_horizon_months: 1 }).success).toBe(true);
+    expect(QueryForecastRmSchema.safeParse({ recipe_sales_months: 0 }).success).toBe(false);
+    expect(QueryForecastRmSchema.safeParse({ recipe_horizon_months: 13 }).success).toBe(false);
   });
 });

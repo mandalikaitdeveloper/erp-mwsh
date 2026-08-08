@@ -32,6 +32,8 @@ export const QueryForecastRmSchema = z.object({
   start_year: z.coerce.number().int().min(2000).max(2100).optional(),
   month: z.coerce.number().int().min(1).max(12).optional(),
   year: z.coerce.number().int().min(2000).max(2100).optional(),
+  recipe_sales_months: z.coerce.number().int().min(1).max(12).optional(),
+  recipe_horizon_months: z.coerce.number().int().min(1).max(12).optional(),
 });
 export type QueryForecastRmDTO = z.input<typeof QueryForecastRmSchema>;
 
@@ -84,6 +86,10 @@ export const ResponseForecastRmSchema = z.object({
   sales_history: z.array(forecastRmSalesHistorySchema).length(3),
   monthly_data: z.array(forecastRmMonthlyDataSchema),
   safety_stock_summary: forecastRmSafetyStockSummarySchema.nullable(),
+  recipe_forecast_needed: z.number(),
+  recipe_recommendation_qty: z.number(),
+  recipe_safety_stock_avg: z.number(),
+  recipe_source_fg_count: z.number().int().nonnegative(),
 });
 export type ResponseForecastRmDTO = z.infer<typeof ResponseForecastRmSchema>;
 
