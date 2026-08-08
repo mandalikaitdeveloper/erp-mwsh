@@ -65,6 +65,21 @@ describe("recipeService.list", () => {
     const result = await recipeService.list({ search: FG_PREFIX });
     expect(result.items.find((i) => i.fg_code === `${FG_PREFIX}OTH`)).toBeUndefined();
   });
+
+  test("default sort (updated_at desc) puts a recently-edited recipe ahead of FG with no recipe yet", async () => {
+    const fgNoRecipe = await createFG("NONE");
+    const fgWithRecipe = await createFG("HAS");
+    const rm = await createRM("SORT1");
+    await recipeService.upsert(fgWithRecipe.slug, { items: [{ rm_slug: rm.slug, quantity: 1 }] }, ACTOR);
+
+    const result = await recipeService.list({ search: FG_PREFIX, take: 500 });
+    const codes = result.items.map((i) => i.fg_code);
+    const hasIdx = codes.indexOf(fgWithRecipe.code);
+    const noneIdx = codes.indexOf(fgNoRecipe.code);
+    expect(hasIdx).toBeGreaterThanOrEqual(0);
+    expect(noneIdx).toBeGreaterThanOrEqual(0);
+    expect(hasIdx).toBeLessThan(noneIdx); // recently-touched recipe sorts before the untouched FG
+  });
 });
 
 describe("recipeService.detail", () => {

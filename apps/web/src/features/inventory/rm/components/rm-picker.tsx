@@ -21,13 +21,14 @@ interface Props {
     onChange: (slug: string) => void;
     placeholder?: string;
     disabled?: boolean;
-    excludeOthers?: boolean;
+    /** `false` (default) = exclude is_others rows. `true` = only is_others rows. */
+    isOthers?: boolean;
     excludeSlugs?: string[];
 }
 
 export function RmPicker({
     value, onChange, placeholder = "Pilih material RM", disabled,
-    excludeOthers = true, excludeSlugs = [],
+    isOthers = false, excludeSlugs = [],
 }: Props) {
     const [open, setOpen] = useState(false);
     const [searchInput, setSearchInput] = useState("");
@@ -36,7 +37,7 @@ export function RmPicker({
     const { data, isLoading } = useQuery(
         inventoryRmQueries.list({
             search: debounced || undefined, take: 50, sortBy: "name", sortOrder: "asc", page: 1,
-            is_others: excludeOthers ? false : undefined,
+            is_others: isOthers,
         }),
     );
 

@@ -2,7 +2,7 @@ import prisma from "../../../../config/prisma.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
 import { NotFoundError, BadRequestError } from "../../../../lib/errors.js";
 import { isPrismaNotFoundError, isPrismaForeignKeyError } from "../../../../lib/prisma-errors.js";
-import type { Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import type { PaginatedResponse } from "../../../../types/index.js";
 import type { RequestFGRecipeDTO, ResponseFGRecipeDTO, QueryFGRecipeDTO } from "./recipe.schema.js";
 
@@ -41,30 +41,60 @@ export const list = async (
 ): Promise<PaginatedResponse<ResponseFGRecipeDTO, QueryFGRecipeDTO>> => {
     const { skip, take } = GetPagination(Number(query.page ?? 1), Number(query.take ?? 25));
 
-    const where: Prisma.FinishGoodWhereInput = {
-        is_others: false,
-        deleted_at: null,
-        ...(query.search && {
-            OR: [
-                { name: { contains: query.search, mode: "insensitive" } },
-                { code: { contains: query.search, mode: "insensitive" } },
-            ],
-        }),
-    };
+    const conditions: Prisma.Sql[] = [
+        Prisma.sql`fg.is_others = false`,
+        Prisma.sql`fg.deleted_at IS NULL`,
+    ];
+    if (query.search) {
+        const pattern = `%${query.search}%`;
+        conditions.push(Prisma.sql`(fg.name ILIKE ${pattern} OR fg.code ILIKE ${pattern})`);
+    }
+    const whereSql = Prisma.sql`WHERE ${Prisma.join(conditions, " AND ")}`;
 
+    // COALESCE(fr.updated_at, fg.updated_at) so FG without a recipe yet sort as
+    // "last touched = FG's own updated_at" instead of SQL NULL — Postgres's default
+    // NULLS FIRST on DESC would otherwise push every recipe-less FG ahead of FG with
+    // an actually-recent recipe edit, inverting the "recently updated first" intent.
+    // Prisma's relation `orderBy` can't express NULLS placement on a to-one relation,
+    // hence raw SQL for the ordering pass only (detail/upsert/destroy stay pure Prisma).
     const sortBy = query.sortBy ?? "updated_at";
     const sortOrder = query.sortOrder ?? "desc";
-    const orderBy: Prisma.FinishGoodOrderByWithRelationInput =
-        sortBy === "fg_name" ? { name: sortOrder }
-        : sortBy === "fg_code" ? { code: sortOrder }
-        : { recipe: { updated_at: sortOrder } };
+    const directionSql = sortOrder === "asc" ? Prisma.sql`ASC` : Prisma.sql`DESC`;
+    const orderColumnSql =
+        sortBy === "fg_name" ? Prisma.sql`fg.name`
+        : sortBy === "fg_code" ? Prisma.sql`fg.code`
+        : Prisma.sql`COALESCE(fr.updated_at, fg.updated_at)`;
 
-    const [rows, total] = await Promise.all([
-        prisma.finishGood.findMany({ where, skip, take, orderBy, include: FG_RECIPE_INCLUDE }),
-        prisma.finishGood.count({ where }),
-    ]);
+    const countRows = await prisma.$queryRaw<Array<{ total: bigint }>>(Prisma.sql`
+        SELECT COUNT(*)::bigint AS total
+        FROM "finish_goods" fg
+        LEFT JOIN "fg_recipes" fr ON fr.fg_id = fg.id
+        ${whereSql}
+    `);
+    const total = Number(countRows[0]?.total ?? 0);
+    const page = Number(query.page ?? 1);
+    if (total === 0) return { items: [], total: 0, page, take, query };
 
-    return { items: rows.map(mapResponse), total, page: Number(query.page ?? 1), take, query };
+    const idRows = await prisma.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+        SELECT fg.id
+        FROM "finish_goods" fg
+        LEFT JOIN "fg_recipes" fr ON fr.fg_id = fg.id
+        ${whereSql}
+        ORDER BY ${orderColumnSql} ${directionSql}
+        LIMIT ${take} OFFSET ${skip}
+    `);
+    const orderedIds = idRows.map((r) => r.id);
+
+    const rows = await prisma.finishGood.findMany({
+        where: { id: { in: orderedIds } },
+        include: FG_RECIPE_INCLUDE,
+    });
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    const ordered = orderedIds
+        .map((id) => byId.get(id))
+        .filter((row): row is FGWithRecipe => row != null);
+
+    return { items: ordered.map(mapResponse), total, page, take, query };
 };
 
 export const detail = async (fgSlug: string): Promise<ResponseFGRecipeDTO> => {

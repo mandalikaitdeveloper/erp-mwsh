@@ -7,11 +7,13 @@ import type { ApiClientError } from "@/lib/api";
 import { notificationAtom } from "@/shared/store";
 import { recipeQueries } from "./recipe.queries";
 import * as recipeService from "./recipe.service";
-import type {
-    RequestFGRecipeDTO,
-    ResponseFGRecipeDTO,
-    QueryFGRecipeDTO,
+import {
+    QueryFGRecipeSchema,
+    type RequestFGRecipeDTO,
+    type ResponseFGRecipeDTO,
+    type QueryFGRecipeDTO,
 } from "@erp/shared/forecast/recipe/recipe.schema";
+import type { z } from "zod";
 
 const ROUTE_ID = "/(application)/forecast/recipe";
 const ROUTE_PATH = "/forecast/recipe";
@@ -69,10 +71,10 @@ export function useActionRecipe() {
 
 export function useRecipeTableState() {
     const navigate = useNavigate({ from: ROUTE_PATH });
-    const search = useSearch({ from: ROUTE_ID }) as QueryFGRecipeDTO;
+    const search = useSearch({ from: ROUTE_ID }) as z.infer<typeof QueryFGRecipeSchema>;
     const patch = useCallback(
-        (next: Partial<QueryFGRecipeDTO>) =>
-            navigate({ search: (prev) => ({ ...prev, ...next }) as never }),
+        (next: Partial<z.infer<typeof QueryFGRecipeSchema>>) =>
+            navigate({ search: (prev) => ({ ...prev, ...next }) }),
         [navigate],
     );
 

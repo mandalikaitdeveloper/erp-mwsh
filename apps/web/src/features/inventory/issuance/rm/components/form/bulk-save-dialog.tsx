@@ -138,7 +138,7 @@ export function BulkSaveDialog({ open, onOpenChange, presetRmSlug, defaultPeriod
                             control={form.control}
                             name="rm_slug"
                             render={({ field }) => (
-                                <RmPicker value={field.value} onChange={field.onChange} disabled={!!presetRmSlug} />
+                                <RmPicker value={field.value} onChange={field.onChange} disabled={!!presetRmSlug} isOthers />
                             )}
                         />
                         {form.formState.errors.rm_slug && (

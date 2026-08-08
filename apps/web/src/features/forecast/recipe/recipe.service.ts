@@ -12,8 +12,8 @@ const BASE = "/forecast/recipe";
 
 const toParams = (query: QueryFGRecipeDTO): QueryParams => ({
     search: query.search,
-    page: query.page as number | undefined,
-    take: query.take as number | undefined,
+    page: query.page != null ? Number(query.page) : undefined,
+    take: query.take != null ? Number(query.take) : undefined,
     sortBy: query.sortBy,
     sortOrder: query.sortOrder,
 });
