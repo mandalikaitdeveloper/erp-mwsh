@@ -24,8 +24,8 @@ const rowData: ResponseForecastRmDTO = {
     recipe_safety_stock_avg: 55.5,
 };
 
-function TestTable() {
-    const columns = getForecastRmColumns({ periods: [{ month: 1, year: 2026 }], onEditSafetyRatio: vi.fn(), onRunRow: vi.fn(), onResetRow: vi.fn() });
+function TestTable({ fgForecastActive = true }: { fgForecastActive?: boolean }) {
+    const columns = getForecastRmColumns({ periods: [{ month: 1, year: 2026 }], onEditSafetyRatio: vi.fn(), onRunRow: vi.fn(), onResetRow: vi.fn(), fgForecastActive });
     const table = useReactTable({ data: [rowData], columns, getCoreRowModel: getCoreRowModel() });
     return (
         <table>
@@ -74,14 +74,23 @@ describe("getForecastRmColumns", () => {
         expect(screen.queryByText("Nama FG")).toBeNull();
     });
 
-    test("renders the BOM safety avg column", () => {
+    test("renders the BOM safety avg column only when FG Forecast is inactive", () => {
         render(
             <QueryClientProvider client={new QueryClient()}>
-                <TestTable />
+                <TestTable fgForecastActive={false} />
             </QueryClientProvider>,
         );
         expect(screen.getByText("56")).toBeTruthy();
         expect(screen.getByText("Safety Stok (Avg 4Bln)")).toBeTruthy();
+    });
+
+    test("hides the Safety Stok (Avg 4Bln) column when FG Forecast is active (default formula mode)", () => {
+        render(
+            <QueryClientProvider client={new QueryClient()}>
+                <TestTable fgForecastActive={true} />
+            </QueryClientProvider>,
+        );
+        expect(screen.queryByText("Safety Stok (Avg 4Bln)")).toBeNull();
     });
 
     test("does not render the removed recipe recommendation columns", () => {
@@ -92,5 +101,16 @@ describe("getForecastRmColumns", () => {
         );
         expect(screen.queryByText("Kebutuhan (Resep)")).toBeNull();
         expect(screen.queryByText("Rekomendasi Beli")).toBeNull();
+    });
+
+    test("hides the Safety Stok and %Safety columns when FG Forecast is inactive", () => {
+        render(
+            <QueryClientProvider client={new QueryClient()}>
+                <TestTable fgForecastActive={false} />
+            </QueryClientProvider>,
+        );
+        expect(screen.queryByText("Safety Stok")).toBeNull();
+        expect(screen.queryByText("%Safety")).toBeNull();
+        expect(screen.queryByText("Safety Stok (Avg 4Bln)")).toBeTruthy();
     });
 });

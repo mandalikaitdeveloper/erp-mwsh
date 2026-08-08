@@ -15,6 +15,7 @@ import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
 import type { RowSelectionState } from "@tanstack/react-table";
 import { useForecastRmQuery, useForecastRmTableState } from "../use.rm";
+import { useGlobalSettings } from "@/features/forecast/settings/use.settings";
 import { RunForecastRmDialog } from "./run-dialog";
 import { FinalizeForecastRmDialog } from "./finalize-dialog";
 import { SafetyRatioDialog } from "./safety-ratio-dialog";
@@ -51,6 +52,8 @@ export function ForecastRmList() {
     usePageTitle("Forecast RM");
     const table = useForecastRmTableState();
     const { data: forecasts, meta, isLoading, isError } = useForecastRmQuery(table.queryParams);
+    const { data: settings } = useGlobalSettings();
+    const fgForecastActive = settings?.fg_forecast_active ?? true;
     const {
         runOpen, setRunOpen, runRow, setRunRow,
         finalizeOpen, setFinalizeOpen,
@@ -83,8 +86,9 @@ export function ForecastRmList() {
             sortBy: table.sortBy,
             sortOrder: table.sortOrder,
             onSort: table.onSort,
+            fgForecastActive,
         }),
-        [periods, table.sortBy, table.sortOrder, table.onSort],
+        [periods, table.sortBy, table.sortOrder, table.onSort, fgForecastActive],
     );
 
     return (

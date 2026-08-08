@@ -1326,3 +1326,39 @@ was reverted/re-plumbed as described below and committed.
 - `bun run check` (turbo): 16 arch tests pass.
 - API forecast test suite: 362 pass (incl. new BOM helper + updated route/mapper/run tests).
 - FE forecast/rm: 38 pass. Shared package: 8 pass.
+
+---
+
+# Plan Update v3 — 2026-08-08 (safety stock gated by `fg_forecast_active`)
+
+Supersedes the always-on safety-stock behavior established in v1/v2. The existing Forecast Settings
+flag `fg_forecast_active` becomes the master switch for the RM safety-stock machinery.
+
+## What changed vs v2
+
+| Aspect | v2 (superseded) | v3 (implemented) |
+|---|---|---|
+| RM safety stock engine | always computed | computed only when `fg_forecast_active === true` |
+| `Safety Stok` / `%Safety` columns | always shown | shown only when active |
+| `Safety Stok (Avg 4Bln)` column (`recipe_safety_stock_avg`) | always shown | shown only when inactive (info-only) |
+| M1 final forecast | `base × (1 + (safety + addSafety + manual)/100)` | same when active; `base × (1 + manual/100)` when inactive |
+| Stored `safety_stock_quantity` / `safety_stock_ratio` | computed values | written as 0 when inactive |
+
+## Tasks completed in v3
+
+- **v3 Task 1 (backend):** `getRunSetting` now returns `{ use_lead_time, fg_forecast_active }`
+  (default `{ use_lead_time: false, fg_forecast_active: true }`). `PrepareRmRunCandidatesArgs` and
+  `ProcessRmRunChunkArgs` gained `fgForecastActive`. When `false`: `ssQty`/`ssRatio` zeroed in
+  `prepareRmRunCandidates`; `baseSsRatio` + manual `addSsRatio` zeroed in `processRmRunChunk`
+  before `resolveFinalForecast`; stored `safety_stock_quantity`/`safety_stock_ratio` written as 0.
+  Both `runRmForecast` call sites pass `fgForecastActive: setting.fg_forecast_active`.
+- **v3 Task 2 (frontend):** `ForecastRmList` reads `useGlobalSettings()` and threads
+  `fg_forecast_active` into `getForecastRmColumns`. `columns.tsx` shows **Safety Stok** + **%Safety**
+  only when active and **Safety Stok (Avg 4Bln)** only when inactive. `forecast-month-cell.tsx`
+  tooltip notes "Safety stock tidak aktif (FG Forecast nonaktif)." when inactive.
+
+## Verification
+
+- API forecast suite: 364 pass (incl. new `fgForecastActive=false` zeroing test).
+- FE forecast/rm: 40 pass (columns active/inactive visibility). Shared package: 166 pass.
+- `bun run check` (turbo): all 4 tasks pass.

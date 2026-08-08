@@ -87,6 +87,7 @@ export type PrepareRmRunCandidatesArgs = {
     horizon: number;
     modelUsed: ForecastModelKey;
     useLeadTime: boolean;
+    fgForecastActive: boolean;
     issuanceMap: Map<string, number>;
     stockMap: Map<string, number>;
     leadTimeMap: Map<string, number>;
@@ -102,6 +103,7 @@ export const prepareRmRunCandidates = ({
     horizon,
     modelUsed,
     useLeadTime,
+    fgForecastActive,
     issuanceMap,
     stockMap,
     leadTimeMap,
@@ -146,9 +148,9 @@ export const prepareRmRunCandidates = ({
 
         const zValue = zValueMap.get(rm.id) ?? Number(rm.forecast_param?.z_value ?? 1.65);
         const ltFactor = leadTimeFactor(useLeadTime, leadTimeDays);
-        const ssQty = safetyStockQty(zValue, mae, ltFactor);
+        const ssQty = fgForecastActive ? safetyStockQty(zValue, mae, ltFactor) : 0;
         const totalFc = forecasted.reduce((a, b) => a + b, 0);
-        const ssRatio = safetyStockRatio(ssQty, firstForecastVal);
+        const ssRatio = fgForecastActive ? safetyStockRatio(ssQty, firstForecastVal) : 0;
         const sysRatio = systemRatio(firstForecastVal, lastActual);
         const currentStockVal = stockMap.get(rm.id) ?? 0;
 
@@ -257,6 +259,7 @@ export type ProcessRmRunChunkArgs = {
     startYear: number;
     generatedIn: string;
     actorEmail: string;
+    fgForecastActive: boolean;
 };
 
 export type ProcessRmRunChunkResult = {
@@ -277,6 +280,7 @@ export const processRmRunChunk = async ({
     startYear,
     generatedIn,
     actorEmail,
+    fgForecastActive,
 }: ProcessRmRunChunkArgs): Promise<ProcessRmRunChunkResult> => {
     const lockedRms = await tx.$queryRaw<
         Array<{ id: string; deleted_at: Date | null }>
@@ -347,8 +351,8 @@ export const processRmRunChunk = async ({
                 ? lockedRatio
                 : (existingAdditionalRatios.get(`${r.rm_id}|${r.month}|${r.year}`) ?? 0);
         const seed = safetyStockSeeds.get(r.rm_id)!;
-        const baseSsRatio = Math.round(seed.ss_ratio * 100) / 100;
-        const addSsRatio = addSsRatioByRm.get(r.rm_id) ?? 0;
+        const baseSsRatio = fgForecastActive ? Math.round(seed.ss_ratio * 100) / 100 : 0;
+        const addSsRatio = fgForecastActive ? (addSsRatioByRm.get(r.rm_id) ?? 0) : 0;
         const finalForecast = resolveFinalForecast(r.is_actionable, base, baseSsRatio, addSsRatio, addRatio);
         const needProduce = calculateNeedProduce(r.is_actionable, finalForecast, r.current_stock);
         needProduceByPeriod.set(`${r.rm_id}|${r.year}|${r.month}`, needProduce);
@@ -423,8 +427,8 @@ export const processRmRunChunk = async ({
                 month: r.month,
                 year: r.year,
                 mean_absolute_error: seed.mae,
-                safety_stock_quantity: seed.ss_qty,
-                safety_stock_ratio: seed.ss_ratio,
+                safety_stock_quantity: fgForecastActive ? seed.ss_qty : 0,
+                safety_stock_ratio: fgForecastActive ? seed.ss_ratio : 0,
                 z_value_used: seed.z_value,
                 lead_time_used: seed.lead_time_used,
                 avg_forecast: seed.avg_forecast,
@@ -475,9 +479,9 @@ export const processRmRunChunk = async ({
 
 const getRunSetting = async (
     db: ForecastRmRunDb,
-): Promise<{ use_lead_time: boolean }> => {
+): Promise<{ use_lead_time: boolean; fg_forecast_active: boolean }> => {
     const setting = await db.forecastSetting.findUnique({ where: { id: 1 } });
-    return setting ?? { use_lead_time: false };
+    return setting ?? { use_lead_time: false, fg_forecast_active: true };
 };
 
 export const runRmForecast = async (
@@ -575,6 +579,7 @@ export const runRmForecast = async (
         horizon,
         modelUsed: model_used,
         useLeadTime: setting.use_lead_time,
+        fgForecastActive: setting.fg_forecast_active,
         issuanceMap,
         stockMap,
         leadTimeMap,
@@ -618,6 +623,7 @@ export const runRmForecast = async (
                         startYear: start_year,
                         generatedIn: generatedInStr,
                         actorEmail,
+                        fgForecastActive: setting.fg_forecast_active,
                     }),
                 { timeout: FORECAST_RUN_TRANSACTION_TIMEOUT_MS },
             );

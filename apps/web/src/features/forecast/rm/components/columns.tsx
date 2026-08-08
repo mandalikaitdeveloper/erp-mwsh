@@ -88,6 +88,7 @@ export function getForecastRmColumns({
     sortBy,
     sortOrder,
     onSort,
+    fgForecastActive,
 }: {
     periods: Period[];
     onEditSafetyRatio: (row: ResponseForecastRmDTO) => void;
@@ -96,6 +97,7 @@ export function getForecastRmColumns({
     sortBy?: string;
     sortOrder?: "asc" | "desc";
     onSort?: (key: string) => void;
+    fgForecastActive: boolean;
 }): ColumnDef<ResponseForecastRmDTO>[] {
     const sortProps = { activeSortBy: sortBy, activeSortOrder: sortOrder, onSort: onSort ?? (() => {}) };
     return [
@@ -139,93 +141,101 @@ export function getForecastRmColumns({
             cell: ({ row }) => (
                 <div className="flex items-center gap-2">
                     {periods.map((p) => (
-                        <ForecastMonthCell key={`${p.year}-${p.month}`} period={p} row={row.original} />
+                        <ForecastMonthCell
+                            key={`${p.year}-${p.month}`}
+                            period={p}
+                            row={row.original}
+                            fgForecastActive={fgForecastActive}
+                        />
                     ))}
                 </div>
             ),
         },
-        {
-            id: "add_ss_ratio",
-            header: () => (
-                <span className="flex items-center gap-1 text-[9px] uppercase">
-                    %Safety
-                    <FormulaHint
-                        title="% Safety Stock"
-                        formula="% Safety = (SS Qty ÷ Forecast Bulan 1) × 100"
-                        description="SS Qty = Z-value × MAE × Faktor Lead Time. Klik nilai untuk tambah rasio manual. Lead time bersumber dari supplier preferred RM ini."
-                    />
-                </span>
-            ),
-            cell: ({ row }) => {
-                const anchor = periods[0];
-                const systemRatio =
-                    row.original.safety_stock_summary?.safety_stock_ratio;
-                const manualRatio = row.original.add_ss_ratio;
-                const effectiveRatio =
-                    systemRatio == null ? null : systemRatio + manualRatio;
-                const canEdit = anchor
-                    ? getMutableSafetyAnchor(
-                          row.original,
-                          anchor.month,
-                          anchor.year,
-                      ) !== null
-                    : false;
-                const display = (
-                    <span className="text-[10px] font-black tabular-nums">
-                        {effectiveRatio == null
-                            ? "-"
-                            : `${effectiveRatio.toFixed(1)}%`}
-                    </span>
-                );
-                const content =
-                    systemRatio == null ? (
-                        display
-                    ) : (
-                        <Tooltip delayDuration={150}>
-                            <TooltipTrigger asChild>
-                                <span className="cursor-help">{display}</span>
-                            </TooltipTrigger>
-                            <TooltipContent variant="light" side="top" className="w-56 space-y-1 p-3">
-                                <p className="border-b border-primary/10 pb-1 text-[10px] font-black uppercase tracking-wider text-primary">
-                                    Rincian % Safety
-                                </p>
-                                <div className="flex items-center justify-between text-[10px]">
-                                    <span className="text-muted-foreground">Sistem</span>
-                                    <span className="font-bold tabular-nums text-foreground">{systemRatio.toFixed(1)}%</span>
-                                </div>
-                                <div className="flex items-center justify-between text-[10px]">
-                                    <span className="text-muted-foreground">Manual</span>
-                                    <span className="font-bold tabular-nums text-warning">
-                                        {manualRatio >= 0 ? "+" : ""}
-                                        {manualRatio.toFixed(1)}%
-                                    </span>
-                                </div>
-                            </TooltipContent>
-                        </Tooltip>
-                    );
-                const value = (
-                    <span className="inline-flex min-w-24 justify-center rounded-md border border-border bg-muted px-2 py-1 text-center text-muted-foreground">
-                        {content}
-                    </span>
-                );
-                if (!canEdit) return value;
-                return (
-                    <Can
-                    perm={PERMISSIONS.forecastRm.adjust}
-                    fallback={value}
-                >
-                    <button
-                        type="button"
-                        aria-label={`Edit Total Safety ${effectiveRatio?.toFixed(1) ?? "-"}%`}
-                        onClick={() => onEditSafetyRatio(row.original)}
-                        className="inline-flex min-w-24 justify-center rounded-md border border-warning/25 bg-warning/10 px-2 py-1 text-center text-warning hover:bg-warning/10"
-                    >
-                        {content}
-                    </button>
-                    </Can>
-                );
-            },
-        },
+        ...(fgForecastActive
+            ? ([
+                  {
+                      id: "add_ss_ratio",
+                      header: () => (
+                          <span className="flex items-center gap-1 text-[9px] uppercase">
+                              %Safety
+                              <FormulaHint
+                                  title="% Safety Stock"
+                                  formula="% Safety = (SS Qty ÷ Forecast Bulan 1) × 100"
+                                  description="SS Qty = Z-value × MAE × Faktor Lead Time. Klik nilai untuk tambah rasio manual. Lead time bersumber dari supplier preferred RM ini."
+                              />
+                          </span>
+                      ),
+                      cell: ({ row }) => {
+                          const anchor = periods[0];
+                          const systemRatio = row.original.safety_stock_summary?.safety_stock_ratio;
+                          const manualRatio = row.original.add_ss_ratio;
+                          const effectiveRatio =
+                              systemRatio == null ? null : systemRatio + manualRatio;
+                          const canEdit = anchor
+                              ? getMutableSafetyAnchor(
+                                    row.original,
+                                    anchor.month,
+                                    anchor.year,
+                                ) !== null
+                              : false;
+                          const display = (
+                              <span className="text-[10px] font-black tabular-nums">
+                                  {effectiveRatio == null
+                                      ? "-"
+                                      : `${effectiveRatio.toFixed(1)}%`}
+                              </span>
+                          );
+                          const content =
+                              systemRatio == null ? (
+                                  display
+                              ) : (
+                                  <Tooltip delayDuration={150}>
+                                      <TooltipTrigger asChild>
+                                          <span className="cursor-help">{display}</span>
+                                      </TooltipTrigger>
+                                      <TooltipContent variant="light" side="top" className="w-56 space-y-1 p-3">
+                                          <p className="border-b border-primary/10 pb-1 text-[10px] font-black uppercase tracking-wider text-primary">
+                                              Rincian % Safety
+                                          </p>
+                                          <div className="flex items-center justify-between text-[10px]">
+                                              <span className="text-muted-foreground">Sistem</span>
+                                              <span className="font-bold tabular-nums text-foreground">{systemRatio.toFixed(1)}%</span>
+                                          </div>
+                                          <div className="flex items-center justify-between text-[10px]">
+                                              <span className="text-muted-foreground">Manual</span>
+                                              <span className="font-bold tabular-nums text-warning">
+                                                  {manualRatio >= 0 ? "+" : ""}
+                                                  {manualRatio.toFixed(1)}%
+                                              </span>
+                                          </div>
+                                      </TooltipContent>
+                                  </Tooltip>
+                              );
+                          const value = (
+                              <span className="inline-flex min-w-24 justify-center rounded-md border border-border bg-muted px-2 py-1 text-center text-muted-foreground">
+                                  {content}
+                              </span>
+                          );
+                          if (!canEdit) return value;
+                          return (
+                              <Can
+                              perm={PERMISSIONS.forecastRm.adjust}
+                              fallback={value}
+                          >
+                              <button
+                                  type="button"
+                                  aria-label={`Edit Total Safety ${effectiveRatio?.toFixed(1) ?? "-"}%`}
+                                  onClick={() => onEditSafetyRatio(row.original)}
+                                  className="inline-flex min-w-24 justify-center rounded-md border border-warning/25 bg-warning/10 px-2 py-1 text-center text-warning hover:bg-warning/10"
+                              >
+                                  {content}
+                              </button>
+                              </Can>
+                          );
+                      },
+                  },
+              ] satisfies ColumnDef<ResponseForecastRmDTO>[])
+            : []),
         {
             id: "total_forecast",
             header: () => (
@@ -240,20 +250,24 @@ export function getForecastRmColumns({
             ),
             cell: ({ row }) => <span className="font-mono text-sm tabular-nums">{formatQty(row.original.total_forecast)}</span>,
         },
-        {
-            id: "safety_stock",
-            header: () => (
-                <span className="flex items-center gap-1 text-[9px] uppercase">
-                    Safety Stok
-                    <FormulaHint
-                        title="Safety Stock Quantity"
-                        formula="SS Qty = Z-value × MAE × Faktor Lead Time"
-                        description="Faktor Lead Time = √(lead time ÷ 30) jika toggle 'Gunakan Lead Time' aktif, selain itu 1. MAE dari engine forecast."
-                    />
-                </span>
-            ),
-            cell: ({ row }) => <span className="font-mono text-sm tabular-nums">{formatQty(row.original.safety_stock)}</span>,
-        },
+        ...(fgForecastActive
+            ? ([
+                  {
+                      id: "safety_stock",
+                      header: () => (
+                          <span className="flex items-center gap-1 text-[9px] uppercase">
+                              Safety Stok
+                              <FormulaHint
+                                  title="Safety Stock Quantity"
+                                  formula="SS Qty = Z-value × MAE × Faktor Lead Time"
+                                  description="Faktor Lead Time = √(lead time ÷ 30) jika toggle 'Gunakan Lead Time' aktif, selain itu 1. MAE dari engine forecast."
+                              />
+                          </span>
+                      ),
+                      cell: ({ row }) => <span className="font-mono text-sm tabular-nums">{formatQty(row.original.safety_stock)}</span>,
+                  },
+              ] satisfies ColumnDef<ResponseForecastRmDTO>[])
+            : []),
         {
             id: "total_demand",
             header: () => (
@@ -291,20 +305,24 @@ export function getForecastRmColumns({
                 </span>
             ),
         },
-        {
-            id: "recipe_safety_stock_avg",
-            header: () => (
-                <span className="flex items-center gap-1 text-[9px] uppercase">
-                    Safety Stok (Avg 4Bln)
-                    <FormulaHint
-                        title="Safety Stock — Avg 4 Bulan"
-                        formula="Safety Stock = AVG(penjualan RM dari BOM, 4 bulan terakhir)"
-                        description="Info saja — rata-rata kebutuhan RM 4 bulan terakhir yang diturunkan dari pemakaian FG melalui resep (BOM). Tidak dipakai untuk menghitung kolom lain."
-                    />
-                </span>
-            ),
-            cell: ({ row }) => <span className="font-mono text-sm tabular-nums text-muted-foreground">{formatQty(row.original.recipe_safety_stock_avg)}</span>,
-        },
+        ...(!fgForecastActive
+            ? ([
+                  {
+                      id: "recipe_safety_stock_avg",
+                      header: () => (
+                          <span className="flex items-center gap-1 text-[9px] uppercase">
+                              Safety Stok (Avg 4Bln)
+                              <FormulaHint
+                                  title="Safety Stock — Avg 4 Bulan"
+                                  formula="Safety Stock = AVG(penjualan RM dari BOM, 4 bulan terakhir)"
+                                  description="Info saja — rata-rata kebutuhan RM 4 bulan terakhir yang diturunkan dari pemakaian FG melalui resep (BOM). Tidak dipakai untuk menghitung kolom lain."
+                              />
+                          </span>
+                      ),
+                      cell: ({ row }) => <span className="font-mono text-sm tabular-nums text-muted-foreground">{formatQty(row.original.recipe_safety_stock_avg)}</span>,
+                  },
+              ] satisfies ColumnDef<ResponseForecastRmDTO>[])
+            : []),
         {
             id: "actions", header: "AKSI",
             cell: ({ row }) => <RowActions row={row.original} onReset={onResetRow} />,

@@ -266,3 +266,49 @@ recipe_safety_stock_avg: z.number(),
 
 Change is additive to repo SOP state established for v1 — no new migration (data source swap only),
 no new route, no new module. R001/F001 remain satisfied (explicit row/map types, no `any`).
+
+# Design Update v3 — 2026-08-08 (safety stock gated by `fg_forecast_active`)
+
+## Decision (confirmed with stakeholder)
+
+The RM safety-stock machinery should only run when FG Forecast is active. Reuse the existing
+`fg_forecast_active` flag in Forecast Settings (already persisted; `default(true)` in
+`RequestForecastSettingSchema`) as the master switch:
+
+| `fg_forecast_active` | Engine (safety stock) | Columns shown | M1 final forecast |
+|---|---|---|---|
+| `true` (default) | Computed normally — `SS Qty = Z × MAE × LT factor`, `baseSsRatio` + manual `addSsRatio` applied | **Safety Stok**, **%Safety** shown; **Safety Stok (Avg 4Bln)** hidden | `base × (1 + (safety + addSafety + manual)/100)` — unchanged v2 formula |
+| `false` | Skipped — `ssQty`/`ssRatio` = 0, `baseSsRatio`/`addSsRatio` = 0, stored `safety_stock_quantity`/`safety_stock_ratio` = 0 | **Safety Stok (Avg 4Bln)** shown (info-only, BOM 4-month avg); **Safety Stok** and **%Safety** hidden | `base × (1 + manual/100)` — no safety stock in M1 |
+
+Rationale: when FG Forecast is inactive the user does not want Safety Stock computed or added to
+M1 — "kita update untuk activenya === false maka Safety Stock tidak perlu dihitung dan Forecast M1
+tidak perlu dimasukan Safety Stock lalu hide saja Safety Stock. Pertahankan Safety Stock AVG Sales."
+The BOM-derived `recipe_safety_stock_avg` remains the informational anchor in inactive mode.
+
+## v3.1 Backend changes (implemented)
+
+| File | Change |
+|---|---|
+| `apps/api/.../rm/internal/rm-forecast.run.shared.ts` | `getRunSetting` returns `{ use_lead_time, fg_forecast_active }` (default `{ use_lead_time: false, fg_forecast_active: true }`). `PrepareRmRunCandidatesArgs` / `ProcessRmRunChunkArgs` gain `fgForecastActive`. When `false`: `ssQty`/`ssRatio` zeroed, `baseSsRatio` + `addSsRatio` zeroed in `resolveFinalForecast`, and stored `safety_stock_quantity`/`safety_stock_ratio` written as 0. Both call sites pass `fgForecastActive: setting.fg_forecast_active`. |
+
+No schema, route, or migration changes — the flag already exists in Forecast Settings.
+
+## v3.2 Frontend changes (implemented)
+
+| File | Change |
+|---|---|
+| `apps/web/.../rm/components/index.tsx` | `ForecastRmList` reads `useGlobalSettings()` and passes `fg_forecast_active` (default `true`) into `getForecastRmColumns`. |
+| `apps/web/.../rm/components/columns.tsx` | `getForecastRmColumns` accepts `fgForecastActive`. When `false`: hide **Safety Stok** and **%Safety** columns, keep **Safety Stok (Avg 4Bln)**. When `true`: show **Safety Stok** + **%Safety** (default formula mode), hide **Safety Stok (Avg 4Bln)**. |
+| `apps/web/.../rm/components/forecast-month-cell.tsx` | Tooltip shows "Safety stock tidak aktif (FG Forecast nonaktif)." when inactive; otherwise the default safety-ratio breakdown. |
+
+## v3.3 Test delta
+
+- `apps/api` `rm-forecast.run.shared.test.ts`: existing `prepareRmRunCandidates` calls pass
+  `fgForecastActive: true`; new test asserts `ss_qty`/`ss_ratio` are `0` when `false`.
+- `apps/web` `columns.test.tsx`: asserts **Safety Stok (Avg 4Bln)** renders only when inactive and
+  **Safety Stok**/**%Safety** only when active. `index.test.tsx` mocks `settings.service.getGlobalSettings`.
+
+## v3.4 SOP Compliance delta
+
+Additive — no new migration, route, or module; no new permission. `fg_forecast_active` was already
+part of the Forecast Settings contract. R001/F001 remain satisfied.

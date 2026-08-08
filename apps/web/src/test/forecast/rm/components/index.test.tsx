@@ -8,6 +8,19 @@ vi.mock("@tanstack/react-router", () => ({
     useSearch: () => ({}),
 }));
 vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has: () => true }) }));
+vi.mock("@/features/forecast/settings/settings.service", () => ({
+    getGlobalSettings: vi.fn().mockResolvedValue({
+        forecast_method: "AUTO",
+        use_lead_time: false,
+        sales_history_months: 6,
+        safety_window_months: 12,
+        fg_forecast_active: true,
+        auto_selection_metric: "MAE",
+        auto_mape_threshold: null,
+        updated_by: null,
+        updated_at: new Date("2026-01-01"),
+    }),
+}));
 vi.mock("@/features/forecast/rm/rm.service", () => ({
     list: vi.fn().mockResolvedValue({
         items: [{

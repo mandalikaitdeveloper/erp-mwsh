@@ -30,6 +30,7 @@ describe("prepareRmRunCandidates — eligibility & skip reasons", () => {
             horizon: 1,
             modelUsed: "AUTO",
             useLeadTime: true,
+            fgForecastActive: true,
             issuanceMap: new Map(),
             stockMap: new Map(),
             leadTimeMap: new Map([["rm-1", 14]]),
@@ -50,6 +51,7 @@ describe("prepareRmRunCandidates — eligibility & skip reasons", () => {
             horizon: 1,
             modelUsed: "AUTO",
             useLeadTime: true,
+            fgForecastActive: true,
             issuanceMap,
             stockMap: new Map(),
             leadTimeMap: new Map(),
@@ -75,6 +77,7 @@ describe("prepareRmRunCandidates — eligibility & skip reasons", () => {
             horizon: 1,
             modelUsed: "AUTO",
             useLeadTime: true,
+            fgForecastActive: true,
             issuanceMap,
             stockMap: new Map([["rm-1", 50]]),
             leadTimeMap: new Map([["rm-1", 14]]),
@@ -100,6 +103,7 @@ describe("prepareRmRunCandidates — eligibility & skip reasons", () => {
             horizon: 1,
             modelUsed: "AUTO",
             useLeadTime: true,
+            fgForecastActive: true,
             issuanceMap,
             stockMap: new Map(),
             leadTimeMap: new Map([["rm-1", 14]]),
@@ -107,6 +111,47 @@ describe("prepareRmRunCandidates — eligibility & skip reasons", () => {
             rms: [rm()],
         });
         expect(ssSeed.get("rm-1")!.z_value).toBe(1.65);
+    });
+
+    test("fgForecastActive=false zeroes safety-stock qty and ratio even when a preferred-supplier lead time exists", () => {
+        const issuanceMap = new Map([
+            ["rm-1|2026|1", 100],
+            ["rm-1|2025|12", 100],
+            ["rm-1|2025|11", 100],
+        ]);
+        const active = prepareRmRunCandidates({
+            isTargetedRun: false,
+            anchor,
+            histPeriods,
+            monthsRange,
+            horizon: 1,
+            modelUsed: "AUTO",
+            useLeadTime: true,
+            fgForecastActive: true,
+            issuanceMap,
+            stockMap: new Map(),
+            leadTimeMap: new Map([["rm-1", 60]]),
+            zValueMap: new Map(),
+            rms: [rm()],
+        });
+        const inactive = prepareRmRunCandidates({
+            isTargetedRun: false,
+            anchor,
+            histPeriods,
+            monthsRange,
+            horizon: 1,
+            modelUsed: "AUTO",
+            useLeadTime: true,
+            fgForecastActive: false,
+            issuanceMap,
+            stockMap: new Map(),
+            leadTimeMap: new Map([["rm-1", 60]]),
+            zValueMap: new Map(),
+            rms: [rm()],
+        });
+        expect(active.ssSeed.get("rm-1")!.ss_qty).toBeGreaterThan(0);
+        expect(inactive.ssSeed.get("rm-1")!.ss_qty).toBe(0);
+        expect(inactive.ssSeed.get("rm-1")!.ss_ratio).toBe(0);
     });
 
     test("useLeadTime=false ignores lead time in the safety-stock factor (matches FG's leadTimeFactor semantics)", () => {
@@ -123,6 +168,7 @@ describe("prepareRmRunCandidates — eligibility & skip reasons", () => {
             horizon: 1,
             modelUsed: "AUTO",
             useLeadTime: true,
+            fgForecastActive: true,
             issuanceMap,
             stockMap: new Map(),
             leadTimeMap: new Map([["rm-1", 60]]),
@@ -137,6 +183,7 @@ describe("prepareRmRunCandidates — eligibility & skip reasons", () => {
             horizon: 1,
             modelUsed: "AUTO",
             useLeadTime: false,
+            fgForecastActive: true,
             issuanceMap,
             stockMap: new Map(),
             leadTimeMap: new Map([["rm-1", 60]]),

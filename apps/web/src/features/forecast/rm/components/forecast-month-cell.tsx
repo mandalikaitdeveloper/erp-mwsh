@@ -10,7 +10,15 @@ import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.
 
 type Period = { month: number; year: number };
 
-export function ForecastMonthCell({ period, row }: { period: Period; row: ResponseForecastRmDTO }) {
+export function ForecastMonthCell({
+    period,
+    row,
+    fgForecastActive = true,
+}: {
+    period: Period;
+    row: ResponseForecastRmDTO;
+    fgForecastActive?: boolean;
+}) {
     const { has } = usePermissions();
     const canAdjust = has(PERMISSIONS.forecastRm.adjust);
     const found = row.monthly_data.find((m) => m.year === period.year && m.month === period.month);
@@ -103,7 +111,7 @@ export function ForecastMonthCell({ period, row }: { period: Period; row: Respon
                 <div className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1.5 text-[10px]">
                     <span className="text-muted-foreground">Base Forecast</span>
                     <span className="font-mono font-bold tabular-nums text-foreground">{formatQty(found.base_forecast)}</span>
-                    {found.is_actionable ? (
+                    {found.is_actionable && fgForecastActive ? (
                         <>
                             <span className="text-muted-foreground">Safety Stock Ratio</span>
                             <span className="font-mono font-bold tabular-nums text-warning">{found.safety_stock_ratio >= 0 ? "+" : ""}{found.safety_stock_ratio}%</span>
@@ -112,7 +120,9 @@ export function ForecastMonthCell({ period, row }: { period: Period; row: Respon
                         </>
                     ) : (
                         <p className="col-span-2 rounded-md border border-info/25 bg-info/10 px-2 py-1.5 text-[9px] leading-normal text-info">
-                            Safety stock tidak berlaku untuk periode non-actionable.
+                            {found.is_actionable
+                                ? "Safety stock tidak aktif (FG Forecast nonaktif)."
+                                : "Safety stock tidak berlaku untuk periode non-actionable."}
                         </p>
                     )}
                     <span className="text-muted-foreground">Manual Ratio</span>
