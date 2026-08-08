@@ -248,7 +248,7 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
       {
         title: "Forecast",
         icon: TrendingUp,
-        perm: [PERMISSIONS.forecast.read, PERMISSIONS.forecast.settingsManage, PERMISSIONS.forecastRm.read],
+        perm: [PERMISSIONS.forecast.read, PERMISSIONS.forecast.settingsManage, PERMISSIONS.forecastRm.read, PERMISSIONS.forecastRecipe.read],
         items: [
           {
             title: "Forecast FG",
@@ -267,6 +267,12 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
             url: "/forecast/settings",
             icon: Settings,
             perm: PERMISSIONS.forecast.read,
+          },
+          {
+            title: "Resep (BOM)",
+            url: "/forecast/recipe",
+            icon: FlaskConical,
+            perm: PERMISSIONS.forecastRecipe.read,
           },
         ],
       },
@@ -366,6 +372,9 @@ const BLOCKED_SUBMODULES = new Set([
   // "Forecast FG" (/forecast) inside the Forecast group must not stay
   // active on its /rm child — that child has its own "Forecast RM" nav item.
   "rm",
+  // "Forecast FG" (/forecast) inside the Forecast group must not stay
+  // active on its /recipe child — that child has its own "Resep (BOM)" nav item.
+  "recipe",
 ]);
 
 export function isPathActive(pathname: string, target: string) {

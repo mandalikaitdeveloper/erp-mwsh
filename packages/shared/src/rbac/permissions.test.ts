@@ -102,3 +102,11 @@ test("registers Forecast Settings field permissions", () => {
     "forecast:edar-manage",
   ]));
 });
+
+test("forecastRecipe permission keys are registered", () => {
+  expect(PERMISSIONS.forecastRecipe.read).toBe("forecast:recipe:read");
+  expect(PERMISSIONS.forecastRecipe.write).toBe("forecast:recipe:write");
+  const keys = getAllPermissionKeys();
+  expect(keys).toContain("forecast:recipe:read");
+  expect(keys).toContain("forecast:recipe:write");
+});

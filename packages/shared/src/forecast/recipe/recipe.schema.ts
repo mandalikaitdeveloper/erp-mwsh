@@ -1,0 +1,52 @@
+import { z } from "zod";
+
+const RecipeItemInputSchema = z.object({
+  rm_slug: z.string().trim().min(1, "RM tidak valid").max(255),
+  quantity: z.coerce.number({ message: "Kuantitas wajib berupa angka" })
+    .positive("Kuantitas harus lebih dari 0"),
+  use_size_calc: z.boolean().optional().default(false),
+});
+
+export const RequestFGRecipeSchema = z.object({
+  description: z.string().trim().max(500).nullable().optional(),
+  items: z.array(RecipeItemInputSchema, { message: "Item resep tidak boleh kosong" })
+    .min(1, "Resep minimal punya 1 bahan baku")
+    .refine((items) => new Set(items.map((i) => i.rm_slug)).size === items.length, {
+      message: "Bahan baku tidak boleh duplikat dalam satu resep",
+    }),
+});
+export type RequestFGRecipeDTO = z.input<typeof RequestFGRecipeSchema>;
+
+export const ResponseFGRecipeSchema = z.object({
+  fg_slug: z.string(),
+  fg_code: z.string(),
+  fg_name: z.string(),
+  fg_unit: z.string().nullable(),
+  description: z.string().nullable(),
+  items: z.array(z.object({
+    rm_slug: z.string(),
+    rm_name: z.string(),
+    rm_barcode: z.string().nullable(),
+    rm_unit: z.string().nullable(),
+    quantity: z.number(),
+    use_size_calc: z.boolean(),
+  })),
+  item_count: z.number().int(),
+  updated_by: z.string().nullable(),
+  updated_at: z.coerce.date(),
+});
+export type ResponseFGRecipeDTO = z.infer<typeof ResponseFGRecipeSchema>;
+
+export const QueryFGRecipeSchema = z.object({
+  search: z.string().optional(),
+  page: z.coerce.number().int().min(1).default(1).optional(),
+  take: z.coerce.number().int().min(1).max(500).default(25).optional(),
+  sortBy: z.enum(["fg_name", "fg_code", "updated_at"]).default("updated_at").optional(),
+  sortOrder: z.enum(["asc", "desc"]).default("desc").optional(),
+});
+export type QueryFGRecipeDTO = z.input<typeof QueryFGRecipeSchema>;
+
+export const ParamFGRecipeSchema = z.object({
+  fg_slug: z.string().trim().min(1).max(150),
+});
+export type ParamFGRecipeDTO = z.input<typeof ParamFGRecipeSchema>;

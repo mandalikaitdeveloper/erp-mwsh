@@ -23,7 +23,7 @@ import {
     type RequestRMIssuanceLockDTO,
 } from "@erp/shared/inventory/issuance/rm/issuance.schema";
 import { useActionRMIssuance, useActiveChannels } from "../../use.issuance";
-import { RmPicker } from "./rm-picker";
+import { RmPicker } from "@/features/inventory/rm/components/rm-picker";
 
 interface Props {
     open: boolean;
@@ -84,7 +84,7 @@ export function LockDialog({ open, onOpenChange, presetRmSlug, defaultPeriod, de
                         <Controller
                             control={form.control}
                             name="rm_slug"
-                            render={({ field }) => <RmPicker value={field.value} onChange={field.onChange} disabled={!!presetRmSlug} />}
+                            render={({ field }) => <RmPicker value={field.value} onChange={field.onChange} disabled={!!presetRmSlug} isOthers />}
                         />
                         {form.formState.errors.rm_slug && (
                             <span className="text-xs text-destructive">{form.formState.errors.rm_slug.message}</span>

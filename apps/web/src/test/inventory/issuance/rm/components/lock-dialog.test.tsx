@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { ApiClientError } from "@/lib/api";
 
-vi.mock("@/features/inventory/issuance/rm/components/form/rm-picker", () => ({
+vi.mock("@/features/inventory/rm/components/rm-picker", () => ({
     RmPicker: ({ value, onChange }: { value: string; onChange: (slug: string) => void }) => (
         <select aria-label="Material RM" value={value} onChange={(event) => onChange(event.target.value)}>
             <option value="rm-alkohol-01">RM-001 - Alkohol 96%</option>

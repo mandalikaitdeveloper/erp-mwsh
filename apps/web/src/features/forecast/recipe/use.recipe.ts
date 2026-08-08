@@ -1,0 +1,108 @@
+import { useState, useEffect, useCallback, useMemo } from "react";
+import { useQuery, useMutation, useQueryClient, skipToken } from "@tanstack/react-query";
+import { useSearch, useNavigate } from "@tanstack/react-router";
+import { useSetAtom } from "jotai";
+import { useDebounce } from "@/shared/hooks";
+import type { ApiClientError } from "@/lib/api";
+import { notificationAtom } from "@/shared/store";
+import { recipeQueries } from "./recipe.queries";
+import * as recipeService from "./recipe.service";
+import {
+    QueryFGRecipeSchema,
+    type RequestFGRecipeDTO,
+    type ResponseFGRecipeDTO,
+    type QueryFGRecipeDTO,
+} from "@erp/shared/forecast/recipe/recipe.schema";
+import type { z } from "zod";
+
+const ROUTE_ID = "/(application)/forecast/recipe";
+const ROUTE_PATH = "/forecast/recipe";
+
+export function useRecipe(params?: QueryFGRecipeDTO, fgSlug?: string) {
+    const list = useQuery({
+        queryKey: recipeQueries.list(params as QueryFGRecipeDTO).queryKey,
+        queryFn: params && !fgSlug ? recipeQueries.list(params as QueryFGRecipeDTO).queryFn : skipToken,
+    });
+    const detail = useQuery({
+        queryKey: recipeQueries.detail(fgSlug ?? "").queryKey,
+        queryFn: fgSlug && !params ? recipeQueries.detail(fgSlug).queryFn : skipToken,
+    });
+    return {
+        recipes: list.data,
+        recipe: detail.data,
+        isLoading: list.isLoading || detail.isLoading,
+        isError: list.isError || detail.isError,
+        isFetching: list.isFetching || detail.isFetching,
+        refetch: async () => { await Promise.all([list.refetch(), detail.refetch()]); },
+    };
+}
+
+export function useFormRecipe() {
+    const setNotif = useSetAtom(notificationAtom);
+    const qc = useQueryClient();
+
+    const upsert = useMutation<ResponseFGRecipeDTO, ApiClientError, { fgSlug: string; body: RequestFGRecipeDTO }>({
+        mutationKey: ["recipe", "upsert"],
+        mutationFn: ({ fgSlug, body }) => recipeService.upsert(fgSlug, body),
+        onSuccess: () => {
+            setNotif({ title: "Simpan Resep", message: "Resep berhasil disimpan" });
+            qc.invalidateQueries({ queryKey: ["forecast.recipes"], type: "all" });
+        },
+    });
+
+    return { upsert };
+}
+
+export function useActionRecipe() {
+    const setNotif = useSetAtom(notificationAtom);
+    const qc = useQueryClient();
+
+    const destroy = useMutation<{ message: string }, ApiClientError, string>({
+        mutationKey: ["recipe", "destroy"],
+        mutationFn: (fgSlug) => recipeService.destroy(fgSlug),
+        onSuccess: () => {
+            setNotif({ title: "Hapus Resep", message: "Resep berhasil dihapus" });
+            qc.invalidateQueries({ queryKey: ["forecast.recipes"], type: "all" });
+        },
+    });
+
+    return { destroy };
+}
+
+export function useRecipeTableState() {
+    const navigate = useNavigate({ from: ROUTE_PATH });
+    const search = useSearch({ from: ROUTE_ID }) as z.infer<typeof QueryFGRecipeSchema>;
+    const patch = useCallback(
+        (next: Partial<z.infer<typeof QueryFGRecipeSchema>>) =>
+            navigate({ search: (prev) => ({ ...prev, ...next }) }),
+        [navigate],
+    );
+
+    const [searchInput, setSearchInput] = useState(search.search ?? "");
+    const debouncedSearch = useDebounce(searchInput, 500);
+    useEffect(() => { patch({ search: debouncedSearch || undefined, page: 1 }); }, [debouncedSearch]);
+
+    const sortBy = search.sortBy ?? "updated_at";
+    const sortOrder = search.sortOrder ?? "desc";
+    const onSort = useCallback((key: NonNullable<QueryFGRecipeDTO["sortBy"]>) => {
+        patch({ sortBy: key, sortOrder: sortBy === key && sortOrder === "asc" ? "desc" : "asc", page: 1 });
+    }, [sortBy, sortOrder, patch]);
+
+    const queryParams = useMemo<QueryFGRecipeDTO>(() => ({
+        take: search.take ?? 25,
+        page: search.page ?? 1,
+        search: search.search ?? undefined,
+        sortBy, sortOrder,
+    }), [search, sortBy, sortOrder]);
+
+    return {
+        search: searchInput, setSearch: setSearchInput, sortBy, sortOrder, onSort, queryParams,
+        setPage: (p: number) => patch({ page: p }),
+        setPageSize: (t: number) => patch({ take: t, page: 1 }),
+    };
+}
+
+export function useRecipeQuery(params: QueryFGRecipeDTO) {
+    const q = useRecipe(params);
+    return { data: q.recipes?.items ?? [], meta: q.recipes, ...q };
+}

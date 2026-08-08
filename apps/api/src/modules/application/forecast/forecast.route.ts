@@ -14,6 +14,7 @@ import type { RequestUser } from "../../../types/index.js";
 import runRoute from "./run/run.route.js";
 import settingsRoute from "./settings/settings.route.js";
 import rmForecastRoute from "./rm/rm-forecast.route.js";
+import recipeRoute from "./recipe/recipe.route.js";
 
 const forecastRoute = new Hono<{ Variables: { user: RequestUser } }>();
 
@@ -21,6 +22,7 @@ const forecastRoute = new Hono<{ Variables: { user: RequestUser } }>();
 forecastRoute.route("/settings", settingsRoute);
 forecastRoute.route("/run", runRoute);
 forecastRoute.route("/rm", rmForecastRoute);
+forecastRoute.route("/recipe", recipeRoute);
 forecastRoute.patch(
     "/manual-update",
     requirePerm("forecast:adjust"),

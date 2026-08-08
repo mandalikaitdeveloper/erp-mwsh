@@ -23,7 +23,7 @@ import {
     type RequestRMIssuanceDTO,
 } from "@erp/shared/inventory/issuance/rm/issuance.schema";
 import { useFormRMIssuance, useActiveChannels, useRMIssuanceRekap } from "../../use.issuance";
-import { RmPicker } from "./rm-picker";
+import { RmPicker } from "@/features/inventory/rm/components/rm-picker";
 
 interface Props {
     open: boolean;
@@ -138,7 +138,7 @@ export function BulkSaveDialog({ open, onOpenChange, presetRmSlug, defaultPeriod
                             control={form.control}
                             name="rm_slug"
                             render={({ field }) => (
-                                <RmPicker value={field.value} onChange={field.onChange} disabled={!!presetRmSlug} />
+                                <RmPicker value={field.value} onChange={field.onChange} disabled={!!presetRmSlug} isOthers />
                             )}
                         />
                         {form.formState.errors.rm_slug && (
