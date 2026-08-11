@@ -2,7 +2,7 @@
 
 **Date:** 2026-08-11  
 **Branch:** `feature/purchase-po-open`  
-**Status:** Pending written-spec review  
+**Status:** Approved for planning  
 **Scope:** Purchase Order, Open PO, Forecast Work Order allocation, receipt, receipt reversal, RM stock posting, and Forecast RM integration
 
 ## 1. Executive Summary
