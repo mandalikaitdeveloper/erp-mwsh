@@ -8,6 +8,7 @@ export const TEST_SUPERADMIN_ID = "aaaaaaaa-0000-0000-0000-000000000001";
 export const TEST_STAFF_ID      = "aaaaaaaa-0000-0000-0000-000000000002";
 
 export async function resetDatabase(): Promise<void> {
+  await prisma.rMWorkOrder.deleteMany();
   await prisma.supplierMaterial.deleteMany();
   await prisma.rMIssuance.deleteMany();
   await prisma.rawMaterial.deleteMany();

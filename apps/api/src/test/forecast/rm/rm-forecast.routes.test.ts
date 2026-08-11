@@ -50,6 +50,10 @@ const endpointAuthCases = [
     { name: "delete period", path: "/api/app/forecast/rm/period?month=1&year=2026", method: "DELETE" as const, deniedToken: () => readToken },
     { name: "reset RM", path: "/api/app/forecast/rm/reset/kain-katun-route?month=1&year=2026", method: "DELETE" as const, deniedToken: () => readToken },
     { name: "bulk reset", path: "/api/app/forecast/rm/bulk-reset", method: "PATCH" as const, body: { rm_slugs: ["kain-katun-route"], month: 1, year: 2026 }, deniedToken: () => readToken },
+    { name: "total need horizon", path: "/api/app/forecast/rm/total-need-horizon", method: "PATCH" as const, body: { rm_slug: "kain-katun-route", total_need_horizon: 3 }, deniedToken: () => readToken },
+    { name: "save workorder", path: "/api/app/forecast/rm/workorder", method: "PUT" as const, body: { rm_slug: "kain-katun-route", month: 1, year: 2026, work_order_quantity: 1250 }, deniedToken: () => readToken },
+    { name: "approve workorder", path: "/api/app/forecast/rm/workorder/approve", method: "PATCH" as const, body: { rm_slug: "kain-katun-route", month: 1, year: 2026 }, deniedToken: () => adjustToken },
+    { name: "reset workorder", path: "/api/app/forecast/rm/workorder/kain-katun-route?month=1&year=2026", method: "DELETE" as const, deniedToken: () => readToken },
 ] as const;
 
 async function cleanupRouteFixtures() {
@@ -57,6 +61,7 @@ async function cleanupRouteFixtures() {
     const runJobs = await getForecastRmRunQueue().getJobs(["waiting", "active", "completed", "failed", "delayed"]);
     await Promise.all(runJobs.map((job) => job.remove().catch(() => undefined)));
     await prisma.loggingActivity.deleteMany({ where: { email: ROUTE_ACTOR_EMAIL } });
+    await prisma.rMWorkOrder.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
     await prisma.rMForecast.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
     await prisma.rMSafetyStock.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
     await prisma.rMIssuance.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
@@ -74,7 +79,12 @@ async function restoreRouteForecastSetting() {
     await prisma.forecastSetting.upsert({
         where: { id: 1 },
         create: { id: 1, use_lead_time: false, updated_by: null },
-        update: { use_lead_time: false, updated_by: null },
+        update: {
+            use_lead_time: false,
+            safety_window_months: 4,
+            sales_history_months: 3,
+            updated_by: null,
+        },
     });
 }
 
@@ -102,7 +112,7 @@ async function seedRmWithHistory(suffix: string) {
     const rm = await prisma.rawMaterial.create({
         data: { barcode: `${RM_PREFIX}${suffix}`, slug: "kain-katun-route", name: `Forecast RM RT ${suffix}`, is_others: false, updated_by: ROUTE_ACTOR_EMAIL },
     });
-    await prisma.supplierMaterial.create({ data: { supplier_id: supplier.id, raw_material_id: rm.id, unit_price: 10000, lead_time: 14, is_preferred: true } });
+    await prisma.supplierMaterial.create({ data: { supplier_id: supplier.id, raw_material_id: rm.id, unit_price: 10000, lead_time: 14, min_buy: 25, is_preferred: true } });
     const channel = await prisma.issuanceChannel.create({ data: { code: `${CH_PREFIX}${suffix}`, name: `RT ${suffix}`, created_by: ROUTE_ACTOR_EMAIL } });
     for (let m = 1; m <= 12; m++) {
         await prisma.rMIssuance.create({ data: { rm_id: rm.id, channel_id: channel.id, year: 2025, month: m, qty: 100 + m, created_by: ROUTE_ACTOR_EMAIL } });
@@ -295,5 +305,137 @@ describe("GET /api/app/forecast/rm — BOM-based sales history and safety avg", 
         const row = findRow(body.data.items, rm.slug);
         // FG issuance 2025 last 3 months: 210+211+212 = 633; quantity 3 → 1899 / 3 = 633
         expect(row?.recipe_safety_stock_avg).toBeCloseTo(633, 5);
+    });
+
+    test("Riwayat Pemakaian window follows the configured sales_history_months setting", async () => {
+        await prisma.forecastSetting.upsert({
+            where: { id: 1 },
+            create: { id: 1, sales_history_months: 2, updated_by: null },
+            update: { sales_history_months: 2, updated_by: null },
+        });
+        const { rm } = await seedRecipeLinkedRm("SH-WIN", { quantity: 2 });
+        const res = await app.request("/api/app/forecast/rm?start_month=1&start_year=2026", { headers: auth(readToken) });
+        const body = await res.json();
+        const row = findRow(body.data.items, rm.slug);
+        // FG issuance 2025 last 2 months: month 11 = 211, month 12 = 212; recipe qty 2 → 422 / 424.
+        expect(row?.sales_history).toHaveLength(2);
+        expect(row?.sales_history[0]).toMatchObject({ month: 11, year: 2025, actual_sales: 422 });
+        expect(row?.sales_history[1]).toMatchObject({ month: 12, year: 2025, actual_sales: 424 });
+    });
+
+    test("uses lead time and MOQ from the same deterministic preferred supplier row", async () => {
+        const rm = await seedRmWithHistory("LTMOQ");
+        const secondSupplier = await prisma.supplier.create({
+            data: {
+                code: `${SUPPLIER_PREFIX}LTMOQ-2`,
+                name: "Supplier RT LTMOQ 2",
+                slug: `${SUPPLIER_PREFIX}LTMOQ-2`.toLowerCase(),
+                country: "Indonesia",
+            },
+        });
+        await prisma.supplierMaterial.create({
+            data: {
+                supplier_id: secondSupplier.id,
+                raw_material_id: rm.id,
+                unit_price: 9000,
+                lead_time: 3,
+                min_buy: 99,
+                is_preferred: false,
+            },
+        });
+        const res = await app.request("/api/app/forecast/rm?start_month=1&start_year=2026", { headers: auth(readToken) });
+        const body = await res.json();
+        const row = findRow(body.data.items, rm.slug);
+        expect(row?.lead_time).toBe(14);
+        expect(row?.moq).toBe(25);
+    });
+});
+
+describe("PATCH /api/app/forecast/rm/total-need-horizon", () => {
+    test("persists total_need_horizon and returns it on the list response", async () => {
+        const rm = await seedRmWithHistory("TNHRZN");
+        const patchRes = await app.request("/api/app/forecast/rm/total-need-horizon", {
+            method: "PATCH",
+            headers: json(adjustToken),
+            body: JSON.stringify({ rm_slug: rm.slug, total_need_horizon: 3 }),
+        });
+        expect(patchRes.status).toBe(200);
+        const getRes = await app.request("/api/app/forecast/rm?start_month=1&start_year=2026", { headers: auth(readToken) });
+        const body = await getRes.json();
+        const row = findRow(body.data.items, rm.slug);
+        expect(row?.total_need_horizon).toBe(3);
+    });
+
+    test("rejects a horizon outside 1-12", async () => {
+        await seedRmWithHistory("TNHRZN2");
+        const res = await app.request("/api/app/forecast/rm/total-need-horizon", {
+            method: "PATCH",
+            headers: json(adjustToken),
+            body: JSON.stringify({ rm_slug: "kain-katun-route", total_need_horizon: 13 }),
+        });
+        expect(res.status).toBe(422);
+    });
+});
+
+describe("Forecast RM Workorder", () => {
+    test("saves a draft, approves it without creating Open PO, and resets the approved row", async () => {
+        const rm = await seedRmWithHistory("WO-A");
+
+        const saveRes = await app.request("/api/app/forecast/rm/workorder", {
+            method: "PUT",
+            headers: json(adjustToken),
+            body: JSON.stringify({
+                rm_slug: rm.slug,
+                month: 1,
+                year: 2026,
+                work_order_quantity: 1250,
+            }),
+        });
+        expect(saveRes.status).toBe(200);
+        expect((await saveRes.json()).data).toMatchObject({ status: "DRAFT", quantity: 1250 });
+
+        const approveRes = await app.request("/api/app/forecast/rm/workorder/approve", {
+            method: "PATCH",
+            headers: json(finalizeToken),
+            body: JSON.stringify({ rm_slug: rm.slug, month: 1, year: 2026 }),
+        });
+        expect(approveRes.status).toBe(200);
+        expect((await approveRes.json()).data).toMatchObject({ status: "APPROVED", quantity: 1250 });
+
+        const overwriteRes = await app.request("/api/app/forecast/rm/workorder", {
+            method: "PUT",
+            headers: json(adjustToken),
+            body: JSON.stringify({
+                rm_slug: rm.slug,
+                month: 1,
+                year: 2026,
+                work_order_quantity: 1500,
+            }),
+        });
+        expect(overwriteRes.status).toBe(400);
+
+        const listRes = await app.request(
+            "/api/app/forecast/rm?start_month=1&start_year=2026",
+            { headers: auth(readToken) },
+        );
+        const row = findRow((await listRes.json()).data.items, rm.slug);
+        expect(row).toMatchObject({ work_order_status: "APPROVED", work_order_quantity: 1250 });
+
+        const resetRes = await app.request(
+            `/api/app/forecast/rm/workorder/${rm.slug}?month=1&year=2026`,
+            { method: "DELETE", headers: auth(adjustToken) },
+        );
+        expect(resetRes.status).toBe(200);
+        expect((await resetRes.json()).data).toMatchObject({ status: "APPROVED", quantity: 1250 });
+    });
+
+    test("rejects approving a Workorder that does not exist", async () => {
+        const rm = await seedRmWithHistory("WO-B");
+        const res = await app.request("/api/app/forecast/rm/workorder/approve", {
+            method: "PATCH",
+            headers: json(finalizeToken),
+            body: JSON.stringify({ rm_slug: rm.slug, month: 1, year: 2026 }),
+        });
+        expect(res.status).toBe(404);
     });
 });

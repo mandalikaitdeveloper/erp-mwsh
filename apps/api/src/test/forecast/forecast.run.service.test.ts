@@ -3,6 +3,7 @@ import {
     enqueue,
     getStatus,
     GLOBAL_FORECAST_RUN_LOCK_KEY,
+    resolveForecastRunStatus,
 } from "../../modules/application/forecast/run/run.service.js";
 import { redisClient } from "../../config/redis.js";
 import {
@@ -72,4 +73,28 @@ describe("forecast run queue service", () => {
             "Job forecast tidak ditemukan",
         );
     });
+
+    test("reports a completed job with a missing result as failed", () => {
+        expect(resolveForecastRunStatus("job-1", "completed", EMPTY_PROGRESS, undefined)).toEqual({
+            jobId: "job-1",
+            state: "failed",
+            progress: EMPTY_PROGRESS,
+            error: "Forecast run gagal. Periksa log worker untuk detail.",
+        });
+    });
+
+    test("returns explicit queued, active, failed, and valid completed branches", () => {
+        expect(resolveForecastRunStatus("queued", "waiting", EMPTY_PROGRESS, undefined).state).toBe("queued");
+        expect(resolveForecastRunStatus("active", "active", EMPTY_PROGRESS, undefined).state).toBe("active");
+        expect(resolveForecastRunStatus("failed", "failed", EMPTY_PROGRESS, undefined).state).toBe("failed");
+        expect(resolveForecastRunStatus("completed", "completed", EMPTY_PROGRESS, {
+            message: "ok",
+            processed_fg_count: 1,
+            processed_record_count: 2,
+            skipped_fg_count: 0,
+            skipped_fgs: [],
+        }).state).toBe("completed");
+    });
 });
+
+const EMPTY_PROGRESS = { processed_fg_count: 0, processed_record_count: 0 };

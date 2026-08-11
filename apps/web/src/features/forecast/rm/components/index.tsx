@@ -21,6 +21,7 @@ import { FinalizeForecastRmDialog } from "./finalize-dialog";
 import { SafetyRatioDialog } from "./safety-ratio-dialog";
 import { BulkResetConfirmDialog } from "./bulk-reset-confirm-dialog";
 import { ResetConfirmDialog } from "./reset-confirm-dialog";
+import { WorkOrderDialog } from "./work-order-dialog";
 import { getForecastRmColumns } from "./columns";
 import { FORECAST_MONTH_NAMES, YEAR_OPTIONS } from "@/features/forecast/components/period-label";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
@@ -38,6 +39,7 @@ function useForecastRmDialogs() {
     const [safetyRatioRow, setSafetyRatioRow] = useState<ResponseForecastRmDTO | null>(null);
     const [resetRow, setResetRow] = useState<ResponseForecastRmDTO | null>(null);
     const [bulkResetOpen, setBulkResetOpen] = useState(false);
+    const [workOrderRow, setWorkOrderRow] = useState<ResponseForecastRmDTO | null>(null);
 
     return {
         runOpen, setRunOpen, runRow, setRunRow,
@@ -45,6 +47,7 @@ function useForecastRmDialogs() {
         safetyRatioRow, setSafetyRatioRow,
         resetRow, setResetRow,
         bulkResetOpen, setBulkResetOpen,
+        workOrderRow, setWorkOrderRow,
     };
 }
 
@@ -55,12 +58,14 @@ export function ForecastRmList() {
     const { data: settings } = useGlobalSettings();
     const fgForecastActive = settings?.fg_forecast_active ?? true;
     const safetyWindowMonths = settings?.safety_window_months ?? 4;
+    const salesHistoryMonths = settings?.sales_history_months ?? 3;
     const {
         runOpen, setRunOpen, runRow, setRunRow,
         finalizeOpen, setFinalizeOpen,
         safetyRatioRow, setSafetyRatioRow,
         resetRow, setResetRow,
         bulkResetOpen, setBulkResetOpen,
+        workOrderRow, setWorkOrderRow,
     } = useForecastRmDialogs();
     const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
     const selectedIds = getSelectedIds(rowSelection);
@@ -84,13 +89,15 @@ export function ForecastRmList() {
             onEditSafetyRatio: setSafetyRatioRow,
             onRunRow: (row) => { setRunRow(row); setRunOpen(true); },
             onResetRow: setResetRow,
+            onWorkOrder: setWorkOrderRow,
             sortBy: table.sortBy,
             sortOrder: table.sortOrder,
             onSort: table.onSort,
             fgForecastActive,
             safetyWindowMonths,
+            salesHistoryMonths,
         }),
-        [periods, table.sortBy, table.sortOrder, table.onSort, fgForecastActive, safetyWindowMonths],
+        [periods, table.sortBy, table.sortOrder, table.onSort, fgForecastActive, safetyWindowMonths, salesHistoryMonths],
     );
 
     return (
@@ -171,7 +178,7 @@ export function ForecastRmList() {
                                 </div>
                             )}
                             <DataTable
-                                tableId="forecast-rm-table"
+                                tableId="forecast-rm-table-v2"
                                 columns={columns}
                                 data={forecasts}
                                 page={table.queryParams.page ?? 1}
@@ -194,6 +201,7 @@ export function ForecastRmList() {
             <SafetyRatioDialog open={!!safetyRatioRow} onOpenChange={(o) => !o && setSafetyRatioRow(null)} row={safetyRatioRow} month={table.start_month} year={table.start_year} />
             <ResetConfirmDialog open={!!resetRow} onOpenChange={(o) => !o && setResetRow(null)} rm_slug={resetRow?.rm_slug ?? ""} rm_name={resetRow?.rm_name ?? ""} month={table.start_month} year={table.start_year} />
             <BulkResetConfirmDialog open={bulkResetOpen} onOpenChange={setBulkResetOpen} rows={selectedRows.map((r) => ({ rm_slug: r.rm_slug, rm_code: r.rm_code }))} month={table.start_month} year={table.start_year} onSuccess={() => setRowSelection({})} />
+            <WorkOrderDialog row={workOrderRow} month={table.start_month} year={table.start_year} onOpenChange={(open) => !open && setWorkOrderRow(null)} />
         </div>
     );
 }

@@ -5,8 +5,8 @@ import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.
 function row(monthly: Partial<ResponseForecastRmDTO["monthly_data"][number]>): ResponseForecastRmDTO {
     return {
         rm_slug: "kain-katun", rm_code: null, rm_name: "Kain Katun",
-        z_value: 1.65, lead_time: 14, current_stock: 0, need_produce: 0,
-        total_forecast: 0, safety_stock: 0, total_demand: 0, add_ss_ratio: 0,
+        z_value: 1.65, lead_time: 14, moq: 0, current_stock: 0, need_produce: 0,
+        total_forecast: 0, safety_stock: 0, total_demand: 0, add_ss_ratio: 0, mape: null,
         sales_history: [
             { month: 11, year: 2025, actual_sales: 0 },
             { month: 12, year: 2025, actual_sales: 0 },
@@ -18,11 +18,22 @@ function row(monthly: Partial<ResponseForecastRmDTO["monthly_data"][number]>): R
                 trend: "STABLE", status: "DRAFT", is_actionable: true,
                 additional_ratio: 0, safety_stock_ratio: 0, add_ss_ratio: 0,
                 system_ratio: 0, model_used: null, actual_sales: null,
+                need_buy: false,
                 ...monthly,
             },
         ],
         safety_stock_summary: null,
         recipe_safety_stock_avg: 0,
+        effective_safety_stock: 0,
+        total_need: 100,
+        total_need_horizon_effective: 1,
+        net_stock: 0,
+        open_po_quantity: 0,
+        available_stock: 0,
+        recommendation_quantity: 100,
+        total_need_horizon: null,
+        work_order_status: null,
+        work_order_quantity: null,
     };
 }
 

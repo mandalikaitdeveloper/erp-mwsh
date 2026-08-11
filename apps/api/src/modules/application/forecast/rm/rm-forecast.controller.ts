@@ -95,6 +95,20 @@ export const resetHandler = async (c: Context) => {
     return sendSuccess(c, result, 200);
 };
 
+export const totalNeedHorizonHandler = async (c: Context) => {
+    const body = getValidated<
+        Required<Pick<RequestForecastRmDTO, "rm_slug" | "total_need_horizon">>
+    >(c, "json");
+    const actorEmail = (c.get("user") as RequestUser).email;
+    const result = await rmForecastService.upsertTotalNeedHorizon(body, actorEmail);
+    await logActivity(
+        c,
+        "UPDATE",
+        `Forecast RM Total Need Horizon: RM ${body.rm_slug} -> ${body.total_need_horizon} bln`,
+    );
+    return sendSuccess(c, result, 200);
+};
+
 export const bulkResetHandler = async (c: Context) => {
     const body = getValidated<Required<Pick<RequestForecastRmDTO, "rm_slugs" | "month" | "year">>>(c, "json");
     const actorEmail = (c.get("user") as RequestUser).email;
@@ -105,5 +119,34 @@ export const bulkResetHandler = async (c: Context) => {
         actorEmail,
     );
     await logActivity(c, "DELETE", `Forecast RM Bulk Reset: ${body.rm_slugs.length} RM untuk ${body.month}/${body.year}`);
+    return sendSuccess(c, result, 200);
+};
+
+export const saveWorkOrderHandler = async (c: Context) => {
+    const body = getValidated<{
+        rm_slug: string;
+        month: number;
+        year: number;
+        work_order_quantity: number;
+    }>(c, "json");
+    const actorEmail = (c.get("user") as RequestUser).email;
+    const result = await rmForecastService.saveWorkOrder(body, actorEmail);
+    await logActivity(c, "UPDATE", `Forecast RM Workorder Draft: ${body.rm_slug} ${body.month}/${body.year}`);
+    return sendSuccess(c, result, 200);
+};
+
+export const approveWorkOrderHandler = async (c: Context) => {
+    const body = getValidated<{ rm_slug: string; month: number; year: number }>(c, "json");
+    const actorEmail = (c.get("user") as RequestUser).email;
+    const result = await rmForecastService.approveWorkOrder(body, actorEmail);
+    await logActivity(c, "UPDATE", `Forecast RM Workorder Approved: ${body.rm_slug} ${body.month}/${body.year}`);
+    return sendSuccess(c, result, 200);
+};
+
+export const resetWorkOrderHandler = async (c: Context) => {
+    const { rm_slug } = getValidated<ParamForecastRmDTO>(c, "param");
+    const { month, year } = getValidated<Required<Pick<QueryForecastRmDTO, "month" | "year">>>(c, "query");
+    const result = await rmForecastService.resetWorkOrder(rm_slug, Number(month), Number(year));
+    await logActivity(c, "DELETE", `Forecast RM Workorder Reset: ${rm_slug} ${month}/${year}`);
     return sendSuccess(c, result, 200);
 };

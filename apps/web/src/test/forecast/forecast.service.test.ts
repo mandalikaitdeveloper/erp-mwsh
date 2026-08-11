@@ -51,6 +51,11 @@ describe("forecastService.list", () => {
 });
 
 describe("forecastService.list — shared schema boundary", () => {
+    it("rejects list items that violate the shared response schema", async () => {
+        apiFetchMock.mockResolvedValueOnce({ items: [{ fg_slug: "invalid" }], total: 1, page: 1, take: 25, query: {} } as never);
+        await expect(forecastService.list({ page: 1, take: 25 })).rejects.toThrow();
+    });
+
     it("rejects an out-of-range horizon through the shared QueryForecastSchema", () => {
         expect(() =>
             forecastService.list({ start_month: 1, start_year: 2026, horizon: 13 }),
@@ -68,7 +73,7 @@ describe("forecastService.list — shared schema boundary", () => {
 
 describe("forecastService mutations", () => {
     it("sends the run payload with required start period", async () => {
-        apiFetchMock.mockResolvedValueOnce({ message: "ok", processed_fg_count: 1, processed_record_count: 1, skipped_fg_count: 0, skipped_fgs: [] } as never);
+        apiFetchMock.mockResolvedValueOnce({ jobId: "job-1", state: "queued" } as never);
 
         await forecastService.run({ start_month: 1, start_year: 2026, model_used: "AUTO" });
 
@@ -154,7 +159,7 @@ describe("forecastService mutations", () => {
                 add_ss_ratio: 7,
             },
         });
-        expect(result).toBe(response);
+        expect(result).toEqual(response);
     });
 
     it("sends the finalize period to the finalize endpoint", async () => {
@@ -167,11 +172,11 @@ describe("forecastService mutations", () => {
             method: "PATCH",
             json: { month: 1, year: 2026 },
         });
-        expect(result).toBe(response);
+        expect(result).toEqual(response);
     });
 
     it("sends period deletion params through the shared query parser", async () => {
-        apiFetchMock.mockResolvedValueOnce({ forecast: 1, safety_stock: 1 } as never);
+        apiFetchMock.mockResolvedValueOnce({ forecast: 1, safety_stock: 1, skipped_count: 0 } as never);
 
         await forecastService.deleteByPeriod({ month: 1, year: 2026 });
 
@@ -210,7 +215,7 @@ describe("forecastService mutations", () => {
                 year: 2026,
             },
         });
-        expect(result).toBe(response);
+        expect(result).toEqual(response);
     });
 
     it("forwards the exact bulk reset payload", async () => {
@@ -232,6 +237,6 @@ describe("forecastService mutations", () => {
             method: "PATCH",
             json: body,
         });
-        expect(result).toBe(response);
+        expect(result).toEqual(response);
     });
 });

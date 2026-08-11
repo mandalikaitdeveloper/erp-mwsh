@@ -356,3 +356,155 @@ in the Global Settings panel but not consumed by any engine logic.
 
 Additive — reuse of existing setting + schema; no migration, route, permission, or module changes.
 R001/F001 remain satisfied.
+
+# Design Update v5 — 2026-08-08 (configurable sales-history window)
+
+## Decision (confirmed with stakeholder)
+
+`sales_history_months` (existing Forecast Settings field "Riwayat Penjualan (bulan)", default 3, min 1 /
+max 12 — persisted and exposed in the Global Settings panel but previously unconsumed) now drives the
+sales-history display window in **both** read paths, mirroring how v4 wired `safety_window_months`:
+
+- FG Forecast **Sales History** column.
+- RM Forecast **Riwayat Pemakaian** column.
+
+The engine's ML MAE history (`FORECAST_HISTORY_MONTHS = 14` in both run engines) is **unaffected** —
+it is a separate, fixed input to the forecast model, not the display window.
+
+| Aspect | Before v5 | After v5 |
+|---|---|---|
+| FG sales-history window | hardcoded `3` (`shiftMonth -3/-2/-1`) | `sales_history_months` from `forecast_settings` (fallback 3) |
+| RM sales-history window | hardcoded `3` | `sales_history_months` (fallback 3) |
+| `sales_history` shape | fixed 3-tuple | variable-length `1..12` (`.min(1).max(12)`) |
+| Column headers | `Sales History` / `Riwayat Pemakaian` (static) | `Sales History (N bln)` / `Riwayat Pemakaian (N bln)` |
+
+## v5.1 Backend changes
+
+| File | Change |
+|---|---|
+| `packages/shared/.../forecast.schema.ts`, `rm/rm-forecast.schema.ts` | `sales_history` `.length(3)` → `.min(1).max(12)`. |
+| `apps/api/.../forecast/internal/forecast.types.shared.ts`, `rm/internal/rm-forecast.types.shared.ts` | `SalesHistoryTuple` (fixed 3-tuple) → `SalesHistory = SalesHistoryEntry[]`; `ZERO_SALES_HISTORY` → `makeZeroSalesHistory(months)`. |
+| `apps/api/.../forecast/internal/forecast.mapper.utils.ts`, `rm/internal/rm-forecast.mapper.utils.ts` | `buildSalesHistoryMap` takes `ForecastPeriod[]` and maps periods generically instead of destructuring `[p0, p1, p2]`. |
+| `apps/api/.../forecast/internal/forecast.db.shared.ts` | `ForecastReadDb` gains `forecastSetting`. |
+| `apps/api/.../forecast/internal/forecast.read.shared.ts` | New `fetchSalesHistoryMonths` (fallback 3). `fetchSalesHistory` gains a `months` param (periods `-(months)..-1`, oldest-first, preserving the prior order). `getForecast`/`getForecastDetail` load the setting and pass it through; zero-fallback uses `makeZeroSalesHistory(months)`. |
+| `apps/api/.../forecast/rm/internal/rm-forecast.read.shared.ts` | New `fetchSalesHistoryMonths` (fallback 3). `fetchSalesHistory` gains `months`; `getForecastRm`/`getForecastRmDetail` load and pass it; zero-fallback matches the window. |
+
+## v5.2 Frontend changes
+
+| File | Change |
+|---|---|
+| `apps/web/.../forecast/components/index.tsx` | `salesHistoryMonths = setting?.sales_history_months ?? 3` threaded into `getForecastColumns`. |
+| `apps/web/.../forecast/components/columns.tsx` | `getForecastColumns` accepts optional `salesHistoryMonths = 3`; both Sales History headers render `(N bln)`. |
+| `apps/web/.../forecast/rm/components/index.tsx` | `salesHistoryMonths = settings?.sales_history_months ?? 3` threaded into `getForecastRmColumns`. |
+| `apps/web/.../forecast/rm/components/columns.tsx` | `getForecastRmColumns` accepts optional `salesHistoryMonths = 3`; Riwayat Pemakaian header renders `(N bln)`. |
+
+(The v4 cache fix in `use.settings.ts` already invalidates the RM list on settings save, so the new
+window refetches immediately instead of serving the 15-min-stale cached list.)
+
+## v5.3 Test delta
+
+- `packages/shared`: `forecast.schema.test.ts` + `rm-forecast.schema.test.ts` updated to accept `1..12`
+  sales-history entries and reject `0`/`13`.
+- `apps/api` `rm-forecast.routes.test.ts`: `restoreRouteForecastSetting` now also resets
+  `safety_window_months: 4` / `sales_history_months: 3`; new test sets `sales_history_months: 2` and
+  asserts the Riwayat Pemakaian window collapses to the last 2 months (422 / 424).
+- `apps/api` `forecast.service.test.ts`: new test in the sales-history describe sets
+  `sales_history_months: 2` and asserts `detail()` returns exactly 2 entries (restores 3 afterwards).
+- `apps/web` `rm/.../columns.test.tsx`: new test asserts header `Riwayat Pemakaian (2 bln)` when
+  `salesHistoryMonths={2}`.
+
+## v5.4 SOP Compliance delta
+
+Additive — reuse of an existing persisted setting; no migration, route, permission, or module change.
+The `sales_history` array contract widens from exactly 3 to `1..12` (already bounded by the same
+`min(1).max(12)` the setting schema enforces). R001/F001 remain satisfied.
+
+# Design Update v6 — 2026-08-10 (Forecast RM Workorder)
+
+## Decision
+
+Forecast RM gains a **Workorder** column after **Rekomendasi**. A Workorder is unique per
+`rm_id + month + year`, stores a non-negative quantity, and transitions from `DRAFT` to
+`APPROVED`. Approval only locks the Workorder; it does not create an Open PO or any Purchasing
+transaction. Reset explicitly deletes either a DRAFT or APPROVED Workorder. An APPROVED row cannot
+be overwritten through save; it must be reset first.
+
+The list/detail response adds nullable `work_order_status` and `work_order_quantity`. Mutations use
+the stable public key `rm_slug + month + year`: save (`forecast:rm:adjust`), approve
+(`forecast:rm:finalize`), and reset (`forecast:rm:adjust`). Every mutation logs activity.
+
+## Storage and UI
+
+`RMWorkOrder` has a composite unique key on `rm_id/month/year`, a period index on `year/month`,
+status, quantity, approval metadata, and audit timestamps. The dialog shows recommendation, MOQ,
+lead time, quantity input, save draft, approve, and reset. No Open PO, PIC assignment, bulk action,
+hide/unhide, or separate status history is added.
+
+## SOP Compliance Delta
+
+Backend: shared schema remains the wire SSOT; only the service touches Prisma; list lookup is one
+batched query; composite uniqueness/indexes cover all lookup paths; mutation handlers validate,
+authorize, log activity, and return explicit 200/400/404 responses; route and real-DB integration
+tests cover authorization and state transitions. Frontend: DTOs are imported from `@erp/shared`,
+mutations live in `useActionForecastRmWorkOrder` with explicit generics, the dialog is a separate
+component, and no cross-feature service or local schema mirror is introduced. Import/export rules
+are N/A.
+
+# Design Update v7 — 2026-08-10 (MAE/MAPE driven by FG Forecast state)
+
+## Decision
+
+`fg_forecast_active` becomes the single source for the forecast accuracy metric, independent of the
+chosen model:
+
+| `fg_forecast_active` | Accuracy metric | RM safety stock |
+|---|---|---|
+| `true` | MAE | Enabled; MAE remains the error input for `SS Qty = Z × MAE × LT factor` |
+| `false` | MAPE | Disabled, preserving v3 behavior |
+
+Every explicit model computes both MAE and MAPE for diagnostics. `AUTO` evaluates every supported
+concrete model by rolling one-step backtesting and selects the model with the lowest active metric.
+MAPE excludes validation points whose actual value is zero; when no eligible point exists, MAPE is
+`null`. Deterministic model order resolves equal scores.
+
+The existing `auto_selection_metric` database field is retained for compatibility but is no longer
+an independent running control. Saving settings synchronizes it from `fg_forecast_active`
+(`true → MAE`, `false → MAPE`), and the frontend removes the manual MAE/MAPE selector.
+
+## MAPE Threshold
+
+`auto_mape_threshold` is editable only when `fg_forecast_active === false`. During RM `AUTO`
+selection, models at or below the threshold are preferred. If none qualify, running does not fail or
+skip the RM; the model with the lowest MAPE is still selected. A null threshold means no preference
+filter. The threshold does not change explicit-model runs.
+
+## Persistence and Response
+
+Persist nullable MAPE only on each generated RM forecast record. Forecast FG remains MAE-only because
+MAE is the error input for FG safety stock and FG does not display MAPE. RM list/detail mapping
+exposes the stored value. The shared RM response adds `mape: number | null` at row level because one
+run/model is selected per RM; all generated months from that run carry the same diagnostic value.
+Existing RM rows without MAPE return `null`.
+
+RM Forecast always displays a dedicated **MAPE** column formatted as a percentage. In MAE mode the
+column is diagnostic; in MAPE mode it shows the metric used for `AUTO` selection. `null` renders as
+`-`. MAE remains internal to safety-stock calculation and is not added as another table column.
+
+## Error Handling and Tests
+
+- Invalid or non-finite backtest results are not eligible model scores.
+- Zero actuals never divide by zero and are excluded only from MAPE, not MAE.
+- If every concrete model lacks a usable MAPE, `AUTO` falls back to the existing deterministic
+  heuristic so a sparse series can still run; persisted MAPE remains `null`.
+- Engine tests cover MAE versus MAPE selecting different models, threshold preference/fallback,
+  explicit-model diagnostics, zero actuals, and deterministic ties.
+- Backend tests cover settings synchronization and RM MAPE persistence/mapping/runner behavior.
+- Shared/frontend tests cover nullable response parsing and the RM MAPE column formatting.
+
+## SOP Compliance Delta
+
+Backend: Prisma receives one additive nullable numeric RM column plus a migration; shared Zod remains
+the wire SSOT; only forecast services/runners touch persistence; no new route or permission is added;
+numeric handling is finite and typed without `any`. Frontend: RM DTO comes directly from
+`@erp/shared`; the existing settings and RM components are changed without introducing a local
+schema mirror or new dependency. Import/export rules are N/A.

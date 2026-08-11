@@ -45,12 +45,13 @@ const month: ResponseForecastRmDTO["monthly_data"][number] = {
     system_ratio: 25,
     model_used: "ETS",
     actual_sales: null,
+    need_buy: false,
 };
 
 const row: ResponseForecastRmDTO = {
     rm_slug: "kain-katun", rm_code: "RM-001", rm_name: "Kain Katun",
-    z_value: 1.65, lead_time: 30, current_stock: 10, need_produce: 5,
-    total_forecast: 120, safety_stock: 15, total_demand: 135, add_ss_ratio: 3,
+    z_value: 1.65, lead_time: 30, moq: 0, current_stock: 10, need_produce: 5,
+    total_forecast: 120, safety_stock: 15, total_demand: 135, add_ss_ratio: 3, mape: null,
     sales_history: [
         { month: 10, year: 2025, actual_sales: 80 },
         { month: 11, year: 2025, actual_sales: 90 },
@@ -64,6 +65,16 @@ const row: ResponseForecastRmDTO = {
         last_updated: new Date("2026-01-01"),
     },
     recipe_safety_stock_avg: 0,
+    effective_safety_stock: 15,
+    total_need: 120,
+    total_need_horizon_effective: 1,
+    net_stock: -5,
+    open_po_quantity: 0,
+    available_stock: -5,
+    recommendation_quantity: 125,
+    total_need_horizon: null,
+    work_order_status: null,
+    work_order_quantity: null,
 };
 
 describe("ForecastMonthCell (RM) tooltip", () => {

@@ -32,10 +32,10 @@ type Props = {
 export function RunForecastDialog({ open, onOpenChange, fg_slug, fg_name }: Props) {
     const runForecast = useActionRunForecast();
     const runStatus = useForecastRunStatus(runForecast.jobId);
-    const state = runStatus.data?.state;
+    const status = runStatus.data;
+    const state = status?.state;
     const isRunning = runForecast.jobId != null && state !== "completed" && state !== "failed";
     const isCompleted = state === "completed";
-    const isFailed = state === "failed";
 
     const defaults = (): RunForecastForm => {
         const currentPeriod = getCurrentPeriod();
@@ -131,31 +131,31 @@ export function RunForecastDialog({ open, onOpenChange, fg_slug, fg_name }: Prop
                             {state === "active" ? "Memproses forecast..." : "Job masuk antrean..."}
                         </p>
                         <p className="text-xs text-muted-foreground">
-                            {runStatus.data?.progress.processed_fg_count ?? 0} FG / {runStatus.data?.progress.processed_record_count ?? 0} record diproses
+                            {status?.progress.processed_fg_count ?? 0} FG / {status?.progress.processed_record_count ?? 0} record diproses
                         </p>
                     </div>
                 )}
 
-                {isCompleted && (
+                {status?.state === "completed" && (
                     <div className="flex flex-col items-center gap-2 py-6 text-center">
                         <CheckCircle2 className="w-6 h-6 text-success" />
                         <p className="text-sm font-medium text-foreground">
-                            {runStatus.data?.result?.message ?? "Forecast selesai diproses"}
+                            {status.result.message}
                         </p>
                         <p className="text-xs text-muted-foreground">
-                            {runStatus.data?.result?.processed_fg_count ?? 0} FG diproses
-                            {(runStatus.data?.result?.skipped_fg_count ?? 0) > 0
-                                ? `, ${runStatus.data?.result?.skipped_fg_count} dilewati`
+                            {status.result.processed_fg_count} FG diproses
+                            {status.result.skipped_fg_count > 0
+                                ? `, ${status.result.skipped_fg_count} dilewati`
                                 : ""}
                         </p>
                     </div>
                 )}
 
-                {isFailed && (
+                {status?.state === "failed" && (
                     <div className="flex flex-col items-center gap-3 py-6 text-center">
                         <XCircle className="w-6 h-6 text-destructive" />
                         <p className="text-sm font-medium text-destructive">Forecast gagal diproses</p>
-                        <p className="text-xs text-muted-foreground">{runStatus.data?.error}</p>
+                        <p className="text-xs text-muted-foreground">{status.error}</p>
                         <Button type="button" size="sm" onClick={handleClose}>
                             Tutup
                         </Button>

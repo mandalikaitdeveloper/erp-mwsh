@@ -2,6 +2,18 @@ import { describe, test, expect } from "bun:test";
 import { RequestRMSchema, ResponseRMSchema } from "./rm.schema.ts";
 
 describe("RM forecast param field", () => {
+  test("RequestRMSchema rejects more than one preferred supplier", () => {
+    const supplier = (slug: string) => ({
+      supplier_slug: slug,
+      unit_price: 1,
+      is_preferred: true,
+    });
+    expect(RequestRMSchema.safeParse({
+      name: "Kain Katun",
+      unit: "Meter",
+      suppliers: [supplier("supplier-a"), supplier("supplier-b")],
+    }).success).toBe(false);
+  });
   test("RequestRMSchema accepts an optional z_value override", () => {
     expect(RequestRMSchema.safeParse({ name: "Kain Katun", unit: "Meter", z_value: 1.8 }).success).toBe(true);
   });

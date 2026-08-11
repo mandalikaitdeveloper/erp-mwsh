@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 import type { ReactNode } from "react";
 import { render, screen } from "@testing-library/react";
+import { flexRender, getCoreRowModel, useReactTable } from "@tanstack/react-table";
 import { describe, expect, it, vi } from "vitest";
 import { SkuCell, getForecastColumns } from "@/features/forecast/components/columns";
 import type { ResponseForecastDTO } from "@erp/shared/forecast/forecast.schema";
@@ -55,7 +56,53 @@ function mockRow(overrides: Partial<ResponseForecastDTO> = {}): ResponseForecast
             last_updated: new Date("2026-01-01"),
         },
         ...overrides,
+        mape: overrides.mape ?? null,
     };
+}
+
+function TestTable({
+    fgForecastActive,
+    salesHistoryMonths,
+    row = mockRow(),
+}: {
+    fgForecastActive: boolean;
+    salesHistoryMonths?: number;
+    row?: ResponseForecastDTO;
+}) {
+    const columns = getForecastColumns({
+        periods: [{ month: 1, year: 2026 }],
+        fgForecastActive,
+        salesHistoryMonths,
+        onEditSafetyRatio: vi.fn(),
+        onRunRow: vi.fn(),
+        onResetRow: vi.fn(),
+    });
+    const table = useReactTable({ data: [row], columns, getCoreRowModel: getCoreRowModel() });
+
+    return (
+        <table>
+            <thead>
+                {table.getHeaderGroups().map((group) => (
+                    <tr key={group.id}>
+                        {group.headers.map((header) => (
+                            <th key={header.id}>
+                                {flexRender(header.column.columnDef.header, header.getContext())}
+                            </th>
+                        ))}
+                    </tr>
+                ))}
+            </thead>
+            <tbody>
+                {table.getRowModel().rows.map((tableRow) => (
+                    <tr key={tableRow.id}>
+                        {tableRow.getVisibleCells().map((cell) => (
+                            <td key={cell.id}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</td>
+                        ))}
+                    </tr>
+                ))}
+            </tbody>
+        </table>
+    );
 }
 
 function wrapper({ children }: { children: ReactNode }) {
@@ -69,14 +116,24 @@ describe("getForecastColumns", () => {
         onResetRow: vi.fn(),
     };
 
-    it("returns 3 columns when fgForecastActive is false", () => {
+    it("includes backend MAPE when fgForecastActive is false", () => {
         const columns = getForecastColumns({
             periods: [{ month: 1, year: 2026 }],
             fgForecastActive: false,
             ...handlers,
         });
 
-        expect(columns.map((c) => c.id)).toEqual(["fg_code", "fg_name", "sales-history"]);
+        expect(columns.map((c) => c.id)).toEqual(["fg_code", "fg_name", "sales-history", "mape"]);
+
+        render(<TestTable fgForecastActive={false} row={mockRow({ mape: 12.345 })} />);
+        expect(screen.getByText("MAPE")).toBeTruthy();
+        expect(screen.getByText("12.35%")).toBeTruthy();
+    });
+
+    it("includes configured month count in active Sales History header", () => {
+        render(<TestTable fgForecastActive salesHistoryMonths={6} />);
+
+        expect(screen.getByText("Sales History (6 bln)")).toBeTruthy();
     });
 
     it("returns 11 columns when fgForecastActive is true", () => {

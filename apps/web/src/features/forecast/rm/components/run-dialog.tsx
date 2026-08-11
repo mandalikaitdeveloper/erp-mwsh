@@ -32,10 +32,10 @@ type Props = {
 export function RunForecastRmDialog({ open, onOpenChange, rm_slug, rm_name }: Props) {
     const runForecast = useActionRunForecastRm();
     const runStatus = useForecastRmRunStatus(runForecast.jobId);
-    const state = runStatus.data?.state;
+    const status = runStatus.data;
+    const state = status?.state;
     const isRunning = runForecast.jobId != null && state !== "completed" && state !== "failed";
     const isCompleted = state === "completed";
-    const isFailed = state === "failed";
 
     const defaults = (): RunForecastForm => {
         const currentPeriod = getCurrentPeriod();
@@ -131,31 +131,31 @@ export function RunForecastRmDialog({ open, onOpenChange, rm_slug, rm_name }: Pr
                             {state === "active" ? "Memproses forecast RM..." : "Job masuk antrean..."}
                         </p>
                         <p className="text-xs text-muted-foreground">
-                            {runStatus.data?.progress.processed_rm_count ?? 0} RM / {runStatus.data?.progress.processed_record_count ?? 0} record diproses
+                            {status?.progress.processed_rm_count ?? 0} RM / {status?.progress.processed_record_count ?? 0} record diproses
                         </p>
                     </div>
                 )}
 
-                {isCompleted && (
+                {status?.state === "completed" && (
                     <div className="flex flex-col items-center gap-2 py-6 text-center">
                         <CheckCircle2 className="w-6 h-6 text-success" />
                         <p className="text-sm font-medium text-foreground">
-                            {runStatus.data?.result?.message ?? "Forecast RM selesai diproses"}
+                            {status.result.message}
                         </p>
                         <p className="text-xs text-muted-foreground">
-                            {runStatus.data?.result?.processed_rm_count ?? 0} RM diproses
-                            {(runStatus.data?.result?.skipped_rm_count ?? 0) > 0
-                                ? `, ${runStatus.data?.result?.skipped_rm_count} dilewati`
+                            {status.result.processed_rm_count} RM diproses
+                            {status.result.skipped_rm_count > 0
+                                ? `, ${status.result.skipped_rm_count} dilewati`
                                 : ""}
                         </p>
                     </div>
                 )}
 
-                {isFailed && (
+                {status?.state === "failed" && (
                     <div className="flex flex-col items-center gap-3 py-6 text-center">
                         <XCircle className="w-6 h-6 text-destructive" />
                         <p className="text-sm font-medium text-destructive">Forecast RM gagal diproses</p>
-                        <p className="text-xs text-muted-foreground">{runStatus.data?.error}</p>
+                        <p className="text-xs text-muted-foreground">{status.error}</p>
                         <Button type="button" size="sm" onClick={handleClose}>
                             Tutup
                         </Button>

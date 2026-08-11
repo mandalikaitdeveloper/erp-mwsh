@@ -10,6 +10,12 @@
 
 **Design spec:** `docs/superpowers/specs/2026-08-08-forecast-rm-recipe-recommendation-design.md`
 
+> 2026-08-10 execution delta: Forecast RM Workorder v6 was implemented contract-first with
+> `RMWorkOrder`, shared nullable response fields, save/approve/reset routes, one batched list read,
+> frontend service/action hook, table column, and a focused dialog. Approval is status-only and
+> reset supports both DRAFT and APPROVED; Open PO remains out of scope. Verification commands are
+> recorded in the implementation session rather than retrofitting the archived v1 task sequence.
+
 ---
 
 ## Global Constraints
@@ -1397,3 +1403,71 @@ Supersedes the hardcoded 4-month avg of the **Safety Stok (Avg 4Bln)** column (s
 - API forecast suite: routes test adds `safety_window_months: 3` → avg 633 (default-4 test keeps 631.5).
 - FE forecast/rm: 41 pass (new `Safety Stok (Avg 6Bln)` header assertion); settings save invalidates RM list.
 - `bun run check` (turbo): all 4 tasks pass.
+
+# Plan Update v5 — 2026-08-08 (configurable sales-history window)
+
+The `sales_history` display window — FG Forecast **Sales History** and RM Forecast **Riwayat
+Pemakaian** — now follows the existing global setting `sales_history_months` (default 3, min 1 /
+max 12, already editable in the Global Settings panel). The engine's ML MAE history
+(`FORECAST_HISTORY_MONTHS = 14`) is unaffected.
+
+## What changed vs v4
+
+| Aspect | v4 (superseded) | v5 (implemented) |
+|---|---|---|
+| FG sales-history window | hardcoded `3` (`shiftMonth -3/-2/-1`) | `sales_history_months` (fallback 3) |
+| RM sales-history window | hardcoded `3` | `sales_history_months` (fallback 3) |
+| `sales_history` contract | fixed 3-tuple (`.length(3)`) | variable `1..12` (`.min(1).max(12)`) |
+| Column headers | `Sales History` / `Riwayat Pemakaian` static | `Sales History (N bln)` / `Riwayat Pemakaian (N bln)` |
+
+## Tasks completed in v5
+
+- **v5 Task 1 (shared contract):** `forecast.schema.ts` + `rm/rm-forecast.schema.ts` widen
+  `sales_history` to `.min(1).max(12)`; internal `SalesHistoryTuple` → `SalesHistory` (array),
+  `ZERO_SALES_HISTORY` → `makeZeroSalesHistory(months)`; `buildSalesHistoryMap` maps periods
+  generically (FG + RM).
+- **v5 Task 2 (backend FG):** `ForecastReadDb` gains `forecastSetting`; new `fetchSalesHistoryMonths`
+  (fallback 3) drives `fetchSalesHistory` in both `getForecast` and `getForecastDetail`; zero-fallback
+  matches the window length.
+- **v5 Task 3 (backend RM):** new `fetchSalesHistoryMonths` (fallback 3) drives `fetchSalesHistory`
+  in both `getForecastRm` and `getForecastRmDetail`; zero-fallback matches the window length.
+- **v5 Task 4 (frontend):** `ForecastList` + `ForecastRmList` thread `settings?.sales_history_months
+  ?? 3` into their column factories; headers render `(N bln)`.
+- **v5 Task 5 (tests):** shared schema tests accept `1..12` and reject `0`/`13`; RM routes test adds
+  `sales_history_months: 2` → window collapses to last 2 months (422/424) and the restore helper now
+  resets all settings; `forecast.service.test.ts` adds a configured-window `detail()` test; RM columns
+  test asserts `Riwayat Pemakaian (2 bln)`.
+
+---
+
+# Plan Update v7 — 2026-08-11 (RM-only MAPE)
+
+MAPE is fixed to the RM runner only. FG Forecast remains MAE-only because MAE is the error input for
+FG safety stock.
+
+## What changed
+
+- Shared engine now returns rolling MAE and nullable rolling MAPE diagnostics for concrete models and
+  can select `AUTO` by a requested metric.
+- Forecast Settings derives compatibility metric from `fg_forecast_active` (`true → MAE`,
+  `false → MAPE`) and gates `auto_mape_threshold` to inactive mode.
+- `RMForecast` persists nullable `mape`; `Forecast` does not persist or expose MAPE.
+- RM runner uses MAE when active and MAPE when inactive for model selection, while RM safety stock
+  remains MAE-based and still disabled when inactive.
+- RM Forecast response and table show row-level **MAPE** with two-decimal percent formatting.
+- FG Forecast shared response and runner remain without `mape`.
+
+## Verification
+
+- `packages/shared`: `bun test src/forecast/settings/settings.schema.test.ts src/forecast/rm/rm-forecast.schema.test.ts && bun run typecheck` passed.
+- `apps/api`: `NODE_ENV=test bun test --serial src/test/forecast/forecast.engine.test.ts src/test/forecast/settings/settings.service.test.ts src/test/forecast/rm/rm-forecast.run.shared.test.ts src/test/forecast/rm/rm-forecast.mapper.test.ts src/test/forecast/rm/rm-forecast.routes.test.ts` passed: 125 tests.
+- `apps/api`: corrected Prisma migration deploy passed with no pending migrations.
+- `apps/web`: `bunx vitest run src/test/forecast/rm/ && bunx vitest run src/test/forecast/settings/components/global-settings-panel.test.tsx && bun run typecheck` passed.
+- Repository root: `bun run check` passed with existing warnings only; `bun run typecheck` passed.
+
+## Verification
+
+- `packages/shared`: 86 pass.
+- API forecast suite: 367 pass (2 new tests; default-3 window assertions unchanged).
+- Web full suite: 900 pass (1 new test).
+- `bun run check` + typecheck: clean in both apps.

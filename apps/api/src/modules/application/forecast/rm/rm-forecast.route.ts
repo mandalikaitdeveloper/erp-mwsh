@@ -15,6 +15,10 @@ import {
     deleteByPeriodHandler,
     resetHandler,
     bulkResetHandler,
+    totalNeedHorizonHandler,
+    saveWorkOrderHandler,
+    approveWorkOrderHandler,
+    resetWorkOrderHandler,
 } from "./rm-forecast.controller.js";
 import type { RequestUser } from "../../../../types/index.js";
 import runRmRoute from "./run/run.route.js";
@@ -37,6 +41,39 @@ rmForecastRoute.patch(
             ),
     ),
     manualUpdateHandler,
+);
+
+rmForecastRoute.put(
+    "/workorder",
+    requirePerm("forecast:rm:adjust"),
+    validate(
+        "json",
+        RequestForecastRmSchema
+            .pick({ rm_slug: true, month: true, year: true, work_order_quantity: true })
+            .required({ rm_slug: true, month: true, year: true, work_order_quantity: true }),
+    ),
+    saveWorkOrderHandler,
+);
+rmForecastRoute.patch(
+    "/workorder/approve",
+    requirePerm("forecast:rm:finalize"),
+    validate(
+        "json",
+        RequestForecastRmSchema
+            .pick({ rm_slug: true, month: true, year: true })
+            .required({ rm_slug: true, month: true, year: true }),
+    ),
+    approveWorkOrderHandler,
+);
+rmForecastRoute.delete(
+    "/workorder/:rm_slug",
+    requirePerm("forecast:rm:adjust"),
+    validate("param", ParamForecastRmSchema),
+    validate(
+        "query",
+        QueryForecastRmSchema.pick({ month: true, year: true }).required({ month: true, year: true }),
+    ),
+    resetWorkOrderHandler,
 );
 rmForecastRoute.patch(
     "/safety-ratio",
@@ -87,6 +124,18 @@ rmForecastRoute.delete(
         QueryForecastRmSchema.pick({ month: true, year: true }).required({ month: true, year: true }),
     ),
     resetHandler,
+);
+
+rmForecastRoute.patch(
+    "/total-need-horizon",
+    requirePerm("forecast:rm:adjust"),
+    validate(
+        "json",
+        RequestForecastRmSchema
+            .pick({ rm_slug: true, total_need_horizon: true })
+            .required({ rm_slug: true, total_need_horizon: true }),
+    ),
+    totalNeedHorizonHandler,
 );
 
 rmForecastRoute.get("/", requirePerm("forecast:rm:read"), validate("query", QueryForecastRmSchema), listHandler);

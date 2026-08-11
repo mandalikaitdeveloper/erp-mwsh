@@ -14,10 +14,14 @@ export function ForecastMonthCell({
     period,
     row,
     fgForecastActive = true,
+    inTotalNeedHorizon = false,
+    needBuy = false,
 }: {
     period: Period;
     row: ResponseForecastRmDTO;
     fgForecastActive?: boolean;
+    inTotalNeedHorizon?: boolean;
+    needBuy?: boolean;
 }) {
     const { has } = usePermissions();
     const canAdjust = has(PERMISSIONS.forecastRm.adjust);
@@ -44,7 +48,7 @@ export function ForecastMonthCell({
 
     const cellContent = (
         <>
-            <span className={cn("text-[10px] font-bold tabular-nums", hasAddRatio ? "text-primary" : "text-foreground")}>
+            <span className={cn("text-[10px] font-bold tabular-nums", needBuy ? "text-destructive" : hasAddRatio ? "text-primary" : "text-foreground")}>
                 {formatQty(finalFc)}
             </span>
             <TrendIcon className={cn("size-3", trendColor)} />
@@ -63,13 +67,15 @@ export function ForecastMonthCell({
     const cellClassName = cn(
         "relative flex items-center justify-center gap-1.5 p-1 rounded-md border min-w-[64px] h-9",
         locked || !canAdjust ? "cursor-default" : "cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
-        hasAddRatio ? "bg-primary/5 border-primary/20" : "bg-card border-transparent hover:bg-muted/30",
+        inTotalNeedHorizon
+            ? "bg-warning/10 border-warning/25 hover:bg-warning/15"
+            : hasAddRatio ? "bg-primary/5 border-primary/20" : "bg-card border-transparent hover:bg-muted/30",
     );
     const periodLabel = formatForecastPeriod(period.month, period.year);
     const interactiveCell = (
         <button
             type="button"
-            aria-label={`Ubah forecast ${row.rm_name} periode ${periodLabel}, nilai ${formatQty(finalFc)}`}
+            aria-label={needBuy ? `NEED BUY Forecast ${periodLabel}` : `Ubah forecast ${row.rm_name} periode ${periodLabel}, nilai ${formatQty(finalFc)}`}
             className={cellClassName}
         >
             {cellContent}
@@ -77,6 +83,7 @@ export function ForecastMonthCell({
     );
     const readOnlyCell = (
         <div
+            aria-label={needBuy ? `NEED BUY Forecast ${periodLabel}` : undefined}
             className={cn(
                 cellClassName,
                 "hover:bg-card",

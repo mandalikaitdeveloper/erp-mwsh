@@ -16,6 +16,11 @@ describe("forecastRmService", () => {
         expect(apiFetchMock).toHaveBeenCalledWith("/forecast/rm", expect.objectContaining({ searchParams: expect.any(Object) }));
     });
 
+    test("list() rejects items that violate the shared response schema", async () => {
+        apiFetchMock.mockResolvedValue({ items: [{ rm_slug: "invalid" }], total: 1, page: 1, take: 25, query: {} } as never);
+        await expect(forecastRmService.list({ page: 1, take: 25 })).rejects.toThrow();
+    });
+
     test("list() does not forward the removed recipe params", async () => {
         apiFetchMock.mockResolvedValue({ items: [], total: 0, page: 1, take: 25, query: {} } as never);
         await forecastRmService.list({ page: 1, take: 25 } as never);
@@ -35,5 +40,35 @@ describe("forecastRmService", () => {
         apiFetchMock.mockResolvedValue({ forecast: 0, safety_stock: 0, skipped_count: 0 } as never);
         await forecastRmService.resetByRm("kain-katun", { month: 1, year: 2026 });
         expect(apiFetchMock).toHaveBeenCalledWith("/forecast/rm/reset/kain-katun", expect.objectContaining({ method: "DELETE" }));
+    });
+
+    test("saveWorkOrder() PUTs the period and quantity", async () => {
+        apiFetchMock.mockResolvedValue({ status: "DRAFT", quantity: 1250 } as never);
+        await forecastRmService.saveWorkOrder({
+            rm_slug: "kain-katun",
+            month: 1,
+            year: 2026,
+            work_order_quantity: 1250,
+        });
+        expect(apiFetchMock).toHaveBeenCalledWith(
+            "/forecast/rm/workorder",
+            expect.objectContaining({ method: "PUT" }),
+        );
+    });
+
+    test("approveWorkOrder() and resetWorkOrder() use the period key", async () => {
+        apiFetchMock.mockResolvedValue({ status: "APPROVED", quantity: 1250 } as never);
+        await forecastRmService.approveWorkOrder({ rm_slug: "kain-katun", month: 1, year: 2026 });
+        await forecastRmService.resetWorkOrder("kain-katun", { month: 1, year: 2026 });
+        expect(apiFetchMock).toHaveBeenNthCalledWith(
+            1,
+            "/forecast/rm/workorder/approve",
+            expect.objectContaining({ method: "PATCH" }),
+        );
+        expect(apiFetchMock).toHaveBeenNthCalledWith(
+            2,
+            "/forecast/rm/workorder/kain-katun",
+            expect.objectContaining({ method: "DELETE" }),
+        );
     });
 });
