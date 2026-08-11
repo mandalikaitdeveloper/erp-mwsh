@@ -24,14 +24,7 @@ export type SalesHistoryEntry = {
     actual_sales: number;
 };
 
-export type SalesHistoryTuple = [
-    SalesHistoryEntry,
-    SalesHistoryEntry,
-    SalesHistoryEntry,
-];
+export type SalesHistory = SalesHistoryEntry[];
 
-export const ZERO_SALES_HISTORY: SalesHistoryTuple = [
-    { month: 0, year: 0, actual_sales: 0 },
-    { month: 0, year: 0, actual_sales: 0 },
-    { month: 0, year: 0, actual_sales: 0 },
-];
+export const makeZeroSalesHistory = (months: number): SalesHistory =>
+    Array.from({ length: months }, () => ({ month: 0, year: 0, actual_sales: 0 }));

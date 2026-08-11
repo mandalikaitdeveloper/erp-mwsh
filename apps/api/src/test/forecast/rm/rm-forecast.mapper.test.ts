@@ -1,4 +1,5 @@
 import { describe, test, expect } from "bun:test";
+import { Prisma } from "@prisma/client";
 import {
     buildSalesHistoryMap,
     buildForecastRmResponse,
@@ -46,11 +47,16 @@ describe("buildForecastRmResponse", () => {
             ],
             0,
             null,
+            0,
             30,
         );
         expect(response.z_value).toBe(1.65);
         expect(response.lead_time).toBeNull();
         expect(response.recipe_safety_stock_avg).toBe(30);
+        expect(response.mape).toBeNull();
+        expect(response.total_need).toBe(0);
+        expect(response.net_stock).toBe(-30);
+        expect(response.recommendation_quantity).toBe(30);
     });
 
     test("carries the recipe_safety_stock_avg (BOM 4-month avg) into the response", () => {
@@ -73,8 +79,109 @@ describe("buildForecastRmResponse", () => {
             ],
             500,
             null,
+            0,
             55.5,
         );
         expect(response.recipe_safety_stock_avg).toBe(55.5);
+        expect(response.effective_safety_stock).toBe(55.5);
+        expect(response.net_stock).toBe(444.5);
+    });
+
+    test("maps anchor forecast MAPE into the row-level response", () => {
+        const rm: SelectedRM = {
+            id: "rm-3",
+            slug: "kain-mape",
+            barcode: "RM-MAPE",
+            name: "Kain MAPE",
+            forecast_param: null,
+        };
+        const response = buildForecastRmResponse(
+            rm,
+            [{ month: 1, year: 2026 }],
+            [
+                {
+                    id: 1,
+                    rm_id: "rm-3",
+                    month: 1,
+                    year: 2026,
+                    trend: "STABLE",
+                    model_used: "LINEAR_REGRESSION",
+                    status: "DRAFT",
+                    base_forecast: new Prisma.Decimal(100),
+                    final_forecast: new Prisma.Decimal(100),
+                    system_ratio: new Prisma.Decimal(0),
+                    additional_ratio: new Prisma.Decimal(0),
+                    absolute_error: new Prisma.Decimal(5),
+                    mape: new Prisma.Decimal("12.3456"),
+                    need_produce: new Prisma.Decimal(0),
+                    is_actionable: true,
+                    forecast_for: new Date("2026-01-01T00:00:00.000Z"),
+                    generated_in: new Date("2026-01-01T00:00:00.000Z"),
+                    adjusted_at: null,
+                    updated_by: null,
+                    created_at: new Date("2026-01-01T00:00:00.000Z"),
+                    updated_at: new Date("2026-01-01T00:00:00.000Z"),
+                },
+            ],
+            new Map(),
+            [{ month: 12, year: 2025, actual_sales: 100 }],
+            0,
+            null,
+            0,
+            0,
+        );
+        expect(response.mape).toBe(12.3456);
+    });
+
+    test("returns backend-owned total need, net stock, recommendation, and period shortage", () => {
+        const rm: SelectedRM = {
+            id: "rm-4",
+            slug: "kain-recommendation",
+            barcode: "RM-REC",
+            name: "Kain Recommendation",
+            forecast_param: { z_value: null, total_need_horizon: 2 },
+        };
+        const forecast = (month: number, finalForecast: number) => ({
+            id: month,
+            rm_id: "rm-4",
+            month,
+            year: 2026,
+            trend: "STABLE" as const,
+            model_used: "MA3" as const,
+            status: "DRAFT" as const,
+            base_forecast: new Prisma.Decimal(finalForecast),
+            final_forecast: new Prisma.Decimal(finalForecast),
+            system_ratio: new Prisma.Decimal(0),
+            additional_ratio: new Prisma.Decimal(0),
+            absolute_error: new Prisma.Decimal(0),
+            mape: null,
+            need_produce: new Prisma.Decimal(0),
+            is_actionable: month === 1,
+            forecast_for: new Date(`2026-0${month}-01T00:00:00.000Z`),
+            generated_in: new Date("2026-01-01T00:00:00.000Z"),
+            adjusted_at: null,
+            updated_by: null,
+            created_at: new Date("2026-01-01T00:00:00.000Z"),
+            updated_at: new Date("2026-01-01T00:00:00.000Z"),
+        });
+        const response = buildForecastRmResponse(
+            rm,
+            [{ month: 1, year: 2026 }, { month: 2, year: 2026 }, { month: 3, year: 2026 }],
+            [forecast(1, 40), forecast(2, 30), forecast(3, 20)],
+            new Map(),
+            [{ month: 12, year: 2025, actual_sales: 0 }],
+            50,
+            null,
+            0,
+            10,
+            null,
+            false,
+        );
+        expect(response.total_need_horizon_effective).toBe(2);
+        expect(response.total_need).toBe(70);
+        expect(response.effective_safety_stock).toBe(10);
+        expect(response.net_stock).toBe(40);
+        expect(response.recommendation_quantity).toBe(30);
+        expect(response.monthly_data.map((month) => month.need_buy)).toEqual([false, true, true]);
     });
 });

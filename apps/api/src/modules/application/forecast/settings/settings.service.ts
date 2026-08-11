@@ -23,7 +23,7 @@ import type {
 } from "./settings.schema.js";
 import type { FGStatus } from "@prisma/client";
 import type { ResponseForecastCountDTO } from "../forecast.schema.js";
-import { ForecastConfigSnapshotSchema } from "./settings.schema.js";
+import { ForecastConfigSnapshotSchema, RequestForecastSettingSchema } from "./settings.schema.js";
 import prisma from "../../../../config/prisma.js";
 import {
     BadRequestError,
@@ -162,21 +162,25 @@ export async function updateGlobalSettings(
     data: RequestForecastSettingDTO,
     actorEmail: string,
 ): Promise<ResponseForecastSettingDTO> {
+    const parsed = RequestForecastSettingSchema.parse(data);
+    const metric = parsed.fg_forecast_active ? "MAE" : "MAPE";
+    const mapeThreshold = parsed.fg_forecast_active
+        ? null
+        : parsed.auto_mape_threshold === null || parsed.auto_mape_threshold === undefined
+            ? null
+            : Number(parsed.auto_mape_threshold);
     const persist = () => prisma.$transaction(async (tx) => {
         const before = await loadSetting(tx);
         const after = await tx.forecastSetting.update({
             where: { id: 1 },
             data: {
-                forecast_method: data.forecast_method,
-                use_lead_time: data.use_lead_time,
-                sales_history_months: Number(data.sales_history_months),
-                safety_window_months: Number(data.safety_window_months),
-                fg_forecast_active: data.fg_forecast_active,
-                auto_selection_metric: data.auto_selection_metric,
-                auto_mape_threshold:
-                    data.auto_mape_threshold === null || data.auto_mape_threshold === undefined
-                        ? null
-                        : Number(data.auto_mape_threshold),
+                forecast_method: parsed.forecast_method,
+                use_lead_time: parsed.use_lead_time,
+                sales_history_months: Number(parsed.sales_history_months),
+                safety_window_months: Number(parsed.safety_window_months),
+                fg_forecast_active: parsed.fg_forecast_active,
+                auto_selection_metric: metric,
+                auto_mape_threshold: mapeThreshold,
                 updated_by: actorEmail,
             },
         });

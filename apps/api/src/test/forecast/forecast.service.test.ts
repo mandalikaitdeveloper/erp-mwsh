@@ -2246,6 +2246,33 @@ describe("forecast.service — sales_history period and value semantics", () => 
         ]);
         expect(listResult.items[0]?.sales_history).toEqual(detailResult.sales_history);
     });
+
+    test("detail() honors the configured sales_history_months window", async () => {
+        await prisma.forecastSetting.upsert({
+            where: { id: 1 },
+            create: { id: 1, sales_history_months: 2, updated_by: null },
+            update: { sales_history_months: 2, updated_by: null },
+        });
+        try {
+            const fg = await seedSh("WIN", [
+                { month: 10, year: 2025, qty: 10 },
+                { month: 11, year: 2025, qty: 11 },
+                { month: 12, year: 2025, qty: 12 },
+            ]);
+            await run({ fg_slug: fg.slug, start_month: 1, start_year: 2026, horizon: 1, model_used: "AUTO" }, ACTOR);
+            const result = await detail(fg.slug, 1, 2026);
+            expect(result.sales_history).toEqual([
+                { month: 11, year: 2025, actual_sales: 11 },
+                { month: 12, year: 2025, actual_sales: 12 },
+            ]);
+        } finally {
+            await prisma.forecastSetting.upsert({
+                where: { id: 1 },
+                create: { id: 1, sales_history_months: 3, updated_by: null },
+                update: { sales_history_months: 3, updated_by: null },
+            });
+        }
+    });
 });
 
 describe("forecast.service — only ACTIVE/FAVOURITE FGs are eligible", () => {

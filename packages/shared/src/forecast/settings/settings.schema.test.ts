@@ -410,15 +410,32 @@ describe("Forecast Settings contracts", () => {
     }).success).toBe(false);
   });
 
-  test.each([0, 500, 999.99])("accepts auto_mape_threshold value %s", (value) => {
+  test.each([0, 500, 999.99])("accepts auto_mape_threshold value %s while FG forecast is inactive", (value) => {
     expect(RequestForecastSettingSchema.safeParse({
       forecast_method: "MODEL",
       use_lead_time: true,
       sales_history_months: 3,
       safety_window_months: 4,
-      auto_selection_metric: "MAPE",
+      fg_forecast_active: false,
+      auto_selection_metric: "MAE",
       auto_mape_threshold: value,
     }).success).toBe(true);
+  });
+
+  test("rejects auto_mape_threshold while FG forecast is active even when auto_selection_metric is MAPE", () => {
+    const result = RequestForecastSettingSchema.safeParse({
+      forecast_method: "MODEL",
+      use_lead_time: true,
+      sales_history_months: 3,
+      safety_window_months: 4,
+      fg_forecast_active: true,
+      auto_selection_metric: "MAPE",
+      auto_mape_threshold: 25,
+    });
+
+    expect(result.success).toBe(false);
+    if (result.success) throw new Error("Expected active FG forecast threshold to fail validation");
+    expect(result.error.issues.some((issue) => issue.path.join(".") === "auto_mape_threshold")).toBe(true);
   });
 
   test.each([-0.01, 1000])("rejects auto_mape_threshold value %s", (value) => {

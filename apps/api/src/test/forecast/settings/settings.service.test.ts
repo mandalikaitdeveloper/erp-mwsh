@@ -185,7 +185,30 @@ describe("forecast settings global service", () => {
         expect(history?.after).toMatchObject({ kind: "SETTINGS", sales_history_months: salesHistory });
     });
 
-    test("persists fg_forecast_active, auto_selection_metric, and auto_mape_threshold, including clearing the threshold back to null", async () => {
+    test("applies schema defaults when direct service call omits auto metric fields", async () => {
+        const updated = await updateGlobalSettings(
+            {
+                forecast_method: "MODEL",
+                use_lead_time: false,
+                sales_history_months: 5,
+                safety_window_months: 6,
+            },
+            ACTOR,
+        );
+
+        expect(updated).toMatchObject({
+            fg_forecast_active: true,
+            auto_selection_metric: "MAE",
+            auto_mape_threshold: null,
+        });
+        expect(await getGlobalSettings()).toMatchObject({
+            fg_forecast_active: true,
+            auto_selection_metric: "MAE",
+            auto_mape_threshold: null,
+        });
+    });
+
+    test("derives auto metric and threshold persistence from fg forecast active state", async () => {
         const withThreshold = await updateGlobalSettings(
             {
                 forecast_method: "MODEL",
@@ -193,7 +216,7 @@ describe("forecast settings global service", () => {
                 sales_history_months: 3,
                 safety_window_months: 4,
                 fg_forecast_active: false,
-                auto_selection_metric: "MAPE",
+                auto_selection_metric: "MAE",
                 auto_mape_threshold: 15.5,
             },
             ACTOR,
@@ -220,7 +243,7 @@ describe("forecast settings global service", () => {
                 sales_history_months: 3,
                 safety_window_months: 4,
                 fg_forecast_active: true,
-                auto_selection_metric: "MAE",
+                auto_selection_metric: "MAPE",
                 auto_mape_threshold: null,
             },
             ACTOR,
@@ -229,6 +252,17 @@ describe("forecast settings global service", () => {
         expect(cleared.auto_selection_metric).toBe("MAE");
         expect(cleared.auto_mape_threshold).toBeNull();
         expect(await getGlobalSettings()).toMatchObject(cleared);
+
+        const activeHistory = await prisma.forecastConfigHistory.findFirst({
+            where: { actor_email: ACTOR, entity_type: "SETTINGS" },
+            orderBy: { id: "desc" },
+        });
+        expect(activeHistory?.after).toMatchObject({
+            kind: "SETTINGS",
+            fg_forecast_active: true,
+            auto_selection_metric: "MAE",
+            auto_mape_threshold: null,
+        });
     });
 });
 

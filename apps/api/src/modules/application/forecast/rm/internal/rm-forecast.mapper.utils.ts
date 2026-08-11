@@ -2,7 +2,7 @@ import type { Prisma } from "@prisma/client";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import type {
     ForecastRmPeriod,
-    SalesHistoryTuple,
+    SalesHistory,
     SelectedRM,
 } from "./rm-forecast.types.shared.js";
 
@@ -18,10 +18,10 @@ type IssuanceGroupRow = {
 
 export const buildSalesHistoryMap = (
     rmIds: string[],
-    periods: [ForecastRmPeriod, ForecastRmPeriod, ForecastRmPeriod],
+    periods: ForecastRmPeriod[],
     rows: IssuanceGroupRow[],
-): Map<string, SalesHistoryTuple> => {
-    const result = new Map<string, SalesHistoryTuple>();
+): Map<string, SalesHistory> => {
+    const result = new Map<string, SalesHistory>();
     const byRm = new Map<string, Map<string, number>>();
     for (const r of rows) {
         const inner = byRm.get(r.rm_id) ?? new Map<string, number>();
@@ -30,12 +30,14 @@ export const buildSalesHistoryMap = (
     }
     for (const rmId of rmIds) {
         const inner = byRm.get(rmId) ?? new Map<string, number>();
-        const [p0, p1, p2] = periods;
-        result.set(rmId, [
-            { month: p0.month, year: p0.year, actual_sales: inner.get(`${p0.year}|${p0.month}`) ?? 0 },
-            { month: p1.month, year: p1.year, actual_sales: inner.get(`${p1.year}|${p1.month}`) ?? 0 },
-            { month: p2.month, year: p2.year, actual_sales: inner.get(`${p2.year}|${p2.month}`) ?? 0 },
-        ]);
+        result.set(
+            rmId,
+            periods.map((period) => ({
+                month: period.month,
+                year: period.year,
+                actual_sales: inner.get(`${period.year}|${period.month}`) ?? 0,
+            })),
+        );
     }
     return result;
 };
@@ -45,11 +47,23 @@ export function buildForecastRmResponse(
     monthsWindow: { month: number; year: number }[],
     rmForecasts: RMForecastRow[],
     ssByPeriod: Map<string, RMSafetyStockRow>,
-    salesHistory: SalesHistoryTuple,
+    salesHistory: SalesHistory,
     currentStock: number,
     leadTime: number | null,
+    moq: number,
     recipeSafetyStockAvg: number,
+    workOrder: { status: "DRAFT" | "APPROVED"; quantity: Prisma.Decimal } | null = null,
+    fgForecastActive = false,
 ): ResponseForecastRmDTO {
+    const effectiveHorizon = Math.min(
+        rm.forecast_param?.total_need_horizon ?? monthsWindow.length,
+        Math.max(monthsWindow.length, 1),
+    );
+    const effectiveSafetyStock = fgForecastActive
+        ? Number(ssByPeriod.get(`${monthsWindow[0]!.month}|${monthsWindow[0]!.year}`)?.safety_stock_quantity ?? 0)
+        : recipeSafetyStockAvg;
+    const netStock = currentStock - effectiveSafetyStock;
+    let cumulativeNeed = 0;
     const monthly_data: ResponseForecastRmDTO["monthly_data"] = monthsWindow.map((m) => {
         const f = rmForecasts.find((x) => x.month === m.month && x.year === m.year);
         const ss = ssByPeriod.get(`${m.month}|${m.year}`);
@@ -66,6 +80,7 @@ export function buildForecastRmResponse(
                   const previewRatio = (isActionable ? ssRatio + addSsRatio : 0) + perMonthAddRatio;
                   return baseFc * (1 + previewRatio / 100);
               })();
+        cumulativeNeed += finalFc ?? 0;
         return {
             month: m.month,
             year: m.year,
@@ -80,6 +95,7 @@ export function buildForecastRmResponse(
             system_ratio: Number(f?.system_ratio ?? 0),
             model_used: f?.model_used ?? null,
             actual_sales: null,
+            need_buy: cumulativeNeed > netStock,
         };
     });
 
@@ -90,6 +106,11 @@ export function buildForecastRmResponse(
     );
     const safetyStockQty = anchorSs ? Number(anchorSs.safety_stock_quantity) : 0;
     const addSsRatioTop = anchorSs ? Number(anchorSs.additional_ratio) : 0;
+    const totalNeed = monthly_data
+        .slice(0, effectiveHorizon)
+        .reduce((sum, month) => sum + (month.final_forecast ?? 0), 0);
+    const openPoQuantity = 0;
+    const availableStock = netStock + openPoQuantity;
 
     return {
         rm_slug: rm.slug,
@@ -97,6 +118,7 @@ export function buildForecastRmResponse(
         rm_name: rm.name,
         z_value: Number(rm.forecast_param?.z_value ?? 1.65),
         lead_time: leadTime,
+        moq,
         current_stock: currentStock,
         need_produce: anchorForecast
             ? Number(anchorForecast.need_produce)
@@ -107,6 +129,9 @@ export function buildForecastRmResponse(
         safety_stock: safetyStockQty,
         total_demand: totalForecast + safetyStockQty,
         add_ss_ratio: addSsRatioTop,
+        mape: anchorForecast?.mape === null || anchorForecast?.mape === undefined
+            ? null
+            : Number(anchorForecast.mape),
         sales_history: salesHistory,
         monthly_data,
         safety_stock_summary: anchorSs
@@ -118,5 +143,15 @@ export function buildForecastRmResponse(
               }
             : null,
         recipe_safety_stock_avg: recipeSafetyStockAvg,
+        effective_safety_stock: effectiveSafetyStock,
+        total_need: totalNeed,
+        total_need_horizon_effective: effectiveHorizon,
+        net_stock: netStock,
+        open_po_quantity: openPoQuantity,
+        available_stock: availableStock,
+        recommendation_quantity: Math.max(0, totalNeed - availableStock),
+        total_need_horizon: rm.forecast_param?.total_need_horizon ?? null,
+        work_order_status: workOrder?.status ?? null,
+        work_order_quantity: workOrder ? Number(workOrder.quantity) : null,
     };
 }

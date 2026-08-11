@@ -1,8 +1,10 @@
 import { describe, test, expect } from "bun:test";
 import {
+    prepareRunCandidates,
     resolveEmptyBatchOutcome,
     type ForecastSkipReason,
 } from "../../modules/application/forecast/internal/forecast.run.shared.js";
+import type { SelectedFG } from "../../modules/application/forecast/internal/forecast.types.shared.js";
 
 const anchor = { month: 7, year: 2026 };
 
@@ -66,5 +68,55 @@ describe("resolveEmptyBatchOutcome", () => {
                 anchor,
             }),
         ).toThrow("system ratio di luar batas");
+    });
+});
+
+describe("prepareRunCandidates metric selection", () => {
+    const fg: SelectedFG = {
+        id: "fg-1",
+        slug: "fg-1",
+        code: "FG-1",
+        name: "FG 1",
+        forecast_param: null,
+    };
+    const common = {
+        fgs: [fg],
+        isTargetedRun: true,
+        anchor: { month: 12, year: 2025 },
+        histPeriods: [
+            { month: 9, year: 2025 },
+            { month: 10, year: 2025 },
+            { month: 11, year: 2025 },
+            { month: 12, year: 2025 },
+        ],
+        monthsRange: [{ month: 1, year: 2026 }],
+        horizon: 1,
+        modelUsed: "AUTO" as const,
+        useLeadTime: false,
+        issuanceMap: new Map([
+            ["fg-1|2025|9", 100],
+            ["fg-1|2025|10", 120],
+            ["fg-1|2025|11", 90],
+            ["fg-1|2025|12", 130],
+        ]),
+        stockMap: new Map([["fg-1", 0]]),
+    };
+
+    test("stores MAPE when inactive metric selection is requested", () => {
+        const result = prepareRunCandidates({
+            ...common,
+            selectionMetric: "MAPE",
+            mapeThreshold: 25,
+        });
+        expect(result.batch[0]?.mape).not.toBeNull();
+    });
+
+    test("stores no MAPE when MAE selection is requested", () => {
+        const result = prepareRunCandidates({
+            ...common,
+            selectionMetric: "MAE",
+            mapeThreshold: null,
+        });
+        expect(result.batch[0]?.mape).toBeNull();
     });
 });

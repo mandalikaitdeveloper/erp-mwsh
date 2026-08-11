@@ -6,6 +6,7 @@ import type {
 } from "../forecast.schema.js";
 import {
     runForecastEngine,
+    type ForecastAccuracyMetric,
     type ForecastModelKey,
 } from "../forecast.engine.js";
 import {
@@ -57,6 +58,7 @@ export type BatchRow = {
     system_ratio: number;
     is_actionable: boolean;
     absolute_error: number;
+    mape: number | null;
     current_stock: number;
 };
 
@@ -87,6 +89,8 @@ export type PrepareRunCandidatesArgs = {
     horizon: number;
     modelUsed: ForecastModelKey;
     useLeadTime: boolean;
+    selectionMetric: ForecastAccuracyMetric;
+    mapeThreshold: number | null;
     issuanceMap: Map<string, number>;
     stockMap: Map<string, number>;
 };
@@ -100,6 +104,8 @@ export const prepareRunCandidates = ({
     horizon,
     modelUsed,
     useLeadTime,
+    selectionMetric,
+    mapeThreshold,
     issuanceMap,
     stockMap,
 }: PrepareRunCandidatesArgs): PreparedRun => {
@@ -129,10 +135,12 @@ export const prepareRunCandidates = ({
             forecasted,
             modelActuallyUsed,
             mae: engineMae,
+            mape,
         } = runForecastEngine(
             modelUsed,
             engineHistory.length >= 2 ? engineHistory : [0, 0],
             horizon,
+            { selectionMetric, mapeThreshold, metricMode: "ROLLING" },
         );
 
         const firstForecastVal = forecasted[0] ?? 0;
@@ -171,6 +179,7 @@ export const prepareRunCandidates = ({
                 system_ratio: sysRatio,
                 is_actionable: isActionable,
                 absolute_error: Number.isFinite(mae) ? mae : 0,
+                mape: selectionMetric === "MAPE" ? mape : null,
                 current_stock: currentStockVal,
             });
         }
@@ -408,6 +417,7 @@ export const processRunChunk = async ({
             generated_in: generatedIn,
             is_actionable: r.is_actionable,
             absolute_error: r.absolute_error,
+            mape: r.mape,
             need_produce: needProduce,
         };
     });
@@ -421,7 +431,7 @@ export const processRunChunk = async ({
                     base_forecast numeric, final_forecast numeric,
                     model_used "ForecastModel", system_ratio numeric, additional_ratio numeric,
                     forecast_for date, generated_in date, is_actionable boolean,
-                    absolute_error numeric, need_produce numeric
+                    absolute_error numeric, mape numeric, need_produce numeric
                 )
             )
             INSERT INTO "forecasts" (
@@ -429,11 +439,11 @@ export const processRunChunk = async ({
                 base_forecast, final_forecast,
                 model_used, system_ratio, additional_ratio,
                 forecast_for, generated_in,
-                is_actionable, absolute_error, need_produce, updated_by, created_at, updated_at
+                is_actionable, absolute_error, mape, need_produce, updated_by, created_at, updated_at
             )
             SELECT fg_id, month, year, trend, 'DRAFT'::"ForecastStatus",
                    base_forecast, final_forecast, model_used, system_ratio, additional_ratio,
-                   forecast_for, generated_in, is_actionable, absolute_error, need_produce,
+                   forecast_for, generated_in, is_actionable, absolute_error, mape, need_produce,
                    ${actorEmail}, now(), now()
             FROM input
             ON CONFLICT (fg_id, month, year) DO UPDATE SET
@@ -447,6 +457,7 @@ export const processRunChunk = async ({
                 generated_in     = EXCLUDED.generated_in,
                 is_actionable    = EXCLUDED.is_actionable,
                 absolute_error   = EXCLUDED.absolute_error,
+                mape             = EXCLUDED.mape,
                 need_produce     = EXCLUDED.need_produce,
                 updated_by       = EXCLUDED.updated_by,
                 updated_at       = now()
@@ -522,9 +533,17 @@ export const processRunChunk = async ({
 
 const getRunSetting = async (
     db: ForecastRunDb,
-): Promise<{ use_lead_time: boolean }> => {
+): Promise<{ use_lead_time: boolean; fg_forecast_active: boolean; auto_mape_threshold: number | null }> => {
     const setting = await db.forecastSetting.findUnique({ where: { id: 1 } });
-    return setting ?? { use_lead_time: false };
+    return setting
+        ? {
+              use_lead_time: setting.use_lead_time,
+              fg_forecast_active: setting.fg_forecast_active,
+              auto_mape_threshold: setting.auto_mape_threshold === null
+                  ? null
+                  : Number(setting.auto_mape_threshold),
+          }
+        : { use_lead_time: false, fg_forecast_active: true, auto_mape_threshold: null };
 };
 
 export const runForecast = async (
@@ -628,6 +647,7 @@ export const runForecast = async (
             Number(f.additional_ratio ?? 0),
         );
     }
+    const selectionMetric: ForecastAccuracyMetric = setting.fg_forecast_active ? "MAE" : "MAPE";
 
     const { batch, ssSeed, skippedFgIds, skippedReasons } =
         prepareRunCandidates({
@@ -639,6 +659,8 @@ export const runForecast = async (
             horizon,
             modelUsed: model_used,
             useLeadTime: setting.use_lead_time,
+            selectionMetric,
+            mapeThreshold: setting.auto_mape_threshold,
             issuanceMap,
             stockMap,
         });
