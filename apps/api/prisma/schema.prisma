@@ -25,6 +25,11 @@ enum SupplierCurrency {
   EUR
 }
 
+enum RMWorkOrderStatus {
+  DRAFT
+  APPROVED
+}
+
 model Division {
   id         String     @id @default(uuid())
   name       String     @db.VarChar(100)
@@ -256,17 +261,17 @@ model FinishGood {
 }
 
 model FinishGoodForecastParam {
-  fg_id                            String       @id
-  z_value                          Decimal?     @default(1.65) @db.Decimal(5, 2)
-  lead_time                        Int?         @default(30)
-  reference_distribution_percentage Decimal?     @db.Decimal(5, 2)
-  distribution_percentage           Decimal      @default(0) @db.Decimal(5, 2)
-  safety_percentage                 Decimal      @default(0) @db.Decimal(5, 2)
-  forecast_group_id                 String?      @db.VarChar(36)
+  fg_id                             String        @id
+  z_value                           Decimal?      @default(1.65) @db.Decimal(5, 2)
+  lead_time                         Int?          @default(30)
+  reference_distribution_percentage Decimal?      @db.Decimal(5, 2)
+  distribution_percentage           Decimal       @default(0) @db.Decimal(5, 2)
+  safety_percentage                 Decimal       @default(0) @db.Decimal(5, 2)
+  forecast_group_id                 String?       @db.VarChar(36)
   forecast_role                     ForecastRole?
-  mirror_source_fg_id               String?      @db.VarChar(36)
-  created_at                        DateTime     @default(now())
-  updated_at                        DateTime     @updatedAt
+  mirror_source_fg_id               String?       @db.VarChar(36)
+  created_at                        DateTime      @default(now())
+  updated_at                        DateTime      @updatedAt
 
   fg             FinishGood                @relation(fields: [fg_id], references: [id], onDelete: Cascade)
   forecast_group ForecastGroup?            @relation(fields: [forecast_group_id], references: [id], onDelete: SetNull)
@@ -293,6 +298,7 @@ model Forecast {
   system_ratio     Decimal?       @db.Decimal(7, 2)
   additional_ratio Decimal?       @db.Decimal(7, 2)
   absolute_error   Decimal?       @db.Decimal(18, 2)
+  mape             Decimal?       @db.Decimal(12, 4)
   need_produce     Decimal        @default(0) @db.Decimal(18, 2)
   is_actionable    Boolean        @default(false)
   forecast_for     DateTime       @db.Date
@@ -341,23 +347,23 @@ model ForecastSetting {
   safety_window_months  Int                @default(4)
   fg_forecast_active    Boolean            @default(true)
   auto_selection_metric ForecastAutoMetric @default(MAE)
-  auto_mape_threshold    Decimal?           @db.Decimal(7, 2)
-  use_size_calc_default  Boolean            @default(false)
-  updated_by             String?            @db.VarChar(100)
+  auto_mape_threshold   Decimal?           @db.Decimal(7, 2)
+  use_size_calc_default Boolean            @default(false)
+  updated_by            String?            @db.VarChar(100)
   updated_at            DateTime           @updatedAt
 
   @@map("forecast_settings")
 }
 
 model ForecastGroup {
-  id         String    @id @default(uuid())
-  name       String    @db.VarChar(100)
-  name_key   String    @unique @db.VarChar(100)
-  version    Int       @default(1)
-  created_by String?   @db.VarChar(100)
-  updated_by String?   @db.VarChar(100)
-  created_at DateTime  @default(now())
-  updated_at DateTime  @updatedAt
+  id         String   @id @default(uuid())
+  name       String   @db.VarChar(100)
+  name_key   String   @unique @db.VarChar(100)
+  version    Int      @default(1)
+  created_by String?  @db.VarChar(100)
+  updated_by String?  @db.VarChar(100)
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
 
   members FinishGoodForecastParam[]
 
@@ -378,16 +384,16 @@ model ForecastPercentage {
 }
 
 model ForecastConfigHistory {
-  id          Int                    @id @default(autoincrement())
+  id          Int                   @id @default(autoincrement())
   entity_type ForecastHistoryEntity
-  entity_id   String?                @db.VarChar(36)
+  entity_id   String?               @db.VarChar(36)
   action      ForecastHistoryAction
   before      Json?
   after       Json?
-  group_id    String?                @db.VarChar(36)
-  actor_email String                 @db.VarChar(100)
-  reason      String?                @db.VarChar(500)
-  created_at  DateTime               @default(now())
+  group_id    String?               @db.VarChar(36)
+  actor_email String                @db.VarChar(100)
+  reason      String?               @db.VarChar(500)
+  created_at  DateTime              @default(now())
 
   @@index([created_at])
   @@index([entity_type, created_at])
@@ -397,11 +403,11 @@ model ForecastConfigHistory {
 }
 
 model FGRecipe {
-  fg_id       String    @id
+  fg_id       String   @id
   description String?
   updated_by  String?
-  created_at  DateTime  @default(now())
-  updated_at  DateTime  @updatedAt
+  created_at  DateTime @default(now())
+  updated_at  DateTime @updatedAt
 
   fg    FinishGood     @relation(fields: [fg_id], references: [id], onDelete: Cascade)
   items FGRecipeItem[]
@@ -615,8 +621,8 @@ model RawMaterial {
   updated_at            DateTime? @updatedAt
   deleted_at            DateTime?
 
-  unit               Unit?              @relation(fields: [unit_id], references: [id], onDelete: SetNull)
-  raw_mat_category   RawMatCategories?  @relation(fields: [raw_mat_categories_id], references: [id], onDelete: Restrict)
+  unit               Unit?                     @relation(fields: [unit_id], references: [id], onDelete: SetNull)
+  raw_mat_category   RawMatCategories?         @relation(fields: [raw_mat_categories_id], references: [id], onDelete: Restrict)
   supplier_materials SupplierMaterial[]
   rm_stocks          RMStock[]
   rm_issuances       RMIssuance[]
@@ -624,6 +630,7 @@ model RawMaterial {
   rm_forecasts       RMForecast[]
   rm_safety_stocks   RMSafetyStock[]
   recipe_items       FGRecipeItem[]
+  work_orders        RMWorkOrder[]
 
   @@index([deleted_at])
   @@index([unit_id])
@@ -634,6 +641,27 @@ model RawMaterial {
   @@index([deleted_at, updated_at])
   @@index([is_others, deleted_at])
   @@map("raw_materials")
+}
+
+model RMWorkOrder {
+  id          Int               @id @default(autoincrement())
+  rm_id       String            @db.VarChar(36)
+  month       Int               @db.SmallInt
+  year        Int               @db.SmallInt
+  quantity    Decimal           @db.Decimal(18, 2)
+  status      RMWorkOrderStatus @default(DRAFT)
+  approved_by String?           @db.VarChar(100)
+  approved_at DateTime?
+  created_by  String            @db.VarChar(100)
+  updated_by  String?           @db.VarChar(100)
+  created_at  DateTime          @default(now())
+  updated_at  DateTime          @updatedAt
+
+  rm RawMaterial @relation(fields: [rm_id], references: [id], onDelete: Cascade)
+
+  @@unique([rm_id, month, year])
+  @@index([year, month])
+  @@map("rm_work_orders")
 }
 
 enum MovementEntityType {
@@ -798,10 +826,11 @@ model RMIssuance {
 }
 
 model RawMaterialForecastParam {
-  rm_id      String   @id
-  z_value    Decimal? @default(1.65) @db.Decimal(5, 2)
-  created_at DateTime @default(now())
-  updated_at DateTime @updatedAt
+  rm_id              String   @id
+  z_value            Decimal? @default(1.65) @db.Decimal(5, 2)
+  total_need_horizon Int?     @db.SmallInt
+  created_at         DateTime @default(now())
+  updated_at         DateTime @updatedAt
 
   rm RawMaterial @relation(fields: [rm_id], references: [id], onDelete: Cascade)
 
@@ -821,6 +850,7 @@ model RMForecast {
   system_ratio     Decimal?       @db.Decimal(7, 2)
   additional_ratio Decimal?       @db.Decimal(7, 2)
   absolute_error   Decimal?       @db.Decimal(18, 2)
+  mape             Decimal?       @db.Decimal(12, 4)
   need_produce     Decimal        @default(0) @db.Decimal(18, 2)
   is_actionable    Boolean        @default(false)
   forecast_for     DateTime       @db.Date
@@ -875,6 +905,7 @@ enum ForecastStatus {
 
 enum ForecastModel {
   SIMPLE_MOVING_AVERAGE
+  MA3
   WEIGHTED_MOVING_AVERAGE
   EXPONENTIAL_SMOOTHING
   HOLT_WINTERS

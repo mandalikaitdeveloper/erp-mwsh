@@ -41,6 +41,13 @@ type RecipeSeed = {
     description?: string;
     items: { rmSlug: string; quantity: number; use_size_calc?: boolean }[];
 };
+type RMStockSeed = {
+    rmSlug: string;
+    locationSlug: string;
+    periodMonth: Date;
+    qty: number;
+    qtyBefore: number;
+};
 
 const SUPPLIERS: SupplierSeed[] = [
     { code: "SUP-001", name: "Givaudan Fragrance Indonesia", country: "Indonesia", phone: "021-5001001", source: "LOCAL", currency: "IDR", is_fragrance: true },
@@ -469,6 +476,38 @@ const OUTLETS: OutletSeed[] = [
     { slug: "out-popup-bsd", code: "OUT-POP-02", name: "Flamboyan Pop-Up BSD", type: "POPUP", phone: "021-5002001", address: "AEON Mall BSD Lt.1, Tangerang, Banten", lat: "-6.304068", lng: "106.646728" },
 ];
 
+const seedMonthDate = (year: number, month: number): Date =>
+    new Date(Date.UTC(year, month - 1, 1));
+
+const STOCK_MONTHS: { year: number; month: number }[] = [
+    ...Array.from({ length: 6 }, (_, i) => ({ year: 2025, month: 7 + i })),
+    ...Array.from({ length: 8 }, (_, i) => ({ year: 2026, month: 1 + i })),
+];
+
+const buildRMStockSeeds = (
+    rms: RMSeed[],
+    warehouses: WarehouseSeed[],
+): RMStockSeed[] => {
+    const rawMaterialWarehouses = warehouses.filter((warehouse) =>
+        warehouse.type.includes("RAW_MATERIAL"),
+    );
+    return rms.flatMap((rm, rmIndex) =>
+        rawMaterialWarehouses.flatMap((warehouse, whIndex) =>
+            STOCK_MONTHS.map((period, periodIndex) => {
+                const baseQty = rm.min_stock * 4 + (rmIndex + 1) * 3 + whIndex * 7;
+                const qtyBefore = Math.max(0, baseQty + (periodIndex - 1) * 2);
+                return {
+                    rmSlug: rm.slug,
+                    locationSlug: warehouse.slug,
+                    periodMonth: seedMonthDate(period.year, period.month),
+                    qty: qtyBefore + 2,
+                    qtyBefore,
+                };
+            }),
+        ),
+    );
+};
+
 async function main() {
     console.log("Seeding divisions...");
     const systemDiv = await prisma.division.upsert({
@@ -749,6 +788,48 @@ async function main() {
         createdWhs.push(rec);
     }
 
+    // ─── RM Stock baseline ───
+    console.log("Seeding RM Stock baseline...");
+    const rmStockSeeds = buildRMStockSeeds(RAW_MATERIALS, WAREHOUSES);
+    const rmStockMaterials = await prisma.rawMaterial.findMany({
+        where: { slug: { in: RAW_MATERIALS.map((rm) => rm.slug) } },
+        select: { id: true, slug: true },
+    });
+    const rmStockRmIdBySlug = new Map(
+        rmStockMaterials.map((rm) => [rm.slug, rm.id]),
+    );
+    const rmStockWarehouseIdBySlug = new Map(
+        createdWhs.map((warehouse) => [warehouse.slug, warehouse.id]),
+    );
+    for (const seed of rmStockSeeds) {
+        const rm_id = rmStockRmIdBySlug.get(seed.rmSlug);
+        const location_id = rmStockWarehouseIdBySlug.get(seed.locationSlug);
+        if (!rm_id || !location_id) continue;
+        await prisma.rMStock.upsert({
+            where: {
+                rm_stock_period_unique: {
+                    rm_id,
+                    location_id,
+                    period_month: seed.periodMonth,
+                },
+            },
+            update: {
+                qty: seed.qty,
+                qty_before: seed.qtyBefore,
+                updated_by: "system@flamboyan.local",
+            },
+            create: {
+                rm_id,
+                location_id,
+                period_month: seed.periodMonth,
+                qty: seed.qty,
+                qty_before: seed.qtyBefore,
+                updated_by: "system@flamboyan.local",
+            },
+        });
+    }
+    console.log("  RM Stock rows: %d", rmStockSeeds.length);
+
     // ─── Outlets ───
     console.log("Seeding Outlets (%d)...", OUTLETS.length);
     const createdOuts: { id: string; code: string }[] = [];
@@ -828,10 +909,7 @@ async function main() {
         return shuffled.slice(0, randInt(min, Math.min(max, items.length)));
     }
 
-    const ISSUANCE_MONTHS: { year: number; month: number }[] = [
-        ...Array.from({ length: 6 }, (_, i) => ({ year: 2025, month: 7 + i })), // Jul-Des 2025
-        ...Array.from({ length: 7 }, (_, i) => ({ year: 2026, month: 1 + i })), // Jan-Jul 2026
-    ];
+    const ISSUANCE_MONTHS = STOCK_MONTHS;
 
     const issuanceChannels = await prisma.issuanceChannel.findMany({
         where: { code: { in: CHANNELS.filter((c) => c.code !== "ALL").map((c) => c.code) } },
