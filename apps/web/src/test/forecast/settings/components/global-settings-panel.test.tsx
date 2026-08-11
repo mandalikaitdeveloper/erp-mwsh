@@ -77,9 +77,9 @@ vi.mock("@/features/forecast/settings/use.settings", () => ({
 
 import { GlobalSettingsPanel } from "@/features/forecast/settings/components/global-settings-panel";
 
-const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-const store = createStore();
 function wrapper({ children }: { children: ReactNode }) {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    const store = createStore();
     return (
         <QueryClientProvider client={qc}>
             <JotaiProvider store={store}>{children}</JotaiProvider>
@@ -169,6 +169,7 @@ describe("GlobalSettingsPanel", () => {
 
     test("disables all form controls for read-only users", () => {
         permissionState.permissions = new Set(["forecast:read"]);
+        mockSetting.fg_forecast_active = false;
         mockSetting.auto_selection_metric = "MAPE";
         render(<GlobalSettingsPanel />, { wrapper });
         const salesCombobox = screen.getByLabelText(/riwayat penjualan/i);
@@ -177,8 +178,7 @@ describe("GlobalSettingsPanel", () => {
         expect((safetyCombobox as HTMLButtonElement).disabled).toBe(true);
         expect((screen.getByRole("checkbox", { name: /gunakan lead time/i }) as HTMLButtonElement).disabled).toBe(true);
         expect((screen.getByRole("checkbox", { name: /fg forecast aktif/i }) as HTMLButtonElement).disabled).toBe(true);
-        expect((screen.getByRole("button", { name: "MAE" }) as HTMLButtonElement).disabled).toBe(true);
-        expect((screen.getByRole("button", { name: "MAPE" }) as HTMLButtonElement).disabled).toBe(true);
+        expect(screen.getByText("Metrik aktif: MAPE")).toBeTruthy();
         expect((screen.getByLabelText(/batas ambang mape/i) as HTMLInputElement).disabled).toBe(true);
     });
 
@@ -214,36 +214,45 @@ describe("GlobalSettingsPanel", () => {
         expect(updateGlobalSettingsMock.mock.calls[0]?.[0]).toMatchObject({ fg_forecast_active: false });
     });
 
-    test("shows the AUTO metric selector and MAPE threshold input only for the MODEL engine", () => {
+    test("does not reset edited FG forecast state when onEngineChange identity changes", async () => {
+        const firstOnEngineChange = vi.fn();
+        const { rerender } = render(<GlobalSettingsPanel onEngineChange={firstOnEngineChange} />, { wrapper });
+        fireEvent.click(screen.getByRole("checkbox", { name: /fg forecast aktif/i }));
+
+        rerender(<GlobalSettingsPanel onEngineChange={vi.fn()} />);
+        fireEvent.click(screen.getByRole("button", { name: /simpan pengaturan/i }));
+
+        await waitFor(() => expect(updateGlobalSettingsMock).toHaveBeenCalled());
+        expect(updateGlobalSettingsMock.mock.calls[0]?.[0]).toMatchObject({ fg_forecast_active: false });
+    });
+
+    test("shows derived MAE mode and hides MAPE threshold while FG Forecast is active", () => {
+        mockSetting.fg_forecast_active = true;
         render(<GlobalSettingsPanel />, { wrapper });
-        expect(screen.getByRole("button", { name: "MAE" })).toBeTruthy();
-        expect(screen.getByRole("button", { name: "MAPE" })).toBeTruthy();
+        expect(screen.getByText("Metrik aktif: MAE")).toBeTruthy();
         expect(screen.queryByLabelText(/batas ambang mape/i)).toBeNull();
-        fireEvent.click(screen.getByRole("button", { name: "MAPE" }));
-        expect(screen.getByLabelText(/batas ambang mape/i)).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "MAPE" })).toBeNull();
         expect((screen.getByRole("button", { name: "PERCENTAGE" }) as HTMLButtonElement).disabled).toBe(true);
     });
 
-    test("defaults the AUTO metric selector to MAE and submits MAPE when switched", async () => {
+    test("shows derived MAPE mode and submits threshold while FG Forecast is inactive", async () => {
+        mockSetting.fg_forecast_active = false;
+        mockSetting.auto_selection_metric = "MAPE";
         render(<GlobalSettingsPanel />, { wrapper });
-        expect(screen.getByRole("button", { name: "MAE" }).getAttribute("aria-pressed")).toBe("true");
-        fireEvent.click(screen.getByRole("button", { name: "MAPE" }));
-        fireEvent.click(screen.getByRole("button", { name: /simpan pengaturan/i }));
-        await waitFor(() => expect(updateGlobalSettingsMock).toHaveBeenCalled());
-        expect(updateGlobalSettingsMock.mock.calls[0]?.[0]).toMatchObject({ auto_selection_metric: "MAPE" });
-    });
-
-    test("submits a numeric auto_mape_threshold", async () => {
-        render(<GlobalSettingsPanel />, { wrapper });
-        fireEvent.click(screen.getByRole("button", { name: "MAPE" }));
+        expect(screen.getByText("Metrik aktif: MAPE")).toBeTruthy();
         fireEvent.change(screen.getByLabelText(/batas ambang mape/i), { target: { value: "12.5" } });
         fireEvent.click(screen.getByRole("button", { name: /simpan pengaturan/i }));
         await waitFor(() => expect(updateGlobalSettingsMock).toHaveBeenCalled());
-        expect(updateGlobalSettingsMock.mock.calls[0]?.[0]).toMatchObject({ auto_mape_threshold: 12.5 });
+        expect(updateGlobalSettingsMock.mock.calls[0]?.[0]).toMatchObject({
+            fg_forecast_active: false,
+            auto_selection_metric: "MAPE",
+            auto_mape_threshold: 12.5,
+        });
     });
 
     test("submits null auto_mape_threshold when cleared", async () => {
         mockSetting.auto_mape_threshold = 20;
+        mockSetting.fg_forecast_active = false;
         mockSetting.auto_selection_metric = "MAPE";
         render(<GlobalSettingsPanel />, { wrapper });
         fireEvent.change(screen.getByLabelText(/batas ambang mape/i), { target: { value: "" } });
