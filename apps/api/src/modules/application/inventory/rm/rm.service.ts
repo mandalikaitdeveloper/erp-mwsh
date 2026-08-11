@@ -173,6 +173,13 @@ const syncSuppliers = async (
 ): Promise<void> => {
     const resolvedIds: number[] = [];
 
+    if (suppliers.some((entry) => entry.is_preferred)) {
+        await tx.supplierMaterial.updateMany({
+            where: { raw_material_id: rawMaterialId, is_preferred: true },
+            data: { is_preferred: false },
+        });
+    }
+
     for (const entry of suppliers) {
         const supplierId = entry.supplier_slug
             ? await resolveSupplierBySlug(tx, entry.supplier_slug)

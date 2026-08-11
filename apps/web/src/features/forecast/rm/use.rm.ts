@@ -13,6 +13,7 @@ import {
     type ResponseForecastRmCountDTO,
     type ResponseForecastRmResetDTO,
     type ResponseForecastRmMutationDTO,
+    type ResponseForecastRmWorkOrderDTO,
 } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import type { z } from "zod";
 import { forecastRmQueries, forecastRmKeys, getCurrentPeriod } from "./rm.queries";
@@ -329,4 +330,68 @@ export function useFormForecastRmSafetyRatio() {
         },
         onError: (err) => setError({ message: err.message || "Gagal memperbarui safety ratio" }),
     });
+}
+
+export function useFormForecastRmTotalNeedHorizon() {
+    const setNotif = useSetAtom(notificationAtom);
+    const setError = useSetAtom(errorAtom);
+    const invalidate = useInvalidateForecastRm();
+    return useMutation<
+        ResponseForecastRmMutationDTO,
+        ApiClientError,
+        Required<Pick<RequestForecastRmDTO, "rm_slug" | "total_need_horizon">>
+    >({
+        mutationFn: (body) => forecastRmService.upsertTotalNeedHorizon(body),
+        onSuccess: () => {
+            setNotif({ title: "Total Need", message: "Horizon Total Need disimpan" });
+            invalidate();
+        },
+        onError: (err) => setError({ message: err.message || "Gagal menyimpan horizon Total Need" }),
+    });
+}
+
+export function useActionForecastRmWorkOrder() {
+    const setNotif = useSetAtom(notificationAtom);
+    const setError = useSetAtom(errorAtom);
+    const invalidate = useInvalidateForecastRm();
+    const onError = (err: ApiClientError) => setError({ message: err.message || "Gagal memproses Workorder" });
+
+    const save = useMutation<
+        ResponseForecastRmWorkOrderDTO,
+        ApiClientError,
+        Required<Pick<RequestForecastRmDTO, "rm_slug" | "month" | "year" | "work_order_quantity">>
+    >({
+        mutationFn: forecastRmService.saveWorkOrder,
+        onSuccess: () => {
+            setNotif({ title: "Workorder", message: "Draft Workorder disimpan" });
+            invalidate();
+        },
+        onError,
+    });
+    const approve = useMutation<
+        ResponseForecastRmWorkOrderDTO,
+        ApiClientError,
+        Required<Pick<RequestForecastRmDTO, "rm_slug" | "month" | "year">>
+    >({
+        mutationFn: forecastRmService.approveWorkOrder,
+        onSuccess: () => {
+            setNotif({ title: "Workorder", message: "Workorder disetujui" });
+            invalidate();
+        },
+        onError,
+    });
+    const reset = useMutation<
+        ResponseForecastRmWorkOrderDTO,
+        ApiClientError,
+        { rm_slug: string; month: number; year: number }
+    >({
+        mutationFn: ({ rm_slug, month, year }) => forecastRmService.resetWorkOrder(rm_slug, { month, year }),
+        onSuccess: () => {
+            setNotif({ title: "Workorder", message: "Workorder direset" });
+            invalidate();
+        },
+        onError,
+    });
+
+    return { save, approve, reset };
 }

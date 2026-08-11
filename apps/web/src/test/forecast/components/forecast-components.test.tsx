@@ -70,6 +70,7 @@ const month = {
     add_ss_ratio: 3,
     system_ratio: 25,
     model_used: "ETS" as const,
+    mape: null,
     actual_sales: null,
 };
 
@@ -85,6 +86,7 @@ const row: ResponseForecastDTO = {
     safety_stock: 15,
     total_demand: 135,
     add_ss_ratio: 3,
+    mape: null,
     sales_history: [
         { month: 10, year: 2025, actual_sales: 80 },
         { month: 11, year: 2025, actual_sales: 90 },
@@ -129,7 +131,7 @@ describe("AddRatioPopover", () => {
         const input = await screen.findByLabelText("Add Ratio");
         expect(input.getAttribute("data-slot")).toBe("input");
         expect(input.className).toContain("pr-10");
-        expect(screen.getByRole("group", { name: /preview forecast/i }).className).toContain("rounded-md");
+        expect(screen.getByText(/Final Forecast dihitung dan dikembalikan oleh backend/i)).toBeTruthy();
         expect(screen.getByText("Penyesuaian Forecast")).toBeTruthy();
     });
 
@@ -192,9 +194,7 @@ describe("SafetyRatioDialog", () => {
         );
         const input = screen.getByLabelText(/tambahan safety ratio/i);
         expect(screen.getByText("15.0%", { selector: "dd" })).toBeTruthy();
-        expect(screen.getByText("18.0%", { selector: "dd" })).toBeTruthy();
         fireEvent.change(input, { target: { value: "8" } });
-        expect(screen.getByText("23.0%", { selector: "dd" })).toBeTruthy();
         fireEvent.click(screen.getByRole("button", { name: /simpan/i }));
         await waitFor(() =>
             expect(safetyMutate).toHaveBeenCalledWith(

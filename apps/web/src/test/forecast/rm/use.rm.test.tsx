@@ -16,8 +16,15 @@ vi.mock("jotai", async (importOriginal) => {
   return { ...actual, useSetAtom: () => vi.fn() };
 });
 
+const navigateMock = vi.fn();
+let searchState: Record<string, unknown> = {};
+vi.mock("@tanstack/react-router", () => ({
+  useNavigate: () => navigateMock,
+  useSearch: () => searchState,
+}));
+
 import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
-import { useActionRunForecastRm, useForecastRmRunStatus } from "@/features/forecast/rm/use.rm";
+import { useActionRunForecastRm, useForecastRmRunStatus, useForecastRmTableState } from "@/features/forecast/rm/use.rm";
 
 function wrapper({ children }: { children: ReactNode }) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -62,5 +69,34 @@ describe("useForecastRmRunStatus", () => {
     rerender();
     rerender();
     expect(invalidateSpy).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("useForecastRmTableState", () => {
+  beforeEach(() => {
+    navigateMock.mockReset();
+    searchState = {};
+  });
+
+  test("exposes horizon, start_month and start_year defaults", () => {
+    const { result } = renderHook(() => useForecastRmTableState(), { wrapper });
+    expect(result.current.horizon).toBe(4);
+    expect(result.current.start_month).toBe(new Date().getMonth() + 1);
+    expect(result.current.start_year).toBe(new Date().getFullYear());
+  });
+
+  test("setHorizon navigates with the new value and resets page to 1", () => {
+    searchState = { page: 5 };
+    const { result } = renderHook(() => useForecastRmTableState(), { wrapper });
+    result.current.setHorizon(6);
+    expect(navigateMock).toHaveBeenCalledTimes(1);
+    const call = navigateMock.mock.calls[0]![0] as { search: (p: Record<string, unknown>) => Record<string, unknown> };
+    expect(call.search({ page: 5 })).toMatchObject({ horizon: 6, page: 1 });
+  });
+
+  test("queryParams do not include the removed recipe params", () => {
+    const { result } = renderHook(() => useForecastRmTableState(), { wrapper });
+    expect(result.current.queryParams).not.toHaveProperty("recipe_sales_months");
+    expect(result.current.queryParams).not.toHaveProperty("recipe_horizon_months");
   });
 });

@@ -46,6 +46,15 @@ describe("RequestForecastSchema — base contract", () => {
 });
 
 describe("RequestForecastSchema — ETS/THETA", () => {
+  test("accepts model_used MA3", () => {
+    const parsed = RequestForecastSchema.parse({
+      start_month: 1,
+      start_year: 2026,
+      model_used: "MA3",
+    });
+    expect(parsed.model_used).toBe("MA3");
+  });
+
   test("accepts model_used ETS", () => {
     const parsed = RequestForecastSchema.parse({
       start_month: 1,
@@ -84,6 +93,14 @@ describe("RequestForecastSchema — ratio bounds", () => {
   });
 });
 
+describe("RequestForecastSchema — decimal quantity bounds", () => {
+  test("rejects values that cannot be represented safely as Decimal(18,2)", () => {
+    expect(() => RequestForecastSchema.parse({ final_forecast: 1e30 })).toThrow();
+    expect(() => RequestForecastSchema.parse({ final_forecast: 10.001 })).toThrow();
+    expect(RequestForecastSchema.parse({ final_forecast: 10.01 }).final_forecast).toBe(10.01);
+  });
+});
+
 describe("RequestForecastSchema — add_ss_ratio bounds", () => {
   test("rejects add_ss_ratio below -100", () => {
     expect(() =>
@@ -117,7 +134,7 @@ describe("QueryForecastSchema — search normalization", () => {
 });
 
 describe("ResponseForecastSchema — nested contracts", () => {
-  test("sales_history accepts exactly three entries, rejects length two or four", () => {
+  test("sales_history accepts 1-12 entries (sales_history_months), rejects 0 or 13", () => {
     const base = {
       fg_slug: FG_SLUG,
       fg_code: null,
@@ -130,15 +147,18 @@ describe("ResponseForecastSchema — nested contracts", () => {
       safety_stock: 0,
       total_demand: 0,
       add_ss_ratio: 0,
+      mape: null,
       monthly_data: [],
       safety_stock_summary: null,
     };
     expect(() =>
-      ResponseForecastSchema.parse({ ...base, sales_history: [{ month: 1, year: 2025, actual_sales: 1 }, { month: 2, year: 2025, actual_sales: 2 }] }),
+      ResponseForecastSchema.parse({ ...base, sales_history: [] }),
     ).toThrow();
     expect(() =>
-      ResponseForecastSchema.parse({ ...base, sales_history: Array.from({ length: 4 }, (_, i) => ({ month: i + 1, year: 2025, actual_sales: 1 })) }),
+      ResponseForecastSchema.parse({ ...base, sales_history: Array.from({ length: 13 }, (_, i) => ({ month: i + 1, year: 2025, actual_sales: 1 })) }),
     ).toThrow();
+    const two = ResponseForecastSchema.parse({ ...base, sales_history: [{ month: 1, year: 2025, actual_sales: 1 }, { month: 2, year: 2025, actual_sales: 2 }] });
+    expect(two.sales_history).toHaveLength(2);
     const ok = ResponseForecastSchema.parse({
       ...base,
       sales_history: [
@@ -165,8 +185,9 @@ describe("ResponseForecastSchema — nested contracts", () => {
       system_ratio: 0,
       model_used: "AUTO",
       actual_sales: null,
+      mape: null,
     };
-    expect(() => ResponseForecastSchema.parse({ fg_slug: FG_SLUG, fg_code: null, fg_name: "FG", z_value: 1.65, lead_time: 30, current_stock: 0, need_produce: 0, total_forecast: 0, safety_stock: 0, total_demand: 0,       add_ss_ratio: 0, sales_history: [{ month: 10, year: 2025, actual_sales: 1 }, { month: 11, year: 2025, actual_sales: 2 }, { month: 12, year: 2025, actual_sales: 3 }], monthly_data: [monthly], safety_stock_summary: null })).not.toThrow();
+    expect(() => ResponseForecastSchema.parse({ fg_slug: FG_SLUG, fg_code: null, fg_name: "FG", z_value: 1.65, lead_time: 30, current_stock: 0, need_produce: 0, total_forecast: 0, safety_stock: 0, total_demand: 0, add_ss_ratio: 0, mape: null, sales_history: [{ month: 10, year: 2025, actual_sales: 1 }, { month: 11, year: 2025, actual_sales: 2 }, { month: 12, year: 2025, actual_sales: 3 }], monthly_data: [monthly], safety_stock_summary: null })).not.toThrow();
     const invalidModel = ResponseForecastSchema.safeParse({
       fg_slug: FG_SLUG,
       fg_code: null,
@@ -179,6 +200,7 @@ describe("ResponseForecastSchema — nested contracts", () => {
       safety_stock: 0,
       total_demand: 0,
       add_ss_ratio: 0,
+      mape: null,
       sales_history: [
         { month: 10, year: 2025, actual_sales: 1 },
         { month: 11, year: 2025, actual_sales: 2 },
@@ -193,6 +215,7 @@ describe("ResponseForecastSchema — nested contracts", () => {
       issue.path[0] === "monthly_data" && issue.path[1] === 0 && issue.path[2] === "model_used"
     )).toBe(true);
   });
+
 });
 
 describe("Response mutation/run/count/reset contracts", () => {
@@ -248,22 +271,34 @@ describe("Forecast async run contracts", () => {
         ResponseForecastRunStatusSchema.parse({ jobId: "forecast-run-1", state, progress }).state,
       ).toBe(state);
     }
-    expect(
-      ResponseForecastRunStatusSchema.parse({
+    const completed = ResponseForecastRunStatusSchema.parse({
         jobId: "forecast-run-1",
         state: "completed",
         progress: { processed_fg_count: 1, processed_record_count: 2 },
         result,
-      }).result,
-    ).toEqual(result);
-    expect(
-      ResponseForecastRunStatusSchema.parse({
+      });
+    expect(completed.state === "completed" && completed.result).toEqual(result);
+    const failed = ResponseForecastRunStatusSchema.parse({
         jobId: "forecast-run-1",
         state: "failed",
         progress,
         error: "engine failed",
-      }).error,
-    ).toBe("engine failed");
+      });
+    expect(failed.state === "failed" && failed.error).toBe("engine failed");
+  });
+
+  test("requires a result for completed jobs and an error for failed jobs", () => {
+    const progress = { processed_fg_count: 0, processed_record_count: 0 };
+    expect(() => ResponseForecastRunStatusSchema.parse({
+      jobId: "forecast-run-1",
+      state: "completed",
+      progress,
+    })).toThrow();
+    expect(() => ResponseForecastRunStatusSchema.parse({
+      jobId: "forecast-run-1",
+      state: "failed",
+      progress,
+    })).toThrow();
   });
 
   test("rejects unsupported public job states", () => {

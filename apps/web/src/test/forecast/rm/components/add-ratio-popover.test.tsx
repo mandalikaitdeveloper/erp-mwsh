@@ -36,6 +36,7 @@ const month: ResponseForecastRmDTO["monthly_data"][number] = {
     system_ratio: 25,
     model_used: "ETS",
     actual_sales: null,
+    need_buy: false,
 };
 
 describe("AddRatioPopover (RM)", () => {

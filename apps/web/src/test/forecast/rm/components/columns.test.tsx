@@ -10,22 +10,33 @@ vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has
 
 const rowData: ResponseForecastRmDTO = {
     rm_slug: "kain-katun", rm_code: "RM-001", rm_name: "Kain Katun",
-    z_value: 1.65, lead_time: 14, current_stock: 50, need_produce: 20,
-    total_forecast: 100, safety_stock: 10, total_demand: 110, add_ss_ratio: 0,
+    z_value: 1.65, lead_time: 14, moq: 0, current_stock: 50, need_produce: 20,
+    total_forecast: 100, safety_stock: 10, total_demand: 110, add_ss_ratio: 0, mape: 12.3456,
     sales_history: [
         { month: 11, year: 2025, actual_sales: 80 },
         { month: 12, year: 2025, actual_sales: 90 },
         { month: 1, year: 2026, actual_sales: 100 },
     ],
     monthly_data: [
-        { month: 1, year: 2026, base_forecast: 100, final_forecast: 100, trend: "STABLE", status: "DRAFT", is_actionable: true, additional_ratio: 0, safety_stock_ratio: 0, add_ss_ratio: 0, system_ratio: 0, model_used: "AUTO", actual_sales: null },
+        { month: 1, year: 2026, base_forecast: 100, final_forecast: 100, trend: "STABLE", status: "DRAFT", is_actionable: true, additional_ratio: 0, safety_stock_ratio: 0, add_ss_ratio: 0, system_ratio: 0, model_used: "AUTO", actual_sales: null, need_buy: true },
     ],
     safety_stock_summary: null,
+    recipe_safety_stock_avg: 55.5,
+    effective_safety_stock: 10,
+    total_need: 100,
+    total_need_horizon_effective: 1,
+    net_stock: 40,
+    open_po_quantity: 15,
+    available_stock: 55,
+    recommendation_quantity: 45,
+    total_need_horizon: null,
+    work_order_status: null,
+    work_order_quantity: null,
 };
 
-function TestTable() {
-    const columns = getForecastRmColumns({ periods: [{ month: 1, year: 2026 }], onEditSafetyRatio: vi.fn(), onRunRow: vi.fn(), onResetRow: vi.fn() });
-    const table = useReactTable({ data: [rowData], columns, getCoreRowModel: getCoreRowModel() });
+function TestTable({ fgForecastActive = true, safetyWindowMonths = 4, salesHistoryMonths = 3, moq = 0, currentStock = 50, workOrderStatus = null, workOrderQuantity = null, mape = 12.3456, periods = [{ month: 1, year: 2026 }], monthlyData = rowData.monthly_data, rowOverrides = {} }: { fgForecastActive?: boolean; safetyWindowMonths?: number; salesHistoryMonths?: number; moq?: number; currentStock?: number; workOrderStatus?: ResponseForecastRmDTO["work_order_status"]; workOrderQuantity?: number | null; mape?: number | null; periods?: { month: number; year: number }[]; monthlyData?: ResponseForecastRmDTO["monthly_data"]; rowOverrides?: Partial<ResponseForecastRmDTO> }) {
+    const columns = getForecastRmColumns({ periods, onEditSafetyRatio: vi.fn(), onRunRow: vi.fn(), onResetRow: vi.fn(), onWorkOrder: vi.fn(), fgForecastActive, safetyWindowMonths, salesHistoryMonths });
+    const table = useReactTable({ data: [{ ...rowData, moq, current_stock: currentStock, work_order_status: workOrderStatus, work_order_quantity: workOrderQuantity, mape, monthly_data: monthlyData, ...rowOverrides }], columns, getCoreRowModel: getCoreRowModel() });
     return (
         <table>
             <thead>
@@ -63,6 +74,25 @@ describe("getForecastRmColumns", () => {
         expect(screen.getByText("Kain Katun")).toBeTruthy();
     });
 
+    test("renders the Lead Time and MOQ columns, placed before Riwayat Pemakaian", () => {
+        render(
+            <QueryClientProvider client={new QueryClient()}>
+                <TestTable moq={25} />
+            </QueryClientProvider>,
+        );
+        expect(screen.getByText("Lead Time")).toBeTruthy();
+        expect(screen.getByText("MOQ")).toBeTruthy();
+        expect(screen.getByText("14 hari")).toBeTruthy();
+        expect(screen.getByText("25")).toBeTruthy();
+        const headers = screen.getAllByRole("columnheader").map((h) => h.textContent);
+        const leadIdx = headers.indexOf("Lead Time");
+        const moqIdx = headers.indexOf("MOQ");
+        const histIdx = headers.indexOf("Riwayat Pemakaian (3 bln)");
+        expect(leadIdx).toBeGreaterThanOrEqual(0);
+        expect(moqIdx).toBeGreaterThan(leadIdx);
+        expect(histIdx).toBeGreaterThan(moqIdx);
+    });
+
     test("names the RM column header 'Nama RM', not the FG source's 'Nama FG'", () => {
         render(
             <QueryClientProvider client={new QueryClient()}>
@@ -71,5 +101,205 @@ describe("getForecastRmColumns", () => {
         );
         expect(screen.getByText("Nama RM")).toBeTruthy();
         expect(screen.queryByText("Nama FG")).toBeNull();
+    });
+
+    test("renders the BOM safety avg column only when FG Forecast is inactive", () => {
+        render(
+            <QueryClientProvider client={new QueryClient()}>
+                <TestTable fgForecastActive={false} rowOverrides={{ effective_safety_stock: 55.5 }} />
+            </QueryClientProvider>,
+        );
+        expect(screen.getByText("56")).toBeTruthy();
+        expect(screen.getByText("Safety Stok (Avg 4Bln)")).toBeTruthy();
+    });
+
+    test("renders the configured safety window months in the avg column header", () => {
+        render(
+            <QueryClientProvider client={new QueryClient()}>
+                <TestTable fgForecastActive={false} safetyWindowMonths={6} />
+            </QueryClientProvider>,
+        );
+        expect(screen.getByText("Safety Stok (Avg 6Bln)")).toBeTruthy();
+    });
+
+    test("renders the configured sales history months in the Riwayat Pemakaian header", () => {
+        render(
+            <QueryClientProvider client={new QueryClient()}>
+                <TestTable salesHistoryMonths={2} />
+            </QueryClientProvider>,
+        );
+        expect(screen.getByText("Riwayat Pemakaian (2 bln)")).toBeTruthy();
+    });
+
+    test("renders MAPE in active and inactive modes after Forecast", () => {
+        const { rerender } = render(
+            <QueryClientProvider client={new QueryClient()}>
+                <TestTable fgForecastActive />
+            </QueryClientProvider>,
+        );
+
+        expect(screen.getByText("MAPE")).toBeTruthy();
+        expect(screen.getByText("12.35%")).toBeTruthy();
+        let headers = screen.getAllByRole("columnheader").map((h) => h.textContent);
+        expect(headers.indexOf("MAPE")).toBe(headers.indexOf("Forecast") + 1);
+
+        rerender(
+            <QueryClientProvider client={new QueryClient()}>
+                <TestTable fgForecastActive={false} />
+            </QueryClientProvider>,
+        );
+
+        expect(screen.getByText("MAPE")).toBeTruthy();
+        expect(screen.getByText("12.35%")).toBeTruthy();
+        headers = screen.getAllByRole("columnheader").map((h) => h.textContent);
+        expect(headers.indexOf("MAPE")).toBe(headers.indexOf("Forecast") + 1);
+    });
+
+    test("renders dash when MAPE is null", () => {
+        render(
+            <QueryClientProvider client={new QueryClient()}>
+                <TestTable mape={null} />
+            </QueryClientProvider>,
+        );
+
+        const headers = screen.getAllByRole("columnheader");
+        const mapeColumnIndex = headers.findIndex((header) => header.textContent === "MAPE");
+        expect(mapeColumnIndex).toBeGreaterThanOrEqual(0);
+
+        const firstBodyRow = screen.getAllByRole("row")[1];
+        expect(firstBodyRow).toBeTruthy();
+        const mapeCell = firstBodyRow.querySelectorAll("td")[mapeColumnIndex];
+        expect(mapeCell?.textContent).toBe("-");
+    });
+
+    test("hides the Safety Stok (Avg 4Bln) column when FG Forecast is active (default formula mode)", () => {
+        render(
+            <QueryClientProvider client={new QueryClient()}>
+                <TestTable fgForecastActive={true} />
+            </QueryClientProvider>,
+        );
+        expect(screen.queryByText("Safety Stok (Avg 4Bln)")).toBeNull();
+    });
+
+    test("does not render the removed recipe recommendation columns", () => {
+        render(
+            <QueryClientProvider client={new QueryClient()}>
+                <TestTable />
+            </QueryClientProvider>,
+        );
+        expect(screen.queryByText("Kebutuhan (Resep)")).toBeNull();
+        expect(screen.queryByText("Rekomendasi Beli")).toBeNull();
+    });
+
+    test("renders Net Stock and Stok + Open PO from backend fields", () => {
+        render(
+            <QueryClientProvider client={new QueryClient()}>
+                <TestTable />
+            </QueryClientProvider>,
+        );
+        expect(screen.getByText("Net Stock")).toBeTruthy();
+        expect(screen.getByText("Stok + Open PO")).toBeTruthy();
+        expect(screen.getByText("40")).toBeTruthy();
+        expect(screen.getByText("55")).toBeTruthy();
+    });
+
+    test("Net Stock remains the backend value when FG Forecast is inactive", () => {
+        render(
+            <QueryClientProvider client={new QueryClient()}>
+                <TestTable fgForecastActive={false} rowOverrides={{ net_stock: -7, available_stock: 8 }} />
+            </QueryClientProvider>,
+        );
+        expect(screen.getByText("-7")).toBeTruthy();
+        expect(screen.getByText("8")).toBeTruthy();
+    });
+
+    test("marks Forecast months from monthly_data.need_buy", () => {
+        render(
+            <QueryClientProvider client={new QueryClient()}>
+                <TestTable
+                    currentStock={35}
+                    periods={[
+                        { month: 1, year: 2026 },
+                        { month: 2, year: 2026 },
+                    ]}
+                    monthlyData={[
+                        { ...rowData.monthly_data[0], month: 1, year: 2026, final_forecast: 20, need_buy: false },
+                        { ...rowData.monthly_data[0], month: 2, year: 2026, final_forecast: 20, need_buy: true },
+                    ]}
+                />
+            </QueryClientProvider>,
+        );
+
+        const needBuyCell = screen.getByLabelText("NEED BUY Forecast Feb 2026");
+        expect(needBuyCell).toBeTruthy();
+        expect(needBuyCell.textContent).toBe("20");
+        expect(needBuyCell.querySelector(".text-destructive")?.textContent).toBe("20");
+        expect(needBuyCell.className).not.toContain("bg-destructive");
+        expect(screen.queryByLabelText("NEED BUY Forecast Jan 2026")).toBeNull();
+    });
+
+    test("renders Total Need column with horizon label and editable horizon trigger", () => {
+        render(
+            <QueryClientProvider client={new QueryClient()}>
+                <TestTable rowOverrides={{ total_need: 123, total_need_horizon_effective: 1 }} />
+            </QueryClientProvider>,
+        );
+        expect(screen.getByText("Total Need")).toBeTruthy();
+        // header shows the displayed horizon window length (periods length = 1)
+        expect(screen.getByText("(Horizon 1 Bln)")).toBeTruthy();
+        // trigger shows the chosen horizon count
+        expect(screen.getByText("1 Bln")).toBeTruthy();
+        expect(screen.getByText("123")).toBeTruthy();
+    });
+
+    test("hides the Safety Stok and %Safety columns when FG Forecast is inactive", () => {
+        render(
+            <QueryClientProvider client={new QueryClient()}>
+                <TestTable fgForecastActive={false} />
+            </QueryClientProvider>,
+        );
+        expect(screen.queryByText("Safety Stok")).toBeNull();
+        expect(screen.queryByText("%Safety")).toBeNull();
+        expect(screen.queryByText("Safety Stok (Avg 4Bln)")).toBeTruthy();
+    });
+
+    test("renders Rekomendasi column with Beli badge when stock is insufficient", () => {
+        render(
+            <QueryClientProvider client={new QueryClient()}>
+                <TestTable rowOverrides={{ recommendation_quantity: 45 }} />
+            </QueryClientProvider>,
+        );
+        expect(screen.getByText("Rekomendasi")).toBeTruthy();
+        expect(screen.getByText("Beli 45")).toBeTruthy();
+    });
+
+    test("renders Cukup badge in Rekomendasi when stock covers Total Need + Safety", () => {
+        render(
+            <QueryClientProvider client={new QueryClient()}>
+                <TestTable currentStock={200} rowOverrides={{ recommendation_quantity: 0 }} />
+            </QueryClientProvider>,
+        );
+        expect(screen.getByText("✓ Cukup")).toBeTruthy();
+        expect(screen.queryByText(/^Beli /)).toBeNull();
+    });
+
+    test("renders the Workorder column after Rekomendasi", () => {
+        render(
+            <QueryClientProvider client={new QueryClient()}>
+                <TestTable />
+            </QueryClientProvider>,
+        );
+        const headers = screen.getAllByRole("columnheader").map((header) => header.textContent);
+        expect(headers.indexOf("Workorder")).toBe(headers.indexOf("Rekomendasi") + 1);
+        expect(screen.getByRole("button", { name: "Buat Workorder" })).toBeTruthy();
+    });
+
+    test("renders the persisted Workorder status and quantity", () => {
+        render(
+            <QueryClientProvider client={new QueryClient()}>
+                <TestTable workOrderStatus="APPROVED" workOrderQuantity={1250} />
+            </QueryClientProvider>,
+        );
+        expect(screen.getByRole("button", { name: "Buka Workorder APPROVED 1.250" })).toBeTruthy();
     });
 });

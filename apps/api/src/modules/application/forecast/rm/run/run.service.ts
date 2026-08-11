@@ -26,6 +26,27 @@ const EMPTY_PROGRESS = {
     processed_record_count: 0,
 };
 
+const RUN_FAILED_ERROR = "Forecast RM run gagal. Periksa log worker untuk detail.";
+
+export function resolveForecastRmRunStatus(
+    jobId: string,
+    rawState: string,
+    progress: typeof EMPTY_PROGRESS,
+    returnvalue: unknown,
+): ResponseForecastRmRunStatusDTO {
+    if (rawState === "active") return { jobId, state: "active", progress };
+    if (rawState === "failed") {
+        return { jobId, state: "failed", progress, error: RUN_FAILED_ERROR };
+    }
+    if (rawState === "completed") {
+        const result = ForecastRmRunJobResultSchema.safeParse(returnvalue);
+        return result.success
+            ? { jobId, state: "completed", progress, result: result.data }
+            : { jobId, state: "failed", progress, error: RUN_FAILED_ERROR };
+    }
+    return { jobId, state: "queued", progress };
+}
+
 export async function enqueue(
     request: Pick<z.infer<typeof RequestForecastRmSchema>, "rm_slug" | "horizon" | "model_used"> &
         Required<Pick<z.infer<typeof RequestForecastRmSchema>, "start_month" | "start_year">>,
@@ -91,13 +112,6 @@ export async function getStatus(
     }
 
     const rawState = await job.getState();
-    const state = rawState === "completed"
-        ? "completed"
-        : rawState === "failed"
-          ? "failed"
-          : rawState === "active"
-            ? "active"
-            : "queued";
     const rawProgress = job.progress;
     const progressRecord =
         typeof rawProgress === "object" && rawProgress !== null
@@ -116,15 +130,5 @@ export async function getStatus(
                           : 0,
               }
             : EMPTY_PROGRESS;
-    const result = ForecastRmRunJobResultSchema.safeParse(job.returnvalue);
-
-    return {
-        jobId,
-        state,
-        progress,
-        ...(state === "completed" && result.success && { result: result.data }),
-        ...(state === "failed" && {
-            error: "Forecast RM run gagal. Periksa log worker untuk detail.",
-        }),
-    };
+    return resolveForecastRmRunStatus(jobId, rawState, progress, job.returnvalue);
 }

@@ -97,6 +97,7 @@ export function getForecastColumns({
     sortBy,
     sortOrder,
     onSort,
+    salesHistoryMonths = 3,
 }: {
     periods: Period[];
     fgForecastActive?: boolean;
@@ -106,6 +107,7 @@ export function getForecastColumns({
     sortBy?: string;
     sortOrder?: "asc" | "desc";
     onSort?: (key: string) => void;
+    salesHistoryMonths?: number;
 }): ColumnDef<ResponseForecastDTO>[] {
     const sortProps = { activeSortBy: sortBy, activeSortOrder: sortOrder, onSort: onSort ?? (() => {}) };
     // When nonaktif, return minimal 3-column set for audit only
@@ -136,7 +138,7 @@ export function getForecastColumns({
             },
             {
                 id: "sales-history",
-                header: () => <span className="text-[9px] uppercase">Sales History</span>,
+                header: () => <span className="text-[9px] uppercase">Sales History ({salesHistoryMonths} bln)</span>,
                 cell: ({ row }) => (
                     <div className="flex items-center gap-2">
                         {row.original.sales_history.map((h) => (
@@ -152,6 +154,15 @@ export function getForecastColumns({
                             </div>
                         ))}
                     </div>
+                ),
+            },
+            {
+                id: "mape",
+                header: () => <span className="text-[9px] uppercase">MAPE</span>,
+                cell: ({ row }) => (
+                    <span className="font-bold tabular-nums text-foreground">
+                        {row.original.mape == null ? "-" : `${row.original.mape.toFixed(2)}%`}
+                    </span>
                 ),
             },
         ];
@@ -174,7 +185,7 @@ export function getForecastColumns({
         },
         {
             id: "sales-history",
-            header: () => <span className="text-[9px] uppercase">Sales History</span>,
+            header: () => <span className="text-[9px] uppercase">Sales History ({salesHistoryMonths} bln)</span>,
             cell: ({ row }) => (
                 <div className="flex items-center gap-2">
                     {row.original.sales_history.map((h) => (
@@ -220,8 +231,6 @@ export function getForecastColumns({
                 const systemRatio =
                     row.original.safety_stock_summary?.safety_stock_ratio;
                 const manualRatio = row.original.add_ss_ratio;
-                const effectiveRatio =
-                    systemRatio == null ? null : systemRatio + manualRatio;
                 const canEdit = anchor
                     ? getMutableSafetyAnchor(
                           row.original,
@@ -231,9 +240,9 @@ export function getForecastColumns({
                     : false;
                 const display = (
                     <span className="text-[10px] font-black tabular-nums">
-                        {effectiveRatio == null
+                        {systemRatio == null
                             ? "-"
-                            : `${effectiveRatio.toFixed(1)}%`}
+                            : `${manualRatio.toFixed(1)}%`}
                     </span>
                 );
                 const content =
@@ -275,7 +284,7 @@ export function getForecastColumns({
                 >
                     <button
                         type="button"
-                        aria-label={`Edit Total Safety ${effectiveRatio?.toFixed(1) ?? "-"}%`}
+                        aria-label={`Edit Tambahan Safety ${manualRatio.toFixed(1)}%`}
                         onClick={() => onEditSafetyRatio(row.original)}
                         className="inline-flex min-w-24 justify-center rounded-md border border-warning/25 bg-warning/10 px-2 py-1 text-center text-warning hover:bg-warning/10"
                     >

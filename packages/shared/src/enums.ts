@@ -23,6 +23,7 @@ export const FORECAST_TREND = ["UP", "DOWN", "STABLE"] as const;
 export const FORECAST_STATUS = ["DRAFT", "FINALIZED", "ADJUSTED"] as const;
 export const FORECAST_MODEL = [
   "SIMPLE_MOVING_AVERAGE",
+  "MA3",
   "WEIGHTED_MOVING_AVERAGE",
   "EXPONENTIAL_SMOOTHING",
   "HOLT_WINTERS",

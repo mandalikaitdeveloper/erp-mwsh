@@ -29,13 +29,18 @@ export const RequestSupplierMaterialSchema = z.object({
 });
 export type RequestSupplierMaterialDTO = z.input<typeof RequestSupplierMaterialSchema>;
 
+const RequestSupplierMaterialsSchema = z.array(RequestSupplierMaterialSchema).refine(
+  (suppliers) => suppliers.filter((supplier) => supplier.is_preferred).length <= 1,
+  { message: "Hanya satu supplier yang boleh preferred" },
+);
+
 export const RequestRMSchema = z.object({
   barcode: z.string().trim().max(50, "Barcode tidak boleh lebih dari 50 karakter").nullable().optional(),
   name: z.string().trim().min(1, "Nama material wajib diisi").max(255, "Nama material tidak boleh lebih dari 255 karakter"),
   min_stock: z.coerce.number().min(0).nullable().optional(),
   unit: z.string().trim().min(1, "Unit tidak boleh kosong"),
   raw_mat_category: z.string().trim().optional(),
-  suppliers: z.array(RequestSupplierMaterialSchema).optional(),
+  suppliers: RequestSupplierMaterialsSchema.optional(),
   is_others: z.boolean().optional().transform((value) => value ?? false),
   z_value: z.coerce.number().min(0).max(99.99).nullable().optional(),
 });

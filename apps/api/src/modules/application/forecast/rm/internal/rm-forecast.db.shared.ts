@@ -8,9 +8,13 @@ export type ForecastRmReadDb = Pick<
     | "rMStock"
     | "rMIssuance"
     | "supplierMaterial"
+    | "fGRecipeItem"
+    | "fGIssuance"
+    | "forecastSetting"
+    | "rMWorkOrder"
 >;
 
-export type ForecastRmMutationDb = Pick<PrismaClient, "rawMaterial" | "$transaction">;
+export type ForecastRmMutationDb = Pick<PrismaClient, "rawMaterial" | "rawMaterialForecastParam" | "$transaction">;
 
 export type ForecastRmResetDb = Pick<PrismaClient, "rawMaterial" | "$transaction">;
 
@@ -18,10 +22,12 @@ export type ForecastRmRunDb = Pick<
     PrismaClient,
     | "forecastSetting"
     | "rawMaterial"
-    | "rMIssuance"
     | "rMStock"
     | "rMForecast"
     | "supplierMaterial"
     | "rawMaterialForecastParam"
+    | "fGRecipeItem"
+    | "fGIssuance"
+    | "$queryRaw"
     | "$transaction"
 >;

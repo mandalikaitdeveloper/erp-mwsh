@@ -5,6 +5,14 @@ import {
   ForecastTrendEnumSchema,
 } from "../../enums.js";
 
+const Decimal18x2Schema = z.coerce.number()
+  .finite()
+  .min(0)
+  .max(Number.MAX_SAFE_INTEGER / 100)
+  .refine((value) => Math.abs(value * 100 - Math.round(value * 100)) < 1e-8, {
+    message: "Maksimal 2 angka desimal",
+  });
+
 export const RequestForecastRmSchema = z.object({
   rm_slug: z.string().trim().min(1).max(150).optional(),
   rm_slugs: z.array(z.string().trim().min(1).max(150)).min(1).max(500).optional(),
@@ -14,9 +22,11 @@ export const RequestForecastRmSchema = z.object({
   model_used: ForecastModelEnumSchema.optional(),
   month: z.coerce.number().int().min(1).max(12).optional(),
   year: z.coerce.number().int().min(2000).max(2100).optional(),
-  final_forecast: z.coerce.number().min(0).optional(),
+  total_need_horizon: z.coerce.number().int().min(1).max(12).optional(),
+  final_forecast: Decimal18x2Schema.optional(),
   additional_ratio: z.coerce.number().min(-100).max(999.99).optional(),
   add_ss_ratio: z.coerce.number().min(-100).max(999.99).optional(),
+  work_order_quantity: Decimal18x2Schema.optional(),
 });
 export type RequestForecastRmDTO = z.input<typeof RequestForecastRmSchema>;
 
@@ -60,6 +70,7 @@ const forecastRmMonthlyDataSchema = z.object({
   system_ratio: z.number(),
   model_used: ForecastModelEnumSchema.nullable(),
   actual_sales: z.number().nullable(),
+  need_buy: z.boolean(),
 });
 
 const forecastRmSafetyStockSummarySchema = z.object({
@@ -69,21 +80,42 @@ const forecastRmSafetyStockSummarySchema = z.object({
   last_updated: z.coerce.date().nullable(),
 });
 
+export const ResponseForecastRmWorkOrderSchema = z.object({
+  status: z.enum(["DRAFT", "APPROVED"]),
+  quantity: z.number().min(0),
+});
+export type ResponseForecastRmWorkOrderDTO = z.infer<
+  typeof ResponseForecastRmWorkOrderSchema
+>;
+
 export const ResponseForecastRmSchema = z.object({
   rm_slug: z.string().trim().min(1).max(150),
   rm_code: z.string().nullable(),
   rm_name: z.string(),
   z_value: z.number(),
   lead_time: z.number().nullable(),
+  moq: z.number(),
   current_stock: z.number(),
   need_produce: z.number(),
   total_forecast: z.number(),
   safety_stock: z.number(),
   total_demand: z.number(),
   add_ss_ratio: z.number(),
-  sales_history: z.array(forecastRmSalesHistorySchema).length(3),
+  mape: z.number().nonnegative().nullable(),
+  sales_history: z.array(forecastRmSalesHistorySchema).min(1).max(12),
   monthly_data: z.array(forecastRmMonthlyDataSchema),
   safety_stock_summary: forecastRmSafetyStockSummarySchema.nullable(),
+  recipe_safety_stock_avg: z.number(),
+  effective_safety_stock: z.number(),
+  total_need: z.number(),
+  total_need_horizon_effective: z.number().int().min(1).max(12),
+  net_stock: z.number(),
+  open_po_quantity: z.number().nonnegative(),
+  available_stock: z.number(),
+  recommendation_quantity: z.number().nonnegative(),
+  total_need_horizon: z.number().int().min(1).max(12).nullable(),
+  work_order_status: z.enum(["DRAFT", "APPROVED"]).nullable(),
+  work_order_quantity: z.number().nullable(),
 });
 export type ResponseForecastRmDTO = z.infer<typeof ResponseForecastRmSchema>;
 
@@ -102,16 +134,16 @@ export const ResponseForecastRmRunEnqueueSchema = z.object({
 });
 export type ResponseForecastRmRunEnqueueDTO = z.infer<typeof ResponseForecastRmRunEnqueueSchema>;
 
-export const ResponseForecastRmRunStatusSchema = z.object({
-  jobId: z.string().min(1),
-  state: z.enum(["queued", "active", "completed", "failed"]),
-  progress: z.object({
+const forecastRmRunProgressSchema = z.object({
     processed_rm_count: z.number().int().nonnegative(),
     processed_record_count: z.number().int().nonnegative(),
-  }),
-  result: ResponseForecastRmRunSchema.optional(),
-  error: z.string().min(1).optional(),
 });
+export const ResponseForecastRmRunStatusSchema = z.discriminatedUnion("state", [
+  z.object({ jobId: z.string().min(1), state: z.literal("queued"), progress: forecastRmRunProgressSchema }),
+  z.object({ jobId: z.string().min(1), state: z.literal("active"), progress: forecastRmRunProgressSchema }),
+  z.object({ jobId: z.string().min(1), state: z.literal("completed"), progress: forecastRmRunProgressSchema, result: ResponseForecastRmRunSchema }),
+  z.object({ jobId: z.string().min(1), state: z.literal("failed"), progress: forecastRmRunProgressSchema, error: z.string().min(1) }),
+]);
 export type ResponseForecastRmRunStatusDTO = z.infer<typeof ResponseForecastRmRunStatusSchema>;
 
 export const ResponseForecastRmMutationSchema = z.object({ message: z.string() });

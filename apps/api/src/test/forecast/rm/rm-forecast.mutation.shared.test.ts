@@ -9,6 +9,7 @@ function fakeDb(
     const status = overrides.status ?? "FINALIZED";
     return {
         rawMaterial: { findFirst: async () => ({ id: "rm-1" }) } as never,
+        rawMaterialForecastParam: { upsert: async () => ({}) } as never,
         $transaction: (async (fn: (tx: unknown) => unknown) =>
             fn({
                 $queryRaw: async () => [

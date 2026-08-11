@@ -55,6 +55,24 @@ function runSMA(series: number[], horizon: number, window = 3): EngineResult {
     return { forecasted: Array.from({ length: horizon }, () => avg), mae, errors };
 }
 
+function runMA3(series: number[], horizon: number): EngineResult {
+    if (series.length === 0) return { forecasted: Array(horizon).fill(0), mae: 0, errors: [] };
+    const window = 3;
+    const values = [...series];
+    const forecasted: number[] = [];
+    for (let i = 0; i < horizon; i++) {
+        const slice = values.slice(-window);
+        const avg = slice.reduce((a, b) => a + b, 0) / slice.length;
+        forecasted.push(avg);
+        values.push(avg);
+    }
+    const { mae, errors } = computeMAE(series, series.map((_, i) => {
+        const slice = series.slice(Math.max(0, i - window), i);
+        return slice.length > 0 ? slice.reduce((a, b) => a + b, 0) / slice.length : series[i]!;
+    }));
+    return { forecasted, mae, errors };
+}
+
 function runWMA(series: number[], horizon: number): EngineResult {
     const n = series.length;
     if (n === 0) return { forecasted: Array(horizon).fill(0), mae: 0, errors: [] };
@@ -192,6 +210,7 @@ function runTheta(series: number[], horizon: number, alpha = 0.2): EngineResult 
 
 export type ForecastModelKey =
     | "SIMPLE_MOVING_AVERAGE"
+    | "MA3"
     | "WEIGHTED_MOVING_AVERAGE"
     | "EXPONENTIAL_SMOOTHING"
     | "HOLT_WINTERS"
@@ -200,36 +219,153 @@ export type ForecastModelKey =
     | "THETA"
     | "AUTO";
 
+export type ForecastAccuracyMetric = "MAE" | "MAPE";
+export type ForecastMetricMode = "LEGACY" | "ROLLING";
+
+export type ForecastEngineOptions = {
+    selectionMetric: ForecastAccuracyMetric;
+    mapeThreshold: number | null;
+    metricMode?: ForecastMetricMode;
+};
+
+type ConcreteForecastModel = Exclude<ForecastModelKey, "AUTO">;
+
+export type ForecastEngineResult = EngineResult & {
+    modelActuallyUsed: ConcreteForecastModel;
+    mape: number | null;
+};
+
+const CONCRETE_MODELS = [
+    "SIMPLE_MOVING_AVERAGE",
+    "MA3",
+    "WEIGHTED_MOVING_AVERAGE",
+    "EXPONENTIAL_SMOOTHING",
+    "HOLT_WINTERS",
+    "LINEAR_REGRESSION",
+    "ETS",
+    "THETA",
+] as const satisfies readonly ConcreteForecastModel[];
+
+const runConcreteModel = (
+    model: ConcreteForecastModel,
+    history: number[],
+    horizon: number,
+): EngineResult => {
+    switch (model) {
+        case "SIMPLE_MOVING_AVERAGE":
+            return runSMA(history, horizon);
+        case "MA3":
+            return runMA3(history, horizon);
+        case "WEIGHTED_MOVING_AVERAGE":
+            return runWMA(history, horizon);
+        case "EXPONENTIAL_SMOOTHING":
+            return runHoltLinear(history, horizon);
+        case "HOLT_WINTERS":
+            return runHoltWintersAdditive(history, horizon);
+        case "ETS":
+            return runETS(history, horizon);
+        case "THETA":
+            return runTheta(history, horizon);
+        case "LINEAR_REGRESSION":
+            return runLinearRegression(history, horizon);
+    }
+};
+
+const rollingMetrics = (
+    model: ConcreteForecastModel,
+    history: number[],
+): { mae: number; mape: number | null; errors: number[] } => {
+    if (history.length < 2) return { mae: 0, mape: null, errors: [] };
+
+    const errors: number[] = [];
+    const percentageErrors: number[] = [];
+    for (let index = 1; index < history.length; index++) {
+        const actual = history[index]!;
+        const predicted = runConcreteModel(model, history.slice(0, index), 1).forecasted[0] ?? 0;
+        const absoluteError = Math.abs(actual - predicted);
+        if (!Number.isFinite(absoluteError)) continue;
+        errors.push(absoluteError);
+        if (actual !== 0) percentageErrors.push((absoluteError / Math.abs(actual)) * 100);
+    }
+
+    const mae = errors.length === 0
+        ? 0
+        : errors.reduce((sum, error) => sum + error, 0) / errors.length;
+    const mape = percentageErrors.length === 0
+        ? null
+        : percentageErrors.reduce((sum, error) => sum + error, 0) / percentageErrors.length;
+    return { mae, mape, errors };
+};
+
+const executeConcreteModel = (
+    model: ConcreteForecastModel,
+    history: number[],
+    horizon: number,
+    metricMode: ForecastMetricMode,
+): ForecastEngineResult => {
+    const projection = runConcreteModel(model, history, horizon);
+    if (metricMode === "LEGACY") {
+        return {
+            forecasted: projection.forecasted,
+            modelActuallyUsed: model,
+            mae: projection.mae,
+            mape: rollingMetrics(model, history).mape,
+            errors: projection.errors,
+        };
+    }
+
+    const metrics = rollingMetrics(model, history);
+    return {
+        forecasted: projection.forecasted,
+        modelActuallyUsed: model,
+        mae: metrics.mae,
+        mape: metrics.mape,
+        errors: metrics.errors,
+    };
+};
+
+const heuristicModel = (history: number[]): ConcreteForecastModel => {
+    const nonZeroCount = history.filter((value) => value > 0).length;
+    if (nonZeroCount >= 12) return "ETS";
+    if (nonZeroCount >= 6) return "THETA";
+    if (nonZeroCount >= 3) return "WEIGHTED_MOVING_AVERAGE";
+    return "LINEAR_REGRESSION";
+};
+
+const finiteScore = (
+    result: ForecastEngineResult,
+    metric: ForecastAccuracyMetric,
+): number | null => {
+    const score = metric === "MAE" ? result.mae : result.mape;
+    return score !== null && Number.isFinite(score) ? score : null;
+};
+
 export function runForecastEngine(
     model: ForecastModelKey,
     history: number[],
     horizon: number,
-): { forecasted: number[]; modelActuallyUsed: ForecastModelKey; mae: number; errors: number[] } {
-    switch (model) {
-        case "SIMPLE_MOVING_AVERAGE":
-            return { ...runSMA(history, horizon), modelActuallyUsed: "SIMPLE_MOVING_AVERAGE" };
-        case "WEIGHTED_MOVING_AVERAGE":
-            return { ...runWMA(history, horizon), modelActuallyUsed: "WEIGHTED_MOVING_AVERAGE" };
-        case "EXPONENTIAL_SMOOTHING":
-            return { ...runHoltLinear(history, horizon), modelActuallyUsed: "EXPONENTIAL_SMOOTHING" };
-        case "HOLT_WINTERS":
-            return { ...runHoltWintersAdditive(history, horizon), modelActuallyUsed: "HOLT_WINTERS" };
-        case "ETS":
-            return { ...runETS(history, horizon), modelActuallyUsed: "ETS" };
-        case "THETA":
-            return { ...runTheta(history, horizon), modelActuallyUsed: "THETA" };
-        case "AUTO": {
-            const nonZeroCount = history.filter((v) => v > 0).length;
-            if (nonZeroCount >= 12)
-                return { ...runETS(history, horizon), modelActuallyUsed: "ETS" };
-            if (nonZeroCount >= 6)
-                return { ...runTheta(history, horizon), modelActuallyUsed: "THETA" };
-            if (nonZeroCount >= 3)
-                return { ...runWMA(history, horizon), modelActuallyUsed: "WEIGHTED_MOVING_AVERAGE" };
-            return { ...runLinearRegression(history, horizon), modelActuallyUsed: "LINEAR_REGRESSION" };
-        }
-        case "LINEAR_REGRESSION":
-        default:
-            return { ...runLinearRegression(history, horizon), modelActuallyUsed: "LINEAR_REGRESSION" };
-    }
+    options: ForecastEngineOptions = { selectionMetric: "MAE", mapeThreshold: null },
+): ForecastEngineResult {
+    const metricMode = options.metricMode ?? "LEGACY";
+    if (model !== "AUTO") return executeConcreteModel(model, history, horizon, metricMode);
+    if (metricMode === "LEGACY") return executeConcreteModel(heuristicModel(history), history, horizon, metricMode);
+
+    const candidates = CONCRETE_MODELS.map((candidate) =>
+        executeConcreteModel(candidate, history, horizon, metricMode),
+    );
+    const scored = candidates.filter(
+        (candidate) => finiteScore(candidate, options.selectionMetric) !== null,
+    );
+    if (scored.length === 0) return executeConcreteModel(heuristicModel(history), history, horizon, metricMode);
+
+    const threshold = options.mapeThreshold;
+    const eligible = options.selectionMetric === "MAPE" && threshold !== null
+        ? scored.filter((candidate) => candidate.mape !== null && candidate.mape <= threshold)
+        : scored;
+    const pool = eligible.length > 0 ? eligible : scored;
+    return pool.reduce((best, candidate) => {
+        const bestScore = finiteScore(best, options.selectionMetric)!;
+        const candidateScore = finiteScore(candidate, options.selectionMetric)!;
+        return candidateScore < bestScore ? candidate : best;
+    });
 }

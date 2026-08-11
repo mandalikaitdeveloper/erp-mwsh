@@ -1,10 +1,16 @@
-import { describe, test, expect } from "bun:test";
+import { afterEach, beforeEach, describe, test, expect } from "bun:test";
+import prisma from "../../../config/prisma.js";
 import {
+    processRmRunChunk,
     prepareRmRunCandidates,
+    findEligibleRmsForRun,
+    runRmForecast,
     resolveEmptyBatchOutcome,
     type ForecastRmSkipReason,
+    type RmRunLookupDb,
 } from "../../../modules/application/forecast/rm/internal/rm-forecast.run.shared.js";
 import type { SelectedRM } from "../../../modules/application/forecast/rm/internal/rm-forecast.types.shared.js";
+import type { ForecastAccuracyMetric } from "../../../modules/application/forecast/forecast.engine.js";
 
 const rm = (overrides: Partial<SelectedRM> = {}): SelectedRM => ({
     id: "rm-1",
@@ -18,6 +24,20 @@ const rm = (overrides: Partial<SelectedRM> = {}): SelectedRM => ({
 const anchor = { month: 1, year: 2026 };
 const histPeriods = Array.from({ length: 14 }, (_, i) => ({ month: (i % 12) + 1, year: 2025 }));
 const monthsRange = [{ month: 1, year: 2026 }];
+const metricArgs = (selectionMetric: ForecastAccuracyMetric = "MAE") => ({
+    selectionMetric,
+    mapeThreshold: null,
+});
+const PROCESS_RM_ID = "rm-non-uuid-mape";
+
+async function cleanupProcessFixtures() {
+    await prisma.rMForecast.deleteMany({ where: { rm_id: PROCESS_RM_ID } });
+    await prisma.rMSafetyStock.deleteMany({ where: { rm_id: PROCESS_RM_ID } });
+    await prisma.rawMaterial.deleteMany({ where: { id: PROCESS_RM_ID } });
+}
+
+beforeEach(cleanupProcessFixtures);
+afterEach(cleanupProcessFixtures);
 
 describe("prepareRmRunCandidates — eligibility & skip reasons", () => {
     test("skips an RM with no anchor-month issuance (NO_ANCHOR_ISSUANCE)", () => {
@@ -29,7 +49,9 @@ describe("prepareRmRunCandidates — eligibility & skip reasons", () => {
             monthsRange,
             horizon: 1,
             modelUsed: "AUTO",
+            ...metricArgs(),
             useLeadTime: true,
+            fgForecastActive: true,
             issuanceMap: new Map(),
             stockMap: new Map(),
             leadTimeMap: new Map([["rm-1", 14]]),
@@ -49,7 +71,9 @@ describe("prepareRmRunCandidates — eligibility & skip reasons", () => {
             monthsRange,
             horizon: 1,
             modelUsed: "AUTO",
+            ...metricArgs(),
             useLeadTime: true,
+            fgForecastActive: true,
             issuanceMap,
             stockMap: new Map(),
             leadTimeMap: new Map(),
@@ -74,7 +98,9 @@ describe("prepareRmRunCandidates — eligibility & skip reasons", () => {
             monthsRange,
             horizon: 1,
             modelUsed: "AUTO",
+            ...metricArgs(),
             useLeadTime: true,
+            fgForecastActive: true,
             issuanceMap,
             stockMap: new Map([["rm-1", 50]]),
             leadTimeMap: new Map([["rm-1", 14]]),
@@ -99,7 +125,9 @@ describe("prepareRmRunCandidates — eligibility & skip reasons", () => {
             monthsRange,
             horizon: 1,
             modelUsed: "AUTO",
+            ...metricArgs(),
             useLeadTime: true,
+            fgForecastActive: true,
             issuanceMap,
             stockMap: new Map(),
             leadTimeMap: new Map([["rm-1", 14]]),
@@ -107,6 +135,52 @@ describe("prepareRmRunCandidates — eligibility & skip reasons", () => {
             rms: [rm()],
         });
         expect(ssSeed.get("rm-1")!.z_value).toBe(1.65);
+    });
+
+    test("fgForecastActive=false zeroes safety-stock qty and ratio even when a preferred-supplier lead time exists", () => {
+        const issuanceMap = new Map([
+            ["rm-1|2026|1", 100],
+            ["rm-1|2025|12", 100],
+            ["rm-1|2025|11", 100],
+        ]);
+        const active = prepareRmRunCandidates({
+            isTargetedRun: false,
+            anchor,
+            histPeriods,
+            monthsRange,
+            horizon: 1,
+            modelUsed: "AUTO",
+            ...metricArgs(),
+            useLeadTime: true,
+            fgForecastActive: true,
+            issuanceMap,
+            stockMap: new Map(),
+            leadTimeMap: new Map([["rm-1", 60]]),
+            zValueMap: new Map(),
+            rms: [rm()],
+        });
+        const inactive = prepareRmRunCandidates({
+            isTargetedRun: false,
+            anchor,
+            histPeriods,
+            monthsRange,
+            horizon: 1,
+            modelUsed: "AUTO",
+            ...metricArgs("MAPE"),
+            useLeadTime: true,
+            fgForecastActive: false,
+            issuanceMap,
+            stockMap: new Map(),
+            leadTimeMap: new Map([["rm-1", 60]]),
+            zValueMap: new Map(),
+            rms: [rm()],
+        });
+        expect(active.ssSeed.get("rm-1")!.ss_qty).toBeGreaterThan(0);
+        expect(inactive.ssSeed.get("rm-1")!.ss_qty).toBe(0);
+        expect(inactive.ssSeed.get("rm-1")!.ss_ratio).toBe(0);
+        const inactiveMape = inactive.batch[0]!.mape;
+        expect(inactiveMape).not.toBeNull();
+        expect(inactiveMape !== null && Number.isFinite(inactiveMape)).toBe(true);
     });
 
     test("useLeadTime=false ignores lead time in the safety-stock factor (matches FG's leadTimeFactor semantics)", () => {
@@ -122,7 +196,9 @@ describe("prepareRmRunCandidates — eligibility & skip reasons", () => {
             monthsRange,
             horizon: 1,
             modelUsed: "AUTO",
+            ...metricArgs(),
             useLeadTime: true,
+            fgForecastActive: true,
             issuanceMap,
             stockMap: new Map(),
             leadTimeMap: new Map([["rm-1", 60]]),
@@ -136,7 +212,9 @@ describe("prepareRmRunCandidates — eligibility & skip reasons", () => {
             monthsRange,
             horizon: 1,
             modelUsed: "AUTO",
+            ...metricArgs(),
             useLeadTime: false,
+            fgForecastActive: true,
             issuanceMap,
             stockMap: new Map(),
             leadTimeMap: new Map([["rm-1", 60]]),
@@ -147,6 +225,194 @@ describe("prepareRmRunCandidates — eligibility & skip reasons", () => {
         expect(withLeadTime.ssSeed.get("rm-1")!.ss_qty).toBeGreaterThan(
             withoutLeadTime.ssSeed.get("rm-1")!.ss_qty,
         );
+    });
+});
+
+describe("findEligibleRmsForRun", () => {
+    test("global run isolates and skips RM rows that fail SELECT decoding", async () => {
+        const db: RmRunLookupDb = {
+            rawMaterial: {
+                findMany: async (args) => {
+                    const id = typeof args?.where === "object" && args.where !== null && "id" in args.where
+                        ? String(args.where.id)
+                        : undefined;
+                    if (!id) {
+                        throw new Error("Invalid byte sequence");
+                    }
+                    if (id === "rm-bad") {
+                        throw new Error("Invalid byte sequence");
+                    }
+                    return [rm({ id, barcode: id })];
+                },
+            },
+            $queryRaw: (() => Promise.resolve([{ id: "rm-good" }, { id: "rm-bad" }])) as RmRunLookupDb["$queryRaw"],
+        };
+
+        const result = await findEligibleRmsForRun(db, undefined);
+
+        expect(result.rms.map((item) => item.id)).toEqual(["rm-good"]);
+        expect(result.skippedRmIds).toEqual(["rm-bad"]);
+    });
+
+    test("matches invalid-byte decoding errors without case sensitivity", async () => {
+        const db: RmRunLookupDb = {
+            rawMaterial: {
+                findMany: async (args) => {
+                    const id = "id" in args.where ? String(args.where.id) : undefined;
+                    if (!id || id === "rm-bad") throw new Error("invalid BYTE sequence for encoding UTF8");
+                    return [rm({ id, barcode: id })];
+                },
+            },
+            $queryRaw: (() => Promise.resolve([{ id: "rm-good" }, { id: "rm-bad" }])) as RmRunLookupDb["$queryRaw"],
+        };
+
+        const result = await findEligibleRmsForRun(db, undefined);
+
+        expect(result.rms.map((item) => item.id)).toEqual(["rm-good"]);
+        expect(result.skippedRmIds).toEqual(["rm-bad"]);
+    });
+
+    test("global run returns a skipped result when every RM row is corrupt", async () => {
+        const db = {
+            rawMaterial: { findMany: async () => { throw new Error("invalid byte sequence"); } },
+            $queryRaw: async () => [{ id: "rm-corrupt" }],
+        };
+
+        const result = await runRmForecast(
+            db as never,
+            { start_month: 1, start_year: 2026, horizon: 1, model_used: "AUTO" },
+            "rm-run-shared@test.local",
+        );
+
+        expect(result).toMatchObject({
+            processed_rm_count: 0,
+            processed_record_count: 0,
+            skipped_rm_count: 1,
+            skipped_rms: ["rm-corrupt"],
+        });
+    });
+
+    test("targeted run does not swallow SELECT decoding failures", async () => {
+        const db: RmRunLookupDb = {
+            rawMaterial: {
+                findMany: async () => {
+                    throw new Error("Invalid byte sequence");
+                },
+            },
+            $queryRaw: (() => Promise.resolve([])) as RmRunLookupDb["$queryRaw"],
+        };
+
+        await expect(findEligibleRmsForRun(db, "rm-bad")).rejects.toThrow("Invalid byte sequence");
+    });
+});
+
+describe("processRmRunChunk", () => {
+    test("revalidates is_others while holding the RM row lock", async () => {
+        await prisma.rawMaterial.create({
+            data: {
+                id: PROCESS_RM_ID,
+                barcode: "RM-NON-UUID-MAPE",
+                slug: "rm-non-uuid-mape",
+                name: "RM Non UUID MAPE",
+                is_others: true,
+                updated_by: "rm-run-shared@test.local",
+            },
+        });
+
+        await expect(prisma.$transaction((tx) => processRmRunChunk({
+            tx,
+            chunkRmIds: [PROCESS_RM_ID],
+            isTargetedRun: true,
+            rowsByRm: new Map(),
+            safetyStockSeeds: new Map(),
+            existingAdditionalRatios: new Map(),
+            monthsRange: [{ month: 1, year: 2026 }],
+            startMonth: 1,
+            startYear: 2026,
+            generatedIn: "2026-01-01",
+            actorEmail: "rm-run-shared@test.local",
+            fgForecastActive: true,
+        }))).rejects.toThrow("RM tidak ditemukan / tidak eligible forecast");
+    });
+
+    test("persists forecast MAPE and RM safety stock values for string RM IDs", async () => {
+        await prisma.rawMaterial.create({
+            data: {
+                id: PROCESS_RM_ID,
+                barcode: "RM-NON-UUID-MAPE",
+                slug: "rm-non-uuid-mape",
+                name: "RM Non UUID MAPE",
+                is_others: false,
+                updated_by: "rm-run-shared@test.local",
+            },
+        });
+
+        await prisma.$transaction(async (tx) => {
+            const result = await processRmRunChunk({
+                tx,
+                chunkRmIds: [PROCESS_RM_ID],
+                isTargetedRun: true,
+                rowsByRm: new Map([
+                    [
+                        PROCESS_RM_ID,
+                        [
+                            {
+                                rm_id: PROCESS_RM_ID,
+                                month: 1,
+                                year: 2026,
+                                base_forecast: 120,
+                                trend: "UP",
+                                model_used: "LINEAR_REGRESSION",
+                                system_ratio: 20,
+                                is_actionable: true,
+                                absolute_error: 7,
+                                mape: 12.3456,
+                                current_stock: 10,
+                            },
+                        ],
+                    ],
+                ]),
+                safetyStockSeeds: new Map([
+                    [
+                        PROCESS_RM_ID,
+                        {
+                            rm_id: PROCESS_RM_ID,
+                            mae: 7,
+                            ss_qty: 20,
+                            ss_ratio: 5,
+                            z_value: 1.65,
+                            lead_time_used: 14,
+                            total_forecast: 120,
+                            avg_forecast: 120,
+                        },
+                    ],
+                ]),
+                existingAdditionalRatios: new Map(),
+                monthsRange: [{ month: 1, year: 2026 }],
+                startMonth: 1,
+                startYear: 2026,
+                generatedIn: "2026-01-01",
+                actorEmail: "rm-run-shared@test.local",
+                fgForecastActive: true,
+            });
+
+            expect(result.recordCount).toBe(1);
+            expect(result.rmCount).toBe(1);
+            expect(result.skippedRmIds).toEqual([]);
+        });
+
+        const forecast = await prisma.rMForecast.findUniqueOrThrow({
+            where: { rm_id_month_year: { rm_id: PROCESS_RM_ID, month: 1, year: 2026 } },
+        });
+        const safetyStock = await prisma.rMSafetyStock.findUniqueOrThrow({
+            where: { rm_id_month_year: { rm_id: PROCESS_RM_ID, month: 1, year: 2026 } },
+        });
+
+        expect(Number(forecast.mape)).toBe(12.3456);
+        expect(Number(safetyStock.mean_absolute_error)).toBe(7);
+        expect(Number(safetyStock.safety_stock_quantity)).toBe(20);
+        expect(Number(safetyStock.safety_stock_ratio)).toBe(5);
+        expect(Number(safetyStock.need_produce)).toBe(Number(forecast.need_produce));
     });
 });
 
@@ -195,7 +461,21 @@ describe("resolveEmptyBatchOutcome", () => {
                 skippedReasons,
                 anchor,
             }),
-        ).toThrow("Tidak ada data issuance pada bulan anchor 1/2026");
+        ).toThrow("Tidak ada penjualan RM dari BOM (anchor 1/2026)");
+    });
+
+    test("targeted run: throws with the supplier message when the single requested RM lacks a preferred supplier", () => {
+        const skippedReasons = new Map<string, ForecastRmSkipReason>([
+            ["RM-001", "NO_PREFERRED_SUPPLIER"],
+        ]);
+        expect(() =>
+            resolveEmptyBatchOutcome({
+                isTargetedRun: true,
+                skippedRmIds: ["RM-001"],
+                skippedReasons,
+                anchor,
+            }),
+        ).toThrow("tidak ada supplier utama (preferred) dengan lead time");
     });
 
     test("targeted run: throws when the single requested RM has ratio out of range", () => {

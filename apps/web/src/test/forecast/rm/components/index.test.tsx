@@ -8,23 +8,48 @@ vi.mock("@tanstack/react-router", () => ({
     useSearch: () => ({}),
 }));
 vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has: () => true }) }));
+vi.mock("@/features/forecast/settings/settings.service", () => ({
+    getGlobalSettings: vi.fn().mockResolvedValue({
+        forecast_method: "AUTO",
+        use_lead_time: false,
+        sales_history_months: 6,
+        safety_window_months: 12,
+        fg_forecast_active: true,
+        auto_selection_metric: "MAE",
+        auto_mape_threshold: null,
+        updated_by: null,
+        updated_at: new Date("2026-01-01"),
+    }),
+}));
 vi.mock("@/features/forecast/rm/rm.service", () => ({
     list: vi.fn().mockResolvedValue({
         items: [{
             rm_slug: "kain-katun", rm_code: "RM-001", rm_name: "Kain Katun",
-            z_value: 1.65, lead_time: 14, current_stock: 50, need_produce: 20,
+            z_value: 1.65, lead_time: 14, moq: 0, current_stock: 50, need_produce: 20,
             total_forecast: 100, safety_stock: 10, total_demand: 110, add_ss_ratio: 0,
             sales_history: [
                 { month: 11, year: 2025, actual_sales: 80 },
                 { month: 12, year: 2025, actual_sales: 90 },
                 { month: 1, year: 2026, actual_sales: 100 },
             ],
-            monthly_data: [{ month: 1, year: 2026, base_forecast: 100, final_forecast: 100, trend: "STABLE", status: "DRAFT", is_actionable: true, additional_ratio: 0, safety_stock_ratio: 0, add_ss_ratio: 0, system_ratio: 0, model_used: "AUTO", actual_sales: null }],
+            monthly_data: [{ month: 1, year: 2026, base_forecast: 100, final_forecast: 100, trend: "STABLE", status: "DRAFT", is_actionable: true, additional_ratio: 0, safety_stock_ratio: 0, add_ss_ratio: 0, system_ratio: 0, model_used: "AUTO", actual_sales: null, need_buy: true }],
             safety_stock_summary: null,
+            recipe_safety_stock_avg: 55.5,
+            effective_safety_stock: 10,
+            total_need: 100,
+            total_need_horizon_effective: 1,
+            net_stock: 40,
+            open_po_quantity: 0,
+            available_stock: 40,
+            recommendation_quantity: 60,
+            total_need_horizon: null,
+            work_order_status: null,
+            work_order_quantity: null,
         }],
         total: 1, page: 1, take: 25, query: {},
     }),
     run: vi.fn(), getRunStatus: vi.fn(), finalize: vi.fn(), resetByRm: vi.fn(), bulkReset: vi.fn(), manualUpdate: vi.fn(), upsertSafetyRatio: vi.fn(),
+    saveWorkOrder: vi.fn(), approveWorkOrder: vi.fn(), resetWorkOrder: vi.fn(),
 }));
 
 import { ForecastRmList } from "@/features/forecast/rm/components";

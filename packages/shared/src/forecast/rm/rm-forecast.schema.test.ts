@@ -5,6 +5,8 @@ import {
   ParamForecastRmSchema,
   ResponseForecastRmSchema,
   ResponseForecastRmRunSchema,
+  ResponseForecastRmRunStatusSchema,
+  ResponseForecastRmWorkOrderSchema,
 } from "./index.ts";
 
 describe("Forecast RM contracts", () => {
@@ -19,6 +21,16 @@ describe("Forecast RM contracts", () => {
     expect(parsed.success).toBe(true);
   });
 
+  test("RequestForecastRmSchema accepts model_used MA3", () => {
+    const parsed = RequestForecastRmSchema.parse({
+      rm_slug: "kain-katun",
+      start_month: 1,
+      start_year: 2026,
+      model_used: "MA3",
+    });
+    expect(parsed.model_used).toBe("MA3");
+  });
+
   test("RequestForecastRmSchema rejects an out-of-range month", () => {
     const parsed = RequestForecastRmSchema.safeParse({ month: 13, year: 2026 });
     expect(parsed.success).toBe(false);
@@ -29,22 +41,47 @@ describe("Forecast RM contracts", () => {
     expect(ParamForecastRmSchema.safeParse({ rm_slug: "kain-katun" }).success).toBe(true);
   });
 
-  test("ResponseForecastRmSchema requires exactly 3 sales_history entries", () => {
+  test("ResponseForecastRmSchema accepts 1-12 sales_history entries (sales_history_months)", () => {
     const base = {
       rm_slug: "kain-katun",
       rm_code: null,
       rm_name: "Kain Katun",
       z_value: 1.65,
       lead_time: 14,
+      moq: 0,
       current_stock: 100,
       need_produce: 0,
       total_forecast: 0,
       safety_stock: 0,
       total_demand: 0,
       add_ss_ratio: 0,
+      mape: null,
       monthly_data: [],
       safety_stock_summary: null,
+      recipe_safety_stock_avg: 0,
+      effective_safety_stock: 0,
+      total_need: 0,
+      total_need_horizon_effective: 1,
+      net_stock: 100,
+      recommendation_quantity: 0,
+      open_po_quantity: 0,
+      available_stock: 100,
+      total_need_horizon: null,
+      work_order_status: null,
+      work_order_quantity: null,
     };
+    expect(
+      ResponseForecastRmSchema.safeParse({
+        ...base,
+        sales_history: [],
+      }).success,
+    ).toBe(false);
+    expect(
+      ResponseForecastRmSchema.safeParse({
+        ...base,
+        sales_history: Array.from({ length: 13 }, (_, i) => ({ month: i + 1, year: 2026, actual_sales: 0 })),
+      }).success,
+    ).toBe(false);
     expect(
       ResponseForecastRmSchema.safeParse({
         ...base,
@@ -53,7 +90,7 @@ describe("Forecast RM contracts", () => {
           { month: 2, year: 2026, actual_sales: 0 },
         ],
       }).success,
-    ).toBe(false);
+    ).toBe(true);
     expect(
       ResponseForecastRmSchema.safeParse({
         ...base,
@@ -66,7 +103,7 @@ describe("Forecast RM contracts", () => {
     ).toBe(true);
   });
 
-  test("ResponseForecastRmRunSchema carries skip_reasons alongside skipped_rms", () => {
+  test("ResponseForecastRmRunSchema carries skipped_rms summary", () => {
     const parsed = ResponseForecastRmRunSchema.safeParse({
       message: "Forecast RM berhasil disimpan: 3 record.",
       processed_rm_count: 1,
@@ -79,5 +116,131 @@ describe("Forecast RM contracts", () => {
 
   test("QueryForecastRmSchema mirrors QueryForecastSchema's shape", () => {
     expect(QueryForecastRmSchema.safeParse({ page: 1, take: 25, sortBy: "code" }).success).toBe(true);
+  });
+
+  test("ResponseForecastRmSchema requires the recipe_safety_stock_avg field", () => {
+    const base = {
+      rm_slug: "kain-katun",
+      rm_code: null,
+      rm_name: "Kain Katun",
+      z_value: 1.65,
+      lead_time: 14,
+      moq: 0,
+      current_stock: 100,
+      need_produce: 0,
+      total_forecast: 0,
+      safety_stock: 0,
+      total_demand: 0,
+      add_ss_ratio: 0,
+      mape: null,
+      sales_history: [
+        { month: 11, year: 2025, actual_sales: 0 },
+        { month: 12, year: 2025, actual_sales: 0 },
+        { month: 1, year: 2026, actual_sales: 0 },
+      ],
+      monthly_data: [],
+      safety_stock_summary: null,
+    };
+    expect(ResponseForecastRmSchema.safeParse(base).success).toBe(false);
+    expect(
+      ResponseForecastRmSchema.safeParse({
+        ...base,
+        recipe_safety_stock_avg: 55.5,
+        effective_safety_stock: 55.5,
+        total_need: 0,
+        total_need_horizon_effective: 1,
+        net_stock: 44.5,
+        recommendation_quantity: 0,
+        open_po_quantity: 0,
+        available_stock: 44.5,
+        total_need_horizon: null,
+        work_order_status: null,
+        work_order_quantity: null,
+      }).success,
+    ).toBe(true);
+  });
+
+  test("ResponseForecastRmSchema accepts finite and null row-level mape", () => {
+    const base = {
+      rm_slug: "kain-katun",
+      rm_code: null,
+      rm_name: "Kain Katun",
+      z_value: 1.65,
+      lead_time: 14,
+      moq: 0,
+      current_stock: 100,
+      need_produce: 0,
+      total_forecast: 0,
+      safety_stock: 0,
+      total_demand: 0,
+      add_ss_ratio: 0,
+      sales_history: [{ month: 1, year: 2026, actual_sales: 0 }],
+      monthly_data: [],
+      safety_stock_summary: null,
+      recipe_safety_stock_avg: 0,
+      effective_safety_stock: 0,
+      total_need: 0,
+      total_need_horizon_effective: 1,
+      net_stock: 100,
+      recommendation_quantity: 0,
+      open_po_quantity: 0,
+      available_stock: 100,
+      total_need_horizon: null,
+      work_order_status: null,
+      work_order_quantity: null,
+    };
+
+    expect(ResponseForecastRmSchema.parse({ ...base, mape: 0 }).mape).toBe(0);
+    expect(ResponseForecastRmSchema.parse({ ...base, mape: 12.5 }).mape).toBe(12.5);
+    expect(ResponseForecastRmSchema.parse({ ...base, mape: null }).mape).toBeNull();
+  });
+
+  test("QueryForecastRmSchema strips recipe_sales_months/recipe_horizon_months (no longer valid params)", () => {
+    const parsed = QueryForecastRmSchema.safeParse({ recipe_sales_months: 3, recipe_horizon_months: 1 });
+    expect(parsed.success).toBe(true);
+    expect(parsed.success && "recipe_sales_months" in parsed.data).toBe(false);
+    expect(parsed.success && "recipe_horizon_months" in parsed.data).toBe(false);
+  });
+
+  test("RequestForecastRmSchema validates the Workorder quantity", () => {
+    expect(RequestForecastRmSchema.safeParse({
+      rm_slug: "kain-katun",
+      month: 1,
+      year: 2026,
+      work_order_quantity: 1250,
+    }).success).toBe(true);
+    expect(RequestForecastRmSchema.safeParse({
+      rm_slug: "kain-katun",
+      month: 1,
+      year: 2026,
+      work_order_quantity: -1,
+    }).success).toBe(false);
+    expect(RequestForecastRmSchema.safeParse({ work_order_quantity: 1e30 }).success).toBe(false);
+    expect(RequestForecastRmSchema.safeParse({ work_order_quantity: 10.001 }).success).toBe(false);
+  });
+
+  test("completed and failed RM run statuses require their state payload", () => {
+    const progress = { processed_rm_count: 0, processed_record_count: 0 };
+    expect(ResponseForecastRmRunStatusSchema.safeParse({
+      jobId: "rm-run-1",
+      state: "completed",
+      progress,
+    }).success).toBe(false);
+    expect(ResponseForecastRmRunStatusSchema.safeParse({
+      jobId: "rm-run-1",
+      state: "failed",
+      progress,
+    }).success).toBe(false);
+  });
+
+  test("ResponseForecastRmWorkOrderSchema exposes the persisted status", () => {
+    expect(ResponseForecastRmWorkOrderSchema.safeParse({
+      status: "DRAFT",
+      quantity: 1250,
+    }).success).toBe(true);
+    expect(ResponseForecastRmWorkOrderSchema.safeParse({
+      status: "APPROVED",
+      quantity: 1250,
+    }).success).toBe(true);
   });
 });

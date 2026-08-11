@@ -10,10 +10,10 @@ export const RequestForecastSettingSchema = z.object({
   auto_selection_metric: ForecastAutoMetricEnumSchema.default("MAE"),
   auto_mape_threshold: z.coerce.number().min(0).max(999.99).nullable().default(null),
 }).superRefine((data, ctx) => {
-  if (data.auto_selection_metric !== "MAPE" && data.auto_mape_threshold !== null) {
+  if (data.fg_forecast_active && data.auto_mape_threshold !== null) {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
-      message: "auto_mape_threshold harus null saat auto_selection_metric bukan MAPE",
+      message: "auto_mape_threshold harus null saat FG forecast aktif",
       path: ["auto_mape_threshold"],
     });
   }

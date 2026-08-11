@@ -60,6 +60,7 @@ import {
     useGroupsQuery,
 } from "@/features/forecast/settings/use.settings";
 import { settingsKeys } from "@/features/forecast/settings/settings.queries";
+import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
 import type { ResponseForecastSettingDTO } from "@erp/shared/forecast/settings/settings.schema";
 import type { ResponseForecastGroupDTO } from "@erp/shared/forecast/settings/group.schema";
 
@@ -105,6 +106,19 @@ describe("useFormSettingsGlobal", () => {
         await waitFor(() => expect(result.current.isSuccess).toBe(true));
         expect(updateGlobalSettingsMock).toHaveBeenCalled();
         expect(qc.getQueryState(settingsKeys.global())?.isInvalidated).toBe(true);
+    });
+
+    it("invalidates the Forecast RM list query on success so recipe_safety_stock_avg refetches", async () => {
+        updateGlobalSettingsMock.mockResolvedValueOnce(settingResponse);
+        const { qc, wrapper } = makeWrapper();
+        const rmKey = forecastRmKeys.list({ start_month: 1, start_year: 2026 });
+        qc.setQueryData(rmKey, { items: [], total: 0, page: 1, take: 25, query: {} });
+        const { result } = renderHook(() => useFormSettingsGlobal(), { wrapper });
+        act(() => {
+            result.current.mutate({ forecast_method: "MODEL", use_lead_time: false, sales_history_months: 3, safety_window_months: 4 });
+        });
+        await waitFor(() => expect(result.current.isSuccess).toBe(true));
+        expect(qc.getQueryState(rmKey)?.isInvalidated).toBe(true);
     });
 
     it("writes the API error message to errorAtom on failure", async () => {

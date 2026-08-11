@@ -2,7 +2,7 @@ import type { Prisma } from "@prisma/client";
 import type { ResponseForecastDTO } from "../forecast.schema.js";
 import type {
     ForecastPeriod,
-    SalesHistoryTuple,
+    SalesHistory,
     SelectedFG,
 } from "./forecast.types.shared.js";
 
@@ -18,10 +18,10 @@ type IssuanceGroupRow = {
 
 export const buildSalesHistoryMap = (
     fgIds: string[],
-    periods: [ForecastPeriod, ForecastPeriod, ForecastPeriod],
+    periods: ForecastPeriod[],
     rows: IssuanceGroupRow[],
-): Map<string, SalesHistoryTuple> => {
-    const result = new Map<string, SalesHistoryTuple>();
+): Map<string, SalesHistory> => {
+    const result = new Map<string, SalesHistory>();
     const byFg = new Map<string, Map<string, number>>();
     for (const r of rows) {
         const inner = byFg.get(r.fg_id) ?? new Map<string, number>();
@@ -30,12 +30,14 @@ export const buildSalesHistoryMap = (
     }
     for (const fgId of fgIds) {
         const inner = byFg.get(fgId) ?? new Map<string, number>();
-        const [p0, p1, p2] = periods;
-        result.set(fgId, [
-            { month: p0.month, year: p0.year, actual_sales: inner.get(`${p0.year}|${p0.month}`) ?? 0 },
-            { month: p1.month, year: p1.year, actual_sales: inner.get(`${p1.year}|${p1.month}`) ?? 0 },
-            { month: p2.month, year: p2.year, actual_sales: inner.get(`${p2.year}|${p2.month}`) ?? 0 },
-        ]);
+        result.set(
+            fgId,
+            periods.map((period) => ({
+                month: period.month,
+                year: period.year,
+                actual_sales: inner.get(`${period.year}|${period.month}`) ?? 0,
+            })),
+        );
     }
     return result;
 };
@@ -45,7 +47,7 @@ export function buildForecastResponse(
     monthsWindow: { month: number; year: number }[],
     fgForecasts: ForecastRow[],
     ssByPeriod: Map<string, SafetyStockRow>,
-    salesHistory: SalesHistoryTuple,
+    salesHistory: SalesHistory,
     currentStock: number,
 ): ResponseForecastDTO {
     const monthly_data: ResponseForecastDTO["monthly_data"] = monthsWindow.map((m) => {
@@ -83,6 +85,7 @@ export function buildForecastResponse(
             system_ratio: Number(f?.system_ratio ?? 0),
             model_used: f?.model_used ?? null,
             actual_sales: null,
+            mape: f?.mape === null || f?.mape === undefined ? null : Number(f.mape),
         };
     });
 
@@ -123,6 +126,9 @@ export function buildForecastResponse(
         safety_stock: safetyStockQty,
         total_demand: totalForecast + safetyStockQty,
         add_ss_ratio: addSsRatioTop,
+        mape: anchorForecast?.mape === null || anchorForecast?.mape === undefined
+            ? null
+            : Number(anchorForecast.mape),
         sales_history: salesHistory,
         monthly_data,
         safety_stock_summary: anchorSs

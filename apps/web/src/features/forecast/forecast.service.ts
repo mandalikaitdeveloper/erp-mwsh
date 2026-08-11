@@ -2,6 +2,12 @@ import { apiFetch } from "@/lib/api";
 import type { PaginatedResponse } from "@erp/shared";
 import {
     QueryForecastSchema,
+    ResponseForecastSchema,
+    ResponseForecastRunEnqueueSchema,
+    ResponseForecastRunStatusSchema,
+    ResponseForecastMutationSchema,
+    ResponseForecastCountSchema,
+    ResponseForecastResetSchema,
     type RequestForecastDTO,
     type QueryForecastDTO,
     type ResponseForecastDTO,
@@ -33,16 +39,19 @@ const toParams = (query: QueryForecastDTO): QueryParams => {
 };
 
 export const list = (params: QueryForecastDTO): Promise<PaginatedResponse<ResponseForecastDTO, QueryForecastDTO>> =>
-    apiFetch<PaginatedResponse<ResponseForecastDTO, QueryForecastDTO>>(BASE, { searchParams: toParams(params) });
+    apiFetch<PaginatedResponse<ResponseForecastDTO, QueryForecastDTO>>(BASE, { searchParams: toParams(params) })
+        .then((response) => ({ ...response, items: ResponseForecastSchema.array().parse(response.items) }));
 
 export const run = (
     body: Pick<RequestForecastDTO, "fg_slug" | "horizon" | "model_used"> &
         Required<Pick<RequestForecastDTO, "start_month" | "start_year">>,
 ): Promise<ResponseForecastRunEnqueueDTO> =>
-    apiFetch<ResponseForecastRunEnqueueDTO>(`${BASE}/run`, { method: "POST", json: body });
+    apiFetch<ResponseForecastRunEnqueueDTO>(`${BASE}/run`, { method: "POST", json: body })
+        .then((response) => ResponseForecastRunEnqueueSchema.parse(response));
 
 export const getRunStatus = (jobId: string): Promise<ResponseForecastRunStatusDTO> =>
-    apiFetch<ResponseForecastRunStatusDTO>(`${BASE}/run/${encodeURIComponent(jobId)}`);
+    apiFetch<ResponseForecastRunStatusDTO>(`${BASE}/run/${encodeURIComponent(jobId)}`)
+        .then((response) => ResponseForecastRunStatusSchema.parse(response));
 
 export const manualUpdate = (
     body: Required<Pick<RequestForecastDTO, "fg_slug" | "month" | "year">> &
@@ -57,30 +66,30 @@ export const manualUpdate = (
               }
         ),
 ): Promise<ResponseForecastMutationDTO> =>
-    apiFetch<ResponseForecastMutationDTO>(`${BASE}/manual-update`, { method: "PATCH", json: body });
+    apiFetch<ResponseForecastMutationDTO>(`${BASE}/manual-update`, { method: "PATCH", json: body }).then((response) => ResponseForecastMutationSchema.parse(response));
 
 export const upsertSafetyRatio = (
     body: Required<Pick<RequestForecastDTO, "fg_slug" | "month" | "year" | "add_ss_ratio">>,
 ): Promise<ResponseForecastMutationDTO> =>
-    apiFetch<ResponseForecastMutationDTO>(`${BASE}/safety-ratio`, { method: "PATCH", json: body });
+    apiFetch<ResponseForecastMutationDTO>(`${BASE}/safety-ratio`, { method: "PATCH", json: body }).then((response) => ResponseForecastMutationSchema.parse(response));
 
 export const finalize = (
     body: Required<Pick<RequestForecastDTO, "month" | "year">>,
 ): Promise<ResponseForecastCountDTO> =>
-    apiFetch<ResponseForecastCountDTO>(`${BASE}/finalize`, { method: "PATCH", json: body });
+    apiFetch<ResponseForecastCountDTO>(`${BASE}/finalize`, { method: "PATCH", json: body }).then((response) => ResponseForecastCountSchema.parse(response));
 
 export const deleteByPeriod = (
     params: Required<Pick<QueryForecastDTO, "month" | "year">>,
 ): Promise<ResponseForecastResetDTO> =>
-    apiFetch<ResponseForecastResetDTO>(`${BASE}/period`, { method: "DELETE", searchParams: toParams(params) });
+    apiFetch<ResponseForecastResetDTO>(`${BASE}/period`, { method: "DELETE", searchParams: toParams(params) }).then((response) => ResponseForecastResetSchema.parse(response));
 
 export const resetByFg = (
     fg_slug: string,
     params: Required<Pick<QueryForecastDTO, "month" | "year">>,
 ): Promise<ResponseForecastResetDTO> =>
-    apiFetch<ResponseForecastResetDTO>(`${BASE}/reset/${encodeURIComponent(fg_slug)}`, { method: "DELETE", searchParams: toParams(params) });
+    apiFetch<ResponseForecastResetDTO>(`${BASE}/reset/${encodeURIComponent(fg_slug)}`, { method: "DELETE", searchParams: toParams(params) }).then((response) => ResponseForecastResetSchema.parse(response));
 
 export const bulkReset = (
     body: Required<Pick<RequestForecastDTO, "fg_slugs" | "month" | "year">>,
 ): Promise<ResponseForecastResetDTO> =>
-    apiFetch<ResponseForecastResetDTO>(`${BASE}/bulk-reset`, { method: "PATCH", json: body });
+    apiFetch<ResponseForecastResetDTO>(`${BASE}/bulk-reset`, { method: "PATCH", json: body }).then((response) => ResponseForecastResetSchema.parse(response));

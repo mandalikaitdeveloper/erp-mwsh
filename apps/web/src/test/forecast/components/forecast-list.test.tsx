@@ -87,6 +87,7 @@ const FIXTURE_ROW: ResponseForecastDTO = {
     safety_stock: 15,
     total_demand: 135,
     add_ss_ratio: 3,
+    mape: null,
     sales_history: [
         { month: 10, year: 2025, actual_sales: 80 },
         { month: 11, year: 2025, actual_sales: 90 },
@@ -105,6 +106,7 @@ const FIXTURE_ROW: ResponseForecastDTO = {
         add_ss_ratio: 3,
         system_ratio: 25,
         model_used: "ETS",
+        mape: null,
         actual_sales: null,
     }],
     safety_stock_summary: {
@@ -180,7 +182,7 @@ describe("ForecastList", () => {
         expect(screen.getByText("90")).toBeTruthy();
         expect(screen.getByText("100")).toBeTruthy();
         expect(screen.getByText("120")).toBeTruthy();
-        expect(screen.getByText("18.0%")).toBeTruthy();
+        expect(screen.getByText("3.0%")).toBeTruthy();
     });
 
     test("opens formula hints from a keyboard-focusable named button", async () => {
@@ -350,15 +352,14 @@ describe("ForecastList", () => {
         expect(screen.queryByRole("button", { name: /simpan/i })).toBeNull();
     });
 
-    test("%SAFETY shows effective total with system/manual detail and edits the manual ratio", async () => {
+    test("%SAFETY shows backend components and edits the manual ratio", async () => {
         renderWithRow();
 
-        fireEvent.click(screen.getByRole("button", { name: /total safety 18\.0%/i }));
+        fireEvent.click(screen.getByRole("button", { name: /tambahan safety 3\.0%/i }));
 
         const input = await screen.findByLabelText(/tambahan safety ratio/i);
         expect((input as HTMLInputElement).value).toBe(String(FIXTURE_ROW.add_ss_ratio));
         expect(screen.getByText("15.0%", { selector: "dd" })).toBeTruthy();
-        expect(screen.getByText("18.0%", { selector: "dd" })).toBeTruthy();
 
         mutateSpies.safetyRatio.mockImplementation((_body, opts) => opts?.onSuccess?.());
         fireEvent.change(input, { target: { value: "8" } });
@@ -380,7 +381,7 @@ describe("ForecastList", () => {
 
         renderWithRow(adjustedRow);
 
-        expect(screen.getByRole("button", { name: /total safety 18\.0%/i })).toBeTruthy();
+        expect(screen.getByRole("button", { name: /tambahan safety 3\.0%/i })).toBeTruthy();
     });
 
     test.each([
@@ -402,8 +403,8 @@ describe("ForecastList", () => {
     ])("renders safety ratio read-only for %s", (_case, safetyRow) => {
         renderWithRow(safetyRow);
 
-        expect(screen.queryByRole("button", { name: /total safety 18\.0%/i })).toBeNull();
-        expect(screen.getByText("18.0%")).toBeTruthy();
+        expect(screen.queryByRole("button", { name: /tambahan safety 3\.0%/i })).toBeNull();
+        expect(screen.getByText("3.0%")).toBeTruthy();
     });
 
     test("reset only calls the mutation after the confirm dialog is accepted, with active month/year", async () => {

@@ -64,4 +64,10 @@ describe("normalizeForecastRmQuery", () => {
             start_year: 2026,
         });
     });
+
+    it("normalized output carries no recipe params", () => {
+        const normalized = normalizeForecastRmQuery({}, new Date("2026-07-15T00:00:00Z"));
+        expect(normalized).not.toHaveProperty("recipe_sales_months");
+        expect(normalized).not.toHaveProperty("recipe_horizon_months");
+    });
 });

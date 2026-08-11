@@ -69,6 +69,7 @@ export function ForecastList() {
     const selectedRows = (forecasts ?? []).filter((r) => selectedIds.includes(r.fg_slug));
     const { data: setting } = useGlobalSettings();
     const fgForecastActive = setting?.fg_forecast_active ?? true; // default to aktif while loading
+    const salesHistoryMonths = setting?.sales_history_months ?? 3;
 
     useEffect(() => {
         setRowSelection({});
@@ -100,8 +101,9 @@ export function ForecastList() {
                 sortBy: table.sortBy,
                 sortOrder: table.sortOrder,
                 onSort: table.onSort,
+                salesHistoryMonths,
             }),
-        [periods, fgForecastActive, table.sortBy, table.sortOrder, table.onSort],
+        [periods, fgForecastActive, table.sortBy, table.sortOrder, table.onSort, salesHistoryMonths],
     );
 
     return (

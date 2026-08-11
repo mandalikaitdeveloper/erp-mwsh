@@ -36,6 +36,18 @@ type SMSeed = {
     supplierIdx: number; materialIdx: number; unit_price: number;
     min_buy: number; lead_time: number; is_preferred: boolean;
 };
+type RecipeSeed = {
+    fgIdx: number;
+    description?: string;
+    items: { rmSlug: string; quantity: number; use_size_calc?: boolean }[];
+};
+type RMStockSeed = {
+    rmSlug: string;
+    locationSlug: string;
+    periodMonth: Date;
+    qty: number;
+    qtyBefore: number;
+};
 
 const SUPPLIERS: SupplierSeed[] = [
     { code: "SUP-001", name: "Givaudan Fragrance Indonesia", country: "Indonesia", phone: "021-5001001", source: "LOCAL", currency: "IDR", is_fragrance: true },
@@ -151,6 +163,261 @@ const SUPPLIER_MATERIALS: SMSeed[] = [
     { supplierIdx: 21, materialIdx: 3, unit_price: 175000, min_buy: 5, lead_time: 10, is_preferred: false },
     { supplierIdx: 24, materialIdx: 4, unit_price: 450000, min_buy: 1, lead_time: 30, is_preferred: true },
     { supplierIdx: 24, materialIdx: 14, unit_price: 480000, min_buy: 1, lead_time: 30, is_preferred: false },
+    { supplierIdx: 2, materialIdx: 18, unit_price: 920000, min_buy: 1, lead_time: 28, is_preferred: true },
+];
+
+const FG_RECIPES: RecipeSeed[] = [
+    {
+        fgIdx: 0,
+        description: "Extrait 50ML — alkohol tinggi, amber/vanilla oriental",
+        items: [
+            { rmSlug: "alcohol-denatured-96p", quantity: 42.5, use_size_calc: false },
+            { rmSlug: "dipropylene-glycol", quantity: 5 },
+            { rmSlug: "iso-e-super", quantity: 3, use_size_calc: false },
+            { rmSlug: "ambroxan-crystals", quantity: 0.5 },
+            { rmSlug: "tonka-bean-absolute", quantity: 0.5 },
+        ],
+    },
+    {
+        fgIdx: 1,
+        description: "EDP 100 ml — fresh marine/aromatic",
+        items: [
+            { rmSlug: "alcohol-denatured-96p", quantity: 84, use_size_calc: false },
+            { rmSlug: "bergamot-oil-italy", quantity: 3 },
+            { rmSlug: "limonene-d", quantity: 2.5 },
+            { rmSlug: "linalool-natural", quantity: 2 },
+            { rmSlug: "galaxolide-50p", quantity: 3 },
+        ],
+    },
+    {
+        fgIdx: 2,
+        description: "EDT 30ml — creamy vanilla cloud",
+        items: [
+            { rmSlug: "alcohol-denatured-96p", quantity: 25, use_size_calc: false },
+            { rmSlug: "vanillin-crystal", quantity: 1.6 },
+            { rmSlug: "tonka-bean-absolute", quantity: 1 },
+            { rmSlug: "coumarin-pure", quantity: 1 },
+        ],
+    },
+    {
+        fgIdx: 3,
+        description: "Luxury 50ml — oud woody sweet",
+        items: [
+            { rmSlug: "alcohol-denatured-96p", quantity: 43, use_size_calc: false },
+            { rmSlug: "oud-oil-indonesia", quantity: 1.5 },
+            { rmSlug: "sandalwood-base", quantity: 2 },
+            { rmSlug: "benzoin-resin-sumatra", quantity: 1 },
+            { rmSlug: "vanillin-crystal", quantity: 0.8 },
+        ],
+    },
+    {
+        fgIdx: 4,
+        description: "Discovery vial 5ml — citrus bright",
+        items: [
+            { rmSlug: "alcohol-denatured-96p", quantity: 4.2, use_size_calc: false },
+            { rmSlug: "bergamot-oil-italy", quantity: 0.4 },
+            { rmSlug: "limonene-d", quantity: 0.3 },
+        ],
+    },
+    {
+        fgIdx: 5,
+        description: "EDP 100 ml — rose floral",
+        items: [
+            { rmSlug: "alcohol-denatured-96p", quantity: 80, use_size_calc: false },
+            { rmSlug: "rose-absolute-turkey", quantity: 2.5 },
+            { rmSlug: "geraniol-fine", quantity: 1.5 },
+            { rmSlug: "linalool-natural", quantity: 2 },
+            { rmSlug: "galaxolide-50p", quantity: 2.5 },
+        ],
+    },
+    {
+        fgIdx: 6,
+        description: "Cologne 100 ml — dark leather",
+        items: [
+            { rmSlug: "alcohol-denatured-96p", quantity: 85, use_size_calc: false },
+            { rmSlug: "vetiver-oil-java", quantity: 2 },
+            { rmSlug: "cedarwood-oil-virginia", quantity: 1.5 },
+            { rmSlug: "sandalwood-base", quantity: 1 },
+        ],
+    },
+    {
+        fgIdx: 7,
+        description: "EDT 30ml — jasmine white-floral",
+        items: [
+            { rmSlug: "alcohol-denatured-96p", quantity: 25, use_size_calc: false },
+            { rmSlug: "jasmine-absolute-india", quantity: 1 },
+            { rmSlug: "linalool-natural", quantity: 1.5 },
+            { rmSlug: "galaxolide-50p", quantity: 1 },
+        ],
+    },
+    {
+        fgIdx: 8,
+        description: "Extrait 50ml — amber midnight",
+        items: [
+            { rmSlug: "alcohol-denatured-96p", quantity: 44, use_size_calc: false },
+            { rmSlug: "ambroxan-crystals", quantity: 0.6 },
+            { rmSlug: "benzoin-resin-sumatra", quantity: 1.2 },
+            { rmSlug: "cedarwood-oil-virginia", quantity: 1 },
+        ],
+    },
+    {
+        fgIdx: 9,
+        description: "Body mist 150ml — fresh linen clean",
+        items: [
+            { rmSlug: "alcohol-denatured-96p", quantity: 55, use_size_calc: false },
+            { rmSlug: "linalool-natural", quantity: 1.2 },
+            { rmSlug: "citronellol", quantity: 0.5 },
+            { rmSlug: "dipropylene-glycol", quantity: 8 },
+        ],
+    },
+    {
+        fgIdx: 10,
+        description: "EDT 30ml — mango tropical",
+        items: [
+            { rmSlug: "alcohol-denatured-96p", quantity: 25, use_size_calc: false },
+            { rmSlug: "bergamot-oil-italy", quantity: 1 },
+            { rmSlug: "limonene-d", quantity: 1.5 },
+            { rmSlug: "eugenol-synthetic", quantity: 0.5 },
+        ],
+    },
+    {
+        fgIdx: 11,
+        description: "EDP 100 ml — cool blue aquatic",
+        items: [
+            { rmSlug: "alcohol-denatured-96p", quantity: 84, use_size_calc: false },
+            { rmSlug: "hedione", quantity: 3 },
+            { rmSlug: "galaxolide-50p", quantity: 2 },
+            { rmSlug: "citronellol", quantity: 1 },
+        ],
+    },
+    {
+        fgIdx: 12,
+        description: "EDT 50ml — bamboo green",
+        items: [
+            { rmSlug: "alcohol-denatured-96p", quantity: 42, use_size_calc: false },
+            { rmSlug: "geraniol-fine", quantity: 1 },
+            { rmSlug: "galaxolide-50p", quantity: 1.5 },
+            { rmSlug: "linalool-natural", quantity: 1 },
+        ],
+    },
+    {
+        fgIdx: 13,
+        description: "Luxury 50ml — velvet musk",
+        items: [
+            { rmSlug: "alcohol-denatured-96p", quantity: 43, use_size_calc: false },
+            { rmSlug: "musk-ketone", quantity: 1.5 },
+            { rmSlug: "sandalwood-base", quantity: 1 },
+            { rmSlug: "tonka-bean-absolute", quantity: 0.5 },
+        ],
+    },
+    {
+        fgIdx: 14,
+        description: "Body mist 150ml — coconut beach",
+        items: [
+            { rmSlug: "alcohol-denatured-96p", quantity: 55, use_size_calc: false },
+            { rmSlug: "coumarin-pure", quantity: 1.2 },
+            { rmSlug: "vanillin-crystal", quantity: 0.8 },
+            { rmSlug: "dipropylene-glycol", quantity: 7 },
+        ],
+    },
+    {
+        fgIdx: 15,
+        description: "Extrait 50ml — sapphire noir deep blue",
+        items: [
+            { rmSlug: "alcohol-denatured-96p", quantity: 44, use_size_calc: false },
+            { rmSlug: "musk-ketone", quantity: 1.5 },
+            { rmSlug: "ambroxan-crystals", quantity: 0.4 },
+            { rmSlug: "hedione", quantity: 2 },
+        ],
+    },
+    {
+        fgIdx: 16,
+        description: "EDP 100 ml — peony pink floral",
+        items: [
+            { rmSlug: "alcohol-denatured-96p", quantity: 80, use_size_calc: false },
+            { rmSlug: "geraniol-fine", quantity: 2 },
+            { rmSlug: "rose-absolute-turkey", quantity: 1 },
+            { rmSlug: "galaxolide-50p", quantity: 2.5 },
+        ],
+    },
+    {
+        fgIdx: 17,
+        description: "EDT 50ml — cedar woody",
+        items: [
+            { rmSlug: "alcohol-denatured-96p", quantity: 42, use_size_calc: false },
+            { rmSlug: "cedarwood-oil-virginia", quantity: 2 },
+            { rmSlug: "vetiver-oil-java", quantity: 1 },
+            { rmSlug: "sandalwood-base", quantity: 1 },
+        ],
+    },
+    {
+        fgIdx: 18,
+        description: "Body oil 100ml — lavender calm",
+        items: [
+            { rmSlug: "dipropylene-glycol", quantity: 75 },
+            { rmSlug: "lavender-oil-bulgaria", quantity: 3 },
+            { rmSlug: "linalool-natural", quantity: 1 },
+        ],
+    },
+    {
+        fgIdx: 19,
+        description: "Luxury 100ml — golden oud rich",
+        items: [
+            { rmSlug: "alcohol-denatured-96p", quantity: 80, use_size_calc: false },
+            { rmSlug: "oud-oil-indonesia", quantity: 2.5 },
+            { rmSlug: "benzoin-resin-sumatra", quantity: 1.5 },
+            { rmSlug: "sandalwood-base", quantity: 2 },
+            { rmSlug: "vanillin-crystal", quantity: 1 },
+        ],
+    },
+    {
+        fgIdx: 20,
+        description: "Roll-on 10ml — cherry bloom",
+        items: [
+            { rmSlug: "dipropylene-glycol", quantity: 8 },
+            { rmSlug: "coumarin-pure", quantity: 0.6 },
+            { rmSlug: "vanillin-crystal", quantity: 0.3 },
+        ],
+    },
+    {
+        fgIdx: 21,
+        description: "Roll-on 10ml — ocean mineral",
+        items: [
+            { rmSlug: "dipropylene-glycol", quantity: 8 },
+            { rmSlug: "musk-ketone", quantity: 0.5 },
+            { rmSlug: "hedione", quantity: 0.4 },
+        ],
+    },
+    {
+        fgIdx: 22,
+        description: "EDP 100ml — hibiscus bloom",
+        items: [
+            { rmSlug: "alcohol-denatured-96p", quantity: 80, use_size_calc: false },
+            { rmSlug: "jasmine-absolute-india", quantity: 2 },
+            { rmSlug: "rose-absolute-turkey", quantity: 1 },
+            { rmSlug: "galaxolide-50p", quantity: 2 },
+        ],
+    },
+    {
+        fgIdx: 23,
+        description: "Cologne 100ml — dark vetiver",
+        items: [
+            { rmSlug: "alcohol-denatured-96p", quantity: 85, use_size_calc: false },
+            { rmSlug: "vetiver-oil-java", quantity: 2.5 },
+            { rmSlug: "cedarwood-oil-virginia", quantity: 1.5 },
+            { rmSlug: "musk-ketone", quantity: 1 },
+        ],
+    },
+    {
+        fgIdx: 24,
+        description: "EDT 50ml — caramel vanilla",
+        items: [
+            { rmSlug: "alcohol-denatured-96p", quantity: 42, use_size_calc: false },
+            { rmSlug: "vanillin-crystal", quantity: 2 },
+            { rmSlug: "coumarin-pure", quantity: 1 },
+            { rmSlug: "tonka-bean-absolute", quantity: 0.8 },
+        ],
+    },
 ];
 
 const WAREHOUSES: WarehouseSeed[] = [
@@ -208,6 +475,38 @@ const OUTLETS: OutletSeed[] = [
     { slug: "out-popup-senayan", code: "OUT-POP-01", name: "Flamboyan Pop-Up Senayan", type: "POPUP", phone: "021-5001001", address: "Plaza Senayan Lt.GF, Jakarta Pusat", lat: "-6.226930", lng: "106.798258" },
     { slug: "out-popup-bsd", code: "OUT-POP-02", name: "Flamboyan Pop-Up BSD", type: "POPUP", phone: "021-5002001", address: "AEON Mall BSD Lt.1, Tangerang, Banten", lat: "-6.304068", lng: "106.646728" },
 ];
+
+const seedMonthDate = (year: number, month: number): Date =>
+    new Date(Date.UTC(year, month - 1, 1));
+
+const STOCK_MONTHS: { year: number; month: number }[] = [
+    ...Array.from({ length: 6 }, (_, i) => ({ year: 2025, month: 7 + i })),
+    ...Array.from({ length: 8 }, (_, i) => ({ year: 2026, month: 1 + i })),
+];
+
+const buildRMStockSeeds = (
+    rms: RMSeed[],
+    warehouses: WarehouseSeed[],
+): RMStockSeed[] => {
+    const rawMaterialWarehouses = warehouses.filter((warehouse) =>
+        warehouse.type.includes("RAW_MATERIAL"),
+    );
+    return rms.flatMap((rm, rmIndex) =>
+        rawMaterialWarehouses.flatMap((warehouse, whIndex) =>
+            STOCK_MONTHS.map((period, periodIndex) => {
+                const baseQty = rm.min_stock * 4 + (rmIndex + 1) * 3 + whIndex * 7;
+                const qtyBefore = Math.max(0, baseQty + (periodIndex - 1) * 2);
+                return {
+                    rmSlug: rm.slug,
+                    locationSlug: warehouse.slug,
+                    periodMonth: seedMonthDate(period.year, period.month),
+                    qty: qtyBefore + 2,
+                    qtyBefore,
+                };
+            }),
+        ),
+    );
+};
 
 async function main() {
     console.log("Seeding divisions...");
@@ -348,6 +647,31 @@ async function main() {
         });
     }
 
+    // Guarantee every seeded RM has a preferred supplier — the forecast run
+    // requires one with a lead time, so a missing link would silently skip the
+    // RM. Promote the fastest (lowest lead_time) existing link if none is set.
+    console.log("Ensuring every RM has a preferred supplier...");
+    const allSeededRms = await prisma.rawMaterial.findMany({
+        where: { slug: { in: rmSlugs } },
+        select: { id: true },
+    });
+    for (const rm of allSeededRms) {
+        const links = await prisma.supplierMaterial.findMany({
+            where: { raw_material_id: rm.id },
+            orderBy: { lead_time: "asc" },
+        });
+        if (links.length === 0) {
+            console.warn("  [skip] RM %s has no supplier link", rm.id);
+            continue;
+        }
+        if (!links.some((l) => l.is_preferred)) {
+            await prisma.supplierMaterial.update({
+                where: { id: links[0]!.id },
+                data: { is_preferred: true },
+            });
+        }
+    }
+
     // ─── Finish Goods ───
     console.log("Seeding Finish Goods (%d)...", FINISH_GOODS.length);
     await prisma.$transaction(async (tx) => {
@@ -386,6 +710,64 @@ async function main() {
         }
     });
 
+    // ─── FG Recipes (BOM: FG → RM per unit) ───
+    console.log("Seeding FG Recipes (BOM) (%d)...", FG_RECIPES.length);
+
+    const fgCodesForRecipe = FINISH_GOODS.map((f) => f.code);
+    await prisma.fGRecipeItem.deleteMany({
+        where: { recipe: { fg: { code: { in: fgCodesForRecipe } } } },
+    });
+    await prisma.fGRecipe.deleteMany({
+        where: { fg: { code: { in: fgCodesForRecipe } } },
+    });
+
+    const recipeFgs = await prisma.finishGood.findMany({
+        where: { code: { in: fgCodesForRecipe } },
+        select: { id: true, code: true },
+    });
+    const recipeFgIdByCode = new Map(recipeFgs.map((f) => [f.code, f.id]));
+
+    const recipeRmSlugs = [...new Set(FG_RECIPES.flatMap((r) => r.items.map((i) => i.rmSlug)))];
+    const recipeRms = await prisma.rawMaterial.findMany({
+        where: { slug: { in: recipeRmSlugs } },
+        select: { id: true, slug: true },
+    });
+    const recipeRmIdBySlug = new Map(recipeRms.map((r) => [r.slug, r.id]));
+
+    for (const recipeSeed of FG_RECIPES) {
+        const fgCode = FINISH_GOODS[recipeSeed.fgIdx]!.code;
+        const fgId = recipeFgIdByCode.get(fgCode);
+        if (!fgId) continue;
+        const items = recipeSeed.items
+            .map((item) => {
+                const rm_id = recipeRmIdBySlug.get(item.rmSlug);
+                if (!rm_id) {
+                    console.warn("  [skip] Unknown RM slug in recipe for %s: %s", fgCode, item.rmSlug);
+                    return null;
+                }
+                return {
+                    rm_id,
+                    quantity: item.quantity,
+                    use_size_calc: item.use_size_calc ?? false,
+                };
+            })
+            .filter((item): item is NonNullable<typeof item> => item !== null);
+        if (items.length === 0) continue;
+
+        await prisma.fGRecipe.create({
+            data: {
+                fg_id: fgId,
+                description: recipeSeed.description ?? null,
+                updated_by: "system@flamboyan.local",
+                items: { create: items },
+            },
+        });
+    }
+    const recipeRowCount = await prisma.fGRecipeItem.count({
+        where: { recipe: { fg: { code: { in: fgCodesForRecipe } } } },
+    });
+    console.log("  FG RecipeItems: %d", recipeRowCount);
+
     // ─── Warehouses ───
     console.log("Seeding Warehouses (%d)...", WAREHOUSES.length);
     const createdWhs: { id: string; slug: string; type: WarehouseType[] }[] = [];
@@ -405,6 +787,48 @@ async function main() {
         });
         createdWhs.push(rec);
     }
+
+    // ─── RM Stock baseline ───
+    console.log("Seeding RM Stock baseline...");
+    const rmStockSeeds = buildRMStockSeeds(RAW_MATERIALS, WAREHOUSES);
+    const rmStockMaterials = await prisma.rawMaterial.findMany({
+        where: { slug: { in: RAW_MATERIALS.map((rm) => rm.slug) } },
+        select: { id: true, slug: true },
+    });
+    const rmStockRmIdBySlug = new Map(
+        rmStockMaterials.map((rm) => [rm.slug, rm.id]),
+    );
+    const rmStockWarehouseIdBySlug = new Map(
+        createdWhs.map((warehouse) => [warehouse.slug, warehouse.id]),
+    );
+    for (const seed of rmStockSeeds) {
+        const rm_id = rmStockRmIdBySlug.get(seed.rmSlug);
+        const location_id = rmStockWarehouseIdBySlug.get(seed.locationSlug);
+        if (!rm_id || !location_id) continue;
+        await prisma.rMStock.upsert({
+            where: {
+                rm_stock_period_unique: {
+                    rm_id,
+                    location_id,
+                    period_month: seed.periodMonth,
+                },
+            },
+            update: {
+                qty: seed.qty,
+                qty_before: seed.qtyBefore,
+                updated_by: "system@flamboyan.local",
+            },
+            create: {
+                rm_id,
+                location_id,
+                period_month: seed.periodMonth,
+                qty: seed.qty,
+                qty_before: seed.qtyBefore,
+                updated_by: "system@flamboyan.local",
+            },
+        });
+    }
+    console.log("  RM Stock rows: %d", rmStockSeeds.length);
 
     // ─── Outlets ───
     console.log("Seeding Outlets (%d)...", OUTLETS.length);
@@ -485,10 +909,7 @@ async function main() {
         return shuffled.slice(0, randInt(min, Math.min(max, items.length)));
     }
 
-    const ISSUANCE_MONTHS: { year: number; month: number }[] = [
-        ...Array.from({ length: 6 }, (_, i) => ({ year: 2025, month: 7 + i })), // Jul-Des 2025
-        ...Array.from({ length: 7 }, (_, i) => ({ year: 2026, month: 1 + i })), // Jan-Jul 2026
-    ];
+    const ISSUANCE_MONTHS = STOCK_MONTHS;
 
     const issuanceChannels = await prisma.issuanceChannel.findMany({
         where: { code: { in: CHANNELS.filter((c) => c.code !== "ALL").map((c) => c.code) } },

@@ -40,7 +40,6 @@ export function SafetyRatioDialog({ open, onOpenChange, row, month, year }: Prop
     if (!row || !getMutableSafetyAnchor(row, month, year)) return null;
 
     const systemRatio = row.safety_stock_summary?.safety_stock_ratio ?? 0;
-    const effectiveRatio = systemRatio + Number(manualRatio);
 
     const onSubmit = form.handleSubmit((values) => {
         upsert.mutate(
@@ -63,7 +62,7 @@ export function SafetyRatioDialog({ open, onOpenChange, row, month, year }: Prop
                     </div>
                 </DialogHeader>
                 <Form methods={form} onSubmit={onSubmit} className="space-y-4">
-                    <dl className="grid grid-cols-3 gap-2 rounded-md border border-border bg-muted/50 p-3 text-center">
+                    <dl className="grid grid-cols-2 gap-2 rounded-md border border-border bg-muted/50 p-3 text-center">
                         <div>
                             <dt className="text-[9px] font-extrabold uppercase text-muted-foreground">Sistem</dt>
                             <dd className="font-mono text-sm font-bold tabular-nums text-foreground">{systemRatio.toFixed(1)}%</dd>
@@ -71,10 +70,6 @@ export function SafetyRatioDialog({ open, onOpenChange, row, month, year }: Prop
                         <div>
                             <dt className="text-[9px] font-extrabold uppercase text-muted-foreground">Manual</dt>
                             <dd className="font-mono text-sm font-bold tabular-nums text-warning">{Number(manualRatio) >= 0 ? "+" : ""}{Number(manualRatio).toFixed(1)}%</dd>
-                        </div>
-                        <div>
-                            <dt className="text-[9px] font-extrabold uppercase text-muted-foreground">Total</dt>
-                            <dd className="font-mono text-sm font-bold tabular-nums text-primary">{effectiveRatio.toFixed(1)}%</dd>
                         </div>
                     </dl>
                     <InputForm name="add_ss_ratio" control={form.control} label="Tambahan Safety Ratio" type="number" step="0.5" min={-100} max={999.99} suffix={<span className="text-xs font-bold text-muted-foreground">%</span>} error={form.formState.errors.add_ss_ratio} required />

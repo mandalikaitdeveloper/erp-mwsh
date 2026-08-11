@@ -268,3 +268,29 @@ export const finalizeForecastRmPeriod = async (
     });
     return { count: result.count };
 };
+
+export type TotalNeedHorizonRmRequest = Required<
+    Pick<RequestForecastRmDTO, "rm_slug" | "total_need_horizon">
+>;
+
+// Persists the per-RM Total Need horizon (mirrors recomendation-v2's
+// work_order_horizon): upserts the RM's forecast_param row so the chosen
+// horizon survives reloads. The value is capped 1..12 by the shared schema.
+export const upsertTotalNeedHorizonRm = async (
+    db: ForecastRmMutationDb,
+    body: TotalNeedHorizonRmRequest,
+    actorEmail: string,
+): Promise<ResponseForecastRmMutationDTO> => {
+    const rm = await db.rawMaterial.findFirst({
+        where: { slug: body.rm_slug, deleted_at: null },
+        select: { id: true },
+    });
+    if (!rm) throw new NotFoundError("RM tidak ditemukan / sudah dihapus");
+    const horizon = Number(body.total_need_horizon);
+    await db.rawMaterialForecastParam.upsert({
+        where: { rm_id: rm.id },
+        create: { rm_id: rm.id, total_need_horizon: horizon },
+        update: { total_need_horizon: horizon },
+    });
+    return { message: "Horizon Total Need berhasil disimpan." };
+};

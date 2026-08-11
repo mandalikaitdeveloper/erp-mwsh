@@ -7,6 +7,7 @@ export type ForecastReadDb = Pick<
     | "fGSafetyStock"
     | "fGStock"
     | "fGIssuance"
+    | "forecastSetting"
 >;
 
 export type ForecastMutationDb = Pick<

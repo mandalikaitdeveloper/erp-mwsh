@@ -5,6 +5,14 @@ import {
   ForecastTrendEnumSchema,
 } from "../enums.js";
 
+const Decimal18x2Schema = z.coerce.number()
+  .finite()
+  .min(0)
+  .max(Number.MAX_SAFE_INTEGER / 100)
+  .refine((value) => Math.abs(value * 100 - Math.round(value * 100)) < 1e-8, {
+    message: "Maksimal 2 angka desimal",
+  });
+
 export const RequestForecastSchema = z.object({
   fg_slug: z.string().trim().min(1).max(150).optional(),
   fg_slugs: z
@@ -18,7 +26,7 @@ export const RequestForecastSchema = z.object({
   model_used: ForecastModelEnumSchema.optional(),
   month: z.coerce.number().int().min(1).max(12).optional(),
   year: z.coerce.number().int().min(2000).max(2100).optional(),
-  final_forecast: z.coerce.number().min(0).optional(),
+  final_forecast: Decimal18x2Schema.optional(),
   additional_ratio: z.coerce.number().min(-100).max(999.99).optional(),
   add_ss_ratio: z.coerce.number().min(-100).max(999.99).optional(),
 });
@@ -70,6 +78,7 @@ const forecastMonthlyDataSchema = z.object({
   add_ss_ratio: z.number(),
   system_ratio: z.number(),
   model_used: ForecastModelEnumSchema.nullable(),
+  mape: z.number().nonnegative().nullable(),
   actual_sales: z.number().nullable(),
 });
 
@@ -92,7 +101,8 @@ export const ResponseForecastSchema = z.object({
   safety_stock: z.number(),
   total_demand: z.number(),
   add_ss_ratio: z.number(),
-  sales_history: z.array(forecastSalesHistorySchema).length(3),
+  mape: z.number().nonnegative().nullable(),
+  sales_history: z.array(forecastSalesHistorySchema).min(1).max(12),
   monthly_data: z.array(forecastMonthlyDataSchema),
   safety_stock_summary: forecastSafetyStockSummarySchema.nullable(),
 });
@@ -115,16 +125,16 @@ export type ResponseForecastRunEnqueueDTO = z.infer<
   typeof ResponseForecastRunEnqueueSchema
 >;
 
-export const ResponseForecastRunStatusSchema = z.object({
-  jobId: z.string().min(1),
-  state: z.enum(["queued", "active", "completed", "failed"]),
-  progress: z.object({
+const forecastRunProgressSchema = z.object({
     processed_fg_count: z.number().int().nonnegative(),
     processed_record_count: z.number().int().nonnegative(),
-  }),
-  result: ResponseForecastRunSchema.optional(),
-  error: z.string().min(1).optional(),
 });
+export const ResponseForecastRunStatusSchema = z.discriminatedUnion("state", [
+  z.object({ jobId: z.string().min(1), state: z.literal("queued"), progress: forecastRunProgressSchema }),
+  z.object({ jobId: z.string().min(1), state: z.literal("active"), progress: forecastRunProgressSchema }),
+  z.object({ jobId: z.string().min(1), state: z.literal("completed"), progress: forecastRunProgressSchema, result: ResponseForecastRunSchema }),
+  z.object({ jobId: z.string().min(1), state: z.literal("failed"), progress: forecastRunProgressSchema, error: z.string().min(1) }),
+]);
 export type ResponseForecastRunStatusDTO = z.infer<
   typeof ResponseForecastRunStatusSchema
 >;
