@@ -18,6 +18,7 @@ import {
   Upload,
   RadioTower,
   ShieldCheck,
+  ShoppingCart,
   type LucideIcon,
 } from "lucide-react";
 import { PERMISSIONS, type PermissionKey } from "@/shared/permissions";
@@ -292,6 +293,19 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
             url: "/suppliers/fragrance",
             icon: FlaskConical,
             perm: PERMISSIONS.supplier.fragranceRead,
+          },
+        ],
+      },
+      {
+        title: "Purchase",
+        icon: ShoppingCart,
+        perm: [PERMISSIONS.purchase.poRead],
+        items: [
+          {
+            title: "Purchase Order",
+            url: "/purchase/po",
+            icon: ClipboardList,
+            perm: PERMISSIONS.purchase.poRead,
           },
         ],
       },

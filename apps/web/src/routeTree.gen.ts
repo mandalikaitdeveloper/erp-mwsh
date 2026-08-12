@@ -29,6 +29,8 @@ import { Route as applicationInventoryRmIndexRouteImport } from './app/(applicat
 import { Route as applicationMasterExchangeRateIndexRouteImport } from './app/(application)/master/exchange-rate/index'
 import { Route as applicationMasterUnitIndexRouteImport } from './app/(application)/master/unit/index'
 import { Route as applicationMeAddressIndexRouteImport } from './app/(application)/me/address/index'
+import { Route as applicationPurchasePoIndexRouteImport } from './app/(application)/purchase/po/index'
+import { Route as applicationPurchasePoCreateRouteImport } from './app/(application)/purchase/po/create'
 import { Route as applicationSuppliersFragranceIndexRouteImport } from './app/(application)/suppliers/fragrance/index'
 import { Route as applicationSuppliersImportIndexRouteImport } from './app/(application)/suppliers/import/index'
 import { Route as applicationWarehouseSlugIndexRouteImport } from './app/(application)/warehouse/$slug/index'
@@ -39,6 +41,8 @@ import { Route as applicationInventoryIssuanceFgIndexRouteImport } from './app/(
 import { Route as applicationInventoryIssuanceRmIndexRouteImport } from './app/(application)/inventory/issuance/rm/index'
 import { Route as applicationInventoryRmImportIndexRouteImport } from './app/(application)/inventory/rm/import/index'
 import { Route as applicationInventoryRmStockIndexRouteImport } from './app/(application)/inventory/rm/stock/index'
+import { Route as applicationPurchasePoSlugIndexRouteImport } from './app/(application)/purchase/po/$slug/index'
+import { Route as applicationPurchasePoSlugEditRouteImport } from './app/(application)/purchase/po/$slug/edit'
 import { Route as applicationSuppliersFragranceImportIndexRouteImport } from './app/(application)/suppliers/fragrance/import/index'
 import { Route as applicationInventoryFgStockImportIndexRouteImport } from './app/(application)/inventory/fg/stock/import/index'
 import { Route as applicationInventoryFgStockSummaryIndexRouteImport } from './app/(application)/inventory/fg/stock/summary/index'
@@ -161,6 +165,18 @@ const applicationMeAddressIndexRoute =
     path: '/me/address/',
     getParentRoute: () => applicationRouteRoute,
   } as any)
+const applicationPurchasePoIndexRoute =
+  applicationPurchasePoIndexRouteImport.update({
+    id: '/purchase/po/',
+    path: '/purchase/po/',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationPurchasePoCreateRoute =
+  applicationPurchasePoCreateRouteImport.update({
+    id: '/purchase/po/create',
+    path: '/purchase/po/create',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
 const applicationSuppliersFragranceIndexRoute =
   applicationSuppliersFragranceIndexRouteImport.update({
     id: '/suppliers/fragrance/',
@@ -219,6 +235,18 @@ const applicationInventoryRmStockIndexRoute =
   applicationInventoryRmStockIndexRouteImport.update({
     id: '/inventory/rm/stock/',
     path: '/inventory/rm/stock/',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationPurchasePoSlugIndexRoute =
+  applicationPurchasePoSlugIndexRouteImport.update({
+    id: '/purchase/po/$slug/',
+    path: '/purchase/po/$slug/',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationPurchasePoSlugEditRoute =
+  applicationPurchasePoSlugEditRouteImport.update({
+    id: '/purchase/po/$slug/edit',
+    path: '/purchase/po/$slug/edit',
     getParentRoute: () => applicationRouteRoute,
   } as any)
 const applicationSuppliersFragranceImportIndexRoute =
@@ -290,15 +318,18 @@ export interface FileRoutesByFullPath {
   '/suppliers/': typeof applicationSuppliersIndexRoute
   '/user/': typeof applicationUserIndexRoute
   '/warehouse/': typeof applicationWarehouseIndexRoute
+  '/purchase/po/create': typeof applicationPurchasePoCreateRoute
   '/inventory/fg/': typeof applicationInventoryFgIndexRoute
   '/inventory/issuance/': typeof applicationInventoryIssuanceIndexRoute
   '/inventory/rm/': typeof applicationInventoryRmIndexRoute
   '/master/exchange-rate/': typeof applicationMasterExchangeRateIndexRoute
   '/master/unit/': typeof applicationMasterUnitIndexRoute
   '/me/address/': typeof applicationMeAddressIndexRoute
+  '/purchase/po/': typeof applicationPurchasePoIndexRoute
   '/suppliers/fragrance/': typeof applicationSuppliersFragranceIndexRoute
   '/suppliers/import/': typeof applicationSuppliersImportIndexRoute
   '/warehouse/$slug/': typeof applicationWarehouseSlugIndexRoute
+  '/purchase/po/$slug/edit': typeof applicationPurchasePoSlugEditRoute
   '/inventory/fg/import/': typeof applicationInventoryFgImportIndexRoute
   '/inventory/fg/stock/': typeof applicationInventoryFgStockIndexRoute
   '/inventory/issuance/channels/': typeof applicationInventoryIssuanceChannelsIndexRoute
@@ -306,6 +337,7 @@ export interface FileRoutesByFullPath {
   '/inventory/issuance/rm/': typeof applicationInventoryIssuanceRmIndexRoute
   '/inventory/rm/import/': typeof applicationInventoryRmImportIndexRoute
   '/inventory/rm/stock/': typeof applicationInventoryRmStockIndexRoute
+  '/purchase/po/$slug/': typeof applicationPurchasePoSlugIndexRoute
   '/suppliers/fragrance/import/': typeof applicationSuppliersFragranceImportIndexRoute
   '/inventory/fg/stock/import/': typeof applicationInventoryFgStockImportIndexRoute
   '/inventory/fg/stock/summary/': typeof applicationInventoryFgStockSummaryIndexRoute
@@ -330,15 +362,18 @@ export interface FileRoutesByTo {
   '/suppliers': typeof applicationSuppliersIndexRoute
   '/user': typeof applicationUserIndexRoute
   '/warehouse': typeof applicationWarehouseIndexRoute
+  '/purchase/po/create': typeof applicationPurchasePoCreateRoute
   '/inventory/fg': typeof applicationInventoryFgIndexRoute
   '/inventory/issuance': typeof applicationInventoryIssuanceIndexRoute
   '/inventory/rm': typeof applicationInventoryRmIndexRoute
   '/master/exchange-rate': typeof applicationMasterExchangeRateIndexRoute
   '/master/unit': typeof applicationMasterUnitIndexRoute
   '/me/address': typeof applicationMeAddressIndexRoute
+  '/purchase/po': typeof applicationPurchasePoIndexRoute
   '/suppliers/fragrance': typeof applicationSuppliersFragranceIndexRoute
   '/suppliers/import': typeof applicationSuppliersImportIndexRoute
   '/warehouse/$slug': typeof applicationWarehouseSlugIndexRoute
+  '/purchase/po/$slug/edit': typeof applicationPurchasePoSlugEditRoute
   '/inventory/fg/import': typeof applicationInventoryFgImportIndexRoute
   '/inventory/fg/stock': typeof applicationInventoryFgStockIndexRoute
   '/inventory/issuance/channels': typeof applicationInventoryIssuanceChannelsIndexRoute
@@ -346,6 +381,7 @@ export interface FileRoutesByTo {
   '/inventory/issuance/rm': typeof applicationInventoryIssuanceRmIndexRoute
   '/inventory/rm/import': typeof applicationInventoryRmImportIndexRoute
   '/inventory/rm/stock': typeof applicationInventoryRmStockIndexRoute
+  '/purchase/po/$slug': typeof applicationPurchasePoSlugIndexRoute
   '/suppliers/fragrance/import': typeof applicationSuppliersFragranceImportIndexRoute
   '/inventory/fg/stock/import': typeof applicationInventoryFgStockImportIndexRoute
   '/inventory/fg/stock/summary': typeof applicationInventoryFgStockSummaryIndexRoute
@@ -372,15 +408,18 @@ export interface FileRoutesById {
   '/(application)/suppliers/': typeof applicationSuppliersIndexRoute
   '/(application)/user/': typeof applicationUserIndexRoute
   '/(application)/warehouse/': typeof applicationWarehouseIndexRoute
+  '/(application)/purchase/po/create': typeof applicationPurchasePoCreateRoute
   '/(application)/inventory/fg/': typeof applicationInventoryFgIndexRoute
   '/(application)/inventory/issuance/': typeof applicationInventoryIssuanceIndexRoute
   '/(application)/inventory/rm/': typeof applicationInventoryRmIndexRoute
   '/(application)/master/exchange-rate/': typeof applicationMasterExchangeRateIndexRoute
   '/(application)/master/unit/': typeof applicationMasterUnitIndexRoute
   '/(application)/me/address/': typeof applicationMeAddressIndexRoute
+  '/(application)/purchase/po/': typeof applicationPurchasePoIndexRoute
   '/(application)/suppliers/fragrance/': typeof applicationSuppliersFragranceIndexRoute
   '/(application)/suppliers/import/': typeof applicationSuppliersImportIndexRoute
   '/(application)/warehouse/$slug/': typeof applicationWarehouseSlugIndexRoute
+  '/(application)/purchase/po/$slug/edit': typeof applicationPurchasePoSlugEditRoute
   '/(application)/inventory/fg/import/': typeof applicationInventoryFgImportIndexRoute
   '/(application)/inventory/fg/stock/': typeof applicationInventoryFgStockIndexRoute
   '/(application)/inventory/issuance/channels/': typeof applicationInventoryIssuanceChannelsIndexRoute
@@ -388,6 +427,7 @@ export interface FileRoutesById {
   '/(application)/inventory/issuance/rm/': typeof applicationInventoryIssuanceRmIndexRoute
   '/(application)/inventory/rm/import/': typeof applicationInventoryRmImportIndexRoute
   '/(application)/inventory/rm/stock/': typeof applicationInventoryRmStockIndexRoute
+  '/(application)/purchase/po/$slug/': typeof applicationPurchasePoSlugIndexRoute
   '/(application)/suppliers/fragrance/import/': typeof applicationSuppliersFragranceImportIndexRoute
   '/(application)/inventory/fg/stock/import/': typeof applicationInventoryFgStockImportIndexRoute
   '/(application)/inventory/fg/stock/summary/': typeof applicationInventoryFgStockSummaryIndexRoute
@@ -414,15 +454,18 @@ export interface FileRouteTypes {
     | '/suppliers/'
     | '/user/'
     | '/warehouse/'
+    | '/purchase/po/create'
     | '/inventory/fg/'
     | '/inventory/issuance/'
     | '/inventory/rm/'
     | '/master/exchange-rate/'
     | '/master/unit/'
     | '/me/address/'
+    | '/purchase/po/'
     | '/suppliers/fragrance/'
     | '/suppliers/import/'
     | '/warehouse/$slug/'
+    | '/purchase/po/$slug/edit'
     | '/inventory/fg/import/'
     | '/inventory/fg/stock/'
     | '/inventory/issuance/channels/'
@@ -430,6 +473,7 @@ export interface FileRouteTypes {
     | '/inventory/issuance/rm/'
     | '/inventory/rm/import/'
     | '/inventory/rm/stock/'
+    | '/purchase/po/$slug/'
     | '/suppliers/fragrance/import/'
     | '/inventory/fg/stock/import/'
     | '/inventory/fg/stock/summary/'
@@ -454,15 +498,18 @@ export interface FileRouteTypes {
     | '/suppliers'
     | '/user'
     | '/warehouse'
+    | '/purchase/po/create'
     | '/inventory/fg'
     | '/inventory/issuance'
     | '/inventory/rm'
     | '/master/exchange-rate'
     | '/master/unit'
     | '/me/address'
+    | '/purchase/po'
     | '/suppliers/fragrance'
     | '/suppliers/import'
     | '/warehouse/$slug'
+    | '/purchase/po/$slug/edit'
     | '/inventory/fg/import'
     | '/inventory/fg/stock'
     | '/inventory/issuance/channels'
@@ -470,6 +517,7 @@ export interface FileRouteTypes {
     | '/inventory/issuance/rm'
     | '/inventory/rm/import'
     | '/inventory/rm/stock'
+    | '/purchase/po/$slug'
     | '/suppliers/fragrance/import'
     | '/inventory/fg/stock/import'
     | '/inventory/fg/stock/summary'
@@ -495,15 +543,18 @@ export interface FileRouteTypes {
     | '/(application)/suppliers/'
     | '/(application)/user/'
     | '/(application)/warehouse/'
+    | '/(application)/purchase/po/create'
     | '/(application)/inventory/fg/'
     | '/(application)/inventory/issuance/'
     | '/(application)/inventory/rm/'
     | '/(application)/master/exchange-rate/'
     | '/(application)/master/unit/'
     | '/(application)/me/address/'
+    | '/(application)/purchase/po/'
     | '/(application)/suppliers/fragrance/'
     | '/(application)/suppliers/import/'
     | '/(application)/warehouse/$slug/'
+    | '/(application)/purchase/po/$slug/edit'
     | '/(application)/inventory/fg/import/'
     | '/(application)/inventory/fg/stock/'
     | '/(application)/inventory/issuance/channels/'
@@ -511,6 +562,7 @@ export interface FileRouteTypes {
     | '/(application)/inventory/issuance/rm/'
     | '/(application)/inventory/rm/import/'
     | '/(application)/inventory/rm/stock/'
+    | '/(application)/purchase/po/$slug/'
     | '/(application)/suppliers/fragrance/import/'
     | '/(application)/inventory/fg/stock/import/'
     | '/(application)/inventory/fg/stock/summary/'
@@ -669,6 +721,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof applicationMeAddressIndexRouteImport
       parentRoute: typeof applicationRouteRoute
     }
+    '/(application)/purchase/po/': {
+      id: '/(application)/purchase/po/'
+      path: '/purchase/po'
+      fullPath: '/purchase/po/'
+      preLoaderRoute: typeof applicationPurchasePoIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/purchase/po/create': {
+      id: '/(application)/purchase/po/create'
+      path: '/purchase/po/create'
+      fullPath: '/purchase/po/create'
+      preLoaderRoute: typeof applicationPurchasePoCreateRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
     '/(application)/suppliers/fragrance/': {
       id: '/(application)/suppliers/fragrance/'
       path: '/suppliers/fragrance'
@@ -737,6 +803,20 @@ declare module '@tanstack/react-router' {
       path: '/inventory/rm/stock'
       fullPath: '/inventory/rm/stock/'
       preLoaderRoute: typeof applicationInventoryRmStockIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/purchase/po/$slug/': {
+      id: '/(application)/purchase/po/$slug/'
+      path: '/purchase/po/$slug'
+      fullPath: '/purchase/po/$slug/'
+      preLoaderRoute: typeof applicationPurchasePoSlugIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/purchase/po/$slug/edit': {
+      id: '/(application)/purchase/po/$slug/edit'
+      path: '/purchase/po/$slug/edit'
+      fullPath: '/purchase/po/$slug/edit'
+      preLoaderRoute: typeof applicationPurchasePoSlugEditRouteImport
       parentRoute: typeof applicationRouteRoute
     }
     '/(application)/suppliers/fragrance/import/': {
@@ -818,15 +898,18 @@ interface applicationRouteRouteChildren {
   applicationSuppliersIndexRoute: typeof applicationSuppliersIndexRoute
   applicationUserIndexRoute: typeof applicationUserIndexRoute
   applicationWarehouseIndexRoute: typeof applicationWarehouseIndexRoute
+  applicationPurchasePoCreateRoute: typeof applicationPurchasePoCreateRoute
   applicationInventoryFgIndexRoute: typeof applicationInventoryFgIndexRoute
   applicationInventoryIssuanceIndexRoute: typeof applicationInventoryIssuanceIndexRoute
   applicationInventoryRmIndexRoute: typeof applicationInventoryRmIndexRoute
   applicationMasterExchangeRateIndexRoute: typeof applicationMasterExchangeRateIndexRoute
   applicationMasterUnitIndexRoute: typeof applicationMasterUnitIndexRoute
   applicationMeAddressIndexRoute: typeof applicationMeAddressIndexRoute
+  applicationPurchasePoIndexRoute: typeof applicationPurchasePoIndexRoute
   applicationSuppliersFragranceIndexRoute: typeof applicationSuppliersFragranceIndexRoute
   applicationSuppliersImportIndexRoute: typeof applicationSuppliersImportIndexRoute
   applicationWarehouseSlugIndexRoute: typeof applicationWarehouseSlugIndexRoute
+  applicationPurchasePoSlugEditRoute: typeof applicationPurchasePoSlugEditRoute
   applicationInventoryFgImportIndexRoute: typeof applicationInventoryFgImportIndexRoute
   applicationInventoryFgStockIndexRoute: typeof applicationInventoryFgStockIndexRoute
   applicationInventoryIssuanceChannelsIndexRoute: typeof applicationInventoryIssuanceChannelsIndexRoute
@@ -834,6 +917,7 @@ interface applicationRouteRouteChildren {
   applicationInventoryIssuanceRmIndexRoute: typeof applicationInventoryIssuanceRmIndexRoute
   applicationInventoryRmImportIndexRoute: typeof applicationInventoryRmImportIndexRoute
   applicationInventoryRmStockIndexRoute: typeof applicationInventoryRmStockIndexRoute
+  applicationPurchasePoSlugIndexRoute: typeof applicationPurchasePoSlugIndexRoute
   applicationSuppliersFragranceImportIndexRoute: typeof applicationSuppliersFragranceImportIndexRoute
   applicationInventoryFgStockImportIndexRoute: typeof applicationInventoryFgStockImportIndexRoute
   applicationInventoryFgStockSummaryIndexRoute: typeof applicationInventoryFgStockSummaryIndexRoute
@@ -858,6 +942,7 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
   applicationSuppliersIndexRoute: applicationSuppliersIndexRoute,
   applicationUserIndexRoute: applicationUserIndexRoute,
   applicationWarehouseIndexRoute: applicationWarehouseIndexRoute,
+  applicationPurchasePoCreateRoute: applicationPurchasePoCreateRoute,
   applicationInventoryFgIndexRoute: applicationInventoryFgIndexRoute,
   applicationInventoryIssuanceIndexRoute:
     applicationInventoryIssuanceIndexRoute,
@@ -866,10 +951,12 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
     applicationMasterExchangeRateIndexRoute,
   applicationMasterUnitIndexRoute: applicationMasterUnitIndexRoute,
   applicationMeAddressIndexRoute: applicationMeAddressIndexRoute,
+  applicationPurchasePoIndexRoute: applicationPurchasePoIndexRoute,
   applicationSuppliersFragranceIndexRoute:
     applicationSuppliersFragranceIndexRoute,
   applicationSuppliersImportIndexRoute: applicationSuppliersImportIndexRoute,
   applicationWarehouseSlugIndexRoute: applicationWarehouseSlugIndexRoute,
+  applicationPurchasePoSlugEditRoute: applicationPurchasePoSlugEditRoute,
   applicationInventoryFgImportIndexRoute:
     applicationInventoryFgImportIndexRoute,
   applicationInventoryFgStockIndexRoute: applicationInventoryFgStockIndexRoute,
@@ -882,6 +969,7 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
   applicationInventoryRmImportIndexRoute:
     applicationInventoryRmImportIndexRoute,
   applicationInventoryRmStockIndexRoute: applicationInventoryRmStockIndexRoute,
+  applicationPurchasePoSlugIndexRoute: applicationPurchasePoSlugIndexRoute,
   applicationSuppliersFragranceImportIndexRoute:
     applicationSuppliersFragranceImportIndexRoute,
   applicationInventoryFgStockImportIndexRoute:

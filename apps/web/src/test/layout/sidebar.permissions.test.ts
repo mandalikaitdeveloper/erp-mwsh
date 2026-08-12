@@ -270,4 +270,21 @@ it("shows inventory + FG list but not stock monitoring for an inventory:fg:read-
 
         for (const url of oldUrls) expect(urls).not.toContain(url);
     });
+
+    it("shows Purchase navigation only for a purchase:po:read holder", () => {
+        const denied = titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, canFrom([])));
+        expect(denied.has("Purchase")).toBe(false);
+        expect(denied.has("Purchase Order")).toBe(false);
+
+        const granted = titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.purchase.poRead])));
+        expect(granted.has("Purchase")).toBe(true);
+        expect(granted.has("Purchase Order")).toBe(true);
+    });
+
+    it("hides Purchase navigation for a forecast-only user", () => {
+        const can = canFrom([PERMISSIONS.forecastRm.read]);
+        const titles = titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, can));
+        expect(titles.has("Purchase")).toBe(false);
+        expect(titles.has("Purchase Order")).toBe(false);
+    });
 });

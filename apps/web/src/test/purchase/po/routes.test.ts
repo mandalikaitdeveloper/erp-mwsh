@@ -1,0 +1,105 @@
+// @vitest-environment jsdom
+import { createStore } from "jotai";
+import { isRedirect } from "@tanstack/react-router";
+import { describe, expect, it, vi, beforeEach } from "vitest";
+import { Route as PurchaseOrderListRoute } from "@/app/(application)/purchase/po/index";
+import { Route as PurchaseOrderCreateRoute } from "@/app/(application)/purchase/po/create";
+import { currentUserAtom } from "@/features/auth/auth.store";
+import { PERMISSIONS } from "@/shared/permissions";
+import type { AuthUser } from "@/features/auth/auth.schema";
+
+const listQueryMock = vi.fn();
+const detailQueryMock = vi.fn();
+
+vi.mock("@/features/purchase/po/po.queries", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("@/features/purchase/po/po.queries")>();
+    return {
+        ...actual,
+        poQueries: {
+            ...actual.poQueries,
+            list: (query: unknown) => {
+                listQueryMock(query);
+                return { queryKey: ["purchase-po", "list", query], queryFn: vi.fn() };
+            },
+            detail: (slug: string) => {
+                detailQueryMock(slug);
+                return { queryKey: ["purchase-po", "detail", slug], queryFn: vi.fn() };
+            },
+        },
+    };
+});
+
+function makeUser(overrides: Partial<AuthUser> = {}): AuthUser {
+    return {
+        id: "u1",
+        email: "a@b.com",
+        status: "ACTIVE",
+        role: "STAFF",
+        permissions: [],
+        profile: { first_name: "Mika", last_name: null, photo: null },
+        ...overrides,
+    };
+}
+
+function routeContext(user: AuthUser) {
+    const store = createStore();
+    store.set(currentUserAtom, user);
+    return { context: { store } };
+}
+
+function expectDashboardRedirect(invokeBeforeLoad: () => unknown): void {
+    try {
+        invokeBeforeLoad();
+        expect.fail("Expected route guard to throw a redirect");
+    } catch (error) {
+        expect(isRedirect(error)).toBe(true);
+    }
+}
+
+describe("purchase PO route guards", () => {
+    beforeEach(() => {
+        listQueryMock.mockReset();
+        detailQueryMock.mockReset();
+    });
+
+    it("list route requires purchase:po:read", () => {
+        expectDashboardRedirect(() =>
+            PurchaseOrderListRoute.options.beforeLoad?.(
+                routeContext(makeUser()) as never,
+            ),
+        );
+        expectDashboardRedirect(() =>
+            PurchaseOrderListRoute.options.beforeLoad?.(
+                routeContext(makeUser({ permissions: [PERMISSIONS.forecastRm.read] })) as never,
+            ),
+        );
+        expect(() =>
+            PurchaseOrderListRoute.options.beforeLoad?.(
+                routeContext(makeUser({ permissions: [PERMISSIONS.purchase.poRead] })) as never,
+            ),
+        ).not.toThrow();
+    });
+
+    it("create route requires purchase:po:create", () => {
+        expectDashboardRedirect(() =>
+            PurchaseOrderCreateRoute.options.beforeLoad?.(
+                routeContext(makeUser({ permissions: [PERMISSIONS.purchase.poRead] })) as never,
+            ),
+        );
+        expect(() =>
+            PurchaseOrderCreateRoute.options.beforeLoad?.(
+                routeContext(makeUser({ permissions: [PERMISSIONS.purchase.poCreate] })) as never,
+            ),
+        ).not.toThrow();
+    });
+
+    it("list loader prefetches the exported poQueries.list option", async () => {
+        const loader = PurchaseOrderListRoute.options.loader;
+        if (typeof loader !== "function") return;
+        await loader({
+            context: { queryClient: { ensureQueryData: (option: unknown) => option } },
+            deps: { search: { page: 1, take: 25 } },
+        } as never);
+        expect(listQueryMock).toHaveBeenCalledWith({ page: 1, take: 25 });
+    });
+});
