@@ -5,6 +5,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 
 const listMock = vi.fn();
+const navigateMock = vi.fn();
+let routeSearch: Record<string, unknown> = {};
 
 vi.mock("@/features/purchase/po/po.service", () => ({
     list: (...args: unknown[]) => listMock(...args),
@@ -14,7 +16,7 @@ vi.mock("@tanstack/react-router", async (importOriginal) => {
     const MockLink = (props: { children?: ReactNode; href?: string; to?: string }) => (
         <a href={props.href ?? `/${props.to ?? ""}`.replace(/\/+/g, "/")}>{props.children}</a>
     );
-    return { ...actual, Link: MockLink, useNavigate: () => vi.fn(), useSearch: () => ({}) };
+    return { ...actual, Link: MockLink, useNavigate: () => navigateMock, useSearch: () => routeSearch };
 });
 vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has: () => true }) }));
 
@@ -52,6 +54,10 @@ function renderList() {
 
 describe("PurchaseOrderListPage", () => {
     beforeEach(() => listMock.mockReset());
+    beforeEach(() => {
+        navigateMock.mockReset();
+        routeSearch = {};
+    });
 
     test("renders the empty Open PO state when there are no rows", async () => {
         listMock.mockResolvedValue({ items: [], total: 0, page: 1, take: 25, query: {} });
@@ -89,5 +95,22 @@ describe("PurchaseOrderListPage", () => {
         expect(search).toBeDefined();
         fireEvent.change(search, { target: { value: "katun" } });
         expect(listMock).toHaveBeenCalled();
+    });
+
+    test("uses route search params for the list query and filter patches", async () => {
+        routeSearch = { open_only: true, page: 2, take: 10, sort_by: "po_date", sort_order: "desc" };
+        listMock.mockResolvedValue({ items: [row("po-1", "ORDERED")], total: 1, page: 2, take: 10, query: routeSearch });
+
+        renderList();
+
+        expect((await screen.findAllByText(/Supplier A/i)).length).toBeGreaterThan(0);
+        expect(listMock).toHaveBeenCalledWith(expect.objectContaining({
+            open_only: true,
+            page: 2,
+            take: 10,
+        }));
+
+        fireEvent.change(screen.getByPlaceholderText(/cari/i), { target: { value: "katun" } });
+        expect(navigateMock).toHaveBeenCalledWith(expect.objectContaining({ search: expect.any(Function) }));
     });
 });

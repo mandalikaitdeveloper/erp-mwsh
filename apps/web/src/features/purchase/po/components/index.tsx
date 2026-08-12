@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { Search, Plus, AlertTriangle, FileText } from "lucide-react";
 import { usePageTitle } from "@/components/providers/page-title";
 import { Card, CardContent } from "@/components/ui/card";
@@ -15,6 +15,7 @@ import { PurchaseOrderListCard } from "./po-list-card";
 import { PurchaseOrderFilters } from "./po-filters";
 import type { PurchaseOrderTableState } from "../use.po";
 import type { ResponsePurchaseOrderListRowDTO } from "../po.service";
+import { QueryPurchaseOrderSchema, type QueryPurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 
 export { PurchaseOrderCreatePage } from "./po-create-lazy";
 export { PurchaseOrderDetailPage } from "./po-detail-lazy";
@@ -48,9 +49,13 @@ export function PurchaseOrderListSkeleton() {
 
 export function PurchaseOrderListPage() {
     usePageTitle("Purchase Order");
+    const navigate = useNavigate({ from: "/purchase/po/" });
+    const searchValues = useSearch({ from: "/(application)/purchase/po/" }) as QueryPurchaseOrderDTO;
     const table = usePurchaseOrderTableState({
-        searchValues: {},
-        onPatch: () => undefined,
+        searchValues,
+        onPatch: (next) => {
+            void navigate({ search: (current) => QueryPurchaseOrderSchema.parse({ ...current, ...next }) });
+        },
     });
     const { data, meta, isLoading, isError, isFetching, refetch } = usePurchaseOrderQuery(table.queryParams);
     const { has } = usePermissions();
