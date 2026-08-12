@@ -1,0 +1,145 @@
+// @vitest-environment jsdom
+import { describe, test, expect, vi, beforeEach } from "vitest";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { ReactNode } from "react";
+import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+
+class ResizeObserverMock {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+}
+vi.stubGlobal("ResizeObserver", ResizeObserverMock);
+
+const orderMock = vi.fn();
+const amendMock = vi.fn();
+const cancelMock = vi.fn();
+
+vi.mock("@/features/purchase/po/po.service", () => ({
+    orderPurchaseOrder: (...args: unknown[]) => orderMock(...args),
+    amendPurchaseOrder: (...args: unknown[]) => amendMock(...args),
+    cancelPurchaseOrder: (...args: unknown[]) => cancelMock(...args),
+}));
+vi.mock("jotai", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("jotai")>();
+    return { ...actual, useSetAtom: () => vi.fn() };
+});
+
+import { OrderDialog } from "@/features/purchase/po/components/actions/order-dialog";
+import { AmendDialog } from "@/features/purchase/po/components/actions/amend-dialog";
+import { CancelDialog } from "@/features/purchase/po/components/actions/cancel-dialog";
+
+function wrapper({ children }: { children: ReactNode }) {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    return <QueryClientProvider client={qc}>{children}</QueryClientProvider>;
+}
+
+const po: ResponsePurchaseOrderDTO = {
+    slug: "po-a",
+    po_number: "PO-202608-0001",
+    supplier: { slug: "sup-a", code: "SUP-A", name: "Supplier A" },
+    source: "MANUAL" as const,
+    status: "PARTIALLY_RECEIVED" as const,
+    currency: "IDR" as const,
+    exchange_rate: 1,
+    exchange_rate_date: null,
+    version: 3,
+    po_date: new Date("2026-08-11T00:00:00.000Z"),
+    expected_delivery_date: null,
+    notes: null,
+    total_amount: 1000,
+    total_amount_idr: 1000,
+    ordered_by: null,
+    ordered_at: null,
+    cancelled_by: null,
+    cancelled_at: null,
+    created_by: "a@test.local",
+    updated_by: "a@test.local",
+    created_at: new Date("2026-08-11T00:00:00.000Z"),
+    updated_at: new Date("2026-08-11T00:00:00.000Z"),
+    items: [{
+        slug: "item-1",
+        rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" },
+        ordered_qty: 10,
+        net_received_qty: 5,
+        cancelled_qty: 0,
+        open_qty: 5,
+        manual_qty: 10,
+        unit_price: 100,
+        line_total: 1000,
+        line_total_idr: 1000,
+        expected_delivery_date: null,
+        notes: null,
+        override_reason: null,
+        allocations: [],
+    }],
+    receipts: [],
+    timeline: [],
+};
+
+describe("PO lifecycle dialogs", () => {
+    const open = true;
+    const setOpen = vi.fn();
+
+    beforeEach(() => {
+        orderMock.mockReset();
+        amendMock.mockReset();
+        cancelMock.mockReset();
+        setOpen.mockReset();
+    });
+
+    test("order dialog submits expected_version", async () => {
+        orderMock.mockResolvedValue({ slug: "po-a" });
+        render(<OrderDialog open={open} onOpenChange={setOpen} slug="po-a" version={3} />, { wrapper });
+        fireEvent.click(screen.getByRole("button", { name: "Order" }));
+        await waitFor(() => expect(orderMock).toHaveBeenCalledWith(
+            "po-a",
+            { expected_version: 3 },
+        ));
+        expect(setOpen).toHaveBeenCalledWith(false);
+    });
+
+    test("amend dialog requires a trimmed reason", async () => {
+        render(<AmendDialog open={open} onOpenChange={setOpen} slug="po-a" version={3} />, { wrapper });
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Amend" }));
+        expect(await screen.findByText(/alasan amend wajib diisi/i)).toBeDefined();
+        expect(amendMock).not.toHaveBeenCalled();
+    });
+
+    test("amend dialog submits the reason", async () => {
+        amendMock.mockResolvedValue({ slug: "po-a" });
+        render(<AmendDialog open={open} onOpenChange={setOpen} slug="po-a" version={3} />, { wrapper });
+        fireEvent.change(screen.getByLabelText("Alasan"), { target: { value: "Tambah lead time" } });
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Amend" }));
+        await waitFor(() => expect(amendMock).toHaveBeenCalled());
+    });
+
+    test("cancel dialog requires a reason", async () => {
+        render(<CancelDialog open={open} onOpenChange={setOpen} po={po} />, { wrapper });
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Cancel" }));
+        expect(await screen.findByText(/alasan wajib diisi/i)).toBeDefined();
+        expect(cancelMock).not.toHaveBeenCalled();
+    });
+
+    test("cancel dialog submits cancellations", async () => {
+        cancelMock.mockResolvedValue({ slug: "po-a" });
+        render(<CancelDialog open={open} onOpenChange={setOpen} po={po} />, { wrapper });
+        fireEvent.change(screen.getByLabelText("Alasan"), { target: { value: "Kurangi" } });
+        fireEvent.click(screen.getByRole("checkbox", { name: /batalkan sisa \(5\)/i }));
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Cancel" }));
+        await waitFor(() => expect(cancelMock).toHaveBeenCalledWith(
+            "po-a",
+            {
+                expected_version: 3,
+                reason: "Kurangi",
+                cancellations: [{
+                    item_slug: "item-1",
+                    cancel_qty: 5,
+                    allocation_cancellations: [],
+                    manual_cancel_qty: 5,
+                }],
+            },
+        ));
+    });
+});

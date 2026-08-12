@@ -13,8 +13,8 @@ import {
     type ResponsePurchaseOrderOpenByRmDTO,
 } from "@erp/shared/purchase/po/po.schema";
 
-type ResponsePurchaseOrderListRowDTO = z.infer<typeof ResponsePurchaseOrderListRowSchema>;
-type ResponsePurchaseOrderDeleteDTO = z.infer<typeof ResponsePurchaseOrderDeleteSchema>;
+export type ResponsePurchaseOrderListRowDTO = z.infer<typeof ResponsePurchaseOrderListRowSchema>;
+export type ResponsePurchaseOrderDeleteDTO = z.infer<typeof ResponsePurchaseOrderDeleteSchema>;
 
 const BASE = "/purchase/po";
 
