@@ -1,5 +1,6 @@
 import { Prisma } from "@prisma/client";
 import prisma from "../../../config/prisma.js";
+import * as receiptService from "../../../modules/application/purchase/po/receipt/receipt.service.js";
 
 export const RECEIPT_PREFIX = "PRCV-TST-";
 const FIXTURE_ACTOR = "purchase-receipt-fixture@test.local";
@@ -19,8 +20,9 @@ export const periodMonthsBack = (months: number): Date => {
 };
 
 export const cleanupReceiptFixtures = async (): Promise<void> => {
+  const poPrefix = RECEIPT_PREFIX.toLowerCase();
   const receipts = await prisma.purchaseReceipt.findMany({
-    where: { slug: { startsWith: RECEIPT_PREFIX.toLowerCase() } },
+    where: { po: { slug: { startsWith: poPrefix } } },
     select: { id: true },
   });
   const receiptIds = receipts.map(({ id }) => id);
@@ -31,6 +33,13 @@ export const cleanupReceiptFixtures = async (): Promise<void> => {
         where: { receipt_id: { in: receiptIds } },
         select: { stock_movement_id: true },
       });
+  const movementIds = receiptItems.map(({ stock_movement_id }) => stock_movement_id);
+
+  const warehouses = await prisma.warehouse.findMany({
+    where: { slug: { startsWith: poPrefix } },
+    select: { id: true },
+  });
+  const warehouseIds = warehouses.map(({ id }) => id);
 
   await prisma.purchaseReceiptItem.deleteMany({
     where: { receipt_id: { in: receiptIds } },
@@ -39,24 +48,22 @@ export const cleanupReceiptFixtures = async (): Promise<void> => {
     where: { id: { in: receiptIds } },
   });
   await prisma.stockMovement.deleteMany({
-    where: {
-      id: { in: receiptItems.map(({ stock_movement_id }) => stock_movement_id) },
-    },
+    where: { id: { in: movementIds } },
   });
   await prisma.rMStock.deleteMany({
-    where: { updated_by: FIXTURE_ACTOR },
+    where: { location_id: { in: warehouseIds } },
   });
   await prisma.purchaseOrderChange.deleteMany({
-    where: { po: { slug: { startsWith: RECEIPT_PREFIX.toLowerCase() } } },
+    where: { po: { slug: { startsWith: poPrefix } } },
   });
   await prisma.pOWorkOrderAllocation.deleteMany({
-    where: { po_item: { po: { slug: { startsWith: RECEIPT_PREFIX.toLowerCase() } } } },
+    where: { po_item: { po: { slug: { startsWith: poPrefix } } } },
   });
   await prisma.purchaseOrderItem.deleteMany({
-    where: { po: { slug: { startsWith: RECEIPT_PREFIX.toLowerCase() } } },
+    where: { po: { slug: { startsWith: poPrefix } } },
   });
   await prisma.purchaseOrder.deleteMany({
-    where: { slug: { startsWith: RECEIPT_PREFIX.toLowerCase() } },
+    where: { slug: { startsWith: poPrefix } },
   });
   await prisma.supplierMaterial.deleteMany({
     where: { raw_material: { barcode: { startsWith: RECEIPT_PREFIX } } },
@@ -68,7 +75,7 @@ export const cleanupReceiptFixtures = async (): Promise<void> => {
     where: { code: { startsWith: "PRCV" } },
   });
   await prisma.warehouse.deleteMany({
-    where: { slug: { startsWith: RECEIPT_PREFIX.toLowerCase() } },
+    where: { slug: { startsWith: poPrefix } },
   });
   await prisma.purchaseDocumentSequence.deleteMany({
     where: { period_key: { startsWith: currentTestPeriod().getUTCFullYear().toString() } },
@@ -252,5 +259,74 @@ export const seedSecondPoForSameStock = async (
     warehouse_id: base.warehouse_id,
     warehouse_slug: base.warehouse_slug,
     version: po.version,
+  };
+};
+export type ReceivedPoFixture = {
+  po_id: string;
+  po_version: number;
+  receipt_slug: string;
+  receipt_item_id: string;
+  receipt_item_slug: string;
+  received_qty: number;
+  original_movement_id: number;
+  rm_id: string;
+  warehouse_id: string;
+};
+
+export const seedReceivedPo = async (): Promise<ReceivedPoFixture> => {
+  const po = await seedOrderedPo({ version: 1, ordered_quantities: [4] });
+  const response = await receiptService.createReceipt(po.po_slug, {
+    expected_version: 1,
+    idempotency_key: crypto.randomUUID(),
+    warehouse_slug: po.warehouse_slug,
+    receipt_date: new Date(),
+    items: [{ po_item_slug: po.po_item_slugs[0]!, qty: 4 }],
+    notes: null,
+  }, FIXTURE_ACTOR);
+  const item = await prisma.purchaseReceiptItem.findFirstOrThrow({
+    where: { receipt: { slug: response.slug } },
+  });
+  return {
+    po_id: po.po_id,
+    po_version: response.po_version,
+    receipt_slug: response.slug,
+    receipt_item_id: item.id,
+    receipt_item_slug: item.slug,
+    received_qty: Number(item.qty),
+    original_movement_id: item.stock_movement_id,
+    rm_id: po.rm_ids[0]!,
+    warehouse_id: po.warehouse_id,
+  };
+};
+
+export const seedBackdatedReceivedPoWithLaterSnapshots = async (): Promise<ReceivedPoFixture> => {
+  const po = await seedOrderedPo({ version: 1, ordered_quantities: [20] });
+  const target = periodMonthsBack(2);
+  await prisma.rMStock.createMany({ data: [
+    { rm_id: po.rm_ids[0]!, location_id: po.warehouse_id, period_month: target, qty: 10, qty_before: 0, updated_by: FIXTURE_ACTOR },
+    { rm_id: po.rm_ids[0]!, location_id: po.warehouse_id, period_month: periodMonthsBack(1), qty: 15, qty_before: 10, updated_by: FIXTURE_ACTOR },
+    { rm_id: po.rm_ids[0]!, location_id: po.warehouse_id, period_month: currentTestPeriod(), qty: 12, qty_before: 15, updated_by: FIXTURE_ACTOR },
+  ] });
+  const response = await receiptService.createReceipt(po.po_slug, {
+    expected_version: 1,
+    idempotency_key: crypto.randomUUID(),
+    warehouse_slug: po.warehouse_slug,
+    receipt_date: target,
+    items: [{ po_item_slug: po.po_item_slugs[0]!, qty: 4 }],
+    notes: null,
+  }, FIXTURE_ACTOR);
+  const item = await prisma.purchaseReceiptItem.findFirstOrThrow({
+    where: { receipt: { slug: response.slug } },
+  });
+  return {
+    po_id: po.po_id,
+    po_version: response.po_version,
+    receipt_slug: response.slug,
+    receipt_item_id: item.id,
+    receipt_item_slug: item.slug,
+    original_movement_id: item.stock_movement_id,
+    received_qty: Number(item.qty),
+    rm_id: po.rm_ids[0]!,
+    warehouse_id: po.warehouse_id,
   };
 };

@@ -5,7 +5,9 @@ import {
   cleanupReceiptFixtures,
   currentTestPeriod,
   periodMonthsBack,
+  seedBackdatedReceivedPoWithLaterSnapshots,
   seedOrderedPo,
+  seedReceivedPo,
   seedSecondPoForSameStock,
 } from "./receipt.fixtures.js";
 
@@ -375,5 +377,202 @@ describe("receipt idempotency and backdated propagation", () => {
     expect(settled.filter((result) => result.status === "rejected")).toHaveLength(1);
     expect(await prisma.purchaseReceipt.count({ where: { po_id: fixture.po_id } })).toBe(1);
     expect(await prisma.stockMovement.count({ where: { entity_id: fixture.rm_ids[0], created_by: ACTOR } })).toBe(1);
+  });
+});
+describe("reversal behavior", () => {
+  test("reverses one receipt line in full and links correction movement", async () => {
+    const fixture = await seedReceivedPo();
+
+    const result = await receiptService.reverseReceipt(
+      fixture.receipt_slug,
+      {
+        expected_version: fixture.po_version,
+        idempotency_key: crypto.randomUUID(),
+        receipt_item_slug: fixture.receipt_item_slug,
+        reason: "Penerimaan tercatat dua kali",
+      },
+      ACTOR,
+    );
+
+    expect(result.type).toBe("REVERSAL");
+    expect(result.items).toHaveLength(1);
+    expect(result.items[0]!.qty).toBe(fixture.received_qty);
+    expect(result.items[0]!.reversal_of_item_slug).toBe(
+      fixture.receipt_item_slug,
+    );
+    expect(result.items[0]!.reversal_reason).toBe(
+      "Penerimaan tercatat dua kali",
+    );
+    expect(result.items[0]!.over_receipt_reason).toBeNull();
+    expect(result.items[0]).not.toHaveProperty("stock_movement_id");
+
+    const reversalItem = await prisma.purchaseReceiptItem.findUniqueOrThrow({
+      where: { slug: result.items[0]!.slug },
+    });
+    const correction = await prisma.stockMovement.findUniqueOrThrow({
+      where: { id: reversalItem.stock_movement_id },
+    });
+
+    expect(correction.type).toBe("CORRECTION");
+    expect(correction.correction_of_id).toBe(fixture.original_movement_id);
+    expect(result.po_version).toBe(fixture.po_version + 1);
+  });
+
+  test("reversal reopens RECEIVED to PARTIALLY_RECEIVED and increments version once", async () => {
+    const fixture = await seedReceivedPo();
+    await receiptService.reverseReceipt(fixture.receipt_slug, {
+      expected_version: fixture.po_version,
+      idempotency_key: crypto.randomUUID(),
+      receipt_item_slug: fixture.receipt_item_slug,
+      reason: "Koreksi",
+    }, ACTOR);
+    const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: fixture.po_id } });
+    expect(po.status).toBe("ORDERED");
+    expect(po.version).toBe(fixture.po_version + 1);
+  });
+
+  test("negative current stock returns 422 and rolls back", async () => {
+    const fixture = await seedReceivedPo();
+    await prisma.rMStock.updateMany({
+      where: { rm_id: fixture.rm_id, location_id: fixture.warehouse_id },
+      data: { qty: 0 },
+    });
+    const before = await snapshotPostingState(fixture.po_id);
+    await expect(receiptService.reverseReceipt(fixture.receipt_slug, {
+      expected_version: fixture.po_version,
+      idempotency_key: crypto.randomUUID(),
+      receipt_item_slug: fixture.receipt_item_slug,
+      reason: "Koreksi negatif",
+    }, ACTOR)).rejects.toMatchObject({ statusCode: 422 });
+    const after = await snapshotPostingState(fixture.po_id);
+    expect(after).toEqual(before);
+  });
+
+  test("double reversal returns 409", async () => {
+    const fixture = await seedReceivedPo();
+    await receiptService.reverseReceipt(fixture.receipt_slug, {
+      expected_version: fixture.po_version,
+      idempotency_key: crypto.randomUUID(),
+      receipt_item_slug: fixture.receipt_item_slug,
+      reason: "Koreksi pertama",
+    }, ACTOR);
+    await expect(receiptService.reverseReceipt(fixture.receipt_slug, {
+      expected_version: fixture.po_version + 1,
+      idempotency_key: crypto.randomUUID(),
+      receipt_item_slug: fixture.receipt_item_slug,
+      reason: "Koreksi kedua",
+    }, ACTOR)).rejects.toMatchObject({ statusCode: 409 });
+  });
+
+  test("a reversal item cannot be reversed", async () => {
+    const fixture = await seedReceivedPo();
+    const reversal = await receiptService.reverseReceipt(fixture.receipt_slug, {
+      expected_version: fixture.po_version,
+      idempotency_key: crypto.randomUUID(),
+      receipt_item_slug: fixture.receipt_item_slug,
+      reason: "Koreksi",
+    }, ACTOR);
+    await expect(receiptService.reverseReceipt(reversal.slug, {
+      expected_version: fixture.po_version + 1,
+      idempotency_key: crypto.randomUUID(),
+      receipt_item_slug: reversal.items[0]!.slug,
+      reason: "Membalik reversal",
+    }, ACTOR)).rejects.toMatchObject({ statusCode: 422 });
+  });
+
+  test("stale expected_version returns 409", async () => {
+    const fixture = await seedReceivedPo();
+    await expect(receiptService.reverseReceipt(fixture.receipt_slug, {
+      expected_version: 99,
+      idempotency_key: crypto.randomUUID(),
+      receipt_item_slug: fixture.receipt_item_slug,
+      reason: "Stale",
+    }, ACTOR)).rejects.toMatchObject({ statusCode: 409 });
+  });
+
+  test("returns one persisted reversal for concurrent identical reversal retries", async () => {
+    const fixture = await seedReceivedPo();
+    const request = {
+      expected_version: fixture.po_version,
+      idempotency_key: crypto.randomUUID(),
+      receipt_item_slug: fixture.receipt_item_slug,
+      reason: "Penerimaan tercatat dua kali",
+    };
+    const results = await Promise.all([
+      receiptService.reverseReceipt(fixture.receipt_slug, request, ACTOR),
+      receiptService.reverseReceipt(fixture.receipt_slug, request, ACTOR),
+    ]);
+    expect(results[0]!.slug).toBe(results[1]!.slug);
+    expect(await prisma.purchaseReceipt.count({
+      where: { po_id: fixture.po_id, type: "REVERSAL" },
+    })).toBe(1);
+    expect(await prisma.stockMovement.count({
+      where: { correction_of_id: fixture.original_movement_id },
+    })).toBe(1);
+  });
+
+  test("rejects same reversal key with changed reason", async () => {
+    const fixture = await seedReceivedPo();
+    const key = crypto.randomUUID();
+    await receiptService.reverseReceipt(fixture.receipt_slug, {
+      expected_version: fixture.po_version,
+      idempotency_key: key,
+      receipt_item_slug: fixture.receipt_item_slug,
+      reason: "Koreksi pertama",
+    }, ACTOR);
+    await expect(receiptService.reverseReceipt(fixture.receipt_slug, {
+      expected_version: fixture.po_version,
+      idempotency_key: key,
+      receipt_item_slug: fixture.receipt_item_slug,
+      reason: "Koreksi berbeda",
+    }, ACTOR)).rejects.toMatchObject({
+      statusCode: 409,
+      code: "PURCHASE_RECEIPT_IDEMPOTENCY_CONFLICT",
+    });
+  });
+
+  test("rejects concurrent second reversal of one item", async () => {
+    const fixture = await seedReceivedPo();
+    const settled = await Promise.allSettled([
+      receiptService.reverseReceipt(fixture.receipt_slug, {
+        expected_version: fixture.po_version,
+        idempotency_key: crypto.randomUUID(),
+        receipt_item_slug: fixture.receipt_item_slug,
+        reason: "Koreksi A",
+      }, ACTOR),
+      receiptService.reverseReceipt(fixture.receipt_slug, {
+        expected_version: fixture.po_version,
+        idempotency_key: crypto.randomUUID(),
+        receipt_item_slug: fixture.receipt_item_slug,
+        reason: "Koreksi B",
+      }, ACTOR),
+    ]);
+    expect(settled.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+    expect(settled.filter((result) => result.status === "rejected")).toHaveLength(1);
+    expect(await prisma.purchaseReceiptItem.count({
+      where: { reversal_of_item_id: fixture.receipt_item_id },
+    })).toBe(1);
+  });
+
+  test("keeps historical snapshots and posts reversal in current period", async () => {
+    const fixture = await seedBackdatedReceivedPoWithLaterSnapshots();
+    const result = await receiptService.reverseReceipt(fixture.receipt_slug, {
+      expected_version: fixture.po_version,
+      idempotency_key: crypto.randomUUID(),
+      receipt_item_slug: fixture.receipt_item_slug,
+      reason: "Koreksi periode aktif",
+    }, ACTOR);
+    const stocks = await prisma.rMStock.findMany({
+      where: { rm_id: fixture.rm_id, location_id: fixture.warehouse_id },
+      orderBy: { period_month: "asc" },
+    });
+    expect(stocks.map((stock) => Number(stock.qty))).toEqual([14, 19, 12]);
+    const reversalItem = await prisma.purchaseReceiptItem.findFirstOrThrow({
+      where: { receipt: { slug: result.slug } },
+    });
+    const movement = await prisma.stockMovement.findUniqueOrThrow({
+      where: { id: reversalItem.stock_movement_id },
+    });
+    expect(movement.period_month).toEqual(currentTestPeriod());
   });
 });

@@ -31,6 +31,19 @@ type CreateReceiptInput = {
   notes?: string | null;
 };
 
+type ReverseReceiptInput = {
+  expected_version: number;
+  idempotency_key: string;
+  receipt_item_slug: string;
+  reason: string;
+};
+
+type ReversalTarget = {
+  id: string;
+  receipt: { po_id: string; warehouse_id: string };
+  po_item: { rm_id: string };
+};
+
 type LockedPoRow = {
   id: string;
   slug: string;
@@ -689,6 +702,387 @@ export const createReceipt = async (
       requestHash,
       receiptDate,
       receiptPeriod,
+      data,
+      actorEmail,
+    ),
+    {
+      isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted,
+      timeout: 30_000,
+    },
+  );
+};
+const hashReversalRequest = (
+  receiptSlug: string,
+  data: ReverseReceiptInput,
+): string => {
+  const canonical = {
+    action: "REVERSAL" as const,
+    receipt_slug: receiptSlug,
+    expected_version: Number(data.expected_version),
+    idempotency_key: data.idempotency_key,
+    receipt_item_slug: data.receipt_item_slug,
+    reason: data.reason.trim(),
+  };
+
+  return createHash("sha256")
+    .update(JSON.stringify(canonical))
+    .digest("hex");
+};
+
+type LockedOriginalItem = {
+  id: string;
+  slug: string;
+  receipt_id: string;
+  po_item_id: string;
+  type: "RECEIPT" | "REVERSAL";
+  qty: Prisma.Decimal;
+  stock_movement_id: number;
+  rm_id: string;
+  warehouse_id: string;
+  po_id: string;
+  original_receipt_date: Date;
+  original_period_month: Date;
+};
+
+const postReversalTransaction = async (
+  tx: Prisma.TransactionClient,
+  receiptSlug: string,
+  reversalTarget: ReversalTarget,
+  requestHash: string,
+  data: ReverseReceiptInput,
+  actorEmail: string,
+): Promise<ResponsePurchaseReceiptDTO> => {
+  const poId = reversalTarget.receipt.po_id;
+  const warehouseId = reversalTarget.receipt.warehouse_id;
+  const sortedRmIds = [reversalTarget.po_item.rm_id].sort();
+  const reversalDate = new Date();
+  const reversalPeriod = currentPeriodMonth();
+
+  const [lockedPo] = await tx.$queryRaw<LockedPoRow[]>`
+    SELECT id, slug, status, version
+    FROM purchase_orders
+    WHERE id = ${poId}
+    FOR UPDATE
+  `;
+  if (!lockedPo) {
+    throw new NotFoundError("PO tidak ditemukan", "PURCHASE_PO_NOT_FOUND");
+  }
+
+  const exactRetry = await resolveExistingReceipt(
+    tx,
+    lockedPo.id,
+    data.idempotency_key,
+    requestHash,
+  );
+  if (exactRetry) return exactRetry;
+  if (lockedPo.version !== Number(data.expected_version)) {
+    throw new ConflictError(
+      "Versi PO sudah berubah; muat ulang data",
+      "PURCHASE_PO_STALE_VERSION",
+    );
+  }
+
+  const [warehouse] = await tx.$queryRaw<Array<{ id: string }>>`
+    SELECT id FROM warehouses WHERE id = ${warehouseId} FOR UPDATE
+  `;
+  if (!warehouse) {
+    throw new NotFoundError(
+      "Gudang receipt tidak ditemukan",
+      "PURCHASE_RECEIPT_WAREHOUSE_NOT_FOUND",
+    );
+  }
+
+  await tx.$queryRaw<Array<{ id: string }>>`
+    SELECT id FROM raw_materials
+    WHERE id IN (${Prisma.join(sortedRmIds)})
+    ORDER BY id
+    FOR UPDATE
+  `;
+
+  const lockedStocks = await tx.$queryRaw<LockedStockRow[]>`
+    SELECT id, rm_id, period_month, qty, qty_before
+    FROM rm_stocks
+    WHERE location_id = ${warehouse.id}
+      AND rm_id IN (${Prisma.join(sortedRmIds)})
+      AND period_month >= ${reversalPeriod}
+    ORDER BY rm_id, period_month
+    FOR UPDATE
+  `;
+
+  const [priorStock] = await tx.$queryRaw<Array<{ qty: Prisma.Decimal }>>`
+    SELECT qty FROM rm_stocks
+    WHERE location_id = ${warehouse.id}
+      AND rm_id = ${sortedRmIds[0]!}
+      AND period_month < ${reversalPeriod}
+    ORDER BY period_month DESC
+    LIMIT 1
+  `;
+  const exactStock = lockedStocks.find(
+    (stock) => stock.period_month.getTime() === reversalPeriod.getTime(),
+  );
+  const currentBalance = exactStock?.qty ?? priorStock?.qty ?? new Prisma.Decimal(0);
+
+  const [originalItem] = await tx.$queryRaw<LockedOriginalItem[]>`
+    SELECT
+      item.id,
+      item.slug,
+      item.receipt_id,
+      item.po_item_id,
+      item.type,
+      item.qty,
+      item.stock_movement_id,
+      po_item.rm_id,
+      receipt.warehouse_id,
+      receipt.po_id,
+      receipt.receipt_date AS original_receipt_date,
+      movement.period_month AS original_period_month
+    FROM purchase_receipt_items AS item
+    JOIN purchase_receipts AS receipt ON receipt.id = item.receipt_id
+    JOIN purchase_order_items AS po_item ON po_item.id = item.po_item_id
+    JOIN stock_movements AS movement ON movement.id = item.stock_movement_id
+    WHERE receipt.slug = ${receiptSlug}
+      AND item.slug = ${data.receipt_item_slug}
+      AND item.id = ${reversalTarget.id}
+    FOR UPDATE OF item
+  `;
+
+  if (!originalItem) {
+    throw new NotFoundError(
+      "Receipt item tidak ditemukan pada receipt tersebut",
+      "PURCHASE_RECEIPT_ITEM_NOT_FOUND",
+    );
+  }
+  if (originalItem.type !== "RECEIPT") {
+    throw new ValidationError("Reversal tidak dapat dibalik kembali");
+  }
+
+  const existingReversal = await tx.purchaseReceiptItem.findUnique({
+    where: { reversal_of_item_id: originalItem.id },
+  });
+  if (existingReversal) {
+    throw new ConflictError(
+      "Receipt item sudah pernah direversal",
+      "PURCHASE_RECEIPT_ALREADY_REVERSED",
+    );
+  }
+
+  if (
+    originalItem.po_id !== poId
+    || originalItem.warehouse_id !== warehouse.id
+    || originalItem.rm_id !== sortedRmIds[0]
+  ) {
+    throw new ConflictError(
+      "Target reversal berubah selama proses; coba lagi",
+      "PURCHASE_RECEIPT_REVERSAL_TARGET_CHANGED",
+    );
+  }
+
+  if (currentBalance.lessThan(originalItem.qty)) {
+    throw new ValidationError("Reversal membuat stok RM menjadi negatif");
+  }
+
+  const reversalBalance = currentBalance.minus(originalItem.qty);
+  await tx.rMStock.upsert({
+    where: { rm_stock_period_unique: {
+      rm_id: originalItem.rm_id,
+      location_id: warehouse.id,
+      period_month: reversalPeriod,
+    } },
+    create: {
+      rm_id: originalItem.rm_id,
+      location_id: warehouse.id,
+      period_month: reversalPeriod,
+      qty: reversalBalance,
+      qty_before: currentBalance,
+      updated_by: actorEmail,
+    },
+    update: {
+      qty: reversalBalance,
+      qty_before: currentBalance,
+      updated_by: actorEmail,
+    },
+  });
+
+  const reversalPeriodKey = `${reversalPeriod.getUTCFullYear()}${String(
+    reversalPeriod.getUTCMonth() + 1,
+  ).padStart(2, "0")}`;
+  const reversalSequence = await tx.$queryRaw<Array<{ sequence_value: number }>>`
+    INSERT INTO purchase_document_sequences (
+      document_type, period_key, next_value, updated_at
+    ) VALUES ('RECEIPT', ${reversalPeriodKey}, 2, NOW())
+    ON CONFLICT (document_type, period_key)
+    DO UPDATE SET next_value = purchase_document_sequences.next_value + 1,
+                  updated_at = NOW()
+    WHERE purchase_document_sequences.next_value <= 9999
+    RETURNING next_value - 1 AS sequence_value
+  `;
+  if (!reversalSequence[0]) {
+    throw new ConflictError(
+      "Nomor receipt bulanan sudah habis",
+      "PURCHASE_DOCUMENT_SEQUENCE_EXHAUSTED",
+    );
+  }
+  const reversalNumber = `RCV-${reversalPeriodKey}-${String(
+    reversalSequence[0].sequence_value,
+  ).padStart(4, "0")}`;
+  const reversalSlug = `receipt-${crypto.randomUUID()}`;
+  const reversalItemSlug = `receipt-item-${crypto.randomUUID()}`;
+
+  const correctionMovement = await tx.stockMovement.create({
+    data: {
+      entity_type: "RM",
+      entity_id: originalItem.rm_id,
+      location_id: originalItem.warehouse_id,
+      period_month: reversalPeriod,
+      type: "CORRECTION",
+      qty: originalItem.qty,
+      qty_before: currentBalance,
+      qty_after: reversalBalance,
+      reason: data.reason.trim(),
+      correction_of_id: originalItem.stock_movement_id,
+      created_by: actorEmail,
+    },
+  });
+
+  const reversalReceipt = await tx.purchaseReceipt.create({
+    data: {
+      slug: reversalSlug,
+      receipt_number: reversalNumber,
+      po_id: lockedPo.id,
+      warehouse_id: originalItem.warehouse_id,
+      type: "REVERSAL",
+      receipt_date: reversalDate,
+      original_receipt_date: originalItem.original_receipt_date,
+      original_period_month: originalItem.original_period_month,
+      idempotency_key: data.idempotency_key,
+      request_hash: requestHash,
+      po_version: Number(data.expected_version) + 1,
+      notes: data.reason.trim(),
+      created_by: actorEmail,
+    },
+  });
+
+  await tx.purchaseReceiptItem.create({
+    data: {
+      slug: reversalItemSlug,
+      receipt_id: reversalReceipt.id,
+      po_item_id: originalItem.po_item_id,
+      type: "REVERSAL",
+      qty: originalItem.qty,
+      over_receipt_reason: null,
+      reversal_of_item_id: originalItem.id,
+      reversal_reason: data.reason.trim(),
+      stock_movement_id: correctionMovement.id,
+      created_by: actorEmail,
+    },
+  });
+
+  const statusRows = await tx.$queryRaw<Array<{
+    effective_ordered_qty: Prisma.Decimal;
+    net_received_qty: Prisma.Decimal;
+    open_qty: Prisma.Decimal;
+  }>>`
+    SELECT
+      item.ordered_qty - item.cancelled_qty AS effective_ordered_qty,
+      COALESCE(SUM(
+        CASE
+          WHEN receipt_item.type = 'RECEIPT' THEN receipt_item.qty
+          WHEN receipt_item.type = 'REVERSAL' THEN -receipt_item.qty
+          ELSE 0
+        END
+      ), 0)::numeric AS net_received_qty,
+      GREATEST(
+        item.ordered_qty - item.cancelled_qty - COALESCE(SUM(
+          CASE
+            WHEN receipt_item.type = 'RECEIPT' THEN receipt_item.qty
+            WHEN receipt_item.type = 'REVERSAL' THEN -receipt_item.qty
+            ELSE 0
+          END
+        ), 0),
+        0
+      )::numeric AS open_qty
+    FROM purchase_order_items AS item
+    LEFT JOIN purchase_receipt_items AS receipt_item
+      ON receipt_item.po_item_id = item.id
+    WHERE item.po_id = ${lockedPo.id}
+    GROUP BY item.id
+    ORDER BY item.id
+  `;
+
+  const totalNetReceived = statusRows.reduce(
+    (sum, row) => sum.plus(row.net_received_qty),
+    new Prisma.Decimal(0),
+  );
+  const everyEffectiveZero = statusRows.every((row) => row.effective_ordered_qty.eq(0));
+  const everyOpenZero = statusRows.every((row) => row.open_qty.eq(0));
+  const derivedStatus: PurchaseOrderStatus =
+    totalNetReceived.eq(0) && everyEffectiveZero
+      ? "CANCELLED"
+      : everyOpenZero
+        ? "RECEIVED"
+        : totalNetReceived.gt(0)
+          ? "PARTIALLY_RECEIVED"
+          : "ORDERED";
+
+  const reversalVersionUpdate = await tx.purchaseOrder.updateMany({
+    where: { id: lockedPo.id, version: Number(data.expected_version) },
+    data: {
+      status: derivedStatus,
+      version: { increment: 1 },
+      updated_by: actorEmail,
+    },
+  });
+  if (reversalVersionUpdate.count !== 1) {
+    throw new ConflictError(
+      "Versi PO sudah berubah; muat ulang data",
+      "PURCHASE_PO_STALE_VERSION",
+    );
+  }
+
+  const persistedReversal = await tx.purchaseReceipt.findUniqueOrThrow({
+    where: { id: reversalReceipt.id },
+    include: receiptResponseInclude,
+  });
+  return mapReceiptResponse(persistedReversal, reversalReceipt.po_version);
+};
+
+export const reverseReceipt = async (
+  receiptSlug: string,
+  data: ReverseReceiptInput,
+  actorEmail: string,
+): Promise<ResponsePurchaseReceiptDTO> => {
+  const reversalTarget = await prisma.purchaseReceiptItem.findFirst({
+    where: {
+      slug: data.receipt_item_slug,
+      receipt: { slug: receiptSlug },
+    },
+    select: {
+      id: true,
+      receipt: { select: { po_id: true, warehouse_id: true } },
+      po_item: { select: { rm_id: true } },
+    },
+  });
+  if (!reversalTarget) {
+    throw new NotFoundError(
+      "Receipt item tidak ditemukan pada receipt tersebut",
+      "PURCHASE_RECEIPT_ITEM_NOT_FOUND",
+    );
+  }
+  const requestHash = hashReversalRequest(receiptSlug, data);
+  const existing = await resolveExistingReceipt(
+    prisma,
+    reversalTarget.receipt.po_id,
+    data.idempotency_key,
+    requestHash,
+  );
+  if (existing) return existing;
+
+  return prisma.$transaction(
+    (tx) => postReversalTransaction(
+      tx,
+      receiptSlug,
+      reversalTarget,
+      requestHash,
       data,
       actorEmail,
     ),
