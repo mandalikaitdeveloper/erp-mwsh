@@ -234,9 +234,6 @@ type AmendPayload = {
 };
 type CancelledBody = { version: number; status: "DRAFT" | "ORDERED" | "PARTIALLY_RECEIVED" | "RECEIVED" | "CANCELLED" };
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-    typeof value === "object" && value !== null;
-
 export function mapPurchaseOrderTimeline(
     rows: TimelinePayload,
 ): Array<z.infer<typeof PurchaseOrderTimelineEntrySchema>> {
@@ -331,5 +328,3 @@ export function mapPurchaseOrderOpenByRm(
         })),
     };
 }
-
-export { isRecord };

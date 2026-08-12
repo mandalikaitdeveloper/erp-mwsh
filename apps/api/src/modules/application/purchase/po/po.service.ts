@@ -57,7 +57,7 @@ type DraftItemInput = {
     allocations: Array<{ work_order_id: number; allocated_qty: number }>;
 };
 
-type PurchaseOrderDraftInput = {
+export type PurchaseOrderDraftInput = {
     supplier_slug: string;
     po_date: Date;
     expected_delivery_date?: Date | null;
@@ -662,7 +662,7 @@ export const orderPurchaseOrder = async (
     return resolveDetail(resultSlug);
 };
 
-type PurchaseOrderAmendInput = {
+export type PurchaseOrderAmendInput = {
     expected_version: number;
     reason: string;
     supplier_slug?: string;
@@ -874,7 +874,7 @@ export const amendPurchaseOrder = async (
 
 const toNumberOr0 = (value: Prisma.Decimal): number => Number(value.toFixed() ?? 0);
 
-type CancelInput = {
+export type CancelInput = {
     expected_version: number;
     reason: string;
     cancellations: Array<{
