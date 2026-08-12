@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { Trash2, FlaskConical, Search } from "lucide-react";
+import { AlertCircle, FlaskConical, Search, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { DataTable } from "@/components/ui/table/data";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
@@ -64,30 +64,39 @@ export function RecipeList() {
                 </p>
             </div>
 
-            <div className="flex flex-col gap-4 rounded-md border border-border bg-muted/50 p-4 md:flex-row md:items-center md:justify-between">
-                <InputGroup className="bg-card md:max-w-sm">
-                    <InputGroupAddon>
-                        <Search className="size-4" aria-hidden />
-                    </InputGroupAddon>
-                    <InputGroupInput
-                        placeholder="Cari kode atau nama FG..."
-                        value={search}
-                        onChange={(e) => setSearch(e.target.value)}
-                        aria-label="Cari Resep BOM"
-                    />
-                </InputGroup>
-                <p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">
-                    Data Finish Good aktif tanpa item others
-                </p>
-            </div>
-
-            {isLoading ? (
-                <TableSkeleton />
-            ) : isError ? (
-                <p className="p-6 text-sm text-destructive">Gagal memuat data resep.</p>
-            ) : (
-                <Card className="rounded-md border-border shadow-none">
-                    <CardContent className="p-0">
+            <Card className="rounded-md border-border shadow-none">
+                <CardHeader className="space-y-4 p-4 md:p-6">
+                    <div className="flex flex-col gap-4 rounded-md border border-border bg-muted/50 p-4 md:flex-row md:items-center md:justify-between">
+                        <div className="flex w-full flex-col gap-3 md:max-w-sm">
+                            <InputGroup className="bg-card">
+                                <InputGroupAddon>
+                                    <Search className="size-4" aria-hidden />
+                                </InputGroupAddon>
+                                <InputGroupInput
+                                    placeholder="Cari kode atau nama FG..."
+                                    value={search}
+                                    onChange={(e) => setSearch(e.target.value)}
+                                    aria-label="Cari Resep BOM"
+                                />
+                            </InputGroup>
+                        </div>
+                        <div className="flex items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-muted-foreground">
+                            <FlaskConical className="size-4 text-primary" aria-hidden />
+                            <p className="text-[10px] font-black uppercase tracking-widest">
+                                Data FG aktif tanpa item others
+                            </p>
+                        </div>
+                    </div>
+                </CardHeader>
+                <CardContent className="border-t border-border p-6">
+                    {isLoading ? (
+                        <TableSkeleton />
+                    ) : isError ? (
+                        <div className="flex items-center gap-3 rounded-md border border-destructive/25 bg-destructive/5 p-4 text-destructive">
+                            <AlertCircle className="size-5 shrink-0" aria-hidden />
+                            <p className="text-sm font-bold">Gagal memuat data resep.</p>
+                        </div>
+                    ) : (
                         <DataTable
                             tableId="forecast-recipe"
                             columns={columns}
@@ -98,9 +107,9 @@ export function RecipeList() {
                             onPageChange={setPage}
                             onPageSizeChange={setPageSize}
                         />
-                    </CardContent>
-                </Card>
-            )}
+                    )}
+                </CardContent>
+            </Card>
 
             {selected && (
                 <RecipeDialog
