@@ -1,0 +1,55 @@
+import { describe, expect, it, vi, beforeEach } from "vitest";
+import { QueryClient } from "@tanstack/react-query";
+
+vi.mock("@/features/purchase/po/po.service", () => ({
+    list: vi.fn(),
+    detail: vi.fn(),
+    openByRm: vi.fn(),
+}));
+
+import * as poService from "@/features/purchase/po/po.service";
+import { poQueries, purchasePoKeys } from "@/features/purchase/po/po.queries";
+
+const listMock = vi.mocked(poService.list);
+const detailMock = vi.mocked(poService.detail);
+const openByRmMock = vi.mocked(poService.openByRm);
+
+beforeEach(() => {
+    listMock.mockReset();
+    detailMock.mockReset();
+    openByRmMock.mockReset();
+});
+
+describe("purchasePoKeys", () => {
+    it("builds stable list/detail/open-by-rm keys under the purchase-po root", () => {
+        const query = { page: 1, take: 25 };
+        expect(purchasePoKeys.list(query)).toEqual(["purchase-po", "list", query]);
+        expect(purchasePoKeys.detail("po-a")).toEqual(["purchase-po", "detail", "po-a"]);
+        expect(purchasePoKeys.openByRm("rm-a")).toEqual(["purchase-po", "open-by-rm", "rm-a"]);
+    });
+});
+
+describe("poQueries", () => {
+    it("delegates list to the service through the query client", async () => {
+        listMock.mockResolvedValueOnce({ items: [], total: 0, page: 1, take: 25, query: {} } as never);
+        const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        await qc.fetchQuery(poQueries.list({ page: 1, take: 25 }));
+        expect(listMock).toHaveBeenCalledWith({ page: 1, take: 25 });
+    });
+
+    it("delegates detail to the service once per slug", async () => {
+        detailMock.mockResolvedValueOnce({ slug: "po-a" } as never);
+        const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        await qc.fetchQuery(poQueries.detail("po-a"));
+        expect(detailMock).toHaveBeenCalledTimes(1);
+        expect(detailMock).toHaveBeenCalledWith("po-a");
+    });
+
+    it("delegates open-by-rm to the service once per RM", async () => {
+        openByRmMock.mockResolvedValueOnce({ open_qty: 5, lines: [] } as never);
+        const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        await qc.fetchQuery(poQueries.openByRm("rm-a"));
+        expect(openByRmMock).toHaveBeenCalledTimes(1);
+        expect(openByRmMock).toHaveBeenCalledWith("rm-a");
+    });
+});

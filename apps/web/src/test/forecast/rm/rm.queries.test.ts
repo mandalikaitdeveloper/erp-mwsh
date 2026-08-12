@@ -3,6 +3,7 @@ import { QueryClient } from "@tanstack/react-query";
 
 vi.mock("@/features/forecast/rm/rm.service", () => ({
     list: vi.fn(),
+    listWorkOrders: vi.fn(),
 }));
 
 import * as forecastRmService from "@/features/forecast/rm/rm.service";
@@ -69,5 +70,22 @@ describe("normalizeForecastRmQuery", () => {
         const normalized = normalizeForecastRmQuery({}, new Date("2026-07-15T00:00:00Z"));
         expect(normalized).not.toHaveProperty("recipe_sales_months");
         expect(normalized).not.toHaveProperty("recipe_horizon_months");
+    });
+});
+
+describe("forecastRmQueries.workOrders", () => {
+    it("builds a workorders key under the forecast-rm root and delegates once", async () => {
+        const workOrderQuery = { page: 1, take: 25, status: "APPROVED" as const };
+        expect(forecastRmQueries.workOrders(workOrderQuery).queryKey).toEqual([
+            "forecast-rm",
+            "workorders",
+            workOrderQuery,
+        ]);
+const listWorkOrdersMock = vi.mocked(forecastRmService.listWorkOrders).mockResolvedValue({
+            items: [], total: 0, page: 1, take: 25, query: workOrderQuery,
+        } as never);
+        const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        await qc.fetchQuery(forecastRmQueries.workOrders(workOrderQuery));
+        expect(listWorkOrdersMock).toHaveBeenCalledTimes(1);
     });
 });

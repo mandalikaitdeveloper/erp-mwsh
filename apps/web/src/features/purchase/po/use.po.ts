@@ -1,0 +1,192 @@
+import { useCallback } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ApiClientError } from "@/lib/api";
+import type {
+    QueryPurchaseOrderDTO,
+    RequestPurchaseOrderDTO,
+    ResponsePurchaseOrderDTO,
+    ResponsePurchaseOrderOpenByRmDTO,
+} from "@erp/shared/purchase/po/po.schema";
+import { poQueries, purchasePoKeys } from "./po.queries";
+import * as poService from "./po.service";
+import type { PaginatedResponse } from "@erp/shared";
+import type { ResponsePurchaseOrderDeleteDTO, ResponsePurchaseOrderListRowDTO } from "./po.service";
+import { forecastRmKeys } from "../../forecast/rm/rm.queries";
+
+const invalidatePurchaseAndForecast = async (queryClient: ReturnType<typeof useQueryClient>): Promise<void> => {
+    await Promise.all([
+        queryClient.invalidateQueries({ queryKey: purchasePoKeys.all, type: "all" }),
+        queryClient.invalidateQueries({ queryKey: forecastRmKeys.all, type: "all" }),
+    ]);
+};
+
+/* ─── READ ──────────────────────────────────────────────────────────────── */
+
+/** Blocking, list-first read used by loaders/table pages. */
+export function usePurchaseOrder(query: QueryPurchaseOrderDTO) {
+    const data = useQuery(poQueries.list(query));
+    return {
+        data: data.data,
+        isLoading: data.isLoading,
+        isError: data.isError,
+        isFetching: data.isFetching,
+        refetch: data.refetch,
+    };
+}
+
+/** Rows + pagination envelope for a PO list page. */
+export function usePurchaseOrderQuery(query: QueryPurchaseOrderDTO) {
+    const queryResult = useQuery(poQueries.list(query));
+    return {
+        data: queryResult.data?.items ?? [],
+        meta: queryResult.data,
+        isLoading: queryResult.isLoading,
+        isError: queryResult.isError,
+        isFetching: queryResult.isFetching,
+        refetch: queryResult.refetch,
+    };
+}
+
+/** Detail read, disabled when the PO is inactive. */
+export function usePurchaseOrderDetail(slug: string | null) {
+    return useQuery({
+        ...poQueries.detail(slug ?? ""),
+        enabled: slug !== null,
+    });
+}
+
+/** Open-by-RM aggregate, disabled unless the RM is seeded. */
+export function usePurchaseOpenByRm(rmSlug: string | null) {
+    return useQuery({
+        ...poQueries.openByRm(rmSlug ?? ""),
+        enabled: rmSlug !== null,
+    });
+}
+
+export type PurchaseOrderTableState = {
+    search: string;
+    setSearch: (value: string) => void;
+    status: QueryPurchaseOrderDTO["status"];
+    setStatus: (status: QueryPurchaseOrderDTO["status"] | null) => void;
+    page: number;
+    setPage: (page: number) => void;
+    take: number;
+    setTake: (take: number) => void;
+    queryParams: QueryPurchaseOrderDTO;
+};
+
+/**
+ * URL-backed table state for the PO list. Callers bind `queryParams` to the
+ * route search so debounced filters and pagination stay shareable.
+ */
+export function usePurchaseOrderTableState(params: {
+    searchValues: Partial<QueryPurchaseOrderDTO>;
+    onPatch: (next: Partial<QueryPurchaseOrderDTO>) => void;
+}): PurchaseOrderTableState {
+    const { searchValues, onPatch } = params;
+    const page: number = Number(searchValues.page ?? 1);
+    const take: number = Number(searchValues.take ?? 25);
+
+    const patch = useCallback(
+        (next: Partial<QueryPurchaseOrderDTO>) => onPatch({ ...next, page: 1 }),
+        [onPatch],
+    );
+
+    return {
+        search: searchValues.search ?? "",
+        setSearch: useCallback((value: string) => patch({ search: value || undefined }), [patch]),
+        status: searchValues.status,
+        setStatus: useCallback((status) => patch({ status: status ?? undefined }), [patch]),
+        page,
+        setPage: useCallback((p: number) => onPatch({ page: p }), [onPatch]),
+        take,
+        setTake: useCallback((t: number) => patch({ take: t }), [patch]),
+        queryParams: {
+            ...searchValues,
+            page,
+            take,
+            sort_by: searchValues.sort_by ?? "po_date",
+            sort_order: searchValues.sort_order ?? "desc",
+        },
+    };
+}
+
+/* ─── WRITE ─────────────────────────────────────────────────────────────── */
+
+/** Draft create/replace/delete mutations. */
+export function useFormPurchaseOrder() {
+    const queryClient = useQueryClient();
+    const invalidate = useCallback(() => invalidatePurchaseAndForecast(queryClient), [queryClient]);
+
+    const create = useMutation<ResponsePurchaseOrderDTO, ApiClientError, RequestPurchaseOrderDTO>({
+        mutationFn: (body) => poService.createDraft(body),
+        onSuccess: () => void invalidate(),
+    });
+    const replace = useMutation<
+        ResponsePurchaseOrderDTO,
+        ApiClientError,
+        { slug: string; body: RequestPurchaseOrderDTO }
+    >({
+        mutationFn: ({ slug, body }) => poService.replaceDraft(slug, body),
+        onSuccess: (_data, { slug }) => {
+            void queryClient.invalidateQueries({ queryKey: purchasePoKeys.detail(slug) });
+            void invalidate();
+        },
+    });
+    const remove = useMutation<ResponsePurchaseOrderDeleteDTO, ApiClientError, { slug: string; expected_version: number }>({
+        mutationFn: ({ slug, expected_version }) => poService.deleteDraft(slug, { expected_version }),
+        onSuccess: () => void invalidate(),
+    });
+
+    return { create, replace, remove };
+}
+
+/** Lifecycle actions: order, amend, cancel. */
+export function useActionPurchaseOrder() {
+    const queryClient = useQueryClient();
+    const invalidate = useCallback(() => invalidatePurchaseAndForecast(queryClient), [queryClient]);
+    const onConflict = useCallback(
+        (slug: string) => {
+            void queryClient.invalidateQueries({ queryKey: purchasePoKeys.detail(slug) });
+        },
+        [queryClient],
+    );
+
+    const order = useMutation<ResponsePurchaseOrderDTO, ApiClientError, { slug: string; body: { expected_version: number } }>({
+        mutationFn: ({ slug, body }) => poService.orderPurchaseOrder(slug, body),
+        onSuccess: () => void invalidate(),
+        onError: (error, { slug }) => {
+            if (error.status === 409) onConflict(slug);
+        },
+    });
+    const amend = useMutation<
+        ResponsePurchaseOrderDTO,
+        ApiClientError,
+        { slug: string; body: RequestPurchaseOrderDTO }
+    >({
+        mutationFn: ({ slug, body }) => poService.amendPurchaseOrder(slug, body),
+        onSuccess: () => void invalidate(),
+        onError: (error, { slug }) => {
+            if (error.status === 409) onConflict(slug);
+        },
+    });
+    const cancel = useMutation<
+        ResponsePurchaseOrderDTO,
+        ApiClientError,
+        { slug: string; body: RequestPurchaseOrderDTO }
+    >({
+        mutationFn: ({ slug, body }) => poService.cancelPurchaseOrder(slug, body),
+        onSuccess: () => void invalidate(),
+        onError: (error, { slug }) => {
+            if (error.status === 409) onConflict(slug);
+        },
+    });
+
+    return { order, amend, cancel };
+}
+
+export type PurchaseOrderReadData =
+    | PaginatedResponse<ResponsePurchaseOrderListRowDTO, QueryPurchaseOrderDTO>
+    | ResponsePurchaseOrderDTO
+    | ResponsePurchaseOrderOpenByRmDTO
+    | null;

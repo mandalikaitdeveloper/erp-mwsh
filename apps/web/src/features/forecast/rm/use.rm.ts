@@ -7,6 +7,7 @@ import { notificationAtom, errorAtom } from "@/shared/store";
 import { ApiClientError } from "@/lib/api";
 import {
     QueryForecastRmSchema,
+    type ForecastRmWorkOrderQueryDTO,
     type QueryForecastRmDTO,
     type RequestForecastRmDTO,
     type ResponseForecastRmRunEnqueueDTO,
@@ -41,6 +42,18 @@ export function useForecastRmQuery(params: QueryForecastRmDTO) {
         data: query.forecasts?.items ?? [],
         meta: query.forecasts,
         ...query,
+    };
+}
+
+export function useForecastRmWorkOrders(params: ForecastRmWorkOrderQueryDTO) {
+    const query = useQuery(forecastRmQueries.workOrders(params));
+    return {
+        rows: query.data?.items ?? [],
+        meta: query.data,
+        isLoading: query.isLoading,
+        isError: query.isError,
+        isFetching: query.isFetching,
+        refetch: query.refetch,
     };
 }
 

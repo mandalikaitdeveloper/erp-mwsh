@@ -1,0 +1,121 @@
+/** @vitest-environment jsdom */
+import { describe, test, expect, vi, beforeEach } from "vitest";
+import { renderHook, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { ReactNode } from "react";
+
+const createDraftMock = vi.fn();
+const replaceDraftMock = vi.fn();
+const deleteDraftMock = vi.fn();
+const orderPurchaseOrderMock = vi.fn();
+const amendPurchaseOrderMock = vi.fn();
+const cancelPurchaseOrderMock = vi.fn();
+const listMock = vi.fn();
+const detailMock = vi.fn();
+
+vi.mock("@/features/purchase/po/po.service", () => ({
+    list: (...args: unknown[]) => listMock(...args),
+    detail: (...args: unknown[]) => detailMock(...args),
+    createDraft: (...args: unknown[]) => createDraftMock(...args),
+    replaceDraft: (...args: unknown[]) => replaceDraftMock(...args),
+    deleteDraft: (...args: unknown[]) => deleteDraftMock(...args),
+    orderPurchaseOrder: (...args: unknown[]) => orderPurchaseOrderMock(...args),
+    amendPurchaseOrder: (...args: unknown[]) => amendPurchaseOrderMock(...args),
+    cancelPurchaseOrder: (...args: unknown[]) => cancelPurchaseOrderMock(...args),
+    openByRm: vi.fn(),
+}));
+vi.mock("jotai", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("jotai")>();
+    return { ...actual, useSetAtom: () => vi.fn() };
+});
+
+import { purchasePoKeys } from "@/features/purchase/po/po.queries";
+import { useActionPurchaseOrder, useFormPurchaseOrder, usePurchaseOrder } from "@/features/purchase/po/use.po";
+import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
+
+function wrapper({ children }: { children: ReactNode }) {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    return <QueryClientProvider client={qc}>{children}</QueryClientProvider>;
+}
+
+describe("usePurchaseOrder", () => {
+    beforeEach(() => listMock.mockReset());
+
+    test("reads the list through the shared query option", async () => {
+        listMock.mockResolvedValue({ items: [], total: 0, page: 1, take: 25, query: {} });
+        const { result } = renderHook(() => usePurchaseOrder({ page: 1, take: 25 }), { wrapper });
+        await waitFor(() => expect(result.current.data).toBeDefined());
+        expect(listMock).toHaveBeenCalledWith({ page: 1, take: 25 });
+    });
+});
+
+describe("useFormPurchaseOrder", () => {
+    beforeEach(() => createDraftMock.mockReset());
+
+    test("create mutation invalidates purchase-po and forecast-rm roots", async () => {
+        createDraftMock.mockResolvedValue({ slug: "po-new" });
+        const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        const qcWrapper = ({ children }: { children: ReactNode }) => (
+            <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+        );
+        qc.setQueryData(purchasePoKeys.list({ page: 1, take: 25 }), { items: [] });
+        qc.setQueryData(forecastRmKeys.list({ page: 1, take: 25 }), { items: [] });
+        const invalidateSpy = vi.spyOn(qc, "invalidateQueries");
+
+        const { result } = renderHook(() => useFormPurchaseOrder(), { wrapper: qcWrapper });
+        result.current.create.mutate({ supplier_slug: "sup", po_date: "2026-08-11", items: [] });
+        await waitFor(() => expect(createDraftMock).toHaveBeenCalledTimes(1));
+
+        const calledRoots = invalidateSpy.mock.calls.map((call) => call[0]).filter(Boolean) as Array<{ queryKey?: readonly unknown[] }>;
+        const keys = calledRoots.flatMap((o) => (o.queryKey ? [o.queryKey[0]] : []));
+        expect(keys).toContain("purchase-po");
+        expect(keys).toContain("forecast-rm");
+    });
+});
+
+describe("useActionPurchaseOrder", () => {
+    beforeEach(() => orderPurchaseOrderMock.mockReset());
+
+    test("order mutation invalidates both roots on success", async () => {
+        orderPurchaseOrderMock.mockResolvedValue({ slug: "po-a", status: "ORDERED" });
+        const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        const qcWrapper = ({ children }: { children: ReactNode }) => (
+            <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+        );
+        const invalidateSpy = vi.spyOn(qc, "invalidateQueries");
+
+        const { result } = renderHook(() => useActionPurchaseOrder(), { wrapper: qcWrapper });
+        result.current.order.mutate({ slug: "po-a", body: { expected_version: 1 } });
+        await waitFor(() => expect(orderPurchaseOrderMock).toHaveBeenCalledTimes(1));
+
+        const keys = invalidateSpy.mock.calls
+            .map((call) => call[0])
+            .filter(Boolean)
+            .flatMap((o) => (o && typeof o === "object" && "queryKey" in o ? [(o as { queryKey: readonly unknown[] }).queryKey[0]] : []));
+        expect(keys).toContain("purchase-po");
+        expect(keys).toContain("forecast-rm");
+    });
+
+    test("a 409 conflict invalidates the current detail without discarding variables", async () => {
+        const conflict = Object.assign(new Error("Versi PO sudah berubah"), { status: 409 });
+        orderPurchaseOrderMock.mockRejectedValueOnce(conflict);
+        const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        const qcWrapper = ({ children }: { children: ReactNode }) => (
+            <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+        );
+        qc.setQueryData(purchasePoKeys.detail("po-a"), { slug: "po-a" });
+        const invalidateSpy = vi.spyOn(qc, "invalidateQueries");
+
+        const { result } = renderHook(() => useActionPurchaseOrder(), { wrapper: qcWrapper });
+        result.current.order.mutate({ slug: "po-a", body: { expected_version: 1 } });
+        await waitFor(() => expect(orderPurchaseOrderMock).toHaveBeenCalledTimes(1));
+
+        const detailKeys = invalidateSpy.mock.calls
+            .map((call) => call[0])
+            .filter(Boolean)
+            .filter((o) => o && typeof o === "object" && "queryKey" in o && (o as { queryKey: readonly unknown[] }).queryKey[0] === "purchase-po")
+            .map((o) => (o as { queryKey: readonly unknown[] }).queryKey);
+        expect(detailKeys.some((k) => k[1] === "detail")).toBe(true);
+        void detailMock;
+    });
+});
