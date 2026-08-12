@@ -23,7 +23,13 @@ import {
     derivePurchaseOrderSource,
     assertPurchaseDecimalBounds,
 } from "./internal/po-invariants.shared.js";
-import { lockWorkOrders } from "./internal/po-lock.shared.js";
+import {
+    lockWorkOrders,
+    lockPurchaseOrder,
+    lockPurchaseOrderItems,
+    lockPurchaseDocumentSequence,
+    formatPurchaseDocumentNumber,
+} from "./internal/po-lock.shared.js";
 import {
     mapPurchaseOrderDetail,
     mapPurchaseOrderListRow,
@@ -542,6 +548,116 @@ export const createDraft = async (
     });
 
     return resolveDetail(poSlug);
+};
+
+const formatPeriodKey = (date: Date): string =>
+    `${date.getUTCFullYear()}${String(date.getUTCMonth() + 1).padStart(2, "0")}`;
+
+export const orderPurchaseOrder = async (
+    slug: string,
+    body: Required<Pick<RequestPurchaseOrderDTO, "expected_version">>,
+    actorEmail: string,
+): Promise<ResponsePurchaseOrderDTO> => {
+    const expectedVersion = Number(body.expected_version);
+    const resultSlug = await prisma.$transaction(async (tx) => {
+        const po = await lockPurchaseOrder(tx, slug);
+        if (po.status !== "DRAFT") {
+            throw new ValidationError("Hanya draft yang dapat dipublikasikan");
+        }
+        if (po.version !== expectedVersion) {
+            throw new ConflictError(
+                "Purchase Order telah berubah; muat ulang data terbaru",
+                "STALE_PURCHASE_ORDER_VERSION",
+            );
+        }
+
+        const items = await lockPurchaseOrderItems(tx, po.id);
+        const allocations = await tx.pOWorkOrderAllocation.findMany({
+            where: { po_item: { po_id: po.id } },
+        });
+
+        const allocatedByItem = new Map<string, Prisma.Decimal>();
+        for (const allocation of allocations) {
+            allocatedByItem.set(
+                allocation.po_item_id,
+                (allocatedByItem.get(allocation.po_item_id) ?? new Prisma.Decimal(0))
+                    .plus(allocation.allocated_qty),
+            );
+        }
+        const source = derivePurchaseOrderSource(
+            items.map((item) => ({
+                ordered: item.ordered_qty.toFixed(),
+                allocated: (allocatedByItem.get(item.id) ?? new Prisma.Decimal(0)).toFixed(),
+            })),
+        );
+
+        const totals = calculatePurchaseOrderTotals(
+            items.map((item) => ({ orderedQty: item.ordered_qty, unitPrice: item.unit_price })),
+            po.exchange_rate,
+        );
+        assertPurchaseDecimalBounds({
+            lines: items.map((item) => ({ orderedQty: item.ordered_qty, unitPrice: item.unit_price })),
+            exchangeRate: po.exchange_rate,
+            currency: po.currency,
+        });
+
+        const workOrderIds = [...new Set(allocations.map((a) => a.work_order_id))];
+        if (workOrderIds.length > 0) {
+            const lockedWorkOrders = await lockWorkOrders(tx, workOrderIds);
+            const reserved = await fetchReservedByWorkOrder(tx, workOrderIds, po.id);
+            for (const wo of lockedWorkOrders) {
+                const allocForWo = allocations
+                    .filter((a) => a.work_order_id === wo.id)
+                    .reduce((sum, a) => sum.plus(a.allocated_qty).minus(a.cancelled_qty), new Prisma.Decimal(0));
+                const otherReserved = reserved.get(wo.id) ?? new Prisma.Decimal(0);
+                if (allocForWo.plus(otherReserved).greaterThan(wo.quantity)) {
+                    throw new ConflictError(
+                        `Jumlah alokasi melebihi Work Order yang disetujui`,
+                        "WORK_ORDER_ALLOCATION_OVERFLOW",
+                    );
+                }
+            }
+        }
+
+        const periodKey = formatPeriodKey(po.po_date);
+        const sequence = await lockPurchaseDocumentSequence(tx, "PO", periodKey);
+        const poNumber = formatPurchaseDocumentNumber("PO", periodKey, sequence);
+
+        const updated = await tx.purchaseOrder.updateMany({
+            where: { id: po.id, version: po.version, status: "DRAFT" },
+            data: {
+                status: "ORDERED",
+                po_number: poNumber,
+                version: po.version + 1,
+                source,
+                total_amount: totals.totalAmount,
+                total_amount_idr: totals.totalAmountIdr,
+                ordered_by: actorEmail,
+                ordered_at: new Date(),
+                updated_by: actorEmail,
+            },
+        });
+        if (updated.count !== 1) {
+            throw new ConflictError(
+                "Purchase Order telah berubah; muat ulang data terbaru",
+                "STALE_PURCHASE_ORDER_VERSION",
+            );
+        }
+
+        await tx.purchaseOrderChange.create({
+            data: {
+                po_id: po.id,
+                type: "ORDERED",
+                reason: null,
+                before: { status: "DRAFT", version: po.version },
+                after: { status: "ORDERED", version: po.version + 1, po_number: poNumber },
+                created_by: actorEmail,
+            },
+        });
+
+        return po.slug;
+    });
+    return resolveDetail(resultSlug);
 };
 
 export const replaceDraft = async (

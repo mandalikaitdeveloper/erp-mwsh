@@ -11,6 +11,7 @@ import {
     deleteDraft,
     detail,
     list,
+    orderPurchaseOrder,
     replaceDraft,
 } from "../../../modules/application/purchase/po/po.service.js";
 
@@ -167,5 +168,67 @@ describe("Purchase Order draft lifecycle", () => {
         const deleted = await deleteDraft(created.slug, { expected_version: 1 }, ACTOR);
         expect(deleted).toEqual({ deleted_slug: created.slug, matched_version: 1 });
         await expect(detail(created.slug)).rejects.toMatchObject({ statusCode: 404 });
+    });
+});
+
+describe("Purchase Order publication", () => {
+    const draftPayload = () => ({
+        supplier_slug: "po-svc-supplier",
+        po_date: new Date("2026-08-11T00:00:00.000Z"),
+        items: [{ rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 40, unit_price: 1000, allocations: [] }],
+    });
+
+    test("publishes a DRAFT to ORDERED with a monthly number and version bump", async () => {
+        const draft = await createDraft(draftPayload(), ACTOR);
+        const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: draft.slug } });
+
+        const ordered = await orderPurchaseOrder(draft.slug, { expected_version: 1 }, ACTOR);
+        expect(ordered).toMatchObject({
+            po_number: "PO-202608-0001",
+            status: "ORDERED",
+            version: 2,
+            ordered_by: ACTOR,
+        });
+        const change = await prisma.purchaseOrderChange.findFirstOrThrow({
+            where: { po_id: po.id, type: "ORDERED" },
+        });
+        expect(change).toMatchObject({ reason: null, created_by: ACTOR });
+    });
+
+    test("rejects a stale version", async () => {
+        const draft = await createDraft(draftPayload(), ACTOR);
+        await expect(orderPurchaseOrder(draft.slug, { expected_version: 99 }, ACTOR))
+            .rejects.toMatchObject({ statusCode: 409 });
+    });
+
+    test("rejects ordering an already ordered Purchase Order", async () => {
+        const draft = await createDraft(draftPayload(), ACTOR);
+        await orderPurchaseOrder(draft.slug, { expected_version: 1 }, ACTOR);
+        await expect(orderPurchaseOrder(draft.slug, { expected_version: 2 }, ACTOR))
+            .rejects.toMatchObject({ statusCode: 422 });
+    });
+
+    test("returns 409 when the monthly sequence is exhausted", async () => {
+        await prisma.purchaseDocumentSequence.upsert({
+            where: { document_type_period_key: { document_type: "PO", period_key: "202608" } },
+            update: { next_value: 10000 },
+            create: { document_type: "PO", period_key: "202608", next_value: 10000 },
+        });
+        const draft = await createDraft(draftPayload(), ACTOR);
+        await expect(orderPurchaseOrder(draft.slug, { expected_version: 1 }, ACTOR))
+            .rejects.toMatchObject({ statusCode: 409 });
+    });
+
+    test("assigns distinct sequential numbers to concurrent orders", async () => {
+        const draftA = await createDraft(draftPayload(), ACTOR);
+        const draftB = await createDraft(draftPayload(), ACTOR);
+        const results = await Promise.allSettled([
+            orderPurchaseOrder(draftA.slug, { expected_version: 1 }, ACTOR),
+            orderPurchaseOrder(draftB.slug, { expected_version: 1 }, ACTOR),
+        ]);
+        expect(results.every((r) => r.status === "fulfilled")).toBe(true);
+        const numbers = results.map((r) => (r.status === "fulfilled" ? r.value.po_number : null));
+        expect(new Set(numbers).size).toBe(2);
+        expect(numbers.includes("PO-202608-0001")).toBe(true);
     });
 });
