@@ -71,4 +71,45 @@ describe("forecastRmService", () => {
             expect.objectContaining({ method: "DELETE" }),
         );
     });
+
+    test("listWorkOrders() calls GET /forecast/rm/workorders and parses items", async () => {
+        apiFetchMock.mockResolvedValue({
+            items: [{
+                work_order_id: 1,
+                rm_slug: "kain-katun",
+                rm_code: "KK",
+                rm_name: "Kain Katun",
+                uom: "M",
+                month: 8,
+                year: 2026,
+                status: "APPROVED",
+                approved_qty: 100,
+                draft_reserved_qty: 0,
+                ordered_covered_qty: 0,
+                reserved_qty: 0,
+                remaining_qty: 100,
+                coverage: "OPEN",
+                preferred_supplier: {
+                    slug: "sup-a", code: "SUP-A", name: "Supplier A",
+                    currency: "IDR", unit_price: 1000, min_buy: 1, lead_time: 7,
+                },
+            }],
+            total: 1, page: 1, take: 25,
+            query: { page: 1, take: 25 },
+        } as never);
+        const result = await forecastRmService.listWorkOrders({ page: 1, take: 25 });
+        expect(result.items[0]!.coverage).toBe("OPEN");
+        expect(apiFetchMock).toHaveBeenCalledWith(
+            "/forecast/rm/workorders",
+            expect.objectContaining({ searchParams: expect.any(Object) }),
+        );
+    });
+
+    test("listWorkOrders() rejects an item that violates the shared schema", async () => {
+        apiFetchMock.mockResolvedValue({
+            items: [{ work_order_id: 1, coverage: "BROKEN" }],
+            total: 1, page: 1, take: 25, query: {},
+        } as never);
+        await expect(forecastRmService.listWorkOrders({ page: 1, take: 25 })).rejects.toThrow();
+    });
 });
