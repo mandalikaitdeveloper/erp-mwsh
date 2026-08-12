@@ -19,6 +19,7 @@ interface DatePickerFormProps {
     disabled?: boolean;
     error?: { message?: string };
     className?: string;
+    onChange?: (date: string) => void;
 }
 
 export function DatePickerForm({
@@ -31,6 +32,7 @@ export function DatePickerForm({
     disabled,
     error,
     className,
+    onChange,
 }: DatePickerFormProps) {
     return (
         <Controller
@@ -48,6 +50,7 @@ export function DatePickerForm({
                         <PopoverTrigger asChild>
                             <Button
                                 variant={"outline"}
+                                aria-label={label}
                                 className={cn(
                                     "w-full justify-start text-left font-medium border-border h-9 px-3 text-sm shadow-none focus:ring-1 focus:ring-primary/40",
                                     !field.value && "text-muted-foreground",
@@ -71,7 +74,9 @@ export function DatePickerForm({
                                 onSelect={(date) => {
                                     if (date) {
                                         // Simpan dalam format string YYYY-MM-DD untuk kompatibilitas form
-                                        field.onChange(format(date, "yyyy-MM-dd"));
+                                        const next = format(date, "yyyy-MM-dd");
+                                        field.onChange(next);
+                                        onChange?.(next);
                                     }
                                 }}
                                 autoFocus

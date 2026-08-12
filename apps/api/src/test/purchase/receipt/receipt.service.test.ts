@@ -113,6 +113,22 @@ describe("normal receipt lifecycle", () => {
     expect(persistence.over_receipt_reason).toBe("Kelebihan kirim dari supplier");
   });
 
+  test("receipt against a fully cancelled line returns 422 (spec §7.6 rule 4)", async () => {
+    const fixture = await seedOrderedPo({ version: 1, ordered_quantities: [20] });
+    await prisma.purchaseOrderItem.update({
+      where: { id: fixture.po_item_ids[0]! },
+      data: { cancelled_qty: 20 },
+    });
+    await expect(receiptService.createReceipt(fixture.po_slug, {
+      expected_version: 1,
+      idempotency_key: crypto.randomUUID(),
+      warehouse_slug: fixture.warehouse_slug,
+      receipt_date: new Date(),
+      items: [{ po_item_slug: fixture.po_item_slugs[0]!, qty: 4, over_receipt_reason: "Coba terima line yang sudah dibatalkan penuh" }],
+      notes: null,
+    }, ACTOR)).rejects.toMatchObject({ statusCode: 422 });
+  });
+
   test("unknown warehouse returns 404", async () => {
     const fixture = await seedOrderedPo({ version: 1, ordered_quantities: [20] });
     await expect(receiptService.createReceipt(fixture.po_slug, {

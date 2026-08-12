@@ -19,7 +19,7 @@ const STATUS_LABELS: Record<string, string> = {
 
 export function PurchaseOrderStatusBadge({ status }: { status: ResponsePurchaseOrderListRowDTO["status"] }) {
     return (
-        <Badge variant="outline" className={`font-mono text-[10px] ${STATUS_STYLES[status] ?? ""}`}>
+        <Badge variant="outline" className={`rounded-full px-2 py-0.5 text-[9px] font-black uppercase tracking-widest ${STATUS_STYLES[status] ?? ""}`}>
             {STATUS_LABELS[status] ?? status}
         </Badge>
     );

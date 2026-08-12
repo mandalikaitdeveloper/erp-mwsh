@@ -70,6 +70,17 @@ export type PurchaseOrderTableState = {
     setSearch: (value: string) => void;
     status: QueryPurchaseOrderDTO["status"];
     setStatus: (status: QueryPurchaseOrderDTO["status"] | null) => void;
+    supplierSlug: string | undefined;
+    setSupplierSlug: (slug: string | null) => void;
+    // `po_month`/`po_year` are `z.coerce.number()` fields, so their zod
+    // *input* type is `unknown`; the route's `validateSearch` already parses
+    // them to real numbers before this hook ever sees them, so the table
+    // state re-types them to their actual runtime shape here.
+    poMonth: number | undefined;
+    poYear: number | undefined;
+    setPoPeriod: (month: number | null, year: number | null) => void;
+    openOnly: boolean;
+    setOpenOnly: (openOnly: boolean) => void;
     page: number;
     setPage: (page: number) => void;
     take: number;
@@ -99,6 +110,13 @@ export function usePurchaseOrderTableState(params: {
         setSearch: useCallback((value: string) => patch({ search: value || undefined }), [patch]),
         status: searchValues.status,
         setStatus: useCallback((status) => patch({ status: status ?? undefined }), [patch]),
+        supplierSlug: searchValues.supplier_slug,
+        setSupplierSlug: useCallback((slug) => patch({ supplier_slug: slug ?? undefined }), [patch]),
+        poMonth: searchValues.po_month === undefined ? undefined : Number(searchValues.po_month),
+        poYear: searchValues.po_year === undefined ? undefined : Number(searchValues.po_year),
+        setPoPeriod: useCallback((month, year) => patch({ po_month: month ?? undefined, po_year: year ?? undefined }), [patch]),
+        openOnly: searchValues.open_only === true,
+        setOpenOnly: useCallback((openOnly) => patch({ open_only: openOnly || undefined }), [patch]),
         page,
         setPage: useCallback((p: number) => onPatch({ page: p }), [onPatch]),
         take,
@@ -133,6 +151,11 @@ export function useFormPurchaseOrder() {
         onSuccess: (_data, { slug }) => {
             void queryClient.invalidateQueries({ queryKey: purchasePoKeys.detail(slug) });
             void invalidate();
+        },
+        onError: (error, { slug }) => {
+            if (error.status === 409) {
+                void queryClient.invalidateQueries({ queryKey: purchasePoKeys.detail(slug) });
+            }
         },
     });
     const remove = useMutation<ResponsePurchaseOrderDeleteDTO, ApiClientError, { slug: string; expected_version: number }>({

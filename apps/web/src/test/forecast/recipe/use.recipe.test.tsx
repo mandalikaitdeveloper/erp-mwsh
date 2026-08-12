@@ -11,7 +11,7 @@ vi.mock("@/features/forecast/recipe/recipe.service", () => ({
     destroy: vi.fn(),
 }));
 
-import { useRecipe } from "@/features/forecast/recipe/use.recipe";
+import { useRecipe, useRecipeDetail } from "@/features/forecast/recipe/use.recipe";
 import * as recipeService from "@/features/forecast/recipe/recipe.service";
 
 const listMock = vi.mocked(recipeService.list);
@@ -49,5 +49,13 @@ describe("useRecipe", () => {
         vi.clearAllMocks();
         await result.current.refetch();
         expect(detailMock).not.toHaveBeenCalled();
+    });
+
+    it("exposes a dedicated detail hook for frontend-dev-flow READ split", async () => {
+        const { result } = renderHook(() => useRecipeDetail("fg-a"), { wrapper });
+        await waitFor(() => expect(result.current.isLoading).toBe(false));
+        expect(result.current.data?.fg_slug).toBe("fg-a");
+        expect(detailMock).toHaveBeenCalledWith("fg-a");
+        expect(listMock).not.toHaveBeenCalled();
     });
 });

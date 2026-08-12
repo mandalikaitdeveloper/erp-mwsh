@@ -100,7 +100,10 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
           {
             title: "Produk Jadi (FG)",
             icon: Boxes,
-            perm: [PERMISSIONS.inventory.fgRead, PERMISSIONS.inventory.fgStockRead],
+            perm: [
+              PERMISSIONS.inventory.fgRead,
+              PERMISSIONS.inventory.fgStockRead,
+            ],
             items: [
               {
                 title: "Daftar Produk",
@@ -132,7 +135,10 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
           {
             title: "Bahan Baku (RM)",
             icon: Recycle,
-            perm: [PERMISSIONS.inventory.rmRead, PERMISSIONS.inventory.rmStockRead],
+            perm: [
+              PERMISSIONS.inventory.rmRead,
+              PERMISSIONS.inventory.rmStockRead,
+            ],
             items: [
               {
                 title: "Daftar RM",
@@ -249,7 +255,12 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
       {
         title: "Forecast",
         icon: TrendingUp,
-        perm: [PERMISSIONS.forecast.read, PERMISSIONS.forecast.settingsManage, PERMISSIONS.forecastRm.read, PERMISSIONS.forecastRecipe.read],
+        perm: [
+          PERMISSIONS.forecast.read,
+          PERMISSIONS.forecast.settingsManage,
+          PERMISSIONS.forecastRm.read,
+          PERMISSIONS.forecastRecipe.read,
+        ],
         items: [
           {
             title: "Forecast FG",
@@ -277,6 +288,8 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
           },
         ],
       },
+
+      { label: "Purchasing" },
       {
         title: "Suppliers",
         icon: TruckElectric,

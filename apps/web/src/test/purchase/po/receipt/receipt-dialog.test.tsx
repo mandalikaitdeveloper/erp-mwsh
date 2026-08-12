@@ -11,6 +11,10 @@ class ResizeObserverMock {
     disconnect() {}
 }
 vi.stubGlobal("ResizeObserver", ResizeObserverMock);
+// jsdom has no scrollIntoView; Radix Select calls it when scrolling the
+// highlighted item into view on open (see forecast/components/index.test.tsx
+// for the same established workaround).
+Element.prototype.scrollIntoView = vi.fn();
 
 const createReceiptMock = vi.fn();
 const warehouseListMock = vi.fn();
@@ -107,9 +111,14 @@ function renderDialog(onOpenChange = vi.fn()) {
     };
 }
 
+async function selectWarehouse() {
+    fireEvent.click(screen.getByRole("combobox", { name: "Gudang RM" }));
+    fireEvent.click(await screen.findByRole("option", { name: "Gudang RM" }));
+}
+
 async function fillBasicReceipt(qty = "5") {
-    fireEvent.change(screen.getByLabelText("Gudang RM"), { target: { value: "wh-rm" } });
-    fireEvent.change(screen.getByLabelText("Tanggal penerimaan"), { target: { value: "2026-08-11" } });
+    await selectWarehouse();
+    expect(screen.getByRole("button", { name: "Tanggal penerimaan" })).toBeDefined();
     fireEvent.change(screen.getByLabelText("Qty RM Open"), { target: { value: qty } });
 }
 
@@ -143,6 +152,7 @@ describe("ReceiptDialog", () => {
         renderDialog();
         expect(await screen.findByText("RM Open")).toBeDefined();
         expect(screen.queryByText("RM Closed")).toBeNull();
+        fireEvent.click(screen.getByRole("combobox", { name: "Gudang RM" }));
         expect(await screen.findByRole("option", { name: "Gudang RM" })).toBeDefined();
         expect(warehouseListMock).toHaveBeenCalledWith(expect.objectContaining({
             type: "RAW_MATERIAL",
@@ -152,7 +162,6 @@ describe("ReceiptDialog", () => {
 
     test("requires over-receipt reason when qty exceeds current open qty", async () => {
         renderDialog();
-        await screen.findByRole("option", { name: "Gudang RM" });
         await fillBasicReceipt("6");
         fireEvent.click(screen.getByRole("button", { name: "Simpan penerimaan" }));
         expect(await screen.findByText(/alasan over-receipt wajib diisi/i)).toBeDefined();
@@ -164,7 +173,6 @@ describe("ReceiptDialog", () => {
             .mockRejectedValueOnce(Object.assign(new Error("Versi berubah"), { status: 409 }))
             .mockResolvedValueOnce({ slug: "rcv-a", po_version: 5 });
         const { onOpenChange } = renderDialog();
-        await screen.findByRole("option", { name: "Gudang RM" });
         await fillBasicReceipt();
 
         fireEvent.click(screen.getByRole("button", { name: "Simpan penerimaan" }));

@@ -13,15 +13,14 @@ import {
     type ResponseFGRecipeDTO,
     type QueryFGRecipeDTO,
 } from "@erp/shared/forecast/recipe/recipe.schema";
-import type { z } from "zod";
 
 const ROUTE_ID = "/(application)/forecast/recipe";
 const ROUTE_PATH = "/forecast/recipe";
 
 export function useRecipe(params?: QueryFGRecipeDTO, fgSlug?: string) {
     const list = useQuery({
-        queryKey: recipeQueries.list(params as QueryFGRecipeDTO).queryKey,
-        queryFn: params && !fgSlug ? recipeQueries.list(params as QueryFGRecipeDTO).queryFn : skipToken,
+        queryKey: recipeQueries.list(params ?? {}).queryKey,
+        queryFn: params && !fgSlug ? recipeQueries.list(params).queryFn : skipToken,
     });
     const detail = useQuery({
         queryKey: recipeQueries.detail(fgSlug ?? "").queryKey,
@@ -35,6 +34,14 @@ export function useRecipe(params?: QueryFGRecipeDTO, fgSlug?: string) {
         isFetching: list.isFetching || detail.isFetching,
         refetch: async () => { await Promise.all([list.refetch(), detail.refetch()]); },
     };
+}
+
+export function useRecipeDetail(fgSlug: string | null) {
+    const options = recipeQueries.detail(fgSlug ?? "");
+    return useQuery({
+        queryKey: options.queryKey,
+        queryFn: fgSlug === null ? skipToken : options.queryFn,
+    });
 }
 
 export function useFormRecipe() {
@@ -71,10 +78,10 @@ export function useActionRecipe() {
 
 export function useRecipeTableState() {
     const navigate = useNavigate({ from: ROUTE_PATH });
-    const search = useSearch({ from: ROUTE_ID }) as z.infer<typeof QueryFGRecipeSchema>;
+    const search = QueryFGRecipeSchema.parse(useSearch({ from: ROUTE_ID }));
     const patch = useCallback(
-        (next: Partial<z.infer<typeof QueryFGRecipeSchema>>) =>
-            navigate({ search: (prev) => ({ ...prev, ...next }) }),
+        (next: Partial<QueryFGRecipeDTO>) =>
+            navigate({ search: (prev) => QueryFGRecipeSchema.parse({ ...prev, ...next }) }),
         [navigate],
     );
 

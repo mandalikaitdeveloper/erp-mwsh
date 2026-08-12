@@ -107,12 +107,21 @@ describe("PO lifecycle dialogs", () => {
         expect(amendMock).not.toHaveBeenCalled();
     });
 
-    test("amend dialog submits the reason", async () => {
+    test("amend dialog submits the reason without an items key", async () => {
         amendMock.mockResolvedValue({ slug: "po-a" });
         render(<AmendDialog open={open} onOpenChange={setOpen} slug="po-a" version={3} />, { wrapper });
         fireEvent.change(screen.getByLabelText("Alasan"), { target: { value: "Tambah lead time" } });
         fireEvent.click(screen.getByRole("button", { name: "Simpan Amend" }));
         await waitFor(() => expect(amendMock).toHaveBeenCalled());
+
+        const [, body] = amendMock.mock.calls[0] as [string, Record<string, unknown>];
+        expect(body).toEqual({
+            expected_version: 3,
+            reason: "Tambah lead time",
+            expected_delivery_date: null,
+            notes: null,
+        });
+        expect("items" in body).toBe(false);
     });
 
     test("cancel dialog requires a reason", async () => {
@@ -138,6 +147,43 @@ describe("PO lifecycle dialogs", () => {
                     cancel_qty: 5,
                     allocation_cancellations: [],
                     manual_cancel_qty: 5,
+                }],
+            },
+        ));
+    });
+
+    test("cancel-all distributes allocation-first before spilling into manual", async () => {
+        cancelMock.mockResolvedValue({ slug: "po-a" });
+        const poWithAllocation: ResponsePurchaseOrderDTO = {
+            ...po,
+            items: [{
+                ...po.items[0]!,
+                open_qty: 7,
+                allocations: [{
+                    work_order_id: 501,
+                    month: 8,
+                    year: 2026,
+                    approved_qty: 5,
+                    allocated_qty: 5,
+                    cancelled_qty: 0,
+                    active_qty: 5,
+                }],
+            }],
+        };
+        render(<CancelDialog open={open} onOpenChange={setOpen} po={poWithAllocation} />, { wrapper });
+        fireEvent.change(screen.getByLabelText("Alasan"), { target: { value: "Kurangi WO" } });
+        fireEvent.click(screen.getByRole("checkbox", { name: /batalkan sisa \(7\)/i }));
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Cancel" }));
+        await waitFor(() => expect(cancelMock).toHaveBeenCalledWith(
+            "po-a",
+            {
+                expected_version: 3,
+                reason: "Kurangi WO",
+                cancellations: [{
+                    item_slug: "item-1",
+                    cancel_qty: 7,
+                    allocation_cancellations: [{ work_order_id: 501, cancel_qty: 5 }],
+                    manual_cancel_qty: 2,
                 }],
             },
         ));

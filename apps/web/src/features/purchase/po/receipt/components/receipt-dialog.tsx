@@ -1,10 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
+import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { Form } from "@/components/ui/form/main";
+import { DatePickerForm } from "@/components/ui/form/date-picker";
+import { InputForm } from "@/components/ui/form/input";
+import { TextareaForm } from "@/components/ui/form/text.area";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useQuery } from "@tanstack/react-query";
 import { warehouseQueries } from "@/features/warehouse/warehouse.queries";
 import { usePermissions } from "@/features/auth/use.permissions";
@@ -22,6 +27,11 @@ const receiptFormSchema = z.object({
         over_receipt_reason: z.string().trim().optional(),
     })).min(1),
 });
+type ReceiptVisualForm = {
+    warehouse_slug: string;
+    receipt_date: string;
+    notes: string;
+};
 
 const today = (): string => {
     const date = new Date();
@@ -58,6 +68,9 @@ export function ReceiptDialog({
     const [quantities, setQuantities] = useState<Record<string, string>>({});
     const [overReasons, setOverReasons] = useState<Record<string, string>>({});
     const [error, setError] = useState<string | null>(null);
+    const form = useForm<ReceiptVisualForm>({
+        defaultValues: { warehouse_slug: "", receipt_date: today(), notes: "" },
+    });
 
     useEffect(() => {
         if (!open) return;
@@ -65,10 +78,11 @@ export function ReceiptDialog({
         setWarehouseSlug("");
         setReceiptDate(today());
         setNotes("");
+        form.reset({ warehouse_slug: "", receipt_date: today(), notes: "" });
         setQuantities({});
         setOverReasons({});
         setError(null);
-    }, [open]);
+    }, [open, form]);
 
     const submit = () => {
         const items = openItems
@@ -123,31 +137,41 @@ export function ReceiptDialog({
                     </DialogDescription>
                 </DialogHeader>
                 <div className="flex max-h-[70vh] flex-col gap-4 overflow-y-auto pr-1">
+                    <Form methods={form} className="contents">
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                         <div>
                             <Label htmlFor="receipt-warehouse">{canReadWarehouse ? "Gudang RM" : "Slug gudang RM"}</Label>
                             {canReadWarehouse ? (
-                                <select
-                                    id="receipt-warehouse"
-                                    className="h-10 w-full rounded-md border border-input bg-card px-3 text-sm"
-                                    value={warehouseSlug}
-                                    onChange={(event) => setWarehouseSlug(event.target.value)}
-                                >
-                                    <option value="">Pilih gudang RAW_MATERIAL</option>
-                                    {(warehouses.data?.items ?? [])
-                                        .filter((warehouse) => warehouse.type.includes("RAW_MATERIAL"))
-                                        .map((warehouse) => (
-                                            <option key={warehouse.slug} value={warehouse.slug}>{warehouse.name}</option>
-                                        ))}
-                                </select>
+                                <Select value={warehouseSlug} onValueChange={setWarehouseSlug}>
+                                    <SelectTrigger id="receipt-warehouse" className="h-10 w-full bg-card text-sm" aria-label="Gudang RM">
+                                        <SelectValue placeholder="Pilih gudang RAW_MATERIAL" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {(warehouses.data?.items ?? [])
+                                            .filter((warehouse) => warehouse.type.includes("RAW_MATERIAL"))
+                                            .map((warehouse) => (
+                                                <SelectItem key={warehouse.slug} value={warehouse.slug}>{warehouse.name}</SelectItem>
+                                            ))}
+                                    </SelectContent>
+                                </Select>
                             ) : (
-                                <Input id="receipt-warehouse" value={warehouseSlug} onChange={(event) => setWarehouseSlug(event.target.value)} placeholder="warehouse-slug" />
+                                <InputForm
+                                    name="warehouse_slug"
+                                    control={form.control}
+                                    label="Slug gudang RM"
+                                    placeholder="warehouse-slug"
+                                    onChange={(event) => setWarehouseSlug(event.target.value)}
+                                />
                             )}
                         </div>
-                        <div>
-                            <Label htmlFor="receipt-date">Tanggal penerimaan</Label>
-                            <Input id="receipt-date" type="date" min={minReceiptDate()} max={today()} value={receiptDate} onChange={(event) => setReceiptDate(event.target.value)} />
-                        </div>
+                        <DatePickerForm
+                            name="receipt_date"
+                            control={form.control}
+                            label="Tanggal penerimaan"
+                            description={`Bulan aktif atau maksimal sejak ${minReceiptDate()}`}
+                            onChange={setReceiptDate}
+                            required
+                        />
                     </div>
 
                     {openItems.map((item) => {
@@ -182,10 +206,15 @@ export function ReceiptDialog({
                         );
                     })}
 
-                    <div>
-                        <Label htmlFor="receipt-notes">Catatan</Label>
-                        <Textarea id="receipt-notes" value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="Nomor surat jalan..." />
-                    </div>
+                    <TextareaForm
+                        name="notes"
+                        control={form.control}
+                        label="Catatan"
+                        placeholder="Nomor surat jalan..."
+                        maxLength={500}
+                        onChange={(event) => setNotes(event.target.value)}
+                    />
+                    </Form>
                     {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
                     {receipt.create.error && <p role="alert" className="text-xs text-destructive">{receipt.create.error.message}</p>}
                 </div>

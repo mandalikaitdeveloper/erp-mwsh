@@ -83,6 +83,14 @@ describe("receipt route auth matrix", () => {
     expect(res.status).toBe(403);
   });
 
+  test("reverse 401 without a token", async () => {
+    const res = await app.request(
+      "/api/app/purchase/po/receipts/prcv-route-receipt/reverse",
+      { method: "POST", headers: json("invalid"), body: JSON.stringify({ expected_version: 1, idempotency_key: crypto.randomUUID(), receipt_item_slug: "prcv-route-item", reason: "Batal" }) },
+    );
+    expect(res.status).toBe(401);
+  });
+
   test("reverse 403 without purchase:receipt:reverse", async () => {
     const res = await app.request(
       "/api/app/purchase/po/receipts/prcv-route-receipt/reverse",

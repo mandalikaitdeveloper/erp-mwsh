@@ -4,9 +4,9 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
+import { Form } from "@/components/ui/form/main";
+import { DatePickerForm } from "@/components/ui/form/date-picker";
+import { TextareaForm } from "@/components/ui/form/text.area";
 import { handleApiFormError } from "@/lib/utils/error";
 import { useActionPurchaseOrder } from "../../use.po";
 
@@ -47,7 +47,6 @@ export function AmendDialog({
                     reason: values.reason.trim(),
                     expected_delivery_date: values.expected_delivery_date || null,
                     notes: values.notes || null,
-                    items: [],
                 },
             },
             {
@@ -67,18 +66,20 @@ export function AmendDialog({
                         Pengurangan qty dilakukan lewat Cancel, bukan amend.
                     </DialogDescription>
                 </DialogHeader>
-                <form onSubmit={submit} className="flex flex-col gap-4">
-                    <div>
-                        <Label htmlFor="amend-reason">Alasan</Label>
-                        <Textarea id="amend-reason" {...form.register("reason")} placeholder="Alasan perubahan..." />
-                        {form.formState.errors.reason && (
-                            <p className="text-xs text-destructive">{form.formState.errors.reason.message}</p>
-                        )}
-                    </div>
-                    <div>
-                        <Label htmlFor="amend-date">Perkiraan Pengiriman (opsional)</Label>
-                        <Input id="amend-date" type="date" {...form.register("expected_delivery_date")} />
-                    </div>
+                <Form methods={form} onSubmit={submit} className="flex flex-col gap-4">
+                    <TextareaForm
+                        name="reason"
+                        control={form.control}
+                        label="Alasan"
+                        placeholder="Alasan perubahan..."
+                        error={form.formState.errors.reason}
+                        maxLength={500}
+                    />
+                    <DatePickerForm
+                        name="expected_delivery_date"
+                        control={form.control}
+                        label="Perkiraan Pengiriman (opsional)"
+                    />
                     <div className="flex items-center justify-end gap-2">
                         <Button type="button" variant="outline" size="sm" onClick={() => onOpenChange(false)}>
                             Batal
@@ -87,7 +88,7 @@ export function AmendDialog({
                             {amend.isPending ? "Memproses..." : "Simpan Amend"}
                         </Button>
                     </div>
-                </form>
+                </Form>
             </DialogContent>
         </Dialog>
     );

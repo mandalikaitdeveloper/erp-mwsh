@@ -12,9 +12,12 @@ export function SourceChoice({
     forecastAllowed: boolean;
 }) {
     return (
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-            <span className="text-sm font-semibold">Sumber PO</span>
-            <div className="flex items-center gap-2">
+        <div className="flex flex-col gap-3 rounded-md border border-border bg-muted/50 p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+                <p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Sumber PO</p>
+                <p className="text-xs text-muted-foreground">Pilih input manual atau tarik dari Forecast Work Order.</p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
                 <Button
                     type="button"
                     variant={mode === "manual" ? "default" : "outline"}

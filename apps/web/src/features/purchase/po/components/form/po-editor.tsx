@@ -1,17 +1,21 @@
-import { useMemo, useState } from "react";
-import { FormProvider, useForm } from "react-hook-form";
+import { useEffect, useMemo, useState } from "react";
+import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useSetAtom } from "jotai";
+import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
+import { Form } from "@/components/ui/form/main";
+import { EnhancedCreatableCombobox } from "@/components/ui/form/createable.combobox";
+import { DatePickerForm } from "@/components/ui/form/date-picker";
+import { TextareaForm } from "@/components/ui/form/text.area";
 import { Card, CardContent } from "@/components/ui/card";
 import { errorAtom } from "@/shared/store";
 import { handleApiFormError } from "@/lib/utils/error";
 import type { ApiClientError } from "@/lib/api";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { useFormPurchaseOrder } from "../../use.po";
+import { poQueries } from "../../po.queries";
+import { useSupplierQuery } from "@/features/suppliers/use.supplier";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
 import {
@@ -33,6 +37,54 @@ const defaultLine = (): PurchaseOrderFormValues["items"][number] => ({
     price_overridden: false,
 });
 
+/** One PO line per selected Work Order, allocation pre-filled to its remaining
+ * quantity (editable by the buyer afterwards) — see spec §7.1 step 4-9. */
+const lineFromWorkOrder = (row: WorkOrderSelection): PurchaseOrderFormValues["items"][number] => ({
+    rm_slug: row.rm_slug,
+    ordered_qty: row.remaining_qty > 0 ? row.remaining_qty : 0.01,
+    manual_qty: 0,
+    unit_price: row.preferred_supplier?.unit_price ?? 0.01,
+    override_reason: null,
+    allocations: [{ work_order_id: row.work_order_id, allocated_qty: row.remaining_qty > 0 ? row.remaining_qty : 0.01 }],
+    supplier_overridden: false,
+    price_overridden: false,
+});
+
+const buildDefaultValues = (initial?: ResponsePurchaseOrderDTO): PurchaseOrderFormValues => {
+    if (initial) {
+        return {
+            supplier_slug: initial.supplier.slug,
+            po_date: new Date(initial.po_date).toISOString(),
+            expected_version: initial.version,
+            notes: initial.notes,
+            items: initial.items.map((item) => ({
+                item_slug: item.slug,
+                rm_slug: item.rm.slug,
+                ordered_qty: item.ordered_qty,
+                manual_qty: item.manual_qty,
+                unit_price: item.unit_price,
+                expected_delivery_date: item.expected_delivery_date
+                    ? new Date(item.expected_delivery_date).toISOString()
+                    : null,
+                notes: item.notes,
+                override_reason: item.override_reason,
+                allocations: item.allocations.map((a) => ({
+                    work_order_id: a.work_order_id,
+                    allocated_qty: a.allocated_qty,
+                })),
+                supplier_overridden: false,
+                price_overridden: false,
+            })),
+        };
+    }
+    return {
+        supplier_slug: "",
+        po_date: new Date().toISOString(),
+        notes: null,
+        items: [defaultLine()],
+    };
+};
+
 export function PurchaseOrderEditor({
     initial,
     onSaved,
@@ -42,50 +94,46 @@ export function PurchaseOrderEditor({
 }) {
     const { create, replace } = useFormPurchaseOrder();
     const setError = useSetAtom(errorAtom);
+    const queryClient = useQueryClient();
     const { has } = usePermissions();
     const forecastAllowed = has(PERMISSIONS.forecastRm.read);
+    const { data: suppliers, isLoading: suppliersLoading, isError: suppliersError, refetch: refetchSuppliers } = useSupplierQuery({ take: 50 });
     const [mode, setMode] = useState<PurchaseOrderSourceMode>("manual");
     const [workOrders, setWorkOrders] = useState<WorkOrderSelection[]>([]);
+    const [conflict, setConflict] = useState(false);
+    const [reloading, setReloading] = useState(false);
+    // Authoritative `expected_version` for the next mutation. Starts from the
+    // `initial` prop but is bumped after a 409 reload so a resubmit does not
+    // immediately go stale again with the prop's original value.
+    const [knownVersion, setKnownVersion] = useState<number | undefined>(initial?.version);
 
-    const defaultValues = useMemo<PurchaseOrderFormValues>(() => {
-        if (initial) {
-            return {
-                supplier_slug: initial.supplier.slug,
-                po_date: new Date(initial.po_date).toISOString(),
-                expected_version: initial.version,
-                notes: initial.notes,
-                items: initial.items.map((item) => ({
-                    item_slug: item.slug,
-                    rm_slug: item.rm.slug,
-                    ordered_qty: item.ordered_qty,
-                    manual_qty: item.manual_qty,
-                    unit_price: item.unit_price,
-                    expected_delivery_date: item.expected_delivery_date
-                        ? new Date(item.expected_delivery_date).toISOString()
-                        : null,
-                    notes: item.notes,
-                    override_reason: item.override_reason,
-                    allocations: item.allocations.map((a) => ({
-                        work_order_id: a.work_order_id,
-                        allocated_qty: a.allocated_qty,
-                    })),
-                    supplier_overridden: false,
-                    price_overridden: false,
-                })),
-            };
-        }
-        return {
-            supplier_slug: "",
-            po_date: new Date().toISOString(),
-            notes: null,
-            items: [defaultLine()],
-        };
-    }, [initial]);
+    const defaultValues = useMemo<PurchaseOrderFormValues>(() => buildDefaultValues(initial), [initial]);
 
     const form = useForm<PurchaseOrderFormValues>({
-        resolver: zodResolver(PurchaseOrderFormSchema) as never,
+        resolver: zodResolver(PurchaseOrderFormSchema),
         defaultValues,
     });
+    const supplierOptions = suppliers.map((supplier) => ({
+        value: supplier.slug,
+        label: [supplier.code, supplier.name].filter(Boolean).join(" - "),
+    }));
+
+    // Selecting/deselecting Work Orders drives the line items directly so the
+    // "Dari Forecast Work Order" flow always submits real allocations instead
+    // of an inert summary sentence (Critical fix — spec §7.1/§8.4).
+    useEffect(() => {
+        if (mode !== "forecast" || initial) return;
+        if (workOrders.length === 0) {
+            form.setValue("items", [defaultLine()]);
+            return;
+        }
+        form.setValue("items", workOrders.map(lineFromWorkOrder));
+        const firstSupplier = workOrders[0]?.preferred_supplier?.slug;
+        if (firstSupplier && !form.getValues("supplier_slug")) {
+            form.setValue("supplier_slug", firstSupplier);
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [workOrders, mode, initial]);
 
     const addLine = () => {
         const items = form.getValues("items");
@@ -115,22 +163,42 @@ export function PurchaseOrderEditor({
             if (initial) {
                 await replace.mutateAsync({
                     slug: initial.slug,
-                    body: { ...payload, expected_version: initial.version },
+                    body: { ...payload, expected_version: knownVersion ?? initial.version },
                 });
             } else {
                 await create.mutateAsync(payload);
             }
             onSaved?.();
         } catch (error) {
+            const apiError = error as ApiClientError;
+            if (apiError.status === 409) {
+                setConflict(true);
+                return;
+            }
             if (!handleApiFormError(error, form.setError)) {
-                setError({ message: (error as ApiClientError).message || "Gagal menyimpan PO" });
+                setError({ message: apiError.message || "Gagal menyimpan PO" });
             }
         }
     };
 
+    // A stale `expected_version` never overwrites silently: refetch the
+    // current PO, reset the form to it, and let the buyer reapply their
+    // intended changes on top (spec §12.4 409 stale-version UX).
+    const reloadAfterConflict = async () => {
+        if (!initial) return;
+        setReloading(true);
+        try {
+            const fresh = await queryClient.fetchQuery(poQueries.detail(initial.slug));
+            form.reset(buildDefaultValues(fresh));
+            setKnownVersion(fresh.version);
+            setConflict(false);
+        } finally {
+            setReloading(false);
+        }
+    };
+
     return (
-        <FormProvider {...form}>
-            <form onSubmit={form.handleSubmit(onSubmit)} className="flex flex-col gap-5">
+        <Form methods={form} onSubmit={form.handleSubmit(onSubmit)} className="flex flex-col gap-5">
                 <Card className="rounded-md border-border shadow-none">
                     <CardContent className="flex flex-col gap-4 p-4 md:p-6">
                         {!initial && (
@@ -143,11 +211,16 @@ export function PurchaseOrderEditor({
 
                         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                             <div>
-                                <Label htmlFor="po-supplier">Supplier</Label>
-                                <Input
-                                    id="po-supplier"
-                                    {...form.register("supplier_slug")}
-                                    placeholder="supplier-slug"
+                                <EnhancedCreatableCombobox
+                                    name="supplier_slug"
+                                    label="Supplier"
+                                    placeholder="Pilih supplier dari master data"
+                                    options={supplierOptions}
+                                    isLoading={suppliersLoading}
+                                    isError={suppliersError}
+                                    refetch={refetchSuppliers}
+                                    allowCreate={false}
+                                    required
                                 />
                                 {form.formState.errors.supplier_slug && (
                                     <p className="text-xs text-destructive">
@@ -156,38 +229,34 @@ export function PurchaseOrderEditor({
                                 )}
                             </div>
                             <div>
-                                <Label htmlFor="po-date">Tanggal PO</Label>
-                                <Input
-                                    id="po-date"
-                                    type="date"
-                                    {...form.register("po_date")}
+                                <DatePickerForm
+                                    name="po_date"
+                                    control={form.control}
+                                    label="Tanggal PO"
+                                    error={form.formState.errors.po_date}
+                                    required
                                 />
-                                {form.formState.errors.po_date && (
-                                    <p className="text-xs text-destructive">
-                                        {form.formState.errors.po_date.message}
-                                    </p>
-                                )}
                             </div>
                         </div>
 
                         {mode === "forecast" && !initial && (
-                            <div className="rounded-md border border-border p-3">
+                            <div className="rounded-md border border-border bg-muted/40 p-3">
                                 <WorkOrderPicker onSelectionChange={setWorkOrders} />
                             </div>
                         )}
 
                         {workOrders.length > 0 && mode === "forecast" && (
                             <p className="text-xs text-muted-foreground">
-                                {workOrders.length} Work Order terpilih — jumlah total{" "}
+                                {workOrders.length} Work Order terpilih — sudah dibuat sebagai baris PO dengan{" "}
                                 <span className="font-mono">
                                     {workOrders.reduce((sum, w) => sum + w.remaining_qty, 0)}
                                 </span>{" "}
-                                akan di-alokasikan saat publish.
+                                unit teralokasi. Qty dan harga baris dapat diubah sebelum disimpan.
                             </p>
                         )}
 
                         <div className="flex flex-col gap-3">
-                            <Label>Baris PO</Label>
+                            <p className="text-[10px] font-extrabold uppercase text-muted-foreground">Baris PO</p>
                             {form.watch("items")?.map((_, index) => (
                                 <PoLineEditor
                                     key={index}
@@ -195,24 +264,46 @@ export function PurchaseOrderEditor({
                                     onRemove={form.watch("items").length > 1 ? () => removeLine(index) : undefined}
                                 />
                             ))}
-                            <Button type="button" variant="outline" size="sm" onClick={addLine}>
+                            <Button type="button" variant="outline" size="sm" className="w-fit" onClick={addLine}>
                                 + Tambah Baris
                             </Button>
                         </div>
 
-                        <div>
-                            <Label htmlFor="po-notes">Catatan</Label>
-                            <Textarea id="po-notes" {...form.register("notes")} placeholder="Opsional..." />
-                        </div>
+                        <TextareaForm
+                            name="notes"
+                            control={form.control}
+                            label="Catatan"
+                            placeholder="Opsional..."
+                            maxLength={500}
+                        />
                     </CardContent>
                 </Card>
 
+                {conflict && (
+                    <div role="alert" className="flex flex-col gap-2 rounded-md border border-warning/40 bg-warning/10 p-3 text-xs text-warning">
+                        <p className="font-semibold">Versi PO ini sudah berubah oleh pengguna lain.</p>
+                        <p>
+                            Data akan dimuat ulang ke versi terbaru dan formulir direset. Perubahan yang belum
+                            disimpan perlu diterapkan ulang setelah data terbaru dimuat.
+                        </p>
+                        <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            className="w-fit"
+                            onClick={reloadAfterConflict}
+                            disabled={reloading}
+                        >
+                            {reloading ? "Memuat ulang..." : "Muat Ulang Data"}
+                        </Button>
+                    </div>
+                )}
+
                 <div className="flex items-center justify-end gap-2">
-                    <Button type="submit" disabled={create.isPending || replace.isPending}>
+                    <Button type="submit" className="bg-success text-success-foreground hover:bg-success/90" disabled={create.isPending || replace.isPending || conflict}>
                         {initial ? "Simpan Perubahan" : "Simpan Draft"}
                     </Button>
                 </div>
-            </form>
-        </FormProvider>
+        </Form>
     );
 }

@@ -1,14 +1,17 @@
 import { useMemo, useState } from "react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
 import { useForecastRmWorkOrders } from "@/features/forecast/rm/use.rm";
 import type { ResponseForecastRmWorkOrderListItemDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 
-export type WorkOrderSelection = {
-    work_order_id: number;
-    approved_qty: number;
-    remaining_qty: number;
-};
+/**
+ * Full Work Order row selected by the buyer. Kept as the canonical Forecast
+ * RM row (not a reduced projection) so the PO editor has enough data
+ * (rm_slug, preferred supplier/price) to pre-fill a matching line item with
+ * a real `POWorkOrderAllocation` — see spec §7.1 and §8.4.
+ */
+export type WorkOrderSelection = ResponseForecastRmWorkOrderListItemDTO;
 
 export function WorkOrderPicker({
     onSelectionChange,
@@ -27,11 +30,7 @@ export function WorkOrderPicker({
         if (next.has(row.work_order_id)) {
             next.delete(row.work_order_id);
         } else {
-            next.set(row.work_order_id, {
-                work_order_id: row.work_order_id,
-                approved_qty: row.approved_qty,
-                remaining_qty: row.remaining_qty,
-            });
+            next.set(row.work_order_id, row);
         }
         setSelected(next);
         onSelectionChange(Array.from(next.values()));
@@ -50,7 +49,7 @@ export function WorkOrderPicker({
     return (
         <div className="flex flex-col gap-2">
             {rows.map((row) => (
-                <label
+                <Label
                     key={row.work_order_id}
                     className="flex items-center justify-between gap-3 rounded-md border border-border p-3"
                 >
@@ -71,7 +70,7 @@ export function WorkOrderPicker({
                     <span className="font-mono text-xs text-muted-foreground">
                         {row.coverage}
                     </span>
-                </label>
+                </Label>
             ))}
             <p className="text-xs text-muted-foreground">
                 Total tersedia: <span className="font-mono font-semibold">{totalRemaining}</span>

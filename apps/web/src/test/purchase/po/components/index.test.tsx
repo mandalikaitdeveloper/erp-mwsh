@@ -65,6 +65,16 @@ describe("PurchaseOrderListPage", () => {
         expect(await screen.findByText(/belum ada/i)).toBeDefined();
     });
 
+    test("keeps page controls visible when the PO list is empty", async () => {
+        listMock.mockResolvedValue({ items: [], total: 0, page: 1, take: 25, query: {} });
+        renderList();
+
+        expect(await screen.findByText(/belum ada/i)).toBeDefined();
+        expect(screen.getByRole("heading", { name: /purchase order/i })).toBeDefined();
+        expect(screen.getByPlaceholderText(/cari/i)).toBeDefined();
+        expect(screen.getByRole("link", { name: /buat po/i })).toBeDefined();
+    });
+
     test("renders an error state with retry on failure", async () => {
         listMock.mockRejectedValueOnce(new Error("Gagal memuat"));
         renderList();

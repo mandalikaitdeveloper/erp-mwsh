@@ -1,13 +1,15 @@
 import { useEffect, useState } from "react";
+import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
+import { Form } from "@/components/ui/form/main";
+import { TextareaForm } from "@/components/ui/form/text.area";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { useActionPurchaseReceipt } from "../use.receipt";
 
 const reasonSchema = z.string().trim().min(1, "Alasan reversal wajib diisi");
+type ReversalForm = { reason: string };
 type Receipt = ResponsePurchaseOrderDTO["receipts"][number];
 type ReceiptItem = Receipt["items"][number];
 
@@ -28,13 +30,15 @@ export function ReversalDialog({
     const [reason, setReason] = useState("");
     const [error, setError] = useState<string | null>(null);
     const [idempotencyKey, setIdempotencyKey] = useState(() => crypto.randomUUID());
+    const form = useForm<ReversalForm>({ defaultValues: { reason: "" } });
 
     useEffect(() => {
         if (!open) return;
         setReason("");
+        form.reset({ reason: "" });
         setError(null);
         setIdempotencyKey(crypto.randomUUID());
-    }, [open]);
+    }, [open, form]);
 
     const submit = () => {
         const parsed = reasonSchema.safeParse(reason);
@@ -79,11 +83,17 @@ export function ReversalDialog({
                             Receipt line ini sudah direversal oleh {item.reversed_by_item_slug ?? "line reversal lain"}.
                         </p>
                     )}
-                    <div>
-                        <Label htmlFor="reversal-reason">Alasan reversal</Label>
-                        <Textarea id="reversal-reason" value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Alasan koreksi..." />
-                    </div>
-                    {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
+                    <Form methods={form} className="contents">
+                        <TextareaForm
+                            name="reason"
+                            control={form.control}
+                            label="Alasan reversal"
+                            placeholder="Alasan koreksi..."
+                            maxLength={500}
+                            error={error ? { message: error } : undefined}
+                            onChange={(event) => setReason(event.target.value)}
+                        />
+                    </Form>
                     {action.reverse.error && <p role="alert" className="text-xs text-destructive">{action.reverse.error.message}</p>}
                 </div>
                 <div className="flex items-center justify-end gap-2">

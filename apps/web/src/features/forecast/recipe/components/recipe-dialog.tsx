@@ -13,7 +13,7 @@ import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
 import { handleApiFormError } from "@/lib/utils/error";
 import { RequestFGRecipeSchema, type RequestFGRecipeDTO } from "@erp/shared/forecast/recipe/recipe.schema";
-import { useRecipe, useFormRecipe } from "../use.recipe";
+import { useRecipeDetail, useFormRecipe } from "../use.recipe";
 import { RecipeItemRow, RECIPE_ITEM_GRID } from "./recipe-item-row";
 
 interface Props {
@@ -24,7 +24,7 @@ interface Props {
 }
 
 export function RecipeDialog({ fgSlug, fgName, open, onOpenChange }: Props) {
-    const { recipe } = useRecipe(undefined, open ? fgSlug : undefined);
+    const { data: recipe } = useRecipeDetail(open ? fgSlug : null);
     const { upsert } = useFormRecipe();
     const { has } = usePermissions();
     const canWrite = has(PERMISSIONS.forecastRecipe.write);

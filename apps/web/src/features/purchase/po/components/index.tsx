@@ -23,10 +23,14 @@ export { PurchaseOrderEditPage } from "./po-edit-lazy";
 
 export function PurchaseOrderEmptyState() {
     return (
-        <div className="flex flex-col items-center justify-center gap-3 py-16 text-center">
-            <FileText className="h-10 w-10 text-muted-foreground" aria-hidden />
-            <p className="text-sm font-semibold text-muted-foreground">Belum ada Purchase Order</p>
-            <p className="text-xs text-muted-foreground/70">Buat PO baru atau sesuaikan filter.</p>
+        <div className="flex flex-col items-center justify-center gap-3 px-4 py-16 text-center">
+            <div className="rounded-md bg-primary/10 p-3 ring-1 ring-primary/20">
+                <FileText className="size-6 text-primary" aria-hidden />
+            </div>
+            <div className="space-y-1">
+                <p className="text-sm font-bold text-foreground">Belum ada Purchase Order</p>
+                <p className="text-xs text-muted-foreground">Buat PO baru atau sesuaikan filter.</p>
+            </div>
         </div>
     );
 }
@@ -66,7 +70,6 @@ export function PurchaseOrderListPage() {
 
     if (isLoading || isFetching) return <PurchaseOrderListSkeleton />;
     if (isError) return <PurchaseOrderListError onRetry={refetch} />;
-    if (rows.length === 0) return <PurchaseOrderEmptyState />;
 
     return (
         <div className="flex w-full flex-col gap-5">
@@ -93,21 +96,27 @@ export function PurchaseOrderListPage() {
 
             <Card className="rounded-md border-border shadow-none">
                 <CardContent className="p-0">
-                    <div className="hidden lg:block">
-                        <PurchaseOrderListTable
-                            rows={rows}
-                            total={total}
-                            page={table.page}
-                            pageSize={table.take}
-                            onPageChange={table.setPage}
-                            onPageSizeChange={table.setTake}
-                        />
-                    </div>
-                    <div className="grid gap-3 p-4 lg:hidden">
-                        {rows.map((po) => (
-                            <PurchaseOrderListCard key={po.slug} po={po} />
-                        ))}
-                    </div>
+                    {rows.length === 0 ? (
+                        <PurchaseOrderEmptyState />
+                    ) : (
+                        <>
+                            <div className="hidden lg:block">
+                                <PurchaseOrderListTable
+                                    rows={rows}
+                                    total={total}
+                                    page={table.page}
+                                    pageSize={table.take}
+                                    onPageChange={table.setPage}
+                                    onPageSizeChange={table.setTake}
+                                />
+                            </div>
+                            <div className="grid gap-3 p-4 lg:hidden">
+                                {rows.map((po) => (
+                                    <PurchaseOrderListCard key={po.slug} po={po} />
+                                ))}
+                            </div>
+                        </>
+                    )}
                 </CardContent>
             </Card>
         </div>

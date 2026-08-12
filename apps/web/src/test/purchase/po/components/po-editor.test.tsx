@@ -3,17 +3,35 @@ import { describe, test, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
+import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+
+class ResizeObserverMock {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+}
+vi.stubGlobal("ResizeObserver", ResizeObserverMock);
 
 const createDraftMock = vi.fn();
 const replaceDraftMock = vi.fn();
+const detailMock = vi.fn();
 const listWorkOrdersMock = vi.fn();
+const listSuppliersMock = vi.fn();
+const listRmMock = vi.fn();
 
 vi.mock("@/features/purchase/po/po.service", () => ({
     createDraft: (...args: unknown[]) => createDraftMock(...args),
     replaceDraft: (...args: unknown[]) => replaceDraftMock(...args),
+    detail: (...args: unknown[]) => detailMock(...args),
 }));
 vi.mock("@/features/forecast/rm/rm.service", () => ({
     listWorkOrders: (...args: unknown[]) => listWorkOrdersMock(...args),
+}));
+vi.mock("@/features/suppliers/supplier.service", () => ({
+    list: (...args: unknown[]) => listSuppliersMock(...args),
+}));
+vi.mock("@/features/inventory/rm/rm.service", () => ({
+    list: (...args: unknown[]) => listRmMock(...args),
 }));
 vi.mock("@tanstack/react-router", () => ({
     Link: ({ children }: { children: ReactNode }) => <a>{children}</a>,
@@ -28,7 +46,7 @@ vi.mock("jotai", async (importOriginal) => {
 import { PurchaseOrderEditor } from "@/features/purchase/po/components/form/po-editor";
 
 function wrapper({ children }: { children: ReactNode }) {
-    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 0, gcTime: 0 } } });
     return <QueryClientProvider client={qc}>{children}</QueryClientProvider>;
 }
 
@@ -36,9 +54,33 @@ describe("PurchaseOrderEditor", () => {
     beforeEach(() => {
         createDraftMock.mockReset();
         replaceDraftMock.mockReset();
+        detailMock.mockReset();
         listWorkOrdersMock.mockReset();
+        listSuppliersMock.mockReset();
+        listRmMock.mockReset();
         listWorkOrdersMock.mockResolvedValue({ items: [], total: 0, page: 1, take: 100, query: {} });
+        listSuppliersMock.mockResolvedValue({
+            items: [{ slug: "sup-a", code: "SUP-A", name: "Supplier A" }],
+            total: 1,
+            page: 1,
+            take: 50,
+            query: {},
+        });
+        listRmMock.mockResolvedValue({
+            items: [{ slug: "rm-a", barcode: "RM-A", name: "RM A", unit: "KG" }],
+            total: 1,
+            page: 1,
+            take: 50,
+            query: {},
+        });
     });
+
+    async function chooseCombobox(name: RegExp, option: RegExp) {
+        await waitFor(() => expect(listSuppliersMock).toHaveBeenCalled());
+        await waitFor(() => expect(listRmMock).toHaveBeenCalled());
+        fireEvent.click(await screen.findByRole("combobox", { name }));
+        fireEvent.click(await screen.findByText(option));
+    }
 
     test("renders Manual and Dari Forecast Work Order source choices", () => {
         render(<PurchaseOrderEditor />, { wrapper });
@@ -50,8 +92,10 @@ describe("PurchaseOrderEditor", () => {
         createDraftMock.mockResolvedValue({ slug: "po-1" });
         render(<PurchaseOrderEditor />, { wrapper });
 
-        fireEvent.change(screen.getByLabelText(/^supplier$/i), { target: { value: "sup-a" } });
-        fireEvent.change(screen.getByPlaceholderText("rm-slug"), { target: { value: "rm-a" } });
+        expect(screen.queryByPlaceholderText("supplier-slug")).toBeNull();
+        expect(screen.queryByPlaceholderText("rm-slug")).toBeNull();
+        await chooseCombobox(/^supplier$/i, /Supplier A/i);
+        await chooseCombobox(/^rm$/i, /RM A/i);
         fireEvent.change(screen.getAllByLabelText(/^qty order$/i)[0]!, { target: { value: "10" } });
         fireEvent.change(screen.getAllByLabelText(/^manual qty$/i)[0]!, { target: { value: "10" } });
         fireEvent.change(screen.getAllByLabelText(/^harga satuan$/i)[0]!, { target: { value: "1000" } });
@@ -64,8 +108,8 @@ describe("PurchaseOrderEditor", () => {
         createDraftMock.mockResolvedValue({ slug: "po-1" });
         render(<PurchaseOrderEditor />, { wrapper });
 
-        fireEvent.change(screen.getByLabelText(/^supplier$/i), { target: { value: "sup-a" } });
-        fireEvent.change(screen.getByPlaceholderText("rm-slug"), { target: { value: "rm-a" } });
+        await chooseCombobox(/^supplier$/i, /Supplier A/i);
+        await chooseCombobox(/^rm$/i, /RM A/i);
         fireEvent.change(screen.getAllByLabelText(/^qty order$/i)[0]!, { target: { value: "12" } });
         fireEvent.change(screen.getAllByLabelText(/^manual qty$/i)[0]!, { target: { value: "10" } });
         fireEvent.change(screen.getAllByLabelText(/^harga satuan$/i)[0]!, { target: { value: "1000" } });
@@ -79,5 +123,127 @@ describe("PurchaseOrderEditor", () => {
         render(<PurchaseOrderEditor />, { wrapper });
         fireEvent.click(screen.getByRole("button", { name: /tambah baris/i }));
         expect(screen.getAllByText(/baris \d/i).length).toBeGreaterThan(1);
+    });
+
+    test("selecting a Work Order pre-fills a line item with a real allocation", async () => {
+        createDraftMock.mockResolvedValue({ slug: "po-1" });
+        listWorkOrdersMock.mockResolvedValue({
+            items: [{
+                work_order_id: 501,
+                rm_slug: "rm-a",
+                rm_code: "RM-A",
+                rm_name: "RM A",
+                uom: "KG",
+                month: 8,
+                year: 2026,
+                status: "APPROVED",
+                approved_qty: 100,
+                draft_reserved_qty: 0,
+                ordered_covered_qty: 0,
+                reserved_qty: 0,
+                remaining_qty: 100,
+                coverage: "OPEN",
+                preferred_supplier: {
+                    slug: "sup-a",
+                    code: "SUP-A",
+                    name: "Supplier A",
+                    currency: "IDR",
+                    unit_price: 5000,
+                    min_buy: null,
+                    lead_time: null,
+                },
+            }],
+            total: 1,
+            page: 1,
+            take: 100,
+            query: {},
+        });
+        render(<PurchaseOrderEditor />, { wrapper });
+
+        fireEvent.click(screen.getByRole("button", { name: "Dari Forecast Work Order" }));
+        const checkbox = await screen.findByRole("checkbox", { name: /pilih work order rm a 8\/2026/i });
+        fireEvent.click(checkbox);
+
+        expect((await screen.findByRole("combobox", { name: /^rm$/i })).textContent).toMatch(/RM A/i);
+
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Draft" }));
+        await waitFor(() => expect(createDraftMock).toHaveBeenCalledTimes(1));
+
+        const [body] = createDraftMock.mock.calls[0] as [{
+            supplier_slug: string;
+            items: Array<{ rm_slug: string; allocations: Array<{ work_order_id: number; allocated_qty: number }> }>;
+        }];
+        expect(body.supplier_slug).toBe("sup-a");
+        expect(body.items).toHaveLength(1);
+        expect(body.items[0]!.rm_slug).toBe("rm-a");
+        expect(body.items[0]!.allocations).toEqual([{ work_order_id: 501, allocated_qty: 100 }]);
+    });
+
+    test("a 409 on save blocks overwrite and lets the buyer reload before reapplying changes", async () => {
+        const initial: ResponsePurchaseOrderDTO = {
+            slug: "po-edit",
+            po_number: null,
+            supplier: { slug: "sup-a", code: "SUP-A", name: "Supplier A" },
+            source: "MANUAL",
+            status: "DRAFT",
+            currency: "IDR",
+            exchange_rate: 1,
+            exchange_rate_date: null,
+            version: 3,
+            po_date: new Date("2026-08-11T00:00:00.000Z"),
+            expected_delivery_date: null,
+            notes: null,
+            total_amount: 1000,
+            total_amount_idr: 1000,
+            ordered_by: null,
+            ordered_at: null,
+            cancelled_by: null,
+            cancelled_at: null,
+            created_by: "a@test.local",
+            updated_by: "a@test.local",
+            created_at: new Date("2026-08-11T00:00:00.000Z"),
+            updated_at: new Date("2026-08-11T00:00:00.000Z"),
+            items: [{
+                slug: "item-1",
+                rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" },
+                ordered_qty: 10,
+                net_received_qty: 0,
+                cancelled_qty: 0,
+                open_qty: 10,
+                manual_qty: 10,
+                unit_price: 1000,
+                line_total: 10000,
+                line_total_idr: 10000,
+                expected_delivery_date: null,
+                notes: null,
+                override_reason: null,
+                allocations: [],
+            }],
+            receipts: [],
+            timeline: [],
+        };
+        const fresh: ResponsePurchaseOrderDTO = { ...initial, version: 4, notes: "Diperbarui pengguna lain" };
+
+        replaceDraftMock.mockRejectedValueOnce(Object.assign(new Error("Versi PO sudah berubah"), { status: 409 }));
+        detailMock.mockResolvedValue(fresh);
+
+        render(<PurchaseOrderEditor initial={initial} />, { wrapper });
+
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
+        await waitFor(() => expect(replaceDraftMock).toHaveBeenCalledTimes(1));
+        expect(await screen.findByRole("alert")).toBeDefined();
+        expect((screen.getByRole("button", { name: "Simpan Perubahan" }) as HTMLButtonElement).disabled).toBe(true);
+
+        fireEvent.click(screen.getByRole("button", { name: "Muat Ulang Data" }));
+        await waitFor(() => expect(detailMock).toHaveBeenCalledWith("po-edit"));
+        await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+        expect((screen.getByRole("button", { name: "Simpan Perubahan" }) as HTMLButtonElement).disabled).toBe(false);
+
+        replaceDraftMock.mockResolvedValueOnce({ slug: "po-edit" });
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
+        await waitFor(() => expect(replaceDraftMock).toHaveBeenCalledTimes(2));
+
+        const [, secondBody] = replaceDraftMock.mock.calls[1] as [string, { expected_version: number }];
+        expect(secondBody.expected_version).toBe(4);
     });
 });

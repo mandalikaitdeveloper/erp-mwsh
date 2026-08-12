@@ -9,28 +9,28 @@ export function PurchaseOrderListCard({ po }: { po: ResponsePurchaseOrderListRow
                 <Link
                     to="/purchase/po/$slug"
                     params={{ slug: po.slug }}
-                    className="font-mono text-xs font-semibold text-info hover:underline"
+                    className="font-mono text-xs font-bold text-info hover:underline"
                 >
                     {po.po_number ?? "Draft"}
                 </Link>
                 <PurchaseOrderStatusBadge status={po.status} />
             </div>
-            <p className="mt-1 text-sm font-medium">{po.supplier.name}</p>
+            <p className="mt-1 text-sm font-bold text-foreground">{po.supplier.name}</p>
             <p className="text-xs text-muted-foreground">
                 {new Date(po.po_date).toLocaleDateString("id-ID")} · {po.item_count} item
             </p>
             <dl className="mt-3 grid grid-cols-3 gap-2 text-center">
-                <div>
-                    <dt className="text-[10px] text-muted-foreground">Order</dt>
-                    <dd className="font-mono text-xs">{po.ordered_qty}</dd>
+                <div className="rounded-md border border-border bg-muted/40 p-2">
+                    <dt className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Order</dt>
+                    <dd className="font-mono text-xs font-bold text-foreground">{po.ordered_qty}</dd>
                 </div>
-                <div>
-                    <dt className="text-[10px] text-muted-foreground">Terima</dt>
-                    <dd className="font-mono text-xs">{po.net_received_qty}</dd>
+                <div className="rounded-md border border-border bg-muted/40 p-2">
+                    <dt className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Terima</dt>
+                    <dd className="font-mono text-xs font-bold text-foreground">{po.net_received_qty}</dd>
                 </div>
-                <div>
-                    <dt className="text-[10px] text-muted-foreground">Open</dt>
-                    <dd className="font-mono text-xs font-semibold">{po.open_qty}</dd>
+                <div className="rounded-md border border-info/25 bg-info/10 p-2">
+                    <dt className="text-[10px] font-black uppercase tracking-widest text-info">Open</dt>
+                    <dd className="font-mono text-xs font-bold text-info">{po.open_qty}</dd>
                 </div>
             </dl>
         </article>

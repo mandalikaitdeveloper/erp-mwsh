@@ -16,6 +16,7 @@ import {
     orderPurchaseOrder,
     replaceDraft,
 } from "../../../modules/application/purchase/po/po.service.js";
+import * as receiptService from "../../../modules/application/purchase/po/receipt/receipt.service.js";
 
 describe("Purchase domain invariants", () => {
     test("derives source and lifecycle status", () => {
@@ -44,12 +45,15 @@ const ACTOR = "po-service@test.local";
 
 let supplierId = 0;
 let workOrderId = 0;
+let warehouseId = "";
 
 async function cleanupPurchaseFixtures() {
     await prisma.supplierMaterial.deleteMany({ where: { raw_material_id: RM_ID } });
     if (supplierId) {
         await prisma.purchaseReceiptItem.deleteMany({ where: { po_item: { rm_id: RM_ID } } });
         await prisma.purchaseReceipt.deleteMany({ where: { po: { supplier_id: supplierId } } });
+        await prisma.stockMovement.deleteMany({ where: { entity_id: RM_ID } });
+        await prisma.rMStock.deleteMany({ where: { rm_id: RM_ID } });
         await prisma.purchaseOrderChange.deleteMany({ where: { po: { supplier_id: supplierId } } });
         await prisma.pOWorkOrderAllocation.deleteMany({ where: { po_item: { rm_id: RM_ID } } });
         await prisma.purchaseOrderItem.deleteMany({ where: { rm_id: RM_ID } });
@@ -61,6 +65,10 @@ async function cleanupPurchaseFixtures() {
     if (workOrderId) {
         await prisma.rMWorkOrder.deleteMany({ where: { id: workOrderId } });
         workOrderId = 0;
+    }
+    if (warehouseId) {
+        await prisma.warehouse.deleteMany({ where: { id: warehouseId } });
+        warehouseId = "";
     }
     await prisma.rawMaterial.deleteMany({ where: { id: RM_ID } });
 }
@@ -159,6 +167,36 @@ describe("Purchase Order draft lifecycle", () => {
             expected_version: 99,
             items: [{ rm_slug: RM_SLUG, ordered_qty: 50, manual_qty: 50, unit_price: 1000, allocations: [] }],
         }, ACTOR)).rejects.toMatchObject({ statusCode: 409 });
+    });
+
+    test("forces exchange_rate=1 and exchange_rate_date=null for IDR on create, ignoring client values", async () => {
+        const result = await createDraft({
+            supplier_slug: "po-svc-supplier",
+            po_date: new Date("2026-08-11T00:00:00.000Z"),
+            exchange_rate: 15800,
+            exchange_rate_date: new Date("2026-08-01T00:00:00.000Z"),
+            items: [{ rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 40, unit_price: 1000, allocations: [] }],
+        }, ACTOR);
+        expect(result.exchange_rate).toBe(1);
+        expect(result.exchange_rate_date).toBeNull();
+    });
+
+    test("forces exchange_rate=1 and exchange_rate_date=null for IDR on replace, ignoring client values", async () => {
+        const created = await createDraft({
+            supplier_slug: "po-svc-supplier",
+            po_date: new Date("2026-08-11T00:00:00.000Z"),
+            items: [{ rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 40, unit_price: 1000, allocations: [] }],
+        }, ACTOR);
+        const replaced = await replaceDraft(created.slug, {
+            supplier_slug: "po-svc-supplier",
+            po_date: new Date("2026-08-11T00:00:00.000Z"),
+            expected_version: 1,
+            exchange_rate: 15800,
+            exchange_rate_date: new Date("2026-08-01T00:00:00.000Z"),
+            items: [{ rm_slug: RM_SLUG, ordered_qty: 50, manual_qty: 50, unit_price: 1000, allocations: [] }],
+        }, ACTOR);
+        expect(replaced.exchange_rate).toBe(1);
+        expect(replaced.exchange_rate_date).toBeNull();
     });
 
     test("rejects deleting a non-draft and rejects deleting a draft at a stale version", async () => {
@@ -260,6 +298,49 @@ describe("Purchase Order amend and cancel", () => {
         expect(amended.items[0]).toMatchObject({ ordered_qty: 50, open_qty: 50 });
         const record = await prisma.purchaseOrder.findFirstOrThrow({ where: { slug: po.slug }, include: { changes: true } });
         expect(record.changes.some((c) => c.type === "AMENDED")).toBe(true);
+    });
+
+    test("forces exchange_rate=1 and exchange_rate_date=null for IDR on amend, ignoring client values", async () => {
+        const po = await orderedDraft();
+        const amended = await amendPurchaseOrder(po.slug, {
+            expected_version: po.version,
+            reason: "Uji pemaksaan exchange rate IDR",
+            exchange_rate: 15800,
+            exchange_rate_date: new Date("2026-08-01T00:00:00.000Z"),
+            items: [{ item_slug: po.itemSlug, ordered_qty: 50, manual_qty: 50, unit_price: 1000, allocations: [] }],
+        }, ACTOR);
+        expect(amended.exchange_rate).toBe(1);
+        expect(amended.exchange_rate_date).toBeNull();
+    });
+
+    test("amend that increases quantity beyond net-received reopens a RECEIVED PO", async () => {
+        const po = await orderedDraft();
+        const warehouse = await prisma.warehouse.create({
+            data: { slug: "po-svc-warehouse", name: "PO Service Warehouse", type: ["RAW_MATERIAL"], updated_by: ACTOR },
+        });
+        warehouseId = warehouse.id;
+
+        const receipt = await receiptService.createReceipt(po.slug, {
+            expected_version: po.version,
+            idempotency_key: crypto.randomUUID(),
+            warehouse_slug: warehouse.slug,
+            receipt_date: new Date(),
+            items: [{ po_item_slug: po.itemSlug, qty: 40 }],
+            notes: null,
+        }, ACTOR);
+        const receivedPo = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: po.slug } });
+        expect(receivedPo.status).toBe("RECEIVED");
+        expect(receivedPo.version).toBe(receipt.po_version);
+
+        const amended = await amendPurchaseOrder(po.slug, {
+            expected_version: receivedPo.version,
+            reason: "Menambah quantity setelah barang diterima penuh",
+            items: [{ item_slug: po.itemSlug, ordered_qty: 60, manual_qty: 60, unit_price: 1000, allocations: [] }],
+        }, ACTOR);
+        expect(amended.status).toBe("PARTIALLY_RECEIVED");
+        expect(amended.items[0]).toMatchObject({ ordered_qty: 60, net_received_qty: 40, open_qty: 20 });
+        const record = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: po.slug } });
+        expect(record.status).toBe("PARTIALLY_RECEIVED");
     });
 
     test("rejects reducing ordered quantity during amend", async () => {

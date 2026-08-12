@@ -28,6 +28,7 @@ type EnhancedCreatableComboboxProps = {
     required?: boolean;
     /** Callback ketika user mengetik di search input — untuk server-side search */
     onSearchChange?: (value: string) => void;
+    allowCreate?: boolean;
 };
 
 export function EnhancedCreatableCombobox({
@@ -42,6 +43,7 @@ export function EnhancedCreatableCombobox({
     setSelectedId,
     required = false,
     onSearchChange,
+    allowCreate = true,
 }: EnhancedCreatableComboboxProps) {
     const { field, fieldState } = useController({ name });
     const [open, setOpen] = useState(false);
@@ -98,6 +100,7 @@ export function EnhancedCreatableCombobox({
                     <Button
                         variant="outline"
                         role="combobox"
+                        aria-label={label}
                         aria-expanded={open}
                         disabled={isLoading} // Menambahkan properti disabled saat isLoading
                         className="w-full justify-between border-border shadow-none h-9 text-sm focus:ring-1 focus:ring-primary/40 font-medium"
@@ -126,7 +129,7 @@ export function EnhancedCreatableCombobox({
                                 onSearchChange?.(val);
                             }}
                         />
-                        {searchValue && !hasMatchingOption && (
+                        {allowCreate && searchValue && !hasMatchingOption && (
                             <CommandGroup>
                                 <CommandItem value={searchValue} onSelect={handleCreate}>
                                     <Plus className="mr-2 h-4 w-4" />
