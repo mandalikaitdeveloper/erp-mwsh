@@ -1,4 +1,128 @@
-export { PurchaseOrderListPage } from "./po-list-lazy";
+import { useMemo } from "react";
+import { Link } from "@tanstack/react-router";
+import { Search, Plus, AlertTriangle, FileText } from "lucide-react";
+import { usePageTitle } from "@/components/providers/page-title";
+import { Card, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
+import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
+import { usePurchaseOrderQuery, usePurchaseOrderTableState } from "../use.po";
+import { usePermissions } from "@/features/auth/use.permissions";
+import { PERMISSIONS } from "@/shared/permissions";
+import { PurchaseOrderStatusBadge } from "./po-status-badge";
+import { PurchaseOrderListTable } from "./po-list-table";
+import { PurchaseOrderListCard } from "./po-list-card";
+import { PurchaseOrderFilters } from "./po-filters";
+import type { PurchaseOrderTableState } from "../use.po";
+import type { ResponsePurchaseOrderListRowDTO } from "../po.service";
+
 export { PurchaseOrderCreatePage } from "./po-create-lazy";
 export { PurchaseOrderDetailPage } from "./po-detail-lazy";
 export { PurchaseOrderEditPage } from "./po-edit-lazy";
+
+export function PurchaseOrderEmptyState() {
+    return (
+        <div className="flex flex-col items-center justify-center gap-3 py-16 text-center">
+            <FileText className="h-10 w-10 text-muted-foreground" aria-hidden />
+            <p className="text-sm font-semibold text-muted-foreground">Belum ada Purchase Order</p>
+            <p className="text-xs text-muted-foreground/70">Buat PO baru atau sesuaikan filter.</p>
+        </div>
+    );
+}
+
+export function PurchaseOrderListError({ onRetry }: { onRetry: () => void }) {
+    return (
+        <div className="flex flex-col items-center justify-center gap-3 py-16 text-center">
+            <AlertTriangle className="h-10 w-10 text-destructive" aria-hidden />
+            <p className="text-sm font-semibold">Gagal memuat daftar PO</p>
+            <Button variant="outline" size="sm" onClick={onRetry}>
+                Coba lagi
+            </Button>
+        </div>
+    );
+}
+
+export function PurchaseOrderListSkeleton() {
+    return <TableSkeleton />;
+}
+
+export function PurchaseOrderListPage() {
+    usePageTitle("Purchase Order");
+    const table = usePurchaseOrderTableState({
+        searchValues: {},
+        onPatch: () => undefined,
+    });
+    const { data, meta, isLoading, isError, isFetching, refetch } = usePurchaseOrderQuery(table.queryParams);
+    const { has } = usePermissions();
+    const canCreate = has(PERMISSIONS.purchase.poCreate);
+
+    const rows = useMemo(() => (data ?? []) as ResponsePurchaseOrderListRowDTO[], [data]);
+    const total = meta?.total ?? 0;
+
+    if (isLoading || isFetching) return <PurchaseOrderListSkeleton />;
+    if (isError) return <PurchaseOrderListError onRetry={refetch} />;
+    if (rows.length === 0) return <PurchaseOrderEmptyState />;
+
+    return (
+        <div className="flex w-full flex-col gap-5">
+            <div className="flex flex-col gap-1 md:flex-row md:items-center md:justify-between">
+                <div>
+                    <h1 className="text-2xl font-bold tracking-tight bg-linear-to-r from-primary to-primary/60 bg-clip-text text-transparent uppercase">
+                        Purchase Order
+                    </h1>
+                    <p className="text-sm text-muted-foreground font-medium">
+                        Kelola komitmen pembelian ke supplier.
+                    </p>
+                </div>
+                {canCreate && (
+                    <Button size="sm" asChild className="font-bold">
+                        <Link to="/purchase/po/create">
+                            <Plus className="mr-1.5 h-4 w-4" aria-hidden />
+                            Buat PO
+                        </Link>
+                    </Button>
+                )}
+            </div>
+
+            <PurchaseOrderFilters table={table} />
+
+            <Card className="rounded-md border-border shadow-none">
+                <CardContent className="p-0">
+                    <div className="hidden lg:block">
+                        <PurchaseOrderListTable
+                            rows={rows}
+                            total={total}
+                            page={table.page}
+                            pageSize={table.take}
+                            onPageChange={table.setPage}
+                            onPageSizeChange={table.setTake}
+                        />
+                    </div>
+                    <div className="grid gap-3 p-4 lg:hidden">
+                        {rows.map((po) => (
+                            <PurchaseOrderListCard key={po.slug} po={po} />
+                        ))}
+                    </div>
+                </CardContent>
+            </Card>
+        </div>
+    );
+}
+
+export { PurchaseOrderStatusBadge };
+
+export function PurchaseOrderSearch({ table }: { table: PurchaseOrderTableState }) {
+    return (
+        <InputGroup>
+            <InputGroupAddon>
+                <Search className="h-4 w-4" aria-hidden />
+            </InputGroupAddon>
+            <InputGroupInput
+                placeholder="Cari nomor / RM..."
+                value={table.search}
+                onChange={(e) => table.setSearch(e.target.value)}
+                aria-label="Cari Purchase Order"
+            />
+        </InputGroup>
+    );
+}
