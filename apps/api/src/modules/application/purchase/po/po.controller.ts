@@ -24,6 +24,13 @@ export const detailHandler = async (c: Context) => {
     return sendSuccess(c, await poService.detail(slug), 200);
 };
 
+export const getOpenByRmHandler = async (c: Context) => {
+    const { rm_slug } = getValidated<
+        Required<Pick<ParamPurchaseOrderDTO, "rm_slug">>
+    >(c, "param");
+    return sendSuccess(c, await poService.getOpenByRm(rm_slug), 200);
+};
+
 export const createDraftHandler = async (c: Context) => {
     const body = getValidated<PurchaseOrderDraftInput>(c, "json");
     const actorEmail = (c.get("user") as RequestUser).email;

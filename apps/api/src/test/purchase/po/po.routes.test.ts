@@ -1,5 +1,6 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { z } from "zod";
+import { Prisma } from "@prisma/client";
 import app from "../../../app.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import prisma from "../../../config/prisma.js";
@@ -7,6 +8,7 @@ import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../setup.js";
 import {
     QueryPurchaseOrderSchema,
     ResponsePurchaseOrderListRowSchema,
+    ResponsePurchaseOrderOpenByRmSchema,
     ResponsePurchaseOrderSchema,
 } from "@erp/shared/purchase/po/po.schema";
 
@@ -16,6 +18,7 @@ let readToken: string;
 let createToken: string;
 let orderToken: string;
 let createOrderToken: string;
+let forecastOnlyToken: string;
 
 const ACTOR = "po-route@test.local";
 const RM_ID = "rm-po-route-001";
@@ -46,6 +49,7 @@ const endpointAuthCases = [
     { name: "order", path: () => `/api/app/purchase/po/po-route-detail-a/order`, method: "PATCH" as const, body: () => JSON.stringify({ expected_version: 1 }), denied: () => createToken },
     { name: "amend", path: () => `/api/app/purchase/po/po-route-detail-a/amend`, method: "PATCH" as const, body: () => JSON.stringify({ expected_version: 2, reason: "Tambah qty", items: [{ item_slug: "po-route-item-a", rm_slug: RM_SLUG, ordered_qty: 50, manual_qty: 50, unit_price: 1000, allocations: [] }] }), denied: () => createToken },
     { name: "cancel", path: () => `/api/app/purchase/po/po-route-detail-a/cancel`, method: "PATCH" as const, body: () => JSON.stringify({ expected_version: 2, reason: "Batal", cancellations: [{ item_slug: "po-route-item-a", cancel_qty: 10, allocation_cancellations: [], manual_cancel_qty: 10 }] }), denied: () => createToken },
+    { name: "open-by-rm", path: () => `/api/app/purchase/po/open/by-rm/rm-open-route`, method: "GET" as const, denied: () => noPermToken },
 ] as const;
 
 let supplierId = 0;
@@ -98,6 +102,7 @@ beforeAll(async () => {
     createToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:read", "purchase:po:create"], is_system: false, email: ACTOR });
     orderToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:read", "purchase:po:order"], is_system: false, email: ACTOR });
     createOrderToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:read", "purchase:po:create", "purchase:po:order"], is_system: false, email: ACTOR });
+    forecastOnlyToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["forecast:rm:read"], is_system: false, email: ACTOR });
 });
 
 describe("purchase PO route auth matrix", () => {
@@ -279,7 +284,81 @@ describe("purchase PO boundary and domain errors", () => {
         expect(statuses.includes(409)).toBe(true);
     });
 
-    test("receipt and Open-by-RM routes are not mounted in Plan 1", async () => {
+    test("Open-by-RM requires purchase:po:read and returns schema-valid data", async () => {
+        const rmSlug = "rm-open-by-rm-route";
+        const supplier = await prisma.supplier.create({
+            data: { code: "OPEN-RM-SUP", slug: "open-rm-supplier", name: "Open RM Supplier", currency: "IDR", updated_by: ACTOR },
+        });
+        const rm = await prisma.rawMaterial.create({
+            data: { id: rmSlug, slug: rmSlug, barcode: "OPEN-RM", name: "Open RM", updated_by: ACTOR },
+        });
+        await prisma.purchaseOrder.create({
+            data: {
+                slug: "po-open-by-rm-route",
+                po_number: "PO-202608-0099",
+                supplier_id: supplier.id,
+                source: "MANUAL",
+                status: "ORDERED",
+                currency: "IDR",
+                exchange_rate: new Prisma.Decimal(1),
+                version: 2,
+                po_date: new Date("2026-08-01T00:00:00.000Z"),
+                total_amount: new Prisma.Decimal(40000),
+                total_amount_idr: new Prisma.Decimal(40000),
+                created_by: ACTOR,
+                updated_by: ACTOR,
+                items: {
+                    create: [{
+                        slug: "po-open-by-rm-route-item",
+                        rm_id: rm.id,
+                        rm_code_snapshot: rm.barcode,
+                        rm_name_snapshot: rm.name,
+                        rm_uom_snapshot: "KG",
+                        ordered_qty: new Prisma.Decimal(40),
+                        cancelled_qty: new Prisma.Decimal(0),
+                        manual_qty: new Prisma.Decimal(40),
+                        unit_price: new Prisma.Decimal(1000),
+                    }],
+                },
+            },
+        });
+
+        const forbidden = await app.request(
+            `/api/app/purchase/po/open/by-rm/${rmSlug}`,
+            { headers: auth(forecastOnlyToken) },
+        );
+        expect(forbidden.status).toBe(403);
+
+        const malformed = await app.request(
+            "/api/app/purchase/po/open/by-rm/%20%20",
+            { headers: auth(readToken) },
+        );
+        expect(malformed.status).toBe(400);
+
+        const missing = await app.request(
+            "/api/app/purchase/po/open/by-rm/rm-does-not-exist",
+            { headers: auth(readToken) },
+        );
+        expect(missing.status).toBe(404);
+
+        const ok = await app.request(
+            `/api/app/purchase/po/open/by-rm/${rmSlug}`,
+            { headers: auth(readToken) },
+        );
+        expect(ok.status).toBe(200);
+        const body = await ok.json() as { data: unknown };
+        expect(
+            ResponsePurchaseOrderOpenByRmSchema.safeParse(body.data).success,
+        ).toBe(true);
+
+        const staticBeforeDetail = await app.request(
+            "/api/app/purchase/po/open/by-rm/x",
+            { headers: auth(readToken) },
+        );
+        expect(staticBeforeDetail.status).toBe(404);
+    });
+
+    test("receipt routes are mounted from Plan 2 and reject malformed create", async () => {
         const create = await app.request("/api/app/purchase/po/example/receipts", {
             method: "POST",
             headers: json(superToken),
@@ -290,11 +369,8 @@ describe("purchase PO boundary and domain errors", () => {
             headers: json(superToken),
             body: JSON.stringify({}),
         });
-        const open = await app.request("/api/app/purchase/po/open/by-rm/alcohol-denatured-96p", {
-            headers: auth(superToken),
-        });
-        expect(create.status).toBe(404);
-        expect(reverse.status).toBe(404);
-        expect(open.status).toBe(404);
+        // Mounted routes reject with boundary validation (400), not 404.
+        expect(create.status).toBe(400);
+        expect(reverse.status).toBe(400);
     });
 });

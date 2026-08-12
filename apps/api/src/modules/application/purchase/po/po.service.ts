@@ -4,6 +4,7 @@ import type {
     QueryPurchaseOrderDTO,
     RequestPurchaseOrderDTO,
     ResponsePurchaseOrderDTO,
+    ResponsePurchaseOrderOpenByRmDTO,
 } from "@erp/shared/purchase/po/po.schema";
 import {
     ResponsePurchaseOrderDeleteSchema,
@@ -35,9 +36,11 @@ import {
 import {
     mapPurchaseOrderDetail,
     mapPurchaseOrderListRow,
+    mapPurchaseOrderOpenByRm,
     mapPurchaseOrderTimeline,
 } from "./internal/po-map.shared.js";
 import type {
+    OpenByRmLinePayload,
     PurchaseOrderDetailPayload,
     PurchaseOrderItemPayload,
     ReceiptItemPayload,
@@ -307,6 +310,101 @@ export const list = async (
     });
 
     return { items, total, page, take: limit, query };
+};
+
+type OpenPoLineRow = {
+    po_slug: string;
+    po_number: string | null;
+    po_date: Date;
+    status: "ORDERED" | "PARTIALLY_RECEIVED";
+    supplier_slug: string;
+    supplier_name: string;
+    ordered_qty: Prisma.Decimal;
+    net_received_qty: Prisma.Decimal;
+    cancelled_qty: Prisma.Decimal;
+    open_qty: Prisma.Decimal;
+    uom: string | null;
+};
+
+export const getOpenByRm = async (
+    rmSlug: string,
+): Promise<ResponsePurchaseOrderOpenByRmDTO> => {
+    const rm = await prisma.rawMaterial.findFirst({
+        where: { slug: rmSlug, deleted_at: null },
+        select: {
+            id: true,
+            slug: true,
+            barcode: true,
+            name: true,
+            unit: { select: { name: true } },
+        },
+    });
+    if (!rm) throw new NotFoundError("RM tidak ditemukan");
+
+    const lines = await prisma.$queryRaw<OpenPoLineRow[]>(Prisma.sql`
+        WITH receipt_totals AS (
+            SELECT
+                pri.po_item_id,
+                COALESCE(SUM(
+                    CASE
+                        WHEN pri.type = 'RECEIPT' THEN pri.qty
+                        WHEN pri.type = 'REVERSAL' THEN -pri.qty
+                        ELSE 0
+                    END
+                ), 0) AS net_received_qty
+            FROM purchase_receipt_items pri
+            GROUP BY pri.po_item_id
+        )
+        SELECT
+            po.slug AS po_slug,
+            po.po_number,
+            po.po_date,
+            po.status,
+            supplier.slug AS supplier_slug,
+            supplier.name AS supplier_name,
+            poi.ordered_qty,
+            COALESCE(rt.net_received_qty, 0) AS net_received_qty,
+            poi.cancelled_qty,
+            GREATEST(
+                poi.ordered_qty - poi.cancelled_qty - COALESCE(rt.net_received_qty, 0),
+                0
+            ) AS open_qty,
+            poi.rm_uom_snapshot AS uom
+        FROM purchase_order_items poi
+        JOIN purchase_orders po ON po.id = poi.po_id
+        JOIN suppliers supplier ON supplier.id = po.supplier_id
+        LEFT JOIN receipt_totals rt ON rt.po_item_id = poi.id
+        WHERE poi.rm_id = ${rm.id}
+          AND po.status IN ('ORDERED', 'PARTIALLY_RECEIVED')
+          AND GREATEST(
+              poi.ordered_qty - poi.cancelled_qty - COALESCE(rt.net_received_qty, 0),
+              0
+          ) > 0
+        ORDER BY po.po_date ASC, po.po_number ASC, poi.id ASC
+    `);
+
+    const mappedLines: OpenByRmLinePayload[] = lines.map((row) => ({
+        po_slug: row.po_slug,
+        po_number: row.po_number ?? "",
+        po_date: row.po_date,
+        status: row.status,
+        supplier: { slug: row.supplier_slug, name: row.supplier_name },
+        ordered_qty: row.ordered_qty,
+        net_received_qty: row.net_received_qty,
+        cancelled_qty: row.cancelled_qty,
+        open_qty: row.open_qty,
+        uom: row.uom,
+    }));
+
+    return mapPurchaseOrderOpenByRm(
+        {
+            slug: rm.slug,
+            code: rm.barcode,
+            name: rm.name,
+            uom: rm.unit?.name ?? null,
+        },
+        mappedLines,
+    );
 };
 
 type ReservedRow = { work_order_id: number; total: Prisma.Decimal };
