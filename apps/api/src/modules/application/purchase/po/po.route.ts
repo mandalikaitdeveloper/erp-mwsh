@@ -16,6 +16,7 @@ import {
     orderHandler,
     replaceDraftHandler,
 } from "./po.controller.js";
+import receiptRoute from "./receipt/receipt.route.js";
 import type { RequestUser } from "../../../../types/index.js";
 
 const poRoute = new Hono<{ Variables: { user: RequestUser } }>();
@@ -58,6 +59,7 @@ const cancelSchema = RequestPurchaseOrderSchema.pick({
 }).required({ expected_version: true, reason: true, cancellations: true });
 
 poRoute.get("/", requirePerm("purchase:po:read"), validate("query", QueryPurchaseOrderSchema, 400), listHandler);
+poRoute.route("/", receiptRoute);
 poRoute.post("/", requirePerm("purchase:po:create"), validate("json", createDraftSchema, 400), createDraftHandler);
 poRoute.patch("/:slug/order", requirePerm("purchase:po:order"), validate("param", slugSchema, 400), validate("json", versionSchema, 400), orderHandler);
 poRoute.patch("/:slug/amend", requirePerm("purchase:po:order"), validate("param", slugSchema, 400), validate("json", amendSchema, 400), amendHandler);

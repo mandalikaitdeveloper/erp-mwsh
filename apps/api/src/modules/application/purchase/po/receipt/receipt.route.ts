@@ -1,0 +1,82 @@
+import { Hono } from "hono";
+import { validate } from "../../../../../lib/validator.js";
+import { requirePerm } from "../../../../../middleware/permission.js";
+import type { RequestUser } from "../../../../../types/index.js";
+import { ParamPurchaseOrderSchema } from "../po.schema.js";
+import {
+  ParamPurchaseReceiptSchema,
+  RequestPurchaseReceiptSchema,
+} from "./receipt.schema.js";
+import {
+  createReceiptHandler,
+  reverseReceiptHandler,
+} from "./receipt.controller.js";
+
+const receiptRoute = new Hono<{ Variables: { user: RequestUser } }>();
+
+const CreateReceiptSchema = RequestPurchaseReceiptSchema.pick({
+  expected_version: true,
+  idempotency_key: true,
+  warehouse_slug: true,
+  receipt_date: true,
+  items: true,
+  notes: true,
+}).required({
+  expected_version: true,
+  idempotency_key: true,
+  warehouse_slug: true,
+  receipt_date: true,
+  items: true,
+}).strict().superRefine((value, ctx) => {
+  const seen = new Set<string>();
+  value.items.forEach((item, index) => {
+    if (seen.has(item.po_item_slug)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["items", index, "po_item_slug"],
+        message: "PO item tidak boleh duplikat",
+      });
+    }
+    seen.add(item.po_item_slug);
+  });
+});
+
+const ReverseReceiptSchema = RequestPurchaseReceiptSchema.pick({
+  expected_version: true,
+  idempotency_key: true,
+  receipt_item_slug: true,
+  reason: true,
+}).required({
+  expected_version: true,
+  idempotency_key: true,
+  receipt_item_slug: true,
+  reason: true,
+}).strict();
+
+receiptRoute.post(
+  "/:slug/receipts",
+  requirePerm("purchase:receipt:create"),
+  validate(
+    "param",
+    ParamPurchaseOrderSchema.pick({ slug: true }).required({ slug: true }),
+    400,
+  ),
+  validate("json", CreateReceiptSchema, 400),
+  createReceiptHandler,
+);
+
+receiptRoute.post(
+  "/receipts/:receipt_slug/reverse",
+  requirePerm("purchase:receipt:reverse"),
+  validate(
+    "param",
+    ParamPurchaseReceiptSchema.pick({ receipt_slug: true }).required({
+      receipt_slug: true,
+    }),
+    400,
+  ),
+  validate("json", ReverseReceiptSchema, 400),
+  reverseReceiptHandler,
+);
+
+export default receiptRoute;

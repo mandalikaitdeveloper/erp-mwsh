@@ -22,7 +22,7 @@ type CreateReceiptItemInput = {
   over_receipt_reason?: string | null;
 };
 
-type CreateReceiptInput = {
+export type CreateReceiptInput = {
   expected_version: number;
   idempotency_key: string;
   warehouse_slug: string;
@@ -31,7 +31,7 @@ type CreateReceiptInput = {
   notes?: string | null;
 };
 
-type ReverseReceiptInput = {
+export type ReverseReceiptInput = {
   expected_version: number;
   idempotency_key: string;
   receipt_item_slug: string;

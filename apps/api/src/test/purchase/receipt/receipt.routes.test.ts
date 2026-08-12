@@ -1,0 +1,211 @@
+import { afterEach, beforeAll, describe, expect, test } from "bun:test";
+import app from "../../../app.js";
+import { encryptAccess } from "../../../lib/paseto.js";
+import prisma from "../../../config/prisma.js";
+import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../setup.js";
+import { ResponsePurchaseReceiptSchema } from "@erp/shared/purchase/receipt/receipt.schema";
+import {
+  cleanupReceiptFixtures,
+  seedReceivedPo,
+  seedOrderedPo,
+} from "./receipt.fixtures.js";
+
+let receiptCreateToken: string;
+let receiptReverseToken: string;
+let noPermToken: string;
+let superToken: string;
+
+const ACTOR = "receipt-route@test.local";
+const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
+const json = (t: string) => ({ ...auth(t), "content-type": "application/json" });
+
+afterEach(cleanupReceiptFixtures);
+
+beforeAll(async () => {
+  receiptCreateToken = await encryptAccess({
+    sub: TEST_STAFF_ID,
+    role: "staff",
+    perms: ["purchase:receipt:create"],
+    is_system: false,
+    email: ACTOR,
+  });
+  receiptReverseToken = await encryptAccess({
+    sub: TEST_STAFF_ID,
+    role: "staff",
+    perms: ["purchase:receipt:reverse"],
+    is_system: false,
+    email: ACTOR,
+  });
+  noPermToken = await encryptAccess({
+    sub: TEST_STAFF_ID,
+    role: "staff",
+    perms: [],
+    is_system: false,
+    email: ACTOR,
+  });
+  superToken = await encryptAccess({
+    sub: TEST_SUPERADMIN_ID,
+    role: "superadmin",
+    perms: [],
+    is_system: true,
+    email: "superadmin@test.local",
+  });
+});
+
+describe("receipt route auth matrix", () => {
+  async function postReceipt(token: string, path = "/api/app/purchase/po/prcv-route-po/receipts") {
+    return app.request(path, {
+      method: "POST",
+      headers: json(token),
+      body: JSON.stringify({
+        expected_version: 1,
+        idempotency_key: crypto.randomUUID(),
+        warehouse_slug: "prcv-route-wh",
+        receipt_date: new Date().toISOString(),
+        items: [{ po_item_slug: "prcv-route-item", qty: 4 }],
+        notes: null,
+      }),
+    });
+  }
+
+  test("POST receipt 401 without a token", async () => {
+    const res = await postReceipt("invalid");
+    expect(res.status).toBe(401);
+  });
+
+  test("POST receipt 403 without purchase:receipt:create", async () => {
+    const res = await postReceipt(receiptReverseToken);
+    expect(res.status).toBe(403);
+  });
+
+  test("POST receipt 403 with no permissions", async () => {
+    const res = await postReceipt(noPermToken);
+    expect(res.status).toBe(403);
+  });
+
+  test("reverse 403 without purchase:receipt:reverse", async () => {
+    const res = await app.request(
+      "/api/app/purchase/po/receipts/prcv-route-receipt/reverse",
+      { method: "POST", headers: json(receiptCreateToken), body: JSON.stringify({ expected_version: 1, idempotency_key: crypto.randomUUID(), receipt_item_slug: "prcv-route-item", reason: "Batal" }) },
+    );
+    expect(res.status).toBe(403);
+  });
+
+  test("system position bypasses permission checks", async () => {
+    const res = await postReceipt(superToken);
+    expect([404, 422]).toContain(res.status);
+  });
+});
+
+describe("receipt route lifecycle", () => {
+  test("201 posts a receipt whose real serialized response parses the shared schema", async () => {
+    const fixture = await seedOrderedPo({ version: 1, ordered_quantities: [20] });
+    const response = await app.request(
+      `/api/app/purchase/po/${fixture.po_slug}/receipts`,
+      {
+        method: "POST",
+        headers: json(receiptCreateToken),
+        body: JSON.stringify({
+          expected_version: fixture.version,
+          idempotency_key: crypto.randomUUID(),
+          warehouse_slug: fixture.warehouse_slug,
+          receipt_date: new Date().toISOString(),
+          items: [{ po_item_slug: fixture.po_item_slugs[0]!, qty: 5 }],
+          notes: null,
+        }),
+      },
+    );
+    expect(response.status).toBe(201);
+    const body = await response.json() as { data: object };
+    expect(ResponsePurchaseReceiptSchema.safeParse(body.data).success).toBe(true);
+    expect(body.data).not.toHaveProperty("stock_movement_id");
+    expect((body.data as { items: object[] }).items[0]).not.toHaveProperty(
+      "stock_movement_id",
+    );
+  });
+
+  test("201 reversal parses the shared schema and persists activity", async () => {
+    const fixture = await seedReceivedPo();
+    const response = await app.request(
+      `/api/app/purchase/po/receipts/${fixture.receipt_slug}/reverse`,
+      {
+        method: "POST",
+        headers: json(receiptReverseToken),
+        body: JSON.stringify({
+          expected_version: fixture.po_version,
+          idempotency_key: crypto.randomUUID(),
+          receipt_item_slug: fixture.receipt_item_slug,
+          reason: "Penerimaan tercatat dua kali",
+        }),
+      },
+    );
+    expect(response.status).toBe(201);
+    const body = await response.json() as { data: object };
+    expect(ResponsePurchaseReceiptSchema.safeParse(body.data).success).toBe(true);
+    expect((body.data as { type: string }).type).toBe("REVERSAL");
+    const logged = await prisma.loggingActivity.count({ where: { email: ACTOR } });
+    expect(logged).toBeGreaterThan(0);
+  });
+
+  test("400 when the request contains a client is_over_receipt flag", async () => {
+    const fixture = await seedOrderedPo({ version: 1, ordered_quantities: [20] });
+    const response = await app.request(
+      `/api/app/purchase/po/${fixture.po_slug}/receipts`,
+      {
+        method: "POST",
+        headers: json(superToken),
+        body: JSON.stringify({
+          expected_version: 1,
+          idempotency_key: crypto.randomUUID(),
+          warehouse_slug: fixture.warehouse_slug,
+          receipt_date: new Date().toISOString(),
+          items: [{ po_item_slug: fixture.po_item_slugs[0]!, qty: 4, is_over_receipt: true }],
+          notes: null,
+        }),
+      },
+    );
+    expect(response.status).toBe(400);
+  });
+
+  test("400 for a duplicate po_item_slug", async () => {
+    const fixture = await seedOrderedPo({ version: 1, ordered_quantities: [20] });
+    const response = await app.request(
+      `/api/app/purchase/po/${fixture.po_slug}/receipts`,
+      {
+        method: "POST",
+        headers: json(superToken),
+        body: JSON.stringify({
+          expected_version: 1,
+          idempotency_key: crypto.randomUUID(),
+          warehouse_slug: fixture.warehouse_slug,
+          receipt_date: new Date().toISOString(),
+          items: [
+            { po_item_slug: fixture.po_item_slugs[0]!, qty: 4 },
+            { po_item_slug: fixture.po_item_slugs[0]!, qty: 4 },
+          ],
+          notes: null,
+        }),
+      },
+    );
+    expect(response.status).toBe(400);
+  });
+
+  test("404 for an unknown PO slug", async () => {
+    const response = await app.request(
+      "/api/app/purchase/po/not-a-real-po/receipts",
+      {
+        method: "POST",
+        headers: json(receiptCreateToken),
+        body: JSON.stringify({
+          expected_version: 1,
+          idempotency_key: crypto.randomUUID(),
+          warehouse_slug: "wh",
+          receipt_date: new Date().toISOString(),
+          items: [{ po_item_slug: "item", qty: 4 }],
+          notes: null,
+        }),
+      },
+    );
+    expect(response.status).toBe(404);
+  });
+});
