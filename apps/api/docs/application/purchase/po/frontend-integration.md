@@ -24,6 +24,8 @@ backend route or a running API.
 | PATCH | `/purchase/po/:slug/amend` | `purchase:po:order` | 200 |
 | PATCH | `/purchase/po/:slug/cancel` | `purchase:po:order` | 200 |
 | GET | `/forecast/rm/workorders` | `forecast:rm:read` | 200 |
+| POST | `/purchase/po/:slug/receipts` | `purchase:receipt:create` | 201 |
+| POST | `/purchase/po/receipts/:receipt_slug/reverse` | `purchase:receipt:reverse` | 201 |
 
 ## Permission Model
 
@@ -73,15 +75,40 @@ unit price same bounds; totals `≤ 9e13`.
   persistence-internal and never crosses the wire.
 - `timeline[]` is a typed discriminated union (ORDERED/AMENDED/REMAINDER_CANCELLED).
 
-## Cache Invalidation (future)
+## Cache Invalidation
 
-After order/amend/cancel (and later receipt/reversal), invalidate both the
-`purchase-po` and `forecast-rm` query namespaces so Open PO aggregates refresh.
+After order/amend/cancel and receipt/reversal, invalidate:
+
+- `purchase-po`
+- `purchase-receipt`
+- `forecast-rm`
+- `inventory-rm-stock`
 
 ## Explicit Prohibitions
 
-- Receipt and Open-by-RM calls are **not** allowed until their plans mount the
-  routes (Plan 2 / Plan 3). `ResponsePurchaseOrderOpenByRmSchema` is committed
-  now as the locked Plan 3 contract but currently returns 404.
-- Normal receipt later uses the PO `slug` (`ParamPurchaseOrderSchema`), while
-  reversal uses `receipt_slug` (`ParamPurchaseReceiptSchema`).
+- Open-by-RM calls are **not** allowed until Plan 3 mounts that route.
+  `ResponsePurchaseOrderOpenByRmSchema` is committed as the locked Plan 3
+  contract but currently returns 404.
+- Normal receipt uses the PO `slug` (`ParamPurchaseOrderSchema`); reversal uses
+  `receipt_slug` (`ParamPurchaseReceiptSchema`).
+
+## Receipt Contract (Plan 2)
+
+```ts
+import {
+  RequestPurchaseReceiptSchema,
+  ResponsePurchaseReceiptSchema,
+  type RequestPurchaseReceiptDTO,
+  type ResponsePurchaseReceiptDTO,
+} from "@erp/shared/purchase/receipt/receipt.schema";
+```
+
+Request (create): `expected_version`, `idempotency_key`, `warehouse_slug`,
+`receipt_date`, `items[{ po_item_slug, qty, over_receipt_reason? }]`, `notes?`.
+
+Request (reverse): `expected_version`, `idempotency_key`, `receipt_item_slug`, `reason`.
+
+Retry semantics and invalidation: a network retry reuses the original
+`idempotency_key`, `expected_version`, and canonical payload. Changing
+`expected_version` under the same key is a different payload and receives 409.
+Use the receive PO route with a PO `slug`; reversal uses `receipt_slug`.

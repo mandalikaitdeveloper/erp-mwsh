@@ -307,6 +307,26 @@ erDiagram
 - Published PO, receipts, changes, and stock movements are never hard-deleted.
 - `RMWorkOrder.rm` FK is `onDelete: Restrict` so historical Purchase allocations block Work Order reset (404/409 in service).
 
-### Receiver / stock posting (Plan 2)
+### Receiver / stock posting
 
-Normal receipt posts `StockMovement(type=IN)` and upserts `RMStock` for the receipt month atomically; a reversal creates a linked `CORRECTION` movement. `PurchaseReceiptItem.stock_movement_id` is the authoritative one-to-one link to the movement.
+```mermaid
+erDiagram
+    PurchaseOrder ||--o{ PurchaseReceipt : receives
+    Warehouse ||--o{ PurchaseReceipt : receives_at
+    PurchaseReceipt ||--|{ PurchaseReceiptItem : contains
+    PurchaseOrderItem ||--o{ PurchaseReceiptItem : received_for
+    PurchaseReceiptItem o|--o| PurchaseReceiptItem : reversed_by
+    PurchaseReceiptItem ||--|| StockMovement : posts
+    StockMovement o|--o{ StockMovement : corrected_by
+    RawMaterial ||--o{ RMStock : balances
+```
+
+Normal receipt posts `StockMovement(type=IN)` and upserts `RMStock` for the receipt month atomically; a backdated receipt propagates the same delta through every later existing snapshot. A reversal posts only in the current active month as a linked `CORRECTION` movement and always stores the original receipt date/period as audit metadata.
+
+Integrity constraints:
+
+- `unique (PurchaseReceipt.po_id, PurchaseReceipt.idempotency_key)`
+- `unique PurchaseReceiptItem.reversal_of_item_id`
+- `unique PurchaseReceiptItem.stock_movement_id`
+- `PurchaseReceipt.request_hash` is server-internal and never serialized
+- `PurchaseReceipt.po_version` persists the version produced by that receipt/reversal for exact retries

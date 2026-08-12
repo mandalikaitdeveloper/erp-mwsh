@@ -21,8 +21,10 @@
 | Amend ordered | `PATCH /purchase/po/:slug/amend` | `purchase:po:order` | 200 |
 | Cancel remainder | `PATCH /purchase/po/:slug/cancel` | `purchase:po:order` | 200 |
 | Forecast Work Order list | `GET /forecast/rm/workorders` | `forecast:rm:read` | 200 |
+| Post receipt | `POST /purchase/po/:slug/receipts` | `purchase:receipt:create` | 201 |
+| Reverse receipt line | `POST /purchase/po/receipts/:receipt_slug/reverse` | `purchase:receipt:reverse` | 201 |
 
-**Out of scope (Plan 1):** receipt reversal stock posting (Plan 2), Open-by-RM/Forecast aggregate + frontend (Plan 3), RFQ, AP/payment, tax/discount engine, import/export, legacy migration.
+**Out of scope:** Open-by-RM/Forecast aggregate + frontend (Plan 3), RFQ, AP/payment, tax/discount engine, import/export, legacy migration.
 
 ## Architecture & Flow
 
@@ -30,12 +32,13 @@
 flowchart LR
     DQ[Forecast RM Work Orders] -->|allocate| PO[PurchaseOrder aggregate]
     PO -->|version + typed history| CH[PurchaseOrderChange]
-    PO -->|Plan 2| RC[PurchaseReceipt / reversal]
+    PO -->|receipt / reversal| RC[PurchaseReceipt / reversal]
     RC -->|atomic| STOCK[RMStock + StockMovement]
 ```
 
 - Only `*.service.ts` imports Prisma. A single `$transaction` per mutation, row locks (`FOR UPDATE`), atomic monthly sequence, `expected_version` guard (409 on stale), and typed audit history.
 - Validation is boundary-first: every route calls `validate(target, schema, 400)`; domain rule failures return 422; stale lifecycle returns 409.
+- Receipts and reversals are immutable documents. A normal receipt posts its delta to the receipt month and every later existing `RMStock` snapshot; a reversal posts a linked `CORRECTION` only in the current active month. PO version increments once per document. Idempotency is resolved before version validation; an exact retry returns the persisted `po_version` with no writes, and a reused key with a changed payload returns 409.
 
 ## DTO / Schema (SSOT)
 

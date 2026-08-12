@@ -43,6 +43,26 @@
     {
       "key": "activity_log_job_id",
       "value": ""
+    },
+    {
+      "key": "purchase_po_slug",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "purchase_receipt_slug",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "purchase_receipt_item_slug",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "warehouse_slug",
+      "value": "",
+      "type": "string"
     }
   ],
   "item": [
@@ -5965,6 +5985,113 @@
                 }
               },
               "response": []
+            },
+            {
+              "name": "Post Receipt",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/po/{{purchase_po_slug}}/receipts",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "purchase",
+                    "po",
+                    "{{purchase_po_slug}}",
+                    "receipts"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"expected_version\": 1,\n  \"idempotency_key\": \"8c487291-01e1-4f4b-85e0-c714f714d737\",\n  \"warehouse_slug\": \"{{warehouse_slug}}\",\n  \"receipt_date\": \"2026-08-11T00:00:00.000Z\",\n  \"items\": [\n    {\n      \"po_item_slug\": \"po-item-rm-a\",\n      \"qty\": 10,\n      \"over_receipt_reason\": null\n    }\n  ],\n  \"notes\": \"Surat jalan SJ-104\"\n}"
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const body = pm.response.json();",
+                      "pm.test(\"status is 201\", () => pm.response.to.have.status(201));",
+                      "if (pm.response.code === 201 && body?.data) {",
+                      "  pm.collectionVariables.set(\"purchase_receipt_slug\", body.data.slug);",
+                      "  pm.collectionVariables.set(\"purchase_receipt_item_slug\", body.data.items[0].slug);",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Reverse Receipt Line",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/po/receipts/{{purchase_receipt_slug}}/reverse",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "purchase",
+                    "po",
+                    "receipts",
+                    "{{purchase_receipt_slug}}",
+                    "reverse"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"expected_version\": 2,\n  \"idempotency_key\": \"01d06aab-bec6-4964-b021-b81867bc1594\",\n  \"receipt_item_slug\": \"{{purchase_receipt_item_slug}}\",\n  \"reason\": \"Penerimaan tercatat dua kali\"\n}"
+                }
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"status is 201\", () => pm.response.to.have.status(201));",
+                      "const body = pm.response.json();",
+                      "pm.test(\"response is a reversal\", () => {",
+                      "  pm.expect(body.data.type).to.eql(\"REVERSAL\");",
+                      "  pm.expect(body.data.items).to.have.length(1);",
+                      "});"
+                    ]
+                  }
+                }
+              ]
             }
           ]
         }
