@@ -7,7 +7,14 @@ import {
   ResponseForecastRmRunSchema,
   ResponseForecastRmRunStatusSchema,
   ResponseForecastRmWorkOrderSchema,
+  ResponseForecastRmWorkOrderListItemSchema,
+  ForecastRmWorkOrderQuerySchema,
 } from "./index.ts";
+import {
+  ResponsePurchaseOrderOpenByRmLineSchema,
+  ResponsePurchaseOrderOpenByRmSchema,
+  type ResponsePurchaseOrderOpenByRmDTO,
+} from "../../purchase/po/po.schema.ts";
 
 describe("Forecast RM contracts", () => {
   test("RequestForecastRmSchema accepts a full run payload", () => {
@@ -242,5 +249,54 @@ describe("Forecast RM contracts", () => {
       status: "APPROVED",
       quantity: 1250,
     }).success).toBe(true);
+  });
+
+  test("Work Order list exposes reservation and coverage", () => {
+    expect(ResponseForecastRmWorkOrderListItemSchema.safeParse({
+      work_order_id: 42,
+      rm_slug: "alcohol-denatured-96p",
+      rm_code: "RM00001",
+      rm_name: "Alcohol Denatured 96%",
+      uom: "L",
+      month: 8,
+      year: 2026,
+      status: "APPROVED",
+      approved_qty: 100,
+      draft_reserved_qty: 20,
+      ordered_covered_qty: 50,
+      reserved_qty: 70,
+      remaining_qty: 30,
+      coverage: "RESERVED",
+      preferred_supplier: {
+        slug: "supplier-idr", code: "SUP-010", name: "PT Borregaard Indonesia",
+        currency: "IDR", unit_price: 45_000, min_buy: 100, lead_time: 7,
+      },
+    }).success).toBe(true);
+  });
+
+  test("Work Order query accepts status, period, RM, and coverage", () => {
+    expect(ForecastRmWorkOrderQuerySchema.safeParse({
+      page: 1, take: 25, search: "Alcohol", status: "APPROVED",
+      month: 8, year: 2026, coverage: "OPEN",
+    }).success).toBe(true);
+    expect(ForecastRmWorkOrderQuerySchema.safeParse({ coverage: "INVALID" }).success).toBe(false);
+  });
+
+  test("Open-by-RM uses the canonical quantity names", () => {
+    const line = ResponsePurchaseOrderOpenByRmLineSchema.parse({
+      po_slug: "po-a", po_number: "PO-202608-0001", po_date: new Date("2026-08-11T00:00:00.000Z"),
+      status: "PARTIALLY_RECEIVED", supplier: { slug: "supplier-a", name: "Supplier A" },
+      ordered_qty: 100, net_received_qty: 30, cancelled_qty: 10, open_qty: 60, uom: "L",
+    });
+    const parsed: ResponsePurchaseOrderOpenByRmDTO = ResponsePurchaseOrderOpenByRmSchema.parse({
+      rm: { slug: "alcohol-denatured-96p", code: "RM00001", name: "Alcohol Denatured 96%", uom: "L" },
+      ordered_qty: 100,
+      net_received_qty: 30,
+      cancelled_qty: 10,
+      open_qty: 60,
+      lines: [line],
+    });
+    expect(line.net_received_qty).toBe(30);
+    expect(parsed.open_qty).toBe(60);
   });
 });

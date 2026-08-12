@@ -94,6 +94,13 @@ const CATALOG = {
     delete: { key: "outlet:delete", description: "Soft-delete / clean outlet" },
     restore: { key: "outlet:restore", description: "Restore outlet dari trash" },
   },
+  purchase: {
+    poRead: { key: "purchase:po:read", description: "Lihat daftar, detail, dan Open PO" },
+    poCreate: { key: "purchase:po:create", description: "Buat, edit, dan hapus draft Purchase Order" },
+    poOrder: { key: "purchase:po:order", description: "Order, amend, dan cancel Purchase Order" },
+    receiptCreate: { key: "purchase:receipt:create", description: "Catat penerimaan Purchase Order" },
+    receiptReverse: { key: "purchase:receipt:reverse", description: "Reverse penerimaan Purchase Order" },
+  },
   user: {
     read: { key: "user:read", description: "Lihat daftar & detail user" },
     create: { key: "user:create", description: "Tambah user baru" },
