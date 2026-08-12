@@ -7,6 +7,7 @@ import type {
     RequestForecastRmDTO,
     QueryForecastRmDTO,
     ParamForecastRmDTO,
+    ForecastRmWorkOrderQueryDTO,
 } from "./rm-forecast.schema.js";
 import type { RequestUser } from "../../../../types/index.js";
 
@@ -146,7 +147,13 @@ export const approveWorkOrderHandler = async (c: Context) => {
 export const resetWorkOrderHandler = async (c: Context) => {
     const { rm_slug } = getValidated<ParamForecastRmDTO>(c, "param");
     const { month, year } = getValidated<Required<Pick<QueryForecastRmDTO, "month" | "year">>>(c, "query");
-    const result = await rmForecastService.resetWorkOrder(rm_slug, Number(month), Number(year));
+    const actorEmail = (c.get("user") as RequestUser).email;
+    const result = await rmForecastService.resetWorkOrder(rm_slug, Number(month), Number(year), actorEmail);
     await logActivity(c, "DELETE", `Forecast RM Workorder Reset: ${rm_slug} ${month}/${year}`);
     return sendSuccess(c, result, 200);
+};
+
+export const listWorkOrdersHandler = async (c: Context) => {
+    const query = getValidated<ForecastRmWorkOrderQueryDTO>(c, "query");
+    return sendSuccess(c, await rmForecastService.listWorkOrders(query), 200);
 };

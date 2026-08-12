@@ -5,6 +5,7 @@ import {
     RequestForecastRmSchema,
     QueryForecastRmSchema,
     ParamForecastRmSchema,
+    ForecastRmWorkOrderQuerySchema,
 } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import {
     listHandler,
@@ -19,6 +20,7 @@ import {
     saveWorkOrderHandler,
     approveWorkOrderHandler,
     resetWorkOrderHandler,
+    listWorkOrdersHandler,
 } from "./rm-forecast.controller.js";
 import type { RequestUser } from "../../../../types/index.js";
 import runRmRoute from "./run/run.route.js";
@@ -139,6 +141,13 @@ rmForecastRoute.patch(
 );
 
 rmForecastRoute.get("/", requirePerm("forecast:rm:read"), validate("query", QueryForecastRmSchema), listHandler);
+
+rmForecastRoute.get(
+    "/workorders",
+    requirePerm("forecast:rm:read"),
+    validate("query", ForecastRmWorkOrderQuerySchema, 400),
+    listWorkOrdersHandler,
+);
 
 // Parameterized routes last
 rmForecastRoute.get(

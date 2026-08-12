@@ -7,6 +7,8 @@ import {
     QueryForecastRmSchema,
     ResponseForecastRmSchema,
     ResponseForecastRmRunEnqueueSchema,
+    ForecastRmWorkOrderQuerySchema,
+    ResponseForecastRmWorkOrderListItemSchema,
 } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import { z } from "zod";
 import { GLOBAL_FORECAST_RM_RUN_LOCK_KEY, getForecastRmRunQueue } from "../../../modules/application/forecast/rm/run/queue/run.queue.js";
@@ -54,6 +56,7 @@ const endpointAuthCases = [
     { name: "save workorder", path: "/api/app/forecast/rm/workorder", method: "PUT" as const, body: { rm_slug: "kain-katun-route", month: 1, year: 2026, work_order_quantity: 1250 }, deniedToken: () => readToken },
     { name: "approve workorder", path: "/api/app/forecast/rm/workorder/approve", method: "PATCH" as const, body: { rm_slug: "kain-katun-route", month: 1, year: 2026 }, deniedToken: () => adjustToken },
     { name: "reset workorder", path: "/api/app/forecast/rm/workorder/kain-katun-route?month=1&year=2026", method: "DELETE" as const, deniedToken: () => readToken },
+    { name: "work orders", path: "/api/app/forecast/rm/workorders?status=APPROVED&page=1&take=25", method: "GET" as const, deniedToken: () => noPermToken },
 ] as const;
 
 async function cleanupRouteFixtures() {
@@ -437,5 +440,98 @@ describe("Forecast RM Workorder", () => {
             body: JSON.stringify({ rm_slug: rm.slug, month: 1, year: 2026 }),
         });
         expect(res.status).toBe(404);
+    });
+});
+
+const WOL_PREFIX = "FC-RM-WOL-";
+const WOL_SUP_PREFIX = "FC-RM-WOLS-";
+const WOL_PO_PREFIX = "PO-WOL-";
+
+describe("GET /api/app/forecast/rm/workorders", () => {
+    async function cleanupWol() {
+        await prisma.purchaseReceiptItem.deleteMany({ where: { receipt: { po: { slug: { startsWith: WOL_PO_PREFIX } } } } });
+        await prisma.purchaseReceipt.deleteMany({ where: { po: { slug: { startsWith: WOL_PO_PREFIX } } } });
+        await prisma.purchaseOrderChange.deleteMany({ where: { po: { slug: { startsWith: WOL_PO_PREFIX } } } });
+        await prisma.pOWorkOrderAllocation.deleteMany({ where: { po_item: { po: { slug: { startsWith: WOL_PO_PREFIX } } } } });
+        await prisma.purchaseOrderItem.deleteMany({ where: { po: { slug: { startsWith: WOL_PO_PREFIX } } } });
+        await prisma.purchaseOrder.deleteMany({ where: { slug: { startsWith: WOL_PO_PREFIX } } });
+        await prisma.purchaseDocumentSequence.deleteMany({ where: { period_key: { startsWith: "202608" } } });
+        await prisma.rMWorkOrder.deleteMany({ where: { rm: { barcode: { startsWith: WOL_PREFIX } } } });
+        await prisma.supplierMaterial.deleteMany({ where: { supplier: { code: { startsWith: WOL_SUP_PREFIX } } } });
+        await prisma.rawMaterial.deleteMany({ where: { barcode: { startsWith: WOL_PREFIX } } });
+        await prisma.supplier.deleteMany({ where: { code: { startsWith: WOL_SUP_PREFIX } } });
+    }
+
+    beforeEach(cleanupWol);
+    afterEach(cleanupWol);
+
+    test("lists approved Work Orders with a canonical envelope", async () => {
+        const rm = await prisma.rawMaterial.create({
+            data: { barcode: `${WOL_PREFIX}1`, slug: `rm-wol-1`, name: "WOL RM 1", is_others: false, updated_by: ROUTE_ACTOR_EMAIL },
+        });
+        await prisma.rMWorkOrder.create({
+            data: {
+                rm_id: rm.id, month: 8, year: 2026, quantity: 100, status: "APPROVED",
+                approved_by: ROUTE_ACTOR_EMAIL, approved_at: new Date(), created_by: ROUTE_ACTOR_EMAIL,
+            },
+        });
+
+        const res = await app.request(
+            "/api/app/forecast/rm/workorders?status=APPROVED&month=8&year=2026&page=1&take=25",
+            { headers: auth(readToken) },
+        );
+        expect(res.status).toBe(200);
+        const body = await res.json();
+        expect(
+            ResponseForecastRmWorkOrderListItemSchema.array().safeParse(body.data.items).success,
+        ).toBe(true);
+        expect(ForecastRmWorkOrderQuerySchema.safeParse(body.data.query).success).toBe(true);
+    });
+
+    test("rejects an invalid coverage value with 400", async () => {
+        const res = await app.request(
+            "/api/app/forecast/rm/workorders?coverage=INVALID",
+            { headers: auth(readToken) },
+        );
+        expect(res.status).toBe(400);
+    });
+
+    test("allocated Workorder reset returns 409 with the blocking draft reference", async () => {
+        const rm = await prisma.rawMaterial.create({
+            data: { barcode: `${WOL_PREFIX}2`, slug: `rm-wol-2`, name: "WOL RM 2", is_others: false, updated_by: ROUTE_ACTOR_EMAIL },
+        });
+        const supplier = await prisma.supplier.create({
+            data: { code: `${WOL_SUP_PREFIX}1`, name: "WOL Supplier", slug: `wol-supplier-1`, source: "LOCAL", currency: "IDR", updated_by: ROUTE_ACTOR_EMAIL },
+        });
+        const wo = await prisma.rMWorkOrder.create({
+            data: {
+                rm_id: rm.id, month: 8, year: 2026, quantity: 100, status: "APPROVED",
+                approved_by: ROUTE_ACTOR_EMAIL, approved_at: new Date(), created_by: ROUTE_ACTOR_EMAIL,
+            },
+        });
+        const po = await prisma.purchaseOrder.create({
+            data: {
+                slug: `${WOL_PO_PREFIX}BLOCK-A`, supplier_id: supplier.id, source: "FORECAST_WORK_ORDER",
+                currency: "IDR", exchange_rate: 1, po_date: new Date("2026-08-11T00:00:00.000Z"),
+                total_amount: 20000, total_amount_idr: 20000, created_by: ROUTE_ACTOR_EMAIL, updated_by: ROUTE_ACTOR_EMAIL,
+            },
+        });
+        const item = await prisma.purchaseOrderItem.create({
+            data: {
+                slug: `${WOL_PO_PREFIX}BLOCK-A-ITEM`, po_id: po.id, rm_id: rm.id,
+                rm_name_snapshot: "WOL RM 2", ordered_qty: 20, manual_qty: 0, unit_price: 1000,
+            },
+        });
+        await prisma.pOWorkOrderAllocation.create({
+            data: { work_order_id: wo.id, po_item_id: item.id, allocated_qty: 20, created_by: ROUTE_ACTOR_EMAIL },
+        });
+
+        const res = await app.request(
+            `/api/app/forecast/rm/workorder/${rm.slug}?month=8&year=2026`,
+            { method: "DELETE", headers: auth(adjustToken) },
+        );
+        expect(res.status).toBe(409);
+        const bodyText = await res.text();
+        expect(bodyText).toContain(WOL_PO_PREFIX);
     });
 });

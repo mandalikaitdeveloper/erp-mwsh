@@ -1,10 +1,20 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
-import { approveWorkOrder, saveWorkOrder } from "../../../modules/application/forecast/rm/rm-forecast.service.js";
+import {
+    approveWorkOrder,
+    listWorkOrders,
+    resetWorkOrder,
+    saveWorkOrder,
+} from "../../../modules/application/forecast/rm/rm-forecast.service.js";
 
 const RM_ID = "rm-work-order-race";
 const RM_SLUG = "rm-work-order-race";
 const ACTOR = "rm-work-order-race@test.local";
+
+const WO_RM_ID = "rm-work-order-coverage";
+const WO_RM_SLUG = "rm-work-order-coverage";
+const WO_ACTOR = "rm-work-order-coverage@test.local";
+const WO_PREFIX = "PO-WO-";
 
 async function cleanup() {
     await prisma.rMWorkOrder.deleteMany({ where: { rm_id: RM_ID } });
@@ -44,5 +54,101 @@ describe("saveWorkOrder concurrency", () => {
         });
         expect(row.quantity.toNumber()).toBe(10);
         expect(row.status).toBe("APPROVED");
+    });
+});
+
+describe("Work Order Purchase coverage and reset guard", () => {
+    let workOrderId: number;
+    let supplierId: number;
+
+    async function seedPurchaseFixtures() {
+        await prisma.purchaseReceiptItem.deleteMany({ where: { receipt: { po: { slug: { startsWith: WO_PREFIX } } } } });
+        await prisma.purchaseReceipt.deleteMany({ where: { po: { slug: { startsWith: WO_PREFIX } } } });
+        await prisma.purchaseOrderChange.deleteMany({ where: { po: { slug: { startsWith: WO_PREFIX } } } });
+        await prisma.pOWorkOrderAllocation.deleteMany({ where: { po_item: { po: { slug: { startsWith: WO_PREFIX } } } } });
+        await prisma.purchaseOrderItem.deleteMany({ where: { po: { slug: { startsWith: WO_PREFIX } } } });
+        await prisma.purchaseOrder.deleteMany({ where: { slug: { startsWith: WO_PREFIX } } });
+        await prisma.purchaseDocumentSequence.deleteMany({ where: { period_key: { startsWith: "202608" } } });
+    }
+
+    beforeEach(async () => {
+        await seedPurchaseFixtures();
+        await prisma.rMWorkOrder.deleteMany({ where: { rm_id: WO_RM_ID } });
+        await prisma.supplierMaterial.deleteMany({ where: { raw_material_id: WO_RM_ID } });
+        await prisma.rawMaterial.deleteMany({ where: { id: WO_RM_ID } });
+        await prisma.supplier.deleteMany({ where: { slug: "po-wo-supplier" } });
+
+        const rm = await prisma.rawMaterial.create({
+            data: { id: WO_RM_ID, slug: WO_RM_SLUG, barcode: "RM-WO-COV", name: "RM WO Coverage", is_others: false, updated_by: WO_ACTOR },
+        });
+        const supplier = await prisma.supplier.create({
+            data: { code: "PO-WO-SUP", slug: "po-wo-supplier", name: "PO WO Supplier", source: "LOCAL", currency: "IDR", updated_by: WO_ACTOR },
+        });
+        supplierId = supplier.id;
+        await prisma.supplierMaterial.create({
+            data: { supplier_id: supplier.id, raw_material_id: rm.id, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true },
+        });
+        const wo = await prisma.rMWorkOrder.create({
+            data: { rm_id: WO_RM_ID, month: 8, year: 2026, quantity: 100, status: "APPROVED", approved_by: WO_ACTOR, approved_at: new Date(), created_by: WO_ACTOR },
+        });
+        workOrderId = wo.id;
+
+        const draft = await prisma.purchaseOrder.create({
+            data: {
+                slug: `${WO_PREFIX}BLOCK-A`, supplier_id: supplier.id, source: "FORECAST_WORK_ORDER",
+                currency: "IDR", exchange_rate: 1, po_date: new Date("2026-08-11T00:00:00.000Z"),
+                total_amount: 20000, total_amount_idr: 20000, created_by: WO_ACTOR, updated_by: WO_ACTOR,
+            },
+        });
+        const draftItem = await prisma.purchaseOrderItem.create({
+            data: {
+                slug: `${WO_PREFIX}BLOCK-A-ITEM`, po_id: draft.id, rm_id: WO_RM_ID,
+                rm_name_snapshot: "RM WO Coverage", ordered_qty: 20, manual_qty: 0, unit_price: 1000,
+            },
+        });
+        await prisma.pOWorkOrderAllocation.create({
+            data: { work_order_id: wo.id, po_item_id: draftItem.id, allocated_qty: 20, created_by: WO_ACTOR },
+        });
+
+        const ordered = await prisma.purchaseOrder.create({
+            data: {
+                slug: `${WO_PREFIX}ORDER-A`, po_number: "PO-202608-0001", supplier_id: supplier.id, source: "FORECAST_WORK_ORDER",
+                status: "ORDERED", currency: "IDR", exchange_rate: 1, po_date: new Date("2026-08-11T00:00:00.000Z"),
+                total_amount: 50000, total_amount_idr: 50000, created_by: WO_ACTOR, updated_by: WO_ACTOR,
+                ordered_by: WO_ACTOR, ordered_at: new Date(),
+            },
+        });
+        const orderedItem = await prisma.purchaseOrderItem.create({
+            data: {
+                slug: `${WO_PREFIX}ORDER-A-ITEM`, po_id: ordered.id, rm_id: WO_RM_ID,
+                rm_name_snapshot: "RM WO Coverage", ordered_qty: 50, manual_qty: 0, unit_price: 1000,
+            },
+        });
+        await prisma.pOWorkOrderAllocation.create({
+            data: { work_order_id: wo.id, po_item_id: orderedItem.id, allocated_qty: 50, created_by: WO_ACTOR },
+        });
+    });
+
+    afterEach(async () => {
+        await seedPurchaseFixtures();
+        await prisma.rMWorkOrder.deleteMany({ where: { rm_id: WO_RM_ID } });
+        await prisma.supplierMaterial.deleteMany({ where: { raw_material_id: WO_RM_ID } });
+        await prisma.rawMaterial.deleteMany({ where: { id: WO_RM_ID } });
+        await prisma.supplier.deleteMany({ where: { slug: "po-wo-supplier" } });
+    });
+
+    test("lists approved Work Orders with draft reservation and ordered coverage", async () => {
+        const result = await listWorkOrders({ status: "APPROVED", month: 8, year: 2026, page: 1, take: 25 });
+        expect(result.items.find((item) => item.work_order_id === workOrderId)).toMatchObject({
+            approved_qty: 100, draft_reserved_qty: 20, ordered_covered_qty: 50,
+            reserved_qty: 70, remaining_qty: 30, coverage: "RESERVED",
+        });
+    });
+
+    test("rejects reset when any Purchase allocation exists", async () => {
+        await expect(resetWorkOrder(WO_RM_SLUG, 8, 2026, WO_ACTOR)).rejects.toMatchObject({
+            statusCode: 409, code: "WORK_ORDER_HAS_PURCHASE_ALLOCATIONS",
+        });
+        await expect(resetWorkOrder(WO_RM_SLUG, 8, 2026, WO_ACTOR)).rejects.toThrow("DRAFT:PO-WO-BLOCK-A");
     });
 });
