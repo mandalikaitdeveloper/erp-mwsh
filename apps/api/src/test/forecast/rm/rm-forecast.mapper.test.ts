@@ -184,4 +184,52 @@ describe("buildForecastRmResponse", () => {
         expect(response.recommendation_quantity).toBe(30);
         expect(response.monthly_data.map((month) => month.need_buy)).toEqual([false, true, true]);
     });
+
+    test("keeps open_po_quantity at zero when not supplied", () => {
+        const rm: SelectedRM = {
+            id: "rm-zero-open",
+            slug: "rm-zero-open",
+            barcode: null,
+            name: "RM Zero Open",
+            forecast_param: null,
+        };
+        const base = buildForecastRmResponse(
+            rm,
+            [{ month: 8, year: 2026 }],
+            [],
+            new Map(),
+            [{ month: 7, year: 2026, actual_sales: 0 }],
+            50,
+            null,
+            0,
+            0,
+            null,
+            false,
+        );
+        expect(base.open_po_quantity).toBe(0);
+        expect(base.available_stock).toBe(base.net_stock);
+        expect(base.recommendation_quantity).toBe(
+            Math.max(0, base.total_need - base.net_stock),
+        );
+
+        const withOpen = buildForecastRmResponse(
+            rm,
+            [{ month: 8, year: 2026 }],
+            [],
+            new Map(),
+            [{ month: 7, year: 2026, actual_sales: 0 }],
+            50,
+            null,
+            0,
+            0,
+            null,
+            false,
+            35,
+        );
+        expect(withOpen.open_po_quantity).toBe(35);
+        expect(withOpen.available_stock).toBe(withOpen.net_stock + 35);
+        expect(withOpen.recommendation_quantity).toBe(
+            Math.max(0, withOpen.total_need - withOpen.net_stock - 35),
+        );
+    });
 });

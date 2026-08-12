@@ -1,5 +1,12 @@
-import { describe, test, expect } from "bun:test";
-import { buildRMSearchWhere } from "../../../modules/application/forecast/rm/internal/rm-forecast.read.shared.js";
+import { afterEach, beforeEach, describe, test, expect } from "bun:test";
+import { Prisma } from "@prisma/client";
+import prisma from "../../../config/prisma.js";
+import {
+    buildRMSearchWhere,
+    getForecastRm,
+    getForecastRmDetail,
+} from "../../../modules/application/forecast/rm/internal/rm-forecast.read.shared.js";
+import type { ForecastRmReadDb } from "../../../modules/application/forecast/rm/internal/rm-forecast.db.shared.js";
 
 describe("buildRMSearchWhere", () => {
     test("filters deleted_at:null and is_others:false", () => {
@@ -13,5 +20,280 @@ describe("buildRMSearchWhere", () => {
         const where = buildRMSearchWhere({ search: "katun" });
         expect(where.OR).toBeDefined();
         expect(where.OR).toHaveLength(2);
+    });
+});
+
+const OPEN_PREFIX = "RMOPEN-";
+const ACTOR = "rm-open-read@test.local";
+const ANCHOR = { year: 2026, month: 8 };
+
+const cleanup = async (): Promise<void> => {
+    const rmIds = await prisma.rawMaterial.findMany({
+        where: { barcode: { startsWith: OPEN_PREFIX } },
+        select: { id: true },
+    });
+    const rmIdSet = new Set(rmIds.map(({ id }) => id));
+    const poIds = await prisma.purchaseOrder.findMany({
+        where: { items: { some: { rm_id: { in: [...rmIdSet] } } } },
+        select: { id: true },
+    }).then((rows) => rows.map(({ id }) => id));
+    const receiptIds = poIds.length === 0
+        ? []
+        : await prisma.purchaseReceipt.findMany({
+              where: { po_id: { in: poIds } },
+              select: { id: true },
+          }).then((rows) => rows.map(({ id }) => id));
+    const movementIds = receiptIds.length === 0
+        ? []
+        : await prisma.purchaseReceiptItem.findMany({
+              where: { receipt_id: { in: receiptIds } },
+              select: { stock_movement_id: true },
+          }).then((rows) => rows.map(({ stock_movement_id }) => stock_movement_id));
+    await prisma.purchaseReceiptItem.deleteMany({ where: { receipt_id: { in: receiptIds } } });
+    await prisma.purchaseReceipt.deleteMany({ where: { id: { in: receiptIds } } });
+    await prisma.stockMovement.deleteMany({ where: { id: { in: movementIds } } });
+    await prisma.purchaseOrderChange.deleteMany({ where: { po_id: { in: poIds } } });
+    await prisma.purchaseOrderItem.deleteMany({ where: { po_id: { in: poIds } } });
+    await prisma.purchaseOrder.deleteMany({ where: { id: { in: poIds } } });
+    await prisma.rMForecast.deleteMany({ where: { rm_id: { in: [...rmIdSet] } } });
+    await prisma.rMStock.deleteMany({ where: { rm_id: { in: [...rmIdSet] } } });
+    await prisma.supplierMaterial.deleteMany({
+        where: { raw_material: { barcode: { startsWith: OPEN_PREFIX } } },
+    });
+    await prisma.rawMaterial.deleteMany({ where: { barcode: { startsWith: OPEN_PREFIX } } });
+    await prisma.supplier.deleteMany({ where: { code: { startsWith: OPEN_PREFIX } } });
+    await prisma.unit.deleteMany({ where: { slug: `${OPEN_PREFIX}UNIT`.toLowerCase() } });
+    await prisma.warehouse.deleteMany({ where: { slug: `${OPEN_PREFIX}WH`.toLowerCase() } });
+};
+
+afterEach(cleanup);
+beforeEach(cleanup);
+
+export const seedOpenForecast = async (): Promise<{ rmA: string; rmB: string }> => {    const unit = await prisma.unit.create({ data: { slug: `${OPEN_PREFIX}UNIT`.toLowerCase(), name: "KG" } });
+    const rmA = await prisma.rawMaterial.create({
+        data: {
+            id: "rm-open-a",
+            barcode: `${OPEN_PREFIX}A`,
+            slug: "rm-open-a",
+            name: "RM Open A",
+            unit_id: unit.id,
+            is_others: false,
+        },
+    });
+    const rmB = await prisma.rawMaterial.create({
+        data: {
+            id: "rm-open-b",
+            barcode: `${OPEN_PREFIX}B`,
+            slug: "rm-open-b",
+            name: "RM Open B",
+            unit_id: unit.id,
+            is_others: false,
+        },
+    });
+    const supplier = await prisma.supplier.create({
+        data: { code: `${OPEN_PREFIX}SUP`, slug: `${OPEN_PREFIX}sup`.toLowerCase(), name: "Open Supplier", currency: "IDR", updated_by: ACTOR },
+    });
+    const warehouse = await prisma.warehouse.create({
+        data: { slug: `${OPEN_PREFIX}WH`.toLowerCase(), name: "Open Warehouse", type: ["RAW_MATERIAL"], updated_by: ACTOR },
+    });
+
+    const seedPo = async (rmId: string, input: {
+        slug: string;
+        ordered: number;
+        cancelled: number;
+        status: "ORDERED" | "PARTIALLY_RECEIVED" | "DRAFT" | "CANCELLED" | "RECEIVED";
+        poDate: Date;
+        version?: number;
+    }) => {
+        const po = await prisma.purchaseOrder.create({
+            data: {
+                slug: input.slug,
+                po_number: `PO-${input.slug.slice(-6).toUpperCase()}`,
+                supplier_id: supplier.id,
+                source: "MANUAL",
+                status: input.status,
+                currency: "IDR",
+                exchange_rate: new Prisma.Decimal(1),
+                version: input.version ?? 1,
+                po_date: input.poDate,
+                total_amount: new Prisma.Decimal(input.ordered * 1000),
+                total_amount_idr: new Prisma.Decimal(input.ordered * 1000),
+                created_by: ACTOR,
+                updated_by: ACTOR,
+                items: {
+                    create: [{
+                        slug: `${input.slug}-item`,
+                        rm_id: rmId,
+                        rm_code_snapshot: null,
+                        rm_name_snapshot: "RM Open",
+                        rm_uom_snapshot: "KG",
+                        ordered_qty: new Prisma.Decimal(input.ordered),
+                        cancelled_qty: new Prisma.Decimal(input.cancelled),
+                        manual_qty: new Prisma.Decimal(input.ordered),
+                        unit_price: new Prisma.Decimal(1000),
+                    }],
+                },
+            },
+            include: { items: true },
+        });
+        return po;
+    };
+
+    const seedReceipt = async (poId: string, poItemId: string, qty: number, date: Date) => {
+        const movement = await prisma.stockMovement.create({
+            data: {
+                entity_type: "RM",
+                entity_id: rmA.id,
+                location_id: warehouse.id,
+                period_month: new Date("2026-08-01T00:00:00.000Z"),
+                type: "IN",
+                qty: new Prisma.Decimal(qty),
+                qty_before: new Prisma.Decimal(0),
+                qty_after: new Prisma.Decimal(qty),
+                reason: `${OPEN_PREFIX}rcv`,
+                created_by: ACTOR,
+            },
+        });
+        const receipt = await prisma.purchaseReceipt.create({
+            data: {
+                slug: `${OPEN_PREFIX}rcv-${crypto.randomUUID()}`,
+                receipt_number: `${OPEN_PREFIX}RCV-${crypto.randomUUID().slice(0, 8)}`,
+                po_id: poId,
+                warehouse_id: warehouse.id,
+                type: "RECEIPT",
+                receipt_date: date,
+                idempotency_key: crypto.randomUUID(),
+                request_hash: "b".repeat(64),
+                po_version: 2,
+                created_by: ACTOR,
+            },
+        });
+        await prisma.purchaseReceiptItem.create({
+            data: {
+                slug: `${OPEN_PREFIX}rcv-item-${crypto.randomUUID()}`,
+                receipt_id: receipt.id,
+                po_item_id: poItemId,
+                type: "RECEIPT",
+                qty: new Prisma.Decimal(qty),
+                stock_movement_id: movement.id,
+                created_by: ACTOR,
+            },
+        });
+    };
+
+    // RM A: 100 - 20 received - 10 cancelled = 70 open.
+    const poA = await seedPo(rmA.id, {
+        slug: "po-open-a",
+        ordered: 100,
+        cancelled: 10,
+        status: "PARTIALLY_RECEIVED",
+        poDate: new Date("2026-07-01T00:00:00.000Z"),
+    });
+    await seedReceipt(poA.id, poA.items[0]!.id, 20, new Date("2026-07-10T00:00:00.000Z"));
+
+    // RM B: 50 - 15 received = 35 open.
+    const poB = await seedPo(rmB.id, {
+        slug: "po-open-b",
+        ordered: 50,
+        cancelled: 0,
+        status: "PARTIALLY_RECEIVED",
+        poDate: new Date("2026-07-01T00:00:00.000Z"),
+    });
+    await seedReceipt(poB.id, poB.items[0]!.id, 15, new Date("2026-07-10T00:00:00.000Z"));
+
+    // Excluded: DRAFT and CANCELLED and RECEIVED rows.
+    await seedPo(rmA.id, {
+        slug: "po-open-a-draft",
+        ordered: 30,
+        cancelled: 0,
+        status: "ORDERED",
+        poDate: new Date("2026-08-01T00:00:00.000Z"),
+    });
+    await prisma.purchaseOrder.update({ where: { slug: "po-open-a-draft" }, data: { status: "DRAFT", po_number: null } });
+    await seedPo(rmB.id, {
+        slug: "po-open-b-cancelled",
+        ordered: 10,
+        cancelled: 10,
+        status: "CANCELLED",
+        poDate: new Date("2026-08-01T00:00:00.000Z"),
+    });
+    const receivedPo = await seedPo(rmA.id, {
+        slug: "po-open-a-received",
+        ordered: 40,
+        cancelled: 0,
+        status: "ORDERED",
+        poDate: new Date("2026-08-01T00:00:00.000Z"),
+    });
+    await prisma.purchaseOrder.update({ where: { slug: "po-open-a-received" }, data: { status: "RECEIVED" } });
+    await seedReceipt(receivedPo.id, receivedPo.items[0]!.id, 40, new Date("2026-08-05T00:00:00.000Z"));
+
+    // Older still-open PO for RM A: adds 20 to RM A open (total 90).
+    const poOld = await seedPo(rmA.id, {
+        slug: "po-open-a-old",
+        ordered: 20,
+        cancelled: 0,
+        status: "ORDERED",
+        poDate: new Date("2026-05-01T00:00:00.000Z"),
+    });
+
+    await prisma.rMForecast.createMany({
+        data: [rmA.id, rmB.id].map((rmId) => ({
+            rm_id: rmId,
+            month: ANCHOR.month,
+            year: ANCHOR.year,
+            base_forecast: new Prisma.Decimal(0),
+            final_forecast: new Prisma.Decimal(0),
+            forecast_for: new Date("2026-08-01T00:00:00.000Z"),
+            generated_in: new Date("2026-08-01T00:00:00.000Z"),
+        })),
+    });
+
+    return { rmA: rmA.id, rmB: rmB.id };
+};
+
+describe("Forecast RM Open PO batched read", () => {
+    test("feeds page-wide Open PO aggregate into list rows with one aggregate query", async () => {
+        const { rmA } = await seedOpenForecast();
+        let rawCalls = 0;
+        const db = new Proxy(prisma, {
+            get(target, prop, receiver) {
+                if (prop === "$queryRaw") {
+                    return (inputs: Prisma.Sql) => {
+                        rawCalls += 1;
+                        return Reflect.get(target, prop, receiver).apply(target, [inputs]);
+                    };
+                }
+                return Reflect.get(target, prop, receiver);
+            },
+        }) as ForecastRmReadDb;
+
+        const result = await getForecastRm(db, {
+            page: 1,
+            take: 25,
+            start_year: ANCHOR.year,
+            start_month: ANCHOR.month,
+        });
+
+        const bySlug = new Map(result.items.map((row) => [row.rm_slug, row]));
+        expect(bySlug.get("rm-open-a")?.open_po_quantity).toBe(90);
+        expect(bySlug.get("rm-open-b")?.open_po_quantity).toBe(35);
+        expect(rawCalls).toBe(1);
+        void rmA;
+    });
+
+    test("feeds Open PO aggregate into detail for a single RM", async () => {
+        const { rmA } = await seedOpenForecast();
+        const result = await getForecastRmDetail(
+            prisma,
+            "rm-open-a",
+            ANCHOR.month,
+            ANCHOR.year,
+        );
+        expect(result.rm_slug).toBe("rm-open-a");
+        expect(result.open_po_quantity).toBe(90);
+        expect(result.available_stock).toBe(result.net_stock + 90);
+        expect(result.recommendation_quantity).toBe(
+            Math.max(0, result.total_need - result.net_stock - 90),
+        );
     });
 });
