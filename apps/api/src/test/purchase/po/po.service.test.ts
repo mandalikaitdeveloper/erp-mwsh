@@ -7,6 +7,8 @@ import {
     derivePurchaseOrderStatus,
 } from "../../../modules/application/purchase/po/internal/po-invariants.shared.js";
 import {
+    amendPurchaseOrder,
+    cancelPurchaseOrder,
     createDraft,
     deleteDraft,
     detail,
@@ -230,5 +232,87 @@ describe("Purchase Order publication", () => {
         const numbers = results.map((r) => (r.status === "fulfilled" ? r.value.po_number : null));
         expect(new Set(numbers).size).toBe(2);
         expect(numbers.includes("PO-202608-0001")).toBe(true);
+    });
+});
+
+describe("Purchase Order amend and cancel", () => {
+    const draftPayload = () => ({
+        supplier_slug: "po-svc-supplier",
+        po_date: new Date("2026-08-11T00:00:00.000Z"),
+        items: [{ rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 40, unit_price: 1000, allocations: [] }],
+    });
+
+    async function orderedDraft() {
+        const draft = await createDraft(draftPayload(), ACTOR);
+        const itemSlug = draft.items[0]!.slug;
+        const ordered = await orderPurchaseOrder(draft.slug, { expected_version: 1 }, ACTOR);
+        return { slug: ordered.slug, version: ordered.version, itemSlug };
+    }
+
+    test("amends an ordered PO with a higher quantity and writes AMENDED history", async () => {
+        const po = await orderedDraft();
+        const amended = await amendPurchaseOrder(po.slug, {
+            expected_version: po.version,
+            reason: "Menambah quantity karena permintaan meningkat",
+            items: [{ item_slug: po.itemSlug, ordered_qty: 50, manual_qty: 50, unit_price: 1000, allocations: [] }],
+        }, ACTOR);
+        expect(amended).toMatchObject({ version: po.version + 1, status: "ORDERED" });
+        expect(amended.items[0]).toMatchObject({ ordered_qty: 50, open_qty: 50 });
+        const record = await prisma.purchaseOrder.findFirstOrThrow({ where: { slug: po.slug }, include: { changes: true } });
+        expect(record.changes.some((c) => c.type === "AMENDED")).toBe(true);
+    });
+
+    test("rejects reducing ordered quantity during amend", async () => {
+        const po = await orderedDraft();
+        await expect(amendPurchaseOrder(po.slug, {
+            expected_version: po.version,
+            reason: "Hanya uji pengurangan",
+            items: [{ item_slug: po.itemSlug, ordered_qty: 20, manual_qty: 20, unit_price: 1000, allocations: [] }],
+        }, ACTOR)).rejects.toThrow("tidak boleh berkurang");
+    });
+
+    test("cancels the outstanding remainder and derives RECEIVED/type status", async () => {
+        const po = await orderedDraft();
+        const cancelled = await cancelPurchaseOrder(po.slug, {
+            expected_version: po.version,
+            reason: "Supplier tidak dapat memenuhi pesanan",
+            cancellations: [{
+                item_slug: po.itemSlug,
+                cancel_qty: 40,
+                allocation_cancellations: [],
+                manual_cancel_qty: 40,
+            }],
+        }, ACTOR);
+        expect(cancelled).toMatchObject({ version: po.version + 1, status: "CANCELLED" });
+        const record = await prisma.purchaseOrder.findFirstOrThrow({ where: { slug: po.slug } });
+        expect(record.cancelled_by).toBe(ACTOR);
+    });
+
+    test("rejects a cancellation whose distribution does not match the item quantity", async () => {
+        const po = await orderedDraft();
+        await expect(cancelPurchaseOrder(po.slug, {
+            expected_version: po.version,
+            reason: "Distribusi tidak valid",
+            cancellations: [{
+                item_slug: po.itemSlug,
+                cancel_qty: 20,
+                allocation_cancellations: [],
+                manual_cancel_qty: 15,
+            }],
+        }, ACTOR)).rejects.toThrow("Distribusi pembatalan");
+    });
+
+    test("rejects cancelling more than the outstanding remainder", async () => {
+        const po = await orderedDraft();
+        await expect(cancelPurchaseOrder(po.slug, {
+            expected_version: po.version,
+            reason: "Melebihi outstanding",
+            cancellations: [{
+                item_slug: po.itemSlug,
+                cancel_qty: 999,
+                allocation_cancellations: [],
+                manual_cancel_qty: 999,
+            }],
+        }, ACTOR)).rejects.toThrow("outstanding");
     });
 });
