@@ -1,37 +1,202 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, test, vi } from "vitest";
+import { render, screen } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { ReactNode } from "react";
+import { createStore } from "jotai";
+import { isRedirect } from "@tanstack/react-router";
+import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { PERMISSIONS } from "@/shared/permissions";
+import { currentUserAtom } from "@/features/auth/auth.store";
+import type { AuthUser } from "@/features/auth/auth.schema";
 
-describe("Purchase frontend permission matrix", () => {
-    it("Purchase read grants list/detail/Open-by-RM, not create or lifecycle actions", () => {
-        const read: Set<string> = new Set([PERMISSIONS.purchase.poRead]);
-        expect(read.has(PERMISSIONS.purchase.poRead)).toBe(true);
-        expect(read.has(PERMISSIONS.purchase.poCreate)).toBe(false);
-        expect(read.has(PERMISSIONS.purchase.poOrder)).toBe(false);
-        expect(read.has(PERMISSIONS.purchase.receiptCreate)).toBe(false);
-        expect(read.has(PERMISSIONS.purchase.receiptReverse)).toBe(false);
+/**
+ * Real gating tests for the Purchase PO frontend, replacing a prior version
+ * of this file that only asserted `Set` membership on permission-key
+ * constants — that never rendered a component or route guard, so it would
+ * still pass even if every `<Can>`/`has()` check were deleted. Route-guard
+ * (`beforeLoad`) coverage for list/create/detail/edit lives in
+ * `routes.test.ts`; this file covers the remaining gap: component-level
+ * action visibility for poCreate/poOrder, which `po-detail.test.tsx` does
+ * not exercise (it only covers receipt/reverse gating).
+ */
+
+const heldPermissions = new Set<string>();
+
+vi.mock("@/features/purchase/po/po.service", () => ({
+    detail: vi.fn(),
+    list: vi.fn(),
+}));
+vi.mock("@/features/purchase/po/receipt/receipt.service", () => ({
+    create: vi.fn(),
+    reverse: vi.fn(),
+}));
+vi.mock("@/features/warehouse/warehouse.service", () => ({
+    list: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, take: 100 }),
+}));
+vi.mock("@tanstack/react-router", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("@tanstack/react-router")>();
+    return { ...actual, Link: ({ children }: { children: ReactNode }) => <a>{children}</a> };
+});
+vi.mock("@/features/auth/use.permissions", () => ({
+    usePermissions: () => ({
+        has: (permission: string) => heldPermissions.has(permission),
+        hasAny: (permissions: string[]) => permissions.some((permission) => heldPermissions.has(permission)),
+        hasAll: (permissions: string[]) => permissions.every((permission) => heldPermissions.has(permission)),
+        isSuperAdmin: false,
+        perms: [...heldPermissions],
+    }),
+}));
+vi.mock("jotai", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("jotai")>();
+    return { ...actual, useSetAtom: () => vi.fn() };
+});
+
+import { PurchaseOrderDetail } from "@/features/purchase/po/components/po-detail";
+import { Route as PurchaseOrderListRoute } from "@/app/(application)/purchase/po/index";
+import { Route as PurchaseOrderCreateRoute } from "@/app/(application)/purchase/po/create";
+
+function wrapper({ children }: { children: ReactNode }) {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    return <QueryClientProvider client={qc}>{children}</QueryClientProvider>;
+}
+
+const basePo: ResponsePurchaseOrderDTO = {
+    slug: "po-a",
+    po_number: null,
+    supplier: { slug: "sup-a", code: "SUP-A", name: "Supplier A" },
+    source: "MANUAL",
+    status: "DRAFT",
+    currency: "IDR",
+    exchange_rate: 1,
+    exchange_rate_date: null,
+    version: 1,
+    po_date: new Date("2026-08-11T00:00:00.000Z"),
+    expected_delivery_date: null,
+    notes: null,
+    total_amount: 1000,
+    total_amount_idr: 1000,
+    ordered_by: null,
+    ordered_at: null,
+    cancelled_by: null,
+    cancelled_at: null,
+    created_by: "a@test.local",
+    updated_by: "a@test.local",
+    created_at: new Date("2026-08-11T00:00:00.000Z"),
+    updated_at: new Date("2026-08-11T00:00:00.000Z"),
+    items: [{
+        slug: "item-1",
+        rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" },
+        ordered_qty: 10,
+        net_received_qty: 0,
+        cancelled_qty: 0,
+        open_qty: 10,
+        manual_qty: 10,
+        unit_price: 100,
+        line_total: 1000,
+        line_total_idr: 1000,
+        expected_delivery_date: null,
+        notes: null,
+        override_reason: null,
+        allocations: [],
+    }],
+    receipts: [],
+    timeline: [],
+};
+
+const orderedPo: ResponsePurchaseOrderDTO = {
+    ...basePo,
+    status: "ORDERED",
+    po_number: "PO-202608-0001",
+    ordered_by: "a@test.local",
+    ordered_at: new Date("2026-08-11T00:00:00.000Z"),
+};
+
+function makeUser(overrides: Partial<AuthUser> = {}): AuthUser {
+    return {
+        id: "u1",
+        email: "a@b.com",
+        status: "ACTIVE",
+        role: "STAFF",
+        permissions: [],
+        profile: { first_name: "Mika", last_name: null, photo: null },
+        ...overrides,
+    };
+}
+
+function routeContext(user: AuthUser) {
+    const store = createStore();
+    store.set(currentUserAtom, user);
+    return { context: { store } };
+}
+
+function expectDashboardRedirect(invokeBeforeLoad: () => unknown): void {
+    try {
+        invokeBeforeLoad();
+        expect.fail("Expected route guard to throw a redirect");
+    } catch (error) {
+        expect(isRedirect(error)).toBe(true);
+    }
+}
+
+describe("Purchase PO detail — action visibility by permission", () => {
+    beforeEach(() => heldPermissions.clear());
+
+    test("a DRAFT PO with no permissions shows no draft-editor or lifecycle actions", () => {
+        render(<PurchaseOrderDetail po={basePo} />, { wrapper });
+        expect(screen.queryByText("Edit Draft")).toBeNull();
+        expect(screen.queryByRole("button", { name: "Order" })).toBeNull();
     });
 
-    it("create and lifecycle keys are independent", () => {
-        const create: Set<string> = new Set([PERMISSIONS.purchase.poCreate]);
-        expect(create.has(PERMISSIONS.purchase.poOrder)).toBe(false);
-        const order: Set<string> = new Set([PERMISSIONS.purchase.poOrder]);
-        expect(order.has(PERMISSIONS.purchase.poCreate)).toBe(false);
-        const receipt: Set<string> = new Set([PERMISSIONS.purchase.receiptCreate]);
-        expect(receipt.has(PERMISSIONS.purchase.receiptReverse)).toBe(false);
+    test("purchase:po:create alone shows Edit Draft but not Order", () => {
+        heldPermissions.add(PERMISSIONS.purchase.poCreate);
+        render(<PurchaseOrderDetail po={basePo} />, { wrapper });
+        expect(screen.getByText("Edit Draft")).toBeDefined();
+        expect(screen.queryByRole("button", { name: "Order" })).toBeNull();
     });
 
-    it("forecast read alone never implies Purchase access", () => {
-        const forecastOnly: Set<string> = new Set([PERMISSIONS.forecastRm.read]);
-        expect(forecastOnly.has(PERMISSIONS.purchase.poRead)).toBe(false);
-        expect(forecastOnly.has(PERMISSIONS.purchase.poCreate)).toBe(false);
+    test("purchase:po:order alone shows Order but not Edit Draft", () => {
+        heldPermissions.add(PERMISSIONS.purchase.poOrder);
+        render(<PurchaseOrderDetail po={basePo} />, { wrapper });
+        expect(screen.getByRole("button", { name: "Order" })).toBeDefined();
+        expect(screen.queryByText("Edit Draft")).toBeNull();
     });
 
-    it("every Purchase key resolves to a valid registry key string", () => {
-        expect(PERMISSIONS.purchase.poRead).toBe("purchase:po:read");
-        expect(PERMISSIONS.purchase.poCreate).toBe("purchase:po:create");
-        expect(PERMISSIONS.purchase.poOrder).toBe("purchase:po:order");
-        expect(PERMISSIONS.purchase.receiptCreate).toBe("purchase:receipt:create");
-        expect(PERMISSIONS.purchase.receiptReverse).toBe("purchase:receipt:reverse");
+    test("purchase:po:read alone (no create/order) grants neither draft nor lifecycle actions", () => {
+        heldPermissions.add(PERMISSIONS.purchase.poRead);
+        render(<PurchaseOrderDetail po={basePo} />, { wrapper });
+        expect(screen.queryByText("Edit Draft")).toBeNull();
+        expect(screen.queryByRole("button", { name: "Order" })).toBeNull();
+    });
+
+    test("purchase:po:order shows Amend and Cancel Sisa on an ORDERED PO", () => {
+        heldPermissions.add(PERMISSIONS.purchase.poOrder);
+        render(<PurchaseOrderDetail po={orderedPo} />, { wrapper });
+        expect(screen.getByRole("button", { name: "Amend" })).toBeDefined();
+        expect(screen.getByRole("button", { name: "Cancel Sisa" })).toBeDefined();
+    });
+
+    test("without purchase:po:order, Amend and Cancel Sisa stay hidden on an ORDERED PO", () => {
+        render(<PurchaseOrderDetail po={orderedPo} />, { wrapper });
+        expect(screen.queryByRole("button", { name: "Amend" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Cancel Sisa" })).toBeNull();
+    });
+});
+
+describe("Purchase PO routes — beforeLoad guard", () => {
+    test("forecast:rm:read alone never substitutes for purchase:po:read on the list route", () => {
+        expectDashboardRedirect(() =>
+            PurchaseOrderListRoute.options.beforeLoad?.(
+                routeContext(makeUser({ permissions: [PERMISSIONS.forecastRm.read] })) as never,
+            ),
+        );
+    });
+
+    test("purchase:po:read alone does not unlock the create route", () => {
+        expectDashboardRedirect(() =>
+            PurchaseOrderCreateRoute.options.beforeLoad?.(
+                routeContext(makeUser({ permissions: [PERMISSIONS.purchase.poRead] })) as never,
+            ),
+        );
     });
 });

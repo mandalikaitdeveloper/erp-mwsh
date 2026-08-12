@@ -216,7 +216,15 @@ export function ReceiptDialog({
                     />
                     </Form>
                     {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
-                    {receipt.create.error && <p role="alert" className="text-xs text-destructive">{receipt.create.error.message}</p>}
+                    {receipt.create.error && (
+                        receipt.create.error.status === 409 ? (
+                            <p role="alert" className="rounded-md border border-warning/25 bg-warning/10 px-3 py-2 text-xs text-warning">
+                                PO ini sudah berubah oleh pengguna lain. Tutup dialog ini, data akan dimuat ulang otomatis.
+                            </p>
+                        ) : (
+                            <p role="alert" className="text-xs text-destructive">{receipt.create.error.message}</p>
+                        )
+                    )}
                 </div>
                 <div className="flex items-center justify-end gap-2">
                     <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Batal</Button>

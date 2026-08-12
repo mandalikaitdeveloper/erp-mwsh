@@ -183,6 +183,7 @@ export function PurchaseOrderDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
                     onOpenChange={(open) => {
                         if (!open) setReversalTarget(null);
                     }}
+                    poSlug={po.slug}
                     receipt={reversalTarget.receipt}
                     item={reversalTarget.item}
                     expectedVersion={po.version}

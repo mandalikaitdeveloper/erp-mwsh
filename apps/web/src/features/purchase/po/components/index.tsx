@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { Search, Plus, AlertTriangle, FileText } from "lucide-react";
 import { usePageTitle } from "@/components/providers/page-title";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
@@ -68,9 +68,6 @@ export function PurchaseOrderListPage() {
     const rows = useMemo(() => (data ?? []) as ResponsePurchaseOrderListRowDTO[], [data]);
     const total = meta?.total ?? 0;
 
-    if (isLoading || isFetching) return <PurchaseOrderListSkeleton />;
-    if (isError) return <PurchaseOrderListError onRetry={refetch} />;
-
     return (
         <div className="flex w-full flex-col gap-5">
             <div className="flex flex-col gap-1 md:flex-row md:items-center md:justify-between">
@@ -92,11 +89,16 @@ export function PurchaseOrderListPage() {
                 )}
             </div>
 
-            <PurchaseOrderFilters table={table} />
-
             <Card className="rounded-md border-border shadow-none">
-                <CardContent className="p-0">
-                    {rows.length === 0 ? (
+                <CardHeader className="space-y-4 p-4 md:p-6">
+                    <PurchaseOrderFilters table={table} />
+                </CardHeader>
+                <CardContent className="border-t border-border p-6">
+                    {isLoading || isFetching ? (
+                        <PurchaseOrderListSkeleton />
+                    ) : isError ? (
+                        <PurchaseOrderListError onRetry={refetch} />
+                    ) : rows.length === 0 ? (
                         <PurchaseOrderEmptyState />
                     ) : (
                         <>
@@ -110,7 +112,7 @@ export function PurchaseOrderListPage() {
                                     onPageSizeChange={table.setTake}
                                 />
                             </div>
-                            <div className="grid gap-3 p-4 lg:hidden">
+                            <div className="grid gap-3 lg:hidden">
                                 {rows.map((po) => (
                                     <PurchaseOrderListCard key={po.slug} po={po} />
                                 ))}

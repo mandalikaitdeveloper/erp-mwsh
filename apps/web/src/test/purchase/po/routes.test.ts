@@ -4,6 +4,8 @@ import { isRedirect } from "@tanstack/react-router";
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { Route as PurchaseOrderListRoute } from "@/app/(application)/purchase/po/index";
 import { Route as PurchaseOrderCreateRoute } from "@/app/(application)/purchase/po/create";
+import { Route as PurchaseOrderDetailRoute } from "@/app/(application)/purchase/po/$slug/index";
+import { Route as PurchaseOrderEditRoute } from "@/app/(application)/purchase/po/$slug/edit";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import { PERMISSIONS } from "@/shared/permissions";
 import type { AuthUser } from "@/features/auth/auth.schema";
@@ -91,6 +93,47 @@ describe("purchase PO route guards", () => {
                 routeContext(makeUser({ permissions: [PERMISSIONS.purchase.poCreate] })) as never,
             ),
         ).not.toThrow();
+    });
+
+    it("detail route requires purchase:po:read (forecast-read alone does not substitute)", () => {
+        expectDashboardRedirect(() =>
+            PurchaseOrderDetailRoute.options.beforeLoad?.(
+                routeContext(makeUser({ permissions: [PERMISSIONS.forecastRm.read] })) as never,
+            ),
+        );
+        expect(() =>
+            PurchaseOrderDetailRoute.options.beforeLoad?.(
+                routeContext(makeUser({ permissions: [PERMISSIONS.purchase.poRead] })) as never,
+            ),
+        ).not.toThrow();
+    });
+
+    it("edit route requires purchase:po:create or purchase:po:read", () => {
+        expectDashboardRedirect(() =>
+            PurchaseOrderEditRoute.options.beforeLoad?.(
+                routeContext(makeUser()) as never,
+            ),
+        );
+        expect(() =>
+            PurchaseOrderEditRoute.options.beforeLoad?.(
+                routeContext(makeUser({ permissions: [PERMISSIONS.purchase.poCreate] })) as never,
+            ),
+        ).not.toThrow();
+        expect(() =>
+            PurchaseOrderEditRoute.options.beforeLoad?.(
+                routeContext(makeUser({ permissions: [PERMISSIONS.purchase.poRead] })) as never,
+            ),
+        ).not.toThrow();
+    });
+
+    it("detail loader prefetches the exported poQueries.detail option", async () => {
+        const loader = PurchaseOrderDetailRoute.options.loader;
+        if (typeof loader !== "function") return;
+        await loader({
+            context: { queryClient: { ensureQueryData: (option: unknown) => option } },
+            params: { slug: "po-a" },
+        } as never);
+        expect(detailQueryMock).toHaveBeenCalledWith("po-a");
     });
 
     it("list loader prefetches the exported poQueries.list option", async () => {

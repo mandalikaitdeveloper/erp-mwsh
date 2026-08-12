@@ -64,6 +64,7 @@ function renderDialog(
             <ReversalDialog
                 open
                 onOpenChange={onOpenChange}
+                poSlug="po-a"
                 receipt={{ ...receipt, items: [item] }}
                 item={item}
                 expectedVersion={5}
@@ -126,5 +127,15 @@ describe("ReversalDialog", () => {
         expect(reverseReceiptMock).not.toHaveBeenCalled();
         fireEvent.keyDown(document, { key: "Escape" });
         await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    });
+
+    test("shows a conflict-specific message on a stale-version 409", async () => {
+        reverseReceiptMock.mockRejectedValueOnce(Object.assign(new Error("Versi berubah"), { status: 409 }));
+        renderDialog();
+        fireEvent.change(screen.getByLabelText("Alasan reversal"), {
+            target: { value: "Salah penerimaan" },
+        });
+        fireEvent.click(screen.getByRole("button", { name: "Reverse receipt line" }));
+        expect(await screen.findByText(/sudah berubah oleh pengguna lain/i)).toBeDefined();
     });
 });

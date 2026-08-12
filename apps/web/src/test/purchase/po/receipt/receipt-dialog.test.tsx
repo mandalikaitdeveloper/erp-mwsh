@@ -179,6 +179,7 @@ describe("ReceiptDialog", () => {
         await waitFor(() => expect(createReceiptMock).toHaveBeenCalledTimes(1));
         expect(onOpenChange).not.toHaveBeenCalledWith(false);
         expect((screen.getByLabelText("Qty RM Open") as HTMLInputElement).value).toBe("5");
+        expect(await screen.findByText(/sudah berubah oleh pengguna lain/i)).toBeDefined();
 
         fireEvent.click(screen.getByRole("button", { name: "Simpan penerimaan" }));
         await waitFor(() => expect(createReceiptMock).toHaveBeenCalledTimes(2));

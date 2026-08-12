@@ -246,4 +246,41 @@ describe("PurchaseOrderEditor", () => {
         const [, secondBody] = replaceDraftMock.mock.calls[1] as [string, { expected_version: number }];
         expect(secondBody.expected_version).toBe(4);
     });
+
+    test("a non-IDR supplier requires an exchange rate and date before submit", async () => {
+        listSuppliersMock.mockResolvedValue({
+            items: [{ slug: "sup-usd", code: "SUP-USD", name: "Supplier USD", currency: "USD" }],
+            total: 1,
+            page: 1,
+            take: 50,
+            query: {},
+        });
+        render(<PurchaseOrderEditor />, { wrapper });
+
+        await chooseCombobox(/^supplier$/i, /Supplier USD/i);
+        expect(await screen.findByText(/kurs usd/i)).toBeDefined();
+
+        await chooseCombobox(/^rm$/i, /RM A/i);
+        fireEvent.change(screen.getAllByLabelText(/^qty order$/i)[0]!, { target: { value: "10" } });
+        fireEvent.change(screen.getAllByLabelText(/^manual qty$/i)[0]!, { target: { value: "10" } });
+        fireEvent.change(screen.getAllByLabelText(/^harga satuan$/i)[0]!, { target: { value: "1000" } });
+
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Draft" }));
+        expect(await screen.findByText(/^kurs wajib diisi/i)).toBeDefined();
+        expect(screen.getByText(/^tanggal kurs wajib diisi/i)).toBeDefined();
+        expect(createDraftMock).not.toHaveBeenCalled();
+
+        fireEvent.change(screen.getByLabelText(/^kurs \(ke idr\)/i), { target: { value: "15800" } });
+        fireEvent.click(screen.getByRole("button", { name: /tanggal kurs/i }));
+        const day = document.querySelector('button[data-day="15/08/2026"]');
+        expect(day).not.toBeNull();
+        fireEvent.click(day as Element);
+
+        createDraftMock.mockResolvedValue({ slug: "po-usd" });
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Draft" }));
+        await waitFor(() => expect(createDraftMock).toHaveBeenCalledTimes(1));
+        const [body] = createDraftMock.mock.calls[0] as [{ currency: string; exchange_rate: number }];
+        expect(body.currency).toBe("USD");
+        expect(body.exchange_rate).toBe(15800);
+    });
 });

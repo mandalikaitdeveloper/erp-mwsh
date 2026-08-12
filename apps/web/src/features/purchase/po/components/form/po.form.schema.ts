@@ -28,6 +28,28 @@ export const PurchaseOrderFormSchema = RequestPurchaseOrderSchema.extend({
             });
         }
     });
+
+    // Client-side mirror of the server's non-IDR rule (spec §9.2): the server
+    // fixes IDR to rate=1/date=null unconditionally and otherwise requires a
+    // client-supplied rate, so a non-IDR supplier must always carry a rate +
+    // date here — every draft save (create/replace) resends both, there is no
+    // server-side carry-forward for drafts.
+    if (value.currency && value.currency !== "IDR") {
+        if (value.exchange_rate === undefined) {
+            ctx.addIssue({
+                code: "custom",
+                path: ["exchange_rate"],
+                message: "Kurs wajib diisi untuk supplier non-IDR",
+            });
+        }
+        if (!value.exchange_rate_date) {
+            ctx.addIssue({
+                code: "custom",
+                path: ["exchange_rate_date"],
+                message: "Tanggal kurs wajib diisi untuk supplier non-IDR",
+            });
+        }
+    }
 });
 
 export type PurchaseOrderFormValues = z.input<typeof PurchaseOrderFormSchema>;

@@ -66,6 +66,7 @@ describe("useActionPurchaseReceipt", () => {
         reverseMock.mockResolvedValue({ slug: "rcv-rev-1", type: "REVERSAL", po_version: 3 });
         const { result } = renderHook(() => useActionPurchaseReceipt(), { wrapper });
         result.current.reverse.mutate({
+            poSlug: "po-a",
             receiptSlug: "rcv-1",
             body: { expected_version: 2, idempotency_key: crypto.randomUUID(), receipt_item_slug: "rcv-item-1", reason: "Koreksi" },
         });

@@ -16,12 +16,14 @@ type ReceiptItem = Receipt["items"][number];
 export function ReversalDialog({
     open,
     onOpenChange,
+    poSlug,
     receipt,
     item,
     expectedVersion,
 }: {
     open: boolean;
     onOpenChange: (open: boolean) => void;
+    poSlug: string;
     receipt: Receipt;
     item: ReceiptItem;
     expectedVersion: number;
@@ -48,6 +50,7 @@ export function ReversalDialog({
         }
         action.reverse.mutate(
             {
+                poSlug,
                 receiptSlug: receipt.slug,
                 body: {
                     expected_version: expectedVersion,
@@ -94,7 +97,15 @@ export function ReversalDialog({
                             onChange={(event) => setReason(event.target.value)}
                         />
                     </Form>
-                    {action.reverse.error && <p role="alert" className="text-xs text-destructive">{action.reverse.error.message}</p>}
+                    {action.reverse.error && (
+                        action.reverse.error.status === 409 ? (
+                            <p role="alert" className="rounded-md border border-warning/25 bg-warning/10 px-3 py-2 text-xs text-warning">
+                                PO ini sudah berubah oleh pengguna lain. Tutup dialog ini, data akan dimuat ulang otomatis.
+                            </p>
+                        ) : (
+                            <p role="alert" className="text-xs text-destructive">{action.reverse.error.message}</p>
+                        )
+                    )}
                 </div>
                 <div className="flex items-center justify-end gap-2">
                     <Button variant="outline" onClick={() => onOpenChange(false)}>Batal</Button>
