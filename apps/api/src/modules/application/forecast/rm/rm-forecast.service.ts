@@ -151,14 +151,16 @@ export const approveWorkOrder = async (
     actorEmail: string,
 ): Promise<ResponseForecastRmWorkOrderDTO> => {
     const rm = await findWorkOrderRm(body.rm_slug);
-    const row = await prisma.rMWorkOrder.update({
-        where: { rm_id_month_year: { rm_id: rm.id, month: body.month, year: body.year } },
-        data: { status: "APPROVED", approved_by: actorEmail, approved_at: new Date(), updated_by: actorEmail },
-    }).catch((err: unknown) => {
+    try {
+        const row = await prisma.rMWorkOrder.update({
+            where: { rm_id_month_year: { rm_id: rm.id, month: body.month, year: body.year } },
+            data: { status: "APPROVED", approved_by: actorEmail, approved_at: new Date(), updated_by: actorEmail },
+        });
+        return mapWorkOrder(row);
+    } catch (err) {
         if (isPrismaNotFoundError(err)) throw new NotFoundError("Workorder tidak ditemukan");
         throw err;
-    });
-    return mapWorkOrder(row);
+    }
 };
 
 export const resetWorkOrder = async (
