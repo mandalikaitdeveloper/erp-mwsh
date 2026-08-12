@@ -1,5 +1,5 @@
 import { useCallback } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiClientError } from "@/lib/api";
 import type {
     QueryPurchaseOrderDTO,
@@ -49,17 +49,19 @@ export function usePurchaseOrderQuery(query: QueryPurchaseOrderDTO) {
 
 /** Detail read, disabled when the PO is inactive. */
 export function usePurchaseOrderDetail(slug: string | null) {
+    const options = poQueries.detail(slug ?? "");
     return useQuery({
-        ...poQueries.detail(slug ?? ""),
-        enabled: slug !== null,
+        queryKey: options.queryKey,
+        queryFn: slug === null ? skipToken : options.queryFn,
     });
 }
 
 /** Open-by-RM aggregate, disabled unless the RM is seeded. */
 export function usePurchaseOpenByRm(rmSlug: string | null) {
+    const options = poQueries.openByRm(rmSlug ?? "");
     return useQuery({
-        ...poQueries.openByRm(rmSlug ?? ""),
-        enabled: rmSlug !== null,
+        queryKey: options.queryKey,
+        queryFn: rmSlug === null ? skipToken : options.queryFn,
     });
 }
 

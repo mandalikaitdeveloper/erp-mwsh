@@ -301,6 +301,8 @@ erDiagram
 - `PurchaseReceiptItem`: `type`, `qty`, `reversal_of_item_id @unique`, internal `stock_movement_id @unique` (1:1 with `StockMovement`). Public DTOs never expose `stock_movement_id`.
 - `PurchaseDocumentSequence`: composite PK `(document_type, period_key)` for atomic monthly numbering.
 
+Plan 3 Open-by-RM read model uses these relations without adding a table: `RawMaterial -> PurchaseOrderItem -> PurchaseOrder`, `PurchaseOrderItem -> PurchaseReceiptItem`, and `PurchaseOrderItem -> POWorkOrderAllocation -> RMWorkOrder`. The aggregate filters `PurchaseOrder.status IN (ORDERED, PARTIALLY_RECEIVED)` and computes `open_qty = max(ordered_qty - net_received_qty - cancelled_qty, 0)` across all PO months for one RM.
+
 ### Deletion rules
 
 - DRAFT PO deletion is allocation → item → header inside one transaction.
@@ -330,3 +332,11 @@ Integrity constraints:
 - `unique PurchaseReceiptItem.stock_movement_id`
 - `PurchaseReceipt.request_hash` is server-internal and never serialized
 - `PurchaseReceipt.po_version` persists the version produced by that receipt/reversal for exact retries
+
+Open-by-RM / Forecast integration index coverage:
+
+- `PurchaseOrder @@index([status, po_date])` supports status filtering and PO-month ordering.
+- `PurchaseOrderItem @@index([rm_id, po_id])` and `@@index([rm_id])` support one-RM Open PO aggregation.
+- `PurchaseReceiptItem @@index([po_item_id])` supports net received aggregation and reversal subtraction.
+- `POWorkOrderAllocation @@index([work_order_id])`, `@@index([po_item_id])`, and `@@unique([work_order_id, po_item_id])` support Work Order OPEN/RESERVED/COVERED semantics.
+- `RMWorkOrder @@unique([rm_id, month, year])` and `@@index([year, month])` support Forecast-owned Work Order list filters.

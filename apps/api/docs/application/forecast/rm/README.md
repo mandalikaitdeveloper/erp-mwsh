@@ -1,0 +1,116 @@
+# Forecast RM — Backend Scope
+
+- **Base path:** `/api/app/forecast/rm`
+- **Source folder:** `apps/api/src/modules/application/forecast/rm/`
+- **Tests path:** `apps/api/src/test/forecast/rm/rm-forecast.*.test.ts`
+- **Prisma model:** `RMWorkOrder`, `RawMaterial`, `RMStock`, `PurchaseOrder`, `PurchaseOrderItem`, `POWorkOrderAllocation`, `PurchaseReceipt`, `PurchaseReceiptItem`
+- **Description:** Forecast RM owns RM forecast list/detail/run/adjust flows, the Work Order list endpoint used by Purchase PO allocation, and server-owned Open PO integration fields on Forecast RM responses.
+
+## Scope & Features
+
+| Feature | Endpoint | Permission | Success |
+|---|---|---|---|
+| Forecast RM list | `GET /forecast/rm` | `forecast:rm:read` | 200 |
+| Forecast RM detail | `GET /forecast/rm/:rm_slug` | `forecast:rm:read` | 200 |
+| Work Order picker list | `GET /forecast/rm/workorders` | `forecast:rm:read` | 200 |
+| RM forecast run / adjust / reset | Existing Forecast RM mutation routes | `forecast:rm:adjust` | 200/202 |
+| Purchase Open PO drill-down | `GET /purchase/po/open/by-rm/:rm_slug` | `purchase:po:read` | 200 |
+
+**Out of scope:** Purchase PO persistence, PO receipt/reversal persistence, RFQ/AP/payment, import/export, Purchase matrix. Purchase owns the Open-by-RM drill-down endpoint; Forecast owns how its aggregate affects Forecast RM formulas.
+
+## Architecture & Flow
+
+```mermaid
+flowchart LR
+    RMF[Forecast RM list/detail] --> WOL[GET /forecast/rm/workorders]
+    WOL -->|OPEN / RESERVED / COVERED| POP[Purchase PO Work Order picker]
+    PO[Purchase PO + receipts] -->|one batched page aggregate| AGG[Open PO quantity by RM]
+    AGG --> MAP[Pure Forecast RM mapper]
+    MAP --> RESP[open_po_quantity + available_stock + recommendation_quantity]
+    RESP --> DRILL[Purchase-owned Open PO drill-down when purchase:po:read]
+```
+
+- `GET /forecast/rm/workorders` is Forecast-owned. It returns Work Orders with coverage semantics for Purchase allocation UI.
+- Forecast read helpers fetch one page-wide Purchase Open PO aggregate for list responses and one aggregate for detail, then pass numbers into pure mapper utilities. No Prisma call is allowed inside an RM row loop.
+- `open_po_quantity`, `available_stock`, and `recommendation_quantity` are server-owned. FE renders them; it does not recalculate recommendation formulas.
+
+## DTO / Schema (SSOT)
+
+Wire contracts live in `@erp/shared/forecast/rm/rm-forecast.schema.ts` and are re-exported by the API schema layer.
+
+Key Plan 3 symbols:
+
+```ts
+export const RMWorkOrderStatusSchema = z.enum(["DRAFT", "APPROVED"]);
+export const RMWorkOrderCoverageSchema = z.enum(["OPEN", "RESERVED", "COVERED"]);
+export const ForecastRmWorkOrderQuerySchema = QueryForecastRmSchema.omit({ status: true, sortBy: true }).extend({
+  status: RMWorkOrderStatusSchema.optional(),
+  coverage: RMWorkOrderCoverageSchema.optional(),
+  rm_slug: z.string().trim().min(1).max(150).optional(),
+  take: z.coerce.number().int().positive().max(100).default(25).optional(),
+});
+export const ResponseForecastRmWorkOrderListItemSchema = z.object({
+  work_order_id: z.number().int().positive(),
+  rm_slug: z.string(), rm_code: z.string().nullable(), rm_name: z.string(), uom: z.string().nullable(),
+  month: z.number().int().min(1).max(12), year: z.number().int().min(2000).max(2100),
+  status: RMWorkOrderStatusSchema,
+  approved_qty: z.number().nonnegative(), draft_reserved_qty: z.number().nonnegative(),
+  ordered_covered_qty: z.number().nonnegative(), reserved_qty: z.number().nonnegative(),
+  remaining_qty: z.number().nonnegative(), coverage: RMWorkOrderCoverageSchema,
+  preferred_supplier: z.object({
+    slug: z.string(), code: z.string(), name: z.string(),
+    currency: z.enum(["IDR", "USD", "CNY", "EUR"]),
+    unit_price: z.number().nonnegative(), min_buy: z.number().nonnegative().nullable(),
+    lead_time: z.number().int().nonnegative().nullable(),
+  }).nullable(),
+});
+```
+
+`ResponseForecastRmSchema` includes Plan 3 fields: `net_stock`, `open_po_quantity`, `available_stock`, `recommendation_quantity`, `work_order_status`, and `work_order_quantity`.
+
+## Routing
+
+| Method + Path | Permission | Status | Notes |
+|---|---|---|---|
+| `GET /forecast/rm/workorders` | `forecast:rm:read` | 200 | Query: `status`, `coverage`, `rm_slug`, `page`, `take`, `month`, `year`, `search` |
+| `GET /forecast/rm` | `forecast:rm:read` | 200 | Includes server-owned Open PO aggregate per RM row |
+| `GET /forecast/rm/:rm_slug` | `forecast:rm:read` | 200 | Includes server-owned Open PO aggregate for one RM |
+| `GET /purchase/po/open/by-rm/:rm_slug` | `purchase:po:read` | 200 | Purchase-owned drill-down, linked from Forecast UI |
+
+Static `/workorders` is registered before `/:rm_slug`.
+
+## Database / Index
+
+See `apps/api/docs/DATABASE.md` Purchase Order section for Purchase tables and relation/index notes. Forecast Work Order relies on `RMWorkOrder @@unique([rm_id, month, year])`, `@@index([year, month])`, and `POWorkOrderAllocation` indexes on `work_order_id` and `po_item_id`.
+
+## Error Catalog
+
+| HTTP | Trigger |
+|---|---|
+| 400 | Invalid Work Order query / invalid RM param |
+| 403 | Missing `forecast:rm:read`, `forecast:rm:adjust`, or `purchase:po:read` for drill-down |
+| 404 | RM not found/inactive or Forecast period not run for detail |
+| 422 | Forecast adjustment/reset domain rule failure |
+
+## Testing
+
+```bash
+rtk bun test --cwd apps/api src/test/forecast/rm/rm-forecast.mapper.test.ts src/test/forecast/rm/rm-forecast.read.shared.test.ts src/test/forecast/rm/rm-forecast.routes.test.ts
+```
+
+Coverage must prove one batched Open PO aggregate for list/detail and shared-schema parsing for non-zero Open PO responses.
+
+## Add-feature Checklist
+
+- Keep schema in `@erp/shared`; API re-export only.
+- Keep Forecast and Purchase ownership separate: Forecast computes aggregate effects; Purchase owns drill-down source lines.
+- Do not call Prisma inside RM/member/page loops.
+- Update docs and Postman for any route/field change.
+- Run focused tests plus `rtk bun run --cwd apps/api typecheck`.
+
+## Cross-references
+
+- Purchase PO: `../../purchase/po/README.md`
+- Purchase frontend contract: `../../purchase/po/frontend-integration.md`
+- Forecast frontend contract: `frontend-integration.md`
+- Global docs: `apps/api/docs/CONVENTIONS.md`, `apps/api/docs/AUTH.md`, `apps/api/docs/ERROR_HANDLING.md`, `apps/api/docs/DATABASE.md`

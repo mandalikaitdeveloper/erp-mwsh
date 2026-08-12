@@ -342,7 +342,19 @@ export const getOpenByRm = async (
     if (!rm) throw new NotFoundError("RM tidak ditemukan");
 
     const lines = await prisma.$queryRaw<OpenPoLineRow[]>(Prisma.sql`
-        WITH receipt_totals AS (
+        WITH scoped_items AS (
+            SELECT
+                poi.id,
+                poi.po_id,
+                poi.ordered_qty,
+                poi.cancelled_qty,
+                poi.rm_uom_snapshot
+            FROM purchase_order_items poi
+            JOIN purchase_orders po ON po.id = poi.po_id
+            WHERE poi.rm_id = ${rm.id}
+              AND po.status IN ('ORDERED', 'PARTIALLY_RECEIVED')
+        ),
+        receipt_totals AS (
             SELECT
                 pri.po_item_id,
                 COALESCE(SUM(
@@ -353,6 +365,7 @@ export const getOpenByRm = async (
                     END
                 ), 0) AS net_received_qty
             FROM purchase_receipt_items pri
+            JOIN scoped_items si ON si.id = pri.po_item_id
             GROUP BY pri.po_item_id
         )
         SELECT
@@ -362,25 +375,23 @@ export const getOpenByRm = async (
             po.status,
             supplier.slug AS supplier_slug,
             supplier.name AS supplier_name,
-            poi.ordered_qty,
+            si.ordered_qty,
             COALESCE(rt.net_received_qty, 0) AS net_received_qty,
-            poi.cancelled_qty,
+            si.cancelled_qty,
             GREATEST(
-                poi.ordered_qty - poi.cancelled_qty - COALESCE(rt.net_received_qty, 0),
+                si.ordered_qty - si.cancelled_qty - COALESCE(rt.net_received_qty, 0),
                 0
             ) AS open_qty,
-            poi.rm_uom_snapshot AS uom
-        FROM purchase_order_items poi
-        JOIN purchase_orders po ON po.id = poi.po_id
+            si.rm_uom_snapshot AS uom
+        FROM scoped_items si
+        JOIN purchase_orders po ON po.id = si.po_id
         JOIN suppliers supplier ON supplier.id = po.supplier_id
-        LEFT JOIN receipt_totals rt ON rt.po_item_id = poi.id
-        WHERE poi.rm_id = ${rm.id}
-          AND po.status IN ('ORDERED', 'PARTIALLY_RECEIVED')
-          AND GREATEST(
-              poi.ordered_qty - poi.cancelled_qty - COALESCE(rt.net_received_qty, 0),
+        LEFT JOIN receipt_totals rt ON rt.po_item_id = si.id
+        WHERE GREATEST(
+              si.ordered_qty - si.cancelled_qty - COALESCE(rt.net_received_qty, 0),
               0
           ) > 0
-        ORDER BY po.po_date ASC, po.po_number ASC, poi.id ASC
+        ORDER BY po.po_date ASC, po.po_number ASC, si.id ASC
     `);
 
     const mappedLines: OpenByRmLinePayload[] = lines.map((row) => ({

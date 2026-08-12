@@ -6,6 +6,7 @@ This doc captures the BE→FE contract. The authoritative Zod schemas live in
 - PO: `@erp/shared/purchase/po/po.schema`
 - Receipt (Plan 2): `@erp/shared/purchase/receipt/receipt.schema`
 - Forecast Work Order list: `@erp/shared/forecast/rm/rm-forecast.schema`
+- Open-by-RM: `ResponsePurchaseOrderOpenByRmSchema` / `ResponsePurchaseOrderOpenByRmDTO` from `@erp/shared/purchase/po/po.schema`
 
 **Fork point:** the `feat(shared): add purchase order contracts` commit is the
 official BE/FE fork. FE compiles against `@erp/shared`; it never awaits a
@@ -26,6 +27,7 @@ backend route or a running API.
 | GET | `/forecast/rm/workorders` | `forecast:rm:read` | 200 |
 | POST | `/purchase/po/:slug/receipts` | `purchase:receipt:create` | 201 |
 | POST | `/purchase/po/receipts/:receipt_slug/reverse` | `purchase:receipt:reverse` | 201 |
+| GET | `/purchase/po/open/by-rm/:rm_slug` | `purchase:po:read` | 200 |
 
 ## Permission Model
 
@@ -36,9 +38,12 @@ backend route or a running API.
 | `purchase:po:order` | Order/amend/cancel |
 | `purchase:receipt:create` | Post receipt (Plan 2) |
 | `purchase:receipt:reverse` | Reverse receipt (Plan 2) |
+| `purchase:po:read` | Forecast RM Open PO drill-down via Purchase-owned read endpoint |
+| `forecast:rm:read` | Forecast Work Order picker and Forecast RM page |
 
 No non-system Position is auto-granted; assignment is an explicit Position
 management operation. Route guard / `<Can>` / sidebar all key on these keys.
+Open PO drill-down is shown only when the account has `purchase:po:read`; the Forecast RM list can still show the server-owned aggregate field without granting the drill-down.
 
 ## Request Shapes (derived at route)
 
@@ -75,6 +80,55 @@ unit price same bounds; totals `≤ 9e13`.
   persistence-internal and never crosses the wire.
 - `timeline[]` is a typed discriminated union (ORDERED/AMENDED/REMAINDER_CANCELLED).
 
+## Open-by-RM Contract (Plan 3)
+
+`GET /purchase/po/open/by-rm/:rm_slug` returns `ResponsePurchaseOrderOpenByRmSchema` and is owned by Purchase. It is the only FE drill-down source for Open PO source lines in Forecast RM.
+
+Field ownership:
+
+| Field | Owner | Meaning |
+|---|---|---|
+| `rm` | Purchase read model | Public RM snapshot for the requested slug |
+| `ordered_qty` | Purchase | Sum of ordered quantities from open PO lines |
+| `net_received_qty` | Purchase + receipt persistence | Normal receipts minus linked reversals |
+| `cancelled_qty` | Purchase | Explicit cancelled remainder |
+| `open_qty` | Purchase | `max(ordered_qty - net_received_qty - cancelled_qty, 0)` |
+| `lines[]` | Purchase | PO-level drill-down, ordered by PO date/number |
+
+The endpoint includes all PO months; Bulan PO is `po_date`, not receipt date. `DRAFT`, `RECEIVED`, and `CANCELLED` documents are excluded.
+
+Minimal frontend service:
+
+```ts
+import {
+  ResponsePurchaseOrderOpenByRmSchema,
+  type ResponsePurchaseOrderOpenByRmDTO,
+} from "@erp/shared/purchase/po/po.schema";
+import { apiFetch } from "@/lib/api";
+
+export const openByRm = (rmSlug: string): Promise<ResponsePurchaseOrderOpenByRmDTO> =>
+  apiFetch(`/api/app/purchase/po/open/by-rm/${rmSlug}`, {
+    schema: ResponsePurchaseOrderOpenByRmSchema,
+  });
+```
+
+Query ownership:
+
+```ts
+export const purchasePoKeys = {
+  all: ["purchase-po"] as const,
+  openByRm: (rmSlug: string) => [...purchasePoKeys.all, "open-by-rm", rmSlug] as const,
+};
+
+export const poQueries = {
+  openByRm: (rmSlug: string) => queryOptions({
+    queryKey: purchasePoKeys.openByRm(rmSlug),
+    queryFn: () => poService.openByRm(rmSlug),
+    enabled: rmSlug.length > 0,
+  }),
+};
+```
+
 ## Cache Invalidation
 
 After order/amend/cancel and receipt/reversal, invalidate:
@@ -84,13 +138,20 @@ After order/amend/cancel and receipt/reversal, invalidate:
 - `forecast-rm`
 - `inventory-rm-stock`
 
+Purchase lifecycle and receipt mutations must invalidate both `purchase-po` and `forecast-rm`; Forecast RM available/recommendation values depend on Purchase Open PO.
+
+## Forecast Integration
+
+- Purchase UI reuses the Forecast-owned Work Order picker (`GET /forecast/rm/workorders`) for source allocations.
+- Forecast RM owns `open_po_quantity`, `available_stock`, and `recommendation_quantity` on the RM page response; Purchase owns the drill-down endpoint and line-level Open PO math.
+- Forecast page loads one page-wide Purchase Open PO aggregate server-side; FE must not N+1 `open/by-rm` for list rows.
+- Open PO value is interactive only when `purchase:po:read` exists; otherwise render it as read-only aggregate text.
+
 ## Explicit Prohibitions
 
-- Open-by-RM calls are **not** allowed until Plan 3 mounts that route.
-  `ResponsePurchaseOrderOpenByRmSchema` is committed as the locked Plan 3
-  contract but currently returns 404.
-- Normal receipt uses the PO `slug` (`ParamPurchaseOrderSchema`); reversal uses
-  `receipt_slug` (`ParamPurchaseReceiptSchema`).
+- No local wire-schema mirror; import `@erp/shared` directly.
+- No cross-feature service import. Forecast UI may import Purchase PO query options; Purchase UI may import Forecast query options for Work Order picker.
+- Normal receipt uses the PO `slug` (`ParamPurchaseOrderSchema`); reversal uses `receipt_slug` (`ParamPurchaseReceiptSchema`).
 
 ## Receipt Contract (Plan 2)
 

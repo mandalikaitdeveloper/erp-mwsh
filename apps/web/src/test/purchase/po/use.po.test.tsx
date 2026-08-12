@@ -12,6 +12,7 @@ const amendPurchaseOrderMock = vi.fn();
 const cancelPurchaseOrderMock = vi.fn();
 const listMock = vi.fn();
 const detailMock = vi.fn();
+const openByRmMock = vi.fn();
 
 vi.mock("@/features/purchase/po/po.service", () => ({
     list: (...args: unknown[]) => listMock(...args),
@@ -22,7 +23,7 @@ vi.mock("@/features/purchase/po/po.service", () => ({
     orderPurchaseOrder: (...args: unknown[]) => orderPurchaseOrderMock(...args),
     amendPurchaseOrder: (...args: unknown[]) => amendPurchaseOrderMock(...args),
     cancelPurchaseOrder: (...args: unknown[]) => cancelPurchaseOrderMock(...args),
-    openByRm: vi.fn(),
+    openByRm: (...args: unknown[]) => openByRmMock(...args),
 }));
 vi.mock("jotai", async (importOriginal) => {
     const actual = await importOriginal<typeof import("jotai")>();
@@ -30,7 +31,13 @@ vi.mock("jotai", async (importOriginal) => {
 });
 
 import { purchasePoKeys } from "@/features/purchase/po/po.queries";
-import { useActionPurchaseOrder, useFormPurchaseOrder, usePurchaseOrder } from "@/features/purchase/po/use.po";
+import {
+    useActionPurchaseOrder,
+    useFormPurchaseOrder,
+    usePurchaseOpenByRm,
+    usePurchaseOrder,
+    usePurchaseOrderDetail,
+} from "@/features/purchase/po/use.po";
 import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
 
 function wrapper({ children }: { children: ReactNode }) {
@@ -46,6 +53,25 @@ describe("usePurchaseOrder", () => {
         const { result } = renderHook(() => usePurchaseOrder({ page: 1, take: 25 }), { wrapper });
         await waitFor(() => expect(result.current.data).toBeDefined());
         expect(listMock).toHaveBeenCalledWith({ page: 1, take: 25 });
+    });
+});
+
+describe("conditional PO reads", () => {
+    beforeEach(() => {
+        detailMock.mockReset();
+        openByRmMock.mockReset();
+    });
+
+    test("detail read uses skipToken so manual refetch does not call service without a slug", async () => {
+        const { result } = renderHook(() => usePurchaseOrderDetail(null), { wrapper });
+        await result.current.refetch();
+        expect(detailMock).not.toHaveBeenCalled();
+    });
+
+    test("open-by-RM read uses skipToken so manual refetch does not call service without an RM slug", async () => {
+        const { result } = renderHook(() => usePurchaseOpenByRm(null), { wrapper });
+        await result.current.refetch();
+        expect(openByRmMock).not.toHaveBeenCalled();
     });
 });
 

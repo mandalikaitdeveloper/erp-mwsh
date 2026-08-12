@@ -27,6 +27,7 @@ const RM_PREFIX = "FC-RM-ROUTE-";
 const FG_PREFIX = "FC-RM-ROUTE-FG-";
 const CH_PREFIX = "FC_RM_ROUTE_";
 const SUPPLIER_PREFIX = "FC-RMS-";
+const PO_PREFIX = "fc-rm-route-po-";
 const RECIPE_SIZE = 88801;
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
 const json = (t: string) => ({ ...auth(t), "content-type": "application/json" });
@@ -64,6 +65,10 @@ async function cleanupRouteFixtures() {
     const runJobs = await getForecastRmRunQueue().getJobs(["waiting", "active", "completed", "failed", "delayed"]);
     await Promise.all(runJobs.map((job) => job.remove().catch(() => undefined)));
     await prisma.loggingActivity.deleteMany({ where: { email: ROUTE_ACTOR_EMAIL } });
+    await prisma.purchaseOrderChange.deleteMany({ where: { po: { slug: { startsWith: PO_PREFIX } } } });
+    await prisma.pOWorkOrderAllocation.deleteMany({ where: { po_item: { po: { slug: { startsWith: PO_PREFIX } } } } });
+    await prisma.purchaseOrderItem.deleteMany({ where: { po: { slug: { startsWith: PO_PREFIX } } } });
+    await prisma.purchaseOrder.deleteMany({ where: { slug: { startsWith: PO_PREFIX } } });
     await prisma.rMWorkOrder.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
     await prisma.rMForecast.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
     await prisma.rMSafetyStock.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
@@ -202,6 +207,67 @@ describe("GET /api/app/forecast/rm", () => {
         expect(res.status).toBe(200);
         const parsed = ForecastRmListEnvelopeSchema.safeParse(await res.json());
         expect(parsed.success).toBe(true);
+    });
+
+    test("serializes non-zero Open PO quantity from Purchase PO into RM forecast list rows", async () => {
+        const suffix = "OPEN-PO";
+        const openPoQuantity = 40;
+        const rm = await seedRmWithHistory(suffix);
+        const supplier = await prisma.supplier.findUnique({
+            where: { code: `${SUPPLIER_PREFIX}${suffix}` },
+        });
+        expect(supplier).not.toBeNull();
+        if (!supplier) throw new Error("Open PO route fixture supplier was not seeded");
+
+        await prisma.purchaseOrder.create({
+            data: {
+                slug: `${PO_PREFIX}${suffix}`,
+                po_number: "PO-FRM-OPEN-PO",
+                supplier_id: supplier.id,
+                source: "MANUAL",
+                status: "ORDERED",
+                currency: "IDR",
+                exchange_rate: 1,
+                po_date: new Date("2026-01-02T00:00:00.000Z"),
+                total_amount: openPoQuantity * 1000,
+                total_amount_idr: openPoQuantity * 1000,
+                created_by: ROUTE_ACTOR_EMAIL,
+                updated_by: ROUTE_ACTOR_EMAIL,
+                items: {
+                    create: [{
+                        slug: `${PO_PREFIX}${suffix}-ITEM`,
+                        rm_id: rm.id,
+                        rm_code_snapshot: rm.barcode,
+                        rm_name_snapshot: rm.name,
+                        ordered_qty: openPoQuantity,
+                        manual_qty: openPoQuantity,
+                        unit_price: 1000,
+                    }],
+                },
+            },
+        });
+
+        const res = await app.request(
+            "/api/app/forecast/rm?start_month=1&start_year=2026",
+            { headers: auth(readToken) },
+        );
+        expect(res.status).toBe(200);
+        const body = await res.json();
+        const row = findRow(body.data.items, rm.slug);
+        expect(row).toBeDefined();
+        if (!row) throw new Error("Open PO route fixture row was not returned");
+        const parsed = ResponseForecastRmSchema.safeParse(row);
+
+        expect(parsed.success).toBe(true);
+        if (!parsed.success) throw new Error("Open PO route response failed shared schema parse");
+        expect(parsed.data.open_po_quantity).toBeGreaterThan(0);
+        expect(parsed.data.open_po_quantity).toBe(openPoQuantity);
+        expect(parsed.data.available_stock).toBe(
+            parsed.data.net_stock + parsed.data.open_po_quantity,
+        );
+        expect(parsed.data.recommendation_quantity).toBe(
+            Math.max(0, parsed.data.total_need - parsed.data.available_stock),
+        );
     });
 });
 

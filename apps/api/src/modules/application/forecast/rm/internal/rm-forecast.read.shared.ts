@@ -35,7 +35,14 @@ const fetchOpenPoQuantityMap = async (
     if (rmIds.length === 0) return new Map();
 
     const rows = await db.$queryRaw<OpenPoAggregateRow[]>(Prisma.sql`
-        WITH receipt_totals AS (
+        WITH scoped_items AS (
+            SELECT poi.id, poi.rm_id, poi.ordered_qty, poi.cancelled_qty
+            FROM purchase_order_items poi
+            JOIN purchase_orders po ON po.id = poi.po_id
+            WHERE poi.rm_id IN (${Prisma.join(rmIds)})
+              AND po.status IN ('ORDERED', 'PARTIALLY_RECEIVED')
+        ),
+        receipt_totals AS (
             SELECT
                 pri.po_item_id,
                 COALESCE(SUM(
@@ -46,20 +53,18 @@ const fetchOpenPoQuantityMap = async (
                     END
                 ), 0) AS net_received_qty
             FROM purchase_receipt_items pri
+            JOIN scoped_items si ON si.id = pri.po_item_id
             GROUP BY pri.po_item_id
         )
         SELECT
-            poi.rm_id,
+            si.rm_id,
             COALESCE(SUM(GREATEST(
-                poi.ordered_qty - poi.cancelled_qty - COALESCE(rt.net_received_qty, 0),
+                si.ordered_qty - si.cancelled_qty - COALESCE(rt.net_received_qty, 0),
                 0
             )), 0) AS open_po_quantity
-        FROM purchase_order_items poi
-        JOIN purchase_orders po ON po.id = poi.po_id
-        LEFT JOIN receipt_totals rt ON rt.po_item_id = poi.id
-        WHERE poi.rm_id IN (${Prisma.join(rmIds)})
-          AND po.status IN ('ORDERED', 'PARTIALLY_RECEIVED')
-        GROUP BY poi.rm_id
+        FROM scoped_items si
+        LEFT JOIN receipt_totals rt ON rt.po_item_id = si.id
+        GROUP BY si.rm_id
     `);
 
     return new Map(

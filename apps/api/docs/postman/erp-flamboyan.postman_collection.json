@@ -63,6 +63,11 @@
       "key": "warehouse_slug",
       "value": "",
       "type": "string"
+    },
+    {
+      "key": "rm_slug",
+      "value": "",
+      "type": "string"
     }
   ],
   "item": [
@@ -5942,6 +5947,36 @@
                   "mode": "raw",
                   "raw": "{\"expected_version\":\"{{purchase_po_version}}\",\"reason\":\"Batal sisa\",\"cancellations\":[{\"item_slug\":\"po-item-a\",\"cancel_qty\":20,\"allocation_cancellations\":[],\"manual_cancel_qty\":20}]}"
                 }
+              },
+              "response": []
+            },
+            {
+              "name": "Open PO by RM",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/po/open/by-rm/{{rm_slug}}",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "purchase",
+                    "po",
+                    "open",
+                    "by-rm",
+                    "{{rm_slug}}"
+                  ]
+                },
+                "description": "Purchase-owned Open PO aggregate and source-line drill-down for one RM. Requires purchase:po:read."
               },
               "response": []
             },

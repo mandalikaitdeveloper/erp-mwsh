@@ -8,19 +8,30 @@ import { PurchaseOrderTimeline } from "./po-timeline";
 import { OrderDialog } from "./actions/order-dialog";
 import { AmendDialog } from "./actions/amend-dialog";
 import { CancelDialog } from "./actions/cancel-dialog";
+import { ReceiptDialog } from "../receipt/components/receipt-dialog";
+import { ReversalDialog } from "../receipt/components/reversal-dialog";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+
+type Receipt = ResponsePurchaseOrderDTO["receipts"][number];
+type ReceiptItem = Receipt["items"][number];
 
 export function PurchaseOrderDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
     const [orderOpen, setOrderOpen] = useState(false);
     const [amendOpen, setAmendOpen] = useState(false);
     const [cancelOpen, setCancelOpen] = useState(false);
+    const [receiptOpen, setReceiptOpen] = useState(false);
+    const [reversalTarget, setReversalTarget] = useState<{ receipt: Receipt; item: ReceiptItem } | null>(null);
     const { has } = usePermissions();
 
     const canEdit = has(PERMISSIONS.purchase.poCreate);
     const canOrder = has(PERMISSIONS.purchase.poOrder);
+    const canReceive = has(PERMISSIONS.purchase.receiptCreate);
+    const canReverse = has(PERMISSIONS.purchase.receiptReverse);
     const editable = po.status === "DRAFT";
+    const receivable = (po.status === "ORDERED" || po.status === "PARTIALLY_RECEIVED")
+        && po.items.some((item) => item.open_qty > 0);
 
     return (
         <div className="flex flex-col gap-5">
@@ -79,6 +90,11 @@ export function PurchaseOrderDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
                                 Cancel Sisa
                             </Button>
                         )}
+                        {receivable && canReceive && (
+                            <Button size="sm" variant="outline" onClick={() => setReceiptOpen(true)}>
+                                Catat Penerimaan
+                            </Button>
+                        )}
                     </div>
 
                     {po.expected_delivery_date && (
@@ -101,6 +117,55 @@ export function PurchaseOrderDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
 
             <Card className="rounded-md border-border shadow-none">
                 <CardHeader>
+                    <CardTitle className="text-sm font-bold">Receipt History</CardTitle>
+                </CardHeader>
+                <CardContent className="flex flex-col gap-3">
+                    {po.receipts.length === 0 ? (
+                        <p className="text-xs text-muted-foreground">Belum ada penerimaan.</p>
+                    ) : po.receipts.map((receipt) => (
+                        <div key={receipt.slug} className="rounded-md border border-border p-3">
+                            <div className="flex flex-wrap items-start justify-between gap-3">
+                                <div>
+                                    <p className="font-mono text-xs font-bold">{receipt.receipt_number}</p>
+                                    <p className="text-xs text-muted-foreground">
+                                        {receipt.warehouse.name} · {new Date(receipt.receipt_date).toLocaleDateString("id-ID")} · {receipt.created_by}
+                                    </p>
+                                </div>
+                                <span className="font-mono text-[10px] uppercase text-muted-foreground">{receipt.type}</span>
+                            </div>
+                            <div className="mt-3 flex flex-col gap-2">
+                                {receipt.items.map((item) => (
+                                    <div key={item.slug} className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-muted/40 px-3 py-2 text-xs">
+                                        <div>
+                                            <p className="font-semibold">{item.rm.name}</p>
+                                            <p className="text-muted-foreground">
+                                                {item.type} · {item.qty} {item.rm.uom ?? ""} · {item.created_by}
+                                            </p>
+                                            {item.over_receipt_reason && <p className="text-muted-foreground">Over: {item.over_receipt_reason}</p>}
+                                            {item.reversal_reason && <p className="text-muted-foreground">Reversal: {item.reversal_reason}</p>}
+                                            {item.reversal_of_item_slug && <p className="text-muted-foreground">Membalik: {item.reversal_of_item_slug}</p>}
+                                            {item.reversed_by_item_slug && <p className="text-muted-foreground">Direversal oleh: {item.reversed_by_item_slug}</p>}
+                                        </div>
+                                        {canReverse && item.is_reversible && (
+                                            <Button
+                                                size="sm"
+                                                variant="outline"
+                                                aria-label={`Reverse receipt line ${item.rm.name}`}
+                                                onClick={() => setReversalTarget({ receipt, item })}
+                                            >
+                                                Reverse
+                                            </Button>
+                                        )}
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    ))}
+                </CardContent>
+            </Card>
+
+            <Card className="rounded-md border-border shadow-none">
+                <CardHeader>
                     <CardTitle className="text-sm font-bold">Riwayat</CardTitle>
                 </CardHeader>
                 <CardContent>
@@ -111,6 +176,18 @@ export function PurchaseOrderDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
             <OrderDialog open={orderOpen} onOpenChange={setOrderOpen} slug={po.slug} version={po.version} />
             <AmendDialog open={amendOpen} onOpenChange={setAmendOpen} slug={po.slug} version={po.version} />
             <CancelDialog open={cancelOpen} onOpenChange={setCancelOpen} po={po} />
+            <ReceiptDialog open={receiptOpen} onOpenChange={setReceiptOpen} po={po} />
+            {reversalTarget && (
+                <ReversalDialog
+                    open
+                    onOpenChange={(open) => {
+                        if (!open) setReversalTarget(null);
+                    }}
+                    receipt={reversalTarget.receipt}
+                    item={reversalTarget.item}
+                    expectedVersion={po.version}
+                />
+            )}
         </div>
     );
 }

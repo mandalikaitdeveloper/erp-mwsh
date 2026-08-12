@@ -1,0 +1,130 @@
+/** @vitest-environment jsdom */
+import { beforeEach, describe, expect, test, vi } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { ReactNode } from "react";
+import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+
+class ResizeObserverMock {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+}
+vi.stubGlobal("ResizeObserver", ResizeObserverMock);
+
+const reverseReceiptMock = vi.fn();
+vi.mock("@/features/purchase/po/receipt/receipt.service", () => ({
+    create: vi.fn(),
+    reverse: (...args: unknown[]) => reverseReceiptMock(...args),
+}));
+
+import { ReversalDialog } from "@/features/purchase/po/receipt/components/reversal-dialog";
+
+type Receipt = ResponsePurchaseOrderDTO["receipts"][number];
+type ReceiptItem = Receipt["items"][number];
+
+const baseItem: ReceiptItem = {
+    slug: "receipt-item-a",
+    po_item_slug: "po-item-a",
+    rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" },
+    type: "RECEIPT",
+    qty: 5,
+    over_receipt_reason: null,
+    reversal_reason: null,
+    reversal_of_item_slug: null,
+    reversed_by_item_slug: null,
+    is_reversible: true,
+    created_by: "a@test.local",
+    created_at: new Date("2026-08-11"),
+};
+
+const receipt: Receipt = {
+    slug: "receipt-a",
+    receipt_number: "RCV-202608-0001",
+    type: "RECEIPT",
+    warehouse: { slug: "wh-rm", name: "Gudang RM" },
+    receipt_date: new Date("2026-08-11"),
+    original_receipt_slug: null,
+    created_by: "a@test.local",
+    created_at: new Date("2026-08-11"),
+    items: [baseItem],
+};
+
+function renderDialog(
+    item: ReceiptItem = baseItem,
+    onOpenChange = vi.fn(),
+) {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const wrapper = ({ children }: { children: ReactNode }) => (
+        <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    );
+    return {
+        onOpenChange,
+        ...render(
+            <ReversalDialog
+                open
+                onOpenChange={onOpenChange}
+                receipt={{ ...receipt, items: [item] }}
+                item={item}
+                expectedVersion={5}
+            />,
+            { wrapper },
+        ),
+    };
+}
+
+describe("ReversalDialog", () => {
+    beforeEach(() => reverseReceiptMock.mockReset());
+
+    test("shows immutable full-line details and has no partial quantity input", () => {
+        renderDialog();
+        expect(screen.getByText("RCV-202608-0001")).toBeDefined();
+        expect(screen.getByText("RM A")).toBeDefined();
+        expect(screen.getByText("Gudang RM")).toBeDefined();
+        expect(screen.getByText(/5 KG/i)).toBeDefined();
+        expect(screen.queryByRole("spinbutton")).toBeNull();
+        expect(screen.getByText(/dibalik penuh/i)).toBeDefined();
+    });
+
+    test("submits item slug, current version, reason, and stable key", async () => {
+        reverseReceiptMock.mockResolvedValue({ slug: "receipt-reversal", po_version: 6 });
+        const { onOpenChange } = renderDialog();
+        fireEvent.change(screen.getByLabelText("Alasan reversal"), {
+            target: { value: "Salah penerimaan" },
+        });
+        fireEvent.click(screen.getByRole("button", { name: "Reverse receipt line" }));
+
+        await waitFor(() => expect(reverseReceiptMock).toHaveBeenCalledTimes(1));
+        const [receiptSlug, body] = reverseReceiptMock.mock.calls[0] as [
+            string,
+            { expected_version: number; receipt_item_slug: string; reason: string; idempotency_key: string },
+        ];
+        expect(receiptSlug).toBe("receipt-a");
+        expect(body).toMatchObject({
+            expected_version: 5,
+            receipt_item_slug: "receipt-item-a",
+            reason: "Salah penerimaan",
+        });
+        expect(body.idempotency_key).toMatch(/^[0-9a-f-]{36}$/);
+        expect(onOpenChange).toHaveBeenCalledWith(false);
+    });
+
+    test("marks an already reversed original and removes the reversal action", () => {
+        renderDialog({
+            ...baseItem,
+            is_reversible: false,
+            reversed_by_item_slug: "reversal-item-a",
+        });
+        expect(screen.getByText(/sudah direversal/i)).toBeDefined();
+        expect(screen.queryByRole("button", { name: "Reverse receipt line" })).toBeNull();
+    });
+
+    test("rejects empty reason and Escape closes the described dialog", async () => {
+        const { onOpenChange } = renderDialog();
+        fireEvent.click(screen.getByRole("button", { name: "Reverse receipt line" }));
+        expect(await screen.findByText(/alasan reversal wajib diisi/i)).toBeDefined();
+        expect(reverseReceiptMock).not.toHaveBeenCalled();
+        fireEvent.keyDown(document, { key: "Escape" });
+        await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    });
+});

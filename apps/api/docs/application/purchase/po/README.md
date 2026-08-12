@@ -4,7 +4,7 @@
 - **Source folder:** `apps/api/src/modules/application/purchase/po/`
 - **Tests path:** `apps/api/src/test/purchase/po/po.*.test.ts`
 - **Prisma model:** `PurchaseOrder`, `PurchaseOrderItem`, `POWorkOrderAllocation`, `PurchaseOrderChange`, `PurchaseReceipt`, `PurchaseReceiptItem`, `PurchaseDocumentSequence`
-- **Description:** One supplier/currency Purchase Order with multiple RM lines, Forecast Work Order allocation, draft → order → amend → cancel lifecycle, and (Plan 2) atomic receipt/reversal stock posting. Open-by-RM read model and Forecast integration are Plan 3.
+- **Description:** One supplier/currency Purchase Order with multiple RM lines, Forecast Work Order allocation, draft → order → amend → cancel lifecycle, atomic receipt/reversal stock posting, and Plan 3 Open-by-RM read model for Forecast RM.
 
 ## Scope & Features
 
@@ -23,8 +23,9 @@
 | Forecast Work Order list | `GET /forecast/rm/workorders` | `forecast:rm:read` | 200 |
 | Post receipt | `POST /purchase/po/:slug/receipts` | `purchase:receipt:create` | 201 |
 | Reverse receipt line | `POST /purchase/po/receipts/:receipt_slug/reverse` | `purchase:receipt:reverse` | 201 |
+| Open PO by RM | `GET /purchase/po/open/by-rm/:rm_slug` | `purchase:po:read` | 200 |
 
-**Out of scope:** Open-by-RM/Forecast aggregate + frontend (Plan 3), RFQ, AP/payment, tax/discount engine, import/export, legacy migration.
+**Out of scope:** RFQ, AP/payment, tax/discount engine, import/export, legacy migration, purchase matrix, PDF/print.
 
 ## Architecture & Flow
 
@@ -34,15 +35,35 @@ flowchart LR
     PO -->|version + typed history| CH[PurchaseOrderChange]
     PO -->|receipt / reversal| RC[PurchaseReceipt / reversal]
     RC -->|atomic| STOCK[RMStock + StockMovement]
+    PO -->|Plan 3 Open-by-RM| OBR[GET /purchase/po/open/by-rm/:rm_slug]
+    OBR -->|drill-down + aggregate| FRM[Forecast RM]
 ```
 
 - Only `*.service.ts` imports Prisma. A single `$transaction` per mutation, row locks (`FOR UPDATE`), atomic monthly sequence, `expected_version` guard (409 on stale), and typed audit history.
 - Validation is boundary-first: every route calls `validate(target, schema, 400)`; domain rule failures return 422; stale lifecycle returns 409.
 - Receipts and reversals are immutable documents. A normal receipt posts its delta to the receipt month and every later existing `RMStock` snapshot; a reversal posts a linked `CORRECTION` only in the current active month. PO version increments once per document. Idempotency is resolved before version validation; an exact retry returns the persisted `po_version` with no writes, and a reused key with a changed payload returns 409.
+- Plan 3 Open-by-RM is the authoritative Purchase read model for Forecast drill-down. It includes all still-open `ORDERED` and `PARTIALLY_RECEIVED` PO items for one RM across all PO months; `DRAFT`, `RECEIVED`, and `CANCELLED` are excluded.
 
 ## DTO / Schema (SSOT)
 
-Wire contracts live in `@erp/shared/purchase/po/po.schema.ts` (PO) and `@erp/shared/purchase/receipt/receipt.schema.ts` (receipt plan baseline). `apps/api/src/modules/application/purchase/po/po.schema.ts` only re-exports them. Action bodies are derived with `.pick()`/`.required()` at the route; no `RequestCreate*`/`RequestAmend*` exports.
+Wire contracts live in `@erp/shared/purchase/po/po.schema.ts` (PO and Open-by-RM) and `@erp/shared/purchase/receipt/receipt.schema.ts` (receipt). `apps/api/src/modules/application/purchase/po/po.schema.ts` only re-exports them. Action bodies are derived with `.pick()`/`.required()` at the route; no `RequestCreate*`/`RequestAmend*` exports.
+
+Open-by-RM response uses `ResponsePurchaseOrderOpenByRmSchema` / `ResponsePurchaseOrderOpenByRmDTO`:
+
+```ts
+export const ResponsePurchaseOrderOpenByRmSchema = z.object({
+  rm: z.object({
+    slug: z.string(), code: z.string().nullable(), name: z.string(), uom: z.string().nullable(),
+  }),
+  ordered_qty: z.number().nonnegative(),
+  net_received_qty: z.number().nonnegative(),
+  cancelled_qty: z.number().nonnegative(),
+  open_qty: z.number().nonnegative(),
+  lines: z.array(ResponsePurchaseOrderOpenByRmLineSchema),
+});
+```
+
+Open PO formula: `open_qty = max(ordered_qty - net_received_qty - cancelled_qty, 0)`. Reversal receipt items subtract from `net_received_qty`; over-receipt never makes Open PO negative. Bulan PO is `PurchaseOrder.po_date` month/year, not receipt month.
 
 ## Routing
 
@@ -56,8 +77,11 @@ Wire contracts live in `@erp/shared/purchase/po/po.schema.ts` (PO) and `@erp/sha
 | `PATCH /purchase/po/:slug/order` | order | 200 |
 | `PATCH /purchase/po/:slug/amend` | order | 200 |
 | `PATCH /purchase/po/:slug/cancel` | order | 200 |
+| `GET /purchase/po/open/by-rm/:rm_slug` | read | 200 |
+| `POST /purchase/po/:slug/receipts` | receipt:create | 201 |
+| `POST /purchase/po/receipts/:receipt_slug/reverse` | receipt:reverse | 201 |
 
-Static/action paths are registered before `/:slug`.
+Static/action paths are registered before `/:slug`; specifically `/open/by-rm/:rm_slug` must stay before the generic detail route.
 
 ## Database / Index
 
@@ -73,6 +97,8 @@ See [`docs/DATABASE.md`](../../DATABASE.md) Purchase Order section for models, i
 | 409 | Stale `expected_version`, allocation overflow, sequence exhaustion |
 | 422 | Domain transition, inactive source, invalid cancellation distribution, total overflow |
 
+Open-by-RM specific: 400 invalid `rm_slug`, 403 missing `purchase:po:read`, 404 RM not found/inactive, 200 with zero totals when RM exists but has no open PO.
+
 ## Transactions & Concurrency
 
 - Draft create/replace/delete, order, amend, and cancel each run in one `$transaction`.
@@ -84,6 +110,7 @@ See [`docs/DATABASE.md`](../../DATABASE.md) Purchase Order section for models, i
 
 ```bash
 rtk bun test src/test/purchase/po/po.database.test.ts src/test/purchase/po/po.service.test.ts src/test/purchase/po/po.routes.test.ts
+rtk bun test --cwd apps/api src/test/purchase/po/po.open.service.test.ts src/test/purchase/po/po.routes.test.ts
 rtk bun test src/test/forecast/rm/rm-forecast.work-order.service.test.ts src/test/forecast/rm/rm-forecast.routes.test.ts
 ```
 
@@ -102,4 +129,5 @@ Real PostgreSQL via `src/test/preload.ts`; run suites sequentially (shared test 
 
 - Design: `docs/superpowers/specs/2026-08-11-purchase-po-open-design.md`
 - `docs/DATABASE.md`, `docs/ERROR_HANDLING.md`, `docs/AUTH.md`, `docs/CONVENTIONS.md`
+- Forecast RM integration: `../../forecast/rm/README.md` and `../../forecast/rm/frontend-integration.md`
 - Plans: `../../../../docs/superpowers/plans/2026-08-11-purchase-po-lifecycle.md` (+ receipt/stock, forecast/frontend)

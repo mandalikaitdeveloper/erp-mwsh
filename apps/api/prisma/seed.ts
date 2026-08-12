@@ -161,7 +161,7 @@ const SUPPLIER_MATERIALS: SMSeed[] = [
     { supplierIdx: 21, materialIdx: 24, unit_price: 190000, min_buy: 5, lead_time: 10, is_preferred: true },
     { supplierIdx: 21, materialIdx: 2, unit_price: 260000, min_buy: 5, lead_time: 10, is_preferred: false },
     { supplierIdx: 21, materialIdx: 3, unit_price: 175000, min_buy: 5, lead_time: 10, is_preferred: false },
-    { supplierIdx: 24, materialIdx: 4, unit_price: 450000, min_buy: 1, lead_time: 30, is_preferred: true },
+    { supplierIdx: 24, materialIdx: 4, unit_price: 450000, min_buy: 1, lead_time: 30, is_preferred: false },
     { supplierIdx: 24, materialIdx: 14, unit_price: 480000, min_buy: 1, lead_time: 30, is_preferred: false },
     { supplierIdx: 2, materialIdx: 18, unit_price: 920000, min_buy: 1, lead_time: 28, is_preferred: true },
 ];
