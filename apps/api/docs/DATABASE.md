@@ -259,3 +259,54 @@ Soft-delete berarti: `deleted_at = null` = aktif; `deleted_at = not null` = di t
 - [`docs/CONVENTIONS.md`](CONVENTIONS.md) — response casing, pagination, null rules
 - [`docs/ERROR_HANDLING.md`](ERROR_HANDLING.md) — error shape
 - [`docs/AUTH.md`](AUTH.md) — auth model (`Account`, `Position`, `permissions`)
+
+---
+
+## Purchase Order (PO Open)
+
+Module: `purchase/po`. Source schema: `apps/api/src/modules/application/purchase/po/`.
+
+### Enums
+
+- `PurchaseOrderStatus`: `DRAFT`, `ORDERED`, `PARTIALLY_RECEIVED`, `RECEIVED`, `CANCELLED`.
+- `PurchaseOrderSource`: `FORECAST_WORK_ORDER`, `MANUAL`, `MIXED`.
+- `PurchaseOrderChangeType`: `ORDERED`, `AMENDED`, `REMAINDER_CANCELLED`.
+- `PurchaseReceiptType`: `RECEIPT`, `REVERSAL`.
+- `PurchaseDocumentType`: `PO`, `RECEIPT`.
+
+### Models
+
+```mermaid
+erDiagram
+    RMWorkOrder ||--o{ POWorkOrderAllocation : allocated_to
+    Supplier ||--o{ PurchaseOrder : supplies
+    PurchaseOrder ||--|{ PurchaseOrderItem : contains
+    RawMaterial ||--o{ PurchaseOrderItem : ordered_as
+    PurchaseOrderItem ||--o{ POWorkOrderAllocation : covers
+    PurchaseOrder ||--o{ PurchaseOrderChange : records
+    PurchaseOrder ||--o{ PurchaseReceipt : receives
+    Warehouse ||--o{ PurchaseReceipt : receives_at
+    PurchaseReceipt ||--|{ PurchaseReceiptItem : contains
+    PurchaseOrderItem ||--o{ PurchaseReceiptItem : received_for
+    PurchaseReceiptItem o|--o| PurchaseReceiptItem : reversed_by
+    PurchaseReceiptItem ||--|| StockMovement : posts
+    RawMaterial ||--o{ RMStock : balances
+```
+
+- `PurchaseOrder`: monthly `po_number PO-YYYYMM-NNNN` unique (assigned on ORDERED), `version` optimistic lock, `source`/`status`, currency + `exchange_rate Decimal(18,6)`, totals `Decimal(18,2)`. Indexes: `(status, po_date)`, `(supplier_id, po_date)`, `(created_at)`.
+- `PurchaseOrderItem`: RM snapshots, `ordered_qty`/`cancelled_qty`/`manual_qty`/`unit_price` `Decimal(18,2)`, `override_reason`. Indexes: `(po_id)`, `(rm_id, po_id)`, `(rm_id)`.
+- `POWorkOrderAllocation`: split allocation, `unique(work_order_id, po_item_id)`, indexes on both FKs. Both FKs `onDelete: Restrict`.
+- `PurchaseOrderChange`: typed audit (`before`/`after` JSON), indexes `(po_id, created_at)`, `(po_item_id, created_at)`.
+- `PurchaseReceipt`: `receipt_number RCV-YYYYMM-NNNN`, `idempotency_key`, `request_hash`, persisted `po_version`, named unique `purchase_receipt_po_idempotency_unique`. Indexes `(po_id, receipt_date)`, `(warehouse_id, receipt_date)`.
+- `PurchaseReceiptItem`: `type`, `qty`, `reversal_of_item_id @unique`, internal `stock_movement_id @unique` (1:1 with `StockMovement`). Public DTOs never expose `stock_movement_id`.
+- `PurchaseDocumentSequence`: composite PK `(document_type, period_key)` for atomic monthly numbering.
+
+### Deletion rules
+
+- DRAFT PO deletion is allocation → item → header inside one transaction.
+- Published PO, receipts, changes, and stock movements are never hard-deleted.
+- `RMWorkOrder.rm` FK is `onDelete: Restrict` so historical Purchase allocations block Work Order reset (404/409 in service).
+
+### Receiver / stock posting (Plan 2)
+
+Normal receipt posts `StockMovement(type=IN)` and upserts `RMStock` for the receipt month atomically; a reversal creates a linked `CORRECTION` movement. `PurchaseReceiptItem.stock_movement_id` is the authoritative one-to-one link to the movement.
