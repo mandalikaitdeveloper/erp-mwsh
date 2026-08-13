@@ -41,7 +41,7 @@ export function DatePickerForm({
             render={({ field }) => (
                 <div className={cn("flex flex-col gap-1.5 w-full", className)}>
                     {label && (
-                        <label className="block uppercase text-[10px] font-extrabold text-muted-foreground mb-1">
+                        <label className="block uppercase text-[10px] font-extrabold text-muted-foreground">
                             {label}
                             {required && <span className="text-destructive ml-1">*</span>}
                         </label>

@@ -86,9 +86,9 @@ export function MultiSelectForm({
                     : options;
 
                 return (
-                    <div className={cn("w-full space-y-2", className)}>
+                    <div className={cn("w-full space-y-1.5", className)}>
                         {label && (
-                            <label className="block uppercase text-[10px] font-extrabold text-muted-foreground mb-1.5">
+                            <label className="block uppercase text-[10px] font-extrabold text-muted-foreground">
                                 {label}
                                 {required && <span className="text-destructive ml-1">*</span>}
                             </label>
