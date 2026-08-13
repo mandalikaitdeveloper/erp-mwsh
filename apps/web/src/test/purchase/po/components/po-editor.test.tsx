@@ -272,9 +272,11 @@ describe("PurchaseOrderEditor", () => {
 
         fireEvent.change(screen.getByLabelText(/^kurs \(ke idr\)/i), { target: { value: "15800" } });
         fireEvent.click(screen.getByRole("button", { name: /tanggal kurs/i }));
-        const day = document.querySelector('button[data-day="15/08/2026"]');
-        expect(day).not.toBeNull();
-        fireEvent.click(day as Element);
+        await waitFor(() => {
+            expect(document.querySelector('button[data-day="2026-08-15"]')).not.toBeNull();
+        });
+        const day = document.querySelector('button[data-day="2026-08-15"]')!;
+        fireEvent.click(day);
 
         createDraftMock.mockResolvedValue({ slug: "po-usd" });
         fireEvent.click(screen.getByRole("button", { name: "Simpan Draft" }));
