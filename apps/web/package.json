@@ -15,7 +15,7 @@
     "check:conventions": "bun scripts/check-conventions.ts",
     "check:arch": "vitest run src/test/arch/",
     "check": "bun run check:conventions && bun run check:arch && bun run typecheck",
-    "gate": "bun run check && vitest run"
+    "gate": "bun run check && vitest run --exclude 'src/test/arch/**'"
   },
   "dependencies": {
     "@erp/api": "workspace:*",

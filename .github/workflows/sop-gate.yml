@@ -2,7 +2,10 @@ name: SOP Gate
 
 # Enforces the monorepo gate automatically on every push / PR to the main lines.
 # Runs the exact same commands as the local pre-push hook (lefthook.yml) — turbo
-# fans `gate` out per package (BE: conventions+arch+tsc, FE: tsc, shared: tsc+test).
+# fans `gate` out per package:
+#   BE (apps/api):    conventions + arch + typecheck
+#   FE (apps/web):    conventions + arch + typecheck + full vitest run (arch dir excluded, already covered above)
+#   shared (packages/shared): typecheck + test
 
 on:
   push:
@@ -20,7 +23,15 @@ jobs:
 
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: latest
+          bun-version: "1.3.14"
+
+      - name: Cache bun install
+        uses: actions/cache@v4
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('**/bun.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-bun-
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
@@ -29,7 +40,7 @@ jobs:
         run: bunx prisma generate
         working-directory: apps/api
 
-      - name: Monorepo gate (BE conventions+arch+tsc, FE tsc, shared tsc+test)
+      - name: Monorepo gate (BE conventions+arch+tsc, FE conventions+arch+tsc+test, shared tsc+test)
         run: bunx turbo run gate
         env:
           NODE_OPTIONS: --max-old-space-size=4096
