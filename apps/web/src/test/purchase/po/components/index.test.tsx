@@ -11,12 +11,11 @@ let routeSearch: Record<string, unknown> = {};
 vi.mock("@/features/purchase/po/po.service", () => ({
     list: (...args: unknown[]) => listMock(...args),
 }));
-vi.mock("@tanstack/react-router", async (importOriginal) => {
-    const actual = await importOriginal<typeof import("@tanstack/react-router")>();
+vi.mock("@tanstack/react-router", () => {
     const MockLink = (props: { children?: ReactNode; href?: string; to?: string }) => (
         <a href={props.href ?? `/${props.to ?? ""}`.replace(/\/+/g, "/")}>{props.children}</a>
     );
-    return { ...actual, Link: MockLink, useNavigate: () => navigateMock, useSearch: () => routeSearch };
+    return { Link: MockLink, useNavigate: () => navigateMock, useSearch: () => routeSearch };
 });
 vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has: () => true }) }));
 
@@ -72,7 +71,7 @@ describe("PurchaseOrderListPage", () => {
         expect(await screen.findByText(/belum ada/i)).toBeDefined();
         expect(screen.getByRole("heading", { name: /purchase order/i })).toBeDefined();
         expect(screen.getByPlaceholderText(/cari/i)).toBeDefined();
-        expect(screen.getByRole("link", { name: /buat po/i })).toBeDefined();
+        expect(screen.getByRole("button", { name: /buat po/i })).toBeDefined();
     });
 
     test("renders an error state with retry on failure", async () => {
@@ -95,7 +94,7 @@ describe("PurchaseOrderListPage", () => {
     test("shows the create action for users holding purchase:po:create", async () => {
         listMock.mockResolvedValue({ items: [row("po-1", "DRAFT")], total: 1, page: 1, take: 25, query: {} });
         renderList();
-        expect(await screen.findByRole("link", { name: /buat po/i })).toBeDefined();
+        expect(await screen.findByRole("button", { name: /buat po/i })).toBeDefined();
     });
 
     test("filters include search input and Open PO toggle", async () => {

@@ -1,4 +1,6 @@
 import { Link } from "@tanstack/react-router";
+import { Eye } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import type { ResponsePurchaseOrderListRowDTO } from "../po.service";
 import { PurchaseOrderStatusBadge } from "./po-status-badge";
 
@@ -33,6 +35,17 @@ export function PurchaseOrderListCard({ po }: { po: ResponsePurchaseOrderListRow
                     <dd className="font-mono text-xs font-bold text-info">{po.open_qty}</dd>
                 </div>
             </dl>
+            <div className="mt-3 pt-3 border-t border-border flex justify-end">
+                <Link to="/purchase/po/$slug" params={{ slug: po.slug }}>
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        className="h-7 text-[10px] px-2 py-0 font-black uppercase text-foreground hover:bg-muted border-border"
+                    >
+                        <Eye className="h-3.5 w-3.5 mr-1" /> Detail
+                    </Button>
+                </Link>
+            </div>
         </article>
     );
 }

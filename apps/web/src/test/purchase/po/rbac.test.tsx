@@ -151,7 +151,7 @@ describe("Purchase PO detail — action visibility by permission", () => {
     test("purchase:po:create alone shows Edit Draft but not Order", () => {
         heldPermissions.add(PERMISSIONS.purchase.poCreate);
         render(<PurchaseOrderDetail po={basePo} />, { wrapper });
-        expect(screen.getByText("Edit Draft")).toBeDefined();
+        expect(screen.getByRole("button", { name: "Edit Draft" })).toBeDefined();
         expect(screen.queryByRole("button", { name: "Order" })).toBeNull();
     });
 

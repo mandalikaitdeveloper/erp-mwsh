@@ -1,5 +1,5 @@
-import { useMemo } from "react";
-import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import { useMemo, useState } from "react";
+import { useNavigate, useSearch } from "@tanstack/react-router";
 import { Search, Plus, AlertTriangle, FileText } from "lucide-react";
 import { usePageTitle } from "@/components/providers/page-title";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
@@ -13,6 +13,7 @@ import { PurchaseOrderStatusBadge } from "./po-status-badge";
 import { PurchaseOrderListTable } from "./po-list-table";
 import { PurchaseOrderListCard } from "./po-list-card";
 import { PurchaseOrderFilters } from "./po-filters";
+import { PurchaseOrderDrawerButton } from "./form/po-editor-drawer";
 import type { PurchaseOrderTableState } from "../use.po";
 import type { ResponsePurchaseOrderListRowDTO } from "../po.service";
 import { QueryPurchaseOrderSchema, type QueryPurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
@@ -64,6 +65,7 @@ export function PurchaseOrderListPage() {
     const { data, meta, isLoading, isError, isFetching, refetch } = usePurchaseOrderQuery(table.queryParams);
     const { has } = usePermissions();
     const canCreate = has(PERMISSIONS.purchase.poCreate);
+    const [createOpen, setCreateOpen] = useState(false);
 
     const rows = useMemo(() => (data ?? []) as ResponsePurchaseOrderListRowDTO[], [data]);
     const total = meta?.total ?? 0;
@@ -80,12 +82,10 @@ export function PurchaseOrderListPage() {
                     </p>
                 </div>
                 {canCreate && (
-                    <Button size="sm" asChild className="font-bold">
-                        <Link to="/purchase/po/create">
-                            <Plus className="mr-1.5 h-4 w-4" aria-hidden />
-                            Buat PO
-                        </Link>
-                    </Button>
+                    <PurchaseOrderDrawerButton open={createOpen} onOpenChange={setCreateOpen}>
+                        <Plus className="mr-1.5 h-4 w-4" aria-hidden />
+                        Buat PO
+                    </PurchaseOrderDrawerButton>
                 )}
             </div>
 

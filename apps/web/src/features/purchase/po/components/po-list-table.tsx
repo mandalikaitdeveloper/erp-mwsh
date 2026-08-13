@@ -1,6 +1,8 @@
 import { useMemo } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Link } from "@tanstack/react-router";
+import { Eye } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { DataTable } from "@/components/ui/table/data";
 import type { ResponsePurchaseOrderListRowDTO } from "../po.service";
 import { PurchaseOrderStatusBadge } from "./po-status-badge";
@@ -81,6 +83,23 @@ export function PurchaseOrderListTable({
             id: "total_amount_idr",
             header: "Total",
             cell: ({ row }) => <span className="font-mono text-xs">{formatIDR(row.original.total_amount_idr)}</span>,
+        },
+        {
+            id: "actions",
+            header: "",
+            cell: ({ row }) => (
+                <div className="flex justify-end">
+                    <Link to="/purchase/po/$slug" params={{ slug: row.original.slug }}>
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            className="h-7 text-[10px] px-2 py-0 font-black uppercase text-foreground hover:bg-muted border-border"
+                        >
+                            <Eye className="h-3.5 w-3.5 mr-1" /> Detail
+                        </Button>
+                    </Link>
+                </div>
+            ),
         },
     ], []);
 
