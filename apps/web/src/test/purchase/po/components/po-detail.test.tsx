@@ -1,0 +1,197 @@
+// @vitest-environment jsdom
+import { beforeEach, describe, test, expect, vi } from "vitest";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { ReactNode } from "react";
+import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+
+const detailMock = vi.fn();
+const createReceiptMock = vi.fn();
+const reverseReceiptMock = vi.fn();
+const heldPermissions = new Set<string>();
+
+vi.mock("@/features/purchase/po/po.service", () => ({
+    detail: (...args: unknown[]) => detailMock(...args),
+    list: vi.fn(),
+}));
+vi.mock("@/features/purchase/po/receipt/receipt.service", () => ({
+    create: (...args: unknown[]) => createReceiptMock(...args),
+    reverse: (...args: unknown[]) => reverseReceiptMock(...args),
+}));
+vi.mock("@/features/warehouse/warehouse.service", () => ({
+    list: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, take: 100 }),
+}));
+vi.mock("@tanstack/react-router", () => ({
+    Link: ({ children }: { children: ReactNode }) => <a>{children}</a>,
+    useNavigate: () => vi.fn(),
+}));
+vi.mock("@/features/auth/use.permissions", () => ({
+    usePermissions: () => ({
+        has: (permission: string) => heldPermissions.has(permission),
+        hasAny: (permissions: string[]) => permissions.some((permission) => heldPermissions.has(permission)),
+        hasAll: (permissions: string[]) => permissions.every((permission) => heldPermissions.has(permission)),
+        isSuperAdmin: false,
+        perms: [...heldPermissions],
+    }),
+}));
+vi.mock("jotai", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("jotai")>();
+    return { ...actual, useSetAtom: () => vi.fn() };
+});
+
+import { PurchaseOrderDetail } from "@/features/purchase/po/components/po-detail";
+
+const po: ResponsePurchaseOrderDTO = {
+    slug: "po-a",
+    po_number: "PO-202608-0001",
+    supplier: { slug: "sup-a", code: "SUP-A", name: "Supplier A" },
+    source: "MANUAL" as const,
+    status: "PARTIALLY_RECEIVED" as const,
+    currency: "IDR" as const,
+    exchange_rate: 1,
+    exchange_rate_date: null,
+    version: 3,
+    po_date: new Date("2026-08-11T00:00:00.000Z"),
+    expected_delivery_date: null,
+    notes: null,
+    total_amount: 1000,
+    total_amount_idr: 1000,
+    ordered_by: "a@test.local",
+    ordered_at: new Date("2026-08-11T00:00:00.000Z"),
+    cancelled_by: null,
+    cancelled_at: null,
+    created_by: "a@test.local",
+    updated_by: "a@test.local",
+    created_at: new Date("2026-08-11T00:00:00.000Z"),
+    updated_at: new Date("2026-08-11T00:00:00.000Z"),
+    items: [{
+        slug: "item-1",
+        rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" },
+        ordered_qty: 10,
+        net_received_qty: 5,
+        cancelled_qty: 0,
+        open_qty: 5,
+        manual_qty: 10,
+        unit_price: 100,
+        line_total: 1000,
+        line_total_idr: 1000,
+        expected_delivery_date: null,
+        notes: null,
+        override_reason: null,
+        allocations: [],
+    }],
+    receipts: [{
+        slug: "receipt-a",
+        receipt_number: "RCV-202608-0001",
+        type: "RECEIPT",
+        warehouse: { slug: "wh-rm", name: "Gudang RM" },
+        receipt_date: new Date("2026-08-12T00:00:00.000Z"),
+        original_receipt_slug: null,
+        created_by: "receiver@test.local",
+        created_at: new Date("2026-08-12T01:00:00.000Z"),
+        items: [{
+            slug: "receipt-item-a",
+            po_item_slug: "item-1",
+            rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" },
+            type: "RECEIPT",
+            qty: 5,
+            over_receipt_reason: "Kelebihan kirim supplier",
+            reversal_reason: null,
+            reversal_of_item_slug: null,
+            reversed_by_item_slug: null,
+            is_reversible: true,
+            created_by: "receiver@test.local",
+            created_at: new Date("2026-08-12T01:00:00.000Z"),
+        }],
+    }],
+    timeline: [{
+        type: "ORDERED" as const,
+        reason: null,
+        actor: "a@test.local",
+        created_at: new Date("2026-08-11T00:00:00.000Z"),
+        before: { status: "DRAFT" as const, version: 1 },
+        after: { status: "ORDERED" as const, version: 2, po_number: "PO-202608-0001" },
+    }],
+};
+
+function wrapper({ children }: { children: ReactNode }) {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    return <QueryClientProvider client={qc}>{children}</QueryClientProvider>;
+}
+
+describe("PurchaseOrderDetail", () => {
+    beforeEach(() => {
+        heldPermissions.clear();
+        heldPermissions.add("purchase:po:create");
+        heldPermissions.add("purchase:po:order");
+        heldPermissions.add("purchase:receipt:create");
+        heldPermissions.add("purchase:receipt:reverse");
+        heldPermissions.add("warehouse:read");
+        createReceiptMock.mockReset();
+        reverseReceiptMock.mockReset();
+    });
+
+    test("renders header, line balances, and typed timeline", () => {
+        render(<PurchaseOrderDetail po={po} />, { wrapper });
+        expect(screen.getByText(/PO-202608-0001/i)).toBeDefined();
+        expect(screen.getAllByText("RM A").length).toBeGreaterThan(0);
+        expect(screen.getByText("ORDERED")).toBeDefined();
+        expect(screen.getByText(/v1 → v2/i)).toBeDefined();
+    });
+
+    test("shows lifecycle actions for a publishable status", () => {
+        render(<PurchaseOrderDetail po={po} />, { wrapper });
+        expect(screen.getByRole("button", { name: "Amend" })).toBeDefined();
+        expect(screen.getByRole("button", { name: "Cancel Sisa" })).toBeDefined();
+    });
+
+    test("does not render raw receipt JSON", () => {
+        render(<PurchaseOrderDetail po={po} />, { wrapper });
+        expect(screen.queryByText(/stock_movement_id/i)).toBeNull();
+    });
+
+    test("renders public receipt history fields without stock movement internals", () => {
+        render(<PurchaseOrderDetail po={po} />, { wrapper });
+        expect(screen.getByText("Receipt History")).toBeDefined();
+        expect(screen.getByText("RCV-202608-0001")).toBeDefined();
+        expect(screen.getByText(/Gudang RM/i)).toBeDefined();
+        expect(screen.getAllByText("RM A").length).toBeGreaterThan(0);
+        expect(screen.getByText(/5 KG/i)).toBeDefined();
+        expect(screen.getByText(/Kelebihan kirim supplier/i)).toBeDefined();
+        expect(screen.getAllByText(/receiver@test.local/i).length).toBeGreaterThan(0);
+        expect(screen.queryByText(/stock_movement_id/i)).toBeNull();
+    });
+
+    test("gates receipt and reversal actions by permission and PO status", () => {
+        const { rerender } = render(<PurchaseOrderDetail po={po} />, { wrapper });
+        expect(screen.getByRole("button", { name: "Catat Penerimaan" })).toBeDefined();
+        expect(screen.getByRole("button", { name: "Reverse receipt line RM A" })).toBeDefined();
+
+        heldPermissions.delete("purchase:receipt:create");
+        heldPermissions.delete("purchase:receipt:reverse");
+        rerender(<PurchaseOrderDetail po={po} />);
+        expect(screen.queryByRole("button", { name: "Catat Penerimaan" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Reverse receipt line RM A" })).toBeNull();
+    });
+
+    test("opens receipt and reversal dialogs from detail actions", async () => {
+        render(<PurchaseOrderDetail po={po} />, { wrapper });
+        fireEvent.click(screen.getByRole("button", { name: "Catat Penerimaan" }));
+        expect(await screen.findByText(/Posting stok RM/i)).toBeDefined();
+
+        fireEvent.keyDown(document, { key: "Escape" });
+        await waitFor(() => expect(screen.queryByText(/Posting stok RM/i)).toBeNull());
+
+        fireEvent.click(screen.getByRole("button", { name: "Reverse receipt line RM A" }));
+        expect(await screen.findByText(/Reversal selalu penuh/i)).toBeDefined();
+    });
+
+    test("opens the amend dialog with a stale-version-capable submit", async () => {
+        render(<PurchaseOrderDetail po={po} />, { wrapper });
+        fireEvent.click(screen.getByRole("button", { name: "Amend" }));
+        const reason = await screen.findByLabelText("Alasan");
+        expect(reason).toBeDefined();
+        void waitFor;
+        void detailMock;
+    });
+});

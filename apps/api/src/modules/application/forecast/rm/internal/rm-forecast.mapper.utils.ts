@@ -54,6 +54,7 @@ export function buildForecastRmResponse(
     recipeSafetyStockAvg: number,
     workOrder: { status: "DRAFT" | "APPROVED"; quantity: Prisma.Decimal } | null = null,
     fgForecastActive = false,
+    openPoQuantity = 0,
 ): ResponseForecastRmDTO {
     const effectiveHorizon = Math.min(
         rm.forecast_param?.total_need_horizon ?? monthsWindow.length,
@@ -109,7 +110,6 @@ export function buildForecastRmResponse(
     const totalNeed = monthly_data
         .slice(0, effectiveHorizon)
         .reduce((sum, month) => sum + (month.final_forecast ?? 0), 0);
-    const openPoQuantity = 0;
     const availableStock = netStock + openPoQuantity;
 
     return {

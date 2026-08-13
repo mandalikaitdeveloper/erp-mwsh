@@ -1,6 +1,6 @@
 import { useForm, useFieldArray } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { FlaskConical } from "lucide-react";
+import { FlaskConical, Plus } from "lucide-react";
 import {
     Sheet, SheetContent, SheetHeader, SheetTitle, SheetFooter,
 } from "@/components/ui/sheet";
@@ -13,7 +13,7 @@ import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
 import { handleApiFormError } from "@/lib/utils/error";
 import { RequestFGRecipeSchema, type RequestFGRecipeDTO } from "@erp/shared/forecast/recipe/recipe.schema";
-import { useRecipe, useFormRecipe } from "../use.recipe";
+import { useRecipeDetail, useFormRecipe } from "../use.recipe";
 import { RecipeItemRow, RECIPE_ITEM_GRID } from "./recipe-item-row";
 
 interface Props {
@@ -24,7 +24,7 @@ interface Props {
 }
 
 export function RecipeDialog({ fgSlug, fgName, open, onOpenChange }: Props) {
-    const { recipe } = useRecipe(undefined, open ? fgSlug : undefined);
+    const { data: recipe } = useRecipeDetail(open ? fgSlug : null);
     const { upsert } = useFormRecipe();
     const { has } = usePermissions();
     const canWrite = has(PERMISSIONS.forecastRecipe.write);
@@ -50,12 +50,12 @@ export function RecipeDialog({ fgSlug, fgName, open, onOpenChange }: Props) {
 
     return (
         <Sheet open={open} onOpenChange={onOpenChange}>
-            <SheetContent side="right" className="flex w-full flex-col gap-0 p-0 sm:max-w-xl">
-                <SheetHeader className="flex-row items-center gap-3 border-b border-border px-5 py-4">
-                    <div className="rounded-md bg-primary/10 p-2.5">
+            <SheetContent side="right" className="flex w-full flex-col gap-0 p-0 sm:max-w-3xl lg:max-w-4xl">
+                <SheetHeader className="flex-row items-start gap-3 border-b border-border bg-card px-5 py-4 text-left">
+                    <div className="rounded-md bg-primary/10 p-2.5 ring-1 ring-primary/20">
                         <FlaskConical className="size-5 text-primary" />
                     </div>
-                    <div>
+                    <div className="min-w-0 space-y-1">
                         <SheetTitle className="text-base font-bold text-foreground">Resep — {fgName}</SheetTitle>
                         <p className="text-[11px] text-muted-foreground">Kelola bahan baku (BOM) untuk produk ini</p>
                     </div>
@@ -73,8 +73,8 @@ export function RecipeDialog({ fgSlug, fgName, open, onOpenChange }: Props) {
                             disabled={!canWrite}
                         />
 
-                        <div className="flex flex-col gap-2">
-                            <div className="flex items-center justify-between">
+                        <div className="flex flex-col gap-3">
+                            <div className="flex flex-col gap-3 rounded-md border border-border bg-muted/50 p-3 sm:flex-row sm:items-center sm:justify-between">
                                 <p className="text-[10px] font-extrabold uppercase text-muted-foreground">
                                     Bahan Baku ({fields.length})
                                 </p>
@@ -83,20 +83,23 @@ export function RecipeDialog({ fgSlug, fgName, open, onOpenChange }: Props) {
                                         type="button"
                                         variant="outline"
                                         size="sm"
+                                        className="w-full bg-card font-bold sm:w-auto"
                                         onClick={() => append({ rm_slug: "", quantity: 0, use_size_calc: false })}
                                     >
-                                        + Tambah Bahan Baku
+                                        <Plus className="size-4" aria-hidden />
+                                        Tambah Bahan Baku
                                     </Button>
                                 </Can>
                             </div>
 
                             {fields.length === 0 ? (
-                                <p className="rounded-md border border-dashed border-border p-4 text-center text-xs text-muted-foreground">
-                                    Belum ada bahan baku di resep ini.
-                                </p>
+                                <div className="rounded-md border border-dashed border-border bg-card p-6 text-center">
+                                    <p className="text-sm font-bold text-foreground">Belum ada bahan baku</p>
+                                    <p className="mt-1 text-xs text-muted-foreground">Tambahkan RM, kuantitas, dan status size-calc untuk membentuk resep.</p>
+                                </div>
                             ) : (
                                 <div className="flex flex-col gap-2">
-                                    <div className={cn(RECIPE_ITEM_GRID, "px-2 text-[9px] uppercase text-muted-foreground")}>
+                                    <div className={cn(RECIPE_ITEM_GRID, "hidden px-2 text-[9px] font-black uppercase tracking-widest text-muted-foreground sm:grid")}>
                                         <span>Bahan Baku</span>
                                         <span>Kuantitas</span>
                                         <span className="justify-self-center">Size-Calc</span>
@@ -121,7 +124,7 @@ export function RecipeDialog({ fgSlug, fgName, open, onOpenChange }: Props) {
                         </div>
                     </div>
 
-                    <SheetFooter className="flex-row justify-end gap-2 border-t border-border px-5 py-3">
+                    <SheetFooter className="gap-2 border-t border-border bg-card px-5 py-3 sm:flex-row sm:justify-end">
                         <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
                             Batal
                         </Button>

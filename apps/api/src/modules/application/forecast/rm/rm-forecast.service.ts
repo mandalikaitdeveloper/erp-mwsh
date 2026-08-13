@@ -1,4 +1,5 @@
 import prisma from "../../../../config/prisma.js";
+import { Prisma } from "@prisma/client";
 import type {
     RequestForecastRmDTO,
     QueryForecastRmDTO,
@@ -8,6 +9,8 @@ import type {
     ResponseForecastRmCountDTO,
     ResponseForecastRmMutationDTO,
     ResponseForecastRmWorkOrderDTO,
+    ForecastRmWorkOrderQueryDTO,
+    ResponseForecastRmWorkOrderListItemDTO,
 } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import type { PaginatedResponse } from "../../../../types/index.js";
 import { runRmForecast } from "./internal/rm-forecast.run.shared.js";
@@ -26,7 +29,7 @@ import {
     resetForecastRmByRm,
     bulkResetForecastRm,
 } from "./internal/rm-forecast.reset.shared.js";
-import { BadRequestError, NotFoundError } from "../../../../lib/errors.js";
+import { BadRequestError, ConflictError, NotFoundError } from "../../../../lib/errors.js";
 import { isPrismaNotFoundError } from "../../../../lib/prisma-errors.js";
 
 const DEFAULT_FORECAST_HORIZON = 4;
@@ -148,27 +151,227 @@ export const approveWorkOrder = async (
     actorEmail: string,
 ): Promise<ResponseForecastRmWorkOrderDTO> => {
     const rm = await findWorkOrderRm(body.rm_slug);
-    const row = await prisma.rMWorkOrder.update({
-        where: { rm_id_month_year: { rm_id: rm.id, month: body.month, year: body.year } },
-        data: { status: "APPROVED", approved_by: actorEmail, approved_at: new Date(), updated_by: actorEmail },
-    }).catch((err: unknown) => {
+    try {
+        const row = await prisma.rMWorkOrder.update({
+            where: { rm_id_month_year: { rm_id: rm.id, month: body.month, year: body.year } },
+            data: { status: "APPROVED", approved_by: actorEmail, approved_at: new Date(), updated_by: actorEmail },
+        });
+        return mapWorkOrder(row);
+    } catch (err) {
         if (isPrismaNotFoundError(err)) throw new NotFoundError("Workorder tidak ditemukan");
         throw err;
-    });
-    return mapWorkOrder(row);
+    }
 };
 
 export const resetWorkOrder = async (
     rm_slug: string,
     month: number,
     year: number,
+    actorEmail: string,
 ): Promise<ResponseForecastRmWorkOrderDTO> => {
     const rm = await findWorkOrderRm(rm_slug);
-    const row = await prisma.rMWorkOrder.delete({
-        where: { rm_id_month_year: { rm_id: rm.id, month, year } },
-    }).catch((err: unknown) => {
-        if (isPrismaNotFoundError(err)) throw new NotFoundError("Workorder tidak ditemukan");
-        throw err;
+
+    return prisma.$transaction(async (tx) => {
+        const locked = await tx.$queryRaw<
+            Array<{
+                id: number;
+                rm_id: string;
+                month: number;
+                year: number;
+                quantity: Prisma.Decimal;
+                status: "DRAFT" | "APPROVED";
+            }>
+        >`
+            SELECT id, rm_id, month, year, quantity, status
+            FROM "rm_work_orders"
+            WHERE rm_id = ${rm.id} AND month = ${month} AND year = ${year}
+            FOR UPDATE
+        `;
+        const row = locked[0];
+        if (!row) throw new NotFoundError("Workorder tidak ditemukan");
+
+        const allocations = await tx.pOWorkOrderAllocation.findMany({
+            where: { work_order_id: row.id },
+            select: {
+                po_item: {
+                    select: {
+                        po: { select: { slug: true, po_number: true, status: true } },
+                    },
+                },
+            },
+        });
+
+        if (allocations.length > 0) {
+            const references = allocations.map((allocation) => {
+                const po = allocation.po_item.po;
+                return po.po_number ? `${po.status}:${po.po_number}` : `DRAFT:${po.slug}`;
+            });
+            throw new ConflictError(
+                `Workorder tidak dapat direset karena digunakan Purchase Order: ${references.join(", ")}`,
+                "WORK_ORDER_HAS_PURCHASE_ALLOCATIONS",
+            );
+        }
+
+        await tx.rMWorkOrder.delete({ where: { id: row.id } });
+        return mapWorkOrder(row);
     });
-    return mapWorkOrder(row);
 };
+
+type WorkOrderCoverageRow = {
+    work_order_id: number;
+    draft_reserved_qty: Prisma.Decimal;
+    ordered_covered_qty: Prisma.Decimal;
+};
+
+export const listWorkOrders = async (
+    query: ForecastRmWorkOrderQueryDTO,
+): Promise<
+    PaginatedResponse<
+        ResponseForecastRmWorkOrderListItemDTO,
+        ForecastRmWorkOrderQueryDTO
+    >
+> => {
+    const page = Number(query.page ?? 1);
+    const take = Number(query.take ?? 25);
+
+    const where: Prisma.RMWorkOrderWhereInput = {
+        ...(query.status ? { status: query.status } : {}),
+        ...(query.month ? { month: query.month } : {}),
+        ...(query.year ? { year: query.year } : {}),
+        ...(query.rm_slug ? { rm: { slug: query.rm_slug } } : {}),
+        ...(query.search
+            ? {
+                  OR: [
+                      { rm: { name: { contains: query.search, mode: "insensitive" as const } } },
+                      { rm: { barcode: { contains: query.search, mode: "insensitive" as const } } },
+                  ],
+              }
+            : {}),
+    };
+
+    const rows = await prisma.rMWorkOrder.findMany({
+        where,
+        include: {
+            rm: {
+                include: {
+                    unit: true,
+                    supplier_materials: {
+                        where: { is_preferred: true },
+                        include: { supplier: true },
+                        take: 1,
+                    },
+                },
+            },
+        },
+        orderBy: { id: "asc" },
+    });
+
+    const allItems = await mapWorkOrderCoverage(rows);
+    const coverageFiltered =
+        query.coverage === undefined
+            ? allItems
+            : allItems.filter((item) => item.coverage === query.coverage);
+    const total = coverageFiltered.length;
+    const items = coverageFiltered.slice((page - 1) * take, (page - 1) * take + take);
+
+    return { items, total, page, take, query };
+};
+
+async function mapWorkOrderCoverage(
+    rows: Array<{
+        id: number;
+        rm_id: string;
+        month: number;
+        year: number;
+        quantity: Prisma.Decimal;
+        status: "DRAFT" | "APPROVED";
+        rm: {
+            slug: string;
+            barcode: string | null;
+            name: string;
+            unit: { name: string } | null;
+            supplier_materials: Array<{
+                unit_price: Prisma.Decimal;
+                min_buy: Prisma.Decimal | null;
+                lead_time: number | null;
+                supplier: {
+                    slug: string;
+                    code: string;
+                    name: string;
+                    currency: "IDR" | "USD" | "CNY" | "EUR";
+                };
+            }>;
+        };
+    }>,
+): Promise<ResponseForecastRmWorkOrderListItemDTO[]> {
+    if (rows.length === 0) return [];
+
+    const coverageRows = await prisma.$queryRaw<WorkOrderCoverageRow[]>`
+        SELECT
+            a.work_order_id,
+            COALESCE(SUM(
+                CASE WHEN po.status = 'DRAFT'
+                    THEN a.allocated_qty - a.cancelled_qty
+                    ELSE 0
+                END
+            ), 0) AS draft_reserved_qty,
+            COALESCE(SUM(
+                CASE WHEN po.status IN ('ORDERED', 'PARTIALLY_RECEIVED', 'RECEIVED')
+                    THEN a.allocated_qty - a.cancelled_qty
+                    ELSE 0
+                END
+            ), 0) AS ordered_covered_qty
+        FROM "po_work_order_allocations" a
+        JOIN "purchase_order_items" poi ON poi.id = a.po_item_id
+        JOIN "purchase_orders" po ON po.id = poi.po_id
+        WHERE a.work_order_id IN (${Prisma.join(rows.map((row) => row.id))})
+          AND po.status <> 'CANCELLED'
+        GROUP BY a.work_order_id
+    `;
+    const coverageMap = new Map(
+        coverageRows.map((row) => [row.work_order_id, row]),
+    );
+
+    return rows.map((row) => {
+        const coverage = coverageMap.get(row.id);
+        const approvedQty = row.quantity.toNumber();
+        const draftReservedQty = Number(coverage?.draft_reserved_qty ?? 0);
+        const orderedCoveredQty = Number(coverage?.ordered_covered_qty ?? 0);
+        const reservedQty = draftReservedQty + orderedCoveredQty;
+        const remainingQty = Math.max(approvedQty - reservedQty, 0);
+        const preferred = row.rm.supplier_materials[0];
+
+        return {
+            work_order_id: row.id,
+            rm_slug: row.rm.slug,
+            rm_code: row.rm.barcode,
+            rm_name: row.rm.name,
+            uom: row.rm.unit?.name ?? null,
+            month: row.month,
+            year: row.year,
+            status: row.status,
+            approved_qty: approvedQty,
+            draft_reserved_qty: draftReservedQty,
+            ordered_covered_qty: orderedCoveredQty,
+            reserved_qty: reservedQty,
+            remaining_qty: remainingQty,
+            coverage:
+                orderedCoveredQty >= approvedQty
+                    ? "COVERED"
+                    : draftReservedQty > 0
+                      ? "RESERVED"
+                      : "OPEN",
+            preferred_supplier: preferred
+                ? {
+                      slug: preferred.supplier.slug,
+                      code: preferred.supplier.code,
+                      name: preferred.supplier.name,
+                      currency: preferred.supplier.currency,
+                      unit_price: preferred.unit_price.toNumber(),
+                      min_buy: preferred.min_buy?.toNumber() ?? null,
+                      lead_time: preferred.lead_time ?? null,
+                  }
+                : null,
+        };
+    });
+}

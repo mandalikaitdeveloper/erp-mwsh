@@ -11,9 +11,13 @@ import { TotalNeedDialog } from "./total-need-dialog";
 export function getPlanningColumns({
   periodsLength,
   onWorkOrder,
+  onOpenPo,
+  canReadPurchasePo = false,
 }: {
   periodsLength: number;
   onWorkOrder: (row: ResponseForecastRmDTO) => void;
+  onOpenPo?: (row: ResponseForecastRmDTO) => void;
+  canReadPurchasePo?: boolean;
 }): ColumnDef<ResponseForecastRmDTO>[] {
   return [
     {
@@ -155,19 +159,38 @@ export function getPlanningColumns({
           />
         </span>
       ),
-      cell: ({ row }) => (
-        <div className="flex min-w-24 flex-col">
-          <span className="font-mono text-sm font-bold tabular-nums text-info">
-            {formatQty(row.original.available_stock)}
-          </span>
-          <span className="border-t border-border/70 pt-0.5 text-[9px] font-semibold uppercase tracking-tight text-muted-foreground">
-            Open PO:{" "}
-            <span className="font-mono text-[10px] normal-case tabular-nums">
-              {formatQty(row.original.open_po_quantity)}
+      cell: ({ row }) => {
+        const quantity = row.original.open_po_quantity;
+        const formatted = formatQty(quantity);
+        return (
+          <div className="flex min-w-24 flex-col">
+            <span className="font-mono text-sm font-bold tabular-nums text-info">
+              {formatQty(row.original.available_stock)}
             </span>
-          </span>
-        </div>
-      ),
+            <span className="border-t border-border/70 pt-0.5 text-[9px] font-semibold uppercase tracking-tight text-muted-foreground">
+              Open PO:{" "}
+              {canReadPurchasePo && quantity > 0 && onOpenPo ? (
+                <Button
+                  type="button"
+                  variant="link"
+                  className="h-auto p-0 font-mono text-[10px] tabular-nums text-info"
+                  aria-label={`Lihat rincian Open PO ${row.original.rm_name}`}
+                  onClick={() => onOpenPo(row.original)}
+                >
+                  {formatted}
+                </Button>
+              ) : (
+                <span
+                  className="font-mono text-[10px] normal-case tabular-nums"
+                  aria-label={`Open PO ${row.original.rm_name}: ${formatted}`}
+                >
+                  {formatted}
+                </span>
+              )}
+            </span>
+          </div>
+        );
+      },
     },
   ];
 }

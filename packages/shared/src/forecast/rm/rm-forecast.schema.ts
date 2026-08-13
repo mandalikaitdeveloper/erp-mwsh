@@ -158,3 +158,29 @@ export const ResponseForecastRmResetSchema = z.object({
   skipped_count: z.number().int().nonnegative(),
 });
 export type ResponseForecastRmResetDTO = z.infer<typeof ResponseForecastRmResetSchema>;
+
+export const RMWorkOrderStatusSchema = z.enum(["DRAFT", "APPROVED"]);
+export const RMWorkOrderCoverageSchema = z.enum(["OPEN", "RESERVED", "COVERED"]);
+export const ForecastRmWorkOrderQuerySchema = QueryForecastRmSchema.omit({ status: true, sortBy: true }).extend({
+  status: RMWorkOrderStatusSchema.optional(),
+  coverage: RMWorkOrderCoverageSchema.optional(),
+  rm_slug: z.string().trim().min(1).max(150).optional(),
+  take: z.coerce.number().int().positive().max(100).default(25).optional(),
+});
+export type ForecastRmWorkOrderQueryDTO = z.input<typeof ForecastRmWorkOrderQuerySchema>;
+export const ResponseForecastRmWorkOrderListItemSchema = z.object({
+  work_order_id: z.number().int().positive(),
+  rm_slug: z.string(), rm_code: z.string().nullable(), rm_name: z.string(), uom: z.string().nullable(),
+  month: z.number().int().min(1).max(12), year: z.number().int().min(2000).max(2100),
+  status: RMWorkOrderStatusSchema,
+  approved_qty: z.number().nonnegative(), draft_reserved_qty: z.number().nonnegative(),
+  ordered_covered_qty: z.number().nonnegative(), reserved_qty: z.number().nonnegative(),
+  remaining_qty: z.number().nonnegative(), coverage: RMWorkOrderCoverageSchema,
+  preferred_supplier: z.object({
+    slug: z.string(), code: z.string(), name: z.string(),
+    currency: z.enum(["IDR", "USD", "CNY", "EUR"]),
+    unit_price: z.number().nonnegative(), min_buy: z.number().nonnegative().nullable(),
+    lead_time: z.number().int().nonnegative().nullable(),
+  }).nullable(),
+});
+export type ResponseForecastRmWorkOrderListItemDTO = z.infer<typeof ResponseForecastRmWorkOrderListItemSchema>;

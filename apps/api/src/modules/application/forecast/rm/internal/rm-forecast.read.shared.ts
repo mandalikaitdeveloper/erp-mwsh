@@ -23,6 +23,55 @@ import {
 
 const DEFAULT_FORECAST_HORIZON = 4;
 
+type OpenPoAggregateRow = {
+    rm_id: string;
+    open_po_quantity: Prisma.Decimal;
+};
+
+const fetchOpenPoQuantityMap = async (
+    db: ForecastRmReadDb,
+    rmIds: string[],
+): Promise<Map<string, number>> => {
+    if (rmIds.length === 0) return new Map();
+
+    const rows = await db.$queryRaw<OpenPoAggregateRow[]>(Prisma.sql`
+        WITH scoped_items AS (
+            SELECT poi.id, poi.rm_id, poi.ordered_qty, poi.cancelled_qty
+            FROM purchase_order_items poi
+            JOIN purchase_orders po ON po.id = poi.po_id
+            WHERE poi.rm_id IN (${Prisma.join(rmIds)})
+              AND po.status IN ('ORDERED', 'PARTIALLY_RECEIVED')
+        ),
+        receipt_totals AS (
+            SELECT
+                pri.po_item_id,
+                COALESCE(SUM(
+                    CASE
+                        WHEN pri.type = 'RECEIPT' THEN pri.qty
+                        WHEN pri.type = 'REVERSAL' THEN -pri.qty
+                        ELSE 0
+                    END
+                ), 0) AS net_received_qty
+            FROM purchase_receipt_items pri
+            JOIN scoped_items si ON si.id = pri.po_item_id
+            GROUP BY pri.po_item_id
+        )
+        SELECT
+            si.rm_id,
+            COALESCE(SUM(GREATEST(
+                si.ordered_qty - si.cancelled_qty - COALESCE(rt.net_received_qty, 0),
+                0
+            )), 0) AS open_po_quantity
+        FROM scoped_items si
+        LEFT JOIN receipt_totals rt ON rt.po_item_id = si.id
+        GROUP BY si.rm_id
+    `);
+
+    return new Map(
+        rows.map((row) => [row.rm_id, Number(row.open_po_quantity)]),
+    );
+};
+
 export const buildRMSearchWhere = (
     query: QueryForecastRmDTO,
 ): Prisma.RawMaterialWhereInput => ({
@@ -228,7 +277,7 @@ export const getForecastRm = async (
         fetchFgForecastActive(db),
     ]);
 
-    const [forecasts, safetyStocks, currentStockRows, salesHistoryMap, preferredMap, recipeAvgMap, workOrders] =
+    const [forecasts, safetyStocks, currentStockRows, salesHistoryMap, preferredMap, recipeAvgMap, workOrders, openPoByRm] =
         await Promise.all([
             db.rMForecast.findMany({
                 where: {
@@ -263,6 +312,7 @@ export const getForecastRm = async (
                 where: { rm_id: { in: rmIds }, month: anchorMonth, year: anchorYear },
                 select: { rm_id: true, status: true, quantity: true },
             }),
+            fetchOpenPoQuantityMap(db, rmIds),
         ]);
 
     const forecastsByRm = new Map<string, typeof forecasts>();
@@ -297,6 +347,7 @@ export const getForecastRm = async (
             recipeAvgMap.get(rm.id) ?? 0,
             workOrderByRm.get(rm.id) ?? null,
             fgForecastActive,
+            openPoByRm.get(rm.id) ?? 0,
         ),
     );
 
@@ -337,7 +388,7 @@ export const getForecastRmDetail = async (
         fetchFgForecastActive(db),
     ]);
 
-    const [forecasts, safetyStocks, currentStockRows, salesHistoryMap, preferredMap, recipeAvgMap, workOrder] =
+    const [forecasts, safetyStocks, currentStockRows, salesHistoryMap, preferredMap, recipeAvgMap, workOrder, openPoByRm] =
         await Promise.all([
             db.rMForecast.findMany({
                 where: {
@@ -369,6 +420,7 @@ export const getForecastRmDetail = async (
                 where: { rm_id_month_year: { rm_id, month, year } },
                 select: { status: true, quantity: true },
             }),
+            fetchOpenPoQuantityMap(db, [rm_id]),
         ]);
 
     const ssByPeriod = new Map<string, RMSafetyStockRow>();
@@ -388,5 +440,6 @@ export const getForecastRmDetail = async (
         recipeAvgMap.get(rm_id) ?? 0,
         workOrder,
         fgForecastActive,
+        openPoByRm.get(rm_id) ?? 0,
     );
 };

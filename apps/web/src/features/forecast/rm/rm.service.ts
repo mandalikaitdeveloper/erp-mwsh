@@ -1,6 +1,7 @@
 import { apiFetch } from "@/lib/api";
 import type { PaginatedResponse } from "@erp/shared";
 import {
+    ForecastRmWorkOrderQuerySchema,
     QueryForecastRmSchema,
     ResponseForecastRmSchema,
     ResponseForecastRmRunEnqueueSchema,
@@ -9,6 +10,8 @@ import {
     ResponseForecastRmCountSchema,
     ResponseForecastRmResetSchema,
     ResponseForecastRmWorkOrderSchema,
+    ResponseForecastRmWorkOrderListItemSchema,
+    type ForecastRmWorkOrderQueryDTO,
     type RequestForecastRmDTO,
     type QueryForecastRmDTO,
     type ResponseForecastRmDTO,
@@ -18,6 +21,7 @@ import {
     type ResponseForecastRmCountDTO,
     type ResponseForecastRmResetDTO,
     type ResponseForecastRmWorkOrderDTO,
+    type ResponseForecastRmWorkOrderListItemDTO,
 } from "@erp/shared/forecast/rm/rm-forecast.schema";
 
 const BASE = "/forecast/rm";
@@ -119,3 +123,26 @@ export const resetWorkOrder = (
         method: "DELETE",
         searchParams: toParams(params),
     }).then((response) => ResponseForecastRmWorkOrderSchema.parse(response));
+
+export const listWorkOrders = (
+    params: ForecastRmWorkOrderQueryDTO,
+): Promise<PaginatedResponse<ResponseForecastRmWorkOrderListItemDTO, ForecastRmWorkOrderQueryDTO>> => {
+    const parsed = ForecastRmWorkOrderQuerySchema.parse(params);
+    const searchParams: QueryParams = {
+        search: parsed.search,
+        status: parsed.status,
+        coverage: parsed.coverage,
+        rm_slug: parsed.rm_slug,
+        month: parsed.month,
+        year: parsed.year,
+        page: parsed.page,
+        take: parsed.take,
+    };
+    return apiFetch<PaginatedResponse<ResponseForecastRmWorkOrderListItemDTO, ForecastRmWorkOrderQueryDTO>>(
+        `${BASE}/workorders`,
+        { searchParams },
+    ).then((response) => ({
+        ...response,
+        items: ResponseForecastRmWorkOrderListItemSchema.array().parse(response.items),
+    }));
+};

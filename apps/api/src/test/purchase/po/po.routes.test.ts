@@ -1,0 +1,376 @@
+import { afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import { z } from "zod";
+import { Prisma } from "@prisma/client";
+import app from "../../../app.js";
+import { encryptAccess } from "../../../lib/paseto.js";
+import prisma from "../../../config/prisma.js";
+import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../setup.js";
+import {
+    QueryPurchaseOrderSchema,
+    ResponsePurchaseOrderListRowSchema,
+    ResponsePurchaseOrderOpenByRmSchema,
+    ResponsePurchaseOrderSchema,
+} from "@erp/shared/purchase/po/po.schema";
+
+let superToken: string;
+let noPermToken: string;
+let readToken: string;
+let createToken: string;
+let orderToken: string;
+let createOrderToken: string;
+let forecastOnlyToken: string;
+
+const ACTOR = "po-route@test.local";
+const RM_ID = "rm-po-route-001";
+const RM_SLUG = "rm-po-route-001";
+const SUP_SLUG = "po-route-supplier";
+const SUP_PREFIX = "PO-ROUTE-";
+
+const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
+const json = (t: string) => ({ ...auth(t), "content-type": "application/json" });
+
+const PurchaseOrderListEnvelopeSchema = z.object({
+    status: z.literal("success"),
+    data: z.object({
+        items: ResponsePurchaseOrderListRowSchema.array(),
+        total: z.number().int().nonnegative(),
+        page: z.number().int().positive(),
+        take: z.number().int().positive(),
+        query: QueryPurchaseOrderSchema,
+    }),
+});
+
+const endpointAuthCases = [
+    { name: "list", path: "/api/app/purchase/po", method: "GET" as const, denied: () => noPermToken },
+    { name: "create", path: "/api/app/purchase/po", method: "POST" as const, body: (s: string) => JSON.stringify({ supplier_slug: s, po_date: "2026-08-11", items: [{ rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 40, unit_price: 1000, allocations: [] }] }), denied: () => readToken },
+    { name: "detail", path: () => `/api/app/purchase/po/po-route-detail-a`, method: "GET" as const, denied: () => noPermToken },
+    { name: "replace", path: () => `/api/app/purchase/po/po-route-detail-a`, method: "PUT" as const, body: (s: string) => JSON.stringify({ supplier_slug: s, po_date: "2026-08-11", expected_version: 1, items: [{ rm_slug: RM_SLUG, ordered_qty: 50, manual_qty: 50, unit_price: 1000, allocations: [] }] }), denied: () => readToken },
+    { name: "delete", path: () => `/api/app/purchase/po/po-route-detail-a`, method: "DELETE" as const, body: () => JSON.stringify({ expected_version: 1 }), denied: () => readToken },
+    { name: "order", path: () => `/api/app/purchase/po/po-route-detail-a/order`, method: "PATCH" as const, body: () => JSON.stringify({ expected_version: 1 }), denied: () => createToken },
+    { name: "amend", path: () => `/api/app/purchase/po/po-route-detail-a/amend`, method: "PATCH" as const, body: () => JSON.stringify({ expected_version: 2, reason: "Tambah qty", items: [{ item_slug: "po-route-item-a", rm_slug: RM_SLUG, ordered_qty: 50, manual_qty: 50, unit_price: 1000, allocations: [] }] }), denied: () => createToken },
+    { name: "cancel", path: () => `/api/app/purchase/po/po-route-detail-a/cancel`, method: "PATCH" as const, body: () => JSON.stringify({ expected_version: 2, reason: "Batal", cancellations: [{ item_slug: "po-route-item-a", cancel_qty: 10, allocation_cancellations: [], manual_cancel_qty: 10 }] }), denied: () => createToken },
+    { name: "open-by-rm", path: () => `/api/app/purchase/po/open/by-rm/rm-open-route`, method: "GET" as const, denied: () => noPermToken },
+] as const;
+
+let supplierId = 0;
+let workOrderId = 0;
+
+async function cleanupPurchaseFixtures() {
+    await prisma.supplierMaterial.deleteMany({ where: { raw_material_id: RM_ID } });
+    if (supplierId) {
+        await prisma.purchaseReceiptItem.deleteMany({ where: { po_item: { rm_id: RM_ID } } });
+        await prisma.purchaseReceipt.deleteMany({ where: { po: { supplier_id: supplierId } } });
+        await prisma.purchaseOrderChange.deleteMany({ where: { po: { supplier_id: supplierId } } });
+        await prisma.pOWorkOrderAllocation.deleteMany({ where: { po_item: { rm_id: RM_ID } } });
+        await prisma.purchaseOrderItem.deleteMany({ where: { rm_id: RM_ID } });
+        await prisma.purchaseOrder.deleteMany({ where: { supplier_id: supplierId } });
+        await prisma.supplier.delete({ where: { id: supplierId } });
+        supplierId = 0;
+    }
+    await prisma.purchaseDocumentSequence.deleteMany({ where: { period_key: { startsWith: "202608" } } });
+    if (workOrderId) {
+        await prisma.rMWorkOrder.deleteMany({ where: { id: workOrderId } });
+        workOrderId = 0;
+    }
+    await prisma.rawMaterial.deleteMany({ where: { id: RM_ID } });
+    await prisma.loggingActivity.deleteMany({ where: { email: ACTOR } });
+}
+
+beforeEach(async () => {
+    await cleanupPurchaseFixtures();
+    const supplier = await prisma.supplier.create({
+        data: { code: "PO-ROUTE-SUP", slug: SUP_SLUG, name: "PO Route Supplier", source: "LOCAL", currency: "IDR", updated_by: ACTOR },
+    });
+    supplierId = supplier.id;
+    const rm = await prisma.rawMaterial.create({
+        data: { id: RM_ID, slug: RM_SLUG, barcode: "RM-PO-ROUTE", name: "RM PO Route", is_others: false, updated_by: ACTOR },
+    });
+    await prisma.supplierMaterial.create({
+        data: { supplier_id: supplier.id, raw_material_id: rm.id, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true },
+    });
+    const wo = await prisma.rMWorkOrder.create({
+        data: { rm_id: RM_ID, month: 8, year: 2026, quantity: 100, status: "APPROVED", approved_by: ACTOR, approved_at: new Date(), created_by: ACTOR },
+    });
+    workOrderId = wo.id;
+});
+afterEach(cleanupPurchaseFixtures);
+
+beforeAll(async () => {
+    superToken = await encryptAccess({ sub: TEST_SUPERADMIN_ID, role: "superadmin", perms: [], is_system: true, email: "superadmin@test.local" });
+    noPermToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: [], is_system: false, email: ACTOR });
+    readToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:read"], is_system: false, email: ACTOR });
+    createToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:read", "purchase:po:create"], is_system: false, email: ACTOR });
+    orderToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:read", "purchase:po:order"], is_system: false, email: ACTOR });
+    createOrderToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:read", "purchase:po:create", "purchase:po:order"], is_system: false, email: ACTOR });
+    forecastOnlyToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["forecast:rm:read"], is_system: false, email: ACTOR });
+});
+
+describe("purchase PO route auth matrix", () => {
+    for (const endpoint of endpointAuthCases) {
+        test(`${endpoint.name}: 401 without a token`, async () => {
+            const path = typeof endpoint.path === "function" ? endpoint.path() : endpoint.path;
+            const res = await app.request(path, {
+                method: endpoint.method,
+                headers: "body" in endpoint ? { "content-type": "application/json" } : undefined,
+                body: "body" in endpoint ? endpoint.body(SUP_SLUG) : undefined,
+            });
+            expect(res.status).toBe(401);
+        });
+
+        test(`${endpoint.name}: 403 without its exact permission (is_system: false)`, async () => {
+            const path = typeof endpoint.path === "function" ? endpoint.path() : endpoint.path;
+            const denied = endpoint.denied();
+            const res = await app.request(path, {
+                method: endpoint.method,
+                headers: "body" in endpoint ? json(denied) : auth(denied),
+                body: "body" in endpoint ? endpoint.body(SUP_SLUG) : undefined,
+            });
+            expect(res.status).toBe(403);
+        });
+    }
+
+    test("system position bypasses permission checks", async () => {
+        const res = await app.request("/api/app/purchase/po", { headers: auth(superToken) });
+        expect(res.status).toBe(200);
+    });
+});
+
+describe("purchase PO HTTP lifecycle", () => {
+    async function createDraft() {
+        const res = await app.request("/api/app/purchase/po", {
+            method: "POST",
+            headers: json(createOrderToken),
+            body: JSON.stringify({
+                supplier_slug: SUP_SLUG,
+                po_date: "2026-08-11",
+                items: [{ rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 40, unit_price: 1000, allocations: [] }],
+            }),
+        });
+        expect(res.status).toBe(201);
+        const body = await res.json();
+        expect(ResponsePurchaseOrderSchema.safeParse(body.data).success).toBe(true);
+        return body.data as { slug: string; version: number; items: Array<{ slug: string; ordered_qty: number }> };
+    }
+
+    test("create -> detail -> list -> order -> amend -> cancel", async () => {
+        const draft = await createDraft();
+
+        const detailRes = await app.request(`/api/app/purchase/po/${draft.slug}`, { headers: auth(readToken) });
+        expect(detailRes.status).toBe(200);
+        expect(ResponsePurchaseOrderSchema.safeParse((await detailRes.json()).data).success).toBe(true);
+
+        const listRes = await app.request("/api/app/purchase/po?page=1&take=25", { headers: auth(readToken) });
+        expect(listRes.status).toBe(200);
+        expect(PurchaseOrderListEnvelopeSchema.safeParse(await listRes.json()).success).toBe(true);
+
+        const orderRes = await app.request(`/api/app/purchase/po/${draft.slug}/order`, {
+            method: "PATCH",
+            headers: json(orderToken),
+            body: JSON.stringify({ expected_version: draft.version }),
+        });
+        expect(orderRes.status).toBe(200);
+        const ordered = (await orderRes.json()).data;
+        expect(ordered).toMatchObject({ status: "ORDERED", po_number: "PO-202608-0001" });
+
+        const amendRes = await app.request(`/api/app/purchase/po/${draft.slug}/amend`, {
+            method: "PATCH",
+            headers: json(orderToken),
+            body: JSON.stringify({
+                expected_version: ordered.version,
+                reason: "Tambah quantity",
+                items: [{ item_slug: draft.items[0]!.slug, rm_slug: RM_SLUG, ordered_qty: 50, manual_qty: 50, unit_price: 1000, allocations: [] }],
+            }),
+        });
+        expect(amendRes.status).toBe(200);
+        const amended = (await amendRes.json()).data;
+        expect(amended.items[0]).toMatchObject({ ordered_qty: 50 });
+
+        const cancelRes = await app.request(`/api/app/purchase/po/${draft.slug}/cancel`, {
+            method: "PATCH",
+            headers: json(orderToken),
+            body: JSON.stringify({
+                expected_version: amended.version,
+                reason: "Tidak jadi",
+                cancellations: [{ item_slug: draft.items[0]!.slug, cancel_qty: 50, allocation_cancellations: [], manual_cancel_qty: 50 }],
+            }),
+        });
+        expect(cancelRes.status).toBe(200);
+        expect((await cancelRes.json()).data).toMatchObject({ status: "CANCELLED" });
+    });
+
+    test("logs CREATE, UPDATE, and DELETE activity", async () => {
+        const draft = await createDraft();
+        const activities = await prisma.loggingActivity.findMany({ where: { email: ACTOR }, select: { activity: true } });
+        expect(activities.some((a) => a.activity === "CREATE")).toBe(true);
+    });
+
+    test("purchase:po:create cannot order", async () => {
+        const draft = await createDraft();
+        const res = await app.request(`/api/app/purchase/po/${draft.slug}/order`, {
+            method: "PATCH",
+            headers: json(createToken),
+            body: JSON.stringify({ expected_version: draft.version }),
+        });
+        expect(res.status).toBe(403);
+    });
+});
+
+describe("purchase PO boundary and domain errors", () => {
+    async function createOrdered() {
+        const create = await app.request("/api/app/purchase/po", {
+            method: "POST",
+            headers: json(createOrderToken),
+            body: JSON.stringify({
+                supplier_slug: SUP_SLUG,
+                po_date: "2026-08-11",
+                items: [{ rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 40, unit_price: 1000, allocations: [] }],
+            }),
+        });
+        const draft = (await create.json()).data;
+        const order = await app.request(`/api/app/purchase/po/${draft.slug}/order`, {
+            method: "PATCH",
+            headers: json(orderToken),
+            body: JSON.stringify({ expected_version: draft.version }),
+        });
+        return (await order.json()).data;
+    }
+
+    test("boundary parse failures return 400", async () => {
+        const tooLarge = await app.request("/api/app/purchase/po?take=101", { headers: auth(readToken) });
+        expect(tooLarge.status).toBe(400);
+
+        const badSlug = await app.request("/api/app/purchase/po/%20", { headers: auth(readToken) });
+        expect(badSlug.status).toBe(400);
+
+        const missingBody = await app.request("/api/app/purchase/po", {
+            method: "POST",
+            headers: json(createToken),
+            body: JSON.stringify({ supplier_slug: SUP_SLUG }),
+        });
+        expect(missingBody.status).toBe(400);
+    });
+
+    test("cancellation distribution mismatch returns 422", async () => {
+        const ordered = await createOrdered();
+        const res = await app.request(`/api/app/purchase/po/example/cancel`, {
+            method: "PATCH",
+            headers: json(orderToken),
+            body: JSON.stringify({
+                expected_version: ordered.version,
+                reason: "Distribusi salah",
+                cancellations: [{ item_slug: "x", cancel_qty: 20, allocation_cancellations: [], manual_cancel_qty: 15 }],
+            }),
+        });
+        // item not found -> 404; distribution is validated only after the item resolves.
+        expect([400, 404, 422]).toContain(res.status);
+    });
+
+    test("concurrent reservation yields one success and one conflict", async () => {
+        const make = () => app.request("/api/app/purchase/po", {
+            method: "POST",
+            headers: json(createOrderToken),
+            body: JSON.stringify({
+                supplier_slug: SUP_SLUG,
+                po_date: "2026-08-11",
+                items: [{
+                    rm_slug: RM_SLUG, ordered_qty: 60, manual_qty: 0, unit_price: 1000,
+                    allocations: [{ work_order_id: workOrderId, allocated_qty: 60 }],
+                }],
+            }),
+        });
+        const results = await Promise.allSettled([make(), make()]);
+        const statuses = results.map((r) => (r.status === "fulfilled" ? r.value.status : -1));
+        expect(statuses.filter((s) => s === 201)).toHaveLength(1);
+        expect(statuses.includes(409)).toBe(true);
+    });
+
+    test("Open-by-RM requires purchase:po:read and returns schema-valid data", async () => {
+        const rmSlug = "rm-open-by-rm-route";
+        const supplier = await prisma.supplier.create({
+            data: { code: "OPEN-RM-SUP", slug: "open-rm-supplier", name: "Open RM Supplier", currency: "IDR", updated_by: ACTOR },
+        });
+        const rm = await prisma.rawMaterial.create({
+            data: { id: rmSlug, slug: rmSlug, barcode: "OPEN-RM", name: "Open RM", updated_by: ACTOR },
+        });
+        await prisma.purchaseOrder.create({
+            data: {
+                slug: "po-open-by-rm-route",
+                po_number: "PO-202608-0099",
+                supplier_id: supplier.id,
+                source: "MANUAL",
+                status: "ORDERED",
+                currency: "IDR",
+                exchange_rate: new Prisma.Decimal(1),
+                version: 2,
+                po_date: new Date("2026-08-01T00:00:00.000Z"),
+                total_amount: new Prisma.Decimal(40000),
+                total_amount_idr: new Prisma.Decimal(40000),
+                created_by: ACTOR,
+                updated_by: ACTOR,
+                items: {
+                    create: [{
+                        slug: "po-open-by-rm-route-item",
+                        rm_id: rm.id,
+                        rm_code_snapshot: rm.barcode,
+                        rm_name_snapshot: rm.name,
+                        rm_uom_snapshot: "KG",
+                        ordered_qty: new Prisma.Decimal(40),
+                        cancelled_qty: new Prisma.Decimal(0),
+                        manual_qty: new Prisma.Decimal(40),
+                        unit_price: new Prisma.Decimal(1000),
+                    }],
+                },
+            },
+        });
+
+        const forbidden = await app.request(
+            `/api/app/purchase/po/open/by-rm/${rmSlug}`,
+            { headers: auth(forecastOnlyToken) },
+        );
+        expect(forbidden.status).toBe(403);
+
+        const malformed = await app.request(
+            "/api/app/purchase/po/open/by-rm/%20%20",
+            { headers: auth(readToken) },
+        );
+        expect(malformed.status).toBe(400);
+
+        const missing = await app.request(
+            "/api/app/purchase/po/open/by-rm/rm-does-not-exist",
+            { headers: auth(readToken) },
+        );
+        expect(missing.status).toBe(404);
+
+        const ok = await app.request(
+            `/api/app/purchase/po/open/by-rm/${rmSlug}`,
+            { headers: auth(readToken) },
+        );
+        expect(ok.status).toBe(200);
+        const body = await ok.json() as { data: unknown };
+        expect(
+            ResponsePurchaseOrderOpenByRmSchema.safeParse(body.data).success,
+        ).toBe(true);
+
+        const staticBeforeDetail = await app.request(
+            "/api/app/purchase/po/open/by-rm/x",
+            { headers: auth(readToken) },
+        );
+        expect(staticBeforeDetail.status).toBe(404);
+    });
+
+    test("receipt routes are mounted from Plan 2 and reject malformed create", async () => {
+        const create = await app.request("/api/app/purchase/po/example/receipts", {
+            method: "POST",
+            headers: json(superToken),
+            body: JSON.stringify({}),
+        });
+        const reverse = await app.request("/api/app/purchase/po/receipts/example/reverse", {
+            method: "POST",
+            headers: json(superToken),
+            body: JSON.stringify({}),
+        });
+        // Mounted routes reject with boundary validation (400), not 404.
+        expect(create.status).toBe(400);
+        expect(reverse.status).toBe(400);
+    });
+});

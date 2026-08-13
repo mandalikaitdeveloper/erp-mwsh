@@ -1,0 +1,103 @@
+import { useFormContext } from "react-hook-form";
+import { Button } from "@/components/ui/button";
+import { EnhancedCreatableCombobox } from "@/components/ui/form/createable.combobox";
+import { CheckboxForm } from "@/components/ui/form/checkbox";
+import { InputForm } from "@/components/ui/form/input";
+import { TextareaForm } from "@/components/ui/form/text.area";
+import { useInventoryRMQuery } from "@/features/inventory/rm/use.rm";
+import type { PurchaseOrderFormValues } from "./po.form.schema";
+
+export function PoLineEditor({ index, onRemove }: { index: number; onRemove?: () => void }) {
+    const { control, watch, formState } = useFormContext<PurchaseOrderFormValues>();
+    const errors = formState.errors.items?.[index];
+    const rm = watch(`items.${index}.rm_slug`);
+    const { data: rms, isLoading, isError, refetch } = useInventoryRMQuery({ take: 50 });
+    const rmOptions = rms.map((item) => ({
+        value: item.slug,
+        label: [item.barcode, item.name].filter(Boolean).join(" - "),
+    }));
+
+    return (
+        <div className="flex flex-col gap-3 rounded-md border border-border bg-card p-4">
+            <div className="flex items-center justify-between gap-2">
+                <p className="text-sm font-bold text-foreground">Baris {index + 1}</p>
+                {onRemove && (
+                    <Button type="button" variant="ghost" size="sm" onClick={onRemove}>
+                        Hapus
+                    </Button>
+                )}
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                <div className="col-span-2">
+                    <EnhancedCreatableCombobox
+                        name={`items.${index}.rm_slug`}
+                        label="RM"
+                        placeholder="Pilih RM dari master data"
+                        options={rmOptions}
+                        isLoading={isLoading}
+                        isError={isError}
+                        refetch={refetch}
+                        allowCreate={false}
+                        required
+                    />
+                    {errors?.rm_slug && (
+                        <p className="text-xs text-destructive">{errors.rm_slug.message}</p>
+                    )}
+                </div>
+                <InputForm
+                    name={`items.${index}.ordered_qty`}
+                    control={control}
+                    label="Qty Order"
+                    type="number"
+                    step="0.01"
+                    min="0.01"
+                    error={errors?.ordered_qty}
+                />
+                <InputForm
+                    name={`items.${index}.manual_qty`}
+                    control={control}
+                    label="Manual Qty"
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    error={errors?.manual_qty}
+                />
+                <InputForm
+                    name={`items.${index}.unit_price`}
+                    control={control}
+                    label="Harga Satuan"
+                    type="number"
+                    step="0.01"
+                    min="0.01"
+                    error={errors?.unit_price}
+                />
+                <div className="col-span-2">
+                    <TextareaForm
+                        name={`items.${index}.override_reason`}
+                        control={control}
+                        label="Alasan Override"
+                        placeholder="Alasan perubahan supplier/harga/qty..."
+                        error={errors?.override_reason}
+                        maxLength={500}
+                    />
+                </div>
+            </div>
+
+            <div className="flex flex-col gap-2 rounded-md border border-border bg-muted/40 p-3 text-xs text-muted-foreground sm:flex-row sm:items-center sm:gap-4">
+                <CheckboxForm
+                    name={`items.${index}.supplier_overridden`}
+                    control={control}
+                    label={`Supplier diganti baris ${index + 1}`}
+                />
+                <CheckboxForm
+                    name={`items.${index}.price_overridden`}
+                    control={control}
+                    label={`Harga diganti baris ${index + 1}`}
+                />
+            </div>
+
+            <p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Selected RM: {rm || "-"}</p>
+        </div>
+    );
+}

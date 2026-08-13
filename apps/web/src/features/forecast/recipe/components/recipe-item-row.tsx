@@ -15,45 +15,55 @@ interface Props {
     readOnly?: boolean;
 }
 
-export const RECIPE_ITEM_GRID = "grid grid-cols-[1fr_92px_84px_32px] items-center gap-2";
+export const RECIPE_ITEM_GRID = "grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_112px_96px_32px] sm:items-center sm:gap-2";
 
 export function RecipeItemRow({ control, index, onRemove, excludeSlugs, readOnly = false }: Props) {
     return (
-        <div className={cn(RECIPE_ITEM_GRID, "rounded-md border border-border bg-card p-2")}>
-            <Controller
-                control={control}
-                name={`items.${index}.rm_slug`}
-                render={({ field }) => (
-                    <RmPicker value={field.value} onChange={field.onChange} excludeSlugs={excludeSlugs} disabled={readOnly} />
-                )}
-            />
-            <Controller
-                control={control}
-                name={`items.${index}.quantity`}
-                render={({ field }) => (
-                    <Input
-                        type="number"
-                        step="any"
-                        className="h-9 text-xs"
-                        value={field.value != null ? String(field.value) : ""}
-                        onChange={(e) => field.onChange(Number(e.target.value))}
-                        disabled={readOnly}
-                    />
-                )}
-            />
-            <Controller
-                control={control}
-                name={`items.${index}.use_size_calc`}
-                render={({ field }) => (
-                    <Switch
-                        checked={field.value ?? false}
-                        onCheckedChange={field.onChange}
-                        disabled={readOnly}
-                        aria-label="Pakai size-calc"
-                        className="justify-self-center"
-                    />
-                )}
-            />
+        <div className={cn(RECIPE_ITEM_GRID, "rounded-md border border-border bg-card p-3 sm:p-2")}>
+            <div className="flex flex-col gap-1.5">
+                <span className="text-[10px] font-extrabold uppercase text-muted-foreground sm:hidden">Bahan Baku</span>
+                <Controller
+                    control={control}
+                    name={`items.${index}.rm_slug`}
+                    render={({ field }) => (
+                        <RmPicker value={field.value} onChange={field.onChange} excludeSlugs={excludeSlugs} disabled={readOnly} />
+                    )}
+                />
+            </div>
+            <div className="flex flex-col gap-1.5">
+                <span className="text-[10px] font-extrabold uppercase text-muted-foreground sm:hidden">Kuantitas</span>
+                <Controller
+                    control={control}
+                    name={`items.${index}.quantity`}
+                    render={({ field }) => (
+                        <Input
+                            type="number"
+                            step="any"
+                            className="h-9 text-xs"
+                            value={field.value != null ? String(field.value) : ""}
+                            onChange={(e) => field.onChange(Number(e.target.value))}
+                            disabled={readOnly}
+                            aria-label="Kuantitas bahan baku"
+                        />
+                    )}
+                />
+            </div>
+            <div className="flex items-center justify-between gap-3 rounded-md border border-border bg-muted/50 px-3 py-2 sm:justify-center sm:border-0 sm:bg-transparent sm:p-0">
+                <span className="text-[10px] font-extrabold uppercase text-muted-foreground sm:hidden">Size-Calc</span>
+                <Controller
+                    control={control}
+                    name={`items.${index}.use_size_calc`}
+                    render={({ field }) => (
+                        <Switch
+                            checked={field.value ?? false}
+                            onCheckedChange={field.onChange}
+                            disabled={readOnly}
+                            aria-label="Pakai size-calc"
+                            className="sm:justify-self-center"
+                        />
+                    )}
+                />
+            </div>
             {readOnly ? (
                 <span />
             ) : (
@@ -61,10 +71,12 @@ export function RecipeItemRow({ control, index, onRemove, excludeSlugs, readOnly
                     type="button"
                     variant="ghost"
                     size="icon"
-                    className="size-8 rounded-md text-destructive hover:bg-destructive/10 justify-self-center"
+                    className="h-9 w-full rounded-md text-destructive hover:bg-destructive/10 sm:size-8 sm:justify-self-center"
+                    aria-label="Hapus bahan baku"
                     onClick={onRemove}
                 >
                     <X className="size-4" />
+                    <span className="text-xs font-bold sm:hidden">Hapus Bahan</span>
                 </Button>
             )}
         </div>

@@ -1,11 +1,12 @@
 import { queryOptions } from "@tanstack/react-query";
 import * as forecastRmService from "./rm.service";
-import type { QueryForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
+import type { ForecastRmWorkOrderQueryDTO, QueryForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 
 export const forecastRmKeys = {
     all: ["forecast-rm"] as const,
     list: (params: QueryForecastRmDTO) => [...forecastRmKeys.all, "list", params] as const,
     runStatus: (jobId: string) => [...forecastRmKeys.all, "run", jobId] as const,
+    workOrders: (params: ForecastRmWorkOrderQueryDTO) => [...forecastRmKeys.all, "workorders", params] as const,
 };
 
 export function getCurrentPeriod(now: Date = new Date()): { month: number; year: number } {
@@ -34,6 +35,11 @@ export const forecastRmQueries = {
         queryOptions({
             queryKey: forecastRmKeys.list(params),
             queryFn: () => forecastRmService.list(params),
+        }),
+    workOrders: (params: ForecastRmWorkOrderQueryDTO) =>
+        queryOptions({
+            queryKey: forecastRmKeys.workOrders(params),
+            queryFn: () => forecastRmService.listWorkOrders(params),
         }),
     runStatus: (jobId: string) =>
         queryOptions({

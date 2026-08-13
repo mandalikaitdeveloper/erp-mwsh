@@ -30,6 +30,36 @@ enum RMWorkOrderStatus {
   APPROVED
 }
 
+enum PurchaseOrderStatus {
+  DRAFT
+  ORDERED
+  PARTIALLY_RECEIVED
+  RECEIVED
+  CANCELLED
+}
+
+enum PurchaseOrderSource {
+  FORECAST_WORK_ORDER
+  MANUAL
+  MIXED
+}
+
+enum PurchaseOrderChangeType {
+  ORDERED
+  AMENDED
+  REMAINDER_CANCELLED
+}
+
+enum PurchaseReceiptType {
+  RECEIPT
+  REVERSAL
+}
+
+enum PurchaseDocumentType {
+  PO
+  RECEIPT
+}
+
 model Division {
   id         String     @id @default(uuid())
   name       String     @db.VarChar(100)
@@ -500,6 +530,8 @@ model Supplier {
   updated_at         DateTime           @updatedAt
   supplier_materials SupplierMaterial[]
 
+  purchase_orders PurchaseOrder[]
+
   @@index([name])
   @@index([country])
   @@index([updated_at])
@@ -536,6 +568,8 @@ model Warehouse {
   deleted_at DateTime?
 
   outlet_supplies OutletWarehouse[]
+
+  purchase_receipts PurchaseReceipt[]
 
   @@index([deleted_at])
   @@index([deleted_at, updated_at])
@@ -631,6 +665,7 @@ model RawMaterial {
   rm_safety_stocks   RMSafetyStock[]
   recipe_items       FGRecipeItem[]
   work_orders        RMWorkOrder[]
+  purchase_order_items PurchaseOrderItem[]
 
   @@index([deleted_at])
   @@index([unit_id])
@@ -657,7 +692,9 @@ model RMWorkOrder {
   created_at  DateTime          @default(now())
   updated_at  DateTime          @updatedAt
 
-  rm RawMaterial @relation(fields: [rm_id], references: [id], onDelete: Cascade)
+  rm RawMaterial @relation(fields: [rm_id], references: [id], onDelete: Restrict)
+
+  po_allocations POWorkOrderAllocation[]
 
   @@unique([rm_id, month, year])
   @@index([year, month])
@@ -733,6 +770,8 @@ model StockMovement {
   correction_of StockMovement?  @relation("MovementCorrection", fields: [correction_of_id], references: [id])
   corrections   StockMovement[] @relation("MovementCorrection")
 
+  purchase_receipt_item PurchaseReceiptItem?
+
   @@index([entity_type, entity_id])
   @@index([entity_type, entity_id, created_at])
   @@index([entity_type, entity_id, period_month])
@@ -759,6 +798,173 @@ model SupplierMaterial {
   @@index([raw_material_id])
   @@index([supplier_id])
   @@map("supplier_materials")
+}
+
+model PurchaseOrder {
+  id                     String              @id @default(uuid())
+  slug                   String              @unique @db.VarChar(255)
+  po_number              String?             @unique @db.VarChar(20)
+  supplier_id            Int
+  source                 PurchaseOrderSource
+  status                 PurchaseOrderStatus @default(DRAFT)
+  currency               SupplierCurrency
+  exchange_rate          Decimal             @db.Decimal(18, 6)
+  exchange_rate_date     DateTime?           @db.Date
+  version                Int                 @default(1)
+  po_date                DateTime            @db.Date
+  expected_delivery_date DateTime?           @db.Date
+  notes                  String?             @db.Text
+  total_amount           Decimal             @db.Decimal(18, 2)
+  total_amount_idr       Decimal             @db.Decimal(18, 2)
+  created_by             String              @db.VarChar(100)
+  updated_by             String              @db.VarChar(100)
+  ordered_by             String?             @db.VarChar(100)
+  ordered_at             DateTime?
+  cancelled_by           String?             @db.VarChar(100)
+  cancelled_at           DateTime?
+  created_at             DateTime            @default(now())
+  updated_at             DateTime            @updatedAt
+
+  supplier Supplier              @relation(fields: [supplier_id], references: [id], onDelete: Restrict)
+  items    PurchaseOrderItem[]
+  changes  PurchaseOrderChange[]
+  receipts PurchaseReceipt[]
+
+  @@index([status, po_date])
+  @@index([supplier_id, po_date])
+  @@index([created_at])
+  @@map("purchase_orders")
+}
+
+model PurchaseOrderItem {
+  id                     String   @id @default(uuid())
+  slug                   String   @unique @db.VarChar(255)
+  po_id                  String
+  rm_id                  String   @db.VarChar(36)
+  rm_code_snapshot       String?  @db.VarChar(50)
+  rm_name_snapshot       String   @db.VarChar(255)
+  rm_uom_snapshot        String?  @db.VarChar(100)
+  ordered_qty            Decimal  @db.Decimal(18, 2)
+  cancelled_qty          Decimal  @default(0) @db.Decimal(18, 2)
+  manual_qty             Decimal  @default(0) @db.Decimal(18, 2)
+  unit_price             Decimal  @db.Decimal(18, 2)
+  expected_delivery_date DateTime? @db.Date
+  notes                  String?  @db.Text
+  override_reason        String?  @db.VarChar(500)
+  created_at             DateTime @default(now())
+  updated_at             DateTime @updatedAt
+
+  po          PurchaseOrder            @relation(fields: [po_id], references: [id], onDelete: Restrict)
+  rm          RawMaterial              @relation(fields: [rm_id], references: [id], onDelete: Restrict)
+  allocations POWorkOrderAllocation[]
+  receipts    PurchaseReceiptItem[]
+  changes     PurchaseOrderChange[]
+
+  @@index([po_id])
+  @@index([rm_id, po_id])
+  @@index([rm_id])
+  @@map("purchase_order_items")
+}
+
+model POWorkOrderAllocation {
+  id            String   @id @default(uuid())
+  work_order_id Int
+  po_item_id    String
+  allocated_qty Decimal  @db.Decimal(18, 2)
+  cancelled_qty Decimal  @default(0) @db.Decimal(18, 2)
+  created_by    String   @db.VarChar(100)
+  updated_by    String?  @db.VarChar(100)
+  created_at    DateTime @default(now())
+  updated_at    DateTime @updatedAt
+
+  work_order RMWorkOrder       @relation(fields: [work_order_id], references: [id], onDelete: Restrict)
+  po_item    PurchaseOrderItem @relation(fields: [po_item_id], references: [id], onDelete: Restrict)
+
+  @@unique([work_order_id, po_item_id])
+  @@index([work_order_id])
+  @@index([po_item_id])
+  @@map("po_work_order_allocations")
+}
+
+model PurchaseOrderChange {
+  id         String                  @id @default(uuid())
+  po_id      String
+  po_item_id String?
+  type       PurchaseOrderChangeType
+  reason     String?                 @db.VarChar(500)
+  before     Json
+  after      Json
+  created_by String                  @db.VarChar(100)
+  created_at DateTime                @default(now())
+
+  po      PurchaseOrder      @relation(fields: [po_id], references: [id], onDelete: Restrict)
+  po_item PurchaseOrderItem? @relation(fields: [po_item_id], references: [id], onDelete: Restrict)
+
+  @@index([po_id, created_at])
+  @@index([po_item_id, created_at])
+  @@map("purchase_order_changes")
+}
+
+model PurchaseReceipt {
+  id                       String              @id @default(uuid())
+  slug                     String              @unique @db.VarChar(255)
+  receipt_number           String              @unique @db.VarChar(20)
+  po_id                    String
+  warehouse_id             String              @db.VarChar(255)
+  type                     PurchaseReceiptType
+  receipt_date             DateTime            @db.Date
+  original_receipt_date    DateTime?           @db.Date
+  original_period_month    DateTime?           @db.Date
+  idempotency_key          String              @db.Uuid
+  request_hash             String              @db.VarChar(64)
+  po_version               Int
+  notes                    String?             @db.Text
+  created_by               String              @db.VarChar(100)
+  created_at               DateTime            @default(now())
+
+  po        PurchaseOrder         @relation(fields: [po_id], references: [id], onDelete: Restrict)
+  warehouse Warehouse             @relation(fields: [warehouse_id], references: [id], onDelete: Restrict)
+  items     PurchaseReceiptItem[]
+
+  @@unique([po_id, idempotency_key], name: "purchase_receipt_po_idempotency_unique")
+  @@index([po_id, receipt_date])
+  @@index([warehouse_id, receipt_date])
+  @@map("purchase_receipts")
+}
+
+model PurchaseReceiptItem {
+  id                  String              @id @default(uuid())
+  slug                String              @unique @db.VarChar(255)
+  receipt_id          String
+  po_item_id          String
+  type                 PurchaseReceiptType
+  qty                  Decimal             @db.Decimal(18, 2)
+  over_receipt_reason  String?             @db.VarChar(500)
+  reversal_of_item_id  String?             @unique
+  reversal_reason      String?             @db.VarChar(500)
+  stock_movement_id    Int                 @unique
+  created_by           String              @db.VarChar(100)
+  created_at           DateTime            @default(now())
+
+  receipt        PurchaseReceipt      @relation(fields: [receipt_id], references: [id], onDelete: Restrict)
+  po_item        PurchaseOrderItem    @relation(fields: [po_item_id], references: [id], onDelete: Restrict)
+  reversal_of    PurchaseReceiptItem? @relation("PurchaseReceiptItemReversal", fields: [reversal_of_item_id], references: [id], onDelete: Restrict)
+  reversed_by    PurchaseReceiptItem? @relation("PurchaseReceiptItemReversal")
+  stock_movement StockMovement        @relation(fields: [stock_movement_id], references: [id], onDelete: Restrict)
+
+  @@index([po_item_id])
+  @@index([receipt_id])
+  @@map("purchase_receipt_items")
+}
+
+model PurchaseDocumentSequence {
+  document_type PurchaseDocumentType
+  period_key    String               @db.VarChar(6)
+  next_value    Int
+  updated_at    DateTime             @updatedAt
+
+  @@id([document_type, period_key])
+  @@map("purchase_document_sequences")
 }
 
 model IssuanceChannel {

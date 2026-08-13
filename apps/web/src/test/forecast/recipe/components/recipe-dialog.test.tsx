@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 const upsertMutate = vi.fn();
 vi.mock("@/features/forecast/recipe/use.recipe", () => ({
-    useRecipe: () => ({ recipe: { fg_slug: "fg-a", description: null, items: [], item_count: 0 }, isLoading: false }),
+    useRecipeDetail: () => ({ data: { fg_slug: "fg-a", description: null, items: [], item_count: 0 }, isLoading: false }),
     useFormRecipe: () => ({ upsert: { mutate: upsertMutate, isPending: false } }),
 }));
 

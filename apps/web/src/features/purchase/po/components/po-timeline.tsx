@@ -1,0 +1,28 @@
+import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+
+export function PurchaseOrderTimeline({ timeline }: { timeline: ResponsePurchaseOrderDTO["timeline"] }) {
+    if (timeline.length === 0) {
+        return <p className="text-xs text-muted-foreground">Belum ada riwayat perubahan.</p>;
+    }
+    return (
+        <ol className="flex flex-col gap-3">
+            {timeline.map((entry, index) => (
+                <li key={index} className="rounded-md border border-border p-3">
+                    <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono text-xs font-bold uppercase">{entry.type}</span>
+                        <span className="text-xs text-muted-foreground">
+                            {new Date(entry.created_at).toLocaleString("id-ID")}
+                        </span>
+                    </div>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                        Oleh {entry.actor}
+                        {entry.reason ? ` · ${entry.reason}` : ""}
+                    </p>
+                    <p className="mt-1 font-mono text-[11px] text-muted-foreground">
+                        v{entry.before.version} → v{entry.after.version}
+                    </p>
+                </li>
+            ))}
+        </ol>
+    );
+}

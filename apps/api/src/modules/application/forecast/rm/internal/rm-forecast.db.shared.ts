@@ -12,6 +12,7 @@ export type ForecastRmReadDb = Pick<
     | "fGIssuance"
     | "forecastSetting"
     | "rMWorkOrder"
+    | "$queryRaw"
 >;
 
 export type ForecastRmMutationDb = Pick<PrismaClient, "rawMaterial" | "rawMaterialForecastParam" | "$transaction">;

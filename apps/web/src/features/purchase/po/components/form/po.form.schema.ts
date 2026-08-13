@@ -1,0 +1,55 @@
+import { z } from "zod";
+import {
+    PurchaseOrderItemInputSchema,
+    RequestPurchaseOrderSchema,
+} from "@erp/shared/purchase/po/po.schema";
+
+export const PurchaseOrderFormItemSchema = PurchaseOrderItemInputSchema.extend({
+    supplier_overridden: z.boolean(),
+    price_overridden: z.boolean(),
+});
+
+export const PurchaseOrderFormSchema = RequestPurchaseOrderSchema.extend({
+    items: z.array(PurchaseOrderFormItemSchema).min(1).max(100),
+}).superRefine((value, ctx) => {
+    value.items.forEach((item, index) => {
+        const allocated = item.allocations.reduce(
+            (sum, allocation) => sum + allocation.allocated_qty,
+            0,
+        );
+        const changed = item.supplier_overridden
+            || item.price_overridden
+            || item.ordered_qty !== allocated + item.manual_qty;
+        if (changed && !(item.override_reason ?? "").trim()) {
+            ctx.addIssue({
+                code: "custom",
+                path: ["items", index, "override_reason"],
+                message: "Alasan override wajib diisi",
+            });
+        }
+    });
+
+    // Client-side mirror of the server's non-IDR rule (spec §9.2): the server
+    // fixes IDR to rate=1/date=null unconditionally and otherwise requires a
+    // client-supplied rate, so a non-IDR supplier must always carry a rate +
+    // date here — every draft save (create/replace) resends both, there is no
+    // server-side carry-forward for drafts.
+    if (value.currency && value.currency !== "IDR") {
+        if (value.exchange_rate === undefined) {
+            ctx.addIssue({
+                code: "custom",
+                path: ["exchange_rate"],
+                message: "Kurs wajib diisi untuk supplier non-IDR",
+            });
+        }
+        if (!value.exchange_rate_date) {
+            ctx.addIssue({
+                code: "custom",
+                path: ["exchange_rate_date"],
+                message: "Tanggal kurs wajib diisi untuk supplier non-IDR",
+            });
+        }
+    }
+});
+
+export type PurchaseOrderFormValues = z.input<typeof PurchaseOrderFormSchema>;

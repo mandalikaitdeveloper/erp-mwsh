@@ -1,0 +1,118 @@
+import { useMemo } from "react";
+import type { ColumnDef } from "@tanstack/react-table";
+import { Link } from "@tanstack/react-router";
+import { Eye } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { DataTable } from "@/components/ui/table/data";
+import type { ResponsePurchaseOrderListRowDTO } from "../po.service";
+import { PurchaseOrderStatusBadge } from "./po-status-badge";
+
+const formatIDR = (n: number) => n.toLocaleString("id-ID");
+
+type Row = ResponsePurchaseOrderListRowDTO;
+
+export function PurchaseOrderListTable({
+    rows,
+    total,
+    page,
+    pageSize,
+    onPageChange,
+    onPageSizeChange,
+}: {
+    rows: Row[];
+    total: number;
+    page: number;
+    pageSize: number;
+    onPageChange: (page: number) => void;
+    onPageSizeChange: (size: number) => void;
+}) {
+    const columns = useMemo<ColumnDef<Row>[]>(() => [
+        {
+            id: "po_number",
+            header: "Nomor",
+            cell: ({ row }) => (
+                <Link
+                    to="/purchase/po/$slug"
+                    params={{ slug: row.original.slug }}
+                    className="font-mono text-xs text-info hover:underline"
+                >
+                    {row.original.po_number ?? "Draft"}
+                </Link>
+            ),
+        },
+        {
+            id: "supplier",
+            header: "Supplier",
+            cell: ({ row }) => <span className="text-sm">{row.original.supplier.name}</span>,
+        },
+        {
+            id: "po_date",
+            header: "Tanggal PO",
+            cell: ({ row }) => (
+                <span className="text-xs text-muted-foreground">
+                    {new Date(row.original.po_date).toLocaleDateString("id-ID")}
+                </span>
+            ),
+        },
+        {
+            id: "status",
+            header: "Status",
+            cell: ({ row }) => <PurchaseOrderStatusBadge status={row.original.status} />,
+        },
+        {
+            id: "item_count",
+            header: "Item",
+            cell: ({ row }) => <span className="text-xs">{row.original.item_count}</span>,
+        },
+        {
+            id: "ordered_qty",
+            header: "Order",
+            cell: ({ row }) => <span className="font-mono text-xs">{row.original.ordered_qty}</span>,
+        },
+        {
+            id: "net_received_qty",
+            header: "Terima",
+            cell: ({ row }) => <span className="font-mono text-xs">{row.original.net_received_qty}</span>,
+        },
+        {
+            id: "open_qty",
+            header: "Open",
+            cell: ({ row }) => <span className="font-mono text-xs font-semibold">{row.original.open_qty}</span>,
+        },
+        {
+            id: "total_amount_idr",
+            header: "Total",
+            cell: ({ row }) => <span className="font-mono text-xs">{formatIDR(row.original.total_amount_idr)}</span>,
+        },
+        {
+            id: "actions",
+            header: "",
+            cell: ({ row }) => (
+                <div className="flex justify-end">
+                    <Link to="/purchase/po/$slug" params={{ slug: row.original.slug }}>
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            className="h-7 text-[10px] px-2 py-0 font-black uppercase text-foreground hover:bg-muted border-border"
+                        >
+                            <Eye className="h-3.5 w-3.5 mr-1" /> Detail
+                        </Button>
+                    </Link>
+                </div>
+            ),
+        },
+    ], []);
+
+    return (
+        <DataTable
+            columns={columns}
+            data={rows}
+            page={page}
+            pageSize={pageSize}
+            total={total}
+            onPageChange={onPageChange}
+            onPageSizeChange={onPageSizeChange}
+            persistState={false}
+        />
+    );
+}
