@@ -213,7 +213,7 @@ export * from "@erp/shared/purchase/po/rm-candidates.schema";
 
 - [ ] **Step 2: Verify it type-checks**
 
-Run: `cd apps/api && bun run tsc --noEmit`
+Run: `cd apps/api && bun run typecheck`
 Expected: no new errors referencing `rm-candidates.schema.ts`
 
 - [ ] **Step 3: Commit**
@@ -755,7 +755,7 @@ export const rmCandidatesQueries = {
 
 - [ ] **Step 2: Type-check**
 
-Run: `cd apps/web && bun run tsc --noEmit`
+Run: `cd apps/web && bun run typecheck`
 Expected: no new errors referencing `rm-candidates.queries.ts`
 
 - [ ] **Step 3: Commit**
@@ -852,14 +852,19 @@ Expected: FAIL — cannot find module `@/features/purchase/po/rm-candidates/use.
 
 - [ ] **Step 3: Write the hooks**
 
+`FS1` bans cross-feature `.service.ts` imports; even within the same `po` feature tree, the repo's own precedent (`po/receipt/use.receipt.ts`) only imports `../po.queries`, never `../po.service` directly. This hook follows that precedent: it composes `poQueries` (via `queryClient.fetchQuery`) and the existing `useFormPurchaseOrder()` mutations instead of calling `po.service.ts` functions itself.
+
 ```ts
 // apps/web/src/features/purchase/po/rm-candidates/use.rm-candidates.ts
 import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ApiClientError } from "@/lib/api";
+import type { ApiClientError } from "@/lib/api";
 import { rmCandidatesQueries } from "./rm-candidates.queries";
-import { poQueries, purchasePoKeys } from "../po.queries";
-import * as poService from "../po.service";
-import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+import { poQueries } from "../po.queries";
+import { useFormPurchaseOrder } from "../use.po";
+import type { RequestPurchaseOrderDTO, ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+
+/** `@erp/shared` exports the array-level `RequestPurchaseOrderDTO["items"]` but no per-item DTO alias; derive one locally. */
+type PurchaseOrderItemInputDTO = NonNullable<RequestPurchaseOrderDTO["items"]>[number];
 
 /** RM approved-to-order rows for a given month/year; defaults to the current calendar period at the call site. */
 export function useRmCandidates(month: number, year: number) {
@@ -883,65 +888,63 @@ export type AddRmCandidateToPoInput = {
 };
 
 /**
- * Composes the existing PO list/detail/create/replace calls: appends to the
- * most-recently-updated DRAFT PO for the supplier if one exists (merging into
- * an existing line for the same RM), otherwise creates a new draft.
+ * Composes the existing PO list/detail/create/replace hooks: appends to the
+ * most-recently-created DRAFT PO for the supplier if one exists (merging into
+ * an existing line for the same RM, preserving every other item's existing
+ * fields including Work Order allocations), otherwise creates a new draft.
+ * `sort_by` has no `updated_at` option on `QueryPurchaseOrderSchema`, so
+ * "most recent" here means most recently *created*.
  */
 export function useActionAddRmCandidateToPo() {
     const queryClient = useQueryClient();
+    const { create, replace } = useFormPurchaseOrder();
 
     return useMutation<ResponsePurchaseOrderDTO, ApiClientError, AddRmCandidateToPoInput>({
         mutationFn: async ({ supplier_slug, rm_slug, qty, unit_price }) => {
-            const existing = await poService.list({
-                status: "DRAFT",
-                supplier_slug,
-                take: 1,
-                sort_by: "created_at",
-                sort_order: "desc",
-            });
-            const draft = existing.items[0];
+            const existing = await queryClient.fetchQuery(
+                poQueries.list({ status: "DRAFT", supplier_slug, take: 1, sort_by: "created_at", sort_order: "desc" }),
+            );
+            const draftRow = existing.items[0];
 
-            if (!draft) {
-                return poService.createDraft({
+            if (!draftRow) {
+                return create.mutateAsync({
                     supplier_slug,
-                    po_date: new Date(),
+                    po_date: new Date().toISOString(),
                     items: [{ rm_slug, ordered_qty: qty, manual_qty: 0, unit_price, allocations: [] }],
                 });
             }
 
-            const detail = await poService.detail(draft.slug);
+            const detail = await queryClient.fetchQuery(poQueries.detail(draftRow.slug));
             const existingItem = detail.items.find((item) => item.rm.slug === rm_slug);
-            const items = existingItem
-                ? detail.items.map((item) =>
-                      item.rm.slug === rm_slug
-                          ? { item_slug: item.slug, rm_slug, ordered_qty: item.ordered_qty + qty, manual_qty: item.manual_qty, unit_price: item.unit_price, allocations: [] }
-                          : { item_slug: item.slug, rm_slug: item.rm.slug, ordered_qty: item.ordered_qty, manual_qty: item.manual_qty, unit_price: item.unit_price, allocations: [] },
-                  )
-                : [
-                      ...detail.items.map((item) => ({
-                          item_slug: item.slug,
-                          rm_slug: item.rm.slug,
-                          ordered_qty: item.ordered_qty,
-                          manual_qty: item.manual_qty,
-                          unit_price: item.unit_price,
-                          allocations: [],
-                      })),
-                      { rm_slug, ordered_qty: qty, manual_qty: 0, unit_price, allocations: [] },
-                  ];
 
-            return poService.replaceDraft(draft.slug, {
-                supplier_slug: detail.supplier.slug,
-                po_date: detail.po_date,
-                expected_version: detail.version,
-                items,
+            const toRequestItem = (item: (typeof detail.items)[number]): PurchaseOrderItemInputDTO => ({
+                item_slug: item.slug,
+                rm_slug: item.rm.slug,
+                ordered_qty: existingItem && item.rm.slug === rm_slug ? item.ordered_qty + qty : item.ordered_qty,
+                manual_qty: item.manual_qty,
+                unit_price: item.unit_price,
+                allocations: item.allocations.map((a) => ({ work_order_id: a.work_order_id, allocated_qty: a.allocated_qty })),
             });
-        },
-        onSuccess: () => {
-            void queryClient.invalidateQueries({ queryKey: purchasePoKeys.all, type: "all" });
+
+            const items: PurchaseOrderItemInputDTO[] = existingItem
+                ? detail.items.map(toRequestItem)
+                : [...detail.items.map(toRequestItem), { rm_slug, ordered_qty: qty, manual_qty: 0, unit_price, allocations: [] }];
+
+            return replace.mutateAsync({
+                slug: draftRow.slug,
+                body: {
+                    supplier_slug: detail.supplier.slug,
+                    po_date: detail.po_date.toISOString(),
+                    expected_version: detail.version,
+                    items,
+                },
+            });
         },
     });
 }
 ```
+
+`create`/`replace` (from `useFormPurchaseOrder()`) already invalidate `purchasePoKeys.all` in their own `onSuccess` (see Task 7's file structure note referencing `apps/web/src/features/purchase/po/use.po.ts:137-167`), so this hook does not need its own cache invalidation.
 
 - [ ] **Step 4: Run test to verify it passes**
 
@@ -998,7 +1001,9 @@ describe("RmOrderCandidatesCard", () => {
         ]);
         render(<RmOrderCandidatesCard />, { wrapper });
         expect(await screen.findByText("RM A")).toBeInTheDocument();
-        expect(screen.getByText("120")).toBeInTheDocument();
+        // qty renders inline as "RM-A · 120 KG" in one text node, not an
+        // isolated "120" — match the substring instead of an exact string.
+        expect(screen.getByText(/120/)).toBeInTheDocument();
     });
 
     test("renders empty state when there are no candidates", async () => {
@@ -1218,7 +1223,7 @@ Expected: FAIL — placeholder returns `null` / real module missing
 
 ```tsx
 // apps/web/src/features/purchase/po/rm-candidates/components/rm-supplier-compare-dialog.tsx
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
@@ -1229,7 +1234,7 @@ import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
 import { useSetAtom } from "jotai";
 import { errorAtom, setNotificationAtom } from "@/shared/store";
-import type { ApiClientError } from "@/lib/api";
+import { ApiClientError } from "@/lib/api";
 import { Link } from "@tanstack/react-router";
 import { useRmCandidateSuppliers, useActionAddRmCandidateToPo } from "../use.rm-candidates";
 
@@ -1253,8 +1258,19 @@ export function RmSupplierCompareDialog({
     const setNotification = useSetAtom(setNotificationAtom);
     const [pendingSupplier, setPendingSupplier] = useState<string | null>(null);
 
+    // The dialog stays mounted across RM selections (parent toggles `open`,
+    // not conditional rendering), so `useState(defaultQty)` alone would keep
+    // showing the previous RM's qty — resync whenever the target RM changes.
+    useEffect(() => {
+        setQty(defaultQty);
+    }, [rmSlug, defaultQty]);
+
+    const sortedSuppliers = data
+        ? [...data.suppliers].sort((a, b) => a.unit_price - b.unit_price)
+        : [];
+
     const handleAddToPo = async (supplierSlug: string, unitPrice: number) => {
-        if (!rmSlug) return;
+        if (!rmSlug || qty <= 0) return;
         setPendingSupplier(supplierSlug);
         try {
             const po = await addToPo.mutateAsync({ supplier_slug: supplierSlug, rm_slug: rmSlug, qty, unit_price: unitPrice });
@@ -1267,11 +1283,10 @@ export function RmSupplierCompareDialog({
                 ),
             });
         } catch (error) {
-            const apiError = error as ApiClientError;
             setError({
-                message: apiError.status === 409
-                    ? "Draft PO berubah oleh proses lain, coba lagi"
-                    : apiError.message || "Gagal menambahkan RM ke PO",
+                message: error instanceof ApiClientError
+                    ? (error.status === 409 ? "Draft PO berubah oleh proses lain, coba lagi" : error.message)
+                    : "Gagal menambahkan RM ke PO",
             });
         } finally {
             setPendingSupplier(null);
@@ -1326,7 +1341,7 @@ export function RmSupplierCompareDialog({
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
-                                {data.suppliers.map((supplier) => (
+                                {sortedSuppliers.map((supplier) => (
                                     <TableRow key={supplier.supplier_slug}>
                                         <TableCell>
                                             {supplier.supplier_name}
@@ -1339,7 +1354,7 @@ export function RmSupplierCompareDialog({
                                             {canCreate && (
                                                 <Button
                                                     size="sm"
-                                                    disabled={pendingSupplier === supplier.supplier_slug}
+                                                    disabled={pendingSupplier === supplier.supplier_slug || qty <= 0}
                                                     onClick={() => void handleAddToPo(supplier.supplier_slug, supplier.unit_price)}
                                                 >
                                                     Add to PO
@@ -1454,7 +1469,7 @@ Expected: PASS, no regressions
 
 - [ ] **Step 3: Type-check both packages**
 
-Run: `bun run tsc --noEmit` (from repo root, or per-package as the monorepo script dictates)
+Run: `bun run typecheck` (from repo root — `turbo run typecheck` across all packages)
 Expected: no new errors
 
 - [ ] **Step 4: Manual E2E in the browser**
@@ -1481,7 +1496,18 @@ git commit -m "fix(purchase): address issues found in RM candidates manual verif
 
 ## Self-Review Notes
 
-- **Spec coverage:** §6.1/§6.2 (API contract) → Tasks 1-4. §7 (Add-to-PO flow) → Task 7 (`useActionAddRmCandidateToPo`) reusing existing create/replace, no new BE. §8.1/§8.2 (FE components) → Tasks 8-9. §9 (RBAC, no new perm) → Tasks 4/8/9 all gate on `purchase:po:read`/`purchase:po:create`. §10 (error handling) → card/dialog loading/error/empty states in Tasks 8-9, 409 handling in Task 9. §11 (testing) → every task's Test file. §12/§13 (SOP compliance) → naming/layering followed throughout (thin controller, service-only Prisma access, no local schema mirrors, `useAction*` naming, no cross-feature `.service.ts` import — Task 7 imports `../po.queries`/`../po.service`, siblings within the same `purchase/po` feature tree, not cross-feature).
+- **Spec coverage:** §6.1/§6.2 (API contract) → Tasks 1-4. §7 (Add-to-PO flow) → Task 7 (`useActionAddRmCandidateToPo`) reusing existing create/replace, no new BE. §8.1/§8.2 (FE components) → Tasks 8-9. §9 (RBAC, no new perm) → Tasks 4/8/9 all gate on `purchase:po:read`/`purchase:po:create`. §10 (error handling) → card/dialog loading/error/empty states in Tasks 8-9, 409 handling in Task 9. §11 (testing) → every task's Test file. §12/§13 (SOP compliance) → naming/layering followed throughout (thin controller, service-only Prisma access, no local schema mirrors, `useAction*` naming).
 - **Route-collision fix applied:** Task 4 Step 5 explicitly places the `/rm-candidates` mount before the generic `/:slug` GET route to avoid Hono treating "rm-candidates" as a PO slug.
 - **Placeholder scan:** no TBD/TODO; the one deliberate stub (Task 9's note) is a real, compiling placeholder needed only if a worker executes Task 8 before Task 9, and is explicitly replaced in Task 9 Step 3.
 - **Type consistency:** `AddRmCandidateToPoInput` (Task 7) fields (`supplier_slug`, `rm_slug`, `qty`, `unit_price`) match exactly what Task 9's `handleAddToPo` passes to `addToPo.mutateAsync`.
+- **Post-write corrections (caught on external review before execution):**
+  1. Task 7's hook originally imported `../po.service` directly — the repo's own precedent (`po/receipt/use.receipt.ts`) only imports `../po.queries` from a sibling sub-feature, never the raw `.service.ts`. Rewritten to use `queryClient.fetchQuery(poQueries.list/detail(...))` and the existing `useFormPurchaseOrder()` `create`/`replace` mutations instead — same observable `apiFetch` calls, but idiomatic and gets cache invalidation for free.
+  2. Task 7's merge/append branch originally overwrote every existing item's `allocations: []`, which would have silently stripped real Work Order allocations from other lines on `PUT /purchase/po/:slug` (a full-replace endpoint). Fixed to map `item.allocations` from the response shape to the request shape (`{work_order_id, allocated_qty}`), matching `po-editor.tsx`'s own `buildDefaultValues` precedent.
+  3. `sort_by: "created_at"` doesn't mean "most-recently-*updated*" — `QueryPurchaseOrderSchema.sort_by` has no `updated_at` option. Fixed the spec (§4) and this plan's docstring to say "most-recently-created," an accurate description of what the query actually does, rather than changing to an unsupported sort key.
+  4. `po_date` is now sent as `.toISOString()` (matching `po-editor.tsx`'s convention) instead of a raw `Date`/coerced value, for both the create and append branches.
+  5. Task 9's `useState(defaultQty)` didn't resync when the dialog's `rmSlug`/`defaultQty` props changed for a different RM (the dialog stays mounted, only `open` toggles) — added a `useEffect([rmSlug, defaultQty])` to reset `qty`.
+  6. Task 9's catch block used an unchecked `error as ApiClientError` cast — changed to `error instanceof ApiClientError` narrowing (`ApiClientError` is a real exported class, so this is strictly better than a cast with no cost).
+  7. Task 9's "Add to PO" button now also disables when `qty <= 0`, not just while a request is pending.
+  8. Task 9's component now sorts `data.suppliers` client-side before rendering (`sortedSuppliers`) as a defense-in-depth measure, since the compare table's whole purpose is a reliable cheapest-first ordering — not solely dependent on the backend's sort staying correct.
+  9. Task 8's test asserted `screen.getByText("120")`, but the row renders qty inline as `"RM-A · 120 KG"` in one text node — exact match would fail. Changed to `screen.getByText(/120/)`.
+  10. Fixed three occurrences of a nonexistent `bun run tsc --noEmit` verification command (Tasks 2, 6, 11) to the actual repo script, `bun run typecheck`.
