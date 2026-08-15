@@ -14,7 +14,18 @@ export const listCandidates = async (
   const year = query.year ?? now.getFullYear();
 
   const rows = await prisma.rMWorkOrder.findMany({
-    where: { status: "APPROVED", month, year, rm: { deleted_at: null } },
+    where: {
+      status: "APPROVED",
+      month,
+      year,
+      rm: {
+        deleted_at: null,
+        // Once an RM has an active (non-cancelled) PO line, it's already
+        // covered by a purchase commitment — stop surfacing it as a
+        // candidate to order until that PO is cancelled/deleted.
+        purchase_order_items: { none: { po: { status: { not: "CANCELLED" } } } },
+      },
+    },
     include: { rm: { include: { unit: true } } },
     orderBy: { rm: { name: "asc" } },
   });

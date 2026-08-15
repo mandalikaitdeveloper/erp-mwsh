@@ -15,6 +15,8 @@ const RM_SLUG = `${SLUG_PREFIX}001`;
 const DRAFT_RM_ID = `${SLUG_PREFIX}draft`;
 
 const cleanup = async (): Promise<void> => {
+  await prisma.purchaseOrderItem.deleteMany({ where: { po: { slug: { startsWith: SLUG_PREFIX } } } });
+  await prisma.purchaseOrder.deleteMany({ where: { slug: { startsWith: SLUG_PREFIX } } });
   await prisma.supplierMaterial.deleteMany({
     where: {
       OR: [
@@ -145,6 +147,45 @@ describe("rm-candidates.service", () => {
     const rows = await listCandidates({ month: 1, year: 2026 });
 
     expect(rows.find((candidate) => candidate.rm_slug === RM_SLUG)).toBeUndefined();
+  });
+
+  test("listCandidates excludes an RM that already has an active PO line", async () => {
+    const supplier = await prisma.supplier.findFirstOrThrow({ where: { slug: `${SLUG_PREFIX}supplier-a` } });
+    const po = await prisma.purchaseOrder.create({
+      data: {
+        slug: `${SLUG_PREFIX}po-active`,
+        supplier_id: supplier.id,
+        source: "MANUAL",
+        status: "DRAFT",
+        currency: "IDR",
+        exchange_rate: 1,
+        version: 1,
+        po_date: new Date(),
+        total_amount: 250 * 1500,
+        total_amount_idr: 250 * 1500,
+        created_by: ACTOR,
+        updated_by: ACTOR,
+        items: {
+          create: [{
+            slug: `${SLUG_PREFIX}po-item-active`,
+            rm_id: RM_ID,
+            rm_code_snapshot: `${PREFIX}001`,
+            rm_name_snapshot: "RM Candidate Svc",
+            rm_uom_snapshot: "KG",
+            ordered_qty: 250,
+            manual_qty: 250,
+            unit_price: 1500,
+          }],
+        },
+      },
+    });
+
+    const rows = await listCandidates({ month: 8, year: 2026 });
+    expect(rows.find((candidate) => candidate.rm_slug === RM_SLUG)).toBeUndefined();
+
+    await prisma.purchaseOrder.update({ where: { id: po.id }, data: { status: "CANCELLED" } });
+    const rowsAfterCancel = await listCandidates({ month: 8, year: 2026 });
+    expect(rowsAfterCancel.find((candidate) => candidate.rm_slug === RM_SLUG)).toBeDefined();
   });
 
   test("listSuppliersForRm sorts suppliers by unit_price ascending", async () => {

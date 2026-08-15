@@ -15,9 +15,31 @@ import {
     useRmCandidateSuppliers,
     useRmCandidates,
 } from "@/features/purchase/po/rm-candidates/use.rm-candidates";
+import { rmCandidatesKeys } from "@/features/purchase/po/rm-candidates/rm-candidates.queries";
 import { fullDraftPoFixture } from "@/test/purchase/po/fixtures";
 
 const apiFetchMock = vi.mocked(apiFetch);
+
+const existingDraftListRow = {
+    slug: "po-existing",
+    po_number: null,
+    supplier: { slug: "sup-a", code: "SUP-A", name: "Supplier A" },
+    source: "MANUAL",
+    status: "DRAFT",
+    currency: "IDR",
+    version: 1,
+    po_date: "2026-08-14T00:00:00.000Z",
+    expected_delivery_date: null,
+    total_amount: 50000,
+    total_amount_idr: 50000,
+    created_at: "2026-08-14T00:00:00.000Z",
+    updated_at: "2026-08-14T00:00:00.000Z",
+    item_count: 1,
+    ordered_qty: 100,
+    net_received_qty: 0,
+    cancelled_qty: 0,
+    open_qty: 100,
+};
 
 function wrapper({ children }: { children: ReactNode }) {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -66,10 +88,122 @@ describe("useActionAddRmCandidateToPo", () => {
                 searchParams: expect.objectContaining({ status: "DRAFT", supplier_slug: "sup-a" }),
             }),
         );
+        // manual_qty must equal ordered_qty here — this flow never sets
+        // allocations, and the BE enforces ordered_qty === manual_qty +
+        // sum(allocations) on every item (po.service.ts validateDraftItems).
         expect(apiFetchMock).toHaveBeenNthCalledWith(
             2,
             "/purchase/po",
-            expect.objectContaining({ method: "POST" }),
+            expect.objectContaining({
+                method: "POST",
+                json: expect.objectContaining({
+                    items: [expect.objectContaining({ rm_slug: "rm-a", ordered_qty: 50, manual_qty: 50, allocations: [] })],
+                }),
+            }),
         );
+    });
+
+    test("appends a new line to an existing draft with manual_qty === ordered_qty", async () => {
+        const existingDraft = { ...fullDraftPoFixture, items: [] };
+        apiFetchMock
+            .mockResolvedValueOnce({ items: [existingDraftListRow], total: 1, page: 1, take: 1, query: {} })
+            .mockResolvedValueOnce(existingDraft)
+            .mockResolvedValueOnce(fullDraftPoFixture);
+
+        const { result } = renderHook(() => useActionAddRmCandidateToPo(), { wrapper });
+        await result.current.mutateAsync({
+            supplier_slug: "sup-a",
+            rm_slug: "rm-b",
+            qty: 75,
+            unit_price: 2000,
+        });
+
+        expect(apiFetchMock).toHaveBeenNthCalledWith(
+            3,
+            "/purchase/po/po-existing",
+            expect.objectContaining({
+                method: "PUT",
+                json: expect.objectContaining({
+                    items: [expect.objectContaining({ rm_slug: "rm-b", ordered_qty: 75, manual_qty: 75, allocations: [] })],
+                }),
+            }),
+        );
+    });
+
+    test("merges into an existing line for the same RM, bumping manual_qty by the added qty", async () => {
+        const existingDraft = {
+            ...fullDraftPoFixture,
+            items: [{
+                slug: "poi-existing",
+                rm: { slug: "rm-b", code: "RM-B", name: "RM B", uom: "KG" },
+                ordered_qty: 100,
+                net_received_qty: 0,
+                cancelled_qty: 0,
+                open_qty: 100,
+                manual_qty: 20,
+                unit_price: 2000,
+                line_total: 200000,
+                line_total_idr: 200000,
+                expected_delivery_date: null,
+                notes: null,
+                override_reason: null,
+                allocations: [{ work_order_id: 1, month: 8, year: 2026, approved_qty: 80, allocated_qty: 80, cancelled_qty: 0, active_qty: 80 }],
+            }],
+        };
+        apiFetchMock
+            .mockResolvedValueOnce({ items: [existingDraftListRow], total: 1, page: 1, take: 1, query: {} })
+            .mockResolvedValueOnce(existingDraft)
+            .mockResolvedValueOnce(fullDraftPoFixture);
+
+        const { result } = renderHook(() => useActionAddRmCandidateToPo(), { wrapper });
+        await result.current.mutateAsync({
+            supplier_slug: "sup-a",
+            rm_slug: "rm-b",
+            qty: 30,
+            unit_price: 2000,
+        });
+
+        // Merged line: ordered_qty 100 -> 130, manual_qty 20 -> 50 (both +30),
+        // allocation (80) untouched — 130 === 50 + 80 still holds.
+        expect(apiFetchMock).toHaveBeenNthCalledWith(
+            3,
+            "/purchase/po/po-existing",
+            expect.objectContaining({
+                json: expect.objectContaining({
+                    items: [expect.objectContaining({
+                        item_slug: "poi-existing",
+                        rm_slug: "rm-b",
+                        ordered_qty: 130,
+                        manual_qty: 50,
+                        allocations: [{ work_order_id: 1, allocated_qty: 80 }],
+                    })],
+                }),
+            }),
+        );
+    });
+
+    test("invalidates rm-candidates queries on success so the card drops the added RM", async () => {
+        apiFetchMock
+            .mockResolvedValueOnce({ items: [], total: 0, page: 1, take: 1, query: {} })
+            .mockResolvedValueOnce(fullDraftPoFixture);
+
+        const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        qc.setQueryData(rmCandidatesKeys.list({ month: 8, year: 2026 }), []);
+        const invalidateSpy = vi.spyOn(qc, "invalidateQueries");
+        const qcWrapper = ({ children }: { children: ReactNode }) => (
+            <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+        );
+
+        const { result } = renderHook(() => useActionAddRmCandidateToPo(), { wrapper: qcWrapper });
+        await result.current.mutateAsync({
+            supplier_slug: "sup-a",
+            rm_slug: "rm-a",
+            qty: 50,
+            unit_price: 1000,
+        });
+
+        const keyRoots = invalidateSpy.mock.calls.map(([opts]) => (opts as { queryKey?: unknown[] }).queryKey?.[0]);
+        expect(keyRoots).toContain(rmCandidatesKeys.all[0]);
+        expect(qc.getQueryState(rmCandidatesKeys.list({ month: 8, year: 2026 }))?.isInvalidated).toBe(true);
     });
 });
