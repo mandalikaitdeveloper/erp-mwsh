@@ -6,10 +6,14 @@ import type { ReactNode } from "react";
 
 const runMock = vi.fn();
 const getRunStatusMock = vi.fn();
+const approveWorkOrderMock = vi.fn();
 vi.mock("@/features/forecast/rm/rm.service", () => ({
   run: (...args: unknown[]) => runMock(...args),
   list: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, take: 25, query: {} }),
   getRunStatus: (...args: unknown[]) => getRunStatusMock(...args),
+  approveWorkOrder: (...args: unknown[]) => approveWorkOrderMock(...args),
+  saveWorkOrder: vi.fn(),
+  resetWorkOrder: vi.fn(),
 }));
 vi.mock("jotai", async (importOriginal) => {
   const actual = await importOriginal<typeof import("jotai")>();
@@ -24,7 +28,8 @@ vi.mock("@tanstack/react-router", () => ({
 }));
 
 import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
-import { useActionRunForecastRm, useForecastRmRunStatus, useForecastRmTableState } from "@/features/forecast/rm/use.rm";
+import { useActionRunForecastRm, useForecastRmRunStatus, useForecastRmTableState, useActionForecastRmWorkOrder } from "@/features/forecast/rm/use.rm";
+import { rmCandidatesKeys } from "@/features/purchase/po/rm-candidates/rm-candidates.queries";
 
 function wrapper({ children }: { children: ReactNode }) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -39,6 +44,34 @@ describe("useActionRunForecastRm", () => {
     const { result } = renderHook(() => useActionRunForecastRm(), { wrapper });
     result.current.mutate({ start_month: 1, start_year: 2026 });
     await waitFor(() => expect(result.current.jobId).toBe("job-rm-1"));
+  });
+});
+
+describe("useActionForecastRmWorkOrder", () => {
+  beforeEach(() => approveWorkOrderMock.mockReset());
+
+  test("approve invalidates forecast-rm AND purchase rm-candidates caches", async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    // Populate both caches so an invalidation is observable as isInvalidated.
+    qc.setQueryData(forecastRmKeys.workOrders({ page: 1, take: 25 } as never), { items: [] });
+    qc.setQueryData(rmCandidatesKeys.list({ month: 8, year: 2026 }), []);
+    const invalidateSpy = vi.spyOn(qc, "invalidateQueries");
+
+    approveWorkOrderMock.mockResolvedValue({ status: "APPROVED", quantity: 50 });
+
+    const qcWrapper = ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+    );
+    const { result } = renderHook(() => useActionForecastRmWorkOrder(), { wrapper: qcWrapper });
+    await result.current.approve.mutateAsync({ rm_slug: "rm-a", month: 8, year: 2026 });
+
+    const opts = invalidateSpy.mock.calls.map(([o]) => o as { queryKey?: unknown[]; predicate?: unknown });
+    // forecast-rm invalidation is predicate-based (useInvalidateForecastRm).
+    expect(opts.some((o) => typeof o.predicate === "function")).toBe(true);
+    // purchase rm-candidates invalidation is explicit queryKey-based.
+    expect(opts.some((o) => o.queryKey?.[0] === rmCandidatesKeys.all[0])).toBe(true);
+    expect(qc.getQueryState(forecastRmKeys.workOrders({ page: 1, take: 25 } as never) as never)?.isInvalidated).toBe(true);
+    expect(qc.getQueryState(rmCandidatesKeys.list({ month: 8, year: 2026 }) as never)?.isInvalidated).toBe(true);
   });
 });
 
