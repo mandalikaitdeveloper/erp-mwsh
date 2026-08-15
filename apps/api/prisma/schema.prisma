@@ -697,7 +697,7 @@ model RMWorkOrder {
   po_allocations POWorkOrderAllocation[]
 
   @@unique([rm_id, month, year])
-  @@index([year, month])
+  @@index([year, month, status])
   @@map("rm_work_orders")
 }
 
