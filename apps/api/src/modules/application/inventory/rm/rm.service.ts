@@ -396,7 +396,7 @@ export const clean = async (_actorEmail: string): Promise<{ deleted: number }> =
     return { deleted: result.count };
 };
 
-type RatesMap = { USD: number; CNY: number; EUR: number };
+type RatesMap = { USD: number; CNY: number; EUR: number; JPY: number };
 
 const toIdr = (price: number, currency: string, rates: RatesMap): number => {
     if (currency === "IDR") return price;
