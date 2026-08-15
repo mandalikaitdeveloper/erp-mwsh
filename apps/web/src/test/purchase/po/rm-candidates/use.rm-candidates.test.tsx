@@ -79,6 +79,7 @@ describe("useActionAddRmCandidateToPo", () => {
             rm_slug: "rm-a",
             qty: 50,
             unit_price: 1000,
+            currency: "IDR",
         });
 
         expect(apiFetchMock).toHaveBeenNthCalledWith(
@@ -103,6 +104,42 @@ describe("useActionAddRmCandidateToPo", () => {
         );
     });
 
+    test("creates a non-IDR draft with the latest exchange rate", async () => {
+        apiFetchMock
+            .mockResolvedValueOnce({ items: [], total: 0, page: 1, take: 1, query: {} })
+            .mockResolvedValueOnce({
+                id: "00000000-0000-4000-8000-000000000001",
+                base: "IDR",
+                rates: { USD: 16000, CNY: 2200, EUR: 17500, JPY: 108 },
+                fetched_at: "2026-08-15T00:00:00.000Z",
+                stale: false,
+            })
+            .mockResolvedValueOnce(fullDraftPoFixture);
+
+        const { result } = renderHook(() => useActionAddRmCandidateToPo(), { wrapper });
+        await result.current.mutateAsync({
+            supplier_slug: "sup-usd",
+            rm_slug: "rm-a",
+            qty: 50,
+            unit_price: 5,
+            currency: "USD",
+        });
+
+        expect(apiFetchMock).toHaveBeenNthCalledWith(2, "/master/exchange-rates");
+        expect(apiFetchMock).toHaveBeenNthCalledWith(
+            3,
+            "/purchase/po",
+            expect.objectContaining({
+                method: "POST",
+                json: expect.objectContaining({
+                    exchange_rate: 16000,
+                    exchange_rate_date: "2026-08-15T00:00:00.000Z",
+                    items: [expect.objectContaining({ rm_slug: "rm-a", unit_price: 5 })],
+                }),
+            }),
+        );
+    });
+
     test("appends a new line to an existing draft with manual_qty === ordered_qty", async () => {
         const existingDraft = { ...fullDraftPoFixture, items: [] };
         apiFetchMock
@@ -116,6 +153,7 @@ describe("useActionAddRmCandidateToPo", () => {
             rm_slug: "rm-b",
             qty: 75,
             unit_price: 2000,
+            currency: "IDR",
         });
 
         expect(apiFetchMock).toHaveBeenNthCalledWith(
@@ -161,6 +199,7 @@ describe("useActionAddRmCandidateToPo", () => {
             rm_slug: "rm-b",
             qty: 30,
             unit_price: 2000,
+            currency: "IDR",
         });
 
         // Merged line: ordered_qty 100 -> 130, manual_qty 20 -> 50 (both +30),
@@ -200,6 +239,7 @@ describe("useActionAddRmCandidateToPo", () => {
             rm_slug: "rm-a",
             qty: 50,
             unit_price: 1000,
+            currency: "IDR",
         });
 
         const keyRoots = invalidateSpy.mock.calls.map(([opts]) => (opts as { queryKey?: unknown[] }).queryKey?.[0]);

@@ -28,6 +28,12 @@ test("PERMISSIONS exposes flat string leaves matching the catalog keys", () => {
   expect(PERMISSIONS.inventory.rmIssuanceLock).toBe("inventory:rm-issuance:lock");
   expect(PERMISSIONS.inventory.rmIssuanceExport).toBe("inventory:rm-issuance:export");
   expect(PERMISSIONS.inventory.rmIssuanceImport).toBe("inventory:rm-issuance:import");
+  expect(PERMISSIONS.purchase.poDelete).toBe("purchase:po:delete");
+});
+
+test("purchase PO delete permission key is registered", () => {
+  expect(isValidPermissionKey("purchase:po:delete")).toBe(true);
+  expect(getAllPermissionKeys()).toContain("purchase:po:delete");
 });
 
 test("PERMISSIONS exposes every forecast permission leaf", () => {

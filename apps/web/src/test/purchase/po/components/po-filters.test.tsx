@@ -21,23 +21,19 @@ vi.mock("@/features/suppliers/supplier.service", () => ({
 vi.mock("@/features/auth/use.permissions", () => ({
     usePermissions: () => ({ has: (permission: string) => heldPermissions.has(permission) }),
 }));
-// Radix's modal Popover (used by SelectFilter) doesn't reliably open under
-// jsdom fireEvent — same workaround already used by
-// inventory/issuance/rm/components/lock-dialog.test.tsx: swap it for a plain
-// <select> so option selection can be driven by fireEvent.change.
 vi.mock("@/components/ui/form/select", () => ({
     SelectFilter: ({
         value,
         onChange,
         options,
-        "aria-label": ariaLabel,
+        placeholder,
     }: {
         value?: string | number | null;
         onChange: (value: string | number) => void;
         options: Array<{ value: string | number; label: string }>;
-        "aria-label"?: string;
+        placeholder?: string;
     }) => (
-        <select aria-label={ariaLabel} value={value ?? ""} onChange={(event) => onChange(event.target.value)}>
+        <select aria-label={placeholder} value={value ?? ""} onChange={(event) => onChange(event.target.value)}>
             <option value="" />
             {options.map((option) => (
                 <option key={option.value} value={option.value}>{option.label}</option>
@@ -64,15 +60,18 @@ function buildTable(overrides: Partial<PurchaseOrderTableState> = {}): PurchaseO
         poMonth: undefined,
         poYear: undefined,
         setPoPeriod: vi.fn(),
-        openOnly: true,
-        setOpenOnly: vi.fn(),
+        applyFilters: vi.fn(),
         page: 1,
         setPage: vi.fn(),
         take: 25,
         setTake: vi.fn(),
-        queryParams: { page: 1, take: 25 },
+        queryParams: { page: 1, take: 25, open_only: true },
         ...overrides,
     };
+}
+
+function openFilterDialog() {
+    fireEvent.click(screen.getByRole("button", { name: /filter/i }));
 }
 
 describe("PurchaseOrderFilters", () => {
@@ -81,39 +80,54 @@ describe("PurchaseOrderFilters", () => {
         heldPermissions.clear();
     });
 
-    test("toggling Open PO calls setOpenOnly with the new value", () => {
-        const table = buildTable({ openOnly: true });
-        render(<PurchaseOrderFilters table={table} />, { wrapper });
-        fireEvent.click(screen.getByRole("checkbox", { name: /hanya po open/i }));
-        expect(table.setOpenOnly).toHaveBeenCalledWith(false);
+    test("keeps search inline and hides the Open PO toggle", () => {
+        render(<PurchaseOrderFilters table={buildTable()} />, { wrapper });
+        expect(screen.getByRole("textbox", { name: /cari purchase order/i })).toBeDefined();
+        expect(screen.getByRole("button", { name: /filter/i })).toBeDefined();
+        expect(screen.queryByRole("checkbox", { name: /hanya po open/i })).toBeNull();
+        expect(screen.getByText(/hanya po open/i)).toBeDefined();
     });
 
-    test("status filter calls setStatus with the selected status", () => {
+    test("status filter applies from the modal", () => {
         const table = buildTable();
         render(<PurchaseOrderFilters table={table} />, { wrapper });
-        fireEvent.change(screen.getByRole("combobox", { name: /filter status po/i }), {
+        openFilterDialog();
+        fireEvent.change(screen.getByRole("combobox", { name: /semua status/i }), {
             target: { value: "ORDERED" },
         });
-        expect(table.setStatus).toHaveBeenCalledWith("ORDERED");
+        fireEvent.click(screen.getByRole("button", { name: /terapkan/i }));
+        expect(table.applyFilters).toHaveBeenCalledWith({
+            status: "ORDERED",
+            supplierSlug: null,
+            poMonth: null,
+            poYear: null,
+        });
     });
 
-    test("Bulan PO month/year selects call setPoPeriod with the chosen period", () => {
+    test("Bulan PO month/year selects apply the chosen period", () => {
         const table = buildTable({ poYear: 2026 });
         render(<PurchaseOrderFilters table={table} />, { wrapper });
-        fireEvent.change(screen.getByRole("combobox", { name: /filter bulan po/i }), {
+        openFilterDialog();
+        fireEvent.change(screen.getByRole("combobox", { name: /semua bulan/i }), {
             target: { value: "8" },
         });
-        expect(table.setPoPeriod).toHaveBeenCalledWith(8, 2026);
+        fireEvent.click(screen.getByRole("button", { name: /terapkan/i }));
+        expect(table.applyFilters).toHaveBeenCalledWith({
+            status: undefined,
+            supplierSlug: null,
+            poMonth: 8,
+            poYear: 2026,
+        });
     });
 
     test("supplier filter stays hidden without supplier:read", () => {
-        const table = buildTable();
-        render(<PurchaseOrderFilters table={table} />, { wrapper });
-        expect(screen.queryByRole("combobox", { name: /filter supplier/i })).toBeNull();
+        render(<PurchaseOrderFilters table={buildTable()} />, { wrapper });
+        openFilterDialog();
+        expect(screen.queryByRole("combobox", { name: /semua supplier/i })).toBeNull();
         expect(listSuppliersMock).not.toHaveBeenCalled();
     });
 
-    test("supplier filter loads options and calls setSupplierSlug when supplier:read is held", async () => {
+    test("supplier filter loads options and applies slug when supplier:read is held", async () => {
         heldPermissions.add("supplier:read");
         listSuppliersMock.mockResolvedValue({
             items: [{ slug: "sup-a", code: "SUP-A", name: "Supplier A" }],
@@ -123,9 +137,16 @@ describe("PurchaseOrderFilters", () => {
         });
         const table = buildTable();
         render(<PurchaseOrderFilters table={table} />, { wrapper });
-        const supplierSelect = await screen.findByRole("combobox", { name: /filter supplier/i });
+        openFilterDialog();
+        const supplierSelect = await screen.findByRole("combobox", { name: /semua supplier/i });
         await screen.findByText("Supplier A");
         fireEvent.change(supplierSelect, { target: { value: "sup-a" } });
-        expect(table.setSupplierSlug).toHaveBeenCalledWith("sup-a");
+        fireEvent.click(screen.getByRole("button", { name: /terapkan/i }));
+        expect(table.applyFilters).toHaveBeenCalledWith({
+            status: undefined,
+            supplierSlug: "sup-a",
+            poMonth: null,
+            poYear: null,
+        });
     });
 });

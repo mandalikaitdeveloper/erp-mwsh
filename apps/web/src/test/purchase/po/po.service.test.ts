@@ -1,11 +1,11 @@
-import { describe, test, expect, vi, beforeEach } from "vitest";
+import { describe, test, expect, vi, beforeEach, type Mock } from "vitest";
 
 vi.mock("@/lib/api", () => ({ apiFetch: vi.fn() }));
 
 import { apiFetch } from "@/lib/api";
 import * as poService from "@/features/purchase/po/po.service";
 
-const apiFetchMock = vi.mocked(apiFetch);
+const apiFetchMock = apiFetch as Mock<typeof apiFetch>;
 
 const listRow = {
     slug: "po-a",

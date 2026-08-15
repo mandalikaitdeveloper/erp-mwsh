@@ -10,13 +10,18 @@ import type {
 import { poQueries, purchasePoKeys } from "./po.queries";
 import * as poService from "./po.service";
 import type { PaginatedResponse } from "@erp/shared";
-import type { ResponsePurchaseOrderDeleteDTO, ResponsePurchaseOrderListRowDTO } from "./po.service";
+import type { ResponsePurchaseOrderListRowDTO } from "./po.service";
 import { forecastRmKeys } from "../../forecast/rm/rm.queries";
+import { rmCandidatesKeys } from "./rm-candidates/rm-candidates.queries";
+
+type DeleteDraftResult = { deleted_slug: string; matched_version: number };
 
 const invalidatePurchaseAndForecast = async (queryClient: ReturnType<typeof useQueryClient>): Promise<void> => {
     await Promise.all([
         queryClient.invalidateQueries({ queryKey: purchasePoKeys.all, type: "all" }),
+        queryClient.invalidateQueries({ queryKey: rmCandidatesKeys.all, type: "all" }),
         queryClient.invalidateQueries({ queryKey: forecastRmKeys.all, type: "all" }),
+        queryClient.invalidateQueries({ queryKey: [...forecastRmKeys.all, "workorders"], type: "all" }),
     ]);
 };
 
@@ -79,8 +84,12 @@ export type PurchaseOrderTableState = {
     poMonth: number | undefined;
     poYear: number | undefined;
     setPoPeriod: (month: number | null, year: number | null) => void;
-    openOnly: boolean;
-    setOpenOnly: (openOnly: boolean) => void;
+    applyFilters: (next: {
+        status?: QueryPurchaseOrderDTO["status"] | null;
+        supplierSlug?: string | null;
+        poMonth?: number | null;
+        poYear?: number | null;
+    }) => void;
     page: number;
     setPage: (page: number) => void;
     take: number;
@@ -115,8 +124,16 @@ export function usePurchaseOrderTableState(params: {
         poMonth: searchValues.po_month === undefined ? undefined : Number(searchValues.po_month),
         poYear: searchValues.po_year === undefined ? undefined : Number(searchValues.po_year),
         setPoPeriod: useCallback((month, year) => patch({ po_month: month ?? undefined, po_year: year ?? undefined }), [patch]),
-        openOnly: searchValues.open_only === true,
-        setOpenOnly: useCallback((openOnly) => patch({ open_only: openOnly || undefined }), [patch]),
+        applyFilters: useCallback(
+            (next) =>
+                patch({
+                    status: next.status ?? undefined,
+                    supplier_slug: next.supplierSlug ?? undefined,
+                    po_month: next.poMonth ?? undefined,
+                    po_year: next.poYear ?? undefined,
+                }),
+            [patch],
+        ),
         page,
         setPage: useCallback((p: number) => onPatch({ page: p }), [onPatch]),
         take,
@@ -125,6 +142,7 @@ export function usePurchaseOrderTableState(params: {
             ...searchValues,
             page,
             take,
+            open_only: true,
             sort_by: searchValues.sort_by ?? "po_date",
             sort_order: searchValues.sort_order ?? "desc",
         },
@@ -158,7 +176,7 @@ export function useFormPurchaseOrder() {
             }
         },
     });
-    const remove = useMutation<ResponsePurchaseOrderDeleteDTO, ApiClientError, { slug: string; expected_version: number }>({
+    const remove = useMutation<DeleteDraftResult, ApiClientError, { slug: string; expected_version: number }>({
         mutationFn: ({ slug, expected_version }) => poService.deleteDraft(slug, { expected_version }),
         onSuccess: () => void invalidate(),
     });

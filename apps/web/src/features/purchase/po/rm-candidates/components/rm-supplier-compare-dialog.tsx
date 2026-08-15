@@ -1,17 +1,18 @@
 import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useSetAtom } from "jotai";
+import { GitCompareArrows } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-    Dialog,
-    DialogContent,
-    DialogDescription,
-    DialogHeader,
-    DialogTitle,
-} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+    Sheet,
+    SheetContent,
+    SheetDescription,
+    SheetHeader,
+    SheetTitle,
+} from "@/components/ui/sheet";
 import {
     Table,
     TableBody,
@@ -54,7 +55,7 @@ export function RmSupplierCompareDialog({
 
     const sortedSuppliers = data ? [...data.suppliers].sort((a, b) => a.unit_price - b.unit_price) : [];
 
-    const handleAddToPo = async (supplierSlug: string, unitPrice: number) => {
+    const handleAddToPo = async (supplierSlug: string, unitPrice: number, currency: "IDR" | "USD" | "CNY" | "EUR") => {
         if (!rmSlug || qty <= 0) return;
 
         setPendingSupplier(supplierSlug);
@@ -64,6 +65,7 @@ export function RmSupplierCompareDialog({
                 rm_slug: rmSlug,
                 qty,
                 unit_price: unitPrice,
+                currency,
             });
             setNotification({
                 title: "RM ditambahkan ke draft PO",
@@ -73,6 +75,7 @@ export function RmSupplierCompareDialog({
                     </Link>
                 ),
             });
+            onOpenChange(false);
         } catch (error) {
             setError({
                 message:
@@ -88,98 +91,124 @@ export function RmSupplierCompareDialog({
     };
 
     return (
-        <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="max-w-2xl">
-                <DialogHeader>
-                    <DialogTitle className="text-base font-bold text-foreground">
-                        {data ? `${data.rm_name} (${data.rm_code ?? "-"})` : "Bandingkan Supplier"}
-                    </DialogTitle>
-                    <DialogDescription>
-                        Bandingkan harga, MOQ, dan lead time semua supplier RM ini.
-                    </DialogDescription>
-                </DialogHeader>
-
-                {isLoading ? (
-                    <div className="flex flex-col gap-2">
-                        <Skeleton className="h-8 w-full" />
-                        <Skeleton className="h-8 w-full" />
-                    </div>
-                ) : isError ? (
-                    <div className="flex flex-col items-center gap-2 py-4">
-                        <p className="text-sm font-semibold">Gagal memuat data supplier</p>
-                        <Button variant="outline" size="sm" onClick={() => void refetch()}>
-                            Coba lagi
-                        </Button>
-                    </div>
-                ) : data && data.suppliers.length === 0 ? (
-                    <p className="py-4 text-center text-sm text-muted-foreground">
-                        RM ini belum ada supplier terdaftar.
-                    </p>
-                ) : data ? (
-                    <div className="flex flex-col gap-3">
-                        <div className="flex items-center gap-2">
-                            <label
-                                htmlFor="rm-candidate-qty"
-                                className="text-xs font-semibold uppercase text-muted-foreground"
-                            >
-                                Qty
-                            </label>
-                            <Input
-                                id="rm-candidate-qty"
-                                type="number"
-                                min={0.01}
-                                step="0.01"
-                                value={qty}
-                                onChange={(event) => setQty(Number(event.target.value))}
-                                className="w-32"
-                            />
-                            <span className="text-xs text-muted-foreground">{data.uom ?? ""}</span>
+        <Sheet open={open} onOpenChange={onOpenChange}>
+            <SheetContent className="w-full overflow-y-auto border-border p-0 sm:max-w-2xl">
+                <SheetHeader className="border-b border-border p-4 pr-12 md:p-6 md:pr-12">
+                    <div className="flex items-start gap-3">
+                        <div className="rounded-md bg-primary/10 p-2.5 ring-1 ring-primary/20">
+                            <GitCompareArrows className="size-5 text-primary" aria-hidden />
                         </div>
-                        <Table>
-                            <TableHeader>
-                                <TableRow>
-                                    <TableHead>Supplier</TableHead>
-                                    <TableHead>Harga</TableHead>
-                                    <TableHead>MOQ</TableHead>
-                                    <TableHead>Lead Time</TableHead>
-                                    <TableHead />
-                                </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                                {sortedSuppliers.map((supplier) => (
-                                    <TableRow key={supplier.supplier_slug}>
-                                        <TableCell>
-                                            <div className="font-semibold text-foreground">{supplier.supplier_name}</div>
-                                            <div className="text-[10px] text-muted-foreground">
-                                                {supplier.supplier_code ?? "-"}
-                                            </div>
-                                            {supplier.is_preferred && <Badge className="mt-1">Utama</Badge>}
-                                        </TableCell>
-                                        <TableCell className="font-mono tabular-nums">
-                                            {supplier.unit_price.toLocaleString("id-ID")} {supplier.currency}
-                                        </TableCell>
-                                        <TableCell>{supplier.min_buy ?? "-"}</TableCell>
-                                        <TableCell>
-                                            {supplier.lead_time != null ? `${supplier.lead_time} hari` : "-"}
-                                        </TableCell>
-                                        <TableCell>
-                                            {canCreate && (
-                                                <Button
-                                                    size="sm"
-                                                    disabled={pendingSupplier === supplier.supplier_slug || qty <= 0}
-                                                    onClick={() => void handleAddToPo(supplier.supplier_slug, supplier.unit_price)}
-                                                >
-                                                    {pendingSupplier === supplier.supplier_slug ? "Menambahkan..." : "Add to PO"}
-                                                </Button>
-                                            )}
-                                        </TableCell>
-                                    </TableRow>
-                                ))}
-                            </TableBody>
-                        </Table>
+                        <div>
+                            <SheetTitle className="text-base font-bold text-foreground">
+                                {data ? `${data.rm_name} (${data.rm_code ?? "-"})` : "Bandingkan Supplier"}
+                            </SheetTitle>
+                            <SheetDescription className="text-[11px] text-muted-foreground">
+                                Bandingkan harga, MOQ, dan lead time semua supplier RM ini.
+                            </SheetDescription>
+                        </div>
                     </div>
-                ) : null}
-            </DialogContent>
-        </Dialog>
+                </SheetHeader>
+
+                <div className="p-4 md:p-6">
+                    {isLoading ? (
+                        <div className="flex flex-col gap-2">
+                            <Skeleton className="h-8 w-full" />
+                            <Skeleton className="h-8 w-full" />
+                        </div>
+                    ) : isError ? (
+                        <div className="flex flex-col items-center gap-2 py-4">
+                            <p className="text-sm font-semibold">Gagal memuat data supplier</p>
+                            <Button variant="outline" size="sm" onClick={() => void refetch()}>
+                                Coba lagi
+                            </Button>
+                        </div>
+                    ) : data && data.suppliers.length === 0 ? (
+                        <p className="py-4 text-center text-sm text-muted-foreground">
+                            RM ini belum ada supplier terdaftar.
+                        </p>
+                    ) : data ? (
+                        <div className="flex flex-col gap-4">
+                            <div className="flex items-center gap-3 rounded-md border border-border bg-muted/50 px-4 py-2.5">
+                                <label
+                                    htmlFor="rm-candidate-qty"
+                                    className="text-[10px] font-extrabold uppercase text-muted-foreground"
+                                >
+                                    Qty
+                                </label>
+                                <Input
+                                    id="rm-candidate-qty"
+                                    type="number"
+                                    min={0.01}
+                                    step="0.01"
+                                    value={qty}
+                                    onChange={(event) => setQty(Number(event.target.value))}
+                                    className="h-8 w-32 text-xs"
+                                />
+                                <span className="text-xs font-semibold text-muted-foreground">{data.uom ?? ""}</span>
+                            </div>
+                            <Table>
+                                <TableHeader>
+                                    <TableRow>
+                                        <TableHead className="text-[9px] uppercase">Supplier</TableHead>
+                                        <TableHead className="text-[9px] uppercase">Harga</TableHead>
+                                        <TableHead className="text-[9px] uppercase">MOQ</TableHead>
+                                        <TableHead className="text-[9px] uppercase">Lead Time</TableHead>
+                                        <TableHead className="text-[9px] uppercase" />
+                                    </TableRow>
+                                </TableHeader>
+                                <TableBody>
+                                    {sortedSuppliers.map((supplier) => (
+                                        <TableRow key={supplier.supplier_slug}>
+                                            <TableCell>
+                                                <div className="flex items-center gap-2">
+                                                    <div className="flex flex-col">
+                                                        <span className="text-sm font-bold text-foreground">
+                                                            {supplier.supplier_name}
+                                                        </span>
+                                                        <span className="text-[10px] text-muted-foreground">
+                                                            {supplier.supplier_code ?? "-"}
+                                                        </span>
+                                                    </div>
+                                                    {supplier.is_preferred && (
+                                                        <Badge variant="secondary" className="ml-auto text-[9px] font-black uppercase tracking-widest">
+                                                            Utama
+                                                        </Badge>
+                                                    )}
+                                                </div>
+                                            </TableCell>
+                                            <TableCell className="font-mono tabular-nums text-sm font-bold text-foreground">
+                                                {supplier.unit_price.toLocaleString("id-ID")} {supplier.currency}
+                                            </TableCell>
+                                            <TableCell className="text-sm font-bold text-foreground">
+                                                {supplier.min_buy != null ? supplier.min_buy.toLocaleString("id-ID") : "-"}
+                                            </TableCell>
+                                            <TableCell className="text-sm">
+                                                {supplier.lead_time != null ? (
+                                                    <span className="font-bold text-foreground">{supplier.lead_time} hari</span>
+                                                ) : (
+                                                    <span className="text-muted-foreground">-</span>
+                                                )}
+                                            </TableCell>
+                                            <TableCell>
+                                                {canCreate && (
+                                                    <Button
+                                                        size="sm"
+                                                        variant="success"
+                                                        disabled={pendingSupplier === supplier.supplier_slug || qty <= 0}
+                                                        onClick={() => void handleAddToPo(supplier.supplier_slug, supplier.unit_price, supplier.currency)}
+                                                    >
+                                                        {pendingSupplier === supplier.supplier_slug ? "Menambahkan..." : "Add to PO"}
+                                                    </Button>
+                                                )}
+                                            </TableCell>
+                                        </TableRow>
+                                    ))}
+                                </TableBody>
+                            </Table>
+                        </div>
+                    ) : null}
+                </div>
+            </SheetContent>
+        </Sheet>
     );
 }

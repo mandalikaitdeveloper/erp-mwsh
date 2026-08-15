@@ -164,10 +164,6 @@ export const ResponsePurchaseOrderListRowSchema = ResponsePurchaseOrderSchema.pi
   net_received_qty: z.number().nonnegative(), cancelled_qty: z.number().nonnegative(), open_qty: z.number().nonnegative(),
 });
 
-export const ResponsePurchaseOrderDeleteSchema = z.object({
-  deleted_slug: z.string(), matched_version: z.number().int().positive(),
-});
-
 export const ResponsePurchaseOrderOpenByRmLineSchema = z.object({
   po_slug: z.string(),
   po_number: z.string(),

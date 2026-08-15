@@ -16,6 +16,7 @@ let superToken: string;
 let noPermToken: string;
 let readToken: string;
 let createToken: string;
+let deleteToken: string;
 let orderToken: string;
 let createOrderToken: string;
 let forecastOnlyToken: string;
@@ -48,7 +49,7 @@ const endpointAuthCases = [
     { name: "create", path: "/api/app/purchase/po", method: "POST" as const, body: (s: string) => JSON.stringify({ supplier_slug: s, po_date: "2026-08-11", items: [{ rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 40, unit_price: 1000, allocations: [] }] }), denied: () => readToken },
     { name: "detail", path: () => `/api/app/purchase/po/po-route-detail-a`, method: "GET" as const, denied: () => noPermToken },
     { name: "replace", path: () => `/api/app/purchase/po/po-route-detail-a`, method: "PUT" as const, body: (s: string) => JSON.stringify({ supplier_slug: s, po_date: "2026-08-11", expected_version: 1, items: [{ rm_slug: RM_SLUG, ordered_qty: 50, manual_qty: 50, unit_price: 1000, allocations: [] }] }), denied: () => readToken },
-    { name: "delete", path: () => `/api/app/purchase/po/po-route-detail-a`, method: "DELETE" as const, body: () => JSON.stringify({ expected_version: 1 }), denied: () => readToken },
+    { name: "delete", path: () => `/api/app/purchase/po/po-route-detail-a`, method: "DELETE" as const, body: () => JSON.stringify({ expected_version: 1 }), denied: () => createToken },
     { name: "order", path: () => `/api/app/purchase/po/po-route-detail-a/order`, method: "PATCH" as const, body: () => JSON.stringify({ expected_version: 1 }), denied: () => createToken },
     { name: "amend", path: () => `/api/app/purchase/po/po-route-detail-a/amend`, method: "PATCH" as const, body: () => JSON.stringify({ expected_version: 2, reason: "Tambah qty", items: [{ item_slug: "po-route-item-a", rm_slug: RM_SLUG, ordered_qty: 50, manual_qty: 50, unit_price: 1000, allocations: [] }] }), denied: () => createToken },
     { name: "cancel", path: () => `/api/app/purchase/po/po-route-detail-a/cancel`, method: "PATCH" as const, body: () => JSON.stringify({ expected_version: 2, reason: "Batal", cancellations: [{ item_slug: "po-route-item-a", cancel_qty: 10, allocation_cancellations: [], manual_cancel_qty: 10 }] }), denied: () => createToken },
@@ -110,6 +111,7 @@ beforeAll(async () => {
     noPermToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: [], is_system: false, email: ACTOR });
     readToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:read"], is_system: false, email: ACTOR });
     createToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:read", "purchase:po:create"], is_system: false, email: ACTOR });
+    deleteToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:read", "purchase:po:delete"], is_system: false, email: ACTOR });
     orderToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:read", "purchase:po:order"], is_system: false, email: ACTOR });
     createOrderToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:read", "purchase:po:create", "purchase:po:order"], is_system: false, email: ACTOR });
     forecastOnlyToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["forecast:rm:read"], is_system: false, email: ACTOR });
@@ -222,6 +224,25 @@ describe("purchase PO HTTP lifecycle", () => {
             body: JSON.stringify({ expected_version: draft.version }),
         });
         expect(res.status).toBe(403);
+    });
+
+    test("purchase:po:delete deletes draft and purchase:po:create cannot delete", async () => {
+        const deniedDraft = await createDraft();
+        const denied = await app.request(`/api/app/purchase/po/${deniedDraft.slug}`, {
+            method: "DELETE",
+            headers: json(createToken),
+            body: JSON.stringify({ expected_version: deniedDraft.version }),
+        });
+        expect(denied.status).toBe(403);
+
+        const draft = await createDraft();
+        const res = await app.request(`/api/app/purchase/po/${draft.slug}`, {
+            method: "DELETE",
+            headers: json(deleteToken),
+            body: JSON.stringify({ expected_version: draft.version }),
+        });
+        expect(res.status).toBe(200);
+        expect((await res.json()).data).toEqual({ deleted_slug: draft.slug, matched_version: draft.version });
     });
 });
 

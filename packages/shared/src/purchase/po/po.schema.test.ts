@@ -54,6 +54,13 @@ describe("Purchase Order shared contract", () => {
     }).success).toBe(true);
   });
 
+  test("derives delete draft request from expected version", () => {
+    const deleteDraft = RequestPurchaseOrderSchema.pick({ expected_version: true })
+      .required({ expected_version: true });
+    expect(deleteDraft.parse({ expected_version: 3 })).toEqual({ expected_version: 3 });
+    expect(deleteDraft.safeParse({}).success).toBe(false);
+  });
+
   test("validates list query and public slug", () => {
     expect(QueryPurchaseOrderSchema.safeParse({
       open_only: true, page: 1, take: 25,

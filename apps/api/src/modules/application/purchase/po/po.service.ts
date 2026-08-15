@@ -7,7 +7,6 @@ import type {
     ResponsePurchaseOrderOpenByRmDTO,
 } from "@erp/shared/purchase/po/po.schema";
 import {
-    ResponsePurchaseOrderDeleteSchema,
     ResponsePurchaseOrderListRowSchema,
 } from "@erp/shared/purchase/po/po.schema";
 import { randomUUID } from "node:crypto";
@@ -575,6 +574,38 @@ async function collectWorkOrders(
 
 type ValidatedDraftItem = Awaited<ReturnType<typeof validateDraftItems>>[number];
 
+async function assertNoActivePoLineForRm(
+    tx: Prisma.TransactionClient,
+    rmIds: readonly string[],
+    excludePoId?: string,
+): Promise<void> {
+    const ids = [...new Set(rmIds)];
+    if (ids.length === 0) return;
+
+    await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+        SELECT id
+        FROM "raw_materials"
+        WHERE id IN (${Prisma.join(ids)})
+        FOR UPDATE
+    `);
+
+    const existing = await tx.purchaseOrderItem.findFirst({
+        where: {
+            rm_id: { in: ids },
+            po: {
+                status: { not: "CANCELLED" },
+                ...(excludePoId ? { id: { not: excludePoId } } : {}),
+            },
+        },
+        select: { rm_name_snapshot: true, po: { select: { slug: true } } },
+    });
+    if (existing) {
+        throw new ValidationError(
+            `RM ${existing.rm_name_snapshot} sudah masuk PO aktif ${existing.po.slug}; hapus draft PO tersebut dulu`,
+        );
+    }
+}
+
 /**
  * Batched item + allocation insert for draft create/replace (Global
  * Constraint: no Prisma await inside item/allocation loops). Item/allocation
@@ -656,6 +687,7 @@ export const createDraft = async (
             { supplier, rmsBySlug, pricesByRmId },
             workOrderInfos,
         );
+        await assertNoActivePoLineForRm(tx, validated.map((item) => item.rm.id));
 
         const workOrderIds = [...workOrderInfos.keys()];
         const reserved = await fetchReservedByWorkOrder(tx, workOrderIds);
@@ -1243,6 +1275,7 @@ export const replaceDraft = async (
             { supplier, rmsBySlug, pricesByRmId },
             workOrderInfos,
         );
+        await assertNoActivePoLineForRm(tx, validated.map((item) => item.rm.id), po.id);
         const workOrderIds = [...workOrderInfos.keys()];
         const reserved = await fetchReservedByWorkOrder(tx, workOrderIds, po.id);
         for (const [workOrderId, info] of workOrderInfos) {
@@ -1304,7 +1337,7 @@ export const deleteDraft = async (
     slug: string,
     body: Required<Pick<RequestPurchaseOrderDTO, "expected_version">>,
     actorEmail: string,
-): Promise<z.infer<typeof ResponsePurchaseOrderDeleteSchema>> => {
+): Promise<{ deleted_slug: string; matched_version: number }> => {
     await prisma.$transaction(async (tx) => {
         // Route through the shared row-level lock helper like every other
         // lifecycle mutation (order/amend/cancel) instead of an unguarded

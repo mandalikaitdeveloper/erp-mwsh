@@ -39,6 +39,7 @@ import {
     usePurchaseOrderDetail,
 } from "@/features/purchase/po/use.po";
 import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
+import { rmCandidatesKeys } from "@/features/purchase/po/rm-candidates/rm-candidates.queries";
 
 function wrapper({ children }: { children: ReactNode }) {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -96,6 +97,26 @@ describe("useFormPurchaseOrder", () => {
         const keys = calledRoots.flatMap((o) => (o.queryKey ? [o.queryKey[0]] : []));
         expect(keys).toContain("purchase-po");
         expect(keys).toContain("forecast-rm");
+    });
+
+    test("delete draft invalidates workorder card query roots", async () => {
+        deleteDraftMock.mockResolvedValue({ deleted_slug: "po-a", matched_version: 1 });
+        const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        const qcWrapper = ({ children }: { children: ReactNode }) => (
+            <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+        );
+        const invalidateSpy = vi.spyOn(qc, "invalidateQueries");
+
+        const { result } = renderHook(() => useFormPurchaseOrder(), { wrapper: qcWrapper });
+        result.current.remove.mutate({ slug: "po-a", expected_version: 1 });
+        await waitFor(() => expect(deleteDraftMock).toHaveBeenCalledTimes(1));
+
+        const keys = invalidateSpy.mock.calls
+            .map((call) => call[0])
+            .filter(Boolean)
+            .flatMap((o) => (o && typeof o === "object" && "queryKey" in o ? [(o as { queryKey: readonly unknown[] }).queryKey] : []));
+        expect(keys).toContainEqual(["forecast-rm", "workorders"]);
+        expect(keys).toContainEqual(rmCandidatesKeys.all);
     });
 });
 

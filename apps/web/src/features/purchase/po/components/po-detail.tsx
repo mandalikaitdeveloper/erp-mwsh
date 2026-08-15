@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -12,6 +12,7 @@ import { CancelDialog } from "./actions/cancel-dialog";
 import { PurchaseOrderDrawerButton } from "./form/po-editor-drawer";
 import { ReceiptDialog } from "../receipt/components/receipt-dialog";
 import { ReversalDialog } from "../receipt/components/reversal-dialog";
+import { useFormPurchaseOrder } from "../use.po";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
@@ -20,6 +21,7 @@ type Receipt = ResponsePurchaseOrderDTO["receipts"][number];
 type ReceiptItem = Receipt["items"][number];
 
 export function PurchaseOrderDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
+  const navigate = useNavigate();
   const [orderOpen, setOrderOpen] = useState(false);
   const [amendOpen, setAmendOpen] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
@@ -30,8 +32,10 @@ export function PurchaseOrderDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
     item: ReceiptItem;
   } | null>(null);
   const { has } = usePermissions();
+  const { remove } = useFormPurchaseOrder();
 
   const canEdit = has(PERMISSIONS.purchase.poCreate);
+  const canDelete = has(PERMISSIONS.purchase.poDelete);
   const canOrder = has(PERMISSIONS.purchase.poOrder);
   const canReceive = has(PERMISSIONS.purchase.receiptCreate);
   const canReverse = has(PERMISSIONS.purchase.receiptReverse);
@@ -39,6 +43,12 @@ export function PurchaseOrderDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
   const receivable =
     (po.status === "ORDERED" || po.status === "PARTIALLY_RECEIVED") &&
     po.items.some((item) => item.open_qty > 0);
+  const deleteDraft = () => {
+    remove.mutate(
+      { slug: po.slug, expected_version: po.version },
+      { onSuccess: () => void navigate({ to: "/purchase/po" }) },
+    );
+  };
 
   return (
     <div className="flex flex-col gap-5">
@@ -94,6 +104,16 @@ export function PurchaseOrderDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
               >
                 Edit Draft
               </PurchaseOrderDrawerButton>
+            )}
+            {editable && canDelete && (
+              <Button
+                size="sm"
+                variant="destructive"
+                disabled={remove.isPending}
+                onClick={deleteDraft}
+              >
+                Hapus Draft
+              </Button>
             )}
             {editable && canOrder && (
               <Button size="sm" onClick={() => setOrderOpen(true)}>

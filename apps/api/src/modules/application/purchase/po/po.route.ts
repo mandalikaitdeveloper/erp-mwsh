@@ -71,6 +71,6 @@ poRoute.patch("/:slug/amend", requirePerm("purchase:po:order"), validate("param"
 poRoute.patch("/:slug/cancel", requirePerm("purchase:po:order"), validate("param", slugSchema, 400), validate("json", cancelSchema, 400), cancelHandler);
 poRoute.get("/:slug", requirePerm("purchase:po:read"), validate("param", slugSchema, 400), detailHandler);
 poRoute.put("/:slug", requirePerm("purchase:po:create"), validate("param", slugSchema, 400), validate("json", replaceDraftSchema, 400), replaceDraftHandler);
-poRoute.delete("/:slug", requirePerm("purchase:po:create"), validate("param", slugSchema, 400), validate("json", versionSchema, 400), deleteDraftHandler);
+poRoute.delete("/:slug", requirePerm("purchase:po:delete"), validate("param", slugSchema, 400), validate("json", versionSchema, 400), deleteDraftHandler);
 
 export default poRoute;

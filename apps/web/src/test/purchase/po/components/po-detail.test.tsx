@@ -5,13 +5,16 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 
+const navigateMock = vi.fn();
 const detailMock = vi.fn();
+const deleteDraftMock = vi.fn();
 const createReceiptMock = vi.fn();
 const reverseReceiptMock = vi.fn();
 const heldPermissions = new Set<string>();
 
 vi.mock("@/features/purchase/po/po.service", () => ({
     detail: (...args: unknown[]) => detailMock(...args),
+    deleteDraft: (...args: unknown[]) => deleteDraftMock(...args),
     list: vi.fn(),
 }));
 vi.mock("@/features/purchase/po/receipt/receipt.service", () => ({
@@ -23,7 +26,7 @@ vi.mock("@/features/warehouse/warehouse.service", () => ({
 }));
 vi.mock("@tanstack/react-router", () => ({
     Link: ({ children }: { children: ReactNode }) => <a>{children}</a>,
-    useNavigate: () => vi.fn(),
+    useNavigate: () => navigateMock,
 }));
 vi.mock("@/features/auth/use.permissions", () => ({
     usePermissions: () => ({
@@ -129,6 +132,8 @@ describe("PurchaseOrderDetail", () => {
         heldPermissions.add("warehouse:read");
         createReceiptMock.mockReset();
         reverseReceiptMock.mockReset();
+        deleteDraftMock.mockReset();
+        navigateMock.mockReset();
     });
 
     test("renders header, line balances, and typed timeline", () => {
@@ -143,6 +148,16 @@ describe("PurchaseOrderDetail", () => {
         render(<PurchaseOrderDetail po={po} />, { wrapper });
         expect(screen.getByRole("button", { name: "Amend" })).toBeDefined();
         expect(screen.getByRole("button", { name: "Cancel Sisa" })).toBeDefined();
+    });
+
+    test("gates draft delete action by purchase:po:delete", () => {
+        const draft = { ...po, status: "DRAFT" as const, po_number: null };
+        const { rerender } = render(<PurchaseOrderDetail po={draft} />, { wrapper });
+        expect(screen.queryByRole("button", { name: "Hapus Draft" })).toBeNull();
+
+        heldPermissions.add("purchase:po:delete");
+        rerender(<PurchaseOrderDetail po={draft} />);
+        expect(screen.getByRole("button", { name: "Hapus Draft" })).toBeDefined();
     });
 
     test("does not render raw receipt JSON", () => {

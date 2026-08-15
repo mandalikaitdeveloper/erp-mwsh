@@ -1,6 +1,7 @@
 import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ApiClientError } from "@/lib/api";
 import { rmCandidatesKeys, rmCandidatesQueries } from "./rm-candidates.queries";
+import { exchangeRateQueries } from "@/features/master/exchange-rate/exchange-rate.queries";
 import { poQueries } from "../po.queries";
 import { useFormPurchaseOrder } from "../use.po";
 import type { RequestPurchaseOrderDTO, ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
@@ -27,6 +28,7 @@ export type AddRmCandidateToPoInput = {
     rm_slug: string;
     qty: number;
     unit_price: number;
+    currency: NonNullable<RequestPurchaseOrderDTO["currency"]>;
 };
 
 /**
@@ -42,19 +44,30 @@ export function useActionAddRmCandidateToPo() {
     const { create, replace } = useFormPurchaseOrder();
 
     return useMutation<ResponsePurchaseOrderDTO, ApiClientError, AddRmCandidateToPoInput>({
-        mutationFn: async ({ supplier_slug, rm_slug, qty, unit_price }) => {
+        mutationFn: async ({ supplier_slug, rm_slug, qty, unit_price, currency }) => {
             const existing = await queryClient.fetchQuery(
                 poQueries.list({ status: "DRAFT", supplier_slug, take: 1, sort_by: "created_at", sort_order: "desc" }),
             );
             const draftRow = existing.items[0];
 
+            const resolveExchangeFields = async (): Promise<Pick<RequestPurchaseOrderDTO, "exchange_rate" | "exchange_rate_date">> => {
+                if (currency === "IDR") return {};
+                const rates = await queryClient.fetchQuery(exchangeRateQueries.rates());
+                return {
+                    exchange_rate: rates.rates[currency],
+                    exchange_rate_date: rates.fetched_at.toISOString(),
+                };
+            };
+
             if (!draftRow) {
                 // This flow never allocates against a Work Order, so the full
                 // qty must be declared as manual_qty — the service enforces
                 // ordered_qty === manual_qty + sum(allocations) on every item.
+                const exchangeFields = await resolveExchangeFields();
                 return create.mutateAsync({
                     supplier_slug,
                     po_date: new Date().toISOString(),
+                    ...exchangeFields,
                     items: [{ rm_slug, ordered_qty: qty, manual_qty: qty, unit_price, allocations: [] }],
                 });
             }
@@ -86,6 +99,10 @@ export function useActionAddRmCandidateToPo() {
                 body: {
                     supplier_slug: detail.supplier.slug,
                     po_date: detail.po_date.toISOString(),
+                    ...(detail.currency === "IDR" ? {} : {
+                        exchange_rate: detail.exchange_rate,
+                        exchange_rate_date: detail.exchange_rate_date?.toISOString() ?? null,
+                    }),
                     expected_version: detail.version,
                     items,
                 },

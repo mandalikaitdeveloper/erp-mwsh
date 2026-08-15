@@ -3,7 +3,6 @@ import { z } from "zod";
 import type { PaginatedResponse } from "@erp/shared";
 import {
     QueryPurchaseOrderSchema,
-    ResponsePurchaseOrderDeleteSchema,
     ResponsePurchaseOrderListRowSchema,
     ResponsePurchaseOrderOpenByRmSchema,
     ResponsePurchaseOrderSchema,
@@ -14,7 +13,6 @@ import {
 } from "@erp/shared/purchase/po/po.schema";
 
 export type ResponsePurchaseOrderListRowDTO = z.infer<typeof ResponsePurchaseOrderListRowSchema>;
-export type ResponsePurchaseOrderDeleteDTO = z.infer<typeof ResponsePurchaseOrderDeleteSchema>;
 
 const BASE = "/purchase/po";
 
@@ -65,9 +63,8 @@ export const replaceDraft = (slug: string, body: RequestPurchaseOrderDTO): Promi
 export const deleteDraft = (
     slug: string,
     body: Required<Pick<RequestPurchaseOrderDTO, "expected_version">>,
-): Promise<ResponsePurchaseOrderDeleteDTO> =>
-    apiFetch<ResponsePurchaseOrderDeleteDTO>(`${BASE}/${encodeURIComponent(slug)}`, { method: "DELETE", json: body })
-        .then((response) => ResponsePurchaseOrderDeleteSchema.parse(response));
+): Promise<{ deleted_slug: string; matched_version: number }> =>
+    apiFetch<{ deleted_slug: string; matched_version: number }>(`${BASE}/${encodeURIComponent(slug)}`, { method: "DELETE", json: body });
 
 export const orderPurchaseOrder = (
     slug: string,

@@ -115,7 +115,7 @@ describe("PurchaseOrderListPage", () => {
         expect(await screen.findByRole("button", { name: /buat po/i })).toBeDefined();
     });
 
-    test("filters include search input and Open PO toggle", async () => {
+    test("filters include search input and a Filter button", async () => {
         listMock.mockResolvedValue({ items: [row("po-1", "DRAFT")], total: 1, page: 1, take: 25, query: {} });
         renderList();
         const search = await screen.findByPlaceholderText(/cari/i);

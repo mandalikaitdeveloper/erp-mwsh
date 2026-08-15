@@ -86,4 +86,20 @@ describe("RmSupplierCompareDialog", () => {
             }),
         );
     });
+
+    test("closes after Add to PO succeeds", async () => {
+        const onOpenChange = vi.fn();
+        apiFetchMock
+            .mockResolvedValueOnce({
+                rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG",
+                suppliers: [{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: 5, lead_time: 3, is_preferred: true }],
+            })
+            .mockResolvedValueOnce({ items: [], total: 0, page: 1, take: 1, query: {} })
+            .mockResolvedValueOnce(fullDraftPoFixture);
+
+        render(<RmSupplierCompareDialog rmSlug="rm-a" defaultQty={30} open onOpenChange={onOpenChange} />, { wrapper });
+        fireEvent.click(await screen.findByRole("button", { name: /add to po/i }));
+
+        await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    });
 });

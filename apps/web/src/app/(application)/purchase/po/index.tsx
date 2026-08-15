@@ -8,12 +8,12 @@ import { PERMISSIONS } from "@/shared/permissions";
 export const Route = createFileRoute("/(application)/purchase/po/")({
     validateSearch: (search) =>
         QueryPurchaseOrderSchema.parse({
-            open_only: true,
             page: 1,
             take: 25,
             sort_by: "po_date",
             sort_order: "desc",
             ...search,
+            open_only: true,
         }),
     loaderDeps: ({ search }) => ({ search }),
     beforeLoad: ({ context }) => requirePermission(context.store, PERMISSIONS.purchase.poRead),
