@@ -173,17 +173,26 @@ export function PurchaseOrderEditor({
     const onSubmit = async (values: PurchaseOrderFormValues) => {
         const payload = {
             ...values,
-            items: values.items.map((item) => ({
-                item_slug: item.item_slug,
-                rm_slug: item.rm_slug,
-                ordered_qty: item.ordered_qty,
-                manual_qty: item.manual_qty,
-                unit_price: item.unit_price,
-                expected_delivery_date: item.expected_delivery_date ?? null,
-                notes: item.notes ?? null,
-                override_reason: item.override_reason ?? null,
-                allocations: item.allocations,
-            })),
+            items: values.items.map((item) => {
+                const allocatedQty = (item.allocations ?? []).reduce(
+                    (sum, allocation) => sum + Number(allocation.allocated_qty ?? 0),
+                    0,
+                );
+                return {
+                    item_slug: item.item_slug,
+                    rm_slug: item.rm_slug,
+                    ordered_qty: item.ordered_qty,
+                    // Backend invariant: ordered_qty = manual_qty + sum(allocations).
+                    // Reconcile here so a manual (no allocation) line passes without
+                    // forcing the buyer to hand-juggle two qty fields.
+                    manual_qty: Number(item.ordered_qty) - allocatedQty,
+                    unit_price: item.unit_price,
+                    expected_delivery_date: item.expected_delivery_date ?? null,
+                    notes: item.notes ?? null,
+                    override_reason: item.override_reason ?? null,
+                    allocations: item.allocations,
+                };
+            }),
         };
         try {
             if (initial) {

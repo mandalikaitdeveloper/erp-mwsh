@@ -179,6 +179,66 @@ describe("PurchaseOrderEditor", () => {
         expect(body.items[0]!.allocations).toEqual([{ work_order_id: 501, allocated_qty: 100 }]);
     });
 
+    test("reconciles manual_qty from ordered_qty minus allocations on submit, ignoring a stale manual qty input", async () => {
+        // Backend invariant: ordered_qty === manual_qty + sum(allocations). The
+        // Manual Qty input still shows whatever the buyer last typed (0, from
+        // lineFromWorkOrder's default) — onSubmit must recompute manual_qty
+        // from ordered_qty and the real allocations, not trust that stale field.
+        createDraftMock.mockResolvedValue({ slug: "po-1" });
+        listWorkOrdersMock.mockResolvedValue({
+            items: [{
+                work_order_id: 501,
+                rm_slug: "rm-a",
+                rm_code: "RM-A",
+                rm_name: "RM A",
+                uom: "KG",
+                month: 8,
+                year: 2026,
+                status: "APPROVED",
+                approved_qty: 100,
+                draft_reserved_qty: 0,
+                ordered_covered_qty: 0,
+                reserved_qty: 0,
+                remaining_qty: 100,
+                coverage: "OPEN",
+                preferred_supplier: {
+                    slug: "sup-a",
+                    code: "SUP-A",
+                    name: "Supplier A",
+                    currency: "IDR",
+                    unit_price: 5000,
+                    min_buy: null,
+                    lead_time: null,
+                },
+            }],
+            total: 1,
+            page: 1,
+            take: 100,
+            query: {},
+        });
+        render(<PurchaseOrderEditor />, { wrapper });
+
+        fireEvent.click(screen.getByRole("button", { name: "Dari Forecast Work Order" }));
+        const checkbox = await screen.findByRole("checkbox", { name: /pilih work order rm a 8\/2026/i });
+        fireEvent.click(checkbox);
+        await screen.findByRole("combobox", { name: /^rm$/i });
+
+        // Bump ordered_qty above the 100-unit allocation; manual_qty input
+        // stays at its lineFromWorkOrder default of 0.
+        fireEvent.change(screen.getAllByLabelText(/^qty order$/i)[0]!, { target: { value: "150" } });
+        fireEvent.change(screen.getAllByLabelText(/alasan override/i)[0]!, { target: { value: "Tambahan stok pengaman" } });
+
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Draft" }));
+        await waitFor(() => expect(createDraftMock).toHaveBeenCalledTimes(1));
+
+        const [body] = createDraftMock.mock.calls[0] as [{
+            items: Array<{ ordered_qty: number; manual_qty: number; allocations: Array<{ work_order_id: number; allocated_qty: number }> }>;
+        }];
+        expect(body.items[0]!.ordered_qty).toBe(150);
+        expect(body.items[0]!.allocations).toEqual([{ work_order_id: 501, allocated_qty: 100 }]);
+        expect(body.items[0]!.manual_qty).toBe(50);
+    });
+
     test("a 409 on save blocks overwrite and lets the buyer reload before reapplying changes", async () => {
         const initial: ResponsePurchaseOrderDTO = {
             slug: "po-edit",
