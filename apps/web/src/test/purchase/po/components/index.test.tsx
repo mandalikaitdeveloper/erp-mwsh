@@ -11,6 +11,10 @@ let routeSearch: Record<string, unknown> = {};
 vi.mock("@/features/purchase/po/po.service", () => ({
     list: (...args: unknown[]) => listMock(...args),
 }));
+vi.mock("@/lib/api", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("@/lib/api")>();
+    return { ...actual, apiFetch: vi.fn() };
+});
 vi.mock("@tanstack/react-router", () => {
     const MockLink = (props: { children?: ReactNode; href?: string; to?: string }) => (
         <a href={props.href ?? `/${props.to ?? ""}`.replace(/\/+/g, "/")}>{props.children}</a>
@@ -19,7 +23,10 @@ vi.mock("@tanstack/react-router", () => {
 });
 vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has: () => true }) }));
 
+import { apiFetch } from "@/lib/api";
 import { PurchaseOrderListPage } from "@/features/purchase/po/components";
+
+const apiFetchMock = vi.mocked(apiFetch);
 
 const row = (slug: string, status: string) => ({
     slug,
@@ -54,6 +61,8 @@ function renderList() {
 describe("PurchaseOrderListPage", () => {
     beforeEach(() => listMock.mockReset());
     beforeEach(() => {
+        apiFetchMock.mockReset();
+        apiFetchMock.mockResolvedValue([]);
         navigateMock.mockReset();
         routeSearch = {};
     });
@@ -72,6 +81,15 @@ describe("PurchaseOrderListPage", () => {
         expect(screen.getByRole("heading", { name: /purchase order/i })).toBeDefined();
         expect(screen.getByPlaceholderText(/cari/i)).toBeDefined();
         expect(screen.getByRole("button", { name: /buat po/i })).toBeDefined();
+    });
+
+    test("renders the RM order candidates card above the PO list", async () => {
+        listMock.mockResolvedValue({ items: [], total: 0, page: 1, take: 25, query: {} });
+        apiFetchMock.mockResolvedValueOnce([]);
+        renderList();
+
+        expect(await screen.findByText(/RM Perlu Diorder Bulan Ini/i)).toBeDefined();
+        expect(await screen.findByText(/Tidak ada RM yang perlu di-order/i)).toBeDefined();
     });
 
     test("renders an error state with retry on failure", async () => {

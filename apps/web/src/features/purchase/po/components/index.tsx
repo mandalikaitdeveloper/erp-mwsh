@@ -14,6 +14,7 @@ import { PurchaseOrderListTable } from "./po-list-table";
 import { PurchaseOrderListCard } from "./po-list-card";
 import { PurchaseOrderFilters } from "./po-filters";
 import { PurchaseOrderDrawerButton } from "./form/po-editor-drawer";
+import { RmOrderCandidatesCard } from "../rm-candidates/components/rm-candidates-card";
 import type { PurchaseOrderTableState } from "../use.po";
 import type { ResponsePurchaseOrderListRowDTO } from "../po.service";
 import { QueryPurchaseOrderSchema, type QueryPurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
@@ -88,6 +89,8 @@ export function PurchaseOrderListPage() {
                     </PurchaseOrderDrawerButton>
                 )}
             </div>
+
+            <RmOrderCandidatesCard />
 
             <Card className="rounded-md border-border shadow-none">
                 <CardHeader className="space-y-4 p-4 md:p-6">
