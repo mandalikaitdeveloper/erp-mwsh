@@ -118,8 +118,13 @@ export const seedOrderedPo = async (input: {
     },
   });
 
-  const rms = await Promise.all(input.ordered_quantities.map((_, index) =>
-    prisma.rawMaterial.create({
+  // Create RMs sequentially (not Promise.all): every create nests a connectOrCreate
+  // for the shared `kg` unit and test category, so two parallel creates would race
+  // those upserts and intermittently throw "Unique constraint failed on `slug`"
+  // (deterministic once resetDatabase clears `unit`/categories each run).
+  const rms: Array<{ id: string; barcode: string | null; slug: string; name: string }> = [];
+  for (const [index] of input.ordered_quantities.entries()) {
+    const rm = await prisma.rawMaterial.create({
       data: {
         barcode: `${RECEIPT_PREFIX}${tag}-${index + 1}`,
         slug: `${RECEIPT_PREFIX}${tag}-${index + 1}`.toLowerCase(),
@@ -140,8 +145,9 @@ export const seedOrderedPo = async (input: {
           },
         },
       },
-    }),
-  ));
+    });
+    rms.push(rm);
+  }
 
   await prisma.supplierMaterial.createMany({
     data: rms.map((rm) => ({
