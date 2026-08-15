@@ -15,36 +15,9 @@ import {
     useRmCandidateSuppliers,
     useRmCandidates,
 } from "@/features/purchase/po/rm-candidates/use.rm-candidates";
+import { fullDraftPoFixture } from "@/test/purchase/po/fixtures";
 
 const apiFetchMock = vi.mocked(apiFetch);
-
-const fullDraftPo = {
-    slug: "po-new",
-    po_number: null,
-    supplier: { slug: "sup-a", code: "SUP-A", name: "Supplier A" },
-    source: "MANUAL",
-    status: "DRAFT",
-    currency: "IDR",
-    exchange_rate: 1,
-    exchange_rate_date: null,
-    version: 1,
-    po_date: "2026-08-14T00:00:00.000Z",
-    expected_delivery_date: null,
-    notes: null,
-    total_amount: 50000,
-    total_amount_idr: 50000,
-    ordered_by: null,
-    ordered_at: null,
-    cancelled_by: null,
-    cancelled_at: null,
-    created_by: "a@test.local",
-    updated_by: "a@test.local",
-    created_at: "2026-08-14T00:00:00.000Z",
-    updated_at: "2026-08-14T00:00:00.000Z",
-    items: [],
-    receipts: [],
-    timeline: [],
-};
 
 function wrapper({ children }: { children: ReactNode }) {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -76,7 +49,7 @@ describe("useActionAddRmCandidateToPo", () => {
     test("creates a new draft when no DRAFT PO exists for the supplier", async () => {
         apiFetchMock
             .mockResolvedValueOnce({ items: [], total: 0, page: 1, take: 1, query: {} })
-            .mockResolvedValueOnce(fullDraftPo);
+            .mockResolvedValueOnce(fullDraftPoFixture);
 
         const { result } = renderHook(() => useActionAddRmCandidateToPo(), { wrapper });
         await result.current.mutateAsync({

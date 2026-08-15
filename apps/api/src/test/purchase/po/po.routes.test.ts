@@ -25,6 +25,9 @@ const RM_ID = "rm-po-route-001";
 const RM_SLUG = "rm-po-route-001";
 const SUP_SLUG = "po-route-supplier";
 const SUP_PREFIX = "PO-ROUTE-";
+const OPEN_RM_SLUG = "rm-open-by-rm-route";
+const OPEN_RM_SUPPLIER_SLUG = "open-rm-supplier";
+const OPEN_RM_PO_SLUG = "po-open-by-rm-route";
 
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
 const json = (t: string) => ({ ...auth(t), "content-type": "application/json" });
@@ -68,6 +71,13 @@ async function cleanupPurchaseFixtures() {
         supplierId = 0;
     }
     await prisma.purchaseDocumentSequence.deleteMany({ where: { period_key: { startsWith: "202608" } } });
+    await prisma.purchaseReceiptItem.deleteMany({ where: { po_item: { po: { slug: OPEN_RM_PO_SLUG } } } });
+    await prisma.purchaseReceipt.deleteMany({ where: { po: { slug: OPEN_RM_PO_SLUG } } });
+    await prisma.purchaseOrderChange.deleteMany({ where: { po: { slug: OPEN_RM_PO_SLUG } } });
+    await prisma.purchaseOrderItem.deleteMany({ where: { po: { slug: OPEN_RM_PO_SLUG } } });
+    await prisma.purchaseOrder.deleteMany({ where: { slug: OPEN_RM_PO_SLUG } });
+    await prisma.supplier.deleteMany({ where: { slug: OPEN_RM_SUPPLIER_SLUG } });
+    await prisma.rawMaterial.deleteMany({ where: { id: OPEN_RM_SLUG } });
     if (workOrderId) {
         await prisma.rMWorkOrder.deleteMany({ where: { id: workOrderId } });
         workOrderId = 0;

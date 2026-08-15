@@ -22,36 +22,9 @@ vi.mock("@/features/auth/use.permissions", () => ({
 
 import { apiFetch } from "@/lib/api";
 import { RmSupplierCompareDialog } from "@/features/purchase/po/rm-candidates/components/rm-supplier-compare-dialog";
+import { fullDraftPoFixture } from "@/test/purchase/po/fixtures";
 
 const apiFetchMock = vi.mocked(apiFetch);
-
-const fullDraftPo = {
-    slug: "po-new",
-    po_number: null,
-    supplier: { slug: "sup-a", code: "SUP-A", name: "Supplier A" },
-    source: "MANUAL",
-    status: "DRAFT",
-    currency: "IDR",
-    exchange_rate: 1,
-    exchange_rate_date: null,
-    version: 1,
-    po_date: "2026-08-14T00:00:00.000Z",
-    expected_delivery_date: null,
-    notes: null,
-    total_amount: 50000,
-    total_amount_idr: 50000,
-    ordered_by: null,
-    ordered_at: null,
-    cancelled_by: null,
-    cancelled_at: null,
-    created_by: "a@test.local",
-    updated_by: "a@test.local",
-    created_at: "2026-08-14T00:00:00.000Z",
-    updated_at: "2026-08-14T00:00:00.000Z",
-    items: [],
-    receipts: [],
-    timeline: [],
-};
 
 function wrapper({ children }: { children: ReactNode }) {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -94,7 +67,7 @@ describe("RmSupplierCompareDialog", () => {
                 suppliers: [{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: 5, lead_time: 3, is_preferred: true }],
             })
             .mockResolvedValueOnce({ items: [], total: 0, page: 1, take: 1, query: {} })
-            .mockResolvedValueOnce(fullDraftPo);
+            .mockResolvedValueOnce(fullDraftPoFixture);
 
         render(<RmSupplierCompareDialog rmSlug="rm-a" defaultQty={30} open onOpenChange={() => {}} />, { wrapper });
         const qtyInput = await screen.findByRole("spinbutton", { name: /qty/i });
