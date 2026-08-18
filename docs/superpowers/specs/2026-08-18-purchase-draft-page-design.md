@@ -85,7 +85,7 @@ seluruh `components/actions/*`, dan `components/form/*`.
 
 | File | Perubahan |
 |------|-----------|
-| `features/purchase/po/components/index.tsx` | `PurchaseOrderListPage({ mode }: { mode: PurchaseOrderListMode })`. Konstanta lokal memetakan mode → route id (untuk `useSearch`/`useNavigate`), judul, subjudul, teks empty state. `RmOrderCandidatesCard` dan `PurchaseOrderDrawerButton` dirender hanya saat `mode === "draft"`. |
+| `features/purchase/po/components/index.tsx` | `PurchaseOrderListPage({ mode }: { mode: PurchaseOrderListMode })`. Konstanta lokal `LIST_COPY[mode]` memetakan mode → route path, judul, subjudul, teks empty state, teks scope. `RmOrderCandidatesCard` dan `PurchaseOrderDrawerButton` dirender hanya saat `mode === "draft"`. |
 | `features/purchase/po/use.po.ts` | `usePurchaseOrderTableState` menerima `mode`. `queryParams` menghasilkan `open_only: true` (mode open) atau `status: "DRAFT"` (mode draft), menggantikan hardcode baris 145. `PurchaseOrderTableState` mendapat field `mode` supaya dialog filter bisa membacanya. |
 | `features/purchase/po/components/po-filters.tsx` | Teks scope ikut mode: "Hanya PO open (Ordered / Sebagian)" vs "Hanya draft". |
 | `features/purchase/po/components/po-filter-dialog.tsx` | `STATUS_OPTIONS` membuang `DRAFT`. Blok field Status dirender hanya saat `table.mode === "open"`. `FilterDraft` & `applyFilters` tidak berubah bentuknya (status tetap ada, cuma tidak dirender di mode draft) supaya tipe tetap satu. |
@@ -97,6 +97,15 @@ export type PurchaseOrderListMode = "open" | "draft";
 ```
 
 Ini tipe UI-only (bukan wire contract), jadi tidak melanggar F005 — tidak ada `z.object` baru.
+
+**Catatan implementasi — `useSearch`/`useNavigate` berbasis mode.** `useSearch({ from })` dan
+`useNavigate({ from })` menerima route id sebagai literal, sehingga mem-passing variabel union
+`"/(application)/purchase/po/" | "/(application)/purchase/draft/"` akan memicu friksi tipe.
+Solusinya: gunakan `useSearch({ strict: false })` + `useNavigate()` tanpa `from`, lalu navigasi
+relatif ke path saat ini. Kalau ternyata masih bermasalah saat implementasi, fallback-nya adalah
+route yang mengoper `searchValues` dan callback `onPatch` sebagai prop ke `PurchaseOrderListPage`
+(route tahu id-nya sendiri secara literal, komponen jadi route-agnostic penuh). Fallback ini
+menambah dua prop tapi menghilangkan seluruh ketergantungan komponen pada route id.
 
 ### 4.4 Data flow
 
