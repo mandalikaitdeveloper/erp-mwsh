@@ -1,12 +1,12 @@
 import { prisma } from "../../../../config/prisma.js";
 import { Prisma } from "@prisma/client";
 import {
-    PURCHASE_CURRENCY,
-    PURCHASE_ORDER_CHANGE_TYPE,
-    PURCHASE_ORDER_SOURCE,
-    PURCHASE_ORDER_STATUS,
-    ResponsePurchaseOrderSchema,
-} from "@erp/shared/purchase/po/po.schema";
+    PurchaseOrderChangeType,
+    PurchaseOrderSource,
+    PurchaseOrderStatus,
+    SupplierCurrency,
+} from "@erp/shared/enums";
+import { ResponsePurchaseOrderSchema } from "@erp/shared/purchase/po/po.schema";
 import type {
     PurchaseOrderTimelineEntryDTO,
     QueryPurchaseOrderDTO,
@@ -24,11 +24,11 @@ import {
     ValidationError,
 } from "../../../../lib/errors.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
-export type PurchaseOrderSource = (typeof PURCHASE_ORDER_SOURCE)[number];
-export type PurchaseOrderStatus = (typeof PURCHASE_ORDER_STATUS)[number];
+export type PurchaseOrderSource = (typeof PurchaseOrderSource)[number];
+export type PurchaseOrderStatus = (typeof PurchaseOrderStatus)[number];
 export type PurchaseOrderChangeType =
-    (typeof PURCHASE_ORDER_CHANGE_TYPE)[number];
-export type PurchaseOrderCurrency = (typeof PURCHASE_CURRENCY)[number];
+    (typeof PurchaseOrderChangeType)[number];
+export type PurchaseOrderCurrency = (typeof SupplierCurrency)[number];
 export type PurchaseOrderStatusActive = Extract<
     PurchaseOrderStatus,
     "ORDERED" | "PARTIALLY_RECEIVED"

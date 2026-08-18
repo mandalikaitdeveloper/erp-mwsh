@@ -15,10 +15,10 @@ import { useQuery } from "@tanstack/react-query";
 import { supplierQueries } from "@/features/suppliers/supplier.queries";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
-import { PURCHASE_ORDER_STATUS } from "@erp/shared/purchase/po/po.schema";
+import { PurchaseOrderStatus } from "@erp/shared/enums";
 import type { PurchaseOrderTableState } from "../use.po";
 
-const STATUS_LABELS: Record<(typeof PURCHASE_ORDER_STATUS)[number], string> = {
+const STATUS_LABELS: Record<(typeof PurchaseOrderStatus)[number], string> = {
     DRAFT: "Draft",
     ORDERED: "Ordered",
     PARTIALLY_RECEIVED: "Sebagian Diterima",
@@ -28,7 +28,7 @@ const STATUS_LABELS: Record<(typeof PURCHASE_ORDER_STATUS)[number], string> = {
 
 // DRAFT punya halamannya sendiri (/purchase/draft), jadi tidak lagi bisa
 // dipilih dari filter halaman PO open.
-const STATUS_OPTIONS = PURCHASE_ORDER_STATUS.filter((status) => status !== "DRAFT").map((status) => ({
+const STATUS_OPTIONS = PurchaseOrderStatus.filter((status) => status !== "DRAFT").map((status) => ({
     value: status,
     label: STATUS_LABELS[status],
 }));

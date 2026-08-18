@@ -1,9 +1,10 @@
 import { z } from "zod";
-
-export const PURCHASE_ORDER_STATUS = ["DRAFT", "ORDERED", "PARTIALLY_RECEIVED", "RECEIVED", "CANCELLED"] as const;
-export const PURCHASE_ORDER_SOURCE = ["FORECAST_WORK_ORDER", "MANUAL", "MIXED"] as const;
-export const PURCHASE_ORDER_CHANGE_TYPE = ["ORDERED", "AMENDED", "REMAINDER_CANCELLED"] as const;
-export const PURCHASE_CURRENCY = ["IDR", "USD", "CNY", "EUR"] as const;
+import {
+    PurchaseOrderSource,
+    PurchaseOrderStatus,
+    PurchaseReceiptType,
+    SupplierCurrency,
+} from "../../enums.js";
 
 export const PurchaseQuantitySchema = z.coerce.number().finite().min(0.01).max(1_000_000_000)
   .refine((value) => Math.abs(value * 100 - Math.round(value * 100)) < 1e-8, "Maksimal 2 angka desimal");
@@ -43,7 +44,7 @@ export const RequestPurchaseOrderSchema = z.object({
   supplier_slug: z.string().trim().min(1).max(255).optional(),
   po_date: z.coerce.date().optional(),
   expected_delivery_date: z.coerce.date().nullable().optional(),
-  currency: z.enum(PURCHASE_CURRENCY).optional(),
+  currency: z.enum(SupplierCurrency).optional(),
   exchange_rate: PurchaseExchangeRateSchema.optional(),
   exchange_rate_date: z.coerce.date().nullable().optional(),
   notes: z.string().trim().max(2_000).nullable().optional(),
@@ -56,7 +57,7 @@ export type RequestPurchaseOrderDTO = z.input<typeof RequestPurchaseOrderSchema>
 
 export const QueryPurchaseOrderSchema = z.object({
   search: z.string().trim().max(100).optional(),
-  status: z.enum(PURCHASE_ORDER_STATUS).optional(),
+  status: z.enum(PurchaseOrderStatus).optional(),
   supplier_slug: z.string().trim().min(1).max(255).optional(),
   rm_slug: z.string().trim().min(1).max(255).optional(),
   po_month: z.coerce.number().int().min(1).max(12).optional(),
@@ -105,8 +106,8 @@ export const PurchaseOrderTimelineEntrySchema = z.discriminatedUnion("type", [
   }),
   z.object({
     type: z.literal("REMAINDER_CANCELLED"), reason: z.string().min(1), actor: z.string(), created_at: z.coerce.date(),
-    before: z.object({ version: z.number().int().positive(), status: z.enum(PURCHASE_ORDER_STATUS) }),
-    after: z.object({ version: z.number().int().positive(), status: z.enum(PURCHASE_ORDER_STATUS) }),
+    before: z.object({ version: z.number().int().positive(), status: z.enum(PurchaseOrderStatus) }),
+    after: z.object({ version: z.number().int().positive(), status: z.enum(PurchaseOrderStatus) }),
   }),
 ]);
 export type PurchaseOrderTimelineEntryDTO = z.infer<typeof PurchaseOrderTimelineEntrySchema>;
@@ -114,7 +115,7 @@ export type PurchaseOrderTimelineEntryDTO = z.infer<typeof PurchaseOrderTimeline
 export const PurchaseOrderReceiptSummarySchema = z.object({
   slug: z.string(),
   receipt_number: z.string(),
-  type: z.enum(["RECEIPT", "REVERSAL"]),
+  type: z.enum(PurchaseReceiptType),
   warehouse: z.object({ slug: z.string(), name: z.string() }),
   receipt_date: z.coerce.date(),
   original_receipt_slug: z.string().nullable(),
@@ -124,7 +125,7 @@ export const PurchaseOrderReceiptSummarySchema = z.object({
     slug: z.string(),
     po_item_slug: z.string(),
     rm: z.object({ slug: z.string(), code: z.string().nullable(), name: z.string(), uom: z.string().nullable() }),
-    type: z.enum(["RECEIPT", "REVERSAL"]),
+    type: z.enum(PurchaseReceiptType),
     qty: z.number().positive(),
     over_receipt_reason: z.string().nullable(),
     reversal_reason: z.string().nullable(),
@@ -141,9 +142,9 @@ export const ResponsePurchaseOrderSchema = z.object({
   slug: z.string(),
   po_number: z.string().nullable(),
   supplier: z.object({ slug: z.string(), code: z.string(), name: z.string() }),
-  source: z.enum(PURCHASE_ORDER_SOURCE),
-  status: z.enum(PURCHASE_ORDER_STATUS),
-  currency: z.enum(PURCHASE_CURRENCY),
+  source: z.enum(PurchaseOrderSource),
+  status: z.enum(PurchaseOrderStatus),
+  currency: z.enum(SupplierCurrency),
   exchange_rate: z.number().positive(),
   exchange_rate_date: z.coerce.date().nullable(),
   version: z.number().int().positive(),
@@ -166,9 +167,9 @@ export const ResponsePurchaseOrderListRowSchema = z.object({
   slug: z.string(),
   po_number: z.string().nullable(),
   supplier: z.object({ slug: z.string(), code: z.string(), name: z.string() }),
-  source: z.enum(PURCHASE_ORDER_SOURCE),
-  status: z.enum(PURCHASE_ORDER_STATUS),
-  currency: z.enum(PURCHASE_CURRENCY),
+  source: z.enum(PurchaseOrderSource),
+  status: z.enum(PurchaseOrderStatus),
+  currency: z.enum(SupplierCurrency),
   version: z.number().int().positive(),
   po_date: z.coerce.date(),
   expected_delivery_date: z.coerce.date().nullable(),

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { PurchaseQuantitySchema } from "../po/po.schema.js";
+import { PurchaseReceiptType } from "../../enums.js";
 
 export const PurchaseReceiptItemInputSchema = z.object({
   po_item_slug: z.string().trim().min(1).max(255),
@@ -13,7 +14,7 @@ export const PurchaseReceiptItemResponseSchema = z.object({
   rm: z.object({
     slug: z.string(), code: z.string().nullable(), name: z.string(), uom: z.string().nullable(),
   }),
-  type: z.enum(["RECEIPT", "REVERSAL"]),
+  type: z.enum(PurchaseReceiptType),
   qty: z.number().positive(),
   over_receipt_reason: z.string().nullable(),
   reversal_reason: z.string().nullable(),
@@ -39,7 +40,7 @@ export type RequestPurchaseReceiptDTO = z.input<typeof RequestPurchaseReceiptSch
 export const ResponsePurchaseReceiptSchema = z.object({
   slug: z.string(), receipt_number: z.string(), po_slug: z.string(),
   warehouse: z.object({ slug: z.string(), name: z.string() }),
-  type: z.enum(["RECEIPT", "REVERSAL"]),
+  type: z.enum(PurchaseReceiptType),
   receipt_date: z.coerce.date(),
   original_receipt_date: z.coerce.date().nullable(),
   original_period_month: z.coerce.date().nullable(),
@@ -52,7 +53,7 @@ export type ResponsePurchaseReceiptDTO = z.infer<typeof ResponsePurchaseReceiptS
 export const QueryPurchaseReceiptSchema = z.object({
   page: z.coerce.number().int().positive().default(1).optional(),
   take: z.coerce.number().int().positive().max(100).default(25).optional(),
-  type: z.enum(["RECEIPT", "REVERSAL"]).optional(),
+  type: z.enum(PurchaseReceiptType).optional(),
 });
 export type QueryPurchaseReceiptDTO = z.input<typeof QueryPurchaseReceiptSchema>;
 

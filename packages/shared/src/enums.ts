@@ -43,6 +43,11 @@ export const FORECAST_DIAGNOSTIC_SEVERITY = ["WARNING"] as const;
 export const FORECAST_HISTORY_ENTITY = ["SETTINGS", "GROUP", "PERCENTAGE", "BOOTSTRAP"] as const;
 export const FORECAST_HISTORY_ACTION = ["CREATE", "UPDATE", "DELETE", "CONFIRM"] as const;
 
+export const PurchaseOrderStatus = ["DRAFT", "ORDERED", "PARTIALLY_RECEIVED", "RECEIVED", "CANCELLED"] as const;
+export const PurchaseOrderSource = ["FORECAST_WORK_ORDER", "MANUAL", "MIXED"] as const;
+export const PurchaseOrderChangeType = ["ORDERED", "AMENDED", "REMAINDER_CANCELLED"] as const;
+export const PurchaseReceiptType = ["RECEIPT", "REVERSAL"] as const;
+
 // z.enum wrappers + DTOs
 export const StatusEnumSchema = z.enum(STATUS);
 export const FGStatusEnumSchema = z.enum(FG_STATUS);
@@ -70,6 +75,10 @@ export const ForecastDiagnosticCodeEnumSchema = z.enum(FORECAST_DIAGNOSTIC_CODE)
 export const ForecastDiagnosticSeverityEnumSchema = z.enum(FORECAST_DIAGNOSTIC_SEVERITY);
 export const ForecastHistoryEntityEnumSchema = z.enum(FORECAST_HISTORY_ENTITY);
 export const ForecastHistoryActionEnumSchema = z.enum(FORECAST_HISTORY_ACTION);
+export const PurchaseOrderStatusEnumSchema = z.enum(PurchaseOrderStatus);
+export const PurchaseOrderSourceEnumSchema = z.enum(PurchaseOrderSource);
+export const PurchaseOrderChangeTypeEnumSchema = z.enum(PurchaseOrderChangeType);
+export const PurchaseReceiptTypeEnumSchema = z.enum(PurchaseReceiptType);
 
 export type StatusEnumDTO = z.infer<typeof StatusEnumSchema>;
 export type FGStatusEnumDTO = z.infer<typeof FGStatusEnumSchema>;
@@ -90,3 +99,7 @@ export type ForecastDiagnosticCodeDTO = z.infer<typeof ForecastDiagnosticCodeEnu
 export type ForecastDiagnosticSeverityDTO = z.infer<typeof ForecastDiagnosticSeverityEnumSchema>;
 export type ForecastHistoryEntityDTO = z.infer<typeof ForecastHistoryEntityEnumSchema>;
 export type ForecastHistoryActionDTO = z.infer<typeof ForecastHistoryActionEnumSchema>;
+export type PurchaseOrderStatusDTO = z.infer<typeof PurchaseOrderStatusEnumSchema>;
+export type PurchaseOrderSourceDTO = z.infer<typeof PurchaseOrderSourceEnumSchema>;
+export type PurchaseOrderChangeTypeDTO = z.infer<typeof PurchaseOrderChangeTypeEnumSchema>;
+export type PurchaseReceiptTypeDTO = z.infer<typeof PurchaseReceiptTypeEnumSchema>;
