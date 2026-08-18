@@ -4,10 +4,11 @@ import { rmCandidatesKeys, rmCandidatesQueries } from "./rm-candidates.queries";
 import { exchangeRateQueries } from "@/features/master/exchange-rate/exchange-rate.queries";
 import { poQueries } from "../po.queries";
 import { useFormPurchaseOrder } from "../use.po";
-import type { RequestPurchaseOrderDTO, ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
-
-/** `@erp/shared` exports the array-level `RequestPurchaseOrderDTO["items"]` but no per-item DTO alias; derive one locally. */
-type PurchaseOrderItemInputDTO = NonNullable<RequestPurchaseOrderDTO["items"]>[number];
+import type {
+    PurchaseOrderItemInputDTO,
+    RequestPurchaseOrderDTO,
+    ResponsePurchaseOrderDTO,
+} from "@erp/shared/purchase/po/po.schema";
 
 /** RM approved-to-order rows for a given month/year; defaults to the current calendar period at the call site. */
 export function useRmCandidates(month: number, year: number) {
