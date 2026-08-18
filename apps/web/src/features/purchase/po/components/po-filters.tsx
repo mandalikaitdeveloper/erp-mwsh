@@ -12,16 +12,16 @@ export function PurchaseOrderFilters({ table }: { table: PurchaseOrderTableState
                         <Search className="h-4 w-4" aria-hidden />
                     </InputGroupAddon>
                     <InputGroupInput
-                        placeholder="Cari nomor / RM..."
+                        placeholder={table.mode === "draft" ? "Cari draft / RM..." : "Cari nomor / RM..."}
                         value={table.search}
                         onChange={(e) => table.setSearch(e.target.value)}
-                        aria-label="Cari Purchase Order"
+                        aria-label={table.mode === "draft" ? "Cari Draft Purchase Order" : "Cari Purchase Order"}
                     />
                 </InputGroup>
                 <POFilterDialog table={table} />
             </div>
             <p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">
-                Hanya PO open (Ordered / Sebagian)
+                {table.mode === "draft" ? "Hanya draft" : "Hanya PO open (Ordered / Sebagian)"}
             </p>
         </div>
     );

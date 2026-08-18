@@ -167,4 +167,14 @@ describe("PurchaseOrderFilters", () => {
         openFilterDialog();
         expect(screen.queryByRole("combobox", { name: /semua status/i })).toBeNull();
     });
+
+    test("scope label follows the list mode", () => {
+        const { unmount } = render(<PurchaseOrderFilters table={buildTable()} />, { wrapper });
+        expect(screen.getByText(/hanya po open/i)).toBeDefined();
+        unmount();
+
+        render(<PurchaseOrderFilters table={buildTable({ mode: "draft" })} />, { wrapper });
+        expect(screen.getByText(/hanya draft/i)).toBeDefined();
+        expect(screen.queryByText(/hanya po open/i)).toBeNull();
+    });
 });
