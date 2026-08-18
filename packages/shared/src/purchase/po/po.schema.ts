@@ -7,8 +7,10 @@ export const PURCHASE_CURRENCY = ["IDR", "USD", "CNY", "EUR"] as const;
 
 export const PurchaseQuantitySchema = z.coerce.number().finite().min(0.01).max(1_000_000_000)
   .refine((value) => Math.abs(value * 100 - Math.round(value * 100)) < 1e-8, "Maksimal 2 angka desimal");
+export type PurchaseQuantityDTO = z.infer<typeof PurchaseQuantitySchema>;
 export const PurchaseExchangeRateSchema = z.coerce.number().finite().min(0.000001).max(1_000_000)
   .refine((value) => Math.abs(value * 1_000_000 - Math.round(value * 1_000_000)) < 1e-6, "Maksimal 6 angka desimal");
+export type PurchaseExchangeRateDTO = z.infer<typeof PurchaseExchangeRateSchema>;
 
 export const PurchaseOrderItemInputSchema = z.object({
   item_slug: z.string().trim().min(1).max(255).optional(),
@@ -24,6 +26,7 @@ export const PurchaseOrderItemInputSchema = z.object({
     allocated_qty: PurchaseQuantitySchema,
   })).max(100),
 });
+export type PurchaseOrderItemInputDTO = z.input<typeof PurchaseOrderItemInputSchema>;
 
 export const PurchaseOrderCancellationSchema = z.object({
   item_slug: z.string().trim().min(1).max(255),
@@ -34,6 +37,7 @@ export const PurchaseOrderCancellationSchema = z.object({
   })).max(100),
   manual_cancel_qty: z.coerce.number().finite().min(0).max(1_000_000_000),
 });
+export type PurchaseOrderCancellationDTO = z.input<typeof PurchaseOrderCancellationSchema>;
 
 export const RequestPurchaseOrderSchema = z.object({
   supplier_slug: z.string().trim().min(1).max(255).optional(),
@@ -86,6 +90,7 @@ export const PurchaseOrderItemResponseSchema = z.object({
     allocated_qty: z.number().positive(), cancelled_qty: z.number().nonnegative(), active_qty: z.number().nonnegative(),
   })),
 });
+export type PurchaseOrderItemResponseDTO = z.infer<typeof PurchaseOrderItemResponseSchema>;
 
 export const PurchaseOrderTimelineEntrySchema = z.discriminatedUnion("type", [
   z.object({
@@ -104,6 +109,7 @@ export const PurchaseOrderTimelineEntrySchema = z.discriminatedUnion("type", [
     after: z.object({ version: z.number().int().positive(), status: z.enum(PURCHASE_ORDER_STATUS) }),
   }),
 ]);
+export type PurchaseOrderTimelineEntryDTO = z.infer<typeof PurchaseOrderTimelineEntrySchema>;
 
 export const PurchaseOrderReceiptSummarySchema = z.object({
   slug: z.string(),
@@ -129,6 +135,7 @@ export const PurchaseOrderReceiptSummarySchema = z.object({
     created_at: z.coerce.date(),
   })),
 });
+export type PurchaseOrderReceiptSummaryDTO = z.infer<typeof PurchaseOrderReceiptSummarySchema>;
 
 export const ResponsePurchaseOrderSchema = z.object({
   slug: z.string(),
@@ -155,14 +162,27 @@ export const ResponsePurchaseOrderSchema = z.object({
 });
 export type ResponsePurchaseOrderDTO = z.infer<typeof ResponsePurchaseOrderSchema>;
 
-export const ResponsePurchaseOrderListRowSchema = ResponsePurchaseOrderSchema.pick({
-  slug: true, po_number: true, supplier: true, source: true, status: true,
-  currency: true, version: true, po_date: true, expected_delivery_date: true,
-  total_amount: true, total_amount_idr: true, created_at: true, updated_at: true,
-}).extend({
-  item_count: z.number().int().nonnegative(), ordered_qty: z.number().nonnegative(),
-  net_received_qty: z.number().nonnegative(), cancelled_qty: z.number().nonnegative(), open_qty: z.number().nonnegative(),
+export const ResponsePurchaseOrderListRowSchema = z.object({
+  slug: z.string(),
+  po_number: z.string().nullable(),
+  supplier: z.object({ slug: z.string(), code: z.string(), name: z.string() }),
+  source: z.enum(PURCHASE_ORDER_SOURCE),
+  status: z.enum(PURCHASE_ORDER_STATUS),
+  currency: z.enum(PURCHASE_CURRENCY),
+  version: z.number().int().positive(),
+  po_date: z.coerce.date(),
+  expected_delivery_date: z.coerce.date().nullable(),
+  total_amount: z.number().nonnegative(),
+  total_amount_idr: z.number().nonnegative(),
+  created_at: z.coerce.date(),
+  updated_at: z.coerce.date(),
+  item_count: z.number().int().nonnegative(),
+  ordered_qty: z.number().nonnegative(),
+  net_received_qty: z.number().nonnegative(),
+  cancelled_qty: z.number().nonnegative(),
+  open_qty: z.number().nonnegative(),
 });
+export type ResponsePurchaseOrderListRowDTO = z.infer<typeof ResponsePurchaseOrderListRowSchema>;
 
 export const ResponsePurchaseOrderOpenByRmLineSchema = z.object({
   po_slug: z.string(),
@@ -176,6 +196,7 @@ export const ResponsePurchaseOrderOpenByRmLineSchema = z.object({
   open_qty: z.number().positive(),
   uom: z.string().nullable(),
 });
+export type ResponsePurchaseOrderOpenByRmLineDTO = z.infer<typeof ResponsePurchaseOrderOpenByRmLineSchema>;
 
 export const ResponsePurchaseOrderOpenByRmSchema = z.object({
   rm: z.object({

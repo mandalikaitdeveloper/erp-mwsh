@@ -235,6 +235,15 @@ describe("purchase PO HTTP lifecycle", () => {
         });
         expect(denied.status).toBe(403);
 
+        // An RM may sit in only one active PO, so the 403-guarded draft above must
+        // be cleared before the same RM can be drafted again.
+        const cleanup = await app.request(`/api/app/purchase/po/${deniedDraft.slug}`, {
+            method: "DELETE",
+            headers: json(deleteToken),
+            body: JSON.stringify({ expected_version: deniedDraft.version }),
+        });
+        expect(cleanup.status).toBe(200);
+
         const draft = await createDraft();
         const res = await app.request(`/api/app/purchase/po/${draft.slug}`, {
             method: "DELETE",
@@ -312,7 +321,10 @@ describe("purchase PO boundary and domain errors", () => {
         const results = await Promise.allSettled([make(), make()]);
         const statuses = results.map((r) => (r.status === "fulfilled" ? r.value.status : -1));
         expect(statuses.filter((s) => s === 201)).toHaveLength(1);
-        expect(statuses.includes(409)).toBe(true);
+        // The `FOR UPDATE` row lock serializes both writers; the loser is rejected
+        // either by the one-active-PO-per-RM guard (422) or, when it gets past that,
+        // by the work-order allocation overflow conflict (409).
+        expect(statuses.some((s) => s === 409 || s === 422)).toBe(true);
     });
 
     test("Open-by-RM requires purchase:po:read and returns schema-valid data", async () => {

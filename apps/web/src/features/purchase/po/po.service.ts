@@ -1,5 +1,4 @@
 import { apiFetch } from "@/lib/api";
-import { z } from "zod";
 import type { PaginatedResponse } from "@erp/shared";
 import {
     QueryPurchaseOrderSchema,
@@ -9,10 +8,13 @@ import {
     type QueryPurchaseOrderDTO,
     type RequestPurchaseOrderDTO,
     type ResponsePurchaseOrderDTO,
+    type ResponsePurchaseOrderListRowDTO,
     type ResponsePurchaseOrderOpenByRmDTO,
 } from "@erp/shared/purchase/po/po.schema";
 
-export type ResponsePurchaseOrderListRowDTO = z.infer<typeof ResponsePurchaseOrderListRowSchema>;
+// Re-exported so feature components can keep importing the DTO from ./po.service
+// (single contract source stays in @erp/shared).
+export type { ResponsePurchaseOrderListRowDTO };
 
 const BASE = "/purchase/po";
 

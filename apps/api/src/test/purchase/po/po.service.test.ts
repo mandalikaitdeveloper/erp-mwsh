@@ -2,15 +2,13 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { Prisma } from "@prisma/client";
 import prisma from "../../../config/prisma.js";
 import {
-    assertCancellationDistribution,
-    derivePurchaseOrderSource,
-    derivePurchaseOrderStatus,
-} from "../../../modules/application/purchase/po/internal/po-invariants.shared.js";
-import {
     amendPurchaseOrder,
+    assertCancellationDistribution,
     cancelPurchaseOrder,
     createDraft,
     deleteDraft,
+    derivePurchaseOrderSource,
+    derivePurchaseOrderStatus,
     detail,
     list,
     orderPurchaseOrder,
