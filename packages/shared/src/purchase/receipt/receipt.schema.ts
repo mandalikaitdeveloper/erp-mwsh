@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { PurchaseQuantitySchema } from "../po/po.schema.js";
 import { PurchaseReceiptType } from "../../enums.js";
+import { PurchaseQuantitySchema } from "../validators.js";
 
 export const PurchaseReceiptItemInputSchema = z.object({
   po_item_slug: z.string().trim().min(1).max(255),

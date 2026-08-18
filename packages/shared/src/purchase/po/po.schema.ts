@@ -5,27 +5,10 @@ import {
   PurchaseReceiptType,
   SupplierCurrency,
 } from "../../enums.js";
-
-export const PurchaseQuantitySchema = z.coerce
-  .number()
-  .finite()
-  .min(0.01)
-  .max(1_000_000_000)
-  .refine(
-    (value) => Math.abs(value * 100 - Math.round(value * 100)) < 1e-8,
-    "Maksimal 2 angka desimal",
-  );
-export type PurchaseQuantityDTO = z.infer<typeof PurchaseQuantitySchema>;
-const PurchaseExchangeRateSchema = z.coerce
-  .number()
-  .finite()
-  .min(0.000001)
-  .max(1_000_000)
-  .refine(
-    (value) =>
-      Math.abs(value * 1_000_000 - Math.round(value * 1_000_000)) < 1e-6,
-    "Maksimal 6 angka desimal",
-  );
+import {
+  PurchaseExchangeRateSchema,
+  PurchaseQuantitySchema,
+} from "../validators.js";
 
 export const PurchaseOrderItemInputSchema = z.object({
   item_slug: z.string().trim().min(1).max(255).optional(),
