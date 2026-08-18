@@ -27,7 +27,12 @@ const STATUS_LABELS: Record<(typeof PURCHASE_ORDER_STATUS)[number], string> = {
     CANCELLED: "Dibatalkan",
 };
 
-const STATUS_OPTIONS = PURCHASE_ORDER_STATUS.map((status) => ({ value: status, label: STATUS_LABELS[status] }));
+// DRAFT punya halamannya sendiri (/purchase/draft), jadi tidak lagi bisa
+// dipilih dari filter halaman PO open.
+const STATUS_OPTIONS = PURCHASE_ORDER_STATUS.filter((status) => status !== "DRAFT").map((status) => ({
+    value: status,
+    label: STATUS_LABELS[status],
+}));
 
 interface FilterDraft {
     status: PurchaseOrderTableState["status"];
@@ -80,7 +85,7 @@ export function POFilterDialog({ table }: { table: PurchaseOrderTableState }) {
     };
 
     const activeCount = [
-        table.status,
+        table.mode === "open" ? table.status : undefined,
         table.supplierSlug,
         table.poMonth,
         table.poYear,
@@ -126,21 +131,23 @@ export function POFilterDialog({ table }: { table: PurchaseOrderTableState }) {
                 </DialogHeader>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 py-4">
-                    <div className="flex flex-col gap-1.5">
-                        <label className="uppercase text-[10px] font-extrabold text-muted-foreground">
-                            Status
-                        </label>
-                        <SelectFilter
-                            placeholder="Semua status"
-                            className="h-9 text-xs font-bold w-full"
-                            value={draft.status ?? null}
-                            onChange={(val) =>
-                                setDraft({ ...draft, status: val as PurchaseOrderTableState["status"] })
-                            }
-                            onReset={() => setDraft({ ...draft, status: undefined })}
-                            options={STATUS_OPTIONS}
-                        />
-                    </div>
+                    {table.mode === "open" && (
+                        <div className="flex flex-col gap-1.5">
+                            <label className="uppercase text-[10px] font-extrabold text-muted-foreground">
+                                Status
+                            </label>
+                            <SelectFilter
+                                placeholder="Semua status"
+                                className="h-9 text-xs font-bold w-full"
+                                value={draft.status ?? null}
+                                onChange={(val) =>
+                                    setDraft({ ...draft, status: val as PurchaseOrderTableState["status"] })
+                                }
+                                onReset={() => setDraft({ ...draft, status: undefined })}
+                                options={STATUS_OPTIONS}
+                            />
+                        </div>
+                    )}
 
                     {canReadSupplier && (
                         <div className="flex flex-col gap-1.5">

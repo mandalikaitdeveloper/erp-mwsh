@@ -150,4 +150,21 @@ describe("PurchaseOrderFilters", () => {
             poYear: null,
         });
     });
+
+    test("status options exclude DRAFT in open mode", () => {
+        render(<PurchaseOrderFilters table={buildTable()} />, { wrapper });
+        openFilterDialog();
+        const statusSelect = screen.getByRole("combobox", { name: /semua status/i });
+        const values = Array.from(statusSelect.querySelectorAll("option")).map((o) => o.value);
+        expect(values).not.toContain("DRAFT");
+        expect(values).toContain("ORDERED");
+        expect(values).toContain("RECEIVED");
+        expect(values).toContain("CANCELLED");
+    });
+
+    test("status field is not rendered at all in draft mode", () => {
+        render(<PurchaseOrderFilters table={buildTable({ mode: "draft" })} />, { wrapper });
+        openFilterDialog();
+        expect(screen.queryByRole("combobox", { name: /semua status/i })).toBeNull();
+    });
 });
