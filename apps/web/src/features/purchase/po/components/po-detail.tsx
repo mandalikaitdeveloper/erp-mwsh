@@ -40,20 +40,21 @@ export function PurchaseOrderDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
   const canReceive = has(PERMISSIONS.purchase.receiptCreate);
   const canReverse = has(PERMISSIONS.purchase.receiptReverse);
   const editable = po.status === "DRAFT";
+  const listRoute = po.status === "DRAFT" ? "/purchase/draft" : "/purchase/po";
   const receivable =
     (po.status === "ORDERED" || po.status === "PARTIALLY_RECEIVED") &&
     po.items.some((item) => item.open_qty > 0);
   const deleteDraft = () => {
     remove.mutate(
       { slug: po.slug, expected_version: po.version },
-      { onSuccess: () => void navigate({ to: "/purchase/po" }) },
+      { onSuccess: () => void navigate({ to: listRoute }) },
     );
   };
 
   return (
     <div className="flex flex-col gap-5">
       <Link
-        to="/purchase/po"
+        to={listRoute}
         className="inline-flex items-center gap-1.5 text-xs font-bold text-muted-foreground hover:text-foreground w-fit"
       >
         <ArrowLeft className="h-3.5 w-3.5" /> Kembali ke Daftar

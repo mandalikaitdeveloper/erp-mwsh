@@ -25,10 +25,11 @@ vi.mock("@/features/warehouse/warehouse.service", () => ({
     list: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, take: 100 }),
 }));
 vi.mock("@tanstack/react-router", () => ({
-    Link: ({ children }: { children: ReactNode }) => <a>{children}</a>,
+    Link: ({ children, to }: { children: ReactNode; to?: string }) => (
+        <a data-to={to}>{children}</a>
+    ),
     useNavigate: () => navigateMock,
-}));
-vi.mock("@/features/auth/use.permissions", () => ({
+}));vi.mock("@/features/auth/use.permissions", () => ({
     usePermissions: () => ({
         has: (permission: string) => heldPermissions.has(permission),
         hasAny: (permissions: string[]) => permissions.some((permission) => heldPermissions.has(permission)),
@@ -158,6 +159,31 @@ describe("PurchaseOrderDetail", () => {
         heldPermissions.add("purchase:po:delete");
         rerender(<PurchaseOrderDetail po={draft} />);
         expect(screen.getByRole("button", { name: "Hapus Draft" })).toBeDefined();
+    });
+
+    test("back link targets the open list for a non-draft PO", () => {
+        render(<PurchaseOrderDetail po={po} />, { wrapper });
+        expect(document.querySelector('[data-to="/purchase/po"]')).not.toBeNull();
+        expect(document.querySelector('[data-to="/purchase/draft"]')).toBeNull();
+    });
+
+    test("back link targets the draft list for a DRAFT PO", () => {
+        const draft = { ...po, status: "DRAFT" as const, po_number: null };
+        render(<PurchaseOrderDetail po={draft} />, { wrapper });
+        expect(document.querySelector('[data-to="/purchase/draft"]')).not.toBeNull();
+        expect(document.querySelector('[data-to="/purchase/po"]')).toBeNull();
+    });
+
+    test("deleting a draft routes back to the draft list", async () => {
+        heldPermissions.add("purchase:po:delete");
+        const draft = { ...po, status: "DRAFT" as const, po_number: null };
+        deleteDraftMock.mockResolvedValue({ deleted_slug: draft.slug, matched_version: draft.version });
+        render(<PurchaseOrderDetail po={draft} />, { wrapper });
+
+        fireEvent.click(screen.getByRole("button", { name: "Hapus Draft" }));
+        await waitFor(() =>
+            expect(navigateMock).toHaveBeenCalledWith({ to: "/purchase/draft" }),
+        );
     });
 
     test("does not render raw receipt JSON", () => {
