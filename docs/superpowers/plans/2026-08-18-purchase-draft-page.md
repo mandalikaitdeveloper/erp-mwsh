@@ -10,6 +10,8 @@
 
 **Spec:** `docs/superpowers/specs/2026-08-18-purchase-draft-page-design.md`
 
+**Cara kerja — WAJIB:** seluruh perubahan dilakukan sebagai **edit bertarget** (anchor `oldString` sependek mungkin yang masih unik), **bukan** menulis ulang file. Satu-satunya file baru dibuat dengan `cp` dari file yang sudah ada lalu diedit 3 baris. Blok kode besar di plan ini ditulis lengkap **hanya sebagai referensi hasil akhir** — saat mengerjakan, ganti hanya baris yang benar-benar berbeda. Jangan pernah memakai tool Write pada file yang sudah ada.
+
 ---
 
 ## File Structure
@@ -467,99 +469,127 @@ Tambahkan `PurchaseOrderListMode` ke import tipe yang sudah ada di baris 18:
 import type { PurchaseOrderListMode, PurchaseOrderTableState } from "../use.po";
 ```
 
-- [ ] **Step 4: Buat empty state menerima teks**
+- [ ] **Step 4: Buat empty state menerima teks — 3 edit kecil**
 
-Ganti `PurchaseOrderEmptyState` (baris 26-38) menjadi:
+Di `PurchaseOrderEmptyState` (baris 26-38), ganti hanya baris signature dan dua baris teks. Edit 1 — baris 26:
 
+```tsx
+export function PurchaseOrderEmptyState() {
+```
+→
 ```tsx
 export function PurchaseOrderEmptyState({
     title = "Belum ada Purchase Order",
     hint = "Buat PO baru atau sesuaikan filter.",
-}: {
-    title?: string;
-    hint?: string;
-} = {}) {
-    return (
-        <div className="flex flex-col items-center justify-center gap-3 px-4 py-16 text-center">
-            <div className="rounded-md bg-primary/10 p-3 ring-1 ring-primary/20">
-                <FileText className="size-6 text-primary" aria-hidden />
-            </div>
-            <div className="space-y-1">
-                <p className="text-sm font-bold text-foreground">{title}</p>
-                <p className="text-xs text-muted-foreground">{hint}</p>
-            </div>
-        </div>
-    );
-}
+}: { title?: string; hint?: string } = {}) {
 ```
 
-- [ ] **Step 5: Terima `mode` di halaman dan pakai di seluruh render**
+Edit 2 — baris 33-34:
 
-Ganti isi `PurchaseOrderListPage` (baris 56-97) — bagian dari deklarasi fungsi sampai penutup blok header — menjadi:
+```tsx
+                <p className="text-sm font-bold text-foreground">Belum ada Purchase Order</p>
+                <p className="text-xs text-muted-foreground">Buat PO baru atau sesuaikan filter.</p>
+```
+→
+```tsx
+                <p className="text-sm font-bold text-foreground">{title}</p>
+                <p className="text-xs text-muted-foreground">{hint}</p>
+```
 
+Sisa JSX (wrapper div, ikon `FileText`) tidak disentuh.
+
+- [ ] **Step 5: Terima `mode` di halaman — 5 edit kecil, jangan tulis ulang fungsinya**
+
+Semua di `PurchaseOrderListPage`. Kerjakan sebagai lima edit terpisah; total ~10 baris berubah dari fungsi sepanjang 74 baris.
+
+Edit 1 — baris 56-59 (signature, page title, dan hook router yang kini route-agnostic):
+
+```tsx
+export function PurchaseOrderListPage() {
+    usePageTitle("Purchase Order");
+    const navigate = useNavigate({ from: "/purchase/po/" });
+    const searchValues = useSearch({ from: "/(application)/purchase/po/" }) as QueryPurchaseOrderDTO;
+```
+→
 ```tsx
 export function PurchaseOrderListPage({ mode }: { mode: PurchaseOrderListMode }) {
     const copy = LIST_COPY[mode];
     usePageTitle(copy.pageTitle);
     const navigate = useNavigate();
     const searchValues = useSearch({ strict: false }) as QueryPurchaseOrderDTO;
+```
+
+`from` dilepas karena komponen ini kini dipakai dua route, sehingga route id tidak bisa lagi jadi literal tunggal.
+
+Edit 2 — baris 61 (tambah `mode` ke argumen hook):
+
+```tsx
+    const table = usePurchaseOrderTableState({
+        searchValues,
+```
+→
+```tsx
     const table = usePurchaseOrderTableState({
         mode,
         searchValues,
-        onPatch: (next) => {
-            void navigate({ search: (current) => QueryPurchaseOrderSchema.parse({ ...current, ...next }) });
-        },
-    });
-    const { data, meta, isLoading, isError, isFetching, refetch } = usePurchaseOrderQuery(table.queryParams);
-    const { has } = usePermissions();
-    const canCreate = has(PERMISSIONS.purchase.poCreate) && mode === "draft";
-    const [createOpen, setCreateOpen] = useState(false);
-
-    const rows = useMemo(() => (data ?? []) as ResponsePurchaseOrderListRowDTO[], [data]);
-    const total = meta?.total ?? 0;
-
-    return (
-        <div className="flex w-full flex-col gap-5">
-            <div className="flex flex-col gap-1 md:flex-row md:items-center md:justify-between">
-                <div>
-                    <h1 className="text-2xl font-bold tracking-tight bg-linear-to-r from-primary to-primary/60 bg-clip-text text-transparent uppercase">
-                        {copy.heading}
-                    </h1>
-                    <p className="text-sm text-muted-foreground font-medium">
-                        {copy.subheading}
-                    </p>
-                </div>
-                {canCreate && (
-                    <PurchaseOrderDrawerButton open={createOpen} onOpenChange={setCreateOpen}>
-                        <Plus className="mr-1.5 h-4 w-4" aria-hidden />
-                        Buat PO
-                    </PurchaseOrderDrawerButton>
-                )}
-            </div>
 ```
 
-Perhatikan `useNavigate()` dan `useSearch({ strict: false })` tanpa `from` — komponen ini kini dipakai oleh dua route, sehingga route id tidak bisa lagi jadi literal tunggal.
+Edit 3 — baris 68:
 
-- [ ] **Step 6: Render candidates card dan empty state sesuai mode**
+```tsx
+    const canCreate = has(PERMISSIONS.purchase.poCreate);
+```
+→
+```tsx
+    const canCreate = has(PERMISSIONS.purchase.poCreate) && mode === "draft";
+```
 
-Masih di fungsi yang sama, ganti baris `<RmOrderCandidatesCard />` (baris 93) menjadi:
+Edit 4 — baris 79 dan 82 (judul + subjudul; `oldString` cukup dua baris teksnya saja, bukan seluruh tag):
 
+```tsx
+                        Purchase Order
+```
+→
+```tsx
+                        {copy.heading}
+```
+
+dan
+
+```tsx
+                        Kelola komitmen pembelian ke supplier.
+```
+→
+```tsx
+                        {copy.subheading}
+```
+
+Edit 5 — baris 93 dan 105:
+
+```tsx
+            <RmOrderCandidatesCard />
+```
+→
 ```tsx
             {mode === "draft" && <RmOrderCandidatesCard />}
 ```
 
-dan ganti `<PurchaseOrderEmptyState />` (baris 105) menjadi:
+dan
 
+```tsx
+                        <PurchaseOrderEmptyState />
+```
+→
 ```tsx
                         <PurchaseOrderEmptyState title={copy.emptyTitle} hint={copy.emptyHint} />
 ```
 
-- [ ] **Step 7: Jalankan test, pastikan lulus**
+- [ ] **Step 6: Jalankan test, pastikan lulus**
 
 Run: `bun run --cwd apps/web test src/test/purchase/po/components/index.test.tsx`
 Expected: PASS — 10 test hijau.
 
-- [ ] **Step 8: Commit**
+- [ ] **Step 7: Commit**
 
 ```bash
 git add apps/web/src/features/purchase/po/components/index.tsx apps/web/src/test/purchase/po/components/index.test.tsx
@@ -588,39 +618,52 @@ menjadi:
     component: () => <PurchaseOrderListPage mode="open" />,
 ```
 
-- [ ] **Step 2: Buat route draft**
+- [ ] **Step 2: Salin route PO jadi route draft**
 
-Buat `apps/web/src/app/(application)/purchase/draft/index.tsx` dengan isi:
+Route draft identik dengan route PO kecuali 3 baris. Salin filenya, jangan ketik ulang:
+
+```bash
+mkdir -p "apps/web/src/app/(application)/purchase/draft"
+cp "apps/web/src/app/(application)/purchase/po/index.tsx" "apps/web/src/app/(application)/purchase/draft/index.tsx"
+```
+
+- [ ] **Step 3: Edit 3 baris di hasil salinan**
+
+Di `apps/web/src/app/(application)/purchase/draft/index.tsx` — seluruh blok import tidak disentuh sama sekali.
+
+Edit 1 — route id (baris 8):
 
 ```tsx
-import { createFileRoute } from "@tanstack/react-router";
-import { QueryPurchaseOrderSchema } from "@erp/shared/purchase/po/po.schema";
-import { poQueries } from "@/features/purchase/po/po.queries";
-import { PurchaseOrderListPage } from "@/features/purchase/po/components";
-import { requirePermission } from "@/features/auth/require-permission";
-import { PERMISSIONS } from "@/shared/permissions";
-
+export const Route = createFileRoute("/(application)/purchase/po/")({
+```
+→
+```tsx
 export const Route = createFileRoute("/(application)/purchase/draft/")({
-    validateSearch: (search) =>
-        QueryPurchaseOrderSchema.parse({
-            page: 1,
-            take: 25,
-            sort_by: "po_date",
-            sort_order: "desc",
-            ...search,
+```
+
+Edit 2 — scope halaman (baris 16):
+
+```tsx
+            open_only: true,
+```
+→
+```tsx
             // Scope halaman dipaksa terakhir: `?status=ORDERED` di URL tidak
             // bisa membuat halaman draft menampilkan PO non-draft.
             status: "DRAFT",
-        }),
-    loaderDeps: ({ search }) => ({ search }),
-    beforeLoad: ({ context }) => requirePermission(context.store, PERMISSIONS.purchase.poRead),
-    loader: ({ context, deps }) =>
-        context.queryClient.ensureQueryData(poQueries.list(deps.search)),
-    component: () => <PurchaseOrderListPage mode="draft" />,
-});
 ```
 
-- [ ] **Step 3: Regenerasi route tree dan typecheck**
+Edit 3 — mode komponen (baris 22, hasil Step 1):
+
+```tsx
+    component: () => <PurchaseOrderListPage mode="open" />,
+```
+→
+```tsx
+    component: () => <PurchaseOrderListPage mode="draft" />,
+```
+
+- [ ] **Step 4: Regenerasi route tree dan typecheck**
 
 Route tree (`apps/web/src/routeTree.gen.ts`) di-generate plugin TanStack Start saat dev server / build berjalan.
 
@@ -630,12 +673,12 @@ Expected: build sukses, dan `git status` menunjukkan `apps/web/src/routeTree.gen
 Verifikasi: `rg -n "purchase/draft" apps/web/src/routeTree.gen.ts`
 Expected: minimal satu baris cocok.
 
-- [ ] **Step 4: Typecheck**
+- [ ] **Step 5: Typecheck**
 
 Run: `bun run --cwd apps/web typecheck`
 Expected: keluar tanpa error.
 
-- [ ] **Step 5: Commit**
+- [ ] **Step 6: Commit**
 
 ```bash
 git add apps/web/src/app/\(application\)/purchase/draft/index.tsx apps/web/src/app/\(application\)/purchase/po/index.tsx apps/web/src/routeTree.gen.ts
@@ -649,31 +692,34 @@ git commit -m "feat(web): add standalone Purchase Draft route"
 **Files:**
 - Modify: `apps/web/src/components/layout/sidebar.config.ts:14,316-323`
 
+Dua edit satu baris + satu sisipan. Jangan menempel ulang blok `items`.
+
 - [ ] **Step 1: Tambah ikon ke import lucide**
 
-Di `apps/web/src/components/layout/sidebar.config.ts`, tambahkan `FileEdit,` ke daftar import ikon `lucide-react` yang sudah ada (di dekat baris 14 tempat `ClipboardList` berada), menjaga urutan alfabet yang dipakai file itu.
-
-- [ ] **Step 2: Tambah item sidebar**
-
-Ganti blok `items` pada grup Purchase (baris 316-323):
+Baris 14 — sisipkan `FileEdit,` setelahnya:
 
 ```ts
-        items: [
-          {
-            title: "Purchase Order",
+  ClipboardList,
+```
+→
+```ts
+  ClipboardList,
+  FileEdit,
+```
+
+- [ ] **Step 2: Sisipkan item sidebar**
+
+Anchor unik adalah baris `url: "/purchase/po",` dan dua baris sesudahnya (baris 319-322). Ganti:
+
+```ts
             url: "/purchase/po",
             icon: ClipboardList,
             perm: PERMISSIONS.purchase.poRead,
           },
         ],
 ```
-
-menjadi:
-
+→
 ```ts
-        items: [
-          {
-            title: "Purchase Order",
             url: "/purchase/po",
             icon: ClipboardList,
             perm: PERMISSIONS.purchase.poRead,
