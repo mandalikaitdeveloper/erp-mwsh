@@ -9,11 +9,11 @@ import { ResponseExchangeRateSchema } from "@/features/master/exchange-rate/exch
 const apiFetchMock = vi.mocked(apiFetch);
 afterEach(() => apiFetchMock.mockReset());
 
-// A flamboyan /master/exchange-rates row (id uuid, USD/CNY/EUR — no JPY).
+// A flamboyan /master/exchange-rates row (id uuid, USD/CNY/EUR/JPY).
 const sample = {
     id: "3f1a6c2e-9b4d-4a8e-8c11-2f7b9e0a1c33",
     base: "IDR",
-    rates: { USD: 16250, CNY: 2240, EUR: 17600 },
+    rates: { USD: 16250, CNY: 2240, EUR: 17600, JPY: 108 },
     fetched_at: "2026-06-22T06:00:00.000Z",
     stale: false,
 };
@@ -33,14 +33,14 @@ describe("exchangeRateService", () => {
 });
 
 describe("ResponseExchangeRateSchema", () => {
-    it("parses the flamboyan shape (id + USD/CNY/EUR, coerces fetched_at)", () => {
+    it("parses the flamboyan shape (id + USD/CNY/EUR/JPY, coerces fetched_at)", () => {
         const parsed = ResponseExchangeRateSchema.parse(sample);
         expect(parsed.id).toBe(sample.id);
-        expect(parsed.rates).toEqual({ USD: 16250, CNY: 2240, EUR: 17600 });
+        expect(parsed.rates).toEqual({ USD: 16250, CNY: 2240, EUR: 17600, JPY: 108 });
         expect(parsed.fetched_at).toBeInstanceOf(Date);
     });
 
-    it("does not require JPY (BE never returns it)", () => {
-        expect("JPY" in ResponseExchangeRateSchema.shape.rates.shape).toBe(false);
+    it("requires JPY (BE returns it since BI JPY support)", () => {
+        expect("JPY" in ResponseExchangeRateSchema.shape.rates.shape).toBe(true);
     });
 });
