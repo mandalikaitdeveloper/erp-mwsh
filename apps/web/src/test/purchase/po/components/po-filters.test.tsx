@@ -51,6 +51,7 @@ function wrapper({ children }: { children: ReactNode }) {
 
 function buildTable(overrides: Partial<PurchaseOrderTableState> = {}): PurchaseOrderTableState {
     return {
+        mode: "open",
         search: "",
         setSearch: vi.fn(),
         status: undefined,

@@ -37,6 +37,7 @@ import {
     usePurchaseOpenByRm,
     usePurchaseOrder,
     usePurchaseOrderDetail,
+    usePurchaseOrderTableState,
 } from "@/features/purchase/po/use.po";
 import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
 import { rmCandidatesKeys } from "@/features/purchase/po/rm-candidates/rm-candidates.queries";
@@ -164,5 +165,40 @@ describe("useActionPurchaseOrder", () => {
             .map((o) => (o as { queryKey: readonly unknown[] }).queryKey);
         expect(detailKeys.some((k) => k[1] === "detail")).toBe(true);
         void detailMock;
+    });
+});
+
+describe("usePurchaseOrderTableState scope", () => {
+    test("mode open scopes the query to open POs only", () => {
+        const { result } = renderHook(
+            () => usePurchaseOrderTableState({ mode: "open", searchValues: {}, onPatch: vi.fn() }),
+            { wrapper },
+        );
+        expect(result.current.mode).toBe("open");
+        expect(result.current.queryParams.open_only).toBe(true);
+        expect(result.current.queryParams.status).toBeUndefined();
+    });
+
+    test("mode draft scopes the query to DRAFT and drops open_only", () => {
+        const { result } = renderHook(
+            () => usePurchaseOrderTableState({ mode: "draft", searchValues: {}, onPatch: vi.fn() }),
+            { wrapper },
+        );
+        expect(result.current.mode).toBe("draft");
+        expect(result.current.queryParams.status).toBe("DRAFT");
+        expect(result.current.queryParams.open_only).toBeUndefined();
+    });
+
+    test("mode draft ignores a status supplied through the URL search", () => {
+        const { result } = renderHook(
+            () =>
+                usePurchaseOrderTableState({
+                    mode: "draft",
+                    searchValues: { status: "ORDERED" },
+                    onPatch: vi.fn(),
+                }),
+            { wrapper },
+        );
+        expect(result.current.queryParams.status).toBe("DRAFT");
     });
 });

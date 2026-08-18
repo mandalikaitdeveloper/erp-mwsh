@@ -70,7 +70,11 @@ export function usePurchaseOpenByRm(rmSlug: string | null) {
     });
 }
 
+/** Scope halaman daftar PO. UI-only — bukan bagian wire contract. */
+export type PurchaseOrderListMode = "open" | "draft";
+
 export type PurchaseOrderTableState = {
+    mode: PurchaseOrderListMode;
     search: string;
     setSearch: (value: string) => void;
     status: QueryPurchaseOrderDTO["status"];
@@ -102,10 +106,11 @@ export type PurchaseOrderTableState = {
  * route search so debounced filters and pagination stay shareable.
  */
 export function usePurchaseOrderTableState(params: {
+    mode: PurchaseOrderListMode;
     searchValues: Partial<QueryPurchaseOrderDTO>;
     onPatch: (next: Partial<QueryPurchaseOrderDTO>) => void;
 }): PurchaseOrderTableState {
-    const { searchValues, onPatch } = params;
+    const { mode, searchValues, onPatch } = params;
     const page: number = Number(searchValues.page ?? 1);
     const take: number = Number(searchValues.take ?? 25);
 
@@ -115,6 +120,7 @@ export function usePurchaseOrderTableState(params: {
     );
 
     return {
+        mode,
         search: searchValues.search ?? "",
         setSearch: useCallback((value: string) => patch({ search: value || undefined }), [patch]),
         status: searchValues.status,
@@ -142,7 +148,12 @@ export function usePurchaseOrderTableState(params: {
             ...searchValues,
             page,
             take,
-            open_only: true,
+            // Scope halaman dipaksa di sini, bukan dari URL: mode draft selalu
+            // status=DRAFT tanpa open_only, mode open selalu open_only tanpa
+            // memaksa status (user masih bisa memilih RECEIVED/CANCELLED).
+            ...(mode === "draft"
+                ? { status: "DRAFT" as const, open_only: undefined }
+                : { open_only: true }),
             sort_by: searchValues.sort_by ?? "po_date",
             sort_order: searchValues.sort_order ?? "desc",
         },

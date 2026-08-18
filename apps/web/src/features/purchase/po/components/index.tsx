@@ -58,6 +58,7 @@ export function PurchaseOrderListPage() {
     const navigate = useNavigate({ from: "/purchase/po/" });
     const searchValues = useSearch({ from: "/(application)/purchase/po/" }) as QueryPurchaseOrderDTO;
     const table = usePurchaseOrderTableState({
+        mode: "open",
         searchValues,
         onPatch: (next) => {
             void navigate({ search: (current) => QueryPurchaseOrderSchema.parse({ ...current, ...next }) });
