@@ -15,7 +15,6 @@ import { useQuery } from "@tanstack/react-query";
 import { supplierQueries } from "@/features/suppliers/supplier.queries";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
-import { MONTH_OPTIONS, YEAR_OPTIONS } from "@/features/forecast/components/period-label";
 import { PURCHASE_ORDER_STATUS } from "@erp/shared/purchase/po/po.schema";
 import type { PurchaseOrderTableState } from "../use.po";
 
@@ -125,7 +124,7 @@ export function POFilterDialog({ table }: { table: PurchaseOrderTableState }) {
                             Filter Purchase Order
                         </DialogTitle>
                         <p className="text-[11px] text-muted-foreground">
-                            Saring berdasarkan status, supplier, atau periode PO
+                            Saring berdasarkan status atau supplier
                         </p>
                     </div>
                 </DialogHeader>
@@ -168,39 +167,6 @@ export function POFilterDialog({ table }: { table: PurchaseOrderTableState }) {
                             />
                         </div>
                     )}
-
-                    <div className="flex flex-col gap-1.5">
-                        <label className="uppercase text-[10px] font-extrabold text-muted-foreground">
-                            Bulan PO
-                        </label>
-                        <SelectFilter
-                            placeholder="Semua bulan"
-                            className="h-9 text-xs font-bold w-full"
-                            value={draft.poMonth ?? null}
-                            onChange={(val) =>
-                                setDraft({ ...draft, poMonth: val ? Number(val) : undefined })
-                            }
-                            onReset={() => setDraft({ ...draft, poMonth: undefined })}
-                            options={MONTH_OPTIONS}
-                        />
-                    </div>
-
-                    <div className="flex flex-col gap-1.5">
-                        <label className="uppercase text-[10px] font-extrabold text-muted-foreground">
-                            Tahun PO
-                        </label>
-                        <SelectFilter
-                            placeholder="Semua tahun"
-                            className="h-9 text-xs font-bold w-full"
-                            value={draft.poYear ?? null}
-                            canSearching
-                            onChange={(val) =>
-                                setDraft({ ...draft, poYear: val ? Number(val) : undefined })
-                            }
-                            onReset={() => setDraft({ ...draft, poYear: undefined })}
-                            options={YEAR_OPTIONS}
-                        />
-                    </div>
                 </div>
 
                 <DialogFooter className="flex flex-row items-center justify-between gap-2 border-t pt-4 mt-2 sm:justify-between">

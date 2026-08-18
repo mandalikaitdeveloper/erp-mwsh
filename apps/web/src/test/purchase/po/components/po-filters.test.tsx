@@ -105,20 +105,26 @@ describe("PurchaseOrderFilters", () => {
         });
     });
 
-    test("Bulan PO month/year selects apply the chosen period", () => {
-        const table = buildTable({ poYear: 2026 });
+    test("dialog no longer contains month/year selects", () => {
+        const table = buildTable({ poMonth: 8, poYear: 2026 });
         render(<PurchaseOrderFilters table={table} />, { wrapper });
         openFilterDialog();
-        fireEvent.change(screen.getByRole("combobox", { name: /semua bulan/i }), {
-            target: { value: "8" },
-        });
-        fireEvent.click(screen.getByRole("button", { name: /terapkan/i }));
-        expect(table.applyFilters).toHaveBeenCalledWith({
-            status: undefined,
-            supplierSlug: null,
-            poMonth: 8,
-            poYear: 2026,
-        });
+        expect(screen.queryByRole("combobox", { name: /semua bulan/i })).toBeNull();
+        expect(screen.queryByRole("combobox", { name: /semua tahun/i })).toBeNull();
+    });
+
+    test("inline MonthPicker sets the period via the chosen month", () => {
+        const table = buildTable();
+        render(<PurchaseOrderFilters table={table} />, { wrapper });
+        const now = new Date();
+        fireEvent.click(screen.getByRole("button", { name: /pilih bulan/i }));
+        fireEvent.click(screen.getByRole("button", { name: /^agu$/i }));
+        expect(table.setPoPeriod).toHaveBeenCalledWith(8, now.getFullYear());
+    });
+
+    test("inline MonthPicker reflects an active period next to the search", () => {
+        render(<PurchaseOrderFilters table={buildTable({ poMonth: 8, poYear: 2026 })} />, { wrapper });
+        expect(screen.getByRole("button", { name: /agustus 2026/i })).toBeDefined();
     });
 
     test("supplier filter stays hidden without supplier:read", () => {
