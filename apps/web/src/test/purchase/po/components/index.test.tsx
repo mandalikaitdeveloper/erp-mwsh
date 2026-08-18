@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 
 const listMock = vi.fn();
-const navigateMock = vi.fn();
+const patchSearchMock = vi.fn();
 let routeSearch: Record<string, unknown> = {};
 
 vi.mock("@/features/purchase/po/po.service", () => ({
@@ -19,7 +19,7 @@ vi.mock("@tanstack/react-router", () => {
     const MockLink = (props: { children?: ReactNode; href?: string; to?: string }) => (
         <a href={props.href ?? `/${props.to ?? ""}`.replace(/\/+/g, "/")}>{props.children}</a>
     );
-    return { Link: MockLink, useNavigate: () => navigateMock, useSearch: () => routeSearch };
+    return { Link: MockLink, useNavigate: () => vi.fn(), useSearch: () => routeSearch };
 });
 vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has: () => true }) }));
 
@@ -49,11 +49,11 @@ const row = (slug: string, status: string) => ({
     open_qty: 10,
 });
 
-function renderList() {
+function renderList(mode: "open" | "draft" = "open") {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     return render(
         <QueryClientProvider client={qc}>
-            <PurchaseOrderListPage />
+            <PurchaseOrderListPage mode={mode} onPatchSearch={patchSearchMock} />
         </QueryClientProvider>,
     );
 }
@@ -63,7 +63,7 @@ describe("PurchaseOrderListPage", () => {
     beforeEach(() => {
         apiFetchMock.mockReset();
         apiFetchMock.mockResolvedValue([]);
-        navigateMock.mockReset();
+        patchSearchMock.mockReset();
         routeSearch = {};
     });
 
@@ -75,21 +75,39 @@ describe("PurchaseOrderListPage", () => {
 
     test("keeps page controls visible when the PO list is empty", async () => {
         listMock.mockResolvedValue({ items: [], total: 0, page: 1, take: 25, query: {} });
-        renderList();
+        renderList("draft");
 
         expect(await screen.findByText(/belum ada/i)).toBeDefined();
-        expect(screen.getByRole("heading", { name: /purchase order/i })).toBeDefined();
+        expect(screen.getByRole("heading", { name: /purchase draft/i })).toBeDefined();
         expect(screen.getByPlaceholderText(/cari/i)).toBeDefined();
         expect(screen.getByRole("button", { name: /buat po/i })).toBeDefined();
     });
 
-    test("renders the RM order candidates card above the PO list", async () => {
+    test("renders the RM order candidates card on the draft page", async () => {
         listMock.mockResolvedValue({ items: [], total: 0, page: 1, take: 25, query: {} });
         apiFetchMock.mockResolvedValueOnce([]);
-        renderList();
+        renderList("draft");
 
         expect(await screen.findByText(/RM Perlu Diorder Bulan Ini/i)).toBeDefined();
         expect(await screen.findByText(/Tidak ada RM yang perlu di-order/i)).toBeDefined();
+    });
+
+    test("hides the RM candidates card and create button on the open PO page", async () => {
+        listMock.mockResolvedValue({ items: [], total: 0, page: 1, take: 25, query: {} });
+        renderList("open");
+
+        expect(await screen.findByText(/belum ada/i)).toBeDefined();
+        expect(screen.queryByText(/RM Perlu Diorder Bulan Ini/i)).toBeNull();
+        expect(screen.queryByRole("button", { name: /buat po/i })).toBeNull();
+    });
+
+    test("draft page uses its own heading and empty state", async () => {
+        listMock.mockResolvedValue({ items: [], total: 0, page: 1, take: 25, query: {} });
+        renderList("draft");
+
+        expect(await screen.findByRole("heading", { name: /purchase draft/i })).toBeDefined();
+        expect(await screen.findByText(/belum ada draft/i)).toBeDefined();
+        expect(screen.getByRole("button", { name: /buat po/i })).toBeDefined();
     });
 
     test("renders an error state with retry on failure", async () => {
@@ -111,7 +129,7 @@ describe("PurchaseOrderListPage", () => {
 
     test("shows the create action for users holding purchase:po:create", async () => {
         listMock.mockResolvedValue({ items: [row("po-1", "DRAFT")], total: 1, page: 1, take: 25, query: {} });
-        renderList();
+        renderList("draft");
         expect(await screen.findByRole("button", { name: /buat po/i })).toBeDefined();
     });
 
@@ -138,6 +156,6 @@ describe("PurchaseOrderListPage", () => {
         }));
 
         fireEvent.change(screen.getByPlaceholderText(/cari/i), { target: { value: "katun" } });
-        expect(navigateMock).toHaveBeenCalledWith(expect.objectContaining({ search: expect.any(Function) }));
+        expect(patchSearchMock).toHaveBeenCalledWith(expect.objectContaining({ page: 1, search: "katun" }));
     });
 });

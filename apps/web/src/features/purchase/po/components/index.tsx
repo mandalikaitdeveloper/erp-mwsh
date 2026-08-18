@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { useNavigate, useSearch } from "@tanstack/react-router";
+import { useSearch } from "@tanstack/react-router";
 import { Search, Plus, AlertTriangle, FileText } from "lucide-react";
 import { usePageTitle } from "@/components/providers/page-title";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
@@ -15,23 +15,49 @@ import { PurchaseOrderListCard } from "./po-list-card";
 import { PurchaseOrderFilters } from "./po-filters";
 import { PurchaseOrderDrawerButton } from "./form/po-editor-drawer";
 import { RmOrderCandidatesCard } from "../rm-candidates/components/rm-candidates-card";
-import type { PurchaseOrderTableState } from "../use.po";
+import type { PurchaseOrderListMode, PurchaseOrderTableState } from "../use.po";
 import type { ResponsePurchaseOrderListRowDTO } from "../po.service";
-import { QueryPurchaseOrderSchema, type QueryPurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+import type { QueryPurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 
 export { PurchaseOrderCreatePage } from "./po-create-lazy";
 export { PurchaseOrderDetailPage } from "./po-detail-lazy";
 export { PurchaseOrderEditPage } from "./po-edit-lazy";
 
-export function PurchaseOrderEmptyState() {
+const LIST_COPY = {
+    open: {
+        pageTitle: "Purchase Order",
+        heading: "Purchase Order",
+        subheading: "Kelola komitmen pembelian ke supplier.",
+        emptyTitle: "Belum ada Purchase Order",
+        emptyHint: "PO akan muncul di sini setelah draft di-order.",
+    },
+    draft: {
+        pageTitle: "Purchase Draft",
+        heading: "Purchase Draft",
+        subheading: "Susun draft PO sebelum dikirim ke supplier.",
+        emptyTitle: "Belum ada draft",
+        emptyHint: "Buat draft PO baru atau sesuaikan filter.",
+    },
+} as const satisfies Record<PurchaseOrderListMode, {
+    pageTitle: string;
+    heading: string;
+    subheading: string;
+    emptyTitle: string;
+    emptyHint: string;
+}>;
+
+export function PurchaseOrderEmptyState({
+    title = "Belum ada Purchase Order",
+    hint = "Buat PO baru atau sesuaikan filter.",
+}: { title?: string; hint?: string } = {}) {
     return (
         <div className="flex flex-col items-center justify-center gap-3 px-4 py-16 text-center">
             <div className="rounded-md bg-primary/10 p-3 ring-1 ring-primary/20">
                 <FileText className="size-6 text-primary" aria-hidden />
             </div>
             <div className="space-y-1">
-                <p className="text-sm font-bold text-foreground">Belum ada Purchase Order</p>
-                <p className="text-xs text-muted-foreground">Buat PO baru atau sesuaikan filter.</p>
+                <p className="text-sm font-bold text-foreground">{title}</p>
+                <p className="text-xs text-muted-foreground">{hint}</p>
             </div>
         </div>
     );
@@ -53,20 +79,24 @@ export function PurchaseOrderListSkeleton() {
     return <TableSkeleton />;
 }
 
-export function PurchaseOrderListPage() {
-    usePageTitle("Purchase Order");
-    const navigate = useNavigate({ from: "/purchase/po/" });
-    const searchValues = useSearch({ from: "/(application)/purchase/po/" }) as QueryPurchaseOrderDTO;
+export function PurchaseOrderListPage({
+    mode,
+    onPatchSearch,
+}: {
+    mode: PurchaseOrderListMode;
+    onPatchSearch: (next: Partial<QueryPurchaseOrderDTO>) => void;
+}) {
+    const copy = LIST_COPY[mode];
+    usePageTitle(copy.pageTitle);
+    const searchValues = useSearch({ strict: false }) as QueryPurchaseOrderDTO;
     const table = usePurchaseOrderTableState({
-        mode: "open",
+        mode,
         searchValues,
-        onPatch: (next) => {
-            void navigate({ search: (current) => QueryPurchaseOrderSchema.parse({ ...current, ...next }) });
-        },
+        onPatch: onPatchSearch,
     });
     const { data, meta, isLoading, isError, isFetching, refetch } = usePurchaseOrderQuery(table.queryParams);
     const { has } = usePermissions();
-    const canCreate = has(PERMISSIONS.purchase.poCreate);
+    const canCreate = has(PERMISSIONS.purchase.poCreate) && mode === "draft";
     const [createOpen, setCreateOpen] = useState(false);
 
     const rows = useMemo(() => (data ?? []) as ResponsePurchaseOrderListRowDTO[], [data]);
@@ -77,10 +107,10 @@ export function PurchaseOrderListPage() {
             <div className="flex flex-col gap-1 md:flex-row md:items-center md:justify-between">
                 <div>
                     <h1 className="text-2xl font-bold tracking-tight bg-linear-to-r from-primary to-primary/60 bg-clip-text text-transparent uppercase">
-                        Purchase Order
+                        {copy.heading}
                     </h1>
                     <p className="text-sm text-muted-foreground font-medium">
-                        Kelola komitmen pembelian ke supplier.
+                        {copy.subheading}
                     </p>
                 </div>
                 {canCreate && (
@@ -91,7 +121,7 @@ export function PurchaseOrderListPage() {
                 )}
             </div>
 
-            <RmOrderCandidatesCard />
+            {mode === "draft" && <RmOrderCandidatesCard />}
 
             <Card className="rounded-md border-border shadow-none">
                 <CardHeader className="space-y-4 p-4 md:p-6">
@@ -103,7 +133,7 @@ export function PurchaseOrderListPage() {
                     ) : isError ? (
                         <PurchaseOrderListError onRetry={refetch} />
                     ) : rows.length === 0 ? (
-                        <PurchaseOrderEmptyState />
+                        <PurchaseOrderEmptyState title={copy.emptyTitle} hint={copy.emptyHint} />
                     ) : (
                         <>
                             <div className="hidden lg:block">
