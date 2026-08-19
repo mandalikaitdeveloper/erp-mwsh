@@ -3,14 +3,16 @@ import type { PaginatedResponse } from "@erp/shared";
 import {
     QueryPurchaseOrderSchema,
     ResponsePurchaseOrderListRowSchema,
-    ResponsePurchaseOrderOpenByRmSchema,
     ResponsePurchaseOrderSchema,
     type QueryPurchaseOrderDTO,
     type RequestPurchaseOrderDTO,
     type ResponsePurchaseOrderDTO,
     type ResponsePurchaseOrderListRowDTO,
-    type ResponsePurchaseOrderOpenByRmDTO,
 } from "@erp/shared/purchase/po/po.schema";
+import {
+    ResponsePurchaseOrderOpenByRmSchema,
+    type ResponsePurchaseOrderOpenByRmDTO,
+} from "@erp/shared/purchase/po/open-by-rm.schema";
 
 // Re-exported so feature components can keep importing the DTO from ./po.service
 // (single contract source stays in @erp/shared).

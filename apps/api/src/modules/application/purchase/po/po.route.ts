@@ -12,20 +12,19 @@ import {
     createDraftHandler,
     deleteDraftHandler,
     detailHandler,
-    getOpenByRmHandler,
     listHandler,
     orderHandler,
     replaceDraftHandler,
 } from "./po.controller.js";
 import receiptRoute from "./receipt/receipt.route.js";
 import candidatesRoute from "./candidates/candidates.route.js";
+import openByRmRoute from "./open-by-rm/open-by-rm.route.js";
 import suppliersRoute from "./suppliers/suppliers.route.js";
 import type { RequestUser } from "../../../../types/index.js";
 
 const poRoute = new Hono<{ Variables: { user: RequestUser } }>();
 
 const slugSchema = ParamPurchaseOrderSchema.pick({ slug: true }).required({ slug: true });
-const rmSchema = ParamPurchaseOrderSchema.pick({ rm_slug: true }).required({ rm_slug: true });
 const versionSchema = RequestPurchaseOrderSchema.pick({ expected_version: true }).required({ expected_version: true });
 const createDraftSchema = RequestPurchaseOrderSchema.pick({
     supplier_slug: true,
@@ -66,8 +65,8 @@ poRoute.get("/", requirePerm("purchase:po:read"), validate("query", QueryPurchas
 poRoute.route("/", receiptRoute);
 poRoute.route("/candidates", candidatesRoute);
 poRoute.route("/candidates", suppliersRoute);
+poRoute.route("/", openByRmRoute);
 poRoute.post("/", requirePerm("purchase:po:create"), validate("json", createDraftSchema, 400), createDraftHandler);
-poRoute.get("/open/by-rm/:rm_slug", requirePerm("purchase:po:read"), validate("param", rmSchema, 400), getOpenByRmHandler);
 poRoute.patch("/:slug/order", requirePerm("purchase:po:order"), validate("param", slugSchema, 400), validate("json", versionSchema, 400), orderHandler);
 poRoute.patch("/:slug/amend", requirePerm("purchase:po:order"), validate("param", slugSchema, 400), validate("json", amendSchema, 400), amendHandler);
 poRoute.patch("/:slug/cancel", requirePerm("purchase:po:order"), validate("param", slugSchema, 400), validate("json", cancelSchema, 400), cancelHandler);

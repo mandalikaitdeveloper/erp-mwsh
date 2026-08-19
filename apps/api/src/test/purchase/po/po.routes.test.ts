@@ -8,9 +8,9 @@ import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../setup.js";
 import {
     QueryPurchaseOrderSchema,
     ResponsePurchaseOrderListRowSchema,
-    ResponsePurchaseOrderOpenByRmSchema,
     ResponsePurchaseOrderSchema,
 } from "@erp/shared/purchase/po/po.schema";
+import { ResponsePurchaseOrderOpenByRmSchema } from "@erp/shared/purchase/po/open-by-rm.schema";
 
 let superToken: string;
 let noPermToken: string;

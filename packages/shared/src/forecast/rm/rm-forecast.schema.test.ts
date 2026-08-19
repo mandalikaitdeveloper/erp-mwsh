@@ -11,10 +11,9 @@ import {
   ForecastRmWorkOrderQuerySchema,
 } from "./index.ts";
 import {
-  ResponsePurchaseOrderOpenByRmLineSchema,
   ResponsePurchaseOrderOpenByRmSchema,
   type ResponsePurchaseOrderOpenByRmDTO,
-} from "../../purchase/po/po.schema.ts";
+} from "../../purchase/po/open-by-rm.schema.ts";
 
 describe("Forecast RM contracts", () => {
   test("RequestForecastRmSchema accepts a full run payload", () => {
@@ -283,7 +282,7 @@ describe("Forecast RM contracts", () => {
   });
 
   test("Open-by-RM uses the canonical quantity names", () => {
-    const line = ResponsePurchaseOrderOpenByRmLineSchema.parse({
+    const line = ResponsePurchaseOrderOpenByRmSchema.shape.lines.element.parse({
       po_slug: "po-a", po_number: "PO-202608-0001", po_date: new Date("2026-08-11T00:00:00.000Z"),
       status: "PARTIALLY_RECEIVED", supplier: { slug: "supplier-a", name: "Supplier A" },
       ordered_qty: 100, net_received_qty: 30, cancelled_qty: 10, open_qty: 60, uom: "L",

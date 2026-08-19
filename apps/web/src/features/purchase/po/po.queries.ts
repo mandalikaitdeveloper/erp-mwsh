@@ -2,8 +2,8 @@ import { queryOptions } from "@tanstack/react-query";
 import type {
     QueryPurchaseOrderDTO,
     ResponsePurchaseOrderDTO,
-    ResponsePurchaseOrderOpenByRmDTO,
 } from "@erp/shared/purchase/po/po.schema";
+import type { ResponsePurchaseOrderOpenByRmDTO } from "@erp/shared/purchase/po/open-by-rm.schema";
 import * as poService from "./po.service";
 import type { PaginatedResponse } from "@erp/shared";
 import type { ResponsePurchaseOrderListRowDTO } from "./po.service";

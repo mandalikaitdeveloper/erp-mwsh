@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { Prisma } from "@prisma/client";
-import prisma from "../../../config/prisma.js";
-import { getOpenByRm } from "../../../modules/application/purchase/po/po.service.js";
-import type { ResponsePurchaseOrderOpenByRmDTO } from "@erp/shared/purchase/po/po.schema";
+import prisma from "../../../../config/prisma.js";
+import { getOpenByRm } from "../../../../modules/application/purchase/po/open-by-rm/open-by-rm.service.js";
+import type { ResponsePurchaseOrderOpenByRmDTO } from "@erp/shared/purchase/po/open-by-rm.schema";
 
 const PREFIX = "PLN3-";
 const ACTOR = "po-open@test.local";
