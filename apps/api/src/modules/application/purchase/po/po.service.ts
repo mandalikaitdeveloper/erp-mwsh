@@ -8,7 +8,6 @@ import {
 } from "@erp/shared/enums";
 import { ResponsePurchaseOrderSchema } from "@erp/shared/purchase/po/po.schema";
 import type {
-    PurchaseOrderTimelineEntryDTO,
     QueryPurchaseOrderDTO,
     RequestPurchaseOrderDTO,
     ResponsePurchaseOrderDTO,
@@ -533,7 +532,7 @@ type CancelledBody = { version: number; status: PurchaseOrderStatus };
 
 export function mapPurchaseOrderTimeline(
     rows: TimelinePayload,
-): PurchaseOrderTimelineEntryDTO[] {
+): ResponsePurchaseOrderDTO["timeline"] {
     return rows.map((row) => {
         if (row.type === "ORDERED") {
             const before = row.before as OrderedBefore;

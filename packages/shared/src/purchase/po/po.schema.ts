@@ -10,7 +10,7 @@ import {
   PurchaseQuantitySchema,
 } from "../validators.js";
 
-export const PurchaseOrderItemInputSchema = z.object({
+const PurchaseOrderItemInputSchema = z.object({
   item_slug: z.string().trim().min(1).max(255).optional(),
   rm_slug: z.string().trim().min(1).max(255),
   ordered_qty: PurchaseQuantitySchema,
@@ -28,9 +28,6 @@ export const PurchaseOrderItemInputSchema = z.object({
     )
     .max(100),
 });
-export type PurchaseOrderItemInputDTO = z.input<
-  typeof PurchaseOrderItemInputSchema
->;
 
 const PurchaseOrderCancellationSchema = z.object({
   item_slug: z.string().trim().min(1).max(255),
@@ -91,7 +88,7 @@ export const ParamPurchaseOrderSchema = z.object({
 });
 export type ParamPurchaseOrderDTO = z.input<typeof ParamPurchaseOrderSchema>;
 
-export const PurchaseOrderItemResponseSchema = z.object({
+const PurchaseOrderItemResponseSchema = z.object({
   slug: z.string(),
   rm: z.object({
     slug: z.string(),
@@ -122,11 +119,7 @@ export const PurchaseOrderItemResponseSchema = z.object({
     }),
   ),
 });
-export type PurchaseOrderItemResponseDTO = z.infer<
-  typeof PurchaseOrderItemResponseSchema
->;
-
-export const PurchaseOrderTimelineEntrySchema = z.discriminatedUnion("type", [
+const PurchaseOrderTimelineEntrySchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("ORDERED"),
     reason: z.null(),
@@ -173,11 +166,7 @@ export const PurchaseOrderTimelineEntrySchema = z.discriminatedUnion("type", [
     }),
   }),
 ]);
-export type PurchaseOrderTimelineEntryDTO = z.infer<
-  typeof PurchaseOrderTimelineEntrySchema
->;
-
-export const PurchaseOrderReceiptSummarySchema = z.object({
+const PurchaseOrderReceiptSummarySchema = z.object({
   slug: z.string(),
   receipt_number: z.string(),
   type: z.enum(PurchaseReceiptType),
@@ -208,10 +197,6 @@ export const PurchaseOrderReceiptSummarySchema = z.object({
     }),
   ),
 });
-export type PurchaseOrderReceiptSummaryDTO = z.infer<
-  typeof PurchaseOrderReceiptSummarySchema
->;
-
 export const ResponsePurchaseOrderSchema = z.object({
   slug: z.string(),
   po_number: z.string().nullable(),

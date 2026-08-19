@@ -1,13 +1,13 @@
 import { z } from "zod";
-import {
-    PurchaseOrderItemInputSchema,
-    RequestPurchaseOrderSchema,
-} from "@erp/shared/purchase/po/po.schema";
+import { RequestPurchaseOrderSchema } from "@erp/shared/purchase/po/po.schema";
 
-export const PurchaseOrderFormItemSchema = PurchaseOrderItemInputSchema.extend({
-    supplier_overridden: z.boolean(),
-    price_overridden: z.boolean(),
-});
+// The wire contract keeps the per-item shape inline, so unwrap it from
+// `items` (array -> element) to add the form-only override flags.
+export const PurchaseOrderFormItemSchema =
+    RequestPurchaseOrderSchema.shape.items.unwrap().element.extend({
+        supplier_overridden: z.boolean(),
+        price_overridden: z.boolean(),
+    });
 
 export const PurchaseOrderFormSchema = RequestPurchaseOrderSchema.extend({
     items: z.array(PurchaseOrderFormItemSchema).min(1).max(100),

@@ -3,7 +3,6 @@ import {
   ParamPurchaseOrderSchema,
   QueryPurchaseOrderSchema,
   RequestPurchaseOrderSchema,
-  PurchaseOrderReceiptSummarySchema,
   ResponsePurchaseOrderOpenByRmSchema,
   ResponsePurchaseOrderSchema,
 } from "./po.schema.js";
@@ -87,7 +86,7 @@ describe("Purchase Order shared contract", () => {
         created_at: new Date("2026-08-11T08:00:00.000Z"),
       }],
     };
-    expect(PurchaseOrderReceiptSummarySchema.parse(receipt).items[0]).toMatchObject({
+    expect(ResponsePurchaseOrderSchema.shape.receipts.element.parse(receipt).items[0]).toMatchObject({
       slug: "receipt-item-a", po_item_slug: "po-item-a",
       type: "RECEIPT",
       over_receipt_reason: "Kelebihan kirim dari supplier",

@@ -5,10 +5,12 @@ import { exchangeRateQueries } from "@/features/master/exchange-rate/exchange-ra
 import { poQueries } from "../po.queries";
 import { useFormPurchaseOrder } from "../use.po";
 import type {
-    PurchaseOrderItemInputDTO,
     RequestPurchaseOrderDTO,
     ResponsePurchaseOrderDTO,
 } from "@erp/shared/purchase/po/po.schema";
+
+/** Per-item shape of the PO request contract; the wire schema keeps it inline. */
+type PurchaseOrderItemInputDTO = NonNullable<RequestPurchaseOrderDTO["items"]>[number];
 
 /** RM approved-to-order rows for a given month/year; defaults to the current calendar period at the call site. */
 export function useRmCandidates(month: number, year: number) {
