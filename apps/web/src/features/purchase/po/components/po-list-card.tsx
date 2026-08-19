@@ -1,10 +1,10 @@
 import { Link } from "@tanstack/react-router";
 import { Eye } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import type { ResponsePurchaseOrderListRowDTO } from "../po.service";
 import { PurchaseOrderStatusBadge } from "./po-status-badge";
+import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 
-export function PurchaseOrderListCard({ po }: { po: ResponsePurchaseOrderListRowDTO }) {
+export function PurchaseOrderListCard({ po }: { po: ResponsePurchaseOrderDTO }) {
     return (
         <article className="rounded-md border border-border bg-card p-4 shadow-none">
             <div className="flex items-center justify-between gap-2">

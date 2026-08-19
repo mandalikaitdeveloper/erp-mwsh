@@ -16,8 +16,8 @@ import { PurchaseOrderFilters } from "./po-filters";
 import { PurchaseOrderDrawerButton } from "./form/po-editor-drawer";
 import { RmOrderCandidatesCard } from "../candidates/components/candidates-card";
 import type { PurchaseOrderListMode, PurchaseOrderTableState } from "../use.po";
-import type { ResponsePurchaseOrderListRowDTO } from "../po.service";
 import type { QueryPurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 
 export { PurchaseOrderCreatePage } from "./po-create-lazy";
 export { PurchaseOrderDetailPage } from "./po-detail-lazy";
@@ -99,7 +99,7 @@ export function PurchaseOrderListPage({
     const canCreate = has(PERMISSIONS.purchase.poCreate) && mode === "draft";
     const [createOpen, setCreateOpen] = useState(false);
 
-    const rows = useMemo(() => (data ?? []) as ResponsePurchaseOrderListRowDTO[], [data]);
+    const rows = useMemo(() => (data ?? []) as ResponsePurchaseOrderDTO[], [data]);
     const total = meta?.total ?? 0;
 
     return (

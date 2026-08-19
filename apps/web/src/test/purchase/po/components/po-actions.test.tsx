@@ -58,6 +58,11 @@ const po: ResponsePurchaseOrderDTO = {
     updated_by: "a@test.local",
     created_at: new Date("2026-08-11T00:00:00.000Z"),
     updated_at: new Date("2026-08-11T00:00:00.000Z"),
+    item_count: 1,
+    ordered_qty: 0,
+    net_received_qty: 0,
+    cancelled_qty: 0,
+    open_qty: 0,
     items: [{
         slug: "item-1",
         rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" },
@@ -157,7 +162,7 @@ describe("PO lifecycle dialogs", () => {
         const poWithAllocation: ResponsePurchaseOrderDTO = {
             ...po,
             items: [{
-                ...po.items[0]!,
+                ...(po.items ?? [])[0]!,
                 open_qty: 7,
                 allocations: [{
                     work_order_id: 501,

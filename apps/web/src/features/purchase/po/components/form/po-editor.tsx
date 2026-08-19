@@ -63,7 +63,7 @@ const buildDefaultValues = (initial?: ResponsePurchaseOrderDTO): PurchaseOrderFo
             exchange_rate_date: initial.exchange_rate_date
                 ? new Date(initial.exchange_rate_date).toISOString()
                 : null,
-            items: initial.items.map((item) => ({
+            items: (initial.items ?? []).map((item) => ({
                 item_slug: item.slug,
                 rm_slug: item.rm.slug,
                 ordered_qty: item.ordered_qty,

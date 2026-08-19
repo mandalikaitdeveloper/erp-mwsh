@@ -4,12 +4,12 @@ import { Link } from "@tanstack/react-router";
 import { Eye } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DataTable } from "@/components/ui/table/data";
-import type { ResponsePurchaseOrderListRowDTO } from "../po.service";
 import { PurchaseOrderStatusBadge } from "./po-status-badge";
+import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 
 const formatIDR = (n: number) => n.toLocaleString("id-ID");
 
-type Row = ResponsePurchaseOrderListRowDTO;
+type Row = ResponsePurchaseOrderDTO;
 
 export function PurchaseOrderListTable({
     rows,

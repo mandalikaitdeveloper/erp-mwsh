@@ -106,7 +106,7 @@ describe("Purchase Order draft lifecycle", () => {
             items: [{ rm_slug: RM_SLUG, ordered_qty: 100, manual_qty: 100, unit_price: 1000, allocations: [] }],
         }, ACTOR);
         expect(result).toMatchObject({ status: "DRAFT", source: "MANUAL", version: 1, po_number: null });
-        expect(result.items[0]).toMatchObject({ ordered_qty: 100, open_qty: 100, manual_qty: 100 });
+        expect(result.items![0]).toMatchObject({ ordered_qty: 100, open_qty: 100, manual_qty: 100 });
     });
 
     test("rejects creating another draft for an RM already covered by an active PO", async () => {
@@ -133,7 +133,7 @@ describe("Purchase Order draft lifecycle", () => {
             }],
         }, ACTOR);
         expect(result.source).toBe("FORECAST_WORK_ORDER");
-        expect(result.items[0]?.allocations[0]).toMatchObject({ work_order_id: workOrderId, allocated_qty: 60 });
+        expect(result.items![0]?.allocations[0]).toMatchObject({ work_order_id: workOrderId, allocated_qty: 60 });
     });
 
     test("rejects a price change without an override reason", async () => {
@@ -306,7 +306,7 @@ describe("Purchase Order amend and cancel", () => {
 
     async function orderedDraft() {
         const draft = await createDraft(draftPayload(), ACTOR);
-        const itemSlug = draft.items[0]!.slug;
+        const itemSlug = draft.items![0]!.slug;
         const ordered = await orderPurchaseOrder(draft.slug, { expected_version: 1 }, ACTOR);
         return { slug: ordered.slug, version: ordered.version, itemSlug };
     }
@@ -319,7 +319,7 @@ describe("Purchase Order amend and cancel", () => {
             items: [{ item_slug: po.itemSlug, ordered_qty: 50, manual_qty: 50, unit_price: 1000, allocations: [] }],
         }, ACTOR);
         expect(amended).toMatchObject({ version: po.version + 1, status: "ORDERED" });
-        expect(amended.items[0]).toMatchObject({ ordered_qty: 50, open_qty: 50 });
+        expect(amended.items![0]).toMatchObject({ ordered_qty: 50, open_qty: 50 });
         const record = await prisma.purchaseOrder.findFirstOrThrow({ where: { slug: po.slug }, include: { changes: true } });
         expect(record.changes.some((c) => c.type === "AMENDED")).toBe(true);
     });
@@ -362,7 +362,7 @@ describe("Purchase Order amend and cancel", () => {
             items: [{ item_slug: po.itemSlug, ordered_qty: 60, manual_qty: 60, unit_price: 1000, allocations: [] }],
         }, ACTOR);
         expect(amended.status).toBe("PARTIALLY_RECEIVED");
-        expect(amended.items[0]).toMatchObject({ ordered_qty: 60, net_received_qty: 40, open_qty: 20 });
+        expect(amended.items![0]).toMatchObject({ ordered_qty: 60, net_received_qty: 40, open_qty: 20 });
         const record = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: po.slug } });
         expect(record.status).toBe("PARTIALLY_RECEIVED");
     });

@@ -7,7 +7,6 @@ import prisma from "../../../config/prisma.js";
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../setup.js";
 import {
     QueryPurchaseOrderSchema,
-    ResponsePurchaseOrderListRowSchema,
     ResponsePurchaseOrderSchema,
 } from "@erp/shared/purchase/po/po.schema";
 import { ResponsePurchaseOrderOpenByRmSchema } from "@erp/shared/purchase/po/open-by-rm.schema";
@@ -36,7 +35,7 @@ const json = (t: string) => ({ ...auth(t), "content-type": "application/json" })
 const PurchaseOrderListEnvelopeSchema = z.object({
     status: z.literal("success"),
     data: z.object({
-        items: ResponsePurchaseOrderListRowSchema.array(),
+        items: ResponsePurchaseOrderSchema.array(),
         total: z.number().int().nonnegative(),
         page: z.number().int().positive(),
         take: z.number().int().positive(),

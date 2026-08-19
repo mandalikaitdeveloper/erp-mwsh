@@ -17,7 +17,7 @@ import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 
-type Receipt = ResponsePurchaseOrderDTO["receipts"][number];
+type Receipt = NonNullable<ResponsePurchaseOrderDTO["receipts"]>[number];
 type ReceiptItem = Receipt["items"][number];
 
 export function PurchaseOrderDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
@@ -43,7 +43,7 @@ export function PurchaseOrderDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
   const listRoute = po.status === "DRAFT" ? "/purchase/draft" : "/purchase/po";
   const receivable =
     (po.status === "ORDERED" || po.status === "PARTIALLY_RECEIVED") &&
-    po.items.some((item) => item.open_qty > 0);
+    (po.items ?? []).some((item) => item.open_qty > 0);
   const deleteDraft = () => {
     remove.mutate(
       { slug: po.slug, expected_version: po.version },
@@ -130,7 +130,7 @@ export function PurchaseOrderDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
                 Amend
               </Button>
             )}
-            {po.items.some((item) => item.open_qty > 0) &&
+            {(po.items ?? []).some((item) => item.open_qty > 0) &&
               canOrder &&
               !editable && (
                 <Button
@@ -166,7 +166,7 @@ export function PurchaseOrderDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
           <CardTitle className="text-sm font-bold">Baris PO</CardTitle>
         </CardHeader>
         <CardContent>
-          <PurchaseOrderLinesTable items={po.items} />
+          <PurchaseOrderLinesTable items={(po.items ?? [])} />
         </CardContent>
       </Card>
 
@@ -175,12 +175,12 @@ export function PurchaseOrderDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
           <CardTitle className="text-sm font-bold">Receipt History</CardTitle>
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
-          {po.receipts.length === 0 ? (
+          {(po.receipts ?? []).length === 0 ? (
             <p className="text-xs text-muted-foreground">
               Belum ada penerimaan.
             </p>
           ) : (
-            po.receipts.map((receipt) => (
+            (po.receipts ?? []).map((receipt) => (
               <div
                 key={receipt.slug}
                 className="rounded-md border border-border p-3"
@@ -259,7 +259,7 @@ export function PurchaseOrderDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
           <CardTitle className="text-sm font-bold">Riwayat</CardTitle>
         </CardHeader>
         <CardContent>
-          <PurchaseOrderTimeline timeline={po.timeline} />
+          <PurchaseOrderTimeline timeline={(po.timeline ?? [])} />
         </CardContent>
       </Card>
 

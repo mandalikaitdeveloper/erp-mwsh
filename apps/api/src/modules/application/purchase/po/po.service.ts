@@ -11,7 +11,6 @@ import type {
     QueryPurchaseOrderDTO,
     RequestPurchaseOrderDTO,
     ResponsePurchaseOrderDTO,
-    ResponsePurchaseOrderListRowDTO,
 } from "@erp/shared/purchase/po/po.schema";
 import { randomUUID } from "node:crypto";
 import type { PaginatedResponse } from "../../../../types/index.js";
@@ -392,6 +391,23 @@ const toDate = (value: Date | null): Date | null =>
 export function mapPurchaseOrderDetail(
     payload: PurchaseOrderDetailPayload,
 ): ResponsePurchaseOrderDTO {
+    const zero = new Prisma.Decimal(0);
+    const orderedQty = payload.items.reduce(
+        (sum, item) => sum.plus(item.ordered_qty),
+        zero,
+    );
+    const cancelledQty = payload.items.reduce(
+        (sum, item) => sum.plus(item.cancelled_qty),
+        zero,
+    );
+    const netReceivedQty = payload.items.reduce(
+        (sum, item) => sum.plus(item.net_received_qty),
+        zero,
+    );
+    const openQty = payload.items.reduce(
+        (sum, item) => sum.plus(item.open_qty),
+        zero,
+    );
     const raw = {
         slug: payload.po.slug,
         po_number: payload.po.po_number,
@@ -469,6 +485,11 @@ export function mapPurchaseOrderDetail(
             })),
         })),
         timeline: [],
+        item_count: payload.items.length,
+        ordered_qty: toNumber(orderedQty),
+        net_received_qty: toNumber(netReceivedQty),
+        cancelled_qty: toNumber(cancelledQty),
+        open_qty: toNumber(openQty),
     };
     return ResponsePurchaseOrderSchema.parse(raw);
 }
@@ -480,11 +501,20 @@ export type PurchaseOrderListRowPayload = {
     source: PurchaseOrderSource;
     status: PurchaseOrderStatus;
     currency: PurchaseOrderCurrency;
+    exchange_rate: Prisma.Decimal;
+    exchange_rate_date: Date | null;
     version: number;
     po_date: Date;
     expected_delivery_date: Date | null;
+    notes: string | null;
     total_amount: Prisma.Decimal;
     total_amount_idr: Prisma.Decimal;
+    ordered_by: string | null;
+    ordered_at: Date | null;
+    cancelled_by: string | null;
+    cancelled_at: Date | null;
+    created_by: string;
+    updated_by: string;
     created_at: Date;
     updated_at: Date;
     item_count: number;
@@ -496,7 +526,7 @@ export type PurchaseOrderListRowPayload = {
 
 export function mapPurchaseOrderListRow(
     row: PurchaseOrderListRowPayload,
-): ResponsePurchaseOrderListRowDTO {
+): ResponsePurchaseOrderDTO {
     return {
         slug: row.slug,
         po_number: row.po_number,
@@ -504,11 +534,20 @@ export function mapPurchaseOrderListRow(
         source: row.source,
         status: row.status,
         currency: row.currency,
+        exchange_rate: toNumber(row.exchange_rate),
+        exchange_rate_date: toDate(row.exchange_rate_date),
         version: row.version,
         po_date: row.po_date,
         expected_delivery_date: toDate(row.expected_delivery_date),
+        notes: row.notes,
         total_amount: toNumber(row.total_amount),
         total_amount_idr: toNumber(row.total_amount_idr),
+        ordered_by: row.ordered_by,
+        ordered_at: row.ordered_at,
+        cancelled_by: row.cancelled_by,
+        cancelled_at: row.cancelled_at,
+        created_by: row.created_by,
+        updated_by: row.updated_by,
         created_at: row.created_at,
         updated_at: row.updated_at,
         item_count: row.item_count,
@@ -804,7 +843,7 @@ export const detail = async (slug: string): Promise<ResponsePurchaseOrderDTO> =>
 export const list = async (
     query: QueryPurchaseOrderDTO,
 ): Promise<
-    PaginatedResponse<ResponsePurchaseOrderListRowDTO, QueryPurchaseOrderDTO>
+    PaginatedResponse<ResponsePurchaseOrderDTO, QueryPurchaseOrderDTO>
 > => {
     const page = Number(query.page ?? 1);
     const take = Number(query.take ?? 25);
@@ -943,11 +982,20 @@ export const list = async (
             source: row.source,
             status: row.status,
             currency: row.currency,
+            exchange_rate: row.exchange_rate,
+            exchange_rate_date: row.exchange_rate_date,
             version: row.version,
             po_date: row.po_date,
             expected_delivery_date: row.expected_delivery_date,
+            notes: row.notes,
             total_amount: row.total_amount,
             total_amount_idr: row.total_amount_idr,
+            ordered_by: row.ordered_by,
+            ordered_at: row.ordered_at,
+            cancelled_by: row.cancelled_by,
+            cancelled_at: row.cancelled_at,
+            created_by: row.created_by,
+            updated_by: row.updated_by,
             created_at: row.created_at,
             updated_at: row.updated_at,
             item_count: row.items.length,

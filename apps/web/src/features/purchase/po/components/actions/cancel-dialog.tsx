@@ -55,7 +55,7 @@ const cancelSchema = z.object({
  */
 function distributeAllocationFirst(
     target: number,
-    allocations: ResponsePurchaseOrderDTO["items"][number]["allocations"],
+    allocations: NonNullable<ResponsePurchaseOrderDTO["items"]>[number]["allocations"],
 ): { allocation_cancellations: Array<{ work_order_id: number; cancel_qty: number }>; manual_cancel_qty: number } {
     let remaining = target;
     const allocation_cancellations = allocations.map((allocation) => {
@@ -76,7 +76,7 @@ export function CancelDialog({
     po: ResponsePurchaseOrderDTO;
 }) {
     const { cancel } = useActionPurchaseOrder();
-    const effective = po.items.filter((item) => item.open_qty > 0);
+    const effective = (po.items ?? []).filter((item) => item.open_qty > 0);
 
     const buildDefaults = (): CancelForm => ({
         reason: "",
@@ -179,7 +179,7 @@ export function CancelDialog({
                         return (
                             <div key={field.item_slug ?? index} className="rounded-md border border-border p-3">
                                 <p className="text-sm font-semibold">
-                                    {po.items.find((i) => i.slug === field.item_slug)?.rm.name ?? ""}
+                                    {(po.items ?? []).find((i) => i.slug === field.item_slug)?.rm.name ?? ""}
                                 </p>
                                 <Label className="mt-2 flex items-center gap-2 text-xs">
                                     <Checkbox

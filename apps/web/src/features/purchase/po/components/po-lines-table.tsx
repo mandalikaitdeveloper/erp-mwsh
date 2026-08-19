@@ -16,7 +16,7 @@ export function PurchaseOrderLinesTable({ items }: { items: ResponsePurchaseOrde
                     </tr>
                 </thead>
                 <tbody>
-                    {items.map((item) => (
+                    {(items ?? []).map((item) => (
                         <tr key={item.slug} className="border-b border-border/60">
                             <td className="py-2 pr-2">
                                 <span className="text-xs font-medium">{item.rm.name}</span>

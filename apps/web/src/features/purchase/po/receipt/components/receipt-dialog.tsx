@@ -53,7 +53,7 @@ export function ReceiptDialog({
         ...warehouseQueries.list({ type: "RAW_MATERIAL", take: 100, sortBy: "name", sortOrder: "asc" }),
         enabled: open && canReadWarehouse,
     });
-    const openItems = useMemo(() => po.items.filter((item) => item.open_qty > 0), [po.items]);
+    const openItems = useMemo(() => (po.items ?? []).filter((item) => item.open_qty > 0), [(po.items ?? [])]);
     const [idempotencyKey, setIdempotencyKey] = useState(() => crypto.randomUUID());
     const [warehouseSlug, setWarehouseSlug] = useState("");
     const [receiptDate, setReceiptDate] = useState(today());

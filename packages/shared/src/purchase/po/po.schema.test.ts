@@ -85,7 +85,7 @@ describe("Purchase Order shared contract", () => {
         created_at: new Date("2026-08-11T08:00:00.000Z"),
       }],
     };
-    expect(ResponsePurchaseOrderSchema.shape.receipts.element.parse(receipt).items[0]).toMatchObject({
+    expect(ResponsePurchaseOrderSchema.shape.receipts.unwrap().element.parse(receipt).items[0]).toMatchObject({
       slug: "receipt-item-a", po_item_slug: "po-item-a",
       type: "RECEIPT",
       over_receipt_reason: "Kelebihan kirim dari supplier",
@@ -120,6 +120,11 @@ describe("Purchase Order shared contract", () => {
       updated_by: "buyer@test.local",
       created_at: new Date("2026-08-11T08:00:00.000Z"),
       updated_at: new Date("2026-08-12T09:00:00.000Z"),
+      item_count: 1,
+      ordered_qty: 100,
+      net_received_qty: 0,
+      cancelled_qty: 0,
+      open_qty: 100,
       items: [{
         slug: "po-item-a",
         rm: { slug: "alcohol-denatured-96p", code: "RM00001", name: "Alcohol Denatured 96%", uom: "L" },
@@ -138,6 +143,6 @@ describe("Purchase Order shared contract", () => {
     };
     const parsed = ResponsePurchaseOrderSchema.parse(detail);
     expect(parsed.slug).toBe("po-202608-0001");
-    expect(parsed.timeline[0]).toMatchObject({ type: "ORDERED" });
+    expect(parsed.timeline?.[0]).toMatchObject({ type: "ORDERED" });
   });
 });

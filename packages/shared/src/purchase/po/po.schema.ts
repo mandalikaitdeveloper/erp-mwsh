@@ -220,34 +220,20 @@ export const ResponsePurchaseOrderSchema = z.object({
   updated_by: z.string(),
   created_at: z.coerce.date(),
   updated_at: z.coerce.date(),
-  items: z.array(PurchaseOrderItemResponseSchema),
-  receipts: z.array(PurchaseOrderReceiptSummarySchema),
-  timeline: z.array(PurchaseOrderTimelineEntrySchema),
-});
-export type ResponsePurchaseOrderDTO = z.infer<
-  typeof ResponsePurchaseOrderSchema
->;
-
-export const ResponsePurchaseOrderListRowSchema = z.object({
-  slug: z.string(),
-  po_number: z.string().nullable(),
-  supplier: z.object({ slug: z.string(), code: z.string(), name: z.string() }),
-  source: z.enum(PurchaseOrderSource),
-  status: z.enum(PurchaseOrderStatus),
-  currency: z.enum(SupplierCurrency),
-  version: z.number().int().positive(),
-  po_date: z.coerce.date(),
-  expected_delivery_date: z.coerce.date().nullable(),
-  total_amount: z.number().nonnegative(),
-  total_amount_idr: z.number().nonnegative(),
-  created_at: z.coerce.date(),
-  updated_at: z.coerce.date(),
+  // Line-level aggregates. Always present, on both the detail and the list
+  // response, so one schema covers both (backend-schema-dto: "Single schema
+  // for detail AND list items").
   item_count: z.number().int().nonnegative(),
   ordered_qty: z.number().nonnegative(),
   net_received_qty: z.number().nonnegative(),
   cancelled_qty: z.number().nonnegative(),
   open_qty: z.number().nonnegative(),
+  // Detail-only collections: the list endpoint omits them to keep its payload
+  // and its aggregate-only SQL unchanged.
+  items: z.array(PurchaseOrderItemResponseSchema).optional(),
+  receipts: z.array(PurchaseOrderReceiptSummarySchema).optional(),
+  timeline: z.array(PurchaseOrderTimelineEntrySchema).optional(),
 });
-export type ResponsePurchaseOrderListRowDTO = z.infer<
-  typeof ResponsePurchaseOrderListRowSchema
+export type ResponsePurchaseOrderDTO = z.infer<
+  typeof ResponsePurchaseOrderSchema
 >;

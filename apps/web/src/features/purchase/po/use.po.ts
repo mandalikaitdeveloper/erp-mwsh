@@ -10,7 +10,6 @@ import type { ResponsePurchaseOrderOpenByRmDTO } from "@erp/shared/purchase/po/o
 import { poQueries, purchasePoKeys } from "./po.queries";
 import * as poService from "./po.service";
 import type { PaginatedResponse } from "@erp/shared";
-import type { ResponsePurchaseOrderListRowDTO } from "./po.service";
 import { forecastRmKeys } from "../../forecast/rm/rm.queries";
 import { candidatesKeys } from "./candidates/candidates.queries";
 
@@ -240,7 +239,7 @@ export function useActionPurchaseOrder() {
 }
 
 export type PurchaseOrderReadData =
-    | PaginatedResponse<ResponsePurchaseOrderListRowDTO, QueryPurchaseOrderDTO>
+    | PaginatedResponse<ResponsePurchaseOrderDTO, QueryPurchaseOrderDTO>
     | ResponsePurchaseOrderDTO
     | ResponsePurchaseOrderOpenByRmDTO
     | null;

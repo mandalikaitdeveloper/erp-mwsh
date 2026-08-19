@@ -2,21 +2,15 @@ import { apiFetch } from "@/lib/api";
 import type { PaginatedResponse } from "@erp/shared";
 import {
     QueryPurchaseOrderSchema,
-    ResponsePurchaseOrderListRowSchema,
     ResponsePurchaseOrderSchema,
     type QueryPurchaseOrderDTO,
     type RequestPurchaseOrderDTO,
     type ResponsePurchaseOrderDTO,
-    type ResponsePurchaseOrderListRowDTO,
 } from "@erp/shared/purchase/po/po.schema";
 import {
     ResponsePurchaseOrderOpenByRmSchema,
     type ResponsePurchaseOrderOpenByRmDTO,
 } from "@erp/shared/purchase/po/open-by-rm.schema";
-
-// Re-exported so feature components can keep importing the DTO from ./po.service
-// (single contract source stays in @erp/shared).
-export type { ResponsePurchaseOrderListRowDTO };
 
 const BASE = "/purchase/po";
 
@@ -40,12 +34,12 @@ const toParams = (query: QueryPurchaseOrderDTO): QueryParams => {
 
 export const list = (
     query: QueryPurchaseOrderDTO,
-): Promise<PaginatedResponse<ResponsePurchaseOrderListRowDTO, QueryPurchaseOrderDTO>> =>
-    apiFetch<PaginatedResponse<ResponsePurchaseOrderListRowDTO, QueryPurchaseOrderDTO>>(BASE, {
+): Promise<PaginatedResponse<ResponsePurchaseOrderDTO, QueryPurchaseOrderDTO>> =>
+    apiFetch<PaginatedResponse<ResponsePurchaseOrderDTO, QueryPurchaseOrderDTO>>(BASE, {
         searchParams: toParams(query),
     }).then((response) => ({
         ...response,
-        items: ResponsePurchaseOrderListRowSchema.array().parse(response.items),
+        items: ResponsePurchaseOrderSchema.array().parse(response.items),
     }));
 
 export const detail = (slug: string): Promise<ResponsePurchaseOrderDTO> =>

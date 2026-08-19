@@ -1,5 +1,5 @@
 import { cn } from "@/lib/utils";
-import type { ResponsePurchaseOrderListRowDTO } from "../po.service";
+import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 
 const STATUS_STYLES: Record<string, string> = {
     DRAFT: "border-border bg-muted text-muted-foreground",
@@ -17,7 +17,7 @@ const STATUS_LABELS: Record<string, string> = {
     CANCELLED: "Batal",
 };
 
-export function PurchaseOrderStatusBadge({ status }: { status: ResponsePurchaseOrderListRowDTO["status"] }) {
+export function PurchaseOrderStatusBadge({ status }: { status: ResponsePurchaseOrderDTO["status"] }) {
     return (
         <span
             className={cn(

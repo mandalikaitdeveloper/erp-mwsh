@@ -76,9 +76,9 @@ export function useActionAddRmCandidateToPo() {
             }
 
             const detail = await queryClient.fetchQuery(poQueries.detail(draftRow.slug));
-            const existingItem = detail.items.find((item) => item.rm.slug === rm_slug);
+            const existingItem = (detail.items ?? []).find((item) => item.rm.slug === rm_slug);
 
-            const toRequestItem = (item: (typeof detail.items)[number]): PurchaseOrderItemInputDTO => {
+            const toRequestItem = (item: NonNullable<ResponsePurchaseOrderDTO["items"]>[number]): PurchaseOrderItemInputDTO => {
                 const isMergeTarget = existingItem !== undefined && item.rm.slug === rm_slug;
                 return {
                     item_slug: item.slug,
@@ -94,8 +94,8 @@ export function useActionAddRmCandidateToPo() {
             };
 
             const items: PurchaseOrderItemInputDTO[] = existingItem
-                ? detail.items.map(toRequestItem)
-                : [...detail.items.map(toRequestItem), { rm_slug, ordered_qty: qty, manual_qty: qty, unit_price, allocations: [] }];
+                ? (detail.items ?? []).map(toRequestItem)
+                : [...(detail.items ?? []).map(toRequestItem), { rm_slug, ordered_qty: qty, manual_qty: qty, unit_price, allocations: [] }];
 
             return replace.mutateAsync({
                 slug: draftRow.slug,

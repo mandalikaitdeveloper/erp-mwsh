@@ -62,6 +62,11 @@ const po: ResponsePurchaseOrderDTO = {
     updated_by: "a@test.local",
     created_at: new Date("2026-08-01T00:00:00.000Z"),
     updated_at: new Date("2026-08-01T00:00:00.000Z"),
+    item_count: 1,
+    ordered_qty: 0,
+    net_received_qty: 0,
+    cancelled_qty: 0,
+    open_qty: 0,
     items: [
         {
             slug: "item-open",
