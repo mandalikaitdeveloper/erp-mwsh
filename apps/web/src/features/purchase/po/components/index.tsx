@@ -14,7 +14,7 @@ import { PurchaseOrderListTable } from "./po-list-table";
 import { PurchaseOrderListCard } from "./po-list-card";
 import { PurchaseOrderFilters } from "./po-filters";
 import { PurchaseOrderDrawerButton } from "./form/po-editor-drawer";
-import { RmOrderCandidatesCard } from "../rm-candidates/components/rm-candidates-card";
+import { RmOrderCandidatesCard } from "../candidates/components/candidates-card";
 import type { PurchaseOrderListMode, PurchaseOrderTableState } from "../use.po";
 import type { ResponsePurchaseOrderListRowDTO } from "../po.service";
 import type { QueryPurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";

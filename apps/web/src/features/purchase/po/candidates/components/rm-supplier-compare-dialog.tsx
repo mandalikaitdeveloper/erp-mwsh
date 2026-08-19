@@ -25,7 +25,7 @@ import { usePermissions } from "@/features/auth/use.permissions";
 import { ApiClientError } from "@/lib/api";
 import { errorAtom, setNotificationAtom } from "@/shared/store";
 import { PERMISSIONS } from "@/shared/permissions";
-import { useActionAddRmCandidateToPo, useRmCandidateSuppliers } from "../use.rm-candidates";
+import { useActionAddRmCandidateToPo, useRmCandidateSuppliers } from "../use.candidates";
 
 export type RmSupplierCompareDialogProps = {
     rmSlug: string | null;

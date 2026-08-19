@@ -29,7 +29,7 @@ vi.mock("@tanstack/react-router", () => ({
 
 import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
 import { useActionRunForecastRm, useForecastRmRunStatus, useForecastRmTableState, useActionForecastRmWorkOrder } from "@/features/forecast/rm/use.rm";
-import { rmCandidatesKeys } from "@/features/purchase/po/rm-candidates/rm-candidates.queries";
+import { candidatesKeys } from "@/features/purchase/po/candidates/candidates.queries";
 
 function wrapper({ children }: { children: ReactNode }) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -50,11 +50,11 @@ describe("useActionRunForecastRm", () => {
 describe("useActionForecastRmWorkOrder", () => {
   beforeEach(() => approveWorkOrderMock.mockReset());
 
-  test("approve invalidates forecast-rm AND purchase rm-candidates caches", async () => {
+  test("approve invalidates forecast-rm AND purchase candidates caches", async () => {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     // Populate both caches so an invalidation is observable as isInvalidated.
     qc.setQueryData(forecastRmKeys.workOrders({ page: 1, take: 25 } as never), { items: [] });
-    qc.setQueryData(rmCandidatesKeys.list({ month: 8, year: 2026 }), []);
+    qc.setQueryData(candidatesKeys.list({ month: 8, year: 2026 }), []);
     const invalidateSpy = vi.spyOn(qc, "invalidateQueries");
 
     approveWorkOrderMock.mockResolvedValue({ status: "APPROVED", quantity: 50 });
@@ -68,10 +68,10 @@ describe("useActionForecastRmWorkOrder", () => {
     const opts = invalidateSpy.mock.calls.map(([o]) => o as { queryKey?: unknown[]; predicate?: unknown });
     // forecast-rm invalidation is predicate-based (useInvalidateForecastRm).
     expect(opts.some((o) => typeof o.predicate === "function")).toBe(true);
-    // purchase rm-candidates invalidation is explicit queryKey-based.
-    expect(opts.some((o) => o.queryKey?.[0] === rmCandidatesKeys.all[0])).toBe(true);
+    // purchase candidates invalidation is explicit queryKey-based.
+    expect(opts.some((o) => o.queryKey?.[0] === candidatesKeys.all[0])).toBe(true);
     expect(qc.getQueryState(forecastRmKeys.workOrders({ page: 1, take: 25 } as never) as never)?.isInvalidated).toBe(true);
-    expect(qc.getQueryState(rmCandidatesKeys.list({ month: 8, year: 2026 }) as never)?.isInvalidated).toBe(true);
+    expect(qc.getQueryState(candidatesKeys.list({ month: 8, year: 2026 }) as never)?.isInvalidated).toBe(true);
   });
 });
 

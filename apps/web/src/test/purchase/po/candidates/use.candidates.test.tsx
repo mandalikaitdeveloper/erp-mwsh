@@ -14,8 +14,8 @@ import {
     useActionAddRmCandidateToPo,
     useRmCandidateSuppliers,
     useRmCandidates,
-} from "@/features/purchase/po/rm-candidates/use.rm-candidates";
-import { rmCandidatesKeys } from "@/features/purchase/po/rm-candidates/rm-candidates.queries";
+} from "@/features/purchase/po/candidates/use.candidates";
+import { candidatesKeys } from "@/features/purchase/po/candidates/candidates.queries";
 import { fullDraftPoFixture } from "@/test/purchase/po/fixtures";
 
 const apiFetchMock = vi.mocked(apiFetch);
@@ -55,7 +55,7 @@ describe("useRmCandidates / useRmCandidateSuppliers", () => {
         apiFetchMock.mockResolvedValueOnce([]);
         const { result } = renderHook(() => useRmCandidates(8, 2026), { wrapper });
         await waitFor(() => expect(result.current.isSuccess).toBe(true));
-        expect(apiFetchMock).toHaveBeenCalledWith("/purchase/po/rm-candidates", {
+        expect(apiFetchMock).toHaveBeenCalledWith("/purchase/po/candidates", {
             searchParams: { month: 8, year: 2026 },
         });
     });
@@ -221,13 +221,13 @@ describe("useActionAddRmCandidateToPo", () => {
         );
     });
 
-    test("invalidates rm-candidates queries on success so the card drops the added RM", async () => {
+    test("invalidates candidates queries on success so the card drops the added RM", async () => {
         apiFetchMock
             .mockResolvedValueOnce({ items: [], total: 0, page: 1, take: 1, query: {} })
             .mockResolvedValueOnce(fullDraftPoFixture);
 
         const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-        qc.setQueryData(rmCandidatesKeys.list({ month: 8, year: 2026 }), []);
+        qc.setQueryData(candidatesKeys.list({ month: 8, year: 2026 }), []);
         const invalidateSpy = vi.spyOn(qc, "invalidateQueries");
         const qcWrapper = ({ children }: { children: ReactNode }) => (
             <QueryClientProvider client={qc}>{children}</QueryClientProvider>
@@ -243,7 +243,7 @@ describe("useActionAddRmCandidateToPo", () => {
         });
 
         const keyRoots = invalidateSpy.mock.calls.map(([opts]) => (opts as { queryKey?: unknown[] }).queryKey?.[0]);
-        expect(keyRoots).toContain(rmCandidatesKeys.all[0]);
-        expect(qc.getQueryState(rmCandidatesKeys.list({ month: 8, year: 2026 }))?.isInvalidated).toBe(true);
+        expect(keyRoots).toContain(candidatesKeys.all[0]);
+        expect(qc.getQueryState(candidatesKeys.list({ month: 8, year: 2026 }))?.isInvalidated).toBe(true);
     });
 });

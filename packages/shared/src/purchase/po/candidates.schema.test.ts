@@ -4,9 +4,9 @@ import {
   QueryPurchaseRmCandidateSchema,
   ResponsePurchaseRmCandidateSchema,
   ResponsePurchaseRmSupplierCompareSchema,
-} from "./rm-candidates.schema.js";
+} from "./candidates.schema.js";
 
-describe("rm-candidates schema", () => {
+describe("candidates schema", () => {
   test("QueryPurchaseRmCandidateSchema accepts empty query and coerces month/year", () => {
     expect(QueryPurchaseRmCandidateSchema.parse({})).toEqual({});
     expect(QueryPurchaseRmCandidateSchema.parse({ month: "8", year: "2026" })).toEqual({

@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
-import { useRmCandidates } from "../use.rm-candidates";
+import { useRmCandidates } from "../use.candidates";
 import { RmSupplierCompareDialog } from "./rm-supplier-compare-dialog";
 
 export function RmOrderCandidatesCard() {

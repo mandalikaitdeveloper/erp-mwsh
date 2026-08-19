@@ -4,19 +4,19 @@ import { getValidated } from "../../../../../lib/validator.js";
 import type {
   ParamPurchaseRmCandidateDTO,
   QueryPurchaseRmCandidateDTO,
-} from "./rm-candidates.schema.js";
-import * as rmCandidatesService from "./rm-candidates.service.js";
+} from "./candidates.schema.js";
+import * as candidatesService from "./candidates.service.js";
 
 export const listCandidatesHandler = async (c: Context) => {
   const query = getValidated<QueryPurchaseRmCandidateDTO>(c, "query");
-  const data = await rmCandidatesService.listCandidates(query);
+  const data = await candidatesService.listCandidates(query);
 
   return sendSuccess(c, data, 200);
 };
 
 export const listSuppliersHandler = async (c: Context) => {
   const { rm_slug } = getValidated<ParamPurchaseRmCandidateDTO>(c, "param");
-  const data = await rmCandidatesService.listSuppliersForRm(rm_slug);
+  const data = await candidatesService.listSuppliersForRm(rm_slug);
 
   return sendSuccess(c, data, 200);
 };

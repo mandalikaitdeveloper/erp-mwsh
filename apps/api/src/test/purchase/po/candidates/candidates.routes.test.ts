@@ -6,7 +6,7 @@ import { TEST_STAFF_ID } from "../../../setup.js";
 
 const PREFIX = "RM-CAND-RT-";
 const SLUG_PREFIX = "rm-cand-route-";
-const ACTOR = "rm-candidates-route@test.local";
+const ACTOR = "candidates-route@test.local";
 
 const RM_ID = `${SLUG_PREFIX}001`;
 const RM_SLUG = `${SLUG_PREFIX}001`;
@@ -96,9 +96,9 @@ beforeEach(async () => {
 
 afterEach(cleanup);
 
-describe("GET /purchase/po/rm-candidates", () => {
+describe("GET /purchase/po/candidates", () => {
   test("200 with purchase:po:read, returns the seeded row", async () => {
-    const res = await app.request("/api/app/purchase/po/rm-candidates?month=8&year=2026", {
+    const res = await app.request("/api/app/purchase/po/candidates?month=8&year=2026", {
       headers: auth(readToken),
     });
 
@@ -108,7 +108,7 @@ describe("GET /purchase/po/rm-candidates", () => {
   });
 
   test("403 without purchase:po:read", async () => {
-    const res = await app.request("/api/app/purchase/po/rm-candidates", {
+    const res = await app.request("/api/app/purchase/po/candidates", {
       headers: auth(noPermToken),
     });
 
@@ -116,9 +116,9 @@ describe("GET /purchase/po/rm-candidates", () => {
   });
 });
 
-describe("GET /purchase/po/rm-candidates/:rm_slug/suppliers", () => {
+describe("GET /purchase/po/candidates/:rm_slug/suppliers", () => {
   test("200 with purchase:po:read, returns suppliers sorted by price", async () => {
-    const res = await app.request(`/api/app/purchase/po/rm-candidates/${RM_SLUG}/suppliers`, {
+    const res = await app.request(`/api/app/purchase/po/candidates/${RM_SLUG}/suppliers`, {
       headers: auth(readToken),
     });
 
@@ -130,7 +130,7 @@ describe("GET /purchase/po/rm-candidates/:rm_slug/suppliers", () => {
   });
 
   test("404 for an unknown rm_slug", async () => {
-    const res = await app.request("/api/app/purchase/po/rm-candidates/no-such-rm/suppliers", {
+    const res = await app.request("/api/app/purchase/po/candidates/no-such-rm/suppliers", {
       headers: auth(readToken),
     });
 
@@ -138,7 +138,7 @@ describe("GET /purchase/po/rm-candidates/:rm_slug/suppliers", () => {
   });
 
   test("403 without purchase:po:read", async () => {
-    const res = await app.request(`/api/app/purchase/po/rm-candidates/${RM_SLUG}/suppliers`, {
+    const res = await app.request(`/api/app/purchase/po/candidates/${RM_SLUG}/suppliers`, {
       headers: auth(noPermToken),
     });
 

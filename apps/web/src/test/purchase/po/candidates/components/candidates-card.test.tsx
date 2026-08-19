@@ -8,7 +8,7 @@ vi.mock("@/lib/api", () => ({ apiFetch: vi.fn() }));
 vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has: () => true }) }));
 
 import { apiFetch } from "@/lib/api";
-import { RmOrderCandidatesCard } from "@/features/purchase/po/rm-candidates/components/rm-candidates-card";
+import { RmOrderCandidatesCard } from "@/features/purchase/po/candidates/components/candidates-card";
 
 const apiFetchMock = vi.mocked(apiFetch);
 

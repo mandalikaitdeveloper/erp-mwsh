@@ -40,7 +40,7 @@ import {
     usePurchaseOrderTableState,
 } from "@/features/purchase/po/use.po";
 import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
-import { rmCandidatesKeys } from "@/features/purchase/po/rm-candidates/rm-candidates.queries";
+import { candidatesKeys } from "@/features/purchase/po/candidates/candidates.queries";
 
 function wrapper({ children }: { children: ReactNode }) {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -117,7 +117,7 @@ describe("useFormPurchaseOrder", () => {
             .filter(Boolean)
             .flatMap((o) => (o && typeof o === "object" && "queryKey" in o ? [(o as { queryKey: readonly unknown[] }).queryKey] : []));
         expect(keys).toContainEqual(["forecast-rm", "workorders"]);
-        expect(keys).toContainEqual(rmCandidatesKeys.all);
+        expect(keys).toContainEqual(candidatesKeys.all);
     });
 });
 

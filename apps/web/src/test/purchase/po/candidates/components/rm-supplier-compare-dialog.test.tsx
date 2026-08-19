@@ -21,7 +21,7 @@ vi.mock("@/features/auth/use.permissions", () => ({
 }));
 
 import { apiFetch } from "@/lib/api";
-import { RmSupplierCompareDialog } from "@/features/purchase/po/rm-candidates/components/rm-supplier-compare-dialog";
+import { RmSupplierCompareDialog } from "@/features/purchase/po/candidates/components/rm-supplier-compare-dialog";
 import { fullDraftPoFixture } from "@/test/purchase/po/fixtures";
 
 const apiFetchMock = vi.mocked(apiFetch);

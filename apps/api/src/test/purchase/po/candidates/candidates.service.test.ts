@@ -4,11 +4,11 @@ import { NotFoundError } from "../../../../lib/errors.js";
 import {
   listCandidates,
   listSuppliersForRm,
-} from "../../../../modules/application/purchase/po/rm-candidates/rm-candidates.service.js";
+} from "../../../../modules/application/purchase/po/candidates/candidates.service.js";
 
 const PREFIX = "RM-CAND-SVC-";
 const SLUG_PREFIX = "rm-cand-svc-";
-const ACTOR = "rm-candidates-svc@test.local";
+const ACTOR = "candidates-svc@test.local";
 
 const RM_ID = `${SLUG_PREFIX}001`;
 const RM_SLUG = `${SLUG_PREFIX}001`;
@@ -125,7 +125,7 @@ beforeEach(async () => {
 
 afterEach(cleanup);
 
-describe("rm-candidates.service", () => {
+describe("candidates.service", () => {
   test("listCandidates returns approved work orders for the given month/year", async () => {
     const rows = await listCandidates({ month: 8, year: 2026 });
     const row = rows.find((candidate) => candidate.rm_slug === RM_SLUG);

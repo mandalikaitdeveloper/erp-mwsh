@@ -6,9 +6,9 @@ import {
     type QueryPurchaseRmCandidateDTO,
     type ResponsePurchaseRmCandidateDTO,
     type ResponsePurchaseRmSupplierCompareDTO,
-} from "@erp/shared/purchase/po/rm-candidates.schema";
+} from "@erp/shared/purchase/po/candidates.schema";
 
-const BASE = "/purchase/po/rm-candidates";
+const BASE = "/purchase/po/candidates";
 
 export const listCandidates = (
     query: QueryPurchaseRmCandidateDTO,

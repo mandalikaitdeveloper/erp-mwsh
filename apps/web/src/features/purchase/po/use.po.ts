@@ -12,14 +12,14 @@ import * as poService from "./po.service";
 import type { PaginatedResponse } from "@erp/shared";
 import type { ResponsePurchaseOrderListRowDTO } from "./po.service";
 import { forecastRmKeys } from "../../forecast/rm/rm.queries";
-import { rmCandidatesKeys } from "./rm-candidates/rm-candidates.queries";
+import { candidatesKeys } from "./candidates/candidates.queries";
 
 type DeleteDraftResult = { deleted_slug: string; matched_version: number };
 
 const invalidatePurchaseAndForecast = async (queryClient: ReturnType<typeof useQueryClient>): Promise<void> => {
     await Promise.all([
         queryClient.invalidateQueries({ queryKey: purchasePoKeys.all, type: "all" }),
-        queryClient.invalidateQueries({ queryKey: rmCandidatesKeys.all, type: "all" }),
+        queryClient.invalidateQueries({ queryKey: candidatesKeys.all, type: "all" }),
         queryClient.invalidateQueries({ queryKey: forecastRmKeys.all, type: "all" }),
         queryClient.invalidateQueries({ queryKey: [...forecastRmKeys.all, "workorders"], type: "all" }),
     ]);

@@ -19,7 +19,7 @@ import {
 import type { z } from "zod";
 import { forecastRmQueries, forecastRmKeys, getCurrentPeriod } from "./rm.queries";
 import * as forecastRmService from "./rm.service";
-import { rmCandidatesKeys } from "@/features/purchase/po/rm-candidates/rm-candidates.queries";
+import { candidatesKeys } from "@/features/purchase/po/candidates/candidates.queries";
 
 const ROUTE_ID = "/(application)/forecast/rm";
 const ROUTE_PATH = "/forecast/rm";
@@ -374,7 +374,7 @@ export function useActionForecastRmWorkOrder() {
     const queryClient = useQueryClient();
     const workOrderInvalidate = () => {
         invalidate();
-        void queryClient.invalidateQueries({ queryKey: rmCandidatesKeys.all, type: "all" });
+        void queryClient.invalidateQueries({ queryKey: candidatesKeys.all, type: "all" });
     };
     const onError = (err: ApiClientError) => setError({ message: err.message || "Gagal memproses Workorder" });
 

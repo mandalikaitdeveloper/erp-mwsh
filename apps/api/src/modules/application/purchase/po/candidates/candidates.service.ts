@@ -4,7 +4,7 @@ import type {
   QueryPurchaseRmCandidateDTO,
   ResponsePurchaseRmCandidateDTO,
   ResponsePurchaseRmSupplierCompareDTO,
-} from "./rm-candidates.schema.js";
+} from "./candidates.schema.js";
 
 export const listCandidates = async (
   query: QueryPurchaseRmCandidateDTO,

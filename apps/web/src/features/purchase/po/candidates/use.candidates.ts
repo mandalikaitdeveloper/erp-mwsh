@@ -1,6 +1,6 @@
 import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ApiClientError } from "@/lib/api";
-import { rmCandidatesKeys, rmCandidatesQueries } from "./rm-candidates.queries";
+import { candidatesKeys, candidatesQueries } from "./candidates.queries";
 import { exchangeRateQueries } from "@/features/master/exchange-rate/exchange-rate.queries";
 import { poQueries } from "../po.queries";
 import { useFormPurchaseOrder } from "../use.po";
@@ -12,12 +12,12 @@ import type {
 
 /** RM approved-to-order rows for a given month/year; defaults to the current calendar period at the call site. */
 export function useRmCandidates(month: number, year: number) {
-    return useQuery(rmCandidatesQueries.list({ month, year }));
+    return useQuery(candidatesQueries.list({ month, year }));
 }
 
 /** Supplier comparison for one RM; disabled until an `rmSlug` is selected. */
 export function useRmCandidateSuppliers(rmSlug: string | null) {
-    const options = rmCandidatesQueries.suppliers(rmSlug ?? "");
+    const options = candidatesQueries.suppliers(rmSlug ?? "");
     return useQuery({
         queryKey: options.queryKey,
         queryFn: rmSlug === null ? skipToken : options.queryFn,
@@ -112,7 +112,7 @@ export function useActionAddRmCandidateToPo() {
         onSuccess: () => {
             // The RM now has an active PO line, so the BE excludes it from
             // the candidate list — refetch so the card drops the row.
-            void queryClient.invalidateQueries({ queryKey: rmCandidatesKeys.all, type: "all" });
+            void queryClient.invalidateQueries({ queryKey: candidatesKeys.all, type: "all" });
         },
     });
 }
