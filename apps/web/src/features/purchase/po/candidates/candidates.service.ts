@@ -2,11 +2,13 @@ import { apiFetch } from "@/lib/api";
 import {
     QueryPurchaseRmCandidateSchema,
     ResponsePurchaseRmCandidateSchema,
-    ResponsePurchaseRmSupplierCompareSchema,
     type QueryPurchaseRmCandidateDTO,
     type ResponsePurchaseRmCandidateDTO,
-    type ResponsePurchaseRmSupplierCompareDTO,
 } from "@erp/shared/purchase/po/candidates.schema";
+import {
+    ResponsePurchaseRmSupplierCompareSchema,
+    type ResponsePurchaseRmSupplierCompareDTO,
+} from "@erp/shared/purchase/po/suppliers.schema";
 
 const BASE = "/purchase/po/candidates";
 

@@ -115,33 +115,3 @@ describe("GET /purchase/po/candidates", () => {
     expect(res.status).toBe(403);
   });
 });
-
-describe("GET /purchase/po/candidates/:rm_slug/suppliers", () => {
-  test("200 with purchase:po:read, returns suppliers sorted by price", async () => {
-    const res = await app.request(`/api/app/purchase/po/candidates/${RM_SLUG}/suppliers`, {
-      headers: auth(readToken),
-    });
-
-    expect(res.status).toBe(200);
-    const body = await res.json();
-    expect(body.data.rm_slug).toBe(RM_SLUG);
-    expect(body.data.suppliers).toHaveLength(1);
-    expect(body.data.suppliers[0].supplier_slug).toBe(`${SLUG_PREFIX}supplier`);
-  });
-
-  test("404 for an unknown rm_slug", async () => {
-    const res = await app.request("/api/app/purchase/po/candidates/no-such-rm/suppliers", {
-      headers: auth(readToken),
-    });
-
-    expect(res.status).toBe(404);
-  });
-
-  test("403 without purchase:po:read", async () => {
-    const res = await app.request(`/api/app/purchase/po/candidates/${RM_SLUG}/suppliers`, {
-      headers: auth(noPermToken),
-    });
-
-    expect(res.status).toBe(403);
-  });
-});

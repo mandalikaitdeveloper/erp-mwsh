@@ -1,10 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../../config/prisma.js";
-import { NotFoundError } from "../../../../lib/errors.js";
-import {
-  listCandidates,
-  listSuppliersForRm,
-} from "../../../../modules/application/purchase/po/candidates/candidates.service.js";
+import { listCandidates } from "../../../../modules/application/purchase/po/candidates/candidates.service.js";
 
 const PREFIX = "RM-CAND-SVC-";
 const SLUG_PREFIX = "rm-cand-svc-";
@@ -186,21 +182,5 @@ describe("candidates.service", () => {
     await prisma.purchaseOrder.update({ where: { id: po.id }, data: { status: "CANCELLED" } });
     const rowsAfterCancel = await listCandidates({ month: 8, year: 2026 });
     expect(rowsAfterCancel.find((candidate) => candidate.rm_slug === RM_SLUG)).toBeDefined();
-  });
-
-  test("listSuppliersForRm sorts suppliers by unit_price ascending", async () => {
-    const result = await listSuppliersForRm(RM_SLUG);
-
-    expect(result.rm_slug).toBe(RM_SLUG);
-    expect(result.suppliers.map((supplier) => supplier.supplier_slug)).toEqual([
-      `${SLUG_PREFIX}supplier-b`,
-      `${SLUG_PREFIX}supplier-a`,
-    ]);
-    expect(result.suppliers[0]?.unit_price).toBe(1200);
-    expect(result.suppliers[1]?.is_preferred).toBe(true);
-  });
-
-  test("listSuppliersForRm throws NotFoundError for an unknown rm slug", async () => {
-    await expect(listSuppliersForRm("no-such-rm")).rejects.toBeInstanceOf(NotFoundError);
   });
 });

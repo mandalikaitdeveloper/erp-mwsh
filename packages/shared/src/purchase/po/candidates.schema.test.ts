@@ -1,9 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
-  ParamPurchaseRmCandidateSchema,
   QueryPurchaseRmCandidateSchema,
   ResponsePurchaseRmCandidateSchema,
-  ResponsePurchaseRmSupplierCompareSchema,
 } from "./candidates.schema.js";
 
 describe("candidates schema", () => {
@@ -30,32 +28,5 @@ describe("candidates schema", () => {
       approved_qty: 100,
     };
     expect(ResponsePurchaseRmCandidateSchema.parse(row)).toEqual(row);
-  });
-
-  test("ParamPurchaseRmCandidateSchema requires non-empty rm_slug", () => {
-    expect(() => ParamPurchaseRmCandidateSchema.parse({ rm_slug: "" })).toThrow();
-    expect(ParamPurchaseRmCandidateSchema.parse({ rm_slug: "rm-a" })).toEqual({ rm_slug: "rm-a" });
-  });
-
-  test("ResponsePurchaseRmSupplierCompareSchema parses suppliers array", () => {
-    const payload = {
-      rm_slug: "rm-a",
-      rm_code: "RM-A",
-      rm_name: "RM A",
-      uom: "KG",
-      suppliers: [
-        {
-          supplier_slug: "sup-a",
-          supplier_code: "SUP-A",
-          supplier_name: "Supplier A",
-          currency: "IDR" as const,
-          unit_price: 1000,
-          min_buy: 10,
-          lead_time: 7,
-          is_preferred: true,
-        },
-      ],
-    };
-    expect(ResponsePurchaseRmSupplierCompareSchema.parse(payload)).toEqual(payload);
   });
 });
