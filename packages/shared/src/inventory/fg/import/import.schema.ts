@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { sanitizeNumber } from "../../../lib/sanitize-number.js";
 import { FG_CODE_SCHEMA } from "../fg.schema.js";
 
 export const FG_IMPORT_HEADERS = {
@@ -46,18 +47,28 @@ export const FGImportRowSchema = z.object({
   [FG_IMPORT_HEADERS.gender]: z
     .enum(["UNISEX", "MEN", "WOMEN"])
     .default("UNISEX"),
-  [FG_IMPORT_HEADERS.size]: z.coerce.number().int().min(1, "SIZE minimal 1"),
+  [FG_IMPORT_HEADERS.size]: z.preprocess(
+    sanitizeNumber,
+    z.number().int().min(1, "SIZE minimal 1"),
+  ),
   [FG_IMPORT_HEADERS.uom]: z.string().max(50).optional(),
-  [FG_IMPORT_HEADERS.distribution]: z.coerce
-    .number()
-    .min(0)
-    .max(200)
-    .optional()
-    .default(0),
-  [FG_IMPORT_HEADERS.safety]: z.coerce.number().min(0).max(200).optional().default(0),
+  [FG_IMPORT_HEADERS.distribution]: z.preprocess(
+    sanitizeNumber,
+    z.number().min(0).max(200).optional().default(0),
+  ),
+  [FG_IMPORT_HEADERS.safety]: z.preprocess(
+    sanitizeNumber,
+    z.number().min(0).max(200).optional().default(0),
+  ),
   [FG_IMPORT_HEADERS.others]: importOthers,
-  [FG_IMPORT_HEADERS.zValue]: z.coerce.number().min(0).optional(),
-  [FG_IMPORT_HEADERS.leadTime]: z.coerce.number().int().min(1).optional(),
+  [FG_IMPORT_HEADERS.zValue]: z.preprocess(
+    sanitizeNumber,
+    z.number().min(0).optional(),
+  ),
+  [FG_IMPORT_HEADERS.leadTime]: z.preprocess(
+    sanitizeNumber,
+    z.number().int().min(1).optional(),
+  ),
 });
 export type FGImportRowDTO = z.input<typeof FGImportRowSchema>;
 
@@ -78,7 +89,7 @@ export type ResponseFGImportDTO = z.infer<typeof ResponseFGImportSchema>;
 export const ParamFGImportSchema = z.object({
   import_id: z.string().guid("Import ID tidak valid"),
 });
-export type ParamFGImportDTO = z.input<typeof ParamFGImportSchema>;
+export type ParamFGImportDTO = z.infer<typeof ParamFGImportSchema>;
 
 export type FGImportPreviewRow = {
   code: string;

@@ -1,22 +1,7 @@
 import { z } from "zod";
 import { SupplierSource } from "@erp/shared";
 
-// ── Manual DTO for QueryRMSchema ──────────────────────────────────
-// Shared schema uses z.coerce → z.input produces `unknown` in Zod v4.
-// Manual type avoids `unknown` leakage into FE consumers that spread/assign.
-export type QueryRMDTO = {
-    category_slug?: string;
-    unit_slug?: string;
-    supplier_slug?: string;
-    trash?: boolean;
-    is_others?: boolean;
-    page?: number;
-    take?: number;
-    sortBy?: "barcode" | "name" | "updated_at" | "created_at" | "category";
-    sortOrder?: "asc" | "desc";
-    visibleColumns?: string;
-    search?: string;
-};
+export type { QueryRMDTO } from "@erp/shared/inventory/rm/rm.schema";
 
 // ── FE-only enum helpers (not in shared) ──────────────────────────
 export const SUPPLIER_CURRENCY_VALUES = ["IDR", "USD", "CNY", "EUR"] as const;

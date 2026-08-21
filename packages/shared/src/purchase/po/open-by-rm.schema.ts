@@ -1,9 +1,10 @@
 import { z } from "zod";
+import { zDate } from "../../lib/boundary.js";
 
 export const ParamPurchaseOrderOpenByRmSchema = z.object({
   rm_slug: z.string().trim().min(1).max(255),
 });
-export type ParamPurchaseOrderOpenByRmDTO = z.input<
+export type ParamPurchaseOrderOpenByRmDTO = z.infer<
   typeof ParamPurchaseOrderOpenByRmSchema
 >;
 
@@ -22,7 +23,7 @@ export const ResponsePurchaseOrderOpenByRmSchema = z.object({
     z.object({
       po_slug: z.string(),
       po_number: z.string(),
-      po_date: z.coerce.date(),
+      po_date: zDate,
       status: z.enum(["ORDERED", "PARTIALLY_RECEIVED"]),
       supplier: z.object({ slug: z.string(), name: z.string() }),
       ordered_qty: z.number().positive(),

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { sanitizeNumber } from "../../../lib/sanitize-number.js";
 
 export const RM_IMPORT_HEADERS = {
   slug: "SLUG",
@@ -42,13 +43,19 @@ export const RMImportRowSchema = z.object({
     .min(1, "Kategori wajib diisi")
     .max(255),
   [RM_IMPORT_HEADERS.unit]: z.string().min(1, "UOM wajib diisi").max(100),
-  [RM_IMPORT_HEADERS.moq]: z.coerce.number().min(0).default(0),
-  [RM_IMPORT_HEADERS.minStock]: z.coerce.number().min(0).default(0),
-  [RM_IMPORT_HEADERS.leadTime]: z.coerce.number().int().min(0).default(0),
+  [RM_IMPORT_HEADERS.moq]: z.preprocess(sanitizeNumber, z.number().min(0).default(0)),
+  [RM_IMPORT_HEADERS.minStock]: z.preprocess(sanitizeNumber, z.number().min(0).default(0)),
+  [RM_IMPORT_HEADERS.leadTime]: z.preprocess(
+    sanitizeNumber,
+    z.number().int().min(0).default(0),
+  ),
   [RM_IMPORT_HEADERS.supplier]: z.string().max(15).optional(),
-  [RM_IMPORT_HEADERS.price]: z.coerce.number().min(0).default(0),
+  [RM_IMPORT_HEADERS.price]: z.preprocess(sanitizeNumber, z.number().min(0).default(0)),
   [RM_IMPORT_HEADERS.others]: importOthers,
-  [RM_IMPORT_HEADERS.zValue]: z.coerce.number().min(0).max(99.99).optional(),
+  [RM_IMPORT_HEADERS.zValue]: z.preprocess(
+    sanitizeNumber,
+    z.number().min(0).max(99.99).optional(),
+  ),
 });
 export type RMImportRowDTO = z.input<typeof RMImportRowSchema>;
 
@@ -63,7 +70,7 @@ export type RequestExecuteRMImportDTO = z.input<
 export const ParamRMImportSchema = z.object({
   import_id: z.string().min(1, "Import ID wajib dilampirkan"),
 });
-export type ParamRMImportDTO = z.input<typeof ParamRMImportSchema>;
+export type ParamRMImportDTO = z.infer<typeof ParamRMImportSchema>;
 
 export const RMImportJobPayloadSchema = z.object({
   import_id: z.string().guid(),

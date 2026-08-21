@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { zDate, zQueryNumber } from "../lib/boundary.js";
 import { OUTLET_TYPE, type OutletTypeDTO } from "../enums.js";
 
 const emptyToNull = (v: unknown) =>
@@ -15,8 +16,8 @@ export const RequestOutletSchema = z.object({
   type: z.enum(OUTLET_TYPE).default("RETAIL"),
   phone: z.preprocess(emptyToNull, z.string().trim().max(20, "Nomor telepon maksimal 20 karakter").nullable().optional()),
   address: z.preprocess(emptyToNull, z.string().trim().nullable().optional()),
-  latitude: z.preprocess(emptyToNull, z.coerce.number().min(-90).max(90).nullable().optional()),
-  longitude: z.preprocess(emptyToNull, z.coerce.number().min(-180).max(180).nullable().optional()),
+  latitude: z.number().min(-90).max(90).nullable().optional(),
+  longitude: z.number().min(-180).max(180).nullable().optional(),
   supply_warehouse_slugs: z.array(z.string().trim().min(1)).min(1, "Outlet harus di-supply oleh minimal 1 warehouse FG").max(20, "Maksimal 20 warehouse pemasok per outlet").refine((a) => new Set(a).size === a.length, "Warehouse pemasok tidak boleh duplikat"),
 });
 export type RequestOutletDTO = {
@@ -40,9 +41,9 @@ export const ResponseOutletSchema = z.object({
   latitude: z.number().nullable(),
   longitude: z.number().nullable(),
   updated_by: z.string().nullable(),
-  created_at: z.coerce.date(),
-  updated_at: z.coerce.date(),
-  deleted_at: z.coerce.date().nullable(),
+  created_at: zDate,
+  updated_at: zDate,
+  deleted_at: zDate.nullable(),
   supplies: z.array(z.object({
     warehouse_slug: z.string(),
     name: z.string(),
@@ -57,24 +58,14 @@ export const QueryOutletSchema = z.object({
   search: z.string().trim().optional(),
   type: z.enum(OUTLET_TYPE).optional(),
   trash: queryBool.optional(),
-  page: z.coerce.number().int().positive().default(1).optional(),
-  take: z.coerce.number().int().positive().max(500).default(25).optional(),
+  page: zQueryNumber.pipe(z.number().int().positive()).default(1).optional(),
+  take: zQueryNumber.pipe(z.number().int().positive().max(500)).default(25).optional(),
   sortBy: z.enum(OUTLET_SORT_KEYS).default("updated_at").optional(),
   sortOrder: z.enum(["asc", "desc"]).default("desc").optional(),
 });
-export type QueryOutletDTO = {
-  search?: string;
-  type?: OutletTypeDTO;
-  trash?: boolean;
-  page?: number;
-  take?: number;
-  sortBy?: "code" | "name" | "type" | "created_at" | "updated_at";
-  sortOrder?: "asc" | "desc";
-};
+export type QueryOutletDTO = z.infer<typeof QueryOutletSchema>;
 
 export const ParamOutletSchema = z.object({
   slug: z.string().trim().min(1, "Slug outlet tidak valid"),
 });
-export type ParamOutletDTO = {
-  slug: string;
-};
+export type ParamOutletDTO = z.infer<typeof ParamOutletSchema>;

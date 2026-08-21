@@ -124,7 +124,9 @@ describe("settingsService.listFgOptions", () => {
     it("GETs /forecast/settings/fg-options", async () => {
         apiFetchMock.mockResolvedValueOnce({ items: [], total: 0, page: 1, take: 25, query: { page: 1, take: 25, search: "parfum" } } as never);
         await settingsService.listFgOptions({ search: "parfum" });
-        expect(apiFetchMock).toHaveBeenCalledWith("/forecast/settings/fg-options", { searchParams: { search: "parfum" } });
+        expect(apiFetchMock).toHaveBeenCalledWith("/forecast/settings/fg-options", {
+            searchParams: { page: 1, take: 25, search: "parfum" },
+        });
     });
 
     it("rejects malformed pagination query metadata", async () => {

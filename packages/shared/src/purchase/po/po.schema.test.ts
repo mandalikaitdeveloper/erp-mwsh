@@ -31,6 +31,20 @@ describe("Purchase Order shared contract", () => {
     }).success).toBe(false);
   });
 
+  test("rejects string numeric inputs in request body", () => {
+    expect(RequestPurchaseOrderSchema.safeParse({
+      ...manualDraft,
+      items: [{ ...manualDraft.items[0], ordered_qty: "100" }],
+    }).success).toBe(false);
+    expect(RequestPurchaseOrderSchema.safeParse({
+      ...manualDraft,
+      exchange_rate: "1",
+    }).success).toBe(false);
+    const order = RequestPurchaseOrderSchema.pick({ expected_version: true })
+      .required({ expected_version: true });
+    expect(order.safeParse({ expected_version: "1" }).success).toBe(false);
+  });
+
   test("derives order and explicit cancellation requests", () => {
     const order = RequestPurchaseOrderSchema.pick({ expected_version: true })
       .required({ expected_version: true });
@@ -63,6 +77,13 @@ describe("Purchase Order shared contract", () => {
       sort_by: "created_at", sort_order: "desc",
     }).success).toBe(true);
     expect(ParamPurchaseOrderSchema.safeParse({ slug: "draft-po-a" }).success).toBe(true);
+  });
+
+  test("parses pagination from URL query strings", () => {
+    expect(QueryPurchaseOrderSchema.parse({ page: "2", take: "50" })).toMatchObject({
+      page: 2,
+      take: 50,
+    });
   });
 
   test("PO detail receipt history exposes reversal and reversibility links", () => {

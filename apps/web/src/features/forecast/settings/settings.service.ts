@@ -109,11 +109,12 @@ export const updateGlobalSettings = async (
 /* ─── FG GROUPS ─────────────────────────────────────────────────────────────── */
 
 export const listGroups = async (
-    params: QueryForecastGroupDTO = {},
+    params: z.input<typeof QueryForecastGroupSchema> = {},
 ): Promise<PaginatedResponse<ResponseForecastGroupSummaryDTO, QueryForecastGroupDTO>> => {
+    const parsed = QueryForecastGroupSchema.parse(params);
     const data = await apiFetch<PaginatedResponse<ResponseForecastGroupSummaryDTO, QueryForecastGroupDTO>>(
         `${BASE}/groups`,
-        { searchParams: params as SearchParams },
+        { searchParams: parsed as SearchParams },
     );
     return parsePage(data, ResponseForecastGroupSummarySchema, (query) =>
         parseResponseQuery(query, QueryForecastGroupSchema));
@@ -152,11 +153,12 @@ export const deleteGroup = async (id: string): Promise<ResponseForecastMutationD
 /* ─── FG OPTIONS ────────────────────────────────────────────────────────────── */
 
 export const listFgOptions = async (
-    params: QueryForecastFgOptionDTO = {},
+    params: z.input<typeof QueryForecastFgOptionSchema> = {},
 ): Promise<PaginatedResponse<ResponseForecastFgOptionDTO, QueryForecastFgOptionDTO>> => {
+    const parsed = QueryForecastFgOptionSchema.parse(params);
     const data = await apiFetch<PaginatedResponse<ResponseForecastFgOptionDTO, QueryForecastFgOptionDTO>>(
         `${BASE}/fg-options`,
-        { searchParams: params as SearchParams },
+        { searchParams: parsed as SearchParams },
     );
     return parsePage(data, ResponseForecastFgOptionSchema, (query) =>
         parseResponseQuery(query, QueryForecastFgOptionSchema));
@@ -208,11 +210,12 @@ export const updatePercentages = async (
 /* ─── HISTORY ───────────────────────────────────────────────────────────────── */
 
 export const listHistory = async (
-    params: QueryForecastHistoryDTO = {},
+    params: z.input<typeof QueryForecastHistorySchema> = {},
 ): Promise<PaginatedResponse<ResponseForecastHistoryDTO, QueryForecastHistoryDTO>> => {
+    const parsed = QueryForecastHistorySchema.parse(params);
     const data = await apiFetch<PaginatedResponse<ResponseForecastHistoryDTO, QueryForecastHistoryDTO>>(
         `${BASE}/history`,
-        { searchParams: params as SearchParams },
+        { searchParams: parsed as SearchParams },
     );
     return parsePage(data, ResponseForecastHistorySchema, (query) =>
         parseResponseQuery(query, QueryForecastHistorySchema));

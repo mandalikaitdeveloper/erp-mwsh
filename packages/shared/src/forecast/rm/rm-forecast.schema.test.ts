@@ -42,6 +42,27 @@ describe("Forecast RM contracts", () => {
     expect(parsed.success).toBe(false);
   });
 
+  test("rejects numeric strings in JSON request fields while query numbers stay convertible", () => {
+    for (const field of [
+      "start_month",
+      "start_year",
+      "horizon",
+      "month",
+      "year",
+      "total_need_horizon",
+      "final_forecast",
+      "additional_ratio",
+      "add_ss_ratio",
+      "work_order_quantity",
+    ] as const) {
+      expect(RequestForecastRmSchema.safeParse({ [field]: "1" }).success).toBe(false);
+    }
+    expect(QueryForecastRmSchema.parse({ month: "1", year: "2026" })).toMatchObject({
+      month: 1,
+      year: 2026,
+    });
+  });
+
   test("ParamForecastRmSchema requires a non-empty rm_slug", () => {
     expect(ParamForecastRmSchema.safeParse({ rm_slug: "" }).success).toBe(false);
     expect(ParamForecastRmSchema.safeParse({ rm_slug: "kain-katun" }).success).toBe(true);

@@ -4,7 +4,7 @@ import { SupplierCurrency } from "../../enums.js";
 export const ParamPurchaseRmSupplierCompareSchema = z.object({
   rm_slug: z.string().trim().min(1).max(255),
 });
-export type ParamPurchaseRmSupplierCompareDTO = z.input<
+export type ParamPurchaseRmSupplierCompareDTO = z.infer<
   typeof ParamPurchaseRmSupplierCompareSchema
 >;
 

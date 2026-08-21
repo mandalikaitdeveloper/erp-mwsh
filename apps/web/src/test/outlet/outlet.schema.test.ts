@@ -43,7 +43,7 @@ describe("RequestOutletSchema — fields", () => {
         expect(() => RequestOutletSchema.parse({ ...base, name: "A" })).toThrow();
     });
 
-    it("coerces a blank code to null so the BE auto-generates OUT-XXX", () => {
+    it("normalizes a blank code to null so the BE auto-generates OUT-XXX", () => {
         expect(RequestOutletSchema.parse({ ...base, code: "" }).code).toBeNull();
     });
 
@@ -51,35 +51,39 @@ describe("RequestOutletSchema — fields", () => {
         expect(() => RequestOutletSchema.parse({ ...base, code: "OUT 01" })).toThrow();
     });
 
-    it("coerces blank phone/address to null", () => {
+    it("normalizes blank phone/address to null", () => {
         const parsed = RequestOutletSchema.parse({ ...base, phone: "  ", address: "" });
         expect(parsed.phone).toBeNull();
         expect(parsed.address).toBeNull();
     });
 
-    it("coerces blank latitude/longitude to null — NOT 0 (equator is a real coord)", () => {
-        const parsed = RequestOutletSchema.parse({ ...base, latitude: "", longitude: "" });
+    it("accepts null latitude/longitude for blank optional form fields", () => {
+        const parsed = RequestOutletSchema.parse({ ...base, latitude: null, longitude: null });
         expect(parsed.latitude).toBeNull();
         expect(parsed.longitude).toBeNull();
     });
 
     it("keeps an explicit 0 latitude as 0", () => {
-        expect(RequestOutletSchema.parse({ ...base, latitude: "0" }).latitude).toBe(0);
+        expect(RequestOutletSchema.parse({ ...base, latitude: 0 }).latitude).toBe(0);
+    });
+
+    it("rejects numeric-string coordinates at the Request JSON boundary", () => {
+        expect(RequestOutletSchema.safeParse({ ...base, latitude: "0" }).success).toBe(false);
     });
 
     it("rejects out-of-range coordinates", () => {
-        expect(() => RequestOutletSchema.parse({ ...base, latitude: "91" })).toThrow();
-        expect(() => RequestOutletSchema.parse({ ...base, longitude: "181" })).toThrow();
+        expect(() => RequestOutletSchema.parse({ ...base, latitude: 91 })).toThrow();
+        expect(() => RequestOutletSchema.parse({ ...base, longitude: 181 })).toThrow();
     });
 });
 
 describe("QueryOutletSchema", () => {
-    it("coerces the trash string 'true' to a boolean", () => {
+    it("parses the trash string 'true' as a boolean", () => {
         expect(QueryOutletSchema.parse({ trash: "true" }).trash).toBe(true);
         expect(QueryOutletSchema.parse({ trash: "false" }).trash).toBe(false);
     });
 
-    it("coerces numeric page/take strings", () => {
+    it("parses numeric page/take strings", () => {
         const parsed = QueryOutletSchema.parse({ page: "3", take: "50" });
         expect(parsed.page).toBe(3);
         expect(parsed.take).toBe(50);

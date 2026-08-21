@@ -29,6 +29,7 @@ type EnhancedCreatableComboboxProps = {
     /** Callback ketika user mengetik di search input — untuk server-side search */
     onSearchChange?: (value: string) => void;
     allowCreate?: boolean;
+    valueParser?: (value: string) => string | number;
 };
 
 export function EnhancedCreatableCombobox({
@@ -44,6 +45,7 @@ export function EnhancedCreatableCombobox({
     required = false,
     onSearchChange,
     allowCreate = true,
+    valueParser,
 }: EnhancedCreatableComboboxProps) {
     const { field, fieldState } = useController({ name });
     const [open, setOpen] = useState(false);
@@ -66,17 +68,18 @@ export function EnhancedCreatableCombobox({
     const handleSelect = (value: string, id?: number) => {
         if (setSelectedId) {
             setSelectedId(Number(id));
-            field.onChange(value);
+            field.onChange(valueParser ? valueParser(value) : value);
             setOpen(false);
         } else {
-            field.onChange(value);
+            field.onChange(valueParser ? valueParser(value) : value);
             setOpen(false);
         }
     };
 
     const handleCreate = () => {
         if (searchValue.trim()) {
-            field.onChange(searchValue.trim());
+            const value = searchValue.trim();
+            field.onChange(valueParser ? valueParser(value) : value);
             setOpen(false);
             if (setSelectedId) {
                 setSelectedId(null);
@@ -149,7 +152,7 @@ export function EnhancedCreatableCombobox({
                                         <Check
                                             className={cn(
                                                 "mr-2 h-4 w-4",
-                                                field.value === option.value
+                                                String(field.value) === String(option.value)
                                                     ? "opacity-100"
                                                     : "opacity-0",
                                             )}

@@ -1,12 +1,13 @@
 import { z } from "zod";
+import { zDate, zQueryNumber } from "../../lib/boundary.js";
 import { PurchaseReceiptType } from "../../enums.js";
-import { PurchaseQuantitySchema } from "../validators.js";
+import { PurchaseQuantitySchema } from "../po/po.schema.js";
 
 export const RequestPurchaseReceiptSchema = z.object({
-  expected_version: z.coerce.number().int().positive().optional(),
+  expected_version: z.number().int().positive().optional(),
   idempotency_key: z.string().uuid().optional(),
   warehouse_slug: z.string().trim().min(1).max(255).optional(),
-  receipt_date: z.coerce.date().optional(),
+  receipt_date: zDate.optional(),
   receipt_item_slug: z.string().trim().min(1).max(255).optional(),
   reason: z.string().trim().min(1).max(500).optional(),
   notes: z.string().trim().max(2_000).nullable().optional(),
@@ -28,10 +29,10 @@ export const ResponsePurchaseReceiptSchema = z.object({
   slug: z.string(), receipt_number: z.string(), po_slug: z.string(),
   warehouse: z.object({ slug: z.string(), name: z.string() }),
   type: z.enum(PurchaseReceiptType),
-  receipt_date: z.coerce.date(),
-  original_receipt_date: z.coerce.date().nullable(),
-  original_period_month: z.coerce.date().nullable(),
-  notes: z.string().nullable(), created_by: z.string(), created_at: z.coerce.date(),
+  receipt_date: zDate,
+  original_receipt_date: zDate.nullable(),
+  original_period_month: zDate.nullable(),
+  notes: z.string().nullable(), created_by: z.string(), created_at: zDate,
   items: z.array(
     z.object({
       slug: z.string(),
@@ -47,7 +48,7 @@ export const ResponsePurchaseReceiptSchema = z.object({
       reversed_by_item_slug: z.string().nullable(),
       is_reversible: z.boolean(),
       created_by: z.string(),
-      created_at: z.coerce.date(),
+      created_at: zDate,
     }),
   ),
   po_version: z.number().int().positive(),
@@ -55,13 +56,13 @@ export const ResponsePurchaseReceiptSchema = z.object({
 export type ResponsePurchaseReceiptDTO = z.infer<typeof ResponsePurchaseReceiptSchema>;
 
 export const QueryPurchaseReceiptSchema = z.object({
-  page: z.coerce.number().int().positive().default(1).optional(),
-  take: z.coerce.number().int().positive().max(100).default(25).optional(),
+  page: zQueryNumber.pipe(z.number().int().positive()).default(1).optional(),
+  take: zQueryNumber.pipe(z.number().int().positive().max(100)).default(25).optional(),
   type: z.enum(PurchaseReceiptType).optional(),
 });
-export type QueryPurchaseReceiptDTO = z.input<typeof QueryPurchaseReceiptSchema>;
+export type QueryPurchaseReceiptDTO = z.infer<typeof QueryPurchaseReceiptSchema>;
 
 export const ParamPurchaseReceiptSchema = z.object({
   receipt_slug: z.string().trim().min(1).max(255),
 });
-export type ParamPurchaseReceiptDTO = z.input<typeof ParamPurchaseReceiptSchema>;
+export type ParamPurchaseReceiptDTO = z.infer<typeof ParamPurchaseReceiptSchema>;

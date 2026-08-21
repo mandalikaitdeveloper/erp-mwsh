@@ -1,4 +1,5 @@
 import { z } from "zod";
+
 import { sanitizeNumber } from "../../../../lib/sanitize-number.js";
 
 export const RM_STOCK_IMPORT_HEADERS = {
@@ -18,7 +19,7 @@ export const RMStockImportRowSchema = z.object({
     .max(255),
   [RM_STOCK_IMPORT_HEADERS.qty]: z.preprocess(
     sanitizeNumber,
-    z.coerce.number().min(0, "QTY harus >= 0"),
+    z.number().min(0, "QTY harus >= 0"),
   ),
 });
 export type RMStockImportRowDTO = z.input<typeof RMStockImportRowSchema>;
@@ -36,7 +37,7 @@ export type RequestExecuteRMStockImportDTO = z.input<
 export const ParamRMStockImportSchema = z.object({
   import_id: z.string().guid("Import ID tidak valid"),
 });
-export type ParamRMStockImportDTO = z.input<typeof ParamRMStockImportSchema>;
+export type ParamRMStockImportDTO = z.infer<typeof ParamRMStockImportSchema>;
 
 export type RMStockImportPreviewRow = {
   barcode: string;

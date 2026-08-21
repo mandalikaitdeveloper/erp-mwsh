@@ -7,7 +7,7 @@ import {
 } from "@/features/activity-log/activity-log.schema";
 
 describe("QueryActivityLogSchema", () => {
-    it("coerces numeric strings and dates", () => {
+    it("parses numeric strings and converts dates", () => {
         const parsed = QueryActivityLogSchema.parse({
             page: "3",
             take: "10",
@@ -34,7 +34,7 @@ describe("QueryActivityLogSchema", () => {
 });
 
 describe("ResponseActivityLogSchema", () => {
-    it("coerces created_at from an ISO string", () => {
+    it("converts created_at from an ISO string", () => {
         const parsed = ResponseActivityLogSchema.parse({
             id: 1,
             email: "a@b.com",

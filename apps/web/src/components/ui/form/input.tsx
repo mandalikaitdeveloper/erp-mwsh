@@ -14,6 +14,7 @@ type PropsInputForm = {
     onToggleVisibility?: () => void;
     isVisible?: boolean;
     suffix?: React.ReactNode;
+    blankNumberValue?: null;
 };
 
 export function InputForm({
@@ -26,6 +27,7 @@ export function InputForm({
     onToggleVisibility,
     isVisible,
     suffix,
+    blankNumberValue,
     ...props
 }: React.ComponentProps<"input"> & PropsInputForm) {
     return (
@@ -49,7 +51,9 @@ export function InputForm({
                             value={field.value ?? ""}
                             onChange={(e) => {
                                 const val = e.target.value;
-                                const parsedValue = props.type === "number" ? (val === "" ? 0 : Number(val)) : val;
+                                const parsedValue = props.type === "number"
+                                    ? (val === "" ? (blankNumberValue === null ? null : 0) : Number(val))
+                                    : val;
                                 onChange(parsedValue);
                                 if (props.onChange) {
                                     props.onChange(e);

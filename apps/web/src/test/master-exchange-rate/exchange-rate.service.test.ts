@@ -33,7 +33,7 @@ describe("exchangeRateService", () => {
 });
 
 describe("ResponseExchangeRateSchema", () => {
-    it("parses the flamboyan shape (id + USD/CNY/EUR/JPY, coerces fetched_at)", () => {
+    it("parses the flamboyan shape (id + USD/CNY/EUR/JPY, converts fetched_at)", () => {
         const parsed = ResponseExchangeRateSchema.parse(sample);
         expect(parsed.id).toBe(sample.id);
         expect(parsed.rates).toEqual({ USD: 16250, CNY: 2240, EUR: 17600, JPY: 108 });

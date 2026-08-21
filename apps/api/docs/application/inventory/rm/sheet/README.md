@@ -113,6 +113,7 @@ flowchart TD
 
 ```ts
 // src/modules/application/inventory/rm/sheet/sheet.schema.ts
+import { z } from "zod";
 
 export const RMSheetSyncJobSchema = z.discriminatedUnion("action", [
     z.object({
@@ -135,7 +136,7 @@ export type RMSheetRecordSyncJobDTO = Exclude<
 export const ParamResyncRMSheetSchema = z.object({
     slug: z.string().min(1),
 });
-export type ParamResyncRMSheetDTO = z.input<typeof ParamResyncRMSheetSchema>;
+export type ParamResyncRMSheetDTO = z.infer<typeof ParamResyncRMSheetSchema>;
 
 // Response types (TS-only — no Zod runtime schema, consistent with FG reference)
 export type ResponseEnqueueRMSheetSyncDTO = {

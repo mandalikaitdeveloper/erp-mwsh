@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { zDate, zQueryNumber } from "../../../lib/boundary.js";
 
 const PeriodMonthSchema = z
   .string()
@@ -9,12 +10,12 @@ export const QueryRMStockSchema = z.object({
     search: z.string().trim().optional(),
     location_slug: z.string().optional(),
     period_month: PeriodMonthSchema.optional(),
-    page: z.coerce.number().int().min(1).default(1),
-    take: z.coerce.number().int().min(1).max(500).default(25),
+    page: zQueryNumber.pipe(z.number().int().min(1)).default(1),
+    take: zQueryNumber.pipe(z.number().int().min(1).max(500)).default(25),
     sortBy: z.enum(["barcode", "name", "updated_at"]).default("updated_at"),
     sortOrder: z.enum(["asc", "desc"]).default("desc"),
 });
-export type QueryRMStockDTO = z.input<typeof QueryRMStockSchema>;
+export type QueryRMStockDTO = z.infer<typeof QueryRMStockSchema>;
 
 // ─── Request: Adjust ───────────────────────────────────────────────────
 export const RequestAdjustRMStockSchema = z.object({
@@ -40,7 +41,7 @@ export const ResponseRMStockSchema = z.object({
             qty: z.number(),
         }),
     ),
-    updated_at: z.coerce.date().nullable(),
+    updated_at: zDate.nullable(),
 });
 export type ResponseRMStockDTO = z.infer<typeof ResponseRMStockSchema>;
 
@@ -57,14 +58,14 @@ export type ResponseRMStockListDTO = z.infer<typeof ResponseRMStockListSchema>;
 // ─── Query: Summary ─────────────────────────────────────────────────────
 export const QueryRMStockSummarySchema = z.object({
     search: z.string().trim().optional(),
-    page: z.coerce.number().int().min(1).default(1),
-    take: z.coerce.number().int().min(1).max(500).default(25),
+    page: zQueryNumber.pipe(z.number().int().min(1)).default(1),
+    take: zQueryNumber.pipe(z.number().int().min(1).max(500)).default(25),
     sortBy: z.enum(["barcode", "name"]).default("barcode"),
     sortOrder: z.enum(["asc", "desc"]).default("asc"),
     period_month: z.string().optional(),
     period_month_to: z.string().optional(),
 });
-export type QueryRMStockSummaryDTO = z.input<typeof QueryRMStockSummarySchema>;
+export type QueryRMStockSummaryDTO = z.infer<typeof QueryRMStockSummarySchema>;
 
 // ─── Response: Summary row (per SKU, 7 fixed month columns) ────────────
 export const ResponseRMStockSummarySchema = z.object({

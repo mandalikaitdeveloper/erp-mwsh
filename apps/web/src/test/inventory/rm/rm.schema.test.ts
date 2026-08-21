@@ -58,7 +58,7 @@ describe("ResponseRMSchema (slug-based flamboyan shape)", () => {
 });
 
 describe("QueryRMSchema", () => {
-    it("coerces string trash to boolean and caps take at 500", () => {
+    it("parses string trash as boolean and caps take at 500", () => {
         expect(QueryRMSchema.parse({ trash: "true" }).trash).toBe(true);
         expect(() => QueryRMSchema.parse({ take: 501 })).toThrow();
     });

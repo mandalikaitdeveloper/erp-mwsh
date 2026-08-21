@@ -204,18 +204,11 @@ export function OutletFormDialog({ open, onOpenChange, outlet, onSuccess }: Prop
                             className="h-[72px]"
                         />
 
-                        {/*
-                          Geo inputs are deliberately type="text" (inputMode="decimal"),
-                          NOT type="number". InputForm coerces an emptied number field to
-                          `0` before RHF sees it, which would defeat the schema's
-                          `emptyToNull` preprocess and persist 0 (a valid equator coord)
-                          for a blank field. Keeping them text lets the "" → null path run.
-                          Do not "fix" these to type="number".
-                        */}
                         <div className="grid grid-cols-2 gap-3">
                             <InputForm
-                                type="text"
-                                inputMode="decimal"
+                                type="number"
+                                step="any"
+                                blankNumberValue={null}
                                 control={form.control}
                                 name="latitude"
                                 label="LATITUDE (opsional)"
@@ -223,8 +216,9 @@ export function OutletFormDialog({ open, onOpenChange, outlet, onSuccess }: Prop
                                 error={form.formState.errors.latitude}
                             />
                             <InputForm
-                                type="text"
-                                inputMode="decimal"
+                                type="number"
+                                step="any"
+                                blankNumberValue={null}
                                 control={form.control}
                                 name="longitude"
                                 label="LONGITUDE (opsional)"

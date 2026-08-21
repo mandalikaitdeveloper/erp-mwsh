@@ -1,12 +1,13 @@
 import { z } from "zod";
 import { FGStatusEnumSchema } from "../../enums.js";
+import { zQueryNumber } from "../../lib/boundary.js";
 
 export const QueryForecastFgOptionSchema = z.object({
   search: z.string().trim().max(100).transform((value) => value || undefined).optional(),
-  page: z.coerce.number().int().min(1).default(1),
-  take: z.coerce.number().int().min(1).max(100).default(25),
+  page: zQueryNumber.pipe(z.number().int().min(1)).default(1),
+  take: zQueryNumber.pipe(z.number().int().min(1).max(100)).default(25),
 });
-export type QueryForecastFgOptionDTO = z.input<typeof QueryForecastFgOptionSchema>;
+export type QueryForecastFgOptionDTO = z.infer<typeof QueryForecastFgOptionSchema>;
 
 export const ResponseForecastFgOptionSchema = z.object({
   fg_slug: z.string().min(1).max(150),

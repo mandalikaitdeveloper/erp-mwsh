@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { zDate, zQueryNumber } from "../../lib/boundary.js";
 
 export const RequestPositionSchema = z.object({
   division_id: z
@@ -27,17 +28,12 @@ export type RequestPositionPermissionDTO = z.input<
 >;
 
 export const QueryPositionSchema = z.object({
-  page: z.coerce
-    .number({ message: "Halaman harus berupa angka" })
-    .int("Halaman harus berupa angka bulat")
-    .min(1, "Halaman minimal 1")
+  page: zQueryNumber
+    .pipe(z.number().int().min(1))
     .default(1)
     .optional(),
-  take: z.coerce
-    .number({ message: "Jumlah data harus berupa angka" })
-    .int("Jumlah data harus berupa angka bulat")
-    .min(1, "Jumlah data minimal 1")
-    .max(500, "Jumlah data maksimal 500")
+  take: zQueryNumber
+    .pipe(z.number().int().min(1).max(500))
     .default(20)
     .optional(),
   search: z.string({ message: "Pencarian harus berupa teks" }).optional(),
@@ -69,16 +65,16 @@ export const ResponsePositionSchema = RequestPositionSchema.extend({
   is_system: z.boolean(),
   permissions: z.array(z.string()),
   division: InlineDivisionSchema.nullable().optional(),
-  created_at: z.coerce.date(),
-  updated_at: z.coerce.date(),
-  deleted_at: z.coerce.date().nullable(),
+  created_at: zDate,
+  updated_at: zDate,
+  deleted_at: zDate.nullable(),
 });
 export type ResponsePositionDTO = z.infer<typeof ResponsePositionSchema>;
 
 export const ParamPositionSchema = z.object({
   id: z.string({ message: "ID wajib diisi" }).guid("ID posisi tidak valid"),
 });
-export type ParamPositionDTO = z.input<typeof ParamPositionSchema>;
+export type ParamPositionDTO = z.infer<typeof ParamPositionSchema>;
 
 export const ResponsePositionListSchema = z.object({
   items: z.array(ResponsePositionSchema),

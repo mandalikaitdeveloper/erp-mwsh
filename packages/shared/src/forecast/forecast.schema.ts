@@ -4,8 +4,9 @@ import {
   ForecastStatusEnumSchema,
   ForecastTrendEnumSchema,
 } from "../enums.js";
+import { zDate, zQueryNumber } from "../lib/boundary.js";
 
-const Decimal18x2Schema = z.coerce.number()
+const Decimal18x2Schema = z.number()
   .finite()
   .min(0)
   .max(Number.MAX_SAFE_INTEGER / 100)
@@ -20,15 +21,15 @@ export const RequestForecastSchema = z.object({
     .min(1)
     .max(500)
     .optional(),
-  start_month: z.coerce.number().int().min(1).max(12).optional(),
-  start_year: z.coerce.number().int().min(2000).max(2100).optional(),
-  horizon: z.coerce.number().int().min(1).max(12).optional(),
+  start_month: z.number().int().min(1).max(12).optional(),
+  start_year: z.number().int().min(2000).max(2100).optional(),
+  horizon: z.number().int().min(1).max(12).optional(),
   model_used: ForecastModelEnumSchema.optional(),
-  month: z.coerce.number().int().min(1).max(12).optional(),
-  year: z.coerce.number().int().min(2000).max(2100).optional(),
+  month: z.number().int().min(1).max(12).optional(),
+  year: z.number().int().min(2000).max(2100).optional(),
   final_forecast: Decimal18x2Schema.optional(),
-  additional_ratio: z.coerce.number().min(-100).max(999.99).optional(),
-  add_ss_ratio: z.coerce.number().min(-100).max(999.99).optional(),
+  additional_ratio: z.number().min(-100).max(999.99).optional(),
+  add_ss_ratio: z.number().min(-100).max(999.99).optional(),
 });
 export type RequestForecastDTO = z.input<typeof RequestForecastSchema>;
 
@@ -42,20 +43,20 @@ export const QueryForecastSchema = z.object({
   status: ForecastStatusEnumSchema.optional(),
   sortBy: z.enum(["code", "need_produce"]).optional(),
   sortOrder: z.enum(["asc", "desc"]).optional(),
-  page: z.coerce.number().int().positive().optional(),
-  take: z.coerce.number().int().positive().max(500).optional(),
-  horizon: z.coerce.number().int().min(1).max(12).optional(),
-  start_month: z.coerce.number().int().min(1).max(12).optional(),
-  start_year: z.coerce.number().int().min(2000).max(2100).optional(),
-  month: z.coerce.number().int().min(1).max(12).optional(),
-  year: z.coerce.number().int().min(2000).max(2100).optional(),
+  page: zQueryNumber.pipe(z.number().int().positive()).optional(),
+  take: zQueryNumber.pipe(z.number().int().positive().max(500)).optional(),
+  horizon: zQueryNumber.pipe(z.number().int().min(1).max(12)).optional(),
+  start_month: zQueryNumber.pipe(z.number().int().min(1).max(12)).optional(),
+  start_year: zQueryNumber.pipe(z.number().int().min(2000).max(2100)).optional(),
+  month: zQueryNumber.pipe(z.number().int().min(1).max(12)).optional(),
+  year: zQueryNumber.pipe(z.number().int().min(2000).max(2100)).optional(),
 });
-export type QueryForecastDTO = z.input<typeof QueryForecastSchema>;
+export type QueryForecastDTO = z.infer<typeof QueryForecastSchema>;
 
 export const ParamForecastSchema = z.object({
   fg_slug: z.string().trim().min(1).max(150),
 });
-export type ParamForecastDTO = z.input<typeof ParamForecastSchema>;
+export type ParamForecastDTO = z.infer<typeof ParamForecastSchema>;
 
 
 
@@ -86,7 +87,7 @@ const forecastSafetyStockSummarySchema = z.object({
   safety_stock_quantity: z.number().nullable(),
   safety_stock_ratio: z.number().nullable(),
   mean_absolute_error: z.number().nullable(),
-  last_updated: z.coerce.date().nullable(),
+  last_updated: zDate.nullable(),
 });
 
 export const ResponseForecastSchema = z.object({

@@ -70,7 +70,7 @@ export function CreateRMBody({
                 </div>
                 <div className="grid grid-cols-3 gap-3">
                     <Field label="Min Stock">
-                        <Input type="number" step="0.01" {...form.register("min_stock")} />
+                        <Input type="number" step="0.01" {...form.register("min_stock", { setValueAs: (value) => value === "" ? null : Number(value) })} />
                     </Field>
                     <EnhancedCreatableCombobox
                         required
@@ -103,7 +103,7 @@ export function CreateRMBody({
                         min={0}
                         max={99.99}
                         placeholder="Default 1.65"
-                        {...form.register("z_value")}
+                        {...form.register("z_value", { setValueAs: (value) => value === "" ? null : Number(value) })}
                     />
                 </Field>
                 <div className="flex items-center gap-2">

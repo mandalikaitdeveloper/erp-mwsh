@@ -19,6 +19,7 @@ Exit code 1 if any `error`-severity violation; `warn` never fails.
 | R006 | error | *.route.ts has a default export |
 | R007 | warn  | single update/delete/upsert needs try/catch (P2025/P2002) |
 | R008 | warn  | Exported function return type in `src/modules/**` uses `unknown` — use specific DTO instead |
+| R009 | error | No Zod-import `z.coerce.*` in any production `src/**/*.{ts,tsx}` file — strict contract; tests and generated files are excluded |
 
 Each rule lives in `scripts/conventions/<id>-*.ts` and is registered in
 `scripts/conventions/index.ts`. Add a rule: create the file, register it, add
@@ -34,6 +35,19 @@ a unit test under `src/test/conventions/`.
   declaration, e.g. auth). R002/R003/R007 use it so neither style is missed.
 - R003/R007 are heuristics: they match call receivers starting with `prisma`
   or `tx`. Acceptable for a lint; tighten only if false positives appear.
+
+## Frontend mirror
+
+`apps/web` runs the same linter shape with frontend rule **F007** (Zod-import
+`z.coerce.*` forbidden in every production `src/**/*.{ts,tsx}` file, including
+inline schemas in routes/components/helpers and FE-only `.extend()` schemas) — registered in
+`apps/web/scripts/conventions/`. `@erp/shared` (the contract source) is gated by
+**R009** in `packages/shared/scripts/conventions/`. All three are `error`
+severity and run inside their package `gate`.
+
+R009/F007 recognize named/aliased and namespace imports from `zod`, plus both
+`z.coerce` and `z["coerce"]`. They ignore unrelated `object.coerce`. Scope excludes
+`src/test/**`, `*.test.*`, `*.spec.*`, `*.gen.*`, `generated/`, and declaration files.
 
 ## Exceptions
 

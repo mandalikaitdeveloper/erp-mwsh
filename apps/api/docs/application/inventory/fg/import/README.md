@@ -171,6 +171,8 @@ export const FG_SHEET_HEADERS = [
 ### 3.2 Row Schema
 
 ```ts
+import { sanitizeNumber } from "../../../lib/sanitize-number.js";
+
 export const FGImportRowSchema = z.object({
     [FG_IMPORT_HEADERS.slug]: z.preprocess(
         sanitizeString,
@@ -191,7 +193,7 @@ export const FGImportRowSchema = z.object({
     ),
     [FG_IMPORT_HEADERS.size]: z.preprocess(
         sanitizeNumber,
-        z.coerce.number().int().min(1, "SIZE minimal 1"),
+        z.number().int().min(1, "SIZE minimal 1"),
     ),
     [FG_IMPORT_HEADERS.uom]: z.preprocess(
         sanitizeString,
@@ -199,19 +201,19 @@ export const FGImportRowSchema = z.object({
     ),
     [FG_IMPORT_HEADERS.distribution]: z.preprocess(
         sanitizeNumber,
-        z.coerce.number().min(0).optional().default(0),
+        z.number().min(0).optional().default(0),
     ),
     [FG_IMPORT_HEADERS.safety]: z.preprocess(
         sanitizeNumber,
-        z.coerce.number().min(0).optional().default(0),
+        z.number().min(0).optional().default(0),
     ),
     [FG_IMPORT_HEADERS.zValue]: z.preprocess(
         sanitizeNumber,
-        z.coerce.number().min(0).optional(),
+        z.number().min(0).optional(),
     ),
     [FG_IMPORT_HEADERS.leadTime]: z.preprocess(
         sanitizeNumber,
-        z.coerce.number().int().min(1).optional(),
+        z.number().int().min(1).optional(),
     ),
 });
 export type FGImportRowDTO = z.input<typeof FGImportRowSchema>;
@@ -260,7 +262,7 @@ export type ResponseFGImportDTO = z.infer<typeof ResponseFGImportSchema>;
 export const ParamFGImportSchema = z.object({
     import_id: z.string().guid("Import ID tidak valid"),
 });
-export type ParamFGImportDTO = z.input<typeof ParamFGImportSchema>;
+export type ParamFGImportDTO = z.infer<typeof ParamFGImportSchema>;
 
 // Query — N/A (tidak ada list endpoint)
 ```

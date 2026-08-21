@@ -112,20 +112,21 @@ stateDiagram-v2
 ```ts
 import { z } from "zod";
 import { FGStatus, GENDER } from "@prisma/client";
+import { zDate, zQueryBool, zQueryNumber } from "../../lib/boundary.js";
 
 export const RequestFGSchema = z.object({
     code:                    z.string().min(1).max(100),
     name:                    z.string().min(1).max(100),
-    size:                    z.coerce.number().int().min(1),
+    size:                    z.number().int().min(1),
     gender:                  z.nativeEnum(GENDER).default("UNISEX"),
     status:                  z.nativeEnum(FGStatus).default("ACTIVE"),
     category:                z.string().min(1),
     unit:                    z.string().min(1).default("PCS"),
     description:             z.string().optional(),
-    z_value:                 z.coerce.number().positive().default(1.65),
-    lead_time:               z.coerce.number().int().min(0).default(14),
-    distribution_percentage: z.coerce.number().min(0).max(100).default(0),
-    safety_percentage:       z.coerce.number().min(0).max(100).default(0),
+    z_value:                 z.number().positive().default(1.65),
+    lead_time:               z.number().int().min(0).default(14),
+    distribution_percentage: z.number().min(0).max(100).default(0),
+    safety_percentage:       z.number().min(0).max(100).default(0),
 });
 export type RequestFGDTO = z.input<typeof RequestFGSchema>;
 
@@ -140,9 +141,9 @@ export const ResponseFGSchema = z.object({
     unit:        z.string().nullable(),
     description: z.string().nullable(),
     updated_by:  z.string().nullable(),
-    created_at:  z.string().datetime(),
-    updated_at:  z.string().datetime(),
-    deleted_at:  z.string().datetime().nullable(),
+    created_at:  zDate,
+    updated_at:  zDate,
+    deleted_at:  zDate.nullable(),
     forecast_param: z.object({
         z_value:                 z.number(),
         lead_time:               z.number(),
@@ -153,24 +154,24 @@ export const ResponseFGSchema = z.object({
 export type ResponseFGDTO = z.infer<typeof ResponseFGSchema>;
 
 export const QueryFGSchema = z.object({
-    category_id: z.coerce.number().int().positive().optional(),
-    size_id:     z.coerce.number().int().positive().optional(),
-    unit_id:     z.coerce.number().int().positive().optional(),
+    category_id: zQueryNumber.pipe(z.number().int().positive()).optional(),
+    size_id:     zQueryNumber.pipe(z.number().int().positive()).optional(),
+    unit_id:     zQueryNumber.pipe(z.number().int().positive()).optional(),
     gender:      z.nativeEnum(GENDER).optional(),
     status:      z.nativeEnum(FGStatus).optional(),
-    trash:       z.coerce.boolean().optional(),
-    page:        z.coerce.number().int().min(1).default(1),
-    take:        z.coerce.number().int().min(1).max(100).default(20),
+    trash:       zQueryBool.optional(),
+    page:        zQueryNumber.pipe(z.number().int().min(1)).default(1),
+    take:        zQueryNumber.pipe(z.number().int().min(1).max(100)).default(20),
     search:      z.string().optional(),
     sortBy:      z.enum(["name", "code", "created_at", "updated_at"]).default("updated_at"),
     sortOrder:   z.enum(["asc", "desc"]).default("desc"),
 });
-export type QueryFGDTO = z.input<typeof QueryFGSchema>;
+export type QueryFGDTO = z.infer<typeof QueryFGSchema>;
 
 export const ParamFGSchema = z.object({
     slug: z.string().min(1),
 });
-export type ParamFGDTO = z.input<typeof ParamFGSchema>;
+export type ParamFGDTO = z.infer<typeof ParamFGSchema>;
 
 ```
 
@@ -205,9 +206,9 @@ export type ParamFGDTO = z.input<typeof ParamFGSchema>;
 | `unit` | `string` | ✅ | Nama unit (bukan ID) |
 | `description` | `string` | ✅ | |
 | `updated_by` | `string` | ✅ | Email aktor terakhir mutasi |
-| `created_at` | `string (ISO 8601)` | ❌ | |
-| `updated_at` | `string (ISO 8601)` | ❌ | |
-| `deleted_at` | `string (ISO 8601)` | ✅ | Non-null = di trash |
+| `created_at` | `Date` | ❌ | ISO 8601 pada wire, diparse oleh `zDate` |
+| `updated_at` | `Date` | ❌ | ISO 8601 pada wire, diparse oleh `zDate` |
+| `deleted_at` | `Date` | ✅ | Non-null = di trash; diparse oleh `zDate` |
 | `forecast_param` | `object\|null` | ✅ | `null` jika tidak punya perm `inventory:fg-forecast:read` |
 | `forecast_param.z_value` | `number` | — | |
 | `forecast_param.lead_time` | `number` | — | Hari |

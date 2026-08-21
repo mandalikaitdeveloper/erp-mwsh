@@ -1,4 +1,8 @@
 import { describe, test, expect, beforeEach, afterEach } from "bun:test";
+import {
+    QueryFGStockSchema,
+    QueryFGStockSummarySchema,
+} from "@erp/shared/inventory/fg/stock/stock.schema";
 import prisma from "../../../../config/prisma.js";
 import * as stockService from "../../../../modules/application/inventory/fg/stock/stock.service.js";
 
@@ -42,7 +46,7 @@ afterEach(async () => {
 
 describe("stockService.list", () => {
     test("returns empty list when no FG exist", async () => {
-        const result = await stockService.list({ page: 1, take: 25 });
+        const result = await stockService.list(QueryFGStockSchema.parse({ page: 1, take: 25 }));
         expect(result.items).toEqual([]);
         expect(result.total).toBe(0);
         expect(result.page).toBe(1);
@@ -72,7 +76,7 @@ describe("stockService.list", () => {
             },
         });
 
-        const result = await stockService.list({ page: 1, take: 25 });
+        const result = await stockService.list(QueryFGStockSchema.parse({ page: 1, take: 25 }));
         expect(result.items.length).toBeGreaterThanOrEqual(1);
         const item = result.items.find((i) => i.code === "STK-TEST-FG-001");
         expect(item).toBeDefined();
@@ -90,10 +94,10 @@ describe("stockService.list", () => {
             },
         });
 
-        const result = await stockService.list({ search: "STK-TEST-SRCH", page: 1, take: 25 });
+        const result = await stockService.list(QueryFGStockSchema.parse({ search: "STK-TEST-SRCH", page: 1, take: 25 }));
         expect(result.items.some((i) => i.code === "STK-TEST-SRCH")).toBe(true);
 
-        const noMatch = await stockService.list({ search: "ZZZZNOMATCH", page: 1, take: 25 });
+        const noMatch = await stockService.list(QueryFGStockSchema.parse({ search: "ZZZZNOMATCH", page: 1, take: 25 }));
         expect(noMatch.items).toEqual([]);
     });
 
@@ -112,7 +116,7 @@ describe("stockService.list", () => {
             data: { fg_id: fg.id, location_id: wh.id, period_month: periodMonth, qty: 30, qty_before: 0, updated_by: ACTOR },
         });
 
-        const result = await stockService.list({ location_slug: "stk-test-wh-fg", page: 1, take: 25 });
+        const result = await stockService.list(QueryFGStockSchema.parse({ location_slug: "stk-test-wh-fg", page: 1, take: 25 }));
         expect(result.items.length).toBeGreaterThanOrEqual(1);
         expect(result.items[0]!.code).toBe("STK-TEST-LOC");
     });
@@ -135,7 +139,7 @@ describe("stockService.list", () => {
             },
         });
 
-        const asc = await stockService.list({ sortBy: "name", sortOrder: "asc", page: 1, take: 25 });
+        const asc = await stockService.list(QueryFGStockSchema.parse({ sortBy: "name", sortOrder: "asc", page: 1, take: 25 }));
         const names = asc.items.filter((i) => i.code.startsWith("STK-TEST-")).map((i) => i.name);
         expect(names).toEqual(["AAA FG", "BBB FG"]);
     });
@@ -144,7 +148,7 @@ describe("stockService.list", () => {
 describe("stockService.summary", () => {
     test("returns empty items when no stock exists", async () => {
         await prisma.fGStock.deleteMany();
-        const result = await stockService.summary({ page: 1, take: 25 });
+        const result = await stockService.summary(QueryFGStockSummarySchema.parse({ page: 1, take: 25 }));
         expect(result.items).toEqual([]);
         expect(result.total).toBe(0);
     });
@@ -171,7 +175,7 @@ describe("stockService.summary", () => {
         await prisma.fGStock.create({ data: { fg_id: fg1.id, location_id: wh.id, period_month: periodMonth, qty: 10, qty_before: 0, updated_by: ACTOR } });
         await prisma.fGStock.create({ data: { fg_id: fg2.id, location_id: wh.id, period_month: periodMonth, qty: 20, qty_before: 0, updated_by: ACTOR } });
 
-        const result = await stockService.summary({ page: 1, take: 25 });
+        const result = await stockService.summary(QueryFGStockSummarySchema.parse({ page: 1, take: 25 }));
         expect(result.total).toBe(2);
         const item1 = result.items.find((i) => i.code === "STK-TEST-SUM1");
         expect(item1).toBeDefined();

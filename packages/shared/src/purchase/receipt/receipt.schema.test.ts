@@ -49,6 +49,16 @@ describe("Purchase Receipt shared contract", () => {
     }).success).toBe(false);
   });
 
+  test("rejects string numeric inputs in request body", () => {
+    expect(RequestPurchaseReceiptSchema.safeParse({
+      expected_version: "3",
+      idempotency_key: "4f42e875-6912-4239-a98e-e589e9240564",
+      warehouse_slug: "gudang-rm",
+      receipt_date: "2026-08-11",
+      items: [{ po_item_slug: "po-item-a", qty: "10" }],
+    }).success).toBe(false);
+  });
+
   test("derives a full-line reversal request", () => {
     const reverse = RequestPurchaseReceiptSchema.pick({
       expected_version: true,

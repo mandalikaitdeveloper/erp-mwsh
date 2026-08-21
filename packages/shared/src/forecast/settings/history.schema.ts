@@ -6,6 +6,7 @@ import {
   ForecastHistoryActionEnumSchema,
   ForecastHistoryEntityEnumSchema,
 } from "../../enums.js";
+import { zDate, zQueryNumber } from "../../lib/boundary.js";
 
 const calendarDateSchema = z
   .string()
@@ -84,7 +85,7 @@ export const ResponseForecastHistorySchema = z.object({
   group_id: z.guid().nullable(),
   actor_email: z.string(),
   reason: z.string().nullable(),
-  created_at: z.coerce.date(),
+  created_at: zDate,
 });
 export type ResponseForecastHistoryDTO = z.infer<typeof ResponseForecastHistorySchema>;
 
@@ -96,8 +97,8 @@ export const QueryForecastHistorySchema = z
     actor: z.string().trim().max(150).optional(),
     start_date: calendarDateSchema.optional(),
     end_date: calendarDateSchema.optional(),
-    page: z.coerce.number().int().min(1).default(1),
-    take: z.coerce.number().int().min(1).max(100).default(25),
+    page: zQueryNumber.pipe(z.number().int().min(1)).default(1),
+    take: zQueryNumber.pipe(z.number().int().min(1).max(100)).default(25),
   })
   .strict()
   .superRefine((value, ctx) => {
@@ -105,7 +106,7 @@ export const QueryForecastHistorySchema = z
       ctx.addIssue({ code: "custom", message: "start_date tidak boleh setelah end_date" });
     }
   });
-export type QueryForecastHistoryDTO = z.input<typeof QueryForecastHistorySchema>;
+export type QueryForecastHistoryDTO = z.infer<typeof QueryForecastHistorySchema>;
 
 export const RequestForecastHistoryClearSchema = z.discriminatedUnion("mode", [
   z.object({ mode: z.literal("olderThan"), days: z.number().int().min(1, "days minimal 1") }),

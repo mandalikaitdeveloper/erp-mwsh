@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { zDate, zQueryNumber } from "../../../lib/boundary.js";
 
 const PeriodMonthSchema = z
   .string()
@@ -9,12 +10,12 @@ export const QueryFGStockSchema = z.object({
   search: z.string().trim().optional(),
   location_slug: z.string().optional(),
   period_month: PeriodMonthSchema.optional(),
-  page: z.coerce.number().int().min(1).default(1),
-  take: z.coerce.number().int().min(1).max(500).default(25),
+  page: zQueryNumber.pipe(z.number().int().min(1)).default(1),
+  take: zQueryNumber.pipe(z.number().int().min(1).max(500)).default(25),
   sortBy: z.enum(["code", "name", "updated_at"]).default("updated_at"),
   sortOrder: z.enum(["asc", "desc"]).default("desc"),
 });
-export type QueryFGStockDTO = z.input<typeof QueryFGStockSchema>;
+export type QueryFGStockDTO = z.infer<typeof QueryFGStockSchema>;
 
 // ─── Request: Adjust ───────────────────────────────────────────────────
 export const RequestAdjustFGStockSchema = z.object({
@@ -42,7 +43,7 @@ export const ResponseFGStockSchema = z.object({
       qty: z.number().int(),
     }),
   ),
-  updated_at: z.coerce.date().nullable(),
+  updated_at: zDate.nullable(),
 });
 export type ResponseFGStockDTO = z.infer<typeof ResponseFGStockSchema>;
 
@@ -59,14 +60,14 @@ export type ResponseFGStockListDTO = z.infer<typeof ResponseFGStockListSchema>;
 // ─── Query: Summary ─────────────────────────────────────────────────────
 export const QueryFGStockSummarySchema = z.object({
   search: z.string().trim().optional(),
-  page: z.coerce.number().int().min(1).default(1),
-  take: z.coerce.number().int().min(1).max(500).default(25),
+  page: zQueryNumber.pipe(z.number().int().min(1)).default(1),
+  take: zQueryNumber.pipe(z.number().int().min(1).max(500)).default(25),
   sortBy: z.enum(["code", "name"]).default("code"),
   sortOrder: z.enum(["asc", "desc"]).default("asc"),
   period_month: z.string().optional(),
   period_month_to: z.string().optional(),
 });
-export type QueryFGStockSummaryDTO = z.input<typeof QueryFGStockSummarySchema>;
+export type QueryFGStockSummaryDTO = z.infer<typeof QueryFGStockSummarySchema>;
 
 // ─── Response: Summary row (per SKU, 7 fixed month columns) ────────────
 export const ResponseFGStockSummarySchema = z.object({

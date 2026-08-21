@@ -27,17 +27,17 @@ describe("RequestWarehouseSchema", () => {
         expect(() => RequestWarehouseSchema.parse({ name: "A", type: ["RAW_MATERIAL"] })).toThrow();
     });
 
-    it("coerces a blank address to null (never persists an empty string)", () => {
+    it("normalizes a blank address to null (never persists an empty string)", () => {
         const parsed = RequestWarehouseSchema.parse({ name: "Gudang A", type: ["RAW_MATERIAL"], address: "   " });
         expect(parsed.address).toBeNull();
     });
 
-    it("coerces blank latitude/longitude to null — NOT 0 (equator is a real coord)", () => {
+    it("accepts null latitude/longitude for blank optional form fields", () => {
         const parsed = RequestWarehouseSchema.parse({
             name: "Gudang A",
             type: ["RAW_MATERIAL"],
-            latitude: "",
-            longitude: "",
+            latitude: null,
+            longitude: null,
         });
         expect(parsed.latitude).toBeNull();
         expect(parsed.longitude).toBeNull();
@@ -47,37 +47,37 @@ describe("RequestWarehouseSchema", () => {
         const parsed = RequestWarehouseSchema.parse({
             name: "Gudang A",
             type: ["RAW_MATERIAL"],
-            latitude: "0",
+            latitude: 0,
         });
         expect(parsed.latitude).toBe(0);
     });
 
-    it("coerces a numeric-string latitude to a number", () => {
-        const parsed = RequestWarehouseSchema.parse({
+    it("rejects numeric-string latitude at the Request JSON boundary", () => {
+        const parsed = RequestWarehouseSchema.safeParse({
             name: "Gudang A",
             type: ["RAW_MATERIAL"],
             latitude: "-6.2088",
         });
-        expect(parsed.latitude).toBeCloseTo(-6.2088);
+        expect(parsed.success).toBe(false);
     });
 
     it("rejects out-of-range coordinates", () => {
         expect(() =>
-            RequestWarehouseSchema.parse({ name: "Gudang A", type: ["RAW_MATERIAL"], latitude: "91" }),
+            RequestWarehouseSchema.parse({ name: "Gudang A", type: ["RAW_MATERIAL"], latitude: 91 }),
         ).toThrow();
         expect(() =>
-            RequestWarehouseSchema.parse({ name: "Gudang A", type: ["RAW_MATERIAL"], longitude: "181" }),
+            RequestWarehouseSchema.parse({ name: "Gudang A", type: ["RAW_MATERIAL"], longitude: 181 }),
         ).toThrow();
     });
 });
 
 describe("QueryWarehouseSchema", () => {
-    it("coerces the trash string 'true' to a boolean", () => {
+    it("parses the trash string 'true' as a boolean", () => {
         expect(QueryWarehouseSchema.parse({ trash: "true" }).trash).toBe(true);
         expect(QueryWarehouseSchema.parse({ trash: "false" }).trash).toBe(false);
     });
 
-    it("coerces numeric page/take strings", () => {
+    it("parses numeric page/take strings", () => {
         const parsed = QueryWarehouseSchema.parse({ page: "2", take: "50" });
         expect(parsed.page).toBe(2);
         expect(parsed.take).toBe(50);
@@ -93,7 +93,7 @@ describe("QueryWarehouseSchema", () => {
 });
 
 describe("ResponseWarehouseSchema", () => {
-    it("parses a full BE row and coerces ISO date strings", () => {
+    it("parses a full BE row and converts ISO date strings", () => {
         const parsed = ResponseWarehouseSchema.parse({
             slug: "gudang-pusat",
             name: "Gudang Pusat",

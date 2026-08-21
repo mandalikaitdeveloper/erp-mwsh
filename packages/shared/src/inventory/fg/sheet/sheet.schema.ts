@@ -13,7 +13,7 @@ export type ResyncAllProgress = { synced: number; total: number; percent: number
 export const ParamResyncFGSheetSchema = z.object({
   slug: z.string().min(1),
 });
-export type ParamResyncFGSheetDTO = z.input<typeof ParamResyncFGSheetSchema>;
+export type ParamResyncFGSheetDTO = z.infer<typeof ParamResyncFGSheetSchema>;
 
 export const ResponseEnqueueFGSheetSyncSchema = z.object({
   fgId: z.string(),

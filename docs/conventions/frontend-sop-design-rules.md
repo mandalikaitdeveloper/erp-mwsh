@@ -47,6 +47,21 @@ and commit gate are the same rule.
 ### Violation = code-review rejection
 Any PR that adds a local `z.object(...)` for a schema that exists (or should exist) in `@erp/shared` will be rejected at review. If you find existing mirrors (17 detected as of July 2026), flag them for migration — do NOT add new ones.
 
+### NO `z.coerce.*` — strict contract, FE converts at the form boundary **(F007, BLOCKING, machine-gated)**
+- `z.coerce.number()` / `.boolean()` / `.date()` (and any `z.coerce.*`) is **FORBIDDEN** across
+  all production TS/TSX.
+- Machine gate: `apps/web/scripts/conventions/f007-no-coerce.ts` (F007, `error`) runs in the FE `gate`;
+  the shared contract is gated by R009 in `packages/shared/scripts/conventions/`.
+- JSON Request DTOs use `z.input`; numeric/boolean fields stay strict `z.number()` / `z.boolean()`.
+- Query and Param DTOs use validated output via `z.infer`; URL conversion uses shared
+  `zQueryNumber` / `zQueryBool`, not raw `transform(Number)` examples.
+- Response DTOs use `z.infer`; date fields use shared `zDate`, which accepts native `Date` or a
+  validated ISO date/date-time wire string and outputs `Date`.
+- FE forms must convert strings→numbers/booleans **before** `apiFetch` (e.g. `valueAsNumber`,
+  `Number()`); the request body sent to the API is already strictly typed, so the schema stays strict.
+- Do NOT re-introduce coerce in FE-only schemas to "fix" a form value — convert at the form/input
+  boundary instead. See `backend-schema-dto` "Strict Schemas — NO `z.coerce()`".
+
 ## Cross-feature imports (frontend-dev-flow)
 - No cross-feature `.service.ts` import. Cross-feature `.queries.ts`/hook/type import is fine (DRY-mandated reuse — see `frontend-query-hooks`). **(FS1)**
 
@@ -66,6 +81,7 @@ Any PR that adds a local `z.object(...)` for a schema that exists (or should exi
 | Component ≤400 lines (F003, advisory) | | |
 | useMutation explicit generic (F004) | | |
 | No schema mirror — import from @erp/shared (F005, BLOCKING) | | |
+| No z.coerce.* — strict contract, FE converts at form boundary (F007, BLOCKING) | | |
 | No cross-feature .service.ts import (FS1) | | |
 | Layer direction (FL1-FL3) | | |
 | Leaf-prefix naming (FN1) | | |

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { zDate, zQueryNumber } from "../lib/boundary.js";
 import { STATUS } from "../enums.js";
 
 export const RequestUserSchema = z.object({
@@ -56,8 +57,8 @@ export const ResponseUserSchema = z.object({
     phone: z.string().nullable(),
     whatsapp: z.string().nullable(),
   }),
-  created_at: z.coerce.date(),
-  updated_at: z.coerce.date(),
+  created_at: zDate,
+  updated_at: zDate,
 });
 export type ResponseUserDTO = z.infer<typeof ResponseUserSchema>;
 
@@ -70,23 +71,18 @@ export const QueryUserSchema = z.object({
   status: z
     .enum(STATUS, { message: "Status tidak valid" })
     .optional(),
-  page: z.coerce
-    .number({ message: "Halaman harus berupa angka" })
-    .int("Halaman harus berupa angka bulat")
-    .min(1, "Halaman minimal 1")
+  page: zQueryNumber
+    .pipe(z.number().int().min(1))
     .default(1)
     .optional(),
-  take: z.coerce
-    .number({ message: "Jumlah data harus berupa angka" })
-    .int("Jumlah data harus berupa angka bulat")
-    .min(1, "Jumlah data minimal 1")
-    .max(500, "Jumlah data maksimal 500")
+  take: zQueryNumber
+    .pipe(z.number().int().min(1).max(500))
     .default(20)
     .optional(),
 });
-export type QueryUserDTO = z.input<typeof QueryUserSchema>;
+export type QueryUserDTO = z.infer<typeof QueryUserSchema>;
 
 export const ParamUserSchema = z.object({
   id: z.guid({ message: "ID harus berupa teks" }),
 });
-export type ParamUserDTO = z.input<typeof ParamUserSchema>;
+export type ParamUserDTO = z.infer<typeof ParamUserSchema>;

@@ -3,7 +3,7 @@ import { z } from "zod";
 export const ParamSupplierSheetSchema = z.object({
   slug: z.string().trim().min(1, "Slug supplier tidak valid"),
 });
-export type ParamSupplierSheetDTO = z.input<typeof ParamSupplierSheetSchema>;
+export type ParamSupplierSheetDTO = z.infer<typeof ParamSupplierSheetSchema>;
 
 export type SupplierResyncAllProgress = {
   synced: number;

@@ -1,11 +1,12 @@
 import { z } from "zod";
+import { zQueryNumber } from "../../lib/boundary.js";
 
 export const QueryUnitSchema = z.object({
   search: z.string().trim().optional(),
-  page: z.coerce.number().int().min(1).default(1).optional(),
-  take: z.coerce.number().int().min(1).max(500).default(20).optional(),
+  page: zQueryNumber.pipe(z.number().int().min(1)).default(1).optional(),
+  take: zQueryNumber.pipe(z.number().int().min(1).max(500)).default(20).optional(),
 });
-export type QueryUnitDTO = z.input<typeof QueryUnitSchema>;
+export type QueryUnitDTO = z.infer<typeof QueryUnitSchema>;
 
 export const ResponseUnitSchema = z.object({
   id: z.number().int().positive(),
@@ -15,7 +16,7 @@ export const ResponseUnitSchema = z.object({
 export type ResponseUnitDTO = z.infer<typeof ResponseUnitSchema>;
 
 export const RequestUnitParamSchema = z.object({
-  id: z.coerce.number().int().positive(),
+  id: zQueryNumber.pipe(z.number().int().positive()),
 });
 export type RequestUnitParamDTO = z.infer<typeof RequestUnitParamSchema>;
 

@@ -1,28 +1,45 @@
 import { z } from "zod";
+import { zDate, zQueryNumber, zQueryBool } from "../../lib/boundary.js";
 import {
   PurchaseOrderSource,
   PurchaseOrderStatus,
   PurchaseReceiptType,
   SupplierCurrency,
 } from "../../enums.js";
-import {
-  PurchaseExchangeRateSchema,
-  PurchaseQuantitySchema,
-} from "../validators.js";
+export const PurchaseQuantitySchema = z
+  .number()
+  .finite()
+  .min(0.01)
+  .max(1_000_000_000)
+  .refine(
+    (value) => Math.abs(value * 100 - Math.round(value * 100)) < 1e-8,
+    "Maksimal 2 angka desimal",
+  );
+
+export const PurchaseExchangeRateSchema = z
+  .number()
+  .finite()
+  .min(0.000001)
+  .max(1_000_000)
+  .refine(
+    (value) =>
+      Math.abs(value * 1_000_000 - Math.round(value * 1_000_000)) < 1e-6,
+    "Maksimal 6 angka desimal",
+  );
 
 const PurchaseOrderItemInputSchema = z.object({
   item_slug: z.string().trim().min(1).max(255).optional(),
   rm_slug: z.string().trim().min(1).max(255),
   ordered_qty: PurchaseQuantitySchema,
-  manual_qty: z.coerce.number().min(0).max(1_000_000_000),
+  manual_qty: z.number().min(0).max(1_000_000_000),
   unit_price: PurchaseQuantitySchema,
-  expected_delivery_date: z.coerce.date().nullable().optional(),
+  expected_delivery_date: zDate.nullable().optional(),
   notes: z.string().trim().max(1_000).nullable().optional(),
   override_reason: z.string().trim().min(1).max(500).nullable().optional(),
   allocations: z
     .array(
       z.object({
-        work_order_id: z.coerce.number().int().positive(),
+        work_order_id: z.number().int().positive(),
         allocated_qty: PurchaseQuantitySchema,
       }),
     )
@@ -35,23 +52,23 @@ const PurchaseOrderCancellationSchema = z.object({
   allocation_cancellations: z
     .array(
       z.object({
-        work_order_id: z.coerce.number().int().positive(),
+        work_order_id: z.number().int().positive(),
         cancel_qty: PurchaseQuantitySchema,
       }),
     )
     .max(100),
-  manual_cancel_qty: z.coerce.number().finite().min(0).max(1_000_000_000),
+  manual_cancel_qty: z.number().finite().min(0).max(1_000_000_000),
 });
 
 export const RequestPurchaseOrderSchema = z.object({
   supplier_slug: z.string().trim().min(1).max(255).optional(),
-  po_date: z.coerce.date().optional(),
-  expected_delivery_date: z.coerce.date().nullable().optional(),
+  po_date: zDate.optional(),
+  expected_delivery_date: zDate.nullable().optional(),
   currency: z.enum(SupplierCurrency).optional(),
   exchange_rate: PurchaseExchangeRateSchema.optional(),
-  exchange_rate_date: z.coerce.date().nullable().optional(),
+  exchange_rate_date: zDate.nullable().optional(),
   notes: z.string().trim().max(2_000).nullable().optional(),
-  expected_version: z.coerce.number().int().positive().optional(),
+  expected_version: z.number().int().positive().optional(),
   reason: z.string().trim().min(1).max(500).optional(),
   items: z.array(PurchaseOrderItemInputSchema).min(1).max(100).optional(),
   cancellations: z
@@ -69,24 +86,24 @@ export const QueryPurchaseOrderSchema = z.object({
   status: z.enum(PurchaseOrderStatus).optional(),
   supplier_slug: z.string().trim().min(1).max(255).optional(),
   rm_slug: z.string().trim().min(1).max(255).optional(),
-  po_month: z.coerce.number().int().min(1).max(12).optional(),
-  po_year: z.coerce.number().int().min(2000).max(2100).optional(),
-  open_only: z.coerce.boolean().optional(),
-  page: z.coerce.number().int().positive().default(1).optional(),
-  take: z.coerce.number().int().positive().max(100).default(25).optional(),
+  po_month: zQueryNumber.pipe(z.number().int().min(1).max(12)).optional(),
+  po_year: zQueryNumber.pipe(z.number().int().min(2000).max(2100)).optional(),
+  open_only: zQueryBool.optional(),
+  page: zQueryNumber.pipe(z.number().int().positive()).default(1).optional(),
+  take: zQueryNumber.pipe(z.number().int().positive().max(100)).default(25).optional(),
   sort_by: z
     .enum(["created_at", "po_date", "po_number", "total_amount"])
     .default("created_at")
     .optional(),
   sort_order: z.enum(["asc", "desc"]).default("desc").optional(),
 });
-export type QueryPurchaseOrderDTO = z.input<typeof QueryPurchaseOrderSchema>;
+export type QueryPurchaseOrderDTO = z.infer<typeof QueryPurchaseOrderSchema>;
 
 export const ParamPurchaseOrderSchema = z.object({
   slug: z.string().trim().min(1).max(255),
   rm_slug: z.string().trim().min(1).max(255).optional(),
 });
-export type ParamPurchaseOrderDTO = z.input<typeof ParamPurchaseOrderSchema>;
+export type ParamPurchaseOrderDTO = z.infer<typeof ParamPurchaseOrderSchema>;
 
 const PurchaseOrderItemResponseSchema = z.object({
   slug: z.string(),
@@ -104,7 +121,7 @@ const PurchaseOrderItemResponseSchema = z.object({
   unit_price: z.number().positive(),
   line_total: z.number().nonnegative(),
   line_total_idr: z.number().nonnegative(),
-  expected_delivery_date: z.coerce.date().nullable(),
+  expected_delivery_date: zDate.nullable(),
   notes: z.string().nullable(),
   override_reason: z.string().nullable(),
   allocations: z.array(
@@ -124,7 +141,7 @@ const PurchaseOrderTimelineEntrySchema = z.discriminatedUnion("type", [
     type: z.literal("ORDERED"),
     reason: z.null(),
     actor: z.string(),
-    created_at: z.coerce.date(),
+    created_at: zDate,
     before: z.object({
       status: z.literal("DRAFT"),
       version: z.number().int().positive(),
@@ -139,7 +156,7 @@ const PurchaseOrderTimelineEntrySchema = z.discriminatedUnion("type", [
     type: z.literal("AMENDED"),
     reason: z.string().min(1),
     actor: z.string(),
-    created_at: z.coerce.date(),
+    created_at: zDate,
     before: z.object({
       version: z.number().int().positive(),
       total_amount: z.number().nonnegative(),
@@ -155,7 +172,7 @@ const PurchaseOrderTimelineEntrySchema = z.discriminatedUnion("type", [
     type: z.literal("REMAINDER_CANCELLED"),
     reason: z.string().min(1),
     actor: z.string(),
-    created_at: z.coerce.date(),
+    created_at: zDate,
     before: z.object({
       version: z.number().int().positive(),
       status: z.enum(PurchaseOrderStatus),
@@ -171,10 +188,10 @@ const PurchaseOrderReceiptSummarySchema = z.object({
   receipt_number: z.string(),
   type: z.enum(PurchaseReceiptType),
   warehouse: z.object({ slug: z.string(), name: z.string() }),
-  receipt_date: z.coerce.date(),
+  receipt_date: zDate,
   original_receipt_slug: z.string().nullable(),
   created_by: z.string(),
-  created_at: z.coerce.date(),
+  created_at: zDate,
   items: z.array(
     z.object({
       slug: z.string(),
@@ -193,7 +210,7 @@ const PurchaseOrderReceiptSummarySchema = z.object({
       reversed_by_item_slug: z.string().nullable(),
       is_reversible: z.boolean(),
       created_by: z.string(),
-      created_at: z.coerce.date(),
+      created_at: zDate,
     }),
   ),
 });
@@ -205,21 +222,21 @@ export const ResponsePurchaseOrderSchema = z.object({
   status: z.enum(PurchaseOrderStatus),
   currency: z.enum(SupplierCurrency),
   exchange_rate: z.number().positive(),
-  exchange_rate_date: z.coerce.date().nullable(),
+  exchange_rate_date: zDate.nullable(),
   version: z.number().int().positive(),
-  po_date: z.coerce.date(),
-  expected_delivery_date: z.coerce.date().nullable(),
+  po_date: zDate,
+  expected_delivery_date: zDate.nullable(),
   notes: z.string().nullable(),
   total_amount: z.number().nonnegative(),
   total_amount_idr: z.number().nonnegative(),
   ordered_by: z.string().nullable(),
-  ordered_at: z.coerce.date().nullable(),
+  ordered_at: zDate.nullable(),
   cancelled_by: z.string().nullable(),
-  cancelled_at: z.coerce.date().nullable(),
+  cancelled_at: zDate.nullable(),
   created_by: z.string(),
   updated_by: z.string(),
-  created_at: z.coerce.date(),
-  updated_at: z.coerce.date(),
+  created_at: zDate,
+  updated_at: zDate,
   // Line-level aggregates. Always present, on both the detail and the list
   // response, so one schema covers both (backend-schema-dto: "Single schema
   // for detail AND list items").

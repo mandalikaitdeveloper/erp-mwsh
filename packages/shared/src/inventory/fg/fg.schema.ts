@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { zDate, zQueryNumber } from "../../lib/boundary.js";
 import { FG_STATUS, GENDER } from "../../enums.js";
 
 export const FG_CODE_SCHEMA = z.string()
@@ -17,34 +18,17 @@ export const RequestFGSchema = z.object({
     .trim()
     .min(1, "Nama FG wajib diisi")
     .max(100, "Nama FG maksimal 100 karakter"),
-  size: z.coerce.number<number>({ message: "Ukuran wajib berupa angka" })
-    .int("Ukuran harus bilangan bulat")
-    .min(1, "Ukuran minimal 1"),
+  size: z.number({ message: "Ukuran wajib berupa angka" }).int("Ukuran harus bilangan bulat").min(1, "Ukuran minimal 1"),
   gender: z.enum(GENDER, { message: "Gender tidak valid" }).default("UNISEX"),
   status: z.enum(FG_STATUS, { message: "Status tidak valid" }).default("ACTIVE"),
   category: z.string({ message: "Kategori wajib berupa teks" }).trim().nullable().optional(),
   unit: z.string({ message: "Satuan wajib berupa teks" }).trim().nullable().optional(),
   description: z.string({ message: "Deskripsi wajib berupa teks" }).optional(),
   is_others: z.boolean({ message: "Penanda others wajib berupa boolean" }).optional().transform((value) => value ?? false),
-  z_value: z.coerce.number<number>({ message: "Z value wajib berupa angka" })
-    .positive("Z value harus lebih dari 0")
-    .nullable()
-    .optional(),
-  lead_time: z.coerce.number<number>({ message: "Lead time wajib berupa angka" })
-    .int("Lead time harus bilangan bulat")
-    .min(0, "Lead time tidak boleh negatif")
-    .nullable()
-    .optional(),
-  distribution_percentage: z.coerce.number<number>({ message: "Persentase distribusi wajib berupa angka" })
-    .min(0, "Persentase distribusi tidak boleh negatif")
-    .max(200, "Persentase distribusi maksimal 200")
-    .nullable()
-    .optional(),
-  safety_percentage: z.coerce.number<number>({ message: "Persentase safety wajib berupa angka" })
-    .min(0, "Persentase safety tidak boleh negatif")
-    .max(200, "Persentase safety maksimal 200")
-    .nullable()
-    .optional(),
+  z_value: z.number({ message: "Z value wajib berupa angka" }).positive("Z value harus lebih dari 0").nullable().optional(),
+  lead_time: z.number({ message: "Lead time wajib berupa angka" }).int("Lead time harus bilangan bulat").min(0, "Lead time tidak boleh negatif").nullable().optional(),
+  distribution_percentage: z.number({ message: "Persentase distribusi wajib berupa angka" }).min(0, "Persentase distribusi tidak boleh negatif").max(200, "Persentase distribusi maksimal 200").nullable().optional(),
+  safety_percentage: z.number({ message: "Persentase safety wajib berupa angka" }).min(0, "Persentase safety tidak boleh negatif").max(200, "Persentase safety maksimal 200").nullable().optional(),
 });
 export type RequestFGDTO = z.input<typeof RequestFGSchema>;
 
@@ -60,9 +44,9 @@ export const ResponseFGSchema = z.object({
   description: z.string().nullable(),
   is_others: z.boolean(),
   updated_by: z.string().nullable(),
-  created_at: z.coerce.date(),
-  updated_at: z.coerce.date(),
-  deleted_at: z.coerce.date().nullable(),
+  created_at: zDate,
+  updated_at: zDate,
+  deleted_at: zDate.nullable(),
   forecast_param: z.object({
     z_value: z.number(),
     lead_time: z.number(),
@@ -73,35 +57,21 @@ export const ResponseFGSchema = z.object({
 export type ResponseFGDTO = z.infer<typeof ResponseFGSchema>;
 
 export const QueryFGSchema = z.object({
-  category_id: z.coerce.number().int().positive().optional(),
-  size_id: z.coerce.number().int().positive().optional(),
-  unit_id: z.coerce.number().int().positive().optional(),
+  category_id: zQueryNumber.pipe(z.number().int().positive()).optional(),
+  size_id: zQueryNumber.pipe(z.number().int().positive()).optional(),
+  unit_id: zQueryNumber.pipe(z.number().int().positive()).optional(),
   gender: z.enum(GENDER).optional(),
   status: z.enum(FG_STATUS).optional(),
   is_others: queryBool.optional(),
   trash: queryBool.default(false).optional(),
-  page: z.coerce.number().int().min(1).default(1).optional(),
-  take: z.coerce.number().int().min(1).max(500).default(25).optional(),
+  page: zQueryNumber.pipe(z.number().int().min(1)).default(1).optional(),
+  take: zQueryNumber.pipe(z.number().int().min(1).max(500)).default(25).optional(),
   search: z.string().optional(),
   sortBy: z.enum(["code", "name", "created_at", "updated_at"]).default("updated_at").optional(),
   sortOrder: z.enum(["asc", "desc"]).default("desc").optional(),
   visibleColumns: z.string().optional(),
 });
-export type QueryFGDTO = {
-  category_id?: number;
-  size_id?: number;
-  unit_id?: number;
-  gender?: "WOMEN" | "MEN" | "UNISEX";
-  status?: "PENDING" | "ACTIVE" | "FAVOURITE";
-  is_others?: boolean;
-  trash?: boolean;
-  page?: number;
-  take?: number;
-  search?: string;
-  sortBy?: "code" | "name" | "created_at" | "updated_at";
-  sortOrder?: "asc" | "desc";
-  visibleColumns?: string;
-};
+export type QueryFGDTO = z.infer<typeof QueryFGSchema>;
 
 export const ParamFGSchema = z.object({
   slug: z.string().min(1),

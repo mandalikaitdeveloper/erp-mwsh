@@ -61,17 +61,21 @@ describe("ResponseFGSchema", () => {
 });
 
 describe("RequestFGSchema", () => {
-    it("coerces size to an int, defaults gender/status, and leaves planning fields unset", () => {
+    it("accepts numeric size, defaults gender/status, and leaves planning fields unset", () => {
         const parsed = RequestFGSchema.parse({
             code: "FG_NEW_01",
             name: "New Product",
-            size: "30",
+            size: 30,
         });
         expect(parsed.size).toBe(30);
         expect(parsed.gender).toBe("UNISEX");
         expect(parsed.status).toBe("ACTIVE");
         expect(parsed.z_value).toBeUndefined();
         expect(parsed.lead_time).toBeUndefined();
+    });
+
+    it("rejects string size at the Request JSON boundary", () => {
+        expect(RequestFGSchema.safeParse({ code: "FG_NEW_01", name: "New Product", size: "30" }).success).toBe(false);
     });
 
     it("accepts explicit null on planning fields (means: fall back to BE/DB default)", () => {
@@ -142,7 +146,7 @@ describe("RequestFGSchema", () => {
 });
 
 describe("QueryFGSchema", () => {
-    it("coerces the string boolean for trash", () => {
+    it("parses the string boolean for trash", () => {
         const parsed = QueryFGSchema.parse({ trash: "true" });
         expect(parsed.trash).toBe(true);
     });

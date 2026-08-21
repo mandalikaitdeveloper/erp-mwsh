@@ -1,4 +1,8 @@
 import { describe, test, expect, beforeEach, afterEach } from "bun:test";
+import {
+    QueryRMStockSchema,
+    QueryRMStockSummarySchema,
+} from "@erp/shared/inventory/rm/stock/stock.schema";
 import prisma from "../../../../config/prisma.js";
 import * as stockService from "../../../../modules/application/inventory/rm/stock/stock.service.js";
 
@@ -38,7 +42,7 @@ afterEach(async () => {
 
 describe("stockService.list", () => {
     test("returns empty list when no RM exist", async () => {
-        const result = await stockService.list({ page: 1, take: 25 });
+        const result = await stockService.list(QueryRMStockSchema.parse({ page: 1, take: 25 }));
         expect(result.items).toEqual([]);
         expect(result.total).toBe(0);
         expect(result.page).toBe(1);
@@ -67,7 +71,7 @@ describe("stockService.list", () => {
             },
         });
 
-        const result = await stockService.list({ page: 1, take: 25 });
+        const result = await stockService.list(QueryRMStockSchema.parse({ page: 1, take: 25 }));
         expect(result.items.length).toBeGreaterThanOrEqual(1);
         const item = result.items.find((i) => i.barcode === "STK-TEST-RM-001");
         expect(item).toBeDefined();
@@ -84,10 +88,10 @@ describe("stockService.list", () => {
             },
         });
 
-        const result = await stockService.list({ search: "STK-TEST-SRCH", page: 1, take: 25 });
+        const result = await stockService.list(QueryRMStockSchema.parse({ search: "STK-TEST-SRCH", page: 1, take: 25 }));
         expect(result.items.some((i) => i.barcode === "STK-TEST-SRCH")).toBe(true);
 
-        const noMatch = await stockService.list({ search: "ZZZZNOMATCH", page: 1, take: 25 });
+        const noMatch = await stockService.list(QueryRMStockSchema.parse({ search: "ZZZZNOMATCH", page: 1, take: 25 }));
         expect(noMatch.items).toEqual([]);
     });
 
@@ -105,7 +109,7 @@ describe("stockService.list", () => {
             data: { rm_id: rm.id, location_id: wh.id, period_month: periodMonth, qty: 30, qty_before: 0, updated_by: ACTOR },
         });
 
-        const result = await stockService.list({ location_slug: "stk-test-wh-rm", page: 1, take: 25 });
+        const result = await stockService.list(QueryRMStockSchema.parse({ location_slug: "stk-test-wh-rm", page: 1, take: 25 }));
         expect(result.items.length).toBeGreaterThanOrEqual(1);
         expect(result.items[0]!.barcode).toBe("STK-TEST-LOC");
     });
@@ -126,7 +130,7 @@ describe("stockService.list", () => {
             },
         });
 
-        const asc = await stockService.list({ sortBy: "name", sortOrder: "asc", page: 1, take: 25 });
+        const asc = await stockService.list(QueryRMStockSchema.parse({ sortBy: "name", sortOrder: "asc", page: 1, take: 25 }));
         const names = asc.items.filter((i) => i.barcode?.startsWith("STK-TEST-")).map((i) => i.name);
         expect(names).toEqual(["AAA RM", "BBB RM"]);
     });
@@ -135,7 +139,7 @@ describe("stockService.list", () => {
 describe("stockService.summary", () => {
     test("returns empty items when no stock exists", async () => {
         await prisma.rMStock.deleteMany();
-        const result = await stockService.summary({ page: 1, take: 25 });
+        const result = await stockService.summary(QueryRMStockSummarySchema.parse({ page: 1, take: 25 }));
         expect(result.items).toEqual([]);
         expect(result.total).toBe(0);
     });
@@ -160,7 +164,7 @@ describe("stockService.summary", () => {
         await prisma.rMStock.create({ data: { rm_id: rm1.id, location_id: wh.id, period_month: periodMonth, qty: 10.5, qty_before: 0, updated_by: ACTOR } });
         await prisma.rMStock.create({ data: { rm_id: rm2.id, location_id: wh.id, period_month: periodMonth, qty: 20.5, qty_before: 0, updated_by: ACTOR } });
 
-        const result = await stockService.summary({ page: 1, take: 25 });
+        const result = await stockService.summary(QueryRMStockSummarySchema.parse({ page: 1, take: 25 }));
         expect(result.total).toBe(2);
         const item1 = result.items.find((i) => i.barcode === "STK-TEST-SUM1");
         expect(item1).toBeDefined();

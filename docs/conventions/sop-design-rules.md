@@ -30,8 +30,24 @@ manual review (not yet machine-gated); the spec must still address them.
   `Query<F>Schema`+`DTO`, `Param<F>Schema`+`DTO`. **(R005)**
 - **Iron Law:** NO derived `RequestCreate*` / `RequestUpdate*` exports — consumers
   apply `.partial()`/`.pick()`/`.omit()`. **(R005)**
-- `z.input` for Request/Query/Param DTOs; `z.infer` for Response. List =
+- `z.input` for JSON Request DTOs; `z.infer` for validated Query, Param, and Response DTOs. List =
   `Array<Response<F>DTO>` at the consumer, not a separate schema.
+
+### NO `z.coerce.*` — Strict contract, validated boundary helpers **(R009/F007, machine-gated)**
+- `z.coerce.number()` / `.boolean()` / `.date()` (and any `z.coerce.*`) is **FORBIDDEN**
+  across all production TS/TSX.
+- **Why:** silent coercion hides type bugs and lets invalid input pass validation, breaking the
+  strict BE↔FE contract. The schema must declare the exact runtime type it expects.
+- **Replacement by boundary:**
+  - **Request (JSON body):** use strict `z.number()` / `z.boolean()`. The FE form converts
+    strings→numbers/booleans *before* `apiFetch` — the wire payload is already the correct type.
+  - **Query / Param (URL strings):** use shared `zQueryNumber` / `zQueryBool` from
+    `@erp/shared` (or the relative shared boundary helper), then `.pipe()` numeric constraints.
+    Query and Param DTOs use validated output via `z.infer`.
+  - **Response date:** use shared `zDate`; it accepts native `Date` or a validated ISO
+    date/date-time wire string and outputs `Date`.
+- Machine gates R009 (`apps/api` + `packages/shared`) and F007 (`apps/web`) enforce the
+  production TS/TSX ban. See `backend-schema-dto` "Strict Schemas — NO `z.coerce()`".
 
 ## Service (backend-service)
 - Functional exports (`export const create = async ...`), NOT a static class.
@@ -118,6 +134,7 @@ manual review (not yet machine-gated); the spec must still address them.
 | Raw SQL safety (backend-service §B) | | |
 | HTTP status codes (backend-controller-routes) | | |
 | Type safety — no any, Record<string, any>, bare Function (R001) | | |
+| No z.coerce.* — strict contract + shared validated boundary helpers (R009/F007) | | |
 | Testing — unit + integration (backend-testing) | | |
 | Import pipeline (backend-import-pipeline) | | |
 | Export CSV (backend-export-csv) | | |

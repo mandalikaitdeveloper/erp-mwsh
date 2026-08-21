@@ -139,7 +139,7 @@ function SupplierRow({ index, supplierList, onRemove, onSetPreferred }: Supplier
                         step="0.01"
                         min={0}
                         className="h-8 text-xs pr-14 font-mono"
-                        {...form.register(`suppliers.${index}.unit_price`)}
+                        {...form.register(`suppliers.${index}.unit_price`, { valueAsNumber: true })}
                     />
                     {currency && (
                         <span className="absolute right-1.5 top-1/2 -translate-y-1/2 text-[9px] font-black uppercase text-muted-foreground bg-muted px-1.5 py-0.5 rounded border border-border pointer-events-none">
@@ -165,7 +165,7 @@ function SupplierRow({ index, supplierList, onRemove, onSetPreferred }: Supplier
                     step="0.01"
                     min={0}
                     className="h-8 text-xs"
-                    {...form.register(`suppliers.${index}.min_buy`)}
+                    {...form.register(`suppliers.${index}.min_buy`, { setValueAs: (value) => value === "" ? null : Number(value) })}
                 />
             </td>
             <td className="p-1">
@@ -173,7 +173,7 @@ function SupplierRow({ index, supplierList, onRemove, onSetPreferred }: Supplier
                     type="number"
                     min={1}
                     className="h-8 text-xs"
-                    {...form.register(`suppliers.${index}.lead_time`)}
+                    {...form.register(`suppliers.${index}.lead_time`, { setValueAs: (value) => value === "" ? null : Number(value) })}
                 />
             </td>
             <td className="p-1">

@@ -42,6 +42,19 @@ export const componentFiles = (p: Project): SourceFile[] =>
                 inFeatures(sf),
         );
 
+export const productionSourceFiles = (project: Project): SourceFile[] =>
+    project.getSourceFiles().filter((sf) => {
+        const path = sf.getFilePath();
+        return (
+            path.includes("/src/") &&
+            !path.includes("/src/test/") &&
+            !/\.(?:test|spec)\.[cm]?[jt]sx?$/.test(path) &&
+            !/\.gen\.[cm]?[jt]sx?$/.test(path) &&
+            !path.includes("/generated/") &&
+            !path.endsWith(".d.ts")
+        );
+    });
+
 export interface ExportedFn {
     name: string;
     node: Node;

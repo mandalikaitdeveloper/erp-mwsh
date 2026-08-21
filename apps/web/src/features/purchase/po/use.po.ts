@@ -80,10 +80,8 @@ export type PurchaseOrderTableState = {
     setStatus: (status: QueryPurchaseOrderDTO["status"] | null) => void;
     supplierSlug: string | undefined;
     setSupplierSlug: (slug: string | null) => void;
-    // `po_month`/`po_year` are `z.coerce.number()` fields, so their zod
-    // *input* type is `unknown`; the route's `validateSearch` already parses
-    // them to real numbers before this hook ever sees them, so the table
-    // state re-types them to their actual runtime shape here.
+    // The route's `validateSearch` parses `po_month`/`po_year` into numbers
+    // before this hook sees them, so table state uses their runtime shape.
     poMonth: number | undefined;
     poYear: number | undefined;
     setPoPeriod: (month: number | null, year: number | null) => void;
