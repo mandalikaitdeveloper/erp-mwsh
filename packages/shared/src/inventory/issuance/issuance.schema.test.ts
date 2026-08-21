@@ -273,6 +273,28 @@ describe("issuance import contracts", () => {
     expect(row[RM_IMPORT_HEADERS.others]).toBeUndefined();
   });
 
+  test("preserves RM CSV blank numeric defaults and optional z value", () => {
+    const row = RMImportRowSchema.parse({
+      SLUG: "",
+      BARCODE: "RM-001",
+      "MATERIAL NAME": "Alcohol",
+      CATEGORY: "Solvent",
+      UOM: "L",
+      MOQ: "",
+      "MIN STOCK": "",
+      "LEAD TIME": "",
+      SUPPLIER: "",
+      PRICE: "",
+      Z_VALUE: "",
+    });
+
+    expect(row.MOQ).toBe(0);
+    expect(row["MIN STOCK"]).toBe(0);
+    expect(row["LEAD TIME"]).toBe(0);
+    expect(row.PRICE).toBe(0);
+    expect(row.Z_VALUE).toBeUndefined();
+  });
+
   test("parses FALSE and rejects invalid OTHERS values", () => {
     const base = {
       SLUG: "", BARCODE: "RM-001", "MATERIAL NAME": "Alcohol", CATEGORY: "Solvent",

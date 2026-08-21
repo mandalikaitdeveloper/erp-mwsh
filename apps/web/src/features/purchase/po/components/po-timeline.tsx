@@ -1,12 +1,12 @@
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 
 export function PurchaseOrderTimeline({ timeline }: { timeline: ResponsePurchaseOrderDTO["timeline"] }) {
-    if (timeline.length === 0) {
+    if ((timeline ?? []).length === 0) {
         return <p className="text-xs text-muted-foreground">Belum ada riwayat perubahan.</p>;
     }
     return (
         <ol className="flex flex-col gap-3">
-            {timeline.map((entry, index) => (
+            {(timeline ?? []).map((entry, index) => (
                 <li key={index} className="rounded-md border border-border p-3">
                     <div className="flex items-center justify-between gap-2">
                         <span className="font-mono text-xs font-bold uppercase">{entry.type}</span>

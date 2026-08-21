@@ -80,7 +80,7 @@ export const ResponseExchangeRateSchema = z.object({
         CNY: z.number(),
         EUR: z.number(),
     }),
-    fetched_at: z.coerce.date(),
+    fetched_at: z.date(),
     stale: z.boolean(),
 });
 

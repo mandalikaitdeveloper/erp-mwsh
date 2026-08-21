@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { zDate, zQueryNumber } from "../../../lib/boundary.js";
 import { RMIssuanceQtySchema } from "./quantity.schema.js";
 export * from "./import/import.schema.js";
 export * from "./quantity.schema.js";
@@ -27,43 +28,43 @@ export const ResponseRMIssuanceSchema = z.object({
   period_qtys: z.array(RMPeriodQtySchema),
   channels: z.array(RMIssuanceChannelInfoSchema),
   total_qty: z.number().finite().nonnegative(),
-  locked_at: z.coerce.date().nullable(),
+  locked_at: zDate.nullable(),
   locked_by: z.string().nullable(),
-  updated_at: z.coerce.date(),
+  updated_at: zDate,
 });
 export type ResponseRMIssuanceDTO = z.infer<typeof ResponseRMIssuanceSchema>;
 
 export const QueryRMIssuanceSchema = z.object({
-  start_month: z.coerce.number<number>().int().min(1).max(12).optional(),
-  start_year: z.coerce.number<number>().int().min(2020).max(2099).optional(),
-  end_month: z.coerce.number<number>().int().min(1).max(12).optional(),
-  end_year: z.coerce.number<number>().int().min(2020).max(2099).optional(),
+  start_month: zQueryNumber.pipe(z.number().int().min(1).max(12)).optional(),
+  start_year: zQueryNumber.pipe(z.number().int().min(2020).max(2099)).optional(),
+  end_month: zQueryNumber.pipe(z.number().int().min(1).max(12)).optional(),
+  end_year: zQueryNumber.pipe(z.number().int().min(2020).max(2099)).optional(),
   rm_slug: z.string().optional(),
   channel_code: z.string().optional(),
   search: z.string().optional(),
-  page: z.coerce.number<number>().int().positive().default(1).optional(),
-  take: z.coerce.number<number>().int().positive().max(500).default(10).optional(),
+  page: zQueryNumber.pipe(z.number().int().positive()).default(1).optional(),
+  take: zQueryNumber.pipe(z.number().int().positive().max(500)).default(10).optional(),
   sortBy: z.enum(["rm_barcode", "rm_name", "total_qty", "updated_at"]).default("total_qty").optional(),
   sortOrder: z.enum(["asc", "desc"]).default("desc").optional(),
 }).strict();
-export type QueryRMIssuanceDTO = z.input<typeof QueryRMIssuanceSchema>;
+export type QueryRMIssuanceDTO = z.infer<typeof QueryRMIssuanceSchema>;
 
 export const ParamRMIssuanceSchema = z.object({
   rm_slug: z.string().trim().min(1, "Raw material wajib dipilih"),
 }).strict();
-export type ParamRMIssuanceDTO = z.input<typeof ParamRMIssuanceSchema>;
+export type ParamRMIssuanceDTO = z.infer<typeof ParamRMIssuanceSchema>;
 
 export const QueryRMIssuanceRekapSchema = z.object({
-  year: z.coerce.number<number>().int().min(2020).max(2099),
-  month: z.coerce.number<number>().int().min(1).max(12),
+  year: zQueryNumber.pipe(z.number().int().min(2020).max(2099)),
+  month: zQueryNumber.pipe(z.number().int().min(1).max(12)),
   rm_slug: z.string().optional(),
   search: z.string().optional(),
-  page: z.coerce.number<number>().int().positive().default(1).optional(),
-  take: z.coerce.number<number>().int().positive().max(500).default(25).optional(),
+  page: zQueryNumber.pipe(z.number().int().positive()).default(1).optional(),
+  take: zQueryNumber.pipe(z.number().int().positive().max(500)).default(25).optional(),
   sortBy: z.enum(["rm_barcode", "rm_name", "total_qty"]).default("total_qty").optional(),
   sortOrder: z.enum(["asc", "desc"]).default("desc").optional(),
 }).strict();
-export type QueryRMIssuanceRekapDTO = z.input<typeof QueryRMIssuanceRekapSchema>;
+export type QueryRMIssuanceRekapDTO = z.infer<typeof QueryRMIssuanceRekapSchema>;
 
 export const ResponseRMIssuanceRekapSchema = z.object({
   rm_slug: z.string(),
@@ -72,7 +73,7 @@ export const ResponseRMIssuanceRekapSchema = z.object({
   rm_unit: z.string().nullable(),
   channels: z.array(z.object({ channel_code: z.string(), channel_name: z.string(), qty: z.number().finite().nonnegative() })),
   total_qty: z.number().finite().nonnegative(),
-  locked_at: z.coerce.date().nullable(),
+  locked_at: zDate.nullable(),
   locked_by: z.string().nullable(),
 });
 export type ResponseRMIssuanceRekapDTO = z.infer<typeof ResponseRMIssuanceRekapSchema>;

@@ -14,11 +14,12 @@ const originalFetch = globalThis.fetch;
 const mockFetch = mock(async (input: RequestInfo | URL) => {
   const url = String(input);
   if (url.includes("bi.go.id")) {
+    const currency = new URL(url).searchParams.get("mts") ?? "USD";
     const xml = `<?xml version="1.0" encoding="utf-8"?>
 <DataSet xmlns="http://www.bi.go.id/">
   <diffgr:diffgram xmlns:diffgr="urn:schemas-microsoft-com:xml-diffgram-v1">
     <NewDataSet>
-      <Table><mts_kode>USD</mts_kode><jual_subkurslokal>16250</jual_subkurslokal><kurs_beli>16050</kurs_beli></Table>
+      <Table><mts_kode>${currency}</mts_kode><nil_subkurslokal>1</nil_subkurslokal><jual_subkurslokal>16250</jual_subkurslokal><tgl_subkurslokal>2026-08-14T00:00:00+07:00</tgl_subkurslokal></Table>
     </NewDataSet>
   </diffgr:diffgram>
 </DataSet>`;
@@ -37,6 +38,7 @@ beforeAll(async () => {
       usd_sell: 16000,
       cny_sell: 2200,
       eur_sell: 17500,
+      jpy_sell: 108,
       fetched_at: new Date(),
     },
   });
@@ -58,12 +60,13 @@ describe("GET /api/app/master/exchange-rates", () => {
     });
     expect(res.status).toBe(200);
     const body = (await res.json()) as {
-      data: { id: string; base: string; rates: { USD: number; CNY: number; EUR: number }; stale: boolean };
+      data: { id: string; base: string; rates: { USD: number; CNY: number; EUR: number; JPY: number }; stale: boolean };
     };
     expect(body.data.base).toBe("IDR");
     expect(body.data.rates).toHaveProperty("USD");
     expect(body.data.rates).toHaveProperty("CNY");
     expect(body.data.rates).toHaveProperty("EUR");
+    expect(body.data.rates).toHaveProperty("JPY");
     expect(typeof body.data.stale).toBe("boolean");
   });
 

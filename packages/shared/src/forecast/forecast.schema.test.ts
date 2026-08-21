@@ -43,6 +43,25 @@ describe("RequestForecastSchema — base contract", () => {
   test("rejects invalid model_used", () => {
     expect(() => RequestForecastSchema.parse({ model_used: "NOPE" })).toThrow();
   });
+
+  test("rejects numeric strings in JSON request fields while query numbers stay convertible", () => {
+    for (const field of [
+      "start_month",
+      "start_year",
+      "horizon",
+      "month",
+      "year",
+      "final_forecast",
+      "additional_ratio",
+      "add_ss_ratio",
+    ] as const) {
+      expect(RequestForecastSchema.safeParse({ [field]: "1" }).success).toBe(false);
+    }
+    expect(QueryForecastSchema.parse({ month: "1", year: "2026" })).toMatchObject({
+      month: 1,
+      year: 2026,
+    });
+  });
 });
 
 describe("RequestForecastSchema — ETS/THETA", () => {

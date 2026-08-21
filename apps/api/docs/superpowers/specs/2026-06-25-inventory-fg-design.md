@@ -138,56 +138,60 @@ import { z } from "zod";
 import { FGStatus, GENDER } from "@prisma/client";
 
 export const RequestFGSchema = z.object({
-    code:                    z.string().min(1).max(100),
-    name:                    z.string().min(1).max(100),
-    size:                    z.coerce.number().int().min(1),
-    gender:                  z.nativeEnum(GENDER).default("UNISEX"),
-    status:                  z.nativeEnum(FGStatus).default("ACTIVE"),
-    category:                z.string().min(1),         // name → getOrCreate
-    unit:                    z.string().min(1).default("PCS"), // name → getOrCreate
-    description:             z.string().optional(),
-    z_value:                 z.coerce.number().positive().default(1.65),
-    lead_time:               z.coerce.number().int().min(0).default(14),
-    distribution_percentage: z.coerce.number().min(0).max(100).default(0),
-    safety_percentage:       z.coerce.number().min(0).max(100).default(0),
+    code: z.string().min(1).max(100),
+    name: z.string().min(1).max(100),
+    size: z.number().int().min(1),
+    gender: z.nativeEnum(GENDER).default("UNISEX"),
+    status: z.nativeEnum(FGStatus).default("ACTIVE"),
+    category: z.string().min(1), // name → getOrCreate
+    unit: z.string().min(1).default("PCS"), // name → getOrCreate
+    description: z.string().optional(),
+    z_value: z.number().positive().default(1.65),
+    lead_time: z.number().int().min(0).default(14),
+    distribution_percentage: z.number().min(0).max(100).default(0),
+    safety_percentage: z.number().min(0).max(100).default(0),
 });
 export type RequestFGDTO = z.input<typeof RequestFGSchema>;
 
 export const ResponseFGSchema = z.object({
-    code:        z.string(),
-    slug:        z.string(),
-    name:        z.string(),
-    gender:      z.nativeEnum(GENDER),
-    status:      z.nativeEnum(FGStatus),
-    size:        z.number().nullable(),
-    category:    z.string().nullable(),
-    unit:        z.string().nullable(),
+    code: z.string(),
+    slug: z.string(),
+    name: z.string(),
+    gender: z.nativeEnum(GENDER),
+    status: z.nativeEnum(FGStatus),
+    size: z.number().nullable(),
+    category: z.string().nullable(),
+    unit: z.string().nullable(),
     description: z.string().nullable(),
-    updated_by:  z.string().nullable(),
-    created_at:  z.string().datetime(),
-    updated_at:  z.string().datetime(),
-    deleted_at:  z.string().datetime().nullable(),
-    forecast_param: z.object({
-        z_value:                 z.number(),
-        lead_time:               z.number(),
-        distribution_percentage: z.number(),
-        safety_percentage:       z.number(),
-    }).nullable(),
+    updated_by: z.string().nullable(),
+    created_at: z.string().datetime(),
+    updated_at: z.string().datetime(),
+    deleted_at: z.string().datetime().nullable(),
+    forecast_param: z
+        .object({
+            z_value: z.number(),
+            lead_time: z.number(),
+            distribution_percentage: z.number(),
+            safety_percentage: z.number(),
+        })
+        .nullable(),
 });
 export type ResponseFGDTO = z.infer<typeof ResponseFGSchema>;
 
 export const QueryFGSchema = z.object({
     category_id: z.string().optional(),
-    size_id:     z.string().optional(),
-    unit_id:     z.string().optional(),
-    gender:      z.nativeEnum(GENDER).optional(),
-    status:      z.nativeEnum(FGStatus).optional(),
-    trash:       z.coerce.boolean().optional(),
-    page:        z.coerce.number().int().min(1).default(1),
-    take:        z.coerce.number().int().min(1).max(100).default(20),
-    search:      z.string().optional(),
-    sortBy:      z.enum(["name", "code", "created_at", "updated_at"]).default("updated_at"),
-    sortOrder:   z.enum(["asc", "desc"]).default("desc"),
+    size_id: z.string().optional(),
+    unit_id: z.string().optional(),
+    gender: z.nativeEnum(GENDER).optional(),
+    status: z.nativeEnum(FGStatus).optional(),
+    trash: z.boolean().optional(),
+    page: z.number().int().min(1).default(1),
+    take: z.number().int().min(1).max(100).default(20),
+    search: z.string().optional(),
+    sortBy: z
+        .enum(["name", "code", "created_at", "updated_at"])
+        .default("updated_at"),
+    sortOrder: z.enum(["asc", "desc"]).default("desc"),
 });
 export type QueryFGDTO = z.input<typeof QueryFGSchema>;
 
@@ -195,8 +199,6 @@ export const ParamFGSchema = z.object({
     slug: z.string().min(1),
 });
 export type ParamFGDTO = z.input<typeof ParamFGSchema>;
-
-
 ```
 
 ### Design Decisions
@@ -235,7 +237,7 @@ export const getOrCreateCategory = async (
 ): Promise<{ id: string }> => {
     const slug = slugify(name);
     return tx.finishGoodCategory.upsert({
-        where:  { slug },
+        where: { slug },
         create: { slug, name },
         update: {},
     });
@@ -247,7 +249,7 @@ export const getOrCreateUnit = async (
 ): Promise<{ id: string }> => {
     const slug = slugify(name);
     return tx.unit.upsert({
-        where:  { slug },
+        where: { slug },
         create: { slug, name },
         update: {},
     });
@@ -286,19 +288,20 @@ export const clean      = async (): Promise<{ count: number }>;
 
 ### RBAC Permissions
 
-| Permission | Scope |
-|---|---|
-| `inventory:fg:read` | list, detail |
-| `inventory:fg:write` | create, update, changeStatus, restore |
-| `inventory:fg:delete` | softDelete, clean |
-| `inventory:fg-forecast:read` | see forecast_param in response |
-| `inventory:fg-forecast:write` | create/update forecast_param values |
+| Permission                    | Scope                                 |
+| ----------------------------- | ------------------------------------- |
+| `inventory:fg:read`           | list, detail                          |
+| `inventory:fg:write`          | create, update, changeStatus, restore |
+| `inventory:fg:delete`         | softDelete, clean                     |
+| `inventory:fg-forecast:read`  | see forecast_param in response        |
+| `inventory:fg-forecast:write` | create/update forecast_param values   |
 
 ---
 
 ## Section 4 — Controller & Routes
 
 **Files:**
+
 - `src/modules/application/inventory/fg/fg.controller.ts`
 - `src/modules/application/inventory/fg/fg.route.ts`
 
@@ -309,7 +312,10 @@ import { hasPerm } from "../../../../lib/validator.js";
 
 const FORECAST_PERMS = "inventory:fg-forecast:read";
 
-const stripForecast = (item: ResponseFGDTO, canRead: boolean): ResponseFGDTO => ({
+const stripForecast = (
+    item: ResponseFGDTO,
+    canRead: boolean,
+): ResponseFGDTO => ({
     ...item,
     forecast_param: canRead ? item.forecast_param : null,
 });
@@ -329,38 +335,38 @@ export const hasPerm = (c: Context, perm: string): boolean =>
 
 ### Route Map
 
-| Method | Path | Permission | Handler |
-|---|---|---|---|
-| GET | `/` | `inventory:fg:read` | `listHandler` |
-| POST | `/` | `inventory:fg:write` | `createHandler` |
-| PATCH | `/status/:slug` | `inventory:fg:write` | `changeStatusHandler` |
-| PATCH | `/restore/:slug` | `inventory:fg:write` | `restoreHandler` |
-| DELETE | `/clean` | `inventory:fg:delete` | `cleanHandler` |
-| GET | `/:slug` | `inventory:fg:read` | `detailHandler` |
-| PATCH | `/:slug` | `inventory:fg:write` | `updateHandler` |
-| DELETE | `/:slug` | `inventory:fg:delete` | `softDeleteHandler` |
+| Method | Path             | Permission            | Handler               |
+| ------ | ---------------- | --------------------- | --------------------- |
+| GET    | `/`              | `inventory:fg:read`   | `listHandler`         |
+| POST   | `/`              | `inventory:fg:write`  | `createHandler`       |
+| PATCH  | `/status/:slug`  | `inventory:fg:write`  | `changeStatusHandler` |
+| PATCH  | `/restore/:slug` | `inventory:fg:write`  | `restoreHandler`      |
+| DELETE | `/clean`         | `inventory:fg:delete` | `cleanHandler`        |
+| GET    | `/:slug`         | `inventory:fg:read`   | `detailHandler`       |
+| PATCH  | `/:slug`         | `inventory:fg:write`  | `updateHandler`       |
+| DELETE | `/:slug`         | `inventory:fg:delete` | `softDeleteHandler`   |
 
 **Critical:** `/status/:slug`, `/restore/:slug`, `/clean` MUST be registered BEFORE `/:slug` in Hono. Hono matches routes top-down; `/clean` after `/:slug` = never reached.
 
 ### Status Codes
 
-| Action | Code |
-|---|---|
-| `create` | 201 |
-| `list`, `detail`, `update`, `changeStatus`, `restore` | 200 |
-| `softDelete`, `clean` | 200 |
-| Not found | 404 |
-| Duplicate `code` (P2002) | 400 |
+| Action                                                | Code |
+| ----------------------------------------------------- | ---- |
+| `create`                                              | 201  |
+| `list`, `detail`, `update`, `changeStatus`, `restore` | 200  |
+| `softDelete`, `clean`                                 | 200  |
+| Not found                                             | 404  |
+| Duplicate `code` (P2002)                              | 400  |
 
 ### Master Endpoints
 
 **New sub-modules under `src/modules/application/master/`:**
 
-| Endpoint | File | Response |
-|---|---|---|
-| `GET /master/size` | `master/size/` | `PaginatedResponse<{ size: number }>` |
+| Endpoint                  | File                  | Response                              |
+| ------------------------- | --------------------- | ------------------------------------- |
+| `GET /master/size`        | `master/size/`        | `PaginatedResponse<{ size: number }>` |
 | `GET /master/fg-category` | `master/fg-category/` | `PaginatedResponse<{ name: string }>` |
-| `GET /master/unit` | `master/unit/` | `PaginatedResponse<{ name: string }>` |
+| `GET /master/unit`        | `master/unit/`        | `PaginatedResponse<{ name: string }>` |
 
 - No IDs in master responses — FE uses value/name string for getOrCreate and display
 - No RBAC gate — Bearer required but no `requirePerm`
@@ -369,20 +375,21 @@ export const hasPerm = (c: Context, perm: string): boolean =>
 
 ### Log Activity Actions
 
-| Handler | Activity | Description |
-|---|---|---|
-| `createHandler` | `CREATE` | `Created FG ${data.code}` |
-| `updateHandler` | `UPDATE` | `Updated FG ${slug}` |
+| Handler               | Activity | Description                              |
+| --------------------- | -------- | ---------------------------------------- |
+| `createHandler`       | `CREATE` | `Created FG ${data.code}`                |
+| `updateHandler`       | `UPDATE` | `Updated FG ${slug}`                     |
 | `changeStatusHandler` | `UPDATE` | `Changed FG ${slug} status to ${status}` |
-| `softDeleteHandler` | `DELETE` | `Soft deleted FG ${slug}` |
-| `restoreHandler` | `UPDATE` | `Restored FG ${slug}` |
-| `cleanHandler` | `CLEAN` | `Cleaned ${count} deleted FG records` |
+| `softDeleteHandler`   | `DELETE` | `Soft deleted FG ${slug}`                |
+| `restoreHandler`      | `UPDATE` | `Restored FG ${slug}`                    |
+| `cleanHandler`        | `CLEAN`  | `Cleaned ${count} deleted FG records`    |
 
 ---
 
 ## Section 5 — Testing
 
 **Files:**
+
 - `src/test/inventory/fg/fg.service.test.ts`
 - `src/test/inventory/fg/fg.routes.test.ts`
 
@@ -475,28 +482,28 @@ Auth tokens: use `encryptAccess` with `TEST_SUPERADMIN_ID` from `src/test/setup.
 
 ## Section 6 — SOP Compliance
 
-| Rule | Requirement | How Design Satisfies It |
-|---|---|---|
-| **D1** (index every where/orderBy) | All filtered/sorted columns indexed | `@@index` on `category_id`, `size_id`, `unit_id`, `status`, `updated_at`, `gender+status`, `deleted_at` |
-| **D2** (soft-delete) | `deleted_at DateTime?` | Present on `FinishGood`; `list` defaults `deleted_at: null`; trash via `trash: true` |
-| **B1** (no N+1) | Batch includes | `include: { size, category, unit, forecast_param }` in single query |
-| **B2** ($transaction for multi-mutations) | create + update touch ≥2 tables | All create/update run in `$transaction` (FG + ForecastParam + getOrCreate) |
-| **B3** (no TOCTOU) | Atomic upsert | getOrCreate uses `upsert`, no findFirst+create pattern |
-| **B4** (P2002 → 400) | Duplicate code error | Caught and mapped to `ApiError(400, ...)` |
-| **S1** (Prisma.TransactionClient) | No `tx: any` | getOrCreate utilities typed as `tx: Prisma.TransactionClient` |
-| **S2** (no any) | Full type safety | `getValidated<T>`, `$queryRaw<Array<{...}>>`, no `any` throughout |
-| **C1** (thin controller) | No business logic in controller | Controller only reads validated payload, calls service, calls logActivity, returns response |
-| **C2** (logActivity on mutations) | R002 mandatory | All POST/PATCH/DELETE handlers call `await logActivity(c, ACTION, description)` |
-| **C3** (ApiResponse.sendSuccess) | R004 | All responses via `ApiResponse.sendSuccess`, no bare `c.json()` |
-| **C4** (default export route) | R006 | `export default fgRoute` in route file |
-| **C5** (route ordering) | Specific before dynamic | `/status/:slug`, `/restore/:slug`, `/clean` registered before `/:slug` |
-| **T1** (unit + integration tests) | bun test coverage | Service unit tests + route integration tests defined |
-| **T2** (real Paseto tokens) | Not arbitrary strings | `encryptAccess(TEST_SUPERADMIN_ID, ...)` used in route tests |
-| **T3** (race condition test) | Parallel create same code | `Promise.all([create(), create()])` → 1 success + 1 400 |
-| **RBAC** (requirePerm on every route) | Explicit permissions | Every route has `requirePerm("inventory:fg:*")` middleware |
-| **actor tracking** | `updated_by` on all mutations | `updated_by = actorEmail` on create/update/changeStatus/softDelete/restore |
-| **slug immutable** | Write-once | `slug` excluded from update payload; auto-generated from `code` at create only |
-| **forecast RBAC** | Conditional response | `hasPerm(c, "inventory:fg-forecast:read")` gates `forecast_param` in response |
+| Rule                                      | Requirement                         | How Design Satisfies It                                                                                 |
+| ----------------------------------------- | ----------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| **D1** (index every where/orderBy)        | All filtered/sorted columns indexed | `@@index` on `category_id`, `size_id`, `unit_id`, `status`, `updated_at`, `gender+status`, `deleted_at` |
+| **D2** (soft-delete)                      | `deleted_at DateTime?`              | Present on `FinishGood`; `list` defaults `deleted_at: null`; trash via `trash: true`                    |
+| **B1** (no N+1)                           | Batch includes                      | `include: { size, category, unit, forecast_param }` in single query                                     |
+| **B2** ($transaction for multi-mutations) | create + update touch ≥2 tables     | All create/update run in `$transaction` (FG + ForecastParam + getOrCreate)                              |
+| **B3** (no TOCTOU)                        | Atomic upsert                       | getOrCreate uses `upsert`, no findFirst+create pattern                                                  |
+| **B4** (P2002 → 400)                      | Duplicate code error                | Caught and mapped to `ApiError(400, ...)`                                                               |
+| **S1** (Prisma.TransactionClient)         | No `tx: any`                        | getOrCreate utilities typed as `tx: Prisma.TransactionClient`                                           |
+| **S2** (no any)                           | Full type safety                    | `getValidated<T>`, `$queryRaw<Array<{...}>>`, no `any` throughout                                       |
+| **C1** (thin controller)                  | No business logic in controller     | Controller only reads validated payload, calls service, calls logActivity, returns response             |
+| **C2** (logActivity on mutations)         | R002 mandatory                      | All POST/PATCH/DELETE handlers call `await logActivity(c, ACTION, description)`                         |
+| **C3** (ApiResponse.sendSuccess)          | R004                                | All responses via `ApiResponse.sendSuccess`, no bare `c.json()`                                         |
+| **C4** (default export route)             | R006                                | `export default fgRoute` in route file                                                                  |
+| **C5** (route ordering)                   | Specific before dynamic             | `/status/:slug`, `/restore/:slug`, `/clean` registered before `/:slug`                                  |
+| **T1** (unit + integration tests)         | bun test coverage                   | Service unit tests + route integration tests defined                                                    |
+| **T2** (real Paseto tokens)               | Not arbitrary strings               | `encryptAccess(TEST_SUPERADMIN_ID, ...)` used in route tests                                            |
+| **T3** (race condition test)              | Parallel create same code           | `Promise.all([create(), create()])` → 1 success + 1 400                                                 |
+| **RBAC** (requirePerm on every route)     | Explicit permissions                | Every route has `requirePerm("inventory:fg:*")` middleware                                              |
+| **actor tracking**                        | `updated_by` on all mutations       | `updated_by = actorEmail` on create/update/changeStatus/softDelete/restore                              |
+| **slug immutable**                        | Write-once                          | `slug` excluded from update payload; auto-generated from `code` at create only                          |
+| **forecast RBAC**                         | Conditional response                | `hasPerm(c, "inventory:fg-forecast:read")` gates `forecast_param` in response                           |
 
 ---
 
@@ -511,7 +518,7 @@ Data: 5 units/sizes/categories + 8 realistic FG products for a fragrance/cosmeti
 
 console.log("Seeding FG units...");
 const unitPCS = await prisma.unit.upsert({
-    where:  { slug: "pcs" },
+    where: { slug: "pcs" },
     update: {},
     create: { slug: "pcs", name: "PCS" },
 });
@@ -521,7 +528,7 @@ const sizes = [30, 60, 100, 125, 150];
 const sizeRecords: Record<number, { id: string }> = {};
 for (const s of sizes) {
     sizeRecords[s] = await prisma.finishGoodSize.upsert({
-        where:  { size: s },
+        where: { size: s },
         update: {},
         create: { size: s },
     });
@@ -529,16 +536,16 @@ for (const s of sizes) {
 
 console.log("Seeding FG categories...");
 const categories = [
-    { slug: "parfum",    name: "Parfum"    },
-    { slug: "edp",       name: "EDP"       },
-    { slug: "edt",       name: "EDT"       },
+    { slug: "parfum", name: "Parfum" },
+    { slug: "edp", name: "EDP" },
+    { slug: "edt", name: "EDT" },
     { slug: "body-mist", name: "Body Mist" },
-    { slug: "cologne",   name: "Cologne"   },
+    { slug: "cologne", name: "Cologne" },
 ];
 const catRecords: Record<string, { id: string }> = {};
 for (const cat of categories) {
     catRecords[cat.slug] = await prisma.finishGoodCategory.upsert({
-        where:  { slug: cat.slug },
+        where: { slug: cat.slug },
         update: {},
         create: cat,
     });
@@ -547,82 +554,146 @@ for (const cat of categories) {
 console.log("Seeding Finish Goods...");
 const fgData = [
     {
-        code: "PARFUM_ROSE_60",      slug: "parfum-rose-60",
+        code: "PARFUM_ROSE_60",
+        slug: "parfum-rose-60",
         name: "Rose Elegance Parfum",
-        gender: "WOMEN"  as const,   status: "ACTIVE"   as const,
-        size: 60,  category: "parfum",
-        forecast: { z_value: 1.65, lead_time: 14, distribution_percentage: 30, safety_percentage: 20 },
+        gender: "WOMEN" as const,
+        status: "ACTIVE" as const,
+        size: 60,
+        category: "parfum",
+        forecast: {
+            z_value: 1.65,
+            lead_time: 14,
+            distribution_percentage: 30,
+            safety_percentage: 20,
+        },
     },
     {
-        code: "EDP_OUD_100",         slug: "edp-oud-100",
+        code: "EDP_OUD_100",
+        slug: "edp-oud-100",
         name: "Oud Intense EDP",
-        gender: "UNISEX" as const,   status: "ACTIVE"   as const,
-        size: 100, category: "edp",
-        forecast: { z_value: 1.65, lead_time: 21, distribution_percentage: 25, safety_percentage: 15 },
+        gender: "UNISEX" as const,
+        status: "ACTIVE" as const,
+        size: 100,
+        category: "edp",
+        forecast: {
+            z_value: 1.65,
+            lead_time: 21,
+            distribution_percentage: 25,
+            safety_percentage: 15,
+        },
     },
     {
-        code: "EDT_CITRUS_60",       slug: "edt-citrus-60",
+        code: "EDT_CITRUS_60",
+        slug: "edt-citrus-60",
         name: "Citrus Fresh EDT",
-        gender: "MEN"    as const,   status: "ACTIVE"   as const,
-        size: 60,  category: "edt",
-        forecast: { z_value: 1.65, lead_time: 14, distribution_percentage: 20, safety_percentage: 15 },
+        gender: "MEN" as const,
+        status: "ACTIVE" as const,
+        size: 60,
+        category: "edt",
+        forecast: {
+            z_value: 1.65,
+            lead_time: 14,
+            distribution_percentage: 20,
+            safety_percentage: 15,
+        },
     },
     {
-        code: "BODY_MIST_FLORAL_150", slug: "body-mist-floral-150",
+        code: "BODY_MIST_FLORAL_150",
+        slug: "body-mist-floral-150",
         name: "Floral Body Mist",
-        gender: "WOMEN"  as const,   status: "ACTIVE"   as const,
-        size: 150, category: "body-mist",
-        forecast: { z_value: 1.65, lead_time: 7,  distribution_percentage: 15, safety_percentage: 10 },
+        gender: "WOMEN" as const,
+        status: "ACTIVE" as const,
+        size: 150,
+        category: "body-mist",
+        forecast: {
+            z_value: 1.65,
+            lead_time: 7,
+            distribution_percentage: 15,
+            safety_percentage: 10,
+        },
     },
     {
-        code: "COLOGNE_CEDAR_100",   slug: "cologne-cedar-100",
+        code: "COLOGNE_CEDAR_100",
+        slug: "cologne-cedar-100",
         name: "Cedar Wood Cologne",
-        gender: "MEN"    as const,   status: "ACTIVE"   as const,
-        size: 100, category: "cologne",
-        forecast: { z_value: 1.65, lead_time: 14, distribution_percentage: 20, safety_percentage: 15 },
+        gender: "MEN" as const,
+        status: "ACTIVE" as const,
+        size: 100,
+        category: "cologne",
+        forecast: {
+            z_value: 1.65,
+            lead_time: 14,
+            distribution_percentage: 20,
+            safety_percentage: 15,
+        },
     },
     {
-        code: "PARFUM_JASMINE_30",   slug: "parfum-jasmine-30",
+        code: "PARFUM_JASMINE_30",
+        slug: "parfum-jasmine-30",
         name: "Jasmine Noir Parfum",
-        gender: "WOMEN"  as const,   status: "ACTIVE"   as const,
-        size: 30,  category: "parfum",
-        forecast: { z_value: 2.05, lead_time: 14, distribution_percentage: 10, safety_percentage: 20 },
+        gender: "WOMEN" as const,
+        status: "ACTIVE" as const,
+        size: 30,
+        category: "parfum",
+        forecast: {
+            z_value: 2.05,
+            lead_time: 14,
+            distribution_percentage: 10,
+            safety_percentage: 20,
+        },
     },
     {
-        code: "EDP_VANILLA_60",      slug: "edp-vanilla-60",
+        code: "EDP_VANILLA_60",
+        slug: "edp-vanilla-60",
         name: "Vanilla Dreams EDP",
-        gender: "UNISEX" as const,   status: "PENDING"  as const,
-        size: 60,  category: "edp",
-        forecast: { z_value: 1.65, lead_time: 21, distribution_percentage: 20, safety_percentage: 15 },
+        gender: "UNISEX" as const,
+        status: "PENDING" as const,
+        size: 60,
+        category: "edp",
+        forecast: {
+            z_value: 1.65,
+            lead_time: 21,
+            distribution_percentage: 20,
+            safety_percentage: 15,
+        },
     },
     {
-        code: "EDT_AQUA_100",        slug: "edt-aqua-100",
+        code: "EDT_AQUA_100",
+        slug: "edt-aqua-100",
         name: "Aqua Marine EDT",
-        gender: "MEN"    as const,   status: "ACTIVE"   as const,
-        size: 100, category: "edt",
-        forecast: { z_value: 1.65, lead_time: 14, distribution_percentage: 25, safety_percentage: 10 },
+        gender: "MEN" as const,
+        status: "ACTIVE" as const,
+        size: 100,
+        category: "edt",
+        forecast: {
+            z_value: 1.65,
+            lead_time: 14,
+            distribution_percentage: 25,
+            safety_percentage: 10,
+        },
     },
 ];
 
 for (const fg of fgData) {
     const record = await prisma.finishGood.upsert({
-        where:  { slug: fg.slug },
+        where: { slug: fg.slug },
         update: { name: fg.name, status: fg.status },
         create: {
-            code:        fg.code,
-            slug:        fg.slug,
-            name:        fg.name,
-            gender:      fg.gender,
-            status:      fg.status,
-            size_id:     sizeRecords[fg.size].id,
+            code: fg.code,
+            slug: fg.slug,
+            name: fg.name,
+            gender: fg.gender,
+            status: fg.status,
+            size_id: sizeRecords[fg.size].id,
             category_id: catRecords[fg.category].id,
-            unit_id:     unitPCS.id,
-            updated_by:  "seed@system.local",
+            unit_id: unitPCS.id,
+            updated_by: "seed@system.local",
         },
     });
 
     await prisma.finishGoodForecastParam.upsert({
-        where:  { fg_id: record.id },
+        where: { fg_id: record.id },
         update: fg.forecast,
         create: { fg_id: record.id, ...fg.forecast },
     });

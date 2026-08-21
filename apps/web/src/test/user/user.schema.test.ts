@@ -37,7 +37,7 @@ describe("RequestUserSchema", () => {
 });
 
 describe("QueryUserSchema", () => {
-    it("coerces page/take from strings (URL search params)", () => {
+    it("parses page/take from strings (URL search params)", () => {
         const parsed = QueryUserSchema.parse({ page: "2", take: "50" });
         expect(parsed.page).toBe(2);
         expect(parsed.take).toBe(50);
@@ -49,7 +49,7 @@ describe("QueryUserSchema", () => {
 });
 
 describe("ResponseUserSchema", () => {
-    it("coerces ISO date strings and keeps is_restricted", () => {
+    it("converts ISO date strings and keeps is_restricted", () => {
         const parsed = ResponseUserSchema.parse({
             id: "22222222-2222-4222-8222-222222222222",
             email: "a@b.com",

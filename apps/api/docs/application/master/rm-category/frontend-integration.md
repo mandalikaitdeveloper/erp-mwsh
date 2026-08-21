@@ -12,23 +12,23 @@
 import { z } from "zod";
 
 export const QueryRMCategorySchema = z.object({
-  search: z.string().trim().optional(),
-  page:   z.coerce.number().int().min(1).default(1).optional(),
-  take:   z.coerce.number().int().min(1).max(100).default(20).optional(),
+    search: z.string().trim().optional(),
+    page: z.number().int().min(1).default(1).optional(),
+    take: z.number().int().min(1).max(100).default(20).optional(),
 });
 export type QueryRMCategoryDTO = z.input<typeof QueryRMCategorySchema>;
 
 export const ResponseRMCategorySchema = z.object({
-  slug: z.string(),
-  name: z.string(),
+    slug: z.string(),
+    name: z.string(),
 });
 export type ResponseRMCategoryDTO = z.infer<typeof ResponseRMCategorySchema>;
 
 export const PaginatedRMCategorySchema = z.object({
-  items: z.array(ResponseRMCategorySchema),
-  total: z.number(),
-  page:  z.number(),
-  take:  z.number(),
+    items: z.array(ResponseRMCategorySchema),
+    total: z.number(),
+    page: z.number(),
+    take: z.number(),
 });
 export type PaginatedRMCategoryDTO = z.infer<typeof PaginatedRMCategorySchema>;
 ```
@@ -37,9 +37,9 @@ export type PaginatedRMCategoryDTO = z.infer<typeof PaginatedRMCategorySchema>;
 
 ## 2. Endpoints
 
-| Method | Path | Query | Res. Code | Response DTO |
-|---|---|---|---|---|
-| GET | `/api/app/master/rm-category` | `search?`, `page?`, `take?` | 200 | `PaginatedRMCategoryDTO` |
+| Method | Path                          | Query                       | Res. Code | Response DTO             |
+| ------ | ----------------------------- | --------------------------- | --------- | ------------------------ |
+| GET    | `/api/app/master/rm-category` | `search?`, `page?`, `take?` | 200       | `PaginatedRMCategoryDTO` |
 
 ---
 
@@ -48,16 +48,19 @@ export type PaginatedRMCategoryDTO = z.infer<typeof PaginatedRMCategorySchema>;
 ```ts
 // features/master/master.rm-category.service.ts
 import { apiFetch } from "@/lib/api";
-import type { QueryRMCategoryDTO, PaginatedRMCategoryDTO } from "./master.rm-category.schema";
+import type {
+    QueryRMCategoryDTO,
+    PaginatedRMCategoryDTO,
+} from "./master.rm-category.schema";
 
 export const listRMCategories = async (
-  params: QueryRMCategoryDTO,
+    params: QueryRMCategoryDTO,
 ): Promise<PaginatedRMCategoryDTO> => {
-  const { data } = await apiFetch<{ data: PaginatedRMCategoryDTO }>(
-    "/api/app/master/rm-category",
-    { params },
-  );
-  return data.data;
+    const { data } = await apiFetch<{ data: PaginatedRMCategoryDTO }>(
+        "/api/app/master/rm-category",
+        { params },
+    );
+    return data.data;
 };
 ```
 
@@ -73,11 +76,11 @@ import type { QueryRMCategoryDTO } from "./master.rm-category.schema";
 
 // READ — selector / dropdown
 export const useRMCategories = (params: QueryRMCategoryDTO = {}) => {
-  return useQuery({
-    queryKey: ["master.rm-category", params],
-    queryFn:  () => listRMCategories(params),
-    staleTime: 1000 * 60 * 5, // 5 menit — data master jarang berubah
-  });
+    return useQuery({
+        queryKey: ["master.rm-category", params],
+        queryFn: () => listRMCategories(params),
+        staleTime: 1000 * 60 * 5, // 5 menit — data master jarang berubah
+    });
 };
 
 // WRITE, ACTION, TABLE STATE, QUERY WRAPPER = N/A (read-only selector)

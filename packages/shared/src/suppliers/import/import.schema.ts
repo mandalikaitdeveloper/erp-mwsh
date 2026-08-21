@@ -52,7 +52,7 @@ export type RequestSupplierImportDTO = z.input<
 export const ParamSupplierImportSchema = z.object({
   import_id: z.string().min(1, "Import ID wajib dilampirkan"),
 });
-export type ParamSupplierImportDTO = z.input<typeof ParamSupplierImportSchema>;
+export type ParamSupplierImportDTO = z.infer<typeof ParamSupplierImportSchema>;
 
 // ── Response schema ────────────────────────────────────────────────────────────
 export const ResponseSupplierImportSchema = z.object({

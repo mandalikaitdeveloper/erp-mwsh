@@ -5,5 +5,6 @@ export type BiRates = {
   usd_sell: number;
   cny_sell: number;
   eur_sell: number;
+  jpy_sell: number;
   fetched_at: Date;
 };

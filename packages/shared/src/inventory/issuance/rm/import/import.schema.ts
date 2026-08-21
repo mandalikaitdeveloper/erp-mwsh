@@ -26,10 +26,10 @@ export type RequestExecuteRMIssuanceImportDTO = z.input<typeof RequestExecuteRMI
 export const QueryRMIssuanceImportSchema = z.object({
   import_id: z.string().guid("Import ID tidak valid").optional(),
 }).strict();
-export type QueryRMIssuanceImportDTO = z.input<typeof QueryRMIssuanceImportSchema>;
+export type QueryRMIssuanceImportDTO = z.infer<typeof QueryRMIssuanceImportSchema>;
 
 export const ParamRMIssuanceImportSchema = z.object({ import_id: z.string().guid("Import ID tidak valid") });
-export type ParamRMIssuanceImportDTO = z.input<typeof ParamRMIssuanceImportSchema>;
+export type ParamRMIssuanceImportDTO = z.infer<typeof ParamRMIssuanceImportSchema>;
 
 export const ResponseRMIssuanceImportRowSchema = z.object({
   rm_slug: z.string().nullable(),

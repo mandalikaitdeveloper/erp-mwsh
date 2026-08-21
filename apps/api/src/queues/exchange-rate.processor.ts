@@ -25,6 +25,7 @@ export async function bootstrapExchangeRate(): Promise<void> {
   logger.info("Exchange rate cron registered: 08:15 WIB weekdays");
 
   const latest = await prisma.exchangeRateHistory.findFirst({
+    where: { jpy_sell: { not: null } },
     orderBy: { fetched_at: "desc" },
   });
   if (!latest) {

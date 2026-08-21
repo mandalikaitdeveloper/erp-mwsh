@@ -440,7 +440,7 @@ describe("rmService.clean", () => {
 });
 
 // ── Shared mock rates ──────────────────────────────────────────────────────
-const MOCK_RATES = { USD: 16_000, CNY: 2_200, EUR: 17_500 };
+const MOCK_RATES = { USD: 16_000, CNY: 2_200, EUR: 17_500, JPY: 108 };
 
 describe("rmService.exportCsv", () => {
     test("returns Buffer with UTF-8 BOM as first 3 bytes", async () => {

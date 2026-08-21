@@ -213,9 +213,9 @@ export const ResponseSupplierSchema = z.object({
     source: z.enum(SupplierSource),
     currency: z.enum(SupplierCurrency),
     updated_by: z.string().nullable(),
-    deleted_at: z.coerce.date().nullable(),
-    created_at: z.coerce.date(),
-    updated_at: z.coerce.date(),
+    deleted_at: z.date().nullable(),
+    created_at: z.date(),
+    updated_at: z.date(),
 });
 export type ResponseSupplierDTO = z.infer<typeof ResponseSupplierSchema>;
 
@@ -227,12 +227,12 @@ export const SUPPLIER_SORT_KEYS = [
 ] as const;
 
 export const QuerySupplierSchema = z.object({
-    page: z.coerce.number().int().positive().default(1).optional(),
-    take: z.coerce.number().int().positive().max(100).default(25).optional(),
+    page: z.number().int().positive().default(1).optional(),
+    take: z.number().int().positive().max(100).default(25).optional(),
     search: z.string().optional(),
     sortBy: z.enum(SUPPLIER_SORT_KEYS).default("updated_at").optional(),
     sortOrder: z.enum(["asc", "desc"]).default("desc").optional(),
-    trash: z.coerce.boolean().default(false).optional(),
+    trash: z.boolean().default(false).optional(),
 });
 export type QuerySupplierDTO = z.input<typeof QuerySupplierSchema>;
 

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { zDate, zQueryNumber } from "../../../lib/boundary.js";
 export * from "./import/import.schema.js";
 
 // ── Bulk Item ──
@@ -29,40 +30,40 @@ export const ResponseFGIssuanceSchema = z.object({
   period_qtys: z.array(PeriodQty),
   channels: z.array(ChannelInfo),
   total_qty: z.number(),
-  locked_at: z.coerce.date().nullable(),
+  locked_at: zDate.nullable(),
   locked_by: z.string().nullable(),
-  updated_at: z.coerce.date(),
+  updated_at: zDate,
 });
 export type ResponseFGIssuanceDTO = z.infer<typeof ResponseFGIssuanceSchema>;
 
 // ── Query ──
 export const QueryIssuanceSchema = z.object({
-  start_month: z.coerce.number<number>().int("Bulan harus bilangan bulat").min(1, "Bulan minimal 1").max(12, "Bulan maksimal 12").optional(),
-  start_year:  z.coerce.number<number>().int("Tahun harus bilangan bulat").min(2020, "Tahun minimal 2020").max(2099, "Tahun maksimal 2099").optional(),
-  end_month:   z.coerce.number<number>().int("Bulan harus bilangan bulat").min(1, "Bulan minimal 1").max(12, "Bulan maksimal 12").optional(),
-  end_year:    z.coerce.number<number>().int("Tahun harus bilangan bulat").min(2020, "Tahun minimal 2020").max(2099, "Tahun maksimal 2099").optional(),
+  start_month:  zQueryNumber.pipe(z.number().int("Bulan harus bilangan bulat").min(1, "Bulan minimal 1").max(12, "Bulan maksimal 12")).optional(),
+  start_year:  zQueryNumber.pipe(z.number().int("Tahun harus bilangan bulat").min(2020, "Tahun minimal 2020").max(2099, "Tahun maksimal 2099")).optional(),
+  end_month:   zQueryNumber.pipe(z.number().int("Bulan harus bilangan bulat").min(1, "Bulan minimal 1").max(12, "Bulan maksimal 12")).optional(),
+  end_year:    zQueryNumber.pipe(z.number().int("Tahun harus bilangan bulat").min(2020, "Tahun minimal 2020").max(2099, "Tahun maksimal 2099")).optional(),
   fg_slug:     z.string().optional(),
   channel_code:z.string().optional(),
   search:      z.string().optional(),
-  page:        z.coerce.number<number>().int("Halaman harus bilangan bulat").positive("Halaman harus > 0").default(1).optional(),
-  take:        z.coerce.number<number>().int("Jumlah harus bilangan bulat").positive("Jumlah harus > 0").max(500, "Maksimal 500 baris").default(10).optional(),
+  page:        zQueryNumber.pipe(z.number().int("Halaman harus bilangan bulat").positive("Halaman harus > 0")).default(1).optional(),
+  take:        zQueryNumber.pipe(z.number().int("Jumlah harus bilangan bulat").positive("Jumlah harus > 0").max(500, "Maksimal 500 baris")).default(10).optional(),
   sortBy:      z.enum(["fg_code","fg_name","total_qty","updated_at"]).default("total_qty").optional(),
   sortOrder:   z.enum(["asc","desc"]).default("desc").optional(),
 }).strict();
-export type QueryIssuanceDTO = z.input<typeof QueryIssuanceSchema>;
+export type QueryIssuanceDTO = z.infer<typeof QueryIssuanceSchema>;
 
 // ── Rekap Query ──
 export const QueryIssuanceRekapSchema = z.object({
-  year:    z.coerce.number<number>().int("Tahun harus bilangan bulat").min(2020, "Tahun minimal 2020").max(2099, "Tahun maksimal 2099"),
-  month:   z.coerce.number<number>().int("Bulan harus bilangan bulat").min(1, "Bulan minimal 1").max(12, "Bulan maksimal 12"),
+  year:    zQueryNumber.pipe(z.number().int("Tahun harus bilangan bulat").min(2020, "Tahun minimal 2020").max(2099, "Tahun maksimal 2099")),
+  month:   zQueryNumber.pipe(z.number().int("Bulan harus bilangan bulat").min(1, "Bulan minimal 1").max(12, "Bulan maksimal 12")),
   fg_slug: z.string().optional(),
   search:  z.string().optional(),
-  page:    z.coerce.number<number>().int("Halaman harus bilangan bulat").positive("Halaman harus > 0").default(1).optional(),
-  take:    z.coerce.number<number>().int("Jumlah harus bilangan bulat").positive("Jumlah harus > 0").max(500, "Maksimal 500 baris").default(25).optional(),
+  page:    zQueryNumber.pipe(z.number().int("Halaman harus bilangan bulat").positive("Halaman harus > 0")).default(1).optional(),
+  take:    zQueryNumber.pipe(z.number().int("Jumlah harus bilangan bulat").positive("Jumlah harus > 0").max(500, "Maksimal 500 baris")).default(25).optional(),
   sortBy:  z.enum(["fg_code","fg_name","total_qty"]).default("total_qty").optional(),
   sortOrder: z.enum(["asc","desc"]).default("desc").optional(),
 }).strict();
-export type QueryIssuanceRekapDTO = z.input<typeof QueryIssuanceRekapSchema>;
+export type QueryIssuanceRekapDTO = z.infer<typeof QueryIssuanceRekapSchema>;
 
 // ── Rekap Response ──
 const ChannelQty = z.object({
@@ -78,7 +79,7 @@ export const RekapItemSchema = z.object({
   fg_size: z.number().nullable(),
   channels: z.array(ChannelQty),
   total_qty: z.number(),
-  locked_at: z.coerce.date().nullable(),
+  locked_at: zDate.nullable(),
   locked_by: z.string().nullable(),
 });
 export type RekapItemDTO = z.infer<typeof RekapItemSchema>;

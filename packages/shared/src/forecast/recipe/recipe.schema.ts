@@ -1,8 +1,9 @@
 import { z } from "zod";
+import { zDate, zQueryNumber } from "../../lib/boundary.js";
 
 const RecipeItemInputSchema = z.object({
   rm_slug: z.string().trim().min(1, "RM tidak valid").max(255),
-  quantity: z.coerce.number({ message: "Kuantitas wajib berupa angka" })
+  quantity: z.number({ message: "Kuantitas wajib berupa angka" })
     .positive("Kuantitas harus lebih dari 0"),
   use_size_calc: z.boolean().optional().default(false),
 });
@@ -33,20 +34,20 @@ export const ResponseFGRecipeSchema = z.object({
   })),
   item_count: z.number().int(),
   updated_by: z.string().nullable(),
-  updated_at: z.coerce.date(),
+  updated_at: zDate,
 });
 export type ResponseFGRecipeDTO = z.infer<typeof ResponseFGRecipeSchema>;
 
 export const QueryFGRecipeSchema = z.object({
   search: z.string().optional(),
-  page: z.coerce.number().int().min(1).default(1).optional(),
-  take: z.coerce.number().int().min(1).max(500).default(25).optional(),
+  page: zQueryNumber.pipe(z.number().int().min(1)).default(1).optional(),
+  take: zQueryNumber.pipe(z.number().int().min(1).max(500)).default(25).optional(),
   sortBy: z.enum(["fg_name", "fg_code", "updated_at"]).default("updated_at").optional(),
   sortOrder: z.enum(["asc", "desc"]).default("desc").optional(),
 });
-export type QueryFGRecipeDTO = z.input<typeof QueryFGRecipeSchema>;
+export type QueryFGRecipeDTO = z.infer<typeof QueryFGRecipeSchema>;
 
 export const ParamFGRecipeSchema = z.object({
   fg_slug: z.string().trim().min(1).max(150),
 });
-export type ParamFGRecipeDTO = z.input<typeof ParamFGRecipeSchema>;
+export type ParamFGRecipeDTO = z.infer<typeof ParamFGRecipeSchema>;

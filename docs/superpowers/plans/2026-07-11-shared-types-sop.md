@@ -12,7 +12,7 @@
 
 - `@erp/shared` is **zod-only**: no `@prisma/client`, no Hono, no framework imports. Enforced.
 - Enum source of truth = **Prisma** (`apps/api/prisma/schema.prisma`); shared enums are `const [...] as const` value-matched to it.
-- Response dates use **`z.coerce.date()`** (works both sides). Request/Query/Param use `z.input<>`; Response uses `z.infer<>`.
+- Response dates use **`z.date()`** (works both sides). Request/Query/Param use `z.input<>`; Response uses `z.infer<>`.
 - **Base schema only** — no `RequestCreate*`/`RequestUpdate*` variants; consumers apply `.partial()`/`.pick()`/`.omit()`.
 - R005 pairing preserved (every `XSchema` has `XDTO`); the BE re-export surfaces both. `check:conventions` + `check:arch` stay **unchanged and green**.
 - **Do NOT touch `apps/web`** in SP1 (FE mirror stays until SP4).
@@ -25,16 +25,19 @@
 ## File Structure
 
 **Created in `packages/shared/src/`:**
+
 - `enums.ts` — all canonical enums + `z.enum` wrappers.
 - `http.ts` — `ApiSuccessResponse<T>`, `Errors` envelope.
 - One `<be-path>/<feature>.schema.ts` per BE module (28 files), e.g. `master/unit/unit.schema.ts`.
 
 **Modified:**
+
 - `packages/shared/package.json` — add `"./*"` export.
 - `packages/shared/src/index.ts` — re-export `./enums`, `./http`.
 - 28 × `apps/api/src/modules/application/**/<feature>.schema.ts` — become re-exports (+ retain BE-internal schemas).
 
 **The 28 BE schema files** (source → shared target = same relative path minus `application/`):
+
 ```
 activity-log/activity-log            inventory/fg/fg                 inventory/fg/import/import
 inventory/fg/sheet/sheet             inventory/rm/rm                 inventory/rm/import/import
@@ -47,6 +50,7 @@ suppliers/fragrance/import/import    suppliers/fragrance/sheet/sheet suppliers/i
 suppliers/sheet/sheet                user/user                       warehouse/warehouse
 auth/auth
 ```
+
 (Note: `auth/auth.schema.ts` lives at `apps/api/src/modules/auth/…`, not under `application/`; its shared path is `auth/auth.schema.ts`.)
 
 **Prisma-enum-coupled BE schemas (6)** — detect with `grep -l 'from "@prisma/client"'`; rewrite `z.enum(PrismaEnum)` → `z.enum(SHARED_ENUM)`: enums seen are `SupplierSource`, `SupplierCurrency`, `WarehouseType`, `OutletType`, `FGStatus`, `GENDER`.
@@ -60,7 +64,7 @@ For a BE schema at `apps/api/src/modules/<be-path>/<feature>.schema.ts` with sha
 1. **Read** the current BE schema file.
 2. **Create** `packages/shared/src/<shared-path>/<feature>.schema.ts` with the BE schema's content, transformed:
    - Remove any `import { X } from "@prisma/client";`. For each `z.enum(PrismaEnum)`, import the matching array from `@erp/shared/enums` and use `z.enum(SHARED_ENUM)` (e.g. `z.enum(SupplierSource)` where `SupplierSource` is now the shared const array — same identifier, different import).
-   - Ensure response date fields use `z.coerce.date()` (already the BE norm).
+   - Ensure response date fields use `z.date()` (already the BE norm).
    - Keep the 4-pair export contract + DTOs exactly (`Request/Query/Param` → `z.input`, `Response` → `z.infer`).
    - Any **BE-internal** schema (not part of the request/response/query/param contract, e.g. service-only helpers, sort-key consts used only in BE) → do NOT move; leave it in the BE file (step 3).
 3. **Replace** the BE file body with `export * from "@erp/shared/<shared-path>/<feature>.schema";` followed by any BE-internal schemas retained from step 2.
@@ -74,10 +78,12 @@ For a BE schema at `apps/api/src/modules/<be-path>/<feature>.schema.ts` with sha
 ### Task 1: Scaffold `@erp/shared` (enums, http, exports)
 
 **Files:**
+
 - Create: `packages/shared/src/enums.ts`, `packages/shared/src/http.ts`
 - Modify: `packages/shared/src/index.ts`, `packages/shared/package.json`
 
 **Interfaces:**
+
 - Produces: `@erp/shared/enums` (const arrays `STATUS, FG_STATUS, ROLE, GENDER, ISSUANCE_TYPE, SupplierSource, SupplierCurrency, TRANSFER_STATUS, TRANSFER_LOCATION_TYPE, MOVEMENT_TYPE, MOVEMENT_ENTITY_TYPE, MOVEMENT_LOCATION_TYPE, MOVEMENT_REF_TYPE, WAREHOUSE_TYPE, OUTLET_TYPE` + `z.enum` wrappers); `@erp/shared/http` (`ApiSuccessResponse<T>`, `Errors`). Both reachable via `@erp/shared` and `@erp/shared/enums` / `@erp/shared/http`.
 
 - [ ] **Step 1: Write `packages/shared/src/enums.ts`**
@@ -87,19 +93,59 @@ import { z } from "zod";
 
 // Canonical enums — value-matched to apps/api/prisma/schema.prisma. Source of
 // truth is Prisma; keep these arrays in sync (SP3 adds a parity check).
-export const STATUS = ["PENDING", "ACTIVE", "FAVOURITE", "BLOCK", "DELETE"] as const;
+export const STATUS = [
+  "PENDING",
+  "ACTIVE",
+  "FAVOURITE",
+  "BLOCK",
+  "DELETE",
+] as const;
 export const FG_STATUS = ["PENDING", "ACTIVE", "FAVOURITE"] as const;
 export const ROLE = ["STAFF", "SUPER_ADMIN", "OWNER", "DEVELOPER"] as const;
 export const GENDER = ["WOMEN", "MEN", "UNISEX"] as const;
-export const ISSUANCE_TYPE = ["OFFLINE", "ONLINE", "SPIN_WHEEL", "GARANSI_OUT", "B2B", "LAIN_LAIN", "BAGI_VIAL"] as const;
+export const ISSUANCE_TYPE = [
+  "OFFLINE",
+  "ONLINE",
+  "SPIN_WHEEL",
+  "GARANSI_OUT",
+  "B2B",
+  "LAIN_LAIN",
+  "BAGI_VIAL",
+] as const;
 export const SupplierSource = ["LOCAL", "IMPORT"] as const;
 export const SupplierCurrency = ["IDR", "USD", "CNY", "EUR"] as const;
-export const TRANSFER_STATUS = ["PENDING", "APPROVED", "SHIPMENT", "RECEIVED", "FULFILLMENT", "COMPLETED", "PARTIAL", "MISSING", "REJECTED", "CANCELLED"] as const;
+export const TRANSFER_STATUS = [
+  "PENDING",
+  "APPROVED",
+  "SHIPMENT",
+  "RECEIVED",
+  "FULFILLMENT",
+  "COMPLETED",
+  "PARTIAL",
+  "MISSING",
+  "REJECTED",
+  "CANCELLED",
+] as const;
 export const TRANSFER_LOCATION_TYPE = ["WAREHOUSE", "OUTLET"] as const;
-export const MOVEMENT_TYPE = ["IN", "OUT", "TRANSFER_IN", "TRANSFER_OUT", "ADJUSTMENT", "OPNAME", "INITIAL", "POS_SALE"] as const;
+export const MOVEMENT_TYPE = [
+  "IN",
+  "OUT",
+  "TRANSFER_IN",
+  "TRANSFER_OUT",
+  "ADJUSTMENT",
+  "OPNAME",
+  "INITIAL",
+  "POS_SALE",
+] as const;
 export const MOVEMENT_ENTITY_TYPE = ["PRODUCT", "RAW_MATERIAL"] as const;
 export const MOVEMENT_LOCATION_TYPE = ["WAREHOUSE", "OUTLET"] as const;
-export const MOVEMENT_REF_TYPE = ["PURCHASE_ORDER", "STOCK_TRANSFER", "STOCK_ADJUSTMENT", "ISSUANCE_TRANSACTION", "MANUAL"] as const;
+export const MOVEMENT_REF_TYPE = [
+  "PURCHASE_ORDER",
+  "STOCK_TRANSFER",
+  "STOCK_ADJUSTMENT",
+  "ISSUANCE_TRANSACTION",
+  "MANUAL",
+] as const;
 export const WAREHOUSE_TYPE = ["FINISH_GOODS", "RAW_MATERIAL"] as const;
 export const OUTLET_TYPE = ["RETAIL", "ONLINE", "POPUP"] as const;
 
@@ -159,6 +205,7 @@ export * from "./http";
 - [ ] **Step 5: Add the wildcard export to `packages/shared/package.json`**
 
 Change `"exports": { ".": "./src/index.ts" }` to:
+
 ```json
 "exports": {
   ".": "./src/index.ts",
@@ -185,10 +232,12 @@ Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>"
 ### Task 2: Pilot — migrate `master/unit` (worked example of the recipe)
 
 **Files:**
+
 - Create: `packages/shared/src/master/unit/unit.schema.ts`
 - Modify: `apps/api/src/modules/application/master/unit/unit.schema.ts`
 
 **Interfaces:**
+
 - Consumes: nothing from Task 1 (unit has no enums).
 - Produces: `@erp/shared/master/unit/unit.schema` exporting `QueryUnitSchema/DTO`, `ResponseUnitSchema/DTO`. Proves the `"./*"` wildcard resolves from BE (nodenext).
 
@@ -199,8 +248,8 @@ import { z } from "zod";
 
 export const QueryUnitSchema = z.object({
   search: z.string().trim().optional(),
-  page: z.coerce.number().int().min(1).default(1).optional(),
-  take: z.coerce.number().int().min(1).max(100).default(20).optional(),
+  page: z.number().int().min(1).default(1).optional(),
+  take: z.number().int().min(1).max(100).default(20).optional(),
 });
 export type QueryUnitDTO = z.input<typeof QueryUnitSchema>;
 
@@ -243,7 +292,7 @@ Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>"
 Each task migrates the listed BE schema files using the **Migration Recipe** above: create the shared file (transforming Prisma enums → shared enums where flagged), switch the BE file to `export *` (+ retain BE-internal schemas), then `cd apps/api && bun run typecheck` (0) + `bunx turbo run typecheck` (4/4) + run any existing tests for the module, then commit the shared + BE files with a `refactor(shared): migrate <domain> schemas to @erp/shared` message + trailer.
 
 - [ ] **Task 3 — rbac + me + activity-log + auth** (no Prisma enums expected; confirm with `grep -l '@prisma/client'`):
-  `rbac/division/division`, `rbac/permission/permission`, `rbac/position/position`, `me/me`, `me/address/address`, `activity-log/activity-log`, `auth/auth`.
+      `rbac/division/division`, `rbac/permission/permission`, `rbac/position/position`, `me/me`, `me/address/address`, `activity-log/activity-log`, `auth/auth`.
 - [ ] **Task 4 — master (simple)**: `master/size/size`, `master/exchange-rate/exchange-rate`, `master/rm-category/rm-category`, `master/fg-category/fg-category`. (`fg-category` may use `FGStatus` — if it imports `@prisma/client`, apply the enum rewrite.)
 - [ ] **Task 5 — master/user + user**: `master/user/user`, `user/user`. (May use `GENDER`/`ROLE`/`STATUS` — apply enum rewrite if `@prisma/client` imported.)
 - [ ] **Task 6 — suppliers (core)**: `suppliers/supplier`. **Prisma-coupled:** rewrite `z.enum(SupplierSource)` + `z.enum(SupplierCurrency)` to import those arrays from `@erp/shared/enums`. Keep BE-internal `SUPPLIER_SORT_KEYS` in the BE file (it is a BE query-sort helper, not part of the shared contract — verify by checking whether the FE needs it; if the FE `QuerySupplierSchema` references it, move it to shared instead).
@@ -305,7 +354,7 @@ Co-Authored-By: Claude Opus 4.8 <noreply@anthropic.com>" || echo "nothing to com
 
 ## Self-Review Notes
 
-- **Spec coverage:** §4.1 layout → Task 1 + per-module files. §4.2 exports → Task 1 Step 5, verified Task 2 Step 3. §4.3 BE re-export → Recipe step 3, all module tasks. §5 rules → Recipe (wire-shape `z.coerce.date`, base-only, enums from shared, zod-only) + Task 12 Step 2. §6 scope (BE-backed only, FE untouched) → Global Constraints + Task 12 Step 6. §7 gate → Task 12. §10 SOP (R005 preserved, no arch/conventions change) → Global Constraints + Task 12 Step 3.
+- **Spec coverage:** §4.1 layout → Task 1 + per-module files. §4.2 exports → Task 1 Step 5, verified Task 2 Step 3. §4.3 BE re-export → Recipe step 3, all module tasks. §5 rules → Recipe (wire-shape `z.date`, base-only, enums from shared, zod-only) + Task 12 Step 2. §6 scope (BE-backed only, FE untouched) → Global Constraints + Task 12 Step 6. §7 gate → Task 12. §10 SOP (R005 preserved, no arch/conventions change) → Global Constraints + Task 12 Step 3.
 - **Enum decoupling:** the 6 Prisma-coupled schemas are flagged in File Structure + Tasks 6/10 (and detected generically in Tasks 4/5/8 via `grep -l '@prisma/client'`).
 - **No FE changes** — enforced by Global Constraints + Task 12 Step 6.
 - **Type consistency:** shared enum identifiers (`SupplierSource`, `SupplierCurrency`, `OUTLET_TYPE`, `WAREHOUSE_TYPE`, `FG_STATUS`, `GENDER`) match the names used in the enum-rewrite steps; DTO helpers (`z.input` Request/Query/Param, `z.infer` Response) consistent across Recipe and pilot.

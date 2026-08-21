@@ -27,20 +27,20 @@
 
 ## File Map
 
-| File | Action | Isi perubahan |
-|---|---|---|
-| `src/modules/application/suppliers/import/import.schema.ts` | **Modify** | Tambah `SUPPLIER_EXPORT_DISPLAY_HEADERS`, `SUPPLIER_EXPORT_ALL_HEADERS`, `SUPPLIER_EXPORT_COLUMN_KEYS`, `SUPPLIER_EXPORT_MAX_ROWS` |
-| `src/modules/application/suppliers/supplier.schema.ts` | **Modify** | Tambah `visibleColumns?: z.string().optional()` ke `QuerySupplierSchema` |
-| `src/modules/application/suppliers/supplier.service.ts` | **Modify** | Tambah `exportCsv(query)` + import ExcelJS + import constants |
-| `src/modules/application/suppliers/supplier.controller.ts` | **Modify** | Tambah `exportHandler` |
-| `src/modules/application/suppliers/supplier.route.ts` | **Modify** | Tambah `GET /export` sebelum `/:slug` |
-| `src/modules/application/suppliers/fragrance/fragrance.service.ts` | **Modify** | Tambah `exportCsv(query)` + import ExcelJS + import constants |
-| `src/modules/application/suppliers/fragrance/fragrance.controller.ts` | **Modify** | Tambah `exportHandler` |
-| `src/modules/application/suppliers/fragrance/fragrance.route.ts` | **Modify** | Tambah `GET /export` sebelum `/:slug` |
-| `src/test/suppliers/supplier.service.test.ts` | **Modify** | Tambah `describe("exportCsv")` block dengan monkey-patching |
-| `src/test/suppliers/supplier.routes.test.ts` | **Modify** | Tambah `describe("GET /api/app/suppliers/export")` dengan `spyOn` |
-| `src/test/suppliers/fragrance.service.test.ts` | **Modify** | Tambah `describe("exportCsv")` block dengan monkey-patching |
-| `src/test/suppliers/fragrance.routes.test.ts` | **Modify** | Tambah `describe("GET /api/app/suppliers/fragrance/export")` dengan `spyOn` |
+| File                                                                  | Action     | Isi perubahan                                                                                                                      |
+| --------------------------------------------------------------------- | ---------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `src/modules/application/suppliers/import/import.schema.ts`           | **Modify** | Tambah `SUPPLIER_EXPORT_DISPLAY_HEADERS`, `SUPPLIER_EXPORT_ALL_HEADERS`, `SUPPLIER_EXPORT_COLUMN_KEYS`, `SUPPLIER_EXPORT_MAX_ROWS` |
+| `src/modules/application/suppliers/supplier.schema.ts`                | **Modify** | Tambah `visibleColumns?: z.string().optional()` ke `QuerySupplierSchema`                                                           |
+| `src/modules/application/suppliers/supplier.service.ts`               | **Modify** | Tambah `exportCsv(query)` + import ExcelJS + import constants                                                                      |
+| `src/modules/application/suppliers/supplier.controller.ts`            | **Modify** | Tambah `exportHandler`                                                                                                             |
+| `src/modules/application/suppliers/supplier.route.ts`                 | **Modify** | Tambah `GET /export` sebelum `/:slug`                                                                                              |
+| `src/modules/application/suppliers/fragrance/fragrance.service.ts`    | **Modify** | Tambah `exportCsv(query)` + import ExcelJS + import constants                                                                      |
+| `src/modules/application/suppliers/fragrance/fragrance.controller.ts` | **Modify** | Tambah `exportHandler`                                                                                                             |
+| `src/modules/application/suppliers/fragrance/fragrance.route.ts`      | **Modify** | Tambah `GET /export` sebelum `/:slug`                                                                                              |
+| `src/test/suppliers/supplier.service.test.ts`                         | **Modify** | Tambah `describe("exportCsv")` block dengan monkey-patching                                                                        |
+| `src/test/suppliers/supplier.routes.test.ts`                          | **Modify** | Tambah `describe("GET /api/app/suppliers/export")` dengan `spyOn`                                                                  |
+| `src/test/suppliers/fragrance.service.test.ts`                        | **Modify** | Tambah `describe("exportCsv")` block dengan monkey-patching                                                                        |
+| `src/test/suppliers/fragrance.routes.test.ts`                         | **Modify** | Tambah `describe("GET /api/app/suppliers/fragrance/export")` dengan `spyOn`                                                        |
 
 **Zero new files. Zero DB migration.**
 
@@ -49,10 +49,12 @@
 ## Task 1: Schema Foundation
 
 **Files:**
+
 - Modify: `src/modules/application/suppliers/import/import.schema.ts`
 - Modify: `src/modules/application/suppliers/supplier.schema.ts`
 
 **Interfaces:**
+
 - Produces: `SUPPLIER_EXPORT_ALL_HEADERS`, `SUPPLIER_EXPORT_COLUMN_KEYS`, `SUPPLIER_EXPORT_MAX_ROWS` — diimport Tasks 2 & 3
 - Produces: `QuerySupplierSchema` dengan `visibleColumns` — `QueryFragranceSchema` dapat otomatis karena re-export
 
@@ -74,7 +76,9 @@ export const SUPPLIER_EXPORT_ALL_HEADERS = {
 } as const;
 
 // reason: Object.keys() widens to string[]; cast aman — SUPPLIER_EXPORT_ALL_HEADERS adalah as-const object
-export const SUPPLIER_EXPORT_COLUMN_KEYS = Object.keys(SUPPLIER_EXPORT_ALL_HEADERS) as Array<keyof typeof SUPPLIER_EXPORT_ALL_HEADERS>;
+export const SUPPLIER_EXPORT_COLUMN_KEYS = Object.keys(
+    SUPPLIER_EXPORT_ALL_HEADERS,
+) as Array<keyof typeof SUPPLIER_EXPORT_ALL_HEADERS>;
 
 export const SUPPLIER_EXPORT_MAX_ROWS = 50_000;
 ```
@@ -88,12 +92,12 @@ Buka `src/modules/application/suppliers/supplier.schema.ts`. Tambah field ke `Qu
 
 ```ts
 export const QuerySupplierSchema = z.object({
-    page:           z.coerce.number().int().positive().default(1).optional(),
-    take:           z.coerce.number().int().positive().max(100).default(25).optional(),
-    search:         z.string().trim().optional(),
-    sortBy:         z.enum(SUPPLIER_SORT_KEYS).default("updated_at").optional(),
-    sortOrder:      z.enum(["asc", "desc"]).default("desc").optional(),
-    trash:          z.coerce.boolean().default(false).optional(),
+    page: z.number().int().positive().default(1).optional(),
+    take: z.number().int().positive().max(100).default(25).optional(),
+    search: z.string().trim().optional(),
+    sortBy: z.enum(SUPPLIER_SORT_KEYS).default("updated_at").optional(),
+    sortOrder: z.enum(["asc", "desc"]).default("desc").optional(),
+    trash: z.boolean().default(false).optional(),
     visibleColumns: z.string().optional(),
 });
 export type QuerySupplierDTO = z.input<typeof QuerySupplierSchema>;
@@ -123,6 +127,7 @@ rtk git commit -m "feat(suppliers-export): add export header constants and visib
 > **Parallel dengan Task 3** — file berbeda, tidak ada write conflict.
 
 **Files:**
+
 - Modify: `src/modules/application/suppliers/supplier.service.ts`
 - Modify: `src/modules/application/suppliers/supplier.controller.ts`
 - Modify: `src/modules/application/suppliers/supplier.route.ts`
@@ -130,6 +135,7 @@ rtk git commit -m "feat(suppliers-export): add export header constants and visib
 - Test: `src/test/suppliers/supplier.routes.test.ts`
 
 **Interfaces:**
+
 - Consumes: `SUPPLIER_EXPORT_ALL_HEADERS`, `SUPPLIER_EXPORT_COLUMN_KEYS`, `SUPPLIER_EXPORT_MAX_ROWS` dari Task 1
 - Consumes: `QuerySupplierDTO` (dengan `visibleColumns`) dari Task 1
 - Produces: `exportCsv(query: QuerySupplierDTO): Promise<Buffer>` — dikonsumsi `exportHandler`
@@ -148,20 +154,20 @@ import {
 } from "../../modules/application/suppliers/import/import.schema.js";
 
 const mockSupplierForExport = {
-    id:          1,
-    slug:        "pt-export-test",
-    code:        "SUP-PTEST-0001",
-    name:        "PT Export Test",
-    country:     "Indonesia",
-    phone:       "+62811111111",
-    currency:    "IDR"   as const,
-    source:      "LOCAL" as const,
-    addresses:   "Jl Test No 1",
+    id: 1,
+    slug: "pt-export-test",
+    code: "SUP-PTEST-0001",
+    name: "PT Export Test",
+    country: "Indonesia",
+    phone: "+62811111111",
+    currency: "IDR" as const,
+    source: "LOCAL" as const,
+    addresses: "Jl Test No 1",
     is_fragrance: false,
-    updated_by:  "admin@test.local",
-    created_at:  new Date("2026-01-01T00:00:00Z"),
-    updated_at:  new Date("2026-06-01T00:00:00Z"),
-    deleted_at:  null,
+    updated_by: "admin@test.local",
+    created_at: new Date("2026-01-01T00:00:00Z"),
+    updated_at: new Date("2026-06-01T00:00:00Z"),
+    deleted_at: null,
 };
 
 const parseCsvHeaders = (buf: Buffer): string[] => {
@@ -172,18 +178,22 @@ const parseCsvHeaders = (buf: Buffer): string[] => {
 };
 
 describe("SupplierService.exportCsv", () => {
-    let origCount:   typeof prisma.supplier.count;
+    let origCount: typeof prisma.supplier.count;
     let origFindMany: typeof prisma.supplier.findMany;
 
     beforeEach(() => {
-        origCount    = prisma.supplier.count;
+        origCount = prisma.supplier.count;
         origFindMany = prisma.supplier.findMany;
-        prisma.supplier.count    = (() => Promise.resolve(1)) as typeof prisma.supplier.count;
-        prisma.supplier.findMany = (() => Promise.resolve([mockSupplierForExport])) as typeof prisma.supplier.findMany;
+        prisma.supplier.count = (() =>
+            Promise.resolve(1)) as typeof prisma.supplier.count;
+        prisma.supplier.findMany = (() =>
+            Promise.resolve([
+                mockSupplierForExport,
+            ])) as typeof prisma.supplier.findMany;
     });
 
     afterEach(() => {
-        prisma.supplier.count    = origCount;
+        prisma.supplier.count = origCount;
         prisma.supplier.findMany = origFindMany;
     });
 
@@ -199,7 +209,9 @@ describe("SupplierService.exportCsv", () => {
     });
 
     it("visibleColumns=slug,code,name — only 3 columns", async () => {
-        const buf = await SupplierService.exportCsv({ visibleColumns: "slug,code,name" });
+        const buf = await SupplierService.exportCsv({
+            visibleColumns: "slug,code,name",
+        });
         const headers = parseCsvHeaders(buf);
         expect(headers).toHaveLength(3);
         expect(headers[0]).toBe("SLUG");
@@ -208,7 +220,9 @@ describe("SupplierService.exportCsv", () => {
     });
 
     it("invalid visibleColumns keys are silently filtered out", async () => {
-        const buf = await SupplierService.exportCsv({ visibleColumns: "slug,INVALID_KEY,code" });
+        const buf = await SupplierService.exportCsv({
+            visibleColumns: "slug,INVALID_KEY,code",
+        });
         const headers = parseCsvHeaders(buf);
         expect(headers).toHaveLength(2);
         expect(headers).toContain("SLUG");
@@ -217,8 +231,13 @@ describe("SupplierService.exportCsv", () => {
     });
 
     it("throws BadRequestError when count > SUPPLIER_EXPORT_MAX_ROWS", async () => {
-        prisma.supplier.count = (() => Promise.resolve(SUPPLIER_EXPORT_MAX_ROWS + 1)) as typeof prisma.supplier.count;
-        await expect(SupplierService.exportCsv({})).rejects.toMatchObject({ statusCode: 400 });
+        prisma.supplier.count = (() =>
+            Promise.resolve(
+                SUPPLIER_EXPORT_MAX_ROWS + 1,
+            )) as typeof prisma.supplier.count;
+        await expect(SupplierService.exportCsv({})).rejects.toMatchObject({
+            statusCode: 400,
+        });
     });
 
     it("round-trip: import-compatible columns pass SupplierImportRowSchema", async () => {
@@ -226,14 +245,20 @@ describe("SupplierService.exportCsv", () => {
         const buf = await SupplierService.exportCsv({
             visibleColumns: "slug,code,name,country,phone,currency,source",
         });
-        const text  = buf.toString("utf8").replace(/^﻿/, "");
+        const text = buf.toString("utf8").replace(/^﻿/, "");
         const lines = text.split(/\r?\n/).filter((l) => l.trim());
         expect(lines.length).toBeGreaterThan(1);
 
-        const headers = (lines[0] ?? "").split(",").map((h) => h.trim().replace(/^"|"$/g, ""));
-        const values  = (lines[1] ?? "").split(",").map((v) => v.trim().replace(/^"|"$/g, ""));
+        const headers = (lines[0] ?? "")
+            .split(",")
+            .map((h) => h.trim().replace(/^"|"$/g, ""));
+        const values = (lines[1] ?? "")
+            .split(",")
+            .map((v) => v.trim().replace(/^"|"$/g, ""));
         const obj: Record<string, string> = {};
-        headers.forEach((h, i) => { obj[h] = values[i] ?? ""; });
+        headers.forEach((h, i) => {
+            obj[h] = values[i] ?? "";
+        });
 
         const result = SupplierImportRowSchema.safeParse(obj);
         expect(result.success).toBe(true);
@@ -266,7 +291,7 @@ Tambahkan fungsi di bagian paling bawah file:
 
 ```ts
 export const exportCsv = async (query: QuerySupplierDTO): Promise<Buffer> => {
-    const allKeys    = [...SUPPLIER_EXPORT_COLUMN_KEYS];
+    const allKeys = [...SUPPLIER_EXPORT_COLUMN_KEYS];
     const allowedKeys = query.visibleColumns
         ? query.visibleColumns
               .split(",")
@@ -281,10 +306,10 @@ export const exportCsv = async (query: QuerySupplierDTO): Promise<Buffer> => {
         deleted_at: query.trash ? { not: null } : null,
         ...(query.search && {
             OR: [
-                { code:    { contains: query.search, mode: "insensitive" } },
-                { name:    { contains: query.search, mode: "insensitive" } },
+                { code: { contains: query.search, mode: "insensitive" } },
+                { name: { contains: query.search, mode: "insensitive" } },
                 { country: { contains: query.search, mode: "insensitive" } },
-                { phone:   { contains: query.search, mode: "insensitive" } },
+                { phone: { contains: query.search, mode: "insensitive" } },
             ],
         }),
     };
@@ -295,13 +320,15 @@ export const exportCsv = async (query: QuerySupplierDTO): Promise<Buffer> => {
             `Data terlalu besar (${total} baris). Gunakan filter. Maks ${SUPPLIER_EXPORT_MAX_ROWS} baris.`,
         );
 
-    const sortBy    = query.sortBy    ?? "updated_at";
+    const sortBy = query.sortBy ?? "updated_at";
     const sortOrder = query.sortOrder ?? "desc";
-    const orderBy: Prisma.SupplierOrderByWithRelationInput = { [sortBy]: sortOrder };
+    const orderBy: Prisma.SupplierOrderByWithRelationInput = {
+        [sortBy]: sortOrder,
+    };
 
     const items = await prisma.supplier.findMany({ where, orderBy });
 
-    const wb    = new ExcelJS.Workbook();
+    const wb = new ExcelJS.Workbook();
     const sheet = wb.addWorksheet("Suppliers");
     sheet.columns = allowedKeys.map((key) => ({
         header: SUPPLIER_EXPORT_ALL_HEADERS[key],
@@ -311,14 +338,14 @@ export const exportCsv = async (query: QuerySupplierDTO): Promise<Buffer> => {
 
     items.forEach((row) => {
         sheet.addRow({
-            slug:       row.slug,
-            code:       row.code,
-            name:       row.name,
-            country:    row.country    ?? "",
-            phone:      row.phone      ?? "",
-            currency:   row.currency,
-            source:     row.source,
-            addresses:  row.addresses  ?? "",
+            slug: row.slug,
+            code: row.code,
+            name: row.name,
+            country: row.country ?? "",
+            phone: row.phone ?? "",
+            currency: row.currency,
+            source: row.source,
+            addresses: row.addresses ?? "",
             updated_by: row.updated_by ?? "",
             created_at: row.created_at.toISOString(),
             updated_at: row.updated_at.toISOString(),
@@ -344,13 +371,13 @@ Buka `src/modules/application/suppliers/supplier.controller.ts`. Tambahkan di ba
 
 ```ts
 export const exportHandler = async (c: Context) => {
-    const query  = getValidated<QuerySupplierDTO>(c, "query");
+    const query = getValidated<QuerySupplierDTO>(c, "query");
     const buffer = await supplierService.exportCsv(query);
     // reason: Buffer structurally compatible dengan BodyInit tapi TypeScript requires explicit cast
     return new Response(buffer as unknown as BodyInit, {
         status: 200,
         headers: {
-            "Content-Type":        "text/csv; charset=utf-8",
+            "Content-Type": "text/csv; charset=utf-8",
             "Content-Disposition": `attachment; filename="suppliers-export-${Date.now()}.csv"`,
         },
     });
@@ -388,6 +415,7 @@ supplierRoute.get(
 ```
 
 Verifikasi route order (top-down):
+
 ```
 supplierRoute.route("/fragrance", ...)
 supplierRoute.route("/import", ...)
@@ -417,11 +445,17 @@ Tambahkan di bagian paling bawah file (setelah existing `describe` blocks):
 describe("GET /api/app/suppliers/export", () => {
     const exportSpy = spyOn(supplierService, "exportCsv");
 
-    afterEach(() => { exportSpy.mockReset(); });
-    afterAll(() => { exportSpy.mockRestore(); });
+    afterEach(() => {
+        exportSpy.mockReset();
+    });
+    afterAll(() => {
+        exportSpy.mockRestore();
+    });
 
     test("200 — returns text/csv with valid Bearer token", async () => {
-        exportSpy.mockResolvedValue(Buffer.from("SLUG,CODE,NAME\npt-test,SUP-0001,PT Test"));
+        exportSpy.mockResolvedValue(
+            Buffer.from("SLUG,CODE,NAME\npt-test,SUP-0001,PT Test"),
+        );
         const res = await app.request("/api/app/suppliers/export", {
             headers: auth(superToken),
         });
@@ -453,7 +487,11 @@ describe("GET /api/app/suppliers/export", () => {
     });
 
     test("400 — when exportCsv throws BadRequestError (too many rows)", async () => {
-        exportSpy.mockRejectedValue(new BadRequestError("Data terlalu besar (50001 baris). Gunakan filter. Maks 50000 baris."));
+        exportSpy.mockRejectedValue(
+            new BadRequestError(
+                "Data terlalu besar (50001 baris). Gunakan filter. Maks 50000 baris.",
+            ),
+        );
         const res = await app.request("/api/app/suppliers/export", {
             headers: auth(superToken),
         });
@@ -462,9 +500,12 @@ describe("GET /api/app/suppliers/export", () => {
 
     test("passes visibleColumns query param through to service", async () => {
         exportSpy.mockResolvedValue(Buffer.from("SLUG,CODE\npt-test,SUP-0001"));
-        await app.request("/api/app/suppliers/export?visibleColumns=slug,code", {
-            headers: auth(superToken),
-        });
+        await app.request(
+            "/api/app/suppliers/export?visibleColumns=slug,code",
+            {
+                headers: auth(superToken),
+            },
+        );
         expect(exportSpy).toHaveBeenCalledWith(
             expect.objectContaining({ visibleColumns: "slug,code" }),
         );
@@ -500,6 +541,7 @@ rtk git commit -m "feat(suppliers-export): add GET /suppliers/export endpoint wi
 > **Parallel dengan Task 2** — file berbeda, tidak ada write conflict. Mulai setelah Task 1 selesai.
 
 **Files:**
+
 - Modify: `src/modules/application/suppliers/fragrance/fragrance.service.ts`
 - Modify: `src/modules/application/suppliers/fragrance/fragrance.controller.ts`
 - Modify: `src/modules/application/suppliers/fragrance/fragrance.route.ts`
@@ -507,6 +549,7 @@ rtk git commit -m "feat(suppliers-export): add GET /suppliers/export endpoint wi
 - Test: `src/test/suppliers/fragrance.routes.test.ts`
 
 **Interfaces:**
+
 - Consumes: `SUPPLIER_EXPORT_ALL_HEADERS`, `SUPPLIER_EXPORT_COLUMN_KEYS`, `SUPPLIER_EXPORT_MAX_ROWS` dari `../import/import.schema.js`
 - Consumes: `QueryFragranceDTO` (re-export `QuerySupplierDTO` dengan `visibleColumns`) dari Task 1
 - Produces: `exportCsv(query: QueryFragranceDTO): Promise<Buffer>` — dikonsumsi `exportHandler`
@@ -526,20 +569,20 @@ import {
 import * as fragranceService from "../../modules/application/suppliers/fragrance/fragrance.service.js";
 
 const mockFragranceForExport = {
-    id:          2,
-    slug:        "fragrance-export-test",
-    code:        "SUP-FTEST-0001",
-    name:        "Fragrance Export Test",
-    country:     "France",
-    phone:       "+33111111111",
-    currency:    "EUR"    as const,
-    source:      "IMPORT" as const,
-    addresses:   "10 Rue Test",
+    id: 2,
+    slug: "fragrance-export-test",
+    code: "SUP-FTEST-0001",
+    name: "Fragrance Export Test",
+    country: "France",
+    phone: "+33111111111",
+    currency: "EUR" as const,
+    source: "IMPORT" as const,
+    addresses: "10 Rue Test",
     is_fragrance: true,
-    updated_by:  "admin@test.local",
-    created_at:  new Date("2026-01-01T00:00:00Z"),
-    updated_at:  new Date("2026-06-01T00:00:00Z"),
-    deleted_at:  null,
+    updated_by: "admin@test.local",
+    created_at: new Date("2026-01-01T00:00:00Z"),
+    updated_at: new Date("2026-06-01T00:00:00Z"),
+    deleted_at: null,
 };
 
 const parseFCsvHeaders = (buf: Buffer): string[] => {
@@ -550,18 +593,22 @@ const parseFCsvHeaders = (buf: Buffer): string[] => {
 };
 
 describe("fragranceService.exportCsv", () => {
-    let origCount:   typeof prisma.supplier.count;
+    let origCount: typeof prisma.supplier.count;
     let origFindMany: typeof prisma.supplier.findMany;
 
     beforeEach(() => {
-        origCount    = prisma.supplier.count;
+        origCount = prisma.supplier.count;
         origFindMany = prisma.supplier.findMany;
-        prisma.supplier.count    = (() => Promise.resolve(1)) as typeof prisma.supplier.count;
-        prisma.supplier.findMany = (() => Promise.resolve([mockFragranceForExport])) as typeof prisma.supplier.findMany;
+        prisma.supplier.count = (() =>
+            Promise.resolve(1)) as typeof prisma.supplier.count;
+        prisma.supplier.findMany = (() =>
+            Promise.resolve([
+                mockFragranceForExport,
+            ])) as typeof prisma.supplier.findMany;
     });
 
     afterEach(() => {
-        prisma.supplier.count    = origCount;
+        prisma.supplier.count = origCount;
         prisma.supplier.findMany = origFindMany;
     });
 
@@ -577,7 +624,9 @@ describe("fragranceService.exportCsv", () => {
     });
 
     it("visibleColumns=slug,code,name — only 3 columns", async () => {
-        const buf = await fragranceService.exportCsv({ visibleColumns: "slug,code,name" });
+        const buf = await fragranceService.exportCsv({
+            visibleColumns: "slug,code,name",
+        });
         const headers = parseFCsvHeaders(buf);
         expect(headers).toHaveLength(3);
         expect(headers[0]).toBe("SLUG");
@@ -586,29 +635,42 @@ describe("fragranceService.exportCsv", () => {
     });
 
     it("invalid visibleColumns keys are silently filtered out", async () => {
-        const buf = await fragranceService.exportCsv({ visibleColumns: "slug,INVALID_KEY,code" });
+        const buf = await fragranceService.exportCsv({
+            visibleColumns: "slug,INVALID_KEY,code",
+        });
         const headers = parseFCsvHeaders(buf);
         expect(headers).toHaveLength(2);
         expect(headers).not.toContain("INVALID_KEY");
     });
 
     it("throws BadRequestError when count > SUPPLIER_EXPORT_MAX_ROWS", async () => {
-        prisma.supplier.count = (() => Promise.resolve(SUPPLIER_EXPORT_MAX_ROWS + 1)) as typeof prisma.supplier.count;
-        await expect(fragranceService.exportCsv({})).rejects.toMatchObject({ statusCode: 400 });
+        prisma.supplier.count = (() =>
+            Promise.resolve(
+                SUPPLIER_EXPORT_MAX_ROWS + 1,
+            )) as typeof prisma.supplier.count;
+        await expect(fragranceService.exportCsv({})).rejects.toMatchObject({
+            statusCode: 400,
+        });
     });
 
     it("round-trip: import-compatible columns pass SupplierImportRowSchema", async () => {
         const buf = await fragranceService.exportCsv({
             visibleColumns: "slug,code,name,country,phone,currency,source",
         });
-        const text  = buf.toString("utf8").replace(/^﻿/, "");
+        const text = buf.toString("utf8").replace(/^﻿/, "");
         const lines = text.split(/\r?\n/).filter((l) => l.trim());
         expect(lines.length).toBeGreaterThan(1);
 
-        const headers = (lines[0] ?? "").split(",").map((h) => h.trim().replace(/^"|"$/g, ""));
-        const values  = (lines[1] ?? "").split(",").map((v) => v.trim().replace(/^"|"$/g, ""));
+        const headers = (lines[0] ?? "")
+            .split(",")
+            .map((h) => h.trim().replace(/^"|"$/g, ""));
+        const values = (lines[1] ?? "")
+            .split(",")
+            .map((v) => v.trim().replace(/^"|"$/g, ""));
         const obj: Record<string, string> = {};
-        headers.forEach((h, i) => { obj[h] = values[i] ?? ""; });
+        headers.forEach((h, i) => {
+            obj[h] = values[i] ?? "";
+        });
 
         const result = SupplierImportRowSchema.safeParse(obj);
         expect(result.success).toBe(true);
@@ -643,7 +705,7 @@ Tambahkan fungsi di bagian paling bawah file. **Identik dengan Task 2 Step 3** k
 
 ```ts
 export const exportCsv = async (query: QueryFragranceDTO): Promise<Buffer> => {
-    const allKeys    = [...SUPPLIER_EXPORT_COLUMN_KEYS];
+    const allKeys = [...SUPPLIER_EXPORT_COLUMN_KEYS];
     const allowedKeys = query.visibleColumns
         ? query.visibleColumns
               .split(",")
@@ -654,14 +716,14 @@ export const exportCsv = async (query: QueryFragranceDTO): Promise<Buffer> => {
         : allKeys;
 
     const where: Prisma.SupplierWhereInput = {
-        is_fragrance: true,   // ← satu-satunya perbedaan logic dari supplier.service.ts
+        is_fragrance: true, // ← satu-satunya perbedaan logic dari supplier.service.ts
         deleted_at: query.trash ? { not: null } : null,
         ...(query.search && {
             OR: [
-                { code:    { contains: query.search, mode: "insensitive" } },
-                { name:    { contains: query.search, mode: "insensitive" } },
+                { code: { contains: query.search, mode: "insensitive" } },
+                { name: { contains: query.search, mode: "insensitive" } },
                 { country: { contains: query.search, mode: "insensitive" } },
-                { phone:   { contains: query.search, mode: "insensitive" } },
+                { phone: { contains: query.search, mode: "insensitive" } },
             ],
         }),
     };
@@ -672,13 +734,15 @@ export const exportCsv = async (query: QueryFragranceDTO): Promise<Buffer> => {
             `Data terlalu besar (${total} baris). Gunakan filter. Maks ${SUPPLIER_EXPORT_MAX_ROWS} baris.`,
         );
 
-    const sortBy    = query.sortBy    ?? "updated_at";
+    const sortBy = query.sortBy ?? "updated_at";
     const sortOrder = query.sortOrder ?? "desc";
-    const orderBy: Prisma.SupplierOrderByWithRelationInput = { [sortBy]: sortOrder };
+    const orderBy: Prisma.SupplierOrderByWithRelationInput = {
+        [sortBy]: sortOrder,
+    };
 
     const items = await prisma.supplier.findMany({ where, orderBy });
 
-    const wb    = new ExcelJS.Workbook();
+    const wb = new ExcelJS.Workbook();
     const sheet = wb.addWorksheet("Fragrance Suppliers");
     sheet.columns = allowedKeys.map((key) => ({
         header: SUPPLIER_EXPORT_ALL_HEADERS[key],
@@ -688,14 +752,14 @@ export const exportCsv = async (query: QueryFragranceDTO): Promise<Buffer> => {
 
     items.forEach((row) => {
         sheet.addRow({
-            slug:       row.slug,
-            code:       row.code,
-            name:       row.name,
-            country:    row.country    ?? "",
-            phone:      row.phone      ?? "",
-            currency:   row.currency,
-            source:     row.source,
-            addresses:  row.addresses  ?? "",
+            slug: row.slug,
+            code: row.code,
+            name: row.name,
+            country: row.country ?? "",
+            phone: row.phone ?? "",
+            currency: row.currency,
+            source: row.source,
+            addresses: row.addresses ?? "",
             updated_by: row.updated_by ?? "",
             created_at: row.created_at.toISOString(),
             updated_at: row.updated_at.toISOString(),
@@ -721,13 +785,13 @@ Buka `src/modules/application/suppliers/fragrance/fragrance.controller.ts`. Tamb
 
 ```ts
 export const exportHandler = async (c: Context) => {
-    const query  = getValidated<QueryFragranceDTO>(c, "query");
+    const query = getValidated<QueryFragranceDTO>(c, "query");
     const buffer = await fragranceService.exportCsv(query);
     // reason: Buffer structurally compatible dengan BodyInit tapi TypeScript requires explicit cast
     return new Response(buffer as unknown as BodyInit, {
         status: 200,
         headers: {
-            "Content-Type":        "text/csv; charset=utf-8",
+            "Content-Type": "text/csv; charset=utf-8",
             "Content-Disposition": `attachment; filename="suppliers-fragrance-export-${Date.now()}.csv"`,
         },
     });
@@ -756,7 +820,8 @@ import {
 Tambah route setelah `DELETE /trash/clean` dan SEBELUM `route("/import", ...)` dan `GET /:slug`:
 
 ```ts
-fragranceRoute.get("/export",
+fragranceRoute.get(
+    "/export",
     requirePerm("supplier:fragrance:read"),
     validate("query", QueryFragranceSchema.omit({ page: true, take: true })),
     exportHandler,
@@ -764,6 +829,7 @@ fragranceRoute.get("/export",
 ```
 
 Verifikasi route order (top-down):
+
 ```
 GET    /
 POST   /
@@ -792,11 +858,19 @@ Tambahkan di bagian paling bawah file:
 describe("GET /api/app/suppliers/fragrance/export", () => {
     const exportSpy = spyOn(fragranceService, "exportCsv");
 
-    afterEach(() => { exportSpy.mockReset(); });
-    afterAll(() => { exportSpy.mockRestore(); });
+    afterEach(() => {
+        exportSpy.mockReset();
+    });
+    afterAll(() => {
+        exportSpy.mockRestore();
+    });
 
     test("200 — returns text/csv with valid Bearer token", async () => {
-        exportSpy.mockResolvedValue(Buffer.from("SLUG,CODE,NAME\nfragrance-test,SUP-0001,Fragrance Test"));
+        exportSpy.mockResolvedValue(
+            Buffer.from(
+                "SLUG,CODE,NAME\nfragrance-test,SUP-0001,Fragrance Test",
+            ),
+        );
         const res = await app.request("/api/app/suppliers/fragrance/export", {
             headers: auth(superToken),
         });
@@ -805,7 +879,9 @@ describe("GET /api/app/suppliers/fragrance/export", () => {
     });
 
     test("200 — Content-Disposition contains attachment and fragrance .csv filename", async () => {
-        exportSpy.mockResolvedValue(Buffer.from("SLUG,CODE\nfragrance-test,SUP-0001"));
+        exportSpy.mockResolvedValue(
+            Buffer.from("SLUG,CODE\nfragrance-test,SUP-0001"),
+        );
         const res = await app.request("/api/app/suppliers/fragrance/export", {
             headers: auth(superToken),
         });
@@ -829,7 +905,11 @@ describe("GET /api/app/suppliers/fragrance/export", () => {
     });
 
     test("400 — when exportCsv throws BadRequestError (too many rows)", async () => {
-        exportSpy.mockRejectedValue(new BadRequestError("Data terlalu besar (50001 baris). Gunakan filter. Maks 50000 baris."));
+        exportSpy.mockRejectedValue(
+            new BadRequestError(
+                "Data terlalu besar (50001 baris). Gunakan filter. Maks 50000 baris.",
+            ),
+        );
         const res = await app.request("/api/app/suppliers/fragrance/export", {
             headers: auth(superToken),
         });
@@ -837,10 +917,15 @@ describe("GET /api/app/suppliers/fragrance/export", () => {
     });
 
     test("passes visibleColumns query param through to service", async () => {
-        exportSpy.mockResolvedValue(Buffer.from("SLUG,CODE\nfragrance-test,SUP-0001"));
-        await app.request("/api/app/suppliers/fragrance/export?visibleColumns=slug,code", {
-            headers: auth(superToken),
-        });
+        exportSpy.mockResolvedValue(
+            Buffer.from("SLUG,CODE\nfragrance-test,SUP-0001"),
+        );
+        await app.request(
+            "/api/app/suppliers/fragrance/export?visibleColumns=slug,code",
+            {
+                headers: auth(superToken),
+            },
+        );
         expect(exportSpy).toHaveBeenCalledWith(
             expect.objectContaining({ visibleColumns: "slug,code" }),
         );

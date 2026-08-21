@@ -46,6 +46,7 @@
 **REQUIRED SKILL:** `backend-database`
 
 **Files:**
+
 - Modify: `apps/api/prisma/schema.prisma`
 - Create: `apps/api/prisma/migrations/<timestamp>_add_forecast_setting_active_mape/migration.sql` (generated)
 
@@ -152,6 +153,7 @@ EOF
 **REQUIRED SKILL:** `backend-schema-dto`
 
 **Files:**
+
 - Modify: `packages/shared/src/enums.ts`
 - Modify: `packages/shared/src/forecast/settings/settings.schema.ts`
 - Modify: `packages/shared/src/forecast/settings/history.schema.ts`
@@ -195,7 +197,9 @@ Add directly after it:
 
 ```ts
 export type ForecastMethodDTO = z.infer<typeof ForecastMethodEnumSchema>;
-export type ForecastAutoMetricDTO = z.infer<typeof ForecastAutoMetricEnumSchema>;
+export type ForecastAutoMetricDTO = z.infer<
+  typeof ForecastAutoMetricEnumSchema
+>;
 ```
 
 - [ ] **Step 2: Extend `RequestForecastSettingSchema` / `ResponseForecastSettingSchema`**
@@ -205,18 +209,23 @@ whole file with:
 
 ```ts
 import { z } from "zod";
-import { ForecastMethodEnumSchema, ForecastAutoMetricEnumSchema } from "../../enums.js";
+import {
+  ForecastMethodEnumSchema,
+  ForecastAutoMetricEnumSchema,
+} from "../../enums.js";
 
 export const RequestForecastSettingSchema = z.object({
   forecast_method: ForecastMethodEnumSchema,
   use_lead_time: z.boolean(),
-  sales_history_months: z.coerce.number().int().min(1).max(12),
-  safety_window_months: z.coerce.number().int().min(1).max(12),
+  sales_history_months: z.number().int().min(1).max(12),
+  safety_window_months: z.number().int().min(1).max(12),
   fg_forecast_active: z.boolean().default(true),
   auto_selection_metric: ForecastAutoMetricEnumSchema.default("MAE"),
-  auto_mape_threshold: z.coerce.number().min(0).max(999.99).nullable().default(null),
+  auto_mape_threshold: z.number().min(0).max(999.99).nullable().default(null),
 });
-export type RequestForecastSettingDTO = z.input<typeof RequestForecastSettingSchema>;
+export type RequestForecastSettingDTO = z.input<
+  typeof RequestForecastSettingSchema
+>;
 
 export const ResponseForecastSettingSchema = z.object({
   forecast_method: ForecastMethodEnumSchema,
@@ -227,9 +236,11 @@ export const ResponseForecastSettingSchema = z.object({
   auto_selection_metric: ForecastAutoMetricEnumSchema,
   auto_mape_threshold: z.number().min(0).max(999.99).nullable(),
   updated_by: z.string().nullable(),
-  updated_at: z.coerce.date(),
+  updated_at: z.date(),
 });
-export type ResponseForecastSettingDTO = z.infer<typeof ResponseForecastSettingSchema>;
+export type ResponseForecastSettingDTO = z.infer<
+  typeof ResponseForecastSettingSchema
+>;
 ```
 
 - [ ] **Step 3: Extend the `SETTINGS` history snapshot schema**
@@ -297,32 +308,32 @@ In `packages/shared/src/forecast/settings/settings.schema.test.ts`, find (inside
 `test("typed history snapshots are discriminated by kind", ...)`):
 
 ```ts
-    expect(
-      ForecastConfigSnapshotSchema.safeParse({
-        kind: "SETTINGS",
-        forecast_method: "MODEL",
-        use_lead_time: true,
-        sales_history_months: 3,
-        safety_window_months: 4,
-      }).success,
-    ).toBe(true);
+expect(
+  ForecastConfigSnapshotSchema.safeParse({
+    kind: "SETTINGS",
+    forecast_method: "MODEL",
+    use_lead_time: true,
+    sales_history_months: 3,
+    safety_window_months: 4,
+  }).success,
+).toBe(true);
 ```
 
 Replace with:
 
 ```ts
-    expect(
-      ForecastConfigSnapshotSchema.safeParse({
-        kind: "SETTINGS",
-        forecast_method: "MODEL",
-        use_lead_time: true,
-        sales_history_months: 3,
-        safety_window_months: 4,
-        fg_forecast_active: true,
-        auto_selection_metric: "MAE",
-        auto_mape_threshold: null,
-      }).success,
-    ).toBe(true);
+expect(
+  ForecastConfigSnapshotSchema.safeParse({
+    kind: "SETTINGS",
+    forecast_method: "MODEL",
+    use_lead_time: true,
+    sales_history_months: 3,
+    safety_window_months: 4,
+    fg_forecast_active: true,
+    auto_selection_metric: "MAE",
+    auto_mape_threshold: null,
+  }).success,
+).toBe(true);
 ```
 
 Leave the negative case right below it (`forecast_method: "UNKNOWN"`, expects
@@ -335,79 +346,92 @@ In the same file, add a new set of tests at the end, right before the
 final closing `});` of `describe("Forecast Settings contracts", ...)`:
 
 ```ts
-  test("fg_forecast_active/auto_selection_metric/auto_mape_threshold default when omitted", () => {
-    const parsed = RequestForecastSettingSchema.parse({
-      forecast_method: "MODEL",
-      use_lead_time: true,
-      sales_history_months: 3,
-      safety_window_months: 4,
-    });
-    expect(parsed.fg_forecast_active).toBe(true);
-    expect(parsed.auto_selection_metric).toBe("MAE");
-    expect(parsed.auto_mape_threshold).toBeNull();
+test("fg_forecast_active/auto_selection_metric/auto_mape_threshold default when omitted", () => {
+  const parsed = RequestForecastSettingSchema.parse({
+    forecast_method: "MODEL",
+    use_lead_time: true,
+    sales_history_months: 3,
+    safety_window_months: 4,
   });
+  expect(parsed.fg_forecast_active).toBe(true);
+  expect(parsed.auto_selection_metric).toBe("MAE");
+  expect(parsed.auto_mape_threshold).toBeNull();
+});
 
-  test.each(["MAE", "MAPE"] as const)("accepts auto_selection_metric value %s", (value) => {
-    expect(RequestForecastSettingSchema.safeParse({
-      forecast_method: "MODEL",
-      use_lead_time: true,
-      sales_history_months: 3,
-      safety_window_months: 4,
-      auto_selection_metric: value,
-    }).success).toBe(true);
-  });
+test.each(["MAE", "MAPE"] as const)(
+  "accepts auto_selection_metric value %s",
+  (value) => {
+    expect(
+      RequestForecastSettingSchema.safeParse({
+        forecast_method: "MODEL",
+        use_lead_time: true,
+        sales_history_months: 3,
+        safety_window_months: 4,
+        auto_selection_metric: value,
+      }).success,
+    ).toBe(true);
+  },
+);
 
-  test("rejects an unknown auto_selection_metric value", () => {
-    expect(RequestForecastSettingSchema.safeParse({
+test("rejects an unknown auto_selection_metric value", () => {
+  expect(
+    RequestForecastSettingSchema.safeParse({
       forecast_method: "MODEL",
       use_lead_time: true,
       sales_history_months: 3,
       safety_window_months: 4,
       auto_selection_metric: "RMSE",
-    }).success).toBe(false);
-  });
+    }).success,
+  ).toBe(false);
+});
 
-  test.each([0, 500, 999.99])("accepts auto_mape_threshold value %s", (value) => {
-    expect(RequestForecastSettingSchema.safeParse({
+test.each([0, 500, 999.99])("accepts auto_mape_threshold value %s", (value) => {
+  expect(
+    RequestForecastSettingSchema.safeParse({
       forecast_method: "MODEL",
       use_lead_time: true,
       sales_history_months: 3,
       safety_window_months: 4,
       auto_mape_threshold: value,
-    }).success).toBe(true);
-  });
+    }).success,
+  ).toBe(true);
+});
 
-  test.each([-0.01, 1000])("rejects auto_mape_threshold value %s", (value) => {
-    expect(RequestForecastSettingSchema.safeParse({
+test.each([-0.01, 1000])("rejects auto_mape_threshold value %s", (value) => {
+  expect(
+    RequestForecastSettingSchema.safeParse({
       forecast_method: "MODEL",
       use_lead_time: true,
       sales_history_months: 3,
       safety_window_months: 4,
       auto_mape_threshold: value,
-    }).success).toBe(false);
-  });
+    }).success,
+  ).toBe(false);
+});
 
-  test("auto_mape_threshold accepts explicit null", () => {
-    expect(RequestForecastSettingSchema.safeParse({
+test("auto_mape_threshold accepts explicit null", () => {
+  expect(
+    RequestForecastSettingSchema.safeParse({
       forecast_method: "MODEL",
       use_lead_time: true,
       sales_history_months: 3,
       safety_window_months: 4,
       auto_mape_threshold: null,
-    }).success).toBe(true);
-  });
+    }).success,
+  ).toBe(true);
+});
 
-  test("SETTINGS snapshot requires fg_forecast_active, auto_selection_metric, and auto_mape_threshold", () => {
-    expect(
-      ForecastConfigSnapshotSchema.safeParse({
-        kind: "SETTINGS",
-        forecast_method: "MODEL",
-        use_lead_time: true,
-        sales_history_months: 3,
-        safety_window_months: 4,
-      }).success,
-    ).toBe(false);
-  });
+test("SETTINGS snapshot requires fg_forecast_active, auto_selection_metric, and auto_mape_threshold", () => {
+  expect(
+    ForecastConfigSnapshotSchema.safeParse({
+      kind: "SETTINGS",
+      forecast_method: "MODEL",
+      use_lead_time: true,
+      sales_history_months: 3,
+      safety_window_months: 4,
+    }).success,
+  ).toBe(false);
+});
 ```
 
 - [ ] **Step 6: Run the shared package tests**
@@ -448,6 +472,7 @@ parallel. Neither FE task needs Task 1's migration.**
 **Depends on:** Task 1 (migration applied, Prisma Client regenerated) + Task 2.
 
 **Files:**
+
 - Modify: `apps/api/src/modules/application/forecast/settings/settings.service.ts`
 - Test: `apps/api/src/test/forecast/settings/settings.service.test.ts`
 
@@ -457,14 +482,14 @@ Find:
 
 ```ts
 function settingResponse(row: {
-    forecast_method: "MODEL" | "PERCENTAGE";
-    use_lead_time: boolean;
-    sales_history_months: number;
-    safety_window_months: number;
-    updated_by: string | null;
-    updated_at: Date;
+  forecast_method: "MODEL" | "PERCENTAGE";
+  use_lead_time: boolean;
+  sales_history_months: number;
+  safety_window_months: number;
+  updated_by: string | null;
+  updated_at: Date;
 }): ResponseForecastSettingDTO {
-    return row;
+  return row;
 }
 ```
 
@@ -472,20 +497,20 @@ Replace with:
 
 ```ts
 function settingResponse(row: {
-    forecast_method: "MODEL" | "PERCENTAGE";
-    use_lead_time: boolean;
-    sales_history_months: number;
-    safety_window_months: number;
-    fg_forecast_active: boolean;
-    auto_selection_metric: "MAE" | "MAPE";
-    auto_mape_threshold: Prisma.Decimal | null;
-    updated_by: string | null;
-    updated_at: Date;
+  forecast_method: "MODEL" | "PERCENTAGE";
+  use_lead_time: boolean;
+  sales_history_months: number;
+  safety_window_months: number;
+  fg_forecast_active: boolean;
+  auto_selection_metric: "MAE" | "MAPE";
+  auto_mape_threshold: Prisma.Decimal | null;
+  updated_by: string | null;
+  updated_at: Date;
 }): ResponseForecastSettingDTO {
-    return {
-        ...row,
-        auto_mape_threshold: asNumber(row.auto_mape_threshold),
-    };
+  return {
+    ...row,
+    auto_mape_threshold: asNumber(row.auto_mape_threshold),
+  };
 }
 ```
 
@@ -498,71 +523,72 @@ function settingResponse(row: {
 Find:
 
 ```ts
-        const after = await tx.forecastSetting.update({
-            where: { id: 1 },
-            data: {
-                forecast_method: data.forecast_method,
-                use_lead_time: data.use_lead_time,
-                sales_history_months: Number(data.sales_history_months),
-                safety_window_months: Number(data.safety_window_months),
-                updated_by: actorEmail,
-            },
-        });
-        const beforeSnapshot = snapshotValid({
-            kind: "SETTINGS",
-            forecast_method: before.forecast_method,
-            use_lead_time: before.use_lead_time,
-            sales_history_months: before.sales_history_months,
-            safety_window_months: before.safety_window_months,
-        });
-        const afterSnapshot = snapshotValid({
-            kind: "SETTINGS",
-            forecast_method: after.forecast_method,
-            use_lead_time: after.use_lead_time,
-            sales_history_months: after.sales_history_months,
-            safety_window_months: after.safety_window_months,
-        });
+const after = await tx.forecastSetting.update({
+  where: { id: 1 },
+  data: {
+    forecast_method: data.forecast_method,
+    use_lead_time: data.use_lead_time,
+    sales_history_months: Number(data.sales_history_months),
+    safety_window_months: Number(data.safety_window_months),
+    updated_by: actorEmail,
+  },
+});
+const beforeSnapshot = snapshotValid({
+  kind: "SETTINGS",
+  forecast_method: before.forecast_method,
+  use_lead_time: before.use_lead_time,
+  sales_history_months: before.sales_history_months,
+  safety_window_months: before.safety_window_months,
+});
+const afterSnapshot = snapshotValid({
+  kind: "SETTINGS",
+  forecast_method: after.forecast_method,
+  use_lead_time: after.use_lead_time,
+  sales_history_months: after.sales_history_months,
+  safety_window_months: after.safety_window_months,
+});
 ```
 
 Replace with:
 
 ```ts
-        const after = await tx.forecastSetting.update({
-            where: { id: 1 },
-            data: {
-                forecast_method: data.forecast_method,
-                use_lead_time: data.use_lead_time,
-                sales_history_months: Number(data.sales_history_months),
-                safety_window_months: Number(data.safety_window_months),
-                fg_forecast_active: data.fg_forecast_active,
-                auto_selection_metric: data.auto_selection_metric,
-                auto_mape_threshold:
-                    data.auto_mape_threshold === null || data.auto_mape_threshold === undefined
-                        ? null
-                        : Number(data.auto_mape_threshold),
-                updated_by: actorEmail,
-            },
-        });
-        const beforeSnapshot = snapshotValid({
-            kind: "SETTINGS",
-            forecast_method: before.forecast_method,
-            use_lead_time: before.use_lead_time,
-            sales_history_months: before.sales_history_months,
-            safety_window_months: before.safety_window_months,
-            fg_forecast_active: before.fg_forecast_active,
-            auto_selection_metric: before.auto_selection_metric,
-            auto_mape_threshold: asNumber(before.auto_mape_threshold),
-        });
-        const afterSnapshot = snapshotValid({
-            kind: "SETTINGS",
-            forecast_method: after.forecast_method,
-            use_lead_time: after.use_lead_time,
-            sales_history_months: after.sales_history_months,
-            safety_window_months: after.safety_window_months,
-            fg_forecast_active: after.fg_forecast_active,
-            auto_selection_metric: after.auto_selection_metric,
-            auto_mape_threshold: asNumber(after.auto_mape_threshold),
-        });
+const after = await tx.forecastSetting.update({
+  where: { id: 1 },
+  data: {
+    forecast_method: data.forecast_method,
+    use_lead_time: data.use_lead_time,
+    sales_history_months: Number(data.sales_history_months),
+    safety_window_months: Number(data.safety_window_months),
+    fg_forecast_active: data.fg_forecast_active,
+    auto_selection_metric: data.auto_selection_metric,
+    auto_mape_threshold:
+      data.auto_mape_threshold === null ||
+      data.auto_mape_threshold === undefined
+        ? null
+        : Number(data.auto_mape_threshold),
+    updated_by: actorEmail,
+  },
+});
+const beforeSnapshot = snapshotValid({
+  kind: "SETTINGS",
+  forecast_method: before.forecast_method,
+  use_lead_time: before.use_lead_time,
+  sales_history_months: before.sales_history_months,
+  safety_window_months: before.safety_window_months,
+  fg_forecast_active: before.fg_forecast_active,
+  auto_selection_metric: before.auto_selection_metric,
+  auto_mape_threshold: asNumber(before.auto_mape_threshold),
+});
+const afterSnapshot = snapshotValid({
+  kind: "SETTINGS",
+  forecast_method: after.forecast_method,
+  use_lead_time: after.use_lead_time,
+  sales_history_months: after.sales_history_months,
+  safety_window_months: after.safety_window_months,
+  fg_forecast_active: after.fg_forecast_active,
+  auto_selection_metric: after.auto_selection_metric,
+  auto_mape_threshold: asNumber(after.auto_mape_threshold),
+});
 ```
 
 `data.fg_forecast_active`, `data.auto_selection_metric`, and
@@ -596,51 +622,51 @@ In `apps/api/src/test/forecast/settings/settings.service.test.ts`, add inside
 block:
 
 ```ts
-    test("persists fg_forecast_active, auto_selection_metric, and auto_mape_threshold, including clearing the threshold back to null", async () => {
-        const withThreshold = await updateGlobalSettings(
-            {
-                forecast_method: "MODEL",
-                use_lead_time: true,
-                sales_history_months: 3,
-                safety_window_months: 4,
-                fg_forecast_active: false,
-                auto_selection_metric: "MAPE",
-                auto_mape_threshold: 15.5,
-            },
-            ACTOR,
-        );
-        expect(withThreshold.fg_forecast_active).toBe(false);
-        expect(withThreshold.auto_selection_metric).toBe("MAPE");
-        expect(withThreshold.auto_mape_threshold).toBe(15.5);
+test("persists fg_forecast_active, auto_selection_metric, and auto_mape_threshold, including clearing the threshold back to null", async () => {
+  const withThreshold = await updateGlobalSettings(
+    {
+      forecast_method: "MODEL",
+      use_lead_time: true,
+      sales_history_months: 3,
+      safety_window_months: 4,
+      fg_forecast_active: false,
+      auto_selection_metric: "MAPE",
+      auto_mape_threshold: 15.5,
+    },
+    ACTOR,
+  );
+  expect(withThreshold.fg_forecast_active).toBe(false);
+  expect(withThreshold.auto_selection_metric).toBe("MAPE");
+  expect(withThreshold.auto_mape_threshold).toBe(15.5);
 
-        const history = await prisma.forecastConfigHistory.findFirst({
-            where: { actor_email: ACTOR, entity_type: "SETTINGS" },
-            orderBy: { id: "desc" },
-        });
-        expect(history?.after).toMatchObject({
-            kind: "SETTINGS",
-            fg_forecast_active: false,
-            auto_selection_metric: "MAPE",
-            auto_mape_threshold: 15.5,
-        });
+  const history = await prisma.forecastConfigHistory.findFirst({
+    where: { actor_email: ACTOR, entity_type: "SETTINGS" },
+    orderBy: { id: "desc" },
+  });
+  expect(history?.after).toMatchObject({
+    kind: "SETTINGS",
+    fg_forecast_active: false,
+    auto_selection_metric: "MAPE",
+    auto_mape_threshold: 15.5,
+  });
 
-        const cleared = await updateGlobalSettings(
-            {
-                forecast_method: "MODEL",
-                use_lead_time: true,
-                sales_history_months: 3,
-                safety_window_months: 4,
-                fg_forecast_active: true,
-                auto_selection_metric: "MAE",
-                auto_mape_threshold: null,
-            },
-            ACTOR,
-        );
-        expect(cleared.fg_forecast_active).toBe(true);
-        expect(cleared.auto_selection_metric).toBe("MAE");
-        expect(cleared.auto_mape_threshold).toBeNull();
-        expect(await getGlobalSettings()).toMatchObject(cleared);
-    });
+  const cleared = await updateGlobalSettings(
+    {
+      forecast_method: "MODEL",
+      use_lead_time: true,
+      sales_history_months: 3,
+      safety_window_months: 4,
+      fg_forecast_active: true,
+      auto_selection_metric: "MAE",
+      auto_mape_threshold: null,
+    },
+    ACTOR,
+  );
+  expect(cleared.fg_forecast_active).toBe(true);
+  expect(cleared.auto_selection_metric).toBe("MAE");
+  expect(cleared.auto_mape_threshold).toBeNull();
+  expect(await getGlobalSettings()).toMatchObject(cleared);
+});
 ```
 
 - [ ] **Step 5: Run the tests again to confirm the new test passes**
@@ -674,6 +700,7 @@ required on the Response schema (no `.default()` there), these break either
 at compile time (TS-typed literal) or at test runtime (real parse call).
 
 **Files:**
+
 - Modify: `apps/web/src/test/forecast/settings/settings.service.test.ts`
 - Modify: `apps/web/src/test/forecast/settings/use.settings.test.tsx`
 - Modify: `apps/web/src/test/forecast/settings/components/history-panel.test.tsx`
@@ -720,12 +747,12 @@ In `apps/web/src/test/forecast/settings/use.settings.test.tsx`, find:
 
 ```ts
 const settingResponse: ResponseForecastSettingDTO = {
-    forecast_method: "MODEL",
-    use_lead_time: true,
-    sales_history_months: 3,
-    safety_window_months: 4,
-    updated_by: "tester@example.com",
-    updated_at: new Date("2026-07-30T00:00:00.000Z"),
+  forecast_method: "MODEL",
+  use_lead_time: true,
+  sales_history_months: 3,
+  safety_window_months: 4,
+  updated_by: "tester@example.com",
+  updated_at: new Date("2026-07-30T00:00:00.000Z"),
 };
 ```
 
@@ -733,15 +760,15 @@ Replace with:
 
 ```ts
 const settingResponse: ResponseForecastSettingDTO = {
-    forecast_method: "MODEL",
-    use_lead_time: true,
-    sales_history_months: 3,
-    safety_window_months: 4,
-    fg_forecast_active: true,
-    auto_selection_metric: "MAE",
-    auto_mape_threshold: null,
-    updated_by: "tester@example.com",
-    updated_at: new Date("2026-07-30T00:00:00.000Z"),
+  forecast_method: "MODEL",
+  use_lead_time: true,
+  sales_history_months: 3,
+  safety_window_months: 4,
+  fg_forecast_active: true,
+  auto_selection_metric: "MAE",
+  auto_mape_threshold: null,
+  updated_by: "tester@example.com",
+  updated_at: new Date("2026-07-30T00:00:00.000Z"),
 };
 ```
 
@@ -817,6 +844,7 @@ git commit -m "test(forecast): fix FE fixtures broken by fg_forecast_active/auto
 **Depends on:** Task 2 only. Runs in parallel with Task 3, 4, 6.
 
 **Files:**
+
 - Modify: `apps/web/src/features/forecast/settings/components/global-settings-panel.tsx`
 - Test: `apps/web/src/test/forecast/settings/components/global-settings-panel.test.tsx`
 
@@ -825,32 +853,32 @@ git commit -m "test(forecast): fix FE fixtures broken by fg_forecast_active/auto
 Find:
 
 ```tsx
-  const form = useForm<RequestForecastSettingDTO>({
-    resolver: zodResolver(RequestForecastSettingSchema),
-    defaultValues: {
-      forecast_method: "MODEL",
-      sales_history_months: 3,
-      safety_window_months: 4,
-      use_lead_time: false,
-    },
-  });
+const form = useForm<RequestForecastSettingDTO>({
+  resolver: zodResolver(RequestForecastSettingSchema),
+  defaultValues: {
+    forecast_method: "MODEL",
+    sales_history_months: 3,
+    safety_window_months: 4,
+    use_lead_time: false,
+  },
+});
 ```
 
 Replace with:
 
 ```tsx
-  const form = useForm<RequestForecastSettingDTO>({
-    resolver: zodResolver(RequestForecastSettingSchema),
-    defaultValues: {
-      forecast_method: "MODEL",
-      sales_history_months: 3,
-      safety_window_months: 4,
-      use_lead_time: false,
-      fg_forecast_active: true,
-      auto_selection_metric: "MAE",
-      auto_mape_threshold: null,
-    },
-  });
+const form = useForm<RequestForecastSettingDTO>({
+  resolver: zodResolver(RequestForecastSettingSchema),
+  defaultValues: {
+    forecast_method: "MODEL",
+    sales_history_months: 3,
+    safety_window_months: 4,
+    use_lead_time: false,
+    fg_forecast_active: true,
+    auto_selection_metric: "MAE",
+    auto_mape_threshold: null,
+  },
+});
 ```
 
 - [ ] **Step 2: Reset all three fields when `setting` loads**
@@ -858,38 +886,38 @@ Replace with:
 Find:
 
 ```tsx
-  useEffect(() => {
-    if (setting) {
-      form.reset({
-        sales_history_months: setting.sales_history_months,
-        safety_window_months: setting.safety_window_months,
-        use_lead_time: setting.use_lead_time,
-        forecast_method: setting.forecast_method,
-      });
-      setMethodUI(setting.forecast_method);
-      onEngineChange?.(setting.forecast_method);
-    }
-  }, [setting, form, onEngineChange]);
+useEffect(() => {
+  if (setting) {
+    form.reset({
+      sales_history_months: setting.sales_history_months,
+      safety_window_months: setting.safety_window_months,
+      use_lead_time: setting.use_lead_time,
+      forecast_method: setting.forecast_method,
+    });
+    setMethodUI(setting.forecast_method);
+    onEngineChange?.(setting.forecast_method);
+  }
+}, [setting, form, onEngineChange]);
 ```
 
 Replace with:
 
 ```tsx
-  useEffect(() => {
-    if (setting) {
-      form.reset({
-        sales_history_months: setting.sales_history_months,
-        safety_window_months: setting.safety_window_months,
-        use_lead_time: setting.use_lead_time,
-        forecast_method: setting.forecast_method,
-        fg_forecast_active: setting.fg_forecast_active,
-        auto_selection_metric: setting.auto_selection_metric,
-        auto_mape_threshold: setting.auto_mape_threshold,
-      });
-      setMethodUI(setting.forecast_method);
-      onEngineChange?.(setting.forecast_method);
-    }
-  }, [setting, form, onEngineChange]);
+useEffect(() => {
+  if (setting) {
+    form.reset({
+      sales_history_months: setting.sales_history_months,
+      safety_window_months: setting.safety_window_months,
+      use_lead_time: setting.use_lead_time,
+      forecast_method: setting.forecast_method,
+      fg_forecast_active: setting.fg_forecast_active,
+      auto_selection_metric: setting.auto_selection_metric,
+      auto_mape_threshold: setting.auto_mape_threshold,
+    });
+    setMethodUI(setting.forecast_method);
+    onEngineChange?.(setting.forecast_method);
+  }
+}, [setting, form, onEngineChange]);
 ```
 
 - [ ] **Step 3: Add the "FG Forecast Aktif" toggle above the Engine Selection section**
@@ -936,110 +964,104 @@ Replace with:
 Find:
 
 ```tsx
-                <ul className="mt-3 flex flex-col gap-2">
-                  {FORECAST_MODEL_OPTIONS.map((model) => (
-                    <li
-                      key={model.value}
-                      className="rounded-md border border-border bg-muted/40 p-3"
-                    >
-                      <div className="text-sm font-bold text-foreground">
-                        {model.label}
-                      </div>
-                      <p className="mt-0.5 text-[11px] text-muted-foreground">
-                        {model.description}
-                      </p>
-                    </li>
-                  ))}
-                </ul>
+<ul className="mt-3 flex flex-col gap-2">
+  {FORECAST_MODEL_OPTIONS.map((model) => (
+    <li
+      key={model.value}
+      className="rounded-md border border-border bg-muted/40 p-3"
+    >
+      <div className="text-sm font-bold text-foreground">{model.label}</div>
+      <p className="mt-0.5 text-[11px] text-muted-foreground">
+        {model.description}
+      </p>
+    </li>
+  ))}
+</ul>
 ```
 
 Replace with:
 
 ```tsx
-                <ul className="mt-3 flex flex-col gap-2">
-                  {FORECAST_MODEL_OPTIONS.map((model) => (
-                    <li
-                      key={model.value}
-                      className="rounded-md border border-border bg-muted/40 p-3"
-                    >
-                      <div className="text-sm font-bold text-foreground">
-                        {model.label}
-                      </div>
-                      <p className="mt-0.5 text-[11px] text-muted-foreground">
-                        {model.description}
-                      </p>
-                      {model.value === "AUTO" && (
-                        <div className="mt-3 flex flex-col gap-3">
-                          <div>
-                            <span className="block text-[10px] font-extrabold uppercase text-muted-foreground">
-                              Metrik Pemilihan Model
-                            </span>
-                            <div className="mt-1 flex gap-2">
-                              {(["MAE", "MAPE"] as const).map((metric) => (
-                                <Button
-                                  key={metric}
-                                  type="button"
-                                  variant="outline"
-                                  size="xs"
-                                  onClick={() =>
-                                    form.setValue("auto_selection_metric", metric, {
-                                      shouldDirty: true,
-                                    })
-                                  }
-                                  aria-pressed={form.watch("auto_selection_metric") === metric}
-                                  disabled={!canWrite}
-                                  className={cn(
-                                    "h-7 text-xs",
-                                    form.watch("auto_selection_metric") === metric
-                                      ? "border-primary/30 bg-primary/10 text-primary"
-                                      : "text-muted-foreground",
-                                  )}
-                                >
-                                  {metric}
-                                </Button>
-                              ))}
-                            </div>
-                          </div>
-                          <div className="max-w-48">
-                            <label
-                              htmlFor="auto-mape-threshold"
-                              className="block text-[10px] font-extrabold uppercase text-muted-foreground"
-                            >
-                              Batas Ambang MAPE (%)
-                            </label>
-                            <InputGroup className="mt-1">
-                              <InputGroupInput
-                                id="auto-mape-threshold"
-                                type="number"
-                                min={0}
-                                max={999.99}
-                                step={0.01}
-                                value={form.watch("auto_mape_threshold") ?? ""}
-                                onChange={(e) => {
-                                  const raw = e.target.value;
-                                  form.setValue(
-                                    "auto_mape_threshold",
-                                    raw === "" ? null : Number(raw),
-                                    { shouldDirty: true },
-                                  );
-                                }}
-                                placeholder="Tanpa batas"
-                                disabled={!canWrite}
-                                className="h-7 text-xs tabular-nums"
-                              />
-                              <InputGroupAddon align="inline-end">
-                                %
-                              </InputGroupAddon>
-                            </InputGroup>
-                            <p className="mt-1 text-[10px] text-muted-foreground">
-                              Berlaku saat Metrik Pemilihan Model = MAPE.
-                            </p>
-                          </div>
-                        </div>
-                      )}
-                    </li>
-                  ))}
-                </ul>
+<ul className="mt-3 flex flex-col gap-2">
+  {FORECAST_MODEL_OPTIONS.map((model) => (
+    <li
+      key={model.value}
+      className="rounded-md border border-border bg-muted/40 p-3"
+    >
+      <div className="text-sm font-bold text-foreground">{model.label}</div>
+      <p className="mt-0.5 text-[11px] text-muted-foreground">
+        {model.description}
+      </p>
+      {model.value === "AUTO" && (
+        <div className="mt-3 flex flex-col gap-3">
+          <div>
+            <span className="block text-[10px] font-extrabold uppercase text-muted-foreground">
+              Metrik Pemilihan Model
+            </span>
+            <div className="mt-1 flex gap-2">
+              {(["MAE", "MAPE"] as const).map((metric) => (
+                <Button
+                  key={metric}
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  onClick={() =>
+                    form.setValue("auto_selection_metric", metric, {
+                      shouldDirty: true,
+                    })
+                  }
+                  aria-pressed={form.watch("auto_selection_metric") === metric}
+                  disabled={!canWrite}
+                  className={cn(
+                    "h-7 text-xs",
+                    form.watch("auto_selection_metric") === metric
+                      ? "border-primary/30 bg-primary/10 text-primary"
+                      : "text-muted-foreground",
+                  )}
+                >
+                  {metric}
+                </Button>
+              ))}
+            </div>
+          </div>
+          <div className="max-w-48">
+            <label
+              htmlFor="auto-mape-threshold"
+              className="block text-[10px] font-extrabold uppercase text-muted-foreground"
+            >
+              Batas Ambang MAPE (%)
+            </label>
+            <InputGroup className="mt-1">
+              <InputGroupInput
+                id="auto-mape-threshold"
+                type="number"
+                min={0}
+                max={999.99}
+                step={0.01}
+                value={form.watch("auto_mape_threshold") ?? ""}
+                onChange={(e) => {
+                  const raw = e.target.value;
+                  form.setValue(
+                    "auto_mape_threshold",
+                    raw === "" ? null : Number(raw),
+                    { shouldDirty: true },
+                  );
+                }}
+                placeholder="Tanpa batas"
+                disabled={!canWrite}
+                className="h-7 text-xs tabular-nums"
+              />
+              <InputGroupAddon align="inline-end">%</InputGroupAddon>
+            </InputGroup>
+            <p className="mt-1 text-[10px] text-muted-foreground">
+              Berlaku saat Metrik Pemilihan Model = MAPE.
+            </p>
+          </div>
+        </div>
+      )}
+    </li>
+  ))}
+</ul>
 ```
 
 `Button` and `cn` are already imported at the top of this file (used by the
@@ -1053,19 +1075,19 @@ find:
 ```ts
 const updateGlobalSettingsMock = vi.fn();
 const mockSetting: {
-    forecast_method: "MODEL" | "PERCENTAGE";
-    use_lead_time: boolean;
-    sales_history_months: number;
-    safety_window_months: number;
-    updated_by: string;
-    updated_at: Date;
+  forecast_method: "MODEL" | "PERCENTAGE";
+  use_lead_time: boolean;
+  sales_history_months: number;
+  safety_window_months: number;
+  updated_by: string;
+  updated_at: Date;
 } = {
-    forecast_method: "MODEL",
-    use_lead_time: true,
-    sales_history_months: 3,
-    safety_window_months: 4,
-    updated_by: "tester@example.com",
-    updated_at: new Date("2026-07-30T00:00:00.000Z"),
+  forecast_method: "MODEL",
+  use_lead_time: true,
+  sales_history_months: 3,
+  safety_window_months: 4,
+  updated_by: "tester@example.com",
+  updated_at: new Date("2026-07-30T00:00:00.000Z"),
 };
 ```
 
@@ -1074,25 +1096,25 @@ Replace with:
 ```ts
 const updateGlobalSettingsMock = vi.fn();
 const mockSetting: {
-    forecast_method: "MODEL" | "PERCENTAGE";
-    use_lead_time: boolean;
-    sales_history_months: number;
-    safety_window_months: number;
-    fg_forecast_active: boolean;
-    auto_selection_metric: "MAE" | "MAPE";
-    auto_mape_threshold: number | null;
-    updated_by: string;
-    updated_at: Date;
+  forecast_method: "MODEL" | "PERCENTAGE";
+  use_lead_time: boolean;
+  sales_history_months: number;
+  safety_window_months: number;
+  fg_forecast_active: boolean;
+  auto_selection_metric: "MAE" | "MAPE";
+  auto_mape_threshold: number | null;
+  updated_by: string;
+  updated_at: Date;
 } = {
-    forecast_method: "MODEL",
-    use_lead_time: true,
-    sales_history_months: 3,
-    safety_window_months: 4,
-    fg_forecast_active: true,
-    auto_selection_metric: "MAE",
-    auto_mape_threshold: null,
-    updated_by: "tester@example.com",
-    updated_at: new Date("2026-07-30T00:00:00.000Z"),
+  forecast_method: "MODEL",
+  use_lead_time: true,
+  sales_history_months: 3,
+  safety_window_months: 4,
+  fg_forecast_active: true,
+  auto_selection_metric: "MAE",
+  auto_mape_threshold: null,
+  updated_by: "tester@example.com",
+  updated_at: new Date("2026-07-30T00:00:00.000Z"),
 };
 ```
 
@@ -1232,6 +1254,7 @@ git commit -m "feat(forecast): add FG forecast active toggle, AUTO metric select
 **Depends on:** Task 2 only. Runs in parallel with Task 3, 4, 5.
 
 **Files:**
+
 - Modify: `apps/web/src/features/forecast/settings/components/history-snapshot-diff.tsx`
 - Test: `apps/web/src/test/forecast/settings/components/history-snapshot-diff.test.tsx`
 
@@ -1272,35 +1295,35 @@ block:
 
 ```tsx
 describe("SnapshotDiff — SETTINGS kind", () => {
-    test("shows fg_forecast_active, auto_selection_metric, and auto_mape_threshold before/after", () => {
-        const before: ForecastConfigSnapshotDTO = {
-            kind: "SETTINGS",
-            forecast_method: "MODEL",
-            use_lead_time: false,
-            sales_history_months: 3,
-            safety_window_months: 4,
-            fg_forecast_active: true,
-            auto_selection_metric: "MAE",
-            auto_mape_threshold: null,
-        };
-        const after: ForecastConfigSnapshotDTO = {
-            kind: "SETTINGS",
-            forecast_method: "MODEL",
-            use_lead_time: false,
-            sales_history_months: 3,
-            safety_window_months: 4,
-            fg_forecast_active: false,
-            auto_selection_metric: "MAPE",
-            auto_mape_threshold: 15.5,
-        };
-        render(<SnapshotDiff before={before} after={after} />);
-        expect(screen.getByText("FG Forecast")).toBeTruthy();
-        expect(screen.getByText("Nonaktif")).toBeTruthy();
-        expect(screen.getByText("Metrik Pemilihan Model")).toBeTruthy();
-        expect(screen.getByText("MAPE")).toBeTruthy();
-        expect(screen.getByText("Batas Ambang MAPE")).toBeTruthy();
-        expect(screen.getByText("15.5%")).toBeTruthy();
-    });
+  test("shows fg_forecast_active, auto_selection_metric, and auto_mape_threshold before/after", () => {
+    const before: ForecastConfigSnapshotDTO = {
+      kind: "SETTINGS",
+      forecast_method: "MODEL",
+      use_lead_time: false,
+      sales_history_months: 3,
+      safety_window_months: 4,
+      fg_forecast_active: true,
+      auto_selection_metric: "MAE",
+      auto_mape_threshold: null,
+    };
+    const after: ForecastConfigSnapshotDTO = {
+      kind: "SETTINGS",
+      forecast_method: "MODEL",
+      use_lead_time: false,
+      sales_history_months: 3,
+      safety_window_months: 4,
+      fg_forecast_active: false,
+      auto_selection_metric: "MAPE",
+      auto_mape_threshold: 15.5,
+    };
+    render(<SnapshotDiff before={before} after={after} />);
+    expect(screen.getByText("FG Forecast")).toBeTruthy();
+    expect(screen.getByText("Nonaktif")).toBeTruthy();
+    expect(screen.getByText("Metrik Pemilihan Model")).toBeTruthy();
+    expect(screen.getByText("MAPE")).toBeTruthy();
+    expect(screen.getByText("Batas Ambang MAPE")).toBeTruthy();
+    expect(screen.getByText("15.5%")).toBeTruthy();
+  });
 });
 ```
 
@@ -1368,6 +1391,7 @@ fixed in Task 4) compiles against the new `RequestForecastSettingDTO`/
 
 Start the app (`bun run dev` from repo root, or per-app), open Forecast
 Settings, confirm:
+
 - "FG Forecast Aktif" toggle renders above "Engine Forecast", toggling and
   saving persists across a page reload.
 - With engine = MODEL, the AUTO model's info card shows "Metrik Pemilihan

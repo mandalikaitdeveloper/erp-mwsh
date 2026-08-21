@@ -738,16 +738,16 @@ export const RequestDivisionSchema = z.object({
 // Update = RequestDivisionSchema.partial() — langsung di route, tidak perlu schema baru
 
 export const QueryDivisionSchema = z.object({
-    page: z.coerce.number().int().min(1).default(1),
-    take: z.coerce.number().int().min(1).max(100).default(20),
+    page: z.number().int().min(1).default(1),
+    take: z.number().int().min(1).max(100).default(20),
     search: z.string().optional(),
 });
 
 export const ResponseDivisionSchema = RequestDivisionSchema.extend({
     id: z.string().guid(),
-    created_at: z.coerce.date(),
-    updated_at: z.coerce.date(),
-    deleted_at: z.coerce.date().nullable(),
+    created_at: z.date(),
+    updated_at: z.date(),
+    deleted_at: z.date().nullable(),
 });
 
 export const ChangeVisibilityQuerySchema = z.object({
@@ -1099,14 +1099,14 @@ export const RequestPositionPermissionSchema = z.object({
 export const ResponsePositionSchema = RequestPositionSchema.extend({
     id: z.string().guid(),
     is_system: z.boolean(),
-    created_at: z.coerce.date(),
-    updated_at: z.coerce.date(),
-    deleted_at: z.coerce.date().nullable(),
+    created_at: z.date(),
+    updated_at: z.date(),
+    deleted_at: z.date().nullable(),
 });
 
 export const QueryPositionSchema = z.object({
-    page: z.coerce.number().int().min(1).default(1),
-    take: z.coerce.number().int().min(1).max(100).default(20),
+    page: z.number().int().min(1).default(1),
+    take: z.number().int().min(1).max(100).default(20),
     search: z.string().optional(),
     division_id: z.string().guid().optional(),
 });

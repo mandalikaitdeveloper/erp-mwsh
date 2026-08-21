@@ -7,15 +7,15 @@ import prisma from "../../../config/prisma.js";
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../setup.js";
 import {
     QueryPurchaseOrderSchema,
-    ResponsePurchaseOrderListRowSchema,
-    ResponsePurchaseOrderOpenByRmSchema,
     ResponsePurchaseOrderSchema,
 } from "@erp/shared/purchase/po/po.schema";
+import { ResponsePurchaseOrderOpenByRmSchema } from "@erp/shared/purchase/po/open-by-rm.schema";
 
 let superToken: string;
 let noPermToken: string;
 let readToken: string;
 let createToken: string;
+let deleteToken: string;
 let orderToken: string;
 let createOrderToken: string;
 let forecastOnlyToken: string;
@@ -25,6 +25,9 @@ const RM_ID = "rm-po-route-001";
 const RM_SLUG = "rm-po-route-001";
 const SUP_SLUG = "po-route-supplier";
 const SUP_PREFIX = "PO-ROUTE-";
+const OPEN_RM_SLUG = "rm-open-by-rm-route";
+const OPEN_RM_SUPPLIER_SLUG = "open-rm-supplier";
+const OPEN_RM_PO_SLUG = "po-open-by-rm-route";
 
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
 const json = (t: string) => ({ ...auth(t), "content-type": "application/json" });
@@ -32,7 +35,7 @@ const json = (t: string) => ({ ...auth(t), "content-type": "application/json" })
 const PurchaseOrderListEnvelopeSchema = z.object({
     status: z.literal("success"),
     data: z.object({
-        items: ResponsePurchaseOrderListRowSchema.array(),
+        items: ResponsePurchaseOrderSchema.array(),
         total: z.number().int().nonnegative(),
         page: z.number().int().positive(),
         take: z.number().int().positive(),
@@ -45,7 +48,7 @@ const endpointAuthCases = [
     { name: "create", path: "/api/app/purchase/po", method: "POST" as const, body: (s: string) => JSON.stringify({ supplier_slug: s, po_date: "2026-08-11", items: [{ rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 40, unit_price: 1000, allocations: [] }] }), denied: () => readToken },
     { name: "detail", path: () => `/api/app/purchase/po/po-route-detail-a`, method: "GET" as const, denied: () => noPermToken },
     { name: "replace", path: () => `/api/app/purchase/po/po-route-detail-a`, method: "PUT" as const, body: (s: string) => JSON.stringify({ supplier_slug: s, po_date: "2026-08-11", expected_version: 1, items: [{ rm_slug: RM_SLUG, ordered_qty: 50, manual_qty: 50, unit_price: 1000, allocations: [] }] }), denied: () => readToken },
-    { name: "delete", path: () => `/api/app/purchase/po/po-route-detail-a`, method: "DELETE" as const, body: () => JSON.stringify({ expected_version: 1 }), denied: () => readToken },
+    { name: "delete", path: () => `/api/app/purchase/po/po-route-detail-a`, method: "DELETE" as const, body: () => JSON.stringify({ expected_version: 1 }), denied: () => createToken },
     { name: "order", path: () => `/api/app/purchase/po/po-route-detail-a/order`, method: "PATCH" as const, body: () => JSON.stringify({ expected_version: 1 }), denied: () => createToken },
     { name: "amend", path: () => `/api/app/purchase/po/po-route-detail-a/amend`, method: "PATCH" as const, body: () => JSON.stringify({ expected_version: 2, reason: "Tambah qty", items: [{ item_slug: "po-route-item-a", rm_slug: RM_SLUG, ordered_qty: 50, manual_qty: 50, unit_price: 1000, allocations: [] }] }), denied: () => createToken },
     { name: "cancel", path: () => `/api/app/purchase/po/po-route-detail-a/cancel`, method: "PATCH" as const, body: () => JSON.stringify({ expected_version: 2, reason: "Batal", cancellations: [{ item_slug: "po-route-item-a", cancel_qty: 10, allocation_cancellations: [], manual_cancel_qty: 10 }] }), denied: () => createToken },
@@ -68,6 +71,13 @@ async function cleanupPurchaseFixtures() {
         supplierId = 0;
     }
     await prisma.purchaseDocumentSequence.deleteMany({ where: { period_key: { startsWith: "202608" } } });
+    await prisma.purchaseReceiptItem.deleteMany({ where: { po_item: { po: { slug: OPEN_RM_PO_SLUG } } } });
+    await prisma.purchaseReceipt.deleteMany({ where: { po: { slug: OPEN_RM_PO_SLUG } } });
+    await prisma.purchaseOrderChange.deleteMany({ where: { po: { slug: OPEN_RM_PO_SLUG } } });
+    await prisma.purchaseOrderItem.deleteMany({ where: { po: { slug: OPEN_RM_PO_SLUG } } });
+    await prisma.purchaseOrder.deleteMany({ where: { slug: OPEN_RM_PO_SLUG } });
+    await prisma.supplier.deleteMany({ where: { slug: OPEN_RM_SUPPLIER_SLUG } });
+    await prisma.rawMaterial.deleteMany({ where: { id: OPEN_RM_SLUG } });
     if (workOrderId) {
         await prisma.rMWorkOrder.deleteMany({ where: { id: workOrderId } });
         workOrderId = 0;
@@ -100,6 +110,7 @@ beforeAll(async () => {
     noPermToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: [], is_system: false, email: ACTOR });
     readToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:read"], is_system: false, email: ACTOR });
     createToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:read", "purchase:po:create"], is_system: false, email: ACTOR });
+    deleteToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:read", "purchase:po:delete"], is_system: false, email: ACTOR });
     orderToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:read", "purchase:po:order"], is_system: false, email: ACTOR });
     createOrderToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:read", "purchase:po:create", "purchase:po:order"], is_system: false, email: ACTOR });
     forecastOnlyToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["forecast:rm:read"], is_system: false, email: ACTOR });
@@ -213,6 +224,34 @@ describe("purchase PO HTTP lifecycle", () => {
         });
         expect(res.status).toBe(403);
     });
+
+    test("purchase:po:delete deletes draft and purchase:po:create cannot delete", async () => {
+        const deniedDraft = await createDraft();
+        const denied = await app.request(`/api/app/purchase/po/${deniedDraft.slug}`, {
+            method: "DELETE",
+            headers: json(createToken),
+            body: JSON.stringify({ expected_version: deniedDraft.version }),
+        });
+        expect(denied.status).toBe(403);
+
+        // An RM may sit in only one active PO, so the 403-guarded draft above must
+        // be cleared before the same RM can be drafted again.
+        const cleanup = await app.request(`/api/app/purchase/po/${deniedDraft.slug}`, {
+            method: "DELETE",
+            headers: json(deleteToken),
+            body: JSON.stringify({ expected_version: deniedDraft.version }),
+        });
+        expect(cleanup.status).toBe(200);
+
+        const draft = await createDraft();
+        const res = await app.request(`/api/app/purchase/po/${draft.slug}`, {
+            method: "DELETE",
+            headers: json(deleteToken),
+            body: JSON.stringify({ expected_version: draft.version }),
+        });
+        expect(res.status).toBe(200);
+        expect((await res.json()).data).toEqual({ deleted_slug: draft.slug, matched_version: draft.version });
+    });
 });
 
 describe("purchase PO boundary and domain errors", () => {
@@ -281,7 +320,10 @@ describe("purchase PO boundary and domain errors", () => {
         const results = await Promise.allSettled([make(), make()]);
         const statuses = results.map((r) => (r.status === "fulfilled" ? r.value.status : -1));
         expect(statuses.filter((s) => s === 201)).toHaveLength(1);
-        expect(statuses.includes(409)).toBe(true);
+        // The `FOR UPDATE` row lock serializes both writers; the loser is rejected
+        // either by the one-active-PO-per-RM guard (422) or, when it gets past that,
+        // by the work-order allocation overflow conflict (409).
+        expect(statuses.some((s) => s === 409 || s === 422)).toBe(true);
     });
 
     test("Open-by-RM requires purchase:po:read and returns schema-valid data", async () => {

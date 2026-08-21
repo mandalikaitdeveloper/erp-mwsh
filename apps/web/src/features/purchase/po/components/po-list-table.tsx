@@ -4,12 +4,12 @@ import { Link } from "@tanstack/react-router";
 import { Eye } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DataTable } from "@/components/ui/table/data";
-import type { ResponsePurchaseOrderListRowDTO } from "../po.service";
 import { PurchaseOrderStatusBadge } from "./po-status-badge";
+import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 
 const formatIDR = (n: number) => n.toLocaleString("id-ID");
 
-type Row = ResponsePurchaseOrderListRowDTO;
+type Row = ResponsePurchaseOrderDTO;
 
 export function PurchaseOrderListTable({
     rows,
@@ -34,7 +34,7 @@ export function PurchaseOrderListTable({
                 <Link
                     to="/purchase/po/$slug"
                     params={{ slug: row.original.slug }}
-                    className="font-mono text-xs text-info hover:underline"
+                    className="font-mono text-sm font-bold text-info hover:underline"
                 >
                     {row.original.po_number ?? "Draft"}
                 </Link>
@@ -43,13 +43,20 @@ export function PurchaseOrderListTable({
         {
             id: "supplier",
             header: "Supplier",
-            cell: ({ row }) => <span className="text-sm">{row.original.supplier.name}</span>,
+            cell: ({ row }) => (
+                <div className="flex flex-col">
+                    <span className="text-sm font-bold text-foreground">{row.original.supplier.name}</span>
+                    {row.original.supplier.code && (
+                        <span className="text-[9px] text-muted-foreground">{row.original.supplier.code}</span>
+                    )}
+                </div>
+            ),
         },
         {
             id: "po_date",
             header: "Tanggal PO",
             cell: ({ row }) => (
-                <span className="text-xs text-muted-foreground">
+                <span className="text-[9px] text-muted-foreground font-semibold">
                     {new Date(row.original.po_date).toLocaleDateString("id-ID")}
                 </span>
             ),
@@ -62,27 +69,27 @@ export function PurchaseOrderListTable({
         {
             id: "item_count",
             header: "Item",
-            cell: ({ row }) => <span className="text-xs">{row.original.item_count}</span>,
+            cell: ({ row }) => <span className="text-sm font-bold text-foreground">{row.original.item_count}</span>,
         },
         {
             id: "ordered_qty",
             header: "Order",
-            cell: ({ row }) => <span className="font-mono text-xs">{row.original.ordered_qty}</span>,
+            cell: ({ row }) => <span className="font-mono text-sm font-bold text-foreground">{row.original.ordered_qty}</span>,
         },
         {
             id: "net_received_qty",
             header: "Terima",
-            cell: ({ row }) => <span className="font-mono text-xs">{row.original.net_received_qty}</span>,
+            cell: ({ row }) => <span className="font-mono text-sm font-bold text-foreground">{row.original.net_received_qty}</span>,
         },
         {
             id: "open_qty",
             header: "Open",
-            cell: ({ row }) => <span className="font-mono text-xs font-semibold">{row.original.open_qty}</span>,
+            cell: ({ row }) => <span className="font-mono text-sm font-bold text-info">{row.original.open_qty}</span>,
         },
         {
             id: "total_amount_idr",
             header: "Total",
-            cell: ({ row }) => <span className="font-mono text-xs">{formatIDR(row.original.total_amount_idr)}</span>,
+            cell: ({ row }) => <span className="font-mono text-sm font-bold text-foreground">{formatIDR(row.original.total_amount_idr)}</span>,
         },
         {
             id: "actions",

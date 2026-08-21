@@ -2,11 +2,10 @@ import { queryOptions } from "@tanstack/react-query";
 import type {
     QueryPurchaseOrderDTO,
     ResponsePurchaseOrderDTO,
-    ResponsePurchaseOrderOpenByRmDTO,
 } from "@erp/shared/purchase/po/po.schema";
+import type { ResponsePurchaseOrderOpenByRmDTO } from "@erp/shared/purchase/po/open-by-rm.schema";
 import * as poService from "./po.service";
 import type { PaginatedResponse } from "@erp/shared";
-import type { ResponsePurchaseOrderListRowDTO } from "./po.service";
 
 export const purchasePoKeys = {
     all: ["purchase-po"] as const,
@@ -33,6 +32,6 @@ export const poQueries = {
         }),
 };
 
-export type PurchasePoListData = PaginatedResponse<ResponsePurchaseOrderListRowDTO, QueryPurchaseOrderDTO>;
+export type PurchasePoListData = PaginatedResponse<ResponsePurchaseOrderDTO, QueryPurchaseOrderDTO>;
 export type PurchasePoDetailData = ResponsePurchaseOrderDTO;
 export type PurchasePoOpenByRmData = ResponsePurchaseOrderOpenByRmDTO;

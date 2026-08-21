@@ -11,10 +11,9 @@ import {
   ForecastRmWorkOrderQuerySchema,
 } from "./index.ts";
 import {
-  ResponsePurchaseOrderOpenByRmLineSchema,
   ResponsePurchaseOrderOpenByRmSchema,
   type ResponsePurchaseOrderOpenByRmDTO,
-} from "../../purchase/po/po.schema.ts";
+} from "../../purchase/po/open-by-rm.schema.ts";
 
 describe("Forecast RM contracts", () => {
   test("RequestForecastRmSchema accepts a full run payload", () => {
@@ -41,6 +40,27 @@ describe("Forecast RM contracts", () => {
   test("RequestForecastRmSchema rejects an out-of-range month", () => {
     const parsed = RequestForecastRmSchema.safeParse({ month: 13, year: 2026 });
     expect(parsed.success).toBe(false);
+  });
+
+  test("rejects numeric strings in JSON request fields while query numbers stay convertible", () => {
+    for (const field of [
+      "start_month",
+      "start_year",
+      "horizon",
+      "month",
+      "year",
+      "total_need_horizon",
+      "final_forecast",
+      "additional_ratio",
+      "add_ss_ratio",
+      "work_order_quantity",
+    ] as const) {
+      expect(RequestForecastRmSchema.safeParse({ [field]: "1" }).success).toBe(false);
+    }
+    expect(QueryForecastRmSchema.parse({ month: "1", year: "2026" })).toMatchObject({
+      month: 1,
+      year: 2026,
+    });
   });
 
   test("ParamForecastRmSchema requires a non-empty rm_slug", () => {
@@ -283,7 +303,7 @@ describe("Forecast RM contracts", () => {
   });
 
   test("Open-by-RM uses the canonical quantity names", () => {
-    const line = ResponsePurchaseOrderOpenByRmLineSchema.parse({
+    const line = ResponsePurchaseOrderOpenByRmSchema.shape.lines.element.parse({
       po_slug: "po-a", po_number: "PO-202608-0001", po_date: new Date("2026-08-11T00:00:00.000Z"),
       status: "PARTIALLY_RECEIVED", supplier: { slug: "supplier-a", name: "Supplier A" },
       ordered_qty: 100, net_received_qty: 30, cancelled_qty: 10, open_qty: 60, uom: "L",

@@ -12,6 +12,7 @@ import {
   MapPin,
   User,
   ClipboardList,
+  FileEdit,
   TrendingUp,
   TrendingUpDown,
   Users,
@@ -314,6 +315,12 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
         icon: ShoppingCart,
         perm: [PERMISSIONS.purchase.poRead],
         items: [
+          {
+            title: "Purchase Draft",
+            url: "/purchase/draft",
+            icon: FileEdit,
+            perm: PERMISSIONS.purchase.poRead,
+          },
           {
             title: "Purchase Order",
             url: "/purchase/po",

@@ -128,6 +128,7 @@ stateDiagram-v2
 ```ts
 import { z } from "zod";
 import { SupplierSource, SupplierCurrency } from "@prisma/client";
+import { zDate, zQueryBool, zQueryNumber } from "../../lib/boundary.js";
 
 export const SupplierRefSchema = z.object({
     name:      z.string().trim().min(1, "Nama supplier wajib diisi").max(100),
@@ -142,9 +143,9 @@ export const RequestSupplierMaterialSchema = z
     .object({
         supplier_slug: z.string().trim().min(1).optional(),
         supplier:      SupplierRefSchema.optional(),
-        unit_price:    z.coerce.number().min(0),
-        min_buy:       z.coerce.number().min(0).nullable().optional(),
-        lead_time:     z.coerce.number().int().positive().nullable().optional(),
+        unit_price:    z.number().min(0),
+        min_buy:       z.number().min(0).nullable().optional(),
+        lead_time:     z.number().int().positive().nullable().optional(),
         is_preferred:  z.boolean().default(false),
     })
     .refine((v) => v.supplier_slug != null || v.supplier != null, {
@@ -155,7 +156,7 @@ export type RequestSupplierMaterialDTO = z.input<typeof RequestSupplierMaterialS
 export const RequestRMSchema = z.object({
     barcode:          z.string().trim().max(50).nullable().optional(),
     name:             z.string().trim().min(1, "Nama material wajib diisi").max(255),
-    min_stock:        z.coerce.number().min(0).nullable().optional(),
+    min_stock:        z.number().min(0).nullable().optional(),
     unit:             z.string().trim().min(1, "Unit tidak boleh kosong"),
     raw_mat_category: z.string().trim().optional(),
     suppliers:        z.array(RequestSupplierMaterialSchema).optional(),
@@ -183,9 +184,9 @@ export const ResponseRMSchema = z.object({
     raw_mat_category: z.object({ slug: z.string(), name: z.string() }).nullable(),
     suppliers:        z.array(ResponseSupplierMaterialSchema).default([]),
     updated_by:       z.string().nullable(),
-    created_at:       z.coerce.date(),
-    updated_at:       z.coerce.date().nullable(),
-    deleted_at:       z.coerce.date().nullable(),
+    created_at:       zDate,
+    updated_at:       zDate.nullable(),
+    deleted_at:       zDate.nullable(),
 });
 export type ResponseRMDTO = z.infer<typeof ResponseRMSchema>;
 
@@ -195,20 +196,20 @@ export const QueryRMSchema = z.object({
     category_slug: z.string().trim().optional(),
     unit_slug:     z.string().trim().optional(),
     supplier_slug: z.string().trim().optional(),
-    trash:         z.coerce.boolean().default(false).optional(),
-    page:          z.coerce.number().int().positive().default(1).optional(),
-    take:          z.coerce.number().int().positive().max(100).default(25).optional(),
+    trash:         zQueryBool.default(false).optional(),
+    page:          zQueryNumber.pipe(z.number().int().positive()).default(1).optional(),
+    take:          zQueryNumber.pipe(z.number().int().positive().max(100)).default(25).optional(),
     search:        z.string().trim().optional(),
     sortBy:         z.enum(RM_SORT_KEYS).default("updated_at").optional(),
     sortOrder:      z.enum(["asc", "desc"]).default("desc").optional(),
     visibleColumns: z.string().trim().optional(),
 });
-export type QueryRMDTO = z.input<typeof QueryRMSchema>;
+export type QueryRMDTO = z.infer<typeof QueryRMSchema>;
 
 export const ParamRMSchema = z.object({
     slug: z.string().trim().min(1, "Slug raw material tidak valid"),
 });
-export type ParamRMDTO = z.input<typeof ParamRMSchema>;
+export type ParamRMDTO = z.infer<typeof ParamRMSchema>;
 ```
 
 ### Field table — Request (RequestRMSchema)

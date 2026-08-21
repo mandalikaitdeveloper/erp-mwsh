@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { QueryPurchaseOrderSchema } from "@erp/shared/purchase/po/po.schema";
 import { poQueries } from "@/features/purchase/po/po.queries";
 import { PurchaseOrderListPage } from "@/features/purchase/po/components";
@@ -8,16 +8,28 @@ import { PERMISSIONS } from "@/shared/permissions";
 export const Route = createFileRoute("/(application)/purchase/po/")({
     validateSearch: (search) =>
         QueryPurchaseOrderSchema.parse({
-            open_only: true,
             page: 1,
             take: 25,
             sort_by: "po_date",
             sort_order: "desc",
             ...search,
+            open_only: true,
         }),
     loaderDeps: ({ search }) => ({ search }),
     beforeLoad: ({ context }) => requirePermission(context.store, PERMISSIONS.purchase.poRead),
     loader: ({ context, deps }) =>
         context.queryClient.ensureQueryData(poQueries.list(deps.search)),
-    component: PurchaseOrderListPage,
+    component: OpenPoListPage,
 });
+
+function OpenPoListPage() {
+    const navigate = useNavigate({ from: "/purchase/po/" });
+    return (
+        <PurchaseOrderListPage
+            mode="open"
+            onPatchSearch={(next) => {
+                void navigate({ search: (current) => QueryPurchaseOrderSchema.parse({ ...current, ...next }) });
+            }}
+        />
+    );
+}

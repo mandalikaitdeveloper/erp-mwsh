@@ -97,6 +97,7 @@ export function CreateFGBody({ onSuccess, onCancel }: Props) {
                             isLoading={sizeSelector.isLoading}
                             isError={sizeSelector.isError}
                             refetch={sizeSelector.refetch}
+                            valueParser={Number}
                         />
                         <SelectForm
                             control={form.control}

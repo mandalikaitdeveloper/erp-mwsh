@@ -1,4 +1,5 @@
 import { z } from "zod";
+
 import { sanitizeNumber } from "../../../../lib/sanitize-number.js";
 import { FG_CODE_SCHEMA } from "../../fg.schema.js";
 
@@ -8,7 +9,7 @@ export const FGIssuanceImportRowSchema = z.object({
   [FG_ISSUANCE_IMPORT_HEADERS.code]: FG_CODE_SCHEMA,
   [FG_ISSUANCE_IMPORT_HEADERS.qty]: z.preprocess(
     sanitizeNumber,
-    z.coerce.number().int("QTY harus integer").min(0, "QTY harus >= 0"),
+    z.number().int("QTY harus integer").min(0, "QTY harus >= 0"),
   ),
 }).strict();
 export type FGIssuanceImportRowDTO = z.input<typeof FGIssuanceImportRowSchema>;
@@ -24,7 +25,7 @@ export type RequestExecuteFGIssuanceImportDTO = z.input<typeof RequestExecuteFGI
 export const ParamFGIssuanceImportSchema = z.object({
   import_id: z.string().guid("Import ID tidak valid"),
 });
-export type ParamFGIssuanceImportDTO = z.input<typeof ParamFGIssuanceImportSchema>;
+export type ParamFGIssuanceImportDTO = z.infer<typeof ParamFGIssuanceImportSchema>;
 
 export const ResponseFGIssuanceImportRowSchema = z.object({
   code: z.string(),

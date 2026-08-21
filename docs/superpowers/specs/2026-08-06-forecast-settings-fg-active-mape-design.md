@@ -34,7 +34,7 @@ interchangeable in this codebase today.
   in this same Settings page. MAE's unit is the same as the demand data
   (pcs/unit), which is what that formula requires. **This spec does not touch
   that formula or that unit.**
-- **MAPE** is a percentage — useful for comparing forecast accuracy *across*
+- **MAPE** is a percentage — useful for comparing forecast accuracy _across_
   FGs of very different sales volume (a MAE of 10 units is excellent for a
   1000-unit/month FG and terrible for a 20-unit/month FG; MAPE normalizes
   that out). Its natural use in this codebase is exactly what `AUTO` needs
@@ -105,7 +105,9 @@ model ForecastSetting {
 ```ts
 export const FORECAST_AUTO_METRIC = ["MAE", "MAPE"] as const;
 export const ForecastAutoMetricEnumSchema = z.enum(FORECAST_AUTO_METRIC);
-export type ForecastAutoMetricDTO = z.infer<typeof ForecastAutoMetricEnumSchema>;
+export type ForecastAutoMetricDTO = z.infer<
+  typeof ForecastAutoMetricEnumSchema
+>;
 ```
 
 `packages/shared/src/forecast/settings/settings.schema.ts`:
@@ -114,13 +116,15 @@ export type ForecastAutoMetricDTO = z.infer<typeof ForecastAutoMetricEnumSchema>
 export const RequestForecastSettingSchema = z.object({
   forecast_method: ForecastMethodEnumSchema,
   use_lead_time: z.boolean(),
-  sales_history_months: z.coerce.number().int().min(1).max(12),
-  safety_window_months: z.coerce.number().int().min(1).max(12),
+  sales_history_months: z.number().int().min(1).max(12),
+  safety_window_months: z.number().int().min(1).max(12),
   fg_forecast_active: z.boolean().default(true),
   auto_selection_metric: ForecastAutoMetricEnumSchema.default("MAE"),
-  auto_mape_threshold: z.coerce.number().min(0).max(999.99).nullable().default(null),
+  auto_mape_threshold: z.number().min(0).max(999.99).nullable().default(null),
 });
-export type RequestForecastSettingDTO = z.input<typeof RequestForecastSettingSchema>;
+export type RequestForecastSettingDTO = z.input<
+  typeof RequestForecastSettingSchema
+>;
 ```
 
 All three new fields use Zod `.default()` rather than being strictly
@@ -144,9 +148,11 @@ export const ResponseForecastSettingSchema = z.object({
   auto_selection_metric: ForecastAutoMetricEnumSchema,
   auto_mape_threshold: z.number().min(0).max(999.99).nullable(),
   updated_by: z.string().nullable(),
-  updated_at: z.coerce.date(),
+  updated_at: z.date(),
 });
-export type ResponseForecastSettingDTO = z.infer<typeof ResponseForecastSettingSchema>;
+export type ResponseForecastSettingDTO = z.infer<
+  typeof ResponseForecastSettingSchema
+>;
 ```
 
 `packages/shared/src/forecast/settings/history.schema.ts` — `settingsSnapshotSchema`
@@ -268,38 +274,38 @@ AUTO controls) into its own sub-component.
 
 ## SOP Compliance — Backend (`docs/conventions/sop-design-rules.md`)
 
-| Rule (ID) | Applies? | How the design satisfies it |
-|-----------|----------|-----------------------------|
-| Schema in `@erp/shared` only — BE re-exports (R005 / CS1) | yes | All three new fields (plus the new `ForecastAutoMetricEnumSchema` enum) added to `packages/shared` — the existing `RequestForecastSettingSchema`/`ResponseForecastSettingSchema` and `enums.ts`; BE module file continues to only re-export, no local `z.object`. |
-| Schema 4-pair + Iron Law (R005) | N/A | Extends an existing Request/Response pair in place; no new schema pair, no derived `RequestCreate*`/`RequestUpdate*` export added. |
-| Mutation handler logActivity (R002) | yes | Existing `updateGlobalSettingsHandler` already calls `logActivity`; unchanged, still fires on this same handler. |
-| ≥2 mutations → $transaction (R003) | yes | Existing `updateGlobalSettings` already wraps its update + history-insert in `prisma.$transaction`; the three new fields ride the same transaction, no new mutation call added. |
-| Single mutation try/catch (R007) | yes | Existing `isPrismaUniqueError` retry wrapper around `persist()` is unchanged and still covers the (single) `forecastSetting.update` call. |
-| ApiResponse not c.json (R004) | yes | Unchanged — `updateGlobalSettingsHandler` still returns via `ApiResponse.sendSuccess`. |
-| Route default export (R006) | N/A | No route file changes. |
-| DB-isolation — only service touches prisma (D1) | yes | Only `settings.service.ts` reads/writes `forecastSetting`; no new prisma import elsewhere. |
-| Layer direction / naming / cycles (L1-L3, N1/N2, B1, C1, C2, S1) | N/A | No new files, no new imports across layers. |
-| Index design (backend-database) | yes | No `@@index`/`@unique` added — neither new column is used in `where`/`orderBy`/join (singleton row keyed by `id: 1`). |
-| Raw SQL safety (backend-service §B) | N/A | No raw SQL touched by this change. |
-| HTTP status codes (backend-controller-routes) | N/A | No status-code behavior changes — existing 200 on update is unchanged. |
-| Type safety — no any, Record<string, any>, bare Function (R001) | yes | New fields are typed via Zod inference (`boolean`, `"MAE" \| "MAPE"`, `number \| null`); no `any`/`unknown` introduced. |
-| Testing — unit + integration (backend-testing) | yes | `settings.service.test.ts` extended per Testing section above (persistence + snapshot diff for all three fields). |
-| Import pipeline (backend-import-pipeline) | N/A | Not an import feature. |
-| Export CSV (backend-export-csv) | N/A | Not an export feature. |
+| Rule (ID)                                                        | Applies? | How the design satisfies it                                                                                                                                                                                                                                       |
+| ---------------------------------------------------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Schema in `@erp/shared` only — BE re-exports (R005 / CS1)        | yes      | All three new fields (plus the new `ForecastAutoMetricEnumSchema` enum) added to `packages/shared` — the existing `RequestForecastSettingSchema`/`ResponseForecastSettingSchema` and `enums.ts`; BE module file continues to only re-export, no local `z.object`. |
+| Schema 4-pair + Iron Law (R005)                                  | N/A      | Extends an existing Request/Response pair in place; no new schema pair, no derived `RequestCreate*`/`RequestUpdate*` export added.                                                                                                                                |
+| Mutation handler logActivity (R002)                              | yes      | Existing `updateGlobalSettingsHandler` already calls `logActivity`; unchanged, still fires on this same handler.                                                                                                                                                  |
+| ≥2 mutations → $transaction (R003)                               | yes      | Existing `updateGlobalSettings` already wraps its update + history-insert in `prisma.$transaction`; the three new fields ride the same transaction, no new mutation call added.                                                                                   |
+| Single mutation try/catch (R007)                                 | yes      | Existing `isPrismaUniqueError` retry wrapper around `persist()` is unchanged and still covers the (single) `forecastSetting.update` call.                                                                                                                         |
+| ApiResponse not c.json (R004)                                    | yes      | Unchanged — `updateGlobalSettingsHandler` still returns via `ApiResponse.sendSuccess`.                                                                                                                                                                            |
+| Route default export (R006)                                      | N/A      | No route file changes.                                                                                                                                                                                                                                            |
+| DB-isolation — only service touches prisma (D1)                  | yes      | Only `settings.service.ts` reads/writes `forecastSetting`; no new prisma import elsewhere.                                                                                                                                                                        |
+| Layer direction / naming / cycles (L1-L3, N1/N2, B1, C1, C2, S1) | N/A      | No new files, no new imports across layers.                                                                                                                                                                                                                       |
+| Index design (backend-database)                                  | yes      | No `@@index`/`@unique` added — neither new column is used in `where`/`orderBy`/join (singleton row keyed by `id: 1`).                                                                                                                                             |
+| Raw SQL safety (backend-service §B)                              | N/A      | No raw SQL touched by this change.                                                                                                                                                                                                                                |
+| HTTP status codes (backend-controller-routes)                    | N/A      | No status-code behavior changes — existing 200 on update is unchanged.                                                                                                                                                                                            |
+| Type safety — no any, Record<string, any>, bare Function (R001)  | yes      | New fields are typed via Zod inference (`boolean`, `"MAE" \| "MAPE"`, `number \| null`); no `any`/`unknown` introduced.                                                                                                                                           |
+| Testing — unit + integration (backend-testing)                   | yes      | `settings.service.test.ts` extended per Testing section above (persistence + snapshot diff for all three fields).                                                                                                                                                 |
+| Import pipeline (backend-import-pipeline)                        | N/A      | Not an import feature.                                                                                                                                                                                                                                            |
+| Export CSV (backend-export-csv)                                  | N/A      | Not an export feature.                                                                                                                                                                                                                                            |
 
 ## SOP Compliance — Frontend (`docs/conventions/frontend-sop-design-rules.md`)
 
-| Rule (ID) | Applies? | How the design satisfies it |
-|-----------|----------|-----------------------------|
-| Type safety — no any, as any, Record<string, any>, bare Function (F001) | yes | New form field types come from the shared `RequestForecastSettingDTO`; no `any`/casts introduced. |
-| Return type `unknown` — use specific DTO (F006) | N/A | No new exported function with a broad return type; `settings.service.ts` (FE) functions are unchanged (still parse into `ResponseForecastSettingDTO`). |
-| Mutation-hook naming (F002) | yes | No new hook — reuses existing `useFormSettingsGlobal` (already `useForm*`-named) for the extended payload. |
-| Component ≤400 lines (F003, advisory) | flagged, not fixed | `global-settings-panel.tsx` is already 518 lines pre-change; this adds ~35–40 lines. Documented as an advisory follow-up (see "Advisory note" above), not addressed in this task per user's requested scope. |
-| useMutation explicit generic (F004) | yes | `useFormSettingsGlobal`'s existing `useMutation<ResponseForecastSettingDTO, ApiClientError, RequestForecastSettingDTO>` generic already covers the extended DTO — no change needed to the hook itself. |
-| No schema mirror — import from @erp/shared (F005, BLOCKING) | yes | Both fields live only in `@erp/shared`'s `settings.schema.ts`; FE imports the type/schema directly, no local mirror. |
-| No cross-feature .service.ts import (FS1) | N/A | No cross-feature import introduced. |
-| Layer direction (FL1-FL3) | yes | Change stays within `schema (@erp/shared) → service → queries → hooks → components` direction; `global-settings-panel.tsx` (component layer) only consumes existing `use.settings.ts` hooks, doesn't reach into service/schema directly. |
-| Leaf-prefix naming (FN1) | N/A | No new files added. |
+| Rule (ID)                                                               | Applies?           | How the design satisfies it                                                                                                                                                                                                              |
+| ----------------------------------------------------------------------- | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Type safety — no any, as any, Record<string, any>, bare Function (F001) | yes                | New form field types come from the shared `RequestForecastSettingDTO`; no `any`/casts introduced.                                                                                                                                        |
+| Return type `unknown` — use specific DTO (F006)                         | N/A                | No new exported function with a broad return type; `settings.service.ts` (FE) functions are unchanged (still parse into `ResponseForecastSettingDTO`).                                                                                   |
+| Mutation-hook naming (F002)                                             | yes                | No new hook — reuses existing `useFormSettingsGlobal` (already `useForm*`-named) for the extended payload.                                                                                                                               |
+| Component ≤400 lines (F003, advisory)                                   | flagged, not fixed | `global-settings-panel.tsx` is already 518 lines pre-change; this adds ~35–40 lines. Documented as an advisory follow-up (see "Advisory note" above), not addressed in this task per user's requested scope.                             |
+| useMutation explicit generic (F004)                                     | yes                | `useFormSettingsGlobal`'s existing `useMutation<ResponseForecastSettingDTO, ApiClientError, RequestForecastSettingDTO>` generic already covers the extended DTO — no change needed to the hook itself.                                   |
+| No schema mirror — import from @erp/shared (F005, BLOCKING)             | yes                | Both fields live only in `@erp/shared`'s `settings.schema.ts`; FE imports the type/schema directly, no local mirror.                                                                                                                     |
+| No cross-feature .service.ts import (FS1)                               | N/A                | No cross-feature import introduced.                                                                                                                                                                                                      |
+| Layer direction (FL1-FL3)                                               | yes                | Change stays within `schema (@erp/shared) → service → queries → hooks → components` direction; `global-settings-panel.tsx` (component layer) only consumes existing `use.settings.ts` hooks, doesn't reach into service/schema directly. |
+| Leaf-prefix naming (FN1)                                                | N/A                | No new files added.                                                                                                                                                                                                                      |
 
 ## Out of Scope (explicit)
 

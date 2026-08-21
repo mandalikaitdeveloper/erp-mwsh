@@ -3,10 +3,6 @@ import {
   ParamPurchaseOrderSchema,
   QueryPurchaseOrderSchema,
   RequestPurchaseOrderSchema,
-  PurchaseOrderReceiptSummarySchema,
-  ResponsePurchaseOrderOpenByRmLineSchema,
-  ResponsePurchaseOrderOpenByRmSchema,
-  type ResponsePurchaseOrderOpenByRmDTO,
   ResponsePurchaseOrderSchema,
 } from "./po.schema.js";
 
@@ -35,6 +31,20 @@ describe("Purchase Order shared contract", () => {
     }).success).toBe(false);
   });
 
+  test("rejects string numeric inputs in request body", () => {
+    expect(RequestPurchaseOrderSchema.safeParse({
+      ...manualDraft,
+      items: [{ ...manualDraft.items[0], ordered_qty: "100" }],
+    }).success).toBe(false);
+    expect(RequestPurchaseOrderSchema.safeParse({
+      ...manualDraft,
+      exchange_rate: "1",
+    }).success).toBe(false);
+    const order = RequestPurchaseOrderSchema.pick({ expected_version: true })
+      .required({ expected_version: true });
+    expect(order.safeParse({ expected_version: "1" }).success).toBe(false);
+  });
+
   test("derives order and explicit cancellation requests", () => {
     const order = RequestPurchaseOrderSchema.pick({ expected_version: true })
       .required({ expected_version: true });
@@ -54,12 +64,26 @@ describe("Purchase Order shared contract", () => {
     }).success).toBe(true);
   });
 
+  test("derives delete draft request from expected version", () => {
+    const deleteDraft = RequestPurchaseOrderSchema.pick({ expected_version: true })
+      .required({ expected_version: true });
+    expect(deleteDraft.parse({ expected_version: 3 })).toEqual({ expected_version: 3 });
+    expect(deleteDraft.safeParse({}).success).toBe(false);
+  });
+
   test("validates list query and public slug", () => {
     expect(QueryPurchaseOrderSchema.safeParse({
       open_only: true, page: 1, take: 25,
       sort_by: "created_at", sort_order: "desc",
     }).success).toBe(true);
     expect(ParamPurchaseOrderSchema.safeParse({ slug: "draft-po-a" }).success).toBe(true);
+  });
+
+  test("parses pagination from URL query strings", () => {
+    expect(QueryPurchaseOrderSchema.parse({ page: "2", take: "50" })).toMatchObject({
+      page: 2,
+      take: 50,
+    });
   });
 
   test("PO detail receipt history exposes reversal and reversibility links", () => {
@@ -82,7 +106,7 @@ describe("Purchase Order shared contract", () => {
         created_at: new Date("2026-08-11T08:00:00.000Z"),
       }],
     };
-    expect(PurchaseOrderReceiptSummarySchema.parse(receipt).items[0]).toMatchObject({
+    expect(ResponsePurchaseOrderSchema.shape.receipts.unwrap().element.parse(receipt).items[0]).toMatchObject({
       slug: "receipt-item-a", po_item_slug: "po-item-a",
       type: "RECEIPT",
       over_receipt_reason: "Kelebihan kirim dari supplier",
@@ -91,5 +115,55 @@ describe("Purchase Order shared contract", () => {
       is_reversible: false,
       created_by: "warehouse@test.local",
     });
+  });
+
+  test("parses a full PO detail response with typed timeline", () => {
+    const detail = {
+      slug: "po-202608-0001",
+      po_number: "PO-202608-0001",
+      supplier: { slug: "supplier-idr", code: "SUP-001", name: "Supplier IDR" },
+      source: "MANUAL" as const,
+      status: "ORDERED" as const,
+      currency: "IDR" as const,
+      exchange_rate: 1,
+      exchange_rate_date: null,
+      version: 2,
+      po_date: new Date("2026-08-11T00:00:00.000Z"),
+      expected_delivery_date: null,
+      notes: null,
+      total_amount: 4_500_000,
+      total_amount_idr: 4_500_000,
+      ordered_by: "buyer@test.local",
+      ordered_at: new Date("2026-08-12T09:00:00.000Z"),
+      cancelled_by: null,
+      cancelled_at: null,
+      created_by: "buyer@test.local",
+      updated_by: "buyer@test.local",
+      created_at: new Date("2026-08-11T08:00:00.000Z"),
+      updated_at: new Date("2026-08-12T09:00:00.000Z"),
+      item_count: 1,
+      ordered_qty: 100,
+      net_received_qty: 0,
+      cancelled_qty: 0,
+      open_qty: 100,
+      items: [{
+        slug: "po-item-a",
+        rm: { slug: "alcohol-denatured-96p", code: "RM00001", name: "Alcohol Denatured 96%", uom: "L" },
+        ordered_qty: 100, net_received_qty: 0, cancelled_qty: 0, open_qty: 100,
+        manual_qty: 100, unit_price: 45_000, line_total: 4_500_000, line_total_idr: 4_500_000,
+        expected_delivery_date: null, notes: null, override_reason: null,
+        allocations: [],
+      }],
+      receipts: [],
+      timeline: [{
+        type: "ORDERED" as const, reason: null, actor: "buyer@test.local",
+        created_at: new Date("2026-08-12T09:00:00.000Z"),
+        before: { status: "DRAFT" as const, version: 1 },
+        after: { status: "ORDERED" as const, version: 2, po_number: "PO-202608-0001" },
+      }],
+    };
+    const parsed = ResponsePurchaseOrderSchema.parse(detail);
+    expect(parsed.slug).toBe("po-202608-0001");
+    expect(parsed.timeline?.[0]).toMatchObject({ type: "ORDERED" });
   });
 });

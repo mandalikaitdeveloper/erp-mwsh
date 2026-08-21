@@ -32,7 +32,7 @@ export type RequestAddressDTO = z.input<typeof RequestAddressSchema>;
 export const RequestAddressParamSchema = z.object({
   id: z.string({ message: "ID wajib diisi" }).guid("ID tidak valid"),
 });
-export type RequestAddressParamDTO = z.input<typeof RequestAddressParamSchema>;
+export type RequestAddressParamDTO = z.infer<typeof RequestAddressParamSchema>;
 
 const addressShape = z.object({
   id: z.string({ message: "ID harus berupa teks" }),

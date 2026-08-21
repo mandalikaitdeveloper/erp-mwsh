@@ -13,11 +13,12 @@ Thin-selector read-only untuk ukuran produk jadi (integer: 28, 30, 32, ...). Dip
 
 ## 1. Scope & Fitur
 
-| Fitur | Method | Endpoint | Deskripsi |
-|---|---|---|---|
-| List Sizes | GET | `/` | Paginated list ukuran, diurutkan ascending |
+| Fitur      | Method | Endpoint | Deskripsi                                  |
+| ---------- | ------ | -------- | ------------------------------------------ |
+| List Sizes | GET    | `/`      | Paginated list ukuran, diurutkan ascending |
 
 **Out of scope:**
+
 - CRUD size — manage via seed/migration.
 - Search/filter — tidak relevan karena ukuran adalah data kecil dan numerik.
 
@@ -50,8 +51,8 @@ sequenceDiagram
 import { z } from "zod";
 
 export const QuerySizeSchema = z.object({
-    page: z.coerce.number().int().min(1).default(1).optional(),
-    take: z.coerce.number().int().min(1).max(100).default(20).optional(),
+    page: z.number().int().min(1).default(1).optional(),
+    take: z.number().int().min(1).max(100).default(20).optional(),
 });
 export type QuerySizeDTO = z.input<typeof QuerySizeSchema>;
 
@@ -59,8 +60,8 @@ export const ResponseSizeSchema = z.object({ size: z.number() });
 export type ResponseSizeDTO = z.input<typeof ResponseSizeSchema>;
 ```
 
-| Field | Type | Notes |
-|---|---|---|
+| Field  | Type               | Notes                                                                        |
+| ------ | ------------------ | ---------------------------------------------------------------------------- |
 | `size` | `number` (integer) | Nilai ukuran sekaligus identifier — FE kirim integer ini ke FG create/update |
 
 **`id` TIDAK diekspos.**
@@ -69,19 +70,20 @@ export type ResponseSizeDTO = z.input<typeof ResponseSizeSchema>;
 
 ## 4. Routing
 
-| Method | Path | Query | Status | Errors |
-|---|---|---|---|---|
-| GET | `/api/app/master/size` | `page?`, `take?` | 200 | — |
+| Method | Path                   | Query            | Status | Errors |
+| ------ | ---------------------- | ---------------- | ------ | ------ |
+| GET    | `/api/app/master/size` | `page?`, `take?` | 200    | —      |
 
 Response shape:
+
 ```json
 {
-  "data": {
-    "items": [{ "size": 28 }, { "size": 30 }, { "size": 32 }],
-    "total": 10,
-    "page": 1,
-    "take": 20
-  }
+    "data": {
+        "items": [{ "size": 28 }, { "size": 30 }, { "size": 32 }],
+        "total": 10,
+        "page": 1,
+        "take": 20
+    }
 }
 ```
 
@@ -105,10 +107,10 @@ model FinishGoodSize {
 
 ## 6. Error Catalog
 
-| HTTP | Trigger |
-|---|---|
-| 400 | Query param tidak valid |
-| 401 | Token tidak ada / expired |
+| HTTP | Trigger                   |
+| ---- | ------------------------- |
+| 400  | Query param tidak valid   |
+| 401  | Token tidak ada / expired |
 
 ---
 

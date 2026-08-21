@@ -14,8 +14,8 @@ export function useExchangeRates() {
     };
 }
 
-// `currency` accepts any supplier currency (incl. JPY). The rate source only
-// covers USD/CNY/EUR — currencies with no rate convert to null (unconvertible).
+// `currency` accepts any supplier currency. Currencies outside the BI rate
+// snapshot convert to null (unconvertible).
 export function useConvertToIdr(amount: number, currency: string | null | undefined) {
     const { rates } = useExchangeRates();
     if (currency == null || !Number.isFinite(amount)) return { idr: null, rate: null, fetched_at: null, stale: false };

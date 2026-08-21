@@ -1,6 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { ApiClientError } from "@/lib/api";
 import { useExchangeRates } from "@/features/master/exchange-rate/use.exchange-rate";
 import { exchangeRateQueries } from "@/features/master/exchange-rate/exchange-rate.queries";
+import * as exchangeRateService from "@/features/master/exchange-rate/exchange-rate.service";
 import { usePageTitle } from "@/components/providers/page-title";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -8,14 +10,30 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { AlertTriangle, RefreshCw, TrendingUp } from "lucide-react";
 
 export const Route = createFileRoute("/(application)/master/exchange-rate/")({
-    loader: ({ context }) => context.queryClient.ensureQueryData(exchangeRateQueries.rates()),
+    loader: async ({ context }) => {
+        const queryClient = context.queryClient;
+        // Cold start: getLatest 503s when the exchangeRateHistory table is empty
+        // (worker bootstrap or a prior refresh hasn't populated it yet). Heal by
+        // triggering a refresh once so the page renders instead of erroring.
+        try {
+            return await queryClient.ensureQueryData(exchangeRateQueries.rates());
+        } catch (err) {
+            if (err instanceof ApiClientError && err.status === 503) {
+                const data = await exchangeRateService.refreshRates();
+                queryClient.setQueryData(exchangeRateQueries.rates().queryKey, data);
+                return data;
+            }
+            throw err;
+        }
+    },
     component: ExchangeRatePage,
 });
 
-const CURRENCIES: { key: "USD" | "CNY" | "EUR"; label: string; flag: string; name: string }[] = [
+const CURRENCIES: { key: "USD" | "CNY" | "EUR" | "JPY"; label: string; flag: string; name: string }[] = [
     { key: "USD", label: "US Dollar", flag: "🇺🇸", name: "Dolar Amerika" },
     { key: "CNY", label: "Chinese Yuan", flag: "🇨🇳", name: "Yuan Tiongkok" },
     { key: "EUR", label: "Euro", flag: "🇪🇺", name: "Euro" },
+    { key: "JPY", label: "Japanese Yen", flag: "🇯🇵", name: "Yen Jepang" },
 ];
 
 const fmtRate = (n: number) =>
@@ -43,7 +61,7 @@ function ExchangeRatePage() {
                         Kurs Valuta Asing
                     </h1>
                     <p className="text-sm text-muted-foreground font-medium">
-                        Kurs IDR real-time · refresh otomatis harian 06:00 WIB
+                        Kurs transaksi BI · refresh otomatis 08:15 WIB hari kerja
                     </p>
                 </div>
                 {rates && (
@@ -62,7 +80,7 @@ function ExchangeRatePage() {
                 )}
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
                 {CURRENCIES.map((c) => (
                     <RateCard
                         key={c.key}
@@ -79,8 +97,8 @@ function ExchangeRatePage() {
                         <TrendingUp className="h-4 w-4 text-muted-foreground mt-0.5 shrink-0" />
                         <div className="text-xs text-muted-foreground space-y-1">
                             <p className="font-semibold text-foreground">Tentang data kurs ini</p>
-                            <p>Sumber: <span className="font-mono">open.er-api.com</span> · Base currency: IDR · Cache Redis 25 jam</p>
-                            <p>Kurs digunakan oleh modul Vendor RM untuk konversi harga dari USD / CNY / EUR ke IDR.</p>
+                            <p>Sumber: <span className="font-mono">Bank Indonesia</span> · Base currency: IDR</p>
+                            <p>Kurs digunakan oleh modul Vendor RM untuk konversi harga dari USD / CNY / EUR / JPY ke IDR.</p>
                             {rates?.stale && (
                                 <p className="text-warning font-medium">
                                     ⚠ Data bersifat <em>stale</em> — sumber eksternal tidak dapat dijangkau saat refresh terakhir.

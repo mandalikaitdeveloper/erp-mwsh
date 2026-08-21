@@ -96,7 +96,8 @@ const CATALOG = {
   },
   purchase: {
     poRead: { key: "purchase:po:read", description: "Lihat daftar, detail, dan Open PO" },
-    poCreate: { key: "purchase:po:create", description: "Buat, edit, dan hapus draft Purchase Order" },
+    poCreate: { key: "purchase:po:create", description: "Buat dan edit draft Purchase Order" },
+    poDelete: { key: "purchase:po:delete", description: "Hapus draft Purchase Order" },
     poOrder: { key: "purchase:po:order", description: "Order, amend, dan cancel Purchase Order" },
     receiptCreate: { key: "purchase:receipt:create", description: "Catat penerimaan Purchase Order" },
     receiptReverse: { key: "purchase:receipt:reverse", description: "Reverse penerimaan Purchase Order" },

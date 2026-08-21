@@ -37,8 +37,10 @@ import {
     usePurchaseOpenByRm,
     usePurchaseOrder,
     usePurchaseOrderDetail,
+    usePurchaseOrderTableState,
 } from "@/features/purchase/po/use.po";
 import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
+import { candidatesKeys } from "@/features/purchase/po/candidates/candidates.queries";
 
 function wrapper({ children }: { children: ReactNode }) {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -97,6 +99,26 @@ describe("useFormPurchaseOrder", () => {
         expect(keys).toContain("purchase-po");
         expect(keys).toContain("forecast-rm");
     });
+
+    test("delete draft invalidates workorder card query roots", async () => {
+        deleteDraftMock.mockResolvedValue({ deleted_slug: "po-a", matched_version: 1 });
+        const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        const qcWrapper = ({ children }: { children: ReactNode }) => (
+            <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+        );
+        const invalidateSpy = vi.spyOn(qc, "invalidateQueries");
+
+        const { result } = renderHook(() => useFormPurchaseOrder(), { wrapper: qcWrapper });
+        result.current.remove.mutate({ slug: "po-a", expected_version: 1 });
+        await waitFor(() => expect(deleteDraftMock).toHaveBeenCalledTimes(1));
+
+        const keys = invalidateSpy.mock.calls
+            .map((call) => call[0])
+            .filter(Boolean)
+            .flatMap((o) => (o && typeof o === "object" && "queryKey" in o ? [(o as { queryKey: readonly unknown[] }).queryKey] : []));
+        expect(keys).toContainEqual(["forecast-rm", "workorders"]);
+        expect(keys).toContainEqual(candidatesKeys.all);
+    });
 });
 
 describe("useActionPurchaseOrder", () => {
@@ -143,5 +165,40 @@ describe("useActionPurchaseOrder", () => {
             .map((o) => (o as { queryKey: readonly unknown[] }).queryKey);
         expect(detailKeys.some((k) => k[1] === "detail")).toBe(true);
         void detailMock;
+    });
+});
+
+describe("usePurchaseOrderTableState scope", () => {
+    test("mode open scopes the query to open POs only", () => {
+        const { result } = renderHook(
+            () => usePurchaseOrderTableState({ mode: "open", searchValues: {}, onPatch: vi.fn() }),
+            { wrapper },
+        );
+        expect(result.current.mode).toBe("open");
+        expect(result.current.queryParams.open_only).toBe(true);
+        expect(result.current.queryParams.status).toBeUndefined();
+    });
+
+    test("mode draft scopes the query to DRAFT and drops open_only", () => {
+        const { result } = renderHook(
+            () => usePurchaseOrderTableState({ mode: "draft", searchValues: {}, onPatch: vi.fn() }),
+            { wrapper },
+        );
+        expect(result.current.mode).toBe("draft");
+        expect(result.current.queryParams.status).toBe("DRAFT");
+        expect(result.current.queryParams.open_only).toBeUndefined();
+    });
+
+    test("mode draft ignores a status supplied through the URL search", () => {
+        const { result } = renderHook(
+            () =>
+                usePurchaseOrderTableState({
+                    mode: "draft",
+                    searchValues: { status: "ORDERED" },
+                    onPatch: vi.fn(),
+                }),
+            { wrapper },
+        );
+        expect(result.current.queryParams.status).toBe("DRAFT");
     });
 });

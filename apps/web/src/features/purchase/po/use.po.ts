@@ -5,18 +5,22 @@ import type {
     QueryPurchaseOrderDTO,
     RequestPurchaseOrderDTO,
     ResponsePurchaseOrderDTO,
-    ResponsePurchaseOrderOpenByRmDTO,
 } from "@erp/shared/purchase/po/po.schema";
+import type { ResponsePurchaseOrderOpenByRmDTO } from "@erp/shared/purchase/po/open-by-rm.schema";
 import { poQueries, purchasePoKeys } from "./po.queries";
 import * as poService from "./po.service";
 import type { PaginatedResponse } from "@erp/shared";
-import type { ResponsePurchaseOrderDeleteDTO, ResponsePurchaseOrderListRowDTO } from "./po.service";
 import { forecastRmKeys } from "../../forecast/rm/rm.queries";
+import { candidatesKeys } from "./candidates/candidates.queries";
+
+type DeleteDraftResult = { deleted_slug: string; matched_version: number };
 
 const invalidatePurchaseAndForecast = async (queryClient: ReturnType<typeof useQueryClient>): Promise<void> => {
     await Promise.all([
         queryClient.invalidateQueries({ queryKey: purchasePoKeys.all, type: "all" }),
+        queryClient.invalidateQueries({ queryKey: candidatesKeys.all, type: "all" }),
         queryClient.invalidateQueries({ queryKey: forecastRmKeys.all, type: "all" }),
+        queryClient.invalidateQueries({ queryKey: [...forecastRmKeys.all, "workorders"], type: "all" }),
     ]);
 };
 
@@ -65,22 +69,28 @@ export function usePurchaseOpenByRm(rmSlug: string | null) {
     });
 }
 
+/** Scope halaman daftar PO. UI-only — bukan bagian wire contract. */
+export type PurchaseOrderListMode = "open" | "draft";
+
 export type PurchaseOrderTableState = {
+    mode: PurchaseOrderListMode;
     search: string;
     setSearch: (value: string) => void;
     status: QueryPurchaseOrderDTO["status"];
     setStatus: (status: QueryPurchaseOrderDTO["status"] | null) => void;
     supplierSlug: string | undefined;
     setSupplierSlug: (slug: string | null) => void;
-    // `po_month`/`po_year` are `z.coerce.number()` fields, so their zod
-    // *input* type is `unknown`; the route's `validateSearch` already parses
-    // them to real numbers before this hook ever sees them, so the table
-    // state re-types them to their actual runtime shape here.
+    // The route's `validateSearch` parses `po_month`/`po_year` into numbers
+    // before this hook sees them, so table state uses their runtime shape.
     poMonth: number | undefined;
     poYear: number | undefined;
     setPoPeriod: (month: number | null, year: number | null) => void;
-    openOnly: boolean;
-    setOpenOnly: (openOnly: boolean) => void;
+    applyFilters: (next: {
+        status?: QueryPurchaseOrderDTO["status"] | null;
+        supplierSlug?: string | null;
+        poMonth?: number | null;
+        poYear?: number | null;
+    }) => void;
     page: number;
     setPage: (page: number) => void;
     take: number;
@@ -93,10 +103,11 @@ export type PurchaseOrderTableState = {
  * route search so debounced filters and pagination stay shareable.
  */
 export function usePurchaseOrderTableState(params: {
+    mode: PurchaseOrderListMode;
     searchValues: Partial<QueryPurchaseOrderDTO>;
     onPatch: (next: Partial<QueryPurchaseOrderDTO>) => void;
 }): PurchaseOrderTableState {
-    const { searchValues, onPatch } = params;
+    const { mode, searchValues, onPatch } = params;
     const page: number = Number(searchValues.page ?? 1);
     const take: number = Number(searchValues.take ?? 25);
 
@@ -106,6 +117,7 @@ export function usePurchaseOrderTableState(params: {
     );
 
     return {
+        mode,
         search: searchValues.search ?? "",
         setSearch: useCallback((value: string) => patch({ search: value || undefined }), [patch]),
         status: searchValues.status,
@@ -115,8 +127,16 @@ export function usePurchaseOrderTableState(params: {
         poMonth: searchValues.po_month === undefined ? undefined : Number(searchValues.po_month),
         poYear: searchValues.po_year === undefined ? undefined : Number(searchValues.po_year),
         setPoPeriod: useCallback((month, year) => patch({ po_month: month ?? undefined, po_year: year ?? undefined }), [patch]),
-        openOnly: searchValues.open_only === true,
-        setOpenOnly: useCallback((openOnly) => patch({ open_only: openOnly || undefined }), [patch]),
+        applyFilters: useCallback(
+            (next) =>
+                patch({
+                    status: next.status ?? undefined,
+                    supplier_slug: next.supplierSlug ?? undefined,
+                    po_month: next.poMonth ?? undefined,
+                    po_year: next.poYear ?? undefined,
+                }),
+            [patch],
+        ),
         page,
         setPage: useCallback((p: number) => onPatch({ page: p }), [onPatch]),
         take,
@@ -125,6 +145,12 @@ export function usePurchaseOrderTableState(params: {
             ...searchValues,
             page,
             take,
+            // Scope halaman dipaksa di sini, bukan dari URL: mode draft selalu
+            // status=DRAFT tanpa open_only, mode open selalu open_only tanpa
+            // memaksa status (user masih bisa memilih RECEIVED/CANCELLED).
+            ...(mode === "draft"
+                ? { status: "DRAFT" as const, open_only: undefined }
+                : { open_only: true }),
             sort_by: searchValues.sort_by ?? "po_date",
             sort_order: searchValues.sort_order ?? "desc",
         },
@@ -158,7 +184,7 @@ export function useFormPurchaseOrder() {
             }
         },
     });
-    const remove = useMutation<ResponsePurchaseOrderDeleteDTO, ApiClientError, { slug: string; expected_version: number }>({
+    const remove = useMutation<DeleteDraftResult, ApiClientError, { slug: string; expected_version: number }>({
         mutationFn: ({ slug, expected_version }) => poService.deleteDraft(slug, { expected_version }),
         onSuccess: () => void invalidate(),
     });
@@ -211,7 +237,7 @@ export function useActionPurchaseOrder() {
 }
 
 export type PurchaseOrderReadData =
-    | PaginatedResponse<ResponsePurchaseOrderListRowDTO, QueryPurchaseOrderDTO>
+    | PaginatedResponse<ResponsePurchaseOrderDTO, QueryPurchaseOrderDTO>
     | ResponsePurchaseOrderDTO
     | ResponsePurchaseOrderOpenByRmDTO
     | null;

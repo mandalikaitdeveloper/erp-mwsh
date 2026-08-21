@@ -1,17 +1,18 @@
 import { prisma } from "../../../../config/prisma.js";
 import { Prisma } from "@prisma/client";
+import {
+    PurchaseOrderChangeType,
+    PurchaseOrderSource,
+    PurchaseOrderStatus,
+    SupplierCurrency,
+} from "@erp/shared/enums";
+import { ResponsePurchaseOrderSchema } from "@erp/shared/purchase/po/po.schema";
 import type {
     QueryPurchaseOrderDTO,
     RequestPurchaseOrderDTO,
     ResponsePurchaseOrderDTO,
-    ResponsePurchaseOrderOpenByRmDTO,
-} from "@erp/shared/purchase/po/po.schema";
-import {
-    ResponsePurchaseOrderDeleteSchema,
-    ResponsePurchaseOrderListRowSchema,
 } from "@erp/shared/purchase/po/po.schema";
 import { randomUUID } from "node:crypto";
-import { z } from "zod";
 import type { PaginatedResponse } from "../../../../types/index.js";
 import {
     ConflictError,
@@ -19,33 +20,606 @@ import {
     ValidationError,
 } from "../../../../lib/errors.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
-import {
-    calculatePurchaseOrderTotals,
-    derivePurchaseOrderSource,
-    derivePurchaseOrderStatus,
-    assertPurchaseDecimalBounds,
-    assertCancellationDistribution,
-} from "./internal/po-invariants.shared.js";
-import {
-    lockWorkOrders,
-    lockPurchaseOrder,
-    lockPurchaseOrderItems,
-    lockPurchaseDocumentSequence,
-    formatPurchaseDocumentNumber,
-} from "./internal/po-lock.shared.js";
-import {
-    mapPurchaseOrderDetail,
-    mapPurchaseOrderListRow,
-    mapPurchaseOrderOpenByRm,
-    mapPurchaseOrderTimeline,
-} from "./internal/po-map.shared.js";
-import type {
-    OpenByRmLinePayload,
-    PurchaseOrderDetailPayload,
-    PurchaseOrderItemPayload,
-    ReceiptItemPayload,
-    ReceiptSummaryPayload,
-} from "./internal/po-map.shared.js";
+export type PurchaseOrderSource = (typeof PurchaseOrderSource)[number];
+export type PurchaseOrderStatus = (typeof PurchaseOrderStatus)[number];
+export type PurchaseOrderChangeType =
+    (typeof PurchaseOrderChangeType)[number];
+export type PurchaseOrderCurrency = (typeof SupplierCurrency)[number];
+export type PurchaseOrderStatusActive = Extract<
+    PurchaseOrderStatus,
+    "ORDERED" | "PARTIALLY_RECEIVED"
+>;
+
+export const MAX_DOCUMENT_TOTAL = new Prisma.Decimal("90000000000000.00");
+
+export function derivePurchaseOrderSource(
+    lines: ReadonlyArray<{
+        ordered: Prisma.Decimal.Value;
+        allocated: Prisma.Decimal.Value;
+    }>,
+): PurchaseOrderSource {
+    if (lines.length === 0) return "MANUAL";
+    const totalAllocated = lines.reduce(
+        (sum, line) => sum.plus(line.allocated),
+        new Prisma.Decimal(0),
+    );
+    const totalOrdered = lines.reduce(
+        (sum, line) => sum.plus(line.ordered),
+        new Prisma.Decimal(0),
+    );
+    if (totalAllocated.equals(0)) return "MANUAL";
+    if (totalAllocated.equals(totalOrdered)) return "FORECAST_WORK_ORDER";
+    return "MIXED";
+}
+
+export function derivePurchaseOrderStatus(
+    lines: ReadonlyArray<{
+        ordered: Prisma.Decimal.Value;
+        cancelled: Prisma.Decimal.Value;
+        netReceived: Prisma.Decimal.Value;
+    }>,
+): Exclude<PurchaseOrderStatus, "DRAFT"> {
+    const totalNetReceived = lines.reduce(
+        (sum, line) => sum.plus(line.netReceived),
+        new Prisma.Decimal(0),
+    );
+    const allEffectiveZero = lines.every((line) => {
+        const effective = new Prisma.Decimal(line.ordered).minus(
+            line.cancelled,
+        );
+        return effective.equals(0);
+    });
+    const allCovered = lines.every((line) => {
+        const effective = new Prisma.Decimal(line.ordered).minus(
+            line.cancelled,
+        );
+        const open = Prisma.Decimal.max(
+            effective.minus(line.netReceived),
+            new Prisma.Decimal(0),
+        );
+        return open.equals(0);
+    });
+
+    if (totalNetReceived.equals(0) && allEffectiveZero) return "CANCELLED";
+    if (allCovered) return "RECEIVED";
+    if (totalNetReceived.greaterThan(0)) return "PARTIALLY_RECEIVED";
+    return "ORDERED";
+}
+
+export function assertCancellationDistribution(input: {
+    itemCancelQty: Prisma.Decimal;
+    allocationCancelQty: Prisma.Decimal;
+    manualCancelQty: Prisma.Decimal;
+}): void {
+    if (
+        !input.itemCancelQty.equals(
+            input.allocationCancelQty.plus(input.manualCancelQty),
+        )
+    ) {
+        throw new ValidationError(
+            "Distribusi pembatalan harus sama dengan pembatalan item",
+        );
+    }
+}
+
+export function calculatePurchaseOrderTotals(
+    lines: ReadonlyArray<{
+        orderedQty: Prisma.Decimal;
+        unitPrice: Prisma.Decimal;
+    }>,
+    exchangeRate: Prisma.Decimal,
+): { totalAmount: Prisma.Decimal; totalAmountIdr: Prisma.Decimal } {
+    const totalAmount = lines.reduce(
+        (sum, line) => sum.plus(line.orderedQty.mul(line.unitPrice)),
+        new Prisma.Decimal(0),
+    );
+    return {
+        totalAmount: totalAmount.toDecimalPlaces(
+            2,
+            Prisma.Decimal.ROUND_HALF_UP,
+        ),
+        totalAmountIdr: totalAmount
+            .mul(exchangeRate)
+            .toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP),
+    };
+}
+
+export function assertPurchaseDecimalBounds(input: {
+    lines: ReadonlyArray<{
+        orderedQty: Prisma.Decimal;
+        unitPrice: Prisma.Decimal;
+    }>;
+    exchangeRate: Prisma.Decimal;
+    currency: PurchaseOrderCurrency;
+}): void {
+    if (
+        input.exchangeRate.lessThanOrEqualTo(0) ||
+        input.exchangeRate.greaterThan(1_000_000)
+    ) {
+        throw new ValidationError("Exchange rate tidak valid");
+    }
+    const totalAmount = input.lines.reduce(
+        (sum, line) => sum.plus(line.orderedQty.mul(line.unitPrice)),
+        new Prisma.Decimal(0),
+    );
+    const totalAmountIdr = totalAmount.mul(input.exchangeRate);
+    if (
+        totalAmount.greaterThan(MAX_DOCUMENT_TOTAL) ||
+        totalAmountIdr.greaterThan(MAX_DOCUMENT_TOTAL)
+    ) {
+        throw new ValidationError(
+            "Total Purchase Order melebihi batas yang diizinkan",
+        );
+    }
+}
+
+export type LockedPurchaseOrderRow = {
+    id: string;
+    slug: string;
+    po_number: string | null;
+    supplier_id: number;
+    source: PurchaseOrderSource;
+    status: PurchaseOrderStatus;
+    currency: PurchaseOrderCurrency;
+    exchange_rate: Prisma.Decimal;
+    exchange_rate_date: Date | null;
+    version: number;
+    po_date: Date;
+    expected_delivery_date: Date | null;
+    notes: string | null;
+    total_amount: Prisma.Decimal;
+    total_amount_idr: Prisma.Decimal;
+    ordered_by: string | null;
+    ordered_at: Date | null;
+    cancelled_by: string | null;
+    cancelled_at: Date | null;
+};
+
+export type LockedWorkOrderRow = {
+    id: number;
+    rm_id: string;
+    month: number;
+    year: number;
+    quantity: Prisma.Decimal;
+    status: "DRAFT" | "APPROVED";
+};
+
+export type LockedPurchaseOrderItemRow = {
+    id: string;
+    slug: string;
+    po_id: string;
+    rm_id: string;
+    ordered_qty: Prisma.Decimal;
+    cancelled_qty: Prisma.Decimal;
+    manual_qty: Prisma.Decimal;
+    unit_price: Prisma.Decimal;
+};
+
+const PURCHASE_ORDER_COLUMNS = `
+    id, slug, po_number, supplier_id, source, status, currency,
+    exchange_rate, exchange_rate_date, version, po_date, expected_delivery_date,
+    notes, total_amount, total_amount_idr, ordered_by, ordered_at,
+    cancelled_by, cancelled_at
+`;
+
+export async function lockPurchaseOrder(
+    tx: Prisma.TransactionClient,
+    slug: string,
+): Promise<LockedPurchaseOrderRow> {
+    const rows = await tx.$queryRaw<LockedPurchaseOrderRow[]>(Prisma.sql`
+        SELECT ${Prisma.raw(PURCHASE_ORDER_COLUMNS)}
+        FROM "purchase_orders"
+        WHERE slug = ${slug}
+        FOR UPDATE
+    `);
+    const row = rows[0];
+    if (!row) throw new NotFoundError("Purchase Order tidak ditemukan");
+    return row;
+}
+
+export async function lockWorkOrders(
+    tx: Prisma.TransactionClient,
+    workOrderIds: readonly number[],
+): Promise<LockedWorkOrderRow[]> {
+    const ids = [...new Set(workOrderIds)].sort((a, b) => a - b);
+    if (ids.length === 0) return [];
+
+    const rows = await tx.$queryRaw<LockedWorkOrderRow[]>(Prisma.sql`
+        SELECT id, rm_id, month, year, quantity, status
+        FROM "rm_work_orders"
+        WHERE id IN (${Prisma.join(ids)})
+        ORDER BY id
+        FOR UPDATE
+    `);
+    if (rows.length !== ids.length)
+        throw new NotFoundError("Work Order tidak ditemukan");
+    return rows;
+}
+
+const PURCHASE_ORDER_ITEM_COLUMNS = `
+    id, slug, po_id, rm_id, ordered_qty, cancelled_qty, manual_qty, unit_price
+`;
+
+export async function lockPurchaseOrderItems(
+    tx: Prisma.TransactionClient,
+    poId: string,
+): Promise<LockedPurchaseOrderItemRow[]> {
+    return tx.$queryRaw<LockedPurchaseOrderItemRow[]>(Prisma.sql`
+        SELECT ${Prisma.raw(PURCHASE_ORDER_ITEM_COLUMNS)}
+        FROM "purchase_order_items"
+        WHERE po_id = ${poId}
+        ORDER BY id
+        FOR UPDATE
+    `);
+}
+
+export type PurchaseDocumentType = "PO" | "RECEIPT";
+
+export async function lockPurchaseDocumentSequence(
+    tx: Prisma.TransactionClient,
+    documentType: PurchaseDocumentType,
+    periodKey: string,
+): Promise<number> {
+    await tx.$executeRaw(Prisma.sql`
+        INSERT INTO "purchase_document_sequences" (document_type, period_key, next_value, updated_at)
+        VALUES (${documentType}::"PurchaseDocumentType", ${periodKey}, 1, now())
+        ON CONFLICT (document_type, period_key) DO NOTHING
+    `);
+    const rows = await tx.$queryRaw<Array<{ next_value: number }>>(Prisma.sql`
+        SELECT next_value
+        FROM "purchase_document_sequences"
+        WHERE document_type = ${documentType}::"PurchaseDocumentType"
+          AND period_key = ${periodKey}
+        FOR UPDATE
+    `);
+    const row = rows[0];
+    if (!row) {
+        throw new ValidationError("Gagal mengalokasikan nomor dokumen");
+    }
+    if (row.next_value > 9999) {
+        throw new ConflictError(
+            "Nomor dokumen bulan ini sudah melebihi batas (9999)",
+        );
+    }
+    const value = row.next_value;
+    const updated = await tx.$executeRaw(Prisma.sql`
+        UPDATE "purchase_document_sequences"
+        SET next_value = ${value + 1}, updated_at = now()
+        WHERE document_type = ${documentType}::"PurchaseDocumentType"
+          AND period_key = ${periodKey}
+          AND next_value = ${value}
+    `);
+    if (updated !== 1) {
+        throw new ConflictError(
+            "Terjadi konflik saat mengalokasikan nomor dokumen",
+        );
+    }
+    return value;
+}
+
+export function formatPurchaseDocumentNumber(
+    documentType: PurchaseDocumentType,
+    periodKey: string,
+    sequence: number,
+): string {
+    const prefix = documentType === "PO" ? "PO" : "RCV";
+    return `${prefix}-${periodKey}-${String(sequence).padStart(4, "0")}`;
+}
+
+export type WorkOrderAllocationPayload = {
+    work_order_id: number;
+    month: number;
+    year: number;
+    approved_qty: Prisma.Decimal;
+    allocated_qty: Prisma.Decimal;
+    cancelled_qty: Prisma.Decimal;
+    active_qty: Prisma.Decimal;
+};
+
+export type PurchaseOrderItemPayload = {
+    slug: string;
+    rm_slug: string;
+    rm_code: string | null;
+    rm_name: string;
+    rm_uom: string | null;
+    ordered_qty: Prisma.Decimal;
+    cancelled_qty: Prisma.Decimal;
+    manual_qty: Prisma.Decimal;
+    unit_price: Prisma.Decimal;
+    expected_delivery_date: Date | null;
+    notes: string | null;
+    override_reason: string | null;
+    net_received_qty: Prisma.Decimal;
+    line_total: Prisma.Decimal;
+    line_total_idr: Prisma.Decimal;
+    open_qty: Prisma.Decimal;
+    allocations: WorkOrderAllocationPayload[];
+};
+
+export type ReceiptItemPayload = {
+    slug: string;
+    po_item_slug: string;
+    rm: { slug: string; code: string | null; name: string; uom: string | null };
+    type: "RECEIPT" | "REVERSAL";
+    qty: Prisma.Decimal;
+    over_receipt_reason: string | null;
+    reversal_reason: string | null;
+    reversal_of_item_slug: string | null;
+    reversed_by_item_slug: string | null;
+    is_reversible: boolean;
+    created_by: string;
+    created_at: Date;
+};
+
+export type ReceiptSummaryPayload = {
+    slug: string;
+    receipt_number: string;
+    type: "RECEIPT" | "REVERSAL";
+    warehouse: { slug: string; name: string };
+    receipt_date: Date;
+    original_receipt_slug: string | null;
+    created_by: string;
+    created_at: Date;
+    items: ReceiptItemPayload[];
+};
+
+export type PurchaseOrderDetailPayload = {
+    po: LockedPurchaseOrderRow & {
+        created_by: string;
+        updated_by: string;
+        created_at: Date;
+        updated_at: Date;
+    };
+    supplier: { slug: string; code: string; name: string };
+    items: PurchaseOrderItemPayload[];
+    receipts: ReceiptSummaryPayload[];
+};
+
+export type TimelinePayload = Array<{
+    type: PurchaseOrderChangeType;
+    reason: string | null;
+    before: unknown;
+    after: unknown;
+    created_by: string;
+    created_at: Date;
+}>;
+
+const toNumber = (value: Prisma.Decimal): number => Number(value.toFixed());
+const toDate = (value: Date | null): Date | null =>
+    value ? new Date(value.toISOString()) : null;
+
+export function mapPurchaseOrderDetail(
+    payload: PurchaseOrderDetailPayload,
+): ResponsePurchaseOrderDTO {
+    const zero = new Prisma.Decimal(0);
+    const orderedQty = payload.items.reduce(
+        (sum, item) => sum.plus(item.ordered_qty),
+        zero,
+    );
+    const cancelledQty = payload.items.reduce(
+        (sum, item) => sum.plus(item.cancelled_qty),
+        zero,
+    );
+    const netReceivedQty = payload.items.reduce(
+        (sum, item) => sum.plus(item.net_received_qty),
+        zero,
+    );
+    const openQty = payload.items.reduce(
+        (sum, item) => sum.plus(item.open_qty),
+        zero,
+    );
+    const raw = {
+        slug: payload.po.slug,
+        po_number: payload.po.po_number,
+        supplier: payload.supplier,
+        source: payload.po.source,
+        status: payload.po.status,
+        currency: payload.po.currency,
+        exchange_rate: toNumber(payload.po.exchange_rate),
+        exchange_rate_date: toDate(payload.po.exchange_rate_date),
+        version: payload.po.version,
+        po_date: payload.po.po_date,
+        expected_delivery_date: toDate(payload.po.expected_delivery_date),
+        notes: payload.po.notes,
+        total_amount: toNumber(payload.po.total_amount),
+        total_amount_idr: toNumber(payload.po.total_amount_idr),
+        ordered_by: payload.po.ordered_by,
+        ordered_at: payload.po.ordered_at,
+        cancelled_by: payload.po.cancelled_by,
+        cancelled_at: payload.po.cancelled_at,
+        created_by: payload.po.created_by,
+        updated_by: payload.po.updated_by,
+        created_at: payload.po.created_at,
+        updated_at: payload.po.updated_at,
+        items: payload.items.map((item) => ({
+            slug: item.slug,
+            rm: {
+                slug: item.rm_slug,
+                code: item.rm_code,
+                name: item.rm_name,
+                uom: item.rm_uom,
+            },
+            ordered_qty: toNumber(item.ordered_qty),
+            net_received_qty: toNumber(item.net_received_qty),
+            cancelled_qty: toNumber(item.cancelled_qty),
+            open_qty: toNumber(item.open_qty),
+            manual_qty: toNumber(item.manual_qty),
+            unit_price: toNumber(item.unit_price),
+            line_total: toNumber(item.line_total),
+            line_total_idr: toNumber(item.line_total_idr),
+            expected_delivery_date: toDate(item.expected_delivery_date),
+            notes: item.notes,
+            override_reason: item.override_reason,
+            allocations: item.allocations.map((allocation) => ({
+                work_order_id: allocation.work_order_id,
+                month: allocation.month,
+                year: allocation.year,
+                approved_qty: toNumber(allocation.approved_qty),
+                allocated_qty: toNumber(allocation.allocated_qty),
+                cancelled_qty: toNumber(allocation.cancelled_qty),
+                active_qty: toNumber(allocation.active_qty),
+            })),
+        })),
+        receipts: payload.receipts.map((receipt) => ({
+            slug: receipt.slug,
+            receipt_number: receipt.receipt_number,
+            type: receipt.type,
+            warehouse: receipt.warehouse,
+            receipt_date: receipt.receipt_date,
+            original_receipt_slug: receipt.original_receipt_slug,
+            created_by: receipt.created_by,
+            created_at: receipt.created_at,
+            items: receipt.items.map((item) => ({
+                slug: item.slug,
+                po_item_slug: item.po_item_slug,
+                rm: item.rm,
+                type: item.type,
+                qty: toNumber(item.qty),
+                over_receipt_reason: item.over_receipt_reason,
+                reversal_reason: item.reversal_reason,
+                reversal_of_item_slug: item.reversal_of_item_slug,
+                reversed_by_item_slug: item.reversed_by_item_slug,
+                is_reversible: item.is_reversible,
+                created_by: item.created_by,
+                created_at: item.created_at,
+            })),
+        })),
+        timeline: [],
+        item_count: payload.items.length,
+        ordered_qty: toNumber(orderedQty),
+        net_received_qty: toNumber(netReceivedQty),
+        cancelled_qty: toNumber(cancelledQty),
+        open_qty: toNumber(openQty),
+    };
+    return ResponsePurchaseOrderSchema.parse(raw);
+}
+
+export type PurchaseOrderListRowPayload = {
+    slug: string;
+    po_number: string | null;
+    supplier: { slug: string; code: string; name: string };
+    source: PurchaseOrderSource;
+    status: PurchaseOrderStatus;
+    currency: PurchaseOrderCurrency;
+    exchange_rate: Prisma.Decimal;
+    exchange_rate_date: Date | null;
+    version: number;
+    po_date: Date;
+    expected_delivery_date: Date | null;
+    notes: string | null;
+    total_amount: Prisma.Decimal;
+    total_amount_idr: Prisma.Decimal;
+    ordered_by: string | null;
+    ordered_at: Date | null;
+    cancelled_by: string | null;
+    cancelled_at: Date | null;
+    created_by: string;
+    updated_by: string;
+    created_at: Date;
+    updated_at: Date;
+    item_count: number;
+    ordered_qty: Prisma.Decimal;
+    net_received_qty: Prisma.Decimal;
+    cancelled_qty: Prisma.Decimal;
+    open_qty: Prisma.Decimal;
+};
+
+export function mapPurchaseOrderListRow(
+    row: PurchaseOrderListRowPayload,
+): ResponsePurchaseOrderDTO {
+    return {
+        slug: row.slug,
+        po_number: row.po_number,
+        supplier: row.supplier,
+        source: row.source,
+        status: row.status,
+        currency: row.currency,
+        exchange_rate: toNumber(row.exchange_rate),
+        exchange_rate_date: toDate(row.exchange_rate_date),
+        version: row.version,
+        po_date: row.po_date,
+        expected_delivery_date: toDate(row.expected_delivery_date),
+        notes: row.notes,
+        total_amount: toNumber(row.total_amount),
+        total_amount_idr: toNumber(row.total_amount_idr),
+        ordered_by: row.ordered_by,
+        ordered_at: row.ordered_at,
+        cancelled_by: row.cancelled_by,
+        cancelled_at: row.cancelled_at,
+        created_by: row.created_by,
+        updated_by: row.updated_by,
+        created_at: row.created_at,
+        updated_at: row.updated_at,
+        item_count: row.item_count,
+        ordered_qty: toNumber(row.ordered_qty),
+        net_received_qty: toNumber(row.net_received_qty),
+        cancelled_qty: toNumber(row.cancelled_qty),
+        open_qty: toNumber(row.open_qty),
+    };
+}
+
+type OrderedBefore = { status: "DRAFT"; version: number };
+type OrderedAfter = { status: "ORDERED"; version: number; po_number: string };
+type AmendPayload = {
+    version: number;
+    total_amount: number;
+    total_amount_idr: number;
+};
+type CancelledBody = { version: number; status: PurchaseOrderStatus };
+
+export function mapPurchaseOrderTimeline(
+    rows: TimelinePayload,
+): ResponsePurchaseOrderDTO["timeline"] {
+    return rows.map((row) => {
+        if (row.type === "ORDERED") {
+            const before = row.before as OrderedBefore;
+            const after = row.after as OrderedAfter;
+            return {
+                type: "ORDERED",
+                reason: null,
+                actor: row.created_by,
+                created_at: row.created_at,
+                before: { status: "DRAFT" as const, version: before.version },
+                after: {
+                    status: "ORDERED" as const,
+                    version: after.version,
+                    po_number: after.po_number,
+                },
+            };
+        }
+        if (row.type === "AMENDED") {
+            const before = row.before as AmendPayload;
+            const after = row.after as AmendPayload;
+            return {
+                type: "AMENDED",
+                reason: row.reason ?? "",
+                actor: row.created_by,
+                created_at: row.created_at,
+                before: {
+                    version: before.version,
+                    total_amount: before.total_amount,
+                    total_amount_idr: before.total_amount_idr,
+                },
+                after: {
+                    version: after.version,
+                    total_amount: after.total_amount,
+                    total_amount_idr: after.total_amount_idr,
+                },
+            };
+        }
+        const before = row.before as CancelledBody;
+        const after = row.after as CancelledBody;
+        return {
+            type: "REMAINDER_CANCELLED",
+            reason: row.reason ?? "",
+            actor: row.created_by,
+            created_at: row.created_at,
+            before: { version: before.version, status: before.status },
+            after: { version: after.version, status: after.status },
+        };
+    });
+}
+
 
 type Currency = "IDR" | "USD" | "CNY" | "EUR";
 
@@ -70,7 +644,8 @@ export type PurchaseOrderDraftInput = {
     items: DraftItemInput[];
 };
 
-const makeSlug = (prefix: string): string => `${prefix}-${randomUUID().slice(0, 12)}`;
+const makeSlug = (prefix: string): string =>
+    `${prefix}-${randomUUID().slice(0, 12)}`;
 
 /**
  * Server-authoritative exchange rate resolution (spec §9.2): for IDR the
@@ -96,7 +671,9 @@ function resolvePurchaseExchangeRate(input: {
         };
     }
     if (input.fallback) return input.fallback;
-    throw new ValidationError("Exchange rate wajib diisi untuk supplier non-IDR");
+    throw new ValidationError(
+        "Exchange rate wajib diisi untuk supplier non-IDR",
+    );
 }
 
 async function resolveDetail(slug: string): Promise<ResponsePurchaseOrderDTO> {
@@ -106,10 +683,24 @@ async function resolveDetail(slug: string): Promise<ResponsePurchaseOrderDTO> {
             supplier: { select: { slug: true, code: true, name: true } },
             items: {
                 include: {
-                    rm: { select: { slug: true, barcode: true, name: true, unit: { select: { name: true } } } },
+                    rm: {
+                        select: {
+                            slug: true,
+                            barcode: true,
+                            name: true,
+                            unit: { select: { name: true } },
+                        },
+                    },
                     allocations: {
                         include: {
-                            work_order: { select: { id: true, month: true, year: true, quantity: true } },
+                            work_order: {
+                                select: {
+                                    id: true,
+                                    month: true,
+                                    year: true,
+                                    quantity: true,
+                                },
+                            },
                         },
                     },
                     receipts: {
@@ -125,10 +716,21 @@ async function resolveDetail(slug: string): Promise<ResponsePurchaseOrderDTO> {
                             po_item: {
                                 select: {
                                     slug: true,
-                                    rm: { select: { slug: true, barcode: true, name: true, unit: { select: { name: true } } } },
+                                    rm: {
+                                        select: {
+                                            slug: true,
+                                            barcode: true,
+                                            name: true,
+                                            unit: { select: { name: true } },
+                                        },
+                                    },
                                 },
                             },
-                            reversal_of: { include: { receipt: { select: { slug: true } } } },
+                            reversal_of: {
+                                include: {
+                                    receipt: { select: { slug: true } },
+                                },
+                            },
                             reversed_by: { select: { slug: true } },
                         },
                     },
@@ -179,45 +781,51 @@ async function resolveDetail(slug: string): Promise<ResponsePurchaseOrderDTO> {
                 approved_qty: allocation.work_order.quantity,
                 allocated_qty: allocation.allocated_qty,
                 cancelled_qty: allocation.cancelled_qty,
-                active_qty: allocation.allocated_qty.minus(allocation.cancelled_qty),
+                active_qty: allocation.allocated_qty.minus(
+                    allocation.cancelled_qty,
+                ),
             })),
         };
     });
 
-    const receiptSummaries: ReceiptSummaryPayload[] = po.receipts.map((receipt) => {
-        const items: ReceiptItemPayload[] = receipt.items.map((item) => ({
-            slug: item.slug,
-            po_item_slug: item.po_item.slug,
-            rm: {
-                slug: item.po_item.rm.slug,
-                code: item.po_item.rm.barcode,
-                name: item.po_item.rm.name,
-                uom: item.po_item.rm.unit?.name ?? null,
-            },
-            type: item.type,
-            qty: item.qty,
-            over_receipt_reason: item.over_receipt_reason,
-            reversal_reason: item.reversal_reason,
-            reversal_of_item_slug: item.reversal_of?.slug ?? null,
-            reversed_by_item_slug: item.reversed_by?.slug ?? null,
-            is_reversible: item.type === "RECEIPT" && item.reversed_by === null,
-            created_by: item.created_by,
-            created_at: item.created_at,
-        }));
-        return {
-            slug: receipt.slug,
-            receipt_number: receipt.receipt_number,
-            type: receipt.type,
-            warehouse: receipt.warehouse,
-            receipt_date: receipt.receipt_date,
-            original_receipt_slug: items[0]?.reversal_of_item_slug
-                ? (receipt.items.find((item) => item.reversal_of)?.reversal_of?.receipt.slug ?? null)
-                : null,
-            created_by: receipt.created_by,
-            created_at: receipt.created_at,
-            items,
-        };
-    });
+    const receiptSummaries: ReceiptSummaryPayload[] = po.receipts.map(
+        (receipt) => {
+            const items: ReceiptItemPayload[] = receipt.items.map((item) => ({
+                slug: item.slug,
+                po_item_slug: item.po_item.slug,
+                rm: {
+                    slug: item.po_item.rm.slug,
+                    code: item.po_item.rm.barcode,
+                    name: item.po_item.rm.name,
+                    uom: item.po_item.rm.unit?.name ?? null,
+                },
+                type: item.type,
+                qty: item.qty,
+                over_receipt_reason: item.over_receipt_reason,
+                reversal_reason: item.reversal_reason,
+                reversal_of_item_slug: item.reversal_of?.slug ?? null,
+                reversed_by_item_slug: item.reversed_by?.slug ?? null,
+                is_reversible:
+                    item.type === "RECEIPT" && item.reversed_by === null,
+                created_by: item.created_by,
+                created_at: item.created_at,
+            }));
+            return {
+                slug: receipt.slug,
+                receipt_number: receipt.receipt_number,
+                type: receipt.type,
+                warehouse: receipt.warehouse,
+                receipt_date: receipt.receipt_date,
+                original_receipt_slug: items[0]?.reversal_of_item_slug
+                    ? (receipt.items.find((item) => item.reversal_of)
+                          ?.reversal_of?.receipt.slug ?? null)
+                    : null,
+                created_by: receipt.created_by,
+                created_at: receipt.created_at,
+                items,
+            };
+        },
+    );
 
     const payload: PurchaseOrderDetailPayload = {
         po: po,
@@ -234,19 +842,29 @@ export const detail = async (slug: string): Promise<ResponsePurchaseOrderDTO> =>
 
 export const list = async (
     query: QueryPurchaseOrderDTO,
-): Promise<PaginatedResponse<z.infer<typeof ResponsePurchaseOrderListRowSchema>, QueryPurchaseOrderDTO>> => {
+): Promise<
+    PaginatedResponse<ResponsePurchaseOrderDTO, QueryPurchaseOrderDTO>
+> => {
     const page = Number(query.page ?? 1);
     const take = Number(query.take ?? 25);
     const { skip, take: limit } = GetPagination(page, take);
     const openOnly = Boolean(query.open_only);
-    const poMonth = query.po_month !== undefined ? Number(query.po_month) : undefined;
-    const poYear = query.po_year !== undefined ? Number(query.po_year) : undefined;
+    const poMonth =
+        query.po_month !== undefined ? Number(query.po_month) : undefined;
+    const poYear =
+        query.po_year !== undefined ? Number(query.po_year) : undefined;
 
     const where: Prisma.PurchaseOrderWhereInput = {
-        ...(openOnly ? { status: { in: ["ORDERED", "PARTIALLY_RECEIVED"] as const } } : {}),
+        ...(openOnly
+            ? { status: { in: ["ORDERED", "PARTIALLY_RECEIVED"] as const } }
+            : {}),
         ...(query.status ? { status: query.status } : {}),
-        ...(query.supplier_slug ? { supplier: { slug: query.supplier_slug } } : {}),
-        ...(query.rm_slug ? { items: { some: { rm: { slug: query.rm_slug } } } } : {}),
+        ...(query.supplier_slug
+            ? { supplier: { slug: query.supplier_slug } }
+            : {}),
+        ...(query.rm_slug
+            ? { items: { some: { rm: { slug: query.rm_slug } } } }
+            : {}),
         ...(poMonth !== undefined && poYear !== undefined
             ? {
                   po_date: {
@@ -255,15 +873,48 @@ export const list = async (
                   },
               }
             : poYear !== undefined
-              ? { po_date: { gte: new Date(Date.UTC(poYear, 0, 1)), lt: new Date(Date.UTC(poYear + 1, 0, 1)) } }
+              ? {
+                    po_date: {
+                        gte: new Date(Date.UTC(poYear, 0, 1)),
+                        lt: new Date(Date.UTC(poYear + 1, 0, 1)),
+                    },
+                }
               : {}),
         ...(query.search
             ? {
                   OR: [
-                      { po_number: { contains: query.search, mode: "insensitive" as const } },
-                      { slug: { contains: query.search, mode: "insensitive" as const } },
-                      { items: { some: { rm_code_snapshot: { contains: query.search, mode: "insensitive" as const } } } },
-                      { items: { some: { rm_name_snapshot: { contains: query.search, mode: "insensitive" as const } } } },
+                      {
+                          po_number: {
+                              contains: query.search,
+                              mode: "insensitive" as const,
+                          },
+                      },
+                      {
+                          slug: {
+                              contains: query.search,
+                              mode: "insensitive" as const,
+                          },
+                      },
+                      {
+                          items: {
+                              some: {
+                                  rm_code_snapshot: {
+                                      contains: query.search,
+                                      mode: "insensitive" as const,
+                                  },
+                              },
+                          },
+                      },
+                      {
+                          items: {
+                              some: {
+                                  rm_name_snapshot: {
+                                      contains: query.search,
+                                      mode: "insensitive" as const,
+                                  },
+                              },
+                          },
+                      },
                   ],
               }
             : {}),
@@ -301,19 +952,29 @@ export const list = async (
     ]);
 
     const items = rows.map((row) => {
-        const orderedQty = row.items.reduce((sum, item) => sum.plus(item.ordered_qty), new Prisma.Decimal(0));
-        const cancelledQty = row.items.reduce((sum, item) => sum.plus(item.cancelled_qty), new Prisma.Decimal(0));
+        const orderedQty = row.items.reduce(
+            (sum, item) => sum.plus(item.ordered_qty),
+            new Prisma.Decimal(0),
+        );
+        const cancelledQty = row.items.reduce(
+            (sum, item) => sum.plus(item.cancelled_qty),
+            new Prisma.Decimal(0),
+        );
         const netReceivedQty = row.items.reduce(
             (sum, item) =>
                 sum.plus(
                     item.receipts.reduce(
-                        (s, r) => s.plus(r.type === "RECEIPT" ? r.qty : r.qty.neg()),
+                        (s, r) =>
+                            s.plus(r.type === "RECEIPT" ? r.qty : r.qty.neg()),
                         new Prisma.Decimal(0),
                     ),
                 ),
             new Prisma.Decimal(0),
         );
-        const openQty = Prisma.Decimal.max(orderedQty.minus(cancelledQty).minus(netReceivedQty), new Prisma.Decimal(0));
+        const openQty = Prisma.Decimal.max(
+            orderedQty.minus(cancelledQty).minus(netReceivedQty),
+            new Prisma.Decimal(0),
+        );
         return mapPurchaseOrderListRow({
             slug: row.slug,
             po_number: row.po_number,
@@ -321,11 +982,20 @@ export const list = async (
             source: row.source,
             status: row.status,
             currency: row.currency,
+            exchange_rate: row.exchange_rate,
+            exchange_rate_date: row.exchange_rate_date,
             version: row.version,
             po_date: row.po_date,
             expected_delivery_date: row.expected_delivery_date,
+            notes: row.notes,
             total_amount: row.total_amount,
             total_amount_idr: row.total_amount_idr,
+            ordered_by: row.ordered_by,
+            ordered_at: row.ordered_at,
+            cancelled_by: row.cancelled_by,
+            cancelled_at: row.cancelled_at,
+            created_by: row.created_by,
+            updated_by: row.updated_by,
             created_at: row.created_at,
             updated_at: row.updated_at,
             item_count: row.items.length,
@@ -339,111 +1009,6 @@ export const list = async (
     return { items, total, page, take: limit, query };
 };
 
-type OpenPoLineRow = {
-    po_slug: string;
-    po_number: string | null;
-    po_date: Date;
-    status: "ORDERED" | "PARTIALLY_RECEIVED";
-    supplier_slug: string;
-    supplier_name: string;
-    ordered_qty: Prisma.Decimal;
-    net_received_qty: Prisma.Decimal;
-    cancelled_qty: Prisma.Decimal;
-    open_qty: Prisma.Decimal;
-    uom: string | null;
-};
-
-export const getOpenByRm = async (
-    rmSlug: string,
-): Promise<ResponsePurchaseOrderOpenByRmDTO> => {
-    const rm = await prisma.rawMaterial.findFirst({
-        where: { slug: rmSlug, deleted_at: null },
-        select: {
-            id: true,
-            slug: true,
-            barcode: true,
-            name: true,
-            unit: { select: { name: true } },
-        },
-    });
-    if (!rm) throw new NotFoundError("RM tidak ditemukan");
-
-    const lines = await prisma.$queryRaw<OpenPoLineRow[]>(Prisma.sql`
-        WITH scoped_items AS (
-            SELECT
-                poi.id,
-                poi.po_id,
-                poi.ordered_qty,
-                poi.cancelled_qty,
-                poi.rm_uom_snapshot
-            FROM purchase_order_items poi
-            JOIN purchase_orders po ON po.id = poi.po_id
-            WHERE poi.rm_id = ${rm.id}
-              AND po.status IN ('ORDERED', 'PARTIALLY_RECEIVED')
-        ),
-        receipt_totals AS (
-            SELECT
-                pri.po_item_id,
-                COALESCE(SUM(
-                    CASE
-                        WHEN pri.type = 'RECEIPT' THEN pri.qty
-                        WHEN pri.type = 'REVERSAL' THEN -pri.qty
-                        ELSE 0
-                    END
-                ), 0) AS net_received_qty
-            FROM purchase_receipt_items pri
-            JOIN scoped_items si ON si.id = pri.po_item_id
-            GROUP BY pri.po_item_id
-        )
-        SELECT
-            po.slug AS po_slug,
-            po.po_number,
-            po.po_date,
-            po.status,
-            supplier.slug AS supplier_slug,
-            supplier.name AS supplier_name,
-            si.ordered_qty,
-            COALESCE(rt.net_received_qty, 0) AS net_received_qty,
-            si.cancelled_qty,
-            GREATEST(
-                si.ordered_qty - si.cancelled_qty - COALESCE(rt.net_received_qty, 0),
-                0
-            ) AS open_qty,
-            si.rm_uom_snapshot AS uom
-        FROM scoped_items si
-        JOIN purchase_orders po ON po.id = si.po_id
-        JOIN suppliers supplier ON supplier.id = po.supplier_id
-        LEFT JOIN receipt_totals rt ON rt.po_item_id = si.id
-        WHERE GREATEST(
-              si.ordered_qty - si.cancelled_qty - COALESCE(rt.net_received_qty, 0),
-              0
-          ) > 0
-        ORDER BY po.po_date ASC, po.po_number ASC, si.id ASC
-    `);
-
-    const mappedLines: OpenByRmLinePayload[] = lines.map((row) => ({
-        po_slug: row.po_slug,
-        po_number: row.po_number ?? "",
-        po_date: row.po_date,
-        status: row.status,
-        supplier: { slug: row.supplier_slug, name: row.supplier_name },
-        ordered_qty: row.ordered_qty,
-        net_received_qty: row.net_received_qty,
-        cancelled_qty: row.cancelled_qty,
-        open_qty: row.open_qty,
-        uom: row.uom,
-    }));
-
-    return mapPurchaseOrderOpenByRm(
-        {
-            slug: rm.slug,
-            code: rm.barcode,
-            name: rm.name,
-            uom: rm.unit?.name ?? null,
-        },
-        mappedLines,
-    );
-};
 
 type ReservedRow = { work_order_id: number; total: Prisma.Decimal };
 
@@ -471,23 +1036,44 @@ async function validateDraftItems(
     body: PurchaseOrderDraftInput,
     ctx: {
         supplier: { id: number; currency: Currency };
-        rmsBySlug: Map<string, { id: string; barcode: string | null; name: string; uomName: string | null }>;
+        rmsBySlug: Map<
+            string,
+            {
+                id: string;
+                barcode: string | null;
+                name: string;
+                uomName: string | null;
+            }
+        >;
         pricesByRmId: Map<string, Prisma.Decimal>;
     },
     workOrderInfos: Map<number, { rm_id: string; quantity: Prisma.Decimal }>,
-): Promise<Array<{
-    rm: { id: string; barcode: string | null; name: string; uomName: string | null };
-    orderedQty: Prisma.Decimal;
-    manualQty: Prisma.Decimal;
-    unitPrice: Prisma.Decimal;
-    overrideReason: string | null;
-    expectedDeliveryDate: Date | null;
-    notes: string | null;
-    allocations: Array<{ work_order_id: number; allocated_qty: Prisma.Decimal }>;
-}>> {
+): Promise<
+    Array<{
+        rm: {
+            id: string;
+            barcode: string | null;
+            name: string;
+            uomName: string | null;
+        };
+        orderedQty: Prisma.Decimal;
+        manualQty: Prisma.Decimal;
+        unitPrice: Prisma.Decimal;
+        overrideReason: string | null;
+        expectedDeliveryDate: Date | null;
+        notes: string | null;
+        allocations: Array<{
+            work_order_id: number;
+            allocated_qty: Prisma.Decimal;
+        }>;
+    }>
+> {
     return body.items.map((item) => {
         const rm = ctx.rmsBySlug.get(item.rm_slug);
-        if (!rm) throw new ValidationError(`Raw Material tidak ditemukan atau tidak aktif: ${item.rm_slug}`);
+        if (!rm)
+            throw new ValidationError(
+                `Raw Material tidak ditemukan atau tidak aktif: ${item.rm_slug}`,
+            );
 
         const orderedQty = new Prisma.Decimal(item.ordered_qty);
         const manualQty = new Prisma.Decimal(item.manual_qty ?? 0);
@@ -503,15 +1089,26 @@ async function validateDraftItems(
 
         const defaultPrice = ctx.pricesByRmId.get(rm.id);
         const unitPrice = new Prisma.Decimal(item.unit_price);
-        if (defaultPrice !== undefined && !unitPrice.equals(defaultPrice) && !item.override_reason) {
-            throw new ValidationError(`Perubahan harga pada ${item.rm_slug} wajib disertai alasan`);
+        if (
+            defaultPrice !== undefined &&
+            !unitPrice.equals(defaultPrice) &&
+            !item.override_reason
+        ) {
+            throw new ValidationError(
+                `Perubahan harga pada ${item.rm_slug} wajib disertai alasan`,
+            );
         }
 
         for (const allocation of item.allocations ?? []) {
             const info = workOrderInfos.get(allocation.work_order_id);
-            if (!info) throw new NotFoundError(`Work Order ${allocation.work_order_id} tidak ditemukan`);
+            if (!info)
+                throw new NotFoundError(
+                    `Work Order ${allocation.work_order_id} tidak ditemukan`,
+                );
             if (info.rm_id !== rm.id) {
-                throw new ValidationError(`Work Order ${allocation.work_order_id} bukan untuk RM ${item.rm_slug}`);
+                throw new ValidationError(
+                    `Work Order ${allocation.work_order_id} bukan untuk RM ${item.rm_slug}`,
+                );
             }
         }
 
@@ -521,7 +1118,9 @@ async function validateDraftItems(
             manualQty,
             unitPrice,
             overrideReason: item.override_reason ?? null,
-            expectedDeliveryDate: item.expected_delivery_date ? new Date(item.expected_delivery_date) : null,
+            expectedDeliveryDate: item.expected_delivery_date
+                ? new Date(item.expected_delivery_date)
+                : null,
             notes: item.notes ?? null,
             allocations: (item.allocations ?? []).map((allocation) => ({
                 work_order_id: allocation.work_order_id,
@@ -554,7 +1153,10 @@ async function resolveSupplierAndRms(body: PurchaseOrderDraftInput) {
         ]),
     );
     const supplierMaterials = await prisma.supplierMaterial.findMany({
-        where: { supplier_id: supplier.id, raw_material_id: { in: rms.map((rm) => rm.id) } },
+        where: {
+            supplier_id: supplier.id,
+            raw_material_id: { in: rms.map((rm) => rm.id) },
+        },
     });
     const pricesByRmId = new Map(
         supplierMaterials.map((sm) => [sm.raw_material_id, sm.unit_price]),
@@ -567,13 +1169,56 @@ async function collectWorkOrders(
     items: Array<{ allocations: Array<{ work_order_id: number }> }>,
 ): Promise<Map<number, { rm_id: string; quantity: Prisma.Decimal }>> {
     const ids = [
-        ...new Set(items.flatMap((item) => item.allocations.map((a) => a.work_order_id))),
+        ...new Set(
+            items.flatMap((item) =>
+                item.allocations.map((a) => a.work_order_id),
+            ),
+        ),
     ];
     const locked = await lockWorkOrders(tx, ids);
-    return new Map(locked.map((row) => [row.id, { rm_id: row.rm_id, quantity: row.quantity }]));
+    return new Map(
+        locked.map((row) => [
+            row.id,
+            { rm_id: row.rm_id, quantity: row.quantity },
+        ]),
+    );
 }
 
-type ValidatedDraftItem = Awaited<ReturnType<typeof validateDraftItems>>[number];
+type ValidatedDraftItem = Awaited<
+    ReturnType<typeof validateDraftItems>
+>[number];
+
+async function assertNoActivePoLineForRm(
+    tx: Prisma.TransactionClient,
+    rmIds: readonly string[],
+    excludePoId?: string,
+): Promise<void> {
+    const ids = [...new Set(rmIds)];
+    if (ids.length === 0) return;
+
+    await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+        SELECT id
+        FROM "raw_materials"
+        WHERE id IN (${Prisma.join(ids)})
+        FOR UPDATE
+    `);
+
+    const existing = await tx.purchaseOrderItem.findFirst({
+        where: {
+            rm_id: { in: ids },
+            po: {
+                status: { not: "CANCELLED" },
+                ...(excludePoId ? { id: { not: excludePoId } } : {}),
+            },
+        },
+        select: { rm_name_snapshot: true, po: { select: { slug: true } } },
+    });
+    if (existing) {
+        throw new ValidationError(
+            `RM ${existing.rm_name_snapshot} sudah masuk PO aktif ${existing.po.slug}; hapus draft PO tersebut dulu`,
+        );
+    }
+}
 
 /**
  * Batched item + allocation insert for draft create/replace (Global
@@ -632,7 +1277,8 @@ export const createDraft = async (
     body: PurchaseOrderDraftInput,
     actorEmail: string,
 ): Promise<ResponsePurchaseOrderDTO> => {
-    const { supplier, rmsBySlug, pricesByRmId } = await resolveSupplierAndRms(body);
+    const { supplier, rmsBySlug, pricesByRmId } =
+        await resolveSupplierAndRms(body);
     const currency = supplier.currency as Currency;
     const { exchangeRate, exchangeRateDate } = resolvePurchaseExchangeRate({
         currency,
@@ -656,6 +1302,10 @@ export const createDraft = async (
             { supplier, rmsBySlug, pricesByRmId },
             workOrderInfos,
         );
+        await assertNoActivePoLineForRm(
+            tx,
+            validated.map((item) => item.rm.id),
+        );
 
         const workOrderIds = [...workOrderInfos.keys()];
         const reserved = await fetchReservedByWorkOrder(tx, workOrderIds);
@@ -663,8 +1313,12 @@ export const createDraft = async (
             const newAlloc = validated
                 .flatMap((item) => item.allocations)
                 .filter((a) => a.work_order_id === workOrderId)
-                .reduce((sum, a) => sum.plus(a.allocated_qty), new Prisma.Decimal(0));
-            const reservedSoFar = reserved.get(workOrderId) ?? new Prisma.Decimal(0);
+                .reduce(
+                    (sum, a) => sum.plus(a.allocated_qty),
+                    new Prisma.Decimal(0),
+                );
+            const reservedSoFar =
+                reserved.get(workOrderId) ?? new Prisma.Decimal(0);
             if (newAlloc.plus(reservedSoFar).greaterThan(info.quantity)) {
                 throw new ConflictError(
                     `Jumlah alokasi melebihi Work Order yang disetujui`,
@@ -674,14 +1328,20 @@ export const createDraft = async (
         }
 
         const totals = calculatePurchaseOrderTotals(
-            validated.map((item) => ({ orderedQty: item.orderedQty, unitPrice: item.unitPrice })),
+            validated.map((item) => ({
+                orderedQty: item.orderedQty,
+                unitPrice: item.unitPrice,
+            })),
             exchangeRate,
         );
         const source = derivePurchaseOrderSource(
             validated.map((item) => ({
                 ordered: item.orderedQty.toFixed(),
                 allocated: item.allocations
-                    .reduce((sum, a) => sum.plus(a.allocated_qty), new Prisma.Decimal(0))
+                    .reduce(
+                        (sum, a) => sum.plus(a.allocated_qty),
+                        new Prisma.Decimal(0),
+                    )
                     .toFixed(),
             })),
         );
@@ -697,7 +1357,9 @@ export const createDraft = async (
                 exchange_rate_date: exchangeRateDate,
                 version: 1,
                 po_date: new Date(body.po_date),
-                expected_delivery_date: body.expected_delivery_date ? new Date(body.expected_delivery_date) : null,
+                expected_delivery_date: body.expected_delivery_date
+                    ? new Date(body.expected_delivery_date)
+                    : null,
                 notes: body.notes ?? null,
                 total_amount: totals.totalAmount,
                 total_amount_idr: totals.totalAmountIdr,
@@ -742,36 +1404,57 @@ export const orderPurchaseOrder = async (
         for (const allocation of allocations) {
             allocatedByItem.set(
                 allocation.po_item_id,
-                (allocatedByItem.get(allocation.po_item_id) ?? new Prisma.Decimal(0))
-                    .plus(allocation.allocated_qty),
+                (
+                    allocatedByItem.get(allocation.po_item_id) ??
+                    new Prisma.Decimal(0)
+                ).plus(allocation.allocated_qty),
             );
         }
         const source = derivePurchaseOrderSource(
             items.map((item) => ({
                 ordered: item.ordered_qty.toFixed(),
-                allocated: (allocatedByItem.get(item.id) ?? new Prisma.Decimal(0)).toFixed(),
+                allocated: (
+                    allocatedByItem.get(item.id) ?? new Prisma.Decimal(0)
+                ).toFixed(),
             })),
         );
 
         const totals = calculatePurchaseOrderTotals(
-            items.map((item) => ({ orderedQty: item.ordered_qty, unitPrice: item.unit_price })),
+            items.map((item) => ({
+                orderedQty: item.ordered_qty,
+                unitPrice: item.unit_price,
+            })),
             po.exchange_rate,
         );
         assertPurchaseDecimalBounds({
-            lines: items.map((item) => ({ orderedQty: item.ordered_qty, unitPrice: item.unit_price })),
+            lines: items.map((item) => ({
+                orderedQty: item.ordered_qty,
+                unitPrice: item.unit_price,
+            })),
             exchangeRate: po.exchange_rate,
             currency: po.currency,
         });
 
-        const workOrderIds = [...new Set(allocations.map((a) => a.work_order_id))];
+        const workOrderIds = [
+            ...new Set(allocations.map((a) => a.work_order_id)),
+        ];
         if (workOrderIds.length > 0) {
             const lockedWorkOrders = await lockWorkOrders(tx, workOrderIds);
-            const reserved = await fetchReservedByWorkOrder(tx, workOrderIds, po.id);
+            const reserved = await fetchReservedByWorkOrder(
+                tx,
+                workOrderIds,
+                po.id,
+            );
             for (const wo of lockedWorkOrders) {
                 const allocForWo = allocations
                     .filter((a) => a.work_order_id === wo.id)
-                    .reduce((sum, a) => sum.plus(a.allocated_qty).minus(a.cancelled_qty), new Prisma.Decimal(0));
-                const otherReserved = reserved.get(wo.id) ?? new Prisma.Decimal(0);
+                    .reduce(
+                        (sum, a) =>
+                            sum.plus(a.allocated_qty).minus(a.cancelled_qty),
+                        new Prisma.Decimal(0),
+                    );
+                const otherReserved =
+                    reserved.get(wo.id) ?? new Prisma.Decimal(0);
                 if (allocForWo.plus(otherReserved).greaterThan(wo.quantity)) {
                     throw new ConflictError(
                         `Jumlah alokasi melebihi Work Order yang disetujui`,
@@ -782,8 +1465,16 @@ export const orderPurchaseOrder = async (
         }
 
         const periodKey = formatPeriodKey(po.po_date);
-        const sequence = await lockPurchaseDocumentSequence(tx, "PO", periodKey);
-        const poNumber = formatPurchaseDocumentNumber("PO", periodKey, sequence);
+        const sequence = await lockPurchaseDocumentSequence(
+            tx,
+            "PO",
+            periodKey,
+        );
+        const poNumber = formatPurchaseDocumentNumber(
+            "PO",
+            periodKey,
+            sequence,
+        );
 
         const updated = await tx.purchaseOrder.updateMany({
             where: { id: po.id, version: po.version, status: "DRAFT" },
@@ -812,7 +1503,11 @@ export const orderPurchaseOrder = async (
                 type: "ORDERED",
                 reason: null,
                 before: { status: "DRAFT", version: po.version },
-                after: { status: "ORDERED", version: po.version + 1, po_number: poNumber },
+                after: {
+                    status: "ORDERED",
+                    version: po.version + 1,
+                    po_number: poNumber,
+                },
                 created_by: actorEmail,
             },
         });
@@ -846,7 +1541,9 @@ async function loadNetReceivedByItem(
     tx: Prisma.TransactionClient,
     poId: string,
 ): Promise<Map<string, Prisma.Decimal>> {
-    const rows = await tx.$queryRaw<Array<{ po_item_id: string; net: Prisma.Decimal }>>(Prisma.sql`
+    const rows = await tx.$queryRaw<
+        Array<{ po_item_id: string; net: Prisma.Decimal }>
+    >(Prisma.sql`
         SELECT r.po_item_id, COALESCE(SUM(
             CASE
                 WHEN r.type = 'RECEIPT' THEN r.qty
@@ -867,11 +1564,14 @@ export const amendPurchaseOrder = async (
     body: PurchaseOrderAmendInput,
     actorEmail: string,
 ): Promise<ResponsePurchaseOrderDTO> => {
-    if (!body.reason.trim()) throw new ValidationError("Alasan amend wajib diisi");
+    if (!body.reason.trim())
+        throw new ValidationError("Alasan amend wajib diisi");
 
     let targetSupplier: { id: number; currency: Currency } | undefined;
     if (body.supplier_slug) {
-        const s = await prisma.supplier.findFirst({ where: { slug: body.supplier_slug, deleted_at: null } });
+        const s = await prisma.supplier.findFirst({
+            where: { slug: body.supplier_slug, deleted_at: null },
+        });
         if (!s) throw new NotFoundError("Supplier tidak ditemukan");
         targetSupplier = { id: s.id, currency: s.currency as Currency };
     }
@@ -879,32 +1579,58 @@ export const amendPurchaseOrder = async (
     const resultSlug = await prisma.$transaction(async (tx) => {
         const po = await lockPurchaseOrder(tx, slug);
         if (po.status === "DRAFT" || po.status === "CANCELLED") {
-            throw new ValidationError("Purchase Order tidak dapat di-amend pada status ini");
+            throw new ValidationError(
+                "Purchase Order tidak dapat di-amend pada status ini",
+            );
         }
         if (po.version !== body.expected_version) {
-            throw new ConflictError("Purchase Order telah berubah; muat ulang data terbaru", "STALE_PURCHASE_ORDER_VERSION");
+            throw new ConflictError(
+                "Purchase Order telah berubah; muat ulang data terbaru",
+                "STALE_PURCHASE_ORDER_VERSION",
+            );
         }
 
         const netByItem = await loadNetReceivedByItem(tx, po.id);
-        const totalNetReceived = [...netByItem.values()].reduce((s, v) => s.plus(v), new Prisma.Decimal(0));
-        if (totalNetReceived.greaterThan(0) && targetSupplier && targetSupplier.id !== po.supplier_id) {
-            throw new ValidationError("Supplier/currency tidak dapat diubah karena sudah ada penerimaan");
+        const totalNetReceived = [...netByItem.values()].reduce(
+            (s, v) => s.plus(v),
+            new Prisma.Decimal(0),
+        );
+        if (
+            totalNetReceived.greaterThan(0) &&
+            targetSupplier &&
+            targetSupplier.id !== po.supplier_id
+        ) {
+            throw new ValidationError(
+                "Supplier/currency tidak dapat diubah karena sudah ada penerimaan",
+            );
         }
 
         const existingItems = await lockPurchaseOrderItems(tx, po.id);
-        const existingBySlug = new Map(existingItems.map((item) => [item.slug, item]));
+        const existingBySlug = new Map(
+            existingItems.map((item) => [item.slug, item]),
+        );
 
         const revised = body.items.map((item) => {
-            const found = item.item_slug ? existingBySlug.get(item.item_slug) : undefined;
-            if (!found) throw new NotFoundError(`Item Purchase Order tidak ditemukan: ${item.item_slug}`);
+            const found = item.item_slug
+                ? existingBySlug.get(item.item_slug)
+                : undefined;
+            if (!found)
+                throw new NotFoundError(
+                    `Item Purchase Order tidak ditemukan: ${item.item_slug}`,
+                );
 
             const orderedQty = new Prisma.Decimal(item.ordered_qty);
             if (orderedQty.lessThan(found.ordered_qty)) {
-                throw new ValidationError(`Quantity item tidak boleh berkurang (${item.item_slug})`);
+                throw new ValidationError(
+                    `Quantity item tidak boleh berkurang (${item.item_slug})`,
+                );
             }
-            const netReceived = netByItem.get(found.id) ?? new Prisma.Decimal(0);
+            const netReceived =
+                netByItem.get(found.id) ?? new Prisma.Decimal(0);
             if (orderedQty.lessThan(netReceived)) {
-                throw new ValidationError(`Quantity item tidak boleh kurang dari yang sudah diterima`);
+                throw new ValidationError(
+                    `Quantity item tidak boleh kurang dari yang sudah diterima`,
+                );
             }
             const manualQty = new Prisma.Decimal(item.manual_qty);
             const allocatedQty = (item.allocations ?? []).reduce(
@@ -912,7 +1638,9 @@ export const amendPurchaseOrder = async (
                 new Prisma.Decimal(0),
             );
             if (!orderedQty.equals(manualQty.plus(allocatedQty))) {
-                throw new ValidationError(`Quantity item ${item.item_slug} tidak sama dengan total alokasi + manual`);
+                throw new ValidationError(
+                    `Quantity item ${item.item_slug} tidak sama dengan total alokasi + manual`,
+                );
             }
             return {
                 existing: found,
@@ -920,7 +1648,9 @@ export const amendPurchaseOrder = async (
                 manualQty,
                 unitPrice: new Prisma.Decimal(item.unit_price),
                 overrideReason: item.override_reason ?? null,
-                expectedDeliveryDate: item.expected_delivery_date ? new Date(item.expected_delivery_date) : null,
+                expectedDeliveryDate: item.expected_delivery_date
+                    ? new Date(item.expected_delivery_date)
+                    : null,
                 notes: item.notes ?? null,
                 allocations: (item.allocations ?? []).map((a) => ({
                     work_order_id: a.work_order_id,
@@ -938,30 +1668,56 @@ export const amendPurchaseOrder = async (
             // (and therefore currency) is not changing in this amend.
             fallback: targetSupplier
                 ? undefined
-                : { exchangeRate: po.exchange_rate, exchangeRateDate: po.exchange_rate_date },
+                : {
+                      exchangeRate: po.exchange_rate,
+                      exchangeRateDate: po.exchange_rate_date,
+                  },
         });
         assertPurchaseDecimalBounds({
-            lines: revised.map((item) => ({ orderedQty: item.orderedQty, unitPrice: item.unitPrice })),
+            lines: revised.map((item) => ({
+                orderedQty: item.orderedQty,
+                unitPrice: item.unitPrice,
+            })),
             exchangeRate,
             currency,
         });
         const totals = calculatePurchaseOrderTotals(
-            revised.map((item) => ({ orderedQty: item.orderedQty, unitPrice: item.unitPrice })),
+            revised.map((item) => ({
+                orderedQty: item.orderedQty,
+                unitPrice: item.unitPrice,
+            })),
             exchangeRate,
         );
 
-        const workOrderIds = [...new Set(revised.flatMap((item) => item.allocations.map((a) => a.work_order_id)))];
+        const workOrderIds = [
+            ...new Set(
+                revised.flatMap((item) =>
+                    item.allocations.map((a) => a.work_order_id),
+                ),
+            ),
+        ];
         if (workOrderIds.length > 0) {
             const lockedWorkOrders = await lockWorkOrders(tx, workOrderIds);
-            const reserved = await fetchReservedByWorkOrder(tx, workOrderIds, po.id);
+            const reserved = await fetchReservedByWorkOrder(
+                tx,
+                workOrderIds,
+                po.id,
+            );
             for (const wo of lockedWorkOrders) {
                 const newAlloc = revised
                     .flatMap((item) => item.allocations)
                     .filter((a) => a.work_order_id === wo.id)
-                    .reduce((sum, a) => sum.plus(a.allocated_qty), new Prisma.Decimal(0));
-                const otherReserved = reserved.get(wo.id) ?? new Prisma.Decimal(0);
+                    .reduce(
+                        (sum, a) => sum.plus(a.allocated_qty),
+                        new Prisma.Decimal(0),
+                    );
+                const otherReserved =
+                    reserved.get(wo.id) ?? new Prisma.Decimal(0);
                 if (newAlloc.plus(otherReserved).greaterThan(wo.quantity)) {
-                    throw new ConflictError("Jumlah alokasi melebihi Work Order yang disetujui", "WORK_ORDER_ALLOCATION_OVERFLOW");
+                    throw new ConflictError(
+                        "Jumlah alokasi melebihi Work Order yang disetujui",
+                        "WORK_ORDER_ALLOCATION_OVERFLOW",
+                    );
                 }
             }
         }
@@ -969,7 +1725,12 @@ export const amendPurchaseOrder = async (
         const source = derivePurchaseOrderSource(
             revised.map((item) => ({
                 ordered: item.orderedQty.toFixed(),
-                allocated: item.allocations.reduce((sum, a) => sum.plus(a.allocated_qty), new Prisma.Decimal(0)).toFixed(),
+                allocated: item.allocations
+                    .reduce(
+                        (sum, a) => sum.plus(a.allocated_qty),
+                        new Prisma.Decimal(0),
+                    )
+                    .toFixed(),
             })),
         );
         // Spec §8.3: status is re-derived after every ordered-PO mutation,
@@ -979,7 +1740,9 @@ export const amendPurchaseOrder = async (
             revised.map((item) => ({
                 ordered: item.orderedQty.toFixed(),
                 cancelled: item.existing.cancelled_qty.toFixed(),
-                netReceived: (netByItem.get(item.existing.id) ?? new Prisma.Decimal(0)).toFixed(),
+                netReceived: (
+                    netByItem.get(item.existing.id) ?? new Prisma.Decimal(0)
+                ).toFixed(),
             })),
         );
 
@@ -990,7 +1753,9 @@ export const amendPurchaseOrder = async (
                 currency,
                 exchange_rate: exchangeRate,
                 exchange_rate_date: exchangeRateDate,
-                expected_delivery_date: body.expected_delivery_date ? new Date(body.expected_delivery_date) : po.expected_delivery_date,
+                expected_delivery_date: body.expected_delivery_date
+                    ? new Date(body.expected_delivery_date)
+                    : po.expected_delivery_date,
                 notes: body.notes ?? po.notes,
                 source,
                 status,
@@ -1000,11 +1765,16 @@ export const amendPurchaseOrder = async (
                 updated_by: actorEmail,
             },
         });
-        if (updated.count !== 1) throw new ConflictError("Purchase Order telah berubah; muat ulang data terbaru", "STALE_PURCHASE_ORDER_VERSION");
+        if (updated.count !== 1)
+            throw new ConflictError(
+                "Purchase Order telah berubah; muat ulang data terbaru",
+                "STALE_PURCHASE_ORDER_VERSION",
+            );
 
         // Batched item update (no Prisma await inside item loop): one
         // UPDATE ... FROM (VALUES ...) for every revised line at once.
-        const itemUpdateRows = revised.map((item) => Prisma.sql`(
+        const itemUpdateRows = revised.map(
+            (item) => Prisma.sql`(
             ${item.existing.id}::text,
             ${item.orderedQty.toFixed(2)}::numeric,
             ${item.manualQty.toFixed(2)}::numeric,
@@ -1012,7 +1782,8 @@ export const amendPurchaseOrder = async (
             ${item.expectedDeliveryDate}::date,
             ${item.notes}::text,
             ${item.overrideReason}::text
-        )`);
+        )`,
+        );
         await tx.$executeRaw(Prisma.sql`
             UPDATE "purchase_order_items" AS poi
             SET ordered_qty = v.ordered_qty,
@@ -1027,7 +1798,9 @@ export const amendPurchaseOrder = async (
         `);
 
         const revisedItemIds = revised.map((item) => item.existing.id);
-        await tx.pOWorkOrderAllocation.deleteMany({ where: { po_item_id: { in: revisedItemIds } } });
+        await tx.pOWorkOrderAllocation.deleteMany({
+            where: { po_item_id: { in: revisedItemIds } },
+        });
         const allocationRows = revised.flatMap((item) =>
             item.allocations.map((a) => ({
                 id: makeSlug("poa"),
@@ -1046,8 +1819,16 @@ export const amendPurchaseOrder = async (
                 po_id: po.id,
                 type: "AMENDED",
                 reason: body.reason,
-                before: { version: po.version, total_amount: toNumberOr0(po.total_amount), total_amount_idr: toNumberOr0(po.total_amount_idr) },
-                after: { version: po.version + 1, total_amount: toNumberOr0(totals.totalAmount), total_amount_idr: toNumberOr0(totals.totalAmountIdr) },
+                before: {
+                    version: po.version,
+                    total_amount: toNumberOr0(po.total_amount),
+                    total_amount_idr: toNumberOr0(po.total_amount_idr),
+                },
+                after: {
+                    version: po.version + 1,
+                    total_amount: toNumberOr0(totals.totalAmount),
+                    total_amount_idr: toNumberOr0(totals.totalAmountIdr),
+                },
                 created_by: actorEmail,
             },
         });
@@ -1057,7 +1838,8 @@ export const amendPurchaseOrder = async (
     return resolveDetail(resultSlug);
 };
 
-const toNumberOr0 = (value: Prisma.Decimal): number => Number(value.toFixed() ?? 0);
+const toNumberOr0 = (value: Prisma.Decimal): number =>
+    Number(value.toFixed() ?? 0);
 
 export type CancelInput = {
     expected_version: number;
@@ -1065,7 +1847,10 @@ export type CancelInput = {
     cancellations: Array<{
         item_slug: string;
         cancel_qty: number;
-        allocation_cancellations: Array<{ work_order_id: number; cancel_qty: number }>;
+        allocation_cancellations: Array<{
+            work_order_id: number;
+            cancel_qty: number;
+        }>;
         manual_cancel_qty: number;
     }>;
 };
@@ -1075,21 +1860,29 @@ export const cancelPurchaseOrder = async (
     body: CancelInput,
     actorEmail: string,
 ): Promise<ResponsePurchaseOrderDTO> => {
-    if (!body.reason?.trim()) throw new ValidationError("Alasan pembatalan wajib diisi");
+    if (!body.reason?.trim())
+        throw new ValidationError("Alasan pembatalan wajib diisi");
 
     const resultSlug = await prisma.$transaction(async (tx) => {
         const po = await lockPurchaseOrder(tx, slug);
         if (po.status === "DRAFT" || po.status === "CANCELLED") {
-            throw new ValidationError("Purchase Order tidak dapat dibatalkan pada status ini");
+            throw new ValidationError(
+                "Purchase Order tidak dapat dibatalkan pada status ini",
+            );
         }
         if (po.version !== body.expected_version) {
-            throw new ConflictError("Purchase Order telah berubah; muat ulang data terbaru", "STALE_PURCHASE_ORDER_VERSION");
+            throw new ConflictError(
+                "Purchase Order telah berubah; muat ulang data terbaru",
+                "STALE_PURCHASE_ORDER_VERSION",
+            );
         }
 
         const items = await lockPurchaseOrderItems(tx, po.id);
         const itemsBySlug = new Map(items.map((item) => [item.slug, item]));
         const netByItem = await loadNetReceivedByItem(tx, po.id);
-        const allocations = await tx.pOWorkOrderAllocation.findMany({ where: { po_item: { po_id: po.id } } });
+        const allocations = await tx.pOWorkOrderAllocation.findMany({
+            where: { po_item: { po_id: po.id } },
+        });
         const allocationsByItem = new Map<string, typeof allocations>();
         for (const allocation of allocations) {
             const list = allocationsByItem.get(allocation.po_item_id) ?? [];
@@ -1102,44 +1895,83 @@ export const cancelPurchaseOrder = async (
         // Pass 1: validate every cancellation and its allocation deltas
         // in request order (same validation order/error cases as before),
         // computing the new persisted values without touching the DB yet.
-        type ItemCancelUpdate = { itemId: string; newCancelledQty: Prisma.Decimal };
-        type AllocationCancelUpdate = { allocationId: string; newCancelledQty: Prisma.Decimal };
+        type ItemCancelUpdate = {
+            itemId: string;
+            newCancelledQty: Prisma.Decimal;
+        };
+        type AllocationCancelUpdate = {
+            allocationId: string;
+            newCancelledQty: Prisma.Decimal;
+        };
         const itemUpdates: ItemCancelUpdate[] = [];
         const allocationUpdates: AllocationCancelUpdate[] = [];
 
         for (const cancellation of body.cancellations ?? []) {
             const item = itemsBySlug.get(cancellation.item_slug);
-            if (!item) throw new NotFoundError(`Item Purchase Order tidak ditemukan: ${cancellation.item_slug}`);
+            if (!item)
+                throw new NotFoundError(
+                    `Item Purchase Order tidak ditemukan: ${cancellation.item_slug}`,
+                );
 
             const itemAllocations = allocationsByItem.get(item.id) ?? [];
-            const allocationCancelQty = (cancellation.allocation_cancellations ?? []).reduce(
-                (sum, a) => sum.plus(a.cancel_qty),
-                new Prisma.Decimal(0),
-            );
+            const allocationCancelQty = (
+                cancellation.allocation_cancellations ?? []
+            ).reduce((sum, a) => sum.plus(a.cancel_qty), new Prisma.Decimal(0));
             assertCancellationDistribution({
                 itemCancelQty: new Prisma.Decimal(cancellation.cancel_qty),
                 allocationCancelQty,
-                manualCancelQty: new Prisma.Decimal(cancellation.manual_cancel_qty ?? 0),
+                manualCancelQty: new Prisma.Decimal(
+                    cancellation.manual_cancel_qty ?? 0,
+                ),
             });
 
             const netReceived = netByItem.get(item.id) ?? new Prisma.Decimal(0);
             const effectiveOrdered = item.ordered_qty.minus(item.cancelled_qty);
-            const outstanding = Prisma.Decimal.max(effectiveOrdered.minus(netReceived), new Prisma.Decimal(0));
-            if (new Prisma.Decimal(cancellation.cancel_qty).greaterThan(outstanding)) {
-                throw new ValidationError(`Qty pembatalan melebihi sisa outstanding untuk item ${cancellation.item_slug}`);
+            const outstanding = Prisma.Decimal.max(
+                effectiveOrdered.minus(netReceived),
+                new Prisma.Decimal(0),
+            );
+            if (
+                new Prisma.Decimal(cancellation.cancel_qty).greaterThan(
+                    outstanding,
+                )
+            ) {
+                throw new ValidationError(
+                    `Qty pembatalan melebihi sisa outstanding untuk item ${cancellation.item_slug}`,
+                );
             }
 
-            itemUpdates.push({ itemId: item.id, newCancelledQty: item.cancelled_qty.plus(cancellation.cancel_qty) });
+            itemUpdates.push({
+                itemId: item.id,
+                newCancelledQty: item.cancelled_qty.plus(
+                    cancellation.cancel_qty,
+                ),
+            });
 
-            const allocationById = new Map(itemAllocations.map((a) => [`${a.work_order_id}`, a]));
-            for (const allocCancel of cancellation.allocation_cancellations ?? []) {
-                const allocation = allocationById.get(String(allocCancel.work_order_id));
-                if (!allocation) throw new NotFoundError(`Alokasi Work Order ${allocCancel.work_order_id} tidak ditemukan`);
-                const newAllocCancelled = allocation.cancelled_qty.plus(allocCancel.cancel_qty);
+            const allocationById = new Map(
+                itemAllocations.map((a) => [`${a.work_order_id}`, a]),
+            );
+            for (const allocCancel of cancellation.allocation_cancellations ??
+                []) {
+                const allocation = allocationById.get(
+                    String(allocCancel.work_order_id),
+                );
+                if (!allocation)
+                    throw new NotFoundError(
+                        `Alokasi Work Order ${allocCancel.work_order_id} tidak ditemukan`,
+                    );
+                const newAllocCancelled = allocation.cancelled_qty.plus(
+                    allocCancel.cancel_qty,
+                );
                 if (newAllocCancelled.greaterThan(allocation.allocated_qty)) {
-                    throw new ValidationError(`Pembatalan alokasi melebihi nilai alokasi Work Order ${allocCancel.work_order_id}`);
+                    throw new ValidationError(
+                        `Pembatalan alokasi melebihi nilai alokasi Work Order ${allocCancel.work_order_id}`,
+                    );
                 }
-                allocationUpdates.push({ allocationId: allocation.id, newCancelledQty: newAllocCancelled });
+                allocationUpdates.push({
+                    allocationId: allocation.id,
+                    newCancelledQty: newAllocCancelled,
+                });
             }
         }
 
@@ -1147,7 +1979,8 @@ export const cancelPurchaseOrder = async (
         // (no Prisma await inside the item/allocation loop above).
         if (itemUpdates.length > 0) {
             const itemRows = itemUpdates.map(
-                (u) => Prisma.sql`(${u.itemId}::text, ${u.newCancelledQty.toFixed(2)}::numeric)`,
+                (u) =>
+                    Prisma.sql`(${u.itemId}::text, ${u.newCancelledQty.toFixed(2)}::numeric)`,
             );
             await tx.$executeRaw(Prisma.sql`
                 UPDATE "purchase_order_items" AS poi
@@ -1158,7 +1991,8 @@ export const cancelPurchaseOrder = async (
         }
         if (allocationUpdates.length > 0) {
             const allocationRows = allocationUpdates.map(
-                (u) => Prisma.sql`(${u.allocationId}::text, ${u.newCancelledQty.toFixed(2)}::numeric)`,
+                (u) =>
+                    Prisma.sql`(${u.allocationId}::text, ${u.newCancelledQty.toFixed(2)}::numeric)`,
             );
             await tx.$executeRaw(Prisma.sql`
                 UPDATE "po_work_order_allocations" AS a
@@ -1171,10 +2005,16 @@ export const cancelPurchaseOrder = async (
         const finalStatus = derivePurchaseOrderStatus(
             items.map((item) => ({
                 ordered: item.ordered_qty.toFixed(),
-                cancelled: item.cancelled_qty.plus(
-                    (body.cancellations ?? []).find((c) => c.item_slug === item.slug)?.cancel_qty ?? 0,
+                cancelled: item.cancelled_qty
+                    .plus(
+                        (body.cancellations ?? []).find(
+                            (c) => c.item_slug === item.slug,
+                        )?.cancel_qty ?? 0,
+                    )
+                    .toFixed(),
+                netReceived: (
+                    netByItem.get(item.id) ?? new Prisma.Decimal(0)
                 ).toFixed(),
-                netReceived: (netByItem.get(item.id) ?? new Prisma.Decimal(0)).toFixed(),
             })),
         );
 
@@ -1189,7 +2029,11 @@ export const cancelPurchaseOrder = async (
                 updated_by: actorEmail,
             },
         });
-        if (updated.count !== 1) throw new ConflictError("Purchase Order telah berubah; muat ulang data terbaru", "STALE_PURCHASE_ORDER_VERSION");
+        if (updated.count !== 1)
+            throw new ConflictError(
+                "Purchase Order telah berubah; muat ulang data terbaru",
+                "STALE_PURCHASE_ORDER_VERSION",
+            );
 
         await tx.purchaseOrderChange.create({
             data: {
@@ -1212,7 +2056,8 @@ export const replaceDraft = async (
     body: PurchaseOrderDraftInput & { expected_version: number },
     actorEmail: string,
 ): Promise<ResponsePurchaseOrderDTO> => {
-    const { supplier, rmsBySlug, pricesByRmId } = await resolveSupplierAndRms(body);
+    const { supplier, rmsBySlug, pricesByRmId } =
+        await resolveSupplierAndRms(body);
     const currency = supplier.currency as Currency;
     const { exchangeRate, exchangeRateDate } = resolvePurchaseExchangeRate({
         currency,
@@ -1228,96 +2073,142 @@ export const replaceDraft = async (
         currency,
     });
 
-    return prisma.$transaction(async (tx) => {
-        const po = await tx.purchaseOrder.findUniqueOrThrow({ where: { slug } }).catch(() => {
-            throw new NotFoundError("Purchase Order tidak ditemukan");
-        });
-        if (po.status !== "DRAFT") throw new ValidationError("Hanya draft yang dapat diganti");
-        if (po.version !== body.expected_version) {
-            throw new ConflictError("Purchase Order telah berubah; muat ulang data terbaru", "STALE_PURCHASE_ORDER_VERSION");
-        }
-
-        const workOrderInfos = await collectWorkOrders(tx, body.items);
-        const validated = await validateDraftItems(
-            body,
-            { supplier, rmsBySlug, pricesByRmId },
-            workOrderInfos,
-        );
-        const workOrderIds = [...workOrderInfos.keys()];
-        const reserved = await fetchReservedByWorkOrder(tx, workOrderIds, po.id);
-        for (const [workOrderId, info] of workOrderInfos) {
-            const newAlloc = validated
-                .flatMap((item) => item.allocations)
-                .filter((a) => a.work_order_id === workOrderId)
-                .reduce((sum, a) => sum.plus(a.allocated_qty), new Prisma.Decimal(0));
-            const reservedSoFar = reserved.get(workOrderId) ?? new Prisma.Decimal(0);
-            if (newAlloc.plus(reservedSoFar).greaterThan(info.quantity)) {
+    return prisma
+        .$transaction(async (tx) => {
+            const po = await tx.purchaseOrder
+                .findUniqueOrThrow({ where: { slug } })
+                .catch(() => {
+                    throw new NotFoundError("Purchase Order tidak ditemukan");
+                });
+            if (po.status !== "DRAFT")
+                throw new ValidationError("Hanya draft yang dapat diganti");
+            if (po.version !== body.expected_version) {
                 throw new ConflictError(
-                    `Jumlah alokasi melebihi Work Order yang disetujui`,
-                    "WORK_ORDER_ALLOCATION_OVERFLOW",
+                    "Purchase Order telah berubah; muat ulang data terbaru",
+                    "STALE_PURCHASE_ORDER_VERSION",
                 );
             }
-        }
 
-        await tx.purchaseOrderItem.deleteMany({ where: { po_id: po.id } });
-        const totals = calculatePurchaseOrderTotals(
-            validated.map((item) => ({ orderedQty: item.orderedQty, unitPrice: item.unitPrice })),
-            exchangeRate,
-        );
-        const source = derivePurchaseOrderSource(
-            validated.map((item) => ({
-                ordered: item.orderedQty.toFixed(),
-                allocated: item.allocations
-                    .reduce((sum, a) => sum.plus(a.allocated_qty), new Prisma.Decimal(0))
-                    .toFixed(),
-            })),
-        );
+            const workOrderInfos = await collectWorkOrders(tx, body.items);
+            const validated = await validateDraftItems(
+                body,
+                { supplier, rmsBySlug, pricesByRmId },
+                workOrderInfos,
+            );
+            await assertNoActivePoLineForRm(
+                tx,
+                validated.map((item) => item.rm.id),
+                po.id,
+            );
+            const workOrderIds = [...workOrderInfos.keys()];
+            const reserved = await fetchReservedByWorkOrder(
+                tx,
+                workOrderIds,
+                po.id,
+            );
+            for (const [workOrderId, info] of workOrderInfos) {
+                const newAlloc = validated
+                    .flatMap((item) => item.allocations)
+                    .filter((a) => a.work_order_id === workOrderId)
+                    .reduce(
+                        (sum, a) => sum.plus(a.allocated_qty),
+                        new Prisma.Decimal(0),
+                    );
+                const reservedSoFar =
+                    reserved.get(workOrderId) ?? new Prisma.Decimal(0);
+                if (newAlloc.plus(reservedSoFar).greaterThan(info.quantity)) {
+                    throw new ConflictError(
+                        `Jumlah alokasi melebihi Work Order yang disetujui`,
+                        "WORK_ORDER_ALLOCATION_OVERFLOW",
+                    );
+                }
+            }
 
-        const updated = await tx.purchaseOrder.updateMany({
-            where: { id: po.id, version: po.version },
-            data: {
-                supplier_id: supplier.id,
-                source,
-                currency: supplier.currency,
-                exchange_rate: exchangeRate,
-                exchange_rate_date: exchangeRateDate,
-                po_date: new Date(body.po_date),
-                expected_delivery_date: body.expected_delivery_date ? new Date(body.expected_delivery_date) : null,
-                notes: body.notes ?? null,
-                total_amount: totals.totalAmount,
-                total_amount_idr: totals.totalAmountIdr,
-                version: po.version + 1,
-                updated_by: actorEmail,
-            },
-        });
-        if (updated.count !== 1) {
-            throw new ConflictError("Purchase Order telah berubah; muat ulang data terbaru", "STALE_PURCHASE_ORDER_VERSION");
-        }
+            await tx.purchaseOrderItem.deleteMany({ where: { po_id: po.id } });
+            const totals = calculatePurchaseOrderTotals(
+                validated.map((item) => ({
+                    orderedQty: item.orderedQty,
+                    unitPrice: item.unitPrice,
+                })),
+                exchangeRate,
+            );
+            const source = derivePurchaseOrderSource(
+                validated.map((item) => ({
+                    ordered: item.orderedQty.toFixed(),
+                    allocated: item.allocations
+                        .reduce(
+                            (sum, a) => sum.plus(a.allocated_qty),
+                            new Prisma.Decimal(0),
+                        )
+                        .toFixed(),
+                })),
+            );
 
-        await createItemsAndAllocationsBatch(tx, po.id, validated, actorEmail);
+            const updated = await tx.purchaseOrder.updateMany({
+                where: { id: po.id, version: po.version },
+                data: {
+                    supplier_id: supplier.id,
+                    source,
+                    currency: supplier.currency,
+                    exchange_rate: exchangeRate,
+                    exchange_rate_date: exchangeRateDate,
+                    po_date: new Date(body.po_date),
+                    expected_delivery_date: body.expected_delivery_date
+                        ? new Date(body.expected_delivery_date)
+                        : null,
+                    notes: body.notes ?? null,
+                    total_amount: totals.totalAmount,
+                    total_amount_idr: totals.totalAmountIdr,
+                    version: po.version + 1,
+                    updated_by: actorEmail,
+                },
+            });
+            if (updated.count !== 1) {
+                throw new ConflictError(
+                    "Purchase Order telah berubah; muat ulang data terbaru",
+                    "STALE_PURCHASE_ORDER_VERSION",
+                );
+            }
 
-        return po.slug;
-    }).then((resultSlug) => resolveDetail(resultSlug));
+            await createItemsAndAllocationsBatch(
+                tx,
+                po.id,
+                validated,
+                actorEmail,
+            );
+
+            return po.slug;
+        })
+        .then((resultSlug) => resolveDetail(resultSlug));
 };
 
 export const deleteDraft = async (
     slug: string,
     body: Required<Pick<RequestPurchaseOrderDTO, "expected_version">>,
     actorEmail: string,
-): Promise<z.infer<typeof ResponsePurchaseOrderDeleteSchema>> => {
+): Promise<{ deleted_slug: string; matched_version: number }> => {
     await prisma.$transaction(async (tx) => {
         // Route through the shared row-level lock helper like every other
         // lifecycle mutation (order/amend/cancel) instead of an unguarded
         // findUnique + delete, so a concurrent mutation on the same PO can't
         // race between the version check and the delete.
         const po = await lockPurchaseOrder(tx, slug);
-        if (po.status !== "DRAFT") throw new ValidationError("Hanya draft yang dapat dihapus");
+        if (po.status !== "DRAFT")
+            throw new ValidationError("Hanya draft yang dapat dihapus");
         if (po.version !== body.expected_version) {
-            throw new ConflictError("Purchase Order telah berubah; muat ulang data terbaru", "STALE_PURCHASE_ORDER_VERSION");
+            throw new ConflictError(
+                "Purchase Order telah berubah; muat ulang data terbaru",
+                "STALE_PURCHASE_ORDER_VERSION",
+            );
         }
-        await tx.pOWorkOrderAllocation.deleteMany({ where: { po_item: { po_id: po.id } } });
+        await tx.pOWorkOrderAllocation.deleteMany({
+            where: { po_item: { po_id: po.id } },
+        });
         await tx.purchaseOrderItem.deleteMany({ where: { po_id: po.id } });
         await tx.purchaseOrder.delete({ where: { id: po.id } });
     });
-    return { deleted_slug: slug, matched_version: Number(body.expected_version) };
+    return {
+        deleted_slug: slug,
+        matched_version: Number(body.expected_version),
+    };
 };

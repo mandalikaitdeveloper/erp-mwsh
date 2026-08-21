@@ -29,6 +29,7 @@ import { Route as applicationInventoryRmIndexRouteImport } from './app/(applicat
 import { Route as applicationMasterExchangeRateIndexRouteImport } from './app/(application)/master/exchange-rate/index'
 import { Route as applicationMasterUnitIndexRouteImport } from './app/(application)/master/unit/index'
 import { Route as applicationMeAddressIndexRouteImport } from './app/(application)/me/address/index'
+import { Route as applicationPurchaseDraftIndexRouteImport } from './app/(application)/purchase/draft/index'
 import { Route as applicationPurchasePoIndexRouteImport } from './app/(application)/purchase/po/index'
 import { Route as applicationPurchasePoCreateRouteImport } from './app/(application)/purchase/po/create'
 import { Route as applicationSuppliersFragranceIndexRouteImport } from './app/(application)/suppliers/fragrance/index'
@@ -163,6 +164,12 @@ const applicationMeAddressIndexRoute =
   applicationMeAddressIndexRouteImport.update({
     id: '/me/address/',
     path: '/me/address/',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationPurchaseDraftIndexRoute =
+  applicationPurchaseDraftIndexRouteImport.update({
+    id: '/purchase/draft/',
+    path: '/purchase/draft/',
     getParentRoute: () => applicationRouteRoute,
   } as any)
 const applicationPurchasePoIndexRoute =
@@ -325,6 +332,7 @@ export interface FileRoutesByFullPath {
   '/master/exchange-rate/': typeof applicationMasterExchangeRateIndexRoute
   '/master/unit/': typeof applicationMasterUnitIndexRoute
   '/me/address/': typeof applicationMeAddressIndexRoute
+  '/purchase/draft/': typeof applicationPurchaseDraftIndexRoute
   '/purchase/po/': typeof applicationPurchasePoIndexRoute
   '/suppliers/fragrance/': typeof applicationSuppliersFragranceIndexRoute
   '/suppliers/import/': typeof applicationSuppliersImportIndexRoute
@@ -369,6 +377,7 @@ export interface FileRoutesByTo {
   '/master/exchange-rate': typeof applicationMasterExchangeRateIndexRoute
   '/master/unit': typeof applicationMasterUnitIndexRoute
   '/me/address': typeof applicationMeAddressIndexRoute
+  '/purchase/draft': typeof applicationPurchaseDraftIndexRoute
   '/purchase/po': typeof applicationPurchasePoIndexRoute
   '/suppliers/fragrance': typeof applicationSuppliersFragranceIndexRoute
   '/suppliers/import': typeof applicationSuppliersImportIndexRoute
@@ -415,6 +424,7 @@ export interface FileRoutesById {
   '/(application)/master/exchange-rate/': typeof applicationMasterExchangeRateIndexRoute
   '/(application)/master/unit/': typeof applicationMasterUnitIndexRoute
   '/(application)/me/address/': typeof applicationMeAddressIndexRoute
+  '/(application)/purchase/draft/': typeof applicationPurchaseDraftIndexRoute
   '/(application)/purchase/po/': typeof applicationPurchasePoIndexRoute
   '/(application)/suppliers/fragrance/': typeof applicationSuppliersFragranceIndexRoute
   '/(application)/suppliers/import/': typeof applicationSuppliersImportIndexRoute
@@ -461,6 +471,7 @@ export interface FileRouteTypes {
     | '/master/exchange-rate/'
     | '/master/unit/'
     | '/me/address/'
+    | '/purchase/draft/'
     | '/purchase/po/'
     | '/suppliers/fragrance/'
     | '/suppliers/import/'
@@ -505,6 +516,7 @@ export interface FileRouteTypes {
     | '/master/exchange-rate'
     | '/master/unit'
     | '/me/address'
+    | '/purchase/draft'
     | '/purchase/po'
     | '/suppliers/fragrance'
     | '/suppliers/import'
@@ -550,6 +562,7 @@ export interface FileRouteTypes {
     | '/(application)/master/exchange-rate/'
     | '/(application)/master/unit/'
     | '/(application)/me/address/'
+    | '/(application)/purchase/draft/'
     | '/(application)/purchase/po/'
     | '/(application)/suppliers/fragrance/'
     | '/(application)/suppliers/import/'
@@ -719,6 +732,13 @@ declare module '@tanstack/react-router' {
       path: '/me/address'
       fullPath: '/me/address/'
       preLoaderRoute: typeof applicationMeAddressIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/purchase/draft/': {
+      id: '/(application)/purchase/draft/'
+      path: '/purchase/draft'
+      fullPath: '/purchase/draft/'
+      preLoaderRoute: typeof applicationPurchaseDraftIndexRouteImport
       parentRoute: typeof applicationRouteRoute
     }
     '/(application)/purchase/po/': {
@@ -905,6 +925,7 @@ interface applicationRouteRouteChildren {
   applicationMasterExchangeRateIndexRoute: typeof applicationMasterExchangeRateIndexRoute
   applicationMasterUnitIndexRoute: typeof applicationMasterUnitIndexRoute
   applicationMeAddressIndexRoute: typeof applicationMeAddressIndexRoute
+  applicationPurchaseDraftIndexRoute: typeof applicationPurchaseDraftIndexRoute
   applicationPurchasePoIndexRoute: typeof applicationPurchasePoIndexRoute
   applicationSuppliersFragranceIndexRoute: typeof applicationSuppliersFragranceIndexRoute
   applicationSuppliersImportIndexRoute: typeof applicationSuppliersImportIndexRoute
@@ -951,6 +972,7 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
     applicationMasterExchangeRateIndexRoute,
   applicationMasterUnitIndexRoute: applicationMasterUnitIndexRoute,
   applicationMeAddressIndexRoute: applicationMeAddressIndexRoute,
+  applicationPurchaseDraftIndexRoute: applicationPurchaseDraftIndexRoute,
   applicationPurchasePoIndexRoute: applicationPurchasePoIndexRoute,
   applicationSuppliersFragranceIndexRoute:
     applicationSuppliersFragranceIndexRoute,

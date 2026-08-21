@@ -14,23 +14,23 @@
 import { z } from "zod";
 
 export const QueryUnitSchema = z.object({
-  search: z.string().trim().optional(),
-  page:   z.coerce.number().int().min(1).default(1).optional(),
-  take:   z.coerce.number().int().min(1).max(100).default(20).optional(),
+    search: z.string().trim().optional(),
+    page: z.number().int().min(1).default(1).optional(),
+    take: z.number().int().min(1).max(100).default(20).optional(),
 });
 export type QueryUnitDTO = z.input<typeof QueryUnitSchema>;
 
 export const ResponseUnitSchema = z.object({
-  slug: z.string(),
-  name: z.string(),
+    slug: z.string(),
+    name: z.string(),
 });
 export type ResponseUnitDTO = z.infer<typeof ResponseUnitSchema>;
 
 export const PaginatedUnitSchema = z.object({
-  items: z.array(ResponseUnitSchema),
-  total: z.number(),
-  page:  z.number(),
-  take:  z.number(),
+    items: z.array(ResponseUnitSchema),
+    total: z.number(),
+    page: z.number(),
+    take: z.number(),
 });
 export type PaginatedUnitDTO = z.infer<typeof PaginatedUnitSchema>;
 ```
@@ -39,9 +39,9 @@ export type PaginatedUnitDTO = z.infer<typeof PaginatedUnitSchema>;
 
 ## 2. Endpoints
 
-| Method | Path | Query | Res. Code | Response DTO |
-|---|---|---|---|---|
-| GET | `/api/app/master/unit` | `search?`, `page?`, `take?` | 200 | `PaginatedUnitDTO` |
+| Method | Path                   | Query                       | Res. Code | Response DTO       |
+| ------ | ---------------------- | --------------------------- | --------- | ------------------ |
+| GET    | `/api/app/master/unit` | `search?`, `page?`, `take?` | 200       | `PaginatedUnitDTO` |
 
 ---
 
@@ -53,13 +53,13 @@ import { apiFetch } from "@/lib/api";
 import type { QueryUnitDTO, PaginatedUnitDTO } from "./master.unit.schema";
 
 export const listUnits = async (
-  params: QueryUnitDTO,
+    params: QueryUnitDTO,
 ): Promise<PaginatedUnitDTO> => {
-  const { data } = await apiFetch<{ data: PaginatedUnitDTO }>(
-    "/api/app/master/unit",
-    { params },
-  );
-  return data.data;
+    const { data } = await apiFetch<{ data: PaginatedUnitDTO }>(
+        "/api/app/master/unit",
+        { params },
+    );
+    return data.data;
 };
 ```
 
@@ -75,11 +75,11 @@ import type { QueryUnitDTO } from "./master.unit.schema";
 
 // READ — selector / dropdown (shared antara FG dan RM)
 export const useUnits = (params: QueryUnitDTO = {}) => {
-  return useQuery({
-    queryKey: ["master.unit", params],
-    queryFn:  () => listUnits(params),
-    staleTime: 1000 * 60 * 5,
-  });
+    return useQuery({
+        queryKey: ["master.unit", params],
+        queryFn: () => listUnits(params),
+        staleTime: 1000 * 60 * 5,
+    });
 };
 
 // WRITE, ACTION, TABLE STATE, QUERY WRAPPER = N/A (read-only selector)

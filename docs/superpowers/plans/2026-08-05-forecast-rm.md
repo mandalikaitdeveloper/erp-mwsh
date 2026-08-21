@@ -30,6 +30,7 @@
 **REQUIRED SKILL:** `rbac-permissions`
 
 **Files:**
+
 - Modify: `packages/shared/src/rbac/permissions.ts`
 - Modify: `packages/shared/src/rbac/permissions.test.ts`
 
@@ -56,8 +57,12 @@ test("forecastRm permission keys are registered", () => {
 });
 
 test("PERMISSIONS exposes rmForecastRead/Write on inventory", () => {
-  expect(PERMISSIONS.inventory.rmForecastRead).toBe("inventory:rm-forecast:read");
-  expect(PERMISSIONS.inventory.rmForecastWrite).toBe("inventory:rm-forecast:write");
+  expect(PERMISSIONS.inventory.rmForecastRead).toBe(
+    "inventory:rm-forecast:read",
+  );
+  expect(PERMISSIONS.inventory.rmForecastWrite).toBe(
+    "inventory:rm-forecast:write",
+  );
 });
 ```
 
@@ -105,6 +110,7 @@ git commit -m "feat(rbac): tambah permission forecast:rm:* dan inventory:rm-fore
 **REQUIRED SKILL:** `backend-schema-dto` (this is the single source both BE and FE import — same skill governs contract shape)
 
 **Files:**
+
 - Create: `packages/shared/src/forecast/rm/rm-forecast.schema.ts`
 - Create: `packages/shared/src/forecast/rm/index.ts`
 - Create: `packages/shared/src/forecast/rm/rm-forecast.schema.test.ts`
@@ -147,8 +153,12 @@ describe("Forecast RM contracts", () => {
   });
 
   test("ParamForecastRmSchema requires a non-empty rm_slug", () => {
-    expect(ParamForecastRmSchema.safeParse({ rm_slug: "" }).success).toBe(false);
-    expect(ParamForecastRmSchema.safeParse({ rm_slug: "kain-katun" }).success).toBe(true);
+    expect(ParamForecastRmSchema.safeParse({ rm_slug: "" }).success).toBe(
+      false,
+    );
+    expect(
+      ParamForecastRmSchema.safeParse({ rm_slug: "kain-katun" }).success,
+    ).toBe(true);
   });
 
   test("ResponseForecastRmSchema requires exactly 3 sales_history entries", () => {
@@ -200,7 +210,10 @@ describe("Forecast RM contracts", () => {
   });
 
   test("QueryForecastRmSchema mirrors QueryForecastSchema's shape", () => {
-    expect(QueryForecastRmSchema.safeParse({ page: 1, take: 25, sortBy: "code" }).success).toBe(true);
+    expect(
+      QueryForecastRmSchema.safeParse({ page: 1, take: 25, sortBy: "code" })
+        .success,
+    ).toBe(true);
   });
 });
 ```
@@ -223,31 +236,40 @@ import {
 
 export const RequestForecastRmSchema = z.object({
   rm_slug: z.string().trim().min(1).max(150).optional(),
-  rm_slugs: z.array(z.string().trim().min(1).max(150)).min(1).max(500).optional(),
-  start_month: z.coerce.number().int().min(1).max(12).optional(),
-  start_year: z.coerce.number().int().min(2000).max(2100).optional(),
-  horizon: z.coerce.number().int().min(1).max(12).optional(),
+  rm_slugs: z
+    .array(z.string().trim().min(1).max(150))
+    .min(1)
+    .max(500)
+    .optional(),
+  start_month: z.number().int().min(1).max(12).optional(),
+  start_year: z.number().int().min(2000).max(2100).optional(),
+  horizon: z.number().int().min(1).max(12).optional(),
   model_used: ForecastModelEnumSchema.optional(),
-  month: z.coerce.number().int().min(1).max(12).optional(),
-  year: z.coerce.number().int().min(2000).max(2100).optional(),
-  final_forecast: z.coerce.number().min(0).optional(),
-  additional_ratio: z.coerce.number().min(-100).max(999.99).optional(),
-  add_ss_ratio: z.coerce.number().min(-100).max(999.99).optional(),
+  month: z.number().int().min(1).max(12).optional(),
+  year: z.number().int().min(2000).max(2100).optional(),
+  final_forecast: z.number().min(0).optional(),
+  additional_ratio: z.number().min(-100).max(999.99).optional(),
+  add_ss_ratio: z.number().min(-100).max(999.99).optional(),
 });
 export type RequestForecastRmDTO = z.input<typeof RequestForecastRmSchema>;
 
 export const QueryForecastRmSchema = z.object({
-  search: z.string().trim().max(100).transform((value) => value || undefined).optional(),
+  search: z
+    .string()
+    .trim()
+    .max(100)
+    .transform((value) => value || undefined)
+    .optional(),
   status: ForecastStatusEnumSchema.optional(),
   sortBy: z.enum(["code", "need_produce"]).optional(),
   sortOrder: z.enum(["asc", "desc"]).optional(),
-  page: z.coerce.number().int().positive().optional(),
-  take: z.coerce.number().int().positive().max(500).optional(),
-  horizon: z.coerce.number().int().min(1).max(12).optional(),
-  start_month: z.coerce.number().int().min(1).max(12).optional(),
-  start_year: z.coerce.number().int().min(2000).max(2100).optional(),
-  month: z.coerce.number().int().min(1).max(12).optional(),
-  year: z.coerce.number().int().min(2000).max(2100).optional(),
+  page: z.number().int().positive().optional(),
+  take: z.number().int().positive().max(500).optional(),
+  horizon: z.number().int().min(1).max(12).optional(),
+  start_month: z.number().int().min(1).max(12).optional(),
+  start_year: z.number().int().min(2000).max(2100).optional(),
+  month: z.number().int().min(1).max(12).optional(),
+  year: z.number().int().min(2000).max(2100).optional(),
 });
 export type QueryForecastRmDTO = z.input<typeof QueryForecastRmSchema>;
 
@@ -282,7 +304,7 @@ const forecastRmSafetyStockSummarySchema = z.object({
   safety_stock_quantity: z.number().nullable(),
   safety_stock_ratio: z.number().nullable(),
   mean_absolute_error: z.number().nullable(),
-  last_updated: z.coerce.date().nullable(),
+  last_updated: z.date().nullable(),
 });
 
 export const ResponseForecastRmSchema = z.object({
@@ -310,13 +332,17 @@ export const ResponseForecastRmRunSchema = z.object({
   skipped_rm_count: z.number().int().nonnegative(),
   skipped_rms: z.array(z.string()),
 });
-export type ResponseForecastRmRunDTO = z.infer<typeof ResponseForecastRmRunSchema>;
+export type ResponseForecastRmRunDTO = z.infer<
+  typeof ResponseForecastRmRunSchema
+>;
 
 export const ResponseForecastRmRunEnqueueSchema = z.object({
   jobId: z.string().min(1),
   state: z.literal("queued"),
 });
-export type ResponseForecastRmRunEnqueueDTO = z.infer<typeof ResponseForecastRmRunEnqueueSchema>;
+export type ResponseForecastRmRunEnqueueDTO = z.infer<
+  typeof ResponseForecastRmRunEnqueueSchema
+>;
 
 export const ResponseForecastRmRunStatusSchema = z.object({
   jobId: z.string().min(1),
@@ -328,20 +354,32 @@ export const ResponseForecastRmRunStatusSchema = z.object({
   result: ResponseForecastRmRunSchema.optional(),
   error: z.string().min(1).optional(),
 });
-export type ResponseForecastRmRunStatusDTO = z.infer<typeof ResponseForecastRmRunStatusSchema>;
+export type ResponseForecastRmRunStatusDTO = z.infer<
+  typeof ResponseForecastRmRunStatusSchema
+>;
 
-export const ResponseForecastRmMutationSchema = z.object({ message: z.string() });
-export type ResponseForecastRmMutationDTO = z.infer<typeof ResponseForecastRmMutationSchema>;
+export const ResponseForecastRmMutationSchema = z.object({
+  message: z.string(),
+});
+export type ResponseForecastRmMutationDTO = z.infer<
+  typeof ResponseForecastRmMutationSchema
+>;
 
-export const ResponseForecastRmCountSchema = z.object({ count: z.number().int().nonnegative() });
-export type ResponseForecastRmCountDTO = z.infer<typeof ResponseForecastRmCountSchema>;
+export const ResponseForecastRmCountSchema = z.object({
+  count: z.number().int().nonnegative(),
+});
+export type ResponseForecastRmCountDTO = z.infer<
+  typeof ResponseForecastRmCountSchema
+>;
 
 export const ResponseForecastRmResetSchema = z.object({
   forecast: z.number().int().nonnegative(),
   safety_stock: z.number().int().nonnegative(),
   skipped_count: z.number().int().nonnegative(),
 });
-export type ResponseForecastRmResetDTO = z.infer<typeof ResponseForecastRmResetSchema>;
+export type ResponseForecastRmResetDTO = z.infer<
+  typeof ResponseForecastRmResetSchema
+>;
 ```
 
 ```ts
@@ -368,6 +406,7 @@ git commit -m "feat(forecast): tambah shared contract Forecast RM"
 **REQUIRED SKILL:** `backend-schema-dto`
 
 **Files:**
+
 - Modify: `packages/shared/src/inventory/rm/rm.schema.ts`
 - Modify: `packages/shared/src/inventory/rm/rm.schema.test.ts` (create if it does not already exist — check first)
 
@@ -381,11 +420,19 @@ import { RequestRMSchema, ResponseRMSchema } from "./rm.schema.ts";
 
 describe("RM forecast param field", () => {
   test("RequestRMSchema accepts an optional z_value override", () => {
-    expect(RequestRMSchema.safeParse({ name: "Kain Katun", unit: "Meter", z_value: 1.8 }).success).toBe(true);
+    expect(
+      RequestRMSchema.safeParse({
+        name: "Kain Katun",
+        unit: "Meter",
+        z_value: 1.8,
+      }).success,
+    ).toBe(true);
   });
 
   test("RequestRMSchema still accepts omitting z_value entirely", () => {
-    expect(RequestRMSchema.safeParse({ name: "Kain Katun", unit: "Meter" }).success).toBe(true);
+    expect(
+      RequestRMSchema.safeParse({ name: "Kain Katun", unit: "Meter" }).success,
+    ).toBe(true);
   });
 
   test("ResponseRMSchema includes a nullable z_value", () => {
@@ -419,7 +466,7 @@ Expected: FAIL — `z_value` stripped/rejected by `RequestRMSchema`, missing on 
 In `packages/shared/src/inventory/rm/rm.schema.ts`, add to `RequestRMSchema` (after `is_can_forecast`):
 
 ```ts
-  z_value: z.coerce.number().min(0).max(99.99).nullable().optional(),
+  z_value: z.number().min(0).max(99.99).nullable().optional(),
 ```
 
 Add to `ResponseRMSchema` (after `is_can_forecast`):
@@ -464,6 +511,7 @@ The shared contract (`packages/shared/src/forecast/rm/`, `packages/shared/src/in
 **REQUIRED SKILL:** `backend-database`
 
 **Files:**
+
 - Modify: `apps/api/prisma/schema.prisma`
 
 - [ ] **Step 1: Add the three models**
@@ -570,6 +618,7 @@ git commit -m "feat(db): tambah model RawMaterialForecastParam, RMForecast, RMSa
 **REQUIRED SKILL:** `backend-schema-dto`
 
 **Files:**
+
 - Create: `apps/api/src/modules/application/forecast/rm/internal/rm-forecast.db.shared.ts`
 - Create: `apps/api/src/modules/application/forecast/rm/internal/rm-forecast.types.shared.ts`
 
@@ -590,15 +639,29 @@ export const RM_SELECT = {
   forecast_param: { select: { z_value: true } },
 } as const;
 
-export type SelectedRM = Prisma.RawMaterialGetPayload<{ select: typeof RM_SELECT }>;
+export type SelectedRM = Prisma.RawMaterialGetPayload<{
+  select: typeof RM_SELECT;
+}>;
 
 export type ForecastRmPeriod = { month: number; year: number };
 
-export type ForecastRmPeriodKey = { rm_id: string; month: number; year: number };
+export type ForecastRmPeriodKey = {
+  rm_id: string;
+  month: number;
+  year: number;
+};
 
-export type SalesHistoryEntry = { month: number; year: number; actual_sales: number };
+export type SalesHistoryEntry = {
+  month: number;
+  year: number;
+  actual_sales: number;
+};
 
-export type SalesHistoryTuple = [SalesHistoryEntry, SalesHistoryEntry, SalesHistoryEntry];
+export type SalesHistoryTuple = [
+  SalesHistoryEntry,
+  SalesHistoryEntry,
+  SalesHistoryEntry,
+];
 
 export const ZERO_SALES_HISTORY: SalesHistoryTuple = [
   { month: 0, year: 0, actual_sales: 0 },
@@ -618,9 +681,15 @@ export type ForecastRmReadDb = Pick<
   "rawMaterial" | "rMForecast" | "rMSafetyStock" | "rMStock" | "rMIssuance"
 >;
 
-export type ForecastRmMutationDb = Pick<PrismaClient, "rawMaterial" | "$transaction">;
+export type ForecastRmMutationDb = Pick<
+  PrismaClient,
+  "rawMaterial" | "$transaction"
+>;
 
-export type ForecastRmResetDb = Pick<PrismaClient, "rawMaterial" | "$transaction">;
+export type ForecastRmResetDb = Pick<
+  PrismaClient,
+  "rawMaterial" | "$transaction"
+>;
 
 export type ForecastRmRunDb = Pick<
   PrismaClient,
@@ -649,6 +718,7 @@ git commit -m "feat(forecast): tambah type/db alias internal Forecast RM"
 **REQUIRED SKILL:** `backend-service`
 
 **Files:**
+
 - Create: `apps/api/src/modules/application/forecast/rm/internal/rm-forecast.mapper.utils.ts`
 - Test: `apps/api/src/test/forecast/rm/rm-forecast.mapper.test.ts`
 
@@ -657,12 +727,19 @@ git commit -m "feat(forecast): tambah type/db alias internal Forecast RM"
 ```ts
 // apps/api/src/test/forecast/rm/rm-forecast.mapper.test.ts
 import { describe, test, expect } from "bun:test";
-import { buildSalesHistoryMap, buildForecastRmResponse } from "../../../modules/application/forecast/rm/internal/rm-forecast.mapper.utils.js";
+import {
+  buildSalesHistoryMap,
+  buildForecastRmResponse,
+} from "../../../modules/application/forecast/rm/internal/rm-forecast.mapper.utils.js";
 import type { SelectedRM } from "../../../modules/application/forecast/rm/internal/rm-forecast.types.shared.js";
 
 describe("buildSalesHistoryMap", () => {
   test("fills zeros for periods with no issuance row", () => {
-    const periods: [{ month: number; year: number }, { month: number; year: number }, { month: number; year: number }] = [
+    const periods: [
+      { month: number; year: number },
+      { month: number; year: number },
+      { month: number; year: number },
+    ] = [
       { month: 11, year: 2025 },
       { month: 12, year: 2025 },
       { month: 1, year: 2026 },
@@ -718,12 +795,21 @@ Port `forecast.mapper.utils.ts` field-for-field: `fg` → `rm`, `fg_slug/fg_code
 // apps/api/src/modules/application/forecast/rm/internal/rm-forecast.mapper.utils.ts
 import type { Prisma } from "@prisma/client";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm";
-import type { ForecastRmPeriod, SalesHistoryTuple, SelectedRM } from "./rm-forecast.types.shared.js";
+import type {
+  ForecastRmPeriod,
+  SalesHistoryTuple,
+  SelectedRM,
+} from "./rm-forecast.types.shared.js";
 
 export type RMForecastRow = Prisma.RMForecastGetPayload<object>;
 export type RMSafetyStockRow = Prisma.RMSafetyStockGetPayload<object> | null;
 
-type IssuanceGroupRow = { rm_id: string; year: number; month: number; _sum: { qty: number | Prisma.Decimal | null } };
+type IssuanceGroupRow = {
+  rm_id: string;
+  year: number;
+  month: number;
+  _sum: { qty: number | Prisma.Decimal | null };
+};
 
 export const buildSalesHistoryMap = (
   rmIds: string[],
@@ -741,9 +827,21 @@ export const buildSalesHistoryMap = (
     const inner = byRm.get(rmId) ?? new Map<string, number>();
     const [p0, p1, p2] = periods;
     result.set(rmId, [
-      { month: p0.month, year: p0.year, actual_sales: inner.get(`${p0.year}|${p0.month}`) ?? 0 },
-      { month: p1.month, year: p1.year, actual_sales: inner.get(`${p1.year}|${p1.month}`) ?? 0 },
-      { month: p2.month, year: p2.year, actual_sales: inner.get(`${p2.year}|${p2.month}`) ?? 0 },
+      {
+        month: p0.month,
+        year: p0.year,
+        actual_sales: inner.get(`${p0.year}|${p0.month}`) ?? 0,
+      },
+      {
+        month: p1.month,
+        year: p1.year,
+        actual_sales: inner.get(`${p1.year}|${p1.month}`) ?? 0,
+      },
+      {
+        month: p2.month,
+        year: p2.year,
+        actual_sales: inner.get(`${p2.year}|${p2.month}`) ?? 0,
+      },
     ]);
   }
   return result;
@@ -758,40 +856,56 @@ export function buildForecastRmResponse(
   currentStock: number,
   leadTime: number | null,
 ): ResponseForecastRmDTO {
-  const monthly_data: ResponseForecastRmDTO["monthly_data"] = monthsWindow.map((m) => {
-    const f = rmForecasts.find((x) => x.month === m.month && x.year === m.year);
-    const ss = ssByPeriod.get(`${m.month}|${m.year}`);
-    const baseFc = Number(f?.base_forecast ?? 0);
-    const perMonthAddRatio = Number(f?.additional_ratio ?? 0);
-    const ssRatio = ss ? Number(ss.safety_stock_ratio) : 0;
-    const addSsRatio = ss ? Number(ss.additional_ratio) : 0;
-    const isActionable = f?.is_actionable ?? (m.month === monthsWindow[0]!.month && m.year === monthsWindow[0]!.year);
-    const finalFc: number | null = f
-      ? Number(f.final_forecast)
-      : (() => {
-          const previewRatio = (isActionable ? ssRatio + addSsRatio : 0) + perMonthAddRatio;
-          return baseFc * (1 + previewRatio / 100);
-        })();
-    return {
-      month: m.month,
-      year: m.year,
-      base_forecast: baseFc,
-      final_forecast: finalFc,
-      trend: f?.trend ?? "STABLE",
-      status: f?.status ?? null,
-      is_actionable: isActionable,
-      additional_ratio: perMonthAddRatio,
-      safety_stock_ratio: ssRatio,
-      add_ss_ratio: addSsRatio,
-      system_ratio: Number(f?.system_ratio ?? 0),
-      model_used: f?.model_used ?? null,
-      actual_sales: null,
-    };
-  });
+  const monthly_data: ResponseForecastRmDTO["monthly_data"] = monthsWindow.map(
+    (m) => {
+      const f = rmForecasts.find(
+        (x) => x.month === m.month && x.year === m.year,
+      );
+      const ss = ssByPeriod.get(`${m.month}|${m.year}`);
+      const baseFc = Number(f?.base_forecast ?? 0);
+      const perMonthAddRatio = Number(f?.additional_ratio ?? 0);
+      const ssRatio = ss ? Number(ss.safety_stock_ratio) : 0;
+      const addSsRatio = ss ? Number(ss.additional_ratio) : 0;
+      const isActionable =
+        f?.is_actionable ??
+        (m.month === monthsWindow[0]!.month &&
+          m.year === monthsWindow[0]!.year);
+      const finalFc: number | null = f
+        ? Number(f.final_forecast)
+        : (() => {
+            const previewRatio =
+              (isActionable ? ssRatio + addSsRatio : 0) + perMonthAddRatio;
+            return baseFc * (1 + previewRatio / 100);
+          })();
+      return {
+        month: m.month,
+        year: m.year,
+        base_forecast: baseFc,
+        final_forecast: finalFc,
+        trend: f?.trend ?? "STABLE",
+        status: f?.status ?? null,
+        is_actionable: isActionable,
+        additional_ratio: perMonthAddRatio,
+        safety_stock_ratio: ssRatio,
+        add_ss_ratio: addSsRatio,
+        system_ratio: Number(f?.system_ratio ?? 0),
+        model_used: f?.model_used ?? null,
+        actual_sales: null,
+      };
+    },
+  );
 
-  const totalForecast = monthly_data.reduce((sum, m) => sum + (m.final_forecast ?? 0), 0);
-  const anchorSs = ssByPeriod.get(`${monthsWindow[0]!.month}|${monthsWindow[0]!.year}`);
-  const anchorForecast = rmForecasts.find((x) => x.month === monthsWindow[0]!.month && x.year === monthsWindow[0]!.year);
+  const totalForecast = monthly_data.reduce(
+    (sum, m) => sum + (m.final_forecast ?? 0),
+    0,
+  );
+  const anchorSs = ssByPeriod.get(
+    `${monthsWindow[0]!.month}|${monthsWindow[0]!.year}`,
+  );
+  const anchorForecast = rmForecasts.find(
+    (x) =>
+      x.month === monthsWindow[0]!.month && x.year === monthsWindow[0]!.year,
+  );
   const safetyStockQty = anchorSs ? Number(anchorSs.safety_stock_quantity) : 0;
   const addSsRatioTop = anchorSs ? Number(anchorSs.additional_ratio) : 0;
 
@@ -802,7 +916,11 @@ export function buildForecastRmResponse(
     z_value: Number(rm.forecast_param?.z_value ?? 1.65),
     lead_time: leadTime,
     current_stock: currentStock,
-    need_produce: anchorForecast ? Number(anchorForecast.need_produce) : anchorSs ? Number(anchorSs.need_produce) : 0,
+    need_produce: anchorForecast
+      ? Number(anchorForecast.need_produce)
+      : anchorSs
+        ? Number(anchorSs.need_produce)
+        : 0,
     total_forecast: totalForecast,
     safety_stock: safetyStockQty,
     total_demand: totalForecast + safetyStockQty,
@@ -844,6 +962,7 @@ git commit -m "feat(forecast): tambah mapper response Forecast RM"
 This is the core logic task — the only real behavioral divergence from FG's `forecast.run.shared.ts`. Everything else in this task is a straight port.
 
 **Files:**
+
 - Create: `apps/api/src/modules/application/forecast/rm/internal/rm-forecast.run.shared.ts`
 - Test: `apps/api/src/test/forecast/rm/rm-forecast.run.shared.test.ts`
 
@@ -866,7 +985,10 @@ const rm = (overrides: Partial<SelectedRM> = {}): SelectedRM => ({
 });
 
 const anchor = { month: 1, year: 2026 };
-const histPeriods = Array.from({ length: 14 }, (_, i) => ({ month: ((i) % 12) + 1, year: 2025 }));
+const histPeriods = Array.from({ length: 14 }, (_, i) => ({
+  month: (i % 12) + 1,
+  year: 2025,
+}));
 const monthsRange = [{ month: 1, year: 2026 }];
 
 describe("prepareRmRunCandidates — eligibility & skip reasons", () => {
@@ -994,7 +1116,9 @@ describe("prepareRmRunCandidates — eligibility & skip reasons", () => {
       zValueMap: new Map(),
     });
     // lead_time=60 > 30 → sqrt(60/30) > 1 → SS qty strictly larger than the useLeadTime:false run
-    expect(withLeadTime.ssSeed.get("rm-1")!.ss_qty).toBeGreaterThan(withoutLeadTime.ssSeed.get("rm-1")!.ss_qty);
+    expect(withLeadTime.ssSeed.get("rm-1")!.ss_qty).toBeGreaterThan(
+      withoutLeadTime.ssSeed.get("rm-1")!.ss_qty,
+    );
   });
 });
 ```
@@ -1012,8 +1136,14 @@ Ported from `forecast.run.shared.ts` (`apps/api/src/modules/application/forecast
 // apps/api/src/modules/application/forecast/rm/internal/rm-forecast.run.shared.ts
 import { Prisma } from "@prisma/client";
 import { BadRequestError, NotFoundError } from "../../../../../lib/errors.js";
-import type { RequestForecastRmDTO, ResponseForecastRmRunDTO } from "@erp/shared/forecast/rm";
-import { runForecastEngine, type ForecastModelKey } from "../../forecast.engine.js";
+import type {
+  RequestForecastRmDTO,
+  ResponseForecastRmRunDTO,
+} from "@erp/shared/forecast/rm";
+import {
+  runForecastEngine,
+  type ForecastModelKey,
+} from "../../forecast.engine.js";
 import {
   SYSTEM_RATIO_MAX,
   SYSTEM_RATIO_MIN,
@@ -1029,10 +1159,18 @@ import {
   type ForecastTrend,
 } from "../../internal/forecast.formula.utils.js";
 import { monthDate, shiftMonth } from "../../internal/forecast.period.utils.js";
-import { RM_SELECT, type ForecastRmPeriod, type ForecastRmPeriodKey, type SelectedRM } from "./rm-forecast.types.shared.js";
+import {
+  RM_SELECT,
+  type ForecastRmPeriod,
+  type ForecastRmPeriodKey,
+  type SelectedRM,
+} from "./rm-forecast.types.shared.js";
 import type { ForecastRmRunDb } from "./rm-forecast.db.shared.js";
 
-export type RunForecastRmRequest = Pick<RequestForecastRmDTO, "rm_slug" | "horizon" | "model_used"> &
+export type RunForecastRmRequest = Pick<
+  RequestForecastRmDTO,
+  "rm_slug" | "horizon" | "model_used"
+> &
   Required<Pick<RequestForecastRmDTO, "start_month" | "start_year">>;
 
 const DEFAULT_FORECAST_HORIZON = 4;
@@ -1040,7 +1178,10 @@ const FORECAST_RUN_CHUNK_SIZE = 500;
 const FORECAST_RUN_TRANSACTION_TIMEOUT_MS = 120_000;
 const FORECAST_HISTORY_MONTHS = 14;
 
-export type ForecastRmSkipReason = "NO_ANCHOR_ISSUANCE" | "SYSTEM_RATIO_OUT_OF_RANGE" | "NO_PREFERRED_SUPPLIER";
+export type ForecastRmSkipReason =
+  | "NO_ANCHOR_ISSUANCE"
+  | "SYSTEM_RATIO_OUT_OF_RANGE"
+  | "NO_PREFERRED_SUPPLIER";
 
 export type BatchRmRow = {
   rm_id: string;
@@ -1108,8 +1249,11 @@ export const prepareRmRunCandidates = ({
   const skippedReasons = new Map<string, ForecastRmSkipReason>();
 
   for (const rm of rms) {
-    const rawHistory = histPeriods.map((p) => issuanceMap.get(`${rm.id}|${p.year}|${p.month}`) ?? 0);
-    const anchorIssuance = issuanceMap.get(`${rm.id}|${anchor.year}|${anchor.month}`) ?? 0;
+    const rawHistory = histPeriods.map(
+      (p) => issuanceMap.get(`${rm.id}|${p.year}|${p.month}`) ?? 0,
+    );
+    const anchorIssuance =
+      issuanceMap.get(`${rm.id}|${anchor.year}|${anchor.month}`) ?? 0;
     if (anchorIssuance <= 0) {
       skippedRmIds.push(rm.barcode ?? rm.id);
       skippedReasons.set(rm.barcode ?? rm.id, "NO_ANCHOR_ISSUANCE");
@@ -1124,10 +1268,15 @@ export const prepareRmRunCandidates = ({
     }
 
     const firstNonZero = rawHistory.findIndex((v) => v > 0);
-    const engineHistory = firstNonZero >= 0 ? rawHistory.slice(firstNonZero) : [];
+    const engineHistory =
+      firstNonZero >= 0 ? rawHistory.slice(firstNonZero) : [];
     const lastActual = rawHistory[rawHistory.length - 1] ?? 0;
 
-    const { forecasted, modelActuallyUsed, mae: engineMae } = runForecastEngine(
+    const {
+      forecasted,
+      modelActuallyUsed,
+      mae: engineMae,
+    } = runForecastEngine(
       modelUsed,
       engineHistory.length >= 2 ? engineHistory : [0, 0],
       horizon,
@@ -1136,7 +1285,8 @@ export const prepareRmRunCandidates = ({
     const firstForecastVal = forecasted[0] ?? 0;
     const mae = resolveMae(engineMae, firstForecastVal, lastActual);
 
-    const zValue = zValueMap.get(rm.id) ?? Number(rm.forecast_param?.z_value ?? 1.65);
+    const zValue =
+      zValueMap.get(rm.id) ?? Number(rm.forecast_param?.z_value ?? 1.65);
     const ltFactor = leadTimeFactor(useLeadTime, leadTimeDays);
     const ssQty = safetyStockQty(zValue, mae, ltFactor);
     const totalFc = forecasted.reduce((a, b) => a + b, 0);
@@ -1185,7 +1335,9 @@ export const prepareRmRunCandidates = ({
   return { batch, ssSeed, skippedRmIds, skippedReasons };
 };
 
-export const groupRmRowsByRm = (batch: BatchRmRow[]): Map<string, BatchRmRow[]> => {
+export const groupRmRowsByRm = (
+  batch: BatchRmRow[],
+): Map<string, BatchRmRow[]> => {
   const rowsByRm = new Map<string, BatchRmRow[]>();
   for (const row of batch) {
     const rows = rowsByRm.get(row.rm_id) ?? [];
@@ -1209,7 +1361,11 @@ export type ProcessRmRunChunkArgs = {
   actorEmail: string;
 };
 
-export type ProcessRmRunChunkResult = { recordCount: number; rmCount: number; skippedRmIds: string[] };
+export type ProcessRmRunChunkResult = {
+  recordCount: number;
+  rmCount: number;
+  skippedRmIds: string[];
+};
 
 export const processRmRunChunk = async ({
   tx,
@@ -1224,15 +1380,23 @@ export const processRmRunChunk = async ({
   generatedIn,
   actorEmail,
 }: ProcessRmRunChunkArgs): Promise<ProcessRmRunChunkResult> => {
-  const lockedRms = await tx.$queryRaw<Array<{ id: string; is_can_forecast: boolean; deleted_at: Date | null }>>`
+  const lockedRms = await tx.$queryRaw<
+    Array<{ id: string; is_can_forecast: boolean; deleted_at: Date | null }>
+  >`
     SELECT id, is_can_forecast, deleted_at
     FROM "raw_materials"
     WHERE id IN (${Prisma.join(chunkRmIds)})
     ORDER BY id ASC
     FOR UPDATE
   `;
-  const eligibleRmIds = new Set(lockedRms.filter((rm) => rm.deleted_at === null && rm.is_can_forecast).map((rm) => rm.id));
-  const concurrentlySkippedRmIds = chunkRmIds.filter((id) => !eligibleRmIds.has(id));
+  const eligibleRmIds = new Set(
+    lockedRms
+      .filter((rm) => rm.deleted_at === null && rm.is_can_forecast)
+      .map((rm) => rm.id),
+  );
+  const concurrentlySkippedRmIds = chunkRmIds.filter(
+    (id) => !eligibleRmIds.has(id),
+  );
   if (isTargetedRun && concurrentlySkippedRmIds.length > 0) {
     throw new NotFoundError("RM tidak ditemukan / tidak eligible forecast");
   }
@@ -1240,24 +1404,44 @@ export const processRmRunChunk = async ({
   const eligibleChunkRmIds = chunkRmIds.filter((id) => eligibleRmIds.has(id));
   const chunkRows = eligibleChunkRmIds.flatMap((id) => rowsByRm.get(id) ?? []);
   if (chunkRows.length === 0) {
-    return { recordCount: 0, rmCount: 0, skippedRmIds: concurrentlySkippedRmIds };
+    return {
+      recordCount: 0,
+      rmCount: 0,
+      skippedRmIds: concurrentlySkippedRmIds,
+    };
   }
 
-  const locked = await tx.$queryRaw<Array<{ rm_id: string; month: number; year: number; additional_ratio: Prisma.Decimal | null }>>`
+  const locked = await tx.$queryRaw<
+    Array<{
+      rm_id: string;
+      month: number;
+      year: number;
+      additional_ratio: Prisma.Decimal | null;
+    }>
+  >`
     SELECT rm_id, month, year, additional_ratio
     FROM "rm_forecasts"
     WHERE rm_id IN (${Prisma.join(eligibleChunkRmIds)})
       AND (${Prisma.join(
-        monthsRange.map((period) => Prisma.sql`(month = ${period.month} AND year = ${period.year})`),
+        monthsRange.map(
+          (period) =>
+            Prisma.sql`(month = ${period.month} AND year = ${period.year})`,
+        ),
         " OR ",
       )})
     ORDER BY rm_id ASC, year ASC, month ASC
     FOR UPDATE
   `;
   const lockedByPeriod = new Map<string, number>();
-  for (const l of locked) lockedByPeriod.set(`${l.rm_id}|${l.year}|${l.month}`, Number(l.additional_ratio ?? 0));
+  for (const l of locked)
+    lockedByPeriod.set(
+      `${l.rm_id}|${l.year}|${l.month}`,
+      Number(l.additional_ratio ?? 0),
+    );
 
-  const lockedSafetyStocks = await tx.$queryRaw<Array<{ rm_id: string; additional_ratio: Prisma.Decimal | null }>>`
+  const lockedSafetyStocks = await tx.$queryRaw<
+    Array<{ rm_id: string; additional_ratio: Prisma.Decimal | null }>
+  >`
     SELECT rm_id, additional_ratio
     FROM "rm_safety_stocks"
     WHERE rm_id IN (${Prisma.join(eligibleChunkRmIds)})
@@ -1266,18 +1450,37 @@ export const processRmRunChunk = async ({
     ORDER BY rm_id ASC
     FOR UPDATE
   `;
-  const addSsRatioByRm = new Map(lockedSafetyStocks.map((row) => [row.rm_id, Number(row.additional_ratio ?? 0)]));
+  const addSsRatioByRm = new Map(
+    lockedSafetyStocks.map((row) => [
+      row.rm_id,
+      Number(row.additional_ratio ?? 0),
+    ]),
+  );
 
   const needProduceByPeriod = new Map<string, number>();
   const forecastValues = chunkRows.map((r) => {
     const lockedRatio = lockedByPeriod.get(`${r.rm_id}|${r.year}|${r.month}`);
     const base = r.base_forecast;
-    const addRatio = lockedRatio !== undefined ? lockedRatio : (existingAdditionalRatios.get(`${r.rm_id}|${r.month}|${r.year}`) ?? 0);
+    const addRatio =
+      lockedRatio !== undefined
+        ? lockedRatio
+        : (existingAdditionalRatios.get(`${r.rm_id}|${r.month}|${r.year}`) ??
+          0);
     const seed = safetyStockSeeds.get(r.rm_id)!;
     const baseSsRatio = Math.round(seed.ss_ratio * 100) / 100;
     const addSsRatio = addSsRatioByRm.get(r.rm_id) ?? 0;
-    const finalForecast = resolveFinalForecast(r.is_actionable, base, baseSsRatio, addSsRatio, addRatio);
-    const needProduce = calculateNeedProduce(r.is_actionable, finalForecast, r.current_stock);
+    const finalForecast = resolveFinalForecast(
+      r.is_actionable,
+      base,
+      baseSsRatio,
+      addSsRatio,
+      addRatio,
+    );
+    const needProduce = calculateNeedProduce(
+      r.is_actionable,
+      finalForecast,
+      r.current_stock,
+    );
     needProduceByPeriod.set(`${r.rm_id}|${r.year}|${r.month}`, needProduce);
     return {
       rm_id: r.rm_id,
@@ -1297,7 +1500,9 @@ export const processRmRunChunk = async ({
     };
   });
 
-  const result = await tx.$queryRaw<Array<{ rm_id: string; month: number; year: number }>>`
+  const result = await tx.$queryRaw<
+    Array<{ rm_id: string; month: number; year: number }>
+  >`
     WITH input AS (
       SELECT * FROM jsonb_to_recordset(${JSON.stringify(forecastValues)}::jsonb) AS x(
         rm_id uuid, month integer, year integer, trend "ForecastTrend",
@@ -1337,12 +1542,15 @@ export const processRmRunChunk = async ({
     RETURNING rm_id, month, year
   `;
 
-  const affected = new Set(result.map((r) => `${r.rm_id}|${r.month}|${r.year}`));
+  const affected = new Set(
+    result.map((r) => `${r.rm_id}|${r.month}|${r.year}`),
+  );
   const ssValues = chunkRows
     .filter((r) => affected.has(`${r.rm_id}|${r.month}|${r.year}`))
     .map((r) => {
       const seed = safetyStockSeeds.get(r.rm_id)!;
-      const needProduce = needProduceByPeriod.get(`${r.rm_id}|${r.year}|${r.month}`) ?? 0;
+      const needProduce =
+        needProduceByPeriod.get(`${r.rm_id}|${r.year}|${r.month}`) ?? 0;
       return {
         rm_id: r.rm_id,
         month: r.month,
@@ -1355,7 +1563,9 @@ export const processRmRunChunk = async ({
         avg_forecast: seed.avg_forecast,
         total_forecast: seed.total_forecast,
         need_produce: needProduce,
-        additional_ratio: r.is_actionable ? (addSsRatioByRm.get(r.rm_id) ?? 0) : 0,
+        additional_ratio: r.is_actionable
+          ? (addSsRatioByRm.get(r.rm_id) ?? 0)
+          : 0,
       };
     });
   if (ssValues.length > 0) {
@@ -1391,10 +1601,16 @@ export const processRmRunChunk = async ({
     `;
   }
 
-  return { recordCount: result.length, rmCount: new Set(result.map((row) => row.rm_id)).size, skippedRmIds: concurrentlySkippedRmIds };
+  return {
+    recordCount: result.length,
+    rmCount: new Set(result.map((row) => row.rm_id)).size,
+    skippedRmIds: concurrentlySkippedRmIds,
+  };
 };
 
-const getRunSetting = async (db: ForecastRmRunDb): Promise<{ use_lead_time: boolean }> => {
+const getRunSetting = async (
+  db: ForecastRmRunDb,
+): Promise<{ use_lead_time: boolean }> => {
   const setting = await db.forecastSetting.findUnique({ where: { id: 1 } });
   return setting ?? { use_lead_time: false };
 };
@@ -1411,70 +1627,118 @@ export const runRmForecast = async (
   const model_used = body.model_used ?? "AUTO";
 
   const anchor = shiftMonth(start_year, start_month, -1);
-  const monthsRange = Array.from({ length: horizon }, (_, i: number) => shiftMonth(start_year, start_month, i));
+  const monthsRange = Array.from({ length: horizon }, (_, i: number) =>
+    shiftMonth(start_year, start_month, i),
+  );
 
   const rms: SelectedRM[] = rm_slug
-    ? await db.rawMaterial.findMany({ where: { slug: rm_slug, deleted_at: null, is_can_forecast: true }, select: RM_SELECT })
-    : await db.rawMaterial.findMany({ where: { deleted_at: null, is_can_forecast: true }, select: RM_SELECT });
+    ? await db.rawMaterial.findMany({
+        where: { slug: rm_slug, deleted_at: null, is_can_forecast: true },
+        select: RM_SELECT,
+      })
+    : await db.rawMaterial.findMany({
+        where: { deleted_at: null, is_can_forecast: true },
+        select: RM_SELECT,
+      });
 
-  if (rms.length === 0) throw new NotFoundError("RM tidak ditemukan / tidak eligible forecast");
+  if (rms.length === 0)
+    throw new NotFoundError("RM tidak ditemukan / tidak eligible forecast");
   const rmIds = rms.map((r) => r.id);
 
   const histPeriods = Array.from({ length: FORECAST_HISTORY_MONTHS }, (_, i) =>
     shiftMonth(anchor.year, anchor.month, -(FORECAST_HISTORY_MONTHS - 1) + i),
   );
 
-  const [issuanceRows, currentStockRows, existingForecasts, setting, preferredSuppliers, forecastParams] = await Promise.all([
+  const [
+    issuanceRows,
+    currentStockRows,
+    existingForecasts,
+    setting,
+    preferredSuppliers,
+    forecastParams,
+  ] = await Promise.all([
     db.rMIssuance.groupBy({
       by: ["rm_id", "year", "month"] as ["rm_id", "year", "month"],
       _sum: { qty: true },
-      where: { rm_id: { in: rmIds }, OR: histPeriods.map((p) => ({ year: p.year, month: p.month })) },
+      where: {
+        rm_id: { in: rmIds },
+        OR: histPeriods.map((p) => ({ year: p.year, month: p.month })),
+      },
     }),
     db.rMStock.groupBy({
       by: ["rm_id"] as ["rm_id"],
       _sum: { qty: true },
-      where: { rm_id: { in: rmIds }, period_month: monthDate(start_year, start_month) },
+      where: {
+        rm_id: { in: rmIds },
+        period_month: monthDate(start_year, start_month),
+      },
     }),
     db.rMForecast.findMany({
-      where: { rm_id: { in: rmIds }, OR: monthsRange.map((m) => ({ year: m.year, month: m.month })) },
+      where: {
+        rm_id: { in: rmIds },
+        OR: monthsRange.map((m) => ({ year: m.year, month: m.month })),
+      },
       select: { rm_id: true, month: true, year: true, additional_ratio: true },
     }),
     getRunSetting(db),
-    db.supplierMaterial.findMany({ where: { raw_material_id: { in: rmIds }, is_preferred: true } }),
+    db.supplierMaterial.findMany({
+      where: { raw_material_id: { in: rmIds }, is_preferred: true },
+    }),
     db.rawMaterialForecastParam.findMany({ where: { rm_id: { in: rmIds } } }),
   ]);
 
   const issuanceMap = new Map<string, number>();
-  for (const row of issuanceRows) issuanceMap.set(`${row.rm_id}|${row.year}|${row.month}`, Number(row._sum.qty ?? 0));
-  const stockMap = new Map<string, number>(currentStockRows.map((r) => [r.rm_id, Number(r._sum.qty ?? 0)] as [string, number]));
+  for (const row of issuanceRows)
+    issuanceMap.set(
+      `${row.rm_id}|${row.year}|${row.month}`,
+      Number(row._sum.qty ?? 0),
+    );
+  const stockMap = new Map<string, number>(
+    currentStockRows.map(
+      (r) => [r.rm_id, Number(r._sum.qty ?? 0)] as [string, number],
+    ),
+  );
   const addRatioMap = new Map<string, number>();
-  for (const f of existingForecasts) addRatioMap.set(`${f.rm_id}|${f.month}|${f.year}`, Number(f.additional_ratio ?? 0));
+  for (const f of existingForecasts)
+    addRatioMap.set(
+      `${f.rm_id}|${f.month}|${f.year}`,
+      Number(f.additional_ratio ?? 0),
+    );
   const leadTimeMap = new Map<string, number>();
-  for (const sm of preferredSuppliers) if (sm.lead_time != null) leadTimeMap.set(sm.raw_material_id, sm.lead_time);
+  for (const sm of preferredSuppliers)
+    if (sm.lead_time != null) leadTimeMap.set(sm.raw_material_id, sm.lead_time);
   const zValueMap = new Map<string, number>();
-  for (const p of forecastParams) if (p.z_value != null) zValueMap.set(p.rm_id, Number(p.z_value));
+  for (const p of forecastParams)
+    if (p.z_value != null) zValueMap.set(p.rm_id, Number(p.z_value));
 
-  const { batch, ssSeed, skippedRmIds, skippedReasons } = prepareRmRunCandidates({
-    rms,
-    isTargetedRun: Boolean(rm_slug),
-    anchor,
-    histPeriods,
-    monthsRange,
-    horizon,
-    modelUsed: model_used,
-    useLeadTime: setting.use_lead_time,
-    issuanceMap,
-    stockMap,
-    leadTimeMap,
-    zValueMap,
-  });
+  const { batch, ssSeed, skippedRmIds, skippedReasons } =
+    prepareRmRunCandidates({
+      rms,
+      isTargetedRun: Boolean(rm_slug),
+      anchor,
+      histPeriods,
+      monthsRange,
+      horizon,
+      modelUsed: model_used,
+      useLeadTime: setting.use_lead_time,
+      issuanceMap,
+      stockMap,
+      leadTimeMap,
+      zValueMap,
+    });
 
   if (batch.length === 0) {
-    const allRatioOverflow = skippedRmIds.every((code) => skippedReasons.get(code) === "SYSTEM_RATIO_OUT_OF_RANGE");
+    const allRatioOverflow = skippedRmIds.every(
+      (code) => skippedReasons.get(code) === "SYSTEM_RATIO_OUT_OF_RANGE",
+    );
     if (allRatioOverflow) {
-      throw new BadRequestError(`Semua RM dilewati karena system ratio di luar batas ${SYSTEM_RATIO_MIN} sampai ${SYSTEM_RATIO_MAX} (${skippedRmIds.length} RM)`);
+      throw new BadRequestError(
+        `Semua RM dilewati karena system ratio di luar batas ${SYSTEM_RATIO_MIN} sampai ${SYSTEM_RATIO_MAX} (${skippedRmIds.length} RM)`,
+      );
     }
-    throw new BadRequestError(`Tidak ada RM eligible dengan issuance pada bulan anchor ${anchor.month}/${anchor.year} dan preferred supplier`);
+    throw new BadRequestError(
+      `Tidak ada RM eligible dengan issuance pada bulan anchor ${anchor.month}/${anchor.year} dan preferred supplier`,
+    );
   }
 
   const generatedIn = new Date();
@@ -1524,7 +1788,9 @@ export const runRmForecast = async (
   if (firstChunkError) {
     throw new Error(
       `Forecast RM run gagal pada sebagian RM (sudah tersimpan ${processedRecordCount} record / ${processedRmCount} RM): ${
-        firstChunkError instanceof Error ? firstChunkError.message : String(firstChunkError)
+        firstChunkError instanceof Error
+          ? firstChunkError.message
+          : String(firstChunkError)
       }`,
     );
   }
@@ -1558,6 +1824,7 @@ git commit -m "feat(forecast): tambah run flow Forecast RM (eligibility, lead ti
 **REQUIRED SKILL:** `backend-service`
 
 **Files:**
+
 - Create: `apps/api/src/modules/application/forecast/rm/internal/rm-forecast.read.shared.ts`
 - Test: `apps/api/src/test/forecast/rm/rm-forecast.read.shared.test.ts`
 
@@ -1598,15 +1865,30 @@ import { Prisma } from "@prisma/client";
 import { NotFoundError } from "../../../../../lib/errors.js";
 import { GetPagination } from "../../../../../lib/utils/pagination.js";
 import type { PaginatedResponse } from "../../../../../types/index.js";
-import type { QueryForecastRmDTO, ResponseForecastRmDTO } from "@erp/shared/forecast/rm";
+import type {
+  QueryForecastRmDTO,
+  ResponseForecastRmDTO,
+} from "@erp/shared/forecast/rm";
 import type { ForecastRmReadDb } from "./rm-forecast.db.shared.js";
-import { buildForecastRmResponse, buildSalesHistoryMap, type RMSafetyStockRow } from "./rm-forecast.mapper.utils.js";
+import {
+  buildForecastRmResponse,
+  buildSalesHistoryMap,
+  type RMSafetyStockRow,
+} from "./rm-forecast.mapper.utils.js";
 import { monthDate, shiftMonth } from "../../internal/forecast.period.utils.js";
-import { RM_SELECT, ZERO_SALES_HISTORY, type ForecastRmPeriod, type SalesHistoryTuple, type SelectedRM } from "./rm-forecast.types.shared.js";
+import {
+  RM_SELECT,
+  ZERO_SALES_HISTORY,
+  type ForecastRmPeriod,
+  type SalesHistoryTuple,
+  type SelectedRM,
+} from "./rm-forecast.types.shared.js";
 
 const DEFAULT_FORECAST_HORIZON = 4;
 
-export const buildRMSearchWhere = (query: QueryForecastRmDTO): Prisma.RawMaterialWhereInput => ({
+export const buildRMSearchWhere = (
+  query: QueryForecastRmDTO,
+): Prisma.RawMaterialWhereInput => ({
   deleted_at: null,
   is_can_forecast: true,
   ...(query.search && {
@@ -1617,13 +1899,27 @@ export const buildRMSearchWhere = (query: QueryForecastRmDTO): Prisma.RawMateria
   }),
 });
 
-const fetchLeadTimeMap = async (db: ForecastRmReadDb, rmIds: string[]): Promise<Map<string, number>> => {
+const fetchLeadTimeMap = async (
+  db: ForecastRmReadDb,
+  rmIds: string[],
+): Promise<Map<string, number>> => {
   if (rmIds.length === 0) return new Map();
-  const preferred = await (db as unknown as { supplierMaterial: { findMany: (args: unknown) => Promise<Array<{ raw_material_id: string; lead_time: number | null }>> } }).supplierMaterial.findMany({
+  const preferred = await (
+    db as unknown as {
+      supplierMaterial: {
+        findMany: (
+          args: unknown,
+        ) => Promise<
+          Array<{ raw_material_id: string; lead_time: number | null }>
+        >;
+      };
+    }
+  ).supplierMaterial.findMany({
     where: { raw_material_id: { in: rmIds }, is_preferred: true },
   });
   const map = new Map<string, number>();
-  for (const p of preferred) if (p.lead_time != null) map.set(p.raw_material_id, p.lead_time);
+  for (const p of preferred)
+    if (p.lead_time != null) map.set(p.raw_material_id, p.lead_time);
   return map;
 };
 
@@ -1642,7 +1938,10 @@ const fetchSalesHistory = async (
   const rows = await db.rMIssuance.groupBy({
     by: ["rm_id", "year", "month"] as ["rm_id", "year", "month"],
     _sum: { qty: true },
-    where: { rm_id: { in: rmIds }, OR: periods.map((period) => ({ year: period.year, month: period.month })) },
+    where: {
+      rm_id: { in: rmIds },
+      OR: periods.map((period) => ({ year: period.year, month: period.month })),
+    },
   });
   return buildSalesHistoryMap(rmIds, periods, rows);
 };
@@ -1652,11 +1951,22 @@ export const getForecastRm = async (
   query: QueryForecastRmDTO,
 ): Promise<PaginatedResponse<ResponseForecastRmDTO, QueryForecastRmDTO>> => {
   const now = new Date();
-  const anchorMonth = query.start_month !== undefined ? Number(query.start_month) : now.getUTCMonth() + 1;
-  const anchorYear = query.start_year !== undefined ? Number(query.start_year) : now.getUTCFullYear();
+  const anchorMonth =
+    query.start_month !== undefined
+      ? Number(query.start_month)
+      : now.getUTCMonth() + 1;
+  const anchorYear =
+    query.start_year !== undefined
+      ? Number(query.start_year)
+      : now.getUTCFullYear();
   const horizon = Number(query.horizon ?? DEFAULT_FORECAST_HORIZON);
-  const monthsWindow = Array.from({ length: horizon }, (_, i) => shiftMonth(anchorYear, anchorMonth, i));
-  const { skip, take } = GetPagination(Number(query.page ?? 1), Number(query.take ?? 25));
+  const monthsWindow = Array.from({ length: horizon }, (_, i) =>
+    shiftMonth(anchorYear, anchorMonth, i),
+  );
+  const { skip, take } = GetPagination(
+    Number(query.page ?? 1),
+    Number(query.take ?? 25),
+  );
   const page = Number(query.page ?? 1);
   const rmWhere = buildRMSearchWhere(query);
 
@@ -1681,7 +1991,12 @@ export const getForecastRm = async (
     });
     rmIds = forecastPage.map((p) => p.rm_id);
   } else if (query.status) {
-    const forecastWhere: Prisma.RMForecastWhereInput = { year: anchorYear, month: anchorMonth, status: query.status, rm: rmWhere };
+    const forecastWhere: Prisma.RMForecastWhereInput = {
+      year: anchorYear,
+      month: anchorMonth,
+      status: query.status,
+      rm: rmWhere,
+    };
     total = await db.rMForecast.count({ where: forecastWhere });
     if (total === 0) return { items: [], total: 0, page, take, query };
     const forecastPage = await db.rMForecast.findMany({
@@ -1699,25 +2014,55 @@ export const getForecastRm = async (
       where: rmWhere,
       skip,
       take,
-      orderBy: { [query.sortBy === "code" ? "barcode" : "updated_at"]: query.sortOrder ?? "asc" },
+      orderBy: {
+        [query.sortBy === "code" ? "barcode" : "updated_at"]:
+          query.sortOrder ?? "asc",
+      },
       select: { id: true },
     });
     rmIds = rmPage.map((p) => p.id);
   }
 
-  const rms = await db.rawMaterial.findMany({ where: { id: { in: rmIds } }, select: { ...RM_SELECT } });
+  const rms = await db.rawMaterial.findMany({
+    where: { id: { in: rmIds } },
+    select: { ...RM_SELECT },
+  });
   const rmById = new Map(rms.map((r) => [r.id, r]));
-  const orderedRms = rmIds.map((id) => rmById.get(id)).filter((r): r is SelectedRM => r !== undefined);
+  const orderedRms = rmIds
+    .map((id) => rmById.get(id))
+    .filter((r): r is SelectedRM => r !== undefined);
 
-  const windowPeriods = monthsWindow.map((m) => ({ year: m.year, month: m.month }));
+  const windowPeriods = monthsWindow.map((m) => ({
+    year: m.year,
+    month: m.month,
+  }));
 
-  const [forecasts, safetyStocks, currentStockRows, salesHistoryMap, leadTimeMap] = await Promise.all([
-    db.rMForecast.findMany({ where: { rm_id: { in: rmIds }, OR: windowPeriods.map((m) => ({ year: m.year, month: m.month })) } }),
-    db.rMSafetyStock.findMany({ where: { rm_id: { in: rmIds }, OR: windowPeriods.map((m) => ({ year: m.year, month: m.month })) } }),
+  const [
+    forecasts,
+    safetyStocks,
+    currentStockRows,
+    salesHistoryMap,
+    leadTimeMap,
+  ] = await Promise.all([
+    db.rMForecast.findMany({
+      where: {
+        rm_id: { in: rmIds },
+        OR: windowPeriods.map((m) => ({ year: m.year, month: m.month })),
+      },
+    }),
+    db.rMSafetyStock.findMany({
+      where: {
+        rm_id: { in: rmIds },
+        OR: windowPeriods.map((m) => ({ year: m.year, month: m.month })),
+      },
+    }),
     db.rMStock.groupBy({
       by: ["rm_id"] as ["rm_id"],
       _sum: { qty: true },
-      where: { rm_id: { in: rmIds }, period_month: monthDate(anchorYear, anchorMonth) },
+      where: {
+        rm_id: { in: rmIds },
+        period_month: monthDate(anchorYear, anchorMonth),
+      },
     }),
     fetchSalesHistory(db, rmIds, anchorYear, anchorMonth),
     fetchLeadTimeMap(db, rmIds),
@@ -1731,11 +2076,16 @@ export const getForecastRm = async (
   }
   const ssByRmPeriod = new Map<string, Map<string, RMSafetyStockRow>>();
   for (const s of safetyStocks) {
-    const inner = ssByRmPeriod.get(s.rm_id) ?? new Map<string, RMSafetyStockRow>();
+    const inner =
+      ssByRmPeriod.get(s.rm_id) ?? new Map<string, RMSafetyStockRow>();
     inner.set(`${s.month}|${s.year}`, s);
     ssByRmPeriod.set(s.rm_id, inner);
   }
-  const stockByRm = new Map<string, number>(currentStockRows.map((r) => [r.rm_id, Number(r._sum.qty ?? 0)] as [string, number]));
+  const stockByRm = new Map<string, number>(
+    currentStockRows.map(
+      (r) => [r.rm_id, Number(r._sum.qty ?? 0)] as [string, number],
+    ),
+  );
 
   const items: ResponseForecastRmDTO[] = orderedRms.map((rm) =>
     buildForecastRmResponse(
@@ -1759,20 +2109,52 @@ export const getForecastRmDetail = async (
   year: number,
   horizon = DEFAULT_FORECAST_HORIZON,
 ): Promise<ResponseForecastRmDTO> => {
-  const rm = await db.rawMaterial.findFirst({ where: { slug: rmSlug, deleted_at: null, is_can_forecast: true }, select: { ...RM_SELECT } });
-  if (!rm) throw new NotFoundError("RM tidak ditemukan / tidak eligible forecast");
+  const rm = await db.rawMaterial.findFirst({
+    where: { slug: rmSlug, deleted_at: null, is_can_forecast: true },
+    select: { ...RM_SELECT },
+  });
+  if (!rm)
+    throw new NotFoundError("RM tidak ditemukan / tidak eligible forecast");
 
   const rm_id = rm.id;
-  const anchorForecast = await db.rMForecast.findFirst({ where: { rm_id, month, year } });
-  if (!anchorForecast) throw new NotFoundError("Forecast RM untuk periode ini belum di-run");
+  const anchorForecast = await db.rMForecast.findFirst({
+    where: { rm_id, month, year },
+  });
+  if (!anchorForecast)
+    throw new NotFoundError("Forecast RM untuk periode ini belum di-run");
 
-  const monthsWindow = Array.from({ length: horizon }, (_, i) => shiftMonth(year, month, i));
-  const windowPeriods = monthsWindow.map((m) => ({ year: m.year, month: m.month }));
+  const monthsWindow = Array.from({ length: horizon }, (_, i) =>
+    shiftMonth(year, month, i),
+  );
+  const windowPeriods = monthsWindow.map((m) => ({
+    year: m.year,
+    month: m.month,
+  }));
 
-  const [forecasts, safetyStocks, currentStockRows, salesHistoryMap, leadTimeMap] = await Promise.all([
-    db.rMForecast.findMany({ where: { rm_id, OR: windowPeriods.map((m) => ({ year: m.year, month: m.month })) } }),
-    db.rMSafetyStock.findMany({ where: { rm_id, OR: windowPeriods.map((m) => ({ year: m.year, month: m.month })) } }),
-    db.rMStock.groupBy({ by: ["rm_id"] as ["rm_id"], _sum: { qty: true }, where: { rm_id, period_month: monthDate(year, month) } }),
+  const [
+    forecasts,
+    safetyStocks,
+    currentStockRows,
+    salesHistoryMap,
+    leadTimeMap,
+  ] = await Promise.all([
+    db.rMForecast.findMany({
+      where: {
+        rm_id,
+        OR: windowPeriods.map((m) => ({ year: m.year, month: m.month })),
+      },
+    }),
+    db.rMSafetyStock.findMany({
+      where: {
+        rm_id,
+        OR: windowPeriods.map((m) => ({ year: m.year, month: m.month })),
+      },
+    }),
+    db.rMStock.groupBy({
+      by: ["rm_id"] as ["rm_id"],
+      _sum: { qty: true },
+      where: { rm_id, period_month: monthDate(year, month) },
+    }),
     fetchSalesHistory(db, [rm_id], year, month),
     fetchLeadTimeMap(db, [rm_id]),
   ]);
@@ -1818,12 +2200,13 @@ git commit -m "feat(forecast): tambah read flow (list+detail) Forecast RM"
 **REQUIRED SKILL:** `backend-service`
 
 **Files:**
+
 - Create: `apps/api/src/modules/application/forecast/rm/internal/rm-forecast.mutation.shared.ts`
 - Test: `apps/api/src/test/forecast/rm/rm-forecast.mutation.shared.test.ts`
 
-Straight port of `forecast.mutation.shared.ts` — no behavioral divergence from FG here (the lead-time/z-value logic only affects the *run* flow, not manual adjustment of an already-computed `final_forecast`/`add_ss_ratio`). Field renames only: `fg_id`→`rm_id`, `finishGood`→`rawMaterial`, `forecast`→`rMForecast`, `fGSafetyStock`→`rMSafetyStock`, `fGStock`→`rMStock`, `fg_slug`→`rm_slug`.
+Straight port of `forecast.mutation.shared.ts` — no behavioral divergence from FG here (the lead-time/z-value logic only affects the _run_ flow, not manual adjustment of an already-computed `final_forecast`/`add_ss_ratio`). Field renames only: `fg_id`→`rm_id`, `finishGood`→`rawMaterial`, `forecast`→`rMForecast`, `fGSafetyStock`→`rMSafetyStock`, `fGStock`→`rMStock`, `fg_slug`→`rm_slug`.
 
-**Why this file is written out in full instead of `cp` + `sed` (unlike Tasks 17/18/21/22's FE ports):** this file's renames touch raw SQL string literals (`"forecasts"` → `"rm_forecasts"`, `fg_id` → `rm_id` inside `$queryRaw` template strings) and Prisma client property names (`Prisma.ForecastUpdateManyMutationInput` → `Prisma.RMForecastUpdateManyMutationInput`). A wrong substitution in either still compiles cleanly — TypeScript can't see inside a SQL string, and a stale Prisma type only fails at `tsc` time if the shape actually diverges — so it can silently query the wrong table/column instead of erroring. The FE ports' mistakes get caught by `tsc`/tests every time; these wouldn't be. Before using the content below, diff it against the *current* `forecast.mutation.shared.ts` — if that file has changed since this plan was written, prefer its current structure over this snapshot.
+**Why this file is written out in full instead of `cp` + `sed` (unlike Tasks 17/18/21/22's FE ports):** this file's renames touch raw SQL string literals (`"forecasts"` → `"rm_forecasts"`, `fg_id` → `rm_id` inside `$queryRaw` template strings) and Prisma client property names (`Prisma.ForecastUpdateManyMutationInput` → `Prisma.RMForecastUpdateManyMutationInput`). A wrong substitution in either still compiles cleanly — TypeScript can't see inside a SQL string, and a stale Prisma type only fails at `tsc` time if the shape actually diverges — so it can silently query the wrong table/column instead of erroring. The FE ports' mistakes get caught by `tsc`/tests every time; these wouldn't be. Before using the content below, diff it against the _current_ `forecast.mutation.shared.ts` — if that file has changed since this plan was written, prefer its current structure over this snapshot.
 
 - [ ] **Step 1: Write the failing test — the FINALIZED-lock invariant**
 
@@ -1836,16 +2219,30 @@ import { ConflictError } from "../../../lib/errors.js";
 import { updateManualRmForecast } from "../../../modules/application/forecast/rm/internal/rm-forecast.mutation.shared.js";
 import type { ForecastRmMutationDb } from "../../../modules/application/forecast/rm/internal/rm-forecast.db.shared.js";
 
-function fakeDb(overrides: Partial<{ status: "DRAFT" | "ADJUSTED" | "FINALIZED" }> = {}): ForecastRmMutationDb {
+function fakeDb(
+  overrides: Partial<{ status: "DRAFT" | "ADJUSTED" | "FINALIZED" }> = {},
+): ForecastRmMutationDb {
   const status = overrides.status ?? "FINALIZED";
   return {
     rawMaterial: { findFirst: async () => ({ id: "rm-1" }) } as never,
     $transaction: (async (fn: (tx: unknown) => unknown) =>
       fn({
-        $queryRaw: async () => [{ base_forecast: 100, additional_ratio: 0, is_actionable: true, status }],
-        rMSafetyStock: { findFirst: async () => null, updateMany: async () => ({ count: 1 }) },
+        $queryRaw: async () => [
+          {
+            base_forecast: 100,
+            additional_ratio: 0,
+            is_actionable: true,
+            status,
+          },
+        ],
+        rMSafetyStock: {
+          findFirst: async () => null,
+          updateMany: async () => ({ count: 1 }),
+        },
         rMStock: { aggregate: async () => ({ _sum: { qty: 0 } }) },
-        rMForecast: { updateMany: async () => ({ count: status === "FINALIZED" ? 0 : 1 }) },
+        rMForecast: {
+          updateMany: async () => ({ count: status === "FINALIZED" ? 0 : 1 }),
+        },
       })) as never,
   };
 }
@@ -1884,15 +2281,27 @@ Expected: FAIL — module not found.
 import { Prisma } from "@prisma/client";
 import { ConflictError, NotFoundError } from "../../../../../lib/errors.js";
 import { isPrismaUniqueError } from "../../../../../lib/prisma-errors.js";
-import type { RequestForecastRmDTO, ResponseForecastRmCountDTO, ResponseForecastRmMutationDTO } from "@erp/shared/forecast/rm";
+import type {
+  RequestForecastRmDTO,
+  ResponseForecastRmCountDTO,
+  ResponseForecastRmMutationDTO,
+} from "@erp/shared/forecast/rm";
 import type { ForecastRmMutationDb } from "./rm-forecast.db.shared.js";
-import { calculateNeedProduce, getTrend, resolveFinalForecast } from "../../internal/forecast.formula.utils.js";
+import {
+  calculateNeedProduce,
+  getTrend,
+  resolveFinalForecast,
+} from "../../internal/forecast.formula.utils.js";
 import { monthDate } from "../../internal/forecast.period.utils.js";
 
-export type ManualForecastRmRequest = Required<Pick<RequestForecastRmDTO, "rm_slug" | "month" | "year">> &
+export type ManualForecastRmRequest = Required<
+  Pick<RequestForecastRmDTO, "rm_slug" | "month" | "year">
+> &
   Pick<RequestForecastRmDTO, "final_forecast" | "additional_ratio">;
 
-export type SafetyRatioRmRequest = Required<Pick<RequestForecastRmDTO, "rm_slug" | "month" | "year" | "add_ss_ratio">>;
+export type SafetyRatioRmRequest = Required<
+  Pick<RequestForecastRmDTO, "rm_slug" | "month" | "year" | "add_ss_ratio">
+>;
 
 type LockedForecastRmRow = {
   base_forecast: Prisma.Decimal;
@@ -1921,34 +2330,69 @@ export const updateManualRmForecast = async (
   body: ManualForecastRmRequest,
   actorEmail: string,
 ): Promise<ResponseForecastRmMutationDTO> => {
-  const rm = await db.rawMaterial.findFirst({ where: { slug: body.rm_slug, deleted_at: null }, select: { id: true } });
+  const rm = await db.rawMaterial.findFirst({
+    where: { slug: body.rm_slug, deleted_at: null },
+    select: { id: true },
+  });
   if (!rm) throw new NotFoundError("RM tidak ditemukan / sudah dihapus");
   const rm_id = rm.id;
   const month = Number(body.month);
   const year = Number(body.year);
-  const final_forecast = body.final_forecast !== undefined ? Number(body.final_forecast) : undefined;
-  const additional_ratio = body.additional_ratio !== undefined ? Number(body.additional_ratio) : undefined;
+  const final_forecast =
+    body.final_forecast !== undefined ? Number(body.final_forecast) : undefined;
+  const additional_ratio =
+    body.additional_ratio !== undefined
+      ? Number(body.additional_ratio)
+      : undefined;
 
   try {
     await db.$transaction(async (tx) => {
       const existing = await lockRmForecast(tx, rm_id, month, year);
-      if (!existing) throw new NotFoundError("Forecast RM untuk periode ini belum di-run");
-      if (existing.status === "FINALIZED") throw new ConflictError(`Periode ${month}/${year} sudah di-finalize, reopen dulu`);
+      if (!existing)
+        throw new NotFoundError("Forecast RM untuk periode ini belum di-run");
+      if (existing.status === "FINALIZED")
+        throw new ConflictError(
+          `Periode ${month}/${year} sudah di-finalize, reopen dulu`,
+        );
 
-      const ss = await tx.rMSafetyStock.findFirst({ where: { rm_id, month, year } });
+      const ss = await tx.rMSafetyStock.findFirst({
+        where: { rm_id, month, year },
+      });
       const resolvedBase = Number(existing.base_forecast);
-      const resolvedRatio = additional_ratio ?? Number(existing.additional_ratio ?? 0);
+      const resolvedRatio =
+        additional_ratio ?? Number(existing.additional_ratio ?? 0);
       const ssRatio = ss ? Number(ss.safety_stock_ratio) : 0;
       const addSsRatio = ss ? Number(ss.additional_ratio) : 0;
       const resolvedFinal =
-        final_forecast !== undefined ? final_forecast : resolveFinalForecast(existing.is_actionable, resolvedBase, ssRatio, addSsRatio, resolvedRatio);
-      const stockAgg = await tx.rMStock.aggregate({ where: { rm_id, period_month: monthDate(year, month) }, _sum: { qty: true } });
+        final_forecast !== undefined
+          ? final_forecast
+          : resolveFinalForecast(
+              existing.is_actionable,
+              resolvedBase,
+              ssRatio,
+              addSsRatio,
+              resolvedRatio,
+            );
+      const stockAgg = await tx.rMStock.aggregate({
+        where: { rm_id, period_month: monthDate(year, month) },
+        _sum: { qty: true },
+      });
       const currentStock = Number(stockAgg._sum.qty ?? 0);
-      const needProduce = calculateNeedProduce(existing.is_actionable, resolvedFinal, currentStock);
+      const needProduce = calculateNeedProduce(
+        existing.is_actionable,
+        resolvedFinal,
+        currentStock,
+      );
       const adjustedAt = new Date();
       const updateData: Prisma.RMForecastUpdateManyMutationInput =
         final_forecast !== undefined
-          ? { final_forecast: resolvedFinal, status: "ADJUSTED", need_produce: needProduce, adjusted_at: adjustedAt, updated_by: actorEmail }
+          ? {
+              final_forecast: resolvedFinal,
+              status: "ADJUSTED",
+              need_produce: needProduce,
+              adjusted_at: adjustedAt,
+              updated_by: actorEmail,
+            }
           : {
               final_forecast: resolvedFinal,
               additional_ratio: resolvedRatio,
@@ -1958,13 +2402,25 @@ export const updateManualRmForecast = async (
               adjusted_at: adjustedAt,
               updated_by: actorEmail,
             };
-      const result = await tx.rMForecast.updateMany({ where: { rm_id, month, year, status: { not: "FINALIZED" } }, data: updateData });
-      if (result.count === 0) throw new ConflictError(`Periode ${month}/${year} sudah di-finalize, reopen dulu`);
-      await tx.rMSafetyStock.updateMany({ where: { rm_id, month, year }, data: { need_produce: needProduce } });
+      const result = await tx.rMForecast.updateMany({
+        where: { rm_id, month, year, status: { not: "FINALIZED" } },
+        data: updateData,
+      });
+      if (result.count === 0)
+        throw new ConflictError(
+          `Periode ${month}/${year} sudah di-finalize, reopen dulu`,
+        );
+      await tx.rMSafetyStock.updateMany({
+        where: { rm_id, month, year },
+        data: { need_produce: needProduce },
+      });
     });
   } catch (err) {
     if (err instanceof ConflictError) throw err;
-    if (isPrismaUniqueError(err)) throw new ConflictError("Safety stock periode ini sedang diproses request lain, coba lagi");
+    if (isPrismaUniqueError(err))
+      throw new ConflictError(
+        "Safety stock periode ini sedang diproses request lain, coba lagi",
+      );
     throw err;
   }
 
@@ -1976,7 +2432,10 @@ export const updateSafetyRatioRm = async (
   body: SafetyRatioRmRequest,
   actorEmail: string,
 ): Promise<ResponseForecastRmMutationDTO> => {
-  const rm = await db.rawMaterial.findFirst({ where: { slug: body.rm_slug, deleted_at: null }, select: { id: true } });
+  const rm = await db.rawMaterial.findFirst({
+    where: { slug: body.rm_slug, deleted_at: null },
+    select: { id: true },
+  });
   if (!rm) throw new NotFoundError("RM tidak ditemukan / sudah dihapus");
   const rm_id = rm.id;
   const month = Number(body.month);
@@ -1986,17 +2445,36 @@ export const updateSafetyRatioRm = async (
   try {
     await db.$transaction(async (tx) => {
       const existing = await lockRmForecast(tx, rm_id, month, year);
-      if (!existing) throw new NotFoundError("Forecast RM untuk periode ini belum di-run");
-      if (existing.status === "FINALIZED") throw new ConflictError(`Periode ${month}/${year} sudah di-finalize, reopen dulu`);
+      if (!existing)
+        throw new NotFoundError("Forecast RM untuk periode ini belum di-run");
+      if (existing.status === "FINALIZED")
+        throw new ConflictError(
+          `Periode ${month}/${year} sudah di-finalize, reopen dulu`,
+        );
 
       const resolvedBase = Number(existing.base_forecast);
-      const existingSs = await tx.rMSafetyStock.findUnique({ where: { rm_id_month_year: { rm_id, month, year } } });
+      const existingSs = await tx.rMSafetyStock.findUnique({
+        where: { rm_id_month_year: { rm_id, month, year } },
+      });
       const ssRatio = existingSs ? Number(existingSs.safety_stock_ratio) : 0;
       const manualRatio = Number(existing.additional_ratio ?? 0);
-      const resolvedFinal = resolveFinalForecast(existing.is_actionable, resolvedBase, ssRatio, add_ss_ratio, manualRatio);
-      const stockAgg = await tx.rMStock.aggregate({ where: { rm_id, period_month: monthDate(year, month) }, _sum: { qty: true } });
+      const resolvedFinal = resolveFinalForecast(
+        existing.is_actionable,
+        resolvedBase,
+        ssRatio,
+        add_ss_ratio,
+        manualRatio,
+      );
+      const stockAgg = await tx.rMStock.aggregate({
+        where: { rm_id, period_month: monthDate(year, month) },
+        _sum: { qty: true },
+      });
       const currentStock = Number(stockAgg._sum.qty ?? 0);
-      const needProduce = calculateNeedProduce(existing.is_actionable, resolvedFinal, currentStock);
+      const needProduce = calculateNeedProduce(
+        existing.is_actionable,
+        resolvedFinal,
+        currentStock,
+      );
       await tx.rMSafetyStock.upsert({
         where: { rm_id_month_year: { rm_id, month, year } },
         create: {
@@ -2014,13 +2492,25 @@ export const updateSafetyRatioRm = async (
       });
       const result = await tx.rMForecast.updateMany({
         where: { rm_id, month, year, status: { not: "FINALIZED" } },
-        data: { final_forecast: resolvedFinal, need_produce: needProduce, status: "ADJUSTED", adjusted_at: new Date(), updated_by: actorEmail },
+        data: {
+          final_forecast: resolvedFinal,
+          need_produce: needProduce,
+          status: "ADJUSTED",
+          adjusted_at: new Date(),
+          updated_by: actorEmail,
+        },
       });
-      if (result.count === 0) throw new ConflictError(`Periode ${month}/${year} sudah di-finalize, reopen dulu`);
+      if (result.count === 0)
+        throw new ConflictError(
+          `Periode ${month}/${year} sudah di-finalize, reopen dulu`,
+        );
     });
   } catch (err) {
     if (err instanceof ConflictError) throw err;
-    if (isPrismaUniqueError(err)) throw new ConflictError("Safety stock periode ini sedang diproses request lain, coba lagi");
+    if (isPrismaUniqueError(err))
+      throw new ConflictError(
+        "Safety stock periode ini sedang diproses request lain, coba lagi",
+      );
     throw err;
   }
 
@@ -2041,7 +2531,10 @@ export const finalizeForecastRmPeriod = async (
       ORDER BY rm_id ASC
       FOR UPDATE
     `;
-    return tx.rMForecast.updateMany({ where: { month, year, status: { in: ["DRAFT", "ADJUSTED"] } }, data: { status: "FINALIZED", updated_by: actorEmail } });
+    return tx.rMForecast.updateMany({
+      where: { month, year, status: { in: ["DRAFT", "ADJUSTED"] } },
+      data: { status: "FINALIZED", updated_by: actorEmail },
+    });
   });
   return { count: result.count };
 };
@@ -2066,6 +2559,7 @@ git commit -m "feat(forecast): tambah mutation flow (manual override, safety rat
 **REQUIRED SKILL:** `backend-service`
 
 **Files:**
+
 - Create: `apps/api/src/modules/application/forecast/rm/internal/rm-forecast.reset.shared.ts`
 - Test: `apps/api/src/test/forecast/rm/rm-forecast.reset.shared.test.ts`
 
@@ -2078,7 +2572,10 @@ Port of `forecast.reset.shared.ts`. Note: `forecast.period.utils.ts`'s `periodFo
 ```ts
 // apps/api/src/test/forecast/rm/rm-forecast.reset.shared.test.ts
 import { describe, test, expect } from "bun:test";
-import { buildForecastRmKeyWhere, resettableRmPeriod } from "../../../modules/application/forecast/rm/internal/rm-forecast.reset.shared.js";
+import {
+  buildForecastRmKeyWhere,
+  resettableRmPeriod,
+} from "../../../modules/application/forecast/rm/internal/rm-forecast.reset.shared.js";
 
 describe("resettableRmPeriod", () => {
   test("excludes FINALIZED and only matches periods on/after month,year", () => {
@@ -2090,7 +2587,9 @@ describe("resettableRmPeriod", () => {
 
 describe("buildForecastRmKeyWhere", () => {
   test("builds an OR clause per (rm_id, month, year) key", () => {
-    const where = buildForecastRmKeyWhere([{ rm_id: "rm-1", month: 6, year: 2026 }]);
+    const where = buildForecastRmKeyWhere([
+      { rm_id: "rm-1", month: 6, year: 2026 },
+    ]);
     expect(where.OR).toEqual([{ rm_id: "rm-1", month: 6, year: 2026 }]);
   });
 });
@@ -2108,41 +2607,80 @@ Expected: FAIL — module not found.
 import { Prisma } from "@prisma/client";
 import { logActivityForTransaction } from "../../../../../lib/activity-logger.js";
 import { NotFoundError } from "../../../../../lib/errors.js";
-import type { QueryForecastRmDTO, ResponseForecastRmResetDTO } from "@erp/shared/forecast/rm";
+import type {
+  QueryForecastRmDTO,
+  ResponseForecastRmResetDTO,
+} from "@erp/shared/forecast/rm";
 import type { ForecastRmResetDb } from "./rm-forecast.db.shared.js";
 import type { ForecastRmPeriodKey } from "./rm-forecast.types.shared.js";
 
-export const periodForwardRm = (month: number, year: number): Prisma.RMForecastWhereInput => ({
+export const periodForwardRm = (
+  month: number,
+  year: number,
+): Prisma.RMForecastWhereInput => ({
   OR: [{ year: { gt: year } }, { year, month: { gte: month } }],
 });
 
-export const resettableRmPeriod = (month: number, year: number): Prisma.RMForecastWhereInput => ({
+export const resettableRmPeriod = (
+  month: number,
+  year: number,
+): Prisma.RMForecastWhereInput => ({
   status: { not: "FINALIZED" },
   ...periodForwardRm(month, year),
 });
 
-export const buildForecastRmKeyWhere = (keys: ForecastRmPeriodKey[]): Prisma.RMForecastWhereInput => ({
+export const buildForecastRmKeyWhere = (
+  keys: ForecastRmPeriodKey[],
+): Prisma.RMForecastWhereInput => ({
   OR: keys.map(({ rm_id, month, year }) => ({ rm_id, month, year })),
 });
 
-export const buildSafetyStockRmResetWhere = (keys: ForecastRmPeriodKey[]): Prisma.RMSafetyStockWhereInput => {
-  const rmIdsByPeriod = new Map<string, { month: number; year: number; rm_ids: string[] }>();
+export const buildSafetyStockRmResetWhere = (
+  keys: ForecastRmPeriodKey[],
+): Prisma.RMSafetyStockWhereInput => {
+  const rmIdsByPeriod = new Map<
+    string,
+    { month: number; year: number; rm_ids: string[] }
+  >();
   for (const key of keys) {
     const periodKey = `${key.year}-${key.month}`;
-    const period = rmIdsByPeriod.get(periodKey) ?? { month: key.month, year: key.year, rm_ids: [] };
+    const period = rmIdsByPeriod.get(periodKey) ?? {
+      month: key.month,
+      year: key.year,
+      rm_ids: [],
+    };
     period.rm_ids.push(key.rm_id);
     rmIdsByPeriod.set(periodKey, period);
   }
-  return { OR: [...rmIdsByPeriod.values()].map(({ month, year, rm_ids }) => ({ month, year, rm_id: { in: rm_ids } })) };
+  return {
+    OR: [...rmIdsByPeriod.values()].map(({ month, year, rm_ids }) => ({
+      month,
+      year,
+      rm_id: { in: rm_ids },
+    })),
+  };
 };
 
-const lockResetRmForecasts = async (tx: Prisma.TransactionClient, where: Prisma.RMForecastWhereInput): Promise<ForecastRmPeriodKey[]> => {
-  const rows = await tx.rMForecast.findMany({ where, select: { rm_id: true, month: true, year: true }, orderBy: [{ rm_id: "asc" }, { year: "asc" }, { month: "asc" }] });
+const lockResetRmForecasts = async (
+  tx: Prisma.TransactionClient,
+  where: Prisma.RMForecastWhereInput,
+): Promise<ForecastRmPeriodKey[]> => {
+  const rows = await tx.rMForecast.findMany({
+    where,
+    select: { rm_id: true, month: true, year: true },
+    orderBy: [{ rm_id: "asc" }, { year: "asc" }, { month: "asc" }],
+  });
   if (rows.length === 0) return [];
   return tx.$queryRaw<ForecastRmPeriodKey[]>`
     SELECT rm_id, month, year
     FROM "rm_forecasts"
-    WHERE (${Prisma.join(rows.map((row) => Prisma.sql`(rm_id = ${row.rm_id} AND month = ${row.month} AND year = ${row.year})`), " OR ")})
+    WHERE (${Prisma.join(
+      rows.map(
+        (row) =>
+          Prisma.sql`(rm_id = ${row.rm_id} AND month = ${row.month} AND year = ${row.year})`,
+      ),
+      " OR ",
+    )})
       AND status <> 'FINALIZED'
     ORDER BY rm_id ASC, year ASC, month ASC
     FOR UPDATE
@@ -2158,13 +2696,35 @@ export const deleteForecastRmByPeriod = async (
   const year = Number(data.year);
   return db.$transaction(async (tx) => {
     const periodWhere: Prisma.RMForecastWhereInput = { month, year };
-    const where: Prisma.RMForecastWhereInput = { ...periodWhere, status: { not: "FINALIZED" } };
+    const where: Prisma.RMForecastWhereInput = {
+      ...periodWhere,
+      status: { not: "FINALIZED" },
+    };
     const total = await tx.rMForecast.count({ where: periodWhere });
     const resettableRows = await lockResetRmForecasts(tx, where);
-    const forecastResult = resettableRows.length > 0 ? await tx.rMForecast.deleteMany({ where: buildForecastRmKeyWhere(resettableRows) }) : { count: 0 };
-    const safetyStockResult = resettableRows.length > 0 ? await tx.rMSafetyStock.deleteMany({ where: buildSafetyStockRmResetWhere(resettableRows) }) : { count: 0 };
-    const result = { forecast: forecastResult.count, safety_stock: safetyStockResult.count, skipped_count: total - resettableRows.length };
-    await logActivityForTransaction(tx, actorEmail, "DELETE", `Forecast RM Delete Period: ${result.forecast} forecast, ${result.safety_stock} safety stock untuk ${month}/${year}`);
+    const forecastResult =
+      resettableRows.length > 0
+        ? await tx.rMForecast.deleteMany({
+            where: buildForecastRmKeyWhere(resettableRows),
+          })
+        : { count: 0 };
+    const safetyStockResult =
+      resettableRows.length > 0
+        ? await tx.rMSafetyStock.deleteMany({
+            where: buildSafetyStockRmResetWhere(resettableRows),
+          })
+        : { count: 0 };
+    const result = {
+      forecast: forecastResult.count,
+      safety_stock: safetyStockResult.count,
+      skipped_count: total - resettableRows.length,
+    };
+    await logActivityForTransaction(
+      tx,
+      actorEmail,
+      "DELETE",
+      `Forecast RM Delete Period: ${result.forecast} forecast, ${result.safety_stock} safety stock untuk ${month}/${year}`,
+    );
     return result;
   });
 };
@@ -2176,22 +2736,46 @@ export const resetForecastRmByRm = async (
   year: number,
   actorEmail: string,
 ): Promise<ResponseForecastRmResetDTO> => {
-  const rm = await db.rawMaterial.findFirst({ where: { slug: rmSlug, deleted_at: null }, select: { id: true } });
+  const rm = await db.rawMaterial.findFirst({
+    where: { slug: rmSlug, deleted_at: null },
+    select: { id: true },
+  });
   if (!rm) throw new NotFoundError("RM tidak ditemukan / sudah dihapus");
   const rm_id = rm.id;
   return db.$transaction(async (tx) => {
-    const scopedWhere: Prisma.RMForecastWhereInput = { rm_id, ...periodForwardRm(month, year) };
-    const where: Prisma.RMForecastWhereInput = { rm_id, ...resettableRmPeriod(month, year) };
+    const scopedWhere: Prisma.RMForecastWhereInput = {
+      rm_id,
+      ...periodForwardRm(month, year),
+    };
+    const where: Prisma.RMForecastWhereInput = {
+      rm_id,
+      ...resettableRmPeriod(month, year),
+    };
     const scopedCount = await tx.rMForecast.count({ where: scopedWhere });
     const resettableRows = await lockResetRmForecasts(tx, where);
-    const forecastResult = resettableRows.length > 0 ? await tx.rMForecast.deleteMany({ where: buildForecastRmKeyWhere(resettableRows) }) : { count: 0 };
-    const safetyStockResult = resettableRows.length > 0 ? await tx.rMSafetyStock.deleteMany({ where: buildSafetyStockRmResetWhere(resettableRows) }) : { count: 0 };
+    const forecastResult =
+      resettableRows.length > 0
+        ? await tx.rMForecast.deleteMany({
+            where: buildForecastRmKeyWhere(resettableRows),
+          })
+        : { count: 0 };
+    const safetyStockResult =
+      resettableRows.length > 0
+        ? await tx.rMSafetyStock.deleteMany({
+            where: buildSafetyStockRmResetWhere(resettableRows),
+          })
+        : { count: 0 };
     const result = {
       forecast: forecastResult.count,
       safety_stock: safetyStockResult.count,
       skipped_count: scopedCount > 0 && resettableRows.length === 0 ? 1 : 0,
     };
-    await logActivityForTransaction(tx, actorEmail, "DELETE", `Forecast RM Reset RM: ${rmSlug} - ${result.forecast} forecast, ${result.safety_stock} safety stock removed, ${result.skipped_count} dilewati`);
+    await logActivityForTransaction(
+      tx,
+      actorEmail,
+      "DELETE",
+      `Forecast RM Reset RM: ${rmSlug} - ${result.forecast} forecast, ${result.safety_stock} safety stock removed, ${result.skipped_count} dilewati`,
+    );
     return result;
   });
 };
@@ -2204,15 +2788,35 @@ export const bulkResetForecastRm = async (
   actorEmail: string,
 ): Promise<ResponseForecastRmResetDTO> => {
   const requestedRmSlugs = [...new Set(rmSlugs)];
-  const rms = await db.rawMaterial.findMany({ where: { slug: { in: requestedRmSlugs }, deleted_at: null }, select: { id: true } });
+  const rms = await db.rawMaterial.findMany({
+    where: { slug: { in: requestedRmSlugs }, deleted_at: null },
+    select: { id: true },
+  });
   const requestedRmIds = rms.map((rm) => rm.id);
   return db.$transaction(async (tx) => {
-    const where: Prisma.RMForecastWhereInput = { rm_id: { in: requestedRmIds }, ...resettableRmPeriod(month, year) };
+    const where: Prisma.RMForecastWhereInput = {
+      rm_id: { in: requestedRmIds },
+      ...resettableRmPeriod(month, year),
+    };
     const resettableRows = await lockResetRmForecasts(tx, where);
     const touchedRmIds = new Set(resettableRows.map((row) => row.rm_id));
-    const forecastResult = resettableRows.length > 0 ? await tx.rMForecast.deleteMany({ where: buildForecastRmKeyWhere(resettableRows) }) : { count: 0 };
-    const safetyStockResult = resettableRows.length > 0 ? await tx.rMSafetyStock.deleteMany({ where: buildSafetyStockRmResetWhere(resettableRows) }) : { count: 0 };
-    const result = { forecast: forecastResult.count, safety_stock: safetyStockResult.count, skipped_count: requestedRmSlugs.length - touchedRmIds.size };
+    const forecastResult =
+      resettableRows.length > 0
+        ? await tx.rMForecast.deleteMany({
+            where: buildForecastRmKeyWhere(resettableRows),
+          })
+        : { count: 0 };
+    const safetyStockResult =
+      resettableRows.length > 0
+        ? await tx.rMSafetyStock.deleteMany({
+            where: buildSafetyStockRmResetWhere(resettableRows),
+          })
+        : { count: 0 };
+    const result = {
+      forecast: forecastResult.count,
+      safety_stock: safetyStockResult.count,
+      skipped_count: requestedRmSlugs.length - touchedRmIds.size,
+    };
     await logActivityForTransaction(
       tx,
       actorEmail,
@@ -2243,6 +2847,7 @@ git commit -m "feat(forecast): tambah reset flow (delete period, reset per-RM, b
 **REQUIRED SKILL:** `backend-controller-routes` (also touches `backend-schema-dto` and `backend-service` for the first two files)
 
 **Files:**
+
 - Create: `apps/api/src/modules/application/forecast/rm/rm-forecast.schema.ts`
 - Create: `apps/api/src/modules/application/forecast/rm/rm-forecast.service.ts`
 - Create: `apps/api/src/modules/application/forecast/rm/rm-forecast.controller.ts`
@@ -2282,43 +2887,83 @@ import type {
 } from "@erp/shared/forecast/rm";
 import type { PaginatedResponse } from "../../../../types/index.js";
 import { runRmForecast } from "./internal/rm-forecast.run.shared.js";
-import { getForecastRm, getForecastRmDetail } from "./internal/rm-forecast.read.shared.js";
-import { updateManualRmForecast, updateSafetyRatioRm, finalizeForecastRmPeriod } from "./internal/rm-forecast.mutation.shared.js";
-import { deleteForecastRmByPeriod, resetForecastRmByRm, bulkResetForecastRm } from "./internal/rm-forecast.reset.shared.js";
+import {
+  getForecastRm,
+  getForecastRmDetail,
+} from "./internal/rm-forecast.read.shared.js";
+import {
+  updateManualRmForecast,
+  updateSafetyRatioRm,
+  finalizeForecastRmPeriod,
+} from "./internal/rm-forecast.mutation.shared.js";
+import {
+  deleteForecastRmByPeriod,
+  resetForecastRmByRm,
+  bulkResetForecastRm,
+} from "./internal/rm-forecast.reset.shared.js";
 
 const DEFAULT_FORECAST_HORIZON = 4;
 
 export const run = async (
-  body: Pick<RequestForecastRmDTO, "rm_slug" | "horizon" | "model_used"> & Required<Pick<RequestForecastRmDTO, "start_month" | "start_year">>,
+  body: Pick<RequestForecastRmDTO, "rm_slug" | "horizon" | "model_used"> &
+    Required<Pick<RequestForecastRmDTO, "start_month" | "start_year">>,
   actorEmail: string,
 ): Promise<ResponseForecastRmRunDTO> => runRmForecast(prisma, body, actorEmail);
 
-export const get = async (query: QueryForecastRmDTO): Promise<PaginatedResponse<ResponseForecastRmDTO, QueryForecastRmDTO>> =>
+export const get = async (
+  query: QueryForecastRmDTO,
+): Promise<PaginatedResponse<ResponseForecastRmDTO, QueryForecastRmDTO>> =>
   getForecastRm(prisma, query);
 
-export const detail = async (rm_slug: string, month: number, year: number, horizon = DEFAULT_FORECAST_HORIZON): Promise<ResponseForecastRmDTO> =>
+export const detail = async (
+  rm_slug: string,
+  month: number,
+  year: number,
+  horizon = DEFAULT_FORECAST_HORIZON,
+): Promise<ResponseForecastRmDTO> =>
   getForecastRmDetail(prisma, rm_slug, month, year, horizon);
 
 export const updateManual = async (
-  body: Required<Pick<RequestForecastRmDTO, "rm_slug" | "month" | "year">> & Pick<RequestForecastRmDTO, "final_forecast" | "additional_ratio">,
+  body: Required<Pick<RequestForecastRmDTO, "rm_slug" | "month" | "year">> &
+    Pick<RequestForecastRmDTO, "final_forecast" | "additional_ratio">,
   actorEmail: string,
-): Promise<ResponseForecastRmMutationDTO> => updateManualRmForecast(prisma, body, actorEmail);
+): Promise<ResponseForecastRmMutationDTO> =>
+  updateManualRmForecast(prisma, body, actorEmail);
 
 export const upsertSafetyRatio = async (
-  body: Required<Pick<RequestForecastRmDTO, "rm_slug" | "month" | "year" | "add_ss_ratio">>,
+  body: Required<
+    Pick<RequestForecastRmDTO, "rm_slug" | "month" | "year" | "add_ss_ratio">
+  >,
   actorEmail: string,
-): Promise<ResponseForecastRmMutationDTO> => updateSafetyRatioRm(prisma, body, actorEmail);
+): Promise<ResponseForecastRmMutationDTO> =>
+  updateSafetyRatioRm(prisma, body, actorEmail);
 
-export const finalize = async (data: Required<Pick<RequestForecastRmDTO, "month" | "year">>, actorEmail: string): Promise<ResponseForecastRmCountDTO> =>
+export const finalize = async (
+  data: Required<Pick<RequestForecastRmDTO, "month" | "year">>,
+  actorEmail: string,
+): Promise<ResponseForecastRmCountDTO> =>
   finalizeForecastRmPeriod(prisma, data, actorEmail);
 
-export const deleteByPeriod = async (data: Required<Pick<QueryForecastRmDTO, "month" | "year">>, actorEmail: string): Promise<ResponseForecastRmResetDTO> =>
+export const deleteByPeriod = async (
+  data: Required<Pick<QueryForecastRmDTO, "month" | "year">>,
+  actorEmail: string,
+): Promise<ResponseForecastRmResetDTO> =>
   deleteForecastRmByPeriod(prisma, data, actorEmail);
 
-export const resetByRm = async (rm_slug: string, month: number, year: number, actorEmail: string): Promise<ResponseForecastRmResetDTO> =>
+export const resetByRm = async (
+  rm_slug: string,
+  month: number,
+  year: number,
+  actorEmail: string,
+): Promise<ResponseForecastRmResetDTO> =>
   resetForecastRmByRm(prisma, rm_slug, month, year, actorEmail);
 
-export const bulkReset = async (rm_slugs: string[], month: number, year: number, actorEmail: string): Promise<ResponseForecastRmResetDTO> =>
+export const bulkReset = async (
+  rm_slugs: string[],
+  month: number,
+  year: number,
+  actorEmail: string,
+): Promise<ResponseForecastRmResetDTO> =>
   bulkResetForecastRm(prisma, rm_slugs, month, year, actorEmail);
 ```
 
@@ -2331,7 +2976,11 @@ import { sendSuccess } from "../../../../lib/api.response.js";
 import { getValidated } from "../../../../lib/validator.js";
 import { logActivity } from "../../../../lib/activity-logger.js";
 import * as rmForecastService from "./rm-forecast.service.js";
-import type { RequestForecastRmDTO, QueryForecastRmDTO, ParamForecastRmDTO } from "./rm-forecast.schema.js";
+import type {
+  RequestForecastRmDTO,
+  QueryForecastRmDTO,
+  ParamForecastRmDTO,
+} from "./rm-forecast.schema.js";
 import type { RequestUser } from "../../../../types/index.js";
 
 export const listHandler = async (c: Context) => {
@@ -2341,59 +2990,114 @@ export const listHandler = async (c: Context) => {
 
 export const detailHandler = async (c: Context) => {
   const { rm_slug } = getValidated<ParamForecastRmDTO>(c, "param");
-  const q = getValidated<Required<Pick<QueryForecastRmDTO, "month" | "year">> & Pick<QueryForecastRmDTO, "horizon">>(c, "query");
-  const result = await rmForecastService.detail(rm_slug, Number(q.month), Number(q.year), q.horizon !== undefined ? Number(q.horizon) : undefined);
+  const q = getValidated<
+    Required<Pick<QueryForecastRmDTO, "month" | "year">> &
+      Pick<QueryForecastRmDTO, "horizon">
+  >(c, "query");
+  const result = await rmForecastService.detail(
+    rm_slug,
+    Number(q.month),
+    Number(q.year),
+    q.horizon !== undefined ? Number(q.horizon) : undefined,
+  );
   return sendSuccess(c, result, 200);
 };
 
 export const manualUpdateHandler = async (c: Context) => {
   const body = getValidated<
-    Required<Pick<RequestForecastRmDTO, "rm_slug" | "month" | "year">> & Pick<RequestForecastRmDTO, "final_forecast" | "additional_ratio">
+    Required<Pick<RequestForecastRmDTO, "rm_slug" | "month" | "year">> &
+      Pick<RequestForecastRmDTO, "final_forecast" | "additional_ratio">
   >(c, "json");
   const actorEmail = (c.get("user") as RequestUser).email;
   const result = await rmForecastService.updateManual(body, actorEmail);
-  await logActivity(c, "UPDATE", `Forecast RM Manual Update: RM ${body.rm_slug} untuk ${body.month}/${body.year}`);
+  await logActivity(
+    c,
+    "UPDATE",
+    `Forecast RM Manual Update: RM ${body.rm_slug} untuk ${body.month}/${body.year}`,
+  );
   return sendSuccess(c, result, 200);
 };
 
 export const safetyRatioHandler = async (c: Context) => {
-  const body = getValidated<Required<Pick<RequestForecastRmDTO, "rm_slug" | "month" | "year" | "add_ss_ratio">>>(c, "json");
+  const body = getValidated<
+    Required<
+      Pick<RequestForecastRmDTO, "rm_slug" | "month" | "year" | "add_ss_ratio">
+    >
+  >(c, "json");
   const actorEmail = (c.get("user") as RequestUser).email;
   const result = await rmForecastService.upsertSafetyRatio(body, actorEmail);
-  await logActivity(c, "UPDATE", `Forecast RM %SAFETY: RM ${body.rm_slug} -> ${body.add_ss_ratio}%`);
+  await logActivity(
+    c,
+    "UPDATE",
+    `Forecast RM %SAFETY: RM ${body.rm_slug} -> ${body.add_ss_ratio}%`,
+  );
   return sendSuccess(c, result, 200);
 };
 
 export const finalizeHandler = async (c: Context) => {
-  const body = getValidated<Required<Pick<RequestForecastRmDTO, "month" | "year">>>(c, "json");
+  const body = getValidated<
+    Required<Pick<RequestForecastRmDTO, "month" | "year">>
+  >(c, "json");
   const actorEmail = (c.get("user") as RequestUser).email;
   const result = await rmForecastService.finalize(body, actorEmail);
-  await logActivity(c, "UPDATE", `Forecast RM Finalize: ${result.count} record(s) untuk ${body.month}/${body.year}`);
+  await logActivity(
+    c,
+    "UPDATE",
+    `Forecast RM Finalize: ${result.count} record(s) untuk ${body.month}/${body.year}`,
+  );
   return sendSuccess(c, result, 200);
 };
 
 export const deleteByPeriodHandler = async (c: Context) => {
-  const query = getValidated<Required<Pick<QueryForecastRmDTO, "month" | "year">>>(c, "query");
+  const query = getValidated<
+    Required<Pick<QueryForecastRmDTO, "month" | "year">>
+  >(c, "query");
   const actorEmail = (c.get("user") as RequestUser).email;
   const result = await rmForecastService.deleteByPeriod(query, actorEmail);
-  await logActivity(c, "DELETE", `Forecast RM Delete Period: ${query.month}/${query.year}`);
+  await logActivity(
+    c,
+    "DELETE",
+    `Forecast RM Delete Period: ${query.month}/${query.year}`,
+  );
   return sendSuccess(c, result, 200);
 };
 
 export const resetHandler = async (c: Context) => {
   const { rm_slug } = getValidated<ParamForecastRmDTO>(c, "param");
-  const { month, year } = getValidated<Required<Pick<QueryForecastRmDTO, "month" | "year">>>(c, "query");
+  const { month, year } = getValidated<
+    Required<Pick<QueryForecastRmDTO, "month" | "year">>
+  >(c, "query");
   const actorEmail = (c.get("user") as RequestUser).email;
-  const result = await rmForecastService.resetByRm(rm_slug, Number(month), Number(year), actorEmail);
-  await logActivity(c, "DELETE", `Forecast RM Reset RM: ${rm_slug} untuk ${month}/${year}`);
+  const result = await rmForecastService.resetByRm(
+    rm_slug,
+    Number(month),
+    Number(year),
+    actorEmail,
+  );
+  await logActivity(
+    c,
+    "DELETE",
+    `Forecast RM Reset RM: ${rm_slug} untuk ${month}/${year}`,
+  );
   return sendSuccess(c, result, 200);
 };
 
 export const bulkResetHandler = async (c: Context) => {
-  const body = getValidated<Required<Pick<RequestForecastRmDTO, "rm_slugs" | "month" | "year">>>(c, "json");
+  const body = getValidated<
+    Required<Pick<RequestForecastRmDTO, "rm_slugs" | "month" | "year">>
+  >(c, "json");
   const actorEmail = (c.get("user") as RequestUser).email;
-  const result = await rmForecastService.bulkReset(body.rm_slugs, Number(body.month), Number(body.year), actorEmail);
-  await logActivity(c, "DELETE", `Forecast RM Bulk Reset: ${body.rm_slugs.length} RM untuk ${body.month}/${body.year}`);
+  const result = await rmForecastService.bulkReset(
+    body.rm_slugs,
+    Number(body.month),
+    Number(body.year),
+    actorEmail,
+  );
+  await logActivity(
+    c,
+    "DELETE",
+    `Forecast RM Bulk Reset: ${body.rm_slugs.length} RM untuk ${body.month}/${body.year}`,
+  );
   return sendSuccess(c, result, 200);
 };
 ```
@@ -2405,10 +3109,20 @@ export const bulkResetHandler = async (c: Context) => {
 import { Hono } from "hono";
 import { requirePerm } from "../../../../middleware/permission.js";
 import { validate } from "../../../../lib/validator.js";
-import { RequestForecastRmSchema, QueryForecastRmSchema, ParamForecastRmSchema } from "@erp/shared/forecast/rm";
 import {
-  listHandler, detailHandler, manualUpdateHandler, safetyRatioHandler,
-  finalizeHandler, deleteByPeriodHandler, resetHandler, bulkResetHandler,
+  RequestForecastRmSchema,
+  QueryForecastRmSchema,
+  ParamForecastRmSchema,
+} from "@erp/shared/forecast/rm";
+import {
+  listHandler,
+  detailHandler,
+  manualUpdateHandler,
+  safetyRatioHandler,
+  finalizeHandler,
+  deleteByPeriodHandler,
+  resetHandler,
+  bulkResetHandler,
 } from "./rm-forecast.controller.js";
 import type { RequestUser } from "../../../../types/index.js";
 import runRmRoute from "./run/run.route.js";
@@ -2422,55 +3136,110 @@ rmForecastRoute.patch(
   requirePerm("forecast:rm:adjust"),
   validate(
     "json",
-    RequestForecastRmSchema
-      .pick({ rm_slug: true, month: true, year: true, final_forecast: true, additional_ratio: true })
+    RequestForecastRmSchema.pick({
+      rm_slug: true,
+      month: true,
+      year: true,
+      final_forecast: true,
+      additional_ratio: true,
+    })
       .required({ rm_slug: true, month: true, year: true })
-      .refine((body) => (body.final_forecast === undefined) !== (body.additional_ratio === undefined), {
-        message: "Isi tepat satu dari final_forecast atau additional_ratio",
-      }),
+      .refine(
+        (body) =>
+          (body.final_forecast === undefined) !==
+          (body.additional_ratio === undefined),
+        {
+          message: "Isi tepat satu dari final_forecast atau additional_ratio",
+        },
+      ),
   ),
   manualUpdateHandler,
 );
 rmForecastRoute.patch(
   "/safety-ratio",
   requirePerm("forecast:rm:adjust"),
-  validate("json", RequestForecastRmSchema.pick({ rm_slug: true, month: true, year: true, add_ss_ratio: true }).required({ rm_slug: true, month: true, year: true, add_ss_ratio: true })),
+  validate(
+    "json",
+    RequestForecastRmSchema.pick({
+      rm_slug: true,
+      month: true,
+      year: true,
+      add_ss_ratio: true,
+    }).required({ rm_slug: true, month: true, year: true, add_ss_ratio: true }),
+  ),
   safetyRatioHandler,
 );
 rmForecastRoute.patch(
   "/finalize",
   requirePerm("forecast:rm:finalize"),
-  validate("json", RequestForecastRmSchema.pick({ month: true, year: true }).required({ month: true, year: true })),
+  validate(
+    "json",
+    RequestForecastRmSchema.pick({ month: true, year: true }).required({
+      month: true,
+      year: true,
+    }),
+  ),
   finalizeHandler,
 );
 rmForecastRoute.delete(
   "/period",
   requirePerm("forecast:rm:finalize"),
-  validate("query", QueryForecastRmSchema.pick({ month: true, year: true }).required({ month: true, year: true })),
+  validate(
+    "query",
+    QueryForecastRmSchema.pick({ month: true, year: true }).required({
+      month: true,
+      year: true,
+    }),
+  ),
   deleteByPeriodHandler,
 );
 rmForecastRoute.patch(
   "/bulk-reset",
   requirePerm("forecast:rm:adjust"),
-  validate("json", RequestForecastRmSchema.pick({ rm_slugs: true, month: true, year: true }).required({ rm_slugs: true, month: true, year: true })),
+  validate(
+    "json",
+    RequestForecastRmSchema.pick({
+      rm_slugs: true,
+      month: true,
+      year: true,
+    }).required({ rm_slugs: true, month: true, year: true }),
+  ),
   bulkResetHandler,
 );
 rmForecastRoute.delete(
   "/reset/:rm_slug",
   requirePerm("forecast:rm:adjust"),
   validate("param", ParamForecastRmSchema),
-  validate("query", QueryForecastRmSchema.pick({ month: true, year: true }).required({ month: true, year: true })),
+  validate(
+    "query",
+    QueryForecastRmSchema.pick({ month: true, year: true }).required({
+      month: true,
+      year: true,
+    }),
+  ),
   resetHandler,
 );
 
-rmForecastRoute.get("/", requirePerm("forecast:rm:read"), validate("query", QueryForecastRmSchema), listHandler);
+rmForecastRoute.get(
+  "/",
+  requirePerm("forecast:rm:read"),
+  validate("query", QueryForecastRmSchema),
+  listHandler,
+);
 
 // Parameterized route last
 rmForecastRoute.get(
   "/:rm_slug",
   requirePerm("forecast:rm:read"),
   validate("param", ParamForecastRmSchema),
-  validate("query", QueryForecastRmSchema.pick({ month: true, year: true, horizon: true }).required({ month: true, year: true })),
+  validate(
+    "query",
+    QueryForecastRmSchema.pick({
+      month: true,
+      year: true,
+      horizon: true,
+    }).required({ month: true, year: true }),
+  ),
   detailHandler,
 );
 
@@ -2498,6 +3267,7 @@ git commit -m "feat(forecast): tambah service/controller/route Forecast RM"
 **REQUIRED SKILL:** `backend-service` (queue/worker), `backend-controller-routes` (route/controller)
 
 **Files:**
+
 - Create: `apps/api/src/modules/application/forecast/rm/run/run.schema.ts`
 - Create: `apps/api/src/modules/application/forecast/rm/run/queue/run.queue.ts`
 - Create: `apps/api/src/modules/application/forecast/rm/run/queue/run.worker.ts`
@@ -2522,14 +3292,20 @@ In `apps/api/src/config/queue.ts`, add to `QUEUES` after `FORECAST_RUN`:
 ```ts
 // apps/api/src/modules/application/forecast/rm/run/run.schema.ts
 import { z } from "zod";
-import { RequestForecastRmSchema, ResponseForecastRmRunSchema, type ResponseForecastRmRunDTO } from "@erp/shared/forecast/rm";
+import {
+  RequestForecastRmSchema,
+  ResponseForecastRmRunSchema,
+  type ResponseForecastRmRunDTO,
+} from "@erp/shared/forecast/rm";
 
 export const ForecastRmRunJobPayloadSchema = z.object({
   request: RequestForecastRmSchema,
   actorEmail: z.string().email(),
   lockToken: z.string().optional(),
 });
-export type ForecastRmRunJobPayloadDTO = z.infer<typeof ForecastRmRunJobPayloadSchema>;
+export type ForecastRmRunJobPayloadDTO = z.infer<
+  typeof ForecastRmRunJobPayloadSchema
+>;
 
 export const ForecastRmRunJobResultSchema = ResponseForecastRmRunSchema;
 export type ForecastRmRunJobResultDTO = ResponseForecastRmRunDTO;
@@ -2551,7 +3327,10 @@ export const GLOBAL_FORECAST_RM_RUN_LOCK_KEY = "forecast:rm:run:global:lock";
 let queue: Queue<ForecastRmRunJobPayloadDTO> | undefined;
 
 export function getForecastRmRunQueue(): Queue<ForecastRmRunJobPayloadDTO> {
-  if (!queue) queue = new Queue<ForecastRmRunJobPayloadDTO>(QUEUES.RM_FORECAST_RUN, { connection: bullConnection });
+  if (!queue)
+    queue = new Queue<ForecastRmRunJobPayloadDTO>(QUEUES.RM_FORECAST_RUN, {
+      connection: bullConnection,
+    });
   return queue;
 }
 
@@ -2570,8 +3349,12 @@ export async function releaseRmGlobalLock(token: string): Promise<boolean> {
   return result === 1;
 }
 
-export async function enqueueForecastRmRun(payload: ForecastRmRunJobPayloadDTO): Promise<string> {
-  const jobId = payload.request.rm_slug ? randomUUID() : GLOBAL_FORECAST_RM_RUN_JOB_ID;
+export async function enqueueForecastRmRun(
+  payload: ForecastRmRunJobPayloadDTO,
+): Promise<string> {
+  const jobId = payload.request.rm_slug
+    ? randomUUID()
+    : GLOBAL_FORECAST_RM_RUN_JOB_ID;
   await getForecastRmRunQueue().add("forecast-rm-run", payload, {
     jobId,
     attempts: 3,
@@ -2591,40 +3374,71 @@ import { Worker, type Job } from "bullmq";
 import { bullConnection, QUEUES } from "../../../../../../config/queue.js";
 import { logActivityFor } from "../../../../../../lib/activity-logger.js";
 import * as rmForecastService from "../../rm-forecast.service.js";
-import { ForecastRmRunJobPayloadSchema, type ForecastRmRunJobPayloadDTO, type ForecastRmRunJobResultDTO } from "../run.schema.js";
+import {
+  ForecastRmRunJobPayloadSchema,
+  type ForecastRmRunJobPayloadDTO,
+  type ForecastRmRunJobResultDTO,
+} from "../run.schema.js";
 import { RequestForecastRmSchema } from "@erp/shared/forecast/rm";
 import { releaseRmGlobalLock } from "./run.queue.js";
 
-type ForecastRmRunJob = Pick<Job<ForecastRmRunJobPayloadDTO>, "data" | "updateProgress"> &
+type ForecastRmRunJob = Pick<
+  Job<ForecastRmRunJobPayloadDTO>,
+  "data" | "updateProgress"
+> &
   Partial<Pick<Job<ForecastRmRunJobPayloadDTO>, "attemptsMade" | "opts">>;
 
 export const FORECAST_RM_RUN_LOCK_DURATION_MS = 180_000;
 
-export async function processForecastRmRunJob(job: ForecastRmRunJob): Promise<ForecastRmRunJobResultDTO> {
+export async function processForecastRmRunJob(
+  job: ForecastRmRunJob,
+): Promise<ForecastRmRunJobResultDTO> {
   const payload = ForecastRmRunJobPayloadSchema.parse(job.data);
   try {
     const request = RequestForecastRmSchema.pick({
-      rm_slug: true, start_month: true, start_year: true, horizon: true, model_used: true,
-    }).required({ start_month: true, start_year: true }).parse(payload.request);
+      rm_slug: true,
+      start_month: true,
+      start_year: true,
+      horizon: true,
+      model_used: true,
+    })
+      .required({ start_month: true, start_year: true })
+      .parse(payload.request);
     const result = await rmForecastService.run(request, payload.actorEmail);
-    await job.updateProgress({ processed_rm_count: result.processed_rm_count, processed_record_count: result.processed_record_count });
-    await logActivityFor(payload.actorEmail, "CREATE", `Forecast RM Run: ${result.processed_record_count} record(s) untuk ${payload.request.start_month}/${payload.request.start_year}`);
-    if (!payload.request.rm_slug && payload.lockToken) await releaseRmGlobalLock(payload.lockToken);
+    await job.updateProgress({
+      processed_rm_count: result.processed_rm_count,
+      processed_record_count: result.processed_record_count,
+    });
+    await logActivityFor(
+      payload.actorEmail,
+      "CREATE",
+      `Forecast RM Run: ${result.processed_record_count} record(s) untuk ${payload.request.start_month}/${payload.request.start_year}`,
+    );
+    if (!payload.request.rm_slug && payload.lockToken)
+      await releaseRmGlobalLock(payload.lockToken);
     return result;
   } catch (error) {
     const attempts = job.opts?.attempts ?? 1;
     const isFinalAttempt = (job.attemptsMade ?? 0) + 1 >= attempts;
-    if (!payload.request.rm_slug && isFinalAttempt && payload.lockToken) await releaseRmGlobalLock(payload.lockToken);
+    if (!payload.request.rm_slug && isFinalAttempt && payload.lockToken)
+      await releaseRmGlobalLock(payload.lockToken);
     throw error;
   }
 }
 
-export function createForecastRmRunWorker(): Worker<ForecastRmRunJobPayloadDTO, ForecastRmRunJobResultDTO> {
-  return new Worker<ForecastRmRunJobPayloadDTO, ForecastRmRunJobResultDTO>(QUEUES.RM_FORECAST_RUN, processForecastRmRunJob, {
-    connection: bullConnection,
-    concurrency: 1,
-    lockDuration: FORECAST_RM_RUN_LOCK_DURATION_MS,
-  });
+export function createForecastRmRunWorker(): Worker<
+  ForecastRmRunJobPayloadDTO,
+  ForecastRmRunJobResultDTO
+> {
+  return new Worker<ForecastRmRunJobPayloadDTO, ForecastRmRunJobResultDTO>(
+    QUEUES.RM_FORECAST_RUN,
+    processForecastRmRunJob,
+    {
+      connection: bullConnection,
+      concurrency: 1,
+      lockDuration: FORECAST_RM_RUN_LOCK_DURATION_MS,
+    },
+  );
 }
 ```
 
@@ -2635,7 +3449,10 @@ export function createForecastRmRunWorker(): Worker<ForecastRmRunJobPayloadDTO, 
 import { randomUUID } from "node:crypto";
 import { ConflictError, NotFoundError } from "../../../../../lib/errors.js";
 import { redisClient } from "../../../../../config/redis.js";
-import { ForecastRmRunJobPayloadSchema, ForecastRmRunJobResultSchema } from "./run.schema.js";
+import {
+  ForecastRmRunJobPayloadSchema,
+  ForecastRmRunJobResultSchema,
+} from "./run.schema.js";
 import { z } from "zod";
 import {
   RequestForecastRmSchema,
@@ -2655,21 +3472,43 @@ export { GLOBAL_FORECAST_RM_RUN_LOCK_KEY } from "./queue/run.queue.js";
 const EMPTY_PROGRESS = { processed_rm_count: 0, processed_record_count: 0 };
 
 export async function enqueue(
-  request: Pick<z.infer<typeof RequestForecastRmSchema>, "rm_slug" | "horizon" | "model_used"> &
-    Required<Pick<z.infer<typeof RequestForecastRmSchema>, "start_month" | "start_year">>,
+  request: Pick<
+    z.infer<typeof RequestForecastRmSchema>,
+    "rm_slug" | "horizon" | "model_used"
+  > &
+    Required<
+      Pick<
+        z.infer<typeof RequestForecastRmSchema>,
+        "start_month" | "start_year"
+      >
+    >,
   actorEmail: string,
 ): Promise<ResponseForecastRmRunEnqueueDTO> {
-  const parsedRequest = RequestForecastRmSchema
-    .pick({ rm_slug: true, horizon: true, model_used: true, start_month: true, start_year: true })
+  const parsedRequest = RequestForecastRmSchema.pick({
+    rm_slug: true,
+    horizon: true,
+    model_used: true,
+    start_month: true,
+    start_year: true,
+  })
     .required({ start_month: true, start_year: true })
     .parse(request);
 
   let lockToken: string | undefined;
   if (!parsedRequest.rm_slug) {
     lockToken = randomUUID();
-    const locked = await redisClient.set(GLOBAL_FORECAST_RM_RUN_LOCK_KEY, lockToken, "EX", 3600, "NX");
-    if (!locked) throw new ConflictError("Global forecast RM run sedang berjalan");
-    const existing = await getForecastRmRunQueue().getJob(GLOBAL_FORECAST_RM_RUN_JOB_ID);
+    const locked = await redisClient.set(
+      GLOBAL_FORECAST_RM_RUN_LOCK_KEY,
+      lockToken,
+      "EX",
+      3600,
+      "NX",
+    );
+    if (!locked)
+      throw new ConflictError("Global forecast RM run sedang berjalan");
+    const existing = await getForecastRmRunQueue().getJob(
+      GLOBAL_FORECAST_RM_RUN_JOB_ID,
+    );
     if (existing) {
       const state = await existing.getState();
       if (["waiting", "active", "delayed", "prioritized"].includes(state)) {
@@ -2681,7 +3520,11 @@ export async function enqueue(
   }
 
   try {
-    const jobId = await enqueueForecastRmRun({ request: parsedRequest, actorEmail, lockToken });
+    const jobId = await enqueueForecastRmRun({
+      request: parsedRequest,
+      actorEmail,
+      lockToken,
+    });
     return { jobId, state: "queued" };
   } catch (error) {
     if (lockToken) await releaseRmGlobalLock(lockToken);
@@ -2689,20 +3532,40 @@ export async function enqueue(
   }
 }
 
-export async function getStatus(jobId: string, actorEmail: string): Promise<ResponseForecastRmRunStatusDTO> {
+export async function getStatus(
+  jobId: string,
+  actorEmail: string,
+): Promise<ResponseForecastRmRunStatusDTO> {
   const job = await getForecastRmRunQueue().getJob(jobId);
   if (!job) throw new NotFoundError("Job forecast RM tidak ditemukan");
   const payload = ForecastRmRunJobPayloadSchema.safeParse(job.data);
-  if (!payload.success || payload.data.actorEmail !== actorEmail) throw new NotFoundError("Job forecast RM tidak ditemukan");
+  if (!payload.success || payload.data.actorEmail !== actorEmail)
+    throw new NotFoundError("Job forecast RM tidak ditemukan");
 
   const rawState = await job.getState();
-  const state = rawState === "completed" ? "completed" : rawState === "failed" ? "failed" : rawState === "active" ? "active" : "queued";
+  const state =
+    rawState === "completed"
+      ? "completed"
+      : rawState === "failed"
+        ? "failed"
+        : rawState === "active"
+          ? "active"
+          : "queued";
   const rawProgress = job.progress;
-  const progressRecord = typeof rawProgress === "object" && rawProgress !== null ? (rawProgress as Record<string, unknown>) : null;
+  const progressRecord =
+    typeof rawProgress === "object" && rawProgress !== null
+      ? (rawProgress as Record<string, unknown>)
+      : null;
   const progress = progressRecord
     ? {
-        processed_rm_count: typeof progressRecord.processed_rm_count === "number" ? progressRecord.processed_rm_count : 0,
-        processed_record_count: typeof progressRecord.processed_record_count === "number" ? progressRecord.processed_record_count : 0,
+        processed_rm_count:
+          typeof progressRecord.processed_rm_count === "number"
+            ? progressRecord.processed_rm_count
+            : 0,
+        processed_record_count:
+          typeof progressRecord.processed_record_count === "number"
+            ? progressRecord.processed_record_count
+            : 0,
       }
     : EMPTY_PROGRESS;
   const result = ForecastRmRunJobResultSchema.safeParse(job.returnvalue);
@@ -2712,7 +3575,9 @@ export async function getStatus(jobId: string, actorEmail: string): Promise<Resp
     state,
     progress,
     ...(state === "completed" && result.success && { result: result.data }),
-    ...(state === "failed" && { error: "Forecast RM run gagal. Periksa log worker untuk detail." }),
+    ...(state === "failed" && {
+      error: "Forecast RM run gagal. Periksa log worker untuk detail.",
+    }),
   };
 }
 ```
@@ -2731,8 +3596,16 @@ import * as runService from "./run.service.js";
 
 export async function enqueueHandler(c: Context) {
   const body = getValidated<
-    Pick<z.infer<typeof RequestForecastRmSchema>, "rm_slug" | "horizon" | "model_used"> &
-      Required<Pick<z.infer<typeof RequestForecastRmSchema>, "start_month" | "start_year">>
+    Pick<
+      z.infer<typeof RequestForecastRmSchema>,
+      "rm_slug" | "horizon" | "model_used"
+    > &
+      Required<
+        Pick<
+          z.infer<typeof RequestForecastRmSchema>,
+          "start_month" | "start_year"
+        >
+      >
   >(c, "json");
   const actorEmail = (c.get("user") as RequestUser).email;
   const result = await runService.enqueue(body, actorEmail);
@@ -2763,10 +3636,24 @@ const runRmRoute = new Hono<{ Variables: { user: RequestUser } }>();
 runRmRoute.post(
   "/",
   requirePerm("forecast:rm:run"),
-  validate("json", RequestForecastRmSchema.pick({ rm_slug: true, start_month: true, start_year: true, horizon: true, model_used: true }).required({ start_month: true, start_year: true })),
+  validate(
+    "json",
+    RequestForecastRmSchema.pick({
+      rm_slug: true,
+      start_month: true,
+      start_year: true,
+      horizon: true,
+      model_used: true,
+    }).required({ start_month: true, start_year: true }),
+  ),
   enqueueHandler,
 );
-runRmRoute.get("/:jobId", requirePerm("forecast:rm:run"), validate("param", z.object({ jobId: z.string().trim().min(1).max(150) })), statusHandler);
+runRmRoute.get(
+  "/:jobId",
+  requirePerm("forecast:rm:run"),
+  validate("param", z.object({ jobId: z.string().trim().min(1).max(150) })),
+  statusHandler,
+);
 
 export default runRmRoute;
 ```
@@ -2776,7 +3663,7 @@ export default runRmRoute;
 In `apps/api/src/worker.ts`, add an import after `createForecastRunWorker`:
 
 ```ts
-import { createForecastRmRunWorker } from './modules/application/forecast/rm/run/queue/run.worker.js';
+import { createForecastRmRunWorker } from "./modules/application/forecast/rm/run/queue/run.worker.js";
 ```
 
 Find the line `attachWorkerLogging(QUEUES.FORECAST_RUN, createForecastRunWorker());` and add immediately after it:
@@ -2804,6 +3691,7 @@ git commit -m "feat(forecast): tambah async run queue (BullMQ) Forecast RM"
 **REQUIRED SKILL:** `backend-controller-routes`
 
 **Files:**
+
 - Modify: `apps/api/src/modules/application/forecast/forecast.route.ts`
 
 - [ ] **Step 1: Add the mount**
@@ -2846,6 +3734,7 @@ git commit -m "feat(forecast): mount /forecast/rm di bawah forecast router"
 **REQUIRED SKILL:** `backend-service`, `rbac-permissions` (field-level `hasPerm` gating)
 
 **Files:**
+
 - Modify: `apps/api/src/modules/application/inventory/rm/rm.service.ts`
 - Modify: `apps/api/src/modules/application/inventory/rm/rm.controller.ts`
 - Test: `apps/api/src/test/inventory/rm/rm.forecast-param.test.ts`
@@ -2861,27 +3750,53 @@ import * as rmService from "../../../modules/application/inventory/rm/rm.service
 const ACTOR = "rm-forecast-param@test.local";
 
 afterEach(async () => {
-  const rms = await prisma.rawMaterial.findMany({ where: { updated_by: ACTOR }, select: { id: true } });
-  await prisma.rawMaterialForecastParam.deleteMany({ where: { rm_id: { in: rms.map((r) => r.id) } } });
+  const rms = await prisma.rawMaterial.findMany({
+    where: { updated_by: ACTOR },
+    select: { id: true },
+  });
+  await prisma.rawMaterialForecastParam.deleteMany({
+    where: { rm_id: { in: rms.map((r) => r.id) } },
+  });
   await prisma.rawMaterial.deleteMany({ where: { updated_by: ACTOR } });
 });
 
 describe("RM z_value forecast param", () => {
   test("create() persists a RawMaterialForecastParam row when z_value is given", async () => {
-    const created = await rmService.create({ name: "Kain Uji Z", unit: "Meter", z_value: 1.8 }, ACTOR);
+    const created = await rmService.create(
+      { name: "Kain Uji Z", unit: "Meter", z_value: 1.8 },
+      ACTOR,
+    );
     expect(created.z_value).toBe(1.8);
-    const param = await prisma.rawMaterialForecastParam.findUnique({ where: { rm_id: (await prisma.rawMaterial.findUniqueOrThrow({ where: { slug: created.slug } })).id } });
+    const param = await prisma.rawMaterialForecastParam.findUnique({
+      where: {
+        rm_id: (
+          await prisma.rawMaterial.findUniqueOrThrow({
+            where: { slug: created.slug },
+          })
+        ).id,
+      },
+    });
     expect(Number(param?.z_value)).toBe(1.8);
   });
 
   test("create() without z_value leaves the response z_value null and creates no param row", async () => {
-    const created = await rmService.create({ name: "Kain Uji Tanpa Z", unit: "Meter" }, ACTOR);
+    const created = await rmService.create(
+      { name: "Kain Uji Tanpa Z", unit: "Meter" },
+      ACTOR,
+    );
     expect(created.z_value).toBeNull();
   });
 
   test("update() upserts z_value on an existing RM", async () => {
-    const created = await rmService.create({ name: "Kain Uji Update Z", unit: "Meter" }, ACTOR);
-    const updated = await rmService.update(created.slug, { z_value: 2.0 }, ACTOR);
+    const created = await rmService.create(
+      { name: "Kain Uji Update Z", unit: "Meter" },
+      ACTOR,
+    );
+    const updated = await rmService.update(
+      created.slug,
+      { z_value: 2.0 },
+      ACTOR,
+    );
     expect(updated.z_value).toBe(2.0);
   });
 });
@@ -2916,21 +3831,17 @@ Add `z_value` to `mapResponse` (after `is_can_forecast`):
 In `create()`, after the `tx.rawMaterial.create({...})` call and before `if (data.suppliers?.length)`:
 
 ```ts
-        if (data.z_value != null) {
-            await tx.rawMaterialForecastParam.create({
-                data: { rm_id: created.id, z_value: Number(data.z_value) },
-            });
-        }
+if (data.z_value != null) {
+  await tx.rawMaterialForecastParam.create({
+    data: { rm_id: created.id, z_value: Number(data.z_value) },
+  });
+}
 ```
 
 In `update()`, destructure `z_value` out alongside the existing destructured fields:
 
 ```ts
-    const {
-        size: _unusedSize,
-        z_value,
-        ...rest
-    } = data;
+const { size: _unusedSize, z_value, ...rest } = data;
 ```
 
 (Adjust to the actual existing destructure in `update()` — RM's `update()` does not currently destructure anything out before the `tx.rawMaterial.update` call, unlike FG's. Add a plain `const { z_value, ...fields } = data;` at the top of `update()` and use `fields` wherever `data` was previously spread into the plain-field update block — do **not** let `z_value` leak into `tx.rawMaterial.update({ data: {...} })`, since `RawMaterial` has no `z_value` column.)
@@ -2938,13 +3849,16 @@ In `update()`, destructure `z_value` out alongside the existing destructured fie
 After the `tx.rawMaterial.update({...})` call and before `if (data.suppliers !== undefined)`:
 
 ```ts
-            if (z_value !== undefined) {
-                await tx.rawMaterialForecastParam.upsert({
-                    where: { rm_id: existing.id },
-                    update: { z_value: z_value != null ? Number(z_value) : null },
-                    create: { rm_id: existing.id, z_value: z_value != null ? Number(z_value) : null },
-                });
-            }
+if (z_value !== undefined) {
+  await tx.rawMaterialForecastParam.upsert({
+    where: { rm_id: existing.id },
+    update: { z_value: z_value != null ? Number(z_value) : null },
+    create: {
+      rm_id: existing.id,
+      z_value: z_value != null ? Number(z_value) : null,
+    },
+  });
+}
 ```
 
 - [ ] **Step 4: Field-level read gate in the controller**
@@ -2954,9 +3868,12 @@ In `apps/api/src/modules/application/inventory/rm/rm.controller.ts`, add the sam
 ```ts
 import { getValidated, hasPerm } from "../../../../lib/validator.js";
 
-const stripForecastParam = (item: ResponseRMDTO, can: boolean): ResponseRMDTO => ({
-    ...item,
-    z_value: can ? item.z_value : null,
+const stripForecastParam = (
+  item: ResponseRMDTO,
+  can: boolean,
+): ResponseRMDTO => ({
+  ...item,
+  z_value: can ? item.z_value : null,
 });
 ```
 
@@ -2964,16 +3881,24 @@ Apply it in `listHandler` and `detailHandler`:
 
 ```ts
 export const listHandler = async (c: Context) => {
-    const query = getValidated<QueryRMDTO>(c, "query");
-    const can = hasPerm(c, "inventory:rm-forecast:read");
-    const data = await rmService.list(query);
-    return sendSuccess(c, { ...data, items: data.items.map((item) => stripForecastParam(item, can)) }, 200);
+  const query = getValidated<QueryRMDTO>(c, "query");
+  const can = hasPerm(c, "inventory:rm-forecast:read");
+  const data = await rmService.list(query);
+  return sendSuccess(
+    c,
+    { ...data, items: data.items.map((item) => stripForecastParam(item, can)) },
+    200,
+  );
 };
 
 export const detailHandler = async (c: Context) => {
-    const { slug } = getValidated<ParamRMDTO>(c, "param");
-    const can = hasPerm(c, "inventory:rm-forecast:read");
-    return sendSuccess(c, stripForecastParam(await rmService.detail(slug), can), 200);
+  const { slug } = getValidated<ParamRMDTO>(c, "param");
+  const can = hasPerm(c, "inventory:rm-forecast:read");
+  return sendSuccess(
+    c,
+    stripForecastParam(await rmService.detail(slug), can),
+    200,
+  );
 };
 ```
 
@@ -3005,6 +3930,7 @@ git commit -m "feat(inventory): tambah z_value forecast param ke RM master data,
 **REQUIRED SKILL:** `backend-testing`
 
 **Files:**
+
 - Create: `apps/api/src/test/forecast/rm/rm-forecast.routes.test.ts`
 
 Mirrors `forecast.routes.test.ts` structure exactly (Global Constraint reference: same fixture-seeding/cleanup pattern, same auth-matrix-driven 401/403 loop). Seeds `RawMaterial` + `RMIssuance` + a preferred `SupplierMaterial` (Task 8's `NO_PREFERRED_SUPPLIER` skip means fixtures without one will never produce a run result) instead of `FinishGood`/`FGIssuance`.
@@ -3013,7 +3939,14 @@ Mirrors `forecast.routes.test.ts` structure exactly (Global Constraint reference
 
 ```ts
 // apps/api/src/test/forecast/rm/rm-forecast.routes.test.ts
-import { describe, test, expect, beforeAll, beforeEach, afterEach } from "bun:test";
+import {
+  describe,
+  test,
+  expect,
+  beforeAll,
+  beforeEach,
+  afterEach,
+} from "bun:test";
 import app from "../../../app.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import prisma from "../../../config/prisma.js";
@@ -3024,7 +3957,10 @@ import {
   ResponseForecastRmRunEnqueueSchema,
 } from "@erp/shared/forecast/rm";
 import { z } from "zod";
-import { GLOBAL_FORECAST_RM_RUN_LOCK_KEY, getForecastRmRunQueue } from "../../../modules/application/forecast/rm/run/queue/run.queue.js";
+import {
+  GLOBAL_FORECAST_RM_RUN_LOCK_KEY,
+  getForecastRmRunQueue,
+} from "../../../modules/application/forecast/rm/run/queue/run.queue.js";
 import { redisClient } from "../../../config/redis.js";
 
 let superToken: string;
@@ -3039,7 +3975,10 @@ const RM_PREFIX = "FC-RM-ROUTE-";
 const CH_PREFIX = "FC_RM_ROUTE_";
 const SUPPLIER_PREFIX = "FC-RM-ROUTE-SUP-";
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
-const json = (t: string) => ({ ...auth(t), "content-type": "application/json" });
+const json = (t: string) => ({
+  ...auth(t),
+  "content-type": "application/json",
+});
 
 const ForecastRmListEnvelopeSchema = z.object({
   status: z.literal("success"),
@@ -3053,31 +3992,117 @@ const ForecastRmListEnvelopeSchema = z.object({
 });
 
 const endpointAuthCases = [
-  { name: "run", path: "/api/app/forecast/rm/run", method: "POST" as const, body: { start_month: 1, start_year: 2026 }, deniedToken: () => readToken },
-  { name: "list", path: "/api/app/forecast/rm", method: "GET" as const, deniedToken: () => noPermToken },
-  { name: "detail", path: "/api/app/forecast/rm/kain-katun-route?month=1&year=2026", method: "GET" as const, deniedToken: () => runToken },
-  { name: "manual update", path: "/api/app/forecast/rm/manual-update", method: "PATCH" as const, body: { rm_slug: "kain-katun-route", month: 1, year: 2026, additional_ratio: 5 }, deniedToken: () => readToken },
-  { name: "safety ratio", path: "/api/app/forecast/rm/safety-ratio", method: "PATCH" as const, body: { rm_slug: "kain-katun-route", month: 1, year: 2026, add_ss_ratio: 5 }, deniedToken: () => readToken },
-  { name: "finalize", path: "/api/app/forecast/rm/finalize", method: "PATCH" as const, body: { month: 1, year: 2026 }, deniedToken: () => readToken },
-  { name: "delete period", path: "/api/app/forecast/rm/period?month=1&year=2026", method: "DELETE" as const, deniedToken: () => readToken },
-  { name: "reset RM", path: "/api/app/forecast/rm/reset/kain-katun-route?month=1&year=2026", method: "DELETE" as const, deniedToken: () => readToken },
-  { name: "bulk reset", path: "/api/app/forecast/rm/bulk-reset", method: "PATCH" as const, body: { rm_slugs: ["kain-katun-route"], month: 1, year: 2026 }, deniedToken: () => readToken },
+  {
+    name: "run",
+    path: "/api/app/forecast/rm/run",
+    method: "POST" as const,
+    body: { start_month: 1, start_year: 2026 },
+    deniedToken: () => readToken,
+  },
+  {
+    name: "list",
+    path: "/api/app/forecast/rm",
+    method: "GET" as const,
+    deniedToken: () => noPermToken,
+  },
+  {
+    name: "detail",
+    path: "/api/app/forecast/rm/kain-katun-route?month=1&year=2026",
+    method: "GET" as const,
+    deniedToken: () => runToken,
+  },
+  {
+    name: "manual update",
+    path: "/api/app/forecast/rm/manual-update",
+    method: "PATCH" as const,
+    body: {
+      rm_slug: "kain-katun-route",
+      month: 1,
+      year: 2026,
+      additional_ratio: 5,
+    },
+    deniedToken: () => readToken,
+  },
+  {
+    name: "safety ratio",
+    path: "/api/app/forecast/rm/safety-ratio",
+    method: "PATCH" as const,
+    body: {
+      rm_slug: "kain-katun-route",
+      month: 1,
+      year: 2026,
+      add_ss_ratio: 5,
+    },
+    deniedToken: () => readToken,
+  },
+  {
+    name: "finalize",
+    path: "/api/app/forecast/rm/finalize",
+    method: "PATCH" as const,
+    body: { month: 1, year: 2026 },
+    deniedToken: () => readToken,
+  },
+  {
+    name: "delete period",
+    path: "/api/app/forecast/rm/period?month=1&year=2026",
+    method: "DELETE" as const,
+    deniedToken: () => readToken,
+  },
+  {
+    name: "reset RM",
+    path: "/api/app/forecast/rm/reset/kain-katun-route?month=1&year=2026",
+    method: "DELETE" as const,
+    deniedToken: () => readToken,
+  },
+  {
+    name: "bulk reset",
+    path: "/api/app/forecast/rm/bulk-reset",
+    method: "PATCH" as const,
+    body: { rm_slugs: ["kain-katun-route"], month: 1, year: 2026 },
+    deniedToken: () => readToken,
+  },
 ] as const;
 
 async function cleanupRouteFixtures() {
   await redisClient.del(GLOBAL_FORECAST_RM_RUN_LOCK_KEY);
-  const runJobs = await getForecastRmRunQueue().getJobs(["waiting", "active", "completed", "failed", "delayed"]);
+  const runJobs = await getForecastRmRunQueue().getJobs([
+    "waiting",
+    "active",
+    "completed",
+    "failed",
+    "delayed",
+  ]);
   await Promise.all(runJobs.map((job) => job.remove().catch(() => undefined)));
-  await prisma.loggingActivity.deleteMany({ where: { email: ROUTE_ACTOR_EMAIL } });
-  await prisma.rMForecast.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
-  await prisma.rMSafetyStock.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
-  await prisma.rMIssuance.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
-  await prisma.rMStock.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
-  await prisma.rawMaterialForecastParam.deleteMany({ where: { rm: { barcode: { startsWith: RM_PREFIX } } } });
-  await prisma.supplierMaterial.deleteMany({ where: { supplier: { code: { startsWith: SUPPLIER_PREFIX } } } });
-  await prisma.rawMaterial.deleteMany({ where: { barcode: { startsWith: RM_PREFIX } } });
-  await prisma.supplier.deleteMany({ where: { code: { startsWith: SUPPLIER_PREFIX } } });
-  await prisma.issuanceChannel.deleteMany({ where: { code: { startsWith: CH_PREFIX } } });
+  await prisma.loggingActivity.deleteMany({
+    where: { email: ROUTE_ACTOR_EMAIL },
+  });
+  await prisma.rMForecast.deleteMany({
+    where: { rm: { barcode: { startsWith: RM_PREFIX } } },
+  });
+  await prisma.rMSafetyStock.deleteMany({
+    where: { rm: { barcode: { startsWith: RM_PREFIX } } },
+  });
+  await prisma.rMIssuance.deleteMany({
+    where: { rm: { barcode: { startsWith: RM_PREFIX } } },
+  });
+  await prisma.rMStock.deleteMany({
+    where: { rm: { barcode: { startsWith: RM_PREFIX } } },
+  });
+  await prisma.rawMaterialForecastParam.deleteMany({
+    where: { rm: { barcode: { startsWith: RM_PREFIX } } },
+  });
+  await prisma.supplierMaterial.deleteMany({
+    where: { supplier: { code: { startsWith: SUPPLIER_PREFIX } } },
+  });
+  await prisma.rawMaterial.deleteMany({
+    where: { barcode: { startsWith: RM_PREFIX } },
+  });
+  await prisma.supplier.deleteMany({
+    where: { code: { startsWith: SUPPLIER_PREFIX } },
+  });
+  await prisma.issuanceChannel.deleteMany({
+    where: { code: { startsWith: CH_PREFIX } },
+  });
 }
 
 async function restoreRouteForecastSetting() {
@@ -3099,23 +4124,95 @@ afterEach(async () => {
 });
 
 beforeAll(async () => {
-  superToken = await encryptAccess({ sub: TEST_SUPERADMIN_ID, role: "superadmin", perms: [], is_system: true, email: "superadmin@test.local" });
-  noPermToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: [], is_system: false, email: ROUTE_ACTOR_EMAIL });
-  readToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["forecast:rm:read"], is_system: false, email: ROUTE_ACTOR_EMAIL });
-  runToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["forecast:rm:run"], is_system: false, email: ROUTE_ACTOR_EMAIL });
-  adjustToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["forecast:rm:adjust"], is_system: false, email: ROUTE_ACTOR_EMAIL });
-  finalizeToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["forecast:rm:finalize"], is_system: false, email: ROUTE_ACTOR_EMAIL });
+  superToken = await encryptAccess({
+    sub: TEST_SUPERADMIN_ID,
+    role: "superadmin",
+    perms: [],
+    is_system: true,
+    email: "superadmin@test.local",
+  });
+  noPermToken = await encryptAccess({
+    sub: TEST_STAFF_ID,
+    role: "staff",
+    perms: [],
+    is_system: false,
+    email: ROUTE_ACTOR_EMAIL,
+  });
+  readToken = await encryptAccess({
+    sub: TEST_STAFF_ID,
+    role: "staff",
+    perms: ["forecast:rm:read"],
+    is_system: false,
+    email: ROUTE_ACTOR_EMAIL,
+  });
+  runToken = await encryptAccess({
+    sub: TEST_STAFF_ID,
+    role: "staff",
+    perms: ["forecast:rm:run"],
+    is_system: false,
+    email: ROUTE_ACTOR_EMAIL,
+  });
+  adjustToken = await encryptAccess({
+    sub: TEST_STAFF_ID,
+    role: "staff",
+    perms: ["forecast:rm:adjust"],
+    is_system: false,
+    email: ROUTE_ACTOR_EMAIL,
+  });
+  finalizeToken = await encryptAccess({
+    sub: TEST_STAFF_ID,
+    role: "staff",
+    perms: ["forecast:rm:finalize"],
+    is_system: false,
+    email: ROUTE_ACTOR_EMAIL,
+  });
 });
 
 async function seedRmWithHistory(suffix: string) {
-  const supplier = await prisma.supplier.create({ data: { code: `${SUPPLIER_PREFIX}${suffix}`, name: `Supplier RT ${suffix}`, slug: `${SUPPLIER_PREFIX}${suffix}`.toLowerCase(), country: "Indonesia" } });
-  const rm = await prisma.rawMaterial.create({
-    data: { barcode: `${RM_PREFIX}${suffix}`, slug: `kain-katun-route`, name: `Forecast RM RT ${suffix}`, is_can_forecast: true, updated_by: ROUTE_ACTOR_EMAIL },
+  const supplier = await prisma.supplier.create({
+    data: {
+      code: `${SUPPLIER_PREFIX}${suffix}`,
+      name: `Supplier RT ${suffix}`,
+      slug: `${SUPPLIER_PREFIX}${suffix}`.toLowerCase(),
+      country: "Indonesia",
+    },
   });
-  await prisma.supplierMaterial.create({ data: { supplier_id: supplier.id, raw_material_id: rm.id, unit_price: 10000, lead_time: 14, is_preferred: true } });
-  const channel = await prisma.issuanceChannel.create({ data: { code: `${CH_PREFIX}${suffix}`, name: `RT ${suffix}`, created_by: ROUTE_ACTOR_EMAIL } });
+  const rm = await prisma.rawMaterial.create({
+    data: {
+      barcode: `${RM_PREFIX}${suffix}`,
+      slug: `kain-katun-route`,
+      name: `Forecast RM RT ${suffix}`,
+      is_can_forecast: true,
+      updated_by: ROUTE_ACTOR_EMAIL,
+    },
+  });
+  await prisma.supplierMaterial.create({
+    data: {
+      supplier_id: supplier.id,
+      raw_material_id: rm.id,
+      unit_price: 10000,
+      lead_time: 14,
+      is_preferred: true,
+    },
+  });
+  const channel = await prisma.issuanceChannel.create({
+    data: {
+      code: `${CH_PREFIX}${suffix}`,
+      name: `RT ${suffix}`,
+      created_by: ROUTE_ACTOR_EMAIL,
+    },
+  });
   for (let m = 1; m <= 12; m++) {
-    await prisma.rMIssuance.create({ data: { rm_id: rm.id, channel_id: channel.id, year: 2025, month: m, qty: 100 + m, created_by: ROUTE_ACTOR_EMAIL } });
+    await prisma.rMIssuance.create({
+      data: {
+        rm_id: rm.id,
+        channel_id: channel.id,
+        year: 2025,
+        month: m,
+        qty: 100 + m,
+        created_by: ROUTE_ACTOR_EMAIL,
+      },
+    });
   }
   return rm;
 }
@@ -3125,7 +4222,10 @@ describe("forecast RM route authentication and authorization matrix", () => {
     test(`${endpoint.name}: 401 without a token`, async () => {
       const res = await app.request(endpoint.path, {
         method: endpoint.method,
-        headers: "body" in endpoint ? { "content-type": "application/json" } : undefined,
+        headers:
+          "body" in endpoint
+            ? { "content-type": "application/json" }
+            : undefined,
         body: "body" in endpoint ? JSON.stringify(endpoint.body) : undefined,
       });
       expect(res.status).toBe(401);
@@ -3134,7 +4234,10 @@ describe("forecast RM route authentication and authorization matrix", () => {
     test(`${endpoint.name}: 403 without its exact permission (is_system: false)`, async () => {
       const res = await app.request(endpoint.path, {
         method: endpoint.method,
-        headers: "body" in endpoint ? json(endpoint.deniedToken()) : auth(endpoint.deniedToken()),
+        headers:
+          "body" in endpoint
+            ? json(endpoint.deniedToken())
+            : auth(endpoint.deniedToken()),
         body: "body" in endpoint ? JSON.stringify(endpoint.body) : undefined,
       });
       expect(res.status).toBe(403);
@@ -3142,14 +4245,18 @@ describe("forecast RM route authentication and authorization matrix", () => {
   }
 
   test("system position bypasses permission checks with an empty permission list", async () => {
-    const res = await app.request("/api/app/forecast/rm", { headers: auth(superToken) });
+    const res = await app.request("/api/app/forecast/rm", {
+      headers: auth(superToken),
+    });
     expect(res.status).toBe(200);
   });
 });
 
 describe("GET /api/app/forecast/rm", () => {
   test("200 for an account holding forecast:rm:read parses canonical list envelope", async () => {
-    const res = await app.request("/api/app/forecast/rm", { headers: auth(readToken) });
+    const res = await app.request("/api/app/forecast/rm", {
+      headers: auth(readToken),
+    });
     expect(res.status).toBe(200);
     const parsed = ForecastRmListEnvelopeSchema.safeParse(await res.json());
     expect(parsed.success).toBe(true);
@@ -3166,7 +4273,12 @@ describe("POST /api/app/forecast/rm/run", () => {
     });
     expect(enqueueRes.status).toBe(202);
     const enqueueBody = await enqueueRes.json();
-    const enqueueParsed = z.object({ status: z.literal("success"), data: ResponseForecastRmRunEnqueueSchema }).safeParse(enqueueBody);
+    const enqueueParsed = z
+      .object({
+        status: z.literal("success"),
+        data: ResponseForecastRmRunEnqueueSchema,
+      })
+      .safeParse(enqueueBody);
     expect(enqueueParsed.success).toBe(true);
   });
 });
@@ -3227,6 +4339,7 @@ Feature folder: `apps/web/src/features/forecast/rm/` (leaf-prefix `rm.*`, mirror
 **REQUIRED SKILL:** `frontend-service` (service), `frontend-query-hooks` (queries)
 
 **Files:**
+
 - Create: `apps/web/src/features/forecast/rm/rm.service.ts`
 - Create: `apps/web/src/features/forecast/rm/rm.queries.ts`
 - Test: `apps/web/src/test/forecast/rm/rm.service.test.ts`
@@ -3246,21 +4359,40 @@ describe("forecastRmService", () => {
   beforeEach(() => apiFetchMock.mockReset());
 
   test("list() calls GET /forecast/rm with normalized params", async () => {
-    apiFetchMock.mockResolvedValue({ items: [], total: 0, page: 1, take: 25, query: {} });
+    apiFetchMock.mockResolvedValue({
+      items: [],
+      total: 0,
+      page: 1,
+      take: 25,
+      query: {},
+    });
     await forecastRmService.list({ page: 1, take: 25 });
-    expect(apiFetchMock).toHaveBeenCalledWith("/forecast/rm", expect.objectContaining({ searchParams: expect.any(Object) }));
+    expect(apiFetchMock).toHaveBeenCalledWith(
+      "/forecast/rm",
+      expect.objectContaining({ searchParams: expect.any(Object) }),
+    );
   });
 
   test("run() POSTs to /forecast/rm/run", async () => {
     apiFetchMock.mockResolvedValue({ jobId: "job-1", state: "queued" });
     await forecastRmService.run({ start_month: 1, start_year: 2026 });
-    expect(apiFetchMock).toHaveBeenCalledWith("/forecast/rm/run", expect.objectContaining({ method: "POST" }));
+    expect(apiFetchMock).toHaveBeenCalledWith(
+      "/forecast/rm/run",
+      expect.objectContaining({ method: "POST" }),
+    );
   });
 
   test("resetByRm() DELETEs /forecast/rm/reset/:rm_slug", async () => {
-    apiFetchMock.mockResolvedValue({ forecast: 0, safety_stock: 0, skipped_count: 0 });
+    apiFetchMock.mockResolvedValue({
+      forecast: 0,
+      safety_stock: 0,
+      skipped_count: 0,
+    });
     await forecastRmService.resetByRm("kain-katun", { month: 1, year: 2026 });
-    expect(apiFetchMock).toHaveBeenCalledWith("/forecast/rm/reset/kain-katun", expect.objectContaining({ method: "DELETE" }));
+    expect(apiFetchMock).toHaveBeenCalledWith(
+      "/forecast/rm/reset/kain-katun",
+      expect.objectContaining({ method: "DELETE" }),
+    );
   });
 });
 ```
@@ -3346,6 +4478,7 @@ git commit -m "feat(forecast): tambah service + query factory Forecast RM"
 **REQUIRED SKILL:** `frontend-query-hooks`
 
 **Files:**
+
 - Create: `apps/web/src/features/forecast/rm/use.rm.ts`
 - Test: `apps/web/src/test/forecast/rm/use.rm.test.ts`
 
@@ -3486,6 +4619,7 @@ git commit -m "feat(forecast): tambah query/mutation hooks Forecast RM"
 **REQUIRED SKILL:** `frontend-dev-flow` (route entry step), `rbac-permissions` (route guard)
 
 **Files:**
+
 - Create: `apps/web/src/app/(application)/forecast/rm.tsx`
 
 No dedicated test — route-guard behavior is covered by Task 26's component test (`beforeLoad` redirect) and the manual browser check in Task 27.
@@ -3495,22 +4629,28 @@ No dedicated test — route-guard behavior is covered by Task 26's component tes
 ```tsx
 // apps/web/src/app/(application)/forecast/rm.tsx
 import { createFileRoute } from "@tanstack/react-router";
-import { forecastRmQueries, normalizeForecastRmQuery } from "@/features/forecast/rm/rm.queries";
+import {
+  forecastRmQueries,
+  normalizeForecastRmQuery,
+} from "@/features/forecast/rm/rm.queries";
 import { QueryForecastRmSchema } from "@erp/shared/forecast/rm";
 import { ForecastRmList } from "@/features/forecast/rm/components";
 import { requirePermission } from "@/features/auth/require-permission";
 import { PERMISSIONS } from "@/shared/permissions";
 
 export const Route = createFileRoute("/(application)/forecast/rm")({
-    validateSearch: (search) => normalizeForecastRmQuery(QueryForecastRmSchema.parse(search)),
-    loaderDeps: ({ search }) => ({ search }),
-    loader: ({ context, deps }) => context.queryClient.ensureQueryData(forecastRmQueries.list(deps.search)),
-    beforeLoad: ({ context }) => requirePermission(context.store, PERMISSIONS.forecastRm.read),
-    component: ForecastRmListPage,
+  validateSearch: (search) =>
+    normalizeForecastRmQuery(QueryForecastRmSchema.parse(search)),
+  loaderDeps: ({ search }) => ({ search }),
+  loader: ({ context, deps }) =>
+    context.queryClient.ensureQueryData(forecastRmQueries.list(deps.search)),
+  beforeLoad: ({ context }) =>
+    requirePermission(context.store, PERMISSIONS.forecastRm.read),
+  component: ForecastRmListPage,
 });
 
 function ForecastRmListPage() {
-    return <ForecastRmList />;
+  return <ForecastRmList />;
 }
 ```
 
@@ -3539,6 +4679,7 @@ git commit -m "feat(forecast): tambah route /forecast/rm"
 **REQUIRED SKILL:** `frontend-ui-design`
 
 **Files:**
+
 - Create: `apps/web/src/features/forecast/rm/components/safety-ratio-state.ts`
 - Test: `apps/web/src/test/forecast/rm/components/safety-ratio-state.test.ts`
 
@@ -3552,11 +4693,21 @@ import { describe, test, expect } from "vitest";
 import { getMutableSafetyAnchor } from "@/features/forecast/rm/components/safety-ratio-state";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm";
 
-function row(monthly: Partial<ResponseForecastRmDTO["monthly_data"][number]>): ResponseForecastRmDTO {
+function row(
+  monthly: Partial<ResponseForecastRmDTO["monthly_data"][number]>,
+): ResponseForecastRmDTO {
   return {
-    rm_slug: "kain-katun", rm_code: null, rm_name: "Kain Katun",
-    z_value: 1.65, lead_time: 14, current_stock: 0, need_produce: 0,
-    total_forecast: 0, safety_stock: 0, total_demand: 0, add_ss_ratio: 0,
+    rm_slug: "kain-katun",
+    rm_code: null,
+    rm_name: "Kain Katun",
+    z_value: 1.65,
+    lead_time: 14,
+    current_stock: 0,
+    need_produce: 0,
+    total_forecast: 0,
+    safety_stock: 0,
+    total_demand: 0,
+    add_ss_ratio: 0,
     sales_history: [
       { month: 11, year: 2025, actual_sales: 0 },
       { month: 12, year: 2025, actual_sales: 0 },
@@ -3564,10 +4715,19 @@ function row(monthly: Partial<ResponseForecastRmDTO["monthly_data"][number]>): R
     ],
     monthly_data: [
       {
-        month: 1, year: 2026, base_forecast: 100, final_forecast: 100,
-        trend: "STABLE", status: "DRAFT", is_actionable: true,
-        additional_ratio: 0, safety_stock_ratio: 0, add_ss_ratio: 0,
-        system_ratio: 0, model_used: null, actual_sales: null,
+        month: 1,
+        year: 2026,
+        base_forecast: 100,
+        final_forecast: 100,
+        trend: "STABLE",
+        status: "DRAFT",
+        is_actionable: true,
+        additional_ratio: 0,
+        safety_stock_ratio: 0,
+        add_ss_ratio: 0,
+        system_ratio: 0,
+        model_used: null,
+        actual_sales: null,
         ...monthly,
       },
     ],
@@ -3581,11 +4741,15 @@ describe("getMutableSafetyAnchor (RM)", () => {
   });
 
   test("returns null when the anchor is FINALIZED", () => {
-    expect(getMutableSafetyAnchor(row({ status: "FINALIZED" }), 1, 2026)).toBeNull();
+    expect(
+      getMutableSafetyAnchor(row({ status: "FINALIZED" }), 1, 2026),
+    ).toBeNull();
   });
 
   test("returns null when not actionable", () => {
-    expect(getMutableSafetyAnchor(row({ is_actionable: false }), 1, 2026)).toBeNull();
+    expect(
+      getMutableSafetyAnchor(row({ is_actionable: false }), 1, 2026),
+    ).toBeNull();
   });
 });
 ```
@@ -3603,9 +4767,20 @@ import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm";
 
 type MonthlyForecastRm = ResponseForecastRmDTO["monthly_data"][number];
 
-export function getMutableSafetyAnchor(row: ResponseForecastRmDTO, month: number, year: number): MonthlyForecastRm | null {
-  const anchor = row.monthly_data.find((item) => item.month === month && item.year === year);
-  if (!anchor || !anchor.is_actionable || (anchor.status !== "DRAFT" && anchor.status !== "ADJUSTED")) return null;
+export function getMutableSafetyAnchor(
+  row: ResponseForecastRmDTO,
+  month: number,
+  year: number,
+): MonthlyForecastRm | null {
+  const anchor = row.monthly_data.find(
+    (item) => item.month === month && item.year === year,
+  );
+  if (
+    !anchor ||
+    !anchor.is_actionable ||
+    (anchor.status !== "DRAFT" && anchor.status !== "ADJUSTED")
+  )
+    return null;
   return anchor;
 }
 ```
@@ -3629,6 +4804,7 @@ git commit -m "feat(forecast): tambah safety-ratio-state RM-typed"
 **REQUIRED SKILL:** `frontend-ui-design`
 
 **Files:**
+
 - Create: `apps/web/src/features/forecast/rm/components/add-ratio-popover.tsx`
 - Create: `apps/web/src/features/forecast/rm/components/forecast-month-cell.tsx`
 - Create: `apps/web/src/features/forecast/rm/components/columns.tsx`
@@ -3643,36 +4819,75 @@ Straight ports of the FG equivalents (`apps/web/src/features/forecast/components
 import { describe, test, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { getForecastRmColumns } from "@/features/forecast/rm/components/columns";
-import { flexRender, getCoreRowModel, useReactTable } from "@tanstack/react-table";
+import {
+  flexRender,
+  getCoreRowModel,
+  useReactTable,
+} from "@tanstack/react-table";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm";
 
-vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has: () => true }) }));
+vi.mock("@/features/auth/use.permissions", () => ({
+  usePermissions: () => ({ has: () => true }),
+}));
 
 const rowData: ResponseForecastRmDTO = {
-  rm_slug: "kain-katun", rm_code: "RM-001", rm_name: "Kain Katun",
-  z_value: 1.65, lead_time: 14, current_stock: 50, need_produce: 20,
-  total_forecast: 100, safety_stock: 10, total_demand: 110, add_ss_ratio: 0,
+  rm_slug: "kain-katun",
+  rm_code: "RM-001",
+  rm_name: "Kain Katun",
+  z_value: 1.65,
+  lead_time: 14,
+  current_stock: 50,
+  need_produce: 20,
+  total_forecast: 100,
+  safety_stock: 10,
+  total_demand: 110,
+  add_ss_ratio: 0,
   sales_history: [
     { month: 11, year: 2025, actual_sales: 80 },
     { month: 12, year: 2025, actual_sales: 90 },
     { month: 1, year: 2026, actual_sales: 100 },
   ],
   monthly_data: [
-    { month: 1, year: 2026, base_forecast: 100, final_forecast: 100, trend: "STABLE", status: "DRAFT", is_actionable: true, additional_ratio: 0, safety_stock_ratio: 0, add_ss_ratio: 0, system_ratio: 0, model_used: "AUTO", actual_sales: null },
+    {
+      month: 1,
+      year: 2026,
+      base_forecast: 100,
+      final_forecast: 100,
+      trend: "STABLE",
+      status: "DRAFT",
+      is_actionable: true,
+      additional_ratio: 0,
+      safety_stock_ratio: 0,
+      add_ss_ratio: 0,
+      system_ratio: 0,
+      model_used: "AUTO",
+      actual_sales: null,
+    },
   ],
   safety_stock_summary: null,
 };
 
 function TestTable() {
-  const columns = getForecastRmColumns({ periods: [{ month: 1, year: 2026 }], onEditSafetyRatio: vi.fn(), onRunRow: vi.fn(), onResetRow: vi.fn() });
-  const table = useReactTable({ data: [rowData], columns, getCoreRowModel: getCoreRowModel() });
+  const columns = getForecastRmColumns({
+    periods: [{ month: 1, year: 2026 }],
+    onEditSafetyRatio: vi.fn(),
+    onRunRow: vi.fn(),
+    onResetRow: vi.fn(),
+  });
+  const table = useReactTable({
+    data: [rowData],
+    columns,
+    getCoreRowModel: getCoreRowModel(),
+  });
   return (
     <table>
       <tbody>
         {table.getRowModel().rows.map((row) => (
           <tr key={row.id}>
             {row.getVisibleCells().map((cell) => (
-              <td key={cell.id}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</td>
+              <td key={cell.id}>
+                {flexRender(cell.column.columnDef.cell, cell.getContext())}
+              </td>
             ))}
           </tr>
         ))}
@@ -3781,6 +4996,7 @@ git commit -m "feat(forecast): tambah columns + month-cell + add-ratio-popover F
 **REQUIRED SKILL:** `frontend-ui-design`
 
 **Files:**
+
 - Create: `apps/web/src/features/forecast/rm/components/run-dialog.tsx`
 - Create: `apps/web/src/features/forecast/rm/components/safety-ratio-dialog.tsx`
 - Create: `apps/web/src/features/forecast/rm/components/finalize-dialog.tsx`
@@ -3802,7 +5018,10 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 const runMock = vi.fn();
-vi.mock("@/features/forecast/rm/rm.service", () => ({ run: (...a: unknown[]) => runMock(...a), getRunStatus: vi.fn() }));
+vi.mock("@/features/forecast/rm/rm.service", () => ({
+  run: (...a: unknown[]) => runMock(...a),
+  getRunStatus: vi.fn(),
+}));
 
 import { RunForecastRmDialog } from "@/features/forecast/rm/components/run-dialog";
 
@@ -3833,28 +5052,63 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { SafetyRatioDialog } from "@/features/forecast/rm/components/safety-ratio-dialog";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm";
 
-vi.mock("@/features/forecast/rm/rm.service", () => ({ upsertSafetyRatio: vi.fn() }));
+vi.mock("@/features/forecast/rm/rm.service", () => ({
+  upsertSafetyRatio: vi.fn(),
+}));
 
 const row: ResponseForecastRmDTO = {
-  rm_slug: "kain-katun", rm_code: "RM-001", rm_name: "Kain Katun",
-  z_value: 1.65, lead_time: 14, current_stock: 0, need_produce: 0,
-  total_forecast: 0, safety_stock: 0, total_demand: 0, add_ss_ratio: 0,
+  rm_slug: "kain-katun",
+  rm_code: "RM-001",
+  rm_name: "Kain Katun",
+  z_value: 1.65,
+  lead_time: 14,
+  current_stock: 0,
+  need_produce: 0,
+  total_forecast: 0,
+  safety_stock: 0,
+  total_demand: 0,
+  add_ss_ratio: 0,
   sales_history: [
     { month: 11, year: 2025, actual_sales: 0 },
     { month: 12, year: 2025, actual_sales: 0 },
     { month: 1, year: 2026, actual_sales: 0 },
   ],
   monthly_data: [
-    { month: 1, year: 2026, base_forecast: 100, final_forecast: 100, trend: "STABLE", status: "DRAFT", is_actionable: true, additional_ratio: 0, safety_stock_ratio: 5, add_ss_ratio: 0, system_ratio: 0, model_used: "AUTO", actual_sales: null },
+    {
+      month: 1,
+      year: 2026,
+      base_forecast: 100,
+      final_forecast: 100,
+      trend: "STABLE",
+      status: "DRAFT",
+      is_actionable: true,
+      additional_ratio: 0,
+      safety_stock_ratio: 5,
+      add_ss_ratio: 0,
+      system_ratio: 0,
+      model_used: "AUTO",
+      actual_sales: null,
+    },
   ],
-  safety_stock_summary: { safety_stock_quantity: 5, safety_stock_ratio: 5, mean_absolute_error: 1, last_updated: new Date() },
+  safety_stock_summary: {
+    safety_stock_quantity: 5,
+    safety_stock_ratio: 5,
+    mean_absolute_error: 1,
+    last_updated: new Date(),
+  },
 };
 
 function renderDialog() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
-      <SafetyRatioDialog open onOpenChange={vi.fn()} row={row} month={1} year={2026} />
+      <SafetyRatioDialog
+        open
+        onOpenChange={vi.fn()}
+        row={row}
+        month={1}
+        year={2026}
+      />
     </QueryClientProvider>,
   );
 }
@@ -3879,10 +5133,17 @@ vi.mock("@/features/forecast/rm/rm.service", () => ({ finalize: vi.fn() }));
 
 describe("FinalizeForecastRmDialog", () => {
   test("renders the finalize warning copy", () => {
-    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const qc = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
     render(
       <QueryClientProvider client={qc}>
-        <FinalizeForecastRmDialog open onOpenChange={vi.fn()} defaultMonth={1} defaultYear={2026} />
+        <FinalizeForecastRmDialog
+          open
+          onOpenChange={vi.fn()}
+          defaultMonth={1}
+          defaultYear={2026}
+        />
       </QueryClientProvider>,
     );
     expect(screen.getByText(/Finalize Periode Forecast RM/i)).toBeTruthy();
@@ -3901,10 +5162,19 @@ vi.mock("@/features/forecast/rm/rm.service", () => ({ resetByRm: vi.fn() }));
 
 describe("ResetConfirmDialog (RM)", () => {
   test("renders the RM name in the confirmation copy", () => {
-    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const qc = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
     render(
       <QueryClientProvider client={qc}>
-        <ResetConfirmDialog open onOpenChange={vi.fn()} rm_slug="kain-katun" rm_name="Kain Katun" month={1} year={2026} />
+        <ResetConfirmDialog
+          open
+          onOpenChange={vi.fn()}
+          rm_slug="kain-katun"
+          rm_name="Kain Katun"
+          month={1}
+          year={2026}
+        />
       </QueryClientProvider>,
     );
     expect(screen.getByText(/Kain Katun/)).toBeTruthy();
@@ -4009,6 +5279,7 @@ git commit -m "feat(forecast): tambah dialog run/safety-ratio/finalize/reset/bul
 **REQUIRED SKILL:** `frontend-ui-design`
 
 **Files:**
+
 - Create: `apps/web/src/features/forecast/rm/components/index.tsx`
 - Test: `apps/web/src/test/forecast/rm/components/index.test.tsx`
 
@@ -4023,51 +5294,88 @@ import { render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 vi.mock("@tanstack/react-router", () => ({
-    useNavigate: () => vi.fn(),
-    useSearch: () => ({}),
+  useNavigate: () => vi.fn(),
+  useSearch: () => ({}),
 }));
-vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has: () => true }) }));
+vi.mock("@/features/auth/use.permissions", () => ({
+  usePermissions: () => ({ has: () => true }),
+}));
 vi.mock("@/features/forecast/rm/rm.service", () => ({
-    list: vi.fn().mockResolvedValue({
-        items: [{
-            rm_slug: "kain-katun", rm_code: "RM-001", rm_name: "Kain Katun",
-            z_value: 1.65, lead_time: 14, current_stock: 50, need_produce: 20,
-            total_forecast: 100, safety_stock: 10, total_demand: 110, add_ss_ratio: 0,
-            sales_history: [
-                { month: 11, year: 2025, actual_sales: 80 },
-                { month: 12, year: 2025, actual_sales: 90 },
-                { month: 1, year: 2026, actual_sales: 100 },
-            ],
-            monthly_data: [{ month: 1, year: 2026, base_forecast: 100, final_forecast: 100, trend: "STABLE", status: "DRAFT", is_actionable: true, additional_ratio: 0, safety_stock_ratio: 0, add_ss_ratio: 0, system_ratio: 0, model_used: "AUTO", actual_sales: null }],
-            safety_stock_summary: null,
-        }],
-        total: 1, page: 1, take: 25, query: {},
-    }),
-    run: vi.fn(), getRunStatus: vi.fn(), finalize: vi.fn(), resetByRm: vi.fn(), bulkReset: vi.fn(), manualUpdate: vi.fn(), upsertSafetyRatio: vi.fn(),
+  list: vi.fn().mockResolvedValue({
+    items: [
+      {
+        rm_slug: "kain-katun",
+        rm_code: "RM-001",
+        rm_name: "Kain Katun",
+        z_value: 1.65,
+        lead_time: 14,
+        current_stock: 50,
+        need_produce: 20,
+        total_forecast: 100,
+        safety_stock: 10,
+        total_demand: 110,
+        add_ss_ratio: 0,
+        sales_history: [
+          { month: 11, year: 2025, actual_sales: 80 },
+          { month: 12, year: 2025, actual_sales: 90 },
+          { month: 1, year: 2026, actual_sales: 100 },
+        ],
+        monthly_data: [
+          {
+            month: 1,
+            year: 2026,
+            base_forecast: 100,
+            final_forecast: 100,
+            trend: "STABLE",
+            status: "DRAFT",
+            is_actionable: true,
+            additional_ratio: 0,
+            safety_stock_ratio: 0,
+            add_ss_ratio: 0,
+            system_ratio: 0,
+            model_used: "AUTO",
+            actual_sales: null,
+          },
+        ],
+        safety_stock_summary: null,
+      },
+    ],
+    total: 1,
+    page: 1,
+    take: 25,
+    query: {},
+  }),
+  run: vi.fn(),
+  getRunStatus: vi.fn(),
+  finalize: vi.fn(),
+  resetByRm: vi.fn(),
+  bulkReset: vi.fn(),
+  manualUpdate: vi.fn(),
+  upsertSafetyRatio: vi.fn(),
 }));
 
 import { ForecastRmList } from "@/features/forecast/rm/components";
 
 function renderList() {
-    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    return render(
-        <QueryClientProvider client={qc}>
-            <ForecastRmList />
-        </QueryClientProvider>,
-    );
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={qc}>
+      <ForecastRmList />
+    </QueryClientProvider>,
+  );
 }
 
 describe("ForecastRmList", () => {
-    test("renders the RM row from the list query", async () => {
-        renderList();
-        expect(await screen.findByText("Kain Katun")).toBeTruthy();
-        expect(screen.getByText("RM-001")).toBeTruthy();
-    });
+  test("renders the RM row from the list query", async () => {
+    renderList();
+    expect(await screen.findByText("Kain Katun")).toBeTruthy();
+    expect(screen.getByText("RM-001")).toBeTruthy();
+  });
 
-    test("renders the page heading", async () => {
-        renderList();
-        expect(await screen.findByText("Forecast RM")).toBeTruthy();
-    });
+  test("renders the page heading", async () => {
+    renderList();
+    expect(await screen.findByText("Forecast RM")).toBeTruthy();
+  });
 });
 ```
 
@@ -4087,8 +5395,18 @@ import { Search, Play, Lock } from "lucide-react";
 import { usePageTitle } from "@/components/providers/page-title";
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+} from "@/components/ui/input-group";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { SelectFilter } from "@/components/ui/form/select";
 import { Label } from "@/components/ui/label";
 import { DataTable } from "@/components/ui/table/data";
@@ -4104,175 +5422,346 @@ import { SafetyRatioDialog } from "./safety-ratio-dialog";
 import { BulkResetConfirmDialog } from "./bulk-reset-confirm-dialog";
 import { ResetConfirmDialog } from "./reset-confirm-dialog";
 import { getForecastRmColumns } from "./columns";
-import { FORECAST_MONTH_NAMES, YEAR_OPTIONS } from "@/features/forecast/components/period-label";
+import {
+  FORECAST_MONTH_NAMES,
+  YEAR_OPTIONS,
+} from "@/features/forecast/components/period-label";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm";
 
 const STATUS_OPTIONS = [
-    { label: "Draft", value: "DRAFT" },
-    { label: "Adjusted", value: "ADJUSTED" },
-    { label: "Finalized", value: "FINALIZED" },
+  { label: "Draft", value: "DRAFT" },
+  { label: "Adjusted", value: "ADJUSTED" },
+  { label: "Finalized", value: "FINALIZED" },
 ];
 
 function useForecastRmDialogs() {
-    const [runOpen, setRunOpen] = useState(false);
-    const [runRow, setRunRow] = useState<ResponseForecastRmDTO | null>(null);
-    const [finalizeOpen, setFinalizeOpen] = useState(false);
-    const [safetyRatioRow, setSafetyRatioRow] = useState<ResponseForecastRmDTO | null>(null);
-    const [resetRow, setResetRow] = useState<ResponseForecastRmDTO | null>(null);
-    const [bulkResetOpen, setBulkResetOpen] = useState(false);
+  const [runOpen, setRunOpen] = useState(false);
+  const [runRow, setRunRow] = useState<ResponseForecastRmDTO | null>(null);
+  const [finalizeOpen, setFinalizeOpen] = useState(false);
+  const [safetyRatioRow, setSafetyRatioRow] =
+    useState<ResponseForecastRmDTO | null>(null);
+  const [resetRow, setResetRow] = useState<ResponseForecastRmDTO | null>(null);
+  const [bulkResetOpen, setBulkResetOpen] = useState(false);
 
-    return {
-        runOpen, setRunOpen, runRow, setRunRow,
-        finalizeOpen, setFinalizeOpen,
-        safetyRatioRow, setSafetyRatioRow,
-        resetRow, setResetRow,
-        bulkResetOpen, setBulkResetOpen,
-    };
+  return {
+    runOpen,
+    setRunOpen,
+    runRow,
+    setRunRow,
+    finalizeOpen,
+    setFinalizeOpen,
+    safetyRatioRow,
+    setSafetyRatioRow,
+    resetRow,
+    setResetRow,
+    bulkResetOpen,
+    setBulkResetOpen,
+  };
 }
 
 export function ForecastRmList() {
-    usePageTitle("Forecast RM");
-    const table = useForecastRmTableState();
-    const { data: forecasts, meta, isLoading, isError } = useForecastRmQuery(table.queryParams);
-    const {
-        runOpen, setRunOpen, runRow, setRunRow,
-        finalizeOpen, setFinalizeOpen,
-        safetyRatioRow, setSafetyRatioRow,
-        resetRow, setResetRow,
-        bulkResetOpen, setBulkResetOpen,
-    } = useForecastRmDialogs();
-    const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
-    const selectedIds = getSelectedIds(rowSelection);
-    const selectedRows = (forecasts ?? []).filter((r) => selectedIds.includes(r.rm_slug));
+  usePageTitle("Forecast RM");
+  const table = useForecastRmTableState();
+  const {
+    data: forecasts,
+    meta,
+    isLoading,
+    isError,
+  } = useForecastRmQuery(table.queryParams);
+  const {
+    runOpen,
+    setRunOpen,
+    runRow,
+    setRunRow,
+    finalizeOpen,
+    setFinalizeOpen,
+    safetyRatioRow,
+    setSafetyRatioRow,
+    resetRow,
+    setResetRow,
+    bulkResetOpen,
+    setBulkResetOpen,
+  } = useForecastRmDialogs();
+  const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
+  const selectedIds = getSelectedIds(rowSelection);
+  const selectedRows = (forecasts ?? []).filter((r) =>
+    selectedIds.includes(r.rm_slug),
+  );
 
-    useEffect(() => {
-        setRowSelection({});
-    }, [table.start_month, table.start_year, table.queryParams.page]);
+  useEffect(() => {
+    setRowSelection({});
+  }, [table.start_month, table.start_year, table.queryParams.page]);
 
-    const periods = useMemo(
-        () => Array.from({ length: table.horizon }, (_, i) => {
-            const d = new Date(table.start_year, table.start_month - 1 + i, 1);
-            return { month: d.getMonth() + 1, year: d.getFullYear() };
-        }),
-        [table.horizon, table.start_month, table.start_year],
-    );
+  const periods = useMemo(
+    () =>
+      Array.from({ length: table.horizon }, (_, i) => {
+        const d = new Date(table.start_year, table.start_month - 1 + i, 1);
+        return { month: d.getMonth() + 1, year: d.getFullYear() };
+      }),
+    [table.horizon, table.start_month, table.start_year],
+  );
 
-    const columns = useMemo(
-        () => getForecastRmColumns({
-            periods,
-            onEditSafetyRatio: setSafetyRatioRow,
-            onRunRow: (row) => { setRunRow(row); setRunOpen(true); },
-            onResetRow: setResetRow,
-            sortBy: table.sortBy,
-            sortOrder: table.sortOrder,
-            onSort: table.onSort,
-        }),
-        [periods, table.sortBy, table.sortOrder, table.onSort],
-    );
+  const columns = useMemo(
+    () =>
+      getForecastRmColumns({
+        periods,
+        onEditSafetyRatio: setSafetyRatioRow,
+        onRunRow: (row) => {
+          setRunRow(row);
+          setRunOpen(true);
+        },
+        onResetRow: setResetRow,
+        sortBy: table.sortBy,
+        sortOrder: table.sortOrder,
+        onSort: table.onSort,
+      }),
+    [periods, table.sortBy, table.sortOrder, table.onSort],
+  );
 
-    return (
-        <div className="flex flex-col gap-5">
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                <div>
-                    <h1 className="text-2xl font-bold tracking-tight bg-linear-to-r from-primary to-primary/60 bg-clip-text text-transparent uppercase">Forecast RM</h1>
-                    <p className="text-sm text-muted-foreground font-medium">Demand forecasting engine + safety stock + manual override untuk Raw Material.</p>
-                </div>
-                <div className="flex items-center gap-2">
-                    <Can perm={PERMISSIONS.forecastRm.finalize}>
-                        <Button size="sm" variant="outline" className="font-bold text-warning hover:bg-warning/10 border-warning/25" onClick={() => setFinalizeOpen(true)}>
-                            <Lock className="h-4 w-4 mr-2" /> Finalize Periode
-                        </Button>
-                    </Can>
-                    <Can perm={PERMISSIONS.forecastRm.run}>
-                        <Button size="sm" className="font-bold bg-primary hover:bg-primary/90 text-primary-foreground shadow-none" onClick={() => { setRunRow(null); setRunOpen(true); }}>
-                            <Play className="h-4 w-4 mr-2" /> Run Forecast
-                        </Button>
-                    </Can>
-                </div>
-            </div>
-
-            <Card className="rounded-md border-border shadow-none">
-                <CardHeader className="p-4 md:p-6">
-                    <div role="group" aria-label="Filter Forecast RM" className="flex flex-col gap-4 rounded-md border border-border bg-muted/50 p-4 lg:flex-row lg:items-end">
-                        <div role="group" aria-label="Filter Data" className="flex w-full flex-col gap-3 sm:flex-row lg:w-auto lg:items-end">
-                            <InputGroup className="w-full bg-card sm:min-w-64 lg:w-72">
-                                <InputGroupAddon><Search className="h-4 w-4 text-muted-foreground" /></InputGroupAddon>
-                                <InputGroupInput aria-label="Cari Forecast RM" placeholder="Cari kode atau nama RM..." value={table.search} className="h-9 text-xs font-medium" onChange={(e) => table.setSearch(e.target.value)} />
-                            </InputGroup>
-                            <div className="w-full sm:w-40">
-                                <Label className="mb-1 block uppercase text-[10px] font-extrabold text-muted-foreground">Status</Label>
-                                <SelectFilter value={table.status} options={STATUS_OPTIONS} placeholder="Semua Status" onChange={(value) => table.setStatus(value as ResponseForecastRmDTO["monthly_data"][number]["status"])} onReset={() => table.setStatus(undefined)} />
-                            </div>
-                        </div>
-                        <div role="group" aria-label="Periode dan Horizon" className="flex w-full flex-col gap-3 sm:flex-row sm:items-end lg:ml-auto lg:w-auto">
-                            <div className="w-full sm:w-auto">
-                                <Label className="mb-1 block uppercase text-[10px] font-extrabold text-muted-foreground">Periode Mulai</Label>
-                                <div className="flex">
-                                    <Select value={String(table.start_month)} onValueChange={(v) => table.setStartPeriod(Number(v), table.start_year)}>
-                                        <SelectTrigger className="h-9 w-full rounded-r-none bg-card text-xs font-bold sm:w-24"><SelectValue /></SelectTrigger>
-                                        <SelectContent>{FORECAST_MONTH_NAMES.map((name, i) => <SelectItem key={i + 1} value={String(i + 1)}>{name}</SelectItem>)}</SelectContent>
-                                    </Select>
-                                    <Select value={String(table.start_year)} onValueChange={(v) => table.setStartPeriod(table.start_month, Number(v))}>
-                                        <SelectTrigger className="h-9 w-full rounded-l-none border-l-0 bg-card text-xs font-bold sm:w-24"><SelectValue /></SelectTrigger>
-                                        <SelectContent>{YEAR_OPTIONS.map((option) => <SelectItem key={option.value} value={String(option.value)}>{option.label}</SelectItem>)}</SelectContent>
-                                    </Select>
-                                </div>
-                            </div>
-                            <div className="w-full sm:w-32">
-                                <Label className="mb-1 block uppercase text-[10px] font-extrabold text-muted-foreground">Horizon</Label>
-                                <Select value={String(table.horizon)} onValueChange={(v) => table.setHorizon(Number(v))}>
-                                    <SelectTrigger className="h-9 w-full bg-card text-xs font-bold"><SelectValue /></SelectTrigger>
-                                    <SelectContent>{Array.from({ length: 12 }, (_, i) => i + 1).map((h) => <SelectItem key={h} value={String(h)}>{h} Bulan</SelectItem>)}</SelectContent>
-                                </Select>
-                            </div>
-                        </div>
-                    </div>
-                </CardHeader>
-                <CardContent className="p-6 border-t border-border">
-                    {isLoading ? (
-                        <div className="p-6"><TableSkeleton /></div>
-                    ) : isError ? (
-                        <p className="text-sm text-destructive">Gagal memuat data forecast RM.</p>
-                    ) : !forecasts || forecasts.length === 0 ? (
-                        <p className="text-sm text-muted-foreground text-center py-10">Tidak ada data forecast RM untuk periode ini.</p>
-                    ) : (
-                        <>
-                            {selectedIds.length > 0 && (
-                                <div className="flex items-center justify-between p-3 mb-4 bg-primary/5 border border-primary/20 rounded-md">
-                                    <div className="flex items-center gap-3">
-                                        <span className="text-xs font-bold text-primary px-2 py-1 bg-card border border-primary/30 rounded-md">{selectedIds.length} terpilih</span>
-                                        <Can perm={PERMISSIONS.forecastRm.adjust}>
-                                            <Button variant="ghost" size="sm" className="h-8 text-xs font-bold text-destructive hover:bg-destructive/10" onClick={() => setBulkResetOpen(true)}>Bulk Reset</Button>
-                                        </Can>
-                                    </div>
-                                </div>
-                            )}
-                            <DataTable
-                                tableId="forecast-rm-table"
-                                columns={columns}
-                                data={forecasts}
-                                page={table.queryParams.page ?? 1}
-                                pageSize={table.queryParams.take ?? 25}
-                                total={meta?.total ?? 0}
-                                onPageChange={table.setPage}
-                                onPageSizeChange={table.setPageSize}
-                                getRowId={(row: ResponseForecastRmDTO) => row.rm_slug}
-                                enableMultiSelect
-                                rowSelection={rowSelection}
-                                onRowSelectionChange={setRowSelection}
-                            />
-                        </>
-                    )}
-                </CardContent>
-            </Card>
-
-            <RunForecastRmDialog open={runOpen} onOpenChange={setRunOpen} rm_slug={runRow?.rm_slug} rm_name={runRow?.rm_name} />
-            <FinalizeForecastRmDialog open={finalizeOpen} onOpenChange={setFinalizeOpen} defaultMonth={table.start_month} defaultYear={table.start_year} />
-            <SafetyRatioDialog open={!!safetyRatioRow} onOpenChange={(o) => !o && setSafetyRatioRow(null)} row={safetyRatioRow} month={table.start_month} year={table.start_year} />
-            <ResetConfirmDialog open={!!resetRow} onOpenChange={(o) => !o && setResetRow(null)} rm_slug={resetRow?.rm_slug ?? ""} rm_name={resetRow?.rm_name ?? ""} month={table.start_month} year={table.start_year} />
-            <BulkResetConfirmDialog open={bulkResetOpen} onOpenChange={setBulkResetOpen} rows={selectedRows.map((r) => ({ rm_slug: r.rm_slug, rm_code: r.rm_code }))} month={table.start_month} year={table.start_year} onSuccess={() => setRowSelection({})} />
+  return (
+    <div className="flex flex-col gap-5">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight bg-linear-to-r from-primary to-primary/60 bg-clip-text text-transparent uppercase">
+            Forecast RM
+          </h1>
+          <p className="text-sm text-muted-foreground font-medium">
+            Demand forecasting engine + safety stock + manual override untuk Raw
+            Material.
+          </p>
         </div>
-    );
+        <div className="flex items-center gap-2">
+          <Can perm={PERMISSIONS.forecastRm.finalize}>
+            <Button
+              size="sm"
+              variant="outline"
+              className="font-bold text-warning hover:bg-warning/10 border-warning/25"
+              onClick={() => setFinalizeOpen(true)}
+            >
+              <Lock className="h-4 w-4 mr-2" /> Finalize Periode
+            </Button>
+          </Can>
+          <Can perm={PERMISSIONS.forecastRm.run}>
+            <Button
+              size="sm"
+              className="font-bold bg-primary hover:bg-primary/90 text-primary-foreground shadow-none"
+              onClick={() => {
+                setRunRow(null);
+                setRunOpen(true);
+              }}
+            >
+              <Play className="h-4 w-4 mr-2" /> Run Forecast
+            </Button>
+          </Can>
+        </div>
+      </div>
+
+      <Card className="rounded-md border-border shadow-none">
+        <CardHeader className="p-4 md:p-6">
+          <div
+            role="group"
+            aria-label="Filter Forecast RM"
+            className="flex flex-col gap-4 rounded-md border border-border bg-muted/50 p-4 lg:flex-row lg:items-end"
+          >
+            <div
+              role="group"
+              aria-label="Filter Data"
+              className="flex w-full flex-col gap-3 sm:flex-row lg:w-auto lg:items-end"
+            >
+              <InputGroup className="w-full bg-card sm:min-w-64 lg:w-72">
+                <InputGroupAddon>
+                  <Search className="h-4 w-4 text-muted-foreground" />
+                </InputGroupAddon>
+                <InputGroupInput
+                  aria-label="Cari Forecast RM"
+                  placeholder="Cari kode atau nama RM..."
+                  value={table.search}
+                  className="h-9 text-xs font-medium"
+                  onChange={(e) => table.setSearch(e.target.value)}
+                />
+              </InputGroup>
+              <div className="w-full sm:w-40">
+                <Label className="mb-1 block uppercase text-[10px] font-extrabold text-muted-foreground">
+                  Status
+                </Label>
+                <SelectFilter
+                  value={table.status}
+                  options={STATUS_OPTIONS}
+                  placeholder="Semua Status"
+                  onChange={(value) =>
+                    table.setStatus(
+                      value as ResponseForecastRmDTO["monthly_data"][number]["status"],
+                    )
+                  }
+                  onReset={() => table.setStatus(undefined)}
+                />
+              </div>
+            </div>
+            <div
+              role="group"
+              aria-label="Periode dan Horizon"
+              className="flex w-full flex-col gap-3 sm:flex-row sm:items-end lg:ml-auto lg:w-auto"
+            >
+              <div className="w-full sm:w-auto">
+                <Label className="mb-1 block uppercase text-[10px] font-extrabold text-muted-foreground">
+                  Periode Mulai
+                </Label>
+                <div className="flex">
+                  <Select
+                    value={String(table.start_month)}
+                    onValueChange={(v) =>
+                      table.setStartPeriod(Number(v), table.start_year)
+                    }
+                  >
+                    <SelectTrigger className="h-9 w-full rounded-r-none bg-card text-xs font-bold sm:w-24">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {FORECAST_MONTH_NAMES.map((name, i) => (
+                        <SelectItem key={i + 1} value={String(i + 1)}>
+                          {name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <Select
+                    value={String(table.start_year)}
+                    onValueChange={(v) =>
+                      table.setStartPeriod(table.start_month, Number(v))
+                    }
+                  >
+                    <SelectTrigger className="h-9 w-full rounded-l-none border-l-0 bg-card text-xs font-bold sm:w-24">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {YEAR_OPTIONS.map((option) => (
+                        <SelectItem
+                          key={option.value}
+                          value={String(option.value)}
+                        >
+                          {option.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+              <div className="w-full sm:w-32">
+                <Label className="mb-1 block uppercase text-[10px] font-extrabold text-muted-foreground">
+                  Horizon
+                </Label>
+                <Select
+                  value={String(table.horizon)}
+                  onValueChange={(v) => table.setHorizon(Number(v))}
+                >
+                  <SelectTrigger className="h-9 w-full bg-card text-xs font-bold">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {Array.from({ length: 12 }, (_, i) => i + 1).map((h) => (
+                      <SelectItem key={h} value={String(h)}>
+                        {h} Bulan
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent className="p-6 border-t border-border">
+          {isLoading ? (
+            <div className="p-6">
+              <TableSkeleton />
+            </div>
+          ) : isError ? (
+            <p className="text-sm text-destructive">
+              Gagal memuat data forecast RM.
+            </p>
+          ) : !forecasts || forecasts.length === 0 ? (
+            <p className="text-sm text-muted-foreground text-center py-10">
+              Tidak ada data forecast RM untuk periode ini.
+            </p>
+          ) : (
+            <>
+              {selectedIds.length > 0 && (
+                <div className="flex items-center justify-between p-3 mb-4 bg-primary/5 border border-primary/20 rounded-md">
+                  <div className="flex items-center gap-3">
+                    <span className="text-xs font-bold text-primary px-2 py-1 bg-card border border-primary/30 rounded-md">
+                      {selectedIds.length} terpilih
+                    </span>
+                    <Can perm={PERMISSIONS.forecastRm.adjust}>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="h-8 text-xs font-bold text-destructive hover:bg-destructive/10"
+                        onClick={() => setBulkResetOpen(true)}
+                      >
+                        Bulk Reset
+                      </Button>
+                    </Can>
+                  </div>
+                </div>
+              )}
+              <DataTable
+                tableId="forecast-rm-table"
+                columns={columns}
+                data={forecasts}
+                page={table.queryParams.page ?? 1}
+                pageSize={table.queryParams.take ?? 25}
+                total={meta?.total ?? 0}
+                onPageChange={table.setPage}
+                onPageSizeChange={table.setPageSize}
+                getRowId={(row: ResponseForecastRmDTO) => row.rm_slug}
+                enableMultiSelect
+                rowSelection={rowSelection}
+                onRowSelectionChange={setRowSelection}
+              />
+            </>
+          )}
+        </CardContent>
+      </Card>
+
+      <RunForecastRmDialog
+        open={runOpen}
+        onOpenChange={setRunOpen}
+        rm_slug={runRow?.rm_slug}
+        rm_name={runRow?.rm_name}
+      />
+      <FinalizeForecastRmDialog
+        open={finalizeOpen}
+        onOpenChange={setFinalizeOpen}
+        defaultMonth={table.start_month}
+        defaultYear={table.start_year}
+      />
+      <SafetyRatioDialog
+        open={!!safetyRatioRow}
+        onOpenChange={(o) => !o && setSafetyRatioRow(null)}
+        row={safetyRatioRow}
+        month={table.start_month}
+        year={table.start_year}
+      />
+      <ResetConfirmDialog
+        open={!!resetRow}
+        onOpenChange={(o) => !o && setResetRow(null)}
+        rm_slug={resetRow?.rm_slug ?? ""}
+        rm_name={resetRow?.rm_name ?? ""}
+        month={table.start_month}
+        year={table.start_year}
+      />
+      <BulkResetConfirmDialog
+        open={bulkResetOpen}
+        onOpenChange={setBulkResetOpen}
+        rows={selectedRows.map((r) => ({
+          rm_slug: r.rm_slug,
+          rm_code: r.rm_code,
+        }))}
+        month={table.start_month}
+        year={table.start_year}
+        onSuccess={() => setRowSelection({})}
+      />
+    </div>
+  );
 }
 ```
 
@@ -4302,6 +5791,7 @@ git commit -m "feat(forecast): tambah ForecastRmList — assembling list page Fo
 **REQUIRED SKILL:** `frontend-ui-design`, `rbac-permissions`
 
 **Files:**
+
 - Modify: `apps/web/src/components/layout/sidebar.config.ts`
 - Test: check whether `apps/web/src/test/layout/sidebar.permissions.test.ts` already parametrizes over every sidebar entry (Step 1) before deciding whether a new test is needed.
 
@@ -4315,10 +5805,10 @@ If it iterates `SIDEBAR_CONFIG` generically (asserting every leaf's `perm` is a 
 
 ```ts
 test("Forecast RM sidebar item gates on forecast:rm:read", () => {
-    // locate the Forecast RM leaf in SIDEBAR_CONFIG and assert its perm
-    // matches PERMISSIONS.forecastRm.read — mirror whatever assertion
-    // style the existing "Daftar Forecast" / "Pengaturan" tests use in
-    // this file.
+  // locate the Forecast RM leaf in SIDEBAR_CONFIG and assert its perm
+  // matches PERMISSIONS.forecastRm.read — mirror whatever assertion
+  // style the existing "Daftar Forecast" / "Pengaturan" tests use in
+  // this file.
 });
 ```
 
@@ -4362,6 +5852,7 @@ git commit -m "feat(forecast): tambah sidebar entry Forecast RM"
 **REQUIRED SKILL:** `frontend-ui-design`, `frontend-schema-dto`
 
 **Files:**
+
 - Modify: `apps/web/src/features/inventory/rm/rm.schema.ts` (only if a local FE-only extend is needed — check Step 1 first)
 - Modify: `apps/web/src/features/inventory/rm/components/form/create.tsx`
 - Modify: `apps/web/src/features/inventory/rm/components/form/edit.tsx`
@@ -4383,19 +5874,44 @@ import { render, screen } from "@testing-library/react";
 
 const updateMock = vi.fn();
 vi.mock("../../../../features/inventory/rm/use.rm", () => ({
-    useInventoryRM: () => ({ rm: { name: "Kain Katun", slug: "kain-katun", unit: "Meter", suppliers: [], is_can_forecast: true, z_value: 1.8 } }),
-    useFormInventoryRM: () => ({ update: { mutateAsync: updateMock, isPending: false } }),
+  useInventoryRM: () => ({
+    rm: {
+      name: "Kain Katun",
+      slug: "kain-katun",
+      unit: "Meter",
+      suppliers: [],
+      is_can_forecast: true,
+      z_value: 1.8,
+    },
+  }),
+  useFormInventoryRM: () => ({
+    update: { mutateAsync: updateMock, isPending: false },
+  }),
 }));
-vi.mock("@/features/master/unit/use.unit-picker", () => ({ useUnitSelector: () => ({ options: [], isLoading: false, isError: false, refetch: vi.fn() }) }));
-vi.mock("@/features/master/rm-category/use.rm-category", () => ({ useRMCategorySelector: () => ({ options: [], isLoading: false, isError: false, refetch: vi.fn() }) }));
+vi.mock("@/features/master/unit/use.unit-picker", () => ({
+  useUnitSelector: () => ({
+    options: [],
+    isLoading: false,
+    isError: false,
+    refetch: vi.fn(),
+  }),
+}));
+vi.mock("@/features/master/rm-category/use.rm-category", () => ({
+  useRMCategorySelector: () => ({
+    options: [],
+    isLoading: false,
+    isError: false,
+    refetch: vi.fn(),
+  }),
+}));
 
 import { EditRMBody } from "@/features/inventory/rm/components/form/edit";
 
 describe("EditRMBody — z_value field", () => {
-    test("renders the current z_value in the input", () => {
-        render(<EditRMBody slug="kain-katun" />);
-        expect(screen.getByLabelText(/z.?value/i)).toHaveValue(1.8);
-    });
+  test("renders the current z_value in the input", () => {
+    render(<EditRMBody slug="kain-katun" />);
+    expect(screen.getByLabelText(/z.?value/i)).toHaveValue(1.8);
+  });
 });
 ```
 
@@ -4406,7 +5922,7 @@ Expected: FAIL — no element matches label `/z.?value/i`.
 
 - [ ] **Step 4: Check whether a local FE-only schema extend is needed**
 
-`RequestRMSchema` already has `z_value` from Task 3 (shared contract). Per `frontend-schema-dto`, only add a local `.extend()` if the form needs stricter validation than the shared schema provides. `z_value` is already `z.coerce.number().min(0).max(99.99).nullable().optional()` — sufficient for a form input. **No local schema file needed** — import `RequestRMSchema` from `@erp/shared/inventory/rm/rm.schema` directly in both form files (already the existing import in `edit.tsx`/`create.tsx`).
+`RequestRMSchema` already has `z_value` from Task 3 (shared contract). Per `frontend-schema-dto`, only add a local `.extend()` if the form needs stricter validation than the shared schema provides. `z_value` is already `z.number().min(0).max(99.99).nullable().optional()` — sufficient for a form input. **No local schema file needed** — import `RequestRMSchema` from `@erp/shared/inventory/rm/rm.schema` directly in both form files (already the existing import in `edit.tsx`/`create.tsx`).
 
 - [ ] **Step 5: Add the field to `edit.tsx`**
 
@@ -4422,17 +5938,20 @@ In the `useEffect` that calls `form.reset(...)`, add `z_value: rm.z_value ?? nul
 Add the input field in the JSX, right after the `<RMSupplierTable />` line and before the `is_can_forecast` checkbox block:
 
 ```tsx
-                <Field label="Z-Value (Forecast Safety Stock)" error={form.formState.errors.z_value?.message}>
-                    <Input
-                        id="rm-edit-z-value"
-                        type="number"
-                        step="0.01"
-                        min={0}
-                        max={99.99}
-                        placeholder="Default 1.65"
-                        {...form.register("z_value")}
-                    />
-                </Field>
+<Field
+  label="Z-Value (Forecast Safety Stock)"
+  error={form.formState.errors.z_value?.message}
+>
+  <Input
+    id="rm-edit-z-value"
+    type="number"
+    step="0.01"
+    min={0}
+    max={99.99}
+    placeholder="Default 1.65"
+    {...form.register("z_value")}
+  />
+</Field>
 ```
 
 `Input` component doesn't natively wire `htmlFor`/`aria-label` from the `Field` wrapper's `<Label>` — verify (per `frontend-ui-design`) that `Field`'s existing `<Label>` already associates via `htmlFor`+matching `id`, matching the pattern the other fields (`Nama Material`, `Barcode`, `Min Stock`) in this same file already use. If it doesn't, add an explicit `htmlFor="rm-edit-z-value"` on the `Field`'s label prop usage or an `aria-label="Z-Value"` directly on the `Input` — whichever matches this file's existing convention once inspected.
@@ -4483,6 +6002,7 @@ git commit -m "feat(inventory): tambah field z_value ke form + kolom tabel RM ma
 **REQUIRED SKILL:** `frontend-ui-design`
 
 **Files:**
+
 - Modify: `apps/web/src/features/forecast/settings/components/global-settings-panel.tsx`
 - Test: `apps/web/src/test/forecast/settings/components/global-settings-panel.test.tsx` (append)
 
@@ -4499,8 +6019,8 @@ Read the surrounding ~15 lines to find the exact toggle control's JSX before edi
 ```tsx
 // appended to apps/web/src/test/forecast/settings/components/global-settings-panel.test.tsx
 test("shows a caption noting the lead-time toggle also applies to Forecast RM", () => {
-    render(<GlobalSettingsPanel />, { wrapper });
-    expect(screen.getByText(/berlaku juga untuk forecast rm/i)).toBeTruthy();
+  render(<GlobalSettingsPanel />, { wrapper });
+  expect(screen.getByText(/berlaku juga untuk forecast rm/i)).toBeTruthy();
 });
 ```
 
@@ -4514,9 +6034,9 @@ Expected: FAIL — no matching text.
 Immediately below the lead-time toggle control located in Step 1, add:
 
 ```tsx
-                <p className="text-[10px] text-muted-foreground italic">
-                    Berlaku juga untuk Forecast RM — satu pengaturan global untuk kedua modul.
-                </p>
+<p className="text-[10px] text-muted-foreground italic">
+  Berlaku juga untuk Forecast RM — satu pengaturan global untuk kedua modul.
+</p>
 ```
 
 - [ ] **Step 5: Run test to verify it passes**
@@ -4572,6 +6092,7 @@ Expected: `0 error` on both (warnings on unrelated pre-existing files, e.g. the 
 Run: `cd apps/api && bun run dev` (background) and `cd apps/web && bun run dev` (background).
 
 Manual check in browser at `/forecast/rm` (logged in as a user holding `forecast:rm:read`/`run`/`adjust`/`finalize`, e.g. superadmin):
+
 1. Sidebar shows "Forecast RM" under the Forecast group.
 2. List loads (may be empty if no RM has `is_can_forecast: true` + a preferred supplier yet — seed one via `/inventory/rm` if needed, ticking the "Dapat digunakan untuk forecasting RM Issuance" checkbox and setting a preferred `SupplierMaterial`).
 3. Click "Run Forecast" — dialog opens, submit with a valid period — enqueue succeeds (202), dialog auto-closes on job completion.

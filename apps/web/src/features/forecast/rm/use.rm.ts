@@ -19,6 +19,7 @@ import {
 import type { z } from "zod";
 import { forecastRmQueries, forecastRmKeys, getCurrentPeriod } from "./rm.queries";
 import * as forecastRmService from "./rm.service";
+import { candidatesKeys } from "@/features/purchase/po/candidates/candidates.queries";
 
 const ROUTE_ID = "/(application)/forecast/rm";
 const ROUTE_PATH = "/forecast/rm";
@@ -367,6 +368,14 @@ export function useActionForecastRmWorkOrder() {
     const setNotif = useSetAtom(notificationAtom);
     const setError = useSetAtom(errorAtom);
     const invalidate = useInvalidateForecastRm();
+    // Saving/approving/resetting an RM Work Order changes which RMs surface as
+    // "perlu diorder" candidates on the purchase PO page — that card reads a
+    // different query, so it must be invalidated too or it stays stale.
+    const queryClient = useQueryClient();
+    const workOrderInvalidate = () => {
+        invalidate();
+        void queryClient.invalidateQueries({ queryKey: candidatesKeys.all, type: "all" });
+    };
     const onError = (err: ApiClientError) => setError({ message: err.message || "Gagal memproses Workorder" });
 
     const save = useMutation<
@@ -377,7 +386,7 @@ export function useActionForecastRmWorkOrder() {
         mutationFn: forecastRmService.saveWorkOrder,
         onSuccess: () => {
             setNotif({ title: "Workorder", message: "Draft Workorder disimpan" });
-            invalidate();
+            workOrderInvalidate();
         },
         onError,
     });
@@ -389,7 +398,7 @@ export function useActionForecastRmWorkOrder() {
         mutationFn: forecastRmService.approveWorkOrder,
         onSuccess: () => {
             setNotif({ title: "Workorder", message: "Workorder disetujui" });
-            invalidate();
+            workOrderInvalidate();
         },
         onError,
     });
@@ -401,7 +410,7 @@ export function useActionForecastRmWorkOrder() {
         mutationFn: ({ rm_slug, month, year }) => forecastRmService.resetWorkOrder(rm_slug, { month, year }),
         onSuccess: () => {
             setNotif({ title: "Workorder", message: "Workorder direset" });
-            invalidate();
+            workOrderInvalidate();
         },
         onError,
     });

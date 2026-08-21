@@ -7,6 +7,7 @@ const STALE_THRESHOLD_MS = 26 * 60 * 60 * 1000;
 
 export const getLatest = async (): Promise<ResponseExchangeRateDTO> => {
   const record = await prisma.exchangeRateHistory.findFirst({
+    where: { jpy_sell: { not: null } },
     orderBy: { fetched_at: "desc" },
   });
   if (!record) {
@@ -25,6 +26,7 @@ export const refresh = async (
   } catch (err) {
     logger.error("Exchange rate fetch failed, using fallback", { error: err });
     const latest = await prisma.exchangeRateHistory.findFirst({
+      where: { jpy_sell: { not: null } },
       orderBy: { fetched_at: "desc" },
     });
     if (!latest) {
@@ -45,8 +47,12 @@ const mapToDTO = (record: {
   usd_sell: { toNumber(): number };
   cny_sell: { toNumber(): number };
   eur_sell: { toNumber(): number };
+  jpy_sell: { toNumber(): number } | null;
   fetched_at: Date;
 }): ResponseExchangeRateDTO => {
+  if (!record.jpy_sell) {
+    throw new ServiceUnavailableError("Exchange rate unavailable, please try again later");
+  }
   return {
     id: record.id,
     base: "IDR",
@@ -54,6 +60,7 @@ const mapToDTO = (record: {
       USD: record.usd_sell.toNumber(),
       CNY: record.cny_sell.toNumber(),
       EUR: record.eur_sell.toNumber(),
+      JPY: record.jpy_sell.toNumber(),
     },
     fetched_at: record.fetched_at,
     stale: isStale(record.fetched_at),

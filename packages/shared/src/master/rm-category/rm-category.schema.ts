@@ -1,11 +1,12 @@
 import { z } from "zod";
+import { zQueryNumber } from "../../lib/boundary.js";
 
 export const QueryRMCategorySchema = z.object({
   search: z.string().trim().optional(),
-  page: z.coerce.number().int().min(1).default(1).optional(),
-  take: z.coerce.number().int().min(1).max(500).default(20).optional(),
+  page: zQueryNumber.pipe(z.number().int().min(1)).default(1).optional(),
+  take: zQueryNumber.pipe(z.number().int().min(1).max(500)).default(20).optional(),
 });
-export type QueryRMCategoryDTO = z.input<typeof QueryRMCategorySchema>;
+export type QueryRMCategoryDTO = z.infer<typeof QueryRMCategorySchema>;
 
 export const ResponseRMCategorySchema = z.object({
   slug: z.string(),

@@ -10,7 +10,7 @@ import { useActionPurchaseReceipt } from "../use.receipt";
 
 const reasonSchema = z.string().trim().min(1, "Alasan reversal wajib diisi");
 type ReversalForm = { reason: string };
-type Receipt = ResponsePurchaseOrderDTO["receipts"][number];
+type Receipt = NonNullable<ResponsePurchaseOrderDTO["receipts"]>[number];
 type ReceiptItem = Receipt["items"][number];
 
 export function ReversalDialog({

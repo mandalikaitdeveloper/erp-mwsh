@@ -178,6 +178,7 @@ Tambahan: bila target `deleted_at != null` → append warning "RM di trash — a
 
 ```ts
 import { z } from "zod";
+import { sanitizeNumber } from "../../../lib/sanitize-number.js";
 
 // ── Header map ────────────────────────────────────────────────────────────────
 export const RM_IMPORT_HEADERS = {
@@ -212,6 +213,7 @@ export const RM_EXPORT_COLUMN_KEYS = Object.keys(
 
 export const RM_EXPORT_MAX_ROWS = 50_000;
 
+// `sanitizeNumber` normalizes spreadsheet cells before strict numeric validation.
 export const RMImportRowSchema = z.object({
     [RM_IMPORT_HEADERS.slug]: z.preprocess(
         sanitizeString,
@@ -238,15 +240,15 @@ export const RMImportRowSchema = z.object({
     ),
     [RM_IMPORT_HEADERS.moq]: z.preprocess(
         sanitizeNumber,
-        z.coerce.number().min(0).default(0),
+        z.number().min(0).default(0),
     ),
     [RM_IMPORT_HEADERS.minStock]: z.preprocess(
         sanitizeNumber,
-        z.coerce.number().min(0).default(0),
+        z.number().min(0).default(0),
     ),
     [RM_IMPORT_HEADERS.leadTime]: z.preprocess(
         sanitizeNumber,
-        z.coerce.number().int().min(0).default(0),
+        z.number().int().min(0).default(0),
     ),
     [RM_IMPORT_HEADERS.supplier]: z.preprocess(
         sanitizeString,
@@ -254,7 +256,7 @@ export const RMImportRowSchema = z.object({
     ),
     [RM_IMPORT_HEADERS.price]: z.preprocess(
         sanitizeNumber,
-        z.coerce.number().min(0).default(0),
+        z.number().min(0).default(0),
     ),
 });
 export type RMImportRowDTO = z.input<typeof RMImportRowSchema>;
@@ -270,7 +272,7 @@ export type RequestExecuteRMImportDTO = z.input<
 export const ParamRMImportSchema = z.object({
     import_id: z.string().min(1, "Import ID wajib dilampirkan"),
 });
-export type ParamRMImportDTO = z.input<typeof ParamRMImportSchema>;
+export type ParamRMImportDTO = z.infer<typeof ParamRMImportSchema>;
 
 export const RMImportJobPayloadSchema = z.object({
     import_id: z.string().guid(),

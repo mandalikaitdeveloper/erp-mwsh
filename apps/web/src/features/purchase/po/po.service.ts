@@ -1,20 +1,16 @@
 import { apiFetch } from "@/lib/api";
-import { z } from "zod";
 import type { PaginatedResponse } from "@erp/shared";
 import {
     QueryPurchaseOrderSchema,
-    ResponsePurchaseOrderDeleteSchema,
-    ResponsePurchaseOrderListRowSchema,
-    ResponsePurchaseOrderOpenByRmSchema,
     ResponsePurchaseOrderSchema,
     type QueryPurchaseOrderDTO,
     type RequestPurchaseOrderDTO,
     type ResponsePurchaseOrderDTO,
-    type ResponsePurchaseOrderOpenByRmDTO,
 } from "@erp/shared/purchase/po/po.schema";
-
-export type ResponsePurchaseOrderListRowDTO = z.infer<typeof ResponsePurchaseOrderListRowSchema>;
-export type ResponsePurchaseOrderDeleteDTO = z.infer<typeof ResponsePurchaseOrderDeleteSchema>;
+import {
+    ResponsePurchaseOrderOpenByRmSchema,
+    type ResponsePurchaseOrderOpenByRmDTO,
+} from "@erp/shared/purchase/po/open-by-rm.schema";
 
 const BASE = "/purchase/po";
 
@@ -38,12 +34,12 @@ const toParams = (query: QueryPurchaseOrderDTO): QueryParams => {
 
 export const list = (
     query: QueryPurchaseOrderDTO,
-): Promise<PaginatedResponse<ResponsePurchaseOrderListRowDTO, QueryPurchaseOrderDTO>> =>
-    apiFetch<PaginatedResponse<ResponsePurchaseOrderListRowDTO, QueryPurchaseOrderDTO>>(BASE, {
+): Promise<PaginatedResponse<ResponsePurchaseOrderDTO, QueryPurchaseOrderDTO>> =>
+    apiFetch<PaginatedResponse<ResponsePurchaseOrderDTO, QueryPurchaseOrderDTO>>(BASE, {
         searchParams: toParams(query),
     }).then((response) => ({
         ...response,
-        items: ResponsePurchaseOrderListRowSchema.array().parse(response.items),
+        items: ResponsePurchaseOrderSchema.array().parse(response.items),
     }));
 
 export const detail = (slug: string): Promise<ResponsePurchaseOrderDTO> =>
@@ -65,9 +61,8 @@ export const replaceDraft = (slug: string, body: RequestPurchaseOrderDTO): Promi
 export const deleteDraft = (
     slug: string,
     body: Required<Pick<RequestPurchaseOrderDTO, "expected_version">>,
-): Promise<ResponsePurchaseOrderDeleteDTO> =>
-    apiFetch<ResponsePurchaseOrderDeleteDTO>(`${BASE}/${encodeURIComponent(slug)}`, { method: "DELETE", json: body })
-        .then((response) => ResponsePurchaseOrderDeleteSchema.parse(response));
+): Promise<{ deleted_slug: string; matched_version: number }> =>
+    apiFetch<{ deleted_slug: string; matched_version: number }>(`${BASE}/${encodeURIComponent(slug)}`, { method: "DELETE", json: body });
 
 export const orderPurchaseOrder = (
     slug: string,

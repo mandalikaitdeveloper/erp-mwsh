@@ -42,6 +42,7 @@ beforeAll(async () => {
             usd_sell:   16_000,
             cny_sell:   2_200,
             eur_sell:   17_500,
+            jpy_sell:   108,
             fetched_at: new Date(),
         },
     });

@@ -3,7 +3,7 @@ import { z } from "zod";
 export const ParamResyncRMSheetSchema = z.object({
   slug: z.string().min(1),
 });
-export type ParamResyncRMSheetDTO = z.input<typeof ParamResyncRMSheetSchema>;
+export type ParamResyncRMSheetDTO = z.infer<typeof ParamResyncRMSheetSchema>;
 
 export const ResponseEnqueueRMSheetSyncSchema = z.object({
   rawMaterialId: z.string(),

@@ -192,19 +192,20 @@ src/test/inventory/fg/stock/
 ```ts
 // packages/shared/src/inventory/fg/stock/stock.schema.ts
 import { z } from "zod";
+import { zDate, zQueryNumber } from "../../../lib/boundary.js";
 
 // ─── Query ────────────────────────────────────────────────────────────
 export const QueryFGStockSchema = z.object({
     search: z.string().trim().optional(),
     location_slug: z.string().optional(),
-    page: z.coerce.number().int().min(1).default(1),
-    take: z.coerce.number().int().min(1).max(500).default(25),
+    page: zQueryNumber.pipe(z.number().int().min(1)).default(1),
+    take: zQueryNumber.pipe(z.number().int().min(1).max(500)).default(25),
     sortBy: z.enum(["code", "name", "updated_at"]).default("updated_at"),
     // "total" is not sortable at DB level (computed via JS pivot over FGStock rows across
     // locations, not a FinishGood column) — deferred to a future aggregate-query pass.
     sortOrder: z.enum(["asc", "desc"]).default("desc"),
 });
-export type QueryFGStockDTO = z.input<typeof QueryFGStockSchema>;
+export type QueryFGStockDTO = z.infer<typeof QueryFGStockSchema>;
 
 // ─── Request: Adjust ───────────────────────────────────────────────────
 export const RequestAdjustFGStockSchema = z.object({
@@ -229,7 +230,7 @@ export const ResponseFGStockSchema = z.object({
             qty: z.number().int(),
         }),
     ),
-    updated_at: z.coerce.date().nullable(),
+    updated_at: zDate.nullable(),
 });
 export type ResponseFGStockDTO = z.infer<typeof ResponseFGStockSchema>;
 
@@ -332,7 +333,7 @@ export const FGStockImportRowSchema = z.object({
     .max(255),
   [FG_STOCK_IMPORT_HEADERS.qty]: z.preprocess(
     sanitizeNumber,
-    z.coerce.number().int("QTY harus integer").min(0, "QTY harus >= 0"),
+    z.number().int("QTY harus integer").min(0, "QTY harus >= 0"),
   ),
 });
 export type FGStockImportRowDTO = z.input<typeof FGStockImportRowSchema>;
@@ -347,7 +348,7 @@ export type RequestExecuteFGStockImportDTO = z.input<
 export const ParamFGStockImportSchema = z.object({
   import_id: z.string().guid("Import ID tidak valid"),
 });
-export type ParamFGStockImportDTO = z.input<typeof ParamFGStockImportSchema>;
+export type ParamFGStockImportDTO = z.infer<typeof ParamFGStockImportSchema>;
 
 export type FGStockImportPreviewRow = {
   code: string;

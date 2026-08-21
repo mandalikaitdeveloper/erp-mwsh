@@ -63,6 +63,7 @@
 **REQUIRED SKILL:** `backend-schema-dto`, `frontend-schema-dto`, `backend-type-safety`, `rbac-permissions`, `test-driven-development`
 
 **Files:**
+
 - Create: `packages/shared/src/inventory/issuance/fg/issuance.schema.ts`
 - Create: `packages/shared/src/inventory/issuance/fg/import/import.schema.ts`
 - Create: `packages/shared/src/inventory/issuance/channel/channel.schema.ts`
@@ -79,24 +80,43 @@
 Test exact invariants, not snapshots:
 
 ```ts
-expect(RequestFGIssuanceSchema.safeParse({ fg_slug: "fg-a", channels: [{ channel_code: "WEB", qty: 1.5 }] }).success).toBe(false);
-expect(RequestRMIssuanceSchema.safeParse({ rm_slug: "rm-a", channels: [{ channel_code: "WEB", qty: 1.25 }] }).success).toBe(true);
-expect(RequestRMIssuanceSchema.safeParse({ rm_slug: "rm-a", channels: [{ channel_code: "WEB", qty: 1.234 }] }).success).toBe(false);
-expect(RMImportRowSchema.parse({
-  SLUG: "",
-  BARCODE: "RM-001",
-  "MATERIAL NAME": "Alcohol",
-  CATEGORY: "Solvent",
-  UOM: "L",
-  MOQ: 0,
-  "MIN STOCK": 0,
-  "LEAD TIME": 0,
-  SUPPLIER: "",
-  PRICE: 0,
-  "CAN FORECAST": "TRUE",
-})["CAN FORECAST"]).toBe(true);
+expect(
+  RequestFGIssuanceSchema.safeParse({
+    fg_slug: "fg-a",
+    channels: [{ channel_code: "WEB", qty: 1.5 }],
+  }).success,
+).toBe(false);
+expect(
+  RequestRMIssuanceSchema.safeParse({
+    rm_slug: "rm-a",
+    channels: [{ channel_code: "WEB", qty: 1.25 }],
+  }).success,
+).toBe(true);
+expect(
+  RequestRMIssuanceSchema.safeParse({
+    rm_slug: "rm-a",
+    channels: [{ channel_code: "WEB", qty: 1.234 }],
+  }).success,
+).toBe(false);
+expect(
+  RMImportRowSchema.parse({
+    SLUG: "",
+    BARCODE: "RM-001",
+    "MATERIAL NAME": "Alcohol",
+    CATEGORY: "Solvent",
+    UOM: "L",
+    MOQ: 0,
+    "MIN STOCK": 0,
+    "LEAD TIME": 0,
+    SUPPLIER: "",
+    PRICE: 0,
+    "CAN FORECAST": "TRUE",
+  })["CAN FORECAST"],
+).toBe(true);
 expect(PERMISSIONS.inventory.rmIssuanceRead).toBe("inventory:rm-issuance:read");
-expect(PERMISSIONS.inventory.issuanceChannelManage).toBe("inventory:issuance-channel:manage");
+expect(PERMISSIONS.inventory.issuanceChannelManage).toBe(
+  "inventory:issuance-channel:manage",
+);
 ```
 
 Also assert the four Request/Response/Query/Param pairs are exported for FG, RM, and channel, and that RM issuance import headers are exactly `BARCODE,QTY`.
@@ -126,17 +146,30 @@ Preserve current FG list, rekap, lock, import, status, and response semantics. D
 Use a decimal refinement that rejects finite values with more than two decimals:
 
 ```ts
-const RM_ISSUANCE_QTY = z.coerce.number().finite().min(0).refine(
-  (value) => Number.isInteger(value * 100),
-  "QTY maksimal dua angka desimal",
-);
+const RM_ISSUANCE_QTY = z
+  .number()
+  .finite()
+  .min(0)
+  .refine(
+    (value) => Number.isInteger(value * 100),
+    "QTY maksimal dua angka desimal",
+  );
 
-export const RequestRMIssuanceSchema = z.object({
-  rm_slug: z.string().trim().min(1),
-  year: z.number().int().min(2020).max(2099),
-  month: z.number().int().min(1).max(12),
-  channels: z.array(z.object({ channel_code: z.string().trim().min(1).max(40), qty: RM_ISSUANCE_QTY })).min(1),
-}).strict();
+export const RequestRMIssuanceSchema = z
+  .object({
+    rm_slug: z.string().trim().min(1),
+    year: z.number().int().min(2020).max(2099),
+    month: z.number().int().min(1).max(12),
+    channels: z
+      .array(
+        z.object({
+          channel_code: z.string().trim().min(1).max(40),
+          qty: RM_ISSUANCE_QTY,
+        }),
+      )
+      .min(1),
+  })
+  .strict();
 ```
 
 Add `is_can_forecast` to `RequestRMSchema` with default `false`, `ResponseRMSchema`, and `QueryRMSchema`. Add a bounded bulk action schema `{ slugs: string[1..100], is_can_forecast: boolean }`. Add `CAN FORECAST` to RM master import, parse trimmed case-insensitive `TRUE`/`FALSE`, and expose `is_can_forecast` in preview rows.
@@ -165,6 +198,7 @@ rtk git commit -m "feat(issuance): add shared FG RM contracts"
 **REQUIRED SKILL:** `backend-database`, `backend-testing`, `test-driven-development`
 
 **Files:**
+
 - Modify: `apps/api/prisma/schema.prisma`
 - Create: `apps/api/prisma/migrations/20260723110000_unified_fg_rm_issuance/migration.sql`
 - Modify: `apps/api/prisma/seed.ts`
@@ -179,7 +213,11 @@ Capture channel `(id, code)` and FG issuance references before applying the migr
 expect(afterChannels).toEqual(beforeChannels);
 expect(afterFGCount).toBe(beforeFGCount);
 expect(orphanedFGChannels).toBe(0);
-expect(await prisma.rawMaterial.count({ where: { is_can_forecast: { not: false } } })).toBe(0);
+expect(
+  await prisma.rawMaterial.count({
+    where: { is_can_forecast: { not: false } },
+  }),
+).toBe(0);
 await expect(createRMQty("-0.01")).rejects.toThrow();
 await expect(createDuplicateRMIssuance()).rejects.toThrow();
 ```
@@ -241,6 +279,7 @@ rtk git commit -m "feat(issuance): add RM issuance persistence"
 **REQUIRED SKILL:** `backend-service`, `backend-controller-routes`, `backend-import-pipeline`, `backend-sheet-sync`, `backend-testing`, `backend-type-safety`, `rbac-permissions`, `test-driven-development`
 
 **Files:**
+
 - Modify: `apps/api/src/modules/application/inventory/rm/rm.schema.ts`
 - Modify: `apps/api/src/modules/application/inventory/rm/rm.service.ts`
 - Modify: `apps/api/src/modules/application/inventory/rm/rm.controller.ts`
@@ -314,6 +353,7 @@ rtk git commit -m "feat(rm): add forecast eligibility"
 **REQUIRED SKILL:** `backend-dev-flow`, `backend-service`, `backend-controller-routes`, `backend-testing`, `backend-type-safety`, `rbac-permissions`, `test-driven-development`
 
 **Files:**
+
 - Create/move: `apps/api/src/modules/application/inventory/issuance/issuance.route.ts`
 - Move: `apps/api/src/modules/application/inventory/fg/issuance/{issuance.*,import/**}` to `apps/api/src/modules/application/inventory/issuance/fg/**`
 - Move: `apps/api/src/modules/application/inventory/fg/issuance/channel/**` to `apps/api/src/modules/application/inventory/issuance/channel/**`
@@ -378,6 +418,7 @@ rtk git commit -m "refactor(issuance): move FG to neutral domain"
 **REQUIRED SKILL:** `backend-service`, `backend-export-csv`, `backend-testing`, `backend-type-safety`, `test-driven-development`
 
 **Files:**
+
 - Create: `apps/api/src/modules/application/inventory/issuance/rm/issuance.schema.ts`
 - Create: `apps/api/src/modules/application/inventory/issuance/rm/issuance.service.ts`
 - Create: `apps/api/src/test/inventory/issuance/rm/issuance.service.test.ts`
@@ -430,6 +471,7 @@ rtk git commit -m "feat(rm-issuance): add service and export"
 **REQUIRED SKILL:** `backend-controller-routes`, `backend-testing`, `backend-type-safety`, `rbac-permissions`, `test-driven-development`
 
 **Files:**
+
 - Create: `apps/api/src/modules/application/inventory/issuance/rm/issuance.controller.ts`
 - Create: `apps/api/src/modules/application/inventory/issuance/rm/issuance.route.ts`
 - Modify: `apps/api/src/modules/application/inventory/issuance/issuance.route.ts`
@@ -470,6 +512,7 @@ rtk git commit -m "feat(rm-issuance): add routes and RBAC"
 **REQUIRED SKILL:** `backend-import-pipeline`, `backend-service`, `backend-controller-routes`, `backend-testing`, `backend-type-safety`, `rbac-permissions`, `test-driven-development`
 
 **Files:**
+
 - Create: `apps/api/src/modules/application/inventory/issuance/rm/import/import.schema.ts`
 - Create: `apps/api/src/modules/application/inventory/issuance/rm/import/import.service.ts`
 - Create: `apps/api/src/modules/application/inventory/issuance/rm/import/import.controller.ts`
@@ -527,6 +570,7 @@ rtk git commit -m "feat(rm-issuance): add async CSV import"
 **REQUIRED SKILL:** `backend-security-review`, `backend-code-review`, `requesting-code-review`, `verification-before-completion`
 
 **Files:**
+
 - Verify/fix only: all backend/shared files changed in Tasks 1-7
 
 - [ ] **Step 1: Search forbidden old and unsafe patterns**
@@ -563,6 +607,7 @@ rtk git commit -m "fix(issuance): remediate backend review findings"
 **REQUIRED SKILL:** `frontend-dev-flow`, `frontend-ui-design`, `frontend-testing`, `rbac-permissions`, `test-driven-development`
 
 **Files:**
+
 - Create: `apps/web/src/features/inventory/issuance/components/issuance-shell.tsx`
 - Create: `apps/web/src/app/(application)/inventory/issuance/index.tsx`
 - Create: `apps/web/src/app/(application)/inventory/issuance/fg/index.tsx`
@@ -618,6 +663,7 @@ rtk git commit -m "feat(issuance): add unified workspace shell"
 **REQUIRED SKILL:** `frontend-dev-flow`, `frontend-query-hooks`, `frontend-ui-design`, `frontend-testing`, `test-driven-development`
 
 **Files:**
+
 - Move: `apps/web/src/features/inventory/fg/issuance/**` to `apps/web/src/features/inventory/issuance/fg/**`
 - Move channel files to: `apps/web/src/features/inventory/issuance/channel/**`
 - Move/update tests: `apps/web/src/test/inventory/fg/issuance/**` to `apps/web/src/test/inventory/issuance/fg/**`
@@ -663,6 +709,7 @@ rtk git commit -m "refactor(issuance): move FG frontend"
 **REQUIRED SKILL:** `frontend-schema-dto`, `frontend-query-hooks`, `frontend-testing`, `test-driven-development`
 
 **Files:**
+
 - Create: `apps/web/src/features/inventory/issuance/rm/issuance.service.ts`
 - Create: `apps/web/src/features/inventory/issuance/rm/issuance.queries.ts`
 - Create: `apps/web/src/features/inventory/issuance/rm/use.issuance.ts`
@@ -703,6 +750,7 @@ rtk git commit -m "feat(rm-issuance): add frontend data layer"
 **REQUIRED SKILL:** `frontend-ui-design`, `frontend-query-hooks`, `frontend-testing`, `rbac-permissions`, `test-driven-development`
 
 **Files:**
+
 - Create: `apps/web/src/features/inventory/issuance/rm/components/index.tsx`
 - Create: `apps/web/src/features/inventory/issuance/rm/components/rekap.tsx`
 - Create: `apps/web/src/features/inventory/issuance/rm/components/table/columns.tsx`
@@ -754,6 +802,7 @@ rtk git commit -m "feat(rm-issuance): add list and rekap UI"
 **REQUIRED SKILL:** `frontend-query-hooks`, `frontend-ui-design`, `frontend-testing`, `rbac-permissions`, `test-driven-development`
 
 **Files:**
+
 - Create: `apps/web/src/features/inventory/issuance/rm/import/import.service.ts`
 - Create: `apps/web/src/features/inventory/issuance/rm/import/import.queries.ts`
 - Create: `apps/web/src/features/inventory/issuance/rm/import/use.import.ts`
@@ -820,6 +869,7 @@ rtk git commit -m "feat(rm-issuance): add import and eligibility UI"
 **REQUIRED SKILL:** `frontend-dev-flow`, `backend-dev-flow`, `frontend-testing`, `backend-testing`, `test-driven-development`
 
 **Files:**
+
 - Delete: `packages/shared/src/inventory/fg/issuance/**`
 - Delete: `apps/api/src/modules/application/inventory/fg/issuance/**`
 - Delete: `apps/web/src/features/inventory/fg/issuance/**`
@@ -869,6 +919,7 @@ rtk git commit -m "refactor(issuance): remove legacy FG paths"
 **REQUIRED SKILL:** `verification-before-completion`, `backend-code-review`, `frontend-code-review`, `backend-security-review`, `requesting-code-review`, `finishing-a-development-branch`
 
 **Files:**
+
 - Verify/fix only: all files changed by this plan
 
 - [ ] **Step 1: Run convention and architecture gates**

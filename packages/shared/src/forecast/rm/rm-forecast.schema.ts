@@ -4,8 +4,9 @@ import {
   ForecastStatusEnumSchema,
   ForecastTrendEnumSchema,
 } from "../../enums.js";
+import { zDate, zQueryNumber } from "../../lib/boundary.js";
 
-const Decimal18x2Schema = z.coerce.number()
+const Decimal18x2Schema = z.number()
   .finite()
   .min(0)
   .max(Number.MAX_SAFE_INTEGER / 100)
@@ -16,16 +17,16 @@ const Decimal18x2Schema = z.coerce.number()
 export const RequestForecastRmSchema = z.object({
   rm_slug: z.string().trim().min(1).max(150).optional(),
   rm_slugs: z.array(z.string().trim().min(1).max(150)).min(1).max(500).optional(),
-  start_month: z.coerce.number().int().min(1).max(12).optional(),
-  start_year: z.coerce.number().int().min(2000).max(2100).optional(),
-  horizon: z.coerce.number().int().min(1).max(12).optional(),
+  start_month: z.number().int().min(1).max(12).optional(),
+  start_year: z.number().int().min(2000).max(2100).optional(),
+  horizon: z.number().int().min(1).max(12).optional(),
   model_used: ForecastModelEnumSchema.optional(),
-  month: z.coerce.number().int().min(1).max(12).optional(),
-  year: z.coerce.number().int().min(2000).max(2100).optional(),
-  total_need_horizon: z.coerce.number().int().min(1).max(12).optional(),
+  month: z.number().int().min(1).max(12).optional(),
+  year: z.number().int().min(2000).max(2100).optional(),
+  total_need_horizon: z.number().int().min(1).max(12).optional(),
   final_forecast: Decimal18x2Schema.optional(),
-  additional_ratio: z.coerce.number().min(-100).max(999.99).optional(),
-  add_ss_ratio: z.coerce.number().min(-100).max(999.99).optional(),
+  additional_ratio: z.number().min(-100).max(999.99).optional(),
+  add_ss_ratio: z.number().min(-100).max(999.99).optional(),
   work_order_quantity: Decimal18x2Schema.optional(),
 });
 export type RequestForecastRmDTO = z.input<typeof RequestForecastRmSchema>;
@@ -35,20 +36,20 @@ export const QueryForecastRmSchema = z.object({
   status: ForecastStatusEnumSchema.optional(),
   sortBy: z.enum(["code", "need_produce"]).optional(),
   sortOrder: z.enum(["asc", "desc"]).optional(),
-  page: z.coerce.number().int().positive().optional(),
-  take: z.coerce.number().int().positive().max(500).optional(),
-  horizon: z.coerce.number().int().min(1).max(12).optional(),
-  start_month: z.coerce.number().int().min(1).max(12).optional(),
-  start_year: z.coerce.number().int().min(2000).max(2100).optional(),
-  month: z.coerce.number().int().min(1).max(12).optional(),
-  year: z.coerce.number().int().min(2000).max(2100).optional(),
+  page: zQueryNumber.pipe(z.number().int().positive()).optional(),
+  take: zQueryNumber.pipe(z.number().int().positive().max(500)).optional(),
+  horizon: zQueryNumber.pipe(z.number().int().min(1).max(12)).optional(),
+  start_month: zQueryNumber.pipe(z.number().int().min(1).max(12)).optional(),
+  start_year: zQueryNumber.pipe(z.number().int().min(2000).max(2100)).optional(),
+  month: zQueryNumber.pipe(z.number().int().min(1).max(12)).optional(),
+  year: zQueryNumber.pipe(z.number().int().min(2000).max(2100)).optional(),
 });
-export type QueryForecastRmDTO = z.input<typeof QueryForecastRmSchema>;
+export type QueryForecastRmDTO = z.infer<typeof QueryForecastRmSchema>;
 
 export const ParamForecastRmSchema = z.object({
   rm_slug: z.string().trim().min(1).max(150),
 });
-export type ParamForecastRmDTO = z.input<typeof ParamForecastRmSchema>;
+export type ParamForecastRmDTO = z.infer<typeof ParamForecastRmSchema>;
 
 const forecastRmSalesHistorySchema = z.object({
   month: z.number(),
@@ -77,7 +78,7 @@ const forecastRmSafetyStockSummarySchema = z.object({
   safety_stock_quantity: z.number().nullable(),
   safety_stock_ratio: z.number().nullable(),
   mean_absolute_error: z.number().nullable(),
-  last_updated: z.coerce.date().nullable(),
+  last_updated: zDate.nullable(),
 });
 
 export const ResponseForecastRmWorkOrderSchema = z.object({
@@ -165,9 +166,9 @@ export const ForecastRmWorkOrderQuerySchema = QueryForecastRmSchema.omit({ statu
   status: RMWorkOrderStatusSchema.optional(),
   coverage: RMWorkOrderCoverageSchema.optional(),
   rm_slug: z.string().trim().min(1).max(150).optional(),
-  take: z.coerce.number().int().positive().max(100).default(25).optional(),
+  take: zQueryNumber.pipe(z.number().int().positive().max(100)).default(25).optional(),
 });
-export type ForecastRmWorkOrderQueryDTO = z.input<typeof ForecastRmWorkOrderQuerySchema>;
+export type ForecastRmWorkOrderQueryDTO = z.infer<typeof ForecastRmWorkOrderQuerySchema>;
 export const ResponseForecastRmWorkOrderListItemSchema = z.object({
   work_order_id: z.number().int().positive(),
   rm_slug: z.string(), rm_code: z.string().nullable(), rm_name: z.string(), uom: z.string().nullable(),

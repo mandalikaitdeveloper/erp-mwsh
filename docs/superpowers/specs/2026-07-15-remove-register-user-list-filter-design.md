@@ -18,7 +18,7 @@
    manage them anyway. Noise, no action possible.
 3. **Hard delete bypasses soft delete — and soft-deleted accounts are
    unpurgeable orphans.** `hardDelete` requires `deleted_at: null`, i.e. it only
-   works on *live* accounts (and the FE exposes "Hapus Permanen" directly on
+   works on _live_ accounts (and the FE exposes "Hapus Permanen" directly on
    active rows to match). Inverted from the intended flow (soft delete → clean).
    Worse: once soft-deleted, an account can never be hard-deleted, is hidden by
    the list filter, and its email stays locked by `@unique` — creating a user
@@ -32,38 +32,38 @@ for the Developer role is already correct (`SUPER_ADMIN_ROLES` bypass) — no ch
 
 ### Backend (`apps/api`)
 
-| File | Change |
-|------|--------|
-| `src/modules/auth/auth.route.ts` | Delete the `POST /register` route line and the `RequestRegisterSchema` import. |
-| `src/modules/auth/auth.controller.ts` | Delete `registerHandler` and the `RequestRegisterDTO` import. |
-| `src/modules/auth/auth.service.ts` | Delete `register()`, `DEFAULT_POSITION_SLUG`, and the `RequestRegisterDTO` import. |
-| `src/test/auth/auth.route.test.ts` | Delete the `POST /api/auth/register` describe block. Replace the `registerUser()` helper (which POSTs `/register` to seed accounts for login/refresh/logout tests) with direct account creation via the test Prisma client (hash password with `hashPassword`, position `staff`). |
-| `src/test/auth/auth.service.test.ts` | Delete `register()` unit tests; seed accounts directly where register was used as setup. |
+| File                                  | Change                                                                                                                                                                                                                                                                            |
+| ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/modules/auth/auth.route.ts`      | Delete the `POST /register` route line and the `RequestRegisterSchema` import.                                                                                                                                                                                                    |
+| `src/modules/auth/auth.controller.ts` | Delete `registerHandler` and the `RequestRegisterDTO` import.                                                                                                                                                                                                                     |
+| `src/modules/auth/auth.service.ts`    | Delete `register()`, `DEFAULT_POSITION_SLUG`, and the `RequestRegisterDTO` import.                                                                                                                                                                                                |
+| `src/test/auth/auth.route.test.ts`    | Delete the `POST /api/auth/register` describe block. Replace the `registerUser()` helper (which POSTs `/register` to seed accounts for login/refresh/logout tests) with direct account creation via the test Prisma client (hash password with `hashPassword`, position `staff`). |
+| `src/test/auth/auth.service.test.ts`  | Delete `register()` unit tests; seed accounts directly where register was used as setup.                                                                                                                                                                                          |
 
 After removal `POST /api/auth/register` falls through to the framework 404 —
 correct for a route that no longer exists.
 
 ### Shared (`packages/shared`)
 
-| File | Change |
-|------|--------|
+| File                      | Change                                                                                                                                   |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
 | `src/auth/auth.schema.ts` | Delete `RequestRegisterSchema` + `RequestRegisterDTO`. Grep for remaining importers before removal (expected: none after BE/FE cleanup). |
 
 ### Frontend (`apps/web`)
 
-| File | Change |
-|------|--------|
-| `src/app/(auth)/register.tsx` | Delete file (route). |
-| `src/features/auth/components/register-page.tsx` | Delete file. |
-| `src/features/auth/components/register-form.tsx` | Delete file. |
-| `src/features/auth/components/index.ts` | Remove the two register exports. |
-| `src/features/auth/auth.service.ts` | Remove `register()` and register DTO imports. |
-| `src/features/auth/use.auth.ts` | Remove the `register` mutation from the WRITE hook; return `{ login }` only. Update callers. |
-| `src/features/auth/auth.schema.ts` | Remove local `RequestRegisterSchema`, `RequestRegisterDTO`, `RegisterAccount`, `ResponseRegisterDTO`. |
-| `src/features/auth/components/login-page.tsx` | Remove the "Daftar" link to `/register`. |
-| `src/features/auth/components/login-form.tsx` | Remove the `!next.startsWith("/register")` guard (route gone). |
-| `src/test/auth/auth.schema.test.ts` | Remove the `RequestRegisterSchema` describe block and import. |
-| `src/routeTree.gen.ts` | Regenerated by TanStack Router on build/dev — do not hand-edit. |
+| File                                             | Change                                                                                                |
+| ------------------------------------------------ | ----------------------------------------------------------------------------------------------------- |
+| `src/app/(auth)/register.tsx`                    | Delete file (route).                                                                                  |
+| `src/features/auth/components/register-page.tsx` | Delete file.                                                                                          |
+| `src/features/auth/components/register-form.tsx` | Delete file.                                                                                          |
+| `src/features/auth/components/index.ts`          | Remove the two register exports.                                                                      |
+| `src/features/auth/auth.service.ts`              | Remove `register()` and register DTO imports.                                                         |
+| `src/features/auth/use.auth.ts`                  | Remove the `register` mutation from the WRITE hook; return `{ login }` only. Update callers.          |
+| `src/features/auth/auth.schema.ts`               | Remove local `RequestRegisterSchema`, `RequestRegisterDTO`, `RegisterAccount`, `ResponseRegisterDTO`. |
+| `src/features/auth/components/login-page.tsx`    | Remove the "Daftar" link to `/register`.                                                              |
+| `src/features/auth/components/login-form.tsx`    | Remove the `!next.startsWith("/register")` guard (route gone).                                        |
+| `src/test/auth/auth.schema.test.ts`              | Remove the `RequestRegisterSchema` describe block and import.                                         |
+| `src/routeTree.gen.ts`                           | Regenerated by TanStack Router on build/dev — do not hand-edit.                                       |
 
 Note: `auth.bridge.ts` `registerAuthBridge` is unrelated (event-bridge naming) — untouched.
 
@@ -90,7 +90,9 @@ stays possible for read; mutations already 403 via `fetchManageable`.
 ### Controller — `src/modules/application/user/user.controller.ts`
 
 ```ts
-export async function listUsersHandler(c: Context<{ Variables: { user: RequestUser } }>) {
+export async function listUsersHandler(
+  c: Context<{ Variables: { user: RequestUser } }>,
+) {
   const query = getValidated<QueryUserDTO>(c, "query");
   return sendSuccess(c, await UserService.list(query, c.var.user.id));
 }
@@ -124,7 +126,7 @@ is not overloaded.
 deleted: z.stringbool().optional(), // zod v4: parses "true"/"false" query strings correctly
 ```
 
-(`z.coerce.boolean()` is wrong for query strings — `Boolean("false") === true`.)
+(`z.boolean()` is wrong for query strings — `Boolean("false") === true`.)
 Base-pair rule preserved: modifies the existing `QueryUserSchema`, no derived export.
 
 ### Service — `user.service.ts`
@@ -174,23 +176,23 @@ Register removal deletes an endpoint (404 afterwards); list filter is a pure
 
 ## SOP Compliance
 
-| Rule (ID) | Applies? | How the design satisfies it |
-|-----------|----------|-----------------------------|
-| Schema 4-pair + Iron Law (R005) | yes | No new schema files. `QueryUserSchema` extended in place with `deleted: z.stringbool().optional()` — base pair modified, no derived export. Register removal only deletes `RequestRegisterSchema`/DTO from shared + FE mirror. |
-| Mutation handler logActivity (R002) | yes | New `restoreUserHandler` calls `logActivity(c, "UPDATE", ...)`. `registerHandler` (and its `logActivityFor`) deleted whole. `listUsersHandler` is GET — no log required. |
-| ≥2 mutations → $transaction (R003) | N/A | `restore` and inverted `hardDelete` are single-row writes; `register()`'s transaction is deleted, not modified. |
-| Single mutation try/catch (R007) | yes | `restore` update wrapped try/catch mapping P2025 → `NotFoundError` via `src/lib/prisma-errors.ts`; `hardDelete` keeps its existing P2025 mapping. |
-| ApiResponse not c.json (R004) | yes | Touched/new handlers use `sendSuccess`; no raw `c.json` introduced. |
-| Route default export (R006) | yes | `auth.route.ts` / `user.route.ts` keep `export default` Hono instance. |
-| DB-isolation — only service touches prisma (D1) | yes | List filter, `restore`, and `hardDelete` guard live in `user.service.ts`; controller only forwards `c.var.user.id` / params. Test seeding uses the test Prisma client inside `src/test/**` (allowed). |
-| Layer direction / naming / cycles (L1-L3, N1/N2, B1, C1, C2, S1) | yes | No new files; new route/handler/service function follow existing route→controller→service direction. |
-| Index design (backend-database) | yes | Filter columns already indexed: `Account.id` (PK), `Position.slug` (`@unique`), `Account.deleted_at` (`@@index([deleted_at])`). No migration. |
-| Raw SQL safety (backend-service §B) | N/A | No raw SQL. |
-| HTTP status codes (backend-controller-routes) | yes | List 200; restore 200; `hardDelete` on live account → 409 `ConflictError`; removed register yields framework 404. |
-| Type safety — no any (backend-type-safety) | yes | `actorId: string`; `deleted` typed by zod inference; existing `Prisma.AccountWhereInput` typing keeps the merged `where` checked. |
-| Testing — unit + integration (backend-testing) | yes | Unit: list-exclusion + `deleted: true` view, `hardDelete` conflict/purge, `restore` cases in `user.service.test.ts`; stringbool parse guard. Integration: auth route tests reworked to seed accounts directly (register endpoint gone); assert `res.status` unchanged for login/refresh/logout. |
-| Import pipeline (backend-import-pipeline) | N/A | No file import. |
-| Export CSV (backend-export-csv) | N/A | No export. |
+| Rule (ID)                                                        | Applies? | How the design satisfies it                                                                                                                                                                                                                                                                     |
+| ---------------------------------------------------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Schema 4-pair + Iron Law (R005)                                  | yes      | No new schema files. `QueryUserSchema` extended in place with `deleted: z.stringbool().optional()` — base pair modified, no derived export. Register removal only deletes `RequestRegisterSchema`/DTO from shared + FE mirror.                                                                  |
+| Mutation handler logActivity (R002)                              | yes      | New `restoreUserHandler` calls `logActivity(c, "UPDATE", ...)`. `registerHandler` (and its `logActivityFor`) deleted whole. `listUsersHandler` is GET — no log required.                                                                                                                        |
+| ≥2 mutations → $transaction (R003)                               | N/A      | `restore` and inverted `hardDelete` are single-row writes; `register()`'s transaction is deleted, not modified.                                                                                                                                                                                 |
+| Single mutation try/catch (R007)                                 | yes      | `restore` update wrapped try/catch mapping P2025 → `NotFoundError` via `src/lib/prisma-errors.ts`; `hardDelete` keeps its existing P2025 mapping.                                                                                                                                               |
+| ApiResponse not c.json (R004)                                    | yes      | Touched/new handlers use `sendSuccess`; no raw `c.json` introduced.                                                                                                                                                                                                                             |
+| Route default export (R006)                                      | yes      | `auth.route.ts` / `user.route.ts` keep `export default` Hono instance.                                                                                                                                                                                                                          |
+| DB-isolation — only service touches prisma (D1)                  | yes      | List filter, `restore`, and `hardDelete` guard live in `user.service.ts`; controller only forwards `c.var.user.id` / params. Test seeding uses the test Prisma client inside `src/test/**` (allowed).                                                                                           |
+| Layer direction / naming / cycles (L1-L3, N1/N2, B1, C1, C2, S1) | yes      | No new files; new route/handler/service function follow existing route→controller→service direction.                                                                                                                                                                                            |
+| Index design (backend-database)                                  | yes      | Filter columns already indexed: `Account.id` (PK), `Position.slug` (`@unique`), `Account.deleted_at` (`@@index([deleted_at])`). No migration.                                                                                                                                                   |
+| Raw SQL safety (backend-service §B)                              | N/A      | No raw SQL.                                                                                                                                                                                                                                                                                     |
+| HTTP status codes (backend-controller-routes)                    | yes      | List 200; restore 200; `hardDelete` on live account → 409 `ConflictError`; removed register yields framework 404.                                                                                                                                                                               |
+| Type safety — no any (backend-type-safety)                       | yes      | `actorId: string`; `deleted` typed by zod inference; existing `Prisma.AccountWhereInput` typing keeps the merged `where` checked.                                                                                                                                                               |
+| Testing — unit + integration (backend-testing)                   | yes      | Unit: list-exclusion + `deleted: true` view, `hardDelete` conflict/purge, `restore` cases in `user.service.test.ts`; stringbool parse guard. Integration: auth route tests reworked to seed accounts directly (register endpoint gone); assert `res.status` unchanged for login/refresh/logout. |
+| Import pipeline (backend-import-pipeline)                        | N/A      | No file import.                                                                                                                                                                                                                                                                                 |
+| Export CSV (backend-export-csv)                                  | N/A      | No export.                                                                                                                                                                                                                                                                                      |
 
 ## Verification
 

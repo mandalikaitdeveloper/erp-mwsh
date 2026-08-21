@@ -73,7 +73,7 @@ Arsitektur identik FG Stock — lihat [`../../fg/stock/README.md`](../../fg/stoc
 
 - Kolom identitas: `BARCODE` (bukan `CODE`) — match `RawMaterial.barcode`, max `50` char (FG `CODE` max `100`).
 - Lookup lokasi **hanya** Warehouse `type: { has: "RAW_MATERIAL" }` — tidak ada fallback Outlet (RM tidak pernah bergerak ke Outlet).
-- `qty` bertipe `Decimal(18,2)` (tanpa `.int()`) — `sanitizeNumber` preprocess sama, tapi validator `z.coerce.number().min(0, ...)` tanpa `.int(...)`.
+- `qty` bertipe `Decimal(18,2)` (tanpa `.int()`) — `sanitizeNumber` preprocess sama, lalu validator strict `z.number().min(0, ...)` tanpa `.int(...)`.
 - File map: `rm-stock-import.queue.ts` / `rm-stock-import.worker.ts`, `applyRMStockImport()` (bukan FG), `rm_id`/`rm_stocks`/`RMStock`.
 
 ```
@@ -109,19 +109,20 @@ src/test/inventory/rm/stock/
 ```ts
 // packages/shared/src/inventory/rm/stock/stock.schema.ts
 import { z } from "zod";
+import { zDate, zQueryNumber } from "../../../lib/boundary.js";
 
 // ─── Query ────────────────────────────────────────────────────────────
 export const QueryRMStockSchema = z.object({
     search: z.string().trim().optional(),
     location_slug: z.string().optional(),
-    page: z.coerce.number().int().min(1).default(1),
-    take: z.coerce.number().int().min(1).max(500).default(25),
+    page: zQueryNumber.pipe(z.number().int().min(1)).default(1),
+    take: zQueryNumber.pipe(z.number().int().min(1).max(500)).default(25),
     sortBy: z.enum(["barcode", "name", "updated_at"]).default("updated_at"),
     // "total" is not sortable at DB level (computed via JS pivot over RMStock rows across
     // locations, not a RawMaterial column) — deferred to a future aggregate-query pass.
     sortOrder: z.enum(["asc", "desc"]).default("desc"),
 });
-export type QueryRMStockDTO = z.input<typeof QueryRMStockSchema>;
+export type QueryRMStockDTO = z.infer<typeof QueryRMStockSchema>;
 
 // ─── Request: Adjust ───────────────────────────────────────────────────
 export const RequestAdjustRMStockSchema = z.object({
@@ -146,7 +147,7 @@ export const ResponseRMStockSchema = z.object({
             qty: z.number(),
         }),
     ),
-    updated_at: z.coerce.date().nullable(),
+    updated_at: zDate.nullable(),
 });
 export type ResponseRMStockDTO = z.infer<typeof ResponseRMStockSchema>;
 
@@ -212,7 +213,7 @@ export const RMStockImportRowSchema = z.object({
     .max(255),
   [RM_STOCK_IMPORT_HEADERS.qty]: z.preprocess(
     sanitizeNumber,
-    z.coerce.number().min(0, "QTY harus >= 0"),
+    z.number().min(0, "QTY harus >= 0"),
   ),
 });
 export type RMStockImportRowDTO = z.input<typeof RMStockImportRowSchema>;
@@ -227,7 +228,7 @@ export type RequestExecuteRMStockImportDTO = z.input<
 export const ParamRMStockImportSchema = z.object({
   import_id: z.string().guid("Import ID tidak valid"),
 });
-export type ParamRMStockImportDTO = z.input<typeof ParamRMStockImportSchema>;
+export type ParamRMStockImportDTO = z.infer<typeof ParamRMStockImportSchema>;
 
 export type RMStockImportPreviewRow = {
   barcode: string;

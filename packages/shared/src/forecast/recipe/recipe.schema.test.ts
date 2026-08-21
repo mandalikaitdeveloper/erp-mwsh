@@ -39,6 +39,16 @@ describe("RequestFGRecipeSchema", () => {
     });
     expect(result.success).toBe(false);
   });
+
+  test("rejects a numeric string quantity while query numbers stay convertible", () => {
+    expect(RequestFGRecipeSchema.safeParse({
+      items: [{ rm_slug: "rm-a", quantity: "1.5" }],
+    }).success).toBe(false);
+    expect(QueryFGRecipeSchema.parse({ page: "2", take: "10" })).toMatchObject({
+      page: 2,
+      take: 10,
+    });
+  });
 });
 
 describe("ResponseFGRecipeSchema", () => {

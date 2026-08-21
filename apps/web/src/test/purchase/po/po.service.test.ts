@@ -1,11 +1,11 @@
-import { describe, test, expect, vi, beforeEach } from "vitest";
+import { describe, test, expect, vi, beforeEach, type Mock } from "vitest";
 
 vi.mock("@/lib/api", () => ({ apiFetch: vi.fn() }));
 
 import { apiFetch } from "@/lib/api";
 import * as poService from "@/features/purchase/po/po.service";
 
-const apiFetchMock = vi.mocked(apiFetch);
+const apiFetchMock = apiFetch as Mock<typeof apiFetch>;
 
 const listRow = {
     slug: "po-a",
@@ -14,11 +14,20 @@ const listRow = {
     source: "MANUAL",
     status: "DRAFT",
     currency: "IDR",
+    exchange_rate: 1,
+    exchange_rate_date: null,
     version: 1,
     po_date: "2026-08-11T00:00:00.000Z",
     expected_delivery_date: null,
+    notes: null,
     total_amount: 1000,
     total_amount_idr: 1000,
+    ordered_by: null,
+    ordered_at: null,
+    cancelled_by: null,
+    cancelled_at: null,
+    created_by: "buyer@test.local",
+    updated_by: "buyer@test.local",
     created_at: "2026-08-11T00:00:00.000Z",
     updated_at: "2026-08-11T00:00:00.000Z",
     item_count: 1,
@@ -51,6 +60,11 @@ const po = (overrides: Partial<typeof listRow> = {}) => ({
     updated_by: "a@test.local",
     created_at: "2026-08-11T00:00:00.000Z",
     updated_at: "2026-08-11T00:00:00.000Z",
+    item_count: 0,
+    ordered_qty: 0,
+    net_received_qty: 0,
+    cancelled_qty: 0,
+    open_qty: 0,
     items: [],
     receipts: [],
     timeline: [],
@@ -90,6 +104,8 @@ describe("purchasePoService", () => {
             cancelled_by: null, cancelled_at: null, created_by: "a@test.local",
             updated_by: "a@test.local", created_at: "2026-08-11T00:00:00.000Z",
             updated_at: "2026-08-11T00:00:00.000Z",
+            item_count: 0, ordered_qty: 0, net_received_qty: 0,
+            cancelled_qty: 0, open_qty: 0,
             items: [], receipts: [], timeline: [],
         } as never);
         const result = await poService.detail("po-a");

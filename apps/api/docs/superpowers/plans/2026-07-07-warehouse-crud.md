@@ -28,11 +28,13 @@
 ### Task 1: Prisma model + migrations
 
 **Files:**
+
 - Modify: `prisma/schema.prisma` (add `WarehouseType` enum + `Warehouse` model)
 - Create: `prisma/migrations/<ts>_add_warehouse/migration.sql` (via `prisma migrate dev`)
 - Create: `prisma/migrations/<ts>_warehouse_name_trgm/migration.sql` (hand-edited GIN trigram)
 
 **Interfaces:**
+
 - Produces: Prisma model `Warehouse { id, slug, name, type: WarehouseType[], address, latitude, longitude, updated_by, created_at, updated_at, deleted_at }`; enum `WarehouseType { FINISH_GOODS, RAW_MATERIAL }`. Generated Prisma types `Warehouse`, `WarehouseType`, `Prisma.WarehouseWhereInput`.
 
 - [ ] **Step 1: Add enum + model to `prisma/schema.prisma`**
@@ -105,10 +107,12 @@ rtk git commit -m "feat(warehouse): prisma model + enum + indexes + trigram migr
 ### Task 2: Zod schema + DTO
 
 **Files:**
+
 - Create: `src/modules/application/warehouse/warehouse.schema.ts`
 - Test: `src/test/warehouse/warehouse.schema.test.ts`
 
 **Interfaces:**
+
 - Consumes: `WarehouseType` from `@prisma/client`.
 - Produces: `RequestWarehouseSchema`/`RequestWarehouseDTO`, `ResponseWarehouseSchema`/`ResponseWarehouseDTO`, `QueryWarehouseSchema`/`QueryWarehouseDTO`, `ParamWarehouseSchema`/`ParamWarehouseDTO`, `WAREHOUSE_SORT_KEYS`.
 
@@ -135,16 +139,24 @@ describe("warehouse.schema", () => {
     });
 
     test("Request rejects empty type array", () => {
-        expect(() => RequestWarehouseSchema.parse({ name: "X ok", type: [] })).toThrow();
+        expect(() =>
+            RequestWarehouseSchema.parse({ name: "X ok", type: [] }),
+        ).toThrow();
     });
 
     test("Request rejects name shorter than 2 chars", () => {
-        expect(() => RequestWarehouseSchema.parse({ name: "a", type: ["FINISH_GOODS"] })).toThrow();
+        expect(() =>
+            RequestWarehouseSchema.parse({ name: "a", type: ["FINISH_GOODS"] }),
+        ).toThrow();
     });
 
     test("Request rejects latitude out of range", () => {
         expect(() =>
-            RequestWarehouseSchema.parse({ name: "Ok name", type: ["FINISH_GOODS"], latitude: 200 }),
+            RequestWarehouseSchema.parse({
+                name: "Ok name",
+                type: ["FINISH_GOODS"],
+                latitude: 200,
+            }),
         ).toThrow();
     });
 
@@ -188,37 +200,47 @@ import { z } from "zod";
 import { WarehouseType } from "@prisma/client";
 
 export const RequestWarehouseSchema = z.object({
-    name:      z.string().trim().min(2, "Nama gudang minimal 2 karakter").max(100, "Nama gudang maksimal 100 karakter"),
-    type:      z.array(z.enum(WarehouseType)).min(1, "Minimal 1 tipe gudang (FG/RM)"),
-    address:   z.string().trim().nullable().optional(),
-    latitude:  z.coerce.number().min(-90).max(90).nullable().optional(),
-    longitude: z.coerce.number().min(-180).max(180).nullable().optional(),
+    name: z
+        .string()
+        .trim()
+        .min(2, "Nama gudang minimal 2 karakter")
+        .max(100, "Nama gudang maksimal 100 karakter"),
+    type: z
+        .array(z.enum(WarehouseType))
+        .min(1, "Minimal 1 tipe gudang (FG/RM)"),
+    address: z.string().trim().nullable().optional(),
+    latitude: z.number().min(-90).max(90).nullable().optional(),
+    longitude: z.number().min(-180).max(180).nullable().optional(),
 });
 export type RequestWarehouseDTO = z.input<typeof RequestWarehouseSchema>;
 
 export const ResponseWarehouseSchema = z.object({
-    slug:       z.string(),
-    name:       z.string(),
-    type:       z.array(z.enum(WarehouseType)),
-    address:    z.string().nullable(),
-    latitude:   z.number().nullable(),
-    longitude:  z.number().nullable(),
+    slug: z.string(),
+    name: z.string(),
+    type: z.array(z.enum(WarehouseType)),
+    address: z.string().nullable(),
+    latitude: z.number().nullable(),
+    longitude: z.number().nullable(),
     updated_by: z.string().nullable(),
-    created_at: z.coerce.date(),
-    updated_at: z.coerce.date(),
-    deleted_at: z.coerce.date().nullable(),
+    created_at: z.date(),
+    updated_at: z.date(),
+    deleted_at: z.date().nullable(),
 });
 export type ResponseWarehouseDTO = z.infer<typeof ResponseWarehouseSchema>;
 
-export const WAREHOUSE_SORT_KEYS = ["name", "created_at", "updated_at"] as const;
+export const WAREHOUSE_SORT_KEYS = [
+    "name",
+    "created_at",
+    "updated_at",
+] as const;
 
 export const QueryWarehouseSchema = z.object({
-    search:    z.string().trim().optional(),
-    type:      z.enum(WarehouseType).optional(),
-    trash:     z.coerce.boolean().default(false).optional(),
-    page:      z.coerce.number().int().positive().default(1).optional(),
-    take:      z.coerce.number().int().positive().max(100).default(25).optional(),
-    sortBy:    z.enum(WAREHOUSE_SORT_KEYS).default("updated_at").optional(),
+    search: z.string().trim().optional(),
+    type: z.enum(WarehouseType).optional(),
+    trash: z.boolean().default(false).optional(),
+    page: z.number().int().positive().default(1).optional(),
+    take: z.number().int().positive().max(100).default(25).optional(),
+    sortBy: z.enum(WAREHOUSE_SORT_KEYS).default("updated_at").optional(),
     sortOrder: z.enum(["asc", "desc"]).default("desc").optional(),
 });
 export type QueryWarehouseDTO = z.input<typeof QueryWarehouseSchema>;
@@ -246,19 +268,21 @@ rtk git commit -m "feat(warehouse): zod schema + dto (4 base pairs)"
 ### Task 3: Service layer
 
 **Files:**
+
 - Create: `src/modules/application/warehouse/warehouse.service.ts`
 - Test: `src/test/warehouse/warehouse.service.test.ts`
 
 **Interfaces:**
+
 - Consumes: DTOs from Task 2; `prisma` from `config/prisma`; `normalizeSlug`, `GetPagination`, `PaginatedResponse`, `isPrismaUniqueError`, `isPrismaNotFoundError`, `NotFoundError`, `BadRequestError`; Prisma types `Warehouse`, `Prisma`.
 - Produces:
-  - `list(query: QueryWarehouseDTO): Promise<PaginatedResponse<ResponseWarehouseDTO, QueryWarehouseDTO>>`
-  - `detail(slug: string): Promise<ResponseWarehouseDTO>`
-  - `create(data: RequestWarehouseDTO, actorEmail: string): Promise<ResponseWarehouseDTO>`
-  - `update(slug: string, data: Partial<RequestWarehouseDTO>, actorEmail: string): Promise<ResponseWarehouseDTO>`
-  - `softDelete(slug: string, actorEmail: string): Promise<{ deleted: boolean }>`
-  - `restore(slug: string, actorEmail: string): Promise<{ restored: boolean }>`
-  - `clean(actorEmail: string): Promise<{ deleted: number }>`
+    - `list(query: QueryWarehouseDTO): Promise<PaginatedResponse<ResponseWarehouseDTO, QueryWarehouseDTO>>`
+    - `detail(slug: string): Promise<ResponseWarehouseDTO>`
+    - `create(data: RequestWarehouseDTO, actorEmail: string): Promise<ResponseWarehouseDTO>`
+    - `update(slug: string, data: Partial<RequestWarehouseDTO>, actorEmail: string): Promise<ResponseWarehouseDTO>`
+    - `softDelete(slug: string, actorEmail: string): Promise<{ deleted: boolean }>`
+    - `restore(slug: string, actorEmail: string): Promise<{ restored: boolean }>`
+    - `clean(actorEmail: string): Promise<{ deleted: number }>`
 
 - [ ] **Step 1: Write the failing test**
 
@@ -272,7 +296,9 @@ import * as warehouseService from "../../modules/application/warehouse/warehouse
 const ACTOR = "wh.test@test.local";
 
 async function cleanup() {
-    await prisma.warehouse.deleteMany({ where: { name: { startsWith: "WH-TEST-" } } });
+    await prisma.warehouse.deleteMany({
+        where: { name: { startsWith: "WH-TEST-" } },
+    });
 }
 afterEach(cleanup);
 
@@ -288,15 +314,27 @@ describe("warehouseService", () => {
     });
 
     test("sequential create with same name gets -2 slug suffix (loop, no error)", async () => {
-        await warehouseService.create({ name: "WH-TEST-Dup", type: ["RAW_MATERIAL"] }, ACTOR);
-        const second = await warehouseService.create({ name: "WH-TEST-Dup", type: ["RAW_MATERIAL"] }, ACTOR);
+        await warehouseService.create(
+            { name: "WH-TEST-Dup", type: ["RAW_MATERIAL"] },
+            ACTOR,
+        );
+        const second = await warehouseService.create(
+            { name: "WH-TEST-Dup", type: ["RAW_MATERIAL"] },
+            ACTOR,
+        );
         expect(second.slug).toBe("wh-test-dup-2");
     });
 
     test("parallel create with same name → 1 success + 1 BadRequestError (race/P2002)", async () => {
         const results = await Promise.allSettled([
-            warehouseService.create({ name: "WH-TEST-Race", type: ["RAW_MATERIAL"] }, ACTOR),
-            warehouseService.create({ name: "WH-TEST-Race", type: ["RAW_MATERIAL"] }, ACTOR),
+            warehouseService.create(
+                { name: "WH-TEST-Race", type: ["RAW_MATERIAL"] },
+                ACTOR,
+            ),
+            warehouseService.create(
+                { name: "WH-TEST-Race", type: ["RAW_MATERIAL"] },
+                ACTOR,
+            ),
         ]);
         const ok = results.filter((r) => r.status === "fulfilled");
         const err = results.filter((r) => r.status === "rejected");
@@ -305,43 +343,78 @@ describe("warehouseService", () => {
     });
 
     test("detail unknown slug throws NotFoundError", async () => {
-        await expect(warehouseService.detail("nope-nope")).rejects.toThrow("Gudang tidak ditemukan");
+        await expect(warehouseService.detail("nope-nope")).rejects.toThrow(
+            "Gudang tidak ditemukan",
+        );
     });
 
     test("update changes name but slug stays (write-once)", async () => {
-        const created = await warehouseService.create({ name: "WH-TEST-Orig", type: ["FINISH_GOODS"] }, ACTOR);
-        const updated = await warehouseService.update(created.slug, { name: "WH-TEST-Renamed" }, ACTOR);
+        const created = await warehouseService.create(
+            { name: "WH-TEST-Orig", type: ["FINISH_GOODS"] },
+            ACTOR,
+        );
+        const updated = await warehouseService.update(
+            created.slug,
+            { name: "WH-TEST-Renamed" },
+            ACTOR,
+        );
         expect(updated.name).toBe("WH-TEST-Renamed");
         expect(updated.slug).toBe(created.slug);
     });
 
     test("list filters by type (has) and excludes trash by default", async () => {
-        await warehouseService.create({ name: "WH-TEST-Fg", type: ["FINISH_GOODS"] }, ACTOR);
-        const rmW = await warehouseService.create({ name: "WH-TEST-Rm", type: ["RAW_MATERIAL"] }, ACTOR);
+        await warehouseService.create(
+            { name: "WH-TEST-Fg", type: ["FINISH_GOODS"] },
+            ACTOR,
+        );
+        const rmW = await warehouseService.create(
+            { name: "WH-TEST-Rm", type: ["RAW_MATERIAL"] },
+            ACTOR,
+        );
         await warehouseService.softDelete(rmW.slug, ACTOR);
 
-        const fg = await warehouseService.list({ type: "FINISH_GOODS", search: "WH-TEST-" });
-        expect(fg.items.every((i) => i.type.includes("FINISH_GOODS"))).toBe(true);
+        const fg = await warehouseService.list({
+            type: "FINISH_GOODS",
+            search: "WH-TEST-",
+        });
+        expect(fg.items.every((i) => i.type.includes("FINISH_GOODS"))).toBe(
+            true,
+        );
         expect(fg.items.some((i) => i.slug === rmW.slug)).toBe(false);
 
-        const trash = await warehouseService.list({ trash: true, search: "WH-TEST-" });
+        const trash = await warehouseService.list({
+            trash: true,
+            search: "WH-TEST-",
+        });
         expect(trash.items.some((i) => i.slug === rmW.slug)).toBe(true);
     });
 
     test("softDelete twice → BadRequestError; restore then restore again → BadRequestError", async () => {
-        const w = await warehouseService.create({ name: "WH-TEST-Del", type: ["RAW_MATERIAL"] }, ACTOR);
+        const w = await warehouseService.create(
+            { name: "WH-TEST-Del", type: ["RAW_MATERIAL"] },
+            ACTOR,
+        );
         await warehouseService.softDelete(w.slug, ACTOR);
-        await expect(warehouseService.softDelete(w.slug, ACTOR)).rejects.toThrow("sudah berada di trash");
+        await expect(
+            warehouseService.softDelete(w.slug, ACTOR),
+        ).rejects.toThrow("sudah berada di trash");
         await warehouseService.restore(w.slug, ACTOR);
-        await expect(warehouseService.restore(w.slug, ACTOR)).rejects.toThrow("tidak di trash");
+        await expect(warehouseService.restore(w.slug, ACTOR)).rejects.toThrow(
+            "tidak di trash",
+        );
     });
 
     test("clean purges trash; empty trash → BadRequestError", async () => {
-        const w = await warehouseService.create({ name: "WH-TEST-Clean", type: ["RAW_MATERIAL"] }, ACTOR);
+        const w = await warehouseService.create(
+            { name: "WH-TEST-Clean", type: ["RAW_MATERIAL"] },
+            ACTOR,
+        );
         await warehouseService.softDelete(w.slug, ACTOR);
         const res = await warehouseService.clean(ACTOR);
         expect(res.deleted).toBeGreaterThanOrEqual(1);
-        await expect(warehouseService.clean(ACTOR)).rejects.toThrow("Tidak ada gudang di trash");
+        await expect(warehouseService.clean(ACTOR)).rejects.toThrow(
+            "Tidak ada gudang di trash",
+        );
     });
 });
 ```
@@ -361,7 +434,10 @@ import prisma from "../../../config/prisma.js";
 import { normalizeSlug } from "../../../lib/utils/normalize-slug.js";
 import { GetPagination } from "../../../lib/utils/pagination.js";
 import { NotFoundError, BadRequestError } from "../../../lib/errors.js";
-import { isPrismaUniqueError, isPrismaNotFoundError } from "../../../lib/prisma-errors.js";
+import {
+    isPrismaUniqueError,
+    isPrismaNotFoundError,
+} from "../../../lib/prisma-errors.js";
 import type { PaginatedResponse } from "../../../types/index.js";
 import type {
     RequestWarehouseDTO,
@@ -370,12 +446,12 @@ import type {
 } from "./warehouse.schema.js";
 
 const mapResponse = (w: Warehouse): ResponseWarehouseDTO => ({
-    slug:       w.slug,
-    name:       w.name,
-    type:       w.type,
-    address:    w.address,
-    latitude:   w.latitude   != null ? Number(w.latitude)   : null,
-    longitude:  w.longitude  != null ? Number(w.longitude)  : null,
+    slug: w.slug,
+    name: w.name,
+    type: w.type,
+    address: w.address,
+    latitude: w.latitude != null ? Number(w.latitude) : null,
+    longitude: w.longitude != null ? Number(w.longitude) : null,
     updated_by: w.updated_by,
     created_at: w.created_at,
     updated_at: w.updated_at,
@@ -386,7 +462,12 @@ const generateWarehouseSlug = async (name: string): Promise<string> => {
     const base = normalizeSlug(name);
     let slug = base;
     let counter = 2;
-    while (await prisma.warehouse.findFirst({ where: { slug }, select: { id: true } })) {
+    while (
+        await prisma.warehouse.findFirst({
+            where: { slug },
+            select: { id: true },
+        })
+    ) {
         slug = `${base}-${counter++}`;
     }
     return slug;
@@ -395,19 +476,29 @@ const generateWarehouseSlug = async (name: string): Promise<string> => {
 export const list = async (
     query: QueryWarehouseDTO,
 ): Promise<PaginatedResponse<ResponseWarehouseDTO, QueryWarehouseDTO>> => {
-    const { skip, take } = GetPagination(Number(query.page ?? 1), Number(query.take ?? 25));
+    const { skip, take } = GetPagination(
+        Number(query.page ?? 1),
+        Number(query.take ?? 25),
+    );
 
     const where: Prisma.WarehouseWhereInput = {
         deleted_at: query.trash ? { not: null } : null,
-        ...(query.search && { name: { contains: query.search, mode: "insensitive" } }),
+        ...(query.search && {
+            name: { contains: query.search, mode: "insensitive" },
+        }),
         ...(query.type && { type: { has: query.type } }),
     };
 
-    const sortBy    = query.sortBy    ?? "updated_at";
+    const sortBy = query.sortBy ?? "updated_at";
     const sortOrder = query.sortOrder ?? "desc";
 
     const [items, total] = await Promise.all([
-        prisma.warehouse.findMany({ where, skip, take, orderBy: { [sortBy]: sortOrder } }),
+        prisma.warehouse.findMany({
+            where,
+            skip,
+            take,
+            orderBy: { [sortBy]: sortOrder },
+        }),
         prisma.warehouse.count({ where }),
     ]);
 
@@ -435,17 +526,18 @@ export const create = async (
         const created = await prisma.warehouse.create({
             data: {
                 slug,
-                name:       data.name,
-                type:       data.type,
-                address:    data.address   ?? null,
-                latitude:   data.latitude  ?? null,
-                longitude:  data.longitude ?? null,
+                name: data.name,
+                type: data.type,
+                address: data.address ?? null,
+                latitude: data.latitude ?? null,
+                longitude: data.longitude ?? null,
                 updated_by: actorEmail,
             },
         });
         return mapResponse(created);
     } catch (err) {
-        if (isPrismaUniqueError(err)) throw new BadRequestError("Nama/slug gudang sudah digunakan");
+        if (isPrismaUniqueError(err))
+            throw new BadRequestError("Nama/slug gudang sudah digunakan");
         throw err;
     }
 };
@@ -461,47 +553,66 @@ export const update = async (
         const updated = await prisma.warehouse.update({
             where: { id: existing.id },
             data: {
-                ...(data.name      !== undefined && { name:      data.name }),
-                ...(data.type      !== undefined && { type:      data.type }),
-                ...(data.address   !== undefined && { address:   data.address   ?? null }),
-                ...(data.latitude  !== undefined && { latitude:  data.latitude  ?? null }),
-                ...(data.longitude !== undefined && { longitude: data.longitude ?? null }),
+                ...(data.name !== undefined && { name: data.name }),
+                ...(data.type !== undefined && { type: data.type }),
+                ...(data.address !== undefined && {
+                    address: data.address ?? null,
+                }),
+                ...(data.latitude !== undefined && {
+                    latitude: data.latitude ?? null,
+                }),
+                ...(data.longitude !== undefined && {
+                    longitude: data.longitude ?? null,
+                }),
                 updated_by: actorEmail,
             },
         });
         return mapResponse(updated);
     } catch (err) {
-        if (isPrismaNotFoundError(err)) throw new NotFoundError("Gudang tidak ditemukan");
+        if (isPrismaNotFoundError(err))
+            throw new NotFoundError("Gudang tidak ditemukan");
         throw err;
     }
 };
 
-export const softDelete = async (slug: string, actorEmail: string): Promise<{ deleted: boolean }> => {
+export const softDelete = async (
+    slug: string,
+    actorEmail: string,
+): Promise<{ deleted: boolean }> => {
     const w = await prisma.warehouse.findFirst({ where: { slug } });
-    if (!w)            throw new NotFoundError("Gudang tidak ditemukan");
-    if (w.deleted_at)  throw new BadRequestError("Gudang sudah berada di trash");
+    if (!w) throw new NotFoundError("Gudang tidak ditemukan");
+    if (w.deleted_at) throw new BadRequestError("Gudang sudah berada di trash");
     await prisma.warehouse.update({
         where: { id: w.id },
-        data:  { deleted_at: new Date(), updated_by: actorEmail },
+        data: { deleted_at: new Date(), updated_by: actorEmail },
     });
     return { deleted: true };
 };
 
-export const restore = async (slug: string, actorEmail: string): Promise<{ restored: boolean }> => {
+export const restore = async (
+    slug: string,
+    actorEmail: string,
+): Promise<{ restored: boolean }> => {
     const w = await prisma.warehouse.findFirst({ where: { slug } });
-    if (!w)             throw new NotFoundError("Gudang tidak ditemukan");
-    if (!w.deleted_at)  throw new BadRequestError("Gudang tidak di trash");
+    if (!w) throw new NotFoundError("Gudang tidak ditemukan");
+    if (!w.deleted_at) throw new BadRequestError("Gudang tidak di trash");
     await prisma.warehouse.update({
         where: { id: w.id },
-        data:  { deleted_at: null, updated_by: actorEmail },
+        data: { deleted_at: null, updated_by: actorEmail },
     });
     return { restored: true };
 };
 
-export const clean = async (_actorEmail: string): Promise<{ deleted: number }> => {
-    const count = await prisma.warehouse.count({ where: { deleted_at: { not: null } } });
+export const clean = async (
+    _actorEmail: string,
+): Promise<{ deleted: number }> => {
+    const count = await prisma.warehouse.count({
+        where: { deleted_at: { not: null } },
+    });
     if (count === 0) throw new BadRequestError("Tidak ada gudang di trash");
-    const result = await prisma.warehouse.deleteMany({ where: { deleted_at: { not: null } } });
+    const result = await prisma.warehouse.deleteMany({
+        where: { deleted_at: { not: null } },
+    });
     return { deleted: result.count };
 };
 ```
@@ -528,6 +639,7 @@ rtk git commit -m "feat(warehouse): service layer (crud + soft-delete + restore 
 ### Task 4: Permissions + controller + routes + mount
 
 **Files:**
+
 - Modify: `src/lib/permissions.ts` (add `WAREHOUSE` group)
 - Create: `src/modules/application/warehouse/warehouse.controller.ts`
 - Create: `src/modules/application/warehouse/warehouse.route.ts`
@@ -535,6 +647,7 @@ rtk git commit -m "feat(warehouse): service layer (crud + soft-delete + restore 
 - Test: `src/test/warehouse/warehouse.routes.test.ts`
 
 **Interfaces:**
+
 - Consumes: service fns from Task 3; schemas from Task 2; `sendSuccess`, `getValidated`, `logActivity`, `requirePerm`, `validate`, `RequestUser`, `encryptAccess`, `getAllPermissions`, `TEST_SUPERADMIN_ID`, `TEST_STAFF_ID`, `app`.
 - Produces: handlers `listHandler`, `detailHandler`, `createHandler`, `updateHandler`, `softDeleteHandler`, `restoreHandler`, `cleanHandler`; default-export `warehouseRoute`; perm keys `warehouse:read|create|update|delete|restore`; mounted base path `/api/app/warehouse`.
 
@@ -571,27 +684,40 @@ let superToken: string;
 let noPermToken: string;
 
 async function cleanup() {
-    await prisma.warehouse.deleteMany({ where: { name: { startsWith: "RT-WH-" } } });
+    await prisma.warehouse.deleteMany({
+        where: { name: { startsWith: "RT-WH-" } },
+    });
 }
 
 beforeAll(async () => {
     superToken = await encryptAccess({
-        sub: TEST_SUPERADMIN_ID, role: "superadmin",
-        perms: ALL_PERMS, is_system: true, email: "superadmin@test.local",
+        sub: TEST_SUPERADMIN_ID,
+        role: "superadmin",
+        perms: ALL_PERMS,
+        is_system: true,
+        email: "superadmin@test.local",
     });
     noPermToken = await encryptAccess({
-        sub: TEST_STAFF_ID, role: "staff",
-        perms: [], is_system: false, email: "staff@test.local",
+        sub: TEST_STAFF_ID,
+        role: "staff",
+        perms: [],
+        is_system: false,
+        email: "staff@test.local",
     });
     await cleanup();
 });
 afterAll(cleanup);
 
-const auth = (t: string) => ({ Authorization: `Bearer ${t}`, "Content-Type": "application/json" });
+const auth = (t: string) => ({
+    Authorization: `Bearer ${t}`,
+    "Content-Type": "application/json",
+});
 
 describe("warehouse routes", () => {
     test("GET / without perm → 403", async () => {
-        const res = await app.request("/api/app/warehouse", { headers: auth(noPermToken) });
+        const res = await app.request("/api/app/warehouse", {
+            headers: auth(noPermToken),
+        });
         expect(res.status).toBe(403);
     });
 
@@ -599,7 +725,10 @@ describe("warehouse routes", () => {
         const res = await app.request("/api/app/warehouse", {
             method: "POST",
             headers: auth(superToken),
-            body: JSON.stringify({ name: "RT-WH-Jakarta", type: ["RAW_MATERIAL"] }),
+            body: JSON.stringify({
+                name: "RT-WH-Jakarta",
+                type: ["RAW_MATERIAL"],
+            }),
         });
         expect(res.status).toBe(201);
         const body = await res.json();
@@ -607,9 +736,13 @@ describe("warehouse routes", () => {
     });
 
     test("GET /:slug → 200; unknown → 404", async () => {
-        const ok = await app.request("/api/app/warehouse/rt-wh-jakarta", { headers: auth(superToken) });
+        const ok = await app.request("/api/app/warehouse/rt-wh-jakarta", {
+            headers: auth(superToken),
+        });
         expect(ok.status).toBe(200);
-        const miss = await app.request("/api/app/warehouse/does-not-exist", { headers: auth(superToken) });
+        const miss = await app.request("/api/app/warehouse/does-not-exist", {
+            headers: auth(superToken),
+        });
         expect(miss.status).toBe(404);
     });
 
@@ -624,19 +757,28 @@ describe("warehouse routes", () => {
 
     test("DELETE /:slug soft-deletes → 200, then PATCH /restore/:slug → 200, then DELETE /clean → 200", async () => {
         const del = await app.request("/api/app/warehouse/rt-wh-jakarta", {
-            method: "DELETE", headers: auth(superToken),
+            method: "DELETE",
+            headers: auth(superToken),
         });
         expect(del.status).toBe(200);
 
-        const restore = await app.request("/api/app/warehouse/restore/rt-wh-jakarta", {
-            method: "PATCH", headers: auth(superToken),
-        });
+        const restore = await app.request(
+            "/api/app/warehouse/restore/rt-wh-jakarta",
+            {
+                method: "PATCH",
+                headers: auth(superToken),
+            },
+        );
         expect(restore.status).toBe(200);
 
         // soft-delete again so /clean has something to purge
-        await app.request("/api/app/warehouse/rt-wh-jakarta", { method: "DELETE", headers: auth(superToken) });
+        await app.request("/api/app/warehouse/rt-wh-jakarta", {
+            method: "DELETE",
+            headers: auth(superToken),
+        });
         const clean = await app.request("/api/app/warehouse/clean", {
-            method: "DELETE", headers: auth(superToken),
+            method: "DELETE",
+            headers: auth(superToken),
         });
         expect(clean.status).toBe(200);
     });
@@ -658,7 +800,11 @@ import { sendSuccess } from "../../../lib/api.response.js";
 import { getValidated } from "../../../lib/validator.js";
 import { logActivity } from "../../../lib/activity-logger.js";
 import * as warehouseService from "./warehouse.service.js";
-import type { RequestWarehouseDTO, QueryWarehouseDTO, ParamWarehouseDTO } from "./warehouse.schema.js";
+import type {
+    RequestWarehouseDTO,
+    QueryWarehouseDTO,
+    ParamWarehouseDTO,
+} from "./warehouse.schema.js";
 import type { RequestUser } from "../../../types/index.js";
 
 export const listHandler = async (c: Context) => {
@@ -672,41 +818,41 @@ export const detailHandler = async (c: Context) => {
 };
 
 export const createHandler = async (c: Context) => {
-    const body       = getValidated<RequestWarehouseDTO>(c, "json");
+    const body = getValidated<RequestWarehouseDTO>(c, "json");
     const actorEmail = (c.get("user") as RequestUser).email;
-    const data       = await warehouseService.create(body, actorEmail);
+    const data = await warehouseService.create(body, actorEmail);
     await logActivity(c, "CREATE", `Warehouse: ${data.name}`);
     return sendSuccess(c, data, 201);
 };
 
 export const updateHandler = async (c: Context) => {
-    const { slug }   = getValidated<ParamWarehouseDTO>(c, "param");
-    const body       = getValidated<Partial<RequestWarehouseDTO>>(c, "json");
+    const { slug } = getValidated<ParamWarehouseDTO>(c, "param");
+    const body = getValidated<Partial<RequestWarehouseDTO>>(c, "json");
     const actorEmail = (c.get("user") as RequestUser).email;
-    const data       = await warehouseService.update(slug, body, actorEmail);
+    const data = await warehouseService.update(slug, body, actorEmail);
     await logActivity(c, "UPDATE", `Warehouse #${slug}: ${data.name}`);
     return sendSuccess(c, data, 200);
 };
 
 export const softDeleteHandler = async (c: Context) => {
-    const { slug }   = getValidated<ParamWarehouseDTO>(c, "param");
+    const { slug } = getValidated<ParamWarehouseDTO>(c, "param");
     const actorEmail = (c.get("user") as RequestUser).email;
-    const data       = await warehouseService.softDelete(slug, actorEmail);
+    const data = await warehouseService.softDelete(slug, actorEmail);
     await logActivity(c, "DELETE", `Soft-delete Warehouse #${slug}`);
     return sendSuccess(c, data, 200);
 };
 
 export const restoreHandler = async (c: Context) => {
-    const { slug }   = getValidated<ParamWarehouseDTO>(c, "param");
+    const { slug } = getValidated<ParamWarehouseDTO>(c, "param");
     const actorEmail = (c.get("user") as RequestUser).email;
-    const data       = await warehouseService.restore(slug, actorEmail);
+    const data = await warehouseService.restore(slug, actorEmail);
     await logActivity(c, "UPDATE", `Restore Warehouse #${slug}`);
     return sendSuccess(c, data, 200);
 };
 
 export const cleanHandler = async (c: Context) => {
     const actorEmail = (c.get("user") as RequestUser).email;
-    const data       = await warehouseService.clean(actorEmail);
+    const data = await warehouseService.clean(actorEmail);
     await logActivity(c, "CLEAN", "Warehouse");
     return sendSuccess(c, data, 200);
 };
@@ -720,55 +866,67 @@ Create `src/modules/application/warehouse/warehouse.route.ts`:
 import { Hono } from "hono";
 import { requirePerm } from "../../../middleware/permission.js";
 import { validate } from "../../../lib/validator.js";
-import { RequestWarehouseSchema, QueryWarehouseSchema, ParamWarehouseSchema } from "./warehouse.schema.js";
 import {
-    listHandler, detailHandler, createHandler, updateHandler,
-    softDeleteHandler, restoreHandler, cleanHandler,
+    RequestWarehouseSchema,
+    QueryWarehouseSchema,
+    ParamWarehouseSchema,
+} from "./warehouse.schema.js";
+import {
+    listHandler,
+    detailHandler,
+    createHandler,
+    updateHandler,
+    softDeleteHandler,
+    restoreHandler,
+    cleanHandler,
 } from "./warehouse.controller.js";
 import type { RequestUser } from "../../../types/index.js";
 
 const warehouseRoute = new Hono<{ Variables: { user: RequestUser } }>();
 
 // Specific paths — MUST come before /:slug
-warehouseRoute.delete("/clean",
-    requirePerm("warehouse:delete"),
-    cleanHandler,
-);
+warehouseRoute.delete("/clean", requirePerm("warehouse:delete"), cleanHandler);
 
-warehouseRoute.patch("/restore/:slug",
+warehouseRoute.patch(
+    "/restore/:slug",
     requirePerm("warehouse:restore"),
     validate("param", ParamWarehouseSchema),
     restoreHandler,
 );
 
 // Collection routes
-warehouseRoute.get("/",
+warehouseRoute.get(
+    "/",
     requirePerm("warehouse:read"),
     validate("query", QueryWarehouseSchema),
     listHandler,
 );
 
-warehouseRoute.post("/",
+warehouseRoute.post(
+    "/",
     requirePerm("warehouse:create"),
     validate("json", RequestWarehouseSchema),
     createHandler,
 );
 
 // Resource routes — /:slug last
-warehouseRoute.put("/:slug",
+warehouseRoute.put(
+    "/:slug",
     requirePerm("warehouse:update"),
     validate("param", ParamWarehouseSchema),
     validate("json", RequestWarehouseSchema.partial()),
     updateHandler,
 );
 
-warehouseRoute.get("/:slug",
+warehouseRoute.get(
+    "/:slug",
     requirePerm("warehouse:read"),
     validate("param", ParamWarehouseSchema),
     detailHandler,
 );
 
-warehouseRoute.delete("/:slug",
+warehouseRoute.delete(
+    "/:slug",
     requirePerm("warehouse:delete"),
     validate("param", ParamWarehouseSchema),
     softDeleteHandler,
@@ -813,12 +971,13 @@ rtk git commit -m "feat(warehouse): permissions + controller + routes + mount"
 ## Self-Review
 
 **Spec coverage:**
+
 - §2 model + indexes + trigram → Task 1 ✅
 - §3 schema (4 pairs, z.input/z.infer) → Task 2 ✅
 - §4 service (list GetPagination/PaginatedResponse, detail, create+slug loop, update write-once, softDelete/restore/clean, single-mutation try/catch) → Task 3 ✅
 - §5 controller (thin, logActivity, sendSuccess, actorEmail) + routes (requirePerm, validate, order, default export) + permissions + mount → Task 4 ✅
 - §6 error catalog (NotFoundError/BadRequestError, P2002→400) → Tasks 3/4 ✅
-- §7 testing (unit + race + integration + Paseto TEST_* tokens) → Tasks 2/3/4 ✅
+- §7 testing (unit + race + integration + Paseto TEST\_\* tokens) → Tasks 2/3/4 ✅
 - §8 SOP compliance → carried into Global Constraints ✅
 
 **Placeholder scan:** none — every step has full code/commands.

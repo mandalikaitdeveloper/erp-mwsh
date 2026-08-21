@@ -1,12 +1,12 @@
-import { Badge } from "@/components/ui/badge";
-import type { ResponsePurchaseOrderListRowDTO } from "../po.service";
+import { cn } from "@/lib/utils";
+import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 
 const STATUS_STYLES: Record<string, string> = {
-    DRAFT: "bg-muted text-muted-foreground border-border",
-    ORDERED: "bg-info/10 text-info border-info/30",
-    PARTIALLY_RECEIVED: "bg-warning/10 text-warning border-warning/30",
-    RECEIVED: "bg-success/10 text-success border-success/30",
-    CANCELLED: "bg-destructive/10 text-destructive border-destructive/30",
+    DRAFT: "border-border bg-muted text-muted-foreground",
+    ORDERED: "border-info/25 bg-info/10 text-info",
+    PARTIALLY_RECEIVED: "border-warning/25 bg-warning/10 text-warning",
+    RECEIVED: "border-success/25 bg-success/10 text-success",
+    CANCELLED: "border-destructive/25 bg-destructive/10 text-destructive",
 };
 
 const STATUS_LABELS: Record<string, string> = {
@@ -17,10 +17,15 @@ const STATUS_LABELS: Record<string, string> = {
     CANCELLED: "Batal",
 };
 
-export function PurchaseOrderStatusBadge({ status }: { status: ResponsePurchaseOrderListRowDTO["status"] }) {
+export function PurchaseOrderStatusBadge({ status }: { status: ResponsePurchaseOrderDTO["status"] }) {
     return (
-        <Badge variant="outline" className={`rounded-full px-2 py-0.5 text-[9px] font-black uppercase tracking-widest ${STATUS_STYLES[status] ?? ""}`}>
+        <span
+            className={cn(
+                "inline-flex items-center rounded-full border px-2 py-0.5 text-[9px] font-black uppercase tracking-widest whitespace-nowrap",
+                STATUS_STYLES[status] ?? "border-border bg-muted text-muted-foreground",
+            )}
+        >
             {STATUS_LABELS[status] ?? status}
-        </Badge>
+        </span>
     );
 }

@@ -101,48 +101,49 @@ Task numbers after Task 1 describe backend readability and dependencies; they do
 
 ## File Responsibility Map
 
-| File | Action | Responsibility |
-|---|---|---|
-| `packages/shared/src/purchase/po/po.schema.ts` | Create | Canonical PO four-pair contract and named nested schemas |
-| `packages/shared/src/purchase/po/po.schema.test.ts` | Create | PO request/response/query/param contract tests |
-| `packages/shared/src/purchase/po/index.ts` | Create | PO contract re-export |
-| `packages/shared/src/purchase/receipt/receipt.schema.ts` | Create | Canonical receipt four-pair contract for Plan 2 |
-| `packages/shared/src/purchase/receipt/receipt.schema.test.ts` | Create | Receipt and reversal contract tests |
-| `packages/shared/src/purchase/receipt/index.ts` | Create | Receipt contract re-export |
-| `packages/shared/src/purchase/index.ts` | Create | Purchase package re-export |
-| `packages/shared/src/forecast/rm/rm-forecast.schema.ts` | Modify | Work Order list/query nested contract |
-| `packages/shared/src/forecast/rm/rm-forecast.schema.test.ts` | Modify | Work Order contract parsing tests |
-| `packages/shared/src/rbac/permissions.ts` | Modify | Five Purchase permission keys |
-| `apps/api/prisma/schema.prisma` | Modify | All Purchase enums/models and existing model relations |
-| `apps/api/prisma/migrations/20260811160000_purchase_po_open_plan1/migration.sql` | Create | Complete Purchase baseline migration and checks |
-| `apps/api/src/test/setup.ts` | Modify | FK-safe Purchase cleanup |
-| `apps/api/src/test/purchase/po/po.database.test.ts` | Create | Persistence constraints and defaults |
-| `apps/api/src/modules/application/forecast/rm/rm-forecast.service.ts` | Modify | Work Order list and reset guard |
-| `apps/api/src/modules/application/forecast/rm/rm-forecast.controller.ts` | Modify | Work Order list handler and reset actor |
-| `apps/api/src/modules/application/forecast/rm/rm-forecast.route.ts` | Modify | Work Order list route |
-| `apps/api/src/test/forecast/rm/rm-forecast.work-order.service.test.ts` | Modify | Coverage and reset guard service tests |
-| `apps/api/src/test/forecast/rm/rm-forecast.routes.test.ts` | Modify | Work Order list/reset route tests |
-| `apps/api/src/modules/application/purchase/purchase.route.ts` | Create | Purchase router mounting `/po` |
-| `apps/api/src/modules/application/purchase/po/po.schema.ts` | Create | Shared PO contract re-export only |
-| `apps/api/src/modules/application/purchase/po/internal/po-invariants.shared.ts` | Create | Decimal, source, status, and cancellation rules |
-| `apps/api/src/modules/application/purchase/po/internal/po-lock.shared.ts` | Create | Typed PO/Work Order/sequence row locks |
-| `apps/api/src/modules/application/purchase/po/internal/po-map.shared.ts` | Create | Prisma-to-wire and typed timeline mapping |
-| `apps/api/src/modules/application/purchase/po/po.service.ts` | Create | PO reads and lifecycle business logic |
-| `apps/api/src/modules/application/purchase/po/po.controller.ts` | Create | Thin handlers, statuses, and activity logs |
-| `apps/api/src/modules/application/purchase/po/po.route.ts` | Create | PO validators and explicit permissions |
-| `apps/api/src/modules/application/app.routes.ts` | Modify | Mount `/purchase` under `/api/app` |
-| `apps/api/src/test/purchase/po/po.service.test.ts` | Create | Real-DB lifecycle and concurrency tests |
-| `apps/api/src/test/purchase/po/po.routes.test.ts` | Create | HTTP, auth, activity, and contract tests |
-| `apps/api/docs/DATABASE.md` | Modify | Purchase ERD/enums/indexes |
-| `apps/api/docs/application/purchase/po/README.md` | Create | Backend module documentation |
-| `apps/api/docs/application/purchase/po/frontend-integration.md` | Create | BE/FE contract and future gates |
-| `apps/api/docs/postman/erp-flamboyan.postman_collection.json` | Modify | Active Plan 1 Purchase/PO requests |
+| File                                                                             | Action | Responsibility                                           |
+| -------------------------------------------------------------------------------- | ------ | -------------------------------------------------------- |
+| `packages/shared/src/purchase/po/po.schema.ts`                                   | Create | Canonical PO four-pair contract and named nested schemas |
+| `packages/shared/src/purchase/po/po.schema.test.ts`                              | Create | PO request/response/query/param contract tests           |
+| `packages/shared/src/purchase/po/index.ts`                                       | Create | PO contract re-export                                    |
+| `packages/shared/src/purchase/receipt/receipt.schema.ts`                         | Create | Canonical receipt four-pair contract for Plan 2          |
+| `packages/shared/src/purchase/receipt/receipt.schema.test.ts`                    | Create | Receipt and reversal contract tests                      |
+| `packages/shared/src/purchase/receipt/index.ts`                                  | Create | Receipt contract re-export                               |
+| `packages/shared/src/purchase/index.ts`                                          | Create | Purchase package re-export                               |
+| `packages/shared/src/forecast/rm/rm-forecast.schema.ts`                          | Modify | Work Order list/query nested contract                    |
+| `packages/shared/src/forecast/rm/rm-forecast.schema.test.ts`                     | Modify | Work Order contract parsing tests                        |
+| `packages/shared/src/rbac/permissions.ts`                                        | Modify | Five Purchase permission keys                            |
+| `apps/api/prisma/schema.prisma`                                                  | Modify | All Purchase enums/models and existing model relations   |
+| `apps/api/prisma/migrations/20260811160000_purchase_po_open_plan1/migration.sql` | Create | Complete Purchase baseline migration and checks          |
+| `apps/api/src/test/setup.ts`                                                     | Modify | FK-safe Purchase cleanup                                 |
+| `apps/api/src/test/purchase/po/po.database.test.ts`                              | Create | Persistence constraints and defaults                     |
+| `apps/api/src/modules/application/forecast/rm/rm-forecast.service.ts`            | Modify | Work Order list and reset guard                          |
+| `apps/api/src/modules/application/forecast/rm/rm-forecast.controller.ts`         | Modify | Work Order list handler and reset actor                  |
+| `apps/api/src/modules/application/forecast/rm/rm-forecast.route.ts`              | Modify | Work Order list route                                    |
+| `apps/api/src/test/forecast/rm/rm-forecast.work-order.service.test.ts`           | Modify | Coverage and reset guard service tests                   |
+| `apps/api/src/test/forecast/rm/rm-forecast.routes.test.ts`                       | Modify | Work Order list/reset route tests                        |
+| `apps/api/src/modules/application/purchase/purchase.route.ts`                    | Create | Purchase router mounting `/po`                           |
+| `apps/api/src/modules/application/purchase/po/po.schema.ts`                      | Create | Shared PO contract re-export only                        |
+| `apps/api/src/modules/application/purchase/po/internal/po-invariants.shared.ts`  | Create | Decimal, source, status, and cancellation rules          |
+| `apps/api/src/modules/application/purchase/po/internal/po-lock.shared.ts`        | Create | Typed PO/Work Order/sequence row locks                   |
+| `apps/api/src/modules/application/purchase/po/internal/po-map.shared.ts`         | Create | Prisma-to-wire and typed timeline mapping                |
+| `apps/api/src/modules/application/purchase/po/po.service.ts`                     | Create | PO reads and lifecycle business logic                    |
+| `apps/api/src/modules/application/purchase/po/po.controller.ts`                  | Create | Thin handlers, statuses, and activity logs               |
+| `apps/api/src/modules/application/purchase/po/po.route.ts`                       | Create | PO validators and explicit permissions                   |
+| `apps/api/src/modules/application/app.routes.ts`                                 | Modify | Mount `/purchase` under `/api/app`                       |
+| `apps/api/src/test/purchase/po/po.service.test.ts`                               | Create | Real-DB lifecycle and concurrency tests                  |
+| `apps/api/src/test/purchase/po/po.routes.test.ts`                                | Create | HTTP, auth, activity, and contract tests                 |
+| `apps/api/docs/DATABASE.md`                                                      | Modify | Purchase ERD/enums/indexes                               |
+| `apps/api/docs/application/purchase/po/README.md`                                | Create | Backend module documentation                             |
+| `apps/api/docs/application/purchase/po/frontend-integration.md`                  | Create | BE/FE contract and future gates                          |
+| `apps/api/docs/postman/erp-flamboyan.postman_collection.json`                    | Modify | Active Plan 1 Purchase/PO requests                       |
 
 ### Task 1: Lock Shared PO, Receipt, Forecast Work Order, And RBAC Contracts
 
 **REQUIRED SKILL:** `backend-schema-dto`, `frontend-schema-dto`, `backend-type-safety`, `rbac-permissions`
 
 **Files:**
+
 - Create: `packages/shared/src/purchase/po/po.schema.ts`
 - Create: `packages/shared/src/purchase/po/po.schema.test.ts`
 - Create: `packages/shared/src/purchase/po/index.ts`
@@ -175,76 +176,113 @@ const manualDraft = {
   supplier_slug: "supplier-idr",
   po_date: "2026-08-11",
   exchange_rate: 1,
-  items: [{
-    rm_slug: "alcohol-denatured-96p",
-    ordered_qty: 100,
-    manual_qty: 100,
-    unit_price: 45_000,
-    allocations: [],
-  }],
+  items: [
+    {
+      rm_slug: "alcohol-denatured-96p",
+      ordered_qty: 100,
+      manual_qty: 100,
+      unit_price: 45_000,
+      allocations: [],
+    },
+  ],
 };
 
 describe("Purchase Order shared contract", () => {
   test("accepts an IDR manual draft", () => {
-    expect(RequestPurchaseOrderSchema.safeParse(manualDraft).success).toBe(true);
+    expect(RequestPurchaseOrderSchema.safeParse(manualDraft).success).toBe(
+      true,
+    );
   });
 
   test("rejects quantity precision above two decimals", () => {
-    expect(RequestPurchaseOrderSchema.safeParse({
-      ...manualDraft,
-      items: [{ ...manualDraft.items[0], ordered_qty: 10.001 }],
-    }).success).toBe(false);
+    expect(
+      RequestPurchaseOrderSchema.safeParse({
+        ...manualDraft,
+        items: [{ ...manualDraft.items[0], ordered_qty: 10.001 }],
+      }).success,
+    ).toBe(false);
   });
 
   test("derives order and explicit cancellation requests", () => {
-    const order = RequestPurchaseOrderSchema.pick({ expected_version: true })
-      .required({ expected_version: true });
+    const order = RequestPurchaseOrderSchema.pick({
+      expected_version: true,
+    }).required({ expected_version: true });
     const cancel = RequestPurchaseOrderSchema.pick({
-      expected_version: true, reason: true, cancellations: true,
+      expected_version: true,
+      reason: true,
+      cancellations: true,
     }).required({ expected_version: true, reason: true, cancellations: true });
-    expect(order.parse({ expected_version: 1 })).toEqual({ expected_version: 1 });
-    expect(cancel.safeParse({
-      expected_version: 4,
-      reason: "Supplier tidak dapat memenuhi sisa pesanan",
-      cancellations: [{
-        item_slug: "po-item-a",
-        cancel_qty: 20,
-        allocation_cancellations: [{ work_order_id: 42, cancel_qty: 15 }],
-        manual_cancel_qty: 5,
-      }],
-    }).success).toBe(true);
+    expect(order.parse({ expected_version: 1 })).toEqual({
+      expected_version: 1,
+    });
+    expect(
+      cancel.safeParse({
+        expected_version: 4,
+        reason: "Supplier tidak dapat memenuhi sisa pesanan",
+        cancellations: [
+          {
+            item_slug: "po-item-a",
+            cancel_qty: 20,
+            allocation_cancellations: [{ work_order_id: 42, cancel_qty: 15 }],
+            manual_cancel_qty: 5,
+          },
+        ],
+      }).success,
+    ).toBe(true);
   });
 
   test("validates list query and public slug", () => {
-    expect(QueryPurchaseOrderSchema.safeParse({
-      open_only: true, page: 1, take: 25,
-      sort_by: "created_at", sort_order: "desc",
-    }).success).toBe(true);
-    expect(ParamPurchaseOrderSchema.safeParse({ slug: "draft-po-a" }).success).toBe(true);
+    expect(
+      QueryPurchaseOrderSchema.safeParse({
+        open_only: true,
+        page: 1,
+        take: 25,
+        sort_by: "created_at",
+        sort_order: "desc",
+      }).success,
+    ).toBe(true);
+    expect(
+      ParamPurchaseOrderSchema.safeParse({ slug: "draft-po-a" }).success,
+    ).toBe(true);
   });
 
   test("PO detail receipt history exposes reversal and reversibility links", () => {
     const receipt = {
-      slug: "receipt-a", receipt_number: "RCV-202608-0001", type: "RECEIPT" as const,
+      slug: "receipt-a",
+      receipt_number: "RCV-202608-0001",
+      type: "RECEIPT" as const,
       warehouse: { slug: "gudang-rm", name: "Gudang RM" },
-      receipt_date: new Date("2026-08-11T00:00:00.000Z"), original_receipt_slug: null,
-      created_by: "warehouse@test.local", created_at: new Date("2026-08-11T08:00:00.000Z"),
-      items: [{
-        slug: "receipt-item-a", po_item_slug: "po-item-a",
-        rm: { slug: "alcohol-denatured-96p", code: "RM00001", name: "Alcohol Denatured 96%", uom: "L" },
-        type: "RECEIPT" as const,
-        qty: 10,
-        over_receipt_reason: "Kelebihan kirim dari supplier",
-        reversal_reason: null,
-        reversal_of_item_slug: null,
-        reversed_by_item_slug: "receipt-item-reversal-a",
-        is_reversible: false,
-        created_by: "warehouse@test.local",
-        created_at: new Date("2026-08-11T08:00:00.000Z"),
-      }],
+      receipt_date: new Date("2026-08-11T00:00:00.000Z"),
+      original_receipt_slug: null,
+      created_by: "warehouse@test.local",
+      created_at: new Date("2026-08-11T08:00:00.000Z"),
+      items: [
+        {
+          slug: "receipt-item-a",
+          po_item_slug: "po-item-a",
+          rm: {
+            slug: "alcohol-denatured-96p",
+            code: "RM00001",
+            name: "Alcohol Denatured 96%",
+            uom: "L",
+          },
+          type: "RECEIPT" as const,
+          qty: 10,
+          over_receipt_reason: "Kelebihan kirim dari supplier",
+          reversal_reason: null,
+          reversal_of_item_slug: null,
+          reversed_by_item_slug: "receipt-item-reversal-a",
+          is_reversible: false,
+          created_by: "warehouse@test.local",
+          created_at: new Date("2026-08-11T08:00:00.000Z"),
+        },
+      ],
     };
-    expect(PurchaseOrderReceiptSummarySchema.parse(receipt).items[0]).toMatchObject({
-      slug: "receipt-item-a", po_item_slug: "po-item-a",
+    expect(
+      PurchaseOrderReceiptSummarySchema.parse(receipt).items[0],
+    ).toMatchObject({
+      slug: "receipt-item-a",
+      po_item_slug: "po-item-a",
       type: "RECEIPT",
       over_receipt_reason: "Kelebihan kirim dari supplier",
       reversal_reason: null,
@@ -268,13 +306,15 @@ import {
 
 describe("Purchase Receipt shared contract", () => {
   test("accepts an idempotent receipt request", () => {
-    expect(RequestPurchaseReceiptSchema.safeParse({
-      expected_version: 3,
-      idempotency_key: "4f42e875-6912-4239-a98e-e589e9240564",
-      warehouse_slug: "gudang-rm",
-      receipt_date: "2026-08-11",
-      items: [{ po_item_slug: "po-item-a", qty: 10 }],
-    }).success).toBe(true);
+    expect(
+      RequestPurchaseReceiptSchema.safeParse({
+        expected_version: 3,
+        idempotency_key: "4f42e875-6912-4239-a98e-e589e9240564",
+        warehouse_slug: "gudang-rm",
+        receipt_date: "2026-08-11",
+        items: [{ po_item_slug: "po-item-a", qty: 10 }],
+      }).success,
+    ).toBe(true);
   });
 
   test("accepts an optional over-receipt reason without a client over-receipt flag", () => {
@@ -283,11 +323,13 @@ describe("Purchase Receipt shared contract", () => {
       idempotency_key: "4f42e875-6912-4239-a98e-e589e9240564",
       warehouse_slug: "gudang-rm",
       receipt_date: "2026-08-11",
-      items: [{
-        po_item_slug: "po-item-a",
-        qty: 10,
-        over_receipt_reason: "Kelebihan kirim dari supplier",
-      }],
+      items: [
+        {
+          po_item_slug: "po-item-a",
+          qty: 10,
+          over_receipt_reason: "Kelebihan kirim dari supplier",
+        },
+      ],
     });
     expect(parsed.items?.[0]).toEqual({
       po_item_slug: "po-item-a",
@@ -297,17 +339,21 @@ describe("Purchase Receipt shared contract", () => {
   });
 
   test("rejects the removed nested is_over_receipt flag", () => {
-    expect(RequestPurchaseReceiptSchema.safeParse({
-      expected_version: 3,
-      idempotency_key: "4f42e875-6912-4239-a98e-e589e9240564",
-      warehouse_slug: "gudang-rm",
-      receipt_date: "2026-08-11",
-      items: [{
-        po_item_slug: "po-item-a",
-        qty: 10,
-        is_over_receipt: true,
-      }],
-    }).success).toBe(false);
+    expect(
+      RequestPurchaseReceiptSchema.safeParse({
+        expected_version: 3,
+        idempotency_key: "4f42e875-6912-4239-a98e-e589e9240564",
+        warehouse_slug: "gudang-rm",
+        receipt_date: "2026-08-11",
+        items: [
+          {
+            po_item_slug: "po-item-a",
+            qty: 10,
+            is_over_receipt: true,
+          },
+        ],
+      }).success,
+    ).toBe(false);
   });
 
   test("derives a full-line reversal request", () => {
@@ -322,45 +368,61 @@ describe("Purchase Receipt shared contract", () => {
       receipt_item_slug: true,
       reason: true,
     });
-    expect(reverse.safeParse({
-      expected_version: 5,
-      idempotency_key: "86a46dba-096c-4edc-b7bf-c62053fd8d99",
-      receipt_item_slug: "receipt-item-a",
-      reason: "Barang dicatat pada gudang yang salah",
-    }).success).toBe(true);
+    expect(
+      reverse.safeParse({
+        expected_version: 5,
+        idempotency_key: "86a46dba-096c-4edc-b7bf-c62053fd8d99",
+        receipt_item_slug: "receipt-item-a",
+        reason: "Barang dicatat pada gudang yang salah",
+      }).success,
+    ).toBe(true);
   });
 
   test("validates the immutable receipt response and public param", () => {
-    expect(ResponsePurchaseReceiptSchema.safeParse({
-      slug: "receipt-a",
-      receipt_number: "RCV-202608-0001",
-      po_slug: "po-a",
-      warehouse: { slug: "gudang-rm", name: "Gudang RM" },
-      type: "RECEIPT",
-      receipt_date: new Date("2026-08-11T00:00:00.000Z"),
-      original_receipt_date: null,
-      original_period_month: null,
-      notes: null,
-      created_by: "warehouse@test.local",
-      created_at: new Date("2026-08-11T08:00:00.000Z"),
-      items: [{
-        slug: "receipt-item-a",
-        po_item_slug: "po-item-a",
-        rm: { slug: "alcohol-denatured-96p", code: "RM00001", name: "Alcohol Denatured 96%", uom: "L" },
+    expect(
+      ResponsePurchaseReceiptSchema.safeParse({
+        slug: "receipt-a",
+        receipt_number: "RCV-202608-0001",
+        po_slug: "po-a",
+        warehouse: { slug: "gudang-rm", name: "Gudang RM" },
         type: "RECEIPT",
-        qty: 10,
-        over_receipt_reason: "Kelebihan kirim dari supplier",
-        reversal_reason: null,
-        reversal_of_item_slug: null,
-        reversed_by_item_slug: null,
-        is_reversible: true,
+        receipt_date: new Date("2026-08-11T00:00:00.000Z"),
+        original_receipt_date: null,
+        original_period_month: null,
+        notes: null,
         created_by: "warehouse@test.local",
         created_at: new Date("2026-08-11T08:00:00.000Z"),
-      }],
-      po_version: 4,
-    }).success).toBe(true);
-    expect(ParamPurchaseReceiptSchema.safeParse({ receipt_slug: "receipt-a" }).success).toBe(true);
-    expect(ParamPurchaseReceiptSchema.safeParse({ slug: "po-a" }).success).toBe(false);
+        items: [
+          {
+            slug: "receipt-item-a",
+            po_item_slug: "po-item-a",
+            rm: {
+              slug: "alcohol-denatured-96p",
+              code: "RM00001",
+              name: "Alcohol Denatured 96%",
+              uom: "L",
+            },
+            type: "RECEIPT",
+            qty: 10,
+            over_receipt_reason: "Kelebihan kirim dari supplier",
+            reversal_reason: null,
+            reversal_of_item_slug: null,
+            reversed_by_item_slug: null,
+            is_reversible: true,
+            created_by: "warehouse@test.local",
+            created_at: new Date("2026-08-11T08:00:00.000Z"),
+          },
+        ],
+        po_version: 4,
+      }).success,
+    ).toBe(true);
+    expect(
+      ParamPurchaseReceiptSchema.safeParse({ receipt_slug: "receipt-a" })
+        .success,
+    ).toBe(true);
+    expect(ParamPurchaseReceiptSchema.safeParse({ slug: "po-a" }).success).toBe(
+      false,
+    );
   });
 });
 ```
@@ -369,50 +431,79 @@ describe("Purchase Receipt shared contract", () => {
 
 ```ts
 test("Work Order list exposes reservation and coverage", () => {
-  expect(ResponseForecastRmWorkOrderListItemSchema.safeParse({
-    work_order_id: 42,
-    rm_slug: "alcohol-denatured-96p",
-    rm_code: "RM00001",
-    rm_name: "Alcohol Denatured 96%",
-    uom: "L",
-    month: 8,
-    year: 2026,
-    status: "APPROVED",
-    approved_qty: 100,
-    draft_reserved_qty: 20,
-    ordered_covered_qty: 50,
-    reserved_qty: 70,
-    remaining_qty: 30,
-    coverage: "RESERVED",
-    preferred_supplier: {
-      slug: "supplier-idr", code: "SUP-010", name: "PT Borregaard Indonesia",
-      currency: "IDR", unit_price: 45_000, min_buy: 100, lead_time: 7,
-    },
-  }).success).toBe(true);
+  expect(
+    ResponseForecastRmWorkOrderListItemSchema.safeParse({
+      work_order_id: 42,
+      rm_slug: "alcohol-denatured-96p",
+      rm_code: "RM00001",
+      rm_name: "Alcohol Denatured 96%",
+      uom: "L",
+      month: 8,
+      year: 2026,
+      status: "APPROVED",
+      approved_qty: 100,
+      draft_reserved_qty: 20,
+      ordered_covered_qty: 50,
+      reserved_qty: 70,
+      remaining_qty: 30,
+      coverage: "RESERVED",
+      preferred_supplier: {
+        slug: "supplier-idr",
+        code: "SUP-010",
+        name: "PT Borregaard Indonesia",
+        currency: "IDR",
+        unit_price: 45_000,
+        min_buy: 100,
+        lead_time: 7,
+      },
+    }).success,
+  ).toBe(true);
 });
 
 test("Work Order query accepts status, period, RM, and coverage", () => {
-  expect(ForecastRmWorkOrderQuerySchema.safeParse({
-    page: 1, take: 25, search: "Alcohol", status: "APPROVED",
-    month: 8, year: 2026, coverage: "OPEN",
-  }).success).toBe(true);
-  expect(ForecastRmWorkOrderQuerySchema.safeParse({ coverage: "INVALID" }).success).toBe(false);
+  expect(
+    ForecastRmWorkOrderQuerySchema.safeParse({
+      page: 1,
+      take: 25,
+      search: "Alcohol",
+      status: "APPROVED",
+      month: 8,
+      year: 2026,
+      coverage: "OPEN",
+    }).success,
+  ).toBe(true);
+  expect(
+    ForecastRmWorkOrderQuerySchema.safeParse({ coverage: "INVALID" }).success,
+  ).toBe(false);
 });
 
 test("Open-by-RM uses the canonical quantity names", () => {
   const line = ResponsePurchaseOrderOpenByRmLineSchema.parse({
-    po_slug: "po-a", po_number: "PO-202608-0001", po_date: new Date("2026-08-11T00:00:00.000Z"),
-    status: "PARTIALLY_RECEIVED", supplier: { slug: "supplier-a", name: "Supplier A" },
-    ordered_qty: 100, net_received_qty: 30, cancelled_qty: 10, open_qty: 60, uom: "L",
-  });
-  const parsed: ResponsePurchaseOrderOpenByRmDTO = ResponsePurchaseOrderOpenByRmSchema.parse({
-    rm: { slug: "alcohol-denatured-96p", code: "RM00001", name: "Alcohol Denatured 96%", uom: "L" },
+    po_slug: "po-a",
+    po_number: "PO-202608-0001",
+    po_date: new Date("2026-08-11T00:00:00.000Z"),
+    status: "PARTIALLY_RECEIVED",
+    supplier: { slug: "supplier-a", name: "Supplier A" },
     ordered_qty: 100,
     net_received_qty: 30,
     cancelled_qty: 10,
     open_qty: 60,
-    lines: [line],
+    uom: "L",
   });
+  const parsed: ResponsePurchaseOrderOpenByRmDTO =
+    ResponsePurchaseOrderOpenByRmSchema.parse({
+      rm: {
+        slug: "alcohol-denatured-96p",
+        code: "RM00001",
+        name: "Alcohol Denatured 96%",
+        uom: "L",
+      },
+      ordered_qty: 100,
+      net_received_qty: 30,
+      cancelled_qty: 10,
+      open_qty: 60,
+      lines: [line],
+    });
   expect(line.net_received_qty).toBe(30);
   expect(parsed.open_qty).toBe(60);
 });
@@ -433,67 +524,113 @@ Expected: FAIL because both Purchase schema modules and Forecast Work Order list
 Create exactly the four base pairs and named nested schemas. The key definitions are:
 
 ```ts
-export const PURCHASE_ORDER_STATUS = ["DRAFT", "ORDERED", "PARTIALLY_RECEIVED", "RECEIVED", "CANCELLED"] as const;
-export const PURCHASE_ORDER_SOURCE = ["FORECAST_WORK_ORDER", "MANUAL", "MIXED"] as const;
-export const PURCHASE_ORDER_CHANGE_TYPE = ["ORDERED", "AMENDED", "REMAINDER_CANCELLED"] as const;
+export const PURCHASE_ORDER_STATUS = [
+  "DRAFT",
+  "ORDERED",
+  "PARTIALLY_RECEIVED",
+  "RECEIVED",
+  "CANCELLED",
+] as const;
+export const PURCHASE_ORDER_SOURCE = [
+  "FORECAST_WORK_ORDER",
+  "MANUAL",
+  "MIXED",
+] as const;
+export const PURCHASE_ORDER_CHANGE_TYPE = [
+  "ORDERED",
+  "AMENDED",
+  "REMAINDER_CANCELLED",
+] as const;
 export const PURCHASE_CURRENCY = ["IDR", "USD", "CNY", "EUR"] as const;
 
-export const PurchaseQuantitySchema = z.coerce.number().finite().min(0.01).max(1_000_000_000)
-  .refine((value) => Math.abs(value * 100 - Math.round(value * 100)) < 1e-8, "Maksimal 2 angka desimal");
-export const PurchaseExchangeRateSchema = z.coerce.number().finite().min(0.000001).max(1_000_000)
-  .refine((value) => Math.abs(value * 1_000_000 - Math.round(value * 1_000_000)) < 1e-6, "Maksimal 6 angka desimal");
+export const PurchaseQuantitySchema = z
+  .number()
+  .finite()
+  .min(0.01)
+  .max(1_000_000_000)
+  .refine(
+    (value) => Math.abs(value * 100 - Math.round(value * 100)) < 1e-8,
+    "Maksimal 2 angka desimal",
+  );
+export const PurchaseExchangeRateSchema = z
+  .number()
+  .finite()
+  .min(0.000001)
+  .max(1_000_000)
+  .refine(
+    (value) =>
+      Math.abs(value * 1_000_000 - Math.round(value * 1_000_000)) < 1e-6,
+    "Maksimal 6 angka desimal",
+  );
 
 export const PurchaseOrderItemInputSchema = z.object({
   item_slug: z.string().trim().min(1).max(255).optional(),
   rm_slug: z.string().trim().min(1).max(255),
   ordered_qty: PurchaseQuantitySchema,
-  manual_qty: z.coerce.number().finite().min(0).max(1_000_000_000),
+  manual_qty: z.number().finite().min(0).max(1_000_000_000),
   unit_price: PurchaseQuantitySchema,
-  expected_delivery_date: z.coerce.date().nullable().optional(),
+  expected_delivery_date: z.date().nullable().optional(),
   notes: z.string().trim().max(1_000).nullable().optional(),
   override_reason: z.string().trim().min(1).max(500).nullable().optional(),
-  allocations: z.array(z.object({
-    work_order_id: z.coerce.number().int().positive(),
-    allocated_qty: PurchaseQuantitySchema,
-  })).max(100),
+  allocations: z
+    .array(
+      z.object({
+        work_order_id: z.number().int().positive(),
+        allocated_qty: PurchaseQuantitySchema,
+      }),
+    )
+    .max(100),
 });
 
 export const PurchaseOrderCancellationSchema = z.object({
   item_slug: z.string().trim().min(1).max(255),
   cancel_qty: PurchaseQuantitySchema,
-  allocation_cancellations: z.array(z.object({
-    work_order_id: z.coerce.number().int().positive(),
-    cancel_qty: PurchaseQuantitySchema,
-  })).max(100),
-  manual_cancel_qty: z.coerce.number().finite().min(0).max(1_000_000_000),
+  allocation_cancellations: z
+    .array(
+      z.object({
+        work_order_id: z.number().int().positive(),
+        cancel_qty: PurchaseQuantitySchema,
+      }),
+    )
+    .max(100),
+  manual_cancel_qty: z.number().finite().min(0).max(1_000_000_000),
 });
 
 export const RequestPurchaseOrderSchema = z.object({
   supplier_slug: z.string().trim().min(1).max(255).optional(),
-  po_date: z.coerce.date().optional(),
-  expected_delivery_date: z.coerce.date().nullable().optional(),
+  po_date: z.date().optional(),
+  expected_delivery_date: z.date().nullable().optional(),
   currency: z.enum(PURCHASE_CURRENCY).optional(),
   exchange_rate: PurchaseExchangeRateSchema.optional(),
-  exchange_rate_date: z.coerce.date().nullable().optional(),
+  exchange_rate_date: z.date().nullable().optional(),
   notes: z.string().trim().max(2_000).nullable().optional(),
-  expected_version: z.coerce.number().int().positive().optional(),
+  expected_version: z.number().int().positive().optional(),
   reason: z.string().trim().min(1).max(500).optional(),
   items: z.array(PurchaseOrderItemInputSchema).min(1).max(100).optional(),
-  cancellations: z.array(PurchaseOrderCancellationSchema).min(1).max(100).optional(),
+  cancellations: z
+    .array(PurchaseOrderCancellationSchema)
+    .min(1)
+    .max(100)
+    .optional(),
 });
-export type RequestPurchaseOrderDTO = z.input<typeof RequestPurchaseOrderSchema>;
+export type RequestPurchaseOrderDTO = z.input<
+  typeof RequestPurchaseOrderSchema
+>;
 
 export const QueryPurchaseOrderSchema = z.object({
   search: z.string().trim().max(100).optional(),
   status: z.enum(PURCHASE_ORDER_STATUS).optional(),
   supplier_slug: z.string().trim().min(1).max(255).optional(),
   rm_slug: z.string().trim().min(1).max(255).optional(),
-  po_month: z.coerce.number().int().min(1).max(12).optional(),
-  po_year: z.coerce.number().int().min(2000).max(2100).optional(),
-  open_only: z.coerce.boolean().optional(),
-  page: z.coerce.number().int().positive().default(1).optional(),
-  take: z.coerce.number().int().positive().max(100).default(25).optional(),
-  sort_by: z.enum(["created_at", "po_date", "po_number", "total_amount"]).default("created_at").optional(),
+  po_month: z.number().int().min(1).max(12).optional(),
+  po_year: z.number().int().min(2000).max(2100).optional(),
+  open_only: z.boolean().optional(),
+  page: z.number().int().positive().default(1).optional(),
+  take: z.number().int().positive().max(100).default(25).optional(),
+  sort_by: z
+    .enum(["created_at", "po_date", "po_number", "total_amount"])
+    .default("created_at")
+    .optional(),
   sort_order: z.enum(["asc", "desc"]).default("desc").optional(),
 });
 export type QueryPurchaseOrderDTO = z.input<typeof QueryPurchaseOrderSchema>;
@@ -510,35 +647,81 @@ Add the named nested schemas in the same file:
 ```ts
 export const PurchaseOrderItemResponseSchema = z.object({
   slug: z.string(),
-  rm: z.object({ slug: z.string(), code: z.string().nullable(), name: z.string(), uom: z.string().nullable() }),
-  ordered_qty: z.number().positive(), net_received_qty: z.number().nonnegative(),
-  cancelled_qty: z.number().nonnegative(), open_qty: z.number().nonnegative(),
-  manual_qty: z.number().nonnegative(), unit_price: z.number().positive(),
-  line_total: z.number().nonnegative(), line_total_idr: z.number().nonnegative(),
-  expected_delivery_date: z.coerce.date().nullable(), notes: z.string().nullable(),
+  rm: z.object({
+    slug: z.string(),
+    code: z.string().nullable(),
+    name: z.string(),
+    uom: z.string().nullable(),
+  }),
+  ordered_qty: z.number().positive(),
+  net_received_qty: z.number().nonnegative(),
+  cancelled_qty: z.number().nonnegative(),
+  open_qty: z.number().nonnegative(),
+  manual_qty: z.number().nonnegative(),
+  unit_price: z.number().positive(),
+  line_total: z.number().nonnegative(),
+  line_total_idr: z.number().nonnegative(),
+  expected_delivery_date: z.date().nullable(),
+  notes: z.string().nullable(),
   override_reason: z.string().nullable(),
-  allocations: z.array(z.object({
-    work_order_id: z.number().int().positive(), month: z.number().int().min(1).max(12),
-    year: z.number().int().min(2000).max(2100), approved_qty: z.number().nonnegative(),
-    allocated_qty: z.number().positive(), cancelled_qty: z.number().nonnegative(), active_qty: z.number().nonnegative(),
-  })),
+  allocations: z.array(
+    z.object({
+      work_order_id: z.number().int().positive(),
+      month: z.number().int().min(1).max(12),
+      year: z.number().int().min(2000).max(2100),
+      approved_qty: z.number().nonnegative(),
+      allocated_qty: z.number().positive(),
+      cancelled_qty: z.number().nonnegative(),
+      active_qty: z.number().nonnegative(),
+    }),
+  ),
 });
 
 export const PurchaseOrderTimelineEntrySchema = z.discriminatedUnion("type", [
   z.object({
-    type: z.literal("ORDERED"), reason: z.null(), actor: z.string(), created_at: z.coerce.date(),
-    before: z.object({ status: z.literal("DRAFT"), version: z.number().int().positive() }),
-    after: z.object({ status: z.literal("ORDERED"), version: z.number().int().positive(), po_number: z.string() }),
+    type: z.literal("ORDERED"),
+    reason: z.null(),
+    actor: z.string(),
+    created_at: z.date(),
+    before: z.object({
+      status: z.literal("DRAFT"),
+      version: z.number().int().positive(),
+    }),
+    after: z.object({
+      status: z.literal("ORDERED"),
+      version: z.number().int().positive(),
+      po_number: z.string(),
+    }),
   }),
   z.object({
-    type: z.literal("AMENDED"), reason: z.string().min(1), actor: z.string(), created_at: z.coerce.date(),
-    before: z.object({ version: z.number().int().positive(), total_amount: z.number().nonnegative(), total_amount_idr: z.number().nonnegative() }),
-    after: z.object({ version: z.number().int().positive(), total_amount: z.number().nonnegative(), total_amount_idr: z.number().nonnegative() }),
+    type: z.literal("AMENDED"),
+    reason: z.string().min(1),
+    actor: z.string(),
+    created_at: z.date(),
+    before: z.object({
+      version: z.number().int().positive(),
+      total_amount: z.number().nonnegative(),
+      total_amount_idr: z.number().nonnegative(),
+    }),
+    after: z.object({
+      version: z.number().int().positive(),
+      total_amount: z.number().nonnegative(),
+      total_amount_idr: z.number().nonnegative(),
+    }),
   }),
   z.object({
-    type: z.literal("REMAINDER_CANCELLED"), reason: z.string().min(1), actor: z.string(), created_at: z.coerce.date(),
-    before: z.object({ version: z.number().int().positive(), status: z.enum(PURCHASE_ORDER_STATUS) }),
-    after: z.object({ version: z.number().int().positive(), status: z.enum(PURCHASE_ORDER_STATUS) }),
+    type: z.literal("REMAINDER_CANCELLED"),
+    reason: z.string().min(1),
+    actor: z.string(),
+    created_at: z.date(),
+    before: z.object({
+      version: z.number().int().positive(),
+      status: z.enum(PURCHASE_ORDER_STATUS),
+    }),
+    after: z.object({
+      version: z.number().int().positive(),
+      status: z.enum(PURCHASE_ORDER_STATUS),
+    }),
   }),
 ]);
 
@@ -547,24 +730,31 @@ export const PurchaseOrderReceiptSummarySchema = z.object({
   receipt_number: z.string(),
   type: z.enum(["RECEIPT", "REVERSAL"]),
   warehouse: z.object({ slug: z.string(), name: z.string() }),
-  receipt_date: z.coerce.date(),
+  receipt_date: z.date(),
   original_receipt_slug: z.string().nullable(),
   created_by: z.string(),
-  created_at: z.coerce.date(),
-  items: z.array(z.object({
-    slug: z.string(),
-    po_item_slug: z.string(),
-    rm: z.object({ slug: z.string(), code: z.string().nullable(), name: z.string(), uom: z.string().nullable() }),
-    type: z.enum(["RECEIPT", "REVERSAL"]),
-    qty: z.number().positive(),
-    over_receipt_reason: z.string().nullable(),
-    reversal_reason: z.string().nullable(),
-    reversal_of_item_slug: z.string().nullable(),
-    reversed_by_item_slug: z.string().nullable(),
-    is_reversible: z.boolean(),
-    created_by: z.string(),
-    created_at: z.coerce.date(),
-  })),
+  created_at: z.date(),
+  items: z.array(
+    z.object({
+      slug: z.string(),
+      po_item_slug: z.string(),
+      rm: z.object({
+        slug: z.string(),
+        code: z.string().nullable(),
+        name: z.string(),
+        uom: z.string().nullable(),
+      }),
+      type: z.enum(["RECEIPT", "REVERSAL"]),
+      qty: z.number().positive(),
+      over_receipt_reason: z.string().nullable(),
+      reversal_reason: z.string().nullable(),
+      reversal_of_item_slug: z.string().nullable(),
+      reversed_by_item_slug: z.string().nullable(),
+      is_reversible: z.boolean(),
+      created_by: z.string(),
+      created_at: z.date(),
+    }),
+  ),
 });
 
 // Declare every nested response const above the parent that references it.
@@ -577,40 +767,61 @@ export const ResponsePurchaseOrderSchema = z.object({
   status: z.enum(PURCHASE_ORDER_STATUS),
   currency: z.enum(PURCHASE_CURRENCY),
   exchange_rate: z.number().positive(),
-  exchange_rate_date: z.coerce.date().nullable(),
+  exchange_rate_date: z.date().nullable(),
   version: z.number().int().positive(),
-  po_date: z.coerce.date(),
-  expected_delivery_date: z.coerce.date().nullable(),
+  po_date: z.date(),
+  expected_delivery_date: z.date().nullable(),
   notes: z.string().nullable(),
   total_amount: z.number().nonnegative(),
   total_amount_idr: z.number().nonnegative(),
-  ordered_by: z.string().nullable(), ordered_at: z.coerce.date().nullable(),
-  cancelled_by: z.string().nullable(), cancelled_at: z.coerce.date().nullable(),
-  created_by: z.string(), updated_by: z.string(),
-  created_at: z.coerce.date(), updated_at: z.coerce.date(),
+  ordered_by: z.string().nullable(),
+  ordered_at: z.date().nullable(),
+  cancelled_by: z.string().nullable(),
+  cancelled_at: z.date().nullable(),
+  created_by: z.string(),
+  updated_by: z.string(),
+  created_at: z.date(),
+  updated_at: z.date(),
   items: z.array(PurchaseOrderItemResponseSchema),
   receipts: z.array(PurchaseOrderReceiptSummarySchema),
   timeline: z.array(PurchaseOrderTimelineEntrySchema),
 });
-export type ResponsePurchaseOrderDTO = z.infer<typeof ResponsePurchaseOrderSchema>;
+export type ResponsePurchaseOrderDTO = z.infer<
+  typeof ResponsePurchaseOrderSchema
+>;
 
-export const ResponsePurchaseOrderListRowSchema = ResponsePurchaseOrderSchema.pick({
-  slug: true, po_number: true, supplier: true, source: true, status: true,
-  currency: true, version: true, po_date: true, expected_delivery_date: true,
-  total_amount: true, total_amount_idr: true, created_at: true, updated_at: true,
-}).extend({
-  item_count: z.number().int().nonnegative(), ordered_qty: z.number().nonnegative(),
-  net_received_qty: z.number().nonnegative(), cancelled_qty: z.number().nonnegative(), open_qty: z.number().nonnegative(),
-});
+export const ResponsePurchaseOrderListRowSchema =
+  ResponsePurchaseOrderSchema.pick({
+    slug: true,
+    po_number: true,
+    supplier: true,
+    source: true,
+    status: true,
+    currency: true,
+    version: true,
+    po_date: true,
+    expected_delivery_date: true,
+    total_amount: true,
+    total_amount_idr: true,
+    created_at: true,
+    updated_at: true,
+  }).extend({
+    item_count: z.number().int().nonnegative(),
+    ordered_qty: z.number().nonnegative(),
+    net_received_qty: z.number().nonnegative(),
+    cancelled_qty: z.number().nonnegative(),
+    open_qty: z.number().nonnegative(),
+  });
 
 export const ResponsePurchaseOrderDeleteSchema = z.object({
-  deleted_slug: z.string(), matched_version: z.number().int().positive(),
+  deleted_slug: z.string(),
+  matched_version: z.number().int().positive(),
 });
 
 export const ResponsePurchaseOrderOpenByRmLineSchema = z.object({
   po_slug: z.string(),
   po_number: z.string(),
-  po_date: z.coerce.date(),
+  po_date: z.date(),
   status: z.enum(["ORDERED", "PARTIALLY_RECEIVED"]),
   supplier: z.object({ slug: z.string(), name: z.string() }),
   ordered_qty: z.number().positive(),
@@ -622,7 +833,10 @@ export const ResponsePurchaseOrderOpenByRmLineSchema = z.object({
 
 export const ResponsePurchaseOrderOpenByRmSchema = z.object({
   rm: z.object({
-    slug: z.string(), code: z.string().nullable(), name: z.string(), uom: z.string().nullable(),
+    slug: z.string(),
+    code: z.string().nullable(),
+    name: z.string(),
+    uom: z.string().nullable(),
   }),
   ordered_qty: z.number().nonnegative(),
   net_received_qty: z.number().nonnegative(),
@@ -630,7 +844,9 @@ export const ResponsePurchaseOrderOpenByRmSchema = z.object({
   open_qty: z.number().nonnegative(),
   lines: z.array(ResponsePurchaseOrderOpenByRmLineSchema),
 });
-export type ResponsePurchaseOrderOpenByRmDTO = z.infer<typeof ResponsePurchaseOrderOpenByRmSchema>;
+export type ResponsePurchaseOrderOpenByRmDTO = z.infer<
+  typeof ResponsePurchaseOrderOpenByRmSchema
+>;
 ```
 
 - [ ] **Step 6: Implement the canonical receipt contract**
@@ -638,17 +854,22 @@ export type ResponsePurchaseOrderOpenByRmDTO = z.infer<typeof ResponsePurchaseOr
 Create exactly four receipt pairs. The canonical request includes receipt and reversal fields so Plan 2 derives both actions:
 
 ```ts
-export const PurchaseReceiptItemInputSchema = z.object({
-  po_item_slug: z.string().trim().min(1).max(255),
-  qty: PurchaseQuantitySchema,
-  over_receipt_reason: z.string().trim().min(1).max(500).optional(),
-}).strict();
+export const PurchaseReceiptItemInputSchema = z
+  .object({
+    po_item_slug: z.string().trim().min(1).max(255),
+    qty: PurchaseQuantitySchema,
+    over_receipt_reason: z.string().trim().min(1).max(500).optional(),
+  })
+  .strict();
 
 export const PurchaseReceiptItemResponseSchema = z.object({
   slug: z.string(),
   po_item_slug: z.string(),
   rm: z.object({
-    slug: z.string(), code: z.string().nullable(), name: z.string(), uom: z.string().nullable(),
+    slug: z.string(),
+    code: z.string().nullable(),
+    name: z.string(),
+    uom: z.string().nullable(),
   }),
   type: z.enum(["RECEIPT", "REVERSAL"]),
   qty: z.number().positive(),
@@ -658,45 +879,57 @@ export const PurchaseReceiptItemResponseSchema = z.object({
   reversed_by_item_slug: z.string().nullable(),
   is_reversible: z.boolean(),
   created_by: z.string(),
-  created_at: z.coerce.date(),
+  created_at: z.date(),
 });
 
 export const RequestPurchaseReceiptSchema = z.object({
-  expected_version: z.coerce.number().int().positive().optional(),
+  expected_version: z.number().int().positive().optional(),
   idempotency_key: z.string().uuid().optional(),
   warehouse_slug: z.string().trim().min(1).max(255).optional(),
-  receipt_date: z.coerce.date().optional(),
+  receipt_date: z.date().optional(),
   receipt_item_slug: z.string().trim().min(1).max(255).optional(),
   reason: z.string().trim().min(1).max(500).optional(),
   notes: z.string().trim().max(2_000).nullable().optional(),
   items: z.array(PurchaseReceiptItemInputSchema).min(1).max(100).optional(),
 });
-export type RequestPurchaseReceiptDTO = z.input<typeof RequestPurchaseReceiptSchema>;
+export type RequestPurchaseReceiptDTO = z.input<
+  typeof RequestPurchaseReceiptSchema
+>;
 
 export const ResponsePurchaseReceiptSchema = z.object({
-  slug: z.string(), receipt_number: z.string(), po_slug: z.string(),
+  slug: z.string(),
+  receipt_number: z.string(),
+  po_slug: z.string(),
   warehouse: z.object({ slug: z.string(), name: z.string() }),
   type: z.enum(["RECEIPT", "REVERSAL"]),
-  receipt_date: z.coerce.date(),
-  original_receipt_date: z.coerce.date().nullable(),
-  original_period_month: z.coerce.date().nullable(),
-  notes: z.string().nullable(), created_by: z.string(), created_at: z.coerce.date(),
+  receipt_date: z.date(),
+  original_receipt_date: z.date().nullable(),
+  original_period_month: z.date().nullable(),
+  notes: z.string().nullable(),
+  created_by: z.string(),
+  created_at: z.date(),
   items: z.array(PurchaseReceiptItemResponseSchema),
   po_version: z.number().int().positive(),
 });
-export type ResponsePurchaseReceiptDTO = z.infer<typeof ResponsePurchaseReceiptSchema>;
+export type ResponsePurchaseReceiptDTO = z.infer<
+  typeof ResponsePurchaseReceiptSchema
+>;
 
 export const QueryPurchaseReceiptSchema = z.object({
-  page: z.coerce.number().int().positive().default(1).optional(),
-  take: z.coerce.number().int().positive().max(100).default(25).optional(),
+  page: z.number().int().positive().default(1).optional(),
+  take: z.number().int().positive().max(100).default(25).optional(),
   type: z.enum(["RECEIPT", "REVERSAL"]).optional(),
 });
-export type QueryPurchaseReceiptDTO = z.input<typeof QueryPurchaseReceiptSchema>;
+export type QueryPurchaseReceiptDTO = z.input<
+  typeof QueryPurchaseReceiptSchema
+>;
 
 export const ParamPurchaseReceiptSchema = z.object({
   receipt_slug: z.string().trim().min(1).max(255),
 });
-export type ParamPurchaseReceiptDTO = z.input<typeof ParamPurchaseReceiptSchema>;
+export type ParamPurchaseReceiptDTO = z.input<
+  typeof ParamPurchaseReceiptSchema
+>;
 ```
 
 `RequestPurchaseReceiptSchema` never accepts `is_over_receipt`. A normal receipt item may supply optional `over_receipt_reason`; Plan 2 compares `qty` with the locked server-owned remainder and requires that field only when the server infers an over-receipt. The top-level optional `reason` remains canonical for the reversal action and is required by the derived reversal validator. `ParamPurchaseReceiptSchema` remains exactly `{ receipt_slug }`; the later normal receipt route `/purchase/po/:slug/receipts` validates its PO slug with `ParamPurchaseOrderSchema.pick({ slug: true })`, not with the receipt param schema. Public receipt responses never expose `stock_movement_id`; the database relation remains internal and is asserted in Task 2.
@@ -707,30 +940,53 @@ Because `PurchaseReceiptItemInputSchema` is `.strict()`, a legacy nested `is_ove
 
 ```ts
 export const RMWorkOrderStatusSchema = z.enum(["DRAFT", "APPROVED"]);
-export const RMWorkOrderCoverageSchema = z.enum(["OPEN", "RESERVED", "COVERED"]);
-export const ForecastRmWorkOrderQuerySchema = QueryForecastRmSchema.omit({ status: true, sortBy: true }).extend({
+export const RMWorkOrderCoverageSchema = z.enum([
+  "OPEN",
+  "RESERVED",
+  "COVERED",
+]);
+export const ForecastRmWorkOrderQuerySchema = QueryForecastRmSchema.omit({
+  status: true,
+  sortBy: true,
+}).extend({
   status: RMWorkOrderStatusSchema.optional(),
   coverage: RMWorkOrderCoverageSchema.optional(),
   rm_slug: z.string().trim().min(1).max(150).optional(),
-  take: z.coerce.number().int().positive().max(100).default(25).optional(),
+  take: z.number().int().positive().max(100).default(25).optional(),
 });
-export type ForecastRmWorkOrderQueryDTO = z.input<typeof ForecastRmWorkOrderQuerySchema>;
+export type ForecastRmWorkOrderQueryDTO = z.input<
+  typeof ForecastRmWorkOrderQuerySchema
+>;
 export const ResponseForecastRmWorkOrderListItemSchema = z.object({
   work_order_id: z.number().int().positive(),
-  rm_slug: z.string(), rm_code: z.string().nullable(), rm_name: z.string(), uom: z.string().nullable(),
-  month: z.number().int().min(1).max(12), year: z.number().int().min(2000).max(2100),
+  rm_slug: z.string(),
+  rm_code: z.string().nullable(),
+  rm_name: z.string(),
+  uom: z.string().nullable(),
+  month: z.number().int().min(1).max(12),
+  year: z.number().int().min(2000).max(2100),
   status: RMWorkOrderStatusSchema,
-  approved_qty: z.number().nonnegative(), draft_reserved_qty: z.number().nonnegative(),
-  ordered_covered_qty: z.number().nonnegative(), reserved_qty: z.number().nonnegative(),
-  remaining_qty: z.number().nonnegative(), coverage: RMWorkOrderCoverageSchema,
-  preferred_supplier: z.object({
-    slug: z.string(), code: z.string(), name: z.string(),
-    currency: z.enum(["IDR", "USD", "CNY", "EUR"]),
-    unit_price: z.number().nonnegative(), min_buy: z.number().nonnegative().nullable(),
-    lead_time: z.number().int().nonnegative().nullable(),
-  }).nullable(),
+  approved_qty: z.number().nonnegative(),
+  draft_reserved_qty: z.number().nonnegative(),
+  ordered_covered_qty: z.number().nonnegative(),
+  reserved_qty: z.number().nonnegative(),
+  remaining_qty: z.number().nonnegative(),
+  coverage: RMWorkOrderCoverageSchema,
+  preferred_supplier: z
+    .object({
+      slug: z.string(),
+      code: z.string(),
+      name: z.string(),
+      currency: z.enum(["IDR", "USD", "CNY", "EUR"]),
+      unit_price: z.number().nonnegative(),
+      min_buy: z.number().nonnegative().nullable(),
+      lead_time: z.number().int().nonnegative().nullable(),
+    })
+    .nullable(),
 });
-export type ResponseForecastRmWorkOrderListItemDTO = z.infer<typeof ResponseForecastRmWorkOrderListItemSchema>;
+export type ResponseForecastRmWorkOrderListItemDTO = z.infer<
+  typeof ResponseForecastRmWorkOrderListItemSchema
+>;
 ```
 
 - [ ] **Step 8: Add all five Purchase permissions**
@@ -781,6 +1037,7 @@ Expected: commit succeeds. This commit, and no backend commit, is the official B
 **REQUIRED SKILL:** `backend-database`, `backend-testing`
 
 **Files:**
+
 - Modify: `apps/api/prisma/schema.prisma`
 - Create: `apps/api/prisma/migrations/20260811160000_purchase_po_open_plan1/migration.sql`
 - Create: `apps/api/src/test/purchase/po/po.database.test.ts`
@@ -794,37 +1051,68 @@ import prisma from "../../../config/prisma.js";
 
 const PREFIX = "PO-DB-";
 async function cleanup(): Promise<void> {
-  await prisma.purchaseReceiptItem.deleteMany({ where: { receipt: { po: { slug: { startsWith: PREFIX } } } } });
-  await prisma.purchaseReceipt.deleteMany({ where: { po: { slug: { startsWith: PREFIX } } } });
-  await prisma.purchaseOrderChange.deleteMany({ where: { po: { slug: { startsWith: PREFIX } } } });
-  await prisma.pOWorkOrderAllocation.deleteMany({ where: { po_item: { po: { slug: { startsWith: PREFIX } } } } });
-  await prisma.purchaseOrderItem.deleteMany({ where: { po: { slug: { startsWith: PREFIX } } } });
-  await prisma.purchaseOrder.deleteMany({ where: { slug: { startsWith: PREFIX } } });
+  await prisma.purchaseReceiptItem.deleteMany({
+    where: { receipt: { po: { slug: { startsWith: PREFIX } } } },
+  });
+  await prisma.purchaseReceipt.deleteMany({
+    where: { po: { slug: { startsWith: PREFIX } } },
+  });
+  await prisma.purchaseOrderChange.deleteMany({
+    where: { po: { slug: { startsWith: PREFIX } } },
+  });
+  await prisma.pOWorkOrderAllocation.deleteMany({
+    where: { po_item: { po: { slug: { startsWith: PREFIX } } } },
+  });
+  await prisma.purchaseOrderItem.deleteMany({
+    where: { po: { slug: { startsWith: PREFIX } } },
+  });
+  await prisma.purchaseOrder.deleteMany({
+    where: { slug: { startsWith: PREFIX } },
+  });
 }
 afterEach(cleanup);
 
 describe("Purchase persistence", () => {
   test("creates a DRAFT PO at version one", async () => {
-    const supplier = await prisma.supplier.findFirstOrThrow({ where: { deleted_at: null } });
-    const po = await prisma.purchaseOrder.create({ data: {
-      slug: `${PREFIX}defaults`, supplier_id: supplier.id, source: "MANUAL",
-      currency: supplier.currency, exchange_rate: 1,
-      po_date: new Date("2026-08-11T00:00:00.000Z"),
-      total_amount: 0, total_amount_idr: 0,
-      created_by: "po-db@test.local", updated_by: "po-db@test.local",
-    } });
+    const supplier = await prisma.supplier.findFirstOrThrow({
+      where: { deleted_at: null },
+    });
+    const po = await prisma.purchaseOrder.create({
+      data: {
+        slug: `${PREFIX}defaults`,
+        supplier_id: supplier.id,
+        source: "MANUAL",
+        currency: supplier.currency,
+        exchange_rate: 1,
+        po_date: new Date("2026-08-11T00:00:00.000Z"),
+        total_amount: 0,
+        total_amount_idr: 0,
+        created_by: "po-db@test.local",
+        updated_by: "po-db@test.local",
+      },
+    });
     expect(po).toMatchObject({ status: "DRAFT", version: 1, po_number: null });
   });
 
   test("uses a composite sequence identity", async () => {
-    await prisma.purchaseDocumentSequence.create({ data: { document_type: "PO", period_key: "202608", next_value: 1 } });
-    await expect(prisma.purchaseDocumentSequence.create({ data: {
-      document_type: "PO", period_key: "202608", next_value: 1,
-    } })).rejects.toThrow();
+    await prisma.purchaseDocumentSequence.create({
+      data: { document_type: "PO", period_key: "202608", next_value: 1 },
+    });
+    await expect(
+      prisma.purchaseDocumentSequence.create({
+        data: {
+          document_type: "PO",
+          period_key: "202608",
+          next_value: 1,
+        },
+      }),
+    ).rejects.toThrow();
   });
 
   test("creates retry columns and keeps the stock movement relation internal", async () => {
-    const columns = await prisma.$queryRaw<Array<{ column_name: string; is_nullable: string }>>`
+    const columns = await prisma.$queryRaw<
+      Array<{ column_name: string; is_nullable: string }>
+    >`
       SELECT column_name, is_nullable
       FROM information_schema.columns
       WHERE table_name = 'purchase_receipts'
@@ -835,7 +1123,9 @@ describe("Purchase persistence", () => {
       { column_name: "po_version", is_nullable: "NO" },
       { column_name: "request_hash", is_nullable: "NO" },
     ]);
-    const retryConstraint = await prisma.$queryRaw<Array<{ constraint_name: string }>>`
+    const retryConstraint = await prisma.$queryRaw<
+      Array<{ constraint_name: string }>
+    >`
       SELECT constraint_name
       FROM information_schema.table_constraints
       WHERE table_name = 'purchase_receipts'
@@ -843,7 +1133,9 @@ describe("Purchase persistence", () => {
         AND constraint_name = 'purchase_receipts_po_version_check'
     `;
     expect(retryConstraint).toHaveLength(1);
-    const idempotencyIndex = await prisma.$queryRaw<Array<{ indexname: string }>>`
+    const idempotencyIndex = await prisma.$queryRaw<
+      Array<{ indexname: string }>
+    >`
       SELECT indexname
       FROM pg_indexes
       WHERE tablename = 'purchase_receipts'
@@ -852,7 +1144,9 @@ describe("Purchase persistence", () => {
     expect(idempotencyIndex).toEqual([
       { indexname: "purchase_receipt_po_idempotency_unique" },
     ]);
-    const movementFk = await prisma.$queryRaw<Array<{ constraint_name: string }>>`
+    const movementFk = await prisma.$queryRaw<
+      Array<{ constraint_name: string }>
+    >`
       SELECT constraint_name
       FROM information_schema.table_constraints
       WHERE table_name = 'purchase_receipt_items'
@@ -1115,6 +1409,7 @@ Expected: commit succeeds.
 **REQUIRED SKILL:** `backend-service`, `backend-controller-routes`, `backend-testing`, `backend-type-safety`, `rbac-permissions`
 
 **Files:**
+
 - Modify: `apps/api/src/modules/application/forecast/rm/rm-forecast.service.ts`
 - Modify: `apps/api/src/modules/application/forecast/rm/rm-forecast.controller.ts`
 - Modify: `apps/api/src/modules/application/forecast/rm/rm-forecast.route.ts`
@@ -1125,18 +1420,33 @@ Expected: commit succeeds.
 
 ```ts
 test("lists approved Work Orders with draft reservation and ordered coverage", async () => {
-  const result = await listWorkOrders({ status: "APPROVED", month: 8, year: 2026, page: 1, take: 25 });
-  expect(result.items.find((item) => item.work_order_id === workOrder.id)).toMatchObject({
-    approved_qty: 100, draft_reserved_qty: 20, ordered_covered_qty: 50,
-    reserved_qty: 70, remaining_qty: 30, coverage: "RESERVED",
+  const result = await listWorkOrders({
+    status: "APPROVED",
+    month: 8,
+    year: 2026,
+    page: 1,
+    take: 25,
+  });
+  expect(
+    result.items.find((item) => item.work_order_id === workOrder.id),
+  ).toMatchObject({
+    approved_qty: 100,
+    draft_reserved_qty: 20,
+    ordered_covered_qty: 50,
+    reserved_qty: 70,
+    remaining_qty: 30,
+    coverage: "RESERVED",
   });
 });
 
 test("rejects reset when any Purchase allocation exists", async () => {
   await expect(resetWorkOrder(RM_SLUG, 8, 2026, ACTOR)).rejects.toMatchObject({
-    statusCode: 409, code: "WORK_ORDER_HAS_PURCHASE_ALLOCATIONS",
+    statusCode: 409,
+    code: "WORK_ORDER_HAS_PURCHASE_ALLOCATIONS",
   });
-  await expect(resetWorkOrder(RM_SLUG, 8, 2026, ACTOR)).rejects.toThrow("DRAFT:PO-WO-BLOCK-A");
+  await expect(resetWorkOrder(RM_SLUG, 8, 2026, ACTOR)).rejects.toThrow(
+    "DRAFT:PO-WO-BLOCK-A",
+  );
 });
 ```
 
@@ -1225,6 +1535,7 @@ Expected: targeted tests PASS; typecheck exits 0; commit succeeds.
 **REQUIRED SKILL:** `backend-service`, `backend-testing`, `backend-type-safety`
 
 **Files:**
+
 - Create: `apps/api/src/modules/application/purchase/po/po.schema.ts`
 - Create: `apps/api/src/modules/application/purchase/po/internal/po-invariants.shared.ts`
 - Create: `apps/api/src/modules/application/purchase/po/internal/po-lock.shared.ts`
@@ -1235,19 +1546,35 @@ Expected: targeted tests PASS; typecheck exits 0; commit succeeds.
 
 ```ts
 test("derives source and lifecycle status", () => {
-  expect(derivePurchaseOrderSource([{ ordered: "10", allocated: "10" }])).toBe("FORECAST_WORK_ORDER");
-  expect(derivePurchaseOrderSource([{ ordered: "10", allocated: "0" }])).toBe("MANUAL");
-  expect(derivePurchaseOrderSource([{ ordered: "10", allocated: "6" }])).toBe("MIXED");
-  expect(derivePurchaseOrderStatus([{ ordered: "10", cancelled: "10", netReceived: "0" }])).toBe("CANCELLED");
-  expect(derivePurchaseOrderStatus([{ ordered: "10", cancelled: "0", netReceived: "4" }])).toBe("PARTIALLY_RECEIVED");
+  expect(derivePurchaseOrderSource([{ ordered: "10", allocated: "10" }])).toBe(
+    "FORECAST_WORK_ORDER",
+  );
+  expect(derivePurchaseOrderSource([{ ordered: "10", allocated: "0" }])).toBe(
+    "MANUAL",
+  );
+  expect(derivePurchaseOrderSource([{ ordered: "10", allocated: "6" }])).toBe(
+    "MIXED",
+  );
+  expect(
+    derivePurchaseOrderStatus([
+      { ordered: "10", cancelled: "10", netReceived: "0" },
+    ]),
+  ).toBe("CANCELLED");
+  expect(
+    derivePurchaseOrderStatus([
+      { ordered: "10", cancelled: "0", netReceived: "4" },
+    ]),
+  ).toBe("PARTIALLY_RECEIVED");
 });
 
 test("requires exact cancellation distribution", () => {
-  expect(() => assertCancellationDistribution({
-    itemCancelQty: new Prisma.Decimal(10),
-    allocationCancelQty: new Prisma.Decimal(6),
-    manualCancelQty: new Prisma.Decimal(3),
-  })).toThrow("Distribusi pembatalan harus sama dengan pembatalan item");
+  expect(() =>
+    assertCancellationDistribution({
+      itemCancelQty: new Prisma.Decimal(10),
+      allocationCancelQty: new Prisma.Decimal(6),
+      manualCancelQty: new Prisma.Decimal(3),
+    }),
+  ).toThrow("Distribusi pembatalan harus sama dengan pembatalan item");
 });
 ```
 
@@ -1268,11 +1595,39 @@ export * from "@erp/shared/purchase/po/po.schema";
 - [ ] **Step 4: Implement concrete invariant signatures**
 
 ```ts
-export function derivePurchaseOrderSource(lines: ReadonlyArray<{ ordered: Prisma.Decimal.Value; allocated: Prisma.Decimal.Value }>): PurchaseOrderSource;
-export function derivePurchaseOrderStatus(lines: ReadonlyArray<{ ordered: Prisma.Decimal.Value; cancelled: Prisma.Decimal.Value; netReceived: Prisma.Decimal.Value }>): Exclude<PurchaseOrderStatus, "DRAFT">;
-export function assertCancellationDistribution(input: { itemCancelQty: Prisma.Decimal; allocationCancelQty: Prisma.Decimal; manualCancelQty: Prisma.Decimal }): void;
-export function calculatePurchaseOrderTotals(lines: ReadonlyArray<{ orderedQty: Prisma.Decimal; unitPrice: Prisma.Decimal }>, exchangeRate: Prisma.Decimal): { totalAmount: Prisma.Decimal; totalAmountIdr: Prisma.Decimal };
-export function assertPurchaseDecimalBounds(input: { lines: ReadonlyArray<{ orderedQty: Prisma.Decimal; unitPrice: Prisma.Decimal }>; exchangeRate: Prisma.Decimal; currency: SupplierCurrency }): void;
+export function derivePurchaseOrderSource(
+  lines: ReadonlyArray<{
+    ordered: Prisma.Decimal.Value;
+    allocated: Prisma.Decimal.Value;
+  }>,
+): PurchaseOrderSource;
+export function derivePurchaseOrderStatus(
+  lines: ReadonlyArray<{
+    ordered: Prisma.Decimal.Value;
+    cancelled: Prisma.Decimal.Value;
+    netReceived: Prisma.Decimal.Value;
+  }>,
+): Exclude<PurchaseOrderStatus, "DRAFT">;
+export function assertCancellationDistribution(input: {
+  itemCancelQty: Prisma.Decimal;
+  allocationCancelQty: Prisma.Decimal;
+  manualCancelQty: Prisma.Decimal;
+}): void;
+export function calculatePurchaseOrderTotals(
+  lines: ReadonlyArray<{
+    orderedQty: Prisma.Decimal;
+    unitPrice: Prisma.Decimal;
+  }>,
+  exchangeRate: Prisma.Decimal,
+): { totalAmount: Prisma.Decimal; totalAmountIdr: Prisma.Decimal };
+export function assertPurchaseDecimalBounds(input: {
+  lines: ReadonlyArray<{
+    orderedQty: Prisma.Decimal;
+    unitPrice: Prisma.Decimal;
+  }>;
+  exchangeRate: Prisma.Decimal;
+  currency: SupplierCurrency;
+}): void;
 ```
 
 Throw `ValidationError` for 422 domain violations and never clamp.
@@ -1280,10 +1635,23 @@ Throw `ValidationError` for 422 domain violations and never clamp.
 - [ ] **Step 5: Implement typed lock helpers**
 
 ```ts
-export async function lockPurchaseOrder(tx: Prisma.TransactionClient, slug: string): Promise<LockedPurchaseOrderRow>;
-export async function lockWorkOrders(tx: Prisma.TransactionClient, workOrderIds: readonly number[]): Promise<LockedWorkOrderRow[]>;
-export async function lockPurchaseOrderItems(tx: Prisma.TransactionClient, poId: string): Promise<LockedPurchaseOrderItemRow[]>;
-export async function lockPurchaseDocumentSequence(tx: Prisma.TransactionClient, documentType: PurchaseDocumentType, periodKey: string): Promise<number>;
+export async function lockPurchaseOrder(
+  tx: Prisma.TransactionClient,
+  slug: string,
+): Promise<LockedPurchaseOrderRow>;
+export async function lockWorkOrders(
+  tx: Prisma.TransactionClient,
+  workOrderIds: readonly number[],
+): Promise<LockedWorkOrderRow[]>;
+export async function lockPurchaseOrderItems(
+  tx: Prisma.TransactionClient,
+  poId: string,
+): Promise<LockedPurchaseOrderItemRow[]>;
+export async function lockPurchaseDocumentSequence(
+  tx: Prisma.TransactionClient,
+  documentType: PurchaseDocumentType,
+  periodKey: string,
+): Promise<number>;
 ```
 
 Sort/deduplicate Work Order IDs. Sequence helper upserts, locks, rejects values over 9999, and increments atomically.
@@ -1291,9 +1659,15 @@ Sort/deduplicate Work Order IDs. Sequence helper upserts, locks, rejects values 
 - [ ] **Step 6: Implement typed response mappers**
 
 ```ts
-export function mapPurchaseOrderDetail(row: PurchaseOrderDetailPayload): ResponsePurchaseOrderDTO;
-export function mapPurchaseOrderListRow(row: PurchaseOrderListPayload): z.infer<typeof ResponsePurchaseOrderListRowSchema>;
-export function mapPurchaseOrderTimeline(rows: readonly PurchaseOrderChangePayload[]): Array<z.infer<typeof PurchaseOrderTimelineEntrySchema>>;
+export function mapPurchaseOrderDetail(
+  row: PurchaseOrderDetailPayload,
+): ResponsePurchaseOrderDTO;
+export function mapPurchaseOrderListRow(
+  row: PurchaseOrderListPayload,
+): z.infer<typeof ResponsePurchaseOrderListRowSchema>;
+export function mapPurchaseOrderTimeline(
+  rows: readonly PurchaseOrderChangePayload[],
+): Array<z.infer<typeof PurchaseOrderTimelineEntrySchema>>;
 ```
 
 Convert Decimal to finite numbers, expose no internal IDs, and parse change JSON through concrete schemas/type guards.
@@ -1314,6 +1688,7 @@ Expected: targeted tests PASS; typecheck exits 0; commit succeeds.
 **REQUIRED SKILL:** `backend-service`, `backend-testing`, `backend-type-safety`
 
 **Files:**
+
 - Create: `apps/api/src/modules/application/purchase/po/po.service.ts`
 - Modify: `apps/api/src/test/purchase/po/po.service.test.ts`
 
@@ -1328,8 +1703,12 @@ const results = await Promise.allSettled([
   createDraft(forecastDraft(60), ACTOR),
   createDraft(forecastDraft(60), ACTOR),
 ]);
-expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
-expect(results.filter((result) => result.status === "rejected")).toHaveLength(1);
+expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(
+  1,
+);
+expect(results.filter((result) => result.status === "rejected")).toHaveLength(
+  1,
+);
 const reserved = await prisma.pOWorkOrderAllocation.aggregate({
   where: { work_order_id: workOrder.id, po_item: { po: { status: "DRAFT" } } },
   _sum: { allocated_qty: true },
@@ -1360,10 +1739,11 @@ Define the input exactly once beside the service exports:
 ```ts
 type PurchaseOrderDraftInput = Required<
   Pick<RequestPurchaseOrderDTO, "supplier_slug" | "po_date" | "items">
-> & Pick<
-  RequestPurchaseOrderDTO,
-  "expected_delivery_date" | "exchange_rate" | "exchange_rate_date" | "notes"
->;
+> &
+  Pick<
+    RequestPurchaseOrderDTO,
+    "expected_delivery_date" | "exchange_rate" | "exchange_rate_date" | "notes"
+  >;
 ```
 
 - [ ] **Step 4: Implement batched transactional draft writes**
@@ -1390,6 +1770,7 @@ Expected: targeted tests PASS; typecheck exits 0; commit succeeds.
 **REQUIRED SKILL:** `backend-service`, `backend-testing`, `backend-type-safety`
 
 **Files:**
+
 - Modify: `apps/api/src/modules/application/purchase/po/po.service.ts`
 - Modify: `apps/api/src/test/purchase/po/po.service.test.ts`
 
@@ -1398,9 +1779,20 @@ Expected: targeted tests PASS; typecheck exits 0; commit succeeds.
 Test DRAFT->ORDERED, `PO-YYYYMM-NNNN`, PO-date month, independent months, concurrent unique numbers, exhaustion 409, stale 409, invalid transition 422, source revalidation, version increment, and `PurchaseOrderChange(ORDERED)`.
 
 ```ts
-const ordered = await orderPurchaseOrder(draft.slug, { expected_version: 1 }, ACTOR);
-expect(ordered).toMatchObject({ po_number: "PO-202608-0001", status: "ORDERED", version: 2, ordered_by: ACTOR });
-const change = await prisma.purchaseOrderChange.findFirstOrThrow({ where: { po_id: draft.id, type: "ORDERED" } });
+const ordered = await orderPurchaseOrder(
+  draft.slug,
+  { expected_version: 1 },
+  ACTOR,
+);
+expect(ordered).toMatchObject({
+  po_number: "PO-202608-0001",
+  status: "ORDERED",
+  version: 2,
+  ordered_by: ACTOR,
+});
+const change = await prisma.purchaseOrderChange.findFirstOrThrow({
+  where: { po_id: draft.id, type: "ORDERED" },
+});
 expect(change).toMatchObject({ reason: null, created_by: ACTOR });
 ```
 
@@ -1440,6 +1832,7 @@ Expected: targeted tests PASS; typecheck exits 0; commit succeeds.
 **REQUIRED SKILL:** `backend-service`, `backend-testing`, `backend-type-safety`
 
 **Files:**
+
 - Modify: `apps/api/src/modules/application/purchase/po/po.service.ts`
 - Modify: `apps/api/src/test/purchase/po/po.service.test.ts`
 
@@ -1452,16 +1845,26 @@ Test required reason, price/quantity increase, ordered-quantity reduction reject
 Test partial manual/allocation cancel, full cancel, monotonic deltas, outstanding bounds, exact distribution, reservation release, derived status, header cancellation actor only for final CANCELLED, stale version, and REMAINDER_CANCELLED history.
 
 ```ts
-await expect(cancelPurchaseOrder(ordered.slug, {
-  expected_version: ordered.version,
-  reason: "Supplier hanya dapat memenuhi sebagian",
-  cancellations: [{
-    item_slug: ordered.items[0]!.slug,
-    cancel_qty: 20,
-    allocation_cancellations: [{ work_order_id: workOrder.id, cancel_qty: 15 }],
-    manual_cancel_qty: 4,
-  }],
-}, ACTOR)).rejects.toThrow("Distribusi pembatalan harus sama dengan pembatalan item");
+await expect(
+  cancelPurchaseOrder(
+    ordered.slug,
+    {
+      expected_version: ordered.version,
+      reason: "Supplier hanya dapat memenuhi sebagian",
+      cancellations: [
+        {
+          item_slug: ordered.items[0]!.slug,
+          cancel_qty: 20,
+          allocation_cancellations: [
+            { work_order_id: workOrder.id, cancel_qty: 15 },
+          ],
+          manual_cancel_qty: 4,
+        },
+      ],
+    },
+    ACTOR,
+  ),
+).rejects.toThrow("Distribusi pembatalan harus sama dengan pembatalan item");
 ```
 
 - [ ] **Step 3: Run and verify RED**
@@ -1484,10 +1887,15 @@ Define the amend input exactly once beside the action exports:
 ```ts
 type PurchaseOrderAmendInput = Required<
   Pick<RequestPurchaseOrderDTO, "expected_version" | "reason" | "items">
-> & Pick<
-  RequestPurchaseOrderDTO,
-  "supplier_slug" | "expected_delivery_date" | "exchange_rate" | "exchange_rate_date" | "notes"
->;
+> &
+  Pick<
+    RequestPurchaseOrderDTO,
+    | "supplier_slug"
+    | "expected_delivery_date"
+    | "exchange_rate"
+    | "exchange_rate_date"
+    | "notes"
+  >;
 ```
 
 - [ ] **Step 5: Implement locked amend/cancel transactions**
@@ -1510,6 +1918,7 @@ Expected: targeted tests PASS; typecheck exits 0; commit succeeds.
 **REQUIRED SKILL:** `backend-controller-routes`, `backend-type-safety`, `rbac-permissions`
 
 **Files:**
+
 - Create: `apps/api/src/modules/application/purchase/purchase.route.ts`
 - Create: `apps/api/src/modules/application/purchase/po/po.controller.ts`
 - Create: `apps/api/src/modules/application/purchase/po/po.route.ts`
@@ -1522,14 +1931,59 @@ Create `listHandler`, `detailHandler`, `createDraftHandler`, `replaceDraftHandle
 - [ ] **Step 2: Register validated, authorized routes**
 
 ```ts
-poRoute.get("/", requirePerm("purchase:po:read"), validate("query", QueryPurchaseOrderSchema, 400), listHandler);
-poRoute.post("/", requirePerm("purchase:po:create"), validate("json", createDraftSchema, 400), createDraftHandler);
-poRoute.patch("/:slug/order", requirePerm("purchase:po:order"), validate("param", slugSchema, 400), validate("json", versionSchema, 400), orderHandler);
-poRoute.patch("/:slug/amend", requirePerm("purchase:po:order"), validate("param", slugSchema, 400), validate("json", amendSchema, 400), amendHandler);
-poRoute.patch("/:slug/cancel", requirePerm("purchase:po:order"), validate("param", slugSchema, 400), validate("json", cancelSchema, 400), cancelHandler);
-poRoute.get("/:slug", requirePerm("purchase:po:read"), validate("param", slugSchema, 400), detailHandler);
-poRoute.put("/:slug", requirePerm("purchase:po:create"), validate("param", slugSchema, 400), validate("json", replaceDraftSchema, 400), replaceDraftHandler);
-poRoute.delete("/:slug", requirePerm("purchase:po:create"), validate("param", slugSchema, 400), validate("json", versionSchema, 400), deleteDraftHandler);
+poRoute.get(
+  "/",
+  requirePerm("purchase:po:read"),
+  validate("query", QueryPurchaseOrderSchema, 400),
+  listHandler,
+);
+poRoute.post(
+  "/",
+  requirePerm("purchase:po:create"),
+  validate("json", createDraftSchema, 400),
+  createDraftHandler,
+);
+poRoute.patch(
+  "/:slug/order",
+  requirePerm("purchase:po:order"),
+  validate("param", slugSchema, 400),
+  validate("json", versionSchema, 400),
+  orderHandler,
+);
+poRoute.patch(
+  "/:slug/amend",
+  requirePerm("purchase:po:order"),
+  validate("param", slugSchema, 400),
+  validate("json", amendSchema, 400),
+  amendHandler,
+);
+poRoute.patch(
+  "/:slug/cancel",
+  requirePerm("purchase:po:order"),
+  validate("param", slugSchema, 400),
+  validate("json", cancelSchema, 400),
+  cancelHandler,
+);
+poRoute.get(
+  "/:slug",
+  requirePerm("purchase:po:read"),
+  validate("param", slugSchema, 400),
+  detailHandler,
+);
+poRoute.put(
+  "/:slug",
+  requirePerm("purchase:po:create"),
+  validate("param", slugSchema, 400),
+  validate("json", replaceDraftSchema, 400),
+  replaceDraftHandler,
+);
+poRoute.delete(
+  "/:slug",
+  requirePerm("purchase:po:create"),
+  validate("param", slugSchema, 400),
+  validate("json", versionSchema, 400),
+  deleteDraftHandler,
+);
 export default poRoute;
 ```
 
@@ -1566,6 +2020,7 @@ Expected: all gates exit 0; commit succeeds; no receipt/Open-by-RM route exists.
 **REQUIRED SKILL:** `backend-testing`, `backend-type-safety`, `rbac-permissions`
 
 **Files:**
+
 - Create: `apps/api/src/test/purchase/po/po.routes.test.ts`
 
 - [ ] **Step 1: Write the exact 401/403 endpoint matrix**
@@ -1596,23 +2051,46 @@ Assert invalid query/param/body/rate boundary parsing -> 400 because every new r
 Use explicit boundary/domain assertions:
 
 ```ts
-expect((await app.request("/api/app/purchase/po?take=101", { headers: auth(readToken) })).status).toBe(400);
-expect((await app.request("/api/app/purchase/po/%20", { headers: auth(readToken) })).status).toBe(400);
-expect((await app.request("/api/app/purchase/po", {
-  method: "POST", headers: json(createToken), body: JSON.stringify({ supplier_slug: "supplier-a" }),
-})).status).toBe(400);
+expect(
+  (
+    await app.request("/api/app/purchase/po?take=101", {
+      headers: auth(readToken),
+    })
+  ).status,
+).toBe(400);
+expect(
+  (await app.request("/api/app/purchase/po/%20", { headers: auth(readToken) }))
+    .status,
+).toBe(400);
+expect(
+  (
+    await app.request("/api/app/purchase/po", {
+      method: "POST",
+      headers: json(createToken),
+      body: JSON.stringify({ supplier_slug: "supplier-a" }),
+    })
+  ).status,
+).toBe(400);
 
-const domain = await app.request(`/api/app/purchase/po/${ordered.slug}/cancel`, {
-  method: "PATCH", headers: json(orderToken),
-  body: JSON.stringify({
-    expected_version: ordered.version,
-    reason: "Supplier hanya memenuhi sebagian",
-    cancellations: [{
-      item_slug: ordered.items[0]!.slug, cancel_qty: 20,
-      allocation_cancellations: [], manual_cancel_qty: 19,
-    }],
-  }),
-});
+const domain = await app.request(
+  `/api/app/purchase/po/${ordered.slug}/cancel`,
+  {
+    method: "PATCH",
+    headers: json(orderToken),
+    body: JSON.stringify({
+      expected_version: ordered.version,
+      reason: "Supplier hanya memenuhi sebagian",
+      cancellations: [
+        {
+          item_slug: ordered.items[0]!.slug,
+          cancel_qty: 20,
+          allocation_cancellations: [],
+          manual_cancel_qty: 19,
+        },
+      ],
+    }),
+  },
+);
 expect(domain.status).toBe(422);
 ```
 
@@ -1621,17 +2099,27 @@ Prove exclusions:
 ```ts
 test("receipt routes are not mounted in Plan 1", async () => {
   const create = await app.request("/api/app/purchase/po/example/receipts", {
-    method: "POST", headers: json(superToken), body: JSON.stringify({}),
+    method: "POST",
+    headers: json(superToken),
+    body: JSON.stringify({}),
   });
-  const reverse = await app.request("/api/app/purchase/po/receipts/example/reverse", {
-    method: "POST", headers: json(superToken), body: JSON.stringify({}),
-  });
+  const reverse = await app.request(
+    "/api/app/purchase/po/receipts/example/reverse",
+    {
+      method: "POST",
+      headers: json(superToken),
+      body: JSON.stringify({}),
+    },
+  );
   expect(create.status).toBe(404);
   expect(reverse.status).toBe(404);
 });
 
 test("Open-by-RM remains a Plan 3 gate", async () => {
-  const res = await app.request("/api/app/purchase/po/open/by-rm/alcohol-denatured-96p", { headers: auth(superToken) });
+  const res = await app.request(
+    "/api/app/purchase/po/open/by-rm/alcohol-denatured-96p",
+    { headers: auth(superToken) },
+  );
   expect(res.status).toBe(404);
 });
 ```
@@ -1671,6 +2159,7 @@ Expected: commit succeeds.
 **REQUIRED SKILL:** `backend-security-review`, `backend-code-review`, `backend-type-safety`, `rbac-permissions`
 
 **Files:**
+
 - Review: `apps/api/src/modules/application/purchase/po/po.service.ts`
 - Review: `apps/api/src/modules/application/purchase/po/po.controller.ts`
 - Review: `apps/api/src/modules/application/purchase/po/po.route.ts`
@@ -1721,6 +2210,7 @@ This task edits no source or test file and creates no commit. If every audit and
 **REQUIRED SKILL:** `module-documentation`
 
 **Files:**
+
 - Modify: `apps/api/docs/DATABASE.md`
 - Create: `apps/api/docs/application/purchase/po/README.md`
 - Create: `apps/api/docs/application/purchase/po/frontend-integration.md`
@@ -1767,6 +2257,7 @@ Expected: commit succeeds.
 **REQUIRED SKILL:** `verification-before-completion`, `requesting-code-review`, `backend-code-review`
 
 **Files:**
+
 - Verify: `packages/shared/src/purchase/**`
 - Verify: `packages/shared/src/forecast/rm/**`
 - Verify: `packages/shared/src/rbac/permissions.ts`
@@ -1856,27 +2347,27 @@ Confirm all shared schemas are SSOT; the Task 1 commit is the BE/FE fork; all mo
 
 ## SOP Compliance
 
-| Rule (ID) | Applies? | Enforcement |
-|---|---|---|
-| Shared schema only (R005/CS1) | Yes | Task 1 owns PO/receipt/Forecast contracts; backend PO schema re-exports only |
-| Four pairs and Iron Law (R005) | Yes | Exactly canonical pairs; actions derive at routes |
-| Mutation activity log (R002) | Yes | Task 8 logs; Task 9 asserts persisted activities |
-| Two or more mutations use transaction (R003) | Yes | Every draft/lifecycle operation is one bounded transaction |
-| Single mutation mapping (R007) | Yes | Guarded writes and project Prisma helpers map known failures |
-| `sendSuccess`, not raw `c.json` (R004) | Yes | Thin controllers use explicit 200/201 responses |
-| Route default export (R006) | Yes | Purchase and PO routers default-export Hono instances |
-| Service-only Prisma (D1) | Yes | Controllers/routes never import Prisma |
-| Direction/naming/cycles (L1-L3, N1/N2, B1, C1, C2, S1) | Yes | Canonical files, approved internal `.shared.ts`, no repository/cross-service import |
-| Index design | Yes | Task 2 creates every filter/join/order index from spec |
-| Raw SQL safety | Yes | Tagged templates, explicit rows, static identifiers, sorted arrays |
-| HTTP status codes | Yes | 201 create, 200 reads/actions, explicit boundary 400 and domain 422 plus 401/403/404/409 tests |
-| Type safety (R001/R008) | Yes | Concrete DTO/Prisma/raw row types; no escape hatches |
-| Unit/integration testing | Yes | Real DB service/race tests and full `app.request()` tests |
-| Import pipeline | N/A | Explicitly outside V1 |
-| Export CSV | N/A | Explicitly outside V1 |
-| Security review | Yes | Task 10 audits authorization, SQL, validation, exposure, and exclusions |
-| Receipt implementation | N/A in Plan 1 | Shared contract and models only; absent services/routes are tested |
-| Open-by-RM implementation | N/A in Plan 1 | Reserved for Plan 3; route absence is tested |
+| Rule (ID)                                              | Applies?      | Enforcement                                                                                    |
+| ------------------------------------------------------ | ------------- | ---------------------------------------------------------------------------------------------- |
+| Shared schema only (R005/CS1)                          | Yes           | Task 1 owns PO/receipt/Forecast contracts; backend PO schema re-exports only                   |
+| Four pairs and Iron Law (R005)                         | Yes           | Exactly canonical pairs; actions derive at routes                                              |
+| Mutation activity log (R002)                           | Yes           | Task 8 logs; Task 9 asserts persisted activities                                               |
+| Two or more mutations use transaction (R003)           | Yes           | Every draft/lifecycle operation is one bounded transaction                                     |
+| Single mutation mapping (R007)                         | Yes           | Guarded writes and project Prisma helpers map known failures                                   |
+| `sendSuccess`, not raw `c.json` (R004)                 | Yes           | Thin controllers use explicit 200/201 responses                                                |
+| Route default export (R006)                            | Yes           | Purchase and PO routers default-export Hono instances                                          |
+| Service-only Prisma (D1)                               | Yes           | Controllers/routes never import Prisma                                                         |
+| Direction/naming/cycles (L1-L3, N1/N2, B1, C1, C2, S1) | Yes           | Canonical files, approved internal `.shared.ts`, no repository/cross-service import            |
+| Index design                                           | Yes           | Task 2 creates every filter/join/order index from spec                                         |
+| Raw SQL safety                                         | Yes           | Tagged templates, explicit rows, static identifiers, sorted arrays                             |
+| HTTP status codes                                      | Yes           | 201 create, 200 reads/actions, explicit boundary 400 and domain 422 plus 401/403/404/409 tests |
+| Type safety (R001/R008)                                | Yes           | Concrete DTO/Prisma/raw row types; no escape hatches                                           |
+| Unit/integration testing                               | Yes           | Real DB service/race tests and full `app.request()` tests                                      |
+| Import pipeline                                        | N/A           | Explicitly outside V1                                                                          |
+| Export CSV                                             | N/A           | Explicitly outside V1                                                                          |
+| Security review                                        | Yes           | Task 10 audits authorization, SQL, validation, exposure, and exclusions                        |
+| Receipt implementation                                 | N/A in Plan 1 | Shared contract and models only; absent services/routes are tested                             |
+| Open-by-RM implementation                              | N/A in Plan 1 | Reserved for Plan 3; route absence is tested                                                   |
 
 ## Completion Definition
 

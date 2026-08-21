@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { zDate, zQueryNumber } from "../../../lib/boundary.js";
 export * from "./import/import.schema.js";
 
 const FGIssuanceChannelSchema = z.object({
@@ -25,43 +26,43 @@ export const ResponseFGIssuanceSchema = z.object({
   period_qtys: z.array(FGPeriodQtySchema),
   channels: z.array(FGIssuanceChannelInfoSchema),
   total_qty: z.number().int().nonnegative(),
-  locked_at: z.coerce.date().nullable(),
+  locked_at: zDate.nullable(),
   locked_by: z.string().nullable(),
-  updated_at: z.coerce.date(),
+  updated_at: zDate,
 });
 export type ResponseFGIssuanceDTO = z.infer<typeof ResponseFGIssuanceSchema>;
 
 export const QueryFGIssuanceSchema = z.object({
-  start_month: z.coerce.number<number>().int().min(1).max(12).optional(),
-  start_year: z.coerce.number<number>().int().min(2020).max(2099).optional(),
-  end_month: z.coerce.number<number>().int().min(1).max(12).optional(),
-  end_year: z.coerce.number<number>().int().min(2020).max(2099).optional(),
+  start_month: zQueryNumber.pipe(z.number().int().min(1).max(12)).optional(),
+  start_year: zQueryNumber.pipe(z.number().int().min(2020).max(2099)).optional(),
+  end_month: zQueryNumber.pipe(z.number().int().min(1).max(12)).optional(),
+  end_year: zQueryNumber.pipe(z.number().int().min(2020).max(2099)).optional(),
   fg_slug: z.string().optional(),
   channel_code: z.string().optional(),
   search: z.string().optional(),
-  page: z.coerce.number<number>().int().positive().default(1).optional(),
-  take: z.coerce.number<number>().int().positive().max(500).default(10).optional(),
+  page: zQueryNumber.pipe(z.number().int().positive()).default(1).optional(),
+  take: zQueryNumber.pipe(z.number().int().positive().max(500)).default(10).optional(),
   sortBy: z.enum(["fg_code", "fg_name", "total_qty", "updated_at"]).default("total_qty").optional(),
   sortOrder: z.enum(["asc", "desc"]).default("desc").optional(),
 }).strict();
-export type QueryFGIssuanceDTO = z.input<typeof QueryFGIssuanceSchema>;
+export type QueryFGIssuanceDTO = z.infer<typeof QueryFGIssuanceSchema>;
 
 export const ParamFGIssuanceSchema = z.object({
   fg_slug: z.string().trim().min(1, "Produk FG wajib dipilih"),
 }).strict();
-export type ParamFGIssuanceDTO = z.input<typeof ParamFGIssuanceSchema>;
+export type ParamFGIssuanceDTO = z.infer<typeof ParamFGIssuanceSchema>;
 
 export const QueryFGIssuanceRekapSchema = z.object({
-  year: z.coerce.number<number>().int().min(2020).max(2099),
-  month: z.coerce.number<number>().int().min(1).max(12),
+  year: zQueryNumber.pipe(z.number().int().min(2020).max(2099)),
+  month: zQueryNumber.pipe(z.number().int().min(1).max(12)),
   fg_slug: z.string().optional(),
   search: z.string().optional(),
-  page: z.coerce.number<number>().int().positive().default(1).optional(),
-  take: z.coerce.number<number>().int().positive().max(500).default(25).optional(),
+  page: zQueryNumber.pipe(z.number().int().positive()).default(1).optional(),
+  take: zQueryNumber.pipe(z.number().int().positive().max(500)).default(25).optional(),
   sortBy: z.enum(["fg_code", "fg_name", "total_qty"]).default("total_qty").optional(),
   sortOrder: z.enum(["asc", "desc"]).default("desc").optional(),
 }).strict();
-export type QueryFGIssuanceRekapDTO = z.input<typeof QueryFGIssuanceRekapSchema>;
+export type QueryFGIssuanceRekapDTO = z.infer<typeof QueryFGIssuanceRekapSchema>;
 
 export const ResponseFGIssuanceRekapSchema = z.object({
   fg_slug: z.string(),
@@ -70,7 +71,7 @@ export const ResponseFGIssuanceRekapSchema = z.object({
   fg_size: z.number().nullable(),
   channels: z.array(z.object({ channel_code: z.string(), channel_name: z.string(), qty: z.number().int().nonnegative() })),
   total_qty: z.number().int().nonnegative(),
-  locked_at: z.coerce.date().nullable(),
+  locked_at: zDate.nullable(),
   locked_by: z.string().nullable(),
 });
 export type ResponseFGIssuanceRekapDTO = z.infer<typeof ResponseFGIssuanceRekapSchema>;

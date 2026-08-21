@@ -66,6 +66,31 @@ describe("FG percentage bounds", () => {
       SAFETY: value,
     }).success).toBe(false);
   });
+
+  test("parses CSV numeric strings while preserving blank defaults and optionals", () => {
+    const row = FGImportRowSchema.parse({
+      CODE: "FG-001",
+      NAME: "Test FG",
+      GENDER: "UNISEX",
+      SIZE: "12",
+      DISTRIBUTION: "",
+      SAFETY: "",
+      "Z VALUE": "",
+      "LEAD TIME": "",
+    });
+
+    expect(row.SIZE).toBe(12);
+    expect(row.DISTRIBUTION).toBe(0);
+    expect(row.SAFETY).toBe(0);
+    expect(row["Z VALUE"]).toBeUndefined();
+    expect(row["LEAD TIME"]).toBeUndefined();
+    expect(FGImportRowSchema.safeParse({
+      CODE: "FG-001",
+      NAME: "Test FG",
+      GENDER: "UNISEX",
+      SIZE: "0x10",
+    }).success).toBe(false);
+  });
 });
 
 describe("FG request validation messages", () => {

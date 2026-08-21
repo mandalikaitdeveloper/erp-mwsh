@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { zDate, zQueryNumber } from "../../../lib/boundary.js";
 
 const queryBool = z.preprocess((value) => {
   if (value === "true") return true;
@@ -18,18 +19,18 @@ export const ResponseIssuanceChannelSchema = z.object({
   code: z.string(),
   name: z.string(),
   is_active: z.boolean(),
-  created_at: z.coerce.date(),
+  created_at: zDate,
 });
 export type ResponseIssuanceChannelDTO = z.infer<typeof ResponseIssuanceChannelSchema>;
 
 export const QueryIssuanceChannelSchema = z.object({
   is_active: queryBool.optional(),
-  page: z.coerce.number<number>().int().min(1).default(1).optional(),
-  take: z.coerce.number<number>().int().min(1).max(500).default(20).optional(),
+  page: zQueryNumber.pipe(z.number().int().min(1)).default(1).optional(),
+  take: zQueryNumber.pipe(z.number().int().min(1).max(500)).default(20).optional(),
 }).strict();
-export type QueryIssuanceChannelDTO = z.input<typeof QueryIssuanceChannelSchema>;
+export type QueryIssuanceChannelDTO = z.infer<typeof QueryIssuanceChannelSchema>;
 
 export const ParamIssuanceChannelSchema = z.object({
-  id: z.coerce.number<number>().int().positive("ID harus positif"),
+  id: zQueryNumber.pipe(z.number().int().positive("ID harus positif")),
 });
-export type ParamIssuanceChannelDTO = z.input<typeof ParamIssuanceChannelSchema>;
+export type ParamIssuanceChannelDTO = z.infer<typeof ParamIssuanceChannelSchema>;

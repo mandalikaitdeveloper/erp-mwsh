@@ -4,15 +4,16 @@ import {
   ForecastDiagnosticCodeEnumSchema,
   ForecastDiagnosticSeverityEnumSchema,
 } from "../../enums.js";
+import { zDate, zQueryNumber } from "../../lib/boundary.js";
 
 export const RequestForecastGroupMemberSchema = z
   .object({
     fg_slug: z.string().trim().min(1).max(150),
     role: ForecastRoleEnumSchema.nullable(),
     mirror_source_fg_slug: z.string().trim().min(1).max(150).nullable(),
-    reference_distribution_percentage: z.coerce.number().min(0).max(200).nullable(),
-    distribution_percentage: z.coerce.number().min(0).max(200),
-    safety_percentage: z.coerce.number().min(0).max(200),
+    reference_distribution_percentage: z.number().min(0).max(200).nullable(),
+    distribution_percentage: z.number().min(0).max(200),
+    safety_percentage: z.number().min(0).max(200),
   })
   .strict();
 export type RequestForecastGroupMemberDTO = z.input<typeof RequestForecastGroupMemberSchema>;
@@ -58,7 +59,7 @@ export const ResponseForecastGroupSummarySchema = z.object({
   member_count: z.number().int().nonnegative(),
   warning_count: z.number().int().nonnegative(),
   totals: ResponseForecastGroupTotalsSchema,
-  updated_at: z.coerce.date(),
+  updated_at: zDate,
 });
 export type ResponseForecastGroupSummaryDTO = z.infer<typeof ResponseForecastGroupSummarySchema>;
 
@@ -69,17 +70,17 @@ export const ResponseForecastGroupSchema = z.object({
   members: z.array(ResponseForecastGroupMemberSchema),
   diagnostics: z.array(ResponseForecastDiagnosticSchema),
   totals: ResponseForecastGroupTotalsSchema,
-  created_at: z.coerce.date(),
-  updated_at: z.coerce.date(),
+  created_at: zDate,
+  updated_at: zDate,
 });
 export type ResponseForecastGroupDTO = z.infer<typeof ResponseForecastGroupSchema>;
 
 export const QueryForecastGroupSchema = z.object({
   search: z.string().trim().max(100).transform((value) => value || undefined).optional(),
-  page: z.coerce.number().int().min(1).default(1),
-  take: z.coerce.number().int().min(1).max(100).default(25),
+  page: zQueryNumber.pipe(z.number().int().min(1)).default(1),
+  take: zQueryNumber.pipe(z.number().int().min(1).max(100)).default(25),
 });
-export type QueryForecastGroupDTO = z.input<typeof QueryForecastGroupSchema>;
+export type QueryForecastGroupDTO = z.infer<typeof QueryForecastGroupSchema>;
 
 export const ParamForecastGroupSchema = z.object({ id: z.guid() });
-export type ParamForecastGroupDTO = z.input<typeof ParamForecastGroupSchema>;
+export type ParamForecastGroupDTO = z.infer<typeof ParamForecastGroupSchema>;

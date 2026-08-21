@@ -18,10 +18,25 @@ export async function resetDatabase(): Promise<void> {
   await prisma.rMWorkOrder.deleteMany();
   await prisma.supplierMaterial.deleteMany();
   await prisma.rMIssuance.deleteMany();
+  // Forecast/stock/recipe residue must be cleared before their rawMaterial /
+  // finishGood parents — they are never cleared per-file, and a mid-run abort
+  // leaves rows that poison a later full-suite run (observed as intermittent
+  // forecast.service / forecast worker / receipt flakes).
+  await prisma.rMStock.deleteMany();
+  await prisma.fGStock.deleteMany();
+  await prisma.finishGoodForecastParam.deleteMany();
+  await prisma.fGSafetyStock.deleteMany();
+  await prisma.forecast.deleteMany();
+  await prisma.fGRecipeItem.deleteMany();
+  await prisma.fGRecipe.deleteMany();
   await prisma.rawMaterial.deleteMany();
   await prisma.rawMatCategories.deleteMany();
+  await prisma.finishGood.deleteMany();
   await prisma.supplier.deleteMany();
   await prisma.fGIssuance.deleteMany();
+  await prisma.outletWarehouse.deleteMany();
+  await prisma.warehouse.deleteMany();
+  await prisma.unit.deleteMany();
   await prisma.issuanceChannel.deleteMany();
   await prisma.fGSheetSyncFailure.deleteMany();
   await prisma.rawMaterialSheetSyncFailure.deleteMany();

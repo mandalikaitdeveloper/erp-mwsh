@@ -1,4 +1,5 @@
 import { z } from "zod";
+
 import { sanitizeNumber } from "../../../../lib/sanitize-number.js";
 
 export const FG_STOCK_IMPORT_HEADERS = {
@@ -18,7 +19,7 @@ export const FGStockImportRowSchema = z.object({
     .max(255),
   [FG_STOCK_IMPORT_HEADERS.qty]: z.preprocess(
     sanitizeNumber,
-    z.coerce.number().int("QTY harus integer").min(0, "QTY harus >= 0"),
+    z.number().int("QTY harus integer").min(0, "QTY harus >= 0"),
   ),
 });
 export type FGStockImportRowDTO = z.input<typeof FGStockImportRowSchema>;
@@ -36,7 +37,7 @@ export type RequestExecuteFGStockImportDTO = z.input<
 export const ParamFGStockImportSchema = z.object({
   import_id: z.string().guid("Import ID tidak valid"),
 });
-export type ParamFGStockImportDTO = z.input<typeof ParamFGStockImportSchema>;
+export type ParamFGStockImportDTO = z.infer<typeof ParamFGStockImportSchema>;
 
 export type FGStockImportPreviewRow = {
   code: string;

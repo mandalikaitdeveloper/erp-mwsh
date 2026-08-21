@@ -6,7 +6,7 @@ import {
 } from "@/features/master/user/user.schema";
 
 describe("QueryMasterUserSchema", () => {
-    it("coerces numeric strings and trims search", () => {
+    it("parses numeric strings and trims search", () => {
         const parsed = QueryMasterUserSchema.parse({ search: "  ana  ", page: "2", take: "50" });
         expect(parsed).toEqual({ search: "ana", page: 2, take: 50 });
     });

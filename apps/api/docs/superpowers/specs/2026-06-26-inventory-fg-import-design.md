@@ -165,7 +165,7 @@ export const FGImportRowSchema = z.object({
     ),
     [FG_IMPORT_HEADERS.size]: z.preprocess(
         sanitizeNumber,
-        z.coerce.number().int().min(1, "SIZE minimal 1"),
+        z.number().int().min(1, "SIZE minimal 1"),
     ),
     [FG_IMPORT_HEADERS.uom]: z.preprocess(
         sanitizeString,
@@ -173,19 +173,19 @@ export const FGImportRowSchema = z.object({
     ),
     [FG_IMPORT_HEADERS.distribution]: z.preprocess(
         sanitizeNumber,
-        z.coerce.number().min(0).optional().default(0),
+        z.number().min(0).optional().default(0),
     ),
     [FG_IMPORT_HEADERS.safety]: z.preprocess(
         sanitizeNumber,
-        z.coerce.number().min(0).optional().default(0),
+        z.number().min(0).optional().default(0),
     ),
     [FG_IMPORT_HEADERS.zValue]: z.preprocess(
         sanitizeNumber,
-        z.coerce.number().min(0).optional(),
+        z.number().min(0).optional(),
     ), // no default → COALESCE
     [FG_IMPORT_HEADERS.leadTime]: z.preprocess(
         sanitizeNumber,
-        z.coerce.number().int().min(1).optional(),
+        z.number().int().min(1).optional(),
     ), // no default → COALESCE
 });
 export type FGImportRowDTO = z.input<typeof FGImportRowSchema>;

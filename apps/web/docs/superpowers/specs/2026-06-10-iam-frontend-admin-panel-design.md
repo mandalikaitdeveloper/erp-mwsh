@@ -74,6 +74,7 @@ Sidebar: tambah group "IAM" dengan 4 item (Account, Role, Permission, Audit Log)
 Surface 11 endpoint admin account. Termasuk multiple dialog flows (suspend, activate, reset password, update email, soft delete, restore, hard delete DEV-only). List dengan filter status/role/trash. Sidebar nav "IAM > Account".
 
 **Komponen:**
+
 - `AccountListPage` — table + filter + pagination + create button
 - `AccountDetailPage` — profile card + role display + action buttons (per perm)
 - `AccountCreateForm` — full create
@@ -86,6 +87,7 @@ Surface 11 endpoint admin account. Termasuk multiple dialog flows (suspend, acti
 List role + detail dengan permission inline + member_count. Create/edit with permission picker (multi-select grouped by module prefix). Delete dengan handling 409 members list.
 
 **Komponen:**
+
 - `RoleListPage`, `RoleDetailPage`, `RoleCreateForm`, `RoleEditForm`, `PermissionPicker` (grouped multi-select)
 
 ### FE-1C · Permission (small — 4 endpoint)
@@ -93,6 +95,7 @@ List role + detail dengan permission inline + member_count. Create/edit with per
 List permission dengan filter module/is_system/search. Create custom permission (key regex client-side). Edit description only. Delete (handle 403 system, 409 in_use).
 
 **Komponen:**
+
 - `PermissionListPage`, `PermissionCreateForm`, `PermissionEditDialog`
 
 ### FE-1D · Audit Log (small — 1 endpoint)
@@ -100,11 +103,12 @@ List permission dengan filter module/is_system/search. Create custom permission 
 Filterable log viewer: filter by actor, target type+id, action, date range. Detail drawer untuk lihat before/after JSON diff. Read-only.
 
 **Komponen:**
+
 - `AuditListPage`, `AuditFilterBar`, `AuditDetailDrawer`
 
 ## 5. Convention Notes
 
-- Schema mirror BE 1:1: copy Zod chain verbatim dari BE schema, ganti `z.coerce.date()` dimana date string parsing perlu di FE.
+- Schema mirror BE 1:1: copy Zod chain verbatim dari BE schema, ganti `z.date()` dimana date string parsing perlu di FE.
 - Service: fungsi terekspor `apiFetch<ResponseDTO>("/iam/account", ...)`.
 - queries.ts: `queryOptions` factory, queryKey `["iam", "account", "list", params]`.
 - Hooks: 5-way split sesuai `frontend-query-hooks`.

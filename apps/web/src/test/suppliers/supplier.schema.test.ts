@@ -13,7 +13,7 @@ describe("RequestSupplierSchema", () => {
         expect(parsed).toMatchObject({ name: "PT Kimia", source: "LOCAL", currency: "IDR" });
     });
 
-    it("coerces blank free-text optionals to null (no empty getOrCreate)", () => {
+    it("normalizes blank free-text optionals to null (no empty getOrCreate)", () => {
         const parsed = RequestSupplierSchema.parse({
             name: "PT Kimia",
             addresses: "   ",
@@ -50,7 +50,7 @@ describe("RequestSupplierSchema", () => {
 });
 
 describe("ResponseSupplierSchema", () => {
-    it("coerces ISO date strings to Date and keeps nullable fields", () => {
+    it("converts ISO date strings to Date and keeps nullable fields", () => {
         const parsed = ResponseSupplierSchema.parse({
             code: "SUP-01",
             name: "PT Kimia",
@@ -71,7 +71,7 @@ describe("ResponseSupplierSchema", () => {
 });
 
 describe("QuerySupplierSchema", () => {
-    it("coerces the trash string flag to a boolean", () => {
+    it("parses the trash string flag as a boolean", () => {
         expect(QuerySupplierSchema.parse({ trash: "true" }).trash).toBe(true);
         expect(QuerySupplierSchema.parse({ trash: "false" }).trash).toBe(false);
     });

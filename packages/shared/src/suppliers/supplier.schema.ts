@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { zDate, zQueryNumber } from "../lib/boundary.js";
 import { SupplierSource, SupplierCurrency } from "../enums.js";
 
 const queryBool = z.preprocess(
@@ -34,24 +35,24 @@ export const ResponseSupplierSchema = z.object({
   source: z.enum(SupplierSource),
   currency: z.enum(SupplierCurrency),
   updated_by: z.string().nullable(),
-  deleted_at: z.coerce.date().nullable(),
-  created_at: z.coerce.date(),
-  updated_at: z.coerce.date(),
+  deleted_at: zDate.nullable(),
+  created_at: zDate,
+  updated_at: zDate,
 });
 export type ResponseSupplierDTO = z.infer<typeof ResponseSupplierSchema>;
 
 export const SUPPLIER_SORT_KEYS = ["name", "country", "updated_at", "created_at"] as const;
 
 export const QuerySupplierSchema = z.object({
-  page: z.coerce.number().int().positive().default(1).optional(),
-  take: z.coerce.number().int().positive().max(500).default(25).optional(),
+  page: zQueryNumber.pipe(z.number().int().positive()).default(1).optional(),
+  take: zQueryNumber.pipe(z.number().int().positive().max(500)).default(25).optional(),
   search: z.string().trim().optional(),
   sortBy: z.enum(SUPPLIER_SORT_KEYS).default("updated_at").optional(),
   sortOrder: z.enum(["asc", "desc"]).default("desc").optional(),
   trash: queryBool.optional(),
   visibleColumns: z.string().optional(),
 });
-export type QuerySupplierDTO = z.input<typeof QuerySupplierSchema>;
+export type QuerySupplierDTO = z.infer<typeof QuerySupplierSchema>;
 
 export const ExportColumnSchema = z.object({
   key: z.string(),
@@ -71,4 +72,4 @@ export type ResponseSupplierExportRowsDTO = z.infer<typeof ResponseSupplierExpor
 export const ParamSupplierSchema = z.object({
   slug: z.string().trim().min(1, "Slug supplier tidak valid"),
 });
-export type ParamSupplierDTO = z.input<typeof ParamSupplierSchema>;
+export type ParamSupplierDTO = z.infer<typeof ParamSupplierSchema>;

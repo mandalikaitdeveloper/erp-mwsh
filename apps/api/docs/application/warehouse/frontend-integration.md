@@ -40,11 +40,17 @@ apps/web/src/app/(application)/warehouse/
 
 ```ts
 export const RequestWarehouseSchema = z.object({
-    name:      z.string().trim().min(2, "Nama gudang minimal 2 karakter").max(100, "Nama gudang maksimal 100 karakter"),
-    type:      z.array(z.enum(WarehouseType)).min(1, "Minimal 1 tipe gudang (FG/RM)"),
-    address:   z.string().trim().nullable().optional(),
-    latitude:  z.coerce.number().min(-90).max(90).nullable().optional(),
-    longitude: z.coerce.number().min(-180).max(180).nullable().optional(),
+    name: z
+        .string()
+        .trim()
+        .min(2, "Nama gudang minimal 2 karakter")
+        .max(100, "Nama gudang maksimal 100 karakter"),
+    type: z
+        .array(z.enum(WarehouseType))
+        .min(1, "Minimal 1 tipe gudang (FG/RM)"),
+    address: z.string().trim().nullable().optional(),
+    latitude: z.number().min(-90).max(90).nullable().optional(),
+    longitude: z.number().min(-180).max(180).nullable().optional(),
 });
 ```
 
@@ -52,7 +58,11 @@ export const RequestWarehouseSchema = z.object({
 
 ```ts
 import { z } from "zod";
-import { WAREHOUSE_TYPE, OUTLET_TYPE, type WarehouseTypeDTO } from "@erp/shared";
+import {
+    WAREHOUSE_TYPE,
+    OUTLET_TYPE,
+    type WarehouseTypeDTO,
+} from "@erp/shared";
 import {
     WAREHOUSE_SORT_KEYS,
     ParamWarehouseSchema,
@@ -70,16 +80,32 @@ const emptyToNull = (v: unknown) =>
     typeof v === "string" && v.trim() === "" ? null : v;
 
 export const RequestWarehouseSchema = z.object({
-    name: z.string().trim().min(2, "Nama gudang minimal 2 karakter").max(100, "Nama gudang maksimal 100 karakter"),
-    type: z.array(z.enum(WAREHOUSE_TYPE)).min(1, "Minimal 1 tipe gudang (FG/RM)"),
+    name: z
+        .string()
+        .trim()
+        .min(2, "Nama gudang minimal 2 karakter")
+        .max(100, "Nama gudang maksimal 100 karakter"),
+    type: z
+        .array(z.enum(WAREHOUSE_TYPE))
+        .min(1, "Minimal 1 tipe gudang (FG/RM)"),
     address: z.preprocess(emptyToNull, z.string().trim().nullable().optional()),
     latitude: z.preprocess(
         emptyToNull,
-        z.coerce.number().min(-90, "Latitude harus antara -90 dan 90").max(90, "Latitude harus antara -90 dan 90").nullable().optional(),
+        z
+            .number()
+            .min(-90, "Latitude harus antara -90 dan 90")
+            .max(90, "Latitude harus antara -90 dan 90")
+            .nullable()
+            .optional(),
     ),
     longitude: z.preprocess(
         emptyToNull,
-        z.coerce.number().min(-180, "Longitude harus antara -180 dan 180").max(180, "Longitude harus antara -180 dan 180").nullable().optional(),
+        z
+            .number()
+            .min(-180, "Longitude harus antara -180 dan 180")
+            .max(180, "Longitude harus antara -180 dan 180")
+            .nullable()
+            .optional(),
     ),
 });
 export type RequestWarehouseDTO = z.input<typeof RequestWarehouseSchema>;
@@ -90,9 +116,11 @@ export const WarehouseSuppliedOutletSchema = z.object({
     name: z.string(),
     type: z.enum(OUTLET_TYPE),
     priority: z.number(),
-    deleted_at: z.coerce.date().nullable(),
+    deleted_at: z.date().nullable(),
 });
-export type WarehouseSuppliedOutletDTO = z.infer<typeof WarehouseSuppliedOutletSchema>;
+export type WarehouseSuppliedOutletDTO = z.infer<
+    typeof WarehouseSuppliedOutletSchema
+>;
 
 export const ResponseWarehouseSchema = z.object({
     slug: z.string(),
@@ -102,16 +130,16 @@ export const ResponseWarehouseSchema = z.object({
     latitude: z.number().nullable(),
     longitude: z.number().nullable(),
     updated_by: z.string().nullable(),
-    created_at: z.coerce.date(),
-    updated_at: z.coerce.date(),
-    deleted_at: z.coerce.date().nullable(),
+    created_at: z.date(),
+    updated_at: z.date(),
+    deleted_at: z.date().nullable(),
     outlets: z.array(WarehouseSuppliedOutletSchema).optional(),
 });
 export type ResponseWarehouseDTO = z.infer<typeof ResponseWarehouseSchema>;
 
 export const QueryWarehouseSchema = z.object({
-    page: z.coerce.number().int().min(1).default(1).optional(),
-    take: z.coerce.number().int().min(1).max(100).default(25).optional(),
+    page: z.number().int().min(1).default(1).optional(),
+    take: z.number().int().min(1).max(100).default(25).optional(),
     search: z.string().trim().optional(),
     type: z.enum(WAREHOUSE_TYPE).optional(),
     sortBy: z.enum(WAREHOUSE_SORT_KEYS).default("updated_at").optional(),
@@ -123,22 +151,22 @@ export type QueryWarehouseDTO = z.infer<typeof QueryWarehouseSchema>;
 
 **Drift note vs. the original (pre-FE) draft of this doc, now corrected:**
 
-| Original draft said | Actual code | Why it's fine |
-|---|---|---|
-| Enum from `@/shared/types` | `@erp/shared` | `@/shared/types` never existed for this; `@erp/shared` is the real shared package. |
-| Separate `ResponseWarehouseListItemDTO = Omit<ResponseWarehouseDTO, "outlets">` type | Single `ResponseWarehouseDTO` with `outlets` as `.optional()` | Simpler — the list response just omits the key at runtime (BE contract), FE doesn't need a second type since `outlets` being `undefined` on list items is already valid per the optional field. |
-| `hooks/use-warehouse.ts`, `use-warehouse-form.ts`, `use-warehouse-action.ts` (3 files) | One `use.warehouse.ts` exporting `useWarehouse`, `useWarehouseForm`, `useWarehouseActions`, `useWarehouseTableState`, `useWarehouseQuery` | Matches `frontend-query-hooks`' actual file convention (`use.[module].ts`, not a `hooks/` subfolder) — the original draft predates that skill's current file-naming rule. |
+| Original draft said                                                                    | Actual code                                                                                                                               | Why it's fine                                                                                                                                                                                   |
+| -------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Enum from `@/shared/types`                                                             | `@erp/shared`                                                                                                                             | `@/shared/types` never existed for this; `@erp/shared` is the real shared package.                                                                                                              |
+| Separate `ResponseWarehouseListItemDTO = Omit<ResponseWarehouseDTO, "outlets">` type   | Single `ResponseWarehouseDTO` with `outlets` as `.optional()`                                                                             | Simpler — the list response just omits the key at runtime (BE contract), FE doesn't need a second type since `outlets` being `undefined` on list items is already valid per the optional field. |
+| `hooks/use-warehouse.ts`, `use-warehouse-form.ts`, `use-warehouse-action.ts` (3 files) | One `use.warehouse.ts` exporting `useWarehouse`, `useWarehouseForm`, `useWarehouseActions`, `useWarehouseTableState`, `useWarehouseQuery` | Matches `frontend-query-hooks`' actual file convention (`use.[module].ts`, not a `hooks/` subfolder) — the original draft predates that skill's current file-naming rule.                       |
 
 ### Field diff checklist (FE vs BE — harus kosong)
 
-| Field | BE | FE mirror | Match |
-|---|---|---|---|
-| `name` | min2/max100 | idem | ✅ |
-| `type` | `WarehouseType[]` min1 | idem | ✅ |
-| `address` | `string?` nullable | idem (+ `emptyToNull` preprocess, form-only convenience) | ✅ |
-| `latitude`/`longitude` | number range, nullable | idem (+ `emptyToNull` preprocess) | ✅ |
-| Response `slug/updated_by/timestamps/deleted_at` | see BE | idem | ✅ |
-| Response `outlets` | `{slug,code,name,type,priority}[]` (detail/create/update only), name asc, trashed outlet excluded | idem, modeled as `.optional()` on the one `ResponseWarehouseDTO` (see drift note above) | ✅ |
+| Field                                            | BE                                                                                                | FE mirror                                                                               | Match |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- | ----- |
+| `name`                                           | min2/max100                                                                                       | idem                                                                                    | ✅    |
+| `type`                                           | `WarehouseType[]` min1                                                                            | idem                                                                                    | ✅    |
+| `address`                                        | `string?` nullable                                                                                | idem (+ `emptyToNull` preprocess, form-only convenience)                                | ✅    |
+| `latitude`/`longitude`                           | number range, nullable                                                                            | idem (+ `emptyToNull` preprocess)                                                       | ✅    |
+| Response `slug/updated_by/timestamps/deleted_at` | see BE                                                                                            | idem                                                                                    | ✅    |
+| Response `outlets`                               | `{slug,code,name,type,priority}[]` (detail/create/update only), name asc, trashed outlet excluded | idem, modeled as `.optional()` on the one `ResponseWarehouseDTO` (see drift note above) | ✅    |
 
 > Tidak ada `code` warehouse, `id`, `bulk ids` — jangan ditambah di FE. `outlets[].type` = `OutletTypeDTO` dari `@erp/shared`.
 
@@ -148,7 +176,11 @@ export type QueryWarehouseDTO = z.infer<typeof QueryWarehouseSchema>;
 
 ```ts
 import { apiFetch } from "@/lib/api";
-import type { RequestWarehouseDTO, ResponseWarehouseDTO, QueryWarehouseDTO } from "./warehouse.schema";
+import type {
+    RequestWarehouseDTO,
+    ResponseWarehouseDTO,
+    QueryWarehouseDTO,
+} from "./warehouse.schema";
 
 const BASE = "/warehouse";
 
@@ -170,16 +202,23 @@ const toParams = (q: QueryWarehouseDTO = {}): QueryParams => ({
     take: q.take,
 });
 
-export const list = (params: QueryWarehouseDTO = {}): Promise<WarehouseListResult> =>
+export const list = (
+    params: QueryWarehouseDTO = {},
+): Promise<WarehouseListResult> =>
     apiFetch(BASE, { searchParams: toParams(params) });
 
 export const detail = (slug: string): Promise<ResponseWarehouseDTO> =>
     apiFetch(`${BASE}/${slug}`);
 
-export const create = (body: RequestWarehouseDTO): Promise<ResponseWarehouseDTO> =>
+export const create = (
+    body: RequestWarehouseDTO,
+): Promise<ResponseWarehouseDTO> =>
     apiFetch(BASE, { method: "POST", json: body });
 
-export const update = (slug: string, body: Partial<RequestWarehouseDTO>): Promise<ResponseWarehouseDTO> =>
+export const update = (
+    slug: string,
+    body: Partial<RequestWarehouseDTO>,
+): Promise<ResponseWarehouseDTO> =>
     apiFetch(`${BASE}/${slug}`, { method: "PUT", json: body });
 
 export const softDelete = (slug: string): Promise<{ deleted: boolean }> =>
@@ -200,10 +239,10 @@ export const clean = (): Promise<{ deleted: number }> =>
 
 Konvensi queryKey aktual: flat `["warehouses", ...]` — **bukan** `["warehouse", scope, ...params]` seperti draft awal dokumen ini.
 
-| Scope | queryKey | queryFn |
-|---|---|---|
-| List | `["warehouses", params]` | `warehouseService.list(params)` |
-| Detail | `["warehouses", slug]` | `warehouseService.detail(slug)` |
+| Scope                             | queryKey                       | queryFn                                                                              |
+| --------------------------------- | ------------------------------ | ------------------------------------------------------------------------------------ |
+| List                              | `["warehouses", params]`       | `warehouseService.list(params)`                                                      |
+| Detail                            | `["warehouses", slug]`         | `warehouseService.detail(slug)`                                                      |
 | FG options (outlet supply picker) | `["warehouses", "fg-options"]` | `warehouseService.list({ type: "FINISH_GOODS", take: 100, ... })`, `staleTime: 5min` |
 
 **Invalidate setelah mutation:** semua mutation (`create`/`update`/`softDelete`/`restore`/`clean`) → `qc.invalidateQueries({ queryKey: ["warehouses"], type: "all" })`.
@@ -216,14 +255,14 @@ Konvensi queryKey aktual: flat `["warehouses", ...]` — **bukan** `["warehouse"
 
 ## E. Status code mapping (FE expectation)
 
-| Action | Sukses | Error utama |
-|---|---|---|
-| Create | `201` (`outlets: []`) | `400` dup slug → tampil di field `name` via `handleApiFormError` |
-| Update | `200` (incl. `outlets`) | `404` not found |
-| List / Detail | `200` (list tanpa `outlets`; detail incl.) | `404` (detail only) |
-| Soft delete (`DELETE /:slug`) | `200` | `400` sudah di trash / `400` **masih pemasok outlet aktif** (message berisi daftar code outlet) / `404` |
-| Restore (`PATCH /restore/:slug`) | `200` | `400` tidak di trash / `404` |
-| Clean (`DELETE /clean`) | `200` | `400` trash kosong / `409` **masih direferensikan outlet** |
+| Action                           | Sukses                                     | Error utama                                                                                             |
+| -------------------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------------- |
+| Create                           | `201` (`outlets: []`)                      | `400` dup slug → tampil di field `name` via `handleApiFormError`                                        |
+| Update                           | `200` (incl. `outlets`)                    | `404` not found                                                                                         |
+| List / Detail                    | `200` (list tanpa `outlets`; detail incl.) | `404` (detail only)                                                                                     |
+| Soft delete (`DELETE /:slug`)    | `200`                                      | `400` sudah di trash / `400` **masih pemasok outlet aktif** (message berisi daftar code outlet) / `404` |
+| Restore (`PATCH /restore/:slug`) | `200`                                      | `400` tidak di trash / `404`                                                                            |
+| Clean (`DELETE /clean`)          | `200`                                      | `400` trash kosong / `409` **masih direferensikan outlet**                                              |
 
 ---
 

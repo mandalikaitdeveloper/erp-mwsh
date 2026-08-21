@@ -84,6 +84,62 @@ describe("Forecast Settings contracts", () => {
     }).success).toBe(false);
   });
 
+  test("rejects numeric strings across settings JSON request schemas", () => {
+    const validSettings = {
+      forecast_method: "MODEL",
+      use_lead_time: true,
+      sales_history_months: 3,
+      safety_window_months: 4,
+    } as const;
+    expect(RequestForecastSettingSchema.safeParse({
+      ...validSettings,
+      sales_history_months: "3",
+    }).success).toBe(false);
+    expect(RequestForecastSettingSchema.safeParse({
+      ...validSettings,
+      safety_window_months: "4",
+    }).success).toBe(false);
+    expect(RequestForecastSettingSchema.safeParse({
+      ...validSettings,
+      fg_forecast_active: false,
+      auto_mape_threshold: "25",
+    }).success).toBe(false);
+
+    const member = {
+      fg_slug: "fg-100",
+      role: null,
+      mirror_source_fg_slug: null,
+      reference_distribution_percentage: null,
+      distribution_percentage: 0,
+      safety_percentage: 0,
+    };
+    for (const field of [
+      "reference_distribution_percentage",
+      "distribution_percentage",
+      "safety_percentage",
+    ] as const) {
+      expect(RequestForecastGroupSchema.safeParse({
+        name: "EDP 100",
+        members: [{ ...member, [field]: "10" }],
+      }).success).toBe(false);
+    }
+
+    expect(RequestForecastPercentageSchema.safeParse({
+      year: "2026",
+      values: [{ month: 1, value: 5 }],
+    }).success).toBe(false);
+    expect(RequestForecastPercentageSchema.safeParse({
+      year: 2026,
+      values: [{ month: "1", value: 5 }],
+    }).success).toBe(false);
+    expect(RequestForecastPercentageSchema.safeParse({
+      year: 2026,
+      values: [{ month: 1, value: "5" }],
+    }).success).toBe(false);
+
+    expect(QueryForecastPercentageSchema.parse({ year: "2026" }).year).toBe(2026);
+  });
+
   test.each([0, 100, 125, 200])("accepts Forecast member percentage value %s", (value) => {
     expect(RequestForecastGroupSchema.safeParse({
       name: "EDP 100",

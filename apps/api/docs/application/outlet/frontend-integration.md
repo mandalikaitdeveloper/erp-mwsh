@@ -42,17 +42,29 @@ export const RequestOutletSchema = z.object({
         .regex(/^\S+$/, "Gunakan '_' (underscore) untuk spasi")
         .nullable()
         .optional(),
-    name:  z.string().trim().min(2, "Nama outlet minimal 2 karakter").max(100, "Nama outlet maksimal 100 karakter"),
-    type:  z.enum(OutletType).default("RETAIL"),
-    phone: z.string().trim().max(20, "Nomor telepon maksimal 20 karakter").nullable().optional(),
-    address:   z.string().trim().nullable().optional(),
-    latitude:  z.coerce.number().min(-90).max(90).nullable().optional(),
-    longitude: z.coerce.number().min(-180).max(180).nullable().optional(),
+    name: z
+        .string()
+        .trim()
+        .min(2, "Nama outlet minimal 2 karakter")
+        .max(100, "Nama outlet maksimal 100 karakter"),
+    type: z.enum(OutletType).default("RETAIL"),
+    phone: z
+        .string()
+        .trim()
+        .max(20, "Nomor telepon maksimal 20 karakter")
+        .nullable()
+        .optional(),
+    address: z.string().trim().nullable().optional(),
+    latitude: z.number().min(-90).max(90).nullable().optional(),
+    longitude: z.number().min(-180).max(180).nullable().optional(),
     supply_warehouse_slugs: z
         .array(z.string().trim().min(1))
         .min(1, "Outlet harus di-supply oleh minimal 1 warehouse FG")
         .max(20, "Maksimal 20 warehouse pemasok per outlet")
-        .refine((a) => new Set(a).size === a.length, "Warehouse pemasok tidak boleh duplikat"),
+        .refine(
+            (a) => new Set(a).size === a.length,
+            "Warehouse pemasok tidak boleh duplikat",
+        ),
 });
 ```
 
@@ -70,52 +82,70 @@ export const RequestOutletSchema = z.object({
         .regex(/^\S+$/, "Gunakan '_' (underscore) untuk spasi")
         .nullable()
         .optional(),
-    name:  z.string().trim().min(2, "Nama outlet minimal 2 karakter").max(100, "Nama outlet maksimal 100 karakter"),
-    type:  z.enum(OutletType).default("RETAIL"),
-    phone: z.string().trim().max(20, "Nomor telepon maksimal 20 karakter").nullable().optional(),
-    address:   z.string().trim().nullable().optional(),
-    latitude:  z.coerce.number().min(-90).max(90).nullable().optional(),
-    longitude: z.coerce.number().min(-180).max(180).nullable().optional(),
+    name: z
+        .string()
+        .trim()
+        .min(2, "Nama outlet minimal 2 karakter")
+        .max(100, "Nama outlet maksimal 100 karakter"),
+    type: z.enum(OutletType).default("RETAIL"),
+    phone: z
+        .string()
+        .trim()
+        .max(20, "Nomor telepon maksimal 20 karakter")
+        .nullable()
+        .optional(),
+    address: z.string().trim().nullable().optional(),
+    latitude: z.number().min(-90).max(90).nullable().optional(),
+    longitude: z.number().min(-180).max(180).nullable().optional(),
     supply_warehouse_slugs: z
         .array(z.string().trim().min(1))
         .min(1, "Outlet harus di-supply oleh minimal 1 warehouse FG")
         .max(20, "Maksimal 20 warehouse pemasok per outlet")
-        .refine((a) => new Set(a).size === a.length, "Warehouse pemasok tidak boleh duplikat"),
+        .refine(
+            (a) => new Set(a).size === a.length,
+            "Warehouse pemasok tidak boleh duplikat",
+        ),
 });
-export type RequestOutletDTO    = z.input<typeof RequestOutletSchema>;   // form input
-export type RequestOutletOutput = z.infer<typeof RequestOutletSchema>;   // service input
+export type RequestOutletDTO = z.input<typeof RequestOutletSchema>; // form input
+export type RequestOutletOutput = z.infer<typeof RequestOutletSchema>; // service input
 
 export const ResponseOutletSchema = z.object({
-    slug:       z.string(),
-    code:       z.string(),
-    name:       z.string(),
-    type:       z.enum(OutletType),
-    phone:      z.string().nullable(),
-    address:    z.string().nullable(),
-    latitude:   z.number().nullable(),
-    longitude:  z.number().nullable(),
+    slug: z.string(),
+    code: z.string(),
+    name: z.string(),
+    type: z.enum(OutletType),
+    phone: z.string().nullable(),
+    address: z.string().nullable(),
+    latitude: z.number().nullable(),
+    longitude: z.number().nullable(),
     updated_by: z.string().nullable(),
-    created_at: z.coerce.date(),
-    updated_at: z.coerce.date(),
-    deleted_at: z.coerce.date().nullable(),
+    created_at: z.date(),
+    updated_at: z.date(),
+    deleted_at: z.date().nullable(),
     supplies: z.array(
         z.object({
             warehouse_slug: z.string(),
-            name:           z.string(),
-            priority:       z.number(),
+            name: z.string(),
+            priority: z.number(),
         }),
     ), // sorted asc by priority
 });
 export type ResponseOutletDTO = z.infer<typeof ResponseOutletSchema>;
 
-export const OUTLET_SORT_KEYS = ["code", "name", "type", "created_at", "updated_at"] as const;
+export const OUTLET_SORT_KEYS = [
+    "code",
+    "name",
+    "type",
+    "created_at",
+    "updated_at",
+] as const;
 export const QueryOutletSchema = z.object({
-    search:    z.string().trim().optional(),
-    type:      z.enum(OutletType).optional(),
-    trash:     z.coerce.boolean().default(false).optional(),
-    page:      z.coerce.number().int().positive().default(1).optional(),
-    take:      z.coerce.number().int().positive().max(100).default(25).optional(),
-    sortBy:    z.enum(OUTLET_SORT_KEYS).default("updated_at").optional(),
+    search: z.string().trim().optional(),
+    type: z.enum(OutletType).optional(),
+    trash: z.boolean().default(false).optional(),
+    page: z.number().int().positive().default(1).optional(),
+    take: z.number().int().positive().max(100).default(25).optional(),
+    sortBy: z.enum(OUTLET_SORT_KEYS).default("updated_at").optional(),
     sortOrder: z.enum(["asc", "desc"]).default("desc").optional(),
 });
 export type QueryOutletDTO = z.input<typeof QueryOutletSchema>;
@@ -126,17 +156,17 @@ export type ParamOutletDTO = z.input<typeof ParamOutletSchema>;
 
 ### Field diff checklist (FE vs BE — harus kosong)
 
-| Field | BE | FE mirror | Match |
-|---|---|---|---|
-| `code` | max50, `^\S+$`, nullable optional | idem | ✅ |
-| `name` | min2/max100 | idem | ✅ |
-| `type` | `z.enum(OutletType).default("RETAIL")` (single) | idem | ✅ |
-| `phone` | max20 nullable optional | idem | ✅ |
-| `address` | `string?` nullable | idem | ✅ |
-| `latitude`/`longitude` | number -90..90 / -180..180 nullable | idem | ✅ |
-| `supply_warehouse_slugs` | array min1 max20 unique | idem | ✅ |
-| Response `supplies` | `{warehouse_slug,name,priority}[]` asc priority | idem | ✅ |
-| Response `slug/code/updated_by/timestamps/deleted_at` | see BE | idem | ✅ |
+| Field                                                 | BE                                              | FE mirror | Match |
+| ----------------------------------------------------- | ----------------------------------------------- | --------- | ----- |
+| `code`                                                | max50, `^\S+$`, nullable optional               | idem      | ✅    |
+| `name`                                                | min2/max100                                     | idem      | ✅    |
+| `type`                                                | `z.enum(OutletType).default("RETAIL")` (single) | idem      | ✅    |
+| `phone`                                               | max20 nullable optional                         | idem      | ✅    |
+| `address`                                             | `string?` nullable                              | idem      | ✅    |
+| `latitude`/`longitude`                                | number -90..90 / -180..180 nullable             | idem      | ✅    |
+| `supply_warehouse_slugs`                              | array min1 max20 unique                         | idem      | ✅    |
+| Response `supplies`                                   | `{warehouse_slug,name,priority}[]` asc priority | idem      | ✅    |
+| Response `slug/code/updated_by/timestamps/deleted_at` | see BE                                          | idem      | ✅    |
 
 > Tidak ada `id`, `warehouse_id`, `bulk ids` — jangan ditambah di FE. `type` outlet **single enum** (bukan array seperti warehouse).
 
@@ -148,20 +178,37 @@ Fungsi terekspor (bukan class). Return type **eksplisit pakai DTO**.
 
 ```ts
 import { apiFetch } from "@/lib/api";
-import type { ResponseOutletDTO, QueryOutletDTO, RequestOutletDTO } from "./outlet.schema";
+import type {
+    ResponseOutletDTO,
+    QueryOutletDTO,
+    RequestOutletDTO,
+} from "./outlet.schema";
 
 const BASE = "/api/app/outlet";
 
-export async function list(query: QueryOutletDTO): Promise<{ items: ResponseOutletDTO[]; total: number; page: number; take: number; query: QueryOutletDTO }> {
+export async function list(
+    query: QueryOutletDTO,
+): Promise<{
+    items: ResponseOutletDTO[];
+    total: number;
+    page: number;
+    take: number;
+    query: QueryOutletDTO;
+}> {
     return apiFetch(BASE, { query });
 }
 export async function detail(slug: string): Promise<ResponseOutletDTO> {
     return apiFetch(`${BASE}/${slug}`);
 }
-export async function create(body: RequestOutletDTO): Promise<ResponseOutletDTO> {
+export async function create(
+    body: RequestOutletDTO,
+): Promise<ResponseOutletDTO> {
     return apiFetch(BASE, { method: "POST", body });
 }
-export async function update(slug: string, body: Partial<RequestOutletDTO>): Promise<ResponseOutletDTO> {
+export async function update(
+    slug: string,
+    body: Partial<RequestOutletDTO>,
+): Promise<ResponseOutletDTO> {
     return apiFetch(`${BASE}/${slug}`, { method: "PUT", body });
 }
 export async function softDelete(slug: string): Promise<{ deleted: boolean }> {
@@ -183,15 +230,15 @@ export async function clean(): Promise<{ deleted: number }> {
 
 Konvensi queryKey: `["outlet", scope, ...params]`.
 
-| Scope | queryKey | queryFn |
-|---|---|---|
-| List | `["outlet", "list", query]` | `list(query)` |
+| Scope  | queryKey                     | queryFn        |
+| ------ | ---------------------------- | -------------- |
+| List   | `["outlet", "list", query]`  | `list(query)`  |
 | Detail | `["outlet", "detail", slug]` | `detail(slug)` |
 
 **Invalidate setelah mutation:**
 
-| Mutation | Invalidate |
-|---|---|
+| Mutation                                                 | Invalidate                                         |
+| -------------------------------------------------------- | -------------------------------------------------- |
 | `create` / `update` / `softDelete` / `restore` / `clean` | `["outlet"]` (semua subtree) **+ `["warehouse"]`** |
 
 > **Cross-module (wajib):** mutasi outlet mengubah `outlets` di detail warehouse (supply route) — invalidate `["warehouse"]` juga. Sebaliknya sudah dijaga BE: warehouse yang jadi pemasok tidak bisa di-trash/clean.
@@ -202,14 +249,14 @@ Konvensi queryKey: `["outlet", scope, ...params]`.
 
 ## E. Status code mapping (FE expectation)
 
-| Action | Sukses | Error utama |
-|---|---|---|
-| Create | `201` | `400` dup code/slug → field `code`/`name` via `handleApiFormError`; `400` supply invalid (daftar slug di message); `422` zod |
-| Update | `200` | `404` not found; `400` dup / supply invalid; `422` zod |
-| List / Detail | `200` | `404` (detail only) |
-| Soft delete (`DELETE /:slug`) | `200` | `400` sudah di trash / `404` |
-| Restore (`PATCH /restore/:slug`) | `200` | `400` tidak di trash / `404` |
-| Clean (`DELETE /clean`) | `200` | `400` trash kosong |
+| Action                           | Sukses | Error utama                                                                                                                  |
+| -------------------------------- | ------ | ---------------------------------------------------------------------------------------------------------------------------- |
+| Create                           | `201`  | `400` dup code/slug → field `code`/`name` via `handleApiFormError`; `400` supply invalid (daftar slug di message); `422` zod |
+| Update                           | `200`  | `404` not found; `400` dup / supply invalid; `422` zod                                                                       |
+| List / Detail                    | `200`  | `404` (detail only)                                                                                                          |
+| Soft delete (`DELETE /:slug`)    | `200`  | `400` sudah di trash / `404`                                                                                                 |
+| Restore (`PATCH /restore/:slug`) | `200`  | `400` tidak di trash / `404`                                                                                                 |
+| Clean (`DELETE /clean`)          | `200`  | `400` trash kosong                                                                                                           |
 
 ---
 

@@ -14,21 +14,21 @@
 import { z } from "zod";
 
 export const QuerySizeSchema = z.object({
-  page: z.coerce.number().int().min(1).default(1).optional(),
-  take: z.coerce.number().int().min(1).max(100).default(20).optional(),
+    page: z.number().int().min(1).default(1).optional(),
+    take: z.number().int().min(1).max(100).default(20).optional(),
 });
 export type QuerySizeDTO = z.input<typeof QuerySizeSchema>;
 
 export const ResponseSizeSchema = z.object({
-  size: z.number().int(),
+    size: z.number().int(),
 });
 export type ResponseSizeDTO = z.infer<typeof ResponseSizeSchema>;
 
 export const PaginatedSizeSchema = z.object({
-  items: z.array(ResponseSizeSchema),
-  total: z.number(),
-  page:  z.number(),
-  take:  z.number(),
+    items: z.array(ResponseSizeSchema),
+    total: z.number(),
+    page: z.number(),
+    take: z.number(),
 });
 export type PaginatedSizeDTO = z.infer<typeof PaginatedSizeSchema>;
 ```
@@ -37,9 +37,9 @@ export type PaginatedSizeDTO = z.infer<typeof PaginatedSizeSchema>;
 
 ## 2. Endpoints
 
-| Method | Path | Query | Res. Code | Response DTO |
-|---|---|---|---|---|
-| GET | `/api/app/master/size` | `page?`, `take?` | 200 | `PaginatedSizeDTO` |
+| Method | Path                   | Query            | Res. Code | Response DTO       |
+| ------ | ---------------------- | ---------------- | --------- | ------------------ |
+| GET    | `/api/app/master/size` | `page?`, `take?` | 200       | `PaginatedSizeDTO` |
 
 ---
 
@@ -51,13 +51,13 @@ import { apiFetch } from "@/lib/api";
 import type { QuerySizeDTO, PaginatedSizeDTO } from "./master.size.schema";
 
 export const listSizes = async (
-  params: QuerySizeDTO = {},
+    params: QuerySizeDTO = {},
 ): Promise<PaginatedSizeDTO> => {
-  const { data } = await apiFetch<{ data: PaginatedSizeDTO }>(
-    "/api/app/master/size",
-    { params },
-  );
-  return data.data;
+    const { data } = await apiFetch<{ data: PaginatedSizeDTO }>(
+        "/api/app/master/size",
+        { params },
+    );
+    return data.data;
 };
 ```
 
@@ -72,11 +72,11 @@ import { listSizes } from "./master.size.service";
 
 // READ — load semua ukuran (data kecil, max take: 100)
 export const useSizes = () => {
-  return useQuery({
-    queryKey: ["master.size"],
-    queryFn:  () => listSizes({ take: 100 }),
-    staleTime: 1000 * 60 * 30, // 30 menit — size jarang berubah
-  });
+    return useQuery({
+        queryKey: ["master.size"],
+        queryFn: () => listSizes({ take: 100 }),
+        staleTime: 1000 * 60 * 30, // 30 menit — size jarang berubah
+    });
 };
 
 // WRITE, ACTION, TABLE STATE, QUERY WRAPPER = N/A (read-only selector)

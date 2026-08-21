@@ -20,7 +20,7 @@ vi.mock("@/features/purchase/po/receipt/receipt.service", () => ({
 
 import { ReversalDialog } from "@/features/purchase/po/receipt/components/reversal-dialog";
 
-type Receipt = ResponsePurchaseOrderDTO["receipts"][number];
+type Receipt = NonNullable<ResponsePurchaseOrderDTO["receipts"]>[number];
 type ReceiptItem = Receipt["items"][number];
 
 const baseItem: ReceiptItem = {
