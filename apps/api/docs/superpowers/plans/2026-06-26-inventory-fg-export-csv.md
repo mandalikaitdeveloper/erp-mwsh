@@ -28,31 +28,33 @@
 
 **Modified files only — no new files, no DB migration, no new dependencies:**
 
-| File | Change |
-|---|---|
-| `src/modules/application/inventory/fg/import/import.schema.ts` | Add `EXPORT_DISPLAY_HEADERS`, `EXPORT_ALL_HEADERS`, `EXPORT_COLUMN_KEYS` exports |
-| `src/modules/application/inventory/fg/fg.schema.ts` | Add `visibleColumns: z.string().optional()` to `QueryFGSchema` |
-| `src/modules/application/inventory/fg/fg.service.ts` | Extract `buildFGWhere`; update `list` to use it; add `EXPORT_MAX_ROWS`, `exportCsv` |
-| `src/modules/application/inventory/fg/fg.controller.ts` | Add `exportCsvHandler` |
-| `src/modules/application/inventory/fg/fg.route.ts` | Add `GET /export` before `/:slug` |
-| `src/test/inventory/fg/fg.service.test.ts` | Add `exportCsv` unit test describe block (8 tests) |
-| `src/test/inventory/fg/fg.route.test.ts` | Add `GET /export` integration test describe block (5 tests) |
+| File                                                           | Change                                                                              |
+| -------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `src/modules/application/inventory/fg/import/import.schema.ts` | Add `EXPORT_DISPLAY_HEADERS`, `EXPORT_ALL_HEADERS`, `EXPORT_COLUMN_KEYS` exports    |
+| `src/modules/application/inventory/fg/fg.schema.ts`            | Add `visibleColumns: z.string().optional()` to `QueryFGSchema`                      |
+| `src/modules/application/inventory/fg/fg.service.ts`           | Extract `buildFGWhere`; update `list` to use it; add `EXPORT_MAX_ROWS`, `exportCsv` |
+| `src/modules/application/inventory/fg/fg.controller.ts`        | Add `exportCsvHandler`                                                              |
+| `src/modules/application/inventory/fg/fg.route.ts`             | Add `GET /export` before `/:slug`                                                   |
+| `src/test/inventory/fg/fg.service.test.ts`                     | Add `exportCsv` unit test describe block (8 tests)                                  |
+| `src/test/inventory/fg/fg.route.test.ts`                       | Add `GET /export` integration test describe block (5 tests)                         |
 
 ---
 
 ## Task 1: Schema Foundation
 
 **Files:**
+
 - Modify: `src/modules/application/inventory/fg/import/import.schema.ts`
 - Modify: `src/modules/application/inventory/fg/fg.schema.ts`
 
 **Interfaces:**
+
 - Produces:
-  - `EXPORT_DISPLAY_HEADERS: { status: "STATUS"; updatedBy: "UPDATED BY" }` (const)
-  - `EXPORT_ALL_HEADERS: { ...FG_IMPORT_HEADERS, ...EXPORT_DISPLAY_HEADERS }` (13 keys)
-  - `EXPORT_COLUMN_KEYS: Array<keyof typeof EXPORT_ALL_HEADERS>` (13 elements)
-  - `QueryFGSchema` extended with `visibleColumns: z.string().optional()`
-  - `QueryFGDTO` now includes `visibleColumns?: string`
+    - `EXPORT_DISPLAY_HEADERS: { status: "STATUS"; updatedBy: "UPDATED BY" }` (const)
+    - `EXPORT_ALL_HEADERS: { ...FG_IMPORT_HEADERS, ...EXPORT_DISPLAY_HEADERS }` (13 keys)
+    - `EXPORT_COLUMN_KEYS: Array<keyof typeof EXPORT_ALL_HEADERS>` (13 elements)
+    - `QueryFGSchema` extended with `visibleColumns: z.string().optional()`
+    - `QueryFGDTO` now includes `visibleColumns?: string`
 
 - [x] **Step 1: Add export constants to import.schema.ts**
 
@@ -60,7 +62,7 @@ In `src/modules/application/inventory/fg/import/import.schema.ts`, add the follo
 
 ```ts
 export const EXPORT_DISPLAY_HEADERS = {
-    status:    "STATUS",
+    status: "STATUS",
     updatedBy: "UPDATED BY",
 } as const;
 
@@ -69,7 +71,9 @@ export const EXPORT_ALL_HEADERS = {
     ...EXPORT_DISPLAY_HEADERS,
 } as const;
 
-export const EXPORT_COLUMN_KEYS = Object.keys(EXPORT_ALL_HEADERS) as Array<keyof typeof EXPORT_ALL_HEADERS>;
+export const EXPORT_COLUMN_KEYS = Object.keys(EXPORT_ALL_HEADERS) as Array<
+    keyof typeof EXPORT_ALL_HEADERS
+>;
 // ["uid","code","safety","name","category","gender","size","uom","distribution","zValue","leadTime","status","updatedBy"]
 ```
 
@@ -79,17 +83,19 @@ Replace the entire `QueryFGSchema` in `src/modules/application/inventory/fg/fg.s
 
 ```ts
 export const QueryFGSchema = z.object({
-    category_id:    z.string().optional(),
-    size_id:        z.string().optional(),
-    unit_id:        z.string().optional(),
-    gender:         z.enum(GENDER).optional(),
-    status:         z.enum(FGStatus).optional(),
-    trash:          z.coerce.boolean().optional(),
-    page:           z.coerce.number().int().min(1).default(1),
-    take:           z.coerce.number().int().min(1).max(100).default(20),
-    search:         z.string().optional(),
-    sortBy:         z.enum(["name", "code", "created_at", "updated_at"]).default("updated_at"),
-    sortOrder:      z.enum(["asc", "desc"]).default("desc"),
+    category_id: z.string().optional(),
+    size_id: z.string().optional(),
+    unit_id: z.string().optional(),
+    gender: z.enum(GENDER).optional(),
+    status: z.enum(FGStatus).optional(),
+    trash: z.boolean().optional(),
+    page: z.number().int().min(1).default(1),
+    take: z.number().int().min(1).max(100).default(20),
+    search: z.string().optional(),
+    sortBy: z
+        .enum(["name", "code", "created_at", "updated_at"])
+        .default("updated_at"),
+    sortOrder: z.enum(["asc", "desc"]).default("desc"),
     visibleColumns: z.string().optional(),
 });
 export type QueryFGDTO = z.infer<typeof QueryFGSchema>;
@@ -114,14 +120,16 @@ cd api && rtk git add src/modules/application/inventory/fg/import/import.schema.
 ## Task 2: Service — exportCsv (TDD)
 
 **Files:**
+
 - Modify: `src/modules/application/inventory/fg/fg.service.ts`
 - Modify: `src/test/inventory/fg/fg.service.test.ts`
 
 **Interfaces:**
+
 - Consumes: `EXPORT_ALL_HEADERS`, `EXPORT_COLUMN_KEYS` from `./import/import.schema.js`; `FGWithRelations` (already defined in service); `BadRequestError` from `../../../../lib/errors.js`; `prisma` from config
 - Produces:
-  - `buildFGWhere(query: QueryFGDTO): Prisma.FinishGoodWhereInput` (private — not exported)
-  - `exportCsv(query: QueryFGDTO, options: { includeForecast: boolean }): Promise<Buffer>` (exported)
+    - `buildFGWhere(query: QueryFGDTO): Prisma.FinishGoodWhereInput` (private — not exported)
+    - `exportCsv(query: QueryFGDTO, options: { includeForecast: boolean }): Promise<Buffer>` (exported)
 
 - [x] **Step 1: Write failing unit tests for exportCsv**
 
@@ -140,39 +148,41 @@ Add this describe block at the end of the file:
 ```ts
 // ── exportCsv ────────────────────────────────────────────────────────────────
 
-const mockDecimal = (n: number) => ({ toNumber: () => n } as unknown as { toNumber: () => number });
+const mockDecimal = (n: number) =>
+    ({ toNumber: () => n }) as unknown as { toNumber: () => number };
 
 const mockFGForExport = {
-    id:          "aaaaaaaa-0000-0000-0000-000000000001",
-    code:        "EXP-001",
-    slug:        "exp-001",
-    name:        "Export Test FG",
-    gender:      "UNISEX" as const,
-    status:      "ACTIVE" as const,
+    id: "aaaaaaaa-0000-0000-0000-000000000001",
+    code: "EXP-001",
+    slug: "exp-001",
+    name: "Export Test FG",
+    gender: "UNISEX" as const,
+    status: "ACTIVE" as const,
     description: null,
-    updated_by:  "admin@test.local",
-    created_at:  new Date("2026-01-01"),
-    updated_at:  new Date("2026-01-02"),
-    deleted_at:  null,
-    size_id:     "size-1",
+    updated_by: "admin@test.local",
+    created_at: new Date("2026-01-01"),
+    updated_at: new Date("2026-01-02"),
+    deleted_at: null,
+    size_id: "size-1",
     category_id: "cat-1",
-    unit_id:     "unit-1",
-    size:        { id: "size-1", size: 60 },
-    category:    { id: "cat-1", name: "T-Shirt", slug: "t-shirt" },
-    unit:        { id: "unit-1", name: "PCS" },
+    unit_id: "unit-1",
+    size: { id: "size-1", size: 60 },
+    category: { id: "cat-1", name: "T-Shirt", slug: "t-shirt" },
+    unit: { id: "unit-1", name: "PCS" },
     forecast_param: {
-        fg_id:                    "aaaaaaaa-0000-0000-0000-000000000001",
-        z_value:                  mockDecimal(1.65),
-        lead_time:                14,
-        distribution_percentage:  mockDecimal(30),
-        safety_percentage:        mockDecimal(15),
-        created_at:               new Date(),
-        updated_at:               new Date(),
+        fg_id: "aaaaaaaa-0000-0000-0000-000000000001",
+        z_value: mockDecimal(1.65),
+        lead_time: 14,
+        distribution_percentage: mockDecimal(30),
+        safety_percentage: mockDecimal(15),
+        created_at: new Date(),
+        updated_at: new Date(),
     },
 };
 
 const baseExportQuery = {
-    page: 1, take: 25,
+    page: 1,
+    take: 25,
     sortBy: "updated_at" as const,
     sortOrder: "desc" as const,
 };
@@ -192,7 +202,9 @@ describe("exportCsv", () => {
     });
 
     it("returns Buffer with all 13 headers by default", async () => {
-        const buf = await fgService.exportCsv(baseExportQuery, { includeForecast: true });
+        const buf = await fgService.exportCsv(baseExportQuery, {
+            includeForecast: true,
+        });
         expect(buf).toBeInstanceOf(Buffer);
         const headers = parseCsvHeaders(buf);
         expect(headers).toContain("CODE");
@@ -235,7 +247,9 @@ describe("exportCsv", () => {
     });
 
     it("includeForecast: false — 4 forecast columns absent", async () => {
-        const buf = await fgService.exportCsv(baseExportQuery, { includeForecast: false });
+        const buf = await fgService.exportCsv(baseExportQuery, {
+            includeForecast: false,
+        });
         const headers = parseCsvHeaders(buf);
         expect(headers).not.toContain("DISTRIBUTION");
         expect(headers).not.toContain("SAFETY");
@@ -244,7 +258,9 @@ describe("exportCsv", () => {
     });
 
     it("includeForecast: true — all 4 forecast columns present", async () => {
-        const buf = await fgService.exportCsv(baseExportQuery, { includeForecast: true });
+        const buf = await fgService.exportCsv(baseExportQuery, {
+            includeForecast: true,
+        });
         const headers = parseCsvHeaders(buf);
         expect(headers).toContain("DISTRIBUTION");
         expect(headers).toContain("SAFETY");
@@ -264,7 +280,8 @@ describe("exportCsv", () => {
             {
                 ...baseExportQuery,
                 // only import-compatible keys — exclude display-only (status, updatedBy)
-                visibleColumns: "uid,code,safety,name,category,gender,size,uom,distribution,zValue,leadTime",
+                visibleColumns:
+                    "uid,code,safety,name,category,gender,size,uom,distribution,zValue,leadTime",
             },
             { includeForecast: true },
         );
@@ -272,10 +289,16 @@ describe("exportCsv", () => {
         const lines = text.split(/\r?\n/).filter((l: string) => l.trim());
         expect(lines.length).toBeGreaterThan(1); // header + at least 1 data row
 
-        const headers = lines[0].split(",").map((h: string) => h.trim().replace(/^"|"$/g, ""));
-        const values  = lines[1].split(",").map((v: string) => v.trim().replace(/^"|"$/g, ""));
+        const headers = lines[0]
+            .split(",")
+            .map((h: string) => h.trim().replace(/^"|"$/g, ""));
+        const values = lines[1]
+            .split(",")
+            .map((v: string) => v.trim().replace(/^"|"$/g, ""));
         const obj: Record<string, string> = {};
-        headers.forEach((h: string, i: number) => { obj[h] = values[i] ?? ""; });
+        headers.forEach((h: string, i: number) => {
+            obj[h] = values[i] ?? "";
+        });
 
         const result = FGImportRowSchema.safeParse(obj);
         expect(result.success).toBe(true);
@@ -310,12 +333,14 @@ Add the following private helper **before** the `export const list = ...` functi
 ```ts
 const buildFGWhere = (query: QueryFGDTO): Prisma.FinishGoodWhereInput => ({
     deleted_at: query.trash ? { not: null } : null,
-    ...(query.status      && { status:      query.status as FGStatus }),
-    ...(query.gender      && { gender:      query.gender as GENDER }),
+    ...(query.status && { status: query.status as FGStatus }),
+    ...(query.gender && { gender: query.gender as GENDER }),
     ...(query.category_id && { category_id: String(query.category_id) }),
-    ...(query.size_id     && { size_id:     String(query.size_id) }),
-    ...(query.unit_id     && { unit_id:     String(query.unit_id) }),
-    ...(query.search      && { name: { contains: String(query.search), mode: "insensitive" } }),
+    ...(query.size_id && { size_id: String(query.size_id) }),
+    ...(query.unit_id && { unit_id: String(query.unit_id) }),
+    ...(query.search && {
+        name: { contains: String(query.search), mode: "insensitive" },
+    }),
 });
 ```
 
@@ -325,7 +350,10 @@ Then replace the inline `where` block inside `list()` to use the helper. The `li
 export const list = async (
     query: QueryFGDTO,
 ): Promise<PaginatedResponse<ResponseFGDTO, QueryFGDTO>> => {
-    const { skip, take } = GetPagination(Number(query.page ?? 1), Number(query.take ?? 20));
+    const { skip, take } = GetPagination(
+        Number(query.page ?? 1),
+        Number(query.take ?? 20),
+    );
     const where = buildFGWhere(query);
 
     const [items, total] = await Promise.all([
@@ -376,7 +404,9 @@ export const exportCsv = async (
         ? query.visibleColumns
               .split(",")
               .map((k) => k.trim())
-              .filter((k) => allKeys.includes(k as keyof typeof EXPORT_ALL_HEADERS))
+              .filter((k) =>
+                  allKeys.includes(k as keyof typeof EXPORT_ALL_HEADERS),
+              )
         : allKeys;
     const allowedKeys = options.includeForecast
         ? requestedKeys
@@ -391,9 +421,16 @@ export const exportCsv = async (
 
     const items = await prisma.finishGood.findMany({
         where,
-        include: { size: true, category: true, unit: true, forecast_param: true },
+        include: {
+            size: true,
+            category: true,
+            unit: true,
+            forecast_param: true,
+        },
         orderBy: {
-            [String(query.sortBy ?? "updated_at")]: String(query.sortOrder ?? "desc"),
+            [String(query.sortBy ?? "updated_at")]: String(
+                query.sortOrder ?? "desc",
+            ),
         },
     });
 
@@ -407,19 +444,20 @@ export const exportCsv = async (
 
     (items as FGWithRelations[]).forEach((fg) => {
         const row: Record<string, unknown> = {
-            uid:          "",                                                     // always empty — round-trip via code
-            code:         fg.code,
-            name:         fg.name,
-            category:     fg.category?.name ?? "",
-            gender:       fg.gender,                                             // enum token: UNISEX/MEN/WOMEN
-            size:         fg.size?.size ?? "",                                   // raw number — NOT "60 ML"
-            uom:          fg.unit?.name ?? "",
-            distribution: fg.forecast_param?.distribution_percentage.toNumber() ?? 0,
-            safety:       fg.forecast_param?.safety_percentage.toNumber() ?? 0,
-            zValue:       fg.forecast_param?.z_value.toNumber() ?? "",
-            leadTime:     fg.forecast_param?.lead_time ?? "",
-            status:       fg.status,                                             // display-only
-            updatedBy:    fg.updated_by ?? "",                                   // display-only
+            uid: "", // always empty — round-trip via code
+            code: fg.code,
+            name: fg.name,
+            category: fg.category?.name ?? "",
+            gender: fg.gender, // enum token: UNISEX/MEN/WOMEN
+            size: fg.size?.size ?? "", // raw number — NOT "60 ML"
+            uom: fg.unit?.name ?? "",
+            distribution:
+                fg.forecast_param?.distribution_percentage.toNumber() ?? 0,
+            safety: fg.forecast_param?.safety_percentage.toNumber() ?? 0,
+            zValue: fg.forecast_param?.z_value.toNumber() ?? "",
+            leadTime: fg.forecast_param?.lead_time ?? "",
+            status: fg.status, // display-only
+            updatedBy: fg.updated_by ?? "", // display-only
         };
         sheet.addRow(row);
     });
@@ -463,22 +501,25 @@ cd api && rtk git add src/modules/application/inventory/fg/fg.service.ts src/tes
 ## Task 3: Controller + Route + Integration Tests (TDD)
 
 **Files:**
+
 - Modify: `src/modules/application/inventory/fg/fg.controller.ts`
 - Modify: `src/modules/application/inventory/fg/fg.route.ts`
 - Modify: `src/test/inventory/fg/fg.route.test.ts`
 
 **Interfaces:**
+
 - Consumes: `exportCsv(query: QueryFGDTO, options: { includeForecast: boolean }): Promise<Buffer>` from `fgService`; `getValidated<QueryFGDTO>(c, "query")`; `hasPerm(c, "inventory:fg-forecast:read")`; `QueryFGSchema` from `fg.schema.js`; `requirePerm("inventory:fg:read")`
 - Produces:
-  - `exportCsvHandler` named export from `fg.controller.ts`
-  - `GET /export` route registered before `/:slug` in `fg.route.ts`
-  - Response: status 200, `Content-Type: text/csv; charset=utf-8`, `Content-Disposition: attachment; filename="fg-export-<timestamp>.csv"`
+    - `exportCsvHandler` named export from `fg.controller.ts`
+    - `GET /export` route registered before `/:slug` in `fg.route.ts`
+    - Response: status 200, `Content-Type: text/csv; charset=utf-8`, `Content-Disposition: attachment; filename="fg-export-<timestamp>.csv"`
 
 - [x] **Step 1: Write failing integration tests**
 
 In `src/test/inventory/fg/fg.routes.test.ts`, add the following at the end of the file.
 
 **Add this import** at the top if not already present:
+
 ```ts
 import { spyOn } from "bun:test";
 import * as fgService from "../../../modules/application/inventory/fg/fg.service.js";
@@ -534,9 +575,12 @@ describe("GET /api/app/inventory/fg/export", () => {
 
     it("passes visibleColumns query param through to service", async () => {
         exportSpy.mockResolvedValue(Buffer.from("CODE,NAME\nEXP-001,Test"));
-        await app.request("/api/app/inventory/fg/export?visibleColumns=code,name", {
-            headers: { Authorization: `Bearer ${superToken}` },
-        });
+        await app.request(
+            "/api/app/inventory/fg/export?visibleColumns=code,name",
+            {
+                headers: { Authorization: `Bearer ${superToken}` },
+            },
+        );
         expect(exportSpy).toHaveBeenCalledWith(
             expect.objectContaining({ visibleColumns: "code,name" }),
             expect.any(Object),
@@ -604,6 +648,7 @@ fgRoute.get(
 ```
 
 The full route registration order must be:
+
 ```
 fgRoute.route("/sheet", sheetRoute)          // sub-router
 fgRoute.route("/import", importRoute)        // sub-router
@@ -661,6 +706,7 @@ Expected: All tests PASS across all modules
 ## Self-Review
 
 **Spec coverage:**
+
 - ✅ `visibleColumns` in `QueryFGSchema` — Task 1
 - ✅ `EXPORT_DISPLAY_HEADERS` + `EXPORT_ALL_HEADERS` + `EXPORT_COLUMN_KEYS` — Task 1
 - ✅ `buildFGWhere` extracted; `list` refactored to use it — Task 2
@@ -676,6 +722,7 @@ Expected: All tests PASS across all modules
 **Placeholder scan:** None. All steps contain complete code.
 
 **Type consistency:**
+
 - `exportCsv(query: QueryFGDTO, options: { includeForecast: boolean }): Promise<Buffer>` — defined Task 2, consumed Task 3 ✅
 - `EXPORT_ALL_HEADERS` — exported Task 1, imported in service Task 2 ✅
 - `EXPORT_COLUMN_KEYS` — exported Task 1, imported in service Task 2 ✅

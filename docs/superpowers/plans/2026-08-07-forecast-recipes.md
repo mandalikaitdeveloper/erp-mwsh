@@ -14,7 +14,7 @@
 
 ## Global Constraints
 
-- **Contract-First fork point:** Task 1 (shared Zod schema) and Task 2 (shared RBAC permission entry) in `packages/shared` are the ONLY hard sequential gate. Once both are committed, **Backend Track (Tasks 3–10) and Frontend Track (Tasks 11–21) are independent parallel tracks** — do not gate any FE task behind a BE task (DB migration, service, controller) unless explicitly noted. Task numbers are sequential *within* each track for readability only.
+- **Contract-First fork point:** Task 1 (shared Zod schema) and Task 2 (shared RBAC permission entry) in `packages/shared` are the ONLY hard sequential gate. Once both are committed, **Backend Track (Tasks 3–10) and Frontend Track (Tasks 11–21) are independent parallel tracks** — do not gate any FE task behind a BE task (DB migration, service, controller) unless explicitly noted. Task numbers are sequential _within_ each track for readability only.
 - **Identity convention:** FG and RM are referenced by **slug** everywhere in the wire contract (`fg_slug`, `rm_slug`) — never a raw uuid `id`. This matches `ResponseFGSchema`, `ResponseRMSchema`, and `forecast/settings/group.schema.ts`.
 - **`is_others=true` FG/RM are excluded** from every query in this module (list, detail, upsert, RM-item validation).
 - **No versioning, no `is_active`.** One recipe per FG; every `PUT` fully replaces the item list.
@@ -87,6 +87,7 @@ apps/web/src/test/inventory/rm/components/
 **REQUIRED SKILL:** `backend-schema-dto`
 
 **Files:**
+
 - Create: `packages/shared/src/forecast/recipe/recipe.schema.ts`
 - Create: `packages/shared/src/forecast/recipe/recipe.schema.test.ts`
 
@@ -98,18 +99,23 @@ import { z } from "zod";
 
 const RecipeItemInputSchema = z.object({
   rm_slug: z.string().trim().min(1, "RM tidak valid").max(255),
-  quantity: z.coerce.number({ message: "Kuantitas wajib berupa angka" })
+  quantity: z
+    .number({ message: "Kuantitas wajib berupa angka" })
     .positive("Kuantitas harus lebih dari 0"),
   use_size_calc: z.boolean().optional().default(false),
 });
 
 export const RequestFGRecipeSchema = z.object({
   description: z.string().trim().max(500).nullable().optional(),
-  items: z.array(RecipeItemInputSchema, { message: "Item resep tidak boleh kosong" })
+  items: z
+    .array(RecipeItemInputSchema, { message: "Item resep tidak boleh kosong" })
     .min(1, "Resep minimal punya 1 bahan baku")
-    .refine((items) => new Set(items.map((i) => i.rm_slug)).size === items.length, {
-      message: "Bahan baku tidak boleh duplikat dalam satu resep",
-    }),
+    .refine(
+      (items) => new Set(items.map((i) => i.rm_slug)).size === items.length,
+      {
+        message: "Bahan baku tidak boleh duplikat dalam satu resep",
+      },
+    ),
 });
 export type RequestFGRecipeDTO = z.input<typeof RequestFGRecipeSchema>;
 
@@ -119,25 +125,30 @@ export const ResponseFGRecipeSchema = z.object({
   fg_name: z.string(),
   fg_unit: z.string().nullable(),
   description: z.string().nullable(),
-  items: z.array(z.object({
-    rm_slug: z.string(),
-    rm_name: z.string(),
-    rm_barcode: z.string().nullable(),
-    rm_unit: z.string().nullable(),
-    quantity: z.number(),
-    use_size_calc: z.boolean(),
-  })),
+  items: z.array(
+    z.object({
+      rm_slug: z.string(),
+      rm_name: z.string(),
+      rm_barcode: z.string().nullable(),
+      rm_unit: z.string().nullable(),
+      quantity: z.number(),
+      use_size_calc: z.boolean(),
+    }),
+  ),
   item_count: z.number().int(),
   updated_by: z.string().nullable(),
-  updated_at: z.coerce.date(),
+  updated_at: z.date(),
 });
 export type ResponseFGRecipeDTO = z.infer<typeof ResponseFGRecipeSchema>;
 
 export const QueryFGRecipeSchema = z.object({
   search: z.string().optional(),
-  page: z.coerce.number().int().min(1).default(1).optional(),
-  take: z.coerce.number().int().min(1).max(500).default(25).optional(),
-  sortBy: z.enum(["fg_name", "fg_code", "updated_at"]).default("updated_at").optional(),
+  page: z.number().int().min(1).default(1).optional(),
+  take: z.number().int().min(1).max(500).default(25).optional(),
+  sortBy: z
+    .enum(["fg_name", "fg_code", "updated_at"])
+    .default("updated_at")
+    .optional(),
   sortOrder: z.enum(["asc", "desc"]).default("desc").optional(),
 });
 export type QueryFGRecipeDTO = z.input<typeof QueryFGRecipeSchema>;
@@ -203,10 +214,16 @@ describe("ResponseFGRecipeSchema", () => {
       fg_name: "FG A",
       fg_unit: "PCS",
       description: null,
-      items: [{
-        rm_slug: "rm-a", rm_name: "RM A", rm_barcode: null, rm_unit: "KG",
-        quantity: 1.5, use_size_calc: false,
-      }],
+      items: [
+        {
+          rm_slug: "rm-a",
+          rm_name: "RM A",
+          rm_barcode: null,
+          rm_unit: "KG",
+          quantity: 1.5,
+          use_size_calc: false,
+        },
+      ],
       item_count: 1,
       updated_by: "actor@test.local",
       updated_at: new Date().toISOString(),
@@ -216,9 +233,15 @@ describe("ResponseFGRecipeSchema", () => {
 
   test("parses empty-recipe shape (item_count 0)", () => {
     const result = ResponseFGRecipeSchema.safeParse({
-      fg_slug: "fg-b", fg_code: "FG-B", fg_name: "FG B", fg_unit: null,
-      description: null, items: [], item_count: 0,
-      updated_by: null, updated_at: new Date().toISOString(),
+      fg_slug: "fg-b",
+      fg_code: "FG-B",
+      fg_name: "FG B",
+      fg_unit: null,
+      description: null,
+      items: [],
+      item_count: 0,
+      updated_by: null,
+      updated_at: new Date().toISOString(),
     });
     expect(result.success).toBe(true);
   });
@@ -258,6 +281,7 @@ git commit -m "feat(shared): add FG recipe (BOM) Zod schema"
 **REQUIRED SKILL:** `rbac-permissions`
 
 **Files:**
+
 - Modify: `packages/shared/src/rbac/permissions.ts:78` (insert after the `forecastRm` block, before `warehouse`)
 - Modify: `packages/shared/src/rbac/permissions.test.ts`
 
@@ -316,6 +340,7 @@ git commit -m "feat(rbac): add forecast:recipe:read/write permission keys"
 **REQUIRED SKILL:** `backend-database`
 
 **Files:**
+
 - Modify: `apps/api/prisma/schema.prisma`
 
 - [ ] **Step 1: Add `recipe` reverse relation to `FinishGood`**
@@ -413,9 +438,11 @@ model FGRecipeItem {
 - [ ] **Step 5: Generate the migration**
 
 Run (from `apps/api`):
+
 ```bash
 bunx prisma migrate dev --name add_fg_recipe
 ```
+
 Expected: a new `apps/api/prisma/migrations/<timestamp>_add_fg_recipe/migration.sql` is created and applied, containing `CREATE TABLE "fg_recipes"`, `CREATE TABLE "fg_recipe_items"`, `ALTER TABLE "forecast_settings" ADD COLUMN "use_size_calc_default"`, plus the FK/index/unique constraints declared above (`ON DELETE CASCADE` for `fg_id` on both tables' FG-facing FK, `ON DELETE RESTRICT` for `rm_id`). Prisma Client regenerates automatically.
 
 - [ ] **Step 6: Verify Prisma Client types**
@@ -437,6 +464,7 @@ git commit -m "feat(db): add FGRecipe/FGRecipeItem models + use_size_calc_defaul
 **REQUIRED SKILL:** `backend-schema-dto`
 
 **Files:**
+
 - Create: `apps/api/src/modules/application/forecast/recipe/recipe.schema.ts`
 
 - [ ] **Step 1: Write the re-export file**
@@ -444,14 +472,14 @@ git commit -m "feat(db): add FGRecipe/FGRecipeItem models + use_size_calc_defaul
 ```ts
 // apps/api/src/modules/application/forecast/recipe/recipe.schema.ts
 export {
-    RequestFGRecipeSchema,
-    ResponseFGRecipeSchema,
-    QueryFGRecipeSchema,
-    ParamFGRecipeSchema,
-    type RequestFGRecipeDTO,
-    type ResponseFGRecipeDTO,
-    type QueryFGRecipeDTO,
-    type ParamFGRecipeDTO,
+  RequestFGRecipeSchema,
+  ResponseFGRecipeSchema,
+  QueryFGRecipeSchema,
+  ParamFGRecipeSchema,
+  type RequestFGRecipeDTO,
+  type ResponseFGRecipeDTO,
+  type QueryFGRecipeDTO,
+  type ParamFGRecipeDTO,
 } from "@erp/shared/forecast/recipe/recipe.schema";
 ```
 
@@ -476,6 +504,7 @@ git commit -m "feat(api): re-export FG recipe schema from @erp/shared"
 **REQUIRED SKILL:** `backend-service`, `backend-testing`, `backend-type-safety`
 
 **Files:**
+
 - Create: `apps/api/src/modules/application/forecast/recipe/recipe.service.ts`
 - Create: `apps/api/src/test/forecast/recipe/recipe.service.test.ts`
 
@@ -492,10 +521,16 @@ const FG_PREFIX = "RCP-SVC-FG-";
 const RM_PREFIX = "RCP-SVC-RM-";
 
 async function cleanup() {
-  await prisma.finishGood.deleteMany({ where: { code: { startsWith: FG_PREFIX } } }); // cascades FGRecipe/Items
-  await prisma.rawMaterial.deleteMany({ where: { slug: { startsWith: RM_PREFIX.toLowerCase() } } });
+  await prisma.finishGood.deleteMany({
+    where: { code: { startsWith: FG_PREFIX } },
+  }); // cascades FGRecipe/Items
+  await prisma.rawMaterial.deleteMany({
+    where: { slug: { startsWith: RM_PREFIX.toLowerCase() } },
+  });
   await prisma.rawMatCategories.deleteMany({ where: { slug: "rcp-svc-cat" } });
-  await prisma.unit.deleteMany({ where: { slug: { in: ["rcp-svc-unit-fg", "rcp-svc-unit-rm"] } } });
+  await prisma.unit.deleteMany({
+    where: { slug: { in: ["rcp-svc-unit-fg", "rcp-svc-unit-rm"] } },
+  });
 }
 beforeEach(cleanup);
 afterEach(cleanup);
@@ -548,7 +583,9 @@ describe("recipeService.list", () => {
   test("excludes is_others FG", async () => {
     await createFG("OTH", true);
     const result = await recipeService.list({ search: FG_PREFIX });
-    expect(result.items.find((i) => i.fg_code === `${FG_PREFIX}OTH`)).toBeUndefined();
+    expect(
+      result.items.find((i) => i.fg_code === `${FG_PREFIX}OTH`),
+    ).toBeUndefined();
   });
 });
 
@@ -583,79 +620,105 @@ Expected: FAIL — `Cannot find module '.../recipe.service.js'`
 import prisma from "../../../../config/prisma.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
 import { NotFoundError, BadRequestError } from "../../../../lib/errors.js";
-import { isPrismaNotFoundError, isPrismaForeignKeyError } from "../../../../lib/prisma-errors.js";
+import {
+  isPrismaNotFoundError,
+  isPrismaForeignKeyError,
+} from "../../../../lib/prisma-errors.js";
 import type { Prisma } from "@prisma/client";
 import type { PaginatedResponse } from "../../../../types/index.js";
-import type { RequestFGRecipeDTO, ResponseFGRecipeDTO, QueryFGRecipeDTO } from "./recipe.schema.js";
+import type {
+  RequestFGRecipeDTO,
+  ResponseFGRecipeDTO,
+  QueryFGRecipeDTO,
+} from "./recipe.schema.js";
 
 const FG_RECIPE_INCLUDE = {
-    unit: true,
-    recipe: {
-        include: {
-            items: { include: { rm: { include: { unit: true } } } },
-        },
+  unit: true,
+  recipe: {
+    include: {
+      items: { include: { rm: { include: { unit: true } } } },
     },
+  },
 } satisfies Prisma.FinishGoodInclude;
 
-type FGWithRecipe = Prisma.FinishGoodGetPayload<{ include: typeof FG_RECIPE_INCLUDE }>;
+type FGWithRecipe = Prisma.FinishGoodGetPayload<{
+  include: typeof FG_RECIPE_INCLUDE;
+}>;
 
 const mapResponse = (fg: FGWithRecipe): ResponseFGRecipeDTO => ({
-    fg_slug: fg.slug,
-    fg_code: fg.code,
-    fg_name: fg.name,
-    fg_unit: fg.unit?.name ?? null,
-    description: fg.recipe?.description ?? null,
-    items: (fg.recipe?.items ?? []).map((item) => ({
-        rm_slug: item.rm.slug,
-        rm_name: item.rm.name,
-        rm_barcode: item.rm.barcode,
-        rm_unit: item.rm.unit?.name ?? null,
-        quantity: Number(item.quantity),
-        use_size_calc: item.use_size_calc,
-    })),
-    item_count: fg.recipe?.items.length ?? 0,
-    updated_by: fg.recipe?.updated_by ?? null,
-    updated_at: fg.recipe?.updated_at ?? fg.updated_at,
+  fg_slug: fg.slug,
+  fg_code: fg.code,
+  fg_name: fg.name,
+  fg_unit: fg.unit?.name ?? null,
+  description: fg.recipe?.description ?? null,
+  items: (fg.recipe?.items ?? []).map((item) => ({
+    rm_slug: item.rm.slug,
+    rm_name: item.rm.name,
+    rm_barcode: item.rm.barcode,
+    rm_unit: item.rm.unit?.name ?? null,
+    quantity: Number(item.quantity),
+    use_size_calc: item.use_size_calc,
+  })),
+  item_count: fg.recipe?.items.length ?? 0,
+  updated_by: fg.recipe?.updated_by ?? null,
+  updated_at: fg.recipe?.updated_at ?? fg.updated_at,
 });
 
 export const list = async (
-    query: QueryFGRecipeDTO,
+  query: QueryFGRecipeDTO,
 ): Promise<PaginatedResponse<ResponseFGRecipeDTO, QueryFGRecipeDTO>> => {
-    const { skip, take } = GetPagination(Number(query.page ?? 1), Number(query.take ?? 25));
+  const { skip, take } = GetPagination(
+    Number(query.page ?? 1),
+    Number(query.take ?? 25),
+  );
 
-    const where: Prisma.FinishGoodWhereInput = {
-        is_others: false,
-        deleted_at: null,
-        ...(query.search && {
-            OR: [
-                { name: { contains: query.search, mode: "insensitive" } },
-                { code: { contains: query.search, mode: "insensitive" } },
-            ],
-        }),
-    };
+  const where: Prisma.FinishGoodWhereInput = {
+    is_others: false,
+    deleted_at: null,
+    ...(query.search && {
+      OR: [
+        { name: { contains: query.search, mode: "insensitive" } },
+        { code: { contains: query.search, mode: "insensitive" } },
+      ],
+    }),
+  };
 
-    const sortBy = query.sortBy ?? "updated_at";
-    const sortOrder = query.sortOrder ?? "desc";
-    const orderBy: Prisma.FinishGoodOrderByWithRelationInput =
-        sortBy === "fg_name" ? { name: sortOrder }
-        : sortBy === "fg_code" ? { code: sortOrder }
+  const sortBy = query.sortBy ?? "updated_at";
+  const sortOrder = query.sortOrder ?? "desc";
+  const orderBy: Prisma.FinishGoodOrderByWithRelationInput =
+    sortBy === "fg_name"
+      ? { name: sortOrder }
+      : sortBy === "fg_code"
+        ? { code: sortOrder }
         : { recipe: { updated_at: sortOrder } };
 
-    const [rows, total] = await Promise.all([
-        prisma.finishGood.findMany({ where, skip, take, orderBy, include: FG_RECIPE_INCLUDE }),
-        prisma.finishGood.count({ where }),
-    ]);
+  const [rows, total] = await Promise.all([
+    prisma.finishGood.findMany({
+      where,
+      skip,
+      take,
+      orderBy,
+      include: FG_RECIPE_INCLUDE,
+    }),
+    prisma.finishGood.count({ where }),
+  ]);
 
-    return { items: rows.map(mapResponse), total, page: Number(query.page ?? 1), take, query };
+  return {
+    items: rows.map(mapResponse),
+    total,
+    page: Number(query.page ?? 1),
+    take,
+    query,
+  };
 };
 
 export const detail = async (fgSlug: string): Promise<ResponseFGRecipeDTO> => {
-    const fg = await prisma.finishGood.findFirst({
-        where: { slug: fgSlug, is_others: false, deleted_at: null },
-        include: FG_RECIPE_INCLUDE,
-    });
-    if (!fg) throw new NotFoundError("FG tidak ditemukan");
-    return mapResponse(fg);
+  const fg = await prisma.finishGood.findFirst({
+    where: { slug: fgSlug, is_others: false, deleted_at: null },
+    include: FG_RECIPE_INCLUDE,
+  });
+  if (!fg) throw new NotFoundError("FG tidak ditemukan");
+  return mapResponse(fg);
 };
 ```
 
@@ -680,6 +743,7 @@ git commit -m "feat(api): recipe service list/detail (FG-centric LEFT JOIN)"
 **REQUIRED SKILL:** `backend-service`, `backend-testing`
 
 **Files:**
+
 - Modify: `apps/api/src/modules/application/forecast/recipe/recipe.service.ts`
 - Modify: `apps/api/src/test/forecast/recipe/recipe.service.test.ts`
 
@@ -694,13 +758,17 @@ describe("recipeService.upsert", () => {
     const rm1 = await createRM("C1");
     const rm2 = await createRM("C2");
 
-    const result = await recipeService.upsert(fg.slug, {
-      description: "Resep C",
-      items: [
-        { rm_slug: rm1.slug, quantity: 2, use_size_calc: false },
-        { rm_slug: rm2.slug, quantity: 0.5, use_size_calc: true },
-      ],
-    }, ACTOR);
+    const result = await recipeService.upsert(
+      fg.slug,
+      {
+        description: "Resep C",
+        items: [
+          { rm_slug: rm1.slug, quantity: 2, use_size_calc: false },
+          { rm_slug: rm2.slug, quantity: 0.5, use_size_calc: true },
+        ],
+      },
+      ACTOR,
+    );
 
     expect(result.item_count).toBe(2);
     expect(result.description).toBe("Resep C");
@@ -712,8 +780,16 @@ describe("recipeService.upsert", () => {
     const rm1 = await createRM("D1");
     const rm2 = await createRM("D2");
 
-    await recipeService.upsert(fg.slug, { items: [{ rm_slug: rm1.slug, quantity: 1 }] }, ACTOR);
-    const second = await recipeService.upsert(fg.slug, { items: [{ rm_slug: rm2.slug, quantity: 3 }] }, ACTOR);
+    await recipeService.upsert(
+      fg.slug,
+      { items: [{ rm_slug: rm1.slug, quantity: 1 }] },
+      ACTOR,
+    );
+    const second = await recipeService.upsert(
+      fg.slug,
+      { items: [{ rm_slug: rm2.slug, quantity: 3 }] },
+      ACTOR,
+    );
 
     expect(second.item_count).toBe(1);
     expect(second.items[0]?.rm_slug).toBe(rm2.slug); // old item (rm1) is gone
@@ -722,24 +798,40 @@ describe("recipeService.upsert", () => {
   test("throws NotFoundError when FG missing or is_others", async () => {
     const rm = await createRM("E1");
     await expect(
-      recipeService.upsert("missing-fg", { items: [{ rm_slug: rm.slug, quantity: 1 }] }, ACTOR),
+      recipeService.upsert(
+        "missing-fg",
+        { items: [{ rm_slug: rm.slug, quantity: 1 }] },
+        ACTOR,
+      ),
     ).rejects.toThrow();
 
     const fgOthers = await createFG("E-OTH", true);
     await expect(
-      recipeService.upsert(fgOthers.slug, { items: [{ rm_slug: rm.slug, quantity: 1 }] }, ACTOR),
+      recipeService.upsert(
+        fgOthers.slug,
+        { items: [{ rm_slug: rm.slug, quantity: 1 }] },
+        ACTOR,
+      ),
     ).rejects.toThrow();
   });
 
   test("throws BadRequestError when an rm_slug is missing or is_others", async () => {
     const fg = await createFG("F");
     await expect(
-      recipeService.upsert(fg.slug, { items: [{ rm_slug: "does-not-exist", quantity: 1 }] }, ACTOR),
+      recipeService.upsert(
+        fg.slug,
+        { items: [{ rm_slug: "does-not-exist", quantity: 1 }] },
+        ACTOR,
+      ),
     ).rejects.toThrow();
 
     const rmOthers = await createRM("F-OTH", true);
     await expect(
-      recipeService.upsert(fg.slug, { items: [{ rm_slug: rmOthers.slug, quantity: 1 }] }, ACTOR),
+      recipeService.upsert(
+        fg.slug,
+        { items: [{ rm_slug: rmOthers.slug, quantity: 1 }] },
+        ACTOR,
+      ),
     ).rejects.toThrow();
   });
 
@@ -749,8 +841,16 @@ describe("recipeService.upsert", () => {
     const rmB = await createRM("G2");
 
     const [r1, r2] = await Promise.all([
-      recipeService.upsert(fg.slug, { items: [{ rm_slug: rmA.slug, quantity: 1 }] }, ACTOR),
-      recipeService.upsert(fg.slug, { items: [{ rm_slug: rmB.slug, quantity: 2 }] }, ACTOR),
+      recipeService.upsert(
+        fg.slug,
+        { items: [{ rm_slug: rmA.slug, quantity: 1 }] },
+        ACTOR,
+      ),
+      recipeService.upsert(
+        fg.slug,
+        { items: [{ rm_slug: rmB.slug, quantity: 2 }] },
+        ACTOR,
+      ),
     ]);
 
     expect(r1.item_count).toBe(1);
@@ -772,54 +872,65 @@ Append to `recipe.service.ts`:
 
 ```ts
 export const upsert = async (
-    fgSlug: string,
-    data: RequestFGRecipeDTO,
-    actorEmail: string,
+  fgSlug: string,
+  data: RequestFGRecipeDTO,
+  actorEmail: string,
 ): Promise<ResponseFGRecipeDTO> => {
-    const fg = await prisma.finishGood.findFirst({
-        where: { slug: fgSlug, is_others: false, deleted_at: null },
-        select: { id: true },
+  const fg = await prisma.finishGood.findFirst({
+    where: { slug: fgSlug, is_others: false, deleted_at: null },
+    select: { id: true },
+  });
+  if (!fg) throw new NotFoundError("FG tidak ditemukan");
+
+  const rmSlugs = data.items.map((i) => i.rm_slug);
+  const rms = await prisma.rawMaterial.findMany({
+    where: { slug: { in: rmSlugs }, is_others: false, deleted_at: null },
+    select: { id: true, slug: true },
+  });
+  if (rms.length !== new Set(rmSlugs).size) {
+    throw new BadRequestError(
+      "Satu atau lebih bahan baku tidak ditemukan atau tidak valid",
+    );
+  }
+  const rmIdBySlug = new Map(rms.map((r) => [r.slug, r.id]));
+
+  try {
+    await prisma.$transaction(async (tx) => {
+      await tx.fGRecipe.upsert({
+        where: { fg_id: fg.id },
+        create: {
+          fg_id: fg.id,
+          description: data.description ?? null,
+          updated_by: actorEmail,
+        },
+        update: {
+          description: data.description ?? null,
+          updated_by: actorEmail,
+        },
+      });
+      await tx.fGRecipeItem.deleteMany({ where: { fg_id: fg.id } });
+      await tx.fGRecipeItem.createMany({
+        data: data.items.map((item) => ({
+          fg_id: fg.id,
+          rm_id: rmIdBySlug.get(item.rm_slug)!,
+          quantity: item.quantity,
+          use_size_calc: item.use_size_calc ?? false,
+        })),
+      });
     });
-    if (!fg) throw new NotFoundError("FG tidak ditemukan");
-
-    const rmSlugs = data.items.map((i) => i.rm_slug);
-    const rms = await prisma.rawMaterial.findMany({
-        where: { slug: { in: rmSlugs }, is_others: false, deleted_at: null },
-        select: { id: true, slug: true },
-    });
-    if (rms.length !== new Set(rmSlugs).size) {
-        throw new BadRequestError("Satu atau lebih bahan baku tidak ditemukan atau tidak valid");
+  } catch (err) {
+    // Rare TOCTOU: an RM in rmIdBySlug got deleted between the lookup above and this
+    // transaction committing. Map it to the same 400 as an unknown rm_slug instead of
+    // leaking a raw FK constraint error.
+    if (isPrismaForeignKeyError(err)) {
+      throw new BadRequestError(
+        "Satu atau lebih bahan baku tidak ditemukan atau tidak valid",
+      );
     }
-    const rmIdBySlug = new Map(rms.map((r) => [r.slug, r.id]));
+    throw err;
+  }
 
-    try {
-        await prisma.$transaction(async (tx) => {
-            await tx.fGRecipe.upsert({
-                where: { fg_id: fg.id },
-                create: { fg_id: fg.id, description: data.description ?? null, updated_by: actorEmail },
-                update: { description: data.description ?? null, updated_by: actorEmail },
-            });
-            await tx.fGRecipeItem.deleteMany({ where: { fg_id: fg.id } });
-            await tx.fGRecipeItem.createMany({
-                data: data.items.map((item) => ({
-                    fg_id: fg.id,
-                    rm_id: rmIdBySlug.get(item.rm_slug)!,
-                    quantity: item.quantity,
-                    use_size_calc: item.use_size_calc ?? false,
-                })),
-            });
-        });
-    } catch (err) {
-        // Rare TOCTOU: an RM in rmIdBySlug got deleted between the lookup above and this
-        // transaction committing. Map it to the same 400 as an unknown rm_slug instead of
-        // leaking a raw FK constraint error.
-        if (isPrismaForeignKeyError(err)) {
-            throw new BadRequestError("Satu atau lebih bahan baku tidak ditemukan atau tidak valid");
-        }
-        throw err;
-    }
-
-    return detail(fgSlug);
+  return detail(fgSlug);
 };
 ```
 
@@ -849,6 +960,7 @@ git commit -m "feat(api): recipe service upsert (create-or-full-replace)"
 **REQUIRED SKILL:** `backend-service`, `backend-testing`
 
 **Files:**
+
 - Modify: `apps/api/src/modules/application/forecast/recipe/recipe.service.ts`
 - Modify: `apps/api/src/test/forecast/recipe/recipe.service.test.ts`
 
@@ -861,7 +973,11 @@ describe("recipeService.destroy", () => {
   test("deletes the recipe and cascades items", async () => {
     const fg = await createFG("H");
     const rm = await createRM("H1");
-    await recipeService.upsert(fg.slug, { items: [{ rm_slug: rm.slug, quantity: 1 }] }, ACTOR);
+    await recipeService.upsert(
+      fg.slug,
+      { items: [{ rm_slug: rm.slug, quantity: 1 }] },
+      ACTOR,
+    );
 
     const result = await recipeService.destroy(fg.slug);
     expect(result.message).toBeTruthy();
@@ -876,7 +992,9 @@ describe("recipeService.destroy", () => {
   });
 
   test("throws NotFoundError when FG slug does not exist", async () => {
-    await expect(recipeService.destroy("does-not-exist-slug")).rejects.toThrow();
+    await expect(
+      recipeService.destroy("does-not-exist-slug"),
+    ).rejects.toThrow();
   });
 });
 ```
@@ -892,15 +1010,19 @@ Append to `recipe.service.ts`:
 
 ```ts
 export const destroy = async (fgSlug: string): Promise<{ message: string }> => {
-    const fg = await prisma.finishGood.findFirst({ where: { slug: fgSlug }, select: { id: true } });
-    if (!fg) throw new NotFoundError("FG tidak ditemukan");
-    try {
-        await prisma.fGRecipe.delete({ where: { fg_id: fg.id } }); // cascade → FGRecipeItem
-    } catch (err) {
-        if (isPrismaNotFoundError(err)) throw new NotFoundError("Resep belum ada utk FG ini");
-        throw err;
-    }
-    return { message: "Resep berhasil dihapus" };
+  const fg = await prisma.finishGood.findFirst({
+    where: { slug: fgSlug },
+    select: { id: true },
+  });
+  if (!fg) throw new NotFoundError("FG tidak ditemukan");
+  try {
+    await prisma.fGRecipe.delete({ where: { fg_id: fg.id } }); // cascade → FGRecipeItem
+  } catch (err) {
+    if (isPrismaNotFoundError(err))
+      throw new NotFoundError("Resep belum ada utk FG ini");
+    throw err;
+  }
+  return { message: "Resep berhasil dihapus" };
 };
 ```
 
@@ -923,6 +1045,7 @@ git commit -m "feat(api): recipe service destroy"
 **REQUIRED SKILL:** `backend-controller-routes`
 
 **Files:**
+
 - Create: `apps/api/src/modules/application/forecast/recipe/recipe.controller.ts`
 - Create: `apps/api/src/modules/application/forecast/recipe/recipe.route.ts`
 - Modify: `apps/api/src/modules/application/forecast/forecast.route.ts`
@@ -936,33 +1059,37 @@ import { sendSuccess } from "../../../../lib/api.response.js";
 import { getValidated } from "../../../../lib/validator.js";
 import { logActivity } from "../../../../lib/activity-logger.js";
 import * as recipeService from "./recipe.service.js";
-import type { RequestFGRecipeDTO, QueryFGRecipeDTO, ParamFGRecipeDTO } from "./recipe.schema.js";
+import type {
+  RequestFGRecipeDTO,
+  QueryFGRecipeDTO,
+  ParamFGRecipeDTO,
+} from "./recipe.schema.js";
 import type { RequestUser } from "../../../../types/index.js";
 
 export const listHandler = async (c: Context) => {
-    const query = getValidated<QueryFGRecipeDTO>(c, "query");
-    return sendSuccess(c, await recipeService.list(query), 200);
+  const query = getValidated<QueryFGRecipeDTO>(c, "query");
+  return sendSuccess(c, await recipeService.list(query), 200);
 };
 
 export const detailHandler = async (c: Context) => {
-    const { fg_slug } = getValidated<ParamFGRecipeDTO>(c, "param");
-    return sendSuccess(c, await recipeService.detail(fg_slug), 200);
+  const { fg_slug } = getValidated<ParamFGRecipeDTO>(c, "param");
+  return sendSuccess(c, await recipeService.detail(fg_slug), 200);
 };
 
 export const upsertHandler = async (c: Context) => {
-    const { fg_slug } = getValidated<ParamFGRecipeDTO>(c, "param");
-    const body        = getValidated<RequestFGRecipeDTO>(c, "json");
-    const actorEmail  = (c.get("user") as RequestUser).email;
-    const data = await recipeService.upsert(fg_slug, body, actorEmail);
-    await logActivity(c, "UPDATE", `Updated recipe for FG ${fg_slug}`);
-    return sendSuccess(c, data, 200);
+  const { fg_slug } = getValidated<ParamFGRecipeDTO>(c, "param");
+  const body = getValidated<RequestFGRecipeDTO>(c, "json");
+  const actorEmail = (c.get("user") as RequestUser).email;
+  const data = await recipeService.upsert(fg_slug, body, actorEmail);
+  await logActivity(c, "UPDATE", `Updated recipe for FG ${fg_slug}`);
+  return sendSuccess(c, data, 200);
 };
 
 export const deleteHandler = async (c: Context) => {
-    const { fg_slug } = getValidated<ParamFGRecipeDTO>(c, "param");
-    const data = await recipeService.destroy(fg_slug);
-    await logActivity(c, "DELETE", `Deleted recipe for FG ${fg_slug}`);
-    return sendSuccess(c, data, 200);
+  const { fg_slug } = getValidated<ParamFGRecipeDTO>(c, "param");
+  const data = await recipeService.destroy(fg_slug);
+  await logActivity(c, "DELETE", `Deleted recipe for FG ${fg_slug}`);
+  return sendSuccess(c, data, 200);
 };
 ```
 
@@ -974,35 +1101,44 @@ import { Hono } from "hono";
 import { requirePerm } from "../../../../middleware/permission.js";
 import { validate } from "../../../../lib/validator.js";
 import {
-    RequestFGRecipeSchema,
-    QueryFGRecipeSchema,
-    ParamFGRecipeSchema,
+  RequestFGRecipeSchema,
+  QueryFGRecipeSchema,
+  ParamFGRecipeSchema,
 } from "@erp/shared/forecast/recipe/recipe.schema";
-import { listHandler, detailHandler, upsertHandler, deleteHandler } from "./recipe.controller.js";
+import {
+  listHandler,
+  detailHandler,
+  upsertHandler,
+  deleteHandler,
+} from "./recipe.controller.js";
 import type { RequestUser } from "../../../../types/index.js";
 
 const recipeRoute = new Hono<{ Variables: { user: RequestUser } }>();
 
-recipeRoute.get("/",
-    requirePerm("forecast:recipe:read"),
-    validate("query", QueryFGRecipeSchema),
-    listHandler,
+recipeRoute.get(
+  "/",
+  requirePerm("forecast:recipe:read"),
+  validate("query", QueryFGRecipeSchema),
+  listHandler,
 );
-recipeRoute.get("/:fg_slug",
-    requirePerm("forecast:recipe:read"),
-    validate("param", ParamFGRecipeSchema),
-    detailHandler,
+recipeRoute.get(
+  "/:fg_slug",
+  requirePerm("forecast:recipe:read"),
+  validate("param", ParamFGRecipeSchema),
+  detailHandler,
 );
-recipeRoute.put("/:fg_slug",
-    requirePerm("forecast:recipe:write"),
-    validate("param", ParamFGRecipeSchema),
-    validate("json", RequestFGRecipeSchema),
-    upsertHandler,
+recipeRoute.put(
+  "/:fg_slug",
+  requirePerm("forecast:recipe:write"),
+  validate("param", ParamFGRecipeSchema),
+  validate("json", RequestFGRecipeSchema),
+  upsertHandler,
 );
-recipeRoute.delete("/:fg_slug",
-    requirePerm("forecast:recipe:write"),
-    validate("param", ParamFGRecipeSchema),
-    deleteHandler,
+recipeRoute.delete(
+  "/:fg_slug",
+  requirePerm("forecast:recipe:write"),
+  validate("param", ParamFGRecipeSchema),
+  deleteHandler,
 );
 
 export default recipeRoute;
@@ -1041,13 +1177,21 @@ git commit -m "feat(api): recipe controller + routes, mount /forecast/recipe"
 **REQUIRED SKILL:** `backend-testing`
 
 **Files:**
+
 - Create: `apps/api/src/test/forecast/recipe/recipe.routes.test.ts`
 
 - [ ] **Step 1: Write the tests**
 
 ```ts
 // apps/api/src/test/forecast/recipe/recipe.routes.test.ts
-import { afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  test,
+} from "bun:test";
 import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
 import { encryptAccess } from "../../../lib/paseto.js";
@@ -1060,163 +1204,201 @@ let superToken: string;
 let noPermToken: string;
 
 beforeAll(async () => {
-    superToken = await encryptAccess({
-        sub: TEST_SUPERADMIN_ID, role: "superadmin", perms: ["forecast:recipe:read", "forecast:recipe:write"],
-        is_system: true, email: "superadmin@test.local",
-    });
-    noPermToken = await encryptAccess({
-        sub: TEST_STAFF_ID, role: "staff", perms: [], is_system: false, email: "staff@test.local",
-    });
+  superToken = await encryptAccess({
+    sub: TEST_SUPERADMIN_ID,
+    role: "superadmin",
+    perms: ["forecast:recipe:read", "forecast:recipe:write"],
+    is_system: true,
+    email: "superadmin@test.local",
+  });
+  noPermToken = await encryptAccess({
+    sub: TEST_STAFF_ID,
+    role: "staff",
+    perms: [],
+    is_system: false,
+    email: "staff@test.local",
+  });
 });
 
 async function cleanup() {
-    await prisma.finishGood.deleteMany({ where: { code: { startsWith: FG_PREFIX } } });
-    await prisma.rawMaterial.deleteMany({ where: { slug: { startsWith: RM_PREFIX.toLowerCase() } } });
-    await prisma.rawMatCategories.deleteMany({ where: { slug: "rcp-rt-cat" } });
-    await prisma.unit.deleteMany({ where: { slug: "rcp-rt-unit-rm" } });
+  await prisma.finishGood.deleteMany({
+    where: { code: { startsWith: FG_PREFIX } },
+  });
+  await prisma.rawMaterial.deleteMany({
+    where: { slug: { startsWith: RM_PREFIX.toLowerCase() } },
+  });
+  await prisma.rawMatCategories.deleteMany({ where: { slug: "rcp-rt-cat" } });
+  await prisma.unit.deleteMany({ where: { slug: "rcp-rt-unit-rm" } });
 }
 beforeEach(cleanup);
 afterEach(cleanup);
 
 async function createFG(suffix: string) {
-    return prisma.finishGood.create({
-        data: {
-            code: `${FG_PREFIX}${suffix}`,
-            slug: `${FG_PREFIX}${suffix}`.toLowerCase(),
-            name: `Recipe Route FG ${suffix}`,
-            updated_by: "seed@test.local",
-        },
-    });
+  return prisma.finishGood.create({
+    data: {
+      code: `${FG_PREFIX}${suffix}`,
+      slug: `${FG_PREFIX}${suffix}`.toLowerCase(),
+      name: `Recipe Route FG ${suffix}`,
+      updated_by: "seed@test.local",
+    },
+  });
 }
 
 async function createRM(suffix: string) {
-    const unit = await prisma.unit.upsert({
-        where: { slug: "rcp-rt-unit-rm" }, create: { name: "RCP-RT-Unit-RM", slug: "rcp-rt-unit-rm" }, update: {},
-    });
-    const cat = await prisma.rawMatCategories.upsert({
-        where: { slug: "rcp-rt-cat" }, create: { name: "RCP-RT-Cat", slug: "rcp-rt-cat" }, update: {},
-    });
-    return prisma.rawMaterial.create({
-        data: {
-            name: `Recipe Route RM ${suffix}`, slug: `${RM_PREFIX}${suffix}`.toLowerCase(),
-            unit_id: unit.id, raw_mat_categories_id: cat.id, updated_by: "seed@test.local",
-        },
-    });
+  const unit = await prisma.unit.upsert({
+    where: { slug: "rcp-rt-unit-rm" },
+    create: { name: "RCP-RT-Unit-RM", slug: "rcp-rt-unit-rm" },
+    update: {},
+  });
+  const cat = await prisma.rawMatCategories.upsert({
+    where: { slug: "rcp-rt-cat" },
+    create: { name: "RCP-RT-Cat", slug: "rcp-rt-cat" },
+    update: {},
+  });
+  return prisma.rawMaterial.create({
+    data: {
+      name: `Recipe Route RM ${suffix}`,
+      slug: `${RM_PREFIX}${suffix}`.toLowerCase(),
+      unit_id: unit.id,
+      raw_mat_categories_id: cat.id,
+      updated_by: "seed@test.local",
+    },
+  });
 }
 
 describe("GET /api/app/forecast/recipe", () => {
-    test("401/403 without forecast:recipe:read", async () => {
-        const res = await app.request("/api/app/forecast/recipe", {
-            headers: { Authorization: `Bearer ${noPermToken}` },
-        });
-        expect([401, 403]).toContain(res.status);
+  test("401/403 without forecast:recipe:read", async () => {
+    const res = await app.request("/api/app/forecast/recipe", {
+      headers: { Authorization: `Bearer ${noPermToken}` },
     });
+    expect([401, 403]).toContain(res.status);
+  });
 
-    test("200 with perm", async () => {
-        const res = await app.request("/api/app/forecast/recipe", {
-            headers: { Authorization: `Bearer ${superToken}` },
-        });
-        expect(res.status).toBe(200);
-        const body = await res.json();
-        expect(Array.isArray(body.data.items)).toBe(true);
+  test("200 with perm", async () => {
+    const res = await app.request("/api/app/forecast/recipe", {
+      headers: { Authorization: `Bearer ${superToken}` },
     });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(Array.isArray(body.data.items)).toBe(true);
+  });
 });
 
 describe("GET /api/app/forecast/recipe/:fg_slug", () => {
-    test("200, item_count 0 for FG with no recipe", async () => {
-        const fg = await createFG("A");
-        const res = await app.request(`/api/app/forecast/recipe/${fg.slug}`, {
-            headers: { Authorization: `Bearer ${superToken}` },
-        });
-        expect(res.status).toBe(200);
-        const body = await res.json();
-        expect(body.data.item_count).toBe(0);
+  test("200, item_count 0 for FG with no recipe", async () => {
+    const fg = await createFG("A");
+    const res = await app.request(`/api/app/forecast/recipe/${fg.slug}`, {
+      headers: { Authorization: `Bearer ${superToken}` },
     });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.data.item_count).toBe(0);
+  });
 
-    test("404 for unknown slug", async () => {
-        const res = await app.request("/api/app/forecast/recipe/does-not-exist", {
-            headers: { Authorization: `Bearer ${superToken}` },
-        });
-        expect(res.status).toBe(404);
+  test("404 for unknown slug", async () => {
+    const res = await app.request("/api/app/forecast/recipe/does-not-exist", {
+      headers: { Authorization: `Bearer ${superToken}` },
     });
+    expect(res.status).toBe(404);
+  });
 });
 
 describe("PUT /api/app/forecast/recipe/:fg_slug", () => {
-    test("401/403 without forecast:recipe:write", async () => {
-        const fg = await createFG("B");
-        const res = await app.request(`/api/app/forecast/recipe/${fg.slug}`, {
-            method: "PUT",
-            headers: { Authorization: `Bearer ${noPermToken}`, "Content-Type": "application/json" },
-            body: JSON.stringify({ items: [] }),
-        });
-        expect([401, 403]).toContain(res.status);
+  test("401/403 without forecast:recipe:write", async () => {
+    const fg = await createFG("B");
+    const res = await app.request(`/api/app/forecast/recipe/${fg.slug}`, {
+      method: "PUT",
+      headers: {
+        Authorization: `Bearer ${noPermToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ items: [] }),
     });
+    expect([401, 403]).toContain(res.status);
+  });
 
-    test("400 on empty items", async () => {
-        const fg = await createFG("C");
-        const res = await app.request(`/api/app/forecast/recipe/${fg.slug}`, {
-            method: "PUT",
-            headers: { Authorization: `Bearer ${superToken}`, "Content-Type": "application/json" },
-            body: JSON.stringify({ items: [] }),
-        });
-        expect(res.status).toBe(400);
+  test("400 on empty items", async () => {
+    const fg = await createFG("C");
+    const res = await app.request(`/api/app/forecast/recipe/${fg.slug}`, {
+      method: "PUT",
+      headers: {
+        Authorization: `Bearer ${superToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ items: [] }),
     });
+    expect(res.status).toBe(400);
+  });
 
-    test("400 on duplicate rm_slug in payload", async () => {
-        const fg = await createFG("D");
-        const rm = await createRM("D1");
-        const res = await app.request(`/api/app/forecast/recipe/${fg.slug}`, {
-            method: "PUT",
-            headers: { Authorization: `Bearer ${superToken}`, "Content-Type": "application/json" },
-            body: JSON.stringify({ items: [{ rm_slug: rm.slug, quantity: 1 }, { rm_slug: rm.slug, quantity: 2 }] }),
-        });
-        expect(res.status).toBe(400);
+  test("400 on duplicate rm_slug in payload", async () => {
+    const fg = await createFG("D");
+    const rm = await createRM("D1");
+    const res = await app.request(`/api/app/forecast/recipe/${fg.slug}`, {
+      method: "PUT",
+      headers: {
+        Authorization: `Bearer ${superToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        items: [
+          { rm_slug: rm.slug, quantity: 1 },
+          { rm_slug: rm.slug, quantity: 2 },
+        ],
+      }),
     });
+    expect(res.status).toBe(400);
+  });
 
-    test("200 on valid payload, persists and logs activity", async () => {
-        const fg = await createFG("E");
-        const rm = await createRM("E1");
-        const res = await app.request(`/api/app/forecast/recipe/${fg.slug}`, {
-            method: "PUT",
-            headers: { Authorization: `Bearer ${superToken}`, "Content-Type": "application/json" },
-            body: JSON.stringify({ items: [{ rm_slug: rm.slug, quantity: 2.5 }] }),
-        });
-        expect(res.status).toBe(200);
-        const body = await res.json();
-        expect(body.data.item_count).toBe(1);
-
-        const log = await prisma.loggingActivity.findFirst({
-            where: { activity: "UPDATE", description: { contains: fg.slug } },
-            orderBy: { created_at: "desc" },
-        });
-        expect(log).not.toBeNull();
+  test("200 on valid payload, persists and logs activity", async () => {
+    const fg = await createFG("E");
+    const rm = await createRM("E1");
+    const res = await app.request(`/api/app/forecast/recipe/${fg.slug}`, {
+      method: "PUT",
+      headers: {
+        Authorization: `Bearer ${superToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ items: [{ rm_slug: rm.slug, quantity: 2.5 }] }),
     });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.data.item_count).toBe(1);
+
+    const log = await prisma.loggingActivity.findFirst({
+      where: { activity: "UPDATE", description: { contains: fg.slug } },
+      orderBy: { created_at: "desc" },
+    });
+    expect(log).not.toBeNull();
+  });
 });
 
 describe("DELETE /api/app/forecast/recipe/:fg_slug", () => {
-    test("404 when no recipe exists", async () => {
-        const fg = await createFG("F");
-        const res = await app.request(`/api/app/forecast/recipe/${fg.slug}`, {
-            method: "DELETE",
-            headers: { Authorization: `Bearer ${superToken}` },
-        });
-        expect(res.status).toBe(404);
+  test("404 when no recipe exists", async () => {
+    const fg = await createFG("F");
+    const res = await app.request(`/api/app/forecast/recipe/${fg.slug}`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${superToken}` },
     });
+    expect(res.status).toBe(404);
+  });
 
-    test("200 when recipe exists", async () => {
-        const fg = await createFG("G");
-        const rm = await createRM("G1");
-        await app.request(`/api/app/forecast/recipe/${fg.slug}`, {
-            method: "PUT",
-            headers: { Authorization: `Bearer ${superToken}`, "Content-Type": "application/json" },
-            body: JSON.stringify({ items: [{ rm_slug: rm.slug, quantity: 1 }] }),
-        });
-        const res = await app.request(`/api/app/forecast/recipe/${fg.slug}`, {
-            method: "DELETE",
-            headers: { Authorization: `Bearer ${superToken}` },
-        });
-        expect(res.status).toBe(200);
+  test("200 when recipe exists", async () => {
+    const fg = await createFG("G");
+    const rm = await createRM("G1");
+    await app.request(`/api/app/forecast/recipe/${fg.slug}`, {
+      method: "PUT",
+      headers: {
+        Authorization: `Bearer ${superToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ items: [{ rm_slug: rm.slug, quantity: 1 }] }),
     });
+    const res = await app.request(`/api/app/forecast/recipe/${fg.slug}`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${superToken}` },
+    });
+    expect(res.status).toBe(200);
+  });
 });
 ```
 
@@ -1250,19 +1432,21 @@ Scope: `apps/api/src/modules/application/forecast/recipe/**`. Check specifically
 git add -A
 git commit -m "fix(api): address backend-security-review findings for recipe module"
 ```
+
 (Skip this commit if the review finds nothing — expected outcome given Tasks 5–9 already built these guards in.)
 
 ---
 
 # Frontend Track
 
-*(Runs in parallel with the Backend Track — starts right after Task 2, does not wait on Task 3 or any other BE task.)*
+_(Runs in parallel with the Backend Track — starts right after Task 2, does not wait on Task 3 or any other BE task.)_
 
 ## Task 11: Relocate `RmPicker`
 
 **REQUIRED SKILL:** `frontend-ui-design`, `frontend-type-safety`
 
 **Files:**
+
 - Create: `apps/web/src/features/inventory/rm/components/rm-picker.tsx`
 - Delete: `apps/web/src/features/inventory/issuance/rm/components/form/rm-picker.tsx`
 - Modify: the file(s) that import the old path (find via grep in Step 1)
@@ -1283,104 +1467,126 @@ import { useQuery } from "@tanstack/react-query";
 import { ChevronsUpDown, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
-    Command,
-    CommandEmpty,
-    CommandGroup,
-    CommandInput,
-    CommandItem,
-    CommandList,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
 } from "@/components/ui/command";
 import { useDebounce } from "@/shared/hooks";
 import { inventoryRmQueries } from "@/features/inventory/rm/rm.queries";
 import type { ResponseRMDTO } from "@erp/shared/inventory/rm/rm.schema";
 
 interface Props {
-    value: string;
-    onChange: (slug: string) => void;
-    placeholder?: string;
-    disabled?: boolean;
-    excludeOthers?: boolean;
-    excludeSlugs?: string[];
+  value: string;
+  onChange: (slug: string) => void;
+  placeholder?: string;
+  disabled?: boolean;
+  excludeOthers?: boolean;
+  excludeSlugs?: string[];
 }
 
 export function RmPicker({
-    value, onChange, placeholder = "Pilih material RM", disabled,
-    excludeOthers = true, excludeSlugs = [],
+  value,
+  onChange,
+  placeholder = "Pilih material RM",
+  disabled,
+  excludeOthers = true,
+  excludeSlugs = [],
 }: Props) {
-    const [open, setOpen] = useState(false);
-    const [searchInput, setSearchInput] = useState("");
-    const debounced = useDebounce(searchInput, 400);
+  const [open, setOpen] = useState(false);
+  const [searchInput, setSearchInput] = useState("");
+  const debounced = useDebounce(searchInput, 400);
 
-    const { data, isLoading } = useQuery(
-        inventoryRmQueries.list({
-            search: debounced || undefined, take: 50, sortBy: "name", sortOrder: "asc", page: 1,
-            is_others: excludeOthers ? false : undefined,
-        }),
-    );
+  const { data, isLoading } = useQuery(
+    inventoryRmQueries.list({
+      search: debounced || undefined,
+      take: 50,
+      sortBy: "name",
+      sortOrder: "asc",
+      page: 1,
+      is_others: excludeOthers ? false : undefined,
+    }),
+  );
 
-    const items = (data?.items ?? []).filter((f) => !excludeSlugs.includes(f.slug));
-    const selected = items.find((f) => f.slug === value) as ResponseRMDTO | undefined;
-    const display = selected ? `${selected.barcode} — ${selected.name}` : value || undefined;
+  const items = (data?.items ?? []).filter(
+    (f) => !excludeSlugs.includes(f.slug),
+  );
+  const selected = items.find((f) => f.slug === value) as
+    | ResponseRMDTO
+    | undefined;
+  const display = selected
+    ? `${selected.barcode} — ${selected.name}`
+    : value || undefined;
 
-    return (
-        <Popover open={open} onOpenChange={setOpen}>
-            <PopoverTrigger asChild>
-                <Button
-                    variant="outline"
-                    type="button"
-                    disabled={disabled}
-                    className="w-full justify-start text-left font-medium h-9 px-3 text-xs border-border bg-card hover:bg-muted shadow-none"
-                >
-                    <ChevronsUpDown className="mr-2 h-3.5 w-3.5 text-muted-foreground shrink-0" />
-                    <span className={cn("truncate", !display && "text-muted-foreground")}>
-                        {display ?? placeholder}
-                    </span>
-                </Button>
-            </PopoverTrigger>
-            <PopoverContent className="w-80 p-0" align="start">
-                <Command shouldFilter={false}>
-                    <CommandInput
-                        placeholder="Cari barcode atau nama..."
-                        value={searchInput}
-                        onValueChange={setSearchInput}
-                    />
-                    <CommandList className="max-h-64">
-                        {isLoading && (
-                            <div className="flex items-center justify-center py-6">
-                                <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
-                            </div>
-                        )}
-                        {!isLoading && items.length === 0 && <CommandEmpty />}
-                        {!isLoading && items.length > 0 && (
-                            <CommandGroup>
-                                {items.map((f) => (
-                                    <CommandItem
-                                        key={f.slug}
-                                        value={f.slug}
-                                        onSelect={() => {
-                                            onChange(f.slug);
-                                            setOpen(false);
-                                        }}
-                                    >
-                                        <div className="flex flex-col">
-                                            <span className="text-xs font-bold text-foreground">{f.barcode} — {f.name}</span>
-                                            <span className="text-[9px] text-muted-foreground font-mono">{f.slug}</span>
-                                        </div>
-                                    </CommandItem>
-                                ))}
-                            </CommandGroup>
-                        )}
-                    </CommandList>
-                </Command>
-            </PopoverContent>
-        </Popover>
-    );
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button
+          variant="outline"
+          type="button"
+          disabled={disabled}
+          className="w-full justify-start text-left font-medium h-9 px-3 text-xs border-border bg-card hover:bg-muted shadow-none"
+        >
+          <ChevronsUpDown className="mr-2 h-3.5 w-3.5 text-muted-foreground shrink-0" />
+          <span className={cn("truncate", !display && "text-muted-foreground")}>
+            {display ?? placeholder}
+          </span>
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent className="w-80 p-0" align="start">
+        <Command shouldFilter={false}>
+          <CommandInput
+            placeholder="Cari barcode atau nama..."
+            value={searchInput}
+            onValueChange={setSearchInput}
+          />
+          <CommandList className="max-h-64">
+            {isLoading && (
+              <div className="flex items-center justify-center py-6">
+                <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+              </div>
+            )}
+            {!isLoading && items.length === 0 && <CommandEmpty />}
+            {!isLoading && items.length > 0 && (
+              <CommandGroup>
+                {items.map((f) => (
+                  <CommandItem
+                    key={f.slug}
+                    value={f.slug}
+                    onSelect={() => {
+                      onChange(f.slug);
+                      setOpen(false);
+                    }}
+                  >
+                    <div className="flex flex-col">
+                      <span className="text-xs font-bold text-foreground">
+                        {f.barcode} — {f.name}
+                      </span>
+                      <span className="text-[9px] text-muted-foreground font-mono">
+                        {f.slug}
+                      </span>
+                    </div>
+                  </CommandItem>
+                ))}
+              </CommandGroup>
+            )}
+          </CommandList>
+        </Command>
+      </PopoverContent>
+    </Popover>
+  );
 }
 ```
 
-Note: the original had a bare `is_others: true` in its query — the relocated version defaults `excludeOthers: true` → `is_others: false`, which is the *intended* filter for both consumers (issuance and this module both operate on real, non-`is_others` RM). If the issuance consumer specifically relied on the old (likely-unintended) `is_others: true` value, that surfaces as a behavior change — check the issuance form's expected RM set in Step 5's manual verification and pass `excludeOthers={false}` there only if issuance genuinely needs `is_others` RM included.
+Note: the original had a bare `is_others: true` in its query — the relocated version defaults `excludeOthers: true` → `is_others: false`, which is the _intended_ filter for both consumers (issuance and this module both operate on real, non-`is_others` RM). If the issuance consumer specifically relied on the old (likely-unintended) `is_others: true` value, that surfaces as a behavior change — check the issuance form's expected RM set in Step 5's manual verification and pass `excludeOthers={false}` there only if issuance genuinely needs `is_others` RM included.
 
 - [ ] **Step 3: Delete the old file**
 
@@ -1391,10 +1597,13 @@ git rm apps/web/src/features/inventory/issuance/rm/components/form/rm-picker.tsx
 - [ ] **Step 4: Update every consumer found in Step 1**
 
 For each file, change:
+
 ```ts
 import { RmPicker } from "@/features/inventory/issuance/rm/components/form/rm-picker";
 ```
+
 to:
+
 ```ts
 import { RmPicker } from "@/features/inventory/rm/components/rm-picker";
 ```
@@ -1409,45 +1618,55 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { RmPicker } from "@/features/inventory/rm/components/rm-picker";
 
 vi.mock("@/features/inventory/rm/rm.queries", () => ({
-    inventoryRmQueries: {
-        list: (params: unknown) => ({ queryKey: ["rm", params], queryFn: async () => ({
-            items: [
-                { slug: "rm-a", name: "RM A", barcode: "BC-A" },
-                { slug: "rm-b", name: "RM B", barcode: "BC-B" },
-            ],
-            total: 2, page: 1, take: 50, query: params,
-        }) }),
-    },
+  inventoryRmQueries: {
+    list: (params: unknown) => ({
+      queryKey: ["rm", params],
+      queryFn: async () => ({
+        items: [
+          { slug: "rm-a", name: "RM A", barcode: "BC-A" },
+          { slug: "rm-b", name: "RM B", barcode: "BC-B" },
+        ],
+        total: 2,
+        page: 1,
+        take: 50,
+        query: params,
+      }),
+    }),
+  },
 }));
 
 function renderWithClient(ui: React.ReactElement) {
-    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    return render(<QueryClientProvider client={qc}>{ui}</QueryClientProvider>);
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(<QueryClientProvider client={qc}>{ui}</QueryClientProvider>);
 }
 
 describe("RmPicker", () => {
-    beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => vi.clearAllMocks());
 
-    it("shows placeholder when no value selected", () => {
-        renderWithClient(<RmPicker value="" onChange={vi.fn()} />);
-        expect(screen.getByText("Pilih material RM")).toBeInTheDocument();
-    });
+  it("shows placeholder when no value selected", () => {
+    renderWithClient(<RmPicker value="" onChange={vi.fn()} />);
+    expect(screen.getByText("Pilih material RM")).toBeInTheDocument();
+  });
 
-    it("opens popover and lists options, excluding excludeSlugs", async () => {
-        renderWithClient(<RmPicker value="" onChange={vi.fn()} excludeSlugs={["rm-b"]} />);
-        fireEvent.click(screen.getByRole("button"));
-        await waitFor(() => expect(screen.getByText(/BC-A — RM A/)).toBeInTheDocument());
-        expect(screen.queryByText(/BC-B — RM B/)).not.toBeInTheDocument();
-    });
+  it("opens popover and lists options, excluding excludeSlugs", async () => {
+    renderWithClient(
+      <RmPicker value="" onChange={vi.fn()} excludeSlugs={["rm-b"]} />,
+    );
+    fireEvent.click(screen.getByRole("button"));
+    await waitFor(() =>
+      expect(screen.getByText(/BC-A — RM A/)).toBeInTheDocument(),
+    );
+    expect(screen.queryByText(/BC-B — RM B/)).not.toBeInTheDocument();
+  });
 
-    it("calls onChange and closes on select", async () => {
-        const onChange = vi.fn();
-        renderWithClient(<RmPicker value="" onChange={onChange} />);
-        fireEvent.click(screen.getByRole("button"));
-        await waitFor(() => screen.getByText(/BC-A — RM A/));
-        fireEvent.click(screen.getByText(/BC-A — RM A/));
-        expect(onChange).toHaveBeenCalledWith("rm-a");
-    });
+  it("calls onChange and closes on select", async () => {
+    const onChange = vi.fn();
+    renderWithClient(<RmPicker value="" onChange={onChange} />);
+    fireEvent.click(screen.getByRole("button"));
+    await waitFor(() => screen.getByText(/BC-A — RM A/));
+    fireEvent.click(screen.getByText(/BC-A — RM A/));
+    expect(onChange).toHaveBeenCalledWith("rm-a");
+  });
 });
 ```
 
@@ -1470,6 +1689,7 @@ git commit -m "refactor(web): relocate RmPicker to inventory/rm, add excludeOthe
 **REQUIRED SKILL:** `frontend-service`
 
 **Files:**
+
 - Create: `apps/web/src/features/forecast/recipe/recipe.service.ts`
 - Create: `apps/web/src/test/forecast/recipe/recipe.service.test.ts`
 
@@ -1488,30 +1708,43 @@ const apiFetchMock = vi.mocked(apiFetch);
 afterEach(() => apiFetchMock.mockReset());
 
 describe("recipeService", () => {
-    it("list() GETs /forecast/recipe with searchParams", async () => {
-        apiFetchMock.mockResolvedValueOnce({ items: [], total: 0, page: 1, take: 25, query: {} } as never);
-        await recipeService.list({ search: "abc", page: 1 });
-        expect(apiFetchMock).toHaveBeenCalledWith("/forecast/recipe", { searchParams: { search: "abc", page: 1 } });
+  it("list() GETs /forecast/recipe with searchParams", async () => {
+    apiFetchMock.mockResolvedValueOnce({
+      items: [],
+      total: 0,
+      page: 1,
+      take: 25,
+      query: {},
+    } as never);
+    await recipeService.list({ search: "abc", page: 1 });
+    expect(apiFetchMock).toHaveBeenCalledWith("/forecast/recipe", {
+      searchParams: { search: "abc", page: 1 },
     });
+  });
 
-    it("detail() GETs /forecast/recipe/:slug", async () => {
-        apiFetchMock.mockResolvedValueOnce({} as never);
-        await recipeService.detail("fg-a");
-        expect(apiFetchMock).toHaveBeenCalledWith("/forecast/recipe/fg-a");
-    });
+  it("detail() GETs /forecast/recipe/:slug", async () => {
+    apiFetchMock.mockResolvedValueOnce({} as never);
+    await recipeService.detail("fg-a");
+    expect(apiFetchMock).toHaveBeenCalledWith("/forecast/recipe/fg-a");
+  });
 
-    it("upsert() PUTs /forecast/recipe/:slug with json body", async () => {
-        apiFetchMock.mockResolvedValueOnce({} as never);
-        const body = { items: [{ rm_slug: "rm-a", quantity: 1 }] };
-        await recipeService.upsert("fg-a", body);
-        expect(apiFetchMock).toHaveBeenCalledWith("/forecast/recipe/fg-a", { method: "PUT", json: body });
+  it("upsert() PUTs /forecast/recipe/:slug with json body", async () => {
+    apiFetchMock.mockResolvedValueOnce({} as never);
+    const body = { items: [{ rm_slug: "rm-a", quantity: 1 }] };
+    await recipeService.upsert("fg-a", body);
+    expect(apiFetchMock).toHaveBeenCalledWith("/forecast/recipe/fg-a", {
+      method: "PUT",
+      json: body,
     });
+  });
 
-    it("destroy() DELETEs /forecast/recipe/:slug", async () => {
-        apiFetchMock.mockResolvedValueOnce({ message: "ok" } as never);
-        await recipeService.destroy("fg-a");
-        expect(apiFetchMock).toHaveBeenCalledWith("/forecast/recipe/fg-a", { method: "DELETE" });
+  it("destroy() DELETEs /forecast/recipe/:slug", async () => {
+    apiFetchMock.mockResolvedValueOnce({ message: "ok" } as never);
+    await recipeService.destroy("fg-a");
+    expect(apiFetchMock).toHaveBeenCalledWith("/forecast/recipe/fg-a", {
+      method: "DELETE",
     });
+  });
 });
 ```
 
@@ -1527,26 +1760,34 @@ Expected: FAIL — module not found
 import { apiFetch } from "@/lib/api";
 import type { PaginatedResponse } from "@erp/shared";
 import type {
-    QueryFGRecipeDTO,
-    RequestFGRecipeDTO,
-    ResponseFGRecipeDTO,
+  QueryFGRecipeDTO,
+  RequestFGRecipeDTO,
+  ResponseFGRecipeDTO,
 } from "@erp/shared/forecast/recipe/recipe.schema";
 
 const BASE = "/forecast/recipe";
 
 export const list = (
-    params: QueryFGRecipeDTO = {},
+  params: QueryFGRecipeDTO = {},
 ): Promise<PaginatedResponse<ResponseFGRecipeDTO, QueryFGRecipeDTO>> =>
-    apiFetch<PaginatedResponse<ResponseFGRecipeDTO, QueryFGRecipeDTO>>(BASE, { searchParams: params });
+  apiFetch<PaginatedResponse<ResponseFGRecipeDTO, QueryFGRecipeDTO>>(BASE, {
+    searchParams: params,
+  });
 
 export const detail = (fgSlug: string): Promise<ResponseFGRecipeDTO> =>
-    apiFetch<ResponseFGRecipeDTO>(`${BASE}/${fgSlug}`);
+  apiFetch<ResponseFGRecipeDTO>(`${BASE}/${fgSlug}`);
 
-export const upsert = (fgSlug: string, body: RequestFGRecipeDTO): Promise<ResponseFGRecipeDTO> =>
-    apiFetch<ResponseFGRecipeDTO>(`${BASE}/${fgSlug}`, { method: "PUT", json: body });
+export const upsert = (
+  fgSlug: string,
+  body: RequestFGRecipeDTO,
+): Promise<ResponseFGRecipeDTO> =>
+  apiFetch<ResponseFGRecipeDTO>(`${BASE}/${fgSlug}`, {
+    method: "PUT",
+    json: body,
+  });
 
 export const destroy = (fgSlug: string): Promise<{ message: string }> =>
-    apiFetch<{ message: string }>(`${BASE}/${fgSlug}`, { method: "DELETE" });
+  apiFetch<{ message: string }>(`${BASE}/${fgSlug}`, { method: "DELETE" });
 ```
 
 - [ ] **Step 4: Run to verify it passes**
@@ -1568,6 +1809,7 @@ git commit -m "feat(web): recipe service (apiFetch transport)"
 **REQUIRED SKILL:** `frontend-query-hooks`
 
 **Files:**
+
 - Create: `apps/web/src/features/forecast/recipe/recipe.queries.ts`
 - Create: `apps/web/src/test/forecast/recipe/recipe.queries.test.ts`
 
@@ -1578,30 +1820,36 @@ git commit -m "feat(web): recipe service (apiFetch transport)"
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/features/forecast/recipe/recipe.service", () => ({
-    list: vi.fn(async () => ({ items: [], total: 0, page: 1, take: 25, query: {} })),
-    detail: vi.fn(async () => ({ fg_slug: "fg-a" })),
+  list: vi.fn(async () => ({
+    items: [],
+    total: 0,
+    page: 1,
+    take: 25,
+    query: {},
+  })),
+  detail: vi.fn(async () => ({ fg_slug: "fg-a" })),
 }));
 
 import { recipeQueries } from "@/features/forecast/recipe/recipe.queries";
 import * as recipeService from "@/features/forecast/recipe/recipe.service";
 
 describe("recipeQueries", () => {
-    it("list() has a deterministic queryKey including params", () => {
-        const opts = recipeQueries.list({ search: "abc" });
-        expect(opts.queryKey).toEqual(["forecast.recipes", { search: "abc" }]);
-    });
+  it("list() has a deterministic queryKey including params", () => {
+    const opts = recipeQueries.list({ search: "abc" });
+    expect(opts.queryKey).toEqual(["forecast.recipes", { search: "abc" }]);
+  });
 
-    it("list().queryFn delegates to recipeService.list", async () => {
-        const opts = recipeQueries.list({ search: "abc" });
-        await opts.queryFn?.(undefined as never);
-        expect(recipeService.list).toHaveBeenCalledWith({ search: "abc" });
-    });
+  it("list().queryFn delegates to recipeService.list", async () => {
+    const opts = recipeQueries.list({ search: "abc" });
+    await opts.queryFn?.(undefined as never);
+    expect(recipeService.list).toHaveBeenCalledWith({ search: "abc" });
+  });
 
-    it("detail(slug).queryFn delegates to recipeService.detail", async () => {
-        const opts = recipeQueries.detail("fg-a");
-        await opts.queryFn?.(undefined as never);
-        expect(recipeService.detail).toHaveBeenCalledWith("fg-a");
-    });
+  it("detail(slug).queryFn delegates to recipeService.detail", async () => {
+    const opts = recipeQueries.detail("fg-a");
+    await opts.queryFn?.(undefined as never);
+    expect(recipeService.detail).toHaveBeenCalledWith("fg-a");
+  });
 });
 ```
 
@@ -1619,16 +1867,16 @@ import * as recipeService from "./recipe.service";
 import type { QueryFGRecipeDTO } from "@erp/shared/forecast/recipe/recipe.schema";
 
 export const recipeQueries = {
-    list: (params: QueryFGRecipeDTO) =>
-        queryOptions({
-            queryKey: ["forecast.recipes", params],
-            queryFn: () => recipeService.list(params),
-        }),
-    detail: (fgSlug: string) =>
-        queryOptions({
-            queryKey: ["forecast.recipes", fgSlug],
-            queryFn: () => recipeService.detail(fgSlug),
-        }),
+  list: (params: QueryFGRecipeDTO) =>
+    queryOptions({
+      queryKey: ["forecast.recipes", params],
+      queryFn: () => recipeService.list(params),
+    }),
+  detail: (fgSlug: string) =>
+    queryOptions({
+      queryKey: ["forecast.recipes", fgSlug],
+      queryFn: () => recipeService.detail(fgSlug),
+    }),
 };
 ```
 
@@ -1651,6 +1899,7 @@ git commit -m "feat(web): recipe queryOptions factory"
 **REQUIRED SKILL:** `frontend-query-hooks`
 
 **Files:**
+
 - Create: `apps/web/src/features/forecast/recipe/use.recipe.ts`
 - Create: `apps/web/src/test/forecast/recipe/use.recipe.test.ts`
 
@@ -1663,50 +1912,62 @@ import { renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 
-const listMock = vi.fn(async () => ({ items: [{ fg_slug: "fg-a" }], total: 1, page: 1, take: 25, query: {} }));
+const listMock = vi.fn(async () => ({
+  items: [{ fg_slug: "fg-a" }],
+  total: 1,
+  page: 1,
+  take: 25,
+  query: {},
+}));
 const detailMock = vi.fn(async () => ({ fg_slug: "fg-a", item_count: 0 }));
 
 vi.mock("@/features/forecast/recipe/recipe.service", () => ({
-    list: (...args: unknown[]) => listMock(...args),
-    detail: (...args: unknown[]) => detailMock(...args),
-    upsert: vi.fn(),
-    destroy: vi.fn(),
+  list: (...args: unknown[]) => listMock(...args),
+  detail: (...args: unknown[]) => detailMock(...args),
+  upsert: vi.fn(),
+  destroy: vi.fn(),
 }));
 
 import { useRecipe } from "@/features/forecast/recipe/use.recipe";
 
 function wrapper({ children }: { children: ReactNode }) {
-    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    return <QueryClientProvider client={qc}>{children}</QueryClientProvider>;
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return <QueryClientProvider client={qc}>{children}</QueryClientProvider>;
 }
 
 describe("useRecipe", () => {
-    beforeEach(() => {
-        listMock.mockClear();
-        detailMock.mockClear();
-    });
+  beforeEach(() => {
+    listMock.mockClear();
+    detailMock.mockClear();
+  });
 
-    it("with params only: fetches list, skips detail", async () => {
-        const { result } = renderHook(() => useRecipe({ page: 1 }, undefined), { wrapper });
-        await waitFor(() => expect(result.current.isLoading).toBe(false));
-        expect(listMock).toHaveBeenCalledTimes(1);
-        expect(detailMock).not.toHaveBeenCalled();
+  it("with params only: fetches list, skips detail", async () => {
+    const { result } = renderHook(() => useRecipe({ page: 1 }, undefined), {
+      wrapper,
     });
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(listMock).toHaveBeenCalledTimes(1);
+    expect(detailMock).not.toHaveBeenCalled();
+  });
 
-    it("with fgSlug only: fetches detail, skips list", async () => {
-        const { result } = renderHook(() => useRecipe(undefined, "fg-a"), { wrapper });
-        await waitFor(() => expect(result.current.isLoading).toBe(false));
-        expect(detailMock).toHaveBeenCalledTimes(1);
-        expect(listMock).not.toHaveBeenCalled();
+  it("with fgSlug only: fetches detail, skips list", async () => {
+    const { result } = renderHook(() => useRecipe(undefined, "fg-a"), {
+      wrapper,
     });
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(detailMock).toHaveBeenCalledTimes(1);
+    expect(listMock).not.toHaveBeenCalled();
+  });
 
-    it("regression: manual refetch() with only params set never calls detail's queryFn", async () => {
-        const { result } = renderHook(() => useRecipe({ page: 1 }, undefined), { wrapper });
-        await waitFor(() => expect(result.current.isLoading).toBe(false));
-        detailMock.mockClear();
-        await result.current.refetch();
-        expect(detailMock).not.toHaveBeenCalled(); // skipToken must hold through manual refetch
+  it("regression: manual refetch() with only params set never calls detail's queryFn", async () => {
+    const { result } = renderHook(() => useRecipe({ page: 1 }, undefined), {
+      wrapper,
     });
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    detailMock.mockClear();
+    await result.current.refetch();
+    expect(detailMock).not.toHaveBeenCalled(); // skipToken must hold through manual refetch
+  });
 });
 ```
 
@@ -1720,7 +1981,12 @@ Expected: FAIL — module not found
 ```ts
 // apps/web/src/features/forecast/recipe/use.recipe.ts
 import { useState, useEffect, useCallback, useMemo } from "react";
-import { useQuery, useMutation, useQueryClient, skipToken } from "@tanstack/react-query";
+import {
+  useQuery,
+  useMutation,
+  useQueryClient,
+  skipToken,
+} from "@tanstack/react-query";
 import { useSearch, useNavigate } from "@tanstack/react-router";
 import { useSetAtom } from "jotai";
 import { useDebounce } from "@/shared/hooks";
@@ -1729,97 +1995,128 @@ import { notificationAtom } from "@/shared/store";
 import { recipeQueries } from "./recipe.queries";
 import * as recipeService from "./recipe.service";
 import type {
-    RequestFGRecipeDTO,
-    ResponseFGRecipeDTO,
-    QueryFGRecipeDTO,
+  RequestFGRecipeDTO,
+  ResponseFGRecipeDTO,
+  QueryFGRecipeDTO,
 } from "@erp/shared/forecast/recipe/recipe.schema";
 
 export function useRecipe(params?: QueryFGRecipeDTO, fgSlug?: string) {
-    const list = useQuery({
-        queryKey: recipeQueries.list(params as QueryFGRecipeDTO).queryKey,
-        queryFn: params && !fgSlug ? recipeQueries.list(params as QueryFGRecipeDTO).queryFn : skipToken,
-    });
-    const detail = useQuery({
-        queryKey: recipeQueries.detail(fgSlug ?? "").queryKey,
-        queryFn: fgSlug && !params ? recipeQueries.detail(fgSlug).queryFn : skipToken,
-    });
-    return {
-        recipes: list.data,
-        recipe: detail.data,
-        isLoading: list.isLoading || detail.isLoading,
-        isError: list.isError || detail.isError,
-        isFetching: list.isFetching || detail.isFetching,
-        refetch: async () => { await Promise.all([list.refetch(), detail.refetch()]); },
-    };
+  const list = useQuery({
+    queryKey: recipeQueries.list(params as QueryFGRecipeDTO).queryKey,
+    queryFn:
+      params && !fgSlug
+        ? recipeQueries.list(params as QueryFGRecipeDTO).queryFn
+        : skipToken,
+  });
+  const detail = useQuery({
+    queryKey: recipeQueries.detail(fgSlug ?? "").queryKey,
+    queryFn:
+      fgSlug && !params ? recipeQueries.detail(fgSlug).queryFn : skipToken,
+  });
+  return {
+    recipes: list.data,
+    recipe: detail.data,
+    isLoading: list.isLoading || detail.isLoading,
+    isError: list.isError || detail.isError,
+    isFetching: list.isFetching || detail.isFetching,
+    refetch: async () => {
+      await Promise.all([list.refetch(), detail.refetch()]);
+    },
+  };
 }
 
 export function useFormRecipe() {
-    const setNotif = useSetAtom(notificationAtom);
-    const qc = useQueryClient();
+  const setNotif = useSetAtom(notificationAtom);
+  const qc = useQueryClient();
 
-    const upsert = useMutation<ResponseFGRecipeDTO, ApiClientError, { fgSlug: string; body: RequestFGRecipeDTO }>({
-        mutationKey: ["recipe", "upsert"],
-        mutationFn: ({ fgSlug, body }) => recipeService.upsert(fgSlug, body),
-        onSuccess: () => {
-            setNotif({ title: "Simpan Resep", message: "Resep berhasil disimpan" });
-            qc.invalidateQueries({ queryKey: ["forecast.recipes"], type: "all" });
-        },
-    });
+  const upsert = useMutation<
+    ResponseFGRecipeDTO,
+    ApiClientError,
+    { fgSlug: string; body: RequestFGRecipeDTO }
+  >({
+    mutationKey: ["recipe", "upsert"],
+    mutationFn: ({ fgSlug, body }) => recipeService.upsert(fgSlug, body),
+    onSuccess: () => {
+      setNotif({ title: "Simpan Resep", message: "Resep berhasil disimpan" });
+      qc.invalidateQueries({ queryKey: ["forecast.recipes"], type: "all" });
+    },
+  });
 
-    return { upsert };
+  return { upsert };
 }
 
 export function useActionRecipe() {
-    const setNotif = useSetAtom(notificationAtom);
-    const qc = useQueryClient();
+  const setNotif = useSetAtom(notificationAtom);
+  const qc = useQueryClient();
 
-    const destroy = useMutation<{ message: string }, ApiClientError, string>({
-        mutationKey: ["recipe", "destroy"],
-        mutationFn: (fgSlug) => recipeService.destroy(fgSlug),
-        onSuccess: () => {
-            setNotif({ title: "Hapus Resep", message: "Resep berhasil dihapus" });
-            qc.invalidateQueries({ queryKey: ["forecast.recipes"], type: "all" });
-        },
-    });
+  const destroy = useMutation<{ message: string }, ApiClientError, string>({
+    mutationKey: ["recipe", "destroy"],
+    mutationFn: (fgSlug) => recipeService.destroy(fgSlug),
+    onSuccess: () => {
+      setNotif({ title: "Hapus Resep", message: "Resep berhasil dihapus" });
+      qc.invalidateQueries({ queryKey: ["forecast.recipes"], type: "all" });
+    },
+  });
 
-    return { destroy };
+  return { destroy };
 }
 
 export function useRecipeTableState() {
-    const navigate = useNavigate({ from: "/(application)/forecast/recipe" });
-    const search = useSearch({ from: "/(application)/forecast/recipe" }) as QueryFGRecipeDTO;
-    const patch = useCallback(
-        (next: Partial<QueryFGRecipeDTO>) => navigate({ search: (prev) => ({ ...prev, ...next }) }),
-        [navigate],
-    );
+  const navigate = useNavigate({ from: "/(application)/forecast/recipe" });
+  const search = useSearch({
+    from: "/(application)/forecast/recipe",
+  }) as QueryFGRecipeDTO;
+  const patch = useCallback(
+    (next: Partial<QueryFGRecipeDTO>) =>
+      navigate({ search: (prev) => ({ ...prev, ...next }) }),
+    [navigate],
+  );
 
-    const [searchInput, setSearchInput] = useState(search.search ?? "");
-    const debouncedSearch = useDebounce(searchInput, 500);
-    useEffect(() => { patch({ search: debouncedSearch || undefined, page: 1 }); }, [debouncedSearch]);
+  const [searchInput, setSearchInput] = useState(search.search ?? "");
+  const debouncedSearch = useDebounce(searchInput, 500);
+  useEffect(() => {
+    patch({ search: debouncedSearch || undefined, page: 1 });
+  }, [debouncedSearch]);
 
-    const sortBy = search.sortBy ?? "updated_at";
-    const sortOrder = search.sortOrder ?? "desc";
-    const onSort = useCallback((key: NonNullable<QueryFGRecipeDTO["sortBy"]>) => {
-        patch({ sortBy: key, sortOrder: sortBy === key && sortOrder === "asc" ? "desc" : "asc", page: 1 });
-    }, [sortBy, sortOrder, patch]);
+  const sortBy = search.sortBy ?? "updated_at";
+  const sortOrder = search.sortOrder ?? "desc";
+  const onSort = useCallback(
+    (key: NonNullable<QueryFGRecipeDTO["sortBy"]>) => {
+      patch({
+        sortBy: key,
+        sortOrder: sortBy === key && sortOrder === "asc" ? "desc" : "asc",
+        page: 1,
+      });
+    },
+    [sortBy, sortOrder, patch],
+  );
 
-    const queryParams = useMemo<QueryFGRecipeDTO>(() => ({
-        take: search.take ?? 25,
-        page: search.page ?? 1,
-        search: search.search ?? undefined,
-        sortBy, sortOrder,
-    }), [search, sortBy, sortOrder]);
+  const queryParams = useMemo<QueryFGRecipeDTO>(
+    () => ({
+      take: search.take ?? 25,
+      page: search.page ?? 1,
+      search: search.search ?? undefined,
+      sortBy,
+      sortOrder,
+    }),
+    [search, sortBy, sortOrder],
+  );
 
-    return {
-        search: searchInput, setSearch: setSearchInput, sortBy, sortOrder, onSort, queryParams,
-        setPage: (p: number) => patch({ page: p }),
-        setPageSize: (t: number) => patch({ take: t, page: 1 }),
-    };
+  return {
+    search: searchInput,
+    setSearch: setSearchInput,
+    sortBy,
+    sortOrder,
+    onSort,
+    queryParams,
+    setPage: (p: number) => patch({ page: p }),
+    setPageSize: (t: number) => patch({ take: t, page: 1 }),
+  };
 }
 
 export function useRecipeQuery(params: QueryFGRecipeDTO) {
-    const q = useRecipe(params);
-    return { data: q.recipes?.items ?? [], meta: q.recipes, ...q };
+  const q = useRecipe(params);
+  return { data: q.recipes?.items ?? [], meta: q.recipes, ...q };
 }
 ```
 
@@ -1847,6 +2144,7 @@ git commit -m "feat(web): recipe hooks (READ/WRITE/ACTION/TableState/Query, skip
 **REQUIRED SKILL:** `frontend-dev-flow`
 
 **Files:**
+
 - Create: `apps/web/src/app/(application)/forecast/recipe.tsx`
 
 - [ ] **Step 1: Write the route**
@@ -1860,15 +2158,16 @@ import { recipeQueries } from "@/features/forecast/recipe/recipe.queries";
 import { RecipeList } from "@/features/forecast/recipe/components";
 
 export const Route = createFileRoute("/(application)/forecast/recipe")({
-    validateSearch: (search) => QueryFGRecipeSchema.parse(search),
-    loaderDeps: ({ search }) => ({ search }),
-    loader: ({ context, deps }) => context.queryClient.ensureQueryData(recipeQueries.list(deps.search)),
-    component: RecipePage,
-    pendingComponent: () => <div>Loading data...</div>,
+  validateSearch: (search) => QueryFGRecipeSchema.parse(search),
+  loaderDeps: ({ search }) => ({ search }),
+  loader: ({ context, deps }) =>
+    context.queryClient.ensureQueryData(recipeQueries.list(deps.search)),
+  component: RecipePage,
+  pendingComponent: () => <div>Loading data...</div>,
 });
 
 function RecipePage() {
-    return <RecipeList />;
+  return <RecipeList />;
 }
 ```
 
@@ -1893,6 +2192,7 @@ git commit -m "feat(web): forecast recipe route entry"
 **REQUIRED SKILL:** `frontend-ui-design`
 
 **Files:**
+
 - Create: `apps/web/src/features/forecast/recipe/components/table/columns.tsx`
 - Create: `apps/web/src/test/forecast/recipe/components/columns.test.tsx`
 
@@ -1902,43 +2202,59 @@ git commit -m "feat(web): forecast recipe route entry"
 // apps/web/src/test/forecast/recipe/components/columns.test.tsx
 import { describe, expect, it } from "vitest";
 import { render, screen } from "@testing-library/react";
-import { flexRender, getCoreRowModel, useReactTable } from "@tanstack/react-table";
+import {
+  flexRender,
+  getCoreRowModel,
+  useReactTable,
+} from "@tanstack/react-table";
 import { recipeColumns } from "@/features/forecast/recipe/components/table/columns";
 import type { ResponseFGRecipeDTO } from "@erp/shared/forecast/recipe/recipe.schema";
 
 function TestTable({ data }: { data: ResponseFGRecipeDTO[] }) {
-    const table = useReactTable({ data, columns: recipeColumns, getCoreRowModel: getCoreRowModel() });
-    return (
-        <table>
-            <tbody>
-                {table.getRowModel().rows.map((row) => (
-                    <tr key={row.id}>
-                        {row.getVisibleCells().map((cell) => (
-                            <td key={cell.id}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</td>
-                        ))}
-                    </tr>
-                ))}
-            </tbody>
-        </table>
-    );
+  const table = useReactTable({
+    data,
+    columns: recipeColumns,
+    getCoreRowModel: getCoreRowModel(),
+  });
+  return (
+    <table>
+      <tbody>
+        {table.getRowModel().rows.map((row) => (
+          <tr key={row.id}>
+            {row.getVisibleCells().map((cell) => (
+              <td key={cell.id}>
+                {flexRender(cell.column.columnDef.cell, cell.getContext())}
+              </td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
 }
 
 const BASE: ResponseFGRecipeDTO = {
-    fg_slug: "fg-a", fg_code: "FG-A", fg_name: "FG A", fg_unit: "PCS",
-    description: null, items: [], item_count: 0, updated_by: null,
-    updated_at: new Date("2026-08-01"),
+  fg_slug: "fg-a",
+  fg_code: "FG-A",
+  fg_name: "FG A",
+  fg_unit: "PCS",
+  description: null,
+  items: [],
+  item_count: 0,
+  updated_by: null,
+  updated_at: new Date("2026-08-01"),
 };
 
 describe("recipeColumns", () => {
-    it("renders 'Belum Ada Resep' badge when item_count is 0", () => {
-        render(<TestTable data={[BASE]} />);
-        expect(screen.getByText("Belum Ada Resep")).toBeInTheDocument();
-    });
+  it("renders 'Belum Ada Resep' badge when item_count is 0", () => {
+    render(<TestTable data={[BASE]} />);
+    expect(screen.getByText("Belum Ada Resep")).toBeInTheDocument();
+  });
 
-    it("renders item count badge when item_count > 0", () => {
-        render(<TestTable data={[{ ...BASE, item_count: 3 }]} />);
-        expect(screen.getByText("3 Bahan")).toBeInTheDocument();
-    });
+  it("renders item count badge when item_count > 0", () => {
+    render(<TestTable data={[{ ...BASE, item_count: 3 }]} />);
+    expect(screen.getByText("3 Bahan")).toBeInTheDocument();
+  });
 });
 ```
 
@@ -1955,40 +2271,66 @@ import type { ColumnDef } from "@tanstack/react-table";
 import type { ResponseFGRecipeDTO } from "@erp/shared/forecast/recipe/recipe.schema";
 
 function formatDate(date: Date): string {
-    return new Intl.DateTimeFormat("id-ID", { day: "2-digit", month: "short", year: "numeric" }).format(date);
+  return new Intl.DateTimeFormat("id-ID", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  }).format(date);
 }
 
 export const recipeColumns: ColumnDef<ResponseFGRecipeDTO>[] = [
-    {
-        accessorKey: "fg_code",
-        header: "Kode FG",
-        cell: ({ row }) => <span className="font-mono text-sm font-bold text-foreground">{row.original.fg_code}</span>,
+  {
+    accessorKey: "fg_code",
+    header: "Kode FG",
+    cell: ({ row }) => (
+      <span className="font-mono text-sm font-bold text-foreground">
+        {row.original.fg_code}
+      </span>
+    ),
+  },
+  {
+    accessorKey: "fg_name",
+    header: "Nama FG",
+    cell: ({ row }) => (
+      <span className="text-sm font-bold text-foreground">
+        {row.original.fg_name}
+      </span>
+    ),
+  },
+  {
+    accessorKey: "fg_unit",
+    header: "Satuan",
+    cell: ({ row }) => (
+      <span className="text-sm text-muted-foreground">
+        {row.original.fg_unit ?? "-"}
+      </span>
+    ),
+  },
+  {
+    accessorKey: "item_count",
+    header: "Bahan Baku",
+    cell: ({ row }) => {
+      const n = row.original.item_count;
+      return n === 0 ? (
+        <span className="rounded-full border border-border bg-muted px-2 py-0.5 text-[9px] font-black uppercase tracking-widest text-muted-foreground">
+          Belum Ada Resep
+        </span>
+      ) : (
+        <span className="rounded-full border border-info/25 bg-info/10 px-2 py-0.5 text-[9px] font-black uppercase tracking-widest text-info">
+          {n} Bahan
+        </span>
+      );
     },
-    {
-        accessorKey: "fg_name",
-        header: "Nama FG",
-        cell: ({ row }) => <span className="text-sm font-bold text-foreground">{row.original.fg_name}</span>,
-    },
-    {
-        accessorKey: "fg_unit",
-        header: "Satuan",
-        cell: ({ row }) => <span className="text-sm text-muted-foreground">{row.original.fg_unit ?? "-"}</span>,
-    },
-    {
-        accessorKey: "item_count",
-        header: "Bahan Baku",
-        cell: ({ row }) => {
-            const n = row.original.item_count;
-            return n === 0
-                ? <span className="rounded-full border border-border bg-muted px-2 py-0.5 text-[9px] font-black uppercase tracking-widest text-muted-foreground">Belum Ada Resep</span>
-                : <span className="rounded-full border border-info/25 bg-info/10 px-2 py-0.5 text-[9px] font-black uppercase tracking-widest text-info">{n} Bahan</span>;
-        },
-    },
-    {
-        accessorKey: "updated_at",
-        header: "Terakhir Update",
-        cell: ({ row }) => <span className="text-[9px] text-muted-foreground">{formatDate(row.original.updated_at)}</span>,
-    },
+  },
+  {
+    accessorKey: "updated_at",
+    header: "Terakhir Update",
+    cell: ({ row }) => (
+      <span className="text-[9px] text-muted-foreground">
+        {formatDate(row.original.updated_at)}
+      </span>
+    ),
+  },
 ];
 ```
 
@@ -2011,6 +2353,7 @@ git commit -m "feat(web): recipe table columns"
 **REQUIRED SKILL:** `frontend-ui-design`
 
 **Files:**
+
 - Create: `apps/web/src/features/forecast/recipe/components/index.tsx`
 
 - [ ] **Step 1: Write the list component**
@@ -2026,40 +2369,42 @@ import { useRecipeQuery, useRecipeTableState } from "../use.recipe";
 import type { ResponseFGRecipeDTO } from "@erp/shared/forecast/recipe/recipe.schema";
 
 export function RecipeList() {
-    const { search, setSearch, queryParams } = useRecipeTableState();
-    const { data, isLoading } = useRecipeQuery(queryParams);
-    const [selected, setSelected] = useState<ResponseFGRecipeDTO | null>(null);
+  const { search, setSearch, queryParams } = useRecipeTableState();
+  const { data, isLoading } = useRecipeQuery(queryParams);
+  const [selected, setSelected] = useState<ResponseFGRecipeDTO | null>(null);
 
-    return (
-        <div className="flex w-full flex-col gap-5">
-            <h1 className="text-2xl font-bold tracking-tight">Resep (BOM)</h1>
+  return (
+    <div className="flex w-full flex-col gap-5">
+      <h1 className="text-2xl font-bold tracking-tight">Resep (BOM)</h1>
 
-            <div className="flex flex-col gap-4 rounded-md border border-border bg-muted/50 p-4 md:flex-row md:items-center md:justify-between">
-                <Input
-                    className="h-9 max-w-xs bg-card text-xs"
-                    placeholder="Cari kode atau nama FG..."
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                />
-            </div>
+      <div className="flex flex-col gap-4 rounded-md border border-border bg-muted/50 p-4 md:flex-row md:items-center md:justify-between">
+        <Input
+          className="h-9 max-w-xs bg-card text-xs"
+          placeholder="Cari kode atau nama FG..."
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
+      </div>
 
-            <DataTable
-                columns={recipeColumns}
-                data={data}
-                isLoading={isLoading}
-                onRowClick={(row: ResponseFGRecipeDTO) => setSelected(row)}
-            />
+      <DataTable
+        columns={recipeColumns}
+        data={data}
+        isLoading={isLoading}
+        onRowClick={(row: ResponseFGRecipeDTO) => setSelected(row)}
+      />
 
-            {selected && (
-                <RecipeDialog
-                    fgSlug={selected.fg_slug}
-                    fgName={selected.fg_name}
-                    open={!!selected}
-                    onOpenChange={(open) => { if (!open) setSelected(null); }}
-                />
-            )}
-        </div>
-    );
+      {selected && (
+        <RecipeDialog
+          fgSlug={selected.fg_slug}
+          fgName={selected.fg_name}
+          open={!!selected}
+          onOpenChange={(open) => {
+            if (!open) setSelected(null);
+          }}
+        />
+      )}
+    </div>
+  );
 }
 ```
 
@@ -2083,9 +2428,10 @@ git commit -m "feat(web): recipe list component"
 
 **REQUIRED SKILL:** `frontend-ui-design`, `frontend-type-safety`
 
-*(Depends on Task 11 — the relocated `RmPicker` — within the FE track only; does not depend on any BE task.)*
+_(Depends on Task 11 — the relocated `RmPicker` — within the FE track only; does not depend on any BE task.)_
 
 **Files:**
+
 - Create: `apps/web/src/features/forecast/recipe/components/recipe-item-row.tsx`
 - Create: `apps/web/src/test/forecast/recipe/components/recipe-item-row.test.tsx`
 
@@ -2101,26 +2447,36 @@ import { RecipeItemRow } from "@/features/forecast/recipe/components/recipe-item
 import type { RequestFGRecipeDTO } from "@erp/shared/forecast/recipe/recipe.schema";
 
 vi.mock("@/features/inventory/rm/components/rm-picker", () => ({
-    RmPicker: ({ excludeSlugs }: { excludeSlugs: string[] }) => (
-        <div data-testid="rm-picker" data-exclude={excludeSlugs.join(",")} />
-    ),
+  RmPicker: ({ excludeSlugs }: { excludeSlugs: string[] }) => (
+    <div data-testid="rm-picker" data-exclude={excludeSlugs.join(",")} />
+  ),
 }));
 
 function Harness({ excludeSlugs }: { excludeSlugs: string[] }) {
-    const form = useForm<RequestFGRecipeDTO>({ defaultValues: { items: [{ rm_slug: "", quantity: 0 }] } });
-    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    return (
-        <QueryClientProvider client={qc}>
-            <RecipeItemRow control={form.control} index={0} onRemove={vi.fn()} excludeSlugs={excludeSlugs} />
-        </QueryClientProvider>
-    );
+  const form = useForm<RequestFGRecipeDTO>({
+    defaultValues: { items: [{ rm_slug: "", quantity: 0 }] },
+  });
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return (
+    <QueryClientProvider client={qc}>
+      <RecipeItemRow
+        control={form.control}
+        index={0}
+        onRemove={vi.fn()}
+        excludeSlugs={excludeSlugs}
+      />
+    </QueryClientProvider>
+  );
 }
 
 describe("RecipeItemRow", () => {
-    it("passes excludeSlugs through to RmPicker", () => {
-        render(<Harness excludeSlugs={["rm-b", "rm-c"]} />);
-        expect(screen.getByTestId("rm-picker")).toHaveAttribute("data-exclude", "rm-b,rm-c");
-    });
+  it("passes excludeSlugs through to RmPicker", () => {
+    render(<Harness excludeSlugs={["rm-b", "rm-c"]} />);
+    expect(screen.getByTestId("rm-picker")).toHaveAttribute(
+      "data-exclude",
+      "rm-b,rm-c",
+    );
+  });
 });
 ```
 
@@ -2142,56 +2498,68 @@ import { RmPicker } from "@/features/inventory/rm/components/rm-picker";
 import type { RequestFGRecipeDTO } from "@erp/shared/forecast/recipe/recipe.schema";
 
 interface Props {
-    control: Control<RequestFGRecipeDTO>;
-    index: number;
-    onRemove: () => void;
-    excludeSlugs: string[];
+  control: Control<RequestFGRecipeDTO>;
+  index: number;
+  onRemove: () => void;
+  excludeSlugs: string[];
 }
 
-export function RecipeItemRow({ control, index, onRemove, excludeSlugs }: Props) {
-    return (
-        <div className="flex items-center gap-2 rounded-md border border-border bg-card p-2">
-            <Controller
-                control={control}
-                name={`items.${index}.rm_slug`}
-                render={({ field }) => (
-                    <RmPicker value={field.value} onChange={field.onChange} excludeSlugs={excludeSlugs} />
-                )}
+export function RecipeItemRow({
+  control,
+  index,
+  onRemove,
+  excludeSlugs,
+}: Props) {
+  return (
+    <div className="flex items-center gap-2 rounded-md border border-border bg-card p-2">
+      <Controller
+        control={control}
+        name={`items.${index}.rm_slug`}
+        render={({ field }) => (
+          <RmPicker
+            value={field.value}
+            onChange={field.onChange}
+            excludeSlugs={excludeSlugs}
+          />
+        )}
+      />
+      <Controller
+        control={control}
+        name={`items.${index}.quantity`}
+        render={({ field }) => (
+          <Input
+            type="number"
+            step="any"
+            className="h-9 w-28 text-xs"
+            value={field.value ?? ""}
+            onChange={(e) => field.onChange(e.target.valueAsNumber)}
+          />
+        )}
+      />
+      <Controller
+        control={control}
+        name={`items.${index}.use_size_calc`}
+        render={({ field }) => (
+          <label className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase text-muted-foreground">
+            <Switch
+              checked={field.value ?? false}
+              onCheckedChange={field.onChange}
             />
-            <Controller
-                control={control}
-                name={`items.${index}.quantity`}
-                render={({ field }) => (
-                    <Input
-                        type="number"
-                        step="any"
-                        className="h-9 w-28 text-xs"
-                        value={field.value ?? ""}
-                        onChange={(e) => field.onChange(e.target.valueAsNumber)}
-                    />
-                )}
-            />
-            <Controller
-                control={control}
-                name={`items.${index}.use_size_calc`}
-                render={({ field }) => (
-                    <label className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase text-muted-foreground">
-                        <Switch checked={field.value ?? false} onCheckedChange={field.onChange} />
-                        Size-calc
-                    </label>
-                )}
-            />
-            <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                className="size-8 rounded-md text-destructive hover:bg-destructive/10"
-                onClick={onRemove}
-            >
-                <X className="size-4" />
-            </Button>
-        </div>
-    );
+            Size-calc
+          </label>
+        )}
+      />
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon"
+        className="size-8 rounded-md text-destructive hover:bg-destructive/10"
+        onClick={onRemove}
+      >
+        <X className="size-4" />
+      </Button>
+    </div>
+  );
 }
 ```
 
@@ -2213,9 +2581,10 @@ git commit -m "feat(web): recipe item row (RmPicker + qty + use_size_calc)"
 
 **REQUIRED SKILL:** `frontend-ui-design`
 
-*(Depends on Task 18 within the FE track.)*
+_(Depends on Task 18 within the FE track.)_
 
 **Files:**
+
 - Create: `apps/web/src/features/forecast/recipe/components/recipe-dialog.tsx`
 - Create: `apps/web/src/features/forecast/recipe/components/delete-recipe-dialog.tsx`
 - Create: `apps/web/src/test/forecast/recipe/components/recipe-dialog.test.tsx`
@@ -2230,32 +2599,35 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 const upsertMutate = vi.fn();
 vi.mock("@/features/forecast/recipe/use.recipe", () => ({
-    useRecipe: () => ({ recipe: { fg_slug: "fg-a", description: null, items: [], item_count: 0 }, isLoading: false }),
-    useFormRecipe: () => ({ upsert: { mutate: upsertMutate, isPending: false } }),
+  useRecipe: () => ({
+    recipe: { fg_slug: "fg-a", description: null, items: [], item_count: 0 },
+    isLoading: false,
+  }),
+  useFormRecipe: () => ({ upsert: { mutate: upsertMutate, isPending: false } }),
 }));
 
 import { RecipeDialog } from "@/features/forecast/recipe/components/recipe-dialog";
 
 function renderDialog() {
-    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    return render(
-        <QueryClientProvider client={qc}>
-            <RecipeDialog fgSlug="fg-a" fgName="FG A" open onOpenChange={vi.fn()} />
-        </QueryClientProvider>,
-    );
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={qc}>
+      <RecipeDialog fgSlug="fg-a" fgName="FG A" open onOpenChange={vi.fn()} />
+    </QueryClientProvider>,
+  );
 }
 
 describe("RecipeDialog", () => {
-    it("renders empty state with an 'add item' action when the FG has no recipe yet", () => {
-        renderDialog();
-        expect(screen.getByText(/Tambah Bahan Baku/i)).toBeInTheDocument();
-    });
+  it("renders empty state with an 'add item' action when the FG has no recipe yet", () => {
+    renderDialog();
+    expect(screen.getByText(/Tambah Bahan Baku/i)).toBeInTheDocument();
+  });
 
-    it("blocks submit with no items (schema validation)", () => {
-        renderDialog();
-        fireEvent.click(screen.getByRole("button", { name: /Simpan Resep/i }));
-        expect(upsertMutate).not.toHaveBeenCalled();
-    });
+  it("blocks submit with no items (schema validation)", () => {
+    renderDialog();
+    fireEvent.click(screen.getByRole("button", { name: /Simpan Resep/i }));
+    expect(upsertMutate).not.toHaveBeenCalled();
+  });
 });
 ```
 
@@ -2272,93 +2644,120 @@ import { useForm, useFieldArray } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { FlaskConical } from "lucide-react";
 import {
-    Dialog, DialogContent, DialogHeader, DialogTitle,
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Form } from "@/components/ui/form/main";
 import { handleApiFormError } from "@/lib/utils/error";
-import { RequestFGRecipeSchema, type RequestFGRecipeDTO } from "@erp/shared/forecast/recipe/recipe.schema";
+import {
+  RequestFGRecipeSchema,
+  type RequestFGRecipeDTO,
+} from "@erp/shared/forecast/recipe/recipe.schema";
 import { useRecipe, useFormRecipe } from "../use.recipe";
 import { RecipeItemRow } from "./recipe-item-row";
 
 interface Props {
-    fgSlug: string;
-    fgName: string;
-    open: boolean;
-    onOpenChange: (open: boolean) => void;
+  fgSlug: string;
+  fgName: string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
 }
 
 export function RecipeDialog({ fgSlug, fgName, open, onOpenChange }: Props) {
-    const { recipe } = useRecipe(undefined, open ? fgSlug : undefined);
-    const { upsert } = useFormRecipe();
+  const { recipe } = useRecipe(undefined, open ? fgSlug : undefined);
+  const { upsert } = useFormRecipe();
 
-    const form = useForm<RequestFGRecipeDTO>({
-        resolver: zodResolver(RequestFGRecipeSchema),
-        values: recipe
-            ? {
-                description: recipe.description ?? undefined,
-                items: recipe.items.map((i) => ({ rm_slug: i.rm_slug, quantity: i.quantity, use_size_calc: i.use_size_calc })),
-              }
-            : { description: undefined, items: [] },
-    });
-    const { fields, append, remove } = useFieldArray({ control: form.control, name: "items" });
-    const selectedSlugs = form.watch("items").map((i) => i.rm_slug).filter(Boolean);
+  const form = useForm<RequestFGRecipeDTO>({
+    resolver: zodResolver(RequestFGRecipeSchema),
+    values: recipe
+      ? {
+          description: recipe.description ?? undefined,
+          items: recipe.items.map((i) => ({
+            rm_slug: i.rm_slug,
+            quantity: i.quantity,
+            use_size_calc: i.use_size_calc,
+          })),
+        }
+      : { description: undefined, items: [] },
+  });
+  const { fields, append, remove } = useFieldArray({
+    control: form.control,
+    name: "items",
+  });
+  const selectedSlugs = form
+    .watch("items")
+    .map((i) => i.rm_slug)
+    .filter(Boolean);
 
-    const onSubmit = form.handleSubmit((body) => {
-        upsert.mutate({ fgSlug, body }, {
-            onSuccess: () => onOpenChange(false),
-            onError: (err) => handleApiFormError(err, form.setError),
-        });
-    });
-
-    return (
-        <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="max-w-2xl">
-                <DialogHeader className="flex flex-row items-center gap-3">
-                    <div className="rounded-md bg-primary/10 p-2.5">
-                        <FlaskConical className="size-5 text-primary" />
-                    </div>
-                    <div>
-                        <DialogTitle className="text-base font-bold text-foreground">Resep — {fgName}</DialogTitle>
-                        <p className="text-[11px] text-muted-foreground">Kelola bahan baku (BOM) untuk produk ini</p>
-                    </div>
-                </DialogHeader>
-                <Form methods={form}>
-                    <form onSubmit={onSubmit} className="flex flex-col gap-4">
-                        <div className="flex flex-col gap-2">
-                            {fields.map((field, idx) => (
-                                <RecipeItemRow
-                                    key={field.id}
-                                    control={form.control}
-                                    index={idx}
-                                    onRemove={() => remove(idx)}
-                                    excludeSlugs={selectedSlugs.filter((_, i) => i !== idx)}
-                                />
-                            ))}
-                            <Button
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                onClick={() => append({ rm_slug: "", quantity: 0, use_size_calc: false })}
-                            >
-                                + Tambah Bahan Baku
-                            </Button>
-                        </div>
-                        {form.formState.errors.items?.root?.message && (
-                            <p className="text-xs text-destructive">{form.formState.errors.items.root.message}</p>
-                        )}
-                        <Button
-                            type="submit"
-                            disabled={upsert.isPending}
-                            className="bg-success text-success-foreground hover:bg-success/90"
-                        >
-                            Simpan Resep
-                        </Button>
-                    </form>
-                </Form>
-            </DialogContent>
-        </Dialog>
+  const onSubmit = form.handleSubmit((body) => {
+    upsert.mutate(
+      { fgSlug, body },
+      {
+        onSuccess: () => onOpenChange(false),
+        onError: (err) => handleApiFormError(err, form.setError),
+      },
     );
+  });
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-2xl">
+        <DialogHeader className="flex flex-row items-center gap-3">
+          <div className="rounded-md bg-primary/10 p-2.5">
+            <FlaskConical className="size-5 text-primary" />
+          </div>
+          <div>
+            <DialogTitle className="text-base font-bold text-foreground">
+              Resep — {fgName}
+            </DialogTitle>
+            <p className="text-[11px] text-muted-foreground">
+              Kelola bahan baku (BOM) untuk produk ini
+            </p>
+          </div>
+        </DialogHeader>
+        <Form methods={form}>
+          <form onSubmit={onSubmit} className="flex flex-col gap-4">
+            <div className="flex flex-col gap-2">
+              {fields.map((field, idx) => (
+                <RecipeItemRow
+                  key={field.id}
+                  control={form.control}
+                  index={idx}
+                  onRemove={() => remove(idx)}
+                  excludeSlugs={selectedSlugs.filter((_, i) => i !== idx)}
+                />
+              ))}
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() =>
+                  append({ rm_slug: "", quantity: 0, use_size_calc: false })
+                }
+              >
+                + Tambah Bahan Baku
+              </Button>
+            </div>
+            {form.formState.errors.items?.root?.message && (
+              <p className="text-xs text-destructive">
+                {form.formState.errors.items.root.message}
+              </p>
+            )}
+            <Button
+              type="submit"
+              disabled={upsert.isPending}
+              className="bg-success text-success-foreground hover:bg-success/90"
+            >
+              Simpan Resep
+            </Button>
+          </form>
+        </Form>
+      </DialogContent>
+    </Dialog>
+  );
 }
 ```
 
@@ -2369,42 +2768,56 @@ export function RecipeDialog({ fgSlug, fgName, open, onOpenChange }: Props) {
 ```tsx
 // apps/web/src/features/forecast/recipe/components/delete-recipe-dialog.tsx
 import {
-    AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
-    AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { useActionRecipe } from "../use.recipe";
 
 interface Props {
-    fgSlug: string;
-    fgName: string;
-    open: boolean;
-    onOpenChange: (open: boolean) => void;
+  fgSlug: string;
+  fgName: string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
 }
 
-export function DeleteRecipeDialog({ fgSlug, fgName, open, onOpenChange }: Props) {
-    const { destroy } = useActionRecipe();
+export function DeleteRecipeDialog({
+  fgSlug,
+  fgName,
+  open,
+  onOpenChange,
+}: Props) {
+  const { destroy } = useActionRecipe();
 
-    return (
-        <AlertDialog open={open} onOpenChange={onOpenChange}>
-            <AlertDialogContent>
-                <AlertDialogHeader>
-                    <AlertDialogTitle>Hapus Resep — {fgName}</AlertDialogTitle>
-                    <AlertDialogDescription>
-                        Semua bahan baku dalam resep ini akan dihapus. Tindakan ini tidak bisa dibatalkan.
-                    </AlertDialogDescription>
-                </AlertDialogHeader>
-                <AlertDialogFooter>
-                    <AlertDialogCancel>Batal</AlertDialogCancel>
-                    <AlertDialogAction
-                        className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                        onClick={() => destroy.mutate(fgSlug, { onSuccess: () => onOpenChange(false) })}
-                    >
-                        Hapus
-                    </AlertDialogAction>
-                </AlertDialogFooter>
-            </AlertDialogContent>
-        </AlertDialog>
-    );
+  return (
+    <AlertDialog open={open} onOpenChange={onOpenChange}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Hapus Resep — {fgName}</AlertDialogTitle>
+          <AlertDialogDescription>
+            Semua bahan baku dalam resep ini akan dihapus. Tindakan ini tidak
+            bisa dibatalkan.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Batal</AlertDialogCancel>
+          <AlertDialogAction
+            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            onClick={() =>
+              destroy.mutate(fgSlug, { onSuccess: () => onOpenChange(false) })
+            }
+          >
+            Hapus
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
 }
 ```
 
@@ -2431,6 +2844,7 @@ git commit -m "feat(web): recipe create/edit dialog + delete confirm dialog"
 **REQUIRED SKILL:** `frontend-ui-design`
 
 **Files:**
+
 - Modify: `apps/web/src/components/layout/sidebar.config.ts`
 
 - [ ] **Step 1: Add the nav item**
@@ -2497,6 +2911,7 @@ Scope: `apps/web/src/features/forecast/recipe/**`, `apps/web/src/app/(applicatio
 git add -A
 git commit -m "fix(web): address frontend-security-review findings for recipe feature"
 ```
+
 (Skip this commit if the review finds nothing.)
 
 ---
@@ -2513,6 +2928,7 @@ git commit -m "fix(web): address frontend-security-review findings for recipe fe
 cd apps/api && bun test
 cd apps/web && bun run test
 ```
+
 Expected: all green, including every test file added in Tasks 1–21.
 
 - [ ] **Step 2: Run typecheck on both apps**
@@ -2521,6 +2937,7 @@ Expected: all green, including every test file added in Tasks 1–21.
 cd apps/api && rtk tsc --noEmit
 cd apps/web && bun run typecheck
 ```
+
 Expected: no errors.
 
 - [ ] **Step 3: Invoke `requesting-code-review`**

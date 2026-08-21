@@ -18,32 +18,32 @@
 
 ### CREATE
 
-| Path | Responsibility |
-|---|---|
-| `app/src/features/iam/account/account.schema.ts` | Zod mirror 11 endpoint (Request + Response + Query DTOs) |
-| `app/src/features/iam/account/account.service.ts` | 11 fungsi `apiFetch` |
-| `app/src/features/iam/account/account.queries.ts` | `queryOptions` factory (list, detail) |
-| `app/src/features/iam/account/use.account.ts` | 5-way hooks split |
-| `app/src/features/iam/account/components/index.tsx` | `AccountListPage` |
-| `app/src/features/iam/account/components/detail.tsx` | `AccountDetailPage` |
-| `app/src/features/iam/account/components/table/columns.tsx` | TanStack Table ColumnDef |
-| `app/src/features/iam/account/components/form/create.tsx` | Create form body |
-| `app/src/features/iam/account/components/form/edit.tsx` | Edit profile+role form body |
-| `app/src/features/iam/account/components/dialogs/suspend.tsx` | Suspend dialog |
-| `app/src/features/iam/account/components/dialogs/activate.tsx` | Activate dialog |
-| `app/src/features/iam/account/components/dialogs/password-reset.tsx` | Password reset dialog |
-| `app/src/features/iam/account/components/dialogs/update-email.tsx` | Email change dialog |
-| `app/src/features/iam/account/components/dialogs/soft-delete.tsx` | Soft-delete dialog |
-| `app/src/features/iam/account/components/dialogs/restore.tsx` | Restore dialog |
-| `app/src/features/iam/account/components/dialogs/hard-delete.tsx` | Hard-delete dialog (DEV-only) |
-| `app/src/app/(application)/iam/account/index.tsx` | List route |
-| `app/src/app/(application)/iam/account/$id/index.tsx` | Detail route |
-| `app/src/app/(application)/iam/account/create.tsx` | Create route |
+| Path                                                                 | Responsibility                                           |
+| -------------------------------------------------------------------- | -------------------------------------------------------- |
+| `app/src/features/iam/account/account.schema.ts`                     | Zod mirror 11 endpoint (Request + Response + Query DTOs) |
+| `app/src/features/iam/account/account.service.ts`                    | 11 fungsi `apiFetch`                                     |
+| `app/src/features/iam/account/account.queries.ts`                    | `queryOptions` factory (list, detail)                    |
+| `app/src/features/iam/account/use.account.ts`                        | 5-way hooks split                                        |
+| `app/src/features/iam/account/components/index.tsx`                  | `AccountListPage`                                        |
+| `app/src/features/iam/account/components/detail.tsx`                 | `AccountDetailPage`                                      |
+| `app/src/features/iam/account/components/table/columns.tsx`          | TanStack Table ColumnDef                                 |
+| `app/src/features/iam/account/components/form/create.tsx`            | Create form body                                         |
+| `app/src/features/iam/account/components/form/edit.tsx`              | Edit profile+role form body                              |
+| `app/src/features/iam/account/components/dialogs/suspend.tsx`        | Suspend dialog                                           |
+| `app/src/features/iam/account/components/dialogs/activate.tsx`       | Activate dialog                                          |
+| `app/src/features/iam/account/components/dialogs/password-reset.tsx` | Password reset dialog                                    |
+| `app/src/features/iam/account/components/dialogs/update-email.tsx`   | Email change dialog                                      |
+| `app/src/features/iam/account/components/dialogs/soft-delete.tsx`    | Soft-delete dialog                                       |
+| `app/src/features/iam/account/components/dialogs/restore.tsx`        | Restore dialog                                           |
+| `app/src/features/iam/account/components/dialogs/hard-delete.tsx`    | Hard-delete dialog (DEV-only)                            |
+| `app/src/app/(application)/iam/account/index.tsx`                    | List route                                               |
+| `app/src/app/(application)/iam/account/$id/index.tsx`                | Detail route                                             |
+| `app/src/app/(application)/iam/account/create.tsx`                   | Create route                                             |
 
 ### MODIFY
 
-| Path | Change |
-|---|---|
+| Path                                          | Change                                                                                             |
+| --------------------------------------------- | -------------------------------------------------------------------------------------------------- |
 | `app/src/components/layout/sidebar.config.ts` | Tambah group "IAM" dengan 4 item (Account active; Role/Permission/Audit disabled atau coming soon) |
 
 ---
@@ -51,6 +51,7 @@
 ## Task 1: Branch + Schema (mirror BE 1:1)
 
 **Files:**
+
 - Create: `app/src/features/iam/account/account.schema.ts`
 
 - [ ] **Step 1: Branch**
@@ -71,95 +72,106 @@ export const ACCOUNT_STATUS = ["PENDING", "ACTIVE", "SUSPENDED"] as const;
 export const AccountStatusSchema = z.enum(ACCOUNT_STATUS);
 export type AccountStatusDTO = z.infer<typeof AccountStatusSchema>;
 
-export const ACCOUNT_SORT_KEYS = ["created_at", "updated_at", "email", "first_name"] as const;
+export const ACCOUNT_SORT_KEYS = [
+  "created_at",
+  "updated_at",
+  "email",
+  "first_name",
+] as const;
 
 const PasswordSchema = z.string().min(8).max(128);
 
 export const QueryAccountSchema = z.object({
-    page: z.coerce.number().int().positive().default(1).optional(),
-    take: z.coerce.number().int().positive().max(500).default(25).optional(),
-    search: z.string().trim().min(1).optional(),
-    status: AccountStatusSchema.optional(),
-    role_slug: z.string().trim().min(1).optional(),
-    trash: z.coerce.boolean().default(false).optional(),
-    sortBy: z.enum(ACCOUNT_SORT_KEYS).default("created_at").optional(),
-    sortOrder: z.enum(["asc", "desc"]).default("desc").optional(),
+  page: z.number().int().positive().default(1).optional(),
+  take: z.number().int().positive().max(500).default(25).optional(),
+  search: z.string().trim().min(1).optional(),
+  status: AccountStatusSchema.optional(),
+  role_slug: z.string().trim().min(1).optional(),
+  trash: z.boolean().default(false).optional(),
+  sortBy: z.enum(ACCOUNT_SORT_KEYS).default("created_at").optional(),
+  sortOrder: z.enum(["asc", "desc"]).default("desc").optional(),
 });
 export type QueryAccountDTO = z.input<typeof QueryAccountSchema>;
 
 export const InlineRoleSchema = z.object({
-    id: z.string(),
-    slug: z.string(),
-    name: z.string(),
-    is_system: z.boolean(),
+  id: z.string(),
+  slug: z.string(),
+  name: z.string(),
+  is_system: z.boolean(),
 });
 export type InlineRoleDTO = z.infer<typeof InlineRoleSchema>;
 
 export const ResponseAccountItemSchema = z.object({
-    id: z.string(),
-    email: z.string(),
-    status: AccountStatusSchema,
-    role: InlineRoleSchema,
-    first_name: z.string(),
-    last_name: z.string().nullable(),
-    phone: z.string().nullable(),
-    whatsapp: z.string().nullable(),
-    photo: z.string().nullable(),
-    created_at: z.coerce.date(),
-    updated_at: z.coerce.date(),
-    deleted_at: z.coerce.date().nullable(),
+  id: z.string(),
+  email: z.string(),
+  status: AccountStatusSchema,
+  role: InlineRoleSchema,
+  first_name: z.string(),
+  last_name: z.string().nullable(),
+  phone: z.string().nullable(),
+  whatsapp: z.string().nullable(),
+  photo: z.string().nullable(),
+  created_at: z.date(),
+  updated_at: z.date(),
+  deleted_at: z.date().nullable(),
 });
 export type ResponseAccountItemDTO = z.infer<typeof ResponseAccountItemSchema>;
 
 export const ResponseAccountListSchema = z.object({
-    items: z.array(ResponseAccountItemSchema),
-    total: z.number().int().nonnegative(),
-    page: z.number().int().positive(),
-    take: z.number().int().positive(),
+  items: z.array(ResponseAccountItemSchema),
+  total: z.number().int().nonnegative(),
+  page: z.number().int().positive(),
+  take: z.number().int().positive(),
 });
 export type ResponseAccountListDTO = z.infer<typeof ResponseAccountListSchema>;
 
 export const RequestCreateAccountSchema = z.object({
-    email: z.string().trim().toLowerCase().email().max(100),
-    password: PasswordSchema,
-    role_id: z.string().trim().min(1),
-    first_name: z.string().trim().min(1).max(100),
-    last_name: z.string().trim().max(100).nullable().optional(),
-    phone: z.string().trim().max(50).nullable().optional(),
-    whatsapp: z.string().trim().max(50).nullable().optional(),
+  email: z.string().trim().toLowerCase().email().max(100),
+  password: PasswordSchema,
+  role_id: z.string().trim().min(1),
+  first_name: z.string().trim().min(1).max(100),
+  last_name: z.string().trim().max(100).nullable().optional(),
+  phone: z.string().trim().max(50).nullable().optional(),
+  whatsapp: z.string().trim().max(50).nullable().optional(),
 });
-export type RequestCreateAccountDTO = z.input<typeof RequestCreateAccountSchema>;
+export type RequestCreateAccountDTO = z.input<
+  typeof RequestCreateAccountSchema
+>;
 
 export const RequestUpdateAccountSchema = z.object({
-    role_id: z.string().trim().min(1).optional(),
-    first_name: z.string().trim().min(1).max(100).optional(),
-    last_name: z.string().trim().max(100).nullable().optional(),
-    phone: z.string().trim().max(50).nullable().optional(),
-    whatsapp: z.string().trim().max(50).nullable().optional(),
-    photo: z.string().trim().nullable().optional(),
+  role_id: z.string().trim().min(1).optional(),
+  first_name: z.string().trim().min(1).max(100).optional(),
+  last_name: z.string().trim().max(100).nullable().optional(),
+  phone: z.string().trim().max(50).nullable().optional(),
+  whatsapp: z.string().trim().max(50).nullable().optional(),
+  photo: z.string().trim().nullable().optional(),
 });
-export type RequestUpdateAccountDTO = z.input<typeof RequestUpdateAccountSchema>;
+export type RequestUpdateAccountDTO = z.input<
+  typeof RequestUpdateAccountSchema
+>;
 
 export const RequestUpdateEmailSchema = z.object({
-    new_email: z.string().trim().toLowerCase().email().max(100),
-    reason: z.string().trim().max(500).optional(),
+  new_email: z.string().trim().toLowerCase().email().max(100),
+  reason: z.string().trim().max(500).optional(),
 });
 export type RequestUpdateEmailDTO = z.input<typeof RequestUpdateEmailSchema>;
 
 export const RequestPasswordResetSchema = z.object({
-    new_password: PasswordSchema,
-    reason: z.string().trim().max(500).optional(),
+  new_password: PasswordSchema,
+  reason: z.string().trim().max(500).optional(),
 });
-export type RequestPasswordResetDTO = z.input<typeof RequestPasswordResetSchema>;
+export type RequestPasswordResetDTO = z.input<
+  typeof RequestPasswordResetSchema
+>;
 
 export const RequestSuspendSchema = z.object({
-    reason: z.string().trim().max(500).optional(),
+  reason: z.string().trim().max(500).optional(),
 });
 export type RequestSuspendDTO = z.input<typeof RequestSuspendSchema>;
 
 export const RequestHardDeleteSchema = z.object({
-    confirm_email: z.string().trim().toLowerCase().email().max(100),
-    reason: z.string().trim().min(1).max(500),
+  confirm_email: z.string().trim().toLowerCase().email().max(100),
+  reason: z.string().trim().min(1).max(500),
 });
 export type RequestHardDeleteDTO = z.input<typeof RequestHardDeleteSchema>;
 ```
@@ -177,6 +189,7 @@ rtk git commit -m "feat(iam-fe): add account.schema.ts (mirror BE 11 endpoint)"
 ## Task 2: Service (apiFetch 11 functions)
 
 **Files:**
+
 - Create: `app/src/features/iam/account/account.service.ts`
 
 - [ ] **Step 1: Write service**
@@ -184,76 +197,109 @@ rtk git commit -m "feat(iam-fe): add account.schema.ts (mirror BE 11 endpoint)"
 ```ts
 import { apiFetch } from "@/lib/api";
 import type {
-    QueryAccountDTO,
-    RequestCreateAccountDTO,
-    RequestHardDeleteDTO,
-    RequestPasswordResetDTO,
-    RequestSuspendDTO,
-    RequestUpdateAccountDTO,
-    RequestUpdateEmailDTO,
-    ResponseAccountItemDTO,
-    ResponseAccountListDTO,
+  QueryAccountDTO,
+  RequestCreateAccountDTO,
+  RequestHardDeleteDTO,
+  RequestPasswordResetDTO,
+  RequestSuspendDTO,
+  RequestUpdateAccountDTO,
+  RequestUpdateEmailDTO,
+  ResponseAccountItemDTO,
+  ResponseAccountListDTO,
 } from "./account.schema";
 
 const toQS = (q: QueryAccountDTO): string => {
-    const params = new URLSearchParams();
-    if (q.page !== undefined) params.set("page", String(q.page));
-    if (q.take !== undefined) params.set("take", String(q.take));
-    if (q.search) params.set("search", q.search);
-    if (q.status) params.set("status", q.status);
-    if (q.role_slug) params.set("role_slug", q.role_slug);
-    if (q.trash) params.set("trash", "true");
-    if (q.sortBy) params.set("sortBy", q.sortBy);
-    if (q.sortOrder) params.set("sortOrder", q.sortOrder);
-    return params.toString();
+  const params = new URLSearchParams();
+  if (q.page !== undefined) params.set("page", String(q.page));
+  if (q.take !== undefined) params.set("take", String(q.take));
+  if (q.search) params.set("search", q.search);
+  if (q.status) params.set("status", q.status);
+  if (q.role_slug) params.set("role_slug", q.role_slug);
+  if (q.trash) params.set("trash", "true");
+  if (q.sortBy) params.set("sortBy", q.sortBy);
+  if (q.sortOrder) params.set("sortOrder", q.sortOrder);
+  return params.toString();
 };
 
-export const list = (q: QueryAccountDTO = {}): Promise<ResponseAccountListDTO> => {
-    const qs = toQS(q);
-    return apiFetch<ResponseAccountListDTO>(`/iam/account${qs ? `?${qs}` : ""}`);
+export const list = (
+  q: QueryAccountDTO = {},
+): Promise<ResponseAccountListDTO> => {
+  const qs = toQS(q);
+  return apiFetch<ResponseAccountListDTO>(`/iam/account${qs ? `?${qs}` : ""}`);
 };
 
-export const detail = (id: string, trash = false): Promise<ResponseAccountItemDTO> =>
-    apiFetch<ResponseAccountItemDTO>(`/iam/account/${id}${trash ? "?trash=true" : ""}`);
+export const detail = (
+  id: string,
+  trash = false,
+): Promise<ResponseAccountItemDTO> =>
+  apiFetch<ResponseAccountItemDTO>(
+    `/iam/account/${id}${trash ? "?trash=true" : ""}`,
+  );
 
-export const create = (body: RequestCreateAccountDTO): Promise<ResponseAccountItemDTO> =>
-    apiFetch<ResponseAccountItemDTO>("/iam/account", { method: "POST", json: body });
+export const create = (
+  body: RequestCreateAccountDTO,
+): Promise<ResponseAccountItemDTO> =>
+  apiFetch<ResponseAccountItemDTO>("/iam/account", {
+    method: "POST",
+    json: body,
+  });
 
 export const update = (
-    id: string,
-    body: RequestUpdateAccountDTO,
+  id: string,
+  body: RequestUpdateAccountDTO,
 ): Promise<ResponseAccountItemDTO> =>
-    apiFetch<ResponseAccountItemDTO>(`/iam/account/${id}`, { method: "PATCH", json: body });
+  apiFetch<ResponseAccountItemDTO>(`/iam/account/${id}`, {
+    method: "PATCH",
+    json: body,
+  });
 
 export const updateEmail = (
-    id: string,
-    body: RequestUpdateEmailDTO,
+  id: string,
+  body: RequestUpdateEmailDTO,
 ): Promise<ResponseAccountItemDTO> =>
-    apiFetch<ResponseAccountItemDTO>(`/iam/account/${id}/email`, { method: "PATCH", json: body });
+  apiFetch<ResponseAccountItemDTO>(`/iam/account/${id}/email`, {
+    method: "PATCH",
+    json: body,
+  });
 
 export const passwordReset = (
-    id: string,
-    body: RequestPasswordResetDTO,
+  id: string,
+  body: RequestPasswordResetDTO,
 ): Promise<{ ok: true; email: string }> =>
-    apiFetch(`/iam/account/${id}/password-reset`, { method: "POST", json: body });
+  apiFetch(`/iam/account/${id}/password-reset`, { method: "POST", json: body });
 
 export const suspend = (
-    id: string,
-    body: RequestSuspendDTO = {},
+  id: string,
+  body: RequestSuspendDTO = {},
 ): Promise<ResponseAccountItemDTO> =>
-    apiFetch<ResponseAccountItemDTO>(`/iam/account/${id}/suspend`, { method: "POST", json: body });
+  apiFetch<ResponseAccountItemDTO>(`/iam/account/${id}/suspend`, {
+    method: "POST",
+    json: body,
+  });
 
 export const activate = (id: string): Promise<ResponseAccountItemDTO> =>
-    apiFetch<ResponseAccountItemDTO>(`/iam/account/${id}/activate`, { method: "POST", json: {} });
+  apiFetch<ResponseAccountItemDTO>(`/iam/account/${id}/activate`, {
+    method: "POST",
+    json: {},
+  });
 
 export const softDelete = (id: string): Promise<ResponseAccountItemDTO> =>
-    apiFetch<ResponseAccountItemDTO>(`/iam/account/${id}`, { method: "DELETE" });
+  apiFetch<ResponseAccountItemDTO>(`/iam/account/${id}`, { method: "DELETE" });
 
 export const restore = (id: string): Promise<ResponseAccountItemDTO> =>
-    apiFetch<ResponseAccountItemDTO>(`/iam/account/${id}/restore`, { method: "POST", json: {} });
+  apiFetch<ResponseAccountItemDTO>(`/iam/account/${id}/restore`, {
+    method: "POST",
+    json: {},
+  });
 
-export const hardDelete = (id: string, body: RequestHardDeleteDTO): Promise<void> =>
-    apiFetch<void>(`/iam/account/${id}/hard-delete`, { method: "DELETE", json: body });
+export const hardDelete = (
+  id: string,
+  body: RequestHardDeleteDTO,
+): Promise<void> =>
+  apiFetch<void>(`/iam/account/${id}/hard-delete`, {
+    method: "DELETE",
+    json: body,
+  });
 ```
 
 - [ ] **Step 2: Commit**
@@ -268,6 +314,7 @@ rtk git commit -m "feat(iam-fe): add account.service.ts (11 apiFetch wrappers)"
 ## Task 3: Queries factory + Hooks (5-way split)
 
 **Files:**
+
 - Create: `app/src/features/iam/account/account.queries.ts`
 - Create: `app/src/features/iam/account/use.account.ts`
 
@@ -279,16 +326,16 @@ import * as accountService from "./account.service";
 import type { QueryAccountDTO } from "./account.schema";
 
 export const accountQueries = {
-    list: (params: QueryAccountDTO = {}) =>
-        queryOptions({
-            queryKey: ["iam", "account", "list", params],
-            queryFn: () => accountService.list(params),
-        }),
-    detail: (id: string, trash = false) =>
-        queryOptions({
-            queryKey: ["iam", "account", "detail", id, trash],
-            queryFn: () => accountService.detail(id, trash),
-        }),
+  list: (params: QueryAccountDTO = {}) =>
+    queryOptions({
+      queryKey: ["iam", "account", "list", params],
+      queryFn: () => accountService.list(params),
+    }),
+  detail: (id: string, trash = false) =>
+    queryOptions({
+      queryKey: ["iam", "account", "detail", id, trash],
+      queryFn: () => accountService.detail(id, trash),
+    }),
 };
 ```
 
@@ -302,139 +349,171 @@ import { FetchError, type ResponseError } from "@/lib/utils/error";
 import * as accountService from "./account.service";
 import { accountQueries } from "./account.queries";
 import type {
-    QueryAccountDTO,
-    RequestCreateAccountDTO,
-    RequestHardDeleteDTO,
-    RequestPasswordResetDTO,
-    RequestSuspendDTO,
-    RequestUpdateAccountDTO,
-    RequestUpdateEmailDTO,
-    ResponseAccountItemDTO,
-    ResponseAccountListDTO,
+  QueryAccountDTO,
+  RequestCreateAccountDTO,
+  RequestHardDeleteDTO,
+  RequestPasswordResetDTO,
+  RequestSuspendDTO,
+  RequestUpdateAccountDTO,
+  RequestUpdateEmailDTO,
+  ResponseAccountItemDTO,
+  ResponseAccountListDTO,
 } from "./account.schema";
 
 // READ
 export function useAccountList(params: QueryAccountDTO = {}) {
-    return useQuery(accountQueries.list(params));
+  return useQuery(accountQueries.list(params));
 }
 
 export function useAccountDetail(id: string, trash = false) {
-    return useQuery(accountQueries.detail(id, trash));
+  return useQuery(accountQueries.detail(id, trash));
 }
 
 // WRITE
 export function useFormAccount(id?: string) {
-    const setErr = useSetAtom(errorAtom);
-    const setNotif = useSetAtom(notificationAtom);
-    const qc = useQueryClient();
+  const setErr = useSetAtom(errorAtom);
+  const setNotif = useSetAtom(notificationAtom);
+  const qc = useQueryClient();
 
-    const create = useMutation<ResponseAccountItemDTO, ResponseError, RequestCreateAccountDTO>({
-        mutationFn: (body) => accountService.create(body),
-        onSuccess: () => {
-            setNotif({ title: "Akun Dibuat", message: "Akun baru berhasil dibuat" });
-            qc.invalidateQueries({ queryKey: ["iam", "account"] });
-        },
-        onError: (err) => FetchError(err, setErr),
-    });
+  const create = useMutation<
+    ResponseAccountItemDTO,
+    ResponseError,
+    RequestCreateAccountDTO
+  >({
+    mutationFn: (body) => accountService.create(body),
+    onSuccess: () => {
+      setNotif({ title: "Akun Dibuat", message: "Akun baru berhasil dibuat" });
+      qc.invalidateQueries({ queryKey: ["iam", "account"] });
+    },
+    onError: (err) => FetchError(err, setErr),
+  });
 
-    const update = useMutation<ResponseAccountItemDTO, ResponseError, RequestUpdateAccountDTO>({
-        mutationFn: (body) => {
-            if (!id) throw new Error("id required");
-            return accountService.update(id, body);
-        },
-        onSuccess: () => {
-            setNotif({ title: "Akun Diperbarui", message: "Profil/role berhasil diupdate" });
-            qc.invalidateQueries({ queryKey: ["iam", "account"] });
-        },
-        onError: (err) => FetchError(err, setErr),
-    });
+  const update = useMutation<
+    ResponseAccountItemDTO,
+    ResponseError,
+    RequestUpdateAccountDTO
+  >({
+    mutationFn: (body) => {
+      if (!id) throw new Error("id required");
+      return accountService.update(id, body);
+    },
+    onSuccess: () => {
+      setNotif({
+        title: "Akun Diperbarui",
+        message: "Profil/role berhasil diupdate",
+      });
+      qc.invalidateQueries({ queryKey: ["iam", "account"] });
+    },
+    onError: (err) => FetchError(err, setErr),
+  });
 
-    const updateEmail = useMutation<ResponseAccountItemDTO, ResponseError, RequestUpdateEmailDTO>({
-        mutationFn: (body) => {
-            if (!id) throw new Error("id required");
-            return accountService.updateEmail(id, body);
-        },
-        onSuccess: () => {
-            setNotif({ title: "Email Diubah", message: "User akan logout otomatis" });
-            qc.invalidateQueries({ queryKey: ["iam", "account"] });
-        },
-        onError: (err) => FetchError(err, setErr),
-    });
+  const updateEmail = useMutation<
+    ResponseAccountItemDTO,
+    ResponseError,
+    RequestUpdateEmailDTO
+  >({
+    mutationFn: (body) => {
+      if (!id) throw new Error("id required");
+      return accountService.updateEmail(id, body);
+    },
+    onSuccess: () => {
+      setNotif({ title: "Email Diubah", message: "User akan logout otomatis" });
+      qc.invalidateQueries({ queryKey: ["iam", "account"] });
+    },
+    onError: (err) => FetchError(err, setErr),
+  });
 
-    const passwordReset = useMutation<{ ok: true; email: string }, ResponseError, RequestPasswordResetDTO>({
-        mutationFn: (body) => {
-            if (!id) throw new Error("id required");
-            return accountService.passwordReset(id, body);
-        },
-        onSuccess: () => {
-            setNotif({ title: "Password Direset", message: "Komunikasikan password baru ke user manual" });
-            qc.invalidateQueries({ queryKey: ["iam", "account"] });
-        },
-        onError: (err) => FetchError(err, setErr),
-    });
+  const passwordReset = useMutation<
+    { ok: true; email: string },
+    ResponseError,
+    RequestPasswordResetDTO
+  >({
+    mutationFn: (body) => {
+      if (!id) throw new Error("id required");
+      return accountService.passwordReset(id, body);
+    },
+    onSuccess: () => {
+      setNotif({
+        title: "Password Direset",
+        message: "Komunikasikan password baru ke user manual",
+      });
+      qc.invalidateQueries({ queryKey: ["iam", "account"] });
+    },
+    onError: (err) => FetchError(err, setErr),
+  });
 
-    return { create, update, updateEmail, passwordReset };
+  return { create, update, updateEmail, passwordReset };
 }
 
 // ACTION (status + lifecycle)
 export function useActionAccount(id: string) {
-    const setErr = useSetAtom(errorAtom);
-    const setNotif = useSetAtom(notificationAtom);
-    const qc = useQueryClient();
+  const setErr = useSetAtom(errorAtom);
+  const setNotif = useSetAtom(notificationAtom);
+  const qc = useQueryClient();
 
-    const invalidate = () => qc.invalidateQueries({ queryKey: ["iam", "account"] });
+  const invalidate = () =>
+    qc.invalidateQueries({ queryKey: ["iam", "account"] });
 
-    const suspend = useMutation<ResponseAccountItemDTO, ResponseError, RequestSuspendDTO>({
-        mutationFn: (body) => accountService.suspend(id, body),
-        onSuccess: () => {
-            setNotif({ title: "Akun Disuspend", message: "Refresh token dicabut" });
-            invalidate();
-        },
-        onError: (err) => FetchError(err, setErr),
-    });
+  const suspend = useMutation<
+    ResponseAccountItemDTO,
+    ResponseError,
+    RequestSuspendDTO
+  >({
+    mutationFn: (body) => accountService.suspend(id, body),
+    onSuccess: () => {
+      setNotif({ title: "Akun Disuspend", message: "Refresh token dicabut" });
+      invalidate();
+    },
+    onError: (err) => FetchError(err, setErr),
+  });
 
-    const activate = useMutation<ResponseAccountItemDTO, ResponseError, void>({
-        mutationFn: () => accountService.activate(id),
-        onSuccess: () => {
-            setNotif({ title: "Akun Diaktifkan", message: "Status: ACTIVE" });
-            invalidate();
-        },
-        onError: (err) => FetchError(err, setErr),
-    });
+  const activate = useMutation<ResponseAccountItemDTO, ResponseError, void>({
+    mutationFn: () => accountService.activate(id),
+    onSuccess: () => {
+      setNotif({ title: "Akun Diaktifkan", message: "Status: ACTIVE" });
+      invalidate();
+    },
+    onError: (err) => FetchError(err, setErr),
+  });
 
-    const softDelete = useMutation<ResponseAccountItemDTO, ResponseError, void>({
-        mutationFn: () => accountService.softDelete(id),
-        onSuccess: () => {
-            setNotif({ title: "Akun Dihapus", message: "Akun masuk trash" });
-            invalidate();
-        },
-        onError: (err) => FetchError(err, setErr),
-    });
+  const softDelete = useMutation<ResponseAccountItemDTO, ResponseError, void>({
+    mutationFn: () => accountService.softDelete(id),
+    onSuccess: () => {
+      setNotif({ title: "Akun Dihapus", message: "Akun masuk trash" });
+      invalidate();
+    },
+    onError: (err) => FetchError(err, setErr),
+  });
 
-    const restore = useMutation<ResponseAccountItemDTO, ResponseError, void>({
-        mutationFn: () => accountService.restore(id),
-        onSuccess: () => {
-            setNotif({ title: "Akun Dipulihkan", message: "Status: ACTIVE" });
-            invalidate();
-        },
-        onError: (err) => FetchError(err, setErr),
-    });
+  const restore = useMutation<ResponseAccountItemDTO, ResponseError, void>({
+    mutationFn: () => accountService.restore(id),
+    onSuccess: () => {
+      setNotif({ title: "Akun Dipulihkan", message: "Status: ACTIVE" });
+      invalidate();
+    },
+    onError: (err) => FetchError(err, setErr),
+  });
 
-    const hardDelete = useMutation<void, ResponseError, RequestHardDeleteDTO>({
-        mutationFn: (body) => accountService.hardDelete(id, body),
-        onSuccess: () => {
-            setNotif({ title: "Akun Dihapus Permanen", message: "Audit log tetap tersimpan" });
-            invalidate();
-        },
-        onError: (err) => FetchError(err, setErr),
-    });
+  const hardDelete = useMutation<void, ResponseError, RequestHardDeleteDTO>({
+    mutationFn: (body) => accountService.hardDelete(id, body),
+    onSuccess: () => {
+      setNotif({
+        title: "Akun Dihapus Permanen",
+        message: "Audit log tetap tersimpan",
+      });
+      invalidate();
+    },
+    onError: (err) => FetchError(err, setErr),
+  });
 
-    return { suspend, activate, softDelete, restore, hardDelete };
+  return { suspend, activate, softDelete, restore, hardDelete };
 }
 
 // QueryWrapper untuk loader prefetch
-export function loadAccountList(params: QueryAccountDTO = {}): Promise<ResponseAccountListDTO> {
-    return accountService.list(params);
+export function loadAccountList(
+  params: QueryAccountDTO = {},
+): Promise<ResponseAccountListDTO> {
+  return accountService.list(params);
 }
 ```
 
@@ -450,6 +529,7 @@ rtk git commit -m "feat(iam-fe): add account.queries + use.account hooks"
 ## Task 4: Sidebar nav — add "IAM" group
 
 **Files:**
+
 - Modify: `app/src/components/layout/sidebar.config.ts`
 
 - [ ] **Step 1: Add IAM group**
@@ -487,6 +567,7 @@ rtk git commit -m "feat(iam-fe): add IAM group to sidebar nav"
 ## Task 5: Table columns + List page + Route
 
 **Files:**
+
 - Create: `app/src/features/iam/account/components/table/columns.tsx`
 - Create: `app/src/features/iam/account/components/index.tsx`
 - Create: `app/src/app/(application)/iam/account/index.tsx`
@@ -507,8 +588,9 @@ import { accountQueries } from "@/features/iam/account/account.queries";
 import { AccountListPage } from "@/features/iam/account/components";
 
 export const Route = createFileRoute("/(application)/iam/account/")({
-    loader: ({ context }) => context.queryClient.ensureQueryData(accountQueries.list()),
-    component: AccountListPage,
+  loader: ({ context }) =>
+    context.queryClient.ensureQueryData(accountQueries.list()),
+  component: AccountListPage,
 });
 ```
 
@@ -532,6 +614,7 @@ rtk git commit -m "feat(iam-fe): add account list page + route + sidebar"
 ## Task 6: Detail page + Route
 
 **Files:**
+
 - Create: `app/src/features/iam/account/components/detail.tsx`
 - Create: `app/src/app/(application)/iam/account/$id/index.tsx`
 
@@ -547,9 +630,9 @@ import { accountQueries } from "@/features/iam/account/account.queries";
 import { AccountDetailPage } from "@/features/iam/account/components/detail";
 
 export const Route = createFileRoute("/(application)/iam/account/$id/")({
-    loader: ({ context, params }) =>
-        context.queryClient.ensureQueryData(accountQueries.detail(params.id)),
-    component: AccountDetailPage,
+  loader: ({ context, params }) =>
+    context.queryClient.ensureQueryData(accountQueries.detail(params.id)),
+  component: AccountDetailPage,
 });
 ```
 
@@ -565,6 +648,7 @@ rtk git commit -m "feat(iam-fe): add account detail page + route"
 ## Task 7: Create form + Route
 
 **Files:**
+
 - Create: `app/src/features/iam/account/components/form/create.tsx`
 - Create: `app/src/app/(application)/iam/account/create.tsx`
 
@@ -579,7 +663,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { AccountCreatePage } from "@/features/iam/account/components/form/create";
 
 export const Route = createFileRoute("/(application)/iam/account/create")({
-    component: AccountCreatePage,
+  component: AccountCreatePage,
 });
 ```
 
@@ -595,6 +679,7 @@ rtk git commit -m "feat(iam-fe): add account create page + form"
 ## Task 8: Edit dialog (profile + role)
 
 **Files:**
+
 - Create: `app/src/features/iam/account/components/form/edit.tsx`
 
 - [ ] **Step 1: Edit dialog**
@@ -617,6 +702,7 @@ rtk git commit -m "feat(iam-fe): add account edit dialog (profile + role)"
 ## Task 9: Action dialogs (suspend, activate, password-reset, update-email)
 
 **Files:**
+
 - Create 4 dialog files: `suspend.tsx`, `activate.tsx`, `password-reset.tsx`, `update-email.tsx`
 
 - [ ] **Step 1: Suspend dialog**
@@ -651,6 +737,7 @@ rtk git commit -m "feat(iam-fe): add suspend/activate/password-reset/email dialo
 ## Task 10: Lifecycle dialogs (soft-delete, restore, hard-delete DEV-only)
 
 **Files:**
+
 - Create 3 dialog files: `soft-delete.tsx`, `restore.tsx`, `hard-delete.tsx`
 
 - [ ] **Step 1: Soft-delete dialog**
@@ -681,6 +768,7 @@ rtk git commit -m "feat(iam-fe): add soft-delete + restore + hard-delete (DEV-on
 ## Task 11: Tests (smoke + critical paths)
 
 **Files:**
+
 - Create: `app/src/features/iam/account/components/__tests__/account.test.tsx`
 
 - [ ] **Step 1: Smoke test list page render**

@@ -61,9 +61,9 @@ export const ResponsePositionSchema = RequestPositionSchema.extend({
     id: z.string().guid(),
     slug: z.string(),
     is_system: z.boolean(),
-    created_at: z.coerce.date(),
-    updated_at: z.coerce.date(),
-    deleted_at: z.coerce.date().nullable(),
+    created_at: z.date(),
+    updated_at: z.date(),
+    deleted_at: z.date().nullable(),
 });
 ```
 
@@ -71,8 +71,8 @@ export const ResponsePositionSchema = RequestPositionSchema.extend({
 
 ```ts
 export const QueryPositionSchema = z.object({
-    page: z.coerce.number().int().min(1).default(1),
-    take: z.coerce.number().int().min(1).max(100).default(20),
+    page: z.number().int().min(1).default(1),
+    take: z.number().int().min(1).max(100).default(20),
     search: z.string().optional(),
     division_id: z.string().guid().optional(),
 });
@@ -115,16 +115,16 @@ export const ResponsePositionSchema = RequestPositionSchema.extend({
     id: z.string().guid(),
     slug: z.string(),
     is_system: z.boolean(),
-    created_at: z.coerce.date(),
-    updated_at: z.coerce.date(),
-    deleted_at: z.coerce.date().nullable(),
+    created_at: z.date(),
+    updated_at: z.date(),
+    deleted_at: z.date().nullable(),
 });
 
 export type ResponsePositionDTO = z.infer<typeof ResponsePositionSchema>;
 
 export const QueryPositionSchema = z.object({
-    page: z.coerce.number().int().min(1).default(1),
-    take: z.coerce.number().int().min(1).max(100).default(20),
+    page: z.number().int().min(1).default(1),
+    take: z.number().int().min(1).max(100).default(20),
     search: z.string().optional(),
     division_id: z.string().guid().optional(),
 });

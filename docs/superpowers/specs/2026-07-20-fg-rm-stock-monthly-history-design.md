@@ -9,7 +9,7 @@
 Current `FGStock`/`RMStock` (shipped via `be15155`, extended with bulk import via
 `64c11fc`/PR #3) store a single **current-state** row per `(fg_id/rm_id, location_id)`.
 Both `adjust()` and the import bulk-upsert overwrite that row directly — there is no
-per-month snapshot. `StockMovement` is an append-only ledger of *events*, but List and
+per-month snapshot. `StockMovement` is an append-only ledger of _events_, but List and
 Summary never read it; they read the mutable current-state row. Consequence: there is
 no way to answer "what was FG X's stock at location Y in May?" — the March value is
 gone the moment April's first adjust/import lands.
@@ -19,6 +19,7 @@ targets an explicit period, filtering and reporting become period-aware, and his
 preserved as separate rows per month instead of being overwritten.
 
 **Verified before design (no hallucination):**
+
 - `grep -rn "prisma\.fGStock\|prisma\.rMStock"` outside `.../stock/` → **zero matches**. No
   other module (POS, transfer, etc.) reads these tables — safe to change the primary key
   shape without cross-module breakage.
@@ -31,20 +32,20 @@ preserved as separate rows per month instead of being overwritten.
 
 ## 2. Architecture Decisions (locked via user Q&A, 2026-07-20)
 
-| # | Decision | Answer |
-|---|----------|--------|
-| D1 | Opening balance for a newly-created period row | **Carry-forward** — as-of resolution against the latest prior row, not zero |
-| D2 | Which months are writable via adjust/import | **now() + correction of past months**, bounded to the same window as Summary |
-| D3 | Correction window | **now() .. now()-6** (7 months inclusive) — same window Summary displays |
-| D4 | Does correcting a past month cascade forward | **No.** Each period row is independent after creation. Later months that already carried forward from the old value are *not* recomputed. FE must show an explicit warning when the target month ≠ current month. |
-| D5 | Carry-forward mechanics | **Read-time, not eager.** No batch job pre-creates rows at month rollover. A period row is only physically created on its first adjust/import. Until then, reads (List/Summary) resolve "value as of month M" via an as-of query against the latest existing row with `period_month <= M`. |
-| D6 | Summary table shape | Per FG/RM SKU rows × 7 fixed month columns (now()..-6), each cell = qty summed across all locations, as-of that month |
-| D7 | Summary listing | Paginated + searchable, same pattern as List (not "all SKUs at once") |
-| D8 | Summary actions | Read-only — no adjust action from Summary (adjust needs a `location_id`, which Summary's grain doesn't have) |
-| D9 | List scope | Gains a single-month selector (`period_month`, default now()), pivot-per-location shape unchanged |
+| #   | Decision                                       | Answer                                                                                                                                                                                                                                                                                     |
+| --- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| D1  | Opening balance for a newly-created period row | **Carry-forward** — as-of resolution against the latest prior row, not zero                                                                                                                                                                                                                |
+| D2  | Which months are writable via adjust/import    | **now() + correction of past months**, bounded to the same window as Summary                                                                                                                                                                                                               |
+| D3  | Correction window                              | **now() .. now()-6** (7 months inclusive) — same window Summary displays                                                                                                                                                                                                                   |
+| D4  | Does correcting a past month cascade forward   | **No.** Each period row is independent after creation. Later months that already carried forward from the old value are _not_ recomputed. FE must show an explicit warning when the target month ≠ current month.                                                                          |
+| D5  | Carry-forward mechanics                        | **Read-time, not eager.** No batch job pre-creates rows at month rollover. A period row is only physically created on its first adjust/import. Until then, reads (List/Summary) resolve "value as of month M" via an as-of query against the latest existing row with `period_month <= M`. |
+| D6  | Summary table shape                            | Per FG/RM SKU rows × 7 fixed month columns (now()..-6), each cell = qty summed across all locations, as-of that month                                                                                                                                                                      |
+| D7  | Summary listing                                | Paginated + searchable, same pattern as List (not "all SKUs at once")                                                                                                                                                                                                                      |
+| D8  | Summary actions                                | Read-only — no adjust action from Summary (adjust needs a `location_id`, which Summary's grain doesn't have)                                                                                                                                                                               |
+| D9  | List scope                                     | Gains a single-month selector (`period_month`, default now()), pivot-per-location shape unchanged                                                                                                                                                                                          |
 
 **D5 is the key mechanism** — it's what makes D1 (carry-forward) work without a
-scheduled job: "the current value" is always *computed*, not stored, until someone
+scheduled job: "the current value" is always _computed_, not stored, until someone
 actually mutates it.
 
 ## 3. Database — Prisma Model Changes
@@ -81,7 +82,7 @@ directly off `fg_stock_period_unique` — no extra index needed for that path.
 
 ### 3.2 `StockMovement` — add `period_month`
 
-The existing ledger has no way to record *which period's row* a movement mutated,
+The existing ledger has no way to record _which period's row_ a movement mutated,
 independent of when it was recorded (`created_at`). Without this, a correction to March
 made today is indistinguishable from a normal movement in March — the audit trail
 required by D4 (surface that a past period was corrected) is unqueryable. This is a
@@ -148,12 +149,12 @@ renames cleanly).
 
 ### 3.4 Index design audit
 
-| Table | Columns | Used by | Index |
-|-------|---------|---------|-------|
-| FGStock/RMStock | `(fg_id, location_id, period_month)` | exact lookup (adjust row-lock), as-of ORDER BY | `@@unique` ✅ |
-| FGStock/RMStock | `(period_month, location_id, fg_id)` | List: filter by month+location | `@@index` ✅ |
-| FGStock/RMStock | `(period_month, fg_id)` | Summary: aggregate per month | `@@index` ✅ |
-| StockMovement | `(entity_type, entity_id, period_month)` | period-scoped movement audit | `@@index` ✅ |
+| Table           | Columns                                  | Used by                                        | Index         |
+| --------------- | ---------------------------------------- | ---------------------------------------------- | ------------- |
+| FGStock/RMStock | `(fg_id, location_id, period_month)`     | exact lookup (adjust row-lock), as-of ORDER BY | `@@unique` ✅ |
+| FGStock/RMStock | `(period_month, location_id, fg_id)`     | List: filter by month+location                 | `@@index` ✅  |
+| FGStock/RMStock | `(period_month, fg_id)`                  | Summary: aggregate per month                   | `@@index` ✅  |
+| StockMovement   | `(entity_type, entity_id, period_month)` | period-scoped movement audit                   | `@@index` ✅  |
 
 ## 4. Shared Schemas — `@erp/shared`
 
@@ -178,9 +179,9 @@ const PeriodMonthSchema = z.string().regex(/^\d{4}-\d{2}$/, "Format YYYY-MM");
 export const QueryFGStockSchema = z.object({
   search: z.string().trim().optional(),
   location_slug: z.string().optional(),
-  period_month: PeriodMonthSchema.optional(),   // NEW — default now() resolved server-side
-  page: z.coerce.number().int().min(1).default(1),
-  take: z.coerce.number().int().min(1).max(500).default(25),
+  period_month: PeriodMonthSchema.optional(), // NEW — default now() resolved server-side
+  page: z.number().int().min(1).default(1),
+  take: z.number().int().min(1).max(500).default(25),
   sortBy: z.enum(["code", "name", "updated_at"]).default("updated_at"),
   sortOrder: z.enum(["asc", "desc"]).default("desc"),
 });
@@ -192,7 +193,7 @@ export const QueryFGStockSchema = z.object({
 export const RequestAdjustFGStockSchema = z.object({
   fg_slug: z.string().min(1, "FG slug wajib diisi"),
   location_slug: z.string().min(1, "Lokasi slug wajib diisi"),
-  period_month: PeriodMonthSchema.optional(),   // NEW — default now() if omitted
+  period_month: PeriodMonthSchema.optional(), // NEW — default now() if omitted
   mode: z.enum(["IN", "OUT"]),
   qty: z.number().int().positive("Qty harus > 0"),
   reason: z.string().min(1).max(255, "Reason wajib diisi (maks 255)"),
@@ -211,8 +212,8 @@ written — FE needs this to show "you just adjusted March" confirmation distinc
 // ─── Query: Summary ──────────────────────────────────────────────────
 export const QueryFGStockSummarySchema = z.object({
   search: z.string().trim().optional(),
-  page: z.coerce.number().int().min(1).default(1),
-  take: z.coerce.number().int().min(1).max(500).default(25),
+  page: z.number().int().min(1).default(1),
+  take: z.number().int().min(1).max(500).default(25),
   sortBy: z.enum(["code", "name"]).default("code"),
   sortOrder: z.enum(["asc", "desc"]).default("asc"),
 });
@@ -225,12 +226,14 @@ export const ResponseFGStockSummarySchema = z.object({
   name: z.string(),
   months: z.array(
     z.object({
-      period_month: z.string(),     // "2026-07"
+      period_month: z.string(), // "2026-07"
       total_qty: z.number().int(),
     }),
-  ),                                  // always length 7, now()..-6, oldest first
+  ), // always length 7, now()..-6, oldest first
 });
-export type ResponseFGStockSummaryDTO = z.infer<typeof ResponseFGStockSummarySchema>;
+export type ResponseFGStockSummaryDTO = z.infer<
+  typeof ResponseFGStockSummarySchema
+>;
 
 // ─── Response: Summary paginated wrapper (same addendum pattern as List, §2.4 of the original spec) ──
 export const ResponseFGStockSummaryListSchema = z.object({
@@ -240,7 +243,9 @@ export const ResponseFGStockSummaryListSchema = z.object({
   take: z.number().int(),
   query: QueryFGStockSummarySchema,
 });
-export type ResponseFGStockSummaryListDTO = z.infer<typeof ResponseFGStockSummaryListSchema>;
+export type ResponseFGStockSummaryListDTO = z.infer<
+  typeof ResponseFGStockSummaryListSchema
+>;
 ```
 
 This is a **breaking contract change** to `/stock/summary` (old shape:
@@ -258,7 +263,7 @@ Identical substitution pattern already established: `fg_id`→`rm_id`, `code`→
 ```ts
 export const RequestExecuteFGStockImportSchema = z.object({
   import_id: z.string().uuid(),
-  period_month: PeriodMonthSchema,   // NEW — required (import always targets an explicit month, no default)
+  period_month: PeriodMonthSchema, // NEW — required (import always targets an explicit month, no default)
 });
 ```
 
@@ -332,8 +337,8 @@ one as-of read strictly before it.
 
 - `query.period_month` resolved to `Date`, default = current month.
 - Stock-row fetch (currently a plain `findMany` on `fg_stocks` filtered by `fg_id IN
-  (...)`) becomes a raw `DISTINCT ON (fg_id, location_id) ... WHERE period_month <=
-  ${target} AND fg_id IN (...) ORDER BY fg_id, location_id, period_month DESC` — the
+(...)`) becomes a raw `DISTINCT ON (fg_id, location_id) ... WHERE period_month <=
+${target} AND fg_id IN (...) ORDER BY fg_id, location_id, period_month DESC` — the
   as-of read, batched (no N+1: one query for the whole page, not per-row).
 - Pivot shape (`FGWithStock.locations[]`), search, sort, pagination, `location_slug`
   filter — **all unchanged**, confirming D9 ("list sudah benar, struktur pivot tetap").
@@ -389,7 +394,7 @@ a documented future optimization, not a blocker for this phase.
 - `RequestExecuteFGStockImportSchema` now carries `period_month` (required). `execute()`
   validates the same now-6..now window as `adjust()` before enqueueing; passes
   `period_month` through to the BullMQ job payload (`enqueueFGStockImport(import_id,
-  actorEmail, periodMonth)` — queue payload type gains the field).
+actorEmail, periodMonth)` — queue payload type gains the field).
 - `bulk.upsert.ts`: `applyFGStockImport(rows, actorEmail, periodMonth: Date)` — the
   `monthYearReason()` helper stops calling `new Date()` and instead takes `periodMonth`
   as a parameter (its Indonesian month-name formatting logic is unchanged, just fed the
@@ -408,10 +413,10 @@ a documented future optimization, not a blocker for this phase.
 ### 5.6 Controller/Routes
 
 - `summaryHandler` changes from a bare no-query GET to `validate("query",
-  QueryFGStockSummarySchema)` + `getValidated<QueryFGStockSummaryDTO>(c, "query")` —
+QueryFGStockSummarySchema)` + `getValidated<QueryFGStockSummaryDTO>(c, "query")` —
   same shape as `listHandler`, since Summary is now paginated.
 - `adjustHandler`'s `logActivity` message gains the period: `` `Stock FG ${fg_code}
-  @${location_code} bulan ${period_month}: ${mode} ${qty} (${reason})` `` — makes
+@${location_code} bulan ${period_month}: ${mode} ${qty} (${reason})` `` — makes
   retroactive corrections visible in the activity log at a glance.
 - `executeHandler` (import) — `logActivity` message gains period similarly.
 - No new HTTP status codes. New 400 trigger: "Bulan di luar jangkauan koreksi" (window
@@ -425,11 +430,16 @@ a documented future optimization, not a blocker for this phase.
 
 ```ts
 import {
-    QueryFGStockSchema, type QueryFGStockDTO,
-    RequestAdjustFGStockSchema, type RequestAdjustFGStockDTO,
-    ResponseFGStockAdjustSchema, type ResponseFGStockAdjustDTO,
-    QueryFGStockSummarySchema, type QueryFGStockSummaryDTO,
-    ResponseFGStockSummaryListSchema, type ResponseFGStockSummaryListDTO,
+  QueryFGStockSchema,
+  type QueryFGStockDTO,
+  RequestAdjustFGStockSchema,
+  type RequestAdjustFGStockDTO,
+  ResponseFGStockAdjustSchema,
+  type ResponseFGStockAdjustDTO,
+  QueryFGStockSummarySchema,
+  type QueryFGStockSummaryDTO,
+  ResponseFGStockSummaryListSchema,
+  type ResponseFGStockSummaryListDTO,
 } from "@erp/shared/inventory/fg/stock/stock.schema";
 ```
 
@@ -440,8 +450,10 @@ the wire contract; here it is).
 ### 6.2 Service — `stock.service.ts` changes
 
 ```ts
-export const summary = (params: QueryFGStockSummaryDTO): Promise<ResponseFGStockSummaryListDTO> =>
-    apiFetch(`${BASE}/summary`, { searchParams: params });
+export const summary = (
+  params: QueryFGStockSummaryDTO,
+): Promise<ResponseFGStockSummaryListDTO> =>
+  apiFetch(`${BASE}/summary`, { searchParams: params });
 ```
 
 `list` and `adjust` signatures unchanged (the new field rides inside the existing DTO
@@ -462,11 +474,11 @@ summary: (params: QueryFGStockSummaryDTO) =>
 New hooks (mirroring the existing List hook family, per the responsibility split table
 in `frontend-query-hooks`):
 
-| Hook | Type | Responsibility |
-|------|------|-----------------|
-| `useFGStockSummary` | READ | `useQuery(stockQueries.summary(params))` |
-| `useFGStockSummaryTableState` | TableState | URL-based search/pagination for the Summary page, mirrors `useFGStockTableState` |
-| `useFGStockSummaryQuery` | QueryWrapper | Bundles list+meta for the Summary page component |
+| Hook                          | Type         | Responsibility                                                                   |
+| ----------------------------- | ------------ | -------------------------------------------------------------------------------- |
+| `useFGStockSummary`           | READ         | `useQuery(stockQueries.summary(params))`                                         |
+| `useFGStockSummaryTableState` | TableState   | URL-based search/pagination for the Summary page, mirrors `useFGStockTableState` |
+| `useFGStockSummaryQuery`      | QueryWrapper | Bundles list+meta for the Summary page component                                 |
 
 `useFormFGStockAdjust`'s mutation generic is unchanged (`RequestAdjustFGStockDTO`
 already covers the new `period_month` field — no signature change, per F004).
@@ -479,12 +491,14 @@ apps/web/src/app/(application)/inventory/rm/stock/summary/index.tsx
 ```
 
 ```tsx
-export const Route = createFileRoute("/(application)/inventory/fg/stock/summary/")({
-    validateSearch: (search) => QueryFGStockSummarySchema.parse(search),
-    loaderDeps: ({ search }) => ({ search }),
-    loader: ({ context, deps }) =>
-        context.queryClient.ensureQueryData(stockQueries.summary(deps.search)),
-    component: () => <StockSummaryPage />,
+export const Route = createFileRoute(
+  "/(application)/inventory/fg/stock/summary/",
+)({
+  validateSearch: (search) => QueryFGStockSummarySchema.parse(search),
+  loaderDeps: ({ search }) => ({ search }),
+  loader: ({ context, deps }) =>
+    context.queryClient.ensureQueryData(stockQueries.summary(deps.search)),
+  component: () => <StockSummaryPage />,
 });
 ```
 
@@ -494,12 +508,12 @@ route-file code change needed beyond the schema already covering it).
 
 ### 6.5 Components
 
-| Component | Change |
-|-----------|--------|
-| `components/index.tsx` (List page) | Add month-selector control (dropdown, now()..-6) wired to `useFGStockTableState`'s URL search state |
-| `components/adjust-dialog.tsx` | Add month-picker field (default now()); show a warning banner when selected month ≠ current month (D4) |
-| `components/stock-summary.tsx` | **Replaced.** Was 3 KPI cards; becomes a new `DataTable` usage — SKU rows, 7 month columns, `enableReorder={false}` (§1, zero new infra). Read-only (D8) — no row action column. |
-| `import/components/steps/execute.tsx` | Add month-picker field, included in the execute mutation body |
+| Component                             | Change                                                                                                                                                                           |
+| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `components/index.tsx` (List page)    | Add month-selector control (dropdown, now()..-6) wired to `useFGStockTableState`'s URL search state                                                                              |
+| `components/adjust-dialog.tsx`        | Add month-picker field (default now()); show a warning banner when selected month ≠ current month (D4)                                                                           |
+| `components/stock-summary.tsx`        | **Replaced.** Was 3 KPI cards; becomes a new `DataTable` usage — SKU rows, 7 month columns, `enableReorder={false}` (§1, zero new infra). Read-only (D8) — no row action column. |
+| `import/components/steps/execute.tsx` | Add month-picker field, included in the execute mutation body                                                                                                                    |
 
 `stock-summary.tsx` crossing from a 3-card layout to a data table is large enough to
 warrant checking against `component-refactoring`'s ≤400-line guidance during
@@ -527,17 +541,17 @@ feature's scope if the doc is indeed stale project-wide.
 
 ### 7.1 BE — unit (`apps/api/src/test/inventory/fg/stock/stock.service.test.ts`)
 
-| Case | Assert |
-|------|--------|
-| Adjust, current month, no prior row anywhere | `qty_before=0`, row created |
-| Adjust, current month, row already exists this month | updates in place, `qty_before` = that row's qty |
-| Adjust, current month, row absent this month but exists in a prior month | `qty_before` = as-of carried-forward value (D1/D5) |
-| Adjust, past month within window (now-3), target row exists | updates that exact row; **assert rows for now-2..now unchanged** (D4 no-cascade) |
-| Adjust, past month within window, target row absent | creates it, `qty_before` = as-of `< target` |
-| Adjust, month outside window (now-7 or future) | throws `BadRequestError`, 400 |
-| List, `period_month` = past month with no exact row | resolves as-of value, not zero |
-| Summary, SKU with gaps (no data in months 2/3 of the 7) | those columns show carried-forward value, not zero, unless truly no history exists before that point (then 0) |
-| Race: 2 parallel adjusts, same `(fg_id, location_id, period_month)` | 1 success, sequential qty, no lost update (existing race-test pattern, now period-scoped) |
+| Case                                                                     | Assert                                                                                                        |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
+| Adjust, current month, no prior row anywhere                             | `qty_before=0`, row created                                                                                   |
+| Adjust, current month, row already exists this month                     | updates in place, `qty_before` = that row's qty                                                               |
+| Adjust, current month, row absent this month but exists in a prior month | `qty_before` = as-of carried-forward value (D1/D5)                                                            |
+| Adjust, past month within window (now-3), target row exists              | updates that exact row; **assert rows for now-2..now unchanged** (D4 no-cascade)                              |
+| Adjust, past month within window, target row absent                      | creates it, `qty_before` = as-of `< target`                                                                   |
+| Adjust, month outside window (now-7 or future)                           | throws `BadRequestError`, 400                                                                                 |
+| List, `period_month` = past month with no exact row                      | resolves as-of value, not zero                                                                                |
+| Summary, SKU with gaps (no data in months 2/3 of the 7)                  | those columns show carried-forward value, not zero, unless truly no history exists before that point (then 0) |
+| Race: 2 parallel adjusts, same `(fg_id, location_id, period_month)`      | 1 success, sequential qty, no lost update (existing race-test pattern, now period-scoped)                     |
 
 ### 7.2 BE — integration (`stock.routes.test.ts`)
 
@@ -553,12 +567,12 @@ dedup last-wins, race vs `/adjust`) + new case: execute with out-of-window
 
 ### 7.4 FE — (sibling `__tests__/`, §6.6)
 
-| File | Case |
-|------|------|
-| `components/__tests__/index.test.tsx` | Month selector changes `period_month` search param; existing pivot-per-location rendering still passes |
-| `components/__tests__/adjust-dialog.test.tsx` | Warning banner shows when month ≠ current; submit payload includes selected `period_month` |
-| `components/__tests__/stock-summary.test.tsx` (new) | Renders 7 month columns from mocked paginated response; `enableReorder={false}` passed to `DataTable` (assert prop, not drag behavior itself — jsdom doesn't simulate real drag) |
-| `import/components/steps/__tests__/execute.test.tsx` | Month-picker value included in execute mutation call |
+| File                                                 | Case                                                                                                                                                                             |
+| ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `components/__tests__/index.test.tsx`                | Month selector changes `period_month` search param; existing pivot-per-location rendering still passes                                                                           |
+| `components/__tests__/adjust-dialog.test.tsx`        | Warning banner shows when month ≠ current; submit payload includes selected `period_month`                                                                                       |
+| `components/__tests__/stock-summary.test.tsx` (new)  | Renders 7 month columns from mocked paginated response; `enableReorder={false}` passed to `DataTable` (assert prop, not drag behavior itself — jsdom doesn't simulate real drag) |
+| `import/components/steps/__tests__/execute.test.tsx` | Month-picker value included in execute mutation call                                                                                                                             |
 
 ## 8. Out of Scope (unchanged from original spec, still deferred)
 
@@ -574,36 +588,36 @@ automated by this phase.
 
 ## 9. SOP Compliance — Backend
 
-| Rule (ID) | Applies? | How the design satisfies it |
-|-----------|----------|-----------------------------|
-| Schema 4-pair + Iron Law (R005) | YES | `QueryFGStockSummarySchema`/DTO is a new base pair (not a derived Create/Update variant); `ResponseFGStockSummaryListSchema` reuses the same paginated-wrapper addendum already SOP-approved for `ResponseFGStockListSchema` (§2.4 of the original monitoring spec) — same narrow exception, not a new one |
-| Mutation handler logActivity (R002) | YES | `adjustHandler`/`executeHandler` already call `logActivity`; messages extended to include `period_month`, no new unlogged mutation path introduced |
-| ≥2 mutations → $transaction (R003) | YES | `adjust()`'s movement-create + stock-upsert stays inside the existing `$transaction`; bulk-upsert's per-group transaction unchanged in shape, just period-aware inside |
-| Single mutation try/catch (R007) | YES | Same P2002/P2025 catch via `prisma-errors.ts`, now also covering the lazy-create-on-new-period-row race (structurally identical to the existing lazy-seed race it already handled) |
-| ApiResponse not c.json (R004) | YES | No handler changes this pattern — `sendSuccess(c, data, status)` throughout, including the rewritten `summaryHandler` |
-| Route default export (R006) | YES | Unchanged — no new route files, `stock.route.ts` still `export default` |
-| DB-isolation — only service touches prisma (D1) | YES | `resolveExactOrAsOf` lives inside `stock.service.ts` and `bulk/bulk.upsert.ts` only — both already-approved prisma-importing layers (§5.1); no new file imports `config/prisma` |
-| Layer direction / naming / cycles (L1-L3, N1/N2, B1, C1, C2, S1) | YES | No new files besides the already-planned Summary route pair; no new cross-feature import; schema→service→controller→route order preserved |
-| Index design (backend-database) | YES | §3.4 — every new/changed `where`/`orderBy` column (`period_month` in all its combinations) has a named `@@unique` or `@@index`; migration included (§3.3) |
-| Raw SQL safety (backend-service §B) | YES | `resolveExactOrAsOf` and the Summary per-month `DISTINCT ON` queries use parameterized tagged templates (`$queryRaw` with `${}` interpolation, never `$queryRawUnsafe`); explicit row types (`{ qty: number; qty_before: number }[]`, `{ fg_id: string; qty: number }[]`), no `any[]`; `fg_id IN (${Prisma.join(fgIds)})` for the array param, per the raw-SQL rule table |
-| HTTP status codes (backend-controller-routes) | YES | No new codes beyond the existing 200/201/202/400/404/409/422 catalog; the one new trigger ("bulan di luar jangkauan") maps to the existing 400 bucket ("business rule violation"), not a new code |
-| Type safety — no any (backend-type-safety) | YES | `tx: Prisma.TransactionClient` in `resolveExactOrAsOf`; typed `$queryRaw` rows throughout; `PeriodMonthSchema` string parsed to `Date` explicitly, no `any` cast at the boundary |
-| Testing — unit + integration (backend-testing) | YES | §7.1-7.3 — new cases per changed function, race test extended (not replaced), `TEST_SUPERADMIN_ID`/`TEST_STAFF_ID` pattern reused for integration tests |
-| Import pipeline (backend-import-pipeline) | YES | No change to the lock/queue/worker-registration mechanics themselves (§5.5) — only the job payload and bulk-upsert body gain `period_month`; `concurrency: 1`, `jobId = import_id` idempotency, Redis `NX EX 1800` lock all unchanged |
-| Export CSV (backend-export-csv) | N/A | No export endpoint touched by this spec |
+| Rule (ID)                                                        | Applies? | How the design satisfies it                                                                                                                                                                                                                                                                                                                                               |
+| ---------------------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Schema 4-pair + Iron Law (R005)                                  | YES      | `QueryFGStockSummarySchema`/DTO is a new base pair (not a derived Create/Update variant); `ResponseFGStockSummaryListSchema` reuses the same paginated-wrapper addendum already SOP-approved for `ResponseFGStockListSchema` (§2.4 of the original monitoring spec) — same narrow exception, not a new one                                                                |
+| Mutation handler logActivity (R002)                              | YES      | `adjustHandler`/`executeHandler` already call `logActivity`; messages extended to include `period_month`, no new unlogged mutation path introduced                                                                                                                                                                                                                        |
+| ≥2 mutations → $transaction (R003)                               | YES      | `adjust()`'s movement-create + stock-upsert stays inside the existing `$transaction`; bulk-upsert's per-group transaction unchanged in shape, just period-aware inside                                                                                                                                                                                                    |
+| Single mutation try/catch (R007)                                 | YES      | Same P2002/P2025 catch via `prisma-errors.ts`, now also covering the lazy-create-on-new-period-row race (structurally identical to the existing lazy-seed race it already handled)                                                                                                                                                                                        |
+| ApiResponse not c.json (R004)                                    | YES      | No handler changes this pattern — `sendSuccess(c, data, status)` throughout, including the rewritten `summaryHandler`                                                                                                                                                                                                                                                     |
+| Route default export (R006)                                      | YES      | Unchanged — no new route files, `stock.route.ts` still `export default`                                                                                                                                                                                                                                                                                                   |
+| DB-isolation — only service touches prisma (D1)                  | YES      | `resolveExactOrAsOf` lives inside `stock.service.ts` and `bulk/bulk.upsert.ts` only — both already-approved prisma-importing layers (§5.1); no new file imports `config/prisma`                                                                                                                                                                                           |
+| Layer direction / naming / cycles (L1-L3, N1/N2, B1, C1, C2, S1) | YES      | No new files besides the already-planned Summary route pair; no new cross-feature import; schema→service→controller→route order preserved                                                                                                                                                                                                                                 |
+| Index design (backend-database)                                  | YES      | §3.4 — every new/changed `where`/`orderBy` column (`period_month` in all its combinations) has a named `@@unique` or `@@index`; migration included (§3.3)                                                                                                                                                                                                                 |
+| Raw SQL safety (backend-service §B)                              | YES      | `resolveExactOrAsOf` and the Summary per-month `DISTINCT ON` queries use parameterized tagged templates (`$queryRaw` with `${}` interpolation, never `$queryRawUnsafe`); explicit row types (`{ qty: number; qty_before: number }[]`, `{ fg_id: string; qty: number }[]`), no `any[]`; `fg_id IN (${Prisma.join(fgIds)})` for the array param, per the raw-SQL rule table |
+| HTTP status codes (backend-controller-routes)                    | YES      | No new codes beyond the existing 200/201/202/400/404/409/422 catalog; the one new trigger ("bulan di luar jangkauan") maps to the existing 400 bucket ("business rule violation"), not a new code                                                                                                                                                                         |
+| Type safety — no any (backend-type-safety)                       | YES      | `tx: Prisma.TransactionClient` in `resolveExactOrAsOf`; typed `$queryRaw` rows throughout; `PeriodMonthSchema` string parsed to `Date` explicitly, no `any` cast at the boundary                                                                                                                                                                                          |
+| Testing — unit + integration (backend-testing)                   | YES      | §7.1-7.3 — new cases per changed function, race test extended (not replaced), `TEST_SUPERADMIN_ID`/`TEST_STAFF_ID` pattern reused for integration tests                                                                                                                                                                                                                   |
+| Import pipeline (backend-import-pipeline)                        | YES      | No change to the lock/queue/worker-registration mechanics themselves (§5.5) — only the job payload and bulk-upsert body gain `period_month`; `concurrency: 1`, `jobId = import_id` idempotency, Redis `NX EX 1800` lock all unchanged                                                                                                                                     |
+| Export CSV (backend-export-csv)                                  | N/A      | No export endpoint touched by this spec                                                                                                                                                                                                                                                                                                                                   |
 
 ## 10. SOP Compliance — Frontend
 
-| Rule (ID) | Applies? | How the design satisfies it |
-|-----------|----------|-----------------------------|
-| No explicit any (F001) | YES | Service functions keep explicit `Promise<ResponseXDTO>` return types (§6.2); no new `any`/`unknown` introduced by the month-selector or Summary table changes |
-| Mutation-hook naming (F002) | YES | No new mutation hooks beyond existing `useFormFGStockAdjust` (unchanged name, extended payload) and the import execute mutation (unchanged name) |
-| Component ≤400 lines (F003, advisory) | FLAGGED | `stock-summary.tsx` changes from a 3-card component to a full `DataTable` usage — likely to grow past 400 lines once column defs + month-header rendering are added. Flagged for the implementation plan to check against `component-refactoring` at write time, not pre-emptively split here without seeing the real line count |
-| useMutation explicit generic (F004) | YES | `useFormFGStockAdjust`'s `<ResponseFGStockAdjustDTO, ApiClientError, RequestAdjustFGStockDTO>` generic already covers the extended DTO — no generic signature change needed |
-| No schema mirror (F005, advisory) | YES | §6.1 — all new fields imported straight from the extended `@erp/shared` schema, no local re-declaration |
-| No cross-feature .service.ts import (FS1) | YES | Summary reuses `fg/stock/stock.service.ts` (same feature, not cross-feature) — no new cross-feature import introduced |
-| Layer direction (FL1-FL3) | YES | New Summary route/hooks follow the same schema→service→queries→hooks→components direction as the existing List slice; no upward import introduced |
-| Leaf-prefix naming (FN1) | YES | New files (`summary/index.tsx` route, extended `use.stock.ts`) follow existing leaf-prefix convention already established by this feature — no new naming pattern introduced |
+| Rule (ID)                                 | Applies? | How the design satisfies it                                                                                                                                                                                                                                                                                                      |
+| ----------------------------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| No explicit any (F001)                    | YES      | Service functions keep explicit `Promise<ResponseXDTO>` return types (§6.2); no new `any`/`unknown` introduced by the month-selector or Summary table changes                                                                                                                                                                    |
+| Mutation-hook naming (F002)               | YES      | No new mutation hooks beyond existing `useFormFGStockAdjust` (unchanged name, extended payload) and the import execute mutation (unchanged name)                                                                                                                                                                                 |
+| Component ≤400 lines (F003, advisory)     | FLAGGED  | `stock-summary.tsx` changes from a 3-card component to a full `DataTable` usage — likely to grow past 400 lines once column defs + month-header rendering are added. Flagged for the implementation plan to check against `component-refactoring` at write time, not pre-emptively split here without seeing the real line count |
+| useMutation explicit generic (F004)       | YES      | `useFormFGStockAdjust`'s `<ResponseFGStockAdjustDTO, ApiClientError, RequestAdjustFGStockDTO>` generic already covers the extended DTO — no generic signature change needed                                                                                                                                                      |
+| No schema mirror (F005, advisory)         | YES      | §6.1 — all new fields imported straight from the extended `@erp/shared` schema, no local re-declaration                                                                                                                                                                                                                          |
+| No cross-feature .service.ts import (FS1) | YES      | Summary reuses `fg/stock/stock.service.ts` (same feature, not cross-feature) — no new cross-feature import introduced                                                                                                                                                                                                            |
+| Layer direction (FL1-FL3)                 | YES      | New Summary route/hooks follow the same schema→service→queries→hooks→components direction as the existing List slice; no upward import introduced                                                                                                                                                                                |
+| Leaf-prefix naming (FN1)                  | YES      | New files (`summary/index.tsx` route, extended `use.stock.ts`) follow existing leaf-prefix convention already established by this feature — no new naming pattern introduced                                                                                                                                                     |
 
 **Flagged, not a hard block:** §6.6 test-placement discrepancy between the
 `frontend-testing` skill doc and this feature's actual on-disk convention. Resolved

@@ -137,15 +137,15 @@ export const RMImportRowSchema = z.object({
     ),
     [RM_IMPORT_HEADERS.moq]: z.preprocess(
         sanitizeNumber,
-        z.coerce.number().min(0).default(0),
+        z.number().min(0).default(0),
     ),
     [RM_IMPORT_HEADERS.minStock]: z.preprocess(
         sanitizeNumber,
-        z.coerce.number().min(0).default(0),
+        z.number().min(0).default(0),
     ),
     [RM_IMPORT_HEADERS.leadTime]: z.preprocess(
         sanitizeNumber,
-        z.coerce.number().int().min(0).default(0),
+        z.number().int().min(0).default(0),
     ),
     [RM_IMPORT_HEADERS.supplier]: z.preprocess(
         sanitizeString,
@@ -153,7 +153,7 @@ export const RMImportRowSchema = z.object({
     ),
     [RM_IMPORT_HEADERS.price]: z.preprocess(
         sanitizeNumber,
-        z.coerce.number().min(0).default(0),
+        z.number().min(0).default(0),
     ),
 });
 export type RMImportRowDTO = z.input<typeof RMImportRowSchema>;

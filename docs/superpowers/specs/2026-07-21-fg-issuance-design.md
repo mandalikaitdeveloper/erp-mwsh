@@ -90,13 +90,13 @@ model FinishGood {
 
 ### Index Rationale
 
-| Index | Use Case |
-|---|---|
-| `@@unique([fg_id, channel_id, year, month])` | Upsert key + race guard |
-| `@@index([year, month])` | Period range scan |
-| `@@index([fg_id, year, month])` | Per-FG lookup in range |
-| `@@unique(code)` (auto by Prisma) | Channel lookup |
-| `@@index([is_active, name])` | Active channel selector sorted |
+| Index                                        | Use Case                       |
+| -------------------------------------------- | ------------------------------ |
+| `@@unique([fg_id, channel_id, year, month])` | Upsert key + race guard        |
+| `@@index([year, month])`                     | Period range scan              |
+| `@@index([fg_id, year, month])`              | Per-FG lookup in range         |
+| `@@unique(code)` (auto by Prisma)            | Channel lookup                 |
+| `@@index([is_active, name])`                 | Active channel selector sorted |
 
 ### Migration
 
@@ -112,14 +112,14 @@ model FinishGood {
 
 ```ts
 const channels = [
-  { code: "ALL",         name: "ALL" },
-  { code: "OFFLINE",     name: "Offline" },
-  { code: "ONLINE",      name: "Online" },
-  { code: "SPIN_WHEEL",  name: "Spin Wheel" },
+  { code: "ALL", name: "ALL" },
+  { code: "OFFLINE", name: "Offline" },
+  { code: "ONLINE", name: "Online" },
+  { code: "SPIN_WHEEL", name: "Spin Wheel" },
   { code: "GARANSI_OUT", name: "Garansi Out" },
-  { code: "B2B",         name: "B2B" },
-  { code: "LAIN_LAIN",   name: "Lain-lain" },
-  { code: "BAGI_VIAL",   name: "Bagi Vial" },
+  { code: "B2B", name: "B2B" },
+  { code: "LAIN_LAIN", name: "Lain-lain" },
+  { code: "BAGI_VIAL", name: "Bagi Vial" },
 ];
 ```
 
@@ -131,23 +131,23 @@ Base: `/api/app/inventory/fg/issuance`
 
 ### 4.1 Endpoints
 
-| Method | Path | Permission | Request | Response | Status |
-|---|---|---|---|---|---|
-| `GET` | `/` | `inventory:fg-issuance:read` | `QueryIssuanceSchema` (query) | `{ items: ResponseFGIssuanceDTO[], total, page, take }` | 200 |
-| `PUT` | `/` | `inventory:fg-issuance:write` | `RequestIssuanceBulkSchema` (json) | `{ items: ResponseFGIssuanceDTO[], updated: number }` | 200 |
-| `GET` | `/rekap` | `inventory:fg-issuance:read` | `QueryIssuanceRekapSchema` (query) | `{ items: RekapItemDTO[], total, year, month }` | 200 |
-| `GET` | `/export` | `inventory:fg-issuance:export` | `QueryIssuanceSchema` (query) | CSV binary | 200 |
-| `GET` | `/rekap/export` | `inventory:fg-issuance:export` | `QueryIssuanceRekapSchema` (query) | CSV binary | 200 |
-| `POST` | `/lock` | `inventory:fg-issuance:lock` | `LockIssuanceSchema` (json) | `{ affected: number }` | 200 |
-| `GET` | `/channels` | `inventory:fg-issuance:read` or `inventory:fg-issuance-channel:manage` | `QueryChannelSchema` (query) | `PaginatedResponse<ResponseChannelDTO, QueryChannelDTO>` | 200 |
-| `GET` | `/channels/:id` | `inventory:fg-issuance:read` or `inventory:fg-issuance-channel:manage` | `ParamChannelSchema` (param) | `ResponseChannelDTO` | 200 |
-| `POST` | `/channels` | `inventory:fg-issuance-channel:manage` | `RequestChannelSchema` (json) | `ResponseChannelDTO` | 201 |
-| `PATCH` | `/channels/:id` | `inventory:fg-issuance-channel:manage` | `RequestChannelSchema.partial()` (json) | `ResponseChannelDTO` | 200 |
-| `DELETE` | `/channels/:id` | `inventory:fg-issuance-channel:manage` | `ParamChannelSchema` (param) | `{ deleted: true }` | 200 |
-| `POST` | `/import/preview` | `inventory:fg-issuance:import` | multipart CSV | `{ import_id, total, valid, invalid }` | 201 |
-| `GET` | `/import/preview/:id` | `inventory:fg-issuance:import` | — | `{ import_id, rows[], ... }` | 200 |
-| `POST` | `/import/execute` | `inventory:fg-issuance:import` | `{ import_id, year, month, channel_code? }` | `{ import_id, jobId, state }` | 202 |
-| `GET` | `/import/status/:id` | `inventory:fg-issuance:import` | — | `{ state, progress, result? }` | 200 |
+| Method   | Path                  | Permission                                                             | Request                                     | Response                                                 | Status |
+| -------- | --------------------- | ---------------------------------------------------------------------- | ------------------------------------------- | -------------------------------------------------------- | ------ |
+| `GET`    | `/`                   | `inventory:fg-issuance:read`                                           | `QueryIssuanceSchema` (query)               | `{ items: ResponseFGIssuanceDTO[], total, page, take }`  | 200    |
+| `PUT`    | `/`                   | `inventory:fg-issuance:write`                                          | `RequestIssuanceBulkSchema` (json)          | `{ items: ResponseFGIssuanceDTO[], updated: number }`    | 200    |
+| `GET`    | `/rekap`              | `inventory:fg-issuance:read`                                           | `QueryIssuanceRekapSchema` (query)          | `{ items: RekapItemDTO[], total, year, month }`          | 200    |
+| `GET`    | `/export`             | `inventory:fg-issuance:export`                                         | `QueryIssuanceSchema` (query)               | CSV binary                                               | 200    |
+| `GET`    | `/rekap/export`       | `inventory:fg-issuance:export`                                         | `QueryIssuanceRekapSchema` (query)          | CSV binary                                               | 200    |
+| `POST`   | `/lock`               | `inventory:fg-issuance:lock`                                           | `LockIssuanceSchema` (json)                 | `{ affected: number }`                                   | 200    |
+| `GET`    | `/channels`           | `inventory:fg-issuance:read` or `inventory:fg-issuance-channel:manage` | `QueryChannelSchema` (query)                | `PaginatedResponse<ResponseChannelDTO, QueryChannelDTO>` | 200    |
+| `GET`    | `/channels/:id`       | `inventory:fg-issuance:read` or `inventory:fg-issuance-channel:manage` | `ParamChannelSchema` (param)                | `ResponseChannelDTO`                                     | 200    |
+| `POST`   | `/channels`           | `inventory:fg-issuance-channel:manage`                                 | `RequestChannelSchema` (json)               | `ResponseChannelDTO`                                     | 201    |
+| `PATCH`  | `/channels/:id`       | `inventory:fg-issuance-channel:manage`                                 | `RequestChannelSchema.partial()` (json)     | `ResponseChannelDTO`                                     | 200    |
+| `DELETE` | `/channels/:id`       | `inventory:fg-issuance-channel:manage`                                 | `ParamChannelSchema` (param)                | `{ deleted: true }`                                      | 200    |
+| `POST`   | `/import/preview`     | `inventory:fg-issuance:import`                                         | multipart CSV                               | `{ import_id, total, valid, invalid }`                   | 201    |
+| `GET`    | `/import/preview/:id` | `inventory:fg-issuance:import`                                         | —                                           | `{ import_id, rows[], ... }`                             | 200    |
+| `POST`   | `/import/execute`     | `inventory:fg-issuance:import`                                         | `{ import_id, year, month, channel_code? }` | `{ import_id, jobId, state }`                            | 202    |
+| `GET`    | `/import/status/:id`  | `inventory:fg-issuance:import`                                         | —                                           | `{ state, progress, result? }`                           | 200    |
 
 Routing order: specific paths (`/rekap/export`, `/rekap`, `/export`, `/lock`, `/channels`) before root (`/`). DELETE `/` is a 404 tombstone guard only, preventing fallback to parent FG `/:slug`.
 
@@ -157,22 +157,30 @@ Source: `packages/shared/src/inventory/fg/issuance/issuance.schema.ts`
 
 ```ts
 // ── Request (PUT /) ──
-export const ItemSchema = z.object({
-  channel_code: z.string().min(1).max(40),
-  qty: z.number().int().nonnegative(),
-}).strict();
+export const ItemSchema = z
+  .object({
+    channel_code: z.string().min(1).max(40),
+    qty: z.number().int().nonnegative(),
+  })
+  .strict();
 export type ItemDTO = z.input<typeof ItemSchema>;
 
-export const RequestIssuanceBulkSchema = z.object({
-  fg_slug: z.string().min(1),
-  year: z.number().int().min(2020).max(2099),
-  month: z.number().int().min(1).max(12),
-  items: z.array(ItemSchema).min(1).max(100),
-}).strict();
+export const RequestIssuanceBulkSchema = z
+  .object({
+    fg_slug: z.string().min(1),
+    year: z.number().int().min(2020).max(2099),
+    month: z.number().int().min(1).max(12),
+    items: z.array(ItemSchema).min(1).max(100),
+  })
+  .strict();
 export type RequestIssuanceBulkDTO = z.input<typeof RequestIssuanceBulkSchema>;
 
 // ── Response ──
-const PeriodQty = z.object({ year: z.number(), month: z.number(), qty: z.number() });
+const PeriodQty = z.object({
+  year: z.number(),
+  month: z.number(),
+  qty: z.number(),
+});
 const ChannelInfo = z.object({ code: z.string(), name: z.string() });
 
 export const ResponseFGIssuanceSchema = z.object({
@@ -183,38 +191,44 @@ export const ResponseFGIssuanceSchema = z.object({
   period_qtys: z.array(PeriodQty),
   channels: z.array(ChannelInfo),
   total_qty: z.number(),
-  locked_at: z.coerce.date().nullable(),
+  locked_at: z.date().nullable(),
   locked_by: z.string().nullable(),
-  updated_at: z.coerce.date(),
+  updated_at: z.date(),
 });
 export type ResponseFGIssuanceDTO = z.infer<typeof ResponseFGIssuanceSchema>;
 
 // ── Query ──
-export const QueryIssuanceSchema = z.object({
-  start_month: z.coerce.number().int().min(1).max(12).optional(),
-  start_year:  z.coerce.number().int().min(2020).max(2099).optional(),
-  end_month:   z.coerce.number().int().min(1).max(12).optional(),
-  end_year:    z.coerce.number().int().min(2020).max(2099).optional(),
-  fg_slug:     z.string().optional(),
-  channel_code:z.string().optional(),
-  search:      z.string().optional(),
-  page:        z.coerce.number().int().positive().default(1),
-  take:        z.coerce.number().int().positive().max(100).default(10),
-  sortBy:      z.enum(["fg_code","fg_name","total_qty","updated_at"]).default("total_qty"),
-  sortOrder:   z.enum(["asc","desc"]).default("desc"),
-}).strict();
+export const QueryIssuanceSchema = z
+  .object({
+    start_month: z.number().int().min(1).max(12).optional(),
+    start_year: z.number().int().min(2020).max(2099).optional(),
+    end_month: z.number().int().min(1).max(12).optional(),
+    end_year: z.number().int().min(2020).max(2099).optional(),
+    fg_slug: z.string().optional(),
+    channel_code: z.string().optional(),
+    search: z.string().optional(),
+    page: z.number().int().positive().default(1),
+    take: z.number().int().positive().max(100).default(10),
+    sortBy: z
+      .enum(["fg_code", "fg_name", "total_qty", "updated_at"])
+      .default("total_qty"),
+    sortOrder: z.enum(["asc", "desc"]).default("desc"),
+  })
+  .strict();
 export type QueryIssuanceDTO = z.input<typeof QueryIssuanceSchema>;
 
-export const QueryIssuanceRekapSchema = z.object({
-  year:    z.coerce.number().int().min(2020).max(2099),
-  month:   z.coerce.number().int().min(1).max(12),
-  fg_slug: z.string().optional(),
-  search:  z.string().optional(),
-  page:    z.coerce.number().int().positive().default(1),
-  take:    z.coerce.number().int().positive().max(100).default(25),
-  sortBy:  z.enum(["fg_code","fg_name","total_qty"]).default("total_qty"),
-  sortOrder: z.enum(["asc","desc"]).default("desc"),
-}).strict();
+export const QueryIssuanceRekapSchema = z
+  .object({
+    year: z.number().int().min(2020).max(2099),
+    month: z.number().int().min(1).max(12),
+    fg_slug: z.string().optional(),
+    search: z.string().optional(),
+    page: z.number().int().positive().default(1),
+    take: z.number().int().positive().max(100).default(25),
+    sortBy: z.enum(["fg_code", "fg_name", "total_qty"]).default("total_qty"),
+    sortOrder: z.enum(["asc", "desc"]).default("desc"),
+  })
+  .strict();
 export type QueryIssuanceRekapDTO = z.input<typeof QueryIssuanceRekapSchema>;
 
 // ── Rekap Response ──
@@ -229,28 +243,31 @@ export const RekapItemSchema = z.object({
   fg_code: z.string(),
   fg_name: z.string(),
   fg_size: z.number().nullable(),
-  channels: z.array(ChannelQty),       // pivot — qty per channel
+  channels: z.array(ChannelQty), // pivot — qty per channel
   total_qty: z.number(),
-  locked_at: z.coerce.date().nullable(),
+  locked_at: z.date().nullable(),
   locked_by: z.string().nullable(),
 });
 export type RekapItemDTO = z.infer<typeof RekapItemSchema>;
 
 // ── Lock ──
-export const LockIssuanceSchema = z.object({
-  fg_slug: z.string().min(1),
-  year: z.number().int().min(2020).max(2099),
-  month: z.number().int().min(1).max(12),
-  channel_code: z.string().optional(),   // absent = period-wide
-  action: z.enum(["lock","unlock"]),
-}).strict();
+export const LockIssuanceSchema = z
+  .object({
+    fg_slug: z.string().min(1),
+    year: z.number().int().min(2020).max(2099),
+    month: z.number().int().min(1).max(12),
+    channel_code: z.string().optional(), // absent = period-wide
+    action: z.enum(["lock", "unlock"]),
+  })
+  .strict();
 export type LockIssuanceDTO = z.input<typeof LockIssuanceSchema>;
 
 export const ResponseLockIssuanceSchema = z.object({
   affected: z.number().int().nonnegative(),
 });
-export type ResponseLockIssuanceDTO = z.infer<typeof ResponseLockIssuanceSchema>;
-
+export type ResponseLockIssuanceDTO = z.infer<
+  typeof ResponseLockIssuanceSchema
+>;
 ```
 
 ### 4.3 Channel Schema DTOs
@@ -258,10 +275,12 @@ export type ResponseLockIssuanceDTO = z.infer<typeof ResponseLockIssuanceSchema>
 Source: `packages/shared/src/inventory/fg/issuance/channel/channel.schema.ts`
 
 ```ts
-export const RequestChannelSchema = z.object({
-  code: z.string().min(1).max(40),
-  name: z.string().min(1).max(100),
-}).strict();
+export const RequestChannelSchema = z
+  .object({
+    code: z.string().min(1).max(40),
+    name: z.string().min(1).max(100),
+  })
+  .strict();
 export type RequestChannelDTO = z.input<typeof RequestChannelSchema>;
 
 export const ResponseChannelSchema = z.object({
@@ -269,19 +288,21 @@ export const ResponseChannelSchema = z.object({
   code: z.string(),
   name: z.string(),
   is_active: z.boolean(),
-  created_at: z.coerce.date(),
+  created_at: z.date(),
 });
 export type ResponseChannelDTO = z.infer<typeof ResponseChannelSchema>;
 
-export const QueryChannelSchema = z.object({
-  is_active: z.coerce.boolean().optional(),
-  page: z.coerce.number().int().min(1).default(1).optional(),
-  take: z.coerce.number().int().min(1).max(100).default(20).optional(),
-}).strict();
+export const QueryChannelSchema = z
+  .object({
+    is_active: z.boolean().optional(),
+    page: z.number().int().min(1).default(1).optional(),
+    take: z.number().int().min(1).max(100).default(20).optional(),
+  })
+  .strict();
 export type QueryChannelDTO = z.input<typeof QueryChannelSchema>;
 
 export const ParamChannelSchema = z.object({
-  id: z.coerce.number().int().positive(),
+  id: z.number().int().positive(),
 });
 export type ParamChannelDTO = z.input<typeof ParamChannelSchema>;
 ```
@@ -306,29 +327,29 @@ inventory: {
 },
 ```
 
-| Key | Dipakai di |
-|---|---|
-| `:read` | GET /, GET /rekap, GET /channels |
-| `:write` | PUT / |
-| `:lock` | POST /lock |
-| `:export` | GET /export, GET /rekap/export |
+| Key               | Dipakai di                       |
+| ----------------- | -------------------------------- |
+| `:read`           | GET /, GET /rekap, GET /channels |
+| `:write`          | PUT /                            |
+| `:lock`           | POST /lock                       |
+| `:export`         | GET /export, GET /rekap/export   |
 | `:channel:manage` | Channel CRUD (POST/PATCH/DELETE) |
-| `:import` | Import: preview, execute, status |
+| `:import`         | Import: preview, execute, status |
 
 ## 6. Business Rules & Invariants
 
-| # | Rule | Trigger | HTTP | Error Key |
-|---|---|---|---|---|
-| I1 | Channel `code` immutable after create | PATCH `/channels/:id` | 400 | `CHANNEL_CODE_IMMUTABLE` |
-| I2 | Channel dengan issuance tidak bisa di-delete | DELETE `/channels/:id` | 409 | `CHANNEL_HAS_ISSUANCES` |
-| I3 | Duplicate `channel_code` dalam satu bulk request | PUT `/` | 400 | `DUPLICATE_CHANNEL_IN_BULK` |
-| I4 | `qty < 0` | PUT `/` | 400 | Zod |
-| I5 | Row `locked_at IS NOT NULL` | PUT `/` | 409 | `ISSUANCE_LOCKED` |
-| I6 | FG tidak ditemukan / soft-deleted | PUT `/` | 404 | `FG_NOT_FOUND` |
-| I7 | FG `status = PENDING` | PUT `/` | 400 | `FG_STATUS_INVALID` |
-| I8 | Channel tidak ditemukan / inactive | PUT `/` | 400 | `CHANNEL_NOT_FOUND` / `CHANNEL_INACTIVE` |
-| I9 | Periode > current month + 1 | PUT `/` | 400 | `PERIOD_TOO_FAR_FUTURE` |
-| I10 | Hard-delete FG cascades to its issuance rows | FG clean | 200 | — |
+| #   | Rule                                             | Trigger                | HTTP | Error Key                                |
+| --- | ------------------------------------------------ | ---------------------- | ---- | ---------------------------------------- |
+| I1  | Channel `code` immutable after create            | PATCH `/channels/:id`  | 400  | `CHANNEL_CODE_IMMUTABLE`                 |
+| I2  | Channel dengan issuance tidak bisa di-delete     | DELETE `/channels/:id` | 409  | `CHANNEL_HAS_ISSUANCES`                  |
+| I3  | Duplicate `channel_code` dalam satu bulk request | PUT `/`                | 400  | `DUPLICATE_CHANNEL_IN_BULK`              |
+| I4  | `qty < 0`                                        | PUT `/`                | 400  | Zod                                      |
+| I5  | Row `locked_at IS NOT NULL`                      | PUT `/`                | 409  | `ISSUANCE_LOCKED`                        |
+| I6  | FG tidak ditemukan / soft-deleted                | PUT `/`                | 404  | `FG_NOT_FOUND`                           |
+| I7  | FG `status = PENDING`                            | PUT `/`                | 400  | `FG_STATUS_INVALID`                      |
+| I8  | Channel tidak ditemukan / inactive               | PUT `/`                | 400  | `CHANNEL_NOT_FOUND` / `CHANNEL_INACTIVE` |
+| I9  | Periode > current month + 1                      | PUT `/`                | 400  | `PERIOD_TOO_FAR_FUTURE`                  |
+| I10 | Hard-delete FG cascades to its issuance rows     | FG clean               | 200  | —                                        |
 
 ### Lock Semantics
 
@@ -344,20 +365,20 @@ LOCKED    --> LOCKED   : PUT / → 409
 
 ## 7. Error Catalog
 
-| HTTP | Error Key | Message |
-|---|---|---|
-| 400 | Zod validation | `{ errors: ZodIssue[] }` |
-| 400 | `DUPLICATE_CHANNEL_IN_BULK` | `Tipe pengeluaran '{code}' duplikat dalam satu permintaan` |
-| 400 | `FG_STATUS_INVALID` | `Finish Good '{code}' berstatus PENDING, tidak dapat menerima entry pengeluaran` |
-| 400 | `PERIOD_TOO_FAR_FUTURE` | `Tidak dapat mencatat pengeluaran untuk periode yang terlalu jauh ke depan` |
-| 400 | `CHANNEL_NOT_FOUND` | `Channel pengeluaran tidak ditemukan` |
-| 400 | `CHANNEL_INACTIVE` | `Channel pengeluaran '{code}' sedang tidak aktif` |
-| 400 | `CHANNEL_CODE_IMMUTABLE` | `Kode channel tidak dapat diubah` |
-| 404 | `FG_NOT_FOUND` | `Finish Good tidak ditemukan` |
-| 409 | `ISSUANCE_LOCKED` | `Data pengeluaran periode {month}/{year} channel {code} sudah terkunci` |
-| 409 | `CHANNEL_HAS_ISSUANCES` | `Channel tidak dapat dihapus karena masih memiliki data pengeluaran` |
-| 409 | P2002 | `Data pengeluaran sedang diubah oleh proses lain` |
-| 404 | P2025 | `Data pengeluaran tidak ditemukan` |
+| HTTP | Error Key                   | Message                                                                          |
+| ---- | --------------------------- | -------------------------------------------------------------------------------- |
+| 400  | Zod validation              | `{ errors: ZodIssue[] }`                                                         |
+| 400  | `DUPLICATE_CHANNEL_IN_BULK` | `Tipe pengeluaran '{code}' duplikat dalam satu permintaan`                       |
+| 400  | `FG_STATUS_INVALID`         | `Finish Good '{code}' berstatus PENDING, tidak dapat menerima entry pengeluaran` |
+| 400  | `PERIOD_TOO_FAR_FUTURE`     | `Tidak dapat mencatat pengeluaran untuk periode yang terlalu jauh ke depan`      |
+| 400  | `CHANNEL_NOT_FOUND`         | `Channel pengeluaran tidak ditemukan`                                            |
+| 400  | `CHANNEL_INACTIVE`          | `Channel pengeluaran '{code}' sedang tidak aktif`                                |
+| 400  | `CHANNEL_CODE_IMMUTABLE`    | `Kode channel tidak dapat diubah`                                                |
+| 404  | `FG_NOT_FOUND`              | `Finish Good tidak ditemukan`                                                    |
+| 409  | `ISSUANCE_LOCKED`           | `Data pengeluaran periode {month}/{year} channel {code} sudah terkunci`          |
+| 409  | `CHANNEL_HAS_ISSUANCES`     | `Channel tidak dapat dihapus karena masih memiliki data pengeluaran`             |
+| 409  | P2002                       | `Data pengeluaran sedang diubah oleh proses lain`                                |
+| 404  | P2025                       | `Data pengeluaran tidak ditemukan`                                               |
 
 ## 8. Frontend Design
 
@@ -478,41 +499,42 @@ Mounting: `fgRoute.route("/issuance", issuanceRoute)` di `fg.route.ts`.
 
 ### Backend
 
-| Rule (ID) | Applies? | How |
-|---|---|---|
-| Schema in `@erp/shared` only (CS1) | Yes | All schemas in `packages/shared/src/inventory/fg/issuance/` |
-| Schema 4-pair + Iron Law (R005) | Yes | Request/Response/Query/Param per feature. Consumer applies `.partial()` / `.pick()`. |
-| Mutation handler logActivity (R002) | Yes | All PUT/POST handlers and channel DELETE handler |
-| ≥2 mutations → $transaction (R003) | Yes | PUT / bulk upsert (N rows); lock uses one `updateMany` |
-| Single mutation try/catch (R007) | Yes | Channel create P2002 duplicate code |
-| ApiResponse not c.json (R004) | Yes | `sendSuccess(c, data, status)` |
-| Route default export (R006) | Yes | `export default issuanceRoute` |
-| DB-isolation (D1) | Yes | Only service touches Prisma |
-| Layer direction / naming (L1-L3, N1/N2, B1, C1, C2, S1) | Yes | Standard module structure, no cross-feature service import |
-| Index design (backend-database) | Yes | Unique + 3 composite indexes per Section 3 |
-| Raw SQL safety (backend-service §B) | N/A | All ORM Prisma. Import worker `Prisma.sql` + `Prisma.join` parameterized. |
-| HTTP status codes | Yes | 200 read/state, 201 create, 202 async, 400 validation/invariant, 401/403 auth, 404 not found, 409 locked/conflict |
-| Type safety — no any (backend-type-safety) | Yes | `Prisma.TransactionClient`, typed `$queryRaw` if any, `getValidated<DTO>` |
-| Testing — unit + integration (backend-testing) | Yes | Section 10 |
-| Import pipeline (backend-import-pipeline) | Yes | BullMQ + Redis lock `SET NX` + worker in `src/worker.ts` |
-| Export CSV (backend-export-csv) | Yes | UTF-8 BOM + CRLF + `text/csv` + bounded rows + round-trip test |
+| Rule (ID)                                               | Applies? | How                                                                                                               |
+| ------------------------------------------------------- | -------- | ----------------------------------------------------------------------------------------------------------------- |
+| Schema in `@erp/shared` only (CS1)                      | Yes      | All schemas in `packages/shared/src/inventory/fg/issuance/`                                                       |
+| Schema 4-pair + Iron Law (R005)                         | Yes      | Request/Response/Query/Param per feature. Consumer applies `.partial()` / `.pick()`.                              |
+| Mutation handler logActivity (R002)                     | Yes      | All PUT/POST handlers and channel DELETE handler                                                                  |
+| ≥2 mutations → $transaction (R003)                      | Yes      | PUT / bulk upsert (N rows); lock uses one `updateMany`                                                            |
+| Single mutation try/catch (R007)                        | Yes      | Channel create P2002 duplicate code                                                                               |
+| ApiResponse not c.json (R004)                           | Yes      | `sendSuccess(c, data, status)`                                                                                    |
+| Route default export (R006)                             | Yes      | `export default issuanceRoute`                                                                                    |
+| DB-isolation (D1)                                       | Yes      | Only service touches Prisma                                                                                       |
+| Layer direction / naming (L1-L3, N1/N2, B1, C1, C2, S1) | Yes      | Standard module structure, no cross-feature service import                                                        |
+| Index design (backend-database)                         | Yes      | Unique + 3 composite indexes per Section 3                                                                        |
+| Raw SQL safety (backend-service §B)                     | N/A      | All ORM Prisma. Import worker `Prisma.sql` + `Prisma.join` parameterized.                                         |
+| HTTP status codes                                       | Yes      | 200 read/state, 201 create, 202 async, 400 validation/invariant, 401/403 auth, 404 not found, 409 locked/conflict |
+| Type safety — no any (backend-type-safety)              | Yes      | `Prisma.TransactionClient`, typed `$queryRaw` if any, `getValidated<DTO>`                                         |
+| Testing — unit + integration (backend-testing)          | Yes      | Section 10                                                                                                        |
+| Import pipeline (backend-import-pipeline)               | Yes      | BullMQ + Redis lock `SET NX` + worker in `src/worker.ts`                                                          |
+| Export CSV (backend-export-csv)                         | Yes      | UTF-8 BOM + CRLF + `text/csv` + bounded rows + round-trip test                                                    |
 
 ### Frontend
 
-| Rule (ID) | Applies? | How |
-|---|---|---|
-| No explicit any (F001) | Yes | `ApiClientError` typed errors |
-| Mutation-hook naming (F002) | Yes | `useFormIssuance`, `useActionIssuance` |
-| Component ≤400 lines (F003) | Advisory | Target ≤300 per component |
-| useMutation explicit generic (F004) | Yes | `<ResponseFGIssuanceDTO[], ApiClientError, RequestIssuanceBulkDTO>` |
-| No schema mirror (F005, BLOCKING) | Yes | Import directly from `@erp/shared` |
-| No cross-feature .service.ts import (FS1) | Yes | No cross-feature imports |
-| Layer direction (FL1-FL3) | Yes | schema → service → queries → hooks → components |
-| Leaf-prefix naming (FN1) | Yes | `issuance.schema.ts` inside `features/inventory/fg/issuance/` |
+| Rule (ID)                                 | Applies? | How                                                                 |
+| ----------------------------------------- | -------- | ------------------------------------------------------------------- |
+| No explicit any (F001)                    | Yes      | `ApiClientError` typed errors                                       |
+| Mutation-hook naming (F002)               | Yes      | `useFormIssuance`, `useActionIssuance`                              |
+| Component ≤400 lines (F003)               | Advisory | Target ≤300 per component                                           |
+| useMutation explicit generic (F004)       | Yes      | `<ResponseFGIssuanceDTO[], ApiClientError, RequestIssuanceBulkDTO>` |
+| No schema mirror (F005, BLOCKING)         | Yes      | Import directly from `@erp/shared`                                  |
+| No cross-feature .service.ts import (FS1) | Yes      | No cross-feature imports                                            |
+| Layer direction (FL1-FL3)                 | Yes      | schema → service → queries → hooks → components                     |
+| Leaf-prefix naming (FN1)                  | Yes      | `issuance.schema.ts` inside `features/inventory/fg/issuance/`       |
 
 ## 12. Hard Delete Exception
 
 `FGIssuanceChannel` menggunakan **hard delete** sebagai pengecualian dari konvensi soft-delete project (`deleted_at`). `FGIssuance` tidak memiliki endpoint hard-delete per-row; data issuance terhapus melalui database cascade ketika parent FG di-hard-delete. Alasan:
+
 - Data issuance bersifat entri manual forecasting, bukan operational ledger
 - Tidak ada downstream dependency yang memerlukan soft-delete tracking
 - User explicitly confirmed

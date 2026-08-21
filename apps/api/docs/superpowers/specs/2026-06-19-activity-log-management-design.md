@@ -23,6 +23,7 @@ Add an **Activity Log Management** feature:
 3. **Scheduled wipe** — a cron job every 6 months that wipes the entire table (`TRUNCATE ... RESTART IDENTITY`).
 
 ### Out of scope
+
 - Frontend implementation (separate cycle).
 - Editing/creating log rows (logs are append-only, written only by `activity-logger.ts`).
 - CSV export of logs (YAGNI; revisit if requested).
@@ -30,17 +31,17 @@ Add an **Activity Log Management** feature:
 
 ## 3. Decisions (locked)
 
-| Decision | Choice | Rationale |
-|---|---|---|
-| Clean semantics | **Prune-old**: delete rows `created_at < cutoff` (`cutoff = now − days`). Presets 7d/30d + custom days; plus `mode:"all"` full purge | Standard audit retention; matches "hapus dari 30/7 hari ke belakang" = remove older, keep recent. |
-| Manual clean execution | **Async via BullMQ worker** → `POST /clean` returns **202** `{ jobId }`; status polled via `GET /clean/:jobId` | Purge can delete many rows; avoid HTTP timeout, get retry/idempotency, mirror exchange-rate/import precedent. |
-| Manual purge impl | `deleteMany` (returns count → surfaced in status) | Manual ops report how many rows were removed. |
-| 6-month cron scope | **Wipe total** every 6 months | "clean semua" = empty the table. |
-| Cron wipe impl | `prisma.$executeRaw\`TRUNCATE TABLE "logging_activities" RESTART IDENTITY\`` | Fastest full wipe; resets the autoincrement sequence. Fixed identifier, zero interpolation → SOP-safe raw SQL. |
-| Module placement | New top-level `modules/application/activity-log/` → `/api/app/activity-logs` | Audit/system concern, not master data. Sibling of `master`, `rbac`, `me`, `user`. |
-| Concurrency guard | Redis lock `SET activity-log:clean:lock 1 EX 600 NX` on enqueue; release on terminal job state | Prevent overlapping clean jobs from racing/duplicating massive deletes. |
-| CLEAN audit log site | In the **worker**, after the delete completes (`logActivityFor(actorEmail,"CLEAN",…)`); cron logs as `system@system.local` | Log at the real mutation site with accurate count + actor. Handler is non-mutating (see R002 note §10). |
-| Permissions | New group `ACTIVITY_LOG` → `activity_log:read`, `activity_log:clean` | Top-level module gets its own permission group. |
+| Decision               | Choice                                                                                                                               | Rationale                                                                                                      |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
+| Clean semantics        | **Prune-old**: delete rows `created_at < cutoff` (`cutoff = now − days`). Presets 7d/30d + custom days; plus `mode:"all"` full purge | Standard audit retention; matches "hapus dari 30/7 hari ke belakang" = remove older, keep recent.              |
+| Manual clean execution | **Async via BullMQ worker** → `POST /clean` returns **202** `{ jobId }`; status polled via `GET /clean/:jobId`                       | Purge can delete many rows; avoid HTTP timeout, get retry/idempotency, mirror exchange-rate/import precedent.  |
+| Manual purge impl      | `deleteMany` (returns count → surfaced in status)                                                                                    | Manual ops report how many rows were removed.                                                                  |
+| 6-month cron scope     | **Wipe total** every 6 months                                                                                                        | "clean semua" = empty the table.                                                                               |
+| Cron wipe impl         | `prisma.$executeRaw\`TRUNCATE TABLE "logging_activities" RESTART IDENTITY\``                                                         | Fastest full wipe; resets the autoincrement sequence. Fixed identifier, zero interpolation → SOP-safe raw SQL. |
+| Module placement       | New top-level `modules/application/activity-log/` → `/api/app/activity-logs`                                                         | Audit/system concern, not master data. Sibling of `master`, `rbac`, `me`, `user`.                              |
+| Concurrency guard      | Redis lock `SET activity-log:clean:lock 1 EX 600 NX` on enqueue; release on terminal job state                                       | Prevent overlapping clean jobs from racing/duplicating massive deletes.                                        |
+| CLEAN audit log site   | In the **worker**, after the delete completes (`logActivityFor(actorEmail,"CLEAN",…)`); cron logs as `system@system.local`           | Log at the real mutation site with accurate count + actor. Handler is non-mutating (see R002 note §10).        |
+| Permissions            | New group `ACTIVITY_LOG` → `activity_log:read`, `activity_log:clean`                                                                 | Top-level module gets its own permission group.                                                                |
 
 ## 4. Architecture & Placement
 
@@ -64,11 +65,11 @@ Route registration: `src/modules/application/app.routes.ts` →
 
 ## 5. Endpoints
 
-| Method | Path | Perm | Status | Purpose |
-|---|---|---|---|---|
-| GET | `/api/app/activity-logs` | `activity_log:read` | 200 | List logs with filters + pagination |
-| POST | `/api/app/activity-logs/clean` | `activity_log:clean` | 202 / 409 | Enqueue clean job → `{ jobId }` (409 if a clean is already running) |
-| GET | `/api/app/activity-logs/clean/:jobId` | `activity_log:clean` | 200 / 404 | Poll job state + deleted count |
+| Method | Path                                  | Perm                 | Status    | Purpose                                                             |
+| ------ | ------------------------------------- | -------------------- | --------- | ------------------------------------------------------------------- |
+| GET    | `/api/app/activity-logs`              | `activity_log:read`  | 200       | List logs with filters + pagination                                 |
+| POST   | `/api/app/activity-logs/clean`        | `activity_log:clean` | 202 / 409 | Enqueue clean job → `{ jobId }` (409 if a clean is already running) |
+| GET    | `/api/app/activity-logs/clean/:jobId` | `activity_log:clean` | 200 / 404 | Poll job state + deleted count                                      |
 
 `POST /clean` (not `DELETE` with body — proxies strip DELETE bodies; mirrors exchange-rate `POST /refresh`).
 
@@ -80,31 +81,31 @@ import { LogActivities } from "@prisma/client";
 
 // ─── Query (list filters) ─────────────────────────────────────────
 export const QueryActivityLogSchema = z.object({
-  search: z.string().trim().optional(),                 // matches description (contains, insensitive)
-  email: z.string().trim().optional(),                  // contains, insensitive
-  activity: z.nativeEnum(LogActivities).optional(),
-  date_from: z.coerce.date().optional(),                // created_at >= date_from
-  date_to: z.coerce.date().optional(),                  // created_at <= date_to
-  page: z.coerce.number().int().min(1).default(1).optional(),
-  take: z.coerce.number().int().min(1).max(100).default(20).optional(),
+    search: z.string().trim().optional(), // matches description (contains, insensitive)
+    email: z.string().trim().optional(), // contains, insensitive
+    activity: z.nativeEnum(LogActivities).optional(),
+    date_from: z.date().optional(), // created_at >= date_from
+    date_to: z.date().optional(), // created_at <= date_to
+    page: z.number().int().min(1).default(1).optional(),
+    take: z.number().int().min(1).max(100).default(20).optional(),
 });
 export type QueryActivityLogDTO = z.infer<typeof QueryActivityLogSchema>; // z.infer (not z.input): coerced query fields must surface as parsed types; matches master/user precedent
 
 // ─── Response (one log row) ───────────────────────────────────────
 export const ResponseActivityLogSchema = z.object({
-  id: z.number().int(),
-  email: z.string(),
-  activity: z.nativeEnum(LogActivities),
-  description: z.string(),
-  created_at: z.date(),
+    id: z.number().int(),
+    email: z.string(),
+    activity: z.nativeEnum(LogActivities),
+    description: z.string(),
+    created_at: z.date(),
 });
 export type ResponseActivityLogDTO = z.infer<typeof ResponseActivityLogSchema>;
 // List response at consumer = Array<ResponseActivityLogDTO> (no separate list schema).
 
 // ─── Request (clean criteria, discriminated union) ────────────────
 export const RequestActivityLogSchema = z.discriminatedUnion("mode", [
-  z.object({ mode: z.literal("olderThan"), days: z.number().int().min(1) }), // JSON body → no coerce; z.input === z.infer
-  z.object({ mode: z.literal("all") }),
+    z.object({ mode: z.literal("olderThan"), days: z.number().int().min(1) }), // JSON body → no coerce; z.input === z.infer
+    z.object({ mode: z.literal("all") }),
 ]);
 export type RequestActivityLogDTO = z.input<typeof RequestActivityLogSchema>;
 
@@ -120,41 +121,72 @@ No derived `RequestCreate*`/`RequestUpdate*` exports (Iron Law). Presets 7d/30d 
 ```ts
 import prisma from "../../../../config/prisma.js";
 import type { Prisma } from "@prisma/client";
-import type { QueryActivityLogDTO, RequestActivityLogDTO, ResponseActivityLogDTO } from "./activity-log.schema.js";
+import type {
+    QueryActivityLogDTO,
+    RequestActivityLogDTO,
+    ResponseActivityLogDTO,
+} from "./activity-log.schema.js";
 
 export async function listActivityLogs(query: QueryActivityLogDTO): Promise<{
-  items: ResponseActivityLogDTO[]; total: number; page: number; take: number;
+    items: ResponseActivityLogDTO[];
+    total: number;
+    page: number;
+    take: number;
 }> {
-  const { page = 1, take = 20, search, email, activity, date_from, date_to } = query;
-  const where: Prisma.LoggingActivityWhereInput = {
-    ...(activity ? { activity } : {}),
-    ...(email ? { email: { contains: email, mode: "insensitive" } } : {}),
-    ...(search ? { description: { contains: search, mode: "insensitive" } } : {}),
-    ...(date_from || date_to
-      ? { created_at: { ...(date_from ? { gte: date_from } : {}), ...(date_to ? { lte: date_to } : {}) } }
-      : {}),
-  };
-  const [items, total] = await Promise.all([
-    prisma.loggingActivity.findMany({ where, orderBy: { created_at: "desc" }, skip: (page - 1) * take, take }),
-    prisma.loggingActivity.count({ where }),
-  ]);
-  return { items, total, page, take };
+    const {
+        page = 1,
+        take = 20,
+        search,
+        email,
+        activity,
+        date_from,
+        date_to,
+    } = query;
+    const where: Prisma.LoggingActivityWhereInput = {
+        ...(activity ? { activity } : {}),
+        ...(email ? { email: { contains: email, mode: "insensitive" } } : {}),
+        ...(search
+            ? { description: { contains: search, mode: "insensitive" } }
+            : {}),
+        ...(date_from || date_to
+            ? {
+                  created_at: {
+                      ...(date_from ? { gte: date_from } : {}),
+                      ...(date_to ? { lte: date_to } : {}),
+                  },
+              }
+            : {}),
+    };
+    const [items, total] = await Promise.all([
+        prisma.loggingActivity.findMany({
+            where,
+            orderBy: { created_at: "desc" },
+            skip: (page - 1) * take,
+            take,
+        }),
+        prisma.loggingActivity.count({ where }),
+    ]);
+    return { items, total, page, take };
 }
 
 // Manual clean — single bulk delete, returns count.
-export async function pruneActivityLogs(input: RequestActivityLogDTO): Promise<{ deleted: number }> {
-  if (input.mode === "olderThan") {
-    const cutoff = new Date(Date.now() - input.days * 24 * 60 * 60 * 1000);
-    const { count } = await prisma.loggingActivity.deleteMany({ where: { created_at: { lt: cutoff } } });
+export async function pruneActivityLogs(
+    input: RequestActivityLogDTO,
+): Promise<{ deleted: number }> {
+    if (input.mode === "olderThan") {
+        const cutoff = new Date(Date.now() - input.days * 24 * 60 * 60 * 1000);
+        const { count } = await prisma.loggingActivity.deleteMany({
+            where: { created_at: { lt: cutoff } },
+        });
+        return { deleted: count };
+    }
+    const { count } = await prisma.loggingActivity.deleteMany({}); // mode === "all"
     return { deleted: count };
-  }
-  const { count } = await prisma.loggingActivity.deleteMany({}); // mode === "all"
-  return { deleted: count };
 }
 
 // Cron wipe — TRUNCATE, resets id sequence. Fixed identifier, zero interpolation.
 export async function wipeAllActivityLogs(): Promise<void> {
-  await prisma.$executeRaw`TRUNCATE TABLE "logging_activities" RESTART IDENTITY`;
+    await prisma.$executeRaw`TRUNCATE TABLE "logging_activities" RESTART IDENTITY`;
 }
 ```
 
@@ -167,31 +199,51 @@ export async function wipeAllActivityLogs(): Promise<void> {
 // Queue name: "activity-log-cleanup"
 // Job names: "clean" (manual) | "wipe" (cron). returnvalue narrowed via type guard.
 
-type CleanJobData = { mode: "olderThan"; days: number; actorEmail: string }
-                  | { mode: "all"; actorEmail: string };
+type CleanJobData =
+    | { mode: "olderThan"; days: number; actorEmail: string }
+    | { mode: "all"; actorEmail: string };
 
-export const activityLogProcessor = async (job): Promise<{ deleted: number } | void> => {
-  if (job.name === "wipe") {
-    await wipeAllActivityLogs();
-    await logActivityFor("system@system.local", "CLEAN", "Auto-wipe 6-bulanan: semua log aktivitas dihapus");
-    return;
-  }
-  // job.name === "clean"
-  const data = job.data as CleanJobData;
-  const { deleted } = await pruneActivityLogs(
-    data.mode === "olderThan" ? { mode: "olderThan", days: data.days } : { mode: "all" },
-  );
-  const scope = data.mode === "olderThan" ? `lebih tua dari ${data.days} hari` : "semua";
-  await logActivityFor(data.actorEmail, "CLEAN", `Bersihkan ${deleted} log aktivitas (${scope})`);
-  return { deleted };
+export const activityLogProcessor = async (
+    job,
+): Promise<{ deleted: number } | void> => {
+    if (job.name === "wipe") {
+        await wipeAllActivityLogs();
+        await logActivityFor(
+            "system@system.local",
+            "CLEAN",
+            "Auto-wipe 6-bulanan: semua log aktivitas dihapus",
+        );
+        return;
+    }
+    // job.name === "clean"
+    const data = job.data as CleanJobData;
+    const { deleted } = await pruneActivityLogs(
+        data.mode === "olderThan"
+            ? { mode: "olderThan", days: data.days }
+            : { mode: "all" },
+    );
+    const scope =
+        data.mode === "olderThan"
+            ? `lebih tua dari ${data.days} hari`
+            : "semua";
+    await logActivityFor(
+        data.actorEmail,
+        "CLEAN",
+        `Bersihkan ${deleted} log aktivitas (${scope})`,
+    );
+    return { deleted };
 };
 
 export async function bootstrapActivityLogCleanup(): Promise<void> {
-  const queue = new Queue("activity-log-cleanup", { connection });
-  await queue.add("wipe", {}, {
-    repeat: { pattern: "0 3 1 1,7 *", tz: "Asia/Jakarta" }, // 03:00 WIB, 1 Jan & 1 Jul (every 6 months)
-    jobId: "activity-log-cleanup-cron",
-  });
+    const queue = new Queue("activity-log-cleanup", { connection });
+    await queue.add(
+        "wipe",
+        {},
+        {
+            repeat: { pattern: "0 3 1 1,7 *", tz: "Asia/Jakarta" }, // 03:00 WIB, 1 Jan & 1 Jul (every 6 months)
+            jobId: "activity-log-cleanup-cron",
+        },
+    );
 }
 ```
 
@@ -204,41 +256,64 @@ export async function bootstrapActivityLogCleanup(): Promise<void> {
 ```ts
 // controller — thin
 export async function listActivityLogsHandler(c) {
-  const query = getValidated<QueryActivityLogDTO>(c, "query");
-  return sendSuccess(c, await listActivityLogs(query));
+    const query = getValidated<QueryActivityLogDTO>(c, "query");
+    return sendSuccess(c, await listActivityLogs(query));
 }
 
 export async function enqueueCleanHandler(c) {
-  const body = getValidated<RequestActivityLogDTO>(c, "json");
-  const actorEmail = c.get("user")?.email ?? "system@system.local";
-  const locked = await redisClient.set("activity-log:clean:lock", "1", "EX", 600, "NX");
-  if (!locked) throw new ConflictError("Pembersihan log sedang berjalan"); // → 409
-  try {
-    const jobId = randomUUID();
-    await queue.add("clean", { ...body, actorEmail }, { jobId });
-    return sendSuccess(c, { jobId }, 202);
-  } catch (e) {
-    await redisClient.del("activity-log:clean:lock"); // release on enqueue failure
-    throw e;
-  }
+    const body = getValidated<RequestActivityLogDTO>(c, "json");
+    const actorEmail = c.get("user")?.email ?? "system@system.local";
+    const locked = await redisClient.set(
+        "activity-log:clean:lock",
+        "1",
+        "EX",
+        600,
+        "NX",
+    );
+    if (!locked) throw new ConflictError("Pembersihan log sedang berjalan"); // → 409
+    try {
+        const jobId = randomUUID();
+        await queue.add("clean", { ...body, actorEmail }, { jobId });
+        return sendSuccess(c, { jobId }, 202);
+    } catch (e) {
+        await redisClient.del("activity-log:clean:lock"); // release on enqueue failure
+        throw e;
+    }
 }
 
 export async function cleanStatusHandler(c) {
-  const { jobId } = getValidated<ParamActivityLogDTO>(c, "param");
-  const job = await queue.getJob(jobId);
-  if (!job) throw new NotFoundError("Job tidak ditemукан"); // → 404
-  const state = await job.getState();
-  const deleted = isCleanResult(job.returnvalue) ? job.returnvalue.deleted : undefined;
-  return sendSuccess(c, { jobId, status: state, deleted });
+    const { jobId } = getValidated<ParamActivityLogDTO>(c, "param");
+    const job = await queue.getJob(jobId);
+    if (!job) throw new NotFoundError("Job tidak ditemукан"); // → 404
+    const state = await job.getState();
+    const deleted = isCleanResult(job.returnvalue)
+        ? job.returnvalue.deleted
+        : undefined;
+    return sendSuccess(c, { jobId, status: state, deleted });
 }
 ```
 
 ```ts
 // route — default export, validate middleware before each handler
 const activityLogRoute = new Hono();
-activityLogRoute.get("/", requirePerm("activity_log:read"), validate("query", QueryActivityLogSchema), listActivityLogsHandler);
-activityLogRoute.post("/clean", requirePerm("activity_log:clean"), validate("json", RequestActivityLogSchema), enqueueCleanHandler);
-activityLogRoute.get("/clean/:jobId", requirePerm("activity_log:clean"), validate("param", ParamActivityLogSchema), cleanStatusHandler);
+activityLogRoute.get(
+    "/",
+    requirePerm("activity_log:read"),
+    validate("query", QueryActivityLogSchema),
+    listActivityLogsHandler,
+);
+activityLogRoute.post(
+    "/clean",
+    requirePerm("activity_log:clean"),
+    validate("json", RequestActivityLogSchema),
+    enqueueCleanHandler,
+);
+activityLogRoute.get(
+    "/clean/:jobId",
+    requirePerm("activity_log:clean"),
+    validate("param", ParamActivityLogSchema),
+    cleanStatusHandler,
+);
 export default activityLogRoute;
 ```
 
@@ -258,14 +333,14 @@ Add to `LoggingActivity` in `prisma/schema.prisma` + migration:
 
 ## 11. Error Handling & HTTP Status
 
-| Condition | Status | Source |
-|---|---|---|
-| List / status OK | 200 | `sendSuccess` |
-| Clean enqueued | 202 | `sendSuccess(c, {jobId}, 202)` |
-| Clean already running (lock held) | 409 | `ConflictError` |
-| Status jobId not found | 404 | `NotFoundError` |
-| Missing permission | 403 | `requirePerm` |
-| Invalid query/body/param | 422 | `validate` |
+| Condition                         | Status | Source                         |
+| --------------------------------- | ------ | ------------------------------ |
+| List / status OK                  | 200    | `sendSuccess`                  |
+| Clean enqueued                    | 202    | `sendSuccess(c, {jobId}, 202)` |
+| Clean already running (lock held) | 409    | `ConflictError`                |
+| Status jobId not found            | 404    | `NotFoundError`                |
+| Missing permission                | 403    | `requirePerm`                  |
+| Invalid query/body/param          | 422    | `validate`                     |
 
 No manual 500. Worker job failure surfaces via `GET /clean/:jobId` → `status:"failed"`.
 
@@ -293,20 +368,20 @@ The 6-month cron requires `src/worker.ts` to run as a **long-lived process** (sa
 
 ## SOP Compliance
 
-| Rule (ID) | Applies? | How the design satisfies it |
-|-----------|----------|-----------------------------|
-| Schema 4-pair + Iron Law (R005) | yes | Query/Response/Request/Param pairs (§6). Request = clean discriminated union; no `RequestCreate/Update` derived. `z.input` for Query/Request/Param, `z.infer` for Response; list = `Array<ResponseActivityLogDTO>` at consumer. |
-| Mutation handler logActivity (R002) | N/A-by-design | `enqueueCleanHandler` is non-mutating (only enqueues). The real DB mutation + `logActivityFor(actor,"CLEAN",…)` happen at the mutation site in the worker (§8). Documented gate exemption. |
-| ≥2 mutations → $transaction (R003) | N/A | Each service fn = a single `deleteMany`/`TRUNCATE`; no function performs ≥2 mutations. |
-| Single mutation try/catch (R007) | N/A | Bulk `deleteMany`/`TRUNCATE` don't raise P2025 (no record-not-found) or P2002; no by-id single update/delete. |
-| ApiResponse not c.json (R004) | yes | All three handlers return `sendSuccess` (§9). |
-| Route default export (R006) | yes | `export default activityLogRoute` (§9). |
-| DB-isolation — only service touches prisma (D1) | yes | list/prune/wipe in service; processor imports service fns + `logActivityFor` only (no `config/prisma`); controller/route never touch prisma. |
-| Layer direction / naming / cycles (L1-L3, N1/N2, B1, C1, C2, S1) | yes | route→controller→service→schema; approved suffixes; processor lives in `src/queues` (outside modules, exchange-rate precedent); no cross-feature service import; no cycles. |
-| Index design (backend-database) | yes | Add `@@index([activity, created_at])` + migration (§10); `[created_at]` serves date range, `[email,activity]` email-leftmost. |
-| Raw SQL safety (backend-service §B) | yes | `TRUNCATE` via `$executeRaw` tagged template, fixed identifier, zero interpolation; never `$executeRawUnsafe`. |
-| HTTP status codes (backend-controller-routes) | yes | 200 list / 202 enqueue / 200·404 status / 409 lock / 403 perm / 422 validation (§11). |
-| Type safety — no any (backend-type-safety) | yes | `LogActivities` enum typed; `job.returnvalue` narrowed via `isCleanResult` guard; `Prisma.LoggingActivityWhereInput`; no `any`. |
-| Testing — unit + integration (backend-testing) | yes | unit service + integration routes + processor unit (§12). |
-| Import pipeline (backend-import-pipeline) | partial/adapted | Async BullMQ + Redis lock (`SET NX`) + status endpoint applied; preview/bulk-upsert/PM2 N/A (no file import, no rows cache, no `ecosystem.config.cjs`; `worker.ts` single entry per exchange-rate). |
-| Export CSV (backend-export-csv) | N/A | No export in scope (§2 out-of-scope). |
+| Rule (ID)                                                        | Applies?        | How the design satisfies it                                                                                                                                                                                                     |
+| ---------------------------------------------------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Schema 4-pair + Iron Law (R005)                                  | yes             | Query/Response/Request/Param pairs (§6). Request = clean discriminated union; no `RequestCreate/Update` derived. `z.input` for Query/Request/Param, `z.infer` for Response; list = `Array<ResponseActivityLogDTO>` at consumer. |
+| Mutation handler logActivity (R002)                              | N/A-by-design   | `enqueueCleanHandler` is non-mutating (only enqueues). The real DB mutation + `logActivityFor(actor,"CLEAN",…)` happen at the mutation site in the worker (§8). Documented gate exemption.                                      |
+| ≥2 mutations → $transaction (R003)                               | N/A             | Each service fn = a single `deleteMany`/`TRUNCATE`; no function performs ≥2 mutations.                                                                                                                                          |
+| Single mutation try/catch (R007)                                 | N/A             | Bulk `deleteMany`/`TRUNCATE` don't raise P2025 (no record-not-found) or P2002; no by-id single update/delete.                                                                                                                   |
+| ApiResponse not c.json (R004)                                    | yes             | All three handlers return `sendSuccess` (§9).                                                                                                                                                                                   |
+| Route default export (R006)                                      | yes             | `export default activityLogRoute` (§9).                                                                                                                                                                                         |
+| DB-isolation — only service touches prisma (D1)                  | yes             | list/prune/wipe in service; processor imports service fns + `logActivityFor` only (no `config/prisma`); controller/route never touch prisma.                                                                                    |
+| Layer direction / naming / cycles (L1-L3, N1/N2, B1, C1, C2, S1) | yes             | route→controller→service→schema; approved suffixes; processor lives in `src/queues` (outside modules, exchange-rate precedent); no cross-feature service import; no cycles.                                                     |
+| Index design (backend-database)                                  | yes             | Add `@@index([activity, created_at])` + migration (§10); `[created_at]` serves date range, `[email,activity]` email-leftmost.                                                                                                   |
+| Raw SQL safety (backend-service §B)                              | yes             | `TRUNCATE` via `$executeRaw` tagged template, fixed identifier, zero interpolation; never `$executeRawUnsafe`.                                                                                                                  |
+| HTTP status codes (backend-controller-routes)                    | yes             | 200 list / 202 enqueue / 200·404 status / 409 lock / 403 perm / 422 validation (§11).                                                                                                                                           |
+| Type safety — no any (backend-type-safety)                       | yes             | `LogActivities` enum typed; `job.returnvalue` narrowed via `isCleanResult` guard; `Prisma.LoggingActivityWhereInput`; no `any`.                                                                                                 |
+| Testing — unit + integration (backend-testing)                   | yes             | unit service + integration routes + processor unit (§12).                                                                                                                                                                       |
+| Import pipeline (backend-import-pipeline)                        | partial/adapted | Async BullMQ + Redis lock (`SET NX`) + status endpoint applied; preview/bulk-upsert/PM2 N/A (no file import, no rows cache, no `ecosystem.config.cjs`; `worker.ts` single entry per exchange-rate).                             |
+| Export CSV (backend-export-csv)                                  | N/A             | No export in scope (§2 out-of-scope).                                                                                                                                                                                           |

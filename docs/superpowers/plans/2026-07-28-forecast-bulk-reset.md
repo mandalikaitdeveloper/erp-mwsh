@@ -35,7 +35,7 @@ TanStack Query/Table + react-hook-form (`apps/web`), Zod contract in
   point. Once it's committed, **BE Track (Tasks 2-6) and FE Track (Tasks 7-11)
   run in parallel** — FE only imports from `@erp/shared`, never waits on the
   BE service/route/controller tasks. Task numbers after the fork are
-  sequential *within* their track for readability, not a global chain.
+  sequential _within_ their track for readability, not a global chain.
 - **SOP gate rules carried from the spec's compliance tables:**
   - Every BE mutation handler calls `logActivity` (R002).
   - ≥2 DB mutations in one function → `prisma.$transaction` — **the
@@ -56,23 +56,23 @@ TanStack Query/Table + react-hook-form (`apps/web`), Zod contract in
 
 ## File Structure
 
-| File | Change |
-|---|---|
-| `packages/shared/src/forecast/forecast.schema.ts` | Add `RequestForecastBulkResetSchema`; add `skipped_count` to `ResponseForecastResetSchema` |
-| `packages/shared/src/forecast/forecast.schema.test.ts` | New tests for the bulk schema; update the existing reset-schema happy-path test |
-| `apps/api/src/modules/application/forecast/forecast.service.ts` | Add `resettablePeriod()`; fix `resetByFg`/`deleteByPeriod`; add `bulkReset()` |
-| `apps/api/src/test/forecast/forecast.service.test.ts` | Scope-boundary tests for all three functions |
-| `apps/api/src/modules/application/forecast/forecast.controller.ts` | Fix `resetHandler`; add `bulkResetHandler` |
-| `apps/api/src/modules/application/forecast/forecast.route.ts` | Fix `/reset/:fg_id` query validation; add `PATCH /bulk-reset` |
-| `apps/api/src/test/forecast/forecast.routes.test.ts` | Update the "reset FG" auth-matrix entry + its 200 test; add a "bulk reset" auth-matrix entry + its own describe block |
-| `apps/web/src/features/forecast/forecast.service.ts` | Add `bulkReset()`; update `resetByFg()` to take `month`/`year` |
-| `apps/web/src/features/forecast/use.forecast.ts` | Add `useActionBulkResetForecast()`; update `useActionResetForecast()`'s mutation input shape |
-| `apps/web/src/features/forecast/components/bulk-reset-confirm-dialog.tsx` | **New** — mirrors `reset-confirm-dialog.tsx` for a list of FGs |
-| `apps/web/src/features/forecast/components/reset-confirm-dialog.tsx` | Add `month`/`year` props |
-| `apps/web/src/features/forecast/components/columns.tsx` | `RowActions` gains `month`/`year` props, forwards to `ResetConfirmDialog` |
-| `apps/web/src/features/forecast/components/index.tsx` | Row-selection state + selection bar wired into `DataTable` |
-| `apps/web/src/test/forecast/components/forecast-list.test.tsx` | Update the existing reset test; add bulk-select → confirm → mutate tests |
-| `apps/web/src/test/forecast/components/forecast-components.test.tsx` | Update `ResetConfirmDialog` test; add `BulkResetConfirmDialog` tests |
+| File                                                                      | Change                                                                                                                |
+| ------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `packages/shared/src/forecast/forecast.schema.ts`                         | Add `RequestForecastBulkResetSchema`; add `skipped_count` to `ResponseForecastResetSchema`                            |
+| `packages/shared/src/forecast/forecast.schema.test.ts`                    | New tests for the bulk schema; update the existing reset-schema happy-path test                                       |
+| `apps/api/src/modules/application/forecast/forecast.service.ts`           | Add `resettablePeriod()`; fix `resetByFg`/`deleteByPeriod`; add `bulkReset()`                                         |
+| `apps/api/src/test/forecast/forecast.service.test.ts`                     | Scope-boundary tests for all three functions                                                                          |
+| `apps/api/src/modules/application/forecast/forecast.controller.ts`        | Fix `resetHandler`; add `bulkResetHandler`                                                                            |
+| `apps/api/src/modules/application/forecast/forecast.route.ts`             | Fix `/reset/:fg_id` query validation; add `PATCH /bulk-reset`                                                         |
+| `apps/api/src/test/forecast/forecast.routes.test.ts`                      | Update the "reset FG" auth-matrix entry + its 200 test; add a "bulk reset" auth-matrix entry + its own describe block |
+| `apps/web/src/features/forecast/forecast.service.ts`                      | Add `bulkReset()`; update `resetByFg()` to take `month`/`year`                                                        |
+| `apps/web/src/features/forecast/use.forecast.ts`                          | Add `useActionBulkResetForecast()`; update `useActionResetForecast()`'s mutation input shape                          |
+| `apps/web/src/features/forecast/components/bulk-reset-confirm-dialog.tsx` | **New** — mirrors `reset-confirm-dialog.tsx` for a list of FGs                                                        |
+| `apps/web/src/features/forecast/components/reset-confirm-dialog.tsx`      | Add `month`/`year` props                                                                                              |
+| `apps/web/src/features/forecast/components/columns.tsx`                   | `RowActions` gains `month`/`year` props, forwards to `ResetConfirmDialog`                                             |
+| `apps/web/src/features/forecast/components/index.tsx`                     | Row-selection state + selection bar wired into `DataTable`                                                            |
+| `apps/web/src/test/forecast/components/forecast-list.test.tsx`            | Update the existing reset test; add bulk-select → confirm → mutate tests                                              |
+| `apps/web/src/test/forecast/components/forecast-components.test.tsx`      | Update `ResetConfirmDialog` test; add `BulkResetConfirmDialog` tests                                                  |
 
 ---
 
@@ -81,6 +81,7 @@ TanStack Query/Table + react-hook-form (`apps/web`), Zod contract in
 **REQUIRED SKILL:** `backend-schema-dto`
 
 **Files:**
+
 - Modify: `packages/shared/src/forecast/forecast.schema.ts`
 - Modify: `packages/shared/src/forecast/forecast.schema.test.ts`
 
@@ -113,8 +114,11 @@ Replace the existing test:
 
 ```ts
 test("ResponseForecastResetSchema validates both counts", () => {
-    expect(ResponseForecastResetSchema.parse({ forecast: 1, safety_stock: 2 }).safety_stock).toBe(2);
-    expect(() => ResponseForecastResetSchema.parse({ forecast: 1 })).toThrow();
+  expect(
+    ResponseForecastResetSchema.parse({ forecast: 1, safety_stock: 2 })
+      .safety_stock,
+  ).toBe(2);
+  expect(() => ResponseForecastResetSchema.parse({ forecast: 1 })).toThrow();
 });
 ```
 
@@ -122,39 +126,65 @@ with:
 
 ```ts
 test("ResponseForecastResetSchema validates counts + skipped_count", () => {
-    const parsed = ResponseForecastResetSchema.parse({ forecast: 1, safety_stock: 2, skipped_count: 0 });
-    expect(parsed.safety_stock).toBe(2);
-    expect(parsed.skipped_count).toBe(0);
-    expect(() => ResponseForecastResetSchema.parse({ forecast: 1, safety_stock: 2 })).toThrow();
+  const parsed = ResponseForecastResetSchema.parse({
+    forecast: 1,
+    safety_stock: 2,
+    skipped_count: 0,
+  });
+  expect(parsed.safety_stock).toBe(2);
+  expect(parsed.skipped_count).toBe(0);
+  expect(() =>
+    ResponseForecastResetSchema.parse({ forecast: 1, safety_stock: 2 }),
+  ).toThrow();
 });
 
 describe("RequestForecastBulkResetSchema", () => {
-    test("accepts a valid fg_ids array with month/year", () => {
-        const parsed = RequestForecastBulkResetSchema.parse({
-            fg_ids: [UUID, "22222222-2222-4222-8222-222222222222"],
-            month: 1,
-            year: 2026,
-        });
-        expect(parsed.fg_ids.length).toBe(2);
-        expect(parsed.month).toBe(1);
+  test("accepts a valid fg_ids array with month/year", () => {
+    const parsed = RequestForecastBulkResetSchema.parse({
+      fg_ids: [UUID, "22222222-2222-4222-8222-222222222222"],
+      month: 1,
+      year: 2026,
     });
+    expect(parsed.fg_ids.length).toBe(2);
+    expect(parsed.month).toBe(1);
+  });
 
-    test("rejects an empty fg_ids array", () => {
-        expect(() => RequestForecastBulkResetSchema.parse({ fg_ids: [], month: 1, year: 2026 })).toThrow();
-    });
+  test("rejects an empty fg_ids array", () => {
+    expect(() =>
+      RequestForecastBulkResetSchema.parse({
+        fg_ids: [],
+        month: 1,
+        year: 2026,
+      }),
+    ).toThrow();
+  });
 
-    test("rejects more than 500 fg_ids", () => {
-        const fg_ids = Array.from({ length: 501 }, () => UUID);
-        expect(() => RequestForecastBulkResetSchema.parse({ fg_ids, month: 1, year: 2026 })).toThrow();
-    });
+  test("rejects more than 500 fg_ids", () => {
+    const fg_ids = Array.from({ length: 501 }, () => UUID);
+    expect(() =>
+      RequestForecastBulkResetSchema.parse({ fg_ids, month: 1, year: 2026 }),
+    ).toThrow();
+  });
 
-    test("rejects a non-uuid entry", () => {
-        expect(() => RequestForecastBulkResetSchema.parse({ fg_ids: ["not-a-uuid"], month: 1, year: 2026 })).toThrow();
-    });
+  test("rejects a non-uuid entry", () => {
+    expect(() =>
+      RequestForecastBulkResetSchema.parse({
+        fg_ids: ["not-a-uuid"],
+        month: 1,
+        year: 2026,
+      }),
+    ).toThrow();
+  });
 
-    test("rejects month out of range", () => {
-        expect(() => RequestForecastBulkResetSchema.parse({ fg_ids: [UUID], month: 13, year: 2026 })).toThrow();
-    });
+  test("rejects month out of range", () => {
+    expect(() =>
+      RequestForecastBulkResetSchema.parse({
+        fg_ids: [UUID],
+        month: 13,
+        year: 2026,
+      }),
+    ).toThrow();
+  });
 });
 ```
 
@@ -173,7 +203,9 @@ export const ResponseForecastResetSchema = z.object({
   forecast: z.number().int().nonnegative(),
   safety_stock: z.number().int().nonnegative(),
 });
-export type ResponseForecastResetDTO = z.infer<typeof ResponseForecastResetSchema>;
+export type ResponseForecastResetDTO = z.infer<
+  typeof ResponseForecastResetSchema
+>;
 ```
 
 Replace with:
@@ -184,14 +216,20 @@ export const ResponseForecastResetSchema = z.object({
   safety_stock: z.number().int().nonnegative(),
   skipped_count: z.number().int().nonnegative(),
 });
-export type ResponseForecastResetDTO = z.infer<typeof ResponseForecastResetSchema>;
+export type ResponseForecastResetDTO = z.infer<
+  typeof ResponseForecastResetSchema
+>;
 
-export const RequestForecastBulkResetSchema = z.object({
-  fg_ids: z.array(z.string().uuid()).min(1).max(500),
-  month: z.coerce.number().int().min(1).max(12),
-  year: z.coerce.number().int().min(2000).max(2100),
-}).strict();
-export type RequestForecastBulkResetDTO = z.input<typeof RequestForecastBulkResetSchema>;
+export const RequestForecastBulkResetSchema = z
+  .object({
+    fg_ids: z.array(z.string().uuid()).min(1).max(500),
+    month: z.number().int().min(1).max(12),
+    year: z.number().int().min(2000).max(2100),
+  })
+  .strict();
+export type RequestForecastBulkResetDTO = z.input<
+  typeof RequestForecastBulkResetSchema
+>;
 ```
 
 - [ ] **Step 4: Run tests to verify they pass**
@@ -215,6 +253,7 @@ git commit -m "feat(forecast): add bulk-reset schema, skipped_count on reset res
 **REQUIRED SKILL:** `backend-service`, `backend-type-safety`
 
 **Files:**
+
 - Modify: `apps/api/src/modules/application/forecast/forecast.service.ts:776-798`
 - Modify: `apps/api/src/test/forecast/forecast.service.test.ts`
 
@@ -225,63 +264,100 @@ In `apps/api/src/test/forecast/forecast.service.test.ts`, replace the existing
 
 ```ts
 describe("forecast.service.deleteByPeriod", () => {
-    test("deletes Forecast and FGSafetyStock rows atomically for a period", async () => {
-        const fg = await createFg("DEL-PERIOD");
-        await prisma.forecast.create({
-            data: {
-                fg_id: fg.id, month: 1, year: 2026, base_forecast: 10, final_forecast: 10,
-                forecast_for: forecastFor(2026, 1), generated_in: new Date(),
-            },
-        });
-        await prisma.fGSafetyStock.create({
-            data: {
-                fg_id: fg.id, month: 1, year: 2026, mean_absolute_error: 1,
-                safety_stock_quantity: 1, safety_stock_ratio: 1, z_value_used: 1.65,
-            },
-        });
-
-        const result = await deleteByPeriod({ month: 1, year: 2026 }, ACTOR);
-
-        expect(result.skipped_count).toBe(0);
-        expect(await prisma.forecast.count({ where: { fg_id: fg.id, month: 1, year: 2026 } })).toBe(0);
-        expect(await prisma.fGSafetyStock.count({ where: { fg_id: fg.id, month: 1, year: 2026 } })).toBe(0);
+  test("deletes Forecast and FGSafetyStock rows atomically for a period", async () => {
+    const fg = await createFg("DEL-PERIOD");
+    await prisma.forecast.create({
+      data: {
+        fg_id: fg.id,
+        month: 1,
+        year: 2026,
+        base_forecast: 10,
+        final_forecast: 10,
+        forecast_for: forecastFor(2026, 1),
+        generated_in: new Date(),
+      },
+    });
+    await prisma.fGSafetyStock.create({
+      data: {
+        fg_id: fg.id,
+        month: 1,
+        year: 2026,
+        mean_absolute_error: 1,
+        safety_stock_quantity: 1,
+        safety_stock_ratio: 1,
+        z_value_used: 1.65,
+      },
     });
 
-    test("does not delete a FINALIZED row for the same period", async () => {
-        const fg = await createFg("DEL-FINAL");
-        await prisma.forecast.create({
-            data: {
-                fg_id: fg.id, month: 3, year: 2026, status: "FINALIZED",
-                base_forecast: 10, final_forecast: 10,
-                forecast_for: forecastFor(2026, 3), generated_in: new Date(),
-            },
-        });
+    const result = await deleteByPeriod({ month: 1, year: 2026 }, ACTOR);
 
-        const result = await deleteByPeriod({ month: 3, year: 2026 }, ACTOR);
+    expect(result.skipped_count).toBe(0);
+    expect(
+      await prisma.forecast.count({
+        where: { fg_id: fg.id, month: 1, year: 2026 },
+      }),
+    ).toBe(0);
+    expect(
+      await prisma.fGSafetyStock.count({
+        where: { fg_id: fg.id, month: 1, year: 2026 },
+      }),
+    ).toBe(0);
+  });
 
-        expect(result.forecast).toBe(0);
-        expect(result.skipped_count).toBe(1);
-        expect(await prisma.forecast.count({ where: { fg_id: fg.id, month: 3, year: 2026 } })).toBe(1);
+  test("does not delete a FINALIZED row for the same period", async () => {
+    const fg = await createFg("DEL-FINAL");
+    await prisma.forecast.create({
+      data: {
+        fg_id: fg.id,
+        month: 3,
+        year: 2026,
+        status: "FINALIZED",
+        base_forecast: 10,
+        final_forecast: 10,
+        forecast_for: forecastFor(2026, 3),
+        generated_in: new Date(),
+      },
     });
 
-    test("rolls back Forecast deletion when FGSafetyStock deletion fails", async () => {
-        const fg = await createFg("ROLLBACK");
-        await prisma.forecast.create({
-            data: {
-                fg_id: fg.id, month: 2, year: 2026, base_forecast: 10, final_forecast: 10,
-                forecast_for: forecastFor(2026, 2), generated_in: new Date(),
-            },
-        });
-        await prisma.fGSafetyStock.create({
-            data: {
-                fg_id: fg.id, month: 2, year: 2026, mean_absolute_error: 1,
-                safety_stock_quantity: 1, safety_stock_ratio: 1, z_value_used: 1.65,
-            },
-        });
+    const result = await deleteByPeriod({ month: 3, year: 2026 }, ACTOR);
 
-        try {
-            await cleanupDeleteRollbackTrigger();
-            await prisma.$executeRaw`
+    expect(result.forecast).toBe(0);
+    expect(result.skipped_count).toBe(1);
+    expect(
+      await prisma.forecast.count({
+        where: { fg_id: fg.id, month: 3, year: 2026 },
+      }),
+    ).toBe(1);
+  });
+
+  test("rolls back Forecast deletion when FGSafetyStock deletion fails", async () => {
+    const fg = await createFg("ROLLBACK");
+    await prisma.forecast.create({
+      data: {
+        fg_id: fg.id,
+        month: 2,
+        year: 2026,
+        base_forecast: 10,
+        final_forecast: 10,
+        forecast_for: forecastFor(2026, 2),
+        generated_in: new Date(),
+      },
+    });
+    await prisma.fGSafetyStock.create({
+      data: {
+        fg_id: fg.id,
+        month: 2,
+        year: 2026,
+        mean_absolute_error: 1,
+        safety_stock_quantity: 1,
+        safety_stock_ratio: 1,
+        z_value_used: 1.65,
+      },
+    });
+
+    try {
+      await cleanupDeleteRollbackTrigger();
+      await prisma.$executeRaw`
                 CREATE FUNCTION test_block_forecast_safety_delete()
                 RETURNS trigger LANGUAGE plpgsql AS $$
                 BEGIN
@@ -295,19 +371,29 @@ describe("forecast.service.deleteByPeriod", () => {
                 END;
                 $$
             `;
-            await prisma.$executeRaw`
+      await prisma.$executeRaw`
                 CREATE TRIGGER test_block_forecast_safety_delete
                 BEFORE DELETE ON "fg_safety_stocks"
                 FOR EACH ROW EXECUTE FUNCTION test_block_forecast_safety_delete()
             `;
 
-            await expect(deleteByPeriod({ month: 2, year: 2026 }, ACTOR)).rejects.toThrow("blocked test safety-stock delete");
-            expect(await prisma.forecast.count({ where: { fg_id: fg.id, month: 2, year: 2026 } })).toBe(1);
-            expect(await prisma.fGSafetyStock.count({ where: { fg_id: fg.id, month: 2, year: 2026 } })).toBe(1);
-        } finally {
-            await cleanupDeleteRollbackTrigger();
-        }
-    });
+      await expect(
+        deleteByPeriod({ month: 2, year: 2026 }, ACTOR),
+      ).rejects.toThrow("blocked test safety-stock delete");
+      expect(
+        await prisma.forecast.count({
+          where: { fg_id: fg.id, month: 2, year: 2026 },
+        }),
+      ).toBe(1);
+      expect(
+        await prisma.fGSafetyStock.count({
+          where: { fg_id: fg.id, month: 2, year: 2026 },
+        }),
+      ).toBe(1);
+    } finally {
+      await cleanupDeleteRollbackTrigger();
+    }
+  });
 });
 ```
 
@@ -316,69 +402,98 @@ Replace the existing `describe("forecast.service.resetByFg", ...)` block
 
 ```ts
 describe("forecast.service.resetByFg", () => {
-    test("deletes forecast + safety stock rows for the active period forward", async () => {
-        const fg = await createFg("RST1");
-        await prisma.forecast.create({
-            data: {
-                fg_id: fg.id, month: 6, year: 2026, base_forecast: 1, final_forecast: 1,
-                forecast_for: forecastFor(2026, 6), generated_in: new Date(),
-            },
-        });
-        await prisma.fGSafetyStock.create({
-            data: {
-                fg_id: fg.id, month: 6, year: 2026, mean_absolute_error: 0,
-                safety_stock_quantity: 0, safety_stock_ratio: 0, z_value_used: 1.65,
-            },
-        });
-
-        const result = await resetByFg(fg.id, 6, 2026, ACTOR);
-        expect(result).toEqual({ forecast: 1, safety_stock: 1, skipped_count: 0 });
-        expect(await prisma.forecast.count({ where: { fg_id: fg.id } })).toBe(0);
+  test("deletes forecast + safety stock rows for the active period forward", async () => {
+    const fg = await createFg("RST1");
+    await prisma.forecast.create({
+      data: {
+        fg_id: fg.id,
+        month: 6,
+        year: 2026,
+        base_forecast: 1,
+        final_forecast: 1,
+        forecast_for: forecastFor(2026, 6),
+        generated_in: new Date(),
+      },
+    });
+    await prisma.fGSafetyStock.create({
+      data: {
+        fg_id: fg.id,
+        month: 6,
+        year: 2026,
+        mean_absolute_error: 0,
+        safety_stock_quantity: 0,
+        safety_stock_ratio: 0,
+        z_value_used: 1.65,
+      },
     });
 
-    test("does not delete a past period relative to the given active month/year", async () => {
-        const fg = await createFg("RST-PAST");
-        await prisma.forecast.create({
-            data: {
-                fg_id: fg.id, month: 1, year: 2026, base_forecast: 1, final_forecast: 1,
-                forecast_for: forecastFor(2026, 1), generated_in: new Date(),
-            },
-        });
+    const result = await resetByFg(fg.id, 6, 2026, ACTOR);
+    expect(result).toEqual({ forecast: 1, safety_stock: 1, skipped_count: 0 });
+    expect(await prisma.forecast.count({ where: { fg_id: fg.id } })).toBe(0);
+  });
 
-        const result = await resetByFg(fg.id, 6, 2026, ACTOR);
-        expect(result.forecast).toBe(0);
-        expect(await prisma.forecast.count({ where: { fg_id: fg.id, month: 1, year: 2026 } })).toBe(1);
+  test("does not delete a past period relative to the given active month/year", async () => {
+    const fg = await createFg("RST-PAST");
+    await prisma.forecast.create({
+      data: {
+        fg_id: fg.id,
+        month: 1,
+        year: 2026,
+        base_forecast: 1,
+        final_forecast: 1,
+        forecast_for: forecastFor(2026, 1),
+        generated_in: new Date(),
+      },
     });
 
-    test("does not delete a FINALIZED row even if it's the active period", async () => {
-        const fg = await createFg("RST-FINAL");
-        await prisma.forecast.create({
-            data: {
-                fg_id: fg.id, month: 6, year: 2026, status: "FINALIZED",
-                base_forecast: 1, final_forecast: 1,
-                forecast_for: forecastFor(2026, 6), generated_in: new Date(),
-            },
-        });
+    const result = await resetByFg(fg.id, 6, 2026, ACTOR);
+    expect(result.forecast).toBe(0);
+    expect(
+      await prisma.forecast.count({
+        where: { fg_id: fg.id, month: 1, year: 2026 },
+      }),
+    ).toBe(1);
+  });
 
-        const result = await resetByFg(fg.id, 6, 2026, ACTOR);
-        expect(result.forecast).toBe(0);
-        expect(result.skipped_count).toBe(1);
-        expect(await prisma.forecast.count({ where: { fg_id: fg.id } })).toBe(1);
+  test("does not delete a FINALIZED row even if it's the active period", async () => {
+    const fg = await createFg("RST-FINAL");
+    await prisma.forecast.create({
+      data: {
+        fg_id: fg.id,
+        month: 6,
+        year: 2026,
+        status: "FINALIZED",
+        base_forecast: 1,
+        final_forecast: 1,
+        forecast_for: forecastFor(2026, 6),
+        generated_in: new Date(),
+      },
     });
 
-    test("deletes a future period relative to the given active month/year", async () => {
-        const fg = await createFg("RST-FUTURE");
-        await prisma.forecast.create({
-            data: {
-                fg_id: fg.id, month: 1, year: 2027, base_forecast: 1, final_forecast: 1,
-                forecast_for: forecastFor(2027, 1), generated_in: new Date(),
-            },
-        });
+    const result = await resetByFg(fg.id, 6, 2026, ACTOR);
+    expect(result.forecast).toBe(0);
+    expect(result.skipped_count).toBe(1);
+    expect(await prisma.forecast.count({ where: { fg_id: fg.id } })).toBe(1);
+  });
 
-        const result = await resetByFg(fg.id, 6, 2026, ACTOR);
-        expect(result.forecast).toBe(1);
-        expect(await prisma.forecast.count({ where: { fg_id: fg.id } })).toBe(0);
+  test("deletes a future period relative to the given active month/year", async () => {
+    const fg = await createFg("RST-FUTURE");
+    await prisma.forecast.create({
+      data: {
+        fg_id: fg.id,
+        month: 1,
+        year: 2027,
+        base_forecast: 1,
+        final_forecast: 1,
+        forecast_for: forecastFor(2027, 1),
+        generated_in: new Date(),
+      },
     });
+
+    const result = await resetByFg(fg.id, 6, 2026, ACTOR);
+    expect(result.forecast).toBe(1);
+    expect(await prisma.forecast.count({ where: { fg_id: fg.id } })).toBe(0);
+  });
 });
 ```
 
@@ -396,52 +511,59 @@ lines 776-798 (`export const deleteByPeriod` through the end of
 `export const resetByFg`) with:
 
 ```ts
-const resettablePeriod = (month: number, year: number): Prisma.ForecastWhereInput => ({
-    status: { not: "FINALIZED" },
-    OR: [
-        { year: { gt: year } },
-        { year, month: { gte: month } },
-    ],
+const resettablePeriod = (
+  month: number,
+  year: number,
+): Prisma.ForecastWhereInput => ({
+  status: { not: "FINALIZED" },
+  OR: [{ year: { gt: year } }, { year, month: { gte: month } }],
 });
 
 export const deleteByPeriod = async (
-    data: Required<Pick<QueryForecastDTO, "month" | "year">>,
-    actorEmail: string,
+  data: Required<Pick<QueryForecastDTO, "month" | "year">>,
+  actorEmail: string,
 ): Promise<ResponseForecastResetDTO> => {
-    const month = Number(data.month);
-    const year = Number(data.year);
-    const where: Prisma.ForecastWhereInput = { month, year, status: { not: "FINALIZED" } };
-    const total = await prisma.forecast.count({ where: { month, year } });
-    const resettable = await prisma.forecast.count({ where });
-    const [forecastResult, safetyStockResult] = await prisma.$transaction([
-        prisma.forecast.deleteMany({ where }),
-        prisma.fGSafetyStock.deleteMany({ where }),
-    ]);
-    return {
-        forecast: forecastResult.count,
-        safety_stock: safetyStockResult.count,
-        skipped_count: total - resettable,
-    };
+  const month = Number(data.month);
+  const year = Number(data.year);
+  const where: Prisma.ForecastWhereInput = {
+    month,
+    year,
+    status: { not: "FINALIZED" },
+  };
+  const total = await prisma.forecast.count({ where: { month, year } });
+  const resettable = await prisma.forecast.count({ where });
+  const [forecastResult, safetyStockResult] = await prisma.$transaction([
+    prisma.forecast.deleteMany({ where }),
+    prisma.fGSafetyStock.deleteMany({ where }),
+  ]);
+  return {
+    forecast: forecastResult.count,
+    safety_stock: safetyStockResult.count,
+    skipped_count: total - resettable,
+  };
 };
 
 export const resetByFg = async (
-    fg_id: string,
-    month: number,
-    year: number,
-    actorEmail: string,
+  fg_id: string,
+  month: number,
+  year: number,
+  actorEmail: string,
 ): Promise<ResponseForecastResetDTO> => {
-    const where: Prisma.ForecastWhereInput = { fg_id, ...resettablePeriod(month, year) };
-    const total = await prisma.forecast.count({ where: { fg_id } });
-    const resettable = await prisma.forecast.count({ where });
-    const [forecastResult, safetyStockResult] = await prisma.$transaction([
-        prisma.forecast.deleteMany({ where }),
-        prisma.fGSafetyStock.deleteMany({ where }),
-    ]);
-    return {
-        forecast: forecastResult.count,
-        safety_stock: safetyStockResult.count,
-        skipped_count: total - resettable,
-    };
+  const where: Prisma.ForecastWhereInput = {
+    fg_id,
+    ...resettablePeriod(month, year),
+  };
+  const total = await prisma.forecast.count({ where: { fg_id } });
+  const resettable = await prisma.forecast.count({ where });
+  const [forecastResult, safetyStockResult] = await prisma.$transaction([
+    prisma.forecast.deleteMany({ where }),
+    prisma.fGSafetyStock.deleteMany({ where }),
+  ]);
+  return {
+    forecast: forecastResult.count,
+    safety_stock: safetyStockResult.count,
+    skipped_count: total - resettable,
+  };
 };
 ```
 
@@ -452,14 +574,14 @@ for signature parity with every other mutation in this file (all take
 already passes it.
 
 > **Superseded 2026-07-29:** a `backend-code-review` pass flagged this as a
-> dead parameter (the parity argument above doesn't hold — every *other*
+> dead parameter (the parity argument above doesn't hold — every _other_
 > mutation in this file writes `actorEmail` to `updated_by`; these two never
 > did). `actorEmail` was removed from both signatures and from the two
 > controller call sites in commit `ba6f0f5`. See
 > `docs/superpowers/specs/2026-07-28-forecast-bulk-reset-design.md`'s
 > matching addendum. Treat the snippet above as historical only.
 
-Note: `deleteByPeriod`'s `skipped_count` counts *all* FINALIZED rows for that
+Note: `deleteByPeriod`'s `skipped_count` counts _all_ FINALIZED rows for that
 period (there's no `fg_ids` filter to subtract against, unlike `resetByFg`/
 `bulkReset` where `skipped_count` is relative to a requested set of FGs) — this
 is `total - resettable` for the whole period, which is the meaningful number
@@ -484,6 +606,7 @@ git commit -m "fix(forecast): resetByFg/deleteByPeriod never touch past or FINAL
 **REQUIRED SKILL:** `backend-service`, `backend-type-safety`
 
 **Files:**
+
 - Modify: `apps/api/src/modules/application/forecast/forecast.service.ts`
 - Modify: `apps/api/src/test/forecast/forecast.service.test.ts`
 
@@ -494,74 +617,106 @@ Add to `apps/api/src/test/forecast/forecast.service.test.ts`, after the
 
 ```ts
 describe("forecast.service.bulkReset", () => {
-    test("deletes resettable rows across multiple FGs and reports skipped_count", async () => {
-        const fg1 = await createFg("BULK1");
-        const fg2 = await createFg("BULK2");
-        const fg3 = await createFg("BULK3");
-        await prisma.forecast.create({
-            data: {
-                fg_id: fg1.id, month: 6, year: 2026, base_forecast: 1, final_forecast: 1,
-                forecast_for: forecastFor(2026, 6), generated_in: new Date(),
-            },
-        });
-        await prisma.forecast.create({
-            data: {
-                fg_id: fg2.id, month: 6, year: 2026, status: "FINALIZED",
-                base_forecast: 1, final_forecast: 1,
-                forecast_for: forecastFor(2026, 6), generated_in: new Date(),
-            },
-        });
-        await prisma.forecast.create({
-            data: {
-                fg_id: fg3.id, month: 1, year: 2026, base_forecast: 1, final_forecast: 1,
-                forecast_for: forecastFor(2026, 1), generated_in: new Date(),
-            },
-        });
-
-        const result = await bulkReset([fg1.id, fg2.id, fg3.id], 6, 2026);
-
-        expect(result.forecast).toBe(1);
-        expect(result.skipped_count).toBe(2);
-        expect(await prisma.forecast.count({ where: { fg_id: fg1.id } })).toBe(0);
-        expect(await prisma.forecast.count({ where: { fg_id: fg2.id } })).toBe(1);
-        expect(await prisma.forecast.count({ where: { fg_id: fg3.id } })).toBe(1);
+  test("deletes resettable rows across multiple FGs and reports skipped_count", async () => {
+    const fg1 = await createFg("BULK1");
+    const fg2 = await createFg("BULK2");
+    const fg3 = await createFg("BULK3");
+    await prisma.forecast.create({
+      data: {
+        fg_id: fg1.id,
+        month: 6,
+        year: 2026,
+        base_forecast: 1,
+        final_forecast: 1,
+        forecast_for: forecastFor(2026, 6),
+        generated_in: new Date(),
+      },
+    });
+    await prisma.forecast.create({
+      data: {
+        fg_id: fg2.id,
+        month: 6,
+        year: 2026,
+        status: "FINALIZED",
+        base_forecast: 1,
+        final_forecast: 1,
+        forecast_for: forecastFor(2026, 6),
+        generated_in: new Date(),
+      },
+    });
+    await prisma.forecast.create({
+      data: {
+        fg_id: fg3.id,
+        month: 1,
+        year: 2026,
+        base_forecast: 1,
+        final_forecast: 1,
+        forecast_for: forecastFor(2026, 1),
+        generated_in: new Date(),
+      },
     });
 
-    test("deletes matching FGSafetyStock rows alongside Forecast", async () => {
-        const fg1 = await createFg("BULKSS1");
-        await prisma.forecast.create({
-            data: {
-                fg_id: fg1.id, month: 4, year: 2026, base_forecast: 1, final_forecast: 1,
-                forecast_for: forecastFor(2026, 4), generated_in: new Date(),
-            },
-        });
-        await prisma.fGSafetyStock.create({
-            data: {
-                fg_id: fg1.id, month: 4, year: 2026, mean_absolute_error: 0,
-                safety_stock_quantity: 0, safety_stock_ratio: 0, z_value_used: 1.65,
-            },
-        });
+    const result = await bulkReset([fg1.id, fg2.id, fg3.id], 6, 2026);
 
-        const result = await bulkReset([fg1.id], 4, 2026);
-        expect(result.safety_stock).toBe(1);
-        expect(await prisma.fGSafetyStock.count({ where: { fg_id: fg1.id } })).toBe(0);
+    expect(result.forecast).toBe(1);
+    expect(result.skipped_count).toBe(2);
+    expect(await prisma.forecast.count({ where: { fg_id: fg1.id } })).toBe(0);
+    expect(await prisma.forecast.count({ where: { fg_id: fg2.id } })).toBe(1);
+    expect(await prisma.forecast.count({ where: { fg_id: fg3.id } })).toBe(1);
+  });
+
+  test("deletes matching FGSafetyStock rows alongside Forecast", async () => {
+    const fg1 = await createFg("BULKSS1");
+    await prisma.forecast.create({
+      data: {
+        fg_id: fg1.id,
+        month: 4,
+        year: 2026,
+        base_forecast: 1,
+        final_forecast: 1,
+        forecast_for: forecastFor(2026, 4),
+        generated_in: new Date(),
+      },
+    });
+    await prisma.fGSafetyStock.create({
+      data: {
+        fg_id: fg1.id,
+        month: 4,
+        year: 2026,
+        mean_absolute_error: 0,
+        safety_stock_quantity: 0,
+        safety_stock_ratio: 0,
+        z_value_used: 1.65,
+      },
     });
 
-    test("skipped_count is 0 when every FG is resettable", async () => {
-        const fg1 = await createFg("BULKOK1");
-        const fg2 = await createFg("BULKOK2");
-        for (const fg of [fg1, fg2]) {
-            await prisma.forecast.create({
-                data: {
-                    fg_id: fg.id, month: 8, year: 2026, base_forecast: 1, final_forecast: 1,
-                    forecast_for: forecastFor(2026, 8), generated_in: new Date(),
-                },
-            });
-        }
+    const result = await bulkReset([fg1.id], 4, 2026);
+    expect(result.safety_stock).toBe(1);
+    expect(await prisma.fGSafetyStock.count({ where: { fg_id: fg1.id } })).toBe(
+      0,
+    );
+  });
 
-        const result = await bulkReset([fg1.id, fg2.id], 8, 2026);
-        expect(result.skipped_count).toBe(0);
-    });
+  test("skipped_count is 0 when every FG is resettable", async () => {
+    const fg1 = await createFg("BULKOK1");
+    const fg2 = await createFg("BULKOK2");
+    for (const fg of [fg1, fg2]) {
+      await prisma.forecast.create({
+        data: {
+          fg_id: fg.id,
+          month: 8,
+          year: 2026,
+          base_forecast: 1,
+          final_forecast: 1,
+          forecast_for: forecastFor(2026, 8),
+          generated_in: new Date(),
+        },
+      });
+    }
+
+    const result = await bulkReset([fg1.id, fg2.id], 8, 2026);
+    expect(result.skipped_count).toBe(0);
+  });
 });
 ```
 
@@ -574,8 +729,17 @@ Also add `bulkReset` to the import list at the top of the test file:
 
 ```ts
 import {
-    run, get, detail, updateManual, upsertSafetyRatio, finalize, deleteByPeriod, resetByFg, bulkReset, updateSetting,
-    getSettingResponse,
+  run,
+  get,
+  detail,
+  updateManual,
+  upsertSafetyRatio,
+  finalize,
+  deleteByPeriod,
+  resetByFg,
+  bulkReset,
+  updateSetting,
+  getSettingResponse,
 } from "../../modules/application/forecast/forecast.service.js";
 ```
 
@@ -586,25 +750,32 @@ In `apps/api/src/modules/application/forecast/forecast.service.ts`, add after
 
 ```ts
 export const bulkReset = async (
-    fg_ids: string[],
-    month: number,
-    year: number,
+  fg_ids: string[],
+  month: number,
+  year: number,
 ): Promise<ResponseForecastResetDTO> => {
-    return prisma.$transaction(async (tx) => {
-        const where: Prisma.ForecastWhereInput = { fg_id: { in: fg_ids }, ...resettablePeriod(month, year) };
-        // Read the resettable set BEFORE deleting — deleteMany's return is only
-        // a row count, not which fg_ids it touched, so skipped_count needs this
-        // pre-read to diff against fg_ids.length. Must run inside this same
-        // interactive transaction so nothing else can mutate the rows in between.
-        const touched = await tx.forecast.findMany({ where, select: { fg_id: true }, distinct: ["fg_id"] });
-        const forecastResult = await tx.forecast.deleteMany({ where });
-        const safetyStockResult = await tx.fGSafetyStock.deleteMany({ where });
-        return {
-            forecast: forecastResult.count,
-            safety_stock: safetyStockResult.count,
-            skipped_count: fg_ids.length - touched.length,
-        };
+  return prisma.$transaction(async (tx) => {
+    const where: Prisma.ForecastWhereInput = {
+      fg_id: { in: fg_ids },
+      ...resettablePeriod(month, year),
+    };
+    // Read the resettable set BEFORE deleting — deleteMany's return is only
+    // a row count, not which fg_ids it touched, so skipped_count needs this
+    // pre-read to diff against fg_ids.length. Must run inside this same
+    // interactive transaction so nothing else can mutate the rows in between.
+    const touched = await tx.forecast.findMany({
+      where,
+      select: { fg_id: true },
+      distinct: ["fg_id"],
     });
+    const forecastResult = await tx.forecast.deleteMany({ where });
+    const safetyStockResult = await tx.fGSafetyStock.deleteMany({ where });
+    return {
+      forecast: forecastResult.count,
+      safety_stock: safetyStockResult.count,
+      skipped_count: fg_ids.length - touched.length,
+    };
+  });
 };
 ```
 
@@ -627,6 +798,7 @@ git commit -m "feat(forecast): add bulkReset service — multi-FG reset scoped t
 **REQUIRED SKILL:** `backend-controller-routes`
 
 **Files:**
+
 - Modify: `apps/api/src/modules/application/forecast/forecast.controller.ts:87-109`
 - Modify: `apps/api/src/modules/application/forecast/forecast.route.ts`
 
@@ -641,29 +813,40 @@ Replace `resetHandler` (lines 99-109):
 
 ```ts
 export const resetHandler = async (c: Context) => {
-    const { fg_id } = getValidated<ParamForecastDTO>(c, "param");
-    const { month, year } = getValidated<Required<Pick<QueryForecastDTO, "month" | "year">>>(c, "query");
-    const actorEmail = (c.get("user") as RequestUser).email;
-    const result = await forecastService.resetByFg(fg_id, Number(month), Number(year), actorEmail);
-    await logActivity(
-        c,
-        "DELETE",
-        `Forecast Reset FG: ${fg_id} — ${result.forecast} forecast, ${result.safety_stock} safety stock removed, ${result.skipped_count} dilewati`,
-    );
-    return sendSuccess(c, result, 200);
+  const { fg_id } = getValidated<ParamForecastDTO>(c, "param");
+  const { month, year } = getValidated<
+    Required<Pick<QueryForecastDTO, "month" | "year">>
+  >(c, "query");
+  const actorEmail = (c.get("user") as RequestUser).email;
+  const result = await forecastService.resetByFg(
+    fg_id,
+    Number(month),
+    Number(year),
+    actorEmail,
+  );
+  await logActivity(
+    c,
+    "DELETE",
+    `Forecast Reset FG: ${fg_id} — ${result.forecast} forecast, ${result.safety_stock} safety stock removed, ${result.skipped_count} dilewati`,
+  );
+  return sendSuccess(c, result, 200);
 };
 
 export const bulkResetHandler = async (c: Context) => {
-    const body = getValidated<RequestForecastBulkResetDTO>(c, "json");
-    const actorEmail = (c.get("user") as RequestUser).email;
-    void actorEmail; // bulkReset doesn't set updated_by (rows are deleted, not written) — kept for logActivity's actor context only.
-    const result = await forecastService.bulkReset(body.fg_ids, Number(body.month), Number(body.year));
-    await logActivity(
-        c,
-        "DELETE",
-        `Forecast Bulk Reset: ${body.fg_ids.length} FG diminta, ${result.forecast} forecast + ${result.safety_stock} safety-stock terhapus, ${result.skipped_count} dilewati (finalized)`,
-    );
-    return sendSuccess(c, result, 200);
+  const body = getValidated<RequestForecastBulkResetDTO>(c, "json");
+  const actorEmail = (c.get("user") as RequestUser).email;
+  void actorEmail; // bulkReset doesn't set updated_by (rows are deleted, not written) — kept for logActivity's actor context only.
+  const result = await forecastService.bulkReset(
+    body.fg_ids,
+    Number(body.month),
+    Number(body.year),
+  );
+  await logActivity(
+    c,
+    "DELETE",
+    `Forecast Bulk Reset: ${body.fg_ids.length} FG diminta, ${result.forecast} forecast + ${result.safety_stock} safety-stock terhapus, ${result.skipped_count} dilewati (finalized)`,
+  );
+  return sendSuccess(c, result, 200);
 };
 ```
 
@@ -677,24 +860,35 @@ import from `./forecast.controller.js`.
 Replace:
 
 ```ts
-forecastRoute.delete("/reset/:fg_id", requirePerm("forecast:adjust"), validate("param", ParamForecastSchema), resetHandler);
+forecastRoute.delete(
+  "/reset/:fg_id",
+  requirePerm("forecast:adjust"),
+  validate("param", ParamForecastSchema),
+  resetHandler,
+);
 ```
 
 with:
 
 ```ts
 forecastRoute.patch(
-    "/bulk-reset",
-    requirePerm("forecast:adjust"),
-    validate("json", RequestForecastBulkResetSchema),
-    bulkResetHandler,
+  "/bulk-reset",
+  requirePerm("forecast:adjust"),
+  validate("json", RequestForecastBulkResetSchema),
+  bulkResetHandler,
 );
 forecastRoute.delete(
-    "/reset/:fg_id",
-    requirePerm("forecast:adjust"),
-    validate("param", ParamForecastSchema),
-    validate("query", QueryForecastSchema.pick({ month: true, year: true }).required({ month: true, year: true })),
-    resetHandler,
+  "/reset/:fg_id",
+  requirePerm("forecast:adjust"),
+  validate("param", ParamForecastSchema),
+  validate(
+    "query",
+    QueryForecastSchema.pick({ month: true, year: true }).required({
+      month: true,
+      year: true,
+    }),
+  ),
+  resetHandler,
 );
 ```
 
@@ -723,6 +917,7 @@ git commit -m "feat(forecast): wire bulk-reset route/controller, require month/y
 **REQUIRED SKILL:** `backend-testing`
 
 **Files:**
+
 - Modify: `apps/api/src/test/forecast/forecast.routes.test.ts`
 
 - [ ] **Step 1: Write the failing tests**
@@ -733,17 +928,92 @@ In `apps/api/src/test/forecast/forecast.routes.test.ts`, update the
 
 ```ts
 const endpointAuthCases = [
-    { name: "run", path: "/api/app/forecast/run", method: "POST" as const, body: { start_month: 1, start_year: 2026 }, deniedToken: () => readToken },
-    { name: "list", path: "/api/app/forecast", method: "GET" as const, deniedToken: () => noPermToken },
-    { name: "detail", path: "/api/app/forecast/11111111-1111-4111-8111-111111111111?month=1&year=2026", method: "GET" as const, deniedToken: () => runToken },
-    { name: "manual update", path: "/api/app/forecast/manual-update", method: "PATCH" as const, body: { fg_id: "11111111-1111-4111-8111-111111111111", month: 1, year: 2026, additional_ratio: 5 }, deniedToken: () => readToken },
-    { name: "safety ratio", path: "/api/app/forecast/safety-ratio", method: "PATCH" as const, body: { fg_id: "11111111-1111-4111-8111-111111111111", month: 1, year: 2026, add_ss_ratio: 5 }, deniedToken: () => readToken },
-    { name: "finalize", path: "/api/app/forecast/finalize", method: "PATCH" as const, body: { month: 1, year: 2026 }, deniedToken: () => readToken },
-    { name: "delete period", path: "/api/app/forecast/period?month=1&year=2026", method: "DELETE" as const, deniedToken: () => readToken },
-    { name: "reset FG", path: "/api/app/forecast/reset/11111111-1111-4111-8111-111111111111?month=1&year=2026", method: "DELETE" as const, deniedToken: () => readToken },
-    { name: "bulk reset", path: "/api/app/forecast/bulk-reset", method: "PATCH" as const, body: { fg_ids: ["11111111-1111-4111-8111-111111111111"], month: 1, year: 2026 }, deniedToken: () => readToken },
-    { name: "get settings", path: "/api/app/forecast/settings", method: "GET" as const, deniedToken: () => noPermToken },
-    { name: "update settings", path: "/api/app/forecast/settings", method: "PUT" as const, body: { use_lead_time: true }, deniedToken: () => adjustToken },
+  {
+    name: "run",
+    path: "/api/app/forecast/run",
+    method: "POST" as const,
+    body: { start_month: 1, start_year: 2026 },
+    deniedToken: () => readToken,
+  },
+  {
+    name: "list",
+    path: "/api/app/forecast",
+    method: "GET" as const,
+    deniedToken: () => noPermToken,
+  },
+  {
+    name: "detail",
+    path: "/api/app/forecast/11111111-1111-4111-8111-111111111111?month=1&year=2026",
+    method: "GET" as const,
+    deniedToken: () => runToken,
+  },
+  {
+    name: "manual update",
+    path: "/api/app/forecast/manual-update",
+    method: "PATCH" as const,
+    body: {
+      fg_id: "11111111-1111-4111-8111-111111111111",
+      month: 1,
+      year: 2026,
+      additional_ratio: 5,
+    },
+    deniedToken: () => readToken,
+  },
+  {
+    name: "safety ratio",
+    path: "/api/app/forecast/safety-ratio",
+    method: "PATCH" as const,
+    body: {
+      fg_id: "11111111-1111-4111-8111-111111111111",
+      month: 1,
+      year: 2026,
+      add_ss_ratio: 5,
+    },
+    deniedToken: () => readToken,
+  },
+  {
+    name: "finalize",
+    path: "/api/app/forecast/finalize",
+    method: "PATCH" as const,
+    body: { month: 1, year: 2026 },
+    deniedToken: () => readToken,
+  },
+  {
+    name: "delete period",
+    path: "/api/app/forecast/period?month=1&year=2026",
+    method: "DELETE" as const,
+    deniedToken: () => readToken,
+  },
+  {
+    name: "reset FG",
+    path: "/api/app/forecast/reset/11111111-1111-4111-8111-111111111111?month=1&year=2026",
+    method: "DELETE" as const,
+    deniedToken: () => readToken,
+  },
+  {
+    name: "bulk reset",
+    path: "/api/app/forecast/bulk-reset",
+    method: "PATCH" as const,
+    body: {
+      fg_ids: ["11111111-1111-4111-8111-111111111111"],
+      month: 1,
+      year: 2026,
+    },
+    deniedToken: () => readToken,
+  },
+  {
+    name: "get settings",
+    path: "/api/app/forecast/settings",
+    method: "GET" as const,
+    deniedToken: () => noPermToken,
+  },
+  {
+    name: "update settings",
+    path: "/api/app/forecast/settings",
+    method: "PUT" as const,
+    body: { use_lead_time: true },
+    deniedToken: () => adjustToken,
+  },
 ] as const;
 ```
 
@@ -752,83 +1022,120 @@ Replace the `describe("DELETE /api/app/forecast/reset/:fg_id", ...)` block
 
 ```ts
 describe("DELETE /api/app/forecast/reset/:fg_id", () => {
-    test("200 resets a single FG for the active period and logs DELETE", async () => {
-        const fg = await seedFgWithHistory("RST");
-        await app.request("/api/app/forecast/run", {
-            method: "POST", headers: json(runToken),
-            body: JSON.stringify({ fg_id: fg.id, start_month: 1, start_year: 2026, horizon: 1 }),
-        });
-        const res = await app.request(`/api/app/forecast/reset/${fg.id}?month=1&year=2026`, {
-            method: "DELETE", headers: auth(adjustToken),
-        });
-        expect(res.status).toBe(200);
-        const body = await res.json() as unknown;
-        const parsed = ResponseForecastResetSchema.safeParse((body as { data: unknown }).data);
-        expect(parsed.success).toBe(true);
-        expect(parsed.data!.forecast).toBe(1);
-        expect(parsed.data!.safety_stock).toBe(1);
-        expect(parsed.data!.skipped_count).toBe(0);
-        const remaining = await prisma.forecast.findMany({ where: { fg_id: fg.id } });
-        expect(remaining.length).toBe(0);
-        await assertActivity("DELETE", "Forecast Reset FG:");
+  test("200 resets a single FG for the active period and logs DELETE", async () => {
+    const fg = await seedFgWithHistory("RST");
+    await app.request("/api/app/forecast/run", {
+      method: "POST",
+      headers: json(runToken),
+      body: JSON.stringify({
+        fg_id: fg.id,
+        start_month: 1,
+        start_year: 2026,
+        horizon: 1,
+      }),
     });
+    const res = await app.request(
+      `/api/app/forecast/reset/${fg.id}?month=1&year=2026`,
+      {
+        method: "DELETE",
+        headers: auth(adjustToken),
+      },
+    );
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as unknown;
+    const parsed = ResponseForecastResetSchema.safeParse(
+      (body as { data: unknown }).data,
+    );
+    expect(parsed.success).toBe(true);
+    expect(parsed.data!.forecast).toBe(1);
+    expect(parsed.data!.safety_stock).toBe(1);
+    expect(parsed.data!.skipped_count).toBe(0);
+    const remaining = await prisma.forecast.findMany({
+      where: { fg_id: fg.id },
+    });
+    expect(remaining.length).toBe(0);
+    await assertActivity("DELETE", "Forecast Reset FG:");
+  });
 
-    test("422 when fg_id is not a uuid", async () => {
-        const res = await app.request(`/api/app/forecast/reset/${TEST_STAFF_ID}?month=1&year=2026`, {
-            method: "DELETE", headers: auth(adjustToken),
-        });
-        expect(res.status).toBe(422);
-    });
+  test("422 when fg_id is not a uuid", async () => {
+    const res = await app.request(
+      `/api/app/forecast/reset/${TEST_STAFF_ID}?month=1&year=2026`,
+      {
+        method: "DELETE",
+        headers: auth(adjustToken),
+      },
+    );
+    expect(res.status).toBe(422);
+  });
 
-    test("422 when month/year query missing", async () => {
-        const fg = await seedFgWithHistory("RST-NOQ");
-        const res = await app.request(`/api/app/forecast/reset/${fg.id}`, {
-            method: "DELETE", headers: auth(adjustToken),
-        });
-        expect(res.status).toBe(422);
+  test("422 when month/year query missing", async () => {
+    const fg = await seedFgWithHistory("RST-NOQ");
+    const res = await app.request(`/api/app/forecast/reset/${fg.id}`, {
+      method: "DELETE",
+      headers: auth(adjustToken),
     });
+    expect(res.status).toBe(422);
+  });
 });
 
 describe("PATCH /api/app/forecast/bulk-reset", () => {
-    test("200 resets multiple FGs for the active period and logs DELETE", async () => {
-        const fg1 = await seedFgWithHistory("BULK1");
-        const fg2 = await seedFgWithHistory("BULK2");
-        for (const fg of [fg1, fg2]) {
-            await app.request("/api/app/forecast/run", {
-                method: "POST", headers: json(runToken),
-                body: JSON.stringify({ fg_id: fg.id, start_month: 1, start_year: 2026, horizon: 1 }),
-            });
-        }
-        const res = await app.request("/api/app/forecast/bulk-reset", {
-            method: "PATCH", headers: json(adjustToken),
-            body: JSON.stringify({ fg_ids: [fg1.id, fg2.id], month: 1, year: 2026 }),
-        });
-        expect(res.status).toBe(200);
-        const body = await res.json() as unknown;
-        const parsed = ResponseForecastResetSchema.safeParse((body as { data: unknown }).data);
-        expect(parsed.success).toBe(true);
-        expect(parsed.data!.forecast).toBe(2);
-        expect(parsed.data!.skipped_count).toBe(0);
-        expect(await prisma.forecast.count({ where: { fg_id: { in: [fg1.id, fg2.id] } } })).toBe(0);
-        await assertActivity("DELETE", "Forecast Bulk Reset:");
+  test("200 resets multiple FGs for the active period and logs DELETE", async () => {
+    const fg1 = await seedFgWithHistory("BULK1");
+    const fg2 = await seedFgWithHistory("BULK2");
+    for (const fg of [fg1, fg2]) {
+      await app.request("/api/app/forecast/run", {
+        method: "POST",
+        headers: json(runToken),
+        body: JSON.stringify({
+          fg_id: fg.id,
+          start_month: 1,
+          start_year: 2026,
+          horizon: 1,
+        }),
+      });
+    }
+    const res = await app.request("/api/app/forecast/bulk-reset", {
+      method: "PATCH",
+      headers: json(adjustToken),
+      body: JSON.stringify({ fg_ids: [fg1.id, fg2.id], month: 1, year: 2026 }),
     });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as unknown;
+    const parsed = ResponseForecastResetSchema.safeParse(
+      (body as { data: unknown }).data,
+    );
+    expect(parsed.success).toBe(true);
+    expect(parsed.data!.forecast).toBe(2);
+    expect(parsed.data!.skipped_count).toBe(0);
+    expect(
+      await prisma.forecast.count({
+        where: { fg_id: { in: [fg1.id, fg2.id] } },
+      }),
+    ).toBe(0);
+    await assertActivity("DELETE", "Forecast Bulk Reset:");
+  });
 
-    test("422 when fg_ids is empty", async () => {
-        const res = await app.request("/api/app/forecast/bulk-reset", {
-            method: "PATCH", headers: json(adjustToken),
-            body: JSON.stringify({ fg_ids: [], month: 1, year: 2026 }),
-        });
-        expect(res.status).toBe(422);
+  test("422 when fg_ids is empty", async () => {
+    const res = await app.request("/api/app/forecast/bulk-reset", {
+      method: "PATCH",
+      headers: json(adjustToken),
+      body: JSON.stringify({ fg_ids: [], month: 1, year: 2026 }),
     });
+    expect(res.status).toBe(422);
+  });
 
-    test("422 when fg_ids exceeds 500", async () => {
-        const fg_ids = Array.from({ length: 501 }, () => "11111111-1111-4111-8111-111111111111");
-        const res = await app.request("/api/app/forecast/bulk-reset", {
-            method: "PATCH", headers: json(adjustToken),
-            body: JSON.stringify({ fg_ids, month: 1, year: 2026 }),
-        });
-        expect(res.status).toBe(422);
+  test("422 when fg_ids exceeds 500", async () => {
+    const fg_ids = Array.from(
+      { length: 501 },
+      () => "11111111-1111-4111-8111-111111111111",
+    );
+    const res = await app.request("/api/app/forecast/bulk-reset", {
+      method: "PATCH",
+      headers: json(adjustToken),
+      body: JSON.stringify({ fg_ids, month: 1, year: 2026 }),
     });
+    expect(res.status).toBe(422);
+  });
 });
 ```
 
@@ -865,6 +1172,7 @@ Expected: PASS, all tests green (service + route + engine).
 - [ ] **Step 2: Apply the `backend-security-review` checklist**
 
 Confirm and note in the task checkbox comment (or PR description) once verified:
+
 - `/bulk-reset` and `/reset/:fg_id` both have explicit `requirePerm("forecast:adjust")`.
 - No raw SQL introduced — `bulkReset`/`resetByFg`/`deleteByPeriod` are Prisma
   fluent API only (`deleteMany`/`findMany`/`count`), no `$queryRaw`.
@@ -887,6 +1195,7 @@ Expected: PASS.
 **REQUIRED SKILL:** `frontend-service`
 
 **Files:**
+
 - Modify: `apps/web/src/features/forecast/forecast.service.ts`
 
 - [ ] **Step 1: Implement the service changes**
@@ -899,20 +1208,30 @@ Replace:
 
 ```ts
 export const resetByFg = (fg_id: string): Promise<ResponseForecastResetDTO> =>
-    apiFetch<ResponseForecastResetDTO>(`${BASE}/reset/${fg_id}`, { method: "DELETE" });
+  apiFetch<ResponseForecastResetDTO>(`${BASE}/reset/${fg_id}`, {
+    method: "DELETE",
+  });
 ```
 
 with:
 
 ```ts
 export const resetByFg = (
-    fg_id: string,
-    params: Required<Pick<QueryForecastDTO, "month" | "year">>,
+  fg_id: string,
+  params: Required<Pick<QueryForecastDTO, "month" | "year">>,
 ): Promise<ResponseForecastResetDTO> =>
-    apiFetch<ResponseForecastResetDTO>(`${BASE}/reset/${fg_id}`, { method: "DELETE", searchParams: toParams(params) });
+  apiFetch<ResponseForecastResetDTO>(`${BASE}/reset/${fg_id}`, {
+    method: "DELETE",
+    searchParams: toParams(params),
+  });
 
-export const bulkReset = (body: RequestForecastBulkResetDTO): Promise<ResponseForecastResetDTO> =>
-    apiFetch<ResponseForecastResetDTO>(`${BASE}/bulk-reset`, { method: "PATCH", json: body });
+export const bulkReset = (
+  body: RequestForecastBulkResetDTO,
+): Promise<ResponseForecastResetDTO> =>
+  apiFetch<ResponseForecastResetDTO>(`${BASE}/bulk-reset`, {
+    method: "PATCH",
+    json: body,
+  });
 ```
 
 `toParams` already exists in this file and accepts a `QueryForecastDTO`-shaped
@@ -924,7 +1243,7 @@ to `toParams` itself.
 Run: `cd apps/web && bunx tsc --noEmit`
 Expected: errors in `use.forecast.ts` and any caller of `resetByFg` (expected —
 fixed in Task 8; this step is just confirming the service file itself has no
-*new* type error beyond those known downstream call sites).
+_new_ type error beyond those known downstream call sites).
 
 - [ ] **Step 3: Commit**
 
@@ -940,6 +1259,7 @@ git commit -m "feat(forecast): FE service — bulkReset(), resetByFg() takes mon
 **REQUIRED SKILL:** `frontend-query-hooks`
 
 **Files:**
+
 - Modify: `apps/web/src/features/forecast/use.forecast.ts:204-217`
 
 - [ ] **Step 1: Implement the hook changes**
@@ -952,43 +1272,56 @@ Replace `useActionResetForecast` (lines 204-217):
 
 ```ts
 export function useActionResetForecast() {
-    const setNotif = useSetAtom(notificationAtom);
-    const setError = useSetAtom(errorAtom);
-    const invalidate = useInvalidateForecast();
-    return useMutation<ResponseForecastResetDTO, ApiClientError, { fg_id: string; month: number; year: number }>({
-        mutationKey: ["forecast", "reset"],
-        mutationFn: ({ fg_id, month, year }) => forecastService.resetByFg(fg_id, { month, year }),
-        onSuccess: (data) => {
-            setNotif({
-                title: "Reset Forecast",
-                message: data.skipped_count > 0
-                    ? "Periode ini sudah finalized, tidak ada yang direset"
-                    : "Data forecast FG ini direset",
-            });
-            invalidate();
-        },
-        onError: (err) => setError({ message: err.message || "Gagal reset forecast" }),
-    });
+  const setNotif = useSetAtom(notificationAtom);
+  const setError = useSetAtom(errorAtom);
+  const invalidate = useInvalidateForecast();
+  return useMutation<
+    ResponseForecastResetDTO,
+    ApiClientError,
+    { fg_id: string; month: number; year: number }
+  >({
+    mutationKey: ["forecast", "reset"],
+    mutationFn: ({ fg_id, month, year }) =>
+      forecastService.resetByFg(fg_id, { month, year }),
+    onSuccess: (data) => {
+      setNotif({
+        title: "Reset Forecast",
+        message:
+          data.skipped_count > 0
+            ? "Periode ini sudah finalized, tidak ada yang direset"
+            : "Data forecast FG ini direset",
+      });
+      invalidate();
+    },
+    onError: (err) =>
+      setError({ message: err.message || "Gagal reset forecast" }),
+  });
 }
 
 export function useActionBulkResetForecast() {
-    const setNotif = useSetAtom(notificationAtom);
-    const setError = useSetAtom(errorAtom);
-    const invalidate = useInvalidateForecast();
-    return useMutation<ResponseForecastResetDTO, ApiClientError, RequestForecastBulkResetDTO>({
-        mutationKey: ["forecast", "bulk-reset"],
-        mutationFn: (body) => forecastService.bulkReset(body),
-        onSuccess: (data) => {
-            setNotif({
-                title: "Bulk Reset",
-                message: data.skipped_count > 0
-                    ? `${data.forecast} forecast direset, ${data.skipped_count} FG dilewati (sudah finalized)`
-                    : `${data.forecast} forecast direset`,
-            });
-            invalidate();
-        },
-        onError: (err) => setError({ message: err.message || "Gagal bulk reset forecast" }),
-    });
+  const setNotif = useSetAtom(notificationAtom);
+  const setError = useSetAtom(errorAtom);
+  const invalidate = useInvalidateForecast();
+  return useMutation<
+    ResponseForecastResetDTO,
+    ApiClientError,
+    RequestForecastBulkResetDTO
+  >({
+    mutationKey: ["forecast", "bulk-reset"],
+    mutationFn: (body) => forecastService.bulkReset(body),
+    onSuccess: (data) => {
+      setNotif({
+        title: "Bulk Reset",
+        message:
+          data.skipped_count > 0
+            ? `${data.forecast} forecast direset, ${data.skipped_count} FG dilewati (sudah finalized)`
+            : `${data.forecast} forecast direset`,
+      });
+      invalidate();
+    },
+    onError: (err) =>
+      setError({ message: err.message || "Gagal bulk reset forecast" }),
+  });
 }
 ```
 
@@ -1013,6 +1346,7 @@ git commit -m "feat(forecast): FE hook — useActionBulkResetForecast, reset mut
 **REQUIRED SKILL:** `frontend-ui-design`
 
 **Files:**
+
 - Create: `apps/web/src/features/forecast/components/bulk-reset-confirm-dialog.tsx`
 - Modify: `apps/web/src/features/forecast/components/index.tsx`
 
@@ -1020,60 +1354,97 @@ git commit -m "feat(forecast): FE hook — useActionBulkResetForecast, reset mut
 
 ```tsx
 // apps/web/src/features/forecast/components/bulk-reset-confirm-dialog.tsx
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { useActionBulkResetForecast } from "../use.forecast";
 
 type Row = { fg_id: string; fg_code: string };
 
 type Props = {
-    open: boolean;
-    onOpenChange: (open: boolean) => void;
-    rows: Row[];
-    month: number;
-    year: number;
-    onSuccess: () => void;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  rows: Row[];
+  month: number;
+  year: number;
+  onSuccess: () => void;
 };
 
-export function BulkResetConfirmDialog({ open, onOpenChange, rows, month, year, onSuccess }: Props) {
-    const bulkReset = useActionBulkResetForecast();
-    const onConfirm = () => bulkReset.mutate(
-        { fg_ids: rows.map((r) => r.fg_id), month, year },
-        { onSuccess: () => { onOpenChange(false); onSuccess(); } },
+export function BulkResetConfirmDialog({
+  open,
+  onOpenChange,
+  rows,
+  month,
+  year,
+  onSuccess,
+}: Props) {
+  const bulkReset = useActionBulkResetForecast();
+  const onConfirm = () =>
+    bulkReset.mutate(
+      { fg_ids: rows.map((r) => r.fg_id), month, year },
+      {
+        onSuccess: () => {
+          onOpenChange(false);
+          onSuccess();
+        },
+      },
     );
 
-    return (
-        <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="max-w-sm">
-                <DialogHeader>
-                    <DialogTitle className="text-base font-bold text-slate-800">Bulk Reset ({rows.length} FG)</DialogTitle>
-                </DialogHeader>
-                <div className="text-sm text-slate-500">
-                    <p>
-                        Hapus data forecast &amp; safety stock untuk periode berjalan ke depan pada FG berikut.
-                        Periode lama dan yang sudah <strong>finalized</strong> tidak akan terhapus. Tindakan ini tidak bisa dibatalkan.
-                    </p>
-                    <div className="mt-3 max-h-32 overflow-y-auto rounded-md border border-border bg-slate-50/50 p-2">
-                        <div className="flex flex-wrap gap-1.5">
-                            {rows.map((r) => (
-                                <span key={r.fg_id} className="rounded-md border border-slate-200 bg-white px-2 py-0.5 font-mono text-[11px] font-bold text-slate-700">
-                                    {r.fg_code}
-                                </span>
-                            ))}
-                        </div>
-                    </div>
-                </div>
-                <div className="flex gap-2 pt-2">
-                    <Button type="button" variant="ghost" size="sm" className="w-1/4 font-bold text-slate-500" onClick={() => onOpenChange(false)}>
-                        Batal
-                    </Button>
-                    <Button onClick={onConfirm} disabled={bulkReset.isPending} variant="destructive" size="sm" className="w-3/4 font-bold">
-                        {bulkReset.isPending ? "Menghapus..." : `Reset ${rows.length} FG`}
-                    </Button>
-                </div>
-            </DialogContent>
-        </Dialog>
-    );
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-sm">
+        <DialogHeader>
+          <DialogTitle className="text-base font-bold text-slate-800">
+            Bulk Reset ({rows.length} FG)
+          </DialogTitle>
+        </DialogHeader>
+        <div className="text-sm text-slate-500">
+          <p>
+            Hapus data forecast &amp; safety stock untuk periode berjalan ke
+            depan pada FG berikut. Periode lama dan yang sudah{" "}
+            <strong>finalized</strong> tidak akan terhapus. Tindakan ini tidak
+            bisa dibatalkan.
+          </p>
+          <div className="mt-3 max-h-32 overflow-y-auto rounded-md border border-border bg-slate-50/50 p-2">
+            <div className="flex flex-wrap gap-1.5">
+              {rows.map((r) => (
+                <span
+                  key={r.fg_id}
+                  className="rounded-md border border-slate-200 bg-white px-2 py-0.5 font-mono text-[11px] font-bold text-slate-700"
+                >
+                  {r.fg_code}
+                </span>
+              ))}
+            </div>
+          </div>
+        </div>
+        <div className="flex gap-2 pt-2">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="w-1/4 font-bold text-slate-500"
+            onClick={() => onOpenChange(false)}
+          >
+            Batal
+          </Button>
+          <Button
+            onClick={onConfirm}
+            disabled={bulkReset.isPending}
+            variant="destructive"
+            size="sm"
+            className="w-3/4 font-bold"
+          >
+            {bulkReset.isPending ? "Menghapus..." : `Reset ${rows.length} FG`}
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
 }
 ```
 
@@ -1095,7 +1466,9 @@ Add state, right after the existing `const [safetyRatioRow, ...]` line:
 const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
 const [bulkResetOpen, setBulkResetOpen] = useState(false);
 const selectedIds = getSelectedIds(rowSelection);
-const selectedRows = (forecasts ?? []).filter((r) => selectedIds.includes(r.fg_id));
+const selectedRows = (forecasts ?? []).filter((r) =>
+  selectedIds.includes(r.fg_id),
+);
 ```
 
 Reset selection whenever the active period changes (per the spec's "Open
@@ -1104,7 +1477,7 @@ after the `selectedRows` line above:
 
 ```ts
 useEffect(() => {
-    setRowSelection({});
+  setRowSelection({});
 }, [table.start_month, table.start_year]);
 ```
 
@@ -1115,6 +1488,42 @@ Pass the new props to `DataTable` — find:
 
 ```tsx
 <DataTable
+  tableId="forecast-table"
+  columns={columns}
+  data={forecasts}
+  page={table.queryParams.page ?? 1}
+  pageSize={table.queryParams.take ?? 25}
+  total={meta?.total ?? 0}
+  onPageChange={table.setPage}
+  onPageSizeChange={table.setPageSize}
+  getRowId={(row: ResponseForecastDTO) => row.fg_id}
+/>
+```
+
+replace with:
+
+```tsx
+<>
+  {selectedIds.length > 0 && (
+    <div className="flex items-center justify-between p-3 mb-4 bg-primary/5 border border-primary/20 rounded-md">
+      <div className="flex items-center gap-3">
+        <span className="text-xs font-bold text-primary px-2 py-1 bg-card border border-primary/30 rounded-md">
+          {selectedIds.length} terpilih
+        </span>
+        <Can perm={PERMISSIONS.forecast.adjust}>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-8 text-xs font-bold text-red-600 hover:bg-red-50"
+            onClick={() => setBulkResetOpen(true)}
+          >
+            Bulk Reset
+          </Button>
+        </Can>
+      </div>
+    </div>
+  )}
+  <DataTable
     tableId="forecast-table"
     columns={columns}
     data={forecasts}
@@ -1124,45 +1533,10 @@ Pass the new props to `DataTable` — find:
     onPageChange={table.setPage}
     onPageSizeChange={table.setPageSize}
     getRowId={(row: ResponseForecastDTO) => row.fg_id}
-/>
-```
-
-replace with:
-
-```tsx
-<>
-    {selectedIds.length > 0 && (
-        <div className="flex items-center justify-between p-3 mb-4 bg-primary/5 border border-primary/20 rounded-md">
-            <div className="flex items-center gap-3">
-                <span className="text-xs font-bold text-primary px-2 py-1 bg-card border border-primary/30 rounded-md">
-                    {selectedIds.length} terpilih
-                </span>
-                <Can perm={PERMISSIONS.forecast.adjust}>
-                    <Button
-                        variant="ghost" size="sm"
-                        className="h-8 text-xs font-bold text-red-600 hover:bg-red-50"
-                        onClick={() => setBulkResetOpen(true)}
-                    >
-                        Bulk Reset
-                    </Button>
-                </Can>
-            </div>
-        </div>
-    )}
-    <DataTable
-        tableId="forecast-table"
-        columns={columns}
-        data={forecasts}
-        page={table.queryParams.page ?? 1}
-        pageSize={table.queryParams.take ?? 25}
-        total={meta?.total ?? 0}
-        onPageChange={table.setPage}
-        onPageSizeChange={table.setPageSize}
-        getRowId={(row: ResponseForecastDTO) => row.fg_id}
-        enableMultiSelect
-        rowSelection={rowSelection}
-        onRowSelectionChange={setRowSelection}
-    />
+    enableMultiSelect
+    rowSelection={rowSelection}
+    onRowSelectionChange={setRowSelection}
+  />
 </>
 ```
 
@@ -1171,10 +1545,12 @@ component (next to `<SafetyRatioDialog .../>`):
 
 ```tsx
 <BulkResetConfirmDialog
-    open={bulkResetOpen} onOpenChange={setBulkResetOpen}
-    rows={selectedRows.map((r) => ({ fg_id: r.fg_id, fg_code: r.fg_code }))}
-    month={table.start_month} year={table.start_year}
-    onSuccess={() => setRowSelection({})}
+  open={bulkResetOpen}
+  onOpenChange={setBulkResetOpen}
+  rows={selectedRows.map((r) => ({ fg_id: r.fg_id, fg_code: r.fg_code }))}
+  month={table.start_month}
+  year={table.start_year}
+  onSuccess={() => setRowSelection({})}
 />
 ```
 
@@ -1198,6 +1574,7 @@ git commit -m "feat(forecast): row-selection + Bulk Reset selection bar in Forec
 **REQUIRED SKILL:** `frontend-ui-design`
 
 **Files:**
+
 - Modify: `apps/web/src/features/forecast/components/reset-confirm-dialog.tsx`
 - Modify: `apps/web/src/features/forecast/components/columns.tsx`
 
@@ -1208,44 +1585,75 @@ Replace the full contents of
 
 ```tsx
 // apps/web/src/features/forecast/components/reset-confirm-dialog.tsx
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { useActionResetForecast } from "../use.forecast";
 
 type Props = {
-    open: boolean;
-    onOpenChange: (open: boolean) => void;
-    fg_id: string;
-    fg_name: string;
-    month: number;
-    year: number;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  fg_id: string;
+  fg_name: string;
+  month: number;
+  year: number;
 };
 
-export function ResetConfirmDialog({ open, onOpenChange, fg_id, fg_name, month, year }: Props) {
-    const reset = useActionResetForecast();
-    const onConfirm = () => reset.mutate({ fg_id, month, year }, { onSuccess: () => onOpenChange(false) });
-
-    return (
-        <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="max-w-sm">
-                <DialogHeader>
-                    <DialogTitle className="text-base font-bold text-slate-800">Reset Forecast</DialogTitle>
-                </DialogHeader>
-                <p className="text-sm text-slate-500">
-                    Hapus data forecast &amp; safety stock periode berjalan ke depan untuk <strong>{fg_name}</strong>?
-                    Periode lama dan yang sudah finalized tidak akan terhapus. Tindakan ini tidak bisa dibatalkan.
-                </p>
-                <div className="flex gap-2 pt-2">
-                    <Button type="button" variant="ghost" size="sm" className="w-1/4 font-bold text-slate-500" onClick={() => onOpenChange(false)}>
-                        Batal
-                    </Button>
-                    <Button onClick={onConfirm} disabled={reset.isPending} variant="destructive" size="sm" className="w-3/4 font-bold">
-                        {reset.isPending ? "Menghapus..." : "Reset Forecast"}
-                    </Button>
-                </div>
-            </DialogContent>
-        </Dialog>
+export function ResetConfirmDialog({
+  open,
+  onOpenChange,
+  fg_id,
+  fg_name,
+  month,
+  year,
+}: Props) {
+  const reset = useActionResetForecast();
+  const onConfirm = () =>
+    reset.mutate(
+      { fg_id, month, year },
+      { onSuccess: () => onOpenChange(false) },
     );
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-sm">
+        <DialogHeader>
+          <DialogTitle className="text-base font-bold text-slate-800">
+            Reset Forecast
+          </DialogTitle>
+        </DialogHeader>
+        <p className="text-sm text-slate-500">
+          Hapus data forecast &amp; safety stock periode berjalan ke depan untuk{" "}
+          <strong>{fg_name}</strong>? Periode lama dan yang sudah finalized
+          tidak akan terhapus. Tindakan ini tidak bisa dibatalkan.
+        </p>
+        <div className="flex gap-2 pt-2">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="w-1/4 font-bold text-slate-500"
+            onClick={() => onOpenChange(false)}
+          >
+            Batal
+          </Button>
+          <Button
+            onClick={onConfirm}
+            disabled={reset.isPending}
+            variant="destructive"
+            size="sm"
+            className="w-3/4 font-bold"
+          >
+            {reset.isPending ? "Menghapus..." : "Reset Forecast"}
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
 }
 ```
 
@@ -1255,24 +1663,36 @@ In `apps/web/src/features/forecast/components/columns.tsx`, replace
 `RowActions` (lines 34-48):
 
 ```tsx
-function RowActions({ row, activeMonth, activeYear }: { row: ResponseForecastDTO; activeMonth: number; activeYear: number }) {
-    const [resetOpen, setResetOpen] = useState(false);
-    return (
-        <Can perm={PERMISSIONS.forecast.adjust}>
-            <Button
-                variant="outline" size="sm"
-                className="h-7 text-[10px] py-0 px-2 font-bold text-red-600 hover:bg-red-50 border-red-200"
-                onClick={() => setResetOpen(true)}
-            >
-                Reset
-            </Button>
-            <ResetConfirmDialog
-                open={resetOpen} onOpenChange={setResetOpen}
-                fg_id={row.fg_id} fg_name={row.fg_name}
-                month={activeMonth} year={activeYear}
-            />
-        </Can>
-    );
+function RowActions({
+  row,
+  activeMonth,
+  activeYear,
+}: {
+  row: ResponseForecastDTO;
+  activeMonth: number;
+  activeYear: number;
+}) {
+  const [resetOpen, setResetOpen] = useState(false);
+  return (
+    <Can perm={PERMISSIONS.forecast.adjust}>
+      <Button
+        variant="outline"
+        size="sm"
+        className="h-7 text-[10px] py-0 px-2 font-bold text-red-600 hover:bg-red-50 border-red-200"
+        onClick={() => setResetOpen(true)}
+      >
+        Reset
+      </Button>
+      <ResetConfirmDialog
+        open={resetOpen}
+        onOpenChange={setResetOpen}
+        fg_id={row.fg_id}
+        fg_name={row.fg_name}
+        month={activeMonth}
+        year={activeYear}
+      />
+    </Can>
+  );
 }
 ```
 
@@ -1311,6 +1731,7 @@ git commit -m "fix(forecast): ResetConfirmDialog requires active month/year, mat
 **REQUIRED SKILL:** `frontend-testing`
 
 **Files:**
+
 - Modify: `apps/web/src/test/forecast/components/forecast-list.test.tsx`
 - Modify: `apps/web/src/test/forecast/components/forecast-components.test.tsx`
 
@@ -1322,19 +1743,31 @@ In `apps/web/src/test/forecast/components/forecast-list.test.tsx`, add
 
 ```ts
 const mutateSpies = vi.hoisted(() => ({
-    manualUpdate: vi.fn(),
-    safetyRatio: vi.fn(),
-    reset: vi.fn(),
-    bulkReset: vi.fn(),
+  manualUpdate: vi.fn(),
+  safetyRatio: vi.fn(),
+  reset: vi.fn(),
+  bulkReset: vi.fn(),
 }));
 
 vi.mock("@/features/forecast/use.forecast", () => ({
-    useForecastQuery: vi.fn(),
-    useForecastTableState: vi.fn(),
-    useFormForecastManualUpdate: () => ({ mutate: mutateSpies.manualUpdate, isPending: false }),
-    useFormForecastSafetyRatio: () => ({ mutate: mutateSpies.safetyRatio, isPending: false }),
-    useActionResetForecast: () => ({ mutate: mutateSpies.reset, isPending: false }),
-    useActionBulkResetForecast: () => ({ mutate: mutateSpies.bulkReset, isPending: false }),
+  useForecastQuery: vi.fn(),
+  useForecastTableState: vi.fn(),
+  useFormForecastManualUpdate: () => ({
+    mutate: mutateSpies.manualUpdate,
+    isPending: false,
+  }),
+  useFormForecastSafetyRatio: () => ({
+    mutate: mutateSpies.safetyRatio,
+    isPending: false,
+  }),
+  useActionResetForecast: () => ({
+    mutate: mutateSpies.reset,
+    isPending: false,
+  }),
+  useActionBulkResetForecast: () => ({
+    mutate: mutateSpies.bulkReset,
+    isPending: false,
+  }),
 }));
 ```
 
@@ -1542,7 +1975,7 @@ The implementation differs from several original copy-ready tasks:
 - Public routes and frontend rows use `fg_slug`/`fg_slugs`; internal database
   predicates use resolved `fg_id` values.
 - `resetByFg(fg_slug, month, year, actorEmail)`, `deleteByPeriod(...,
-  actorEmail)`, and `bulkReset(..., actorEmail)` all require the actor for
+actorEmail)`, and `bulkReset(..., actorEmail)` all require the actor for
   transactional audit logging.
 - Reset services lock exact Forecast keys with safe tagged raw SQL, then delete
   Forecast and matching `FGSafetyStock` rows and insert activity in one

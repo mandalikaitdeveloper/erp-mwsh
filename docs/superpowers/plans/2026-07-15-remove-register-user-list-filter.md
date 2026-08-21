@@ -51,7 +51,7 @@ describe("QueryUserSchema.deleted", () => {
     expect(r.deleted).toBe(true);
   });
 
-  test('parses "false" to boolean false (z.coerce.boolean would return true)', () => {
+  test('parses "false" to boolean false (z.boolean would return true)', () => {
     const r = QueryUserSchema.parse({ deleted: "false" });
     expect(r.deleted).toBe(false);
   });

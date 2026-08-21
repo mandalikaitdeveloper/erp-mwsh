@@ -8,13 +8,13 @@
 
 ## Scope & Features
 
-| Feature | Endpoint | Permission | Success |
-|---|---|---|---|
-| Forecast RM list | `GET /forecast/rm` | `forecast:rm:read` | 200 |
-| Forecast RM detail | `GET /forecast/rm/:rm_slug` | `forecast:rm:read` | 200 |
-| Work Order picker list | `GET /forecast/rm/workorders` | `forecast:rm:read` | 200 |
-| RM forecast run / adjust / reset | Existing Forecast RM mutation routes | `forecast:rm:adjust` | 200/202 |
-| Purchase Open PO drill-down | `GET /purchase/po/open/by-rm/:rm_slug` | `purchase:po:read` | 200 |
+| Feature                          | Endpoint                               | Permission           | Success |
+| -------------------------------- | -------------------------------------- | -------------------- | ------- |
+| Forecast RM list                 | `GET /forecast/rm`                     | `forecast:rm:read`   | 200     |
+| Forecast RM detail               | `GET /forecast/rm/:rm_slug`            | `forecast:rm:read`   | 200     |
+| Work Order picker list           | `GET /forecast/rm/workorders`          | `forecast:rm:read`   | 200     |
+| RM forecast run / adjust / reset | Existing Forecast RM mutation routes   | `forecast:rm:adjust` | 200/202 |
+| Purchase Open PO drill-down      | `GET /purchase/po/open/by-rm/:rm_slug` | `purchase:po:read`   | 200     |
 
 **Out of scope:** Purchase PO persistence, PO receipt/reversal persistence, RFQ/AP/payment, import/export, Purchase matrix. Purchase owns the Open-by-RM drill-down endpoint; Forecast owns how its aggregate affects Forecast RM formulas.
 
@@ -42,27 +42,46 @@ Key Plan 3 symbols:
 
 ```ts
 export const RMWorkOrderStatusSchema = z.enum(["DRAFT", "APPROVED"]);
-export const RMWorkOrderCoverageSchema = z.enum(["OPEN", "RESERVED", "COVERED"]);
-export const ForecastRmWorkOrderQuerySchema = QueryForecastRmSchema.omit({ status: true, sortBy: true }).extend({
-  status: RMWorkOrderStatusSchema.optional(),
-  coverage: RMWorkOrderCoverageSchema.optional(),
-  rm_slug: z.string().trim().min(1).max(150).optional(),
-  take: z.coerce.number().int().positive().max(100).default(25).optional(),
+export const RMWorkOrderCoverageSchema = z.enum([
+    "OPEN",
+    "RESERVED",
+    "COVERED",
+]);
+export const ForecastRmWorkOrderQuerySchema = QueryForecastRmSchema.omit({
+    status: true,
+    sortBy: true,
+}).extend({
+    status: RMWorkOrderStatusSchema.optional(),
+    coverage: RMWorkOrderCoverageSchema.optional(),
+    rm_slug: z.string().trim().min(1).max(150).optional(),
+    take: z.number().int().positive().max(100).default(25).optional(),
 });
 export const ResponseForecastRmWorkOrderListItemSchema = z.object({
-  work_order_id: z.number().int().positive(),
-  rm_slug: z.string(), rm_code: z.string().nullable(), rm_name: z.string(), uom: z.string().nullable(),
-  month: z.number().int().min(1).max(12), year: z.number().int().min(2000).max(2100),
-  status: RMWorkOrderStatusSchema,
-  approved_qty: z.number().nonnegative(), draft_reserved_qty: z.number().nonnegative(),
-  ordered_covered_qty: z.number().nonnegative(), reserved_qty: z.number().nonnegative(),
-  remaining_qty: z.number().nonnegative(), coverage: RMWorkOrderCoverageSchema,
-  preferred_supplier: z.object({
-    slug: z.string(), code: z.string(), name: z.string(),
-    currency: z.enum(["IDR", "USD", "CNY", "EUR"]),
-    unit_price: z.number().nonnegative(), min_buy: z.number().nonnegative().nullable(),
-    lead_time: z.number().int().nonnegative().nullable(),
-  }).nullable(),
+    work_order_id: z.number().int().positive(),
+    rm_slug: z.string(),
+    rm_code: z.string().nullable(),
+    rm_name: z.string(),
+    uom: z.string().nullable(),
+    month: z.number().int().min(1).max(12),
+    year: z.number().int().min(2000).max(2100),
+    status: RMWorkOrderStatusSchema,
+    approved_qty: z.number().nonnegative(),
+    draft_reserved_qty: z.number().nonnegative(),
+    ordered_covered_qty: z.number().nonnegative(),
+    reserved_qty: z.number().nonnegative(),
+    remaining_qty: z.number().nonnegative(),
+    coverage: RMWorkOrderCoverageSchema,
+    preferred_supplier: z
+        .object({
+            slug: z.string(),
+            code: z.string(),
+            name: z.string(),
+            currency: z.enum(["IDR", "USD", "CNY", "EUR"]),
+            unit_price: z.number().nonnegative(),
+            min_buy: z.number().nonnegative().nullable(),
+            lead_time: z.number().int().nonnegative().nullable(),
+        })
+        .nullable(),
 });
 ```
 
@@ -70,12 +89,12 @@ export const ResponseForecastRmWorkOrderListItemSchema = z.object({
 
 ## Routing
 
-| Method + Path | Permission | Status | Notes |
-|---|---|---|---|
-| `GET /forecast/rm/workorders` | `forecast:rm:read` | 200 | Query: `status`, `coverage`, `rm_slug`, `page`, `take`, `month`, `year`, `search` |
-| `GET /forecast/rm` | `forecast:rm:read` | 200 | Includes server-owned Open PO aggregate per RM row |
-| `GET /forecast/rm/:rm_slug` | `forecast:rm:read` | 200 | Includes server-owned Open PO aggregate for one RM |
-| `GET /purchase/po/open/by-rm/:rm_slug` | `purchase:po:read` | 200 | Purchase-owned drill-down, linked from Forecast UI |
+| Method + Path                          | Permission         | Status | Notes                                                                             |
+| -------------------------------------- | ------------------ | ------ | --------------------------------------------------------------------------------- |
+| `GET /forecast/rm/workorders`          | `forecast:rm:read` | 200    | Query: `status`, `coverage`, `rm_slug`, `page`, `take`, `month`, `year`, `search` |
+| `GET /forecast/rm`                     | `forecast:rm:read` | 200    | Includes server-owned Open PO aggregate per RM row                                |
+| `GET /forecast/rm/:rm_slug`            | `forecast:rm:read` | 200    | Includes server-owned Open PO aggregate for one RM                                |
+| `GET /purchase/po/open/by-rm/:rm_slug` | `purchase:po:read` | 200    | Purchase-owned drill-down, linked from Forecast UI                                |
 
 Static `/workorders` is registered before `/:rm_slug`.
 
@@ -85,12 +104,12 @@ See `apps/api/docs/DATABASE.md` Purchase Order section for Purchase tables and r
 
 ## Error Catalog
 
-| HTTP | Trigger |
-|---|---|
-| 400 | Invalid Work Order query / invalid RM param |
-| 403 | Missing `forecast:rm:read`, `forecast:rm:adjust`, or `purchase:po:read` for drill-down |
-| 404 | RM not found/inactive or Forecast period not run for detail |
-| 422 | Forecast adjustment/reset domain rule failure |
+| HTTP | Trigger                                                                                |
+| ---- | -------------------------------------------------------------------------------------- |
+| 400  | Invalid Work Order query / invalid RM param                                            |
+| 403  | Missing `forecast:rm:read`, `forecast:rm:adjust`, or `purchase:po:read` for drill-down |
+| 404  | RM not found/inactive or Forecast period not run for detail                            |
+| 422  | Forecast adjustment/reset domain rule failure                                          |
 
 ## Testing
 

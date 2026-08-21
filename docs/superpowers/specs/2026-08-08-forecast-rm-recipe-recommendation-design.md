@@ -22,14 +22,14 @@ calculations coexist side by side in the same table as independent, clearly-labe
 
 ## 2. Scope Decisions (confirmed with stakeholder)
 
-| Decision | Chosen | Rejected alternatives |
-|---|---|---|
-| Demand source | Top-down: FG actual sales (`FGIssuance`) exploded through `FGRecipe`/`FGRecipeItem` | Bottom-up RM's own issuance history; hybrid |
-| Purchase-order / work-order tracking | Out of scope — repo has no PO module at all | Building a minimal PO module now |
-| `use_size_calc` formula | `rm_per_unit = recipe_item.quantity × fg.size.size` when true, else `recipe_item.quantity` | — |
-| Safety stock in this feature | `AVG(RMIssuance.qty, last 4 months)` — **display-only**, not subtracted/added anywhere | Folding it into `recipe_recommendation_qty`; reusing engine's Z-value/MAE safety stock |
-| Sales/horizon window | User-adjustable query params (`recipe_sales_months` default 3, `recipe_horizon_months` default 1) | Fixed, non-adjustable window |
-| UI placement | New columns added to the existing Forecast RM table (`rm.tsx`) | New standalone page; new tab |
+| Decision                             | Chosen                                                                                            | Rejected alternatives                                                                  |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| Demand source                        | Top-down: FG actual sales (`FGIssuance`) exploded through `FGRecipe`/`FGRecipeItem`               | Bottom-up RM's own issuance history; hybrid                                            |
+| Purchase-order / work-order tracking | Out of scope — repo has no PO module at all                                                       | Building a minimal PO module now                                                       |
+| `use_size_calc` formula              | `rm_per_unit = recipe_item.quantity × fg.size.size` when true, else `recipe_item.quantity`        | —                                                                                      |
+| Safety stock in this feature         | `AVG(RMIssuance.qty, last 4 months)` — **display-only**, not subtracted/added anywhere            | Folding it into `recipe_recommendation_qty`; reusing engine's Z-value/MAE safety stock |
+| Sales/horizon window                 | User-adjustable query params (`recipe_sales_months` default 3, `recipe_horizon_months` default 1) | Fixed, non-adjustable window                                                           |
+| UI placement                         | New columns added to the existing Forecast RM table (`rm.tsx`)                                    | New standalone page; new tab                                                           |
 
 ## 3. Data Sources (no schema changes, no migration)
 
@@ -72,6 +72,7 @@ params `recipe_sales_months` (N, default 3) and `recipe_horizon_months` (H, defa
 ```
 
 Edge cases:
+
 - No `FGIssuance`/`RMIssuance` rows in the window → average is 0 (divisor stays N/4 fixed, not
   "however many months had data").
 - `recipe_sales_months`/`recipe_horizon_months` outside 1–12 → rejected by Zod (400), same as the
@@ -82,12 +83,14 @@ Edge cases:
 Endpoint unchanged: `GET /forecast/rm` (list) and the detail read path. No new route.
 
 **`QueryForecastRmSchema`** — add two optional fields:
+
 ```ts
-recipe_sales_months: z.coerce.number().int().min(1).max(12).optional(),   // default 3
-recipe_horizon_months: z.coerce.number().int().min(1).max(12).optional(), // default 1
+recipe_sales_months: z.number().int().min(1).max(12).optional(),   // default 3
+recipe_horizon_months: z.number().int().min(1).max(12).optional(), // default 1
 ```
 
 **`ResponseForecastRmSchema`** — add four fields:
+
 ```ts
 recipe_forecast_needed: z.number(),
 recipe_recommendation_qty: z.number(),
@@ -102,12 +105,12 @@ consumers of `ResponseForecastRmDTO`.
 
 All changes inside the existing module — no new files, no new module directory.
 
-| File | Change |
-|---|---|
-| `apps/api/src/modules/application/forecast/rm/internal/rm-forecast.types.shared.ts` | Add `RecipeRecommendationRow` type: `{ forecast_needed: number; recommendation_qty: number; safety_stock_avg: number; source_fg_count: number }` |
-| `apps/api/src/modules/application/forecast/rm/internal/rm-forecast.read.shared.ts` | Add `fetchRecipeRecommendation(db, rmIds, anchorYear, anchorMonth, salesMonths, horizonMonths)` (one `FGRecipeItem.findMany` with `rm_id IN (...)` + FG join, one `FGIssuance.groupBy` over distinct fg ids — no per-RM loop) and `fetchRmAvg4Sales(db, rmIds, anchorYear, anchorMonth)` (one `RMIssuance.groupBy`, 4-month window). Call both in `Promise.all` alongside the existing fetches in `getForecastRm` and `getForecastRmDetail`. |
-| `apps/api/src/modules/application/forecast/rm/internal/rm-forecast.mapper.utils.ts` | `buildForecastRmResponse` gains one parameter (`recipeData: RecipeRecommendationRow`) and includes the 4 new fields in its return value. |
-| `apps/api/src/modules/application/forecast/rm/rm-forecast.controller.ts` | No change — new query params pass through `QueryForecastRmDTO` already. |
+| File                                                                                | Change                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| ----------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `apps/api/src/modules/application/forecast/rm/internal/rm-forecast.types.shared.ts` | Add `RecipeRecommendationRow` type: `{ forecast_needed: number; recommendation_qty: number; safety_stock_avg: number; source_fg_count: number }`                                                                                                                                                                                                                                                                                             |
+| `apps/api/src/modules/application/forecast/rm/internal/rm-forecast.read.shared.ts`  | Add `fetchRecipeRecommendation(db, rmIds, anchorYear, anchorMonth, salesMonths, horizonMonths)` (one `FGRecipeItem.findMany` with `rm_id IN (...)` + FG join, one `FGIssuance.groupBy` over distinct fg ids — no per-RM loop) and `fetchRmAvg4Sales(db, rmIds, anchorYear, anchorMonth)` (one `RMIssuance.groupBy`, 4-month window). Call both in `Promise.all` alongside the existing fetches in `getForecastRm` and `getForecastRmDetail`. |
+| `apps/api/src/modules/application/forecast/rm/internal/rm-forecast.mapper.utils.ts` | `buildForecastRmResponse` gains one parameter (`recipeData: RecipeRecommendationRow`) and includes the 4 new fields in its return value.                                                                                                                                                                                                                                                                                                     |
+| `apps/api/src/modules/application/forecast/rm/rm-forecast.controller.ts`            | No change — new query params pass through `QueryForecastRmDTO` already.                                                                                                                                                                                                                                                                                                                                                                      |
 
 No N+1: both new queries run once per page (`IN (rmIds)` / `IN (fgIds)`), matching the existing
 `fetchSalesHistory`/`fetchLeadTimeMap` pattern in the same file.
@@ -116,12 +119,12 @@ No N+1: both new queries run once per page (`IN (rmIds)` / `IN (fgIds)`), matchi
 
 All changes inside the existing feature — no new files, no new route.
 
-| File | Change |
-|---|---|
-| `apps/web/src/features/forecast/rm/rm.queries.ts` (`normalizeForecastRmQuery`) | Default `recipe_sales_months: 3`, `recipe_horizon_months: 1` |
-| `apps/web/src/features/forecast/rm/use.rm.ts` | Table-state hook reads/writes the 2 new params via `useSearch`, same pattern as `horizon` today |
-| `apps/web/src/features/forecast/rm/components/index.tsx` | 2 new filter inputs next to the existing horizon select: "Bulan Sales (Resep)" and "Horizon Resep" |
-| `apps/web/src/features/forecast/rm/components/columns.tsx` | 3 new columns after `need_produce`: **Kebutuhan (Resep)**, **Safety Stok (Avg 4Bln)** (info only), **Rekomendasi Beli** (bold, `FormulaHint` tooltip, renders "-" when `recipe_source_fg_count === 0`) |
+| File                                                                           | Change                                                                                                                                                                                                 |
+| ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `apps/web/src/features/forecast/rm/rm.queries.ts` (`normalizeForecastRmQuery`) | Default `recipe_sales_months: 3`, `recipe_horizon_months: 1`                                                                                                                                           |
+| `apps/web/src/features/forecast/rm/use.rm.ts`                                  | Table-state hook reads/writes the 2 new params via `useSearch`, same pattern as `horizon` today                                                                                                        |
+| `apps/web/src/features/forecast/rm/components/index.tsx`                       | 2 new filter inputs next to the existing horizon select: "Bulan Sales (Resep)" and "Horizon Resep"                                                                                                     |
+| `apps/web/src/features/forecast/rm/components/columns.tsx`                     | 3 new columns after `need_produce`: **Kebutuhan (Resep)**, **Safety Stok (Avg 4Bln)** (info only), **Rekomendasi Beli** (bold, `FormulaHint` tooltip, renders "-" when `recipe_source_fg_count === 0`) |
 
 **Watch item:** `columns.tsx` is currently 299 lines; adding 3 columns with `FormulaHint`
 tooltips is projected to land near ~370–400 lines. If it crosses 400 (F003 advisory), extract the
@@ -142,38 +145,38 @@ condition must be checked explicitly during the corresponding plan task, not ass
 
 ## 9. SOP Compliance — Backend (`docs/conventions/sop-design-rules.md`)
 
-| Rule (ID) | Applies? | How the design satisfies it |
-|---|---|---|
-| Schema in `@erp/shared` only — BE re-exports (R005 / CS1) | Yes | New fields added to `packages/shared/.../rm-forecast.schema.ts`; BE module file keeps re-exporting unchanged |
-| Schema 4-pair + Iron Law (R005) | Yes | Extends existing Query/Response pair; no new `RequestCreate*`/derived export |
-| Mutation handler logActivity (R002) | N/A | Read-only endpoint, no mutation added |
-| ≥2 mutations → $transaction (R003) | N/A | No writes |
-| Single mutation try/catch (R007) | N/A | No writes |
-| ApiResponse not c.json (R004) | Yes | Controller unchanged, already uses `sendSuccess` |
-| Route default export (R006) | N/A | No new route file |
-| DB-isolation — only service touches prisma (D1) | Yes | New queries added to `internal/rm-forecast.read.shared.ts`, same layer as existing DB access |
-| Layer direction / naming / cycles (L1-L3, N1/N2, B1, C1, C2, S1) | Yes | All changes inside existing `internal/` files of the same module; no cross-module import |
-| Index design (backend-database) | Yes | `FGRecipeItem.rm_id` (`@@index([rm_id])`), `FGIssuance` (`@@index([fg_id, year, month])`), `RMIssuance` (`@@index([rm_id, year, month])`) already cover the new queries — no migration needed |
-| Raw SQL safety (backend-service §B) | N/A | Uses Prisma `groupBy`/`findMany`, no raw SQL |
-| HTTP status codes (backend-controller-routes) | Yes | 200 read, unchanged |
-| Type safety — no any, Record<string, any>, bare Function (R001) | Yes | Explicit row types for new `groupBy` results and `RecipeRecommendationRow` |
-| Testing — unit + integration (backend-testing) | Yes | See §8 |
-| Import pipeline (backend-import-pipeline) | N/A | Not applicable |
-| Export CSV (backend-export-csv) | N/A | No export endpoint exists or is added for Forecast RM |
+| Rule (ID)                                                        | Applies? | How the design satisfies it                                                                                                                                                                   |
+| ---------------------------------------------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Schema in `@erp/shared` only — BE re-exports (R005 / CS1)        | Yes      | New fields added to `packages/shared/.../rm-forecast.schema.ts`; BE module file keeps re-exporting unchanged                                                                                  |
+| Schema 4-pair + Iron Law (R005)                                  | Yes      | Extends existing Query/Response pair; no new `RequestCreate*`/derived export                                                                                                                  |
+| Mutation handler logActivity (R002)                              | N/A      | Read-only endpoint, no mutation added                                                                                                                                                         |
+| ≥2 mutations → $transaction (R003)                               | N/A      | No writes                                                                                                                                                                                     |
+| Single mutation try/catch (R007)                                 | N/A      | No writes                                                                                                                                                                                     |
+| ApiResponse not c.json (R004)                                    | Yes      | Controller unchanged, already uses `sendSuccess`                                                                                                                                              |
+| Route default export (R006)                                      | N/A      | No new route file                                                                                                                                                                             |
+| DB-isolation — only service touches prisma (D1)                  | Yes      | New queries added to `internal/rm-forecast.read.shared.ts`, same layer as existing DB access                                                                                                  |
+| Layer direction / naming / cycles (L1-L3, N1/N2, B1, C1, C2, S1) | Yes      | All changes inside existing `internal/` files of the same module; no cross-module import                                                                                                      |
+| Index design (backend-database)                                  | Yes      | `FGRecipeItem.rm_id` (`@@index([rm_id])`), `FGIssuance` (`@@index([fg_id, year, month])`), `RMIssuance` (`@@index([rm_id, year, month])`) already cover the new queries — no migration needed |
+| Raw SQL safety (backend-service §B)                              | N/A      | Uses Prisma `groupBy`/`findMany`, no raw SQL                                                                                                                                                  |
+| HTTP status codes (backend-controller-routes)                    | Yes      | 200 read, unchanged                                                                                                                                                                           |
+| Type safety — no any, Record<string, any>, bare Function (R001)  | Yes      | Explicit row types for new `groupBy` results and `RecipeRecommendationRow`                                                                                                                    |
+| Testing — unit + integration (backend-testing)                   | Yes      | See §8                                                                                                                                                                                        |
+| Import pipeline (backend-import-pipeline)                        | N/A      | Not applicable                                                                                                                                                                                |
+| Export CSV (backend-export-csv)                                  | N/A      | No export endpoint exists or is added for Forecast RM                                                                                                                                         |
 
 ## 10. SOP Compliance — Frontend (`docs/conventions/frontend-sop-design-rules.md`)
 
-| Rule (ID) | Applies? | How the design satisfies it |
-|---|---|---|
-| Type safety — no any, as any, Record<string, any>, bare Function (F001) | Yes | New fields consumed via `ResponseForecastRmDTO` from `@erp/shared`, no casts |
-| Return type `unknown` — use specific DTO (F006) | N/A | No new exported function with ambiguous return type |
-| Mutation-hook naming (F002) | N/A | No mutation added |
-| Component ≤400 lines (F003, advisory) | Advisory — watch | See §7 watch item; extraction condition stated explicitly for the plan |
-| useMutation explicit generic (F004) | N/A | No mutation added |
-| No schema mirror — import from @erp/shared (F005, BLOCKING) | Yes | `ResponseForecastRmDTO`/`QueryForecastRmDTO` imported from `@erp/shared`, no local `z.object` |
-| No cross-feature .service.ts import (FS1) | Yes | All changes contained within `features/forecast/rm/` |
-| Layer direction (FL1-FL3) | Yes | schema → queries → hooks → columns, direction preserved |
-| Leaf-prefix naming (FN1) | N/A | No new files |
+| Rule (ID)                                                               | Applies?         | How the design satisfies it                                                                   |
+| ----------------------------------------------------------------------- | ---------------- | --------------------------------------------------------------------------------------------- |
+| Type safety — no any, as any, Record<string, any>, bare Function (F001) | Yes              | New fields consumed via `ResponseForecastRmDTO` from `@erp/shared`, no casts                  |
+| Return type `unknown` — use specific DTO (F006)                         | N/A              | No new exported function with ambiguous return type                                           |
+| Mutation-hook naming (F002)                                             | N/A              | No mutation added                                                                             |
+| Component ≤400 lines (F003, advisory)                                   | Advisory — watch | See §7 watch item; extraction condition stated explicitly for the plan                        |
+| useMutation explicit generic (F004)                                     | N/A              | No mutation added                                                                             |
+| No schema mirror — import from @erp/shared (F005, BLOCKING)             | Yes              | `ResponseForecastRmDTO`/`QueryForecastRmDTO` imported from `@erp/shared`, no local `z.object` |
+| No cross-feature .service.ts import (FS1)                               | Yes              | All changes contained within `features/forecast/rm/`                                          |
+| Layer direction (FL1-FL3)                                               | Yes              | schema → queries → hooks → columns, direction preserved                                       |
+| Leaf-prefix naming (FN1)                                                | N/A              | No new files                                                                                  |
 
 ## 11. Out of Scope (v1)
 
@@ -216,12 +219,14 @@ scope for now — "kita fokus ke Sales menggunakan Recipe dulu saja."
 ## v2 contract delta
 
 **`QueryForecastRmSchema`** — removed:
+
 ```ts
-recipe_sales_months: z.coerce.number().int().min(1).max(12).optional(),   // was default 3
-recipe_horizon_months: z.coerce.number().int().min(1).max(12).optional(), // was default 1
+recipe_sales_months: z.number().int().min(1).max(12).optional(),   // was default 3
+recipe_horizon_months: z.number().int().min(1).max(12).optional(), // was default 1
 ```
 
 **`ResponseForecastRmSchema`** — removed three fields, kept one:
+
 ```ts
 // removed:
 recipe_forecast_needed: z.number(),
@@ -233,24 +238,24 @@ recipe_safety_stock_avg: z.number(),
 
 ## v2.1 Backend changes (implemented)
 
-| File | Change |
-|---|---|
+| File                                                       | Change                                                                                                                                                                                                               |
+| ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `apps/api/.../rm/internal/rm-forecast.bom.shared.ts` (NEW) | `fetchBomSalesMap(db, rmIds, periods)` — one `FGRecipeItem.findMany` (FG join: ACTIVE, non-deleted, non-others), one distinct-fg `FGIssuance.groupBy`, returns `Map<"\`rm\`\|year\|month", number>`. No per-RM loop. |
-| `apps/api/.../rm/internal/rm-forecast.run.shared.ts` | `issuanceRows` now `fetchBomSalesMap(db, rmIds, histPeriods)` instead of `rMIssuance.groupBy`; engine preputation for anchor/history → BOM. Skip message reworded to `Tidak ada penjualan RM dari BOM (anchor …)`. |
-| `apps/api/.../rm/internal/rm-forecast.db.shared.ts` | `ForecastRmRunDb` swaps `rMIssuance` → `fGRecipeItem` + `fGIssuance`. `ForecastRmReadDb` unchanged (already had both). |
-| `apps/api/.../rm/internal/rm-forecast.read.shared.ts` | `fetchSalesHistory` and `fetchRmAvg4Sales` both call `fetchBomSalesMap`; `fetchRecipeExplosion` (unrelated to v2) removed. |
-| `apps/api/.../rm/internal/rm-forecast.mapper.utils.ts` | `buildForecastRmResponse` drops the `recipeExplosion` param/fields, keeps `recipeSafetyStockAvg`. |
-| `apps/api/.../rm/internal/rm-forecast.types.shared.ts` | `RecipeExplosionRow` / `ZERO_RECIPE_EXPLOSION` deleted. |
+| `apps/api/.../rm/internal/rm-forecast.run.shared.ts`       | `issuanceRows` now `fetchBomSalesMap(db, rmIds, histPeriods)` instead of `rMIssuance.groupBy`; engine preputation for anchor/history → BOM. Skip message reworded to `Tidak ada penjualan RM dari BOM (anchor …)`.   |
+| `apps/api/.../rm/internal/rm-forecast.db.shared.ts`        | `ForecastRmRunDb` swaps `rMIssuance` → `fGRecipeItem` + `fGIssuance`. `ForecastRmReadDb` unchanged (already had both).                                                                                               |
+| `apps/api/.../rm/internal/rm-forecast.read.shared.ts`      | `fetchSalesHistory` and `fetchRmAvg4Sales` both call `fetchBomSalesMap`; `fetchRecipeExplosion` (unrelated to v2) removed.                                                                                           |
+| `apps/api/.../rm/internal/rm-forecast.mapper.utils.ts`     | `buildForecastRmResponse` drops the `recipeExplosion` param/fields, keeps `recipeSafetyStockAvg`.                                                                                                                    |
+| `apps/api/.../rm/internal/rm-forecast.types.shared.ts`     | `RecipeExplosionRow` / `ZERO_RECIPE_EXPLOSION` deleted.                                                                                                                                                              |
 
 ## v2.2 Frontend changes (implemented)
 
-| File | Change |
-|---|---|
+| File                                     | Change                                                                                                                              |
+| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
 | `apps/web/.../rm/components/columns.tsx` | Removed **Kebutuhan (Resep)** and **Rekomendasi Beli** columns; kept **Safety Stok (Avg 4Bln)** with a BOM-sourced formula caption. |
-| `apps/web/.../rm/components/index.tsx` | Removed the "Bulan Sales (Resep)" and "Horizon Resep" filter selects. |
-| `apps/web/.../rm/use.rm.ts` | `recipeSalesMonths` / `recipeHorizonMonths` state removed from table-state hook. |
-| `apps/web/.../rm/rm.queries.ts` | `normalizeForecastRmQuery` no longer defaulting those params. |
-| `apps/web/.../rm/rm.service.ts` | `toParams` no longer forwards those params. |
+| `apps/web/.../rm/components/index.tsx`   | Removed the "Bulan Sales (Resep)" and "Horizon Resep" filter selects.                                                               |
+| `apps/web/.../rm/use.rm.ts`              | `recipeSalesMonths` / `recipeHorizonMonths` state removed from table-state hook.                                                    |
+| `apps/web/.../rm/rm.queries.ts`          | `normalizeForecastRmQuery` no longer defaulting those params.                                                                       |
+| `apps/web/.../rm/rm.service.ts`          | `toParams` no longer forwards those params.                                                                                         |
 
 ## v2.3 Test delta
 
@@ -275,10 +280,10 @@ The RM safety-stock machinery should only run when FG Forecast is active. Reuse 
 `fg_forecast_active` flag in Forecast Settings (already persisted; `default(true)` in
 `RequestForecastSettingSchema`) as the master switch:
 
-| `fg_forecast_active` | Engine (safety stock) | Columns shown | M1 final forecast |
-|---|---|---|---|
-| `true` (default) | Computed normally — `SS Qty = Z × MAE × LT factor`, `baseSsRatio` + manual `addSsRatio` applied | **Safety Stok**, **%Safety** shown; **Safety Stok (Avg 4Bln)** hidden | `base × (1 + (safety + addSafety + manual)/100)` — unchanged v2 formula |
-| `false` | Skipped — `ssQty`/`ssRatio` = 0, `baseSsRatio`/`addSsRatio` = 0, stored `safety_stock_quantity`/`safety_stock_ratio` = 0 | **Safety Stok (Avg 4Bln)** shown (info-only, BOM 4-month avg); **Safety Stok** and **%Safety** hidden | `base × (1 + manual/100)` — no safety stock in M1 |
+| `fg_forecast_active` | Engine (safety stock)                                                                                                    | Columns shown                                                                                         | M1 final forecast                                                       |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `true` (default)     | Computed normally — `SS Qty = Z × MAE × LT factor`, `baseSsRatio` + manual `addSsRatio` applied                          | **Safety Stok**, **%Safety** shown; **Safety Stok (Avg 4Bln)** hidden                                 | `base × (1 + (safety + addSafety + manual)/100)` — unchanged v2 formula |
+| `false`              | Skipped — `ssQty`/`ssRatio` = 0, `baseSsRatio`/`addSsRatio` = 0, stored `safety_stock_quantity`/`safety_stock_ratio` = 0 | **Safety Stok (Avg 4Bln)** shown (info-only, BOM 4-month avg); **Safety Stok** and **%Safety** hidden | `base × (1 + manual/100)` — no safety stock in M1                       |
 
 Rationale: when FG Forecast is inactive the user does not want Safety Stock computed or added to
 M1 — "kita update untuk activenya === false maka Safety Stock tidak perlu dihitung dan Forecast M1
@@ -287,19 +292,19 @@ The BOM-derived `recipe_safety_stock_avg` remains the informational anchor in in
 
 ## v3.1 Backend changes (implemented)
 
-| File | Change |
-|---|---|
+| File                                                 | Change                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `apps/api/.../rm/internal/rm-forecast.run.shared.ts` | `getRunSetting` returns `{ use_lead_time, fg_forecast_active }` (default `{ use_lead_time: false, fg_forecast_active: true }`). `PrepareRmRunCandidatesArgs` / `ProcessRmRunChunkArgs` gain `fgForecastActive`. When `false`: `ssQty`/`ssRatio` zeroed, `baseSsRatio` + `addSsRatio` zeroed in `resolveFinalForecast`, and stored `safety_stock_quantity`/`safety_stock_ratio` written as 0. Both call sites pass `fgForecastActive: setting.fg_forecast_active`. |
 
 No schema, route, or migration changes — the flag already exists in Forecast Settings.
 
 ## v3.2 Frontend changes (implemented)
 
-| File | Change |
-|---|---|
-| `apps/web/.../rm/components/index.tsx` | `ForecastRmList` reads `useGlobalSettings()` and passes `fg_forecast_active` (default `true`) into `getForecastRmColumns`. |
-| `apps/web/.../rm/components/columns.tsx` | `getForecastRmColumns` accepts `fgForecastActive`. When `false`: hide **Safety Stok** and **%Safety** columns, keep **Safety Stok (Avg 4Bln)**. When `true`: show **Safety Stok** + **%Safety** (default formula mode), hide **Safety Stok (Avg 4Bln)**. |
-| `apps/web/.../rm/components/forecast-month-cell.tsx` | Tooltip shows "Safety stock tidak aktif (FG Forecast nonaktif)." when inactive; otherwise the default safety-ratio breakdown. |
+| File                                                 | Change                                                                                                                                                                                                                                                   |
+| ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `apps/web/.../rm/components/index.tsx`               | `ForecastRmList` reads `useGlobalSettings()` and passes `fg_forecast_active` (default `true`) into `getForecastRmColumns`.                                                                                                                               |
+| `apps/web/.../rm/components/columns.tsx`             | `getForecastRmColumns` accepts `fgForecastActive`. When `false`: hide **Safety Stok** and **%Safety** columns, keep **Safety Stok (Avg 4Bln)**. When `true`: show **Safety Stok** + **%Safety** (default formula mode), hide **Safety Stok (Avg 4Bln)**. |
+| `apps/web/.../rm/components/forecast-month-cell.tsx` | Tooltip shows "Safety stock tidak aktif (FG Forecast nonaktif)." when inactive; otherwise the default safety-ratio breakdown.                                                                                                                            |
 
 ## v3.3 Test delta
 
@@ -323,27 +328,27 @@ existing Forecast Settings field **`safety_window_months`** ("Window Safety Stoc
 4, min 1 / max 12) — no new setting, no new UI control; the field was already persisted and exposed
 in the Global Settings panel but not consumed by any engine logic.
 
-| Aspect | Before v4 | After v4 |
-|---|---|---|
-| Avg window | hardcoded `4` in `fetchRmAvg4Sales` | `safety_window_months` from `forecast_settings` (fallback 4) |
-| Column header | `Safety Stok (Avg 4Bln)` (static) | `Safety Stok (Avg {N}Bln)` reflecting the setting |
-| Formula hint | static "4 bulan terakhir" | dynamic "N bulan terakhir" |
-| Visible only when | `fg_forecast_active === false` | unchanged |
+| Aspect            | Before v4                           | After v4                                                     |
+| ----------------- | ----------------------------------- | ------------------------------------------------------------ |
+| Avg window        | hardcoded `4` in `fetchRmAvg4Sales` | `safety_window_months` from `forecast_settings` (fallback 4) |
+| Column header     | `Safety Stok (Avg 4Bln)` (static)   | `Safety Stok (Avg {N}Bln)` reflecting the setting            |
+| Formula hint      | static "4 bulan terakhir"           | dynamic "N bulan terakhir"                                   |
+| Visible only when | `fg_forecast_active === false`      | unchanged                                                    |
 
 ## v4.1 Backend changes
 
-| File | Change |
-|---|---|
-| `apps/api/.../rm/internal/rm-forecast.db.shared.ts` | `ForecastRmReadDb` gains `forecastSetting`. |
+| File                                                  | Change                                                                                                                                                                                                                                                                                                                                       |
+| ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `apps/api/.../rm/internal/rm-forecast.db.shared.ts`   | `ForecastRmReadDb` gains `forecastSetting`.                                                                                                                                                                                                                                                                                                  |
 | `apps/api/.../rm/internal/rm-forecast.read.shared.ts` | New `fetchSafetyWindowMonths` reads `safety_window_months` (fallback `DEFAULT_SAFETY_WINDOW_MONTHS = 4`). `fetchRmAvg4Sales` → `fetchRmAvgSales(db, rmIds, anchorYear, anchorMonth, months)` — periods and divisor now driven by the configured window. Both `getForecastRm` and `getForecastRmDetail` load the setting and pass it through. |
 
 ## v4.2 Frontend changes
 
-| File | Change |
-|---|---|
-| `apps/web/.../rm/components/index.tsx` | `safetyWindowMonths = settings?.safety_window_months ?? 4` threaded into `getForecastRmColumns`. |
-| `apps/web/.../rm/components/columns.tsx` | `getForecastRmColumns` accepts optional `safetyWindowMonths = 4`; avg-column header, title, and formula hint render the dynamic window. |
-| `apps/web/.../settings/use.settings.ts` | `useFormSettingsGlobal` also invalidates the Forecast RM list queries on save, so the avg refetches with the new window instead of serving the 15-min-stale cached list. |
+| File                                     | Change                                                                                                                                                                   |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `apps/web/.../rm/components/index.tsx`   | `safetyWindowMonths = settings?.safety_window_months ?? 4` threaded into `getForecastRmColumns`.                                                                         |
+| `apps/web/.../rm/components/columns.tsx` | `getForecastRmColumns` accepts optional `safetyWindowMonths = 4`; avg-column header, title, and formula hint render the dynamic window.                                  |
+| `apps/web/.../settings/use.settings.ts`  | `useFormSettingsGlobal` also invalidates the Forecast RM list queries on save, so the avg refetches with the new window instead of serving the 15-min-stale cached list. |
 
 ## v4.3 Test delta
 
@@ -371,31 +376,31 @@ sales-history display window in **both** read paths, mirroring how v4 wired `saf
 The engine's ML MAE history (`FORECAST_HISTORY_MONTHS = 14` in both run engines) is **unaffected** —
 it is a separate, fixed input to the forecast model, not the display window.
 
-| Aspect | Before v5 | After v5 |
-|---|---|---|
-| FG sales-history window | hardcoded `3` (`shiftMonth -3/-2/-1`) | `sales_history_months` from `forecast_settings` (fallback 3) |
-| RM sales-history window | hardcoded `3` | `sales_history_months` (fallback 3) |
-| `sales_history` shape | fixed 3-tuple | variable-length `1..12` (`.min(1).max(12)`) |
-| Column headers | `Sales History` / `Riwayat Pemakaian` (static) | `Sales History (N bln)` / `Riwayat Pemakaian (N bln)` |
+| Aspect                  | Before v5                                      | After v5                                                     |
+| ----------------------- | ---------------------------------------------- | ------------------------------------------------------------ |
+| FG sales-history window | hardcoded `3` (`shiftMonth -3/-2/-1`)          | `sales_history_months` from `forecast_settings` (fallback 3) |
+| RM sales-history window | hardcoded `3`                                  | `sales_history_months` (fallback 3)                          |
+| `sales_history` shape   | fixed 3-tuple                                  | variable-length `1..12` (`.min(1).max(12)`)                  |
+| Column headers          | `Sales History` / `Riwayat Pemakaian` (static) | `Sales History (N bln)` / `Riwayat Pemakaian (N bln)`        |
 
 ## v5.1 Backend changes
 
-| File | Change |
-|---|---|
-| `packages/shared/.../forecast.schema.ts`, `rm/rm-forecast.schema.ts` | `sales_history` `.length(3)` → `.min(1).max(12)`. |
-| `apps/api/.../forecast/internal/forecast.types.shared.ts`, `rm/internal/rm-forecast.types.shared.ts` | `SalesHistoryTuple` (fixed 3-tuple) → `SalesHistory = SalesHistoryEntry[]`; `ZERO_SALES_HISTORY` → `makeZeroSalesHistory(months)`. |
-| `apps/api/.../forecast/internal/forecast.mapper.utils.ts`, `rm/internal/rm-forecast.mapper.utils.ts` | `buildSalesHistoryMap` takes `ForecastPeriod[]` and maps periods generically instead of destructuring `[p0, p1, p2]`. |
-| `apps/api/.../forecast/internal/forecast.db.shared.ts` | `ForecastReadDb` gains `forecastSetting`. |
-| `apps/api/.../forecast/internal/forecast.read.shared.ts` | New `fetchSalesHistoryMonths` (fallback 3). `fetchSalesHistory` gains a `months` param (periods `-(months)..-1`, oldest-first, preserving the prior order). `getForecast`/`getForecastDetail` load the setting and pass it through; zero-fallback uses `makeZeroSalesHistory(months)`. |
-| `apps/api/.../forecast/rm/internal/rm-forecast.read.shared.ts` | New `fetchSalesHistoryMonths` (fallback 3). `fetchSalesHistory` gains `months`; `getForecastRm`/`getForecastRmDetail` load and pass it; zero-fallback matches the window. |
+| File                                                                                                 | Change                                                                                                                                                                                                                                                                                 |
+| ---------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `packages/shared/.../forecast.schema.ts`, `rm/rm-forecast.schema.ts`                                 | `sales_history` `.length(3)` → `.min(1).max(12)`.                                                                                                                                                                                                                                      |
+| `apps/api/.../forecast/internal/forecast.types.shared.ts`, `rm/internal/rm-forecast.types.shared.ts` | `SalesHistoryTuple` (fixed 3-tuple) → `SalesHistory = SalesHistoryEntry[]`; `ZERO_SALES_HISTORY` → `makeZeroSalesHistory(months)`.                                                                                                                                                     |
+| `apps/api/.../forecast/internal/forecast.mapper.utils.ts`, `rm/internal/rm-forecast.mapper.utils.ts` | `buildSalesHistoryMap` takes `ForecastPeriod[]` and maps periods generically instead of destructuring `[p0, p1, p2]`.                                                                                                                                                                  |
+| `apps/api/.../forecast/internal/forecast.db.shared.ts`                                               | `ForecastReadDb` gains `forecastSetting`.                                                                                                                                                                                                                                              |
+| `apps/api/.../forecast/internal/forecast.read.shared.ts`                                             | New `fetchSalesHistoryMonths` (fallback 3). `fetchSalesHistory` gains a `months` param (periods `-(months)..-1`, oldest-first, preserving the prior order). `getForecast`/`getForecastDetail` load the setting and pass it through; zero-fallback uses `makeZeroSalesHistory(months)`. |
+| `apps/api/.../forecast/rm/internal/rm-forecast.read.shared.ts`                                       | New `fetchSalesHistoryMonths` (fallback 3). `fetchSalesHistory` gains `months`; `getForecastRm`/`getForecastRmDetail` load and pass it; zero-fallback matches the window.                                                                                                              |
 
 ## v5.2 Frontend changes
 
-| File | Change |
-|---|---|
-| `apps/web/.../forecast/components/index.tsx` | `salesHistoryMonths = setting?.sales_history_months ?? 3` threaded into `getForecastColumns`. |
-| `apps/web/.../forecast/components/columns.tsx` | `getForecastColumns` accepts optional `salesHistoryMonths = 3`; both Sales History headers render `(N bln)`. |
-| `apps/web/.../forecast/rm/components/index.tsx` | `salesHistoryMonths = settings?.sales_history_months ?? 3` threaded into `getForecastRmColumns`. |
+| File                                              | Change                                                                                                        |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `apps/web/.../forecast/components/index.tsx`      | `salesHistoryMonths = setting?.sales_history_months ?? 3` threaded into `getForecastColumns`.                 |
+| `apps/web/.../forecast/components/columns.tsx`    | `getForecastColumns` accepts optional `salesHistoryMonths = 3`; both Sales History headers render `(N bln)`.  |
+| `apps/web/.../forecast/rm/components/index.tsx`   | `salesHistoryMonths = settings?.sales_history_months ?? 3` threaded into `getForecastRmColumns`.              |
 | `apps/web/.../forecast/rm/components/columns.tsx` | `getForecastRmColumns` accepts optional `salesHistoryMonths = 3`; Riwayat Pemakaian header renders `(N bln)`. |
 
 (The v4 cache fix in `use.settings.ts` already invalidates the RM list on settings save, so the new
@@ -457,10 +462,10 @@ are N/A.
 `fg_forecast_active` becomes the single source for the forecast accuracy metric, independent of the
 chosen model:
 
-| `fg_forecast_active` | Accuracy metric | RM safety stock |
-|---|---|---|
-| `true` | MAE | Enabled; MAE remains the error input for `SS Qty = Z × MAE × LT factor` |
-| `false` | MAPE | Disabled, preserving v3 behavior |
+| `fg_forecast_active` | Accuracy metric | RM safety stock                                                         |
+| -------------------- | --------------- | ----------------------------------------------------------------------- |
+| `true`               | MAE             | Enabled; MAE remains the error input for `SS Qty = Z × MAE × LT factor` |
+| `false`              | MAPE            | Disabled, preserving v3 behavior                                        |
 
 Every explicit model computes both MAE and MAPE for diagnostics. `AUTO` evaluates every supported
 concrete model by rolling one-step backtesting and selects the model with the lowest active metric.

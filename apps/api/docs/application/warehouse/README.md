@@ -2,15 +2,15 @@
 
 ## 0. Meta
 
-| | |
-|---|---|
-| **Base path** | `/api/app/warehouse` |
-| **Source** | `src/modules/application/warehouse/` |
-| **Tests** | `src/test/warehouse/` |
-| **Prisma model** | `Warehouse` (+ enum `WarehouseType`) |
-| **Spec** | `docs/superpowers/specs/2026-07-07-warehouse-crud-design.md` |
-| **Plan** | `docs/superpowers/plans/2026-07-07-warehouse-crud.md` |
-| **Sub-modules** | — (flat module, no import/sheet/export scopes) |
+|                  |                                                              |
+| ---------------- | ------------------------------------------------------------ |
+| **Base path**    | `/api/app/warehouse`                                         |
+| **Source**       | `src/modules/application/warehouse/`                         |
+| **Tests**        | `src/test/warehouse/`                                        |
+| **Prisma model** | `Warehouse` (+ enum `WarehouseType`)                         |
+| **Spec**         | `docs/superpowers/specs/2026-07-07-warehouse-crud-design.md` |
+| **Plan**         | `docs/superpowers/plans/2026-07-07-warehouse-crud.md`        |
+| **Sub-modules**  | — (flat module, no import/sheet/export scopes)               |
 
 Module master data gudang fisik. Top-level, sibling dari `suppliers` & `inventory`. Satu warehouse melayani satu atau lebih tipe stok via `type WarehouseType[]` — `[FINISH_GOODS]`, `[RAW_MATERIAL]`, atau keduanya. Identity pakai `uuid` (internal) + `slug` write-once (public, di-generate dari `name`). **Tanpa stok di sini** — relasi balik ke inventory ditunda sampai modul stock dibangun.
 
@@ -22,15 +22,15 @@ Module master data gudang fisik. Top-level, sibling dari `suppliers` & `inventor
 
 ## 1. Scope & Features
 
-| Feature | Endpoint |
-|---|---|
-| List warehouse aktif / trash | `GET /` |
-| Detail warehouse | `GET /:slug` |
-| Create warehouse | `POST /` |
-| Update warehouse (partial) | `PUT /:slug` |
-| Soft delete | `DELETE /:slug` |
-| Restore dari trash | `PATCH /restore/:slug` |
-| Empty trash (clean) | `DELETE /clean` |
+| Feature                      | Endpoint               |
+| ---------------------------- | ---------------------- |
+| List warehouse aktif / trash | `GET /`                |
+| Detail warehouse             | `GET /:slug`           |
+| Create warehouse             | `POST /`               |
+| Update warehouse (partial)   | `PUT /:slug`           |
+| Soft delete                  | `DELETE /:slug`        |
+| Restore dari trash           | `PATCH /restore/:slug` |
+| Empty trash (clean)          | `DELETE /clean`        |
 
 ### Di luar scope
 
@@ -112,46 +112,56 @@ import { z } from "zod";
 import { WarehouseType, OutletType } from "@prisma/client";
 
 export const RequestWarehouseSchema = z.object({
-    name:      z.string().trim().min(2, "Nama gudang minimal 2 karakter").max(100, "Nama gudang maksimal 100 karakter"),
-    type:      z.array(z.enum(WarehouseType)).min(1, "Minimal 1 tipe gudang (FG/RM)"),
-    address:   z.string().trim().nullable().optional(),
-    latitude:  z.coerce.number().min(-90).max(90).nullable().optional(),
-    longitude: z.coerce.number().min(-180).max(180).nullable().optional(),
+    name: z
+        .string()
+        .trim()
+        .min(2, "Nama gudang minimal 2 karakter")
+        .max(100, "Nama gudang maksimal 100 karakter"),
+    type: z
+        .array(z.enum(WarehouseType))
+        .min(1, "Minimal 1 tipe gudang (FG/RM)"),
+    address: z.string().trim().nullable().optional(),
+    latitude: z.number().min(-90).max(90).nullable().optional(),
+    longitude: z.number().min(-180).max(180).nullable().optional(),
 });
 export type RequestWarehouseDTO = z.input<typeof RequestWarehouseSchema>;
 
 export const ResponseWarehouseSchema = z.object({
-    slug:       z.string(),
-    name:       z.string(),
-    type:       z.array(z.enum(WarehouseType)),
-    address:    z.string().nullable(),
-    latitude:   z.number().nullable(),
-    longitude:  z.number().nullable(),
+    slug: z.string(),
+    name: z.string(),
+    type: z.array(z.enum(WarehouseType)),
+    address: z.string().nullable(),
+    latitude: z.number().nullable(),
+    longitude: z.number().nullable(),
     updated_by: z.string().nullable(),
-    created_at: z.coerce.date(),
-    updated_at: z.coerce.date(),
-    deleted_at: z.coerce.date().nullable(),
-    outlets:    z.array(
+    created_at: z.date(),
+    updated_at: z.date(),
+    deleted_at: z.date().nullable(),
+    outlets: z.array(
         z.object({
-            slug:     z.string(),
-            code:     z.string(),
-            name:     z.string(),
-            type:     z.enum(OutletType),
+            slug: z.string(),
+            code: z.string(),
+            name: z.string(),
+            type: z.enum(OutletType),
             priority: z.number(),
         }),
     ), // supplied outlets (active only — trashed outlets excluded), sorted asc by name; list endpoint omits this field
 });
 export type ResponseWarehouseDTO = z.infer<typeof ResponseWarehouseSchema>;
 
-export const WAREHOUSE_SORT_KEYS = ["name", "created_at", "updated_at"] as const;
+export const WAREHOUSE_SORT_KEYS = [
+    "name",
+    "created_at",
+    "updated_at",
+] as const;
 
 export const QueryWarehouseSchema = z.object({
-    search:    z.string().trim().optional(),
-    type:      z.enum(WarehouseType).optional(),
-    trash:     z.coerce.boolean().default(false).optional(),
-    page:      z.coerce.number().int().positive().default(1).optional(),
-    take:      z.coerce.number().int().positive().max(100).default(25).optional(),
-    sortBy:    z.enum(WAREHOUSE_SORT_KEYS).default("updated_at").optional(),
+    search: z.string().trim().optional(),
+    type: z.enum(WarehouseType).optional(),
+    trash: z.boolean().default(false).optional(),
+    page: z.number().int().positive().default(1).optional(),
+    take: z.number().int().positive().max(100).default(25).optional(),
+    sortBy: z.enum(WAREHOUSE_SORT_KEYS).default("updated_at").optional(),
     sortOrder: z.enum(["asc", "desc"]).default("desc").optional(),
 });
 export type QueryWarehouseDTO = z.input<typeof QueryWarehouseSchema>;
@@ -164,33 +174,33 @@ export type ParamWarehouseDTO = z.input<typeof ParamWarehouseSchema>;
 
 ### Field table
 
-| Field | Type | Notes |
-|---|---|---|
-| `name` | `string` (min 2, max 100) | Wajib; sumber `slug` |
-| `type` | `WarehouseType[]` (min 1) | `FINISH_GOODS` dan/atau `RAW_MATERIAL`. Request kirim array; disimpan sebagai enum array |
-| `address` | `string?` | Nullable; alamat fisik gudang |
-| `latitude` | `number?` (-90..90) | Nullable; reserved HRIS radius (belum dipakai query) |
-| `longitude` | `number?` (-180..180) | Nullable; reserved HRIS radius |
-| `slug` | `string` (response only) | Public identifier; auto-generate dari `name` saat create; **write-once, tidak pernah diubah** |
-| `updated_by` | `string?` (response only) | Email aktor terakhir mutasi |
-| `created_at` | `DateTime` | Auto |
-| `updated_at` | `DateTime` | Auto |
-| `deleted_at` | `DateTime?` | Null = aktif; not null = di trash |
-| `outlets` | `Array<{slug,code,name,type,priority}>` (response only) | Outlet yang di-supply warehouse ini, sorted asc by `name`; `priority` = posisi warehouse ini di supply route outlet tsb (1 = utama); **outlet trashed di-exclude** (sejak 2026-07-09 — sebelumnya ikut tampil dengan `deleted_at` terisi, ternyata bocorin timestamp hapus outlet ke siapapun `warehouse:read`). **Hanya di detail/create/update — list meng-omit field ini** (`Omit<ResponseWarehouseDTO, "outlets">`) |
+| Field        | Type                                                    | Notes                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| ------------ | ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`       | `string` (min 2, max 100)                               | Wajib; sumber `slug`                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `type`       | `WarehouseType[]` (min 1)                               | `FINISH_GOODS` dan/atau `RAW_MATERIAL`. Request kirim array; disimpan sebagai enum array                                                                                                                                                                                                                                                                                                                                |
+| `address`    | `string?`                                               | Nullable; alamat fisik gudang                                                                                                                                                                                                                                                                                                                                                                                           |
+| `latitude`   | `number?` (-90..90)                                     | Nullable; reserved HRIS radius (belum dipakai query)                                                                                                                                                                                                                                                                                                                                                                    |
+| `longitude`  | `number?` (-180..180)                                   | Nullable; reserved HRIS radius                                                                                                                                                                                                                                                                                                                                                                                          |
+| `slug`       | `string` (response only)                                | Public identifier; auto-generate dari `name` saat create; **write-once, tidak pernah diubah**                                                                                                                                                                                                                                                                                                                           |
+| `updated_by` | `string?` (response only)                               | Email aktor terakhir mutasi                                                                                                                                                                                                                                                                                                                                                                                             |
+| `created_at` | `DateTime`                                              | Auto                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `updated_at` | `DateTime`                                              | Auto                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `deleted_at` | `DateTime?`                                             | Null = aktif; not null = di trash                                                                                                                                                                                                                                                                                                                                                                                       |
+| `outlets`    | `Array<{slug,code,name,type,priority}>` (response only) | Outlet yang di-supply warehouse ini, sorted asc by `name`; `priority` = posisi warehouse ini di supply route outlet tsb (1 = utama); **outlet trashed di-exclude** (sejak 2026-07-09 — sebelumnya ikut tampil dengan `deleted_at` terisi, ternyata bocorin timestamp hapus outlet ke siapapun `warehouse:read`). **Hanya di detail/create/update — list meng-omit field ini** (`Omit<ResponseWarehouseDTO, "outlets">`) |
 
 > `id` (uuid) **tidak di-expose** — gunakan `slug` untuk semua operasi CRUD.
 
 ### Query param table
 
-| Param | Type | Default | Notes |
-|---|---|---|---|
-| `search` | `string?` | — | ILIKE `name` (case-insensitive, GIN trigram) |
-| `type` | `WarehouseType?` | — | Filter `type: { has: <value> }` (satu nilai) |
-| `trash` | `boolean` | `false` | `true` → `deleted_at != null` |
-| `page` | `number` | `1` | — |
-| `take` | `number` | `25` | max `100` |
-| `sortBy` | enum | `updated_at` | whitelist: `name`, `created_at`, `updated_at` |
-| `sortOrder` | `asc`/`desc` | `desc` | — |
+| Param       | Type             | Default      | Notes                                         |
+| ----------- | ---------------- | ------------ | --------------------------------------------- |
+| `search`    | `string?`        | —            | ILIKE `name` (case-insensitive, GIN trigram)  |
+| `type`      | `WarehouseType?` | —            | Filter `type: { has: <value> }` (satu nilai)  |
+| `trash`     | `boolean`        | `false`      | `true` → `deleted_at != null`                 |
+| `page`      | `number`         | `1`          | —                                             |
+| `take`      | `number`         | `25`         | max `100`                                     |
+| `sortBy`    | enum             | `updated_at` | whitelist: `name`, `created_at`, `updated_at` |
+| `sortOrder` | `asc`/`desc`     | `desc`       | —                                             |
 
 ### Slug generation
 
@@ -213,15 +223,15 @@ FE re-derive dari `@/shared/types` — jangan duplikasi literal.
 
 Semua endpoint protected (Bearer) + account `ACTIVE` (gate diwarisi dari `app.routes.ts`).
 
-| Method | Path | Body / Query | Status sukses | Error utama |
-|---|---|---|---|---|
-| DELETE | `/clean` | — | 200 `{ deleted: number }` | 400 (trash kosong), **409 (masih direferensikan outlet)**, 401, 403 |
-| PATCH | `/restore/:slug` | — | 200 `{ restored: true }` | 400 (tidak di trash), 401, 403, 404 |
-| GET | `/` | `QueryWarehouseDTO` (query) | 200 `PaginatedResponse` (item **tanpa** `outlets`) | 401, 403 |
-| POST | `/` | `RequestWarehouseDTO` (json) | 201 `ResponseWarehouseDTO` (`outlets: []`) | 400 (dup slug), 401, 403 |
-| PUT | `/:slug` | `Partial<RequestWarehouseDTO>` (json) | 200 `ResponseWarehouseDTO` (incl. `outlets`) | 401, 403, 404 |
-| GET | `/:slug` | — | 200 `ResponseWarehouseDTO` (incl. `outlets`) | 401, 403, 404 |
-| DELETE | `/:slug` | — | 200 `{ deleted: true }` | 400 (sudah di trash / **masih pemasok outlet aktif**), 401, 403, 404 |
+| Method | Path             | Body / Query                          | Status sukses                                      | Error utama                                                          |
+| ------ | ---------------- | ------------------------------------- | -------------------------------------------------- | -------------------------------------------------------------------- |
+| DELETE | `/clean`         | —                                     | 200 `{ deleted: number }`                          | 400 (trash kosong), **409 (masih direferensikan outlet)**, 401, 403  |
+| PATCH  | `/restore/:slug` | —                                     | 200 `{ restored: true }`                           | 400 (tidak di trash), 401, 403, 404                                  |
+| GET    | `/`              | `QueryWarehouseDTO` (query)           | 200 `PaginatedResponse` (item **tanpa** `outlets`) | 401, 403                                                             |
+| POST   | `/`              | `RequestWarehouseDTO` (json)          | 201 `ResponseWarehouseDTO` (`outlets: []`)         | 400 (dup slug), 401, 403                                             |
+| PUT    | `/:slug`         | `Partial<RequestWarehouseDTO>` (json) | 200 `ResponseWarehouseDTO` (incl. `outlets`)       | 401, 403, 404                                                        |
+| GET    | `/:slug`         | —                                     | 200 `ResponseWarehouseDTO` (incl. `outlets`)       | 401, 403, 404                                                        |
+| DELETE | `/:slug`         | —                                     | 200 `{ deleted: true }`                            | 400 (sudah di trash / **masih pemasok outlet aktif**), 401, 403, 404 |
 
 **Route ordering:** `/clean` dan `/restore/:slug` di-register **sebelum** `/:slug` (Hono match top-down).
 
@@ -229,13 +239,13 @@ Semua endpoint protected (Bearer) + account `ACTIVE` (gate diwarisi dari `app.ro
 
 ### Permission keys
 
-| Action | Permission key |
-|---|---|
-| Read list / detail | `warehouse:read` |
-| Create | `warehouse:create` |
-| Update | `warehouse:update` |
-| Soft delete / clean trash | `warehouse:delete` |
-| Restore | `warehouse:restore` |
+| Action                    | Permission key      |
+| ------------------------- | ------------------- |
+| Read list / detail        | `warehouse:read`    |
+| Create                    | `warehouse:create`  |
+| Update                    | `warehouse:update`  |
+| Soft delete / clean trash | `warehouse:delete`  |
+| Restore                   | `warehouse:restore` |
 
 ---
 
@@ -274,15 +284,15 @@ model Warehouse {
 
 ### Index rationale
 
-| Index | Query pattern |
-|---|---|
-| `[deleted_at]` | Filter trash/active |
-| `[deleted_at, updated_at]` | List default (aktif + sort `updated_at desc`) |
-| `[updated_at]` | Sort trash view |
-| `[name]` | Sort by `name` (b-tree) |
-| `[created_at]` | Sort by `created_at` |
-| `[type]` (GIN) | Filter `type: { has: <WarehouseType> }` (enum array) |
-| `slug @unique` | Lookup detail/update/delete + guard slug write-once |
+| Index                      | Query pattern                                        |
+| -------------------------- | ---------------------------------------------------- |
+| `[deleted_at]`             | Filter trash/active                                  |
+| `[deleted_at, updated_at]` | List default (aktif + sort `updated_at desc`)        |
+| `[updated_at]`             | Sort trash view                                      |
+| `[name]`                   | Sort by `name` (b-tree)                              |
+| `[created_at]`             | Sort by `created_at`                                 |
+| `[type]` (GIN)             | Filter `type: { has: <WarehouseType> }` (enum array) |
+| `slug @unique`             | Lookup detail/update/delete + guard slug write-once  |
 
 ### GIN trigram index (raw SQL migration)
 
@@ -301,29 +311,30 @@ Search `search` param memakai `contains` (ILIKE `%term%`) — B-tree tidak sarga
 
 Verbatim dari `warehouse.service.ts`:
 
-| HTTP | Message | Trigger |
-|---|---|---|
-| 400 | "Nama/slug gudang sudah digunakan" | `create` P2002 pada `slug` (race) |
-| 400 | "Gudang sudah berada di trash" | `softDelete` saat `deleted_at` sudah terisi |
-| 400 | "Gudang masih menjadi pemasok outlet aktif: {codes}. Lepas dulu di edit outlet." | `softDelete` saat masih ada junction ke outlet `deleted_at = null` |
-| 400 | "Gudang tidak di trash" | `restore` saat `deleted_at = null` |
-| 400 | "Tidak ada gudang di trash" | `clean` saat tak ada soft-deleted |
-| 409 | "Gudang masih direferensikan outlet: {slugs}" | `clean` saat trashed warehouse masih direferensikan junction (outlet apa pun, termasuk trashed) — clean/detach outlet dulu |
-| 404 | "Gudang tidak ditemukan" | `detail`/`update`/`softDelete`/`restore` slug tak ada (termasuk race-delete P2025) |
-| 401 | (dari authenticate) | No/invalid Bearer token |
-| 403 | (dari requireActive / requirePerm) | Account bukan `ACTIVE`, atau tanpa perm key |
+| HTTP | Message                                                                          | Trigger                                                                                                                    |
+| ---- | -------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| 400  | "Nama/slug gudang sudah digunakan"                                               | `create` P2002 pada `slug` (race)                                                                                          |
+| 400  | "Gudang sudah berada di trash"                                                   | `softDelete` saat `deleted_at` sudah terisi                                                                                |
+| 400  | "Gudang masih menjadi pemasok outlet aktif: {codes}. Lepas dulu di edit outlet." | `softDelete` saat masih ada junction ke outlet `deleted_at = null`                                                         |
+| 400  | "Gudang tidak di trash"                                                          | `restore` saat `deleted_at = null`                                                                                         |
+| 400  | "Tidak ada gudang di trash"                                                      | `clean` saat tak ada soft-deleted                                                                                          |
+| 409  | "Gudang masih direferensikan outlet: {slugs}"                                    | `clean` saat trashed warehouse masih direferensikan junction (outlet apa pun, termasuk trashed) — clean/detach outlet dulu |
+| 404  | "Gudang tidak ditemukan"                                                         | `detail`/`update`/`softDelete`/`restore` slug tak ada (termasuk race-delete P2025)                                         |
+| 401  | (dari authenticate)                                                              | No/invalid Bearer token                                                                                                    |
+| 403  | (dari requireActive / requirePerm)                                               | Account bukan `ACTIVE`, atau tanpa perm key                                                                                |
 
 ---
 
 ## 7. Testing
 
-| File | Type | Command |
-|---|---|---|
-| `src/test/warehouse/warehouse.schema.test.ts` | Unit — Zod parse (valid/invalid) | `bun test src/test/warehouse/warehouse.schema.test.ts` |
-| `src/test/warehouse/warehouse.service.test.ts` | Unit — business logic + race | `bun test src/test/warehouse/warehouse.service.test.ts` |
-| `src/test/warehouse/warehouse.routes.test.ts` | Integration — HTTP full-flow | `bun test src/test/warehouse/warehouse.routes.test.ts` |
+| File                                           | Type                             | Command                                                 |
+| ---------------------------------------------- | -------------------------------- | ------------------------------------------------------- |
+| `src/test/warehouse/warehouse.schema.test.ts`  | Unit — Zod parse (valid/invalid) | `bun test src/test/warehouse/warehouse.schema.test.ts`  |
+| `src/test/warehouse/warehouse.service.test.ts` | Unit — business logic + race     | `bun test src/test/warehouse/warehouse.service.test.ts` |
+| `src/test/warehouse/warehouse.routes.test.ts`  | Integration — HTTP full-flow     | `bun test src/test/warehouse/warehouse.routes.test.ts`  |
 
 Coverage:
+
 - `schema` — Request valid, type array kosong ditolak, name < 2 ditolak, latitude out-of-range ditolak, Query coerce+default, Response full-row parse
 - `create` — slug dari name + type array persist; sequential dup name → suffix `-2`; **race** (parallel create same name) → 1 success + 1 `BadRequestError`
 - `detail` — unknown slug → `NotFoundError`

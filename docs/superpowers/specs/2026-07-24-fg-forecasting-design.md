@@ -85,6 +85,7 @@ cross-feature **service** import (S1) — this module never imports
 ### Frontend boundary
 
 Root-level, not under Inventory in the sidebar:
+
 - Route: `apps/web/src/app/(application)/forecast/index.tsx` (list) +
   `forecast/settings.tsx` (the `use_lead_time` toggle page).
 - Feature logic: `apps/web/src/features/forecast/` — `forecast.service.ts`,
@@ -146,7 +147,7 @@ Three branches, no `is_latest` (design uses one mutable row per
   **explicit active fix** for the pagination bug in the original design (which
   paginated `FinishGood` and sorted in memory — only correct on page 1).
 - `sortBy=need_produce`: paginate from `Forecast` directly — `where: { year:
-  anchorYear, month: anchorMonth, status?, fg: fgWhere }`,
+anchorYear, month: anchorMonth, status?, fg: fgWhere }`,
   `orderBy: { need_produce: sortOrder }`, `skip`/`take` — yielding an ordered
   `fg_id[]` page, then batch-fetch catalog + monthly-window data for exactly
   those ids, reassembled in that order (no in-memory re-sort — the DB already
@@ -260,17 +261,17 @@ AND 100)`. `Decimal(7,2)` supplies DB capacity from `-99999.99` through
   database changes use a new additive migration — never edit the old migration
   or add statements to it.
 - Workflow: `bunx prisma migrate dev --create-only --name
-  harden_forecast_database_contract`, review the full generated SQL to reject
+harden_forecast_database_contract`, review the full generated SQL to reject
   destructive or out-of-scope statements, apply with `bunx prisma migrate
-  deploy`, then run `prisma generate`.
+deploy`, then run `prisma generate`.
 - Only the intentional removal of obsolete `version`/`is_latest` columns,
   ratio/`updated_by` type changes (e.g. `Decimal(7,2)`, `VarChar(100)`), and
   the named CHECK / index statements below are allowed. Reject any ALTER that
   touches a table or column outside the forecast module scope.
 - The prior accidental `DROP INDEX finish_goods_name_trgm` is corrected
   additively with `CREATE EXTENSION IF NOT EXISTS pg_trgm` and `CREATE INDEX IF
-  NOT EXISTS finish_goods_name_trgm ON finish_goods USING GIN (name
-  gin_trgm_ops)`. Apply the reviewed migration, then run `prisma generate`.
+NOT EXISTS finish_goods_name_trgm ON finish_goods USING GIN (name
+gin_trgm_ops)`. Apply the reviewed migration, then run `prisma generate`.
 
 ### Index justification (backend-database gate)
 
@@ -359,15 +360,15 @@ import {
 
 export const RequestForecastSchema = z.object({
   fg_id: z.string().uuid().optional(),
-  start_month: z.coerce.number().int().min(1).max(12).optional(),
-  start_year: z.coerce.number().int().min(2000).max(2100).optional(),
-  horizon: z.coerce.number().int().min(1).max(12).optional(),
+  start_month: z.number().int().min(1).max(12).optional(),
+  start_year: z.number().int().min(2000).max(2100).optional(),
+  horizon: z.number().int().min(1).max(12).optional(),
   model_used: ForecastModelEnumSchema.optional(),
-  month: z.coerce.number().int().min(1).max(12).optional(),
-  year: z.coerce.number().int().min(2000).max(2100).optional(),
-  final_forecast: z.coerce.number().min(0).optional(),
-  additional_ratio: z.coerce.number().min(-100).max(999.99).optional(),
-  add_ss_ratio: z.coerce.number().min(-100).max(999.99).optional(),
+  month: z.number().int().min(1).max(12).optional(),
+  year: z.number().int().min(2000).max(2100).optional(),
+  final_forecast: z.number().min(0).optional(),
+  additional_ratio: z.number().min(-100).max(999.99).optional(),
+  add_ss_ratio: z.number().min(-100).max(999.99).optional(),
 });
 export type RequestForecastDTO = z.input<typeof RequestForecastSchema>;
 
@@ -376,27 +377,33 @@ export const QueryForecastSchema = z.object({
   status: ForecastStatusEnumSchema.optional(),
   sortBy: z.enum(["code", "need_produce"]).optional(),
   sortOrder: z.enum(["asc", "desc"]).optional(),
-  page: z.coerce.number().int().positive().optional(),
-  take: z.coerce.number().int().positive().max(500).optional(),
-  horizon: z.coerce.number().int().min(1).max(12).optional(),
-  start_month: z.coerce.number().int().min(1).max(12).optional(),
-  start_year: z.coerce.number().int().min(2000).max(2100).optional(),
-  month: z.coerce.number().int().min(1).max(12).optional(),
-  year: z.coerce.number().int().min(2000).max(2100).optional(),
+  page: z.number().int().positive().optional(),
+  take: z.number().int().positive().max(500).optional(),
+  horizon: z.number().int().min(1).max(12).optional(),
+  start_month: z.number().int().min(1).max(12).optional(),
+  start_year: z.number().int().min(2000).max(2100).optional(),
+  month: z.number().int().min(1).max(12).optional(),
+  year: z.number().int().min(2000).max(2100).optional(),
 });
 export type QueryForecastDTO = z.input<typeof QueryForecastSchema>;
 
 export const ParamForecastSchema = z.object({ fg_id: z.string().uuid() });
 export type ParamForecastDTO = z.input<typeof ParamForecastSchema>;
 
-export const RequestForecastSettingSchema = z.object({ use_lead_time: z.boolean() });
-export type RequestForecastSettingDTO = z.input<typeof RequestForecastSettingSchema>;
+export const RequestForecastSettingSchema = z.object({
+  use_lead_time: z.boolean(),
+});
+export type RequestForecastSettingDTO = z.input<
+  typeof RequestForecastSettingSchema
+>;
 export const ResponseForecastSettingSchema = z.object({
   use_lead_time: z.boolean(),
   updated_by: z.string().nullable(),
-  updated_at: z.coerce.date(),
+  updated_at: z.date(),
 });
-export type ResponseForecastSettingDTO = z.infer<typeof ResponseForecastSettingSchema>;
+export type ResponseForecastSettingDTO = z.infer<
+  typeof ResponseForecastSettingSchema
+>;
 
 const forecastSalesHistorySchema = z.object({
   month: z.number(),
@@ -405,8 +412,10 @@ const forecastSalesHistorySchema = z.object({
 });
 
 const forecastMonthlyDataSchema = z.object({
-  month: z.number(), year: z.number(),
-  base_forecast: z.number(), final_forecast: z.number().nullable(),
+  month: z.number(),
+  year: z.number(),
+  base_forecast: z.number(),
+  final_forecast: z.number().nullable(),
   trend: ForecastTrendEnumSchema,
   status: ForecastStatusEnumSchema.nullable(),
   is_actionable: z.boolean(),
@@ -422,7 +431,7 @@ const forecastSafetyStockSummarySchema = z.object({
   safety_stock_quantity: z.number().nullable(),
   safety_stock_ratio: z.number().nullable(),
   mean_absolute_error: z.number().nullable(),
-  last_updated: z.coerce.date().nullable(),
+  last_updated: z.date().nullable(),
 });
 
 export const ResponseForecastSchema = z.object({
@@ -453,18 +462,24 @@ export const ResponseForecastRunSchema = z.object({
 export type ResponseForecastRunDTO = z.infer<typeof ResponseForecastRunSchema>;
 
 export const ResponseForecastMutationSchema = z.object({ message: z.string() });
-export type ResponseForecastMutationDTO = z.infer<typeof ResponseForecastMutationSchema>;
+export type ResponseForecastMutationDTO = z.infer<
+  typeof ResponseForecastMutationSchema
+>;
 
 export const ResponseForecastCountSchema = z.object({
   count: z.number().int().nonnegative(),
 });
-export type ResponseForecastCountDTO = z.infer<typeof ResponseForecastCountSchema>;
+export type ResponseForecastCountDTO = z.infer<
+  typeof ResponseForecastCountSchema
+>;
 
 export const ResponseForecastResetSchema = z.object({
   forecast: z.number().int().nonnegative(),
   safety_stock: z.number().int().nonnegative(),
 });
-export type ResponseForecastResetDTO = z.infer<typeof ResponseForecastResetSchema>;
+export type ResponseForecastResetDTO = z.infer<
+  typeof ResponseForecastResetSchema
+>;
 ```
 
 `RequestForecastSchema` deliberately has no defaults. The run route applies
@@ -508,27 +523,34 @@ that ad-hoc shape (wrong field name `data` instead of `items`, and dropped
 
 ## API Contract
 
-| Method | Path | Body/Query validation | Response Schema / DTO | Status | Permission |
-|---|---|---|---|---|---|
-| `POST` | `/forecast/run` | route-derived run pick from `RequestForecastSchema`, required start period; service defaults horizon/model | `ResponseForecastRunSchema` / `ResponseForecastRunDTO` | `201` | `forecast:run` |
-| `GET` | `/forecast` | `QueryForecastSchema` directly | `PaginatedResponse<ResponseForecastDTO, QueryForecastDTO>` | `200` | `forecast:read` |
-| `GET` | `/forecast/:fg_id` | `ParamForecastSchema` + route-derived required `{ month, year }` and optional `horizon` pick from `QueryForecastSchema` | `ResponseForecastSchema` / `ResponseForecastDTO` | `200` | `forecast:read` |
-| `PATCH` | `/forecast/manual-update` | route-derived exact-one manual pick from `RequestForecastSchema` | `ResponseForecastMutationSchema` / `ResponseForecastMutationDTO` | `200` | `forecast:adjust` |
-| `PATCH` | `/forecast/safety-ratio` | route-derived required safety pick from `RequestForecastSchema` | `ResponseForecastMutationSchema` / `ResponseForecastMutationDTO` | `200` | `forecast:adjust` |
-| `PATCH` | `/forecast/finalize` | route-derived required `{ month, year }` pick from `RequestForecastSchema` | `ResponseForecastCountSchema` / `ResponseForecastCountDTO` | `200` | `forecast:finalize` |
-| `DELETE` | `/forecast/period` | route-derived required `{ month, year }` pick from `QueryForecastSchema` | `ResponseForecastResetSchema` / `ResponseForecastResetDTO` (`forecast`, `safety_stock`) | `200` | `forecast:finalize` |
-| `DELETE` | `/forecast/reset/:fg_id` | `ParamForecastSchema` | `ResponseForecastResetSchema` / `ResponseForecastResetDTO` | `200` | `forecast:adjust` |
-| `GET` | `/forecast/settings` | none | `ResponseForecastSettingSchema` / `ResponseForecastSettingDTO` | `200` | `forecast:read` |
-| `PUT` | `/forecast/settings` | `RequestForecastSettingSchema` directly | `ResponseForecastSettingSchema` / `ResponseForecastSettingDTO` | `200` | `forecast:settings` |
+| Method   | Path                      | Body/Query validation                                                                                                   | Response Schema / DTO                                                                   | Status | Permission          |
+| -------- | ------------------------- | ----------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- | ------ | ------------------- |
+| `POST`   | `/forecast/run`           | route-derived run pick from `RequestForecastSchema`, required start period; service defaults horizon/model              | `ResponseForecastRunSchema` / `ResponseForecastRunDTO`                                  | `201`  | `forecast:run`      |
+| `GET`    | `/forecast`               | `QueryForecastSchema` directly                                                                                          | `PaginatedResponse<ResponseForecastDTO, QueryForecastDTO>`                              | `200`  | `forecast:read`     |
+| `GET`    | `/forecast/:fg_id`        | `ParamForecastSchema` + route-derived required `{ month, year }` and optional `horizon` pick from `QueryForecastSchema` | `ResponseForecastSchema` / `ResponseForecastDTO`                                        | `200`  | `forecast:read`     |
+| `PATCH`  | `/forecast/manual-update` | route-derived exact-one manual pick from `RequestForecastSchema`                                                        | `ResponseForecastMutationSchema` / `ResponseForecastMutationDTO`                        | `200`  | `forecast:adjust`   |
+| `PATCH`  | `/forecast/safety-ratio`  | route-derived required safety pick from `RequestForecastSchema`                                                         | `ResponseForecastMutationSchema` / `ResponseForecastMutationDTO`                        | `200`  | `forecast:adjust`   |
+| `PATCH`  | `/forecast/finalize`      | route-derived required `{ month, year }` pick from `RequestForecastSchema`                                              | `ResponseForecastCountSchema` / `ResponseForecastCountDTO`                              | `200`  | `forecast:finalize` |
+| `DELETE` | `/forecast/period`        | route-derived required `{ month, year }` pick from `QueryForecastSchema`                                                | `ResponseForecastResetSchema` / `ResponseForecastResetDTO` (`forecast`, `safety_stock`) | `200`  | `forecast:finalize` |
+| `DELETE` | `/forecast/reset/:fg_id`  | `ParamForecastSchema`                                                                                                   | `ResponseForecastResetSchema` / `ResponseForecastResetDTO`                              | `200`  | `forecast:adjust`   |
+| `GET`    | `/forecast/settings`      | none                                                                                                                    | `ResponseForecastSettingSchema` / `ResponseForecastSettingDTO`                          | `200`  | `forecast:read`     |
+| `PUT`    | `/forecast/settings`      | `RequestForecastSettingSchema` directly                                                                                 | `ResponseForecastSettingSchema` / `ResponseForecastSettingDTO`                          | `200`  | `forecast:settings` |
 
 The manual route derives exactly:
 
 ```ts
-const manualForecastSchema = RequestForecastSchema
-  .pick({ fg_id: true, month: true, year: true, final_forecast: true, additional_ratio: true })
+const manualForecastSchema = RequestForecastSchema.pick({
+  fg_id: true,
+  month: true,
+  year: true,
+  final_forecast: true,
+  additional_ratio: true,
+})
   .required({ fg_id: true, month: true, year: true })
   .refine(
-    (body) => (body.final_forecast === undefined) !== (body.additional_ratio === undefined),
+    (body) =>
+      (body.final_forecast === undefined) !==
+      (body.additional_ratio === undefined),
     { message: "Isi tepat satu dari final_forecast atau additional_ratio" },
   );
 ```
@@ -619,6 +641,7 @@ there is nothing meaningful to forecast from yet. The existing skip-in-bulk /
 no change.
 
 **Safety stock**:
+
 ```
 mae = mean absolute error of the engine's own fitted values vs actual history
 safety_stock_qty = z_value × mae × (setting.use_lead_time ? sqrt(lead_time_days / 30) : 1)
@@ -626,6 +649,7 @@ safety_stock_ratio = first_forecast_value > 0 ? (safety_stock_qty / first_foreca
 ```
 
 **Mother Formula and ratio ownership**:
+
 ```
 Forecast.additional_ratio = per-month manual forecast adjustment
 FGSafetyStock.safety_stock_ratio = system-computed safety ratio
@@ -635,6 +659,7 @@ calculated final_forecast = is_actionable
   ? base_forecast × (1 + (effective_safety_ratio + Forecast.additional_ratio) / 100)
   : base_forecast × (1 + Forecast.additional_ratio / 100)
 ```
+
 The safety-stock terms (`safety_stock_ratio`, `add_ss_ratio`) enter the
 calculated `final_forecast` **only for the actionable (M1) row** — the single
 `is_actionable = true` period per FG per run. Every non-actionable month
@@ -669,9 +694,11 @@ audit fields, preserves `base_forecast` and both ratios, and bypasses formula
 recomputation for that mutation.
 
 **Need produce** (reorder signal, actionable month only):
+
 ```
 need_produce = max(0, final_forecast_M1 - FGStock.qty_current_period)
 ```
+
 `final_forecast_M1` here is the full Mother Formula output — safety terms and
 `Forecast.additional_ratio` both included when the row is actionable. Both
 `Forecast.need_produce` and `FGSafetyStock.need_produce` store this same
@@ -730,7 +757,7 @@ across the generated horizon through the same `tx`, recomputes
 `final_forecast`/`need_produce` from that locked state, and only then executes
 the guarded upsert. **`base_forecast` is not part of this re-read.** It is
 engine-owned: every `run()` call — including a rerun of an already-persisted
-period — persists *this* run's fresh candidate from `runForecastEngine()`, not
+period — persists _this_ run's fresh candidate from `runForecastEngine()`, not
 a prior run's stored value. Only the two independently-owned ratio columns
 (`Forecast.additional_ratio`, `FGSafetyStock.additional_ratio`) and the
 `FINALIZED` guard are preserved across a rerun; `base_forecast`, `model_used`,
@@ -769,15 +796,15 @@ second audit table.
 
 ## Error Catalog
 
-| Scenario | Status | Message shape |
-|---|---|---|
-| `run` with no active FG found (or single `fg_id` not found) | 404 | "FG tidak ditemukan / tidak aktif" |
-| `run` finds zero issuance for anchor month across all candidates | 400 | "Tidak ada data issuance pada bulan anchor {m}/{y}" |
-| `manual-update` / `safety-ratio` against a `FINALIZED` period | 409 | "Periode {m}/{y} sudah di-finalize, reopen dulu" |
-| `manual-update` targeting a period with no existing `DRAFT`/`ADJUSTED` row | 404 | "Forecast untuk periode ini belum di-run" |
-| Any route body/query/param fails Zod validation | 422 | project `validate()` error envelope |
-| `finalize` on a period with zero rows | 200, `{ count: 0 }` | no-op |
-| `reset` / `period` cleanup with zero rows | 200, `{ forecast: 0, safety_stock: 0 }` | atomic no-op |
+| Scenario                                                                   | Status                                  | Message shape                                       |
+| -------------------------------------------------------------------------- | --------------------------------------- | --------------------------------------------------- |
+| `run` with no active FG found (or single `fg_id` not found)                | 404                                     | "FG tidak ditemukan / tidak aktif"                  |
+| `run` finds zero issuance for anchor month across all candidates           | 400                                     | "Tidak ada data issuance pada bulan anchor {m}/{y}" |
+| `manual-update` / `safety-ratio` against a `FINALIZED` period              | 409                                     | "Periode {m}/{y} sudah di-finalize, reopen dulu"    |
+| `manual-update` targeting a period with no existing `DRAFT`/`ADJUSTED` row | 404                                     | "Forecast untuk periode ini belum di-run"           |
+| Any route body/query/param fails Zod validation                            | 422                                     | project `validate()` error envelope                 |
+| `finalize` on a period with zero rows                                      | 200, `{ count: 0 }`                     | no-op                                               |
+| `reset` / `period` cleanup with zero rows                                  | 200, `{ forecast: 0, safety_stock: 0 }` | atomic no-op                                        |
 
 ## RBAC
 
@@ -931,55 +958,55 @@ pattern matches existing `inventory:fg-forecast:*` gating in
 
 ## SOP Compliance — Backend (`docs/conventions/sop-design-rules.md`)
 
-| Rule (ID) | Applies? | How the design satisfies it |
-|-----------|----------|-----------------------------|
-| Schema in `@erp/shared` only — BE re-exports (R005 / CS1) | yes | `apps/api/.../forecast.schema.ts` re-exports `@erp/shared/forecast/forecast.schema`; no local `z.object` for wire schemas. The forecast schema imports canonical `ForecastTrendEnumSchema`/`ForecastStatusEnumSchema`/`ForecastModelEnumSchema` from `packages/shared/src/enums.ts`; it does not export duplicate enum wrappers. |
-| Base schemas + Iron Law (R005) | yes | Shared exports only independently-defined base schemas and matching DTOs. `RequestForecastSchema` contains all forecast body fields without defaults; endpoint shapes are local route `.pick()`/`.required()`/`.refine()` derivatives. Settings is an independently-defined singleton pair. Nested response helpers are non-exported. No shared derivation utility or named derivative DTO exists. |
-| Mutation handler logActivity (R002) | yes | `run`, `manual-update`, `safety-ratio`, `finalize`, `period` delete, `reset`, `settings` PUT all call `logActivity`/`logActivityFor`, mirroring reference's `CreateLogger` calls. |
-| ≥2 mutations → $transaction (R003) | yes | `run`, safety update, period cleanup, and FG reset use interactive transactions for cross-table/state-dependent writes. `finalize` also uses an interactive transaction because stable ordered locks and its update are one atomic unit. |
-| Single mutation try/catch (R007) | yes | Singleton settings upsert maps P2002/P2025 through `src/lib/prisma-errors.ts`. Manual update is transaction-owned because it requires row locking and latest-state reads, so R003 semantics supersede the single-write shortcut. |
-| ApiResponse not c.json (R004) | yes | All controller handlers return `sendSuccess(c, data, status)` (named export from `lib/api.response.ts` — same as every other controller in this repo; not a namespaced `ApiResponse.sendSuccess` call). |
-| Route default export (R006) | yes | `forecast.route.ts` exports the Hono instance as default. |
-| DB-isolation — only service touches prisma (D1) | yes | Only `forecast.service.ts` imports `@prisma/client`/`config/prisma`; `engine.ts` is pure math, no Prisma import. |
-| Layer direction / naming / cycles (L1-L3, N1/N2, B1, C1, C2, S1) | yes | route → controller → service → schema; standard 4-file suffixes; no import of `inventory/**` services (reads via own Prisma queries against shared models only). |
-| Index design (backend-database) | yes | Final design uses `@@unique([fg_id, month, year])`, `@@index([status, year, month])`, and `@@index([year, month, need_produce])`. Default code pagination is FG-driven only without status; status+code and all need-produce sorts are Forecast-driven. Name contains is backed by the restored `finish_goods_name_trgm` GIN trigram index; code uses B-tree-backed prefix search (`startsWith`, never `contains`). Manual ratio bounds (`additional_ratio`/`add_ss_ratio`) enforce `-100..999.99` at the Zod and CHECK levels. Representative `EXPLAIN ANALYZE` evidence is required before merge; add status+need-produce only if evidence warrants it. |
-| Migration + DB constraints (backend-database) | yes | Existing migration `20260724102552` is immutable. Create a new `--create-only` additive migration, review all SQL before apply, restore the accidentally dropped name trigram index additively, add singleton/period/manual-ratio named checks, apply, and regenerate Prisma. `Forecast` is one mutable row per FG-period with no revision-history columns; both ratio stores are `Decimal(7,2)` and both audit emails are `VarChar(100)`. |
-| Raw SQL safety (backend-service §B) | yes | Bulk upsert uses parameterized `Prisma.sql`/`Prisma.join`; lock helpers use typed parameterized `$queryRaw` with fixed identifiers and `Prisma.TransactionClient`. No unsafe SQL, casts, `any`, or string interpolation. |
-| HTTP status codes (backend-controller-routes) | yes | API matrix and Error Catalog separate validator 422 from business 400, plus 404/409 and explicit endpoint success statuses; no manual 500. |
-| Type safety — no any, Record<string, any>, bare Function (R001) | yes | Raw query rows get explicit row types; engine functions are fully typed `number[]` in/out. |
-| Testing — unit + integration (backend-testing) | yes | Detailed matrix above uses preload-managed real PostgreSQL/Redis, fail-fast `DATABASE_URL`, scoped fixtures, deterministic singleton restoration, behavioral/race/rollback service coverage, and all ten HTTP endpoints. `ARCH_ONLY` remains structural only. |
-| RBAC registry, rollout, and route authorization (`rbac-permissions`) | yes | `packages/shared/src/rbac/permissions.test.ts` explicitly asserts all five `PERMISSIONS.forecast.*` leaves and validates every raw key. No forecast permission is implicitly granted to non-system positions; administrators assign subsets through position permission update, effective after refresh/login. Every one of the ten routes has its own `requirePerm`, 401 test, and non-system 403 test; one isolated empty-permission system token proves bypass. |
-| List/Pagination SOP (backend-service) | yes | `get()` returns the standard paginated DTO via `GetPagination`; every branch executes page and count together with `Promise.all`, then batches enrichment with no N+1. |
-| Audit trail — `actorEmail` → `updated_by` (backend-service) | yes | Every exported mutation has an explicit DTO return type and receives `actorEmail` as its final argument. `run`, manual, safety, and finalize stamp every surviving Forecast row changed. Delete/reset cannot retain row audit fields after deletion, so their controllers pass the actor consistently and persist the actor plus exact cleanup counts through mandatory `logActivity`. |
-| Import pipeline (backend-import-pipeline) | N/A | No file import in this feature. |
-| Export CSV (backend-export-csv) | advisory | CSV export is a Fase-1-optional follow-up per Frontend section; if included in the plan, follows `backend-export-csv` (CSV not XLSX, UTF-8 BOM+CRLF, `EXPORT_MAX_ROWS` cap). |
+| Rule (ID)                                                            | Applies? | How the design satisfies it                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| -------------------------------------------------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Schema in `@erp/shared` only — BE re-exports (R005 / CS1)            | yes      | `apps/api/.../forecast.schema.ts` re-exports `@erp/shared/forecast/forecast.schema`; no local `z.object` for wire schemas. The forecast schema imports canonical `ForecastTrendEnumSchema`/`ForecastStatusEnumSchema`/`ForecastModelEnumSchema` from `packages/shared/src/enums.ts`; it does not export duplicate enum wrappers.                                                                                                                                                                                                                                                                                                                          |
+| Base schemas + Iron Law (R005)                                       | yes      | Shared exports only independently-defined base schemas and matching DTOs. `RequestForecastSchema` contains all forecast body fields without defaults; endpoint shapes are local route `.pick()`/`.required()`/`.refine()` derivatives. Settings is an independently-defined singleton pair. Nested response helpers are non-exported. No shared derivation utility or named derivative DTO exists.                                                                                                                                                                                                                                                        |
+| Mutation handler logActivity (R002)                                  | yes      | `run`, `manual-update`, `safety-ratio`, `finalize`, `period` delete, `reset`, `settings` PUT all call `logActivity`/`logActivityFor`, mirroring reference's `CreateLogger` calls.                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| ≥2 mutations → $transaction (R003)                                   | yes      | `run`, safety update, period cleanup, and FG reset use interactive transactions for cross-table/state-dependent writes. `finalize` also uses an interactive transaction because stable ordered locks and its update are one atomic unit.                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| Single mutation try/catch (R007)                                     | yes      | Singleton settings upsert maps P2002/P2025 through `src/lib/prisma-errors.ts`. Manual update is transaction-owned because it requires row locking and latest-state reads, so R003 semantics supersede the single-write shortcut.                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| ApiResponse not c.json (R004)                                        | yes      | All controller handlers return `sendSuccess(c, data, status)` (named export from `lib/api.response.ts` — same as every other controller in this repo; not a namespaced `ApiResponse.sendSuccess` call).                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| Route default export (R006)                                          | yes      | `forecast.route.ts` exports the Hono instance as default.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| DB-isolation — only service touches prisma (D1)                      | yes      | Only `forecast.service.ts` imports `@prisma/client`/`config/prisma`; `engine.ts` is pure math, no Prisma import.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| Layer direction / naming / cycles (L1-L3, N1/N2, B1, C1, C2, S1)     | yes      | route → controller → service → schema; standard 4-file suffixes; no import of `inventory/**` services (reads via own Prisma queries against shared models only).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| Index design (backend-database)                                      | yes      | Final design uses `@@unique([fg_id, month, year])`, `@@index([status, year, month])`, and `@@index([year, month, need_produce])`. Default code pagination is FG-driven only without status; status+code and all need-produce sorts are Forecast-driven. Name contains is backed by the restored `finish_goods_name_trgm` GIN trigram index; code uses B-tree-backed prefix search (`startsWith`, never `contains`). Manual ratio bounds (`additional_ratio`/`add_ss_ratio`) enforce `-100..999.99` at the Zod and CHECK levels. Representative `EXPLAIN ANALYZE` evidence is required before merge; add status+need-produce only if evidence warrants it. |
+| Migration + DB constraints (backend-database)                        | yes      | Existing migration `20260724102552` is immutable. Create a new `--create-only` additive migration, review all SQL before apply, restore the accidentally dropped name trigram index additively, add singleton/period/manual-ratio named checks, apply, and regenerate Prisma. `Forecast` is one mutable row per FG-period with no revision-history columns; both ratio stores are `Decimal(7,2)` and both audit emails are `VarChar(100)`.                                                                                                                                                                                                                |
+| Raw SQL safety (backend-service §B)                                  | yes      | Bulk upsert uses parameterized `Prisma.sql`/`Prisma.join`; lock helpers use typed parameterized `$queryRaw` with fixed identifiers and `Prisma.TransactionClient`. No unsafe SQL, casts, `any`, or string interpolation.                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| HTTP status codes (backend-controller-routes)                        | yes      | API matrix and Error Catalog separate validator 422 from business 400, plus 404/409 and explicit endpoint success statuses; no manual 500.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| Type safety — no any, Record<string, any>, bare Function (R001)      | yes      | Raw query rows get explicit row types; engine functions are fully typed `number[]` in/out.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| Testing — unit + integration (backend-testing)                       | yes      | Detailed matrix above uses preload-managed real PostgreSQL/Redis, fail-fast `DATABASE_URL`, scoped fixtures, deterministic singleton restoration, behavioral/race/rollback service coverage, and all ten HTTP endpoints. `ARCH_ONLY` remains structural only.                                                                                                                                                                                                                                                                                                                                                                                             |
+| RBAC registry, rollout, and route authorization (`rbac-permissions`) | yes      | `packages/shared/src/rbac/permissions.test.ts` explicitly asserts all five `PERMISSIONS.forecast.*` leaves and validates every raw key. No forecast permission is implicitly granted to non-system positions; administrators assign subsets through position permission update, effective after refresh/login. Every one of the ten routes has its own `requirePerm`, 401 test, and non-system 403 test; one isolated empty-permission system token proves bypass.                                                                                                                                                                                        |
+| List/Pagination SOP (backend-service)                                | yes      | `get()` returns the standard paginated DTO via `GetPagination`; every branch executes page and count together with `Promise.all`, then batches enrichment with no N+1.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| Audit trail — `actorEmail` → `updated_by` (backend-service)          | yes      | Every exported mutation has an explicit DTO return type and receives `actorEmail` as its final argument. `run`, manual, safety, and finalize stamp every surviving Forecast row changed. Delete/reset cannot retain row audit fields after deletion, so their controllers pass the actor consistently and persist the actor plus exact cleanup counts through mandatory `logActivity`.                                                                                                                                                                                                                                                                    |
+| Import pipeline (backend-import-pipeline)                            | N/A      | No file import in this feature.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| Export CSV (backend-export-csv)                                      | advisory | CSV export is a Fase-1-optional follow-up per Frontend section; if included in the plan, follows `backend-export-csv` (CSV not XLSX, UTF-8 BOM+CRLF, `EXPORT_MAX_ROWS` cap).                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 
 ## SOP Compliance — Frontend (`docs/conventions/frontend-sop-design-rules.md`)
 
-| Rule (ID) | Applies? | How the design satisfies it |
-|-----------|----------|-----------------------------|
-| Type safety — no any, as any, Record<string, any>, bare Function (F001) | yes | Standard TS across `features/forecast/**`, enforced at plan/implementation time. |
-| Return type `unknown` — use specific DTO (F006) | yes | Every exported FE service function has an explicit shared return DTO. Period delete and FG reset both return `ResponseForecastResetDTO`; finalize alone returns `ResponseForecastCountDTO`. |
-| Mutation-hook naming (F002) | yes | `useFormForecastManualUpdate`, `useActionRunForecast`, `useActionFinalizeForecast`, `useFormForecastSettings` — `useForm*`/`useAction*`, not bare `use[X]`. |
-| Component ≤400 lines (F003, advisory) | advisory | List grid component split per `component-refactoring` guidance if it grows past 400 lines (period columns are dynamic width — flagged as a likely split candidate at implementation time). |
-| useMutation explicit generic (F004) | yes | Every `useMutation` has explicit shared response DTO, `ApiClientError`, and request/base-derived variable type. Manual/safety use mutation DTO, finalize uses count DTO, period delete/reset use reset DTO, and run uses run DTO. |
-| No schema mirror — import from @erp/shared (F005, BLOCKING) | yes | Every file under `features/forecast/**` imports schemas/DTOs directly from `@erp/shared/forecast/forecast.schema`; `features/forecast/forecast.schema.ts` does not exist and no local schema re-export is permitted. |
-| No cross-feature .service.ts import (FS1) | yes | Forecast FE feature is self-contained; no import of `features/inventory/**/*.service.ts`. |
-| Layer direction (FL1-FL3) | yes | Shared contract imports terminate directly at `@erp/shared/forecast/forecast.schema`; the local flow is `forecast.service.ts` → `forecast.queries.ts` → `use.forecast.ts` → `components/`, with no local schema/re-export layer. |
-| FE service contract parity | yes | `manualUpdate` and `useFormForecastManualUpdate` use the inline exactly-one union for `final_forecast` versus `additional_ratio`; the service remains transport-only and backend route validation remains authoritative. |
-| Leaf-prefix naming (FN1) | yes | Files live directly under `features/forecast/` (no nested `forecast/forecast/` repeat), matching flat root-module placement. |
-| Query factory + loader/cache identity (frontend-query-hooks) | yes | `forecastQueries` is the only owner of list/settings `queryKey` and `queryFn`. Route search is parsed and normalized before `loaderDeps`; loader and `useForecast` pass that same normalized object to `forecastQueries.list()`, preventing empty-key/defaulted-key hydration mismatch and duplicate requests. Forecast key helpers are reused for invalidation rather than repeating string literals. |
-| Hook responsibility split (frontend-query-hooks) | yes | `useForecast`/`useForecastSetting` are READ hooks, `useForm*` are WRITE hooks, `useAction*` are ACTION hooks, `useForecastTableState` owns URL table state, and `useForecastQuery` flattens the paginated result. Table state covers every active query field, uses typed Router output without casts, maps table sort IDs to the API enum, and debounces search without mount-time/no-op navigation. |
-| List/Pagination SOP + No Dead Code (frontend-service, frontend-dev-flow) | yes | BE and FE `list()` use `PaginatedResponse<ResponseForecastDTO, QueryForecastDTO>` directly from `@erp/shared`, including the `query` echo. `useForecastQuery` exposes `items` as `data` and the canonical envelope as `meta`; no local `ForecastListResult` exists. The unused FE detail hook remains omitted while the BE detail endpoint stays available. |
-| Query/hooks testing (frontend-testing) | yes | Dedicated `forecast.queries.test.ts` and `use.forecast.test.tsx` cover query factories, `skipToken`, normalized loader/hook key parity, table-state URL transitions/debounce, wrapper output, mutation delegation, notification/error behavior, and cache invalidation. Component tests do not replace these data-layer tests. |
-| Mutation error handling (frontend-security-review §5) | yes | Every mutation hook in `use.forecast.ts` pairs `onSuccess` (`notificationAtom`) with `onError` (`errorAtom`), matching every other ACTION/WRITE hook in this codebase (`use.supplier.ts`, `use.warehouse.ts`, `use.issuance.ts`). An earlier draft had zero `onError` anywhere in the file — a failed settings-toggle PUT, for one, silently did nothing with no feedback — caught during `/frontend-security-review`. |
-| Feature completeness vs Product Decision #3 (frontend-security-review §1) | yes | Manual-override inline edit (Task 18b) + finalize-period control (Task 19b) added — an earlier draft implemented the BE routes and the `useForm*`/`useAction*` hooks for `manual-update`/`finalize`/`reset` but wired zero UI to any of them, leaving Product Decision #3's "full parity... manual override + finalize/lock + reset, all in one plan" unmet on the FE side despite the BE being complete. Caught while auditing checklist §5 (a missing `onError` cascaded into discovering the hooks it belonged to had no caller at all) during `/frontend-security-review`. |
-| Component UI interaction coverage (frontend-ui-design / frontend-testing) | yes | The active FE UI batch covers the FG × period grid, sales-history cells, toolbar period/horizon/status/sort/page-size controls, add-ratio popover with Mother Formula preview, `%SAFETY` dialog, reset confirmation, global/per-FG run dialog, and finalize dialog. Component tests must exercise these through user-visible interactions, not only assert a static row render. |
-| Permission-gated UI (rbac-permissions / frontend-security-review §1) | yes | `beforeLoad` guards are UX guards only. Every mutation control is independently wrapped with `<Can>` for `run`, `adjust`, `finalize`, and `settingsManage`; tests cover missing permissions, finalized read-only cells, and settings component-level gating. |
-| Loading/error/empty states (frontend-testing) | yes | Forecast list and settings render explicit loading, error, and empty/unavailable states; these states do not expose enabled mutation controls. Component tests assert the stable user-facing states. |
-| Form error handling (frontend-security-review §5) | yes | Run and form dialogs pass `form.setError` to `handleApiFormError`; hooks preserve `ApiClientError` through the shared error atom/notification path, while backend validation remains authoritative. |
-| Client-side exposure safety (frontend-security-review) | yes | No token, PASETO, credentials, PII, or forecast payload is logged or persisted in Web Storage; no unsafe redirect/raw HTML/new secret `VITE_*` variable is introduced. URL state is limited to non-sensitive table controls, and `apiFetch` remains the auth/refresh boundary. |
-| Final plan consistency | yes | Task 17c is the only active query/hooks contract for Task 18 onward. Earlier snippets that use local hook defaults, direct list-hook unpacking, duplicate keys, or `manual-override-cell.tsx` are historical/superseded and must not be executed independently. The review outcome is documentation/design updated, not SSR or implementation executed. |
+| Rule (ID)                                                                 | Applies? | How the design satisfies it                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| ------------------------------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Type safety — no any, as any, Record<string, any>, bare Function (F001)   | yes      | Standard TS across `features/forecast/**`, enforced at plan/implementation time.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| Return type `unknown` — use specific DTO (F006)                           | yes      | Every exported FE service function has an explicit shared return DTO. Period delete and FG reset both return `ResponseForecastResetDTO`; finalize alone returns `ResponseForecastCountDTO`.                                                                                                                                                                                                                                                                                                                                                                                    |
+| Mutation-hook naming (F002)                                               | yes      | `useFormForecastManualUpdate`, `useActionRunForecast`, `useActionFinalizeForecast`, `useFormForecastSettings` — `useForm*`/`useAction*`, not bare `use[X]`.                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| Component ≤400 lines (F003, advisory)                                     | advisory | List grid component split per `component-refactoring` guidance if it grows past 400 lines (period columns are dynamic width — flagged as a likely split candidate at implementation time).                                                                                                                                                                                                                                                                                                                                                                                     |
+| useMutation explicit generic (F004)                                       | yes      | Every `useMutation` has explicit shared response DTO, `ApiClientError`, and request/base-derived variable type. Manual/safety use mutation DTO, finalize uses count DTO, period delete/reset use reset DTO, and run uses run DTO.                                                                                                                                                                                                                                                                                                                                              |
+| No schema mirror — import from @erp/shared (F005, BLOCKING)               | yes      | Every file under `features/forecast/**` imports schemas/DTOs directly from `@erp/shared/forecast/forecast.schema`; `features/forecast/forecast.schema.ts` does not exist and no local schema re-export is permitted.                                                                                                                                                                                                                                                                                                                                                           |
+| No cross-feature .service.ts import (FS1)                                 | yes      | Forecast FE feature is self-contained; no import of `features/inventory/**/*.service.ts`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| Layer direction (FL1-FL3)                                                 | yes      | Shared contract imports terminate directly at `@erp/shared/forecast/forecast.schema`; the local flow is `forecast.service.ts` → `forecast.queries.ts` → `use.forecast.ts` → `components/`, with no local schema/re-export layer.                                                                                                                                                                                                                                                                                                                                               |
+| FE service contract parity                                                | yes      | `manualUpdate` and `useFormForecastManualUpdate` use the inline exactly-one union for `final_forecast` versus `additional_ratio`; the service remains transport-only and backend route validation remains authoritative.                                                                                                                                                                                                                                                                                                                                                       |
+| Leaf-prefix naming (FN1)                                                  | yes      | Files live directly under `features/forecast/` (no nested `forecast/forecast/` repeat), matching flat root-module placement.                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| Query factory + loader/cache identity (frontend-query-hooks)              | yes      | `forecastQueries` is the only owner of list/settings `queryKey` and `queryFn`. Route search is parsed and normalized before `loaderDeps`; loader and `useForecast` pass that same normalized object to `forecastQueries.list()`, preventing empty-key/defaulted-key hydration mismatch and duplicate requests. Forecast key helpers are reused for invalidation rather than repeating string literals.                                                                                                                                                                         |
+| Hook responsibility split (frontend-query-hooks)                          | yes      | `useForecast`/`useForecastSetting` are READ hooks, `useForm*` are WRITE hooks, `useAction*` are ACTION hooks, `useForecastTableState` owns URL table state, and `useForecastQuery` flattens the paginated result. Table state covers every active query field, uses typed Router output without casts, maps table sort IDs to the API enum, and debounces search without mount-time/no-op navigation.                                                                                                                                                                          |
+| List/Pagination SOP + No Dead Code (frontend-service, frontend-dev-flow)  | yes      | BE and FE `list()` use `PaginatedResponse<ResponseForecastDTO, QueryForecastDTO>` directly from `@erp/shared`, including the `query` echo. `useForecastQuery` exposes `items` as `data` and the canonical envelope as `meta`; no local `ForecastListResult` exists. The unused FE detail hook remains omitted while the BE detail endpoint stays available.                                                                                                                                                                                                                    |
+| Query/hooks testing (frontend-testing)                                    | yes      | Dedicated `forecast.queries.test.ts` and `use.forecast.test.tsx` cover query factories, `skipToken`, normalized loader/hook key parity, table-state URL transitions/debounce, wrapper output, mutation delegation, notification/error behavior, and cache invalidation. Component tests do not replace these data-layer tests.                                                                                                                                                                                                                                                 |
+| Mutation error handling (frontend-security-review §5)                     | yes      | Every mutation hook in `use.forecast.ts` pairs `onSuccess` (`notificationAtom`) with `onError` (`errorAtom`), matching every other ACTION/WRITE hook in this codebase (`use.supplier.ts`, `use.warehouse.ts`, `use.issuance.ts`). An earlier draft had zero `onError` anywhere in the file — a failed settings-toggle PUT, for one, silently did nothing with no feedback — caught during `/frontend-security-review`.                                                                                                                                                         |
+| Feature completeness vs Product Decision #3 (frontend-security-review §1) | yes      | Manual-override inline edit (Task 18b) + finalize-period control (Task 19b) added — an earlier draft implemented the BE routes and the `useForm*`/`useAction*` hooks for `manual-update`/`finalize`/`reset` but wired zero UI to any of them, leaving Product Decision #3's "full parity... manual override + finalize/lock + reset, all in one plan" unmet on the FE side despite the BE being complete. Caught while auditing checklist §5 (a missing `onError` cascaded into discovering the hooks it belonged to had no caller at all) during `/frontend-security-review`. |
+| Component UI interaction coverage (frontend-ui-design / frontend-testing) | yes      | The active FE UI batch covers the FG × period grid, sales-history cells, toolbar period/horizon/status/sort/page-size controls, add-ratio popover with Mother Formula preview, `%SAFETY` dialog, reset confirmation, global/per-FG run dialog, and finalize dialog. Component tests must exercise these through user-visible interactions, not only assert a static row render.                                                                                                                                                                                                |
+| Permission-gated UI (rbac-permissions / frontend-security-review §1)      | yes      | `beforeLoad` guards are UX guards only. Every mutation control is independently wrapped with `<Can>` for `run`, `adjust`, `finalize`, and `settingsManage`; tests cover missing permissions, finalized read-only cells, and settings component-level gating.                                                                                                                                                                                                                                                                                                                   |
+| Loading/error/empty states (frontend-testing)                             | yes      | Forecast list and settings render explicit loading, error, and empty/unavailable states; these states do not expose enabled mutation controls. Component tests assert the stable user-facing states.                                                                                                                                                                                                                                                                                                                                                                           |
+| Form error handling (frontend-security-review §5)                         | yes      | Run and form dialogs pass `form.setError` to `handleApiFormError`; hooks preserve `ApiClientError` through the shared error atom/notification path, while backend validation remains authoritative.                                                                                                                                                                                                                                                                                                                                                                            |
+| Client-side exposure safety (frontend-security-review)                    | yes      | No token, PASETO, credentials, PII, or forecast payload is logged or persisted in Web Storage; no unsafe redirect/raw HTML/new secret `VITE_*` variable is introduced. URL state is limited to non-sensitive table controls, and `apiFetch` remains the auth/refresh boundary.                                                                                                                                                                                                                                                                                                 |
+| Final plan consistency                                                    | yes      | Task 17c is the only active query/hooks contract for Task 18 onward. Earlier snippets that use local hook defaults, direct list-hook unpacking, duplicate keys, or `manual-override-cell.tsx` are historical/superseded and must not be executed independently. The review outcome is documentation/design updated, not SSR or implementation executed.                                                                                                                                                                                                                        |
 
 ---
 
@@ -1004,15 +1031,15 @@ This table records why the addendum was created. It does not define active FE
 requirements; the Frontend section above and Frontend redesign below supersede
 all pre-addendum behavior in the "This repo" and "Gap" columns.
 
-| Area | Reference | This repo (pre-addendum) | Gap |
-|---|---|---|---|
-| List table | FG × period grid, dynamic columns per `monthly_data` period | One "Final Fc (Aktif)" column | No period grid |
-| Period cell | Click → popover: edit `additional_ratio`, live mother-formula preview, tooltip (base/add/actual/model) | `ManualOverrideCell` — bare `<Input>`, actionable month only | No per-period popover, no preview |
-| Safety ratio | `%SAFETY` column, click → dialog, pre-filled from `add_ss_ratio` | Not rendered; hooks exist (`useFormForecastSafetyRatio`), zero UI | Deferred in original spec — see schema fix below |
-| Toolbar | Period (month/year) + Horizon `Select`s, bound to query state | `search` only; horizon/start_month/start_year exist in `QueryForecastSchema` but no control sets them | Dead query params |
-| Run | Global dialog + per-row run button (icon in SKU column), model select, optional FG target | Global dialog only, no `model_used`, no FG target | Superseded: active design sources all seven models plus `AUTO` from `FORECAST_MODEL` and supports per-FG run |
-| Reset | `ForecastResetDialog` (confirm dialog) | `window.confirm()` | Inconsistent with rest of design system |
-| Sales history | Separate `history_3_months[]` (actual issuance, backward-looking) | `monthly_data[].actual_sales` hardcoded `null` | No historical-actuals surface at all |
+| Area          | Reference                                                                                              | This repo (pre-addendum)                                                                              | Gap                                                                                                          |
+| ------------- | ------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| List table    | FG × period grid, dynamic columns per `monthly_data` period                                            | One "Final Fc (Aktif)" column                                                                         | No period grid                                                                                               |
+| Period cell   | Click → popover: edit `additional_ratio`, live mother-formula preview, tooltip (base/add/actual/model) | `ManualOverrideCell` — bare `<Input>`, actionable month only                                          | No per-period popover, no preview                                                                            |
+| Safety ratio  | `%SAFETY` column, click → dialog, pre-filled from `add_ss_ratio`                                       | Not rendered; hooks exist (`useFormForecastSafetyRatio`), zero UI                                     | Deferred in original spec — see schema fix below                                                             |
+| Toolbar       | Period (month/year) + Horizon `Select`s, bound to query state                                          | `search` only; horizon/start_month/start_year exist in `QueryForecastSchema` but no control sets them | Dead query params                                                                                            |
+| Run           | Global dialog + per-row run button (icon in SKU column), model select, optional FG target              | Global dialog only, no `model_used`, no FG target                                                     | Superseded: active design sources all seven models plus `AUTO` from `FORECAST_MODEL` and supports per-FG run |
+| Reset         | `ForecastResetDialog` (confirm dialog)                                                                 | `window.confirm()`                                                                                    | Inconsistent with rest of design system                                                                      |
+| Sales history | Separate `history_3_months[]` (actual issuance, backward-looking)                                      | `monthly_data[].actual_sales` hardcoded `null`                                                        | No historical-actuals surface at all                                                                         |
 
 ### Shared Contract changes (`packages/shared/src/forecast/forecast.schema.ts`)
 
@@ -1032,8 +1059,7 @@ required:
   pre-fill from").
 - `sales_history` — exactly three actual `FGIssuance.qty` periods (summed across
   channels) immediately before `start_month`/`start_year`, ordered oldest to
-  newest. For a January 2026 start, it contains October, November, and December
-  2025. This is a slice of history data the engine already fetches for the
+  newest. For a January 2026 start, it contains October, November, and December 2025. This is a slice of history data the engine already fetches for the
   14-month lookback (Business Rules section above), so the service exposes the
   relevant three entries instead of recomputing anything new. It is deliberately
   separate from `monthly_data`, which stays forward-looking and horizon-only
@@ -1050,6 +1076,7 @@ fixtures, and mocks must be updated in the same implementation batch.
 
 `buildForecastResponse()` (or equivalent) gains two reads, both against data
 already in scope at that point in the function:
+
 1. `add_ss_ratio` ← the same `FGSafetyStock` row already fetched for
    `safety_stock_summary`, field `additional_ratio` (already selected or a
    one-field `select` addition).
@@ -1082,7 +1109,7 @@ the current single `components/index.tsx` (mirrors reference's
   `AddRatioPopover` (adapted from reference — calls
   `useFormForecastManualUpdate` with `{fg_id, month, year, additional_ratio}`,
   preview computed as `base_forecast × (1 + (safety_stock_ratio +
-  add_ss_ratio + candidate additional_ratio) / 100)`. It never uses
+add_ss_ratio + candidate additional_ratio) / 100)`. It never uses
   `system_ratio`; those safety inputs come from the same monthly response
   contract used by the service. Locked
   (`FINALIZED`) periods render read-only, matching existing
@@ -1205,20 +1232,20 @@ endpoint, transaction, and frontend lifecycle snippets above.
 
 ### Current route surface
 
-| Method | Path | Success | Permission |
-|---|---|---:|---|
-| `GET` | `/forecast` | `200` | `forecast:read` |
-| `GET` | `/forecast/:fg_slug` | `200` | `forecast:read` |
-| `POST` | `/forecast/run` | `202` | `forecast:run` |
-| `GET` | `/forecast/run/:jobId` | `200` | `forecast:run` |
-| `PATCH` | `/forecast/manual-update` | `200` | `forecast:adjust` |
-| `PATCH` | `/forecast/safety-ratio` | `200` | `forecast:adjust` |
-| `PATCH` | `/forecast/finalize` | `200` | `forecast:finalize` |
-| `DELETE` | `/forecast/period` | `200` | `forecast:finalize` |
-| `DELETE` | `/forecast/reset/:fg_slug` | `200` | `forecast:adjust` |
-| `PATCH` | `/forecast/bulk-reset` | `200` | `forecast:adjust` |
-| `GET` | `/forecast/settings` | `200` | `forecast:read` |
-| `PUT` | `/forecast/settings` | `200` | `forecast:settings` |
+| Method   | Path                       | Success | Permission          |
+| -------- | -------------------------- | ------: | ------------------- |
+| `GET`    | `/forecast`                |   `200` | `forecast:read`     |
+| `GET`    | `/forecast/:fg_slug`       |   `200` | `forecast:read`     |
+| `POST`   | `/forecast/run`            |   `202` | `forecast:run`      |
+| `GET`    | `/forecast/run/:jobId`     |   `200` | `forecast:run`      |
+| `PATCH`  | `/forecast/manual-update`  |   `200` | `forecast:adjust`   |
+| `PATCH`  | `/forecast/safety-ratio`   |   `200` | `forecast:adjust`   |
+| `PATCH`  | `/forecast/finalize`       |   `200` | `forecast:finalize` |
+| `DELETE` | `/forecast/period`         |   `200` | `forecast:finalize` |
+| `DELETE` | `/forecast/reset/:fg_slug` |   `200` | `forecast:adjust`   |
+| `PATCH`  | `/forecast/bulk-reset`     |   `200` | `forecast:adjust`   |
+| `GET`    | `/forecast/settings`       |   `200` | `forecast:read`     |
+| `PUT`    | `/forecast/settings`       |   `200` | `forecast:settings` |
 
 `POST /forecast/run` returns `ResponseForecastRunEnqueueDTO`. The completed
 worker result remains `ResponseForecastRunDTO` and is exposed through

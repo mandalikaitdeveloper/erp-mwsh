@@ -11,11 +11,12 @@ Thin-selector read-only untuk kategori bahan baku (Raw Material). Dipakai oleh I
 
 ## 1. Scope & Fitur
 
-| Fitur | Method | Endpoint | Deskripsi |
-|---|---|---|---|
-| List RM Categories | GET | `/` | Paginated list dengan optional `search` |
+| Fitur              | Method | Endpoint | Deskripsi                               |
+| ------------------ | ------ | -------- | --------------------------------------- |
+| List RM Categories | GET    | `/`      | Paginated list dengan optional `search` |
 
 **Out of scope:**
+
 - CRUD kategori (create/update/delete) — belum ada endpoint, manage via seed/migration.
 - Relasi langsung ke RM Items — lihat `inventory/rm`.
 
@@ -49,8 +50,8 @@ import { z } from "zod";
 
 export const QueryRMCategorySchema = z.object({
     search: z.string().trim().optional(),
-    page:   z.coerce.number().int().min(1).default(1).optional(),
-    take:   z.coerce.number().int().min(1).max(100).default(20).optional(),
+    page: z.number().int().min(1).default(1).optional(),
+    take: z.number().int().min(1).max(100).default(20).optional(),
 });
 export type QueryRMCategoryDTO = z.input<typeof QueryRMCategorySchema>;
 
@@ -61,10 +62,10 @@ export const ResponseRMCategorySchema = z.object({
 export type ResponseRMCategoryDTO = z.input<typeof ResponseRMCategorySchema>;
 ```
 
-| Field | Type | Notes |
-|---|---|---|
+| Field  | Type     | Notes                                                         |
+| ------ | -------- | ------------------------------------------------------------- |
 | `slug` | `string` | Identifier publik — dipakai FE untuk filter `?category_slug=` |
-| `name` | `string` | Label display |
+| `name` | `string` | Label display                                                 |
 
 **`id` TIDAK diekspos** — hanya digunakan untuk relasi internal Prisma.
 
@@ -72,19 +73,20 @@ export type ResponseRMCategoryDTO = z.input<typeof ResponseRMCategorySchema>;
 
 ## 4. Routing
 
-| Method | Path | Query | Status | Errors |
-|---|---|---|---|---|
-| GET | `/api/app/master/rm-category` | `search?`, `page?`, `take?` | 200 | — |
+| Method | Path                          | Query                       | Status | Errors |
+| ------ | ----------------------------- | --------------------------- | ------ | ------ |
+| GET    | `/api/app/master/rm-category` | `search?`, `page?`, `take?` | 200    | —      |
 
 Response shape:
+
 ```json
 {
-  "data": {
-    "items": [{ "slug": "kain-katun", "name": "Kain Katun" }],
-    "total": 10,
-    "page": 1,
-    "take": 20
-  }
+    "data": {
+        "items": [{ "slug": "kain-katun", "name": "Kain Katun" }],
+        "total": 10,
+        "page": 1,
+        "take": 20
+    }
 }
 ```
 
@@ -113,10 +115,10 @@ model RawMatCategories {
 
 ## 6. Error Catalog
 
-| HTTP | Trigger |
-|---|---|
-| 400 | Query param tidak valid (e.g. `take=abc`) |
-| 401 | Token tidak ada / expired |
+| HTTP | Trigger                                   |
+| ---- | ----------------------------------------- |
+| 400  | Query param tidak valid (e.g. `take=abc`) |
+| 401  | Token tidak ada / expired                 |
 
 ---
 

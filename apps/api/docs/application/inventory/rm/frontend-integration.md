@@ -29,86 +29,93 @@ File: `app/src/features/inventory/rm/rm.schema.ts`
 import { z } from "zod";
 
 // Enums — definisi lokal, nilai harus identik dengan BE @prisma/client
-export const SUPPLIER_SOURCE_VALUES   = ["LOCAL", "IMPORT"] as const;
+export const SUPPLIER_SOURCE_VALUES = ["LOCAL", "IMPORT"] as const;
 export const SUPPLIER_CURRENCY_VALUES = ["IDR", "USD", "CNY", "EUR"] as const;
-export type SupplierSource   = (typeof SUPPLIER_SOURCE_VALUES)[number];
+export type SupplierSource = (typeof SUPPLIER_SOURCE_VALUES)[number];
 export type SupplierCurrency = (typeof SUPPLIER_CURRENCY_VALUES)[number];
 
 // ─── Supplier inline-create ref ────────────────────────────────────────────
 export const SupplierRefSchema = z.object({
-    name:      z.string().trim().min(1, "Nama supplier wajib diisi").max(100),
-    country:   z.string().trim().min(1, "Negara supplier wajib diisi").max(100),
-    source:    z.enum(SUPPLIER_SOURCE_VALUES).default("LOCAL"),
-    currency:  z.enum(SUPPLIER_CURRENCY_VALUES).default("IDR"),
+    name: z.string().trim().min(1, "Nama supplier wajib diisi").max(100),
+    country: z.string().trim().min(1, "Negara supplier wajib diisi").max(100),
+    source: z.enum(SUPPLIER_SOURCE_VALUES).default("LOCAL"),
+    currency: z.enum(SUPPLIER_CURRENCY_VALUES).default("IDR"),
     addresses: z.string().trim().nullable().optional(),
-    phone:     z.string().trim().max(20).nullable().optional(),
+    phone: z.string().trim().max(20).nullable().optional(),
 });
 
 // ─── Supplier material entry ───────────────────────────────────────────────
 export const RequestSupplierMaterialSchema = z
     .object({
         supplier_slug: z.string().trim().min(1).optional(),
-        supplier:      SupplierRefSchema.optional(),
-        unit_price:    z.coerce.number().min(0),
-        min_buy:       z.coerce.number().min(0).nullable().optional(),
-        lead_time:     z.coerce.number().int().positive().nullable().optional(),
-        is_preferred:  z.boolean().default(false),
+        supplier: SupplierRefSchema.optional(),
+        unit_price: z.number().min(0),
+        min_buy: z.number().min(0).nullable().optional(),
+        lead_time: z.number().int().positive().nullable().optional(),
+        is_preferred: z.boolean().default(false),
     })
     .refine((v) => v.supplier_slug != null || v.supplier != null, {
         message: "Tiap entry butuh `supplier_slug` atau objek `supplier`",
     });
-export type RequestSupplierMaterialDTO = z.input<typeof RequestSupplierMaterialSchema>;
+export type RequestSupplierMaterialDTO = z.input<
+    typeof RequestSupplierMaterialSchema
+>;
 
 // ─── Request ───────────────────────────────────────────────────────────────
 export const RequestRMSchema = z.object({
-    barcode:          z.string().trim().max(50).nullable().optional(),
-    name:             z.string().trim().min(1, "Nama material wajib diisi").max(255),
-    min_stock:        z.coerce.number().min(0).nullable().optional(),
-    unit:             z.string().trim().min(1, "Unit tidak boleh kosong"),
+    barcode: z.string().trim().max(50).nullable().optional(),
+    name: z.string().trim().min(1, "Nama material wajib diisi").max(255),
+    min_stock: z.number().min(0).nullable().optional(),
+    unit: z.string().trim().min(1, "Unit tidak boleh kosong"),
     raw_mat_category: z.string().trim().optional(),
-    suppliers:        z.array(RequestSupplierMaterialSchema).optional(),
+    suppliers: z.array(RequestSupplierMaterialSchema).optional(),
 });
 export type RequestRMDTO = z.input<typeof RequestRMSchema>;
 
 // ─── Response ──────────────────────────────────────────────────────────────
 export const ResponseSupplierMaterialSchema = z.object({
-    supplier_slug:     z.string(),
-    supplier_name:     z.string(),
-    supplier_country:  z.string().nullable(),
-    supplier_source:   z.enum(SUPPLIER_SOURCE_VALUES),
+    supplier_slug: z.string(),
+    supplier_name: z.string(),
+    supplier_country: z.string().nullable(),
+    supplier_source: z.enum(SUPPLIER_SOURCE_VALUES),
     supplier_currency: z.enum(SUPPLIER_CURRENCY_VALUES),
-    unit_price:        z.number(),
-    min_buy:           z.number().nullable(),
-    lead_time:         z.number().nullable(),
-    is_preferred:      z.boolean(),
+    unit_price: z.number(),
+    min_buy: z.number().nullable(),
+    lead_time: z.number().nullable(),
+    is_preferred: z.boolean(),
 });
 
 export const ResponseRMSchema = z.object({
-    slug:             z.string(),
-    barcode:          z.string().nullable(),
-    name:             z.string(),
-    min_stock:        z.number().nullable(),
-    unit:             z.string().nullable(),
-    raw_mat_category: z.object({ slug: z.string(), name: z.string() }).nullable(),
-    suppliers:        z.array(ResponseSupplierMaterialSchema).default([]),
-    updated_by:       z.string().nullable(),
-    created_at:       z.coerce.date(),          // BE → ISO string; FE coerce ke Date
-    updated_at:       z.coerce.date().nullable(), // nullable — belum pernah di-update
-    deleted_at:       z.coerce.date().nullable(),
+    slug: z.string(),
+    barcode: z.string().nullable(),
+    name: z.string(),
+    min_stock: z.number().nullable(),
+    unit: z.string().nullable(),
+    raw_mat_category: z
+        .object({ slug: z.string(), name: z.string() })
+        .nullable(),
+    suppliers: z.array(ResponseSupplierMaterialSchema).default([]),
+    updated_by: z.string().nullable(),
+    created_at: z.date(), // BE → ISO string; FE coerce ke Date
+    updated_at: z.date().nullable(), // nullable — belum pernah di-update
+    deleted_at: z.date().nullable(),
 });
 export type ResponseRMDTO = z.infer<typeof ResponseRMSchema>;
 
 // ─── Query ─────────────────────────────────────────────────────────────────
 export const QueryRMSchema = z.object({
     category_slug: z.string().trim().optional(),
-    unit_slug:     z.string().trim().optional(),
+    unit_slug: z.string().trim().optional(),
     supplier_slug: z.string().trim().optional(),
-    trash:         z.coerce.boolean().default(false).optional(),
-    page:          z.coerce.number().int().positive().default(1).optional(),
-    take:          z.coerce.number().int().positive().max(100).default(25).optional(),
-    search:        z.string().trim().optional(),
-    sortBy:         z.enum(["barcode", "name", "updated_at", "created_at", "category"]).default("updated_at").optional(),
-    sortOrder:      z.enum(["asc", "desc"]).default("desc").optional(),
+    trash: z.boolean().default(false).optional(),
+    page: z.number().int().positive().default(1).optional(),
+    take: z.number().int().positive().max(100).default(25).optional(),
+    search: z.string().trim().optional(),
+    sortBy: z
+        .enum(["barcode", "name", "updated_at", "created_at", "category"])
+        .default("updated_at")
+        .optional(),
+    sortOrder: z.enum(["asc", "desc"]).default("desc").optional(),
     visibleColumns: z.string().trim().optional(),
 });
 export type QueryRMDTO = z.input<typeof QueryRMSchema>;
@@ -116,22 +123,22 @@ export type QueryRMDTO = z.input<typeof QueryRMSchema>;
 
 ### Diff vs BE
 
-| Field | BE | FE | Match |
-|---|---|---|---|
-| `slug` | `z.string()` | `z.string()` | ✅ |
-| `barcode` | `z.string().nullable()` | `z.string().nullable()` | ✅ |
-| `name` | `z.string()` | `z.string()` | ✅ |
-| `min_stock` | `z.number().nullable()` | `z.number().nullable()` | ✅ |
-| `unit` | `z.string().nullable()` | `z.string().nullable()` | ✅ |
-| `raw_mat_category` | `z.object({slug,name}).nullable()` | `z.object({slug,name}).nullable()` | ✅ |
-| `suppliers` | `z.array(...).default([])` | `z.array(...).default([])` | ✅ |
-| `supplier_source` | `z.enum(SupplierSource)` | `z.enum(SUPPLIER_SOURCE_VALUES)` | ✅ (nilai identik) |
-| `supplier_currency` | `z.enum(SupplierCurrency)` | `z.enum(SUPPLIER_CURRENCY_VALUES)` | ✅ (nilai identik) |
-| `updated_by` | `z.string().nullable()` | `z.string().nullable()` | ✅ |
-| `created_at` | `z.coerce.date()` | `z.coerce.date()` | ✅ |
-| `updated_at` | `z.coerce.date().nullable()` | `z.coerce.date().nullable()` | ✅ |
-| `deleted_at` | `z.coerce.date().nullable()` | `z.coerce.date().nullable()` | ✅ |
-| `visibleColumns` (query) | `z.string().trim().optional()` | `z.string().trim().optional()` | ✅ |
+| Field                    | BE                                 | FE                                 | Match              |
+| ------------------------ | ---------------------------------- | ---------------------------------- | ------------------ |
+| `slug`                   | `z.string()`                       | `z.string()`                       | ✅                 |
+| `barcode`                | `z.string().nullable()`            | `z.string().nullable()`            | ✅                 |
+| `name`                   | `z.string()`                       | `z.string()`                       | ✅                 |
+| `min_stock`              | `z.number().nullable()`            | `z.number().nullable()`            | ✅                 |
+| `unit`                   | `z.string().nullable()`            | `z.string().nullable()`            | ✅                 |
+| `raw_mat_category`       | `z.object({slug,name}).nullable()` | `z.object({slug,name}).nullable()` | ✅                 |
+| `suppliers`              | `z.array(...).default([])`         | `z.array(...).default([])`         | ✅                 |
+| `supplier_source`        | `z.enum(SupplierSource)`           | `z.enum(SUPPLIER_SOURCE_VALUES)`   | ✅ (nilai identik) |
+| `supplier_currency`      | `z.enum(SupplierCurrency)`         | `z.enum(SUPPLIER_CURRENCY_VALUES)` | ✅ (nilai identik) |
+| `updated_by`             | `z.string().nullable()`            | `z.string().nullable()`            | ✅                 |
+| `created_at`             | `z.date()`                         | `z.date()`                         | ✅                 |
+| `updated_at`             | `z.date().nullable()`              | `z.date().nullable()`              | ✅                 |
+| `deleted_at`             | `z.date().nullable()`              | `z.date().nullable()`              | ✅                 |
+| `visibleColumns` (query) | `z.string().trim().optional()`     | `z.string().trim().optional()`     | ✅                 |
 
 **Diff = empty ✅** _(pending verification saat implementasi tersedia)_
 
@@ -141,24 +148,25 @@ export type QueryRMDTO = z.input<typeof QueryRMSchema>;
 
 ### RM CRUD
 
-| Method | Path | Status | Request | Response |
-|---|---|---|---|---|
-| GET | `/api/app/inventory/rm` | 200 | `QueryRMDTO` (query) | `{ items: ResponseRMDTO[]; total: number; page: number; take: number; query: QueryRMDTO }` |
-| POST | `/api/app/inventory/rm` | 201 | `RequestRMDTO` (body) | `ResponseRMDTO` |
-| GET | `/api/app/inventory/rm/:slug` | 200 | — | `ResponseRMDTO` |
-| PUT | `/api/app/inventory/rm/:slug` | 200 | `Partial<RequestRMDTO>` (body) | `ResponseRMDTO` |
-| DELETE | `/api/app/inventory/rm/:slug` | 200 | — | `{}` |
-| PATCH | `/api/app/inventory/rm/restore/:slug` | 200 | — | `{}` |
-| DELETE | `/api/app/inventory/rm/force/:slug` | 200 | — | `{}` |
-| DELETE | `/api/app/inventory/rm/clean` | 200 | — | `{ deleted: number }` |
+| Method | Path                                  | Status | Request                        | Response                                                                                   |
+| ------ | ------------------------------------- | ------ | ------------------------------ | ------------------------------------------------------------------------------------------ |
+| GET    | `/api/app/inventory/rm`               | 200    | `QueryRMDTO` (query)           | `{ items: ResponseRMDTO[]; total: number; page: number; take: number; query: QueryRMDTO }` |
+| POST   | `/api/app/inventory/rm`               | 201    | `RequestRMDTO` (body)          | `ResponseRMDTO`                                                                            |
+| GET    | `/api/app/inventory/rm/:slug`         | 200    | —                              | `ResponseRMDTO`                                                                            |
+| PUT    | `/api/app/inventory/rm/:slug`         | 200    | `Partial<RequestRMDTO>` (body) | `ResponseRMDTO`                                                                            |
+| DELETE | `/api/app/inventory/rm/:slug`         | 200    | —                              | `{}`                                                                                       |
+| PATCH  | `/api/app/inventory/rm/restore/:slug` | 200    | —                              | `{}`                                                                                       |
+| DELETE | `/api/app/inventory/rm/force/:slug`   | 200    | —                              | `{}`                                                                                       |
+| DELETE | `/api/app/inventory/rm/clean`         | 200    | —                              | `{ deleted: number }`                                                                      |
 
 ### Export
 
-| Method | Path | Status | Request | Response |
-|---|---|---|---|---|
-| GET | `/api/app/inventory/rm/export` | 200 | `QueryRMDTO` (query, incl. `visibleColumns`) | `Blob` (`text/csv; charset=utf-8`) dengan UTF-8 BOM |
+| Method | Path                           | Status | Request                                      | Response                                            |
+| ------ | ------------------------------ | ------ | -------------------------------------------- | --------------------------------------------------- |
+| GET    | `/api/app/inventory/rm/export` | 200    | `QueryRMDTO` (query, incl. `visibleColumns`) | `Blob` (`text/csv; charset=utf-8`) dengan UTF-8 BOM |
 
 **Notes:**
+
 - Response adalah raw CSV binary (dengan BOM). Gunakan `URL.createObjectURL(blob)` atau `<a>` download.
 - `visibleColumns`: comma-separated key dari `RM_EXPORT_ALL_HEADERS` (`slug,barcode,name,category,unit,moq,minStock,leadTime,supplier,price,currency,priceIdr,updatedBy`). Jika tidak dikirim → semua kolom.
 - Kolom `CURRENCY` dan `PRICE IDR` (kunci `currency` / `priceIdr`) membutuhkan data `ExchangeRateHistory` di DB — BE akan fetch latest rate otomatis.
@@ -167,12 +175,13 @@ export type QueryRMDTO = z.input<typeof QueryRMSchema>;
 
 ### Master Selectors (untuk EnhancedCreatableCombobox & filter)
 
-| Method | Path | Query | Response items |
-|---|---|---|---|
-| GET | `/api/app/master/unit` | `?search=&page=&take=` | `{ name: string }[]` |
-| GET | `/api/app/master/rm-category` | `?search=&page=&take=` | `{ name: string }[]` |
+| Method | Path                          | Query                  | Response items       |
+| ------ | ----------------------------- | ---------------------- | -------------------- |
+| GET    | `/api/app/master/unit`        | `?search=&page=&take=` | `{ name: string }[]` |
+| GET    | `/api/app/master/rm-category` | `?search=&page=&take=` | `{ name: string }[]` |
 
 **Behaviour:**
+
 - Kedua endpoint adalah **read-only thin-selectors** — tidak ada POST create di master.
 - Inline-create unit/kategori baru terjadi otomatis saat form RM di-submit. Cukup kirim `name` string baru di field `unit` / `raw_mat_category` dan BE akan `getOrCreate`.
 - Gunakan `search` untuk live-search di combobox (`debounce 300ms`).
@@ -186,8 +195,8 @@ import { z } from "zod";
 
 export const QueryRMCategorySchema = z.object({
     search: z.string().trim().optional(),
-    page:   z.coerce.number().int().min(1).default(1).optional(),
-    take:   z.coerce.number().int().min(1).max(100).default(20).optional(),
+    page: z.number().int().min(1).default(1).optional(),
+    take: z.number().int().min(1).max(100).default(20).optional(),
 });
 export type QueryRMCategoryDTO = z.input<typeof QueryRMCategorySchema>;
 
@@ -202,21 +211,28 @@ export type ResponseRMCategoryDTO = z.infer<typeof ResponseRMCategorySchema>;
 ```ts
 // app/src/features/master/master.rm-category.service.ts
 import { apiFetch } from "@/lib/api";
-import type { QueryRMCategoryDTO, ResponseRMCategoryDTO } from "./master.rm-category.schema";
+import type {
+    QueryRMCategoryDTO,
+    ResponseRMCategoryDTO,
+} from "./master.rm-category.schema";
 
 type PaginatedRMCategory = {
     items: ResponseRMCategoryDTO[];
     total: number;
-    page:  number;
-    take:  number;
+    page: number;
+    take: number;
 };
 
-export const listRMCategories = async (query: QueryRMCategoryDTO): Promise<PaginatedRMCategory> => {
+export const listRMCategories = async (
+    query: QueryRMCategoryDTO,
+): Promise<PaginatedRMCategory> => {
     const params = new URLSearchParams();
     Object.entries(query).forEach(([k, v]) => {
         if (v !== undefined && v !== null) params.set(k, String(v));
     });
-    const { data } = await apiFetch<{ data: PaginatedRMCategory }>(`/api/app/master/rm-category?${params}`);
+    const { data } = await apiFetch<{ data: PaginatedRMCategory }>(
+        `/api/app/master/rm-category?${params}`,
+    );
     return data.data;
 };
 ```
@@ -232,7 +248,7 @@ import { listRMCategories } from "./master.rm-category.service";
 export const useRMCategoryList = (query: QueryRMCategoryDTO) =>
     useQuery({
         queryKey: ["master.rm-category", query],
-        queryFn:  () => listRMCategories(query),
+        queryFn: () => listRMCategories(query),
         staleTime: 60_000,
     });
 ```
@@ -280,9 +296,9 @@ export const useRMCategoryList = (query: QueryRMCategoryDTO) =>
 
 **Diff vs BE — master selectors:**
 
-| Field | BE | FE | Match |
-|---|---|---|---|
-| `name` | `z.string()` | `z.string()` | ✅ |
+| Field  | BE           | FE           | Match |
+| ------ | ------------ | ------------ | ----- |
+| `name` | `z.string()` | `z.string()` | ✅    |
 
 ---
 
@@ -295,11 +311,11 @@ import { apiFetch } from "@/lib/api";
 import type { RequestRMDTO, ResponseRMDTO, QueryRMDTO } from "./rm.schema";
 
 type PaginatedRM = {
-    items:  ResponseRMDTO[];
-    total:  number;
-    page:   number;
-    take:   number;
-    query:  QueryRMDTO;
+    items: ResponseRMDTO[];
+    total: number;
+    page: number;
+    take: number;
+    query: QueryRMDTO;
 };
 
 // ─── RM CRUD ──────────────────────────────────────────────────────────────
@@ -309,28 +325,41 @@ export const listRM = async (query: QueryRMDTO): Promise<PaginatedRM> => {
     Object.entries(query).forEach(([k, v]) => {
         if (v !== undefined && v !== null) params.set(k, String(v));
     });
-    const { data } = await apiFetch<{ data: PaginatedRM }>(`/api/app/inventory/rm?${params}`);
+    const { data } = await apiFetch<{ data: PaginatedRM }>(
+        `/api/app/inventory/rm?${params}`,
+    );
     return data.data;
 };
 
 export const getRM = async (slug: string): Promise<ResponseRMDTO> => {
-    const { data } = await apiFetch<{ data: ResponseRMDTO }>(`/api/app/inventory/rm/${slug}`);
+    const { data } = await apiFetch<{ data: ResponseRMDTO }>(
+        `/api/app/inventory/rm/${slug}`,
+    );
     return data.data;
 };
 
 export const createRM = async (body: RequestRMDTO): Promise<ResponseRMDTO> => {
-    const { data } = await apiFetch<{ data: ResponseRMDTO }>("/api/app/inventory/rm", {
-        method: "POST",
-        body:   JSON.stringify(body),
-    });
+    const { data } = await apiFetch<{ data: ResponseRMDTO }>(
+        "/api/app/inventory/rm",
+        {
+            method: "POST",
+            body: JSON.stringify(body),
+        },
+    );
     return data.data;
 };
 
-export const updateRM = async (slug: string, body: Partial<RequestRMDTO>): Promise<ResponseRMDTO> => {
-    const { data } = await apiFetch<{ data: ResponseRMDTO }>(`/api/app/inventory/rm/${slug}`, {
-        method: "PUT",
-        body:   JSON.stringify(body),
-    });
+export const updateRM = async (
+    slug: string,
+    body: Partial<RequestRMDTO>,
+): Promise<ResponseRMDTO> => {
+    const { data } = await apiFetch<{ data: ResponseRMDTO }>(
+        `/api/app/inventory/rm/${slug}`,
+        {
+            method: "PUT",
+            body: JSON.stringify(body),
+        },
+    );
     return data.data;
 };
 
@@ -339,7 +368,9 @@ export const softDeleteRM = async (slug: string): Promise<void> => {
 };
 
 export const restoreRM = async (slug: string): Promise<void> => {
-    await apiFetch(`/api/app/inventory/rm/restore/${slug}`, { method: "PATCH" });
+    await apiFetch(`/api/app/inventory/rm/restore/${slug}`, {
+        method: "PATCH",
+    });
 };
 
 export const forceDeleteRM = async (slug: string): Promise<void> => {
@@ -347,9 +378,12 @@ export const forceDeleteRM = async (slug: string): Promise<void> => {
 };
 
 export const cleanRMTrash = async (): Promise<{ deleted: number }> => {
-    const { data } = await apiFetch<{ data: { deleted: number } }>("/api/app/inventory/rm/clean", {
-        method: "DELETE",
-    });
+    const { data } = await apiFetch<{ data: { deleted: number } }>(
+        "/api/app/inventory/rm/clean",
+        {
+            method: "DELETE",
+        },
+    );
     return data.data;
 };
 
@@ -365,7 +399,9 @@ export const exportRMCsv = async (query: QueryRMDTO): Promise<Blob> => {
     });
     if (!response.ok) {
         const err = await response.json().catch(() => ({}));
-        throw new Error((err as { message?: string }).message ?? "Export gagal");
+        throw new Error(
+            (err as { message?: string }).message ?? "Export gagal",
+        );
     }
     return response.blob();
 };
@@ -378,34 +414,45 @@ export const exportRMCsv = async (query: QueryRMDTO): Promise<Blob> => {
 File: `app/src/features/inventory/rm/rm.hooks.ts`
 
 ```ts
-import { useQuery, useMutation, useQueryClient, keepPreviousData } from "@tanstack/react-query";
+import {
+    useQuery,
+    useMutation,
+    useQueryClient,
+    keepPreviousData,
+} from "@tanstack/react-query";
 import type { QueryRMDTO, RequestRMDTO } from "./rm.schema";
 import {
-    listRM, getRM, createRM, updateRM,
-    softDeleteRM, restoreRM, forceDeleteRM, cleanRMTrash,
+    listRM,
+    getRM,
+    createRM,
+    updateRM,
+    softDeleteRM,
+    restoreRM,
+    forceDeleteRM,
+    cleanRMTrash,
 } from "./rm.service";
 
 // ─── Query keys ──────────────────────────────────────────────────────────
 export const RM_QUERY_KEYS = {
-    list:   (q: QueryRMDTO) => ["inventory", "rm", "list", q] as const,
-    detail: (slug: string)  => ["inventory", "rm", "detail", slug] as const,
+    list: (q: QueryRMDTO) => ["inventory", "rm", "list", q] as const,
+    detail: (slug: string) => ["inventory", "rm", "detail", slug] as const,
 };
 
 // ─── READ — list (dengan tabel state + pagination) ───────────────────────
 export const useRMList = (query: QueryRMDTO) =>
     useQuery({
-        queryKey:        RM_QUERY_KEYS.list(query),
-        queryFn:         () => listRM(query),
+        queryKey: RM_QUERY_KEYS.list(query),
+        queryFn: () => listRM(query),
         placeholderData: keepPreviousData,
-        staleTime:       30_000,
+        staleTime: 30_000,
     });
 
 // ─── READ — detail ────────────────────────────────────────────────────────
 export const useRMDetail = (slug: string) =>
     useQuery({
         queryKey: RM_QUERY_KEYS.detail(slug),
-        queryFn:  () => getRM(slug),
-        enabled:  !!slug,
+        queryFn: () => getRM(slug),
+        enabled: !!slug,
     });
 
 // ─── WRITE — create ───────────────────────────────────────────────────────
@@ -481,9 +528,9 @@ export const useExportRMCsv = () =>
     useMutation({
         mutationFn: (query: QueryRMDTO) => exportRMCsv(query),
         onSuccess: (blob) => {
-            const url  = URL.createObjectURL(blob);
+            const url = URL.createObjectURL(blob);
             const link = document.createElement("a");
-            link.href     = url;
+            link.href = url;
             link.download = `rm-export-${Date.now()}.csv`;
             link.click();
             URL.revokeObjectURL(url);
@@ -502,24 +549,41 @@ import type { QueryRMDTO } from "./rm.schema";
 
 export function useRMTableState() {
     const [query, setQuery] = useState<QueryRMDTO>({
-        page:      1,
-        take:      25,
-        sortBy:    "updated_at",
+        page: 1,
+        take: 25,
+        sortBy: "updated_at",
         sortOrder: "desc",
-        trash:     false,
+        trash: false,
     });
 
-    const setSearch        = (search: string)        => setQuery(q => ({ ...q, search: search || undefined, page: 1 }));
-    const setPage          = (page: number)          => setQuery(q => ({ ...q, page }));
-    const setTake          = (take: number)          => setQuery(q => ({ ...q, take, page: 1 }));
-    const setCategorySlug  = (slug?: string)         => setQuery(q => ({ ...q, category_slug: slug, page: 1 }));
-    const setUnitSlug      = (slug?: string)         => setQuery(q => ({ ...q, unit_slug: slug, page: 1 }));
-    const setSupplierSlug  = (slug?: string)         => setQuery(q => ({ ...q, supplier_slug: slug, page: 1 }));
-    const toggleTrash      = ()                      => setQuery(q => ({ ...q, trash: !q.trash, page: 1 }));
+    const setSearch = (search: string) =>
+        setQuery((q) => ({ ...q, search: search || undefined, page: 1 }));
+    const setPage = (page: number) => setQuery((q) => ({ ...q, page }));
+    const setTake = (take: number) =>
+        setQuery((q) => ({ ...q, take, page: 1 }));
+    const setCategorySlug = (slug?: string) =>
+        setQuery((q) => ({ ...q, category_slug: slug, page: 1 }));
+    const setUnitSlug = (slug?: string) =>
+        setQuery((q) => ({ ...q, unit_slug: slug, page: 1 }));
+    const setSupplierSlug = (slug?: string) =>
+        setQuery((q) => ({ ...q, supplier_slug: slug, page: 1 }));
+    const toggleTrash = () =>
+        setQuery((q) => ({ ...q, trash: !q.trash, page: 1 }));
     // visibleColumns dipakai oleh export modal — tidak mengubah list query
-    const setVisibleColumns = (cols?: string)        => setQuery(q => ({ ...q, visibleColumns: cols }));
+    const setVisibleColumns = (cols?: string) =>
+        setQuery((q) => ({ ...q, visibleColumns: cols }));
 
-    return { query, setSearch, setPage, setTake, setCategorySlug, setUnitSlug, setSupplierSlug, toggleTrash, setVisibleColumns };
+    return {
+        query,
+        setSearch,
+        setPage,
+        setTake,
+        setCategorySlug,
+        setUnitSlug,
+        setSupplierSlug,
+        toggleTrash,
+        setVisibleColumns,
+    };
 }
 ```
 
@@ -630,26 +694,26 @@ sequenceDiagram
 
 ## 7. Edge Cases & Peringatan FE
 
-| Kasus | Penanganan |
-|---|---|
-| `suppliers === []` di response | Array kosong — RM tidak punya supplier terdaftar. Render tabel kosong / placeholder |
-| Update: `suppliers` tidak dikirim | Relasi tidak berubah. Hanya kirim field yang benar-benar berubah |
-| Update: `suppliers: []` | Semua relasi supplier dihapus. Tampilkan konfirmasi jika ada supplier sebelumnya |
-| Inline-create supplier nama sudah ada | BE upsert idempoten — slug-match → gunakan existing (jika tidak di-soft-delete). Tidak 400 |
-| `supplier_slug` soft-deleted | BE → 400 "Supplier sudah dihapus, restore dulu via halaman Supplier". Tampilkan pesan ke user |
-| `barcode` duplikat | BE → 400 "Barcode telah digunakan". Tampilkan error di field `barcode` |
-| Slug immutable | FE tidak boleh menampilkan field `name` sebagai editable tanpa catatan "slug tidak akan berubah" |
-| `updated_at` nullable | Guard: `rm.updated_at ? format(rm.updated_at, ...) : "-"` |
-| Force delete tanpa trash | Jangan tampilkan tombol "Hapus Permanen" untuk item yang belum di-soft-delete |
-| Search debounce | Debounce 300ms sebelum fire request |
-| Pagination | Gunakan `page` + `take` (bukan `offset`). Max `take=100`, default `25` |
-| `min_stock` format | Decimal — tampilkan dengan separator desimal sesuai locale. BE kembalikan sebagai `number` |
-| `unit_price` / `min_buy` format | Decimal — gunakan `Intl.NumberFormat` untuk format currency sesuai `supplier_currency` |
-| `raw_mat_category` null | Guard: `rm.raw_mat_category?.name ?? "-"` |
-| Export `visibleColumns` | Kirim comma-separated key dari `RM_EXPORT_ALL_HEADERS`. Tidak dikirim → semua kolom diekspor |
-| Export BOM | CSV diawali UTF-8 BOM (`0xEF 0xBB 0xBF`). Excel akan auto-detect encoding. Jangan strip BOM di FE |
-| Export `CURRENCY` + `PRICE IDR` | Kolom ini menampilkan currency preferred supplier dan harga konversi ke IDR. Hanya tersedia di file export (bukan di response list/detail) |
-| Export 400 | Jika > 50 000 baris → BE kembalikan 400. Tampilkan pesan "Terlalu banyak data, gunakan filter terlebih dahulu" |
+| Kasus                                 | Penanganan                                                                                                                                 |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `suppliers === []` di response        | Array kosong — RM tidak punya supplier terdaftar. Render tabel kosong / placeholder                                                        |
+| Update: `suppliers` tidak dikirim     | Relasi tidak berubah. Hanya kirim field yang benar-benar berubah                                                                           |
+| Update: `suppliers: []`               | Semua relasi supplier dihapus. Tampilkan konfirmasi jika ada supplier sebelumnya                                                           |
+| Inline-create supplier nama sudah ada | BE upsert idempoten — slug-match → gunakan existing (jika tidak di-soft-delete). Tidak 400                                                 |
+| `supplier_slug` soft-deleted          | BE → 400 "Supplier sudah dihapus, restore dulu via halaman Supplier". Tampilkan pesan ke user                                              |
+| `barcode` duplikat                    | BE → 400 "Barcode telah digunakan". Tampilkan error di field `barcode`                                                                     |
+| Slug immutable                        | FE tidak boleh menampilkan field `name` sebagai editable tanpa catatan "slug tidak akan berubah"                                           |
+| `updated_at` nullable                 | Guard: `rm.updated_at ? format(rm.updated_at, ...) : "-"`                                                                                  |
+| Force delete tanpa trash              | Jangan tampilkan tombol "Hapus Permanen" untuk item yang belum di-soft-delete                                                              |
+| Search debounce                       | Debounce 300ms sebelum fire request                                                                                                        |
+| Pagination                            | Gunakan `page` + `take` (bukan `offset`). Max `take=100`, default `25`                                                                     |
+| `min_stock` format                    | Decimal — tampilkan dengan separator desimal sesuai locale. BE kembalikan sebagai `number`                                                 |
+| `unit_price` / `min_buy` format       | Decimal — gunakan `Intl.NumberFormat` untuk format currency sesuai `supplier_currency`                                                     |
+| `raw_mat_category` null               | Guard: `rm.raw_mat_category?.name ?? "-"`                                                                                                  |
+| Export `visibleColumns`               | Kirim comma-separated key dari `RM_EXPORT_ALL_HEADERS`. Tidak dikirim → semua kolom diekspor                                               |
+| Export BOM                            | CSV diawali UTF-8 BOM (`0xEF 0xBB 0xBF`). Excel akan auto-detect encoding. Jangan strip BOM di FE                                          |
+| Export `CURRENCY` + `PRICE IDR`       | Kolom ini menampilkan currency preferred supplier dan harga konversi ke IDR. Hanya tersedia di file export (bukan di response list/detail) |
+| Export 400                            | Jika > 50 000 baris → BE kembalikan 400. Tampilkan pesan "Terlalu banyak data, gunakan filter terlebih dahulu"                             |
 
 ---
 
@@ -663,23 +727,23 @@ import { test, expect } from "bun:test";
 import { ResponseRMSchema } from "../rm.schema";
 
 const SAMPLE_RESPONSE = {
-    slug:             "patchouli-oil-100ml",
-    barcode:          "RM-001",
-    name:             "Patchouli Oil 100ml",
-    min_stock:        50,
-    unit:             "KG",
+    slug: "patchouli-oil-100ml",
+    barcode: "RM-001",
+    name: "Patchouli Oil 100ml",
+    min_stock: 50,
+    unit: "KG",
     raw_mat_category: { slug: "fragrance", name: "Fragrance" },
     suppliers: [
         {
-            supplier_slug:     "pt-alpha-chemicals",
-            supplier_name:     "PT Alpha Chemicals",
-            supplier_country:  "ID",
-            supplier_source:   "LOCAL",
+            supplier_slug: "pt-alpha-chemicals",
+            supplier_name: "PT Alpha Chemicals",
+            supplier_country: "ID",
+            supplier_source: "LOCAL",
             supplier_currency: "IDR",
-            unit_price:        250000,
-            min_buy:           10,
-            lead_time:         7,
-            is_preferred:      true,
+            unit_price: 250000,
+            min_buy: 10,
+            lead_time: 7,
+            is_preferred: true,
         },
     ],
     updated_by: "admin@test.local",

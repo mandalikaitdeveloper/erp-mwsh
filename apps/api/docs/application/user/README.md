@@ -239,8 +239,8 @@ export const ResponseUserSchema = z.object({
         phone: z.string().nullable(),
         whatsapp: z.string().nullable(),
     }),
-    created_at: z.coerce.date(),
-    updated_at: z.coerce.date(),
+    created_at: z.date(),
+    updated_at: z.date(),
 });
 export type ResponseUserDTO = z.infer<typeof ResponseUserSchema>;
 ```

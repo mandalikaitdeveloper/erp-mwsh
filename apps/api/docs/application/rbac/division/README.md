@@ -123,9 +123,9 @@ export type RequestDivisionDTO = z.input<typeof RequestDivisionSchema>;
 export const ResponseDivisionSchema = RequestDivisionSchema.extend({
     id: z.string().guid(),
     slug: z.string(),
-    created_at: z.coerce.date(),
-    updated_at: z.coerce.date(),
-    deleted_at: z.coerce.date().nullable(),
+    created_at: z.date(),
+    updated_at: z.date(),
+    deleted_at: z.date().nullable(),
 });
 
 export type ResponseDivisionDTO = z.infer<typeof ResponseDivisionSchema>;
@@ -144,8 +144,8 @@ Untuk `Division`, `<DetailResponse>` bernilai sama dengan `ResponseDivisionDTO` 
 
 ```ts
 export const QueryDivisionSchema = z.object({
-    page: z.coerce.number().int().min(1).default(1).optional(),
-    take: z.coerce.number().int().min(1).max(100).default(20).optional(),
+    page: z.number().int().min(1).default(1).optional(),
+    take: z.number().int().min(1).max(100).default(20).optional(),
     search: z.string().optional(),
 });
 

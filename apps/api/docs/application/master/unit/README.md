@@ -11,11 +11,12 @@ Thin-selector read-only untuk satuan unit (kg, pcs, meter, dll). Dipakai oleh **
 
 ## 1. Scope & Fitur
 
-| Fitur | Method | Endpoint | Deskripsi |
-|---|---|---|---|
-| List Units | GET | `/` | Paginated list dengan optional `search` |
+| Fitur      | Method | Endpoint | Deskripsi                               |
+| ---------- | ------ | -------- | --------------------------------------- |
+| List Units | GET    | `/`      | Paginated list dengan optional `search` |
 
 **Out of scope:**
+
 - CRUD unit — manage via seed/migration.
 - Validasi stok berbasis unit — logika di service inventory masing-masing.
 
@@ -49,8 +50,8 @@ import { z } from "zod";
 
 export const QueryUnitSchema = z.object({
     search: z.string().trim().optional(),
-    page:   z.coerce.number().int().min(1).default(1).optional(),
-    take:   z.coerce.number().int().min(1).max(100).default(20).optional(),
+    page: z.number().int().min(1).default(1).optional(),
+    take: z.number().int().min(1).max(100).default(20).optional(),
 });
 export type QueryUnitDTO = z.input<typeof QueryUnitSchema>;
 
@@ -61,10 +62,10 @@ export const ResponseUnitSchema = z.object({
 export type ResponseUnitDTO = z.input<typeof ResponseUnitSchema>;
 ```
 
-| Field | Type | Notes |
-|---|---|---|
+| Field  | Type     | Notes                                                                  |
+| ------ | -------- | ---------------------------------------------------------------------- |
 | `slug` | `string` | Identifier publik — dipakai FE untuk filter `?unit_slug=` di RM dan FG |
-| `name` | `string` | Label display (misal: "Kilogram", "Pieces") |
+| `name` | `string` | Label display (misal: "Kilogram", "Pieces")                            |
 
 **`id` TIDAK diekspos** — hanya digunakan untuk relasi internal Prisma (`unit_id` di `RawMaterial` dan `FinishGood`).
 
@@ -72,19 +73,20 @@ export type ResponseUnitDTO = z.input<typeof ResponseUnitSchema>;
 
 ## 4. Routing
 
-| Method | Path | Query | Status | Errors |
-|---|---|---|---|---|
-| GET | `/api/app/master/unit` | `search?`, `page?`, `take?` | 200 | — |
+| Method | Path                   | Query                       | Status | Errors |
+| ------ | ---------------------- | --------------------------- | ------ | ------ |
+| GET    | `/api/app/master/unit` | `search?`, `page?`, `take?` | 200    | —      |
 
 Response shape:
+
 ```json
 {
-  "data": {
-    "items": [{ "slug": "kg", "name": "Kilogram" }],
-    "total": 8,
-    "page": 1,
-    "take": 20
-  }
+    "data": {
+        "items": [{ "slug": "kg", "name": "Kilogram" }],
+        "total": 8,
+        "page": 1,
+        "take": 20
+    }
 }
 ```
 
@@ -110,10 +112,10 @@ model Unit {
 
 ## 6. Error Catalog
 
-| HTTP | Trigger |
-|---|---|
-| 400 | Query param tidak valid |
-| 401 | Token tidak ada / expired |
+| HTTP | Trigger                   |
+| ---- | ------------------------- |
+| 400  | Query param tidak valid   |
+| 401  | Token tidak ada / expired |
 
 ---
 

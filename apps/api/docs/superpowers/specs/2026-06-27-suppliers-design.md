@@ -153,9 +153,9 @@ export const ResponseSupplierSchema = z.object({
     source: z.enum(SupplierSource),
     currency: z.enum(SupplierCurrency),
     updated_by: z.string().nullable(),
-    deleted_at: z.coerce.date().nullable(),
-    created_at: z.coerce.date(),
-    updated_at: z.coerce.date(),
+    deleted_at: z.date().nullable(),
+    created_at: z.date(),
+    updated_at: z.date(),
 });
 export type ResponseSupplierDTO = z.infer<typeof ResponseSupplierSchema>;
 
@@ -168,12 +168,12 @@ export const SUPPLIER_SORT_KEYS = [
 ] as const;
 
 export const QuerySupplierSchema = z.object({
-    page: z.coerce.number().int().positive().default(1).optional(),
-    take: z.coerce.number().int().positive().max(100).default(25).optional(),
+    page: z.number().int().positive().default(1).optional(),
+    take: z.number().int().positive().max(100).default(25).optional(),
     search: z.string().optional(),
     sortBy: z.enum(SUPPLIER_SORT_KEYS).default("updated_at").optional(),
     sortOrder: z.enum(["asc", "desc"]).default("desc").optional(),
-    trash: z.coerce.boolean().default(false).optional(),
+    trash: z.boolean().default(false).optional(),
 });
 export type QuerySupplierDTO = z.input<typeof QuerySupplierSchema>;
 
@@ -182,7 +182,6 @@ export const ParamSupplierSchema = z.object({
     slug: z.string().min(1, "Slug supplier tidak valid"),
 });
 export type ParamSupplierDTO = z.input<typeof ParamSupplierSchema>;
-
 ```
 
 **Iron Law R005:** Tidak ada `RequestCreate*`/`RequestUpdate*` export. Consumer (`PUT /:slug` route) pakai `RequestSupplierSchema.partial()` inline.
@@ -217,15 +216,15 @@ DELETE /clean      → { deleted: n }
 
 **Error catalog:**
 
-| HTTP | Trigger                                 |
-| ---- | --------------------------------------- |
-| 400  | P2002 `slug` → nama duplikat            |
-| 400  | P2002 `phone` → phone duplikat          |
-| 400  | softDelete supplier yang sudah di trash |
-| 400  | restore supplier yang tidak di trash    |
-| 404  | slug tidak ditemukan / P2025            |
-| 401  | No Bearer token                         |
-| 403  | `requireActive` atau `requirePerm` gagal|
+| HTTP | Trigger                                  |
+| ---- | ---------------------------------------- |
+| 400  | P2002 `slug` → nama duplikat             |
+| 400  | P2002 `phone` → phone duplikat           |
+| 400  | softDelete supplier yang sudah di trash  |
+| 400  | restore supplier yang tidak di trash     |
+| 404  | slug tidak ditemukan / P2025             |
+| 401  | No Bearer token                          |
+| 403  | `requireActive` atau `requirePerm` gagal |
 
 ---
 
@@ -334,15 +333,15 @@ const mapResponse = (s: Supplier): ResponseSupplierDTO => ({
 
 **`supplier.controller.ts`** — 7 thin handlers:
 
-| Handler             | logActivity                         | Status |
-| ------------------- | ----------------------------------- | ------ |
-| `listHandler`       | —                                   | 200    |
-| `detailHandler`     | —                                   | 200    |
-| `createHandler`     | `CREATE` · `Supplier: ${data.name}` | 201    |
-| `updateHandler`     | `UPDATE` · `Supplier: ${slug}`      | 200    |
-| `softDeleteHandler` | `DELETE` · `Supplier: ${slug}`      | 200    |
-| `restoreHandler`    | `UPDATE` · `Restore Supplier: ${slug}` | 200 |
-| `cleanTrashHandler` | `CLEAN` · `Clean Supplier trash (${n} items)` | 200 |
+| Handler             | logActivity                                   | Status |
+| ------------------- | --------------------------------------------- | ------ |
+| `listHandler`       | —                                             | 200    |
+| `detailHandler`     | —                                             | 200    |
+| `createHandler`     | `CREATE` · `Supplier: ${data.name}`           | 201    |
+| `updateHandler`     | `UPDATE` · `Supplier: ${slug}`                | 200    |
+| `softDeleteHandler` | `DELETE` · `Supplier: ${slug}`                | 200    |
+| `restoreHandler`    | `UPDATE` · `Restore Supplier: ${slug}`        | 200    |
+| `cleanTrashHandler` | `CLEAN` · `Clean Supplier trash (${n} items)` | 200    |
 
 **`supplier.route.ts`** — urutan registrasi:
 

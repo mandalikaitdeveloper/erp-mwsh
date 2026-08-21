@@ -299,7 +299,7 @@ FGSheetSyncFailure.updateMany({ where: { fg_id }, data: { resolved_at: now } })
 
 ```ts
 // api/src/config/env.ts — tambah:
-FG_SHEET_SYNC_ENABLED: z.coerce.boolean().default(false);
+FG_SHEET_SYNC_ENABLED: z.boolean().default(false);
 GOOGLE_FG_SHEET_ID: z.string().default("");
 GOOGLE_FG_TAB_NAME: z.string().default("FG");
 // reuse existing: GOOGLE_SERVICE_ACCOUNT_EMAIL, GOOGLE_PRIVATE_KEY

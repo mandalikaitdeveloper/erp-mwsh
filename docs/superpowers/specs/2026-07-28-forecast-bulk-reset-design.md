@@ -80,12 +80,16 @@ BE: forecastRoute ─▶ bulkResetHandler ─▶ forecastService.bulkReset()
 ### Schema (`packages/shared/src/forecast/forecast.schema.ts`)
 
 ```ts
-export const RequestForecastBulkResetSchema = z.object({
-  fg_ids: z.array(z.string().uuid()).min(1).max(500),
-  month: z.coerce.number().int().min(1).max(12),
-  year: z.coerce.number().int().min(2000).max(2100),
-}).strict();
-export type RequestForecastBulkResetDTO = z.input<typeof RequestForecastBulkResetSchema>;
+export const RequestForecastBulkResetSchema = z
+  .object({
+    fg_ids: z.array(z.string().uuid()).min(1).max(500),
+    month: z.number().int().min(1).max(12),
+    year: z.number().int().min(2000).max(2100),
+  })
+  .strict();
+export type RequestForecastBulkResetDTO = z.input<
+  typeof RequestForecastBulkResetSchema
+>;
 ```
 
 Follows the exact precedent of `RequestRMBulkForecastSchema` (array `.min(1).max(500)`,
@@ -109,12 +113,12 @@ export const ResponseForecastResetSchema = z.object({
 ### Service (`forecast.service.ts`)
 
 ```ts
-const resettablePeriod = (month: number, year: number): Prisma.ForecastWhereInput => ({
+const resettablePeriod = (
+  month: number,
+  year: number,
+): Prisma.ForecastWhereInput => ({
   status: { not: "FINALIZED" },
-  OR: [
-    { year: { gt: year } },
-    { year, month: { gte: month } },
-  ],
+  OR: [{ year: { gt: year } }, { year, month: { gte: month } }],
 });
 
 export const bulkReset = async (
@@ -127,11 +131,19 @@ export const bulkReset = async (
     // Read the resettable set BEFORE deleting — deleteMany's return is only a
     // row count, not which fg_ids it touched, so skipped_count needs this
     // pre-read to diff against fg_ids.length.
-    const touched = await tx.forecast.findMany({ where, select: { fg_id: true }, distinct: ["fg_id"] });
+    const touched = await tx.forecast.findMany({
+      where,
+      select: { fg_id: true },
+      distinct: ["fg_id"],
+    });
     const forecastResult = await tx.forecast.deleteMany({ where });
     const safetyStockResult = await tx.fGSafetyStock.deleteMany({ where });
     const skipped_count = fg_ids.length - touched.length;
-    return { forecast: forecastResult.count, safety_stock: safetyStockResult.count, skipped_count };
+    return {
+      forecast: forecastResult.count,
+      safety_stock: safetyStockResult.count,
+      skipped_count,
+    };
   });
 };
 ```
@@ -148,12 +160,20 @@ guard in their `where`:
 
 ```ts
 export const resetByFg = async (
-  fg_id: string, month: number, year: number, actorEmail: string,
-): Promise<ResponseForecastResetDTO> => { /* where: { fg_id, ...resettablePeriod(month, year) } */ };
+  fg_id: string,
+  month: number,
+  year: number,
+  actorEmail: string,
+): Promise<ResponseForecastResetDTO> => {
+  /* where: { fg_id, ...resettablePeriod(month, year) } */
+};
 
 export const deleteByPeriod = async (
-  data: Required<Pick<QueryForecastDTO, "month" | "year">>, actorEmail: string,
-): Promise<ResponseForecastResetDTO> => { /* where: { month, year, status: { not: "FINALIZED" } } */ };
+  data: Required<Pick<QueryForecastDTO, "month" | "year">>,
+  actorEmail: string,
+): Promise<ResponseForecastResetDTO> => {
+  /* where: { month, year, status: { not: "FINALIZED" } } */
+};
 ```
 
 `resetByFg`'s signature changes (`month`/`year` become required params) — this
@@ -164,17 +184,23 @@ plan task.
 
 ```ts
 forecastRoute.patch(
-    "/bulk-reset",
-    requirePerm("forecast:adjust"),
-    validate("json", RequestForecastBulkResetSchema),
-    bulkResetHandler,
+  "/bulk-reset",
+  requirePerm("forecast:adjust"),
+  validate("json", RequestForecastBulkResetSchema),
+  bulkResetHandler,
 );
 forecastRoute.delete(
-    "/reset/:fg_id",
-    requirePerm("forecast:adjust"),
-    validate("param", ParamForecastSchema),
-    validate("query", QueryForecastSchema.pick({ month: true, year: true }).required({ month: true, year: true })),
-    resetHandler,
+  "/reset/:fg_id",
+  requirePerm("forecast:adjust"),
+  validate("param", ParamForecastSchema),
+  validate(
+    "query",
+    QueryForecastSchema.pick({ month: true, year: true }).required({
+      month: true,
+      year: true,
+    }),
+  ),
+  resetHandler,
 );
 ```
 
@@ -188,14 +214,19 @@ clients drop it).
 
 ```ts
 export const bulkResetHandler = async (c: Context) => {
-    const body = getValidated<RequestForecastBulkResetDTO>(c, "json");
-    const actorEmail = (c.get("user") as RequestUser).email;
-    const result = await forecastService.bulkReset(body.fg_ids, body.month, body.year);
-    await logActivity(
-        c, "DELETE",
-        `Forecast Bulk Reset: ${body.fg_ids.length} FG diminta, ${result.forecast} forecast + ${result.safety_stock} safety-stock terhapus, ${result.skipped_count} dilewati (finalized)`,
-    );
-    return sendSuccess(c, result, 200);
+  const body = getValidated<RequestForecastBulkResetDTO>(c, "json");
+  const actorEmail = (c.get("user") as RequestUser).email;
+  const result = await forecastService.bulkReset(
+    body.fg_ids,
+    body.month,
+    body.year,
+  );
+  await logActivity(
+    c,
+    "DELETE",
+    `Forecast Bulk Reset: ${body.fg_ids.length} FG diminta, ${result.forecast} forecast + ${result.safety_stock} safety-stock terhapus, ${result.skipped_count} dilewati (finalized)`,
+  );
+  return sendSuccess(c, result, 200);
 };
 ```
 
@@ -224,36 +255,51 @@ imported directly from `@erp/shared/forecast/forecast.schema`, per F005.
 ### Service (`forecast.service.ts`)
 
 ```ts
-export const bulkReset = (body: RequestForecastBulkResetDTO): Promise<ResponseForecastResetDTO> =>
-    apiFetch<ResponseForecastResetDTO>(`${BASE}/bulk-reset`, { method: "PATCH", json: body });
+export const bulkReset = (
+  body: RequestForecastBulkResetDTO,
+): Promise<ResponseForecastResetDTO> =>
+  apiFetch<ResponseForecastResetDTO>(`${BASE}/bulk-reset`, {
+    method: "PATCH",
+    json: body,
+  });
 
 export const resetByFg = (
-    fg_id: string, params: Required<Pick<QueryForecastDTO, "month" | "year">>,
+  fg_id: string,
+  params: Required<Pick<QueryForecastDTO, "month" | "year">>,
 ): Promise<ResponseForecastResetDTO> =>
-    apiFetch<ResponseForecastResetDTO>(`${BASE}/reset/${fg_id}`, { method: "DELETE", searchParams: toParams(params) });
+  apiFetch<ResponseForecastResetDTO>(`${BASE}/reset/${fg_id}`, {
+    method: "DELETE",
+    searchParams: toParams(params),
+  });
 ```
 
 ### Hook (`use.forecast.ts`)
 
 ```ts
 export function useActionBulkResetForecast() {
-    const setNotif = useSetAtom(notificationAtom);
-    const setError = useSetAtom(errorAtom);
-    const invalidate = useInvalidateForecast();
-    return useMutation<ResponseForecastResetDTO, ApiClientError, RequestForecastBulkResetDTO>({
-        mutationKey: ["forecast", "bulk-reset"],
-        mutationFn: (body) => forecastService.bulkReset(body),
-        onSuccess: (data) => {
-            setNotif({
-                title: "Bulk Reset",
-                message: data.skipped_count > 0
-                    ? `${data.forecast} forecast direset, ${data.skipped_count} FG dilewati (sudah finalized)`
-                    : `${data.forecast} forecast direset`,
-            });
-            invalidate();
-        },
-        onError: (err) => setError({ message: err.message || "Gagal bulk reset forecast" }),
-    });
+  const setNotif = useSetAtom(notificationAtom);
+  const setError = useSetAtom(errorAtom);
+  const invalidate = useInvalidateForecast();
+  return useMutation<
+    ResponseForecastResetDTO,
+    ApiClientError,
+    RequestForecastBulkResetDTO
+  >({
+    mutationKey: ["forecast", "bulk-reset"],
+    mutationFn: (body) => forecastService.bulkReset(body),
+    onSuccess: (data) => {
+      setNotif({
+        title: "Bulk Reset",
+        message:
+          data.skipped_count > 0
+            ? `${data.forecast} forecast direset, ${data.skipped_count} FG dilewati (sudah finalized)`
+            : `${data.forecast} forecast direset`,
+      });
+      invalidate();
+    },
+    onError: (err) =>
+      setError({ message: err.message || "Gagal bulk reset forecast" }),
+  });
 }
 ```
 
@@ -302,6 +348,7 @@ export function useActionBulkResetForecast() {
 ## Testing
 
 ### Backend
+
 - Unit (`forecast.service.test.ts`): `bulkReset` — active period deleted,
   future period deleted, past period untouched, `FINALIZED` untouched,
   `skipped_count` correct when some FGs are all-finalized; `resetByFg` and
@@ -311,6 +358,7 @@ export function useActionBulkResetForecast() {
   422 on `fg_ids.length` 0 and 501, 403 without `forecast:adjust`.
 
 ### Frontend
+
 - `forecast-list.test.tsx`: select 2 rows → "Bulk Reset (2)" button appears →
   confirm → `useActionBulkResetForecast().mutate` called with the right
   `fg_ids`/`month`/`year`; selection clears after success.
@@ -320,38 +368,38 @@ export function useActionBulkResetForecast() {
 
 ## SOP Compliance — Backend
 
-| Rule (ID) | Applies? | How the design satisfies it |
-|-----------|----------|-----------------------------|
-| Schema in `@erp/shared` only — BE re-exports (R005 / CS1) | yes | `RequestForecastBulkResetSchema` added to `packages/shared/src/forecast/forecast.schema.ts`; `apps/api/.../forecast.schema.ts` stays a pure re-export, no local `z.object`. |
-| Schema 4-pair + Iron Law (R005) | yes | New pair follows the existing `RequestForecastSettingSchema` precedent for a sub-action with its own shape (array + period), not a `.pick()` of the base resource — not a "RequestCreateX" derivative, so no Iron Law conflict. |
-| Mutation handler logActivity (R002) | yes | `bulkResetHandler` calls `logActivity(c, "DELETE", ...)` with FG count + result counts. |
-| ≥2 mutations → $transaction (R003) | yes | `bulkReset` wraps `deleteMany`(Forecast) + `deleteMany`(FGSafetyStock) + the pre-delete `findMany` in one interactive `$transaction`. |
-| Single mutation try/catch (R007) | N/A | `deleteMany` doesn't throw P2025 (unlike `update`/`delete` on a unique key) — no not-found case to map. |
-| ApiResponse not c.json (R004) | yes | `bulkResetHandler` returns `sendSuccess(c, result, 200)`. |
-| Route default export (R006) | yes | No change to the file's `export default forecastRoute` — new route added to the existing instance. |
-| DB-isolation — only service touches prisma (D1) | yes | `bulkReset` lives in `forecast.service.ts`; controller/route never import `config/prisma`. |
-| Layer direction / naming / cycles (L1-L3, N1/N2, B1, C1, C2, S1) | yes | New code added to existing `forecast.{schema,service,controller,route}.ts` files only — no new files, no new cross-feature import. |
-| Index design (backend-database) | yes | No new column/index needed — existing `@@unique([fg_id,month,year])` + `@@index([status,year,month])` already cover the bulk delete's predicate; reasoned from the already-EXPLAIN-ANALYZE'd Task 13b pass on the same table. |
-| Raw SQL safety (backend-service §B) | N/A | No raw SQL — `deleteMany`/`findMany` via Prisma fluent API only. |
-| HTTP status codes (backend-controller-routes) | yes | 200 (mutation on existing resource, not a create) — matches `resetHandler`/`deleteByPeriodHandler` today; 422 via `validate` middleware on schema violation; 403 via `requirePerm`. |
-| Type safety — no any, Record<string, any>, bare Function (R001) | yes | `bulkReset` typed `Promise<ResponseForecastResetDTO>`; `resettablePeriod` typed `Prisma.ForecastWhereInput`; no `any`/`unknown` in signatures. |
-| Testing — unit + integration (backend-testing) | yes | See Testing section — unit scope-boundary tests + integration route test (200/422/403). |
-| Import pipeline (backend-import-pipeline) | N/A | Synchronous bulk delete, not a file import — no BullMQ/Redis lock needed (bounded at 500 ids × ≤12 periods, sub-second `deleteMany`). |
-| Export CSV (backend-export-csv) | N/A | Not an export endpoint. |
+| Rule (ID)                                                        | Applies? | How the design satisfies it                                                                                                                                                                                                     |
+| ---------------------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Schema in `@erp/shared` only — BE re-exports (R005 / CS1)        | yes      | `RequestForecastBulkResetSchema` added to `packages/shared/src/forecast/forecast.schema.ts`; `apps/api/.../forecast.schema.ts` stays a pure re-export, no local `z.object`.                                                     |
+| Schema 4-pair + Iron Law (R005)                                  | yes      | New pair follows the existing `RequestForecastSettingSchema` precedent for a sub-action with its own shape (array + period), not a `.pick()` of the base resource — not a "RequestCreateX" derivative, so no Iron Law conflict. |
+| Mutation handler logActivity (R002)                              | yes      | `bulkResetHandler` calls `logActivity(c, "DELETE", ...)` with FG count + result counts.                                                                                                                                         |
+| ≥2 mutations → $transaction (R003)                               | yes      | `bulkReset` wraps `deleteMany`(Forecast) + `deleteMany`(FGSafetyStock) + the pre-delete `findMany` in one interactive `$transaction`.                                                                                           |
+| Single mutation try/catch (R007)                                 | N/A      | `deleteMany` doesn't throw P2025 (unlike `update`/`delete` on a unique key) — no not-found case to map.                                                                                                                         |
+| ApiResponse not c.json (R004)                                    | yes      | `bulkResetHandler` returns `sendSuccess(c, result, 200)`.                                                                                                                                                                       |
+| Route default export (R006)                                      | yes      | No change to the file's `export default forecastRoute` — new route added to the existing instance.                                                                                                                              |
+| DB-isolation — only service touches prisma (D1)                  | yes      | `bulkReset` lives in `forecast.service.ts`; controller/route never import `config/prisma`.                                                                                                                                      |
+| Layer direction / naming / cycles (L1-L3, N1/N2, B1, C1, C2, S1) | yes      | New code added to existing `forecast.{schema,service,controller,route}.ts` files only — no new files, no new cross-feature import.                                                                                              |
+| Index design (backend-database)                                  | yes      | No new column/index needed — existing `@@unique([fg_id,month,year])` + `@@index([status,year,month])` already cover the bulk delete's predicate; reasoned from the already-EXPLAIN-ANALYZE'd Task 13b pass on the same table.   |
+| Raw SQL safety (backend-service §B)                              | N/A      | No raw SQL — `deleteMany`/`findMany` via Prisma fluent API only.                                                                                                                                                                |
+| HTTP status codes (backend-controller-routes)                    | yes      | 200 (mutation on existing resource, not a create) — matches `resetHandler`/`deleteByPeriodHandler` today; 422 via `validate` middleware on schema violation; 403 via `requirePerm`.                                             |
+| Type safety — no any, Record<string, any>, bare Function (R001)  | yes      | `bulkReset` typed `Promise<ResponseForecastResetDTO>`; `resettablePeriod` typed `Prisma.ForecastWhereInput`; no `any`/`unknown` in signatures.                                                                                  |
+| Testing — unit + integration (backend-testing)                   | yes      | See Testing section — unit scope-boundary tests + integration route test (200/422/403).                                                                                                                                         |
+| Import pipeline (backend-import-pipeline)                        | N/A      | Synchronous bulk delete, not a file import — no BullMQ/Redis lock needed (bounded at 500 ids × ≤12 periods, sub-second `deleteMany`).                                                                                           |
+| Export CSV (backend-export-csv)                                  | N/A      | Not an export endpoint.                                                                                                                                                                                                         |
 
 ## SOP Compliance — Frontend
 
-| Rule (ID) | Applies? | How the design satisfies it |
-|-----------|----------|-----------------------------|
-| Type safety — no any, as any, Record<string, any>, bare Function (F001) | yes | `bulkReset`/`useActionBulkResetForecast` fully typed against `RequestForecastBulkResetDTO`/`ResponseForecastResetDTO`; no `any` introduced. |
-| Return type `unknown` — use specific DTO (F006) | yes | `forecastService.bulkReset` returns `Promise<ResponseForecastResetDTO>`, not `Promise<unknown>`. |
-| Mutation-hook naming (F002) | yes | `useActionBulkResetForecast` — `useAction*` prefix, matches `useActionResetForecast` sibling. |
-| Component ≤400 lines (F003, advisory) | yes | New `BulkResetConfirmDialog` is a small, single-purpose dialog (~40 lines, mirrors `ResetConfirmDialog`); `ForecastList`/`columns.tsx` additions are a few lines each, not a rewrite. |
-| useMutation explicit generic (F004) | yes | `useMutation<ResponseForecastResetDTO, ApiClientError, RequestForecastBulkResetDTO>({...})`. |
-| No schema mirror — import from @erp/shared (F005, BLOCKING) | yes | No local `z.object` — `RequestForecastBulkResetDTO`/`ResponseForecastResetDTO` imported directly from `@erp/shared/forecast/forecast.schema`. |
-| No cross-feature .service.ts import (FS1) | yes | `bulkReset`/hook stay inside `features/forecast/`; no import from another feature's service. |
-| Layer direction (FL1-FL3) | yes | `forecast.service.ts` (service) → `use.forecast.ts` (hooks) → `components/*` (UI) — no upward import. |
-| Leaf-prefix naming (FN1) | yes | `bulk-reset-confirm-dialog.tsx` under `features/forecast/components/` — no dotted-compound repeating `forecast`. |
+| Rule (ID)                                                               | Applies? | How the design satisfies it                                                                                                                                                           |
+| ----------------------------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Type safety — no any, as any, Record<string, any>, bare Function (F001) | yes      | `bulkReset`/`useActionBulkResetForecast` fully typed against `RequestForecastBulkResetDTO`/`ResponseForecastResetDTO`; no `any` introduced.                                           |
+| Return type `unknown` — use specific DTO (F006)                         | yes      | `forecastService.bulkReset` returns `Promise<ResponseForecastResetDTO>`, not `Promise<unknown>`.                                                                                      |
+| Mutation-hook naming (F002)                                             | yes      | `useActionBulkResetForecast` — `useAction*` prefix, matches `useActionResetForecast` sibling.                                                                                         |
+| Component ≤400 lines (F003, advisory)                                   | yes      | New `BulkResetConfirmDialog` is a small, single-purpose dialog (~40 lines, mirrors `ResetConfirmDialog`); `ForecastList`/`columns.tsx` additions are a few lines each, not a rewrite. |
+| useMutation explicit generic (F004)                                     | yes      | `useMutation<ResponseForecastResetDTO, ApiClientError, RequestForecastBulkResetDTO>({...})`.                                                                                          |
+| No schema mirror — import from @erp/shared (F005, BLOCKING)             | yes      | No local `z.object` — `RequestForecastBulkResetDTO`/`ResponseForecastResetDTO` imported directly from `@erp/shared/forecast/forecast.schema`.                                         |
+| No cross-feature .service.ts import (FS1)                               | yes      | `bulkReset`/hook stay inside `features/forecast/`; no import from another feature's service.                                                                                          |
+| Layer direction (FL1-FL3)                                               | yes      | `forecast.service.ts` (service) → `use.forecast.ts` (hooks) → `components/*` (UI) — no upward import.                                                                                 |
+| Leaf-prefix naming (FN1)                                                | yes      | `bulk-reset-confirm-dialog.tsx` under `features/forecast/components/` — no dotted-compound repeating `forecast`.                                                                      |
 
 ## Open items for the plan
 
@@ -373,7 +421,7 @@ A `backend-code-review` pass on the shipped module (commit `ba6f0f5`) flagged
 `actorEmail` on both functions as dead — neither body ever reads it, both are
 hard deletes with no `updated_by`/audit column to write it to. "Signature
 parity with every other mutation in this file" was the original justification,
-but every *other* mutation in `forecast.service.ts` actually writes
+but every _other_ mutation in `forecast.service.ts` actually writes
 `actorEmail` into `updated_by`; these two never did, so the parity argument
 doesn't hold up under review. `actorEmail` is now removed from both
 signatures; the controller no longer extracts it for these two call sites
@@ -392,9 +440,11 @@ This addendum supersedes both the original proposal and the 2026-07-29
   The bulk route validates an inline derivative:
 
 ```ts
-RequestForecastSchema
-  .pick({ fg_slugs: true, month: true, year: true })
-  .required({ fg_slugs: true, month: true, year: true })
+RequestForecastSchema.pick({
+  fg_slugs: true,
+  month: true,
+  year: true,
+}).required({ fg_slugs: true, month: true, year: true });
 ```
 
 - There is no exported `RequestForecastBulkResetSchema` or

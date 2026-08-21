@@ -27,30 +27,32 @@
 
 ## File Map
 
-| File | Action | Responsibility |
-|---|---|---|
-| `prisma/schema.prisma` | Modify | Add `RawMaterial`, `RawMatCategories`, `SupplierMaterial` models; add relations to `Unit` and `Supplier` |
-| `prisma/migrations/.../migration.sql` | Create (auto) | `inventory_rm_init` migration |
-| `src/lib/permissions.ts` | Modify | Add `RM_READ`, `RM_WRITE`, `RM_DELETE` to `INVENTORY` |
-| `src/lib/get-or-create.ts` | Modify | Add `getOrCreateRMCategory` |
-| `src/modules/application/inventory/rm/rm.schema.ts` | Create | All 4 Zod schema pairs + DTO types |
-| `src/modules/application/inventory/rm/rm.service.ts` | Create | All business logic, DB access, error mapping |
-| `src/modules/application/inventory/rm/rm.controller.ts` | Create | Thin HTTP handlers, `logActivity` calls |
-| `src/modules/application/inventory/rm/rm.route.ts` | Create | Hono routes, `requirePerm`, `validate` middleware |
-| `src/modules/application/inventory/inventory.route.ts` | Modify | Register `/rm` sub-route |
-| `src/test/inventory/rm/rm.service.test.ts` | Create | Real-DB unit tests for all service functions |
-| `src/test/inventory/rm/rm.routes.test.ts` | Create | Integration tests for all 8 endpoints |
+| File                                                    | Action        | Responsibility                                                                                           |
+| ------------------------------------------------------- | ------------- | -------------------------------------------------------------------------------------------------------- |
+| `prisma/schema.prisma`                                  | Modify        | Add `RawMaterial`, `RawMatCategories`, `SupplierMaterial` models; add relations to `Unit` and `Supplier` |
+| `prisma/migrations/.../migration.sql`                   | Create (auto) | `inventory_rm_init` migration                                                                            |
+| `src/lib/permissions.ts`                                | Modify        | Add `RM_READ`, `RM_WRITE`, `RM_DELETE` to `INVENTORY`                                                    |
+| `src/lib/get-or-create.ts`                              | Modify        | Add `getOrCreateRMCategory`                                                                              |
+| `src/modules/application/inventory/rm/rm.schema.ts`     | Create        | All 4 Zod schema pairs + DTO types                                                                       |
+| `src/modules/application/inventory/rm/rm.service.ts`    | Create        | All business logic, DB access, error mapping                                                             |
+| `src/modules/application/inventory/rm/rm.controller.ts` | Create        | Thin HTTP handlers, `logActivity` calls                                                                  |
+| `src/modules/application/inventory/rm/rm.route.ts`      | Create        | Hono routes, `requirePerm`, `validate` middleware                                                        |
+| `src/modules/application/inventory/inventory.route.ts`  | Modify        | Register `/rm` sub-route                                                                                 |
+| `src/test/inventory/rm/rm.service.test.ts`              | Create        | Real-DB unit tests for all service functions                                                             |
+| `src/test/inventory/rm/rm.routes.test.ts`               | Create        | Integration tests for all 8 endpoints                                                                    |
 
 ---
 
 ## Task 1: Prisma Models + Migration + Permissions + get-or-create
 
 **Files:**
+
 - Modify: `prisma/schema.prisma`
 - Modify: `src/lib/permissions.ts`
 - Modify: `src/lib/get-or-create.ts`
 
 **Interfaces:**
+
 - Produces: `RawMaterial`, `RawMatCategories`, `SupplierMaterial` Prisma models; `getOrCreateRMCategory(tx, name)`; permission keys `inventory:rm:read/write/delete`
 
 - [ ] **Step 1: Add models to `prisma/schema.prisma`**
@@ -164,7 +166,7 @@ export const getOrCreateRMCategory = async (
 ): Promise<{ id: string }> => {
     const slug = normalizeSlug(name);
     return tx.rawMatCategories.upsert({
-        where:  { slug },
+        where: { slug },
         create: { slug, name },
         update: {},
     });
@@ -191,9 +193,11 @@ git commit -m "feat(rm): add Prisma models, migration, permissions, getOrCreateR
 ## Task 2: Zod Schema & DTO
 
 **Files:**
+
 - Create: `src/modules/application/inventory/rm/rm.schema.ts`
 
 **Interfaces:**
+
 - Produces: `SupplierRefSchema`, `RequestSupplierMaterialSchema`/`DTO`, `RequestRMSchema`/`DTO`, `ResponseSupplierMaterialSchema`, `ResponseRMSchema`/`DTO`, `QueryRMSchema`/`DTO`, `ParamRMSchema`/`DTO`, `RM_SORT_KEYS`
 
 - [ ] **Step 1: Create `src/modules/application/inventory/rm/rm.schema.ts`**
@@ -203,77 +207,97 @@ import { z } from "zod";
 import { SupplierSource, SupplierCurrency } from "@prisma/client";
 
 export const SupplierRefSchema = z.object({
-    name:      z.string().trim().min(1, "Nama supplier wajib diisi").max(100),
-    country:   z.string().trim().min(1, "Negara supplier wajib diisi").max(100),
-    source:    z.enum(SupplierSource).default("LOCAL"),
-    currency:  z.enum(SupplierCurrency).default("IDR"),
+    name: z.string().trim().min(1, "Nama supplier wajib diisi").max(100),
+    country: z.string().trim().min(1, "Negara supplier wajib diisi").max(100),
+    source: z.enum(SupplierSource).default("LOCAL"),
+    currency: z.enum(SupplierCurrency).default("IDR"),
     addresses: z.string().trim().nullable().optional(),
-    phone:     z.string().trim().max(20).nullable().optional(),
+    phone: z.string().trim().max(20).nullable().optional(),
 });
 
 export const RequestSupplierMaterialSchema = z
     .object({
         supplier_slug: z.string().trim().min(1).optional(),
-        supplier:      SupplierRefSchema.optional(),
-        unit_price:    z.coerce.number().min(0),
-        min_buy:       z.coerce.number().min(0).nullable().optional(),
-        lead_time:     z.coerce.number().int().positive().nullable().optional(),
-        is_preferred:  z.boolean().default(false),
+        supplier: SupplierRefSchema.optional(),
+        unit_price: z.number().min(0),
+        min_buy: z.number().min(0).nullable().optional(),
+        lead_time: z.number().int().positive().nullable().optional(),
+        is_preferred: z.boolean().default(false),
     })
     .refine((v) => v.supplier_slug != null || v.supplier != null, {
-        message: "Tiap entry butuh `supplier_slug` (existing) atau objek `supplier` (inline-create)",
+        message:
+            "Tiap entry butuh `supplier_slug` (existing) atau objek `supplier` (inline-create)",
     });
-export type RequestSupplierMaterialDTO = z.input<typeof RequestSupplierMaterialSchema>;
+export type RequestSupplierMaterialDTO = z.input<
+    typeof RequestSupplierMaterialSchema
+>;
 
 export const RequestRMSchema = z.object({
-    barcode:          z.string().trim().max(50, "Barcode tidak boleh lebih dari 50 karakter").nullable().optional(),
-    name:             z.string().trim().min(1, "Nama material wajib diisi").max(255, "Nama material tidak boleh lebih dari 255 karakter"),
-    min_stock:        z.coerce.number().min(0).nullable().optional(),
-    unit:             z.string().trim().min(1, "Unit tidak boleh kosong"),
+    barcode: z
+        .string()
+        .trim()
+        .max(50, "Barcode tidak boleh lebih dari 50 karakter")
+        .nullable()
+        .optional(),
+    name: z
+        .string()
+        .trim()
+        .min(1, "Nama material wajib diisi")
+        .max(255, "Nama material tidak boleh lebih dari 255 karakter"),
+    min_stock: z.number().min(0).nullable().optional(),
+    unit: z.string().trim().min(1, "Unit tidak boleh kosong"),
     raw_mat_category: z.string().trim().optional(),
-    suppliers:        z.array(RequestSupplierMaterialSchema).optional(),
+    suppliers: z.array(RequestSupplierMaterialSchema).optional(),
 });
 export type RequestRMDTO = z.input<typeof RequestRMSchema>;
 
 export const ResponseSupplierMaterialSchema = z.object({
-    supplier_slug:     z.string(),
-    supplier_name:     z.string(),
-    supplier_country:  z.string().nullable(),
-    supplier_source:   z.enum(SupplierSource),
+    supplier_slug: z.string(),
+    supplier_name: z.string(),
+    supplier_country: z.string().nullable(),
+    supplier_source: z.enum(SupplierSource),
     supplier_currency: z.enum(SupplierCurrency),
-    unit_price:        z.number(),
-    min_buy:           z.number().nullable(),
-    lead_time:         z.number().nullable(),
-    is_preferred:      z.boolean(),
+    unit_price: z.number(),
+    min_buy: z.number().nullable(),
+    lead_time: z.number().nullable(),
+    is_preferred: z.boolean(),
 });
 
 export const ResponseRMSchema = z.object({
-    slug:             z.string(),
-    barcode:          z.string().nullable(),
-    name:             z.string(),
-    min_stock:        z.number().nullable(),
-    unit:             z.string().nullable(),
-    raw_mat_category: z.object({ slug: z.string(), name: z.string() }).nullable(),
-    suppliers:        z.array(ResponseSupplierMaterialSchema).default([]),
-    updated_by:       z.string().nullable(),
-    created_at:       z.coerce.date(),
-    updated_at:       z.coerce.date().nullable(),
-    deleted_at:       z.coerce.date().nullable(),
+    slug: z.string(),
+    barcode: z.string().nullable(),
+    name: z.string(),
+    min_stock: z.number().nullable(),
+    unit: z.string().nullable(),
+    raw_mat_category: z
+        .object({ slug: z.string(), name: z.string() })
+        .nullable(),
+    suppliers: z.array(ResponseSupplierMaterialSchema).default([]),
+    updated_by: z.string().nullable(),
+    created_at: z.date(),
+    updated_at: z.date().nullable(),
+    deleted_at: z.date().nullable(),
 });
 export type ResponseRMDTO = z.infer<typeof ResponseRMSchema>;
 
-export const RM_SORT_KEYS = ["barcode", "name", "updated_at", "created_at", "category"] as const;
+export const RM_SORT_KEYS = [
+    "barcode",
+    "name",
+    "updated_at",
+    "created_at",
+    "category",
+] as const;
 
 export const QueryRMSchema = z.object({
     category_slug: z.string().trim().optional(),
-    unit_slug:     z.string().trim().optional(),
+    unit_slug: z.string().trim().optional(),
     supplier_slug: z.string().trim().optional(),
-    trash:         z.coerce.boolean().default(false).optional(),
-    page:          z.coerce.number().int().positive().default(1).optional(),
-    take:          z.coerce.number().int().positive().max(100).default(25).optional(),
-    search:        z.string().trim().optional(),
-    sortBy:        z.enum(RM_SORT_KEYS).default("updated_at").optional(),
-    sortOrder:     z.enum(["asc", "desc"]).default("desc").optional(),
+    trash: z.boolean().default(false).optional(),
+    page: z.number().int().positive().default(1).optional(),
+    take: z.number().int().positive().max(100).default(25).optional(),
+    search: z.string().trim().optional(),
+    sortBy: z.enum(RM_SORT_KEYS).default("updated_at").optional(),
+    sortOrder: z.enum(["asc", "desc"]).default("desc").optional(),
 });
 export type QueryRMDTO = z.input<typeof QueryRMSchema>;
 
@@ -303,10 +327,12 @@ git commit -m "feat(rm): add Zod schema and DTO pairs"
 ## Task 3: Service — Read Operations (list + detail)
 
 **Files:**
+
 - Create: `src/modules/application/inventory/rm/rm.service.ts` (partial — list + detail + helpers)
 - Create: `src/test/inventory/rm/rm.service.test.ts` (partial — list + detail tests)
 
 **Interfaces:**
+
 - Consumes: `QueryRMDTO`, `ResponseRMDTO` from `rm.schema.ts`; `GetPagination` from `lib/utils/pagination.ts`; `PaginatedResponse` from `types/index.ts`
 - Produces: `list(query)`, `detail(slug)`, private helpers `buildRMWhere`, `buildRMOrderBy`, `mapResponse`, `RM_INCLUDE`
 
@@ -320,16 +346,24 @@ import * as rmService from "../../../modules/application/inventory/rm/rm.service
 const ACTOR = "rm.test@test.local";
 
 const BASE_RM = {
-    name:             "RM-TEST-Patchouli Oil",
-    unit:             "RM-Unit-KG",
+    name: "RM-TEST-Patchouli Oil",
+    unit: "RM-Unit-KG",
     raw_mat_category: "RM-Cat-Fragrance",
 };
 
 async function cleanupRM() {
-    await prisma.rawMaterial.deleteMany({ where: { name: { startsWith: "RM-TEST-" } } });
-    await prisma.rawMatCategories.deleteMany({ where: { name: { startsWith: "RM-Cat-" } } });
-    await prisma.supplier.deleteMany({ where: { name: { startsWith: "RM-Supp-" } } });
-    await prisma.unit.deleteMany({ where: { name: { startsWith: "RM-Unit-" } } });
+    await prisma.rawMaterial.deleteMany({
+        where: { name: { startsWith: "RM-TEST-" } },
+    });
+    await prisma.rawMatCategories.deleteMany({
+        where: { name: { startsWith: "RM-Cat-" } },
+    });
+    await prisma.supplier.deleteMany({
+        where: { name: { startsWith: "RM-Supp-" } },
+    });
+    await prisma.unit.deleteMany({
+        where: { name: { startsWith: "RM-Unit-" } },
+    });
 }
 
 beforeEach(cleanupRM);
@@ -362,14 +396,23 @@ describe("rmService.list", () => {
 
     test("filter by category_slug", async () => {
         const rm = await rmService.create(BASE_RM, ACTOR);
-        const result = await rmService.list({ category_slug: "rm-cat-fragrance" });
+        const result = await rmService.list({
+            category_slug: "rm-cat-fragrance",
+        });
         expect(result.items.find((i) => i.slug === rm.slug)).toBeDefined();
-        const resultOther = await rmService.list({ category_slug: "rm-cat-nonexistent" });
-        expect(resultOther.items.find((i) => i.slug === rm.slug)).toBeUndefined();
+        const resultOther = await rmService.list({
+            category_slug: "rm-cat-nonexistent",
+        });
+        expect(
+            resultOther.items.find((i) => i.slug === rm.slug),
+        ).toBeUndefined();
     });
 
     test("Decimal fields returned as number", async () => {
-        const rm = await rmService.create({ ...BASE_RM, min_stock: 10.5 }, ACTOR);
+        const rm = await rmService.create(
+            { ...BASE_RM, min_stock: 10.5 },
+            ACTOR,
+        );
         const result = await rmService.list({});
         const found = result.items.find((i) => i.slug === rm.slug)!;
         expect(typeof found.min_stock).toBe("number");
@@ -389,7 +432,9 @@ describe("rmService.detail", () => {
     });
 
     test("throws 404 for unknown slug", async () => {
-        await expect(rmService.detail("slug-does-not-exist-999")).rejects.toMatchObject({
+        await expect(
+            rmService.detail("slug-does-not-exist-999"),
+        ).rejects.toMatchObject({
             statusCode: 404,
         });
     });
@@ -410,12 +455,23 @@ Expected: errors like `"Cannot find module"` or `"rmService.create is not a func
 import prisma from "../../../../config/prisma.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
 import { normalizeSlug } from "../../../../lib/utils/normalize-slug.js";
-import { getOrCreateUnit, getOrCreateRMCategory } from "../../../../lib/get-or-create.js";
+import {
+    getOrCreateUnit,
+    getOrCreateRMCategory,
+} from "../../../../lib/get-or-create.js";
 import { BadRequestError, NotFoundError } from "../../../../lib/errors.js";
-import { isPrismaUniqueError, isPrismaNotFoundError } from "../../../../lib/prisma-errors.js";
+import {
+    isPrismaUniqueError,
+    isPrismaNotFoundError,
+} from "../../../../lib/prisma-errors.js";
 import type { Prisma } from "@prisma/client";
 import type { PaginatedResponse } from "../../../../types/index.js";
-import type { RequestRMDTO, ResponseRMDTO, QueryRMDTO, RequestSupplierMaterialDTO } from "./rm.schema.js";
+import type {
+    RequestRMDTO,
+    ResponseRMDTO,
+    QueryRMDTO,
+    RequestSupplierMaterialDTO,
+} from "./rm.schema.js";
 
 const RM_INCLUDE = {
     unit: true,
@@ -423,27 +479,29 @@ const RM_INCLUDE = {
     supplier_materials: { include: { supplier: true } },
 } as const;
 
-type RMWithRelations = Prisma.RawMaterialGetPayload<{ include: typeof RM_INCLUDE }>;
+type RMWithRelations = Prisma.RawMaterialGetPayload<{
+    include: typeof RM_INCLUDE;
+}>;
 
 const mapResponse = (row: RMWithRelations): ResponseRMDTO => ({
-    slug:             row.slug,
-    barcode:          row.barcode,
-    name:             row.name,
-    min_stock:        row.min_stock != null ? Number(row.min_stock) : null,
-    unit:             row.unit?.name ?? null,
+    slug: row.slug,
+    barcode: row.barcode,
+    name: row.name,
+    min_stock: row.min_stock != null ? Number(row.min_stock) : null,
+    unit: row.unit?.name ?? null,
     raw_mat_category: row.raw_mat_category
         ? { slug: row.raw_mat_category.slug, name: row.raw_mat_category.name }
         : null,
     suppliers: row.supplier_materials.map((sm) => ({
-        supplier_slug:     sm.supplier.slug,
-        supplier_name:     sm.supplier.name,
-        supplier_country:  sm.supplier.country,
-        supplier_source:   sm.supplier.source,
+        supplier_slug: sm.supplier.slug,
+        supplier_name: sm.supplier.name,
+        supplier_country: sm.supplier.country,
+        supplier_source: sm.supplier.source,
         supplier_currency: sm.supplier.currency,
-        unit_price:        Number(sm.unit_price),
-        min_buy:           sm.min_buy != null ? Number(sm.min_buy) : null,
-        lead_time:         sm.lead_time,
-        is_preferred:      sm.is_preferred,
+        unit_price: Number(sm.unit_price),
+        min_buy: sm.min_buy != null ? Number(sm.min_buy) : null,
+        lead_time: sm.lead_time,
+        is_preferred: sm.is_preferred,
     })),
     updated_by: row.updated_by,
     created_at: row.created_at,
@@ -453,28 +511,56 @@ const mapResponse = (row: RMWithRelations): ResponseRMDTO => ({
 
 const buildRMWhere = (query: QueryRMDTO): Prisma.RawMaterialWhereInput => ({
     deleted_at: query.trash ? { not: null } : null,
-    ...(query.category_slug && { raw_mat_category: { slug: query.category_slug } }),
-    ...(query.unit_slug     && { unit: { slug: query.unit_slug } }),
-    ...(query.supplier_slug && { supplier_materials: { some: { supplier: { slug: query.supplier_slug } } } }),
+    ...(query.category_slug && {
+        raw_mat_category: { slug: query.category_slug },
+    }),
+    ...(query.unit_slug && { unit: { slug: query.unit_slug } }),
+    ...(query.supplier_slug && {
+        supplier_materials: {
+            some: { supplier: { slug: query.supplier_slug } },
+        },
+    }),
     ...(query.search && {
         OR: [
-            { name:    { contains: query.search, mode: "insensitive" } },
+            { name: { contains: query.search, mode: "insensitive" } },
             { barcode: { startsWith: query.search, mode: "insensitive" } },
-            { unit:    { name: { contains: query.search, mode: "insensitive" } } },
-            { raw_mat_category: { name: { contains: query.search, mode: "insensitive" } } },
-            { supplier_materials: { some: { supplier: { name: { contains: query.search, mode: "insensitive" } } } } },
+            { unit: { name: { contains: query.search, mode: "insensitive" } } },
+            {
+                raw_mat_category: {
+                    name: { contains: query.search, mode: "insensitive" },
+                },
+            },
+            {
+                supplier_materials: {
+                    some: {
+                        supplier: {
+                            name: {
+                                contains: query.search,
+                                mode: "insensitive",
+                            },
+                        },
+                    },
+                },
+            },
         ],
     }),
 });
 
-const buildRMOrderBy = (query: QueryRMDTO): Prisma.RawMaterialOrderByWithRelationInput => {
+const buildRMOrderBy = (
+    query: QueryRMDTO,
+): Prisma.RawMaterialOrderByWithRelationInput => {
     const dir = query.sortOrder ?? "desc";
     switch (query.sortBy) {
-        case "category":   return { raw_mat_category: { name: dir } };
-        case "barcode":    return { barcode: dir };
-        case "name":       return { name: dir };
-        case "created_at": return { created_at: dir };
-        default:           return { updated_at: dir };
+        case "category":
+            return { raw_mat_category: { name: dir } };
+        case "barcode":
+            return { barcode: dir };
+        case "name":
+            return { name: dir };
+        case "created_at":
+            return { created_at: dir };
+        default:
+            return { updated_at: dir };
     }
 };
 
@@ -483,19 +569,28 @@ const buildRMOrderBy = (query: QueryRMDTO): Prisma.RawMaterialOrderByWithRelatio
 export const list = async (
     query: QueryRMDTO,
 ): Promise<PaginatedResponse<ResponseRMDTO, QueryRMDTO>> => {
-    const { skip, take } = GetPagination(Number(query.page ?? 1), Number(query.take ?? 25));
-    const where   = buildRMWhere(query);
+    const { skip, take } = GetPagination(
+        Number(query.page ?? 1),
+        Number(query.take ?? 25),
+    );
+    const where = buildRMWhere(query);
     const orderBy = buildRMOrderBy(query);
 
     const [items, total] = await Promise.all([
-        prisma.rawMaterial.findMany({ where, skip, take, orderBy, include: RM_INCLUDE }),
+        prisma.rawMaterial.findMany({
+            where,
+            skip,
+            take,
+            orderBy,
+            include: RM_INCLUDE,
+        }),
         prisma.rawMaterial.count({ where }),
     ]);
 
     return {
         items: (items as RMWithRelations[]).map(mapResponse),
         total,
-        page:  Number(query.page ?? 1),
+        page: Number(query.page ?? 1),
         take,
         query,
     };
@@ -503,7 +598,7 @@ export const list = async (
 
 export const detail = async (slug: string): Promise<ResponseRMDTO> => {
     const rm = await prisma.rawMaterial.findFirst({
-        where:   { slug, deleted_at: null },
+        where: { slug, deleted_at: null },
         include: RM_INCLUDE,
     });
     if (!rm) throw new NotFoundError("Raw material tidak ditemukan");
@@ -533,10 +628,12 @@ git commit -m "feat(rm): add service read operations (list, detail) + tests"
 ## Task 4: Service — Create
 
 **Files:**
+
 - Modify: `src/modules/application/inventory/rm/rm.service.ts` (add `create` + private helpers)
 - Modify: `src/test/inventory/rm/rm.service.test.ts` (add create tests)
 
 **Interfaces:**
+
 - Consumes: `RequestRMDTO`, `getOrCreateUnit`, `getOrCreateRMCategory`, `SupplierRefSchema` shape
 - Produces: `create(data, actorEmail)`, private `generateRMSlug`, `getOrCreateSupplier`, `resolveSupplierBySlug`, `syncSuppliers`
 
@@ -563,8 +660,12 @@ describe("rmService.create", () => {
 
     test("inline-creates unit and category on first use", async () => {
         await rmService.create(BASE_RM, ACTOR);
-        const unit = await prisma.unit.findFirst({ where: { name: "RM-Unit-KG" } });
-        const cat  = await prisma.rawMatCategories.findFirst({ where: { name: "RM-Cat-Fragrance" } });
+        const unit = await prisma.unit.findFirst({
+            where: { name: "RM-Unit-KG" },
+        });
+        const cat = await prisma.rawMatCategories.findFirst({
+            where: { name: "RM-Cat-Fragrance" },
+        });
         expect(unit).not.toBeNull();
         expect(cat).not.toBeNull();
     });
@@ -572,65 +673,114 @@ describe("rmService.create", () => {
     test("reuses existing unit on second RM", async () => {
         await rmService.create(BASE_RM, ACTOR);
         await rmService.create({ ...BASE_RM, name: "RM-TEST-Rose Oil" }, ACTOR);
-        const units = await prisma.unit.findMany({ where: { name: "RM-Unit-KG" } });
+        const units = await prisma.unit.findMany({
+            where: { name: "RM-Unit-KG" },
+        });
         expect(units.length).toBe(1);
     });
 
     test("links existing supplier via supplier_slug", async () => {
         const supplier = await prisma.supplier.create({
-            data: { name: "RM-Supp-Alpha", slug: "rm-supp-alpha", country: "ID", source: "LOCAL", currency: "IDR" },
+            data: {
+                name: "RM-Supp-Alpha",
+                slug: "rm-supp-alpha",
+                country: "ID",
+                source: "LOCAL",
+                currency: "IDR",
+            },
         });
-        const result = await rmService.create({
-            ...BASE_RM,
-            suppliers: [{ supplier_slug: supplier.slug, unit_price: 50000 }],
-        }, ACTOR);
+        const result = await rmService.create(
+            {
+                ...BASE_RM,
+                suppliers: [
+                    { supplier_slug: supplier.slug, unit_price: 50000 },
+                ],
+            },
+            ACTOR,
+        );
         expect(result.suppliers[0].supplier_name).toBe("RM-Supp-Alpha");
         expect(result.suppliers[0].unit_price).toBe(50000);
     });
 
     test("inline-creates supplier via supplier object", async () => {
-        const result = await rmService.create({
-            ...BASE_RM,
-            suppliers: [{
-                supplier: { name: "RM-Supp-Beta", country: "SG", source: "IMPORT", currency: "SGD" },
-                unit_price: 75000,
-                is_preferred: true,
-            }],
-        }, ACTOR);
+        const result = await rmService.create(
+            {
+                ...BASE_RM,
+                suppliers: [
+                    {
+                        supplier: {
+                            name: "RM-Supp-Beta",
+                            country: "SG",
+                            source: "IMPORT",
+                            currency: "SGD",
+                        },
+                        unit_price: 75000,
+                        is_preferred: true,
+                    },
+                ],
+            },
+            ACTOR,
+        );
         expect(result.suppliers[0].supplier_name).toBe("RM-Supp-Beta");
         expect(result.suppliers[0].supplier_currency).toBe("SGD");
         expect(result.suppliers[0].is_preferred).toBe(true);
     });
 
     test("throws 400 on duplicate barcode", async () => {
-        await rmService.create({ ...BASE_RM, barcode: "RM-TEST-BC-001" }, ACTOR);
+        await rmService.create(
+            { ...BASE_RM, barcode: "RM-TEST-BC-001" },
+            ACTOR,
+        );
         await expect(
-            rmService.create({ ...BASE_RM, name: "RM-TEST-Other", barcode: "RM-TEST-BC-001" }, ACTOR),
+            rmService.create(
+                {
+                    ...BASE_RM,
+                    name: "RM-TEST-Other",
+                    barcode: "RM-TEST-BC-001",
+                },
+                ACTOR,
+            ),
         ).rejects.toMatchObject({ statusCode: 400 });
     });
 
     test("throws 404 when supplier_slug not found", async () => {
         await expect(
-            rmService.create({
-                ...BASE_RM,
-                suppliers: [{ supplier_slug: "nonexistent-supplier-999", unit_price: 100 }],
-            }, ACTOR),
+            rmService.create(
+                {
+                    ...BASE_RM,
+                    suppliers: [
+                        {
+                            supplier_slug: "nonexistent-supplier-999",
+                            unit_price: 100,
+                        },
+                    ],
+                },
+                ACTOR,
+            ),
         ).rejects.toMatchObject({ statusCode: 404 });
     });
 
     test("throws 400 when supplier_slug points to soft-deleted supplier", async () => {
         await prisma.supplier.create({
             data: {
-                name: "RM-Supp-Deleted", slug: "rm-supp-deleted",
-                country: "ID", source: "LOCAL", currency: "IDR",
+                name: "RM-Supp-Deleted",
+                slug: "rm-supp-deleted",
+                country: "ID",
+                source: "LOCAL",
+                currency: "IDR",
                 deleted_at: new Date(),
             },
         });
         await expect(
-            rmService.create({
-                ...BASE_RM,
-                suppliers: [{ supplier_slug: "rm-supp-deleted", unit_price: 100 }],
-            }, ACTOR),
+            rmService.create(
+                {
+                    ...BASE_RM,
+                    suppliers: [
+                        { supplier_slug: "rm-supp-deleted", unit_price: 100 },
+                    ],
+                },
+                ACTOR,
+            ),
         ).rejects.toMatchObject({ statusCode: 400 });
     });
 });
@@ -651,7 +801,10 @@ Add after the `buildRMOrderBy` function:
 ```ts
 // ─── Private helpers ──────────────────────────────────────────────────────────
 
-const generateRMSlug = async (tx: Prisma.TransactionClient, name: string): Promise<string> => {
+const generateRMSlug = async (
+    tx: Prisma.TransactionClient,
+    name: string,
+): Promise<string> => {
     const base = normalizeSlug(name);
     let slug = base;
     let counter = 2;
@@ -661,31 +814,46 @@ const generateRMSlug = async (tx: Prisma.TransactionClient, name: string): Promi
     return slug;
 };
 
-const resolveSupplierBySlug = async (tx: Prisma.TransactionClient, slug: string): Promise<number> => {
-    const supplier = await tx.supplier.findFirst({ where: { slug, deleted_at: null } });
+const resolveSupplierBySlug = async (
+    tx: Prisma.TransactionClient,
+    slug: string,
+): Promise<number> => {
+    const supplier = await tx.supplier.findFirst({
+        where: { slug, deleted_at: null },
+    });
     if (!supplier) throw new NotFoundError("Supplier tidak ditemukan");
     return supplier.id;
 };
 
 const getOrCreateSupplier = async (
     tx: Prisma.TransactionClient,
-    ref: { name: string; country: string; source?: string; currency?: string; addresses?: string | null; phone?: string | null },
+    ref: {
+        name: string;
+        country: string;
+        source?: string;
+        currency?: string;
+        addresses?: string | null;
+        phone?: string | null;
+    },
 ): Promise<number> => {
-    const slug   = normalizeSlug(ref.name);
+    const slug = normalizeSlug(ref.name);
     const result = await tx.supplier.upsert({
-        where:  { slug },
+        where: { slug },
         create: {
-            name: ref.name, slug,
-            country:   ref.country,
-            source:    (ref.source   as "LOCAL" | "IMPORT") ?? "LOCAL",
-            currency:  (ref.currency as "IDR" | "USD" | "CNY" | "EUR") ?? "IDR",
+            name: ref.name,
+            slug,
+            country: ref.country,
+            source: (ref.source as "LOCAL" | "IMPORT") ?? "LOCAL",
+            currency: (ref.currency as "IDR" | "USD" | "CNY" | "EUR") ?? "IDR",
             addresses: ref.addresses ?? null,
-            phone:     ref.phone     ?? null,
+            phone: ref.phone ?? null,
         },
         update: {},
     });
     if (result.deleted_at !== null) {
-        throw new BadRequestError("Supplier sudah dihapus, restore dulu via halaman Supplier");
+        throw new BadRequestError(
+            "Supplier sudah dihapus, restore dulu via halaman Supplier",
+        );
     }
     return result.id;
 };
@@ -705,26 +873,34 @@ const syncSuppliers = async (
         resolvedIds.push(supplierId);
 
         await tx.supplierMaterial.upsert({
-            where:  { supplier_id_raw_material_id: { supplier_id: supplierId, raw_material_id: rawMaterialId } },
+            where: {
+                supplier_id_raw_material_id: {
+                    supplier_id: supplierId,
+                    raw_material_id: rawMaterialId,
+                },
+            },
             create: {
-                supplier_id:     supplierId,
+                supplier_id: supplierId,
                 raw_material_id: rawMaterialId,
-                unit_price:      entry.unit_price,
-                min_buy:         entry.min_buy   ?? null,
-                lead_time:       entry.lead_time ?? null,
-                is_preferred:    entry.is_preferred ?? false,
+                unit_price: entry.unit_price,
+                min_buy: entry.min_buy ?? null,
+                lead_time: entry.lead_time ?? null,
+                is_preferred: entry.is_preferred ?? false,
             },
             update: {
-                unit_price:   entry.unit_price,
-                min_buy:      entry.min_buy   ?? null,
-                lead_time:    entry.lead_time ?? null,
+                unit_price: entry.unit_price,
+                min_buy: entry.min_buy ?? null,
+                lead_time: entry.lead_time ?? null,
                 is_preferred: entry.is_preferred ?? false,
             },
         });
     }
 
     await tx.supplierMaterial.deleteMany({
-        where: { raw_material_id: rawMaterialId, supplier_id: { notIn: resolvedIds } },
+        where: {
+            raw_material_id: rawMaterialId,
+            supplier_id: { notIn: resolvedIds },
+        },
     });
 };
 ```
@@ -732,24 +908,27 @@ const syncSuppliers = async (
 Then add the `create` export after the `detail` export:
 
 ```ts
-export const create = async (data: RequestRMDTO, actorEmail: string): Promise<ResponseRMDTO> => {
+export const create = async (
+    data: RequestRMDTO,
+    actorEmail: string,
+): Promise<ResponseRMDTO> => {
     try {
         const rm = await prisma.$transaction(async (tx) => {
-            const slug     = await generateRMSlug(tx, data.name);
-            const unitId   = (await getOrCreateUnit(tx, data.unit)).id;
-            const catId    = data.raw_mat_category
+            const slug = await generateRMSlug(tx, data.name);
+            const unitId = (await getOrCreateUnit(tx, data.unit)).id;
+            const catId = data.raw_mat_category
                 ? (await getOrCreateRMCategory(tx, data.raw_mat_category)).id
                 : null;
 
             const created = await tx.rawMaterial.create({
                 data: {
                     slug,
-                    barcode:               data.barcode ?? null,
-                    name:                  data.name,
-                    min_stock:             data.min_stock ?? null,
-                    unit_id:               unitId,
+                    barcode: data.barcode ?? null,
+                    name: data.name,
+                    min_stock: data.min_stock ?? null,
+                    unit_id: unitId,
                     raw_mat_categories_id: catId,
-                    updated_by:            actorEmail,
+                    updated_by: actorEmail,
                 },
                 include: RM_INCLUDE,
             });
@@ -759,7 +938,7 @@ export const create = async (data: RequestRMDTO, actorEmail: string): Promise<Re
             }
 
             return tx.rawMaterial.findFirstOrThrow({
-                where:   { id: created.id },
+                where: { id: created.id },
                 include: RM_INCLUDE,
             });
         });
@@ -767,7 +946,9 @@ export const create = async (data: RequestRMDTO, actorEmail: string): Promise<Re
         return mapResponse(rm as RMWithRelations);
     } catch (err) {
         if (isPrismaUniqueError(err)) {
-            throw new BadRequestError("Barcode telah digunakan, tolong ubah dengan barcode lainnya");
+            throw new BadRequestError(
+                "Barcode telah digunakan, tolong ubah dengan barcode lainnya",
+            );
         }
         throw err;
     }
@@ -810,10 +991,12 @@ git commit -m "feat(rm): add service create with slug gen, inline supplier, sync
 ## Task 5: Service — Update
 
 **Files:**
+
 - Modify: `src/modules/application/inventory/rm/rm.service.ts` (add `update`)
 - Modify: `src/test/inventory/rm/rm.service.test.ts` (add update tests)
 
 **Interfaces:**
+
 - Consumes: `create` from Task 4, `syncSuppliers`, `getOrCreateUnit`, `getOrCreateRMCategory`
 - Produces: `update(slug, data, actorEmail)`
 
@@ -824,8 +1007,15 @@ Append to `src/test/inventory/rm/rm.service.test.ts`:
 ```ts
 describe("rmService.update", () => {
     test("partial update — absent fields not changed", async () => {
-        const rm = await rmService.create({ ...BASE_RM, barcode: "RM-TEST-BC-UPD" }, ACTOR);
-        const result = await rmService.update(rm.slug, { name: "RM-TEST-Updated Oil" }, ACTOR);
+        const rm = await rmService.create(
+            { ...BASE_RM, barcode: "RM-TEST-BC-UPD" },
+            ACTOR,
+        );
+        const result = await rmService.update(
+            rm.slug,
+            { name: "RM-TEST-Updated Oil" },
+            ACTOR,
+        );
         expect(result.name).toBe("RM-TEST-Updated Oil");
         expect(result.barcode).toBe("RM-TEST-BC-UPD");
         expect(result.unit).toBe("RM-Unit-KG");
@@ -834,32 +1024,68 @@ describe("rmService.update", () => {
 
     test("suppliers absent → relasi tidak disentuh", async () => {
         const supplier = await prisma.supplier.create({
-            data: { name: "RM-Supp-Keep", slug: "rm-supp-keep", country: "ID", source: "LOCAL", currency: "IDR" },
+            data: {
+                name: "RM-Supp-Keep",
+                slug: "rm-supp-keep",
+                country: "ID",
+                source: "LOCAL",
+                currency: "IDR",
+            },
         });
-        const rm = await rmService.create({
-            ...BASE_RM,
-            suppliers: [{ supplier_slug: supplier.slug, unit_price: 10000 }],
-        }, ACTOR);
-        const result = await rmService.update(rm.slug, { name: "RM-TEST-Updated Keep" }, ACTOR);
+        const rm = await rmService.create(
+            {
+                ...BASE_RM,
+                suppliers: [
+                    { supplier_slug: supplier.slug, unit_price: 10000 },
+                ],
+            },
+            ACTOR,
+        );
+        const result = await rmService.update(
+            rm.slug,
+            { name: "RM-TEST-Updated Keep" },
+            ACTOR,
+        );
         expect(result.suppliers.length).toBe(1);
         expect(result.suppliers[0].supplier_name).toBe("RM-Supp-Keep");
     });
 
     test("suppliers [] → clears all supplier relations", async () => {
         const supplier = await prisma.supplier.create({
-            data: { name: "RM-Supp-Clear", slug: "rm-supp-clear", country: "ID", source: "LOCAL", currency: "IDR" },
+            data: {
+                name: "RM-Supp-Clear",
+                slug: "rm-supp-clear",
+                country: "ID",
+                source: "LOCAL",
+                currency: "IDR",
+            },
         });
-        const rm = await rmService.create({
-            ...BASE_RM,
-            suppliers: [{ supplier_slug: supplier.slug, unit_price: 10000 }],
-        }, ACTOR);
-        const result = await rmService.update(rm.slug, { suppliers: [] }, ACTOR);
+        const rm = await rmService.create(
+            {
+                ...BASE_RM,
+                suppliers: [
+                    { supplier_slug: supplier.slug, unit_price: 10000 },
+                ],
+            },
+            ACTOR,
+        );
+        const result = await rmService.update(
+            rm.slug,
+            { suppliers: [] },
+            ACTOR,
+        );
         expect(result.suppliers.length).toBe(0);
     });
 
     test("throws 400 on barcode duplicate", async () => {
-        await rmService.create({ ...BASE_RM, barcode: "RM-TEST-BC-DUP1" }, ACTOR);
-        const rm2 = await rmService.create({ ...BASE_RM, name: "RM-TEST-Oil 2", barcode: "RM-TEST-BC-DUP2" }, ACTOR);
+        await rmService.create(
+            { ...BASE_RM, barcode: "RM-TEST-BC-DUP1" },
+            ACTOR,
+        );
+        const rm2 = await rmService.create(
+            { ...BASE_RM, name: "RM-TEST-Oil 2", barcode: "RM-TEST-BC-DUP2" },
+            ACTOR,
+        );
         await expect(
             rmService.update(rm2.slug, { barcode: "RM-TEST-BC-DUP1" }, ACTOR),
         ).rejects.toMatchObject({ statusCode: 400 });
@@ -893,27 +1119,43 @@ export const update = async (
 ): Promise<ResponseRMDTO> => {
     try {
         const rm = await prisma.$transaction(async (tx) => {
-            const existing = await tx.rawMaterial.findFirst({ where: { slug, deleted_at: null } });
-            if (!existing) throw new NotFoundError("Raw material tidak ditemukan");
+            const existing = await tx.rawMaterial.findFirst({
+                where: { slug, deleted_at: null },
+            });
+            if (!existing)
+                throw new NotFoundError("Raw material tidak ditemukan");
 
-            const unitId = data.unit !== undefined
-                ? (await getOrCreateUnit(tx, data.unit)).id
-                : undefined;
+            const unitId =
+                data.unit !== undefined
+                    ? (await getOrCreateUnit(tx, data.unit)).id
+                    : undefined;
 
-            const catId = data.raw_mat_category !== undefined
-                ? data.raw_mat_category
-                    ? (await getOrCreateRMCategory(tx, data.raw_mat_category)).id
-                    : null
-                : undefined;
+            const catId =
+                data.raw_mat_category !== undefined
+                    ? data.raw_mat_category
+                        ? (
+                              await getOrCreateRMCategory(
+                                  tx,
+                                  data.raw_mat_category,
+                              )
+                          ).id
+                        : null
+                    : undefined;
 
             await tx.rawMaterial.update({
                 where: { id: existing.id },
                 data: {
-                    ...(data.barcode          !== undefined && { barcode:               data.barcode }),
-                    ...(data.name             !== undefined && { name:                  data.name }),
-                    ...(data.min_stock        !== undefined && { min_stock:             data.min_stock }),
-                    ...(unitId                !== undefined && { unit_id:               unitId }),
-                    ...(catId                 !== undefined && { raw_mat_categories_id: catId }),
+                    ...(data.barcode !== undefined && {
+                        barcode: data.barcode,
+                    }),
+                    ...(data.name !== undefined && { name: data.name }),
+                    ...(data.min_stock !== undefined && {
+                        min_stock: data.min_stock,
+                    }),
+                    ...(unitId !== undefined && { unit_id: unitId }),
+                    ...(catId !== undefined && {
+                        raw_mat_categories_id: catId,
+                    }),
                     updated_by: actorEmail,
                 },
             });
@@ -923,7 +1165,7 @@ export const update = async (
             }
 
             return tx.rawMaterial.findFirstOrThrow({
-                where:   { id: existing.id },
+                where: { id: existing.id },
                 include: RM_INCLUDE,
             });
         });
@@ -931,7 +1173,9 @@ export const update = async (
         return mapResponse(rm as RMWithRelations);
     } catch (err) {
         if (isPrismaUniqueError(err)) {
-            throw new BadRequestError("Barcode telah digunakan, tolong ubah dengan barcode lainnya");
+            throw new BadRequestError(
+                "Barcode telah digunakan, tolong ubah dengan barcode lainnya",
+            );
         }
         throw err;
     }
@@ -964,10 +1208,12 @@ git commit -m "feat(rm): add service update with partial fields, supplier sync +
 ## Task 6: Service — Trash Lifecycle
 
 **Files:**
+
 - Modify: `src/modules/application/inventory/rm/rm.service.ts` (add `softDelete`, `restore`, `forceDelete`, `clean`)
 - Modify: `src/test/inventory/rm/rm.service.test.ts` (add trash tests)
 
 **Interfaces:**
+
 - Produces: `softDelete(slug, actorEmail)`, `restore(slug, actorEmail)`, `forceDelete(slug, actorEmail)`, `clean(actorEmail)`
 
 - [ ] **Step 1: Add trash lifecycle tests**
@@ -979,18 +1225,24 @@ describe("rmService.softDelete", () => {
     test("sets deleted_at on RM", async () => {
         const rm = await rmService.create(BASE_RM, ACTOR);
         await rmService.softDelete(rm.slug, ACTOR);
-        const row = await prisma.rawMaterial.findFirst({ where: { slug: rm.slug } });
+        const row = await prisma.rawMaterial.findFirst({
+            where: { slug: rm.slug },
+        });
         expect(row?.deleted_at).not.toBeNull();
     });
 
     test("throws 400 if already deleted", async () => {
         const rm = await rmService.create(BASE_RM, ACTOR);
         await rmService.softDelete(rm.slug, ACTOR);
-        await expect(rmService.softDelete(rm.slug, ACTOR)).rejects.toMatchObject({ statusCode: 400 });
+        await expect(
+            rmService.softDelete(rm.slug, ACTOR),
+        ).rejects.toMatchObject({ statusCode: 400 });
     });
 
     test("throws 404 for unknown slug", async () => {
-        await expect(rmService.softDelete("unknown-slug-999", ACTOR)).rejects.toMatchObject({ statusCode: 404 });
+        await expect(
+            rmService.softDelete("unknown-slug-999", ACTOR),
+        ).rejects.toMatchObject({ statusCode: 404 });
     });
 });
 
@@ -999,61 +1251,93 @@ describe("rmService.restore", () => {
         const rm = await rmService.create(BASE_RM, ACTOR);
         await rmService.softDelete(rm.slug, ACTOR);
         await rmService.restore(rm.slug, ACTOR);
-        const row = await prisma.rawMaterial.findFirst({ where: { slug: rm.slug } });
+        const row = await prisma.rawMaterial.findFirst({
+            where: { slug: rm.slug },
+        });
         expect(row?.deleted_at).toBeNull();
     });
 
     test("throws 400 if not deleted", async () => {
         const rm = await rmService.create(BASE_RM, ACTOR);
-        await expect(rmService.restore(rm.slug, ACTOR)).rejects.toMatchObject({ statusCode: 400 });
+        await expect(rmService.restore(rm.slug, ACTOR)).rejects.toMatchObject({
+            statusCode: 400,
+        });
     });
 
     test("throws 404 for unknown slug", async () => {
-        await expect(rmService.restore("unknown-slug-999", ACTOR)).rejects.toMatchObject({ statusCode: 404 });
+        await expect(
+            rmService.restore("unknown-slug-999", ACTOR),
+        ).rejects.toMatchObject({ statusCode: 404 });
     });
 });
 
 describe("rmService.forceDelete", () => {
     test("permanently deletes RM from trash; SupplierMaterial cascades", async () => {
         const supplier = await prisma.supplier.create({
-            data: { name: "RM-Supp-Force", slug: "rm-supp-force", country: "ID", source: "LOCAL", currency: "IDR" },
+            data: {
+                name: "RM-Supp-Force",
+                slug: "rm-supp-force",
+                country: "ID",
+                source: "LOCAL",
+                currency: "IDR",
+            },
         });
-        const rm = await rmService.create({
-            ...BASE_RM,
-            suppliers: [{ supplier_slug: supplier.slug, unit_price: 10000 }],
-        }, ACTOR);
+        const rm = await rmService.create(
+            {
+                ...BASE_RM,
+                suppliers: [
+                    { supplier_slug: supplier.slug, unit_price: 10000 },
+                ],
+            },
+            ACTOR,
+        );
         await rmService.softDelete(rm.slug, ACTOR);
         await rmService.forceDelete(rm.slug, ACTOR);
-        const row  = await prisma.rawMaterial.findFirst({ where: { slug: rm.slug } });
-        const pivs = await prisma.supplierMaterial.findMany({ where: { supplier_id: supplier.id } });
+        const row = await prisma.rawMaterial.findFirst({
+            where: { slug: rm.slug },
+        });
+        const pivs = await prisma.supplierMaterial.findMany({
+            where: { supplier_id: supplier.id },
+        });
         expect(row).toBeNull();
         expect(pivs.length).toBe(0);
     });
 
     test("throws 400 if not in trash", async () => {
         const rm = await rmService.create(BASE_RM, ACTOR);
-        await expect(rmService.forceDelete(rm.slug, ACTOR)).rejects.toMatchObject({ statusCode: 400 });
+        await expect(
+            rmService.forceDelete(rm.slug, ACTOR),
+        ).rejects.toMatchObject({ statusCode: 400 });
     });
 
     test("throws 404 for unknown slug", async () => {
-        await expect(rmService.forceDelete("unknown-slug-999", ACTOR)).rejects.toMatchObject({ statusCode: 404 });
+        await expect(
+            rmService.forceDelete("unknown-slug-999", ACTOR),
+        ).rejects.toMatchObject({ statusCode: 404 });
     });
 });
 
 describe("rmService.clean", () => {
     test("permanently deletes all soft-deleted RMs", async () => {
         const rm1 = await rmService.create(BASE_RM, ACTOR);
-        const rm2 = await rmService.create({ ...BASE_RM, name: "RM-TEST-Oil 2" }, ACTOR);
+        const rm2 = await rmService.create(
+            { ...BASE_RM, name: "RM-TEST-Oil 2" },
+            ACTOR,
+        );
         await rmService.softDelete(rm1.slug, ACTOR);
         await rmService.softDelete(rm2.slug, ACTOR);
         const result = await rmService.clean(ACTOR);
         expect(result.deleted).toBe(2);
-        expect(await prisma.rawMaterial.findFirst({ where: { slug: rm1.slug } })).toBeNull();
+        expect(
+            await prisma.rawMaterial.findFirst({ where: { slug: rm1.slug } }),
+        ).toBeNull();
     });
 
     test("throws 400 if no soft-deleted RMs exist", async () => {
         await rmService.create(BASE_RM, ACTOR);
-        await expect(rmService.clean(ACTOR)).rejects.toMatchObject({ statusCode: 400 });
+        await expect(rmService.clean(ACTOR)).rejects.toMatchObject({
+            statusCode: 400,
+        });
     });
 });
 ```
@@ -1071,31 +1355,62 @@ Expected: FAIL — functions not defined.
 Append after `update`:
 
 ```ts
-export const softDelete = async (slug: string, _actorEmail: string): Promise<void> => {
+export const softDelete = async (
+    slug: string,
+    _actorEmail: string,
+): Promise<void> => {
     const rm = await prisma.rawMaterial.findFirst({ where: { slug } });
-    if (!rm)             throw new NotFoundError("Raw material tidak ditemukan");
-    if (rm.deleted_at)   throw new BadRequestError("Raw material sudah berada pada status deleted");
-    await prisma.rawMaterial.update({ where: { id: rm.id }, data: { deleted_at: new Date() } });
+    if (!rm) throw new NotFoundError("Raw material tidak ditemukan");
+    if (rm.deleted_at)
+        throw new BadRequestError(
+            "Raw material sudah berada pada status deleted",
+        );
+    await prisma.rawMaterial.update({
+        where: { id: rm.id },
+        data: { deleted_at: new Date() },
+    });
 };
 
-export const restore = async (slug: string, _actorEmail: string): Promise<void> => {
+export const restore = async (
+    slug: string,
+    _actorEmail: string,
+): Promise<void> => {
     const rm = await prisma.rawMaterial.findFirst({ where: { slug } });
-    if (!rm)              throw new NotFoundError("Raw material tidak ditemukan");
-    if (!rm.deleted_at)   throw new BadRequestError("Raw material tidak berada pada status deleted");
-    await prisma.rawMaterial.update({ where: { id: rm.id }, data: { deleted_at: null } });
+    if (!rm) throw new NotFoundError("Raw material tidak ditemukan");
+    if (!rm.deleted_at)
+        throw new BadRequestError(
+            "Raw material tidak berada pada status deleted",
+        );
+    await prisma.rawMaterial.update({
+        where: { id: rm.id },
+        data: { deleted_at: null },
+    });
 };
 
-export const forceDelete = async (slug: string, _actorEmail: string): Promise<void> => {
+export const forceDelete = async (
+    slug: string,
+    _actorEmail: string,
+): Promise<void> => {
     const rm = await prisma.rawMaterial.findFirst({ where: { slug } });
-    if (!rm)             throw new NotFoundError("Raw material tidak ditemukan");
-    if (!rm.deleted_at)  throw new BadRequestError("Pindahkan ke trash dulu sebelum hapus permanen");
+    if (!rm) throw new NotFoundError("Raw material tidak ditemukan");
+    if (!rm.deleted_at)
+        throw new BadRequestError(
+            "Pindahkan ke trash dulu sebelum hapus permanen",
+        );
     await prisma.rawMaterial.delete({ where: { id: rm.id } });
 };
 
-export const clean = async (_actorEmail: string): Promise<{ deleted: number }> => {
-    const count = await prisma.rawMaterial.count({ where: { deleted_at: { not: null } } });
-    if (count === 0) throw new BadRequestError("Tidak ada raw material yang akan dihapus");
-    const result = await prisma.rawMaterial.deleteMany({ where: { deleted_at: { not: null } } });
+export const clean = async (
+    _actorEmail: string,
+): Promise<{ deleted: number }> => {
+    const count = await prisma.rawMaterial.count({
+        where: { deleted_at: { not: null } },
+    });
+    if (count === 0)
+        throw new BadRequestError("Tidak ada raw material yang akan dihapus");
+    const result = await prisma.rawMaterial.deleteMany({
+        where: { deleted_at: { not: null } },
+    });
     return { deleted: result.count };
 };
 ```
@@ -1126,12 +1441,14 @@ git commit -m "feat(rm): add service trash lifecycle (softDelete/restore/forceDe
 ## Task 7: Controller, Routes & Integration Tests
 
 **Files:**
+
 - Create: `src/modules/application/inventory/rm/rm.controller.ts`
 - Create: `src/modules/application/inventory/rm/rm.route.ts`
 - Modify: `src/modules/application/inventory/inventory.route.ts`
 - Create: `src/test/inventory/rm/rm.routes.test.ts`
 
 **Interfaces:**
+
 - Consumes: all `rmService.*` exports; `ParamRMSchema`, `RequestRMSchema`, `QueryRMSchema`, `ResponseRMSchema`
 - Produces: 8 routes under `/api/app/inventory/rm`
 
@@ -1139,34 +1456,48 @@ git commit -m "feat(rm): add service trash lifecycle (softDelete/restore/forceDe
 
 ```ts
 import { describe, test, expect, beforeAll, afterEach } from "bun:test";
-import app    from "../../../app.js";
+import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
-import { encryptAccess }    from "../../../lib/paseto.js";
+import { encryptAccess } from "../../../lib/paseto.js";
 import { getAllPermissions } from "../../../lib/permissions.js";
 import { ResponseRMSchema } from "../../../modules/application/inventory/rm/rm.schema.js";
 import { TEST_SUPERADMIN_ID, TEST_STAFF_ID } from "../../setup.js";
 
-const ALL_PERMS   = getAllPermissions().map((p) => p.key);
-const RM_PERMS    = ALL_PERMS.filter((p) => p.startsWith("inventory:rm"));
+const ALL_PERMS = getAllPermissions().map((p) => p.key);
+const RM_PERMS = ALL_PERMS.filter((p) => p.startsWith("inventory:rm"));
 
-let superToken:  string;
+let superToken: string;
 let noPermToken: string;
 
 async function cleanupRoute() {
-    await prisma.rawMaterial.deleteMany({ where: { name: { startsWith: "RT-RM-" } } });
-    await prisma.rawMatCategories.deleteMany({ where: { name: { startsWith: "RT-RM-Cat-" } } });
-    await prisma.supplier.deleteMany({ where: { name: { startsWith: "RT-RM-Supp-" } } });
-    await prisma.unit.deleteMany({ where: { name: { startsWith: "RT-RM-Unit-" } } });
+    await prisma.rawMaterial.deleteMany({
+        where: { name: { startsWith: "RT-RM-" } },
+    });
+    await prisma.rawMatCategories.deleteMany({
+        where: { name: { startsWith: "RT-RM-Cat-" } },
+    });
+    await prisma.supplier.deleteMany({
+        where: { name: { startsWith: "RT-RM-Supp-" } },
+    });
+    await prisma.unit.deleteMany({
+        where: { name: { startsWith: "RT-RM-Unit-" } },
+    });
 }
 
 beforeAll(async () => {
     superToken = await encryptAccess({
-        sub: TEST_SUPERADMIN_ID, role: "superadmin",
-        perms: ALL_PERMS, is_system: true, email: "superadmin@test.local",
+        sub: TEST_SUPERADMIN_ID,
+        role: "superadmin",
+        perms: ALL_PERMS,
+        is_system: true,
+        email: "superadmin@test.local",
     });
     noPermToken = await encryptAccess({
-        sub: TEST_STAFF_ID, role: "staff",
-        perms: [], is_system: false, email: "staff@test.local",
+        sub: TEST_STAFF_ID,
+        role: "staff",
+        perms: [],
+        is_system: false,
+        email: "staff@test.local",
     });
     await cleanupRoute();
 });
@@ -1174,7 +1505,10 @@ beforeAll(async () => {
 afterEach(cleanupRoute);
 
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
-const json = (t: string) => ({ ...auth(t), "content-type": "application/json" });
+const json = (t: string) => ({
+    ...auth(t),
+    "content-type": "application/json",
+});
 
 const BASE_BODY = {
     name: "RT-RM-Patchouli Oil",
@@ -1183,8 +1517,9 @@ const BASE_BODY = {
 };
 
 async function createRM(overrides = {}) {
-    const res  = await app.request("/api/app/inventory/rm", {
-        method: "POST", headers: json(superToken),
+    const res = await app.request("/api/app/inventory/rm", {
+        method: "POST",
+        headers: json(superToken),
         body: JSON.stringify({ ...BASE_BODY, ...overrides }),
     });
     const body = (await res.json()) as { data: { slug: string } };
@@ -1197,15 +1532,25 @@ describe("Auth gates", () => {
         expect((await app.request("/api/app/inventory/rm")).status).toBe(401);
     });
     test("403 without inventory:rm:read", async () => {
-        expect((await app.request("/api/app/inventory/rm", { headers: auth(noPermToken) })).status).toBe(403);
+        expect(
+            (
+                await app.request("/api/app/inventory/rm", {
+                    headers: auth(noPermToken),
+                })
+            ).status,
+        ).toBe(403);
     });
 });
 
 // GET /
 describe("GET /api/app/inventory/rm", () => {
     test("200 returns paginated shape", async () => {
-        const res  = await app.request("/api/app/inventory/rm", { headers: auth(superToken) });
-        const body = (await res.json()) as { data: { items: unknown[]; total: number } };
+        const res = await app.request("/api/app/inventory/rm", {
+            headers: auth(superToken),
+        });
+        const body = (await res.json()) as {
+            data: { items: unknown[]; total: number };
+        };
         expect(res.status).toBe(200);
         expect(Array.isArray(body.data.items)).toBe(true);
         expect(typeof body.data.total).toBe("number");
@@ -1215,8 +1560,9 @@ describe("GET /api/app/inventory/rm", () => {
 // POST /
 describe("POST /api/app/inventory/rm", () => {
     test("201 creates RM and response passes contract", async () => {
-        const res  = await app.request("/api/app/inventory/rm", {
-            method: "POST", headers: json(superToken),
+        const res = await app.request("/api/app/inventory/rm", {
+            method: "POST",
+            headers: json(superToken),
             body: JSON.stringify(BASE_BODY),
         });
         const body = (await res.json()) as { data: unknown };
@@ -1226,7 +1572,8 @@ describe("POST /api/app/inventory/rm", () => {
 
     test("400 on missing name", async () => {
         const res = await app.request("/api/app/inventory/rm", {
-            method: "POST", headers: json(superToken),
+            method: "POST",
+            headers: json(superToken),
             body: JSON.stringify({ unit: "RT-RM-Unit-KG" }),
         });
         expect(res.status).toBe(400);
@@ -1236,15 +1583,20 @@ describe("POST /api/app/inventory/rm", () => {
 // GET /:slug
 describe("GET /api/app/inventory/rm/:slug", () => {
     test("200 returns RM detail", async () => {
-        const rm  = await createRM();
-        const res = await app.request(`/api/app/inventory/rm/${rm.slug}`, { headers: auth(superToken) });
+        const rm = await createRM();
+        const res = await app.request(`/api/app/inventory/rm/${rm.slug}`, {
+            headers: auth(superToken),
+        });
         const body = (await res.json()) as { data: unknown };
         expect(res.status).toBe(200);
         expect(ResponseRMSchema.safeParse(body.data).success).toBe(true);
     });
 
     test("404 for unknown slug", async () => {
-        const res = await app.request("/api/app/inventory/rm/rm-not-exist-999", { headers: auth(superToken) });
+        const res = await app.request(
+            "/api/app/inventory/rm/rm-not-exist-999",
+            { headers: auth(superToken) },
+        );
         expect(res.status).toBe(404);
     });
 });
@@ -1252,9 +1604,10 @@ describe("GET /api/app/inventory/rm/:slug", () => {
 // PUT /:slug
 describe("PUT /api/app/inventory/rm/:slug", () => {
     test("200 partial update", async () => {
-        const rm  = await createRM();
+        const rm = await createRM();
         const res = await app.request(`/api/app/inventory/rm/${rm.slug}`, {
-            method: "PUT", headers: json(superToken),
+            method: "PUT",
+            headers: json(superToken),
             body: JSON.stringify({ name: "RT-RM-Updated Oil" }),
         });
         const body = (await res.json()) as { data: { name: string } };
@@ -1266,19 +1619,28 @@ describe("PUT /api/app/inventory/rm/:slug", () => {
 // DELETE /:slug (soft-delete)
 describe("DELETE /api/app/inventory/rm/:slug", () => {
     test("200 soft-deletes RM", async () => {
-        const rm  = await createRM();
+        const rm = await createRM();
         const res = await app.request(`/api/app/inventory/rm/${rm.slug}`, {
-            method: "DELETE", headers: auth(superToken),
+            method: "DELETE",
+            headers: auth(superToken),
         });
         expect(res.status).toBe(200);
-        const row = await prisma.rawMaterial.findFirst({ where: { slug: rm.slug } });
+        const row = await prisma.rawMaterial.findFirst({
+            where: { slug: rm.slug },
+        });
         expect(row?.deleted_at).not.toBeNull();
     });
 
     test("400 if already soft-deleted", async () => {
         const rm = await createRM();
-        await app.request(`/api/app/inventory/rm/${rm.slug}`, { method: "DELETE", headers: auth(superToken) });
-        const res = await app.request(`/api/app/inventory/rm/${rm.slug}`, { method: "DELETE", headers: auth(superToken) });
+        await app.request(`/api/app/inventory/rm/${rm.slug}`, {
+            method: "DELETE",
+            headers: auth(superToken),
+        });
+        const res = await app.request(`/api/app/inventory/rm/${rm.slug}`, {
+            method: "DELETE",
+            headers: auth(superToken),
+        });
         expect(res.status).toBe(400);
     });
 });
@@ -1287,12 +1649,21 @@ describe("DELETE /api/app/inventory/rm/:slug", () => {
 describe("PATCH /api/app/inventory/rm/restore/:slug", () => {
     test("200 restores from trash", async () => {
         const rm = await createRM();
-        await app.request(`/api/app/inventory/rm/${rm.slug}`, { method: "DELETE", headers: auth(superToken) });
-        const res = await app.request(`/api/app/inventory/rm/restore/${rm.slug}`, {
-            method: "PATCH", headers: auth(superToken),
+        await app.request(`/api/app/inventory/rm/${rm.slug}`, {
+            method: "DELETE",
+            headers: auth(superToken),
         });
+        const res = await app.request(
+            `/api/app/inventory/rm/restore/${rm.slug}`,
+            {
+                method: "PATCH",
+                headers: auth(superToken),
+            },
+        );
         expect(res.status).toBe(200);
-        const row = await prisma.rawMaterial.findFirst({ where: { slug: rm.slug } });
+        const row = await prisma.rawMaterial.findFirst({
+            where: { slug: rm.slug },
+        });
         expect(row?.deleted_at).toBeNull();
     });
 });
@@ -1301,19 +1672,32 @@ describe("PATCH /api/app/inventory/rm/restore/:slug", () => {
 describe("DELETE /api/app/inventory/rm/force/:slug", () => {
     test("200 permanently deletes from trash", async () => {
         const rm = await createRM();
-        await app.request(`/api/app/inventory/rm/${rm.slug}`, { method: "DELETE", headers: auth(superToken) });
-        const res = await app.request(`/api/app/inventory/rm/force/${rm.slug}`, {
-            method: "DELETE", headers: auth(superToken),
+        await app.request(`/api/app/inventory/rm/${rm.slug}`, {
+            method: "DELETE",
+            headers: auth(superToken),
         });
+        const res = await app.request(
+            `/api/app/inventory/rm/force/${rm.slug}`,
+            {
+                method: "DELETE",
+                headers: auth(superToken),
+            },
+        );
         expect(res.status).toBe(200);
-        expect(await prisma.rawMaterial.findFirst({ where: { slug: rm.slug } })).toBeNull();
+        expect(
+            await prisma.rawMaterial.findFirst({ where: { slug: rm.slug } }),
+        ).toBeNull();
     });
 
     test("400 if not in trash", async () => {
-        const rm  = await createRM();
-        const res = await app.request(`/api/app/inventory/rm/force/${rm.slug}`, {
-            method: "DELETE", headers: auth(superToken),
-        });
+        const rm = await createRM();
+        const res = await app.request(
+            `/api/app/inventory/rm/force/${rm.slug}`,
+            {
+                method: "DELETE",
+                headers: auth(superToken),
+            },
+        );
         expect(res.status).toBe(400);
     });
 });
@@ -1322,9 +1706,13 @@ describe("DELETE /api/app/inventory/rm/force/:slug", () => {
 describe("DELETE /api/app/inventory/rm/clean", () => {
     test("200 cleans all trash and returns deleted count", async () => {
         const rm = await createRM();
-        await app.request(`/api/app/inventory/rm/${rm.slug}`, { method: "DELETE", headers: auth(superToken) });
-        const res  = await app.request("/api/app/inventory/rm/clean", {
-            method: "DELETE", headers: auth(superToken),
+        await app.request(`/api/app/inventory/rm/${rm.slug}`, {
+            method: "DELETE",
+            headers: auth(superToken),
+        });
+        const res = await app.request("/api/app/inventory/rm/clean", {
+            method: "DELETE",
+            headers: auth(superToken),
         });
         const body = (await res.json()) as { data: { deleted: number } };
         expect(res.status).toBe(200);
@@ -1333,7 +1721,8 @@ describe("DELETE /api/app/inventory/rm/clean", () => {
 
     test("400 if trash is empty", async () => {
         const res = await app.request("/api/app/inventory/rm/clean", {
-            method: "DELETE", headers: auth(superToken),
+            method: "DELETE",
+            headers: auth(superToken),
         });
         expect(res.status).toBe(400);
     });
@@ -1370,24 +1759,24 @@ export const detailHandler = async (c: Context) => {
 };
 
 export const createHandler = async (c: Context) => {
-    const body       = getValidated<RequestRMDTO>(c, "json");
+    const body = getValidated<RequestRMDTO>(c, "json");
     const actorEmail = (c.get("user") as RequestUser).email;
-    const data       = await rmService.create(body, actorEmail);
+    const data = await rmService.create(body, actorEmail);
     await logActivity(c, "CREATE", `RM: ${data.name}`);
     return sendSuccess(c, data, 201);
 };
 
 export const updateHandler = async (c: Context) => {
-    const { slug }   = getValidated<ParamRMDTO>(c, "param");
-    const body       = getValidated<Partial<RequestRMDTO>>(c, "json");
+    const { slug } = getValidated<ParamRMDTO>(c, "param");
+    const body = getValidated<Partial<RequestRMDTO>>(c, "json");
     const actorEmail = (c.get("user") as RequestUser).email;
-    const data       = await rmService.update(slug, body, actorEmail);
+    const data = await rmService.update(slug, body, actorEmail);
     await logActivity(c, "UPDATE", `RM #${slug}: ${data.name}`);
     return sendSuccess(c, data, 200);
 };
 
 export const softDeleteHandler = async (c: Context) => {
-    const { slug }   = getValidated<ParamRMDTO>(c, "param");
+    const { slug } = getValidated<ParamRMDTO>(c, "param");
     const actorEmail = (c.get("user") as RequestUser).email;
     await rmService.softDelete(slug, actorEmail);
     await logActivity(c, "DELETE", `Soft-delete RM #${slug}`);
@@ -1395,7 +1784,7 @@ export const softDeleteHandler = async (c: Context) => {
 };
 
 export const restoreHandler = async (c: Context) => {
-    const { slug }   = getValidated<ParamRMDTO>(c, "param");
+    const { slug } = getValidated<ParamRMDTO>(c, "param");
     const actorEmail = (c.get("user") as RequestUser).email;
     await rmService.restore(slug, actorEmail);
     await logActivity(c, "UPDATE", `Restore RM #${slug}`);
@@ -1403,7 +1792,7 @@ export const restoreHandler = async (c: Context) => {
 };
 
 export const forceDeleteHandler = async (c: Context) => {
-    const { slug }   = getValidated<ParamRMDTO>(c, "param");
+    const { slug } = getValidated<ParamRMDTO>(c, "param");
     const actorEmail = (c.get("user") as RequestUser).email;
     await rmService.forceDelete(slug, actorEmail);
     await logActivity(c, "DELETE", `Hard-delete RM #${slug}`);
@@ -1412,7 +1801,7 @@ export const forceDeleteHandler = async (c: Context) => {
 
 export const cleanHandler = async (c: Context) => {
     const actorEmail = (c.get("user") as RequestUser).email;
-    const data       = await rmService.clean(actorEmail);
+    const data = await rmService.clean(actorEmail);
     await logActivity(c, "CLEAN", "RM");
     return sendSuccess(c, data, 200);
 };
@@ -1426,59 +1815,69 @@ import { requirePerm } from "../../../../middleware/permission.js";
 import { validate } from "../../../../lib/validator.js";
 import { RequestRMSchema, QueryRMSchema, ParamRMSchema } from "./rm.schema.js";
 import {
-    listHandler, detailHandler, createHandler, updateHandler,
-    softDeleteHandler, restoreHandler, forceDeleteHandler, cleanHandler,
+    listHandler,
+    detailHandler,
+    createHandler,
+    updateHandler,
+    softDeleteHandler,
+    restoreHandler,
+    forceDeleteHandler,
+    cleanHandler,
 } from "./rm.controller.js";
 import type { RequestUser } from "../../../../types/index.js";
 
 const rmRoute = new Hono<{ Variables: { user: RequestUser } }>();
 
 // Specific paths — MUST come before /:slug
-rmRoute.delete("/clean",
-    requirePerm("inventory:rm:delete"),
-    cleanHandler,
-);
+rmRoute.delete("/clean", requirePerm("inventory:rm:delete"), cleanHandler);
 
-rmRoute.patch("/restore/:slug",
+rmRoute.patch(
+    "/restore/:slug",
     requirePerm("inventory:rm:write"),
     validate("param", ParamRMSchema),
     restoreHandler,
 );
 
-rmRoute.delete("/force/:slug",
+rmRoute.delete(
+    "/force/:slug",
     requirePerm("inventory:rm:delete"),
     validate("param", ParamRMSchema),
     forceDeleteHandler,
 );
 
 // Collection routes
-rmRoute.get("/",
+rmRoute.get(
+    "/",
     requirePerm("inventory:rm:read"),
     validate("query", QueryRMSchema),
     listHandler,
 );
 
-rmRoute.post("/",
+rmRoute.post(
+    "/",
     requirePerm("inventory:rm:write"),
     validate("json", RequestRMSchema),
     createHandler,
 );
 
 // Resource routes — /:slug last
-rmRoute.put("/:slug",
+rmRoute.put(
+    "/:slug",
     requirePerm("inventory:rm:write"),
     validate("param", ParamRMSchema),
     validate("json", RequestRMSchema.partial()),
     updateHandler,
 );
 
-rmRoute.get("/:slug",
+rmRoute.get(
+    "/:slug",
     requirePerm("inventory:rm:read"),
     validate("param", ParamRMSchema),
     detailHandler,
 );
 
-rmRoute.delete("/:slug",
+rmRoute.delete(
+    "/:slug",
     requirePerm("inventory:rm:delete"),
     validate("param", ParamRMSchema),
     softDeleteHandler,

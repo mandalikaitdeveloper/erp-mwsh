@@ -29,10 +29,12 @@
 ### Task 1: Prisma — enum, models, back-relation, migration (incl. GIN trgm)
 
 **Files:**
+
 - Modify: `prisma/schema.prisma` (add `OutletType` enum + `Outlet` + `OutletWarehouse` models; add back-relation to `Warehouse` model at ~line 356)
 - Create: `prisma/migrations/<ts>_outlet_crud/migration.sql` (generated, then hand-edited to append trgm indexes)
 
 **Interfaces:**
+
 - Produces: Prisma client delegates `prisma.outlet`, `prisma.outletWarehouse`; `OutletType` enum from `@prisma/client`; `Warehouse.outlet_supplies` relation. Column names exactly as below (snake_case, `@@map("outlets")` / `@@map("outlet_warehouses")`).
 
 - [ ] **Step 1: Add models to `prisma/schema.prisma`**
@@ -137,10 +139,12 @@ rtk git add prisma/ && git commit -m "feat(outlet): prisma Outlet + OutletWareho
 ### Task 2: Zod schema + DTO (`outlet.schema.ts`) — TDD
 
 **Files:**
+
 - Create: `src/test/outlet/outlet.schema.test.ts`
 - Create: `src/modules/application/outlet/outlet.schema.ts`
 
 **Interfaces:**
+
 - Consumes: `OutletType` from `@prisma/client` (Task 1).
 - Produces: `RequestOutletSchema`/`RequestOutletDTO` (z.input), `ResponseOutletSchema`/`ResponseOutletDTO` (z.infer), `QueryOutletSchema`/`QueryOutletDTO` (z.input), `ParamOutletSchema`/`ParamOutletDTO` (z.input), `OUTLET_SORT_KEYS`. Request fields: `code?|null, name, type (default RETAIL), phone?|null, address?|null, latitude?|null, longitude?|null, supply_warehouse_slugs: string[] (min 1, max 20, unique)`. Response has `supplies: Array<{ warehouse_slug, name, priority }>`.
 
@@ -177,7 +181,10 @@ describe("outlet.schema", () => {
 
     test("Request rejects empty supply array", () => {
         expect(() =>
-            RequestOutletSchema.parse({ name: "Outlet X", supply_warehouse_slugs: [] }),
+            RequestOutletSchema.parse({
+                name: "Outlet X",
+                supply_warehouse_slugs: [],
+            }),
         ).toThrow("minimal 1 warehouse FG");
     });
 
@@ -193,7 +200,10 @@ describe("outlet.schema", () => {
     test("Request rejects more than 20 supply slugs", () => {
         const slugs = Array.from({ length: 21 }, (_, i) => `wh-${i}`);
         expect(() =>
-            RequestOutletSchema.parse({ name: "Outlet X", supply_warehouse_slugs: slugs }),
+            RequestOutletSchema.parse({
+                name: "Outlet X",
+                supply_warehouse_slugs: slugs,
+            }),
         ).toThrow("Maksimal 20");
     });
 
@@ -208,7 +218,11 @@ describe("outlet.schema", () => {
     });
 
     test("Query coerces page/take, defaults sort, accepts type filter", () => {
-        const q = QueryOutletSchema.parse({ page: "2", take: "50", type: "ONLINE" });
+        const q = QueryOutletSchema.parse({
+            page: "2",
+            take: "50",
+            type: "ONLINE",
+        });
         expect(q.page).toBe(2);
         expect(q.take).toBe(50);
         expect(q.sortBy).toBe("updated_at");
@@ -230,7 +244,13 @@ describe("outlet.schema", () => {
             created_at: new Date(),
             updated_at: new Date(),
             deleted_at: null,
-            supplies: [{ warehouse_slug: "wh-fg-jakarta", name: "WH FG Jakarta", priority: 1 }],
+            supplies: [
+                {
+                    warehouse_slug: "wh-fg-jakarta",
+                    name: "WH FG Jakarta",
+                    priority: 1,
+                },
+            ],
         });
         expect(ok.success).toBe(true);
     });
@@ -256,52 +276,70 @@ export const RequestOutletSchema = z.object({
         .regex(/^\S+$/, "Gunakan '_' (underscore) untuk spasi")
         .nullable()
         .optional(),
-    name:  z.string().trim().min(2, "Nama outlet minimal 2 karakter").max(100, "Nama outlet maksimal 100 karakter"),
-    type:  z.enum(OutletType).default("RETAIL"),
-    phone: z.string().trim().max(20, "Nomor telepon maksimal 20 karakter").nullable().optional(),
-    address:   z.string().trim().nullable().optional(),
-    latitude:  z.coerce.number().min(-90).max(90).nullable().optional(),
-    longitude: z.coerce.number().min(-180).max(180).nullable().optional(),
+    name: z
+        .string()
+        .trim()
+        .min(2, "Nama outlet minimal 2 karakter")
+        .max(100, "Nama outlet maksimal 100 karakter"),
+    type: z.enum(OutletType).default("RETAIL"),
+    phone: z
+        .string()
+        .trim()
+        .max(20, "Nomor telepon maksimal 20 karakter")
+        .nullable()
+        .optional(),
+    address: z.string().trim().nullable().optional(),
+    latitude: z.number().min(-90).max(90).nullable().optional(),
+    longitude: z.number().min(-180).max(180).nullable().optional(),
     supply_warehouse_slugs: z
         .array(z.string().trim().min(1))
         .min(1, "Outlet harus di-supply oleh minimal 1 warehouse FG")
         .max(20, "Maksimal 20 warehouse pemasok per outlet")
-        .refine((a) => new Set(a).size === a.length, "Warehouse pemasok tidak boleh duplikat"),
+        .refine(
+            (a) => new Set(a).size === a.length,
+            "Warehouse pemasok tidak boleh duplikat",
+        ),
 });
 export type RequestOutletDTO = z.input<typeof RequestOutletSchema>;
 
 export const ResponseOutletSchema = z.object({
-    slug:       z.string(),
-    code:       z.string(),
-    name:       z.string(),
-    type:       z.enum(OutletType),
-    phone:      z.string().nullable(),
-    address:    z.string().nullable(),
-    latitude:   z.number().nullable(),
-    longitude:  z.number().nullable(),
+    slug: z.string(),
+    code: z.string(),
+    name: z.string(),
+    type: z.enum(OutletType),
+    phone: z.string().nullable(),
+    address: z.string().nullable(),
+    latitude: z.number().nullable(),
+    longitude: z.number().nullable(),
     updated_by: z.string().nullable(),
-    created_at: z.coerce.date(),
-    updated_at: z.coerce.date(),
-    deleted_at: z.coerce.date().nullable(),
+    created_at: z.date(),
+    updated_at: z.date(),
+    deleted_at: z.date().nullable(),
     supplies: z.array(
         z.object({
             warehouse_slug: z.string(),
-            name:           z.string(),
-            priority:       z.number(),
+            name: z.string(),
+            priority: z.number(),
         }),
     ),
 });
 export type ResponseOutletDTO = z.infer<typeof ResponseOutletSchema>;
 
-export const OUTLET_SORT_KEYS = ["code", "name", "type", "created_at", "updated_at"] as const;
+export const OUTLET_SORT_KEYS = [
+    "code",
+    "name",
+    "type",
+    "created_at",
+    "updated_at",
+] as const;
 
 export const QueryOutletSchema = z.object({
-    search:    z.string().trim().optional(),
-    type:      z.enum(OutletType).optional(),
-    trash:     z.coerce.boolean().default(false).optional(),
-    page:      z.coerce.number().int().positive().default(1).optional(),
-    take:      z.coerce.number().int().positive().max(100).default(25).optional(),
-    sortBy:    z.enum(OUTLET_SORT_KEYS).default("updated_at").optional(),
+    search: z.string().trim().optional(),
+    type: z.enum(OutletType).optional(),
+    trash: z.boolean().default(false).optional(),
+    page: z.number().int().positive().default(1).optional(),
+    take: z.number().int().positive().max(100).default(25).optional(),
+    sortBy: z.enum(OUTLET_SORT_KEYS).default("updated_at").optional(),
     sortOrder: z.enum(["asc", "desc"]).default("desc").optional(),
 });
 export type QueryOutletDTO = z.input<typeof QueryOutletSchema>;
@@ -329,35 +367,44 @@ git commit -m "feat(outlet): zod schema + DTO (4 base pairs, R005)"
 ### Task 3: Service (`outlet.service.ts`) — TDD
 
 **Files:**
+
 - Create: `src/test/outlet/outlet.service.test.ts`
 - Create: `src/modules/application/outlet/outlet.service.ts`
 
 **Interfaces:**
+
 - Consumes: Task 1 delegates; Task 2 DTOs; `normalizeSlug` (`src/lib/utils/normalize-slug.ts`), `GetPagination` (`src/lib/utils/pagination.ts`), `NotFoundError`/`BadRequestError` (`src/lib/errors.ts`), `isPrismaUniqueError`/`isPrismaNotFoundError` (`src/lib/prisma-errors.ts`), `PaginatedResponse` (`src/types/index.ts`).
 - Produces (used by Task 4 controller):
-  - `list(query: QueryOutletDTO): Promise<PaginatedResponse<ResponseOutletDTO, QueryOutletDTO>>`
-  - `detail(slug: string): Promise<ResponseOutletDTO>`
-  - `create(data: RequestOutletDTO, actorEmail: string): Promise<ResponseOutletDTO>`
-  - `update(slug: string, data: Partial<RequestOutletDTO>, actorEmail: string): Promise<ResponseOutletDTO>`
-  - `softDelete(slug: string, actorEmail: string): Promise<{ deleted: boolean }>`
-  - `restore(slug: string, actorEmail: string): Promise<{ restored: boolean }>`
-  - `clean(actorEmail: string): Promise<{ deleted: number }>`
+    - `list(query: QueryOutletDTO): Promise<PaginatedResponse<ResponseOutletDTO, QueryOutletDTO>>`
+    - `detail(slug: string): Promise<ResponseOutletDTO>`
+    - `create(data: RequestOutletDTO, actorEmail: string): Promise<ResponseOutletDTO>`
+    - `update(slug: string, data: Partial<RequestOutletDTO>, actorEmail: string): Promise<ResponseOutletDTO>`
+    - `softDelete(slug: string, actorEmail: string): Promise<{ deleted: boolean }>`
+    - `restore(slug: string, actorEmail: string): Promise<{ restored: boolean }>`
+    - `clean(actorEmail: string): Promise<{ deleted: number }>`
 
 - [ ] **Step 1: Write failing tests `src/test/outlet/outlet.service.test.ts`**
 
 Tests hit the real test DB (same pattern as `src/test/warehouse/warehouse.service.test.ts`). Fixture warehouses created directly via prisma; cleanup deletes outlets first (junction cascades), then fixture warehouses.
 
 ```ts
-import { describe, test, expect, beforeAll, afterAll, afterEach } from "bun:test";
+import {
+    describe,
+    test,
+    expect,
+    beforeAll,
+    afterAll,
+    afterEach,
+} from "bun:test";
 import prisma from "../../config/prisma.js";
 import { BadRequestError, NotFoundError } from "../../lib/errors.js";
 import * as outletService from "../../modules/application/outlet/outlet.service.js";
 
 const ACTOR = "outlet.test@test.local";
 
-let fgSlug: string;      // FINISH_GOODS warehouse
-let fg2Slug: string;     // second FG warehouse
-let rmSlug: string;      // RAW_MATERIAL warehouse
+let fgSlug: string; // FINISH_GOODS warehouse
+let fg2Slug: string; // second FG warehouse
+let rmSlug: string; // RAW_MATERIAL warehouse
 let trashedFgSlug: string; // soft-deleted FG warehouse
 
 async function cleanupOutlets() {
@@ -366,33 +413,64 @@ async function cleanupOutlets() {
 
 beforeAll(async () => {
     await cleanupOutlets();
-    await prisma.warehouse.deleteMany({ where: { slug: { startsWith: "outsvc-wh-" } } });
+    await prisma.warehouse.deleteMany({
+        where: { slug: { startsWith: "outsvc-wh-" } },
+    });
     const fg = await prisma.warehouse.create({
-        data: { slug: "outsvc-wh-fg", name: "OUTSVC WH FG", type: ["FINISH_GOODS"], updated_by: ACTOR },
+        data: {
+            slug: "outsvc-wh-fg",
+            name: "OUTSVC WH FG",
+            type: ["FINISH_GOODS"],
+            updated_by: ACTOR,
+        },
     });
     const fg2 = await prisma.warehouse.create({
-        data: { slug: "outsvc-wh-fg2", name: "OUTSVC WH FG2", type: ["FINISH_GOODS"], updated_by: ACTOR },
+        data: {
+            slug: "outsvc-wh-fg2",
+            name: "OUTSVC WH FG2",
+            type: ["FINISH_GOODS"],
+            updated_by: ACTOR,
+        },
     });
     const rm = await prisma.warehouse.create({
-        data: { slug: "outsvc-wh-rm", name: "OUTSVC WH RM", type: ["RAW_MATERIAL"], updated_by: ACTOR },
+        data: {
+            slug: "outsvc-wh-rm",
+            name: "OUTSVC WH RM",
+            type: ["RAW_MATERIAL"],
+            updated_by: ACTOR,
+        },
     });
     const trashedFg = await prisma.warehouse.create({
-        data: { slug: "outsvc-wh-fg-trashed", name: "OUTSVC WH FG TRASHED", type: ["FINISH_GOODS"], updated_by: ACTOR, deleted_at: new Date() },
+        data: {
+            slug: "outsvc-wh-fg-trashed",
+            name: "OUTSVC WH FG TRASHED",
+            type: ["FINISH_GOODS"],
+            updated_by: ACTOR,
+            deleted_at: new Date(),
+        },
     });
-    fgSlug = fg.slug; fg2Slug = fg2.slug; rmSlug = rm.slug; trashedFgSlug = trashedFg.slug;
+    fgSlug = fg.slug;
+    fg2Slug = fg2.slug;
+    rmSlug = rm.slug;
+    trashedFgSlug = trashedFg.slug;
 });
 
 afterEach(cleanupOutlets);
 
 afterAll(async () => {
     await cleanupOutlets();
-    await prisma.warehouse.deleteMany({ where: { slug: { startsWith: "outsvc-wh-" } } });
+    await prisma.warehouse.deleteMany({
+        where: { slug: { startsWith: "outsvc-wh-" } },
+    });
 });
 
 describe("outletService.create", () => {
     test("creates with generated slug, auto code from word initials, supplies priority by array order", async () => {
         const o = await outletService.create(
-            { name: "Pakuwon Mall Surabaya", supply_warehouse_slugs: [fg2Slug, fgSlug] },
+            {
+                name: "Pakuwon Mall Surabaya",
+                supply_warehouse_slugs: [fg2Slug, fgSlug],
+            },
             ACTOR,
         );
         expect(o.slug).toBe("pakuwon-mall-surabaya");
@@ -401,7 +479,7 @@ describe("outletService.create", () => {
         expect(o.updated_by).toBe(ACTOR);
         expect(o.supplies).toEqual([
             { warehouse_slug: fg2Slug, name: "OUTSVC WH FG2", priority: 1 },
-            { warehouse_slug: fgSlug,  name: "OUTSVC WH FG",  priority: 2 },
+            { warehouse_slug: fgSlug, name: "OUTSVC WH FG", priority: 2 },
         ]);
     });
 
@@ -414,7 +492,10 @@ describe("outletService.create", () => {
     });
 
     test("auto-code collision gets -2 suffix", async () => {
-        await outletService.create({ name: "Pakuwon Mall Surabaya", supply_warehouse_slugs: [fgSlug] }, ACTOR);
+        await outletService.create(
+            { name: "Pakuwon Mall Surabaya", supply_warehouse_slugs: [fgSlug] },
+            ACTOR,
+        );
         const second = await outletService.create(
             { name: "Pakuwon Mall Sidoarjo", supply_warehouse_slugs: [fgSlug] },
             ACTOR,
@@ -424,13 +505,21 @@ describe("outletService.create", () => {
 
     test("manual code used verbatim; duplicate manual code → BadRequestError", async () => {
         const o = await outletService.create(
-            { name: "Outlet Manual", code: "OUT_MANUAL", supply_warehouse_slugs: [fgSlug] },
+            {
+                name: "Outlet Manual",
+                code: "OUT_MANUAL",
+                supply_warehouse_slugs: [fgSlug],
+            },
             ACTOR,
         );
         expect(o.code).toBe("OUT_MANUAL");
         await expect(
             outletService.create(
-                { name: "Outlet Manual Dua", code: "OUT_MANUAL", supply_warehouse_slugs: [fgSlug] },
+                {
+                    name: "Outlet Manual Dua",
+                    code: "OUT_MANUAL",
+                    supply_warehouse_slugs: [fgSlug],
+                },
                 ACTOR,
             ),
         ).rejects.toThrow("sudah digunakan");
@@ -438,40 +527,71 @@ describe("outletService.create", () => {
 
     test("unknown supply slug → 400 with slug list; trashed warehouse rejected", async () => {
         await expect(
-            outletService.create({ name: "Outlet X", supply_warehouse_slugs: ["nope-wh"] }, ACTOR),
+            outletService.create(
+                { name: "Outlet X", supply_warehouse_slugs: ["nope-wh"] },
+                ACTOR,
+            ),
         ).rejects.toThrow("tidak ditemukan / sudah dihapus: nope-wh");
         await expect(
-            outletService.create({ name: "Outlet X", supply_warehouse_slugs: [trashedFgSlug] }, ACTOR),
+            outletService.create(
+                { name: "Outlet X", supply_warehouse_slugs: [trashedFgSlug] },
+                ACTOR,
+            ),
         ).rejects.toThrow("tidak ditemukan / sudah dihapus");
     });
 
     test("non-FG warehouse → 400 with slug list", async () => {
         await expect(
-            outletService.create({ name: "Outlet X", supply_warehouse_slugs: [rmSlug] }, ACTOR),
+            outletService.create(
+                { name: "Outlet X", supply_warehouse_slugs: [rmSlug] },
+                ACTOR,
+            ),
         ).rejects.toThrow(`bukan tipe FINISH_GOODS: ${"outsvc-wh-rm"}`);
     });
 
     test("race: 2 parallel creates with same manual code → 1 success + 1 BadRequestError", async () => {
         const results = await Promise.allSettled([
-            outletService.create({ name: "Race One", code: "OUT_RACE", supply_warehouse_slugs: [fgSlug] }, ACTOR),
-            outletService.create({ name: "Race Two", code: "OUT_RACE", supply_warehouse_slugs: [fgSlug] }, ACTOR),
+            outletService.create(
+                {
+                    name: "Race One",
+                    code: "OUT_RACE",
+                    supply_warehouse_slugs: [fgSlug],
+                },
+                ACTOR,
+            ),
+            outletService.create(
+                {
+                    name: "Race Two",
+                    code: "OUT_RACE",
+                    supply_warehouse_slugs: [fgSlug],
+                },
+                ACTOR,
+            ),
         ]);
-        const ok  = results.filter((r) => r.status === "fulfilled");
+        const ok = results.filter((r) => r.status === "fulfilled");
         const err = results.filter((r) => r.status === "rejected");
         expect(ok.length).toBe(1);
         expect(err.length).toBe(1);
-        expect((err[0]! as PromiseRejectedResult).reason).toBeInstanceOf(BadRequestError);
+        expect((err[0]! as PromiseRejectedResult).reason).toBeInstanceOf(
+            BadRequestError,
+        );
     });
 });
 
 describe("outletService.detail / update", () => {
     test("detail unknown slug → NotFoundError", async () => {
-        await expect(outletService.detail("nope-nope")).rejects.toThrow("Outlet tidak ditemukan");
+        await expect(outletService.detail("nope-nope")).rejects.toThrow(
+            "Outlet tidak ditemukan",
+        );
     });
 
     test("update name keeps slug (write-once); code updatable; phone null round-trip", async () => {
         const created = await outletService.create(
-            { name: "Outlet Orig", phone: "0811", supply_warehouse_slugs: [fgSlug] },
+            {
+                name: "Outlet Orig",
+                phone: "0811",
+                supply_warehouse_slugs: [fgSlug],
+            },
             ACTOR,
         );
         const updated = await outletService.update(
@@ -487,11 +607,21 @@ describe("outletService.detail / update", () => {
 
     test("supply present → full replace with new priorities; absent → junction preserved", async () => {
         const created = await outletService.create(
-            { name: "Outlet Supply", supply_warehouse_slugs: [fgSlug, fg2Slug] },
+            {
+                name: "Outlet Supply",
+                supply_warehouse_slugs: [fgSlug, fg2Slug],
+            },
             ACTOR,
         );
-        const untouched = await outletService.update(created.slug, { name: "Outlet Supply 2" }, ACTOR);
-        expect(untouched.supplies.map((s) => s.warehouse_slug)).toEqual([fgSlug, fg2Slug]);
+        const untouched = await outletService.update(
+            created.slug,
+            { name: "Outlet Supply 2" },
+            ACTOR,
+        );
+        expect(untouched.supplies.map((s) => s.warehouse_slug)).toEqual([
+            fgSlug,
+            fg2Slug,
+        ]);
 
         const replaced = await outletService.update(
             created.slug,
@@ -504,7 +634,9 @@ describe("outletService.detail / update", () => {
     });
 
     test("update unknown slug → NotFoundError", async () => {
-        await expect(outletService.update("nope-nope", { name: "X Y" }, ACTOR)).rejects.toThrow(NotFoundError);
+        await expect(
+            outletService.update("nope-nope", { name: "X Y" }, ACTOR),
+        ).rejects.toThrow(NotFoundError);
     });
 });
 
@@ -515,12 +647,19 @@ describe("outletService.list", () => {
             ACTOR,
         );
         const online = await outletService.create(
-            { name: "List Online", type: "ONLINE", supply_warehouse_slugs: [fgSlug] },
+            {
+                name: "List Online",
+                type: "ONLINE",
+                supply_warehouse_slugs: [fgSlug],
+            },
             ACTOR,
         );
         await outletService.softDelete(online.slug, ACTOR);
 
-        const onlyRetail = await outletService.list({ type: "RETAIL", search: "List" });
+        const onlyRetail = await outletService.list({
+            type: "RETAIL",
+            search: "List",
+        });
         expect(onlyRetail.items.every((i) => i.type === "RETAIL")).toBe(true);
         expect(onlyRetail.items.some((i) => i.slug === retail.slug)).toBe(true);
 
@@ -543,11 +682,15 @@ describe("outletService soft-delete / restore / clean", () => {
             ACTOR,
         );
         await outletService.softDelete(o.slug, ACTOR);
-        await expect(outletService.softDelete(o.slug, ACTOR)).rejects.toThrow("sudah berada di trash");
+        await expect(outletService.softDelete(o.slug, ACTOR)).rejects.toThrow(
+            "sudah berada di trash",
+        );
 
         const restored = await outletService.restore(o.slug, ACTOR);
         expect(restored.restored).toBe(true);
-        await expect(outletService.restore(o.slug, ACTOR)).rejects.toThrow("tidak di trash");
+        await expect(outletService.restore(o.slug, ACTOR)).rejects.toThrow(
+            "tidak di trash",
+        );
 
         const after = await outletService.detail(o.slug);
         expect(after.supplies.length).toBe(2);
@@ -563,7 +706,9 @@ describe("outletService soft-delete / restore / clean", () => {
         expect(res.deleted).toBeGreaterThanOrEqual(1);
         const junctions = await prisma.outletWarehouse.count({});
         expect(junctions).toBe(0);
-        await expect(outletService.clean(ACTOR)).rejects.toThrow("Tidak ada outlet di trash");
+        await expect(outletService.clean(ACTOR)).rejects.toThrow(
+            "Tidak ada outlet di trash",
+        );
     });
 });
 ```
@@ -581,7 +726,10 @@ import prisma from "../../../config/prisma.js";
 import { normalizeSlug } from "../../../lib/utils/normalize-slug.js";
 import { GetPagination } from "../../../lib/utils/pagination.js";
 import { NotFoundError, BadRequestError } from "../../../lib/errors.js";
-import { isPrismaUniqueError, isPrismaNotFoundError } from "../../../lib/prisma-errors.js";
+import {
+    isPrismaUniqueError,
+    isPrismaNotFoundError,
+} from "../../../lib/prisma-errors.js";
 import type { PaginatedResponse } from "../../../types/index.js";
 import type {
     RequestOutletDTO,
@@ -590,28 +738,33 @@ import type {
 } from "./outlet.schema.js";
 
 const supplyInclude = {
-    supplies: { include: { warehouse: true }, orderBy: { priority: "asc" as const } },
+    supplies: {
+        include: { warehouse: true },
+        orderBy: { priority: "asc" as const },
+    },
 };
 
-type OutletWithSupplies = Prisma.OutletGetPayload<{ include: typeof supplyInclude }>;
+type OutletWithSupplies = Prisma.OutletGetPayload<{
+    include: typeof supplyInclude;
+}>;
 
 const mapResponse = (o: OutletWithSupplies): ResponseOutletDTO => ({
-    slug:       o.slug,
-    code:       o.code,
-    name:       o.name,
-    type:       o.type,
-    phone:      o.phone,
-    address:    o.address,
-    latitude:   o.latitude  != null ? Number(o.latitude)  : null,
-    longitude:  o.longitude != null ? Number(o.longitude) : null,
+    slug: o.slug,
+    code: o.code,
+    name: o.name,
+    type: o.type,
+    phone: o.phone,
+    address: o.address,
+    latitude: o.latitude != null ? Number(o.latitude) : null,
+    longitude: o.longitude != null ? Number(o.longitude) : null,
     updated_by: o.updated_by,
     created_at: o.created_at,
     updated_at: o.updated_at,
     deleted_at: o.deleted_at,
     supplies: o.supplies.map((s) => ({
         warehouse_slug: s.warehouse.slug,
-        name:           s.warehouse.name,
-        priority:       s.priority,
+        name: s.warehouse.name,
+        priority: s.priority,
     })),
 });
 
@@ -619,7 +772,9 @@ const generateOutletSlug = async (name: string): Promise<string> => {
     const base = normalizeSlug(name);
     let slug = base;
     let counter = 2;
-    while (await prisma.outlet.findFirst({ where: { slug }, select: { id: true } })) {
+    while (
+        await prisma.outlet.findFirst({ where: { slug }, select: { id: true } })
+    ) {
         slug = `${base}-${counter++}`;
     }
     return slug;
@@ -627,12 +782,17 @@ const generateOutletSlug = async (name: string): Promise<string> => {
 
 const generateOutletCode = async (name: string): Promise<string> => {
     const words = name.trim().split(/\s+/).filter(Boolean);
-    const initials = words.length >= 2 ? words.map((w) => w[0]!).join("") : name.trim().slice(0, 3);
+    const initials =
+        words.length >= 2
+            ? words.map((w) => w[0]!).join("")
+            : name.trim().slice(0, 3);
     const cleaned = initials.toUpperCase().replace(/[^A-Z0-9]/g, "");
     const base = cleaned ? `OUT-${cleaned}` : "OUT-OUTLET";
     let code = base;
     let counter = 2;
-    while (await prisma.outlet.findFirst({ where: { code }, select: { id: true } })) {
+    while (
+        await prisma.outlet.findFirst({ where: { code }, select: { id: true } })
+    ) {
         code = `${base}-${counter++}`;
     }
     return code;
@@ -654,9 +814,13 @@ const resolveSupplyWarehouses = async (
             `Warehouse berikut tidak ditemukan / sudah dihapus: ${missing.join(", ")}`,
         );
     }
-    const nonFg = slugs.filter((s) => !bySlug.get(s)!.type.includes("FINISH_GOODS"));
+    const nonFg = slugs.filter(
+        (s) => !bySlug.get(s)!.type.includes("FINISH_GOODS"),
+    );
     if (nonFg.length > 0) {
-        throw new BadRequestError(`Warehouse berikut bukan tipe FINISH_GOODS: ${nonFg.join(", ")}`);
+        throw new BadRequestError(
+            `Warehouse berikut bukan tipe FINISH_GOODS: ${nonFg.join(", ")}`,
+        );
     }
     return slugs.map((s) => bySlug.get(s)!.id);
 };
@@ -664,7 +828,10 @@ const resolveSupplyWarehouses = async (
 export const list = async (
     query: QueryOutletDTO,
 ): Promise<PaginatedResponse<ResponseOutletDTO, QueryOutletDTO>> => {
-    const { skip, take } = GetPagination(Number(query.page ?? 1), Number(query.take ?? 25));
+    const { skip, take } = GetPagination(
+        Number(query.page ?? 1),
+        Number(query.take ?? 25),
+    );
 
     const where: Prisma.OutletWhereInput = {
         deleted_at: query.trash ? { not: null } : null,
@@ -677,11 +844,17 @@ export const list = async (
         }),
     };
 
-    const sortBy    = query.sortBy    ?? "updated_at";
+    const sortBy = query.sortBy ?? "updated_at";
     const sortOrder = query.sortOrder ?? "desc";
 
     const [items, total] = await Promise.all([
-        prisma.outlet.findMany({ where, skip, take, orderBy: { [sortBy]: sortOrder }, include: supplyInclude }),
+        prisma.outlet.findMany({
+            where,
+            skip,
+            take,
+            orderBy: { [sortBy]: sortOrder },
+            include: supplyInclude,
+        }),
         prisma.outlet.count({ where }),
     ]);
 
@@ -695,7 +868,10 @@ export const list = async (
 };
 
 export const detail = async (slug: string): Promise<ResponseOutletDTO> => {
-    const o = await prisma.outlet.findFirst({ where: { slug }, include: supplyInclude });
+    const o = await prisma.outlet.findFirst({
+        where: { slug },
+        include: supplyInclude,
+    });
     if (!o) throw new NotFoundError("Outlet tidak ditemukan");
     return mapResponse(o);
 };
@@ -708,17 +884,22 @@ export const create = async (
         const slug = await generateOutletSlug(data.name);
         const code = data.code ?? (await generateOutletCode(data.name));
         const created = await prisma.$transaction(async (tx) => {
-            const warehouseIds = await resolveSupplyWarehouses(tx, data.supply_warehouse_slugs);
+            const warehouseIds = await resolveSupplyWarehouses(
+                tx,
+                data.supply_warehouse_slugs,
+            );
             const outlet = await tx.outlet.create({
                 data: {
                     slug,
                     code,
-                    name:       data.name,
-                    type:       data.type,
-                    phone:      data.phone   ?? null,
-                    address:    data.address ?? null,
-                    latitude:   data.latitude  != null ? Number(data.latitude)  : null,
-                    longitude:  data.longitude != null ? Number(data.longitude) : null,
+                    name: data.name,
+                    type: data.type,
+                    phone: data.phone ?? null,
+                    address: data.address ?? null,
+                    latitude:
+                        data.latitude != null ? Number(data.latitude) : null,
+                    longitude:
+                        data.longitude != null ? Number(data.longitude) : null,
                     updated_by: actorEmail,
                 },
             });
@@ -729,11 +910,15 @@ export const create = async (
                     priority: idx + 1,
                 })),
             });
-            return tx.outlet.findUniqueOrThrow({ where: { id: outlet.id }, include: supplyInclude });
+            return tx.outlet.findUniqueOrThrow({
+                where: { id: outlet.id },
+                include: supplyInclude,
+            });
         });
         return mapResponse(created);
     } catch (err) {
-        if (isPrismaUniqueError(err)) throw new BadRequestError("Kode/slug outlet sudah digunakan");
+        if (isPrismaUniqueError(err))
+            throw new BadRequestError("Kode/slug outlet sudah digunakan");
         throw err;
     }
 };
@@ -743,13 +928,21 @@ export const update = async (
     data: Partial<RequestOutletDTO>,
     actorEmail: string,
 ): Promise<ResponseOutletDTO> => {
-    const existing = await prisma.outlet.findFirst({ where: { slug }, select: { id: true } });
+    const existing = await prisma.outlet.findFirst({
+        where: { slug },
+        select: { id: true },
+    });
     if (!existing) throw new NotFoundError("Outlet tidak ditemukan");
     try {
         const updated = await prisma.$transaction(async (tx) => {
             if (data.supply_warehouse_slugs !== undefined) {
-                const warehouseIds = await resolveSupplyWarehouses(tx, data.supply_warehouse_slugs);
-                await tx.outletWarehouse.deleteMany({ where: { outlet_id: existing.id } });
+                const warehouseIds = await resolveSupplyWarehouses(
+                    tx,
+                    data.supply_warehouse_slugs,
+                );
+                await tx.outletWarehouse.deleteMany({
+                    where: { outlet_id: existing.id },
+                });
                 await tx.outletWarehouse.createMany({
                     data: warehouseIds.map((warehouse_id, idx) => ({
                         outlet_id: existing.id,
@@ -761,62 +954,97 @@ export const update = async (
             await tx.outlet.update({
                 where: { id: existing.id },
                 data: {
-                    code:       data.code ?? undefined, // null/absent = keep; slug never regenerated
-                    name:       data.name,
-                    type:       data.type,
-                    phone:      data.phone,
-                    address:    data.address,
-                    latitude:   data.latitude  !== undefined ? (data.latitude  != null ? Number(data.latitude)  : null) : undefined,
-                    longitude:  data.longitude !== undefined ? (data.longitude != null ? Number(data.longitude) : null) : undefined,
+                    code: data.code ?? undefined, // null/absent = keep; slug never regenerated
+                    name: data.name,
+                    type: data.type,
+                    phone: data.phone,
+                    address: data.address,
+                    latitude:
+                        data.latitude !== undefined
+                            ? data.latitude != null
+                                ? Number(data.latitude)
+                                : null
+                            : undefined,
+                    longitude:
+                        data.longitude !== undefined
+                            ? data.longitude != null
+                                ? Number(data.longitude)
+                                : null
+                            : undefined,
                     updated_by: actorEmail,
                 },
             });
-            return tx.outlet.findUniqueOrThrow({ where: { id: existing.id }, include: supplyInclude });
+            return tx.outlet.findUniqueOrThrow({
+                where: { id: existing.id },
+                include: supplyInclude,
+            });
         });
         return mapResponse(updated);
     } catch (err) {
-        if (isPrismaUniqueError(err))   throw new BadRequestError("Kode/slug outlet sudah digunakan");
-        if (isPrismaNotFoundError(err)) throw new NotFoundError("Outlet tidak ditemukan");
+        if (isPrismaUniqueError(err))
+            throw new BadRequestError("Kode/slug outlet sudah digunakan");
+        if (isPrismaNotFoundError(err))
+            throw new NotFoundError("Outlet tidak ditemukan");
         throw err;
     }
 };
 
-export const softDelete = async (slug: string, actorEmail: string): Promise<{ deleted: boolean }> => {
-    const o = await prisma.outlet.findFirst({ where: { slug }, select: { id: true, deleted_at: true } });
-    if (!o)            throw new NotFoundError("Outlet tidak ditemukan");
-    if (o.deleted_at)  throw new BadRequestError("Outlet sudah berada di trash");
+export const softDelete = async (
+    slug: string,
+    actorEmail: string,
+): Promise<{ deleted: boolean }> => {
+    const o = await prisma.outlet.findFirst({
+        where: { slug },
+        select: { id: true, deleted_at: true },
+    });
+    if (!o) throw new NotFoundError("Outlet tidak ditemukan");
+    if (o.deleted_at) throw new BadRequestError("Outlet sudah berada di trash");
     try {
         await prisma.outlet.update({
             where: { id: o.id },
-            data:  { deleted_at: new Date(), updated_by: actorEmail },
+            data: { deleted_at: new Date(), updated_by: actorEmail },
         });
         return { deleted: true };
     } catch (err) {
-        if (isPrismaNotFoundError(err)) throw new NotFoundError("Outlet tidak ditemukan");
+        if (isPrismaNotFoundError(err))
+            throw new NotFoundError("Outlet tidak ditemukan");
         throw err;
     }
 };
 
-export const restore = async (slug: string, actorEmail: string): Promise<{ restored: boolean }> => {
-    const o = await prisma.outlet.findFirst({ where: { slug }, select: { id: true, deleted_at: true } });
-    if (!o)             throw new NotFoundError("Outlet tidak ditemukan");
-    if (!o.deleted_at)  throw new BadRequestError("Outlet tidak di trash");
+export const restore = async (
+    slug: string,
+    actorEmail: string,
+): Promise<{ restored: boolean }> => {
+    const o = await prisma.outlet.findFirst({
+        where: { slug },
+        select: { id: true, deleted_at: true },
+    });
+    if (!o) throw new NotFoundError("Outlet tidak ditemukan");
+    if (!o.deleted_at) throw new BadRequestError("Outlet tidak di trash");
     try {
         await prisma.outlet.update({
             where: { id: o.id },
-            data:  { deleted_at: null, updated_by: actorEmail },
+            data: { deleted_at: null, updated_by: actorEmail },
         });
         return { restored: true };
     } catch (err) {
-        if (isPrismaNotFoundError(err)) throw new NotFoundError("Outlet tidak ditemukan");
+        if (isPrismaNotFoundError(err))
+            throw new NotFoundError("Outlet tidak ditemukan");
         throw err;
     }
 };
 
-export const clean = async (_actorEmail: string): Promise<{ deleted: number }> => {
-    const count = await prisma.outlet.count({ where: { deleted_at: { not: null } } });
+export const clean = async (
+    _actorEmail: string,
+): Promise<{ deleted: number }> => {
+    const count = await prisma.outlet.count({
+        where: { deleted_at: { not: null } },
+    });
     if (count === 0) throw new BadRequestError("Tidak ada outlet di trash");
-    const result = await prisma.outlet.deleteMany({ where: { deleted_at: { not: null } } });
+    const result = await prisma.outlet.deleteMany({
+        where: { deleted_at: { not: null } },
+    });
     return { deleted: result.count };
 };
 ```
@@ -840,6 +1068,7 @@ git commit -m "feat(outlet): service layer with supply-route transaction + code 
 ### Task 4: Controller + routes + permissions + mount — integration TDD
 
 **Files:**
+
 - Create: `src/test/outlet/outlet.routes.test.ts`
 - Create: `src/modules/application/outlet/outlet.controller.ts`
 - Create: `src/modules/application/outlet/outlet.route.ts`
@@ -847,6 +1076,7 @@ git commit -m "feat(outlet): service layer with supply-route transaction + code 
 - Modify: `src/modules/application/app.routes.ts` (import + mount after `/warehouse`)
 
 **Interfaces:**
+
 - Consumes: Task 3 service functions; Task 2 schemas; `sendSuccess` (`src/lib/api.response.ts`), `getValidated`/`validate` (`src/lib/validator.ts`), `logActivity` (`src/lib/activity-logger.ts`), `requirePerm` (`src/middleware/permission.ts`), `RequestUser` (`src/types/index.ts`).
 - Produces: routes mounted at `/api/app/outlet`; permission keys `outlet:read|create|update|delete|restore`.
 
@@ -869,33 +1099,51 @@ let fgSlug: string;
 
 async function cleanup() {
     await prisma.outlet.deleteMany({});
-    await prisma.warehouse.deleteMany({ where: { slug: { startsWith: "outrt-wh-" } } });
+    await prisma.warehouse.deleteMany({
+        where: { slug: { startsWith: "outrt-wh-" } },
+    });
 }
 
 beforeAll(async () => {
     superToken = await encryptAccess({
-        sub: TEST_SUPERADMIN_ID, role: "superadmin",
-        perms: ALL_PERMS, is_system: true, email: "superadmin@test.local",
+        sub: TEST_SUPERADMIN_ID,
+        role: "superadmin",
+        perms: ALL_PERMS,
+        is_system: true,
+        email: "superadmin@test.local",
     });
     noPermToken = await encryptAccess({
-        sub: TEST_STAFF_ID, role: "staff",
-        perms: [], is_system: false, email: "staff@test.local",
+        sub: TEST_STAFF_ID,
+        role: "staff",
+        perms: [],
+        is_system: false,
+        email: "staff@test.local",
     });
     await cleanup();
     const fg = await prisma.warehouse.create({
-        data: { slug: "outrt-wh-fg", name: "OUTRT WH FG", type: ["FINISH_GOODS"], updated_by: "rt@test.local" },
+        data: {
+            slug: "outrt-wh-fg",
+            name: "OUTRT WH FG",
+            type: ["FINISH_GOODS"],
+            updated_by: "rt@test.local",
+        },
     });
     fgSlug = fg.slug;
 });
 afterAll(cleanup);
 
-const auth = (t: string) => ({ Authorization: `Bearer ${t}`, "Content-Type": "application/json" });
+const auth = (t: string) => ({
+    Authorization: `Bearer ${t}`,
+    "Content-Type": "application/json",
+});
 
 describe("outlet routes", () => {
     test("GET / without token → 401; without perm → 403", async () => {
         const anon = await app.request("/api/app/outlet");
         expect(anon.status).toBe(401);
-        const forbidden = await app.request("/api/app/outlet", { headers: auth(noPermToken) });
+        const forbidden = await app.request("/api/app/outlet", {
+            headers: auth(noPermToken),
+        });
         expect(forbidden.status).toBe(403);
     });
 
@@ -903,7 +1151,10 @@ describe("outlet routes", () => {
         const res = await app.request("/api/app/outlet", {
             method: "POST",
             headers: auth(superToken),
-            body: JSON.stringify({ name: "RT Outlet Satu", supply_warehouse_slugs: [fgSlug] }),
+            body: JSON.stringify({
+                name: "RT Outlet Satu",
+                supply_warehouse_slugs: [fgSlug],
+            }),
         });
         expect(res.status).toBe(201);
         const body = await res.json();
@@ -915,20 +1166,29 @@ describe("outlet routes", () => {
         const res = await app.request("/api/app/outlet", {
             method: "POST",
             headers: auth(superToken),
-            body: JSON.stringify({ name: "RT Outlet Invalid", supply_warehouse_slugs: [] }),
+            body: JSON.stringify({
+                name: "RT Outlet Invalid",
+                supply_warehouse_slugs: [],
+            }),
         });
         expect(res.status).toBe(400);
     });
 
     test("GET /:slug → 200; unknown slug → 404", async () => {
-        const ok = await app.request("/api/app/outlet/rt-outlet-satu", { headers: auth(superToken) });
+        const ok = await app.request("/api/app/outlet/rt-outlet-satu", {
+            headers: auth(superToken),
+        });
         expect(ok.status).toBe(200);
-        const miss = await app.request("/api/app/outlet/does-not-exist", { headers: auth(superToken) });
+        const miss = await app.request("/api/app/outlet/does-not-exist", {
+            headers: auth(superToken),
+        });
         expect(miss.status).toBe(404);
     });
 
     test("GET / list → 200 with items", async () => {
-        const res = await app.request("/api/app/outlet?search=RT+Outlet", { headers: auth(superToken) });
+        const res = await app.request("/api/app/outlet?search=RT+Outlet", {
+            headers: auth(superToken),
+        });
         expect(res.status).toBe(200);
         const body = await res.json();
         expect(Array.isArray(body.data.items)).toBe(true);
@@ -945,18 +1205,27 @@ describe("outlet routes", () => {
 
     test("DELETE /:slug → 200, PATCH /restore/:slug → 200, DELETE /clean → 200", async () => {
         const del = await app.request("/api/app/outlet/rt-outlet-satu", {
-            method: "DELETE", headers: auth(superToken),
+            method: "DELETE",
+            headers: auth(superToken),
         });
         expect(del.status).toBe(200);
 
-        const restore = await app.request("/api/app/outlet/restore/rt-outlet-satu", {
-            method: "PATCH", headers: auth(superToken),
-        });
+        const restore = await app.request(
+            "/api/app/outlet/restore/rt-outlet-satu",
+            {
+                method: "PATCH",
+                headers: auth(superToken),
+            },
+        );
         expect(restore.status).toBe(200);
 
-        await app.request("/api/app/outlet/rt-outlet-satu", { method: "DELETE", headers: auth(superToken) });
+        await app.request("/api/app/outlet/rt-outlet-satu", {
+            method: "DELETE",
+            headers: auth(superToken),
+        });
         const clean = await app.request("/api/app/outlet/clean", {
-            method: "DELETE", headers: auth(superToken),
+            method: "DELETE",
+            headers: auth(superToken),
         });
         expect(clean.status).toBe(200);
     });
@@ -990,7 +1259,11 @@ import { sendSuccess } from "../../../lib/api.response.js";
 import { getValidated } from "../../../lib/validator.js";
 import { logActivity } from "../../../lib/activity-logger.js";
 import * as outletService from "./outlet.service.js";
-import type { RequestOutletDTO, QueryOutletDTO, ParamOutletDTO } from "./outlet.schema.js";
+import type {
+    RequestOutletDTO,
+    QueryOutletDTO,
+    ParamOutletDTO,
+} from "./outlet.schema.js";
 import type { RequestUser } from "../../../types/index.js";
 
 export const listHandler = async (c: Context) => {
@@ -1004,41 +1277,41 @@ export const detailHandler = async (c: Context) => {
 };
 
 export const createHandler = async (c: Context) => {
-    const body       = getValidated<RequestOutletDTO>(c, "json");
+    const body = getValidated<RequestOutletDTO>(c, "json");
     const actorEmail = (c.get("user") as RequestUser).email;
-    const data       = await outletService.create(body, actorEmail);
+    const data = await outletService.create(body, actorEmail);
     await logActivity(c, "CREATE", `Outlet: ${data.code}`);
     return sendSuccess(c, data, 201);
 };
 
 export const updateHandler = async (c: Context) => {
-    const { slug }   = getValidated<ParamOutletDTO>(c, "param");
-    const body       = getValidated<Partial<RequestOutletDTO>>(c, "json");
+    const { slug } = getValidated<ParamOutletDTO>(c, "param");
+    const body = getValidated<Partial<RequestOutletDTO>>(c, "json");
     const actorEmail = (c.get("user") as RequestUser).email;
-    const data       = await outletService.update(slug, body, actorEmail);
+    const data = await outletService.update(slug, body, actorEmail);
     await logActivity(c, "UPDATE", `Outlet #${slug}: ${data.name}`);
     return sendSuccess(c, data, 200);
 };
 
 export const softDeleteHandler = async (c: Context) => {
-    const { slug }   = getValidated<ParamOutletDTO>(c, "param");
+    const { slug } = getValidated<ParamOutletDTO>(c, "param");
     const actorEmail = (c.get("user") as RequestUser).email;
-    const data       = await outletService.softDelete(slug, actorEmail);
+    const data = await outletService.softDelete(slug, actorEmail);
     await logActivity(c, "DELETE", `Soft-delete Outlet #${slug}`);
     return sendSuccess(c, data, 200);
 };
 
 export const restoreHandler = async (c: Context) => {
-    const { slug }   = getValidated<ParamOutletDTO>(c, "param");
+    const { slug } = getValidated<ParamOutletDTO>(c, "param");
     const actorEmail = (c.get("user") as RequestUser).email;
-    const data       = await outletService.restore(slug, actorEmail);
+    const data = await outletService.restore(slug, actorEmail);
     await logActivity(c, "UPDATE", `Restore Outlet #${slug}`);
     return sendSuccess(c, data, 200);
 };
 
 export const cleanHandler = async (c: Context) => {
     const actorEmail = (c.get("user") as RequestUser).email;
-    const data       = await outletService.clean(actorEmail);
+    const data = await outletService.clean(actorEmail);
     await logActivity(c, "CLEAN", "Outlet");
     return sendSuccess(c, data, 200);
 };
@@ -1050,55 +1323,67 @@ export const cleanHandler = async (c: Context) => {
 import { Hono } from "hono";
 import { requirePerm } from "../../../middleware/permission.js";
 import { validate } from "../../../lib/validator.js";
-import { RequestOutletSchema, QueryOutletSchema, ParamOutletSchema } from "./outlet.schema.js";
 import {
-    listHandler, detailHandler, createHandler, updateHandler,
-    softDeleteHandler, restoreHandler, cleanHandler,
+    RequestOutletSchema,
+    QueryOutletSchema,
+    ParamOutletSchema,
+} from "./outlet.schema.js";
+import {
+    listHandler,
+    detailHandler,
+    createHandler,
+    updateHandler,
+    softDeleteHandler,
+    restoreHandler,
+    cleanHandler,
 } from "./outlet.controller.js";
 import type { RequestUser } from "../../../types/index.js";
 
 const outletRoute = new Hono<{ Variables: { user: RequestUser } }>();
 
 // Specific paths — MUST come before /:slug
-outletRoute.delete("/clean",
-    requirePerm("outlet:delete"),
-    cleanHandler,
-);
+outletRoute.delete("/clean", requirePerm("outlet:delete"), cleanHandler);
 
-outletRoute.patch("/restore/:slug",
+outletRoute.patch(
+    "/restore/:slug",
     requirePerm("outlet:restore"),
     validate("param", ParamOutletSchema),
     restoreHandler,
 );
 
 // Collection routes
-outletRoute.get("/",
+outletRoute.get(
+    "/",
     requirePerm("outlet:read"),
     validate("query", QueryOutletSchema),
     listHandler,
 );
 
-outletRoute.post("/",
+outletRoute.post(
+    "/",
     requirePerm("outlet:create"),
     validate("json", RequestOutletSchema),
     createHandler,
 );
 
 // Resource routes — /:slug last
-outletRoute.put("/:slug",
+outletRoute.put(
+    "/:slug",
     requirePerm("outlet:update"),
     validate("param", ParamOutletSchema),
     validate("json", RequestOutletSchema.partial()),
     updateHandler,
 );
 
-outletRoute.get("/:slug",
+outletRoute.get(
+    "/:slug",
     requirePerm("outlet:read"),
     validate("param", ParamOutletSchema),
     detailHandler,
 );
 
-outletRoute.delete("/:slug",
+outletRoute.delete(
+    "/:slug",
     requirePerm("outlet:delete"),
     validate("param", ParamOutletSchema),
     softDeleteHandler,
@@ -1142,12 +1427,14 @@ git commit -m "feat(outlet): controller + routes + permissions + mount at /api/a
 ### Task 5: Warehouse — detail `outlets` + delete guard — TDD
 
 **Files:**
+
 - Modify: `src/modules/application/warehouse/warehouse.schema.ts` (add `outlets` to `ResponseWarehouseSchema`)
 - Modify: `src/modules/application/warehouse/warehouse.service.ts` (`detail`/`update` include outlets; `create` returns `outlets: []`; `list` returns `Omit<...,"outlets">`; guard in `softDelete` + `clean`)
 - Modify: `src/test/warehouse/warehouse.schema.test.ts` (fix "Response parses a full row" — add `outlets: []`)
 - Modify: `src/test/warehouse/warehouse.service.test.ts` (add guard + outlets cases)
 
 **Interfaces:**
+
 - Consumes: `prisma.outletWarehouse` delegate + `Warehouse.outlet_supplies` relation (Task 1); `outletService.create`/`softDelete` (Task 3, used as test fixtures); `ConflictError` from `src/lib/errors.ts`.
 - Produces: `ResponseWarehouseDTO` gains `outlets: Array<{ slug, code, name, type: OutletType, priority, deleted_at }>`; `warehouseService.list` item type becomes `Omit<ResponseWarehouseDTO, "outlets">`.
 
@@ -1162,21 +1449,21 @@ In `src/test/warehouse/warehouse.schema.test.ts`, extend the "Response parses a 
 and add a new test at the bottom of the describe block:
 
 ```ts
-    test("Response requires outlets field", () => {
-        const missing = ResponseWarehouseSchema.safeParse({
-            slug: "gudang-x",
-            name: "Gudang X",
-            type: ["FINISH_GOODS"],
-            address: null,
-            latitude: null,
-            longitude: null,
-            updated_by: null,
-            created_at: new Date(),
-            updated_at: new Date(),
-            deleted_at: null,
-        });
-        expect(missing.success).toBe(false);
+test("Response requires outlets field", () => {
+    const missing = ResponseWarehouseSchema.safeParse({
+        slug: "gudang-x",
+        name: "Gudang X",
+        type: ["FINISH_GOODS"],
+        address: null,
+        latitude: null,
+        longitude: null,
+        updated_by: null,
+        created_at: new Date(),
+        updated_at: new Date(),
+        deleted_at: null,
     });
+    expect(missing.success).toBe(false);
+});
 ```
 
 - [ ] **Step 2: Add guard/outlets service tests to `src/test/warehouse/warehouse.service.test.ts`**
@@ -1192,8 +1479,12 @@ Extend `cleanup()` to also remove test outlets (outlets first — warehouse FK i
 
 ```ts
 async function cleanup() {
-    await prisma.outlet.deleteMany({ where: { name: { startsWith: "WH-TEST-" } } });
-    await prisma.warehouse.deleteMany({ where: { name: { startsWith: "WH-TEST-" } } });
+    await prisma.outlet.deleteMany({
+        where: { name: { startsWith: "WH-TEST-" } },
+    });
+    await prisma.warehouse.deleteMany({
+        where: { name: { startsWith: "WH-TEST-" } },
+    });
 }
 ```
 
@@ -1202,15 +1493,18 @@ Add new describe block:
 ```ts
 describe("warehouse supply guard + detail outlets", () => {
     test("softDelete blocked while supplying an active outlet; allowed after outlet trashed", async () => {
-        const wh = await warehouseService.create({ name: "WH-TEST-Guard", type: ["FINISH_GOODS"] }, ACTOR);
+        const wh = await warehouseService.create(
+            { name: "WH-TEST-Guard", type: ["FINISH_GOODS"] },
+            ACTOR,
+        );
         const outlet = await outletService.create(
             { name: "WH-TEST-Outlet Guard", supply_warehouse_slugs: [wh.slug] },
             ACTOR,
         );
 
-        await expect(warehouseService.softDelete(wh.slug, ACTOR)).rejects.toThrow(
-            "masih menjadi pemasok outlet aktif",
-        );
+        await expect(
+            warehouseService.softDelete(wh.slug, ACTOR),
+        ).rejects.toThrow("masih menjadi pemasok outlet aktif");
 
         await outletService.softDelete(outlet.slug, ACTOR);
         const res = await warehouseService.softDelete(wh.slug, ACTOR);
@@ -1218,15 +1512,23 @@ describe("warehouse supply guard + detail outlets", () => {
     });
 
     test("clean → 409 ConflictError while trashed warehouse still referenced by junction", async () => {
-        const wh = await warehouseService.create({ name: "WH-TEST-CleanRef", type: ["FINISH_GOODS"] }, ACTOR);
+        const wh = await warehouseService.create(
+            { name: "WH-TEST-CleanRef", type: ["FINISH_GOODS"] },
+            ACTOR,
+        );
         const outlet = await outletService.create(
-            { name: "WH-TEST-Outlet CleanRef", supply_warehouse_slugs: [wh.slug] },
+            {
+                name: "WH-TEST-Outlet CleanRef",
+                supply_warehouse_slugs: [wh.slug],
+            },
             ACTOR,
         );
         await outletService.softDelete(outlet.slug, ACTOR);
         await warehouseService.softDelete(wh.slug, ACTOR);
 
-        await expect(warehouseService.clean(ACTOR)).rejects.toThrow(ConflictError);
+        await expect(warehouseService.clean(ACTOR)).rejects.toThrow(
+            ConflictError,
+        );
 
         // hard-delete the outlet → junction cascades → clean succeeds
         await outletService.clean(ACTOR);
@@ -1235,7 +1537,10 @@ describe("warehouse supply guard + detail outlets", () => {
     });
 
     test("detail exposes outlets (sorted by name, incl. trashed with deleted_at); list omits the field", async () => {
-        const wh = await warehouseService.create({ name: "WH-TEST-Detail", type: ["FINISH_GOODS"] }, ACTOR);
+        const wh = await warehouseService.create(
+            { name: "WH-TEST-Detail", type: ["FINISH_GOODS"] },
+            ACTOR,
+        );
         const oB = await outletService.create(
             { name: "WH-TEST-Outlet Bravo", supply_warehouse_slugs: [wh.slug] },
             ACTOR,
@@ -1252,7 +1557,9 @@ describe("warehouse supply guard + detail outlets", () => {
         expect(detail.outlets[1]!.deleted_at).not.toBeNull();
         expect(detail.outlets[0]!.priority).toBe(1);
 
-        const listed = await warehouseService.list({ search: "WH-TEST-Detail" });
+        const listed = await warehouseService.list({
+            search: "WH-TEST-Detail",
+        });
         expect("outlets" in listed.items[0]!).toBe(false);
     });
 });
@@ -1283,7 +1590,7 @@ Add `outlets` field to `ResponseWarehouseSchema` after `deleted_at`:
             name:       z.string(),
             type:       z.enum(OutletType),
             priority:   z.number(),
-            deleted_at: z.coerce.date().nullable(),
+            deleted_at: z.date().nullable(),
         }),
     ), // supplied outlets, sorted asc by name; list endpoint omits this field
 ```
@@ -1293,7 +1600,11 @@ Add `outlets` field to `ResponseWarehouseSchema` after `deleted_at`:
 Change imports (add `ConflictError`):
 
 ```ts
-import { NotFoundError, BadRequestError, ConflictError } from "../../../lib/errors.js";
+import {
+    NotFoundError,
+    BadRequestError,
+    ConflictError,
+} from "../../../lib/errors.js";
 ```
 
 Change `mapResponse` return type to `Omit<ResponseWarehouseDTO, "outlets">` (body unchanged):
@@ -1311,17 +1622,19 @@ const outletsInclude = {
     outlet_supplies: { include: { outlet: true } },
 };
 
-type WarehouseWithOutlets = Prisma.WarehouseGetPayload<{ include: typeof outletsInclude }>;
+type WarehouseWithOutlets = Prisma.WarehouseGetPayload<{
+    include: typeof outletsInclude;
+}>;
 
 const mapDetail = (w: WarehouseWithOutlets): ResponseWarehouseDTO => ({
     ...mapResponse(w),
     outlets: w.outlet_supplies
         .map((s) => ({
-            slug:       s.outlet.slug,
-            code:       s.outlet.code,
-            name:       s.outlet.name,
-            type:       s.outlet.type,
-            priority:   s.priority,
+            slug: s.outlet.slug,
+            code: s.outlet.code,
+            name: s.outlet.name,
+            type: s.outlet.type,
+            priority: s.priority,
             deleted_at: s.outlet.deleted_at,
         }))
         .sort((a, b) => a.name.localeCompare(b.name)),
@@ -1340,7 +1653,10 @@ Change `detail` to include outlets:
 
 ```ts
 export const detail = async (slug: string): Promise<ResponseWarehouseDTO> => {
-    const w = await prisma.warehouse.findFirst({ where: { slug }, include: outletsInclude });
+    const w = await prisma.warehouse.findFirst({
+        where: { slug },
+        include: outletsInclude,
+    });
     if (!w) throw new NotFoundError("Gudang tidak ditemukan");
     return mapDetail(w);
 };
@@ -1349,52 +1665,52 @@ export const detail = async (slug: string): Promise<ResponseWarehouseDTO> => {
 Change `create` return (fresh warehouse can have no junctions):
 
 ```ts
-        return { ...mapResponse(created), outlets: [] };
+return { ...mapResponse(created), outlets: [] };
 ```
 
 Change `update` — refetch with include after the update call:
 
 ```ts
-        await prisma.warehouse.update({
-            where: { id: existing.id },
-            data: {
-                // ... existing field mapping unchanged
-            },
-        });
-        const withOutlets = await prisma.warehouse.findUniqueOrThrow({
-            where: { id: existing.id },
-            include: outletsInclude,
-        });
-        return mapDetail(withOutlets);
+await prisma.warehouse.update({
+    where: { id: existing.id },
+    data: {
+        // ... existing field mapping unchanged
+    },
+});
+const withOutlets = await prisma.warehouse.findUniqueOrThrow({
+    where: { id: existing.id },
+    include: outletsInclude,
+});
+return mapDetail(withOutlets);
 ```
 
 Add guard to `softDelete` after the `deleted_at` check, before the update:
 
 ```ts
-    const activeSupplies = await prisma.outletWarehouse.findMany({
-        where: { warehouse_id: w.id, outlet: { deleted_at: null } },
-        select: { outlet: { select: { code: true } } },
-    });
-    if (activeSupplies.length > 0) {
-        const codes = activeSupplies.map((s) => s.outlet.code).join(", ");
-        throw new BadRequestError(
-            `Gudang masih menjadi pemasok outlet aktif: ${codes}. Lepas dulu di edit outlet.`,
-        );
-    }
+const activeSupplies = await prisma.outletWarehouse.findMany({
+    where: { warehouse_id: w.id, outlet: { deleted_at: null } },
+    select: { outlet: { select: { code: true } } },
+});
+if (activeSupplies.length > 0) {
+    const codes = activeSupplies.map((s) => s.outlet.code).join(", ");
+    throw new BadRequestError(
+        `Gudang masih menjadi pemasok outlet aktif: ${codes}. Lepas dulu di edit outlet.`,
+    );
+}
 ```
 
 Add pre-check to `clean` before `deleteMany`:
 
 ```ts
-    const referenced = await prisma.warehouse.findMany({
-        where: { deleted_at: { not: null }, outlet_supplies: { some: {} } },
-        select: { slug: true },
-    });
-    if (referenced.length > 0) {
-        throw new ConflictError(
-            `Gudang masih direferensikan outlet: ${referenced.map((r) => r.slug).join(", ")}`,
-        );
-    }
+const referenced = await prisma.warehouse.findMany({
+    where: { deleted_at: { not: null }, outlet_supplies: { some: {} } },
+    select: { slug: true },
+});
+if (referenced.length > 0) {
+    throw new ConflictError(
+        `Gudang masih direferensikan outlet: ${referenced.map((r) => r.slug).join(", ")}`,
+    );
+}
 ```
 
 - [ ] **Step 6: Run warehouse + outlet tests — expect PASS**
@@ -1416,6 +1732,7 @@ git commit -m "feat(warehouse): supply delete guard + detail outlets exposure"
 ### Task 6: Final gates — full suite, conventions, security review
 
 **Files:**
+
 - No new files; fixes only if gates fail.
 
 - [ ] **Step 1: Full typecheck + full test suite**
@@ -1431,6 +1748,7 @@ Run: `NODE_ENV=test ARCH_ONLY=1 bun test --timeout 60000 src/test/arch/` — exp
 - [ ] **Step 3: Security review (backend-security-review checklist)**
 
 Verify manually and record in the task summary:
+
 - every `/api/app/outlet/*` route has explicit `requirePerm` (7/7);
 - all input via `validate()` + `getValidated` (no direct `c.req.json()`);
 - `sortBy` whitelisted via `z.enum(OUTLET_SORT_KEYS)`;

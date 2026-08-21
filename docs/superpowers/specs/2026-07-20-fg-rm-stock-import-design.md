@@ -20,13 +20,13 @@ yang sudah merged ke `main` dari fitur stock-monitoring.
 
 ### Scope Fase 1
 
-| # | Fitur | Endpoint | Method | Status |
-|---|-------|----------|--------|--------|
-| 1 | Preview upload FG | `/api/app/inventory/fg/stock/import/preview` | POST | 201 |
-| 2 | Ambil preview FG | `/api/app/inventory/fg/stock/import/preview/:id` | GET | 200 |
-| 3 | Execute FG | `/api/app/inventory/fg/stock/import/execute` | POST | 202 |
-| 4 | Status job FG | `/api/app/inventory/fg/stock/import/status/:id` | GET | 200 |
-| 5-8 | Sama seperti di atas, mirror RM | `/api/app/inventory/rm/stock/import/*` | — | — |
+| #   | Fitur                           | Endpoint                                         | Method | Status |
+| --- | ------------------------------- | ------------------------------------------------ | ------ | ------ |
+| 1   | Preview upload FG               | `/api/app/inventory/fg/stock/import/preview`     | POST   | 201    |
+| 2   | Ambil preview FG                | `/api/app/inventory/fg/stock/import/preview/:id` | GET    | 200    |
+| 3   | Execute FG                      | `/api/app/inventory/fg/stock/import/execute`     | POST   | 202    |
+| 4   | Status job FG                   | `/api/app/inventory/fg/stock/import/status/:id`  | GET    | 200    |
+| 5-8 | Sama seperti di atas, mirror RM | `/api/app/inventory/rm/stock/import/*`           | —      | —      |
 
 **Out of scope fase ini:** mode ADD/incremental (pakai `/adjust` per-baris), kolom
 `REASON` per baris di file, rollback parsial per baris (satu `$transaction` per
@@ -133,16 +133,16 @@ Path baru: `packages/shared/src/inventory/{fg,rm}/stock/import/import.schema.ts`
 ```ts
 // FG
 export const FG_STOCK_IMPORT_HEADERS = {
-    code: "CODE",
-    location: "LOCATION",
-    qty: "QTY",
+  code: "CODE",
+  location: "LOCATION",
+  qty: "QTY",
 } as const;
 
 // RM
 export const RM_STOCK_IMPORT_HEADERS = {
-    barcode: "BARCODE",
-    location: "LOCATION",
-    qty: "QTY",
+  barcode: "BARCODE",
+  location: "LOCATION",
+  qty: "QTY",
 } as const;
 ```
 
@@ -150,9 +150,15 @@ export const RM_STOCK_IMPORT_HEADERS = {
 
 ```ts
 export const FGStockImportRowSchema = z.object({
-    [FG_STOCK_IMPORT_HEADERS.code]: z.string().min(1, "CODE wajib diisi").max(100),
-    [FG_STOCK_IMPORT_HEADERS.location]: z.string().min(1, "LOCATION wajib diisi"),
-    [FG_STOCK_IMPORT_HEADERS.qty]: z.preprocess(sanitizeNumber, z.coerce.number().int().min(0)),
+  [FG_STOCK_IMPORT_HEADERS.code]: z
+    .string()
+    .min(1, "CODE wajib diisi")
+    .max(100),
+  [FG_STOCK_IMPORT_HEADERS.location]: z.string().min(1, "LOCATION wajib diisi"),
+  [FG_STOCK_IMPORT_HEADERS.qty]: z.preprocess(
+    sanitizeNumber,
+    z.number().int().min(0),
+  ),
 });
 ```
 
@@ -160,13 +166,13 @@ RM sama, `qty` tanpa `.int()` (Decimal, ikut `RMStock.qty` yang sudah `Decimal(1
 
 ### 4.3 Request/Response DTOs
 
-| Export | Bentuk | Catatan |
-|--------|--------|---------|
-| `RequestExecuteFGStockImportSchema`/DTO | `{ import_id: z.string().uuid() }` | Tanpa `location_id` — beda dari draft `_temp` (multi-lokasi per file) |
-| `ResponseFGStockImportPreviewSchema`/DTO | `{ import_id, total, valid, invalid }` | Response `/preview` |
-| `FGStockImportPreviewRowDTO` | `{ code, location, qty, errors: string[] }` | Item di `GET /preview/:id` |
-| `FGStockImportJobResult` | `{ import_id, total, applied, unchanged, skipped, warnings: string[] }` | Return value worker |
-| `ResponseFGStockImportStatusSchema`/DTO | `{ import_id, state, progress, result?, failedReason? }` | Response `/status/:id` |
+| Export                                   | Bentuk                                                                  | Catatan                                                               |
+| ---------------------------------------- | ----------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| `RequestExecuteFGStockImportSchema`/DTO  | `{ import_id: z.string().uuid() }`                                      | Tanpa `location_id` — beda dari draft `_temp` (multi-lokasi per file) |
+| `ResponseFGStockImportPreviewSchema`/DTO | `{ import_id, total, valid, invalid }`                                  | Response `/preview`                                                   |
+| `FGStockImportPreviewRowDTO`             | `{ code, location, qty, errors: string[] }`                             | Item di `GET /preview/:id`                                            |
+| `FGStockImportJobResult`                 | `{ import_id, total, applied, unchanged, skipped, warnings: string[] }` | Return value worker                                                   |
+| `ResponseFGStockImportStatusSchema`/DTO  | `{ import_id, state, progress, result?, failedReason? }`                | Response `/status/:id`                                                |
 
 RM identik, substitusi `code`→`barcode`, `FG`→`RM`.
 
@@ -196,16 +202,17 @@ Mount: `stock.route.ts` (sudah ada) tambah `stockRoute.route("/import", importRo
 
 ### 5.2 Service — kunci per fungsi
 
-| Fungsi | Catatan |
-|--------|---------|
-| `preview` | Batch lookup master (no N+1) — `findMany({ where: { code: { in: uniqueCodes } } })`, bukan loop per baris |
-| `execute` | Redis NX lock EX 1800, cache validity check, enqueue — try/catch release lock on error |
-| `getStatus` | `queue.getJob(import_id)` → map BullMQ state ke `ImportJobState` |
-| `getPreview` | `ImportCacheService.get` owner-scoped |
+| Fungsi       | Catatan                                                                                                   |
+| ------------ | --------------------------------------------------------------------------------------------------------- |
+| `preview`    | Batch lookup master (no N+1) — `findMany({ where: { code: { in: uniqueCodes } } })`, bukan loop per baris |
+| `execute`    | Redis NX lock EX 1800, cache validity check, enqueue — try/catch release lock on error                    |
+| `getStatus`  | `queue.getJob(import_id)` → map BullMQ state ke `ImportJobState`                                          |
+| `getPreview` | `ImportCacheService.get` owner-scoped                                                                     |
 
 ### 5.3 Worker + bulk upsert
 
 `applyFGStockImport` / `applyRMStockImport` di `bulk/bulk.upsert.ts`:
+
 - Group rows by `(entity_id, location_id)` sebelum masuk transaction (dedup last-wins
   sudah dilakukan di sini, bukan di preview — preview cuma validasi format).
 - **Per grup, `$transaction` terpisah** (bukan satu transaksi besar untuk semua grup):
@@ -220,12 +227,12 @@ Mount: `stock.route.ts` (sudah ada) tambah `stockRoute.route("/import", importRo
 
 ### 5.4 Error catalog
 
-| HTTP | Trigger |
-|------|---------|
-| 400 | Header wajib hilang / file kosong / semua baris invalid / cache expired saat execute |
-| 404 | Cache miss (`getPreview`), job tidak ada (`getStatus`) |
-| 409 | Lock NX gagal — import sedang diproses |
-| 413 | Baris > `MAX_ROWS` (5000) |
+| HTTP | Trigger                                                                              |
+| ---- | ------------------------------------------------------------------------------------ |
+| 400  | Header wajib hilang / file kosong / semua baris invalid / cache expired saat execute |
+| 404  | Cache miss (`getPreview`), job tidak ada (`getStatus`)                               |
+| 409  | Lock NX gagal — import sedang diproses                                               |
+| 413  | Baris > `MAX_ROWS` (5000)                                                            |
 
 ---
 
@@ -259,34 +266,34 @@ didesain, mengikuti pola yang sama dengan modul stock monitoring sebelumnya
 
 Mengikuti `backend-import-pipeline` + `backend-testing`:
 
-| Layer | Test case |
-|-------|-----------|
-| Unit (bulk) | SET semantics, delta=0 (unchanged), OUT (allow negative), dedup last-wins, master hilang antara preview→execute (skip), multi-grup dalam 1 job |
-| Unit (service) | preview valid/invalid split, execute lock 409, execute tanpa cache 400, valid=0 400, getStatus 404 |
-| Integration (routes) | 401 unauth, 201 preview, 202 execute, 400 validation, 200 getPreview, `app.request()` full flow |
-| **Race** | Worker bulk-upsert vs `/adjust` manual jalan bersamaan pada `(entity_id, location_id)` yang sama → assert no lost update (pola sama `stock.service.test.ts`) |
+| Layer                | Test case                                                                                                                                                    |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Unit (bulk)          | SET semantics, delta=0 (unchanged), OUT (allow negative), dedup last-wins, master hilang antara preview→execute (skip), multi-grup dalam 1 job               |
+| Unit (service)       | preview valid/invalid split, execute lock 409, execute tanpa cache 400, valid=0 400, getStatus 404                                                           |
+| Integration (routes) | 401 unauth, 201 preview, 202 execute, 400 validation, 200 getPreview, `app.request()` full flow                                                              |
+| **Race**             | Worker bulk-upsert vs `/adjust` manual jalan bersamaan pada `(entity_id, location_id)` yang sama → assert no lost update (pola sama `stock.service.test.ts`) |
 
 ---
 
 ## 9. SOP Compliance
 
-| Rule (ID) | Applies? | How the design satisfies it |
-|-----------|----------|-----------------------------|
-| Schema 4-pair + Iron Law (R005) | YES | `RequestExecuteFGStockImportSchema`, `ResponseFGStockImportPreviewSchema`/`ResponseFGStockImportStatusSchema` — base pairs only, no `RequestCreate*`/`RequestUpdate*` derived exports |
-| Mutation handler logActivity (R002) | YES | `executeHandler` calls `logActivity(c, "CREATE", "Import stock {FG|RM} #<import_id>")` after enqueue success (mirrors `fg/import`'s pattern — worker itself doesn't log per-row, runs outside request context) |
-| ≥2 mutations → $transaction (R003) | YES | Bulk upsert: `tx.stockMovement.create()` + `tx.{fg,rm}Stock.upsert()` wrapped in one `$transaction` per location-group (own transaction per group, not batched), with `FOR UPDATE` row-lock preceding both |
-| Single mutation try/catch (R007) | YES | `execute()`'s Redis lock acquire/release wrapped try/catch releasing lock on any error before rethrow |
-| ApiResponse not c.json (R004) | YES | All handlers use `sendSuccess(c, data, status)` |
-| Route default export (R006) | YES | `export default fgStockImportRoute` / `rmStockImportRoute` |
-| DB-isolation — only service touches prisma (D1) | YES | Only `import.service.ts` and `bulk/bulk.upsert.ts` import `config/prisma.ts` — consistent with existing `fg/import` split (bulk file is a service-layer helper, not a separate architectural layer) |
-| Layer direction / naming / cycles (L1-L3, N1/N2, B1, C1, C2, S1) | YES | schema → service → controller → route; `queue/`+`bulk/` are service-internal helpers (same pattern as `fg/import`), no repository layer, no cross-feature import |
-| Index design (backend-database) | YES | `FGStock`/`RMStock`/`StockMovement` indexes already cover `(location_id, entity_id)` composite from stock-monitoring feature — no new columns queried, no migration needed. `FinishGood.code` and `RawMaterial.barcode` both already `@unique` for lookup (see §6) |
-| Raw SQL safety (backend-service §B) | YES | Only the row-lock uses raw SQL — `tx.$queryRaw` tagged template `SELECT...FOR UPDATE`, parameterized, explicit row type, identical to `adjust()`. The upsert itself is Prisma's native `.upsert()`, not raw SQL — narrower raw-SQL surface than the original `adjust()` reuse framing implied, still fully compliant (no interpolation risk either way) |
-| HTTP status codes (backend-controller-routes) | YES | 201 preview, 202 execute (async), 200 read (preview/status), 4xx per §5.4 catalog |
-| Type safety — no any (backend-type-safety) | YES | Zod `z.input`/`z.infer` DTOs, `tx: Prisma.TransactionClient` in bulk upsert, typed `$queryRaw` row shapes |
-| Testing — unit + integration (backend-testing) | YES | See §8 — includes mandatory race-condition test per project convention established in stock-monitoring feature |
-| Import pipeline (backend-import-pipeline) | YES | Full pattern reuse: `ImportCacheService`, Redis NX lock EX 1800, BullMQ `jobId=import_id`, worker registered in `src/worker.ts`, `concurrency: 1` |
-| Export CSV (backend-export-csv) | N/A | No export endpoint in this phase — import only |
+| Rule (ID)                                                        | Applies? | How the design satisfies it                                                                                                                                                                                                                                                                                                                             |
+| ---------------------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Schema 4-pair + Iron Law (R005)                                  | YES      | `RequestExecuteFGStockImportSchema`, `ResponseFGStockImportPreviewSchema`/`ResponseFGStockImportStatusSchema` — base pairs only, no `RequestCreate*`/`RequestUpdate*` derived exports                                                                                                                                                                   |
+| Mutation handler logActivity (R002)                              | YES      | `executeHandler` calls `logActivity(c, "CREATE", "Import stock {FG                                                                                                                                                                                                                                                                                      | RM} #<import_id>")`after enqueue success (mirrors`fg/import`'s pattern — worker itself doesn't log per-row, runs outside request context) |
+| ≥2 mutations → $transaction (R003)                               | YES      | Bulk upsert: `tx.stockMovement.create()` + `tx.{fg,rm}Stock.upsert()` wrapped in one `$transaction` per location-group (own transaction per group, not batched), with `FOR UPDATE` row-lock preceding both                                                                                                                                              |
+| Single mutation try/catch (R007)                                 | YES      | `execute()`'s Redis lock acquire/release wrapped try/catch releasing lock on any error before rethrow                                                                                                                                                                                                                                                   |
+| ApiResponse not c.json (R004)                                    | YES      | All handlers use `sendSuccess(c, data, status)`                                                                                                                                                                                                                                                                                                         |
+| Route default export (R006)                                      | YES      | `export default fgStockImportRoute` / `rmStockImportRoute`                                                                                                                                                                                                                                                                                              |
+| DB-isolation — only service touches prisma (D1)                  | YES      | Only `import.service.ts` and `bulk/bulk.upsert.ts` import `config/prisma.ts` — consistent with existing `fg/import` split (bulk file is a service-layer helper, not a separate architectural layer)                                                                                                                                                     |
+| Layer direction / naming / cycles (L1-L3, N1/N2, B1, C1, C2, S1) | YES      | schema → service → controller → route; `queue/`+`bulk/` are service-internal helpers (same pattern as `fg/import`), no repository layer, no cross-feature import                                                                                                                                                                                        |
+| Index design (backend-database)                                  | YES      | `FGStock`/`RMStock`/`StockMovement` indexes already cover `(location_id, entity_id)` composite from stock-monitoring feature — no new columns queried, no migration needed. `FinishGood.code` and `RawMaterial.barcode` both already `@unique` for lookup (see §6)                                                                                      |
+| Raw SQL safety (backend-service §B)                              | YES      | Only the row-lock uses raw SQL — `tx.$queryRaw` tagged template `SELECT...FOR UPDATE`, parameterized, explicit row type, identical to `adjust()`. The upsert itself is Prisma's native `.upsert()`, not raw SQL — narrower raw-SQL surface than the original `adjust()` reuse framing implied, still fully compliant (no interpolation risk either way) |
+| HTTP status codes (backend-controller-routes)                    | YES      | 201 preview, 202 execute (async), 200 read (preview/status), 4xx per §5.4 catalog                                                                                                                                                                                                                                                                       |
+| Type safety — no any (backend-type-safety)                       | YES      | Zod `z.input`/`z.infer` DTOs, `tx: Prisma.TransactionClient` in bulk upsert, typed `$queryRaw` row shapes                                                                                                                                                                                                                                               |
+| Testing — unit + integration (backend-testing)                   | YES      | See §8 — includes mandatory race-condition test per project convention established in stock-monitoring feature                                                                                                                                                                                                                                          |
+| Import pipeline (backend-import-pipeline)                        | YES      | Full pattern reuse: `ImportCacheService`, Redis NX lock EX 1800, BullMQ `jobId=import_id`, worker registered in `src/worker.ts`, `concurrency: 1`                                                                                                                                                                                                       |
+| Export CSV (backend-export-csv)                                  | N/A      | No export endpoint in this phase — import only                                                                                                                                                                                                                                                                                                          |
 
 ---
 

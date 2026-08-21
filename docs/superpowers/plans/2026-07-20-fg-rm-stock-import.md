@@ -224,7 +224,7 @@ export const FGStockImportRowSchema = z.object({
     .max(255),
   [FG_STOCK_IMPORT_HEADERS.qty]: z.preprocess(
     sanitizeNumber,
-    z.coerce.number().int("QTY harus integer").min(0, "QTY harus >= 0"),
+    z.number().int("QTY harus integer").min(0, "QTY harus >= 0"),
   ),
 });
 export type FGStockImportRowDTO = z.input<typeof FGStockImportRowSchema>;
@@ -366,7 +366,7 @@ export const RMStockImportRowSchema = z.object({
     .max(255),
   [RM_STOCK_IMPORT_HEADERS.qty]: z.preprocess(
     sanitizeNumber,
-    z.coerce.number().min(0, "QTY harus >= 0"),
+    z.number().min(0, "QTY harus >= 0"),
   ),
 });
 export type RMStockImportRowDTO = z.input<typeof RMStockImportRowSchema>;

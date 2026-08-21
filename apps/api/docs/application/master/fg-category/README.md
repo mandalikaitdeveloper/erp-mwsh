@@ -11,11 +11,12 @@ Thin-selector read-only untuk kategori produk jadi (Finished Good). Dipakai oleh
 
 ## 1. Scope & Fitur
 
-| Fitur | Method | Endpoint | Deskripsi |
-|---|---|---|---|
-| List FG Categories | GET | `/` | Paginated list dengan optional `search` |
+| Fitur              | Method | Endpoint | Deskripsi                               |
+| ------------------ | ------ | -------- | --------------------------------------- |
+| List FG Categories | GET    | `/`      | Paginated list dengan optional `search` |
 
 **Out of scope:**
+
 - CRUD kategori — manage via seed/migration.
 - Relasi langsung ke FG Items — lihat `inventory/fg`.
 
@@ -49,8 +50,8 @@ import { z } from "zod";
 
 export const QueryCategorySchema = z.object({
     search: z.string().trim().optional(),
-    page:   z.coerce.number().int().min(1).default(1).optional(),
-    take:   z.coerce.number().int().min(1).max(100).default(20).optional(),
+    page: z.number().int().min(1).default(1).optional(),
+    take: z.number().int().min(1).max(100).default(20).optional(),
 });
 export type QueryCategoryDTO = z.input<typeof QueryCategorySchema>;
 
@@ -61,10 +62,10 @@ export const ResponseCategorySchema = z.object({
 export type ResponseCategoryDTO = z.input<typeof ResponseCategorySchema>;
 ```
 
-| Field | Type | Notes |
-|---|---|---|
+| Field  | Type     | Notes                                                         |
+| ------ | -------- | ------------------------------------------------------------- |
 | `slug` | `string` | Identifier publik — dipakai FE untuk filter `?category_slug=` |
-| `name` | `string` | Label display |
+| `name` | `string` | Label display                                                 |
 
 **`id` TIDAK diekspos** — hanya digunakan untuk relasi internal Prisma.
 
@@ -72,19 +73,20 @@ export type ResponseCategoryDTO = z.input<typeof ResponseCategorySchema>;
 
 ## 4. Routing
 
-| Method | Path | Query | Status | Errors |
-|---|---|---|---|---|
-| GET | `/api/app/master/fg-category` | `search?`, `page?`, `take?` | 200 | — |
+| Method | Path                          | Query                       | Status | Errors |
+| ------ | ----------------------------- | --------------------------- | ------ | ------ |
+| GET    | `/api/app/master/fg-category` | `search?`, `page?`, `take?` | 200    | —      |
 
 Response shape:
+
 ```json
 {
-  "data": {
-    "items": [{ "slug": "kaos", "name": "Kaos" }],
-    "total": 5,
-    "page": 1,
-    "take": 20
-  }
+    "data": {
+        "items": [{ "slug": "kaos", "name": "Kaos" }],
+        "total": 5,
+        "page": 1,
+        "take": 20
+    }
 }
 ```
 
@@ -107,10 +109,10 @@ model FinishGoodCategory {
 
 ## 6. Error Catalog
 
-| HTTP | Trigger |
-|---|---|
-| 400 | Query param tidak valid |
-| 401 | Token tidak ada / expired |
+| HTTP | Trigger                   |
+| ---- | ------------------------- |
+| 400  | Query param tidak valid   |
+| 401  | Token tidak ada / expired |
 
 ---
 

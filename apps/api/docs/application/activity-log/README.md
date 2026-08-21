@@ -12,13 +12,14 @@ Modul manajemen audit trail di atas tabel `logging_activities` (ditulis oleh `sr
 
 ## 1. Scope & Fitur
 
-| Fitur | Method | Endpoint | Deskripsi |
-|---|---|---|---|
-| List log | GET | `/` | List + filter (email, activity, rentang tanggal, search deskripsi) + pagination. Perm `activity_log:read`. |
-| Clean (async) | POST | `/clean` | Enqueue job pembersihan → **202** `{ jobId }`. Prune `olderThan` (hapus `created_at < now()−days`) atau `all` (purge total). Perm `activity_log:clean`. |
-| Clean status | GET | `/clean/:jobId` | Poll state job + jumlah `deleted`. Perm `activity_log:clean`. |
+| Fitur         | Method | Endpoint        | Deskripsi                                                                                                                                               |
+| ------------- | ------ | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| List log      | GET    | `/`             | List + filter (email, activity, rentang tanggal, search deskripsi) + pagination. Perm `activity_log:read`.                                              |
+| Clean (async) | POST   | `/clean`        | Enqueue job pembersihan → **202** `{ jobId }`. Prune `olderThan` (hapus `created_at < now()−days`) atau `all` (purge total). Perm `activity_log:clean`. |
+| Clean status  | GET    | `/clean/:jobId` | Poll state job + jumlah `deleted`. Perm `activity_log:clean`.                                                                                           |
 
 **Out of scope:**
+
 - Membuat / mengedit baris log (log append-only, hanya ditulis `activity-logger.ts`).
 - Hapus per-baris / soft-delete (tabel tak punya `deleted_at`).
 - Export CSV log (YAGNI).
@@ -81,78 +82,102 @@ import { LogActivities } from "@prisma/client";
 
 // ─── Query (list filters) ─────────────────────────────────────────
 export const QueryActivityLogSchema = z.object({
-  search: z.string({ message: "Pencarian harus berupa teks" }).trim().optional(),
-  email: z.string({ message: "Email harus berupa teks" }).trim().optional(),
-  activity: z.nativeEnum(LogActivities, { message: "Aktivitas tidak valid" }).optional(),
-  date_from: z.coerce.date({ message: "Tanggal awal tidak valid" }).optional(),
-  date_to: z.coerce.date({ message: "Tanggal akhir tidak valid" }).optional(),
-  page: z.coerce.number({ message: "Halaman harus berupa angka" }).int().min(1).default(1).optional(),
-  take: z.coerce.number({ message: "Jumlah data harus berupa angka" }).int().min(1).max(100).default(20).optional(),
+    search: z
+        .string({ message: "Pencarian harus berupa teks" })
+        .trim()
+        .optional(),
+    email: z.string({ message: "Email harus berupa teks" }).trim().optional(),
+    activity: z
+        .nativeEnum(LogActivities, { message: "Aktivitas tidak valid" })
+        .optional(),
+    date_from: z.date({ message: "Tanggal awal tidak valid" }).optional(),
+    date_to: z.date({ message: "Tanggal akhir tidak valid" }).optional(),
+    page: z
+        .number({ message: "Halaman harus berupa angka" })
+        .int()
+        .min(1)
+        .default(1)
+        .optional(),
+    take: z
+        .number({ message: "Jumlah data harus berupa angka" })
+        .int()
+        .min(1)
+        .max(100)
+        .default(20)
+        .optional(),
 });
 export type QueryActivityLogDTO = z.infer<typeof QueryActivityLogSchema>;
 
 // ─── Response (one log row) ───────────────────────────────────────
 export const ResponseActivityLogSchema = z.object({
-  id: z.number().int(),
-  email: z.string(),
-  activity: z.nativeEnum(LogActivities),
-  description: z.string(),
-  created_at: z.date(),
+    id: z.number().int(),
+    email: z.string(),
+    activity: z.nativeEnum(LogActivities),
+    description: z.string(),
+    created_at: z.date(),
 });
 export type ResponseActivityLogDTO = z.infer<typeof ResponseActivityLogSchema>;
 
 // ─── Request (clean criteria) ─────────────────────────────────────
 export const RequestActivityLogSchema = z.discriminatedUnion("mode", [
-  z.object({ mode: z.literal("olderThan"), days: z.number({ message: "days harus berupa angka" }).int().min(1, "days minimal 1") }),
-  z.object({ mode: z.literal("all") }),
+    z.object({
+        mode: z.literal("olderThan"),
+        days: z
+            .number({ message: "days harus berupa angka" })
+            .int()
+            .min(1, "days minimal 1"),
+    }),
+    z.object({ mode: z.literal("all") }),
 ]);
 export type RequestActivityLogDTO = z.input<typeof RequestActivityLogSchema>;
 
 // ─── Param (status route) ─────────────────────────────────────────
-export const ParamActivityLogSchema = z.object({ jobId: z.string().min(1, "jobId wajib") });
+export const ParamActivityLogSchema = z.object({
+    jobId: z.string().min(1, "jobId wajib"),
+});
 export type ParamActivityLogDTO = z.input<typeof ParamActivityLogSchema>;
 ```
 
 **Query** — DTO via `z.infer` (field coerced harus muncul sebagai tipe parsed; sesuai precedent `master/user`).
 
-| Field | Tipe | Keterangan |
-|---|---|---|
-| `search` | string? | `contains` insensitive ke `description` |
-| `email` | string? | `contains` insensitive ke `email` |
-| `activity` | `LogActivities`? | Filter enum: `CREATE`/`UPDATE`/`DELETE`/`CLEAN`/`LOGIN`/`LOGOUT` |
-| `date_from` | Date? | `created_at >= date_from` |
-| `date_to` | Date? | `created_at <= date_to` |
-| `page` | number? | default 1, min 1 |
-| `take` | number? | default 20, min 1, **max 100** |
+| Field       | Tipe             | Keterangan                                                       |
+| ----------- | ---------------- | ---------------------------------------------------------------- |
+| `search`    | string?          | `contains` insensitive ke `description`                          |
+| `email`     | string?          | `contains` insensitive ke `email`                                |
+| `activity`  | `LogActivities`? | Filter enum: `CREATE`/`UPDATE`/`DELETE`/`CLEAN`/`LOGIN`/`LOGOUT` |
+| `date_from` | Date?            | `created_at >= date_from`                                        |
+| `date_to`   | Date?            | `created_at <= date_to`                                          |
+| `page`      | number?          | default 1, min 1                                                 |
+| `take`      | number?          | default 20, min 1, **max 100**                                   |
 
 **Response** (`items[]`):
 
-| Field | Tipe | Keterangan |
-|---|---|---|
-| `id` | number (int) | PK autoincrement |
-| `email` | string | Aktor yang memicu log (`system@system.local` untuk worker) |
-| `activity` | `LogActivities` | Jenis aktivitas |
-| `description` | string | Maks 255 char (dipotong di writer) |
-| `created_at` | Date (ISO 8601) | Waktu kejadian (UTC; tampil WIB di UI) |
+| Field         | Tipe            | Keterangan                                                 |
+| ------------- | --------------- | ---------------------------------------------------------- |
+| `id`          | number (int)    | PK autoincrement                                           |
+| `email`       | string          | Aktor yang memicu log (`system@system.local` untuk worker) |
+| `activity`    | `LogActivities` | Jenis aktivitas                                            |
+| `description` | string          | Maks 255 char (dipotong di writer)                         |
+| `created_at`  | Date (ISO 8601) | Waktu kejadian (UTC; tampil WIB di UI)                     |
 
 List response: `{ items: ResponseActivityLogDTO[], total: number, page: number, take: number }`.
 
 **Request** (body `/clean`) — discriminated union `mode`:
 
-| `mode` | Field | Efek |
-|---|---|---|
+| `mode`        | Field           | Efek                                                           |
+| ------------- | --------------- | -------------------------------------------------------------- |
 | `"olderThan"` | `days` (int ≥1) | Hapus `created_at < now() − days` (preset FE: 7 / 30 / custom) |
-| `"all"` | — | Purge total (`deleteMany({})`) |
+| `"all"`       | —               | Purge total (`deleteMany({})`)                                 |
 
 ---
 
 ## 4. Routing
 
-| Method | Path | Body / Query | Response | Permission |
-|---|---|---|---|---|
-| GET | `/` | Query `QueryActivityLogSchema` | **200** `{ items, total, page, take }` | `activity_log:read` |
-| POST | `/clean` | Body `RequestActivityLogSchema` | **202** `{ jobId }` · **409** lock conflict | `activity_log:clean` |
-| GET | `/clean/:jobId` | Param `ParamActivityLogSchema` | **200** `{ jobId, status, deleted? }` · **404** | `activity_log:clean` |
+| Method | Path            | Body / Query                    | Response                                        | Permission           |
+| ------ | --------------- | ------------------------------- | ----------------------------------------------- | -------------------- |
+| GET    | `/`             | Query `QueryActivityLogSchema`  | **200** `{ items, total, page, take }`          | `activity_log:read`  |
+| POST   | `/clean`        | Body `RequestActivityLogSchema` | **202** `{ jobId }` · **409** lock conflict     | `activity_log:clean` |
+| GET    | `/clean/:jobId` | Param `ParamActivityLogSchema`  | **200** `{ jobId, status, deleted? }` · **404** | `activity_log:clean` |
 
 Status code `status` (string job state BullMQ): `waiting` / `active` / `completed` / `failed` / `delayed`. `deleted` hanya terisi saat `returnvalue` job punya `{ deleted: number }` (job `clean` yang sudah `completed`).
 
@@ -192,13 +217,13 @@ Migration: `add_activity_log_activity_created_at_idx`. `[created_at]` melayani r
 
 ## 6. Error Catalog
 
-| HTTP | Message | Trigger |
-|---|---|---|
-| 401 | Unauthorized | Token tidak valid / absen |
-| 403 | Permission required: `activity_log:read` \| `activity_log:clean` | Permission kurang |
-| 409 | Pembersihan log sedang berjalan | Lock `activity-log:clean:lock` masih dipegang job lain (`ConflictError`) |
-| 404 | Job pembersihan tidak ditemukan | `jobId` tak ada di queue (`NotFoundError`) |
-| 422 | (pesan field Zod) | Body/query/param gagal validasi (mis. `take>100`, `days<1`, `mode` tak dikenal) |
+| HTTP | Message                                                          | Trigger                                                                         |
+| ---- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| 401  | Unauthorized                                                     | Token tidak valid / absen                                                       |
+| 403  | Permission required: `activity_log:read` \| `activity_log:clean` | Permission kurang                                                               |
+| 409  | Pembersihan log sedang berjalan                                  | Lock `activity-log:clean:lock` masih dipegang job lain (`ConflictError`)        |
+| 404  | Job pembersihan tidak ditemukan                                  | `jobId` tak ada di queue (`NotFoundError`)                                      |
+| 422  | (pesan field Zod)                                                | Body/query/param gagal validasi (mis. `take>100`, `days<1`, `mode` tak dikenal) |
 
 Tidak ada 500 manual. Kegagalan job muncul lewat `GET /clean/:jobId` → `status: "failed"`.
 

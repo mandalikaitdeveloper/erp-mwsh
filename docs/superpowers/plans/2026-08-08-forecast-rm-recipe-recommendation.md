@@ -33,6 +33,7 @@
 **REQUIRED SKILL:** `backend-schema-dto` (`@/Users/mandalika/Documents/ERP-FLAMBOYAN/.claude/skills/backend-schema-dto`)
 
 **Files:**
+
 - Modify: `packages/shared/src/forecast/rm/rm-forecast.schema.ts`
 - Test: `packages/shared/src/forecast/rm/rm-forecast.schema.test.ts`
 
@@ -45,6 +46,30 @@ Add to `packages/shared/src/forecast/rm/rm-forecast.schema.test.ts` (append insi
 ```ts
 // Replace the existing `base` object (lines 33-47) with:
 const base = {
+  rm_slug: "kain-katun",
+  rm_code: null,
+  rm_name: "Kain Katun",
+  z_value: 1.65,
+  lead_time: 14,
+  current_stock: 100,
+  need_produce: 0,
+  total_forecast: 0,
+  safety_stock: 0,
+  total_demand: 0,
+  add_ss_ratio: 0,
+  monthly_data: [],
+  safety_stock_summary: null,
+  recipe_forecast_needed: 0,
+  recipe_recommendation_qty: 0,
+  recipe_safety_stock_avg: 0,
+  recipe_source_fg_count: 0,
+};
+```
+
+```ts
+// New test, appended at the end of the describe("Forecast RM contracts", ...) block:
+test("ResponseForecastRmSchema requires the recipe-recommendation fields", () => {
+  const base = {
     rm_slug: "kain-katun",
     rm_code: null,
     rm_name: "Kain Katun",
@@ -56,54 +81,39 @@ const base = {
     safety_stock: 0,
     total_demand: 0,
     add_ss_ratio: 0,
+    sales_history: [
+      { month: 11, year: 2025, actual_sales: 0 },
+      { month: 12, year: 2025, actual_sales: 0 },
+      { month: 1, year: 2026, actual_sales: 0 },
+    ],
     monthly_data: [],
     safety_stock_summary: null,
-    recipe_forecast_needed: 0,
-    recipe_recommendation_qty: 0,
-    recipe_safety_stock_avg: 0,
-    recipe_source_fg_count: 0,
-};
-```
-
-```ts
-// New test, appended at the end of the describe("Forecast RM contracts", ...) block:
-test("ResponseForecastRmSchema requires the recipe-recommendation fields", () => {
-    const base = {
-        rm_slug: "kain-katun",
-        rm_code: null,
-        rm_name: "Kain Katun",
-        z_value: 1.65,
-        lead_time: 14,
-        current_stock: 100,
-        need_produce: 0,
-        total_forecast: 0,
-        safety_stock: 0,
-        total_demand: 0,
-        add_ss_ratio: 0,
-        sales_history: [
-            { month: 11, year: 2025, actual_sales: 0 },
-            { month: 12, year: 2025, actual_sales: 0 },
-            { month: 1, year: 2026, actual_sales: 0 },
-        ],
-        monthly_data: [],
-        safety_stock_summary: null,
-    };
-    expect(ResponseForecastRmSchema.safeParse(base).success).toBe(false);
-    expect(
-        ResponseForecastRmSchema.safeParse({
-            ...base,
-            recipe_forecast_needed: 120,
-            recipe_recommendation_qty: 20,
-            recipe_safety_stock_avg: 55.5,
-            recipe_source_fg_count: 2,
-        }).success,
-    ).toBe(true);
+  };
+  expect(ResponseForecastRmSchema.safeParse(base).success).toBe(false);
+  expect(
+    ResponseForecastRmSchema.safeParse({
+      ...base,
+      recipe_forecast_needed: 120,
+      recipe_recommendation_qty: 20,
+      recipe_safety_stock_avg: 55.5,
+      recipe_source_fg_count: 2,
+    }).success,
+  ).toBe(true);
 });
 
 test("QueryForecastRmSchema accepts recipe_sales_months and recipe_horizon_months in range 1-12", () => {
-    expect(QueryForecastRmSchema.safeParse({ recipe_sales_months: 3, recipe_horizon_months: 1 }).success).toBe(true);
-    expect(QueryForecastRmSchema.safeParse({ recipe_sales_months: 0 }).success).toBe(false);
-    expect(QueryForecastRmSchema.safeParse({ recipe_horizon_months: 13 }).success).toBe(false);
+  expect(
+    QueryForecastRmSchema.safeParse({
+      recipe_sales_months: 3,
+      recipe_horizon_months: 1,
+    }).success,
+  ).toBe(true);
+  expect(
+    QueryForecastRmSchema.safeParse({ recipe_sales_months: 0 }).success,
+  ).toBe(false);
+  expect(
+    QueryForecastRmSchema.safeParse({ recipe_horizon_months: 13 }).success,
+  ).toBe(false);
 });
 ```
 
@@ -114,23 +124,28 @@ Expected: FAIL — `recipe_forecast_needed`/etc. not recognized by `ResponseFore
 
 - [ ] **Step 3: Extend the schema**
 
-In `packages/shared/src/forecast/rm/rm-forecast.schema.ts`, modify `QueryForecastRmSchema` (currently ends at `year: z.coerce.number()...optional()` on line 34) to add two fields before the closing `});`:
+In `packages/shared/src/forecast/rm/rm-forecast.schema.ts`, modify `QueryForecastRmSchema` (currently ends at `year: z.number()...optional()` on line 34) to add two fields before the closing `});`:
 
 ```ts
 export const QueryForecastRmSchema = z.object({
-  search: z.string().trim().max(100).transform((value) => value || undefined).optional(),
+  search: z
+    .string()
+    .trim()
+    .max(100)
+    .transform((value) => value || undefined)
+    .optional(),
   status: ForecastStatusEnumSchema.optional(),
   sortBy: z.enum(["code", "need_produce"]).optional(),
   sortOrder: z.enum(["asc", "desc"]).optional(),
-  page: z.coerce.number().int().positive().optional(),
-  take: z.coerce.number().int().positive().max(500).optional(),
-  horizon: z.coerce.number().int().min(1).max(12).optional(),
-  start_month: z.coerce.number().int().min(1).max(12).optional(),
-  start_year: z.coerce.number().int().min(2000).max(2100).optional(),
-  month: z.coerce.number().int().min(1).max(12).optional(),
-  year: z.coerce.number().int().min(2000).max(2100).optional(),
-  recipe_sales_months: z.coerce.number().int().min(1).max(12).optional(),
-  recipe_horizon_months: z.coerce.number().int().min(1).max(12).optional(),
+  page: z.number().int().positive().optional(),
+  take: z.number().int().positive().max(500).optional(),
+  horizon: z.number().int().min(1).max(12).optional(),
+  start_month: z.number().int().min(1).max(12).optional(),
+  start_year: z.number().int().min(2000).max(2100).optional(),
+  month: z.number().int().min(1).max(12).optional(),
+  year: z.number().int().min(2000).max(2100).optional(),
+  recipe_sales_months: z.number().int().min(1).max(12).optional(),
+  recipe_horizon_months: z.number().int().min(1).max(12).optional(),
 });
 export type QueryForecastRmDTO = z.input<typeof QueryForecastRmSchema>;
 ```
@@ -187,6 +202,7 @@ git commit -m "feat(shared): add recipe-recommendation fields to Forecast RM con
 **Depends on:** Task 1 committed. Runs in parallel with Tasks 3–6 (frontend).
 
 **Files:**
+
 - Modify: `apps/api/src/modules/application/forecast/rm/internal/rm-forecast.db.shared.ts`
 - Modify: `apps/api/src/modules/application/forecast/rm/internal/rm-forecast.types.shared.ts`
 - Modify: `apps/api/src/modules/application/forecast/rm/internal/rm-forecast.read.shared.ts`
@@ -206,57 +222,103 @@ const RECIPE_SIZE = 88801;
 Add cleanup for the new fixtures inside `cleanupRouteFixtures` (insert right before the existing `await prisma.rawMaterial.deleteMany({ where: { barcode: { startsWith: RM_PREFIX } } });` line — order matters because `FGRecipeItem.rm` is `onDelete: Restrict`, so the FG side — which cascades away its `FGRecipe`/`FGRecipeItem` rows — must be deleted first):
 
 ```ts
-    await prisma.finishGood.deleteMany({ where: { code: { startsWith: FG_PREFIX } } });
-    await prisma.finishGoodSize.deleteMany({ where: { size: RECIPE_SIZE } });
+await prisma.finishGood.deleteMany({
+  where: { code: { startsWith: FG_PREFIX } },
+});
+await prisma.finishGoodSize.deleteMany({ where: { size: RECIPE_SIZE } });
 ```
 
 Add a seeding helper below the existing `seedRmWithHistory` function:
 
 ```ts
-async function seedRecipeLinkedRm(suffix: string, opts: {
+async function seedRecipeLinkedRm(
+  suffix: string,
+  opts: {
     useSizeCalc?: boolean;
     fgDeleted?: boolean;
     fgIsOthers?: boolean;
     fgStatus?: "ACTIVE" | "INACTIVE";
     quantity?: number;
     seedOwnRmIssuance?: boolean;
-} = {}) {
-    const rm = await prisma.rawMaterial.create({
-        data: { barcode: `${RM_PREFIX}${suffix}`, slug: `recipe-test-rm-${suffix}`, name: `Recipe RM ${suffix}`, is_others: false, updated_by: ROUTE_ACTOR_EMAIL },
+  } = {},
+) {
+  const rm = await prisma.rawMaterial.create({
+    data: {
+      barcode: `${RM_PREFIX}${suffix}`,
+      slug: `recipe-test-rm-${suffix}`,
+      name: `Recipe RM ${suffix}`,
+      is_others: false,
+      updated_by: ROUTE_ACTOR_EMAIL,
+    },
+  });
+  const size = opts.useSizeCalc
+    ? await prisma.finishGoodSize.upsert({
+        where: { size: RECIPE_SIZE },
+        create: { size: RECIPE_SIZE },
+        update: {},
+      })
+    : null;
+  const fg = await prisma.finishGood.create({
+    data: {
+      code: `${FG_PREFIX}${suffix}`,
+      slug: `${FG_PREFIX}${suffix}`.toLowerCase(),
+      name: `Recipe RT FG ${suffix}`,
+      status: opts.fgStatus ?? "ACTIVE",
+      deleted_at: opts.fgDeleted ? new Date() : null,
+      is_others: opts.fgIsOthers ?? false,
+      size_id: size?.id ?? null,
+      updated_by: ROUTE_ACTOR_EMAIL,
+    },
+  });
+  await prisma.fGRecipe.create({
+    data: { fg_id: fg.id, updated_by: ROUTE_ACTOR_EMAIL },
+  });
+  await prisma.fGRecipeItem.create({
+    data: {
+      fg_id: fg.id,
+      rm_id: rm.id,
+      quantity: opts.quantity ?? 2,
+      use_size_calc: opts.useSizeCalc ?? false,
+    },
+  });
+  const channel = await prisma.issuanceChannel.create({
+    data: {
+      code: `${CH_PREFIX}${suffix}`,
+      name: `RT ${suffix}`,
+      created_by: ROUTE_ACTOR_EMAIL,
+    },
+  });
+  for (let m = 1; m <= 12; m++) {
+    await prisma.fGIssuance.create({
+      data: {
+        fg_id: fg.id,
+        channel_id: channel.id,
+        year: 2025,
+        month: m,
+        qty: 200 + m,
+        created_by: ROUTE_ACTOR_EMAIL,
+      },
     });
-    const size = opts.useSizeCalc
-        ? await prisma.finishGoodSize.upsert({ where: { size: RECIPE_SIZE }, create: { size: RECIPE_SIZE }, update: {} })
-        : null;
-    const fg = await prisma.finishGood.create({
-        data: {
-            code: `${FG_PREFIX}${suffix}`,
-            slug: `${FG_PREFIX}${suffix}`.toLowerCase(),
-            name: `Recipe RT FG ${suffix}`,
-            status: opts.fgStatus ?? "ACTIVE",
-            deleted_at: opts.fgDeleted ? new Date() : null,
-            is_others: opts.fgIsOthers ?? false,
-            size_id: size?.id ?? null,
-            updated_by: ROUTE_ACTOR_EMAIL,
-        },
-    });
-    await prisma.fGRecipe.create({ data: { fg_id: fg.id, updated_by: ROUTE_ACTOR_EMAIL } });
-    await prisma.fGRecipeItem.create({
-        data: { fg_id: fg.id, rm_id: rm.id, quantity: opts.quantity ?? 2, use_size_calc: opts.useSizeCalc ?? false },
-    });
-    const channel = await prisma.issuanceChannel.create({ data: { code: `${CH_PREFIX}${suffix}`, name: `RT ${suffix}`, created_by: ROUTE_ACTOR_EMAIL } });
+  }
+  if (opts.seedOwnRmIssuance) {
     for (let m = 1; m <= 12; m++) {
-        await prisma.fGIssuance.create({ data: { fg_id: fg.id, channel_id: channel.id, year: 2025, month: m, qty: 200 + m, created_by: ROUTE_ACTOR_EMAIL } });
+      await prisma.rMIssuance.create({
+        data: {
+          rm_id: rm.id,
+          channel_id: channel.id,
+          year: 2025,
+          month: m,
+          qty: 100 + m,
+          created_by: ROUTE_ACTOR_EMAIL,
+        },
+      });
     }
-    if (opts.seedOwnRmIssuance) {
-        for (let m = 1; m <= 12; m++) {
-            await prisma.rMIssuance.create({ data: { rm_id: rm.id, channel_id: channel.id, year: 2025, month: m, qty: 100 + m, created_by: ROUTE_ACTOR_EMAIL } });
-        }
-    }
-    return { rm, fg };
+  }
+  return { rm, fg };
 }
 
 function findRow(items: unknown[], rmSlug: string) {
-    return (items as { rm_slug: string }[]).find((i) => i.rm_slug === rmSlug);
+  return (items as { rm_slug: string }[]).find((i) => i.rm_slug === rmSlug);
 }
 ```
 
@@ -264,73 +326,100 @@ Add a new `describe` block at the end of the file:
 
 ```ts
 describe("GET /api/app/forecast/rm — recipe-based recommendation columns", () => {
-    test("explodes FG ACT history through the recipe with default params (3-month avg, horizon 1)", async () => {
-        const { rm } = await seedRecipeLinkedRm("EXPL-A", { quantity: 2 });
-        const res = await app.request("/api/app/forecast/rm?start_month=1&start_year=2026", { headers: auth(readToken) });
-        expect(res.status).toBe(200);
-        const body = await res.json();
-        const row = findRow(body.data.items, rm.slug);
-        // avg FG ACT (Oct/Nov/Dec 2025 = 210,211,212) = 211; × quantity 2 × horizon 1 = 422
-        expect(row?.recipe_forecast_needed).toBeCloseTo(422, 5);
-        expect(row?.recipe_recommendation_qty).toBeCloseTo(422, 5);
-        expect(row?.recipe_source_fg_count).toBe(1);
-    });
+  test("explodes FG ACT history through the recipe with default params (3-month avg, horizon 1)", async () => {
+    const { rm } = await seedRecipeLinkedRm("EXPL-A", { quantity: 2 });
+    const res = await app.request(
+      "/api/app/forecast/rm?start_month=1&start_year=2026",
+      { headers: auth(readToken) },
+    );
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    const row = findRow(body.data.items, rm.slug);
+    // avg FG ACT (Oct/Nov/Dec 2025 = 210,211,212) = 211; × quantity 2 × horizon 1 = 422
+    expect(row?.recipe_forecast_needed).toBeCloseTo(422, 5);
+    expect(row?.recipe_recommendation_qty).toBeCloseTo(422, 5);
+    expect(row?.recipe_source_fg_count).toBe(1);
+  });
 
-    test("applies the use_size_calc multiplier (fg.size.size)", async () => {
-        const { rm } = await seedRecipeLinkedRm("EXPL-SIZE", { quantity: 1, useSizeCalc: true });
-        const res = await app.request("/api/app/forecast/rm?start_month=1&start_year=2026", { headers: auth(readToken) });
-        const body = await res.json();
-        const row = findRow(body.data.items, rm.slug);
-        // avg FG ACT = 211; × quantity 1 × size 88801 × horizon 1 = 18,745,011
-        expect(row?.recipe_forecast_needed).toBeCloseTo(211 * RECIPE_SIZE, 5);
+  test("applies the use_size_calc multiplier (fg.size.size)", async () => {
+    const { rm } = await seedRecipeLinkedRm("EXPL-SIZE", {
+      quantity: 1,
+      useSizeCalc: true,
     });
+    const res = await app.request(
+      "/api/app/forecast/rm?start_month=1&start_year=2026",
+      { headers: auth(readToken) },
+    );
+    const body = await res.json();
+    const row = findRow(body.data.items, rm.slug);
+    // avg FG ACT = 211; × quantity 1 × size 88801 × horizon 1 = 18,745,011
+    expect(row?.recipe_forecast_needed).toBeCloseTo(211 * RECIPE_SIZE, 5);
+  });
 
-    test("excludes a deleted FG from the explosion", async () => {
-        const { rm } = await seedRecipeLinkedRm("EXPL-DEL", { fgDeleted: true });
-        const res = await app.request("/api/app/forecast/rm?start_month=1&start_year=2026", { headers: auth(readToken) });
-        const body = await res.json();
-        const row = findRow(body.data.items, rm.slug);
-        expect(row?.recipe_forecast_needed).toBe(0);
-        expect(row?.recipe_source_fg_count).toBe(0);
-    });
+  test("excludes a deleted FG from the explosion", async () => {
+    const { rm } = await seedRecipeLinkedRm("EXPL-DEL", { fgDeleted: true });
+    const res = await app.request(
+      "/api/app/forecast/rm?start_month=1&start_year=2026",
+      { headers: auth(readToken) },
+    );
+    const body = await res.json();
+    const row = findRow(body.data.items, rm.slug);
+    expect(row?.recipe_forecast_needed).toBe(0);
+    expect(row?.recipe_source_fg_count).toBe(0);
+  });
 
-    test("excludes an is_others FG from the explosion", async () => {
-        const { rm } = await seedRecipeLinkedRm("EXPL-OTH", { fgIsOthers: true });
-        const res = await app.request("/api/app/forecast/rm?start_month=1&start_year=2026", { headers: auth(readToken) });
-        const body = await res.json();
-        const row = findRow(body.data.items, rm.slug);
-        expect(row?.recipe_forecast_needed).toBe(0);
-    });
+  test("excludes an is_others FG from the explosion", async () => {
+    const { rm } = await seedRecipeLinkedRm("EXPL-OTH", { fgIsOthers: true });
+    const res = await app.request(
+      "/api/app/forecast/rm?start_month=1&start_year=2026",
+      { headers: auth(readToken) },
+    );
+    const body = await res.json();
+    const row = findRow(body.data.items, rm.slug);
+    expect(row?.recipe_forecast_needed).toBe(0);
+  });
 
-    test("RM with no recipe linkage returns all-zero recipe fields", async () => {
-        const rm = await seedRmWithHistory("NORECIPE");
-        const res = await app.request("/api/app/forecast/rm?start_month=1&start_year=2026", { headers: auth(readToken) });
-        const body = await res.json();
-        const row = findRow(body.data.items, rm.slug);
-        expect(row?.recipe_forecast_needed).toBe(0);
-        expect(row?.recipe_recommendation_qty).toBe(0);
-        expect(row?.recipe_source_fg_count).toBe(0);
-    });
+  test("RM with no recipe linkage returns all-zero recipe fields", async () => {
+    const rm = await seedRmWithHistory("NORECIPE");
+    const res = await app.request(
+      "/api/app/forecast/rm?start_month=1&start_year=2026",
+      { headers: auth(readToken) },
+    );
+    const body = await res.json();
+    const row = findRow(body.data.items, rm.slug);
+    expect(row?.recipe_forecast_needed).toBe(0);
+    expect(row?.recipe_recommendation_qty).toBe(0);
+    expect(row?.recipe_source_fg_count).toBe(0);
+  });
 
-    test("honors custom recipe_sales_months and recipe_horizon_months", async () => {
-        const { rm } = await seedRecipeLinkedRm("EXPL-PARAM", { quantity: 1 });
-        const res = await app.request("/api/app/forecast/rm?start_month=1&start_year=2026&recipe_sales_months=2&recipe_horizon_months=3", { headers: auth(readToken) });
-        const body = await res.json();
-        const row = findRow(body.data.items, rm.slug);
-        // avg of last 2 months (Nov/Dec 2025 = 211,212) = 211.5; × qty 1 × horizon 3 = 634.5
-        expect(row?.recipe_forecast_needed).toBeCloseTo(634.5, 5);
-    });
+  test("honors custom recipe_sales_months and recipe_horizon_months", async () => {
+    const { rm } = await seedRecipeLinkedRm("EXPL-PARAM", { quantity: 1 });
+    const res = await app.request(
+      "/api/app/forecast/rm?start_month=1&start_year=2026&recipe_sales_months=2&recipe_horizon_months=3",
+      { headers: auth(readToken) },
+    );
+    const body = await res.json();
+    const row = findRow(body.data.items, rm.slug);
+    // avg of last 2 months (Nov/Dec 2025 = 211,212) = 211.5; × qty 1 × horizon 3 = 634.5
+    expect(row?.recipe_forecast_needed).toBeCloseTo(634.5, 5);
+  });
 
-    test("recipe_safety_stock_avg is the RM's own 4-month issuance average and does not affect recipe_recommendation_qty", async () => {
-        const { rm } = await seedRecipeLinkedRm("EXPL-SS", { quantity: 0, seedOwnRmIssuance: true });
-        const res = await app.request("/api/app/forecast/rm?start_month=1&start_year=2026", { headers: auth(readToken) });
-        const body = await res.json();
-        const row = findRow(body.data.items, rm.slug);
-        // avg of Sep-Dec 2025 RM issuance (109,110,111,112) = 110.5
-        expect(row?.recipe_safety_stock_avg).toBeCloseTo(110.5, 5);
-        // quantity 0 in the recipe → forecast_needed stays 0 regardless of safety_stock_avg
-        expect(row?.recipe_recommendation_qty).toBe(0);
+  test("recipe_safety_stock_avg is the RM's own 4-month issuance average and does not affect recipe_recommendation_qty", async () => {
+    const { rm } = await seedRecipeLinkedRm("EXPL-SS", {
+      quantity: 0,
+      seedOwnRmIssuance: true,
     });
+    const res = await app.request(
+      "/api/app/forecast/rm?start_month=1&start_year=2026",
+      { headers: auth(readToken) },
+    );
+    const body = await res.json();
+    const row = findRow(body.data.items, rm.slug);
+    // avg of Sep-Dec 2025 RM issuance (109,110,111,112) = 110.5
+    expect(row?.recipe_safety_stock_avg).toBeCloseTo(110.5, 5);
+    // quantity 0 in the recipe → forecast_needed stays 0 regardless of safety_stock_avg
+    expect(row?.recipe_recommendation_qty).toBe(0);
+  });
 });
 ```
 
@@ -345,15 +434,15 @@ In `apps/api/src/modules/application/forecast/rm/internal/rm-forecast.db.shared.
 
 ```ts
 export type ForecastRmReadDb = Pick<
-    PrismaClient,
-    | "rawMaterial"
-    | "rMForecast"
-    | "rMSafetyStock"
-    | "rMStock"
-    | "rMIssuance"
-    | "supplierMaterial"
-    | "fGRecipeItem"
-    | "fGIssuance"
+  PrismaClient,
+  | "rawMaterial"
+  | "rMForecast"
+  | "rMSafetyStock"
+  | "rMStock"
+  | "rMIssuance"
+  | "supplierMaterial"
+  | "fGRecipeItem"
+  | "fGIssuance"
 >;
 ```
 
@@ -362,15 +451,14 @@ export type ForecastRmReadDb = Pick<
 In `apps/api/src/modules/application/forecast/rm/internal/rm-forecast.types.shared.ts`, append at the end of the file:
 
 ```ts
-
 export type RecipeExplosionRow = {
-    forecast_needed: number;
-    source_fg_count: number;
+  forecast_needed: number;
+  source_fg_count: number;
 };
 
 export const ZERO_RECIPE_EXPLOSION: RecipeExplosionRow = {
-    forecast_needed: 0,
-    source_fg_count: 0,
+  forecast_needed: 0,
+  source_fg_count: 0,
 };
 ```
 
@@ -382,19 +470,19 @@ Update the import block (currently lines 10-22) to add the new type/constant:
 
 ```ts
 import {
-    buildForecastRmResponse,
-    buildSalesHistoryMap,
-    type RMSafetyStockRow,
+  buildForecastRmResponse,
+  buildSalesHistoryMap,
+  type RMSafetyStockRow,
 } from "./rm-forecast.mapper.utils.js";
 import { monthDate, shiftMonth } from "../../internal/forecast.period.utils.js";
 import {
-    RM_SELECT,
-    ZERO_SALES_HISTORY,
-    ZERO_RECIPE_EXPLOSION,
-    type ForecastRmPeriod,
-    type SalesHistoryTuple,
-    type SelectedRM,
-    type RecipeExplosionRow,
+  RM_SELECT,
+  ZERO_SALES_HISTORY,
+  ZERO_RECIPE_EXPLOSION,
+  type ForecastRmPeriod,
+  type SalesHistoryTuple,
+  type SelectedRM,
+  type RecipeExplosionRow,
 } from "./rm-forecast.types.shared.js";
 ```
 
@@ -402,97 +490,116 @@ Add the two new helpers right after the existing `fetchLeadTimeMap` function (af
 
 ```ts
 const fetchRecipeExplosion = async (
-    db: ForecastRmReadDb,
-    rmIds: string[],
-    anchorYear: number,
-    anchorMonth: number,
-    salesMonths: number,
-    horizonMonths: number,
+  db: ForecastRmReadDb,
+  rmIds: string[],
+  anchorYear: number,
+  anchorMonth: number,
+  salesMonths: number,
+  horizonMonths: number,
 ): Promise<Map<string, RecipeExplosionRow>> => {
-    if (rmIds.length === 0) return new Map();
+  if (rmIds.length === 0) return new Map();
 
-    const recipeItems = await db.fGRecipeItem.findMany({
-        where: {
-            rm_id: { in: rmIds },
-            recipe: { fg: { deleted_at: null, is_others: false, status: "ACTIVE" } },
-        },
-        select: {
-            rm_id: true,
-            fg_id: true,
-            quantity: true,
-            use_size_calc: true,
-            recipe: { select: { fg: { select: { size: { select: { size: true } } } } } },
-        },
-    });
-    if (recipeItems.length === 0) return new Map();
+  const recipeItems = await db.fGRecipeItem.findMany({
+    where: {
+      rm_id: { in: rmIds },
+      recipe: { fg: { deleted_at: null, is_others: false, status: "ACTIVE" } },
+    },
+    select: {
+      rm_id: true,
+      fg_id: true,
+      quantity: true,
+      use_size_calc: true,
+      recipe: {
+        select: { fg: { select: { size: { select: { size: true } } } } },
+      },
+    },
+  });
+  if (recipeItems.length === 0) return new Map();
 
-    const fgIds = [...new Set(recipeItems.map((item) => item.fg_id))];
-    const salesPeriods = Array.from({ length: salesMonths }, (_, i) =>
-        shiftMonth(anchorYear, anchorMonth, -(i + 1)),
+  const fgIds = [...new Set(recipeItems.map((item) => item.fg_id))];
+  const salesPeriods = Array.from({ length: salesMonths }, (_, i) =>
+    shiftMonth(anchorYear, anchorMonth, -(i + 1)),
+  );
+  const issuanceRows = await db.fGIssuance.groupBy({
+    by: ["fg_id", "year", "month"] as ["fg_id", "year", "month"],
+    _sum: { qty: true },
+    where: {
+      fg_id: { in: fgIds },
+      OR: salesPeriods.map((period) => ({
+        year: period.year,
+        month: period.month,
+      })),
+    },
+  });
+  const issuanceSumByFg = new Map<string, number>();
+  for (const row of issuanceRows) {
+    issuanceSumByFg.set(
+      row.fg_id,
+      (issuanceSumByFg.get(row.fg_id) ?? 0) + Number(row._sum.qty ?? 0),
     );
-    const issuanceRows = await db.fGIssuance.groupBy({
-        by: ["fg_id", "year", "month"] as ["fg_id", "year", "month"],
-        _sum: { qty: true },
-        where: {
-            fg_id: { in: fgIds },
-            OR: salesPeriods.map((period) => ({ year: period.year, month: period.month })),
-        },
-    });
-    const issuanceSumByFg = new Map<string, number>();
-    for (const row of issuanceRows) {
-        issuanceSumByFg.set(row.fg_id, (issuanceSumByFg.get(row.fg_id) ?? 0) + Number(row._sum.qty ?? 0));
-    }
-    const avgFgMonthly = new Map<string, number>();
-    for (const fgId of fgIds) {
-        avgFgMonthly.set(fgId, (issuanceSumByFg.get(fgId) ?? 0) / salesMonths);
-    }
+  }
+  const avgFgMonthly = new Map<string, number>();
+  for (const fgId of fgIds) {
+    avgFgMonthly.set(fgId, (issuanceSumByFg.get(fgId) ?? 0) / salesMonths);
+  }
 
-    const result = new Map<string, RecipeExplosionRow>();
-    const sourceFgByRm = new Map<string, Set<string>>();
-    for (const item of recipeItems) {
-        const avgMonthly = avgFgMonthly.get(item.fg_id) ?? 0;
-        const sizeMultiplier = item.use_size_calc ? (item.recipe.fg.size?.size ?? 1) : 1;
-        const contribution = avgMonthly * Number(item.quantity) * sizeMultiplier * horizonMonths;
+  const result = new Map<string, RecipeExplosionRow>();
+  const sourceFgByRm = new Map<string, Set<string>>();
+  for (const item of recipeItems) {
+    const avgMonthly = avgFgMonthly.get(item.fg_id) ?? 0;
+    const sizeMultiplier = item.use_size_calc
+      ? (item.recipe.fg.size?.size ?? 1)
+      : 1;
+    const contribution =
+      avgMonthly * Number(item.quantity) * sizeMultiplier * horizonMonths;
 
-        const existing = result.get(item.rm_id) ?? { forecast_needed: 0, source_fg_count: 0 };
-        existing.forecast_needed += contribution;
-        result.set(item.rm_id, existing);
+    const existing = result.get(item.rm_id) ?? {
+      forecast_needed: 0,
+      source_fg_count: 0,
+    };
+    existing.forecast_needed += contribution;
+    result.set(item.rm_id, existing);
 
-        const fgSet = sourceFgByRm.get(item.rm_id) ?? new Set<string>();
-        fgSet.add(item.fg_id);
-        sourceFgByRm.set(item.rm_id, fgSet);
-    }
-    for (const [rmId, fgSet] of sourceFgByRm) {
-        result.get(rmId)!.source_fg_count = fgSet.size;
-    }
-    return result;
+    const fgSet = sourceFgByRm.get(item.rm_id) ?? new Set<string>();
+    fgSet.add(item.fg_id);
+    sourceFgByRm.set(item.rm_id, fgSet);
+  }
+  for (const [rmId, fgSet] of sourceFgByRm) {
+    result.get(rmId)!.source_fg_count = fgSet.size;
+  }
+  return result;
 };
 
 const fetchRmAvg4Sales = async (
-    db: ForecastRmReadDb,
-    rmIds: string[],
-    anchorYear: number,
-    anchorMonth: number,
+  db: ForecastRmReadDb,
+  rmIds: string[],
+  anchorYear: number,
+  anchorMonth: number,
 ): Promise<Map<string, number>> => {
-    if (rmIds.length === 0) return new Map();
-    const periods = Array.from({ length: 4 }, (_, i) => shiftMonth(anchorYear, anchorMonth, -(i + 1)));
-    const rows = await db.rMIssuance.groupBy({
-        by: ["rm_id", "year", "month"] as ["rm_id", "year", "month"],
-        _sum: { qty: true },
-        where: {
-            rm_id: { in: rmIds },
-            OR: periods.map((period) => ({ year: period.year, month: period.month })),
-        },
-    });
-    const sumByRm = new Map<string, number>();
-    for (const row of rows) {
-        sumByRm.set(row.rm_id, (sumByRm.get(row.rm_id) ?? 0) + Number(row._sum.qty ?? 0));
-    }
-    const result = new Map<string, number>();
-    for (const rmId of rmIds) {
-        result.set(rmId, (sumByRm.get(rmId) ?? 0) / 4);
-    }
-    return result;
+  if (rmIds.length === 0) return new Map();
+  const periods = Array.from({ length: 4 }, (_, i) =>
+    shiftMonth(anchorYear, anchorMonth, -(i + 1)),
+  );
+  const rows = await db.rMIssuance.groupBy({
+    by: ["rm_id", "year", "month"] as ["rm_id", "year", "month"],
+    _sum: { qty: true },
+    where: {
+      rm_id: { in: rmIds },
+      OR: periods.map((period) => ({ year: period.year, month: period.month })),
+    },
+  });
+  const sumByRm = new Map<string, number>();
+  for (const row of rows) {
+    sumByRm.set(
+      row.rm_id,
+      (sumByRm.get(row.rm_id) ?? 0) + Number(row._sum.qty ?? 0),
+    );
+  }
+  const result = new Map<string, number>();
+  for (const rmId of rmIds) {
+    result.set(rmId, (sumByRm.get(rmId) ?? 0) / 4);
+  }
+  return result;
 };
 ```
 
@@ -634,10 +741,10 @@ Update the import (line 2-7):
 import type { Prisma } from "@prisma/client";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import type {
-    ForecastRmPeriod,
-    SalesHistoryTuple,
-    SelectedRM,
-    RecipeExplosionRow,
+  ForecastRmPeriod,
+  SalesHistoryTuple,
+  SelectedRM,
+  RecipeExplosionRow,
 } from "./rm-forecast.types.shared.js";
 ```
 
@@ -700,64 +807,64 @@ In `apps/api/src/test/forecast/rm/rm-forecast.mapper.test.ts`, update the `build
 
 ```ts
 describe("buildForecastRmResponse", () => {
-    test("falls back to z_value 1.65 when no forecast_param row exists", () => {
-        const rm: SelectedRM = {
-            id: "rm-1",
-            slug: "kain-katun",
-            barcode: null,
-            name: "Kain Katun",
-            forecast_param: null,
-        };
-        const response = buildForecastRmResponse(
-            rm,
-            [{ month: 1, year: 2026 }],
-            [],
-            new Map(),
-            [
-                { month: 11, year: 2025, actual_sales: 0 },
-                { month: 12, year: 2025, actual_sales: 0 },
-                { month: 1, year: 2026, actual_sales: 0 },
-            ],
-            0,
-            null,
-            { forecast_needed: 0, source_fg_count: 0 },
-            0,
-        );
-        expect(response.z_value).toBe(1.65);
-        expect(response.lead_time).toBeNull();
-        expect(response.recipe_forecast_needed).toBe(0);
-        expect(response.recipe_recommendation_qty).toBe(0);
-        expect(response.recipe_source_fg_count).toBe(0);
-    });
+  test("falls back to z_value 1.65 when no forecast_param row exists", () => {
+    const rm: SelectedRM = {
+      id: "rm-1",
+      slug: "kain-katun",
+      barcode: null,
+      name: "Kain Katun",
+      forecast_param: null,
+    };
+    const response = buildForecastRmResponse(
+      rm,
+      [{ month: 1, year: 2026 }],
+      [],
+      new Map(),
+      [
+        { month: 11, year: 2025, actual_sales: 0 },
+        { month: 12, year: 2025, actual_sales: 0 },
+        { month: 1, year: 2026, actual_sales: 0 },
+      ],
+      0,
+      null,
+      { forecast_needed: 0, source_fg_count: 0 },
+      0,
+    );
+    expect(response.z_value).toBe(1.65);
+    expect(response.lead_time).toBeNull();
+    expect(response.recipe_forecast_needed).toBe(0);
+    expect(response.recipe_recommendation_qty).toBe(0);
+    expect(response.recipe_source_fg_count).toBe(0);
+  });
 
-    test("recipe_recommendation_qty floors at 0 when current_stock exceeds forecast_needed", () => {
-        const rm: SelectedRM = {
-            id: "rm-2",
-            slug: "kain-linen",
-            barcode: null,
-            name: "Kain Linen",
-            forecast_param: null,
-        };
-        const response = buildForecastRmResponse(
-            rm,
-            [{ month: 1, year: 2026 }],
-            [],
-            new Map(),
-            [
-                { month: 11, year: 2025, actual_sales: 0 },
-                { month: 12, year: 2025, actual_sales: 0 },
-                { month: 1, year: 2026, actual_sales: 0 },
-            ],
-            500,
-            null,
-            { forecast_needed: 100, source_fg_count: 2 },
-            30,
-        );
-        expect(response.recipe_forecast_needed).toBe(100);
-        expect(response.recipe_recommendation_qty).toBe(0);
-        expect(response.recipe_safety_stock_avg).toBe(30);
-        expect(response.recipe_source_fg_count).toBe(2);
-    });
+  test("recipe_recommendation_qty floors at 0 when current_stock exceeds forecast_needed", () => {
+    const rm: SelectedRM = {
+      id: "rm-2",
+      slug: "kain-linen",
+      barcode: null,
+      name: "Kain Linen",
+      forecast_param: null,
+    };
+    const response = buildForecastRmResponse(
+      rm,
+      [{ month: 1, year: 2026 }],
+      [],
+      new Map(),
+      [
+        { month: 11, year: 2025, actual_sales: 0 },
+        { month: 12, year: 2025, actual_sales: 0 },
+        { month: 1, year: 2026, actual_sales: 0 },
+      ],
+      500,
+      null,
+      { forecast_needed: 100, source_fg_count: 2 },
+      30,
+    );
+    expect(response.recipe_forecast_needed).toBe(100);
+    expect(response.recipe_recommendation_qty).toBe(0);
+    expect(response.recipe_safety_stock_avg).toBe(30);
+    expect(response.recipe_source_fg_count).toBe(2);
+  });
 });
 ```
 
@@ -790,6 +897,7 @@ git commit -m "feat(forecast-rm): compute recipe-based RM recommendation from FG
 **Depends on:** Task 1 committed. Runs in parallel with Task 2 and after Task 3 completes, Tasks 4–6 can proceed.
 
 **Files:**
+
 - Modify: `apps/web/src/features/forecast/rm/rm.service.ts`
 - Modify: `apps/web/src/features/forecast/rm/rm.queries.ts`
 - Test: `apps/web/src/test/forecast/rm/rm.service.test.ts`
@@ -801,49 +909,81 @@ In `apps/web/src/test/forecast/rm/rm.queries.test.ts`, update the two `toEqual` 
 
 ```ts
 describe("normalizeForecastRmQuery", () => {
-    it("applies defaults from a fixed date without mutating the caller", () => {
-        const input = {};
-        expect(normalizeForecastRmQuery(input, new Date("2026-07-15T00:00:00Z"))).toEqual({
-            page: 1,
-            take: 25,
-            sortBy: "code",
-            sortOrder: "asc",
-            horizon: 4,
-            start_month: 7,
-            start_year: 2026,
-            recipe_sales_months: 3,
-            recipe_horizon_months: 1,
-        });
-        expect(input).toEqual({});
+  it("applies defaults from a fixed date without mutating the caller", () => {
+    const input = {};
+    expect(
+      normalizeForecastRmQuery(input, new Date("2026-07-15T00:00:00Z")),
+    ).toEqual({
+      page: 1,
+      take: 25,
+      sortBy: "code",
+      sortOrder: "asc",
+      horizon: 4,
+      start_month: 7,
+      start_year: 2026,
+      recipe_sales_months: 3,
+      recipe_horizon_months: 1,
     });
+    expect(input).toEqual({});
+  });
 
-    it("preserves caller-supplied fields over defaults", () => {
-        expect(normalizeForecastRmQuery({ page: 3, sortBy: "need_produce", sortOrder: "desc", horizon: 6, start_month: 1, start_year: 2026, recipe_sales_months: 6, recipe_horizon_months: 2 }, new Date("2026-07-15T00:00:00Z"))).toEqual({
-            page: 3,
-            take: 25,
-            sortBy: "need_produce",
-            sortOrder: "desc",
-            horizon: 6,
-            start_month: 1,
-            start_year: 2026,
-            recipe_sales_months: 6,
-            recipe_horizon_months: 2,
-        });
+  it("preserves caller-supplied fields over defaults", () => {
+    expect(
+      normalizeForecastRmQuery(
+        {
+          page: 3,
+          sortBy: "need_produce",
+          sortOrder: "desc",
+          horizon: 6,
+          start_month: 1,
+          start_year: 2026,
+          recipe_sales_months: 6,
+          recipe_horizon_months: 2,
+        },
+        new Date("2026-07-15T00:00:00Z"),
+      ),
+    ).toEqual({
+      page: 3,
+      take: 25,
+      sortBy: "need_produce",
+      sortOrder: "desc",
+      horizon: 6,
+      start_month: 1,
+      start_year: 2026,
+      recipe_sales_months: 6,
+      recipe_horizon_months: 2,
     });
+  });
 });
 ```
 
 In `apps/web/src/test/forecast/rm/rm.service.test.ts`, add a new test after the existing `list()` test (after line 17):
 
 ```ts
-    test("list() forwards recipe_sales_months and recipe_horizon_months to the query string", async () => {
-        apiFetchMock.mockResolvedValue({ items: [], total: 0, page: 1, take: 25, query: {} } as never);
-        await forecastRmService.list({ page: 1, take: 25, recipe_sales_months: 6, recipe_horizon_months: 2 });
-        expect(apiFetchMock).toHaveBeenCalledWith(
-            "/forecast/rm",
-            expect.objectContaining({ searchParams: expect.objectContaining({ recipe_sales_months: 6, recipe_horizon_months: 2 }) }),
-        );
-    });
+test("list() forwards recipe_sales_months and recipe_horizon_months to the query string", async () => {
+  apiFetchMock.mockResolvedValue({
+    items: [],
+    total: 0,
+    page: 1,
+    take: 25,
+    query: {},
+  } as never);
+  await forecastRmService.list({
+    page: 1,
+    take: 25,
+    recipe_sales_months: 6,
+    recipe_horizon_months: 2,
+  });
+  expect(apiFetchMock).toHaveBeenCalledWith(
+    "/forecast/rm",
+    expect.objectContaining({
+      searchParams: expect.objectContaining({
+        recipe_sales_months: 6,
+        recipe_horizon_months: 2,
+      }),
+    }),
+  );
+});
 ```
 
 - [ ] **Step 2: Run tests to verify they fail**
@@ -857,22 +997,22 @@ In `apps/web/src/features/forecast/rm/rm.queries.ts`, replace the `normalizeFore
 
 ```ts
 export function normalizeForecastRmQuery(
-    params: QueryForecastRmDTO,
-    now: Date = new Date(),
+  params: QueryForecastRmDTO,
+  now: Date = new Date(),
 ): QueryForecastRmDTO {
-    const current = getCurrentPeriod(now);
-    return {
-        ...params,
-        page: params.page ?? 1,
-        take: params.take ?? 25,
-        sortBy: params.sortBy ?? "code",
-        sortOrder: params.sortOrder ?? "asc",
-        horizon: params.horizon ?? 4,
-        start_month: params.start_month ?? current.month,
-        start_year: params.start_year ?? current.year,
-        recipe_sales_months: params.recipe_sales_months ?? 3,
-        recipe_horizon_months: params.recipe_horizon_months ?? 1,
-    };
+  const current = getCurrentPeriod(now);
+  return {
+    ...params,
+    page: params.page ?? 1,
+    take: params.take ?? 25,
+    sortBy: params.sortBy ?? "code",
+    sortOrder: params.sortOrder ?? "asc",
+    horizon: params.horizon ?? 4,
+    start_month: params.start_month ?? current.month,
+    start_year: params.start_year ?? current.year,
+    recipe_sales_months: params.recipe_sales_months ?? 3,
+    recipe_horizon_months: params.recipe_horizon_months ?? 1,
+  };
 }
 ```
 
@@ -882,22 +1022,22 @@ In `apps/web/src/features/forecast/rm/rm.service.ts`, replace the `toParams` fun
 
 ```ts
 const toParams = (query: QueryForecastRmDTO): QueryParams => {
-    const parsed = QueryForecastRmSchema.parse(query);
-    return {
-        search: parsed.search,
-        status: parsed.status,
-        sortBy: parsed.sortBy,
-        sortOrder: parsed.sortOrder,
-        page: parsed.page,
-        take: parsed.take,
-        horizon: parsed.horizon,
-        start_month: parsed.start_month,
-        start_year: parsed.start_year,
-        month: parsed.month,
-        year: parsed.year,
-        recipe_sales_months: parsed.recipe_sales_months,
-        recipe_horizon_months: parsed.recipe_horizon_months,
-    };
+  const parsed = QueryForecastRmSchema.parse(query);
+  return {
+    search: parsed.search,
+    status: parsed.status,
+    sortBy: parsed.sortBy,
+    sortOrder: parsed.sortOrder,
+    page: parsed.page,
+    take: parsed.take,
+    horizon: parsed.horizon,
+    start_month: parsed.start_month,
+    start_year: parsed.start_year,
+    month: parsed.month,
+    year: parsed.year,
+    recipe_sales_months: parsed.recipe_sales_months,
+    recipe_horizon_months: parsed.recipe_horizon_months,
+  };
 };
 ```
 
@@ -923,6 +1063,7 @@ git commit -m "feat(forecast-rm): forward recipe recommendation params through s
 **Depends on:** Task 3 committed (uses `normalizeForecastRmQuery`'s field names). Independent of Task 2.
 
 **Files:**
+
 - Modify: `apps/web/src/features/forecast/rm/use.rm.ts`
 - Test: `apps/web/src/test/forecast/rm/use.rm.test.tsx`
 
@@ -942,7 +1083,11 @@ vi.mock("@tanstack/react-router", () => ({
 Add the import for the table-state hook next to the existing hook import (line 20):
 
 ```ts
-import { useActionRunForecastRm, useForecastRmRunStatus, useForecastRmTableState } from "@/features/forecast/rm/use.rm";
+import {
+  useActionRunForecastRm,
+  useForecastRmRunStatus,
+  useForecastRmTableState,
+} from "@/features/forecast/rm/use.rm";
 ```
 
 Add a new `describe` block at the end of the file:
@@ -965,15 +1110,25 @@ describe("useForecastRmTableState — recipe recommendation params", () => {
     const { result } = renderHook(() => useForecastRmTableState(), { wrapper });
     result.current.setRecipeSalesMonths(6);
     expect(navigateMock).toHaveBeenCalledTimes(1);
-    const call = navigateMock.mock.calls[0]![0] as { search: (p: Record<string, unknown>) => Record<string, unknown> };
-    expect(call.search({ page: 5 })).toMatchObject({ recipe_sales_months: 6, page: 1 });
+    const call = navigateMock.mock.calls[0]![0] as {
+      search: (p: Record<string, unknown>) => Record<string, unknown>;
+    };
+    expect(call.search({ page: 5 })).toMatchObject({
+      recipe_sales_months: 6,
+      page: 1,
+    });
   });
 
   test("setRecipeHorizonMonths navigates with the new value and resets page to 1", () => {
     const { result } = renderHook(() => useForecastRmTableState(), { wrapper });
     result.current.setRecipeHorizonMonths(2);
-    const call = navigateMock.mock.calls[0]![0] as { search: (p: Record<string, unknown>) => Record<string, unknown> };
-    expect(call.search({})).toMatchObject({ recipe_horizon_months: 2, page: 1 });
+    const call = navigateMock.mock.calls[0]![0] as {
+      search: (p: Record<string, unknown>) => Record<string, unknown>;
+    };
+    expect(call.search({})).toMatchObject({
+      recipe_horizon_months: 2,
+      page: 1,
+    });
   });
 });
 ```
@@ -988,44 +1143,44 @@ Expected: FAIL — `result.current.recipeSalesMonths`/`setRecipeSalesMonths` are
 In `apps/web/src/features/forecast/rm/use.rm.ts`, after the existing `const horizon = search.horizon ?? 4;` block (lines 105-108), add:
 
 ```ts
-    const recipeSalesMonths = search.recipe_sales_months ?? 3;
-    const recipeHorizonMonths = search.recipe_horizon_months ?? 1;
+const recipeSalesMonths = search.recipe_sales_months ?? 3;
+const recipeHorizonMonths = search.recipe_horizon_months ?? 1;
 ```
 
 After the existing `setStartPeriod` callback (lines 116-120), add:
 
 ```ts
-    const setRecipeSalesMonths = useCallback(
-        (recipe_sales_months: number) => patch({ recipe_sales_months, page: 1 }),
-        [patch],
-    );
-    const setRecipeHorizonMonths = useCallback(
-        (recipe_horizon_months: number) => patch({ recipe_horizon_months, page: 1 }),
-        [patch],
-    );
+const setRecipeSalesMonths = useCallback(
+  (recipe_sales_months: number) => patch({ recipe_sales_months, page: 1 }),
+  [patch],
+);
+const setRecipeHorizonMonths = useCallback(
+  (recipe_horizon_months: number) => patch({ recipe_horizon_months, page: 1 }),
+  [patch],
+);
 ```
 
 Update the `queryParams` memo (lines 122-137) to include the two fields:
 
 ```ts
-    const queryParams = useMemo<z.infer<typeof QueryForecastRmSchema>>(
-        () => ({
-            page: search.page ?? 1,
-            take: search.take ?? 25,
-            search: search.search ?? undefined,
-            sortBy,
-            sortOrder,
-            horizon: search.horizon ?? 4,
-            start_month: search.start_month ?? undefined,
-            start_year: search.start_year ?? undefined,
-            status: search.status,
-            month: search.month,
-            year: search.year,
-            recipe_sales_months: search.recipe_sales_months ?? 3,
-            recipe_horizon_months: search.recipe_horizon_months ?? 1,
-        }),
-        [search, sortBy, sortOrder],
-    );
+const queryParams = useMemo<z.infer<typeof QueryForecastRmSchema>>(
+  () => ({
+    page: search.page ?? 1,
+    take: search.take ?? 25,
+    search: search.search ?? undefined,
+    sortBy,
+    sortOrder,
+    horizon: search.horizon ?? 4,
+    start_month: search.start_month ?? undefined,
+    start_year: search.start_year ?? undefined,
+    status: search.status,
+    month: search.month,
+    year: search.year,
+    recipe_sales_months: search.recipe_sales_months ?? 3,
+    recipe_horizon_months: search.recipe_horizon_months ?? 1,
+  }),
+  [search, sortBy, sortOrder],
+);
 ```
 
 Update the function's return object (lines 139-155) to expose the new fields and setters:
@@ -1076,6 +1231,7 @@ git commit -m "feat(forecast-rm): expose recipe sales/horizon months in table-st
 **Depends on:** Task 1 committed. Independent of Tasks 2–4 (only needs the `ResponseForecastRmDTO` type).
 
 **Files:**
+
 - Modify: `apps/web/src/features/forecast/rm/components/columns.tsx`
 - Test: `apps/web/src/test/forecast/rm/components/columns.test.tsx`
 
@@ -1085,22 +1241,44 @@ In `apps/web/src/test/forecast/rm/components/columns.test.tsx`, update the `rowD
 
 ```ts
 const rowData: ResponseForecastRmDTO = {
-    rm_slug: "kain-katun", rm_code: "RM-001", rm_name: "Kain Katun",
-    z_value: 1.65, lead_time: 14, current_stock: 50, need_produce: 20,
-    total_forecast: 100, safety_stock: 10, total_demand: 110, add_ss_ratio: 0,
-    sales_history: [
-        { month: 11, year: 2025, actual_sales: 80 },
-        { month: 12, year: 2025, actual_sales: 90 },
-        { month: 1, year: 2026, actual_sales: 100 },
-    ],
-    monthly_data: [
-        { month: 1, year: 2026, base_forecast: 100, final_forecast: 100, trend: "STABLE", status: "DRAFT", is_actionable: true, additional_ratio: 0, safety_stock_ratio: 0, add_ss_ratio: 0, system_ratio: 0, model_used: "AUTO", actual_sales: null },
-    ],
-    safety_stock_summary: null,
-    recipe_forecast_needed: 422,
-    recipe_recommendation_qty: 372,
-    recipe_safety_stock_avg: 55.5,
-    recipe_source_fg_count: 1,
+  rm_slug: "kain-katun",
+  rm_code: "RM-001",
+  rm_name: "Kain Katun",
+  z_value: 1.65,
+  lead_time: 14,
+  current_stock: 50,
+  need_produce: 20,
+  total_forecast: 100,
+  safety_stock: 10,
+  total_demand: 110,
+  add_ss_ratio: 0,
+  sales_history: [
+    { month: 11, year: 2025, actual_sales: 80 },
+    { month: 12, year: 2025, actual_sales: 90 },
+    { month: 1, year: 2026, actual_sales: 100 },
+  ],
+  monthly_data: [
+    {
+      month: 1,
+      year: 2026,
+      base_forecast: 100,
+      final_forecast: 100,
+      trend: "STABLE",
+      status: "DRAFT",
+      is_actionable: true,
+      additional_ratio: 0,
+      safety_stock_ratio: 0,
+      add_ss_ratio: 0,
+      system_ratio: 0,
+      model_used: "AUTO",
+      actual_sales: null,
+    },
+  ],
+  safety_stock_summary: null,
+  recipe_forecast_needed: 422,
+  recipe_recommendation_qty: 372,
+  recipe_safety_stock_avg: 55.5,
+  recipe_source_fg_count: 1,
 };
 ```
 
@@ -1221,6 +1399,7 @@ Expected: PASS.
 - [ ] **Step 6: Check the line-count watch item from the design spec**
 
 Run: `wc -l apps/web/src/features/forecast/rm/components/columns.tsx`
+
 - If **≤ 400 lines**: no action needed, proceed to Step 7.
 - If **> 400 lines**: extract the 3 new column objects into a new `apps/web/src/features/forecast/rm/components/recipe-columns.tsx` file exporting a `getRecipeRecommendationColumns(): ColumnDef<ResponseForecastRmDTO>[]` function (reusing the `FormulaHint` component — export it from `columns.tsx` or duplicate the ~25-line component, whichever keeps both files self-contained), then spread it into the array in `columns.tsx`: `return [...mainColumns.slice(0, -1), ...getRecipeRecommendationColumns(), mainColumns.at(-1)!]` or equivalent — adjust the test import accordingly. Load `frontend-ui-design` before doing this split.
 
@@ -1241,6 +1420,7 @@ git commit -m "feat(forecast-rm): render recipe-based recommendation columns"
 **Depends on:** Task 4 committed (needs `table.recipeSalesMonths`/`setRecipeSalesMonths` etc. from the hook) and Task 5 committed (needs the columns to visually verify against).
 
 **Files:**
+
 - Modify: `apps/web/src/features/forecast/rm/components/index.tsx`
 
 This file has no existing dedicated test (verified — not present in `apps/web/src/test/forecast/rm/components/`); it's covered by the manual verification in Step 3 plus the type checker.
@@ -1274,6 +1454,7 @@ Expected: PASS — no regressions in the rest of the Forecast RM feature.
 - [ ] **Step 3: Manual verification in the browser**
 
 Start the backend and frontend dev servers (`bun run dev` in `apps/api` and `apps/web` respectively), log in, navigate to `/forecast/rm`, and confirm:
+
 1. Two new selects "Bulan Sales (Resep)" and "Horizon Resep" appear next to the existing Horizon select.
 2. Changing them updates the URL query string (`recipe_sales_months`, `recipe_horizon_months`) and refetches the table.
 3. The 3 new columns ("Kebutuhan (Resep)", "Safety Stok (Avg 4Bln)", "Rekomendasi Beli") render with numeric values for RM linked to a recipe (create one via `/forecast/recipe` against a FG with recent `FGIssuance` history if none exists in the dev DB), and "-" for RM with no recipe linkage.
@@ -1304,14 +1485,14 @@ was reverted/re-plumbed as described below and committed.
 
 ## What changed vs v1
 
-| Aspect | v1 (superseded) | v2 (implemented) |
-|---|---|---|
-| RM engine history/anchor | `RMIssuance.groupBy` | `fetchBomSalesMap` (FGIssuance × FGRecipe explode), same `issuanceMap` shape |
-| "Riwayat Pemakaian" column | RM's own `RMIssuance` | BOM explode (3 months) |
-| `recipe_safety_stock_avg` | RM's own `RMIssuance` 4-month avg | BOM explode 4-month avg |
-| `Kebutuhan (Resep)` column | present | removed |
-| `Rekomendasi Beli` column | present | removed |
-| `recipe_sales_months`/`recipe_horizon_months` filters | present | removed |
+| Aspect                                                | v1 (superseded)                   | v2 (implemented)                                                             |
+| ----------------------------------------------------- | --------------------------------- | ---------------------------------------------------------------------------- |
+| RM engine history/anchor                              | `RMIssuance.groupBy`              | `fetchBomSalesMap` (FGIssuance × FGRecipe explode), same `issuanceMap` shape |
+| "Riwayat Pemakaian" column                            | RM's own `RMIssuance`             | BOM explode (3 months)                                                       |
+| `recipe_safety_stock_avg`                             | RM's own `RMIssuance` 4-month avg | BOM explode 4-month avg                                                      |
+| `Kebutuhan (Resep)` column                            | present                           | removed                                                                      |
+| `Rekomendasi Beli` column                             | present                           | removed                                                                      |
+| `recipe_sales_months`/`recipe_horizon_months` filters | present                           | removed                                                                      |
 
 ## Tasks completed in v2
 
@@ -1342,13 +1523,13 @@ flag `fg_forecast_active` becomes the master switch for the RM safety-stock mach
 
 ## What changed vs v2
 
-| Aspect | v2 (superseded) | v3 (implemented) |
-|---|---|---|
-| RM safety stock engine | always computed | computed only when `fg_forecast_active === true` |
-| `Safety Stok` / `%Safety` columns | always shown | shown only when active |
-| `Safety Stok (Avg 4Bln)` column (`recipe_safety_stock_avg`) | always shown | shown only when inactive (info-only) |
-| M1 final forecast | `base × (1 + (safety + addSafety + manual)/100)` | same when active; `base × (1 + manual/100)` when inactive |
-| Stored `safety_stock_quantity` / `safety_stock_ratio` | computed values | written as 0 when inactive |
+| Aspect                                                      | v2 (superseded)                                  | v3 (implemented)                                          |
+| ----------------------------------------------------------- | ------------------------------------------------ | --------------------------------------------------------- |
+| RM safety stock engine                                      | always computed                                  | computed only when `fg_forecast_active === true`          |
+| `Safety Stok` / `%Safety` columns                           | always shown                                     | shown only when active                                    |
+| `Safety Stok (Avg 4Bln)` column (`recipe_safety_stock_avg`) | always shown                                     | shown only when inactive (info-only)                      |
+| M1 final forecast                                           | `base × (1 + (safety + addSafety + manual)/100)` | same when active; `base × (1 + manual/100)` when inactive |
+| Stored `safety_stock_quantity` / `safety_stock_ratio`       | computed values                                  | written as 0 when inactive                                |
 
 ## Tasks completed in v3
 
@@ -1379,12 +1560,12 @@ Supersedes the hardcoded 4-month avg of the **Safety Stok (Avg 4Bln)** column (s
 
 ## What changed vs v3
 
-| Aspect | v3 (superseded) | v4 (implemented) |
-|---|---|---|
-| Avg window source | hardcoded `4` in `fetchRmAvg4Sales` | `safety_window_months` from `forecast_settings` (fallback 4) |
-| Column header | `Safety Stok (Avg 4Bln)` static | `Safety Stok (Avg {N}Bln)` — reflects the setting |
-| Formula hint | static "4 bulan terakhir" | dynamic "N bulan terakhir" |
-| Visibility gate | only when `fg_forecast_active === false` | unchanged |
+| Aspect            | v3 (superseded)                          | v4 (implemented)                                             |
+| ----------------- | ---------------------------------------- | ------------------------------------------------------------ |
+| Avg window source | hardcoded `4` in `fetchRmAvg4Sales`      | `safety_window_months` from `forecast_settings` (fallback 4) |
+| Column header     | `Safety Stok (Avg 4Bln)` static          | `Safety Stok (Avg {N}Bln)` — reflects the setting            |
+| Formula hint      | static "4 bulan terakhir"                | dynamic "N bulan terakhir"                                   |
+| Visibility gate   | only when `fg_forecast_active === false` | unchanged                                                    |
 
 ## Tasks completed in v4
 
@@ -1413,12 +1594,12 @@ max 12, already editable in the Global Settings panel). The engine's ML MAE hist
 
 ## What changed vs v4
 
-| Aspect | v4 (superseded) | v5 (implemented) |
-|---|---|---|
-| FG sales-history window | hardcoded `3` (`shiftMonth -3/-2/-1`) | `sales_history_months` (fallback 3) |
-| RM sales-history window | hardcoded `3` | `sales_history_months` (fallback 3) |
-| `sales_history` contract | fixed 3-tuple (`.length(3)`) | variable `1..12` (`.min(1).max(12)`) |
-| Column headers | `Sales History` / `Riwayat Pemakaian` static | `Sales History (N bln)` / `Riwayat Pemakaian (N bln)` |
+| Aspect                   | v4 (superseded)                              | v5 (implemented)                                      |
+| ------------------------ | -------------------------------------------- | ----------------------------------------------------- |
+| FG sales-history window  | hardcoded `3` (`shiftMonth -3/-2/-1`)        | `sales_history_months` (fallback 3)                   |
+| RM sales-history window  | hardcoded `3`                                | `sales_history_months` (fallback 3)                   |
+| `sales_history` contract | fixed 3-tuple (`.length(3)`)                 | variable `1..12` (`.min(1).max(12)`)                  |
+| Column headers           | `Sales History` / `Riwayat Pemakaian` static | `Sales History (N bln)` / `Riwayat Pemakaian (N bln)` |
 
 ## Tasks completed in v5
 
@@ -1432,7 +1613,7 @@ max 12, already editable in the Global Settings panel). The engine's ML MAE hist
 - **v5 Task 3 (backend RM):** new `fetchSalesHistoryMonths` (fallback 3) drives `fetchSalesHistory`
   in both `getForecastRm` and `getForecastRmDetail`; zero-fallback matches the window length.
 - **v5 Task 4 (frontend):** `ForecastList` + `ForecastRmList` thread `settings?.sales_history_months
-  ?? 3` into their column factories; headers render `(N bln)`.
+?? 3` into their column factories; headers render `(N bln)`.
 - **v5 Task 5 (tests):** shared schema tests accept `1..12` and reject `0`/`13`; RM routes test adds
   `sales_history_months: 2` → window collapses to last 2 months (422/424) and the restore helper now
   resets all settings; `forecast.service.test.ts` adds a configured-window `detail()` test; RM columns

@@ -1,0 +1,401 @@
+# Module: <Module> / <Scope> (<Full Name>)
+
+**Base path**: `/api/app/<base-path>`
+**Source**: `src/modules/application/<scope-path>/`
+**Tests**: `src/tests/<scope-path>/`
+**Prisma model**: `<ModelName>`
+
+<1-2 kalimat deskripsi fungsi & domain bisnis dari scope ini.>
+
+> **Catatan khusus**: <hal yang harus diketahui sebelum integrasi — cache policy, batas teknis, soft delete behavior, dll. Hapus block ini kalau tidak ada.>
+
+---
+
+## 1. Scope & Fitur
+
+| Fitur                          | Endpoint                          | Catatan                                          |
+| :----------------------------- | :-------------------------------- | :----------------------------------------------- |
+| <Fitur 1>                      | `<METHOD> <path>`                 | <singkat>                                        |
+| <Fitur 2>                      | `<METHOD> <path>`                 | <singkat>                                        |
+
+### Out of scope (tidak dihandle di sini)
+
+- <Fitur X> — lihat modul `<other-module>`.
+- <Fitur Y> — lihat modul `<other-module>`.
+
+---
+
+## 2. Arsitektur & Flow
+
+### Layer map
+
+```text
+┌────────────── routes/<scope>.routes.ts ──────────────┐
+│ Hono router + validateBody(<RequestSchema>)          │
+└──────────────────────┬───────────────────────────────┘
+                       ▼
+┌──────────── controller/<scope>.controller.ts ────────┐
+│ - parse Query lewat <QuerySchema>.parse              │
+│ - panggil <Scope>Service                              │
+│ - CreateLogger audit                                  │
+└──────────────────────┬───────────────────────────────┘
+                       ▼
+┌─────────── service/<scope>.service.ts ───────────────┐
+│ - Prisma $transaction (atomic) bila perlu             │
+│ - <transaksi khusus, mis. upsert slug, FK check>      │
+│ - P2002 / P2003 / P2025 catch                         │
+└──────────────────────┬───────────────────────────────┘
+                       ▼
+              Prisma → PostgreSQL
+```
+
+### Mermaid: Create flow
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor FE as Frontend
+    participant R as <scope>.routes
+    participant C as <Scope>Controller
+    participant S as <Scope>Service
+    participant DB as Prisma/PG
+
+    FE->>R: POST /api/app/<base-path>
+    R->>R: validateBody(<RequestSchema>)
+    R->>C: create(c)
+    C->>S: <Scope>Service.create(body)
+    S->>DB: BEGIN TX
+    S->>DB: <transaksi>
+    DB-->>S: row | P2002
+    alt success
+        S-->>C: dto
+        C->>DB: CreateLogger (audit)
+        C-->>FE: 201 Created
+    else duplicate
+        S-->>C: throw ApiError(400)
+        C-->>FE: 400 "<pesan>"
+    end
+```
+
+<Tambah Update / Delete / Bulk flow Mermaid kalau non-trivial.>
+
+---
+
+## 3. DTO / Schemas (end-to-end SSOT)
+
+**Source**: `src/modules/application/<scope-path>/<scope>.schema.ts`. Semua DTO ditarik dari Zod schema yang sama (Single Source of Truth). **FE wajib mirror schema ini 1:1** — lihat `../frontend-integration.md` untuk peta mirror.
+
+> **Aturan dokumentasi**: setiap schema **wajib** ditulis dalam tiga bentuk: (a) block Zod verbatim, (b) tabel field, (c) tipe TS yang di-export. Diff antara ketiganya = bug yang harus difix di kode atau dokumen.
+>
+> **`z.coerce.*` DILARANG (hard ban, R009/F007 machine-gated).** JSON body wajib strict `z.number()`/`z.boolean()`. Untuk boundary URL (Query/Param) dan tanggal wire, import helper eksplisit dari `@erp/shared`: `zQueryNumber`, `zQueryBool`, `zDate` — lihat `backend-schema-dto` "Strict Schemas — NO `z.coerce()`".
+
+### 3.1 `<RequestSchema>` — POST / & PUT /:id (partial)
+
+**Zod chain (verbatim dari `<scope>.schema.ts`)**:
+
+```ts
+export const <RequestSchema> = z.object({
+    field_1: z.string().min(1).max(100, "Maksimal 100 karakter"),
+    field_2: z.number().positive(), // strict JSON body — FE converts string→number before apiFetch
+    field_3: z.enum(<ENUM_NAME>).default(<DEFAULT_VAL>),
+    field_4: z.string().regex(/<pattern>/, "<error msg>").optional(),
+    // ...
+}).refine(<refine fn>, { message: "<refinement error>" });
+```
+
+**Field detail**:
+
+| Field      | Type      | Required | Default       | Constraint                    | Error msg          | Catatan                         |
+| :--------- | :-------- | :------- | :------------ | :---------------------------- | :----------------- | :------------------------------ |
+| `field_1`  | `string`  | ✅       | —             | `min(1)`, `max(100)`          | `"Maksimal 100…"`  | Trim di service.                |
+| `field_2`  | `number`  | ✅       | —             | `positive()`                  | (default Zod)      | Strict JSON body — bukan `z.coerce`; FE kirim number asli. |
+| `field_3`  | `enum`    | ❌       | `<DEFAULT>`   | nilai enum `<ENUM_NAME>`      | (default Zod)      | Lihat §3.5.                     |
+| `field_4`  | `string`  | ❌       | —             | regex `/<pattern>/`           | `"<error msg>"`    | —                               |
+
+**TS DTO**:
+
+```ts
+export type <RequestDTO> = z.input<typeof <RequestSchema>>;
+```
+
+### 3.2 `<ResponseSchema>` / `<ResponseDTO>`
+
+**Zod chain (verbatim)**:
+
+```ts
+// import { zDate } from "<relative-path-to>/lib/boundary.js";
+export const <ResponseSchema> = <RequestSchema>.extend({
+    id: z.number(),
+    created_at: zDate,
+    updated_at: zDate,
+    deleted_at: zDate.nullable(),
+});
+
+export type <ResponseDTO> = z.infer<typeof <ResponseSchema>>;
+```
+
+**Catatan transformasi service** (kalau service melakukan post-processing sebelum return, dokumentasikan di sini — mis. `Number(p.z_value)`, `formatSize(p.size?.size)`, dst.):
+
+| Field di response  | Sumber Prisma             | Transformasi service                  |
+| :----------------- | :------------------------ | :------------------------------------ |
+| `<field>`          | `<Model>.<col>` (Decimal) | `Number(...)` agar JSON-safe.         |
+| `<field>`          | `<Model>.<relation>.<col>`| `formatSize(p.size?.size)` → `"60 ML"` |
+
+### 3.3 `<DetailResponse>` — GET /:id
+
+```ts
+// Dari Prisma include yang dipakai service
+type <DetailResponse> = Prisma.<Model>GetPayload<{
+    include: {
+        <relation_1>: true;
+        <relation_2>: { include: { <nested>: true } };
+    };
+}> & {
+    // override numeric / formatted fields hasil transformasi service
+    <field>: number;
+    <field>: string;
+};
+```
+
+### 3.4 `<QuerySchema>` — GET / & GET /export
+
+**Zod chain (verbatim)**:
+
+```ts
+// import { zQueryNumber } from "<relative-path-to>/lib/boundary.js";
+export const <QuerySchema> = z.object({
+    page: zQueryNumber.pipe(z.number().int().positive()).default(1).optional(),
+    take: zQueryNumber.pipe(z.number().int().positive().max(100)).default(25).optional(),
+    search: z.string().optional(),
+    sortBy: z.enum(["<col1>", "<col2>", "<col3>"]).default("updated_at").optional(),
+    sortOrder: z.enum(["asc", "desc"]).default("desc").optional(),
+    status: z.enum(STATUS).optional(),
+    // filter spesifik scope:
+    <filter_field>: zQueryNumber.pipe(z.number().int().positive()).optional(),
+});
+
+export type <QueryDTO> = z.infer<typeof <QuerySchema>>; // Query/Param DTO = z.infer (validated output)
+```
+
+**Field detail**:
+
+| Param          | Type     | Default       | Constraint        | Catatan                                          |
+| :------------- | :------- | :------------ | :---------------- | :----------------------------------------------- |
+| `page`         | `number` | `1`           | `> 0`             | —                                                |
+| `take`         | `number` | `25`          | `1..100`          | `EXPORT_MAX_ROWS = 50_000` di export endpoint.   |
+| `search`       | `string` | —             | —                 | ILIKE pada `<kolom1>`, `<kolom2>`.               |
+| `sortBy`       | `enum`   | `"updated_at"`| whitelist         | Mapping di service via `orderByMap`.             |
+| `sortOrder`    | `enum`   | `"desc"`      | `"asc" \| "desc"` | —                                                |
+| `<filter>`     | `number` | —             | —                 | Filter eksak pada kolom FK.                      |
+
+### 3.5 Enum referensi (Prisma)
+
+```prisma
+enum <ENUM_NAME> {
+    <VAL1>
+    <VAL2>
+    <VAL3>
+}
+```
+
+Lokasi: `prisma/schema.prisma`. FE impor dari `@erp/shared` — **jangan duplikasi literal**.
+
+### 3.6 Catatan integrasi FE
+
+Schema di atas adalah kontrak di `@erp/shared`. FE impor langsung dari `@erp/shared/<path>/<scope>.schema` — tidak ada mirror lokal.
+
+- DTO: `Request<Scope>DTO`, `Response<Scope>DTO`, `Query<Scope>DTO` (dari shared)
+- FE-only field: pakai `.extend()` di file lokal hanya bila perlu (lihat `frontend-schema-dto`)
+
+Detail dan rules `z.input`/`z.infer` ada di [../frontend-integration.md](../frontend-integration.md).
+
+---
+
+## 4. Routing untuk integrasi Frontend
+
+Semua endpoint terproteksi `authMiddleware` (**PASETO Bearer, stateless** — verify zero-DB, tanpa session/Redis) — lihat [AUTH.md](../../../AUTH.md).
+
+### 4.1 Daftar endpoint
+
+> **Status code SOP** (lihat [backend-controller-routes](../../../../.claude/skills/backend-controller-routes/SKILL.md)): `201` untuk create resource, `202` untuk async/BullMQ enqueue, `200` untuk read & status update. Bukan default 200 untuk semua.
+
+| #   | Method | Path                 | Body / Query              | Body type | Response (status)             | Error utama          |
+| :-- | :----- | :------------------- | :------------------------ | :-------- | :---------------------------- | :------------------- |
+| 1   | GET    | `/`                  | `<QueryDTO>`              | —         | `{ data, len }` (**200**)     | 400                  |
+| 2   | POST   | `/`                  | `<RequestDTO>`            | JSON      | `<ResponseDTO>` (**201**)     | 400 / 409            |
+| 3   | GET    | `/:id`               | —                         | —         | `<DetailResponse>` (**200**)  | 404                  |
+| 4   | PUT    | `/:id`               | `Partial<<RequestDTO>>`   | JSON      | `<ResponseDTO>` (**200**)     | 400 / 404            |
+| 5   | PATCH  | `/:id/status`        | `?status=<STATUS>`        | —         | `{ status: "success" }` (**200**) | 404              |
+| 6   | POST   | `/import/preview`    | multipart form-data       | file      | preview cache id (**201**)    | 400 / 413            |
+| 7   | POST   | `/import/execute`    | `{ import_id }`           | JSON      | `{ jobId, state }` (**202**)  | 400 / 409            |
+| ... | ...    | ...                  | ...                       | ...       | ...                           | ...                  |
+
+### 4.2 Konvensi response
+
+```jsonc
+{ "query": null | <echo>, "status": "success", "data": <payload> }
+```
+
+Error:
+
+```jsonc
+{ "status": "error", "message": "<pesan>" }
+```
+
+### 4.3 Contoh integrasi frontend
+
+Snippet di bawah hanya **ringkasan endpoint scope ini**. Konvensi lengkap (service fungsi terekspor, queryOptions factory, hook split READ/WRITE/ACTION/TableState/Query-wrapper, queryKey, invalidation, error handler, debounce, design tokens) **ada di** [../frontend-integration.md](../frontend-integration.md). Jangan duplikasi konvensi di scope README ini.
+
+```ts
+// Endpoint-specific (di FE <scope>.service.ts) — fungsi terekspor, apiFetch (Bearer auto, unwrap envelope)
+import { apiFetch } from "@/lib/api";
+export const list = (params: Query<Scope>DTO): Promise<{ len: number; data: Response<Scope>DTO[] }> =>
+    apiFetch("/<base-path>/<scope-path>", { searchParams: params });
+export const create = (body: Request<Scope>DTO): Promise<Response<Scope>DTO> =>
+    apiFetch("/<base-path>/<scope-path>", { method: "POST", json: body });
+```
+
+### 4.4 Header & auth
+
+- `Authorization: Bearer <accessToken>` (di-inject otomatis oleh `@/lib/api`; PASETO stateless).
+- **TANPA CSRF** (tidak ada `x-csrf-token`); refresh cookie httpOnly `REFRESH-TOKEN` hanya untuk `/api/auth`.
+- `Content-Type: application/json` untuk mutasi.
+
+---
+
+## 5. Database / Indexes
+
+Model `<ModelName>` di `prisma/schema.prisma`:
+
+```prisma
+model <ModelName> {
+  id   Int    @id @default(autoincrement())
+  // ...
+  @@index([<col>])
+}
+```
+
+Migrasi khusus: <mis. trigram GIN, partial index, dll. Sebut nama migration folder.>
+
+---
+
+## 6. Error catalog
+
+| HTTP | Pesan                                       | Trigger                                  |
+| :--- | :------------------------------------------ | :--------------------------------------- |
+| 400  | `Validation Error`                          | Body/query gagal Zod.                    |
+| 400  | `<pesan business rule>`                     | <trigger spesifik di service>            |
+| 404  | `<pesan not found>`                         | findUnique = null / no candidate.        |
+| 409  | `<pesan FK conflict>`                       | FK RESTRICT pre-check.                   |
+| 500  | `Internal Server Error`                     | Error tak terduga (re-throw non-Prisma). |
+
+---
+
+## 7. Testing
+
+Lokasi: `src/tests/<scope-path>/`. Total **<n> tests** (<x> service + <y> routes).
+
+### 7.1 Setup global
+
+`src/tests/setup.ts` me-mock: `env`, `prisma`, `redisClient`, `logger`.
+
+### 7.2 Service test (`<scope>.service.test.ts`)
+
+| Suite        | Test cases                                  |
+| :----------- | :------------------------------------------ |
+| `create`     | <ringkas>                                   |
+| `update`     | <ringkas>                                   |
+| ...          | ...                                         |
+
+### 7.3 Routes test (`<scope>.routes.test.ts`)
+
+`app.request()` simulate HTTP. Mencakup: <ringkas>.
+
+### 7.4 Menjalankan test
+
+```bash
+rtk npm test -- --run src/tests/<scope-path>/
+```
+
+---
+
+## 8. Postman testing
+
+Import koleksi `apps/api/docs/postman/erp-mandalika.postman_collection.json` ke Postman. Set environment variables:
+
+| Var            | Value contoh                          |
+| :------------- | :------------------------------------ |
+| `base_url`     | `http://localhost:3000`               |
+| `access_token` | `<auto-set oleh script Tests di Login/Refresh>` |
+| `refresh_token`| `<auto-set oleh script Tests di Login/Refresh>` |
+
+Header global tiap request:
+
+- `Authorization: Bearer {{access_token}}`
+- `Content-Type: application/json` (untuk request dengan body)
+- **TANPA** CSRF/`x-csrf-token`.
+
+### 8.1 List
+
+```
+GET {{base_url}}/api/app/<base-path>?page=1&take=25
+```
+
+### 8.2 Create
+
+```
+POST {{base_url}}/api/app/<base-path>
+Content-Type: application/json
+
+{
+  // body contoh sama persis dengan di Postman collection
+}
+```
+
+**Expected 201**:
+
+```json
+{ "query": null, "status": "success", "data": { /* ... */ } }
+```
+
+### 8.3 Detail / Update / Status / ... (sesuaikan)
+
+---
+
+## 9. Activity log
+
+Setiap mutasi sukses men-trigger `CreateLogger`:
+
+```ts
+{
+  activity:    "CREATE" | "UPDATE" | "DELETE" | "CLEAN",
+  description: "<Scope> {code}: {name}",
+  email:       <account.email>, // principal dari token (c.get("user").id → derive)
+}
+```
+
+Lihat tabel `logging_activities` (model `LoggingActivity`).
+
+---
+
+## 10. Checklist saat menambah fitur ke <Scope>
+
+- [ ] Tambah field di `<RequestSchema>` (Zod) + tipe TS.
+- [ ] Tulis test unit **sebelum** implementasi (TDD).
+- [ ] Tambah `@@index` / migration baru kalau ada filter/sort baru di kolom belum ter-index.
+- [ ] Update dokumen ini (DTO, endpoint table, Postman).
+- [ ] Update folder Postman scope di `apps/api/docs/postman/erp-mandalika.postman_collection.json`.
+- [ ] `rtk tsc --noEmit` clean.
+- [ ] `rtk bun test src/test/<scope-path>/` semua pass (bukan npm/vitest).
+
+---
+
+## 11. Referensi silang
+
+- Arsitektur global: [ARCHITECTURE.md](../../../ARCHITECTURE.md)
+- Konvensi SOP: [CONVENTIONS.md](../../../CONVENTIONS.md)
+- Auth (PASETO Bearer + refresh): [AUTH.md](../../../AUTH.md)
+- Error format: [ERROR_HANDLING.md](../../../ERROR_HANDLING.md)
+- DB schema: [DATABASE.md](../../../DATABASE.md)
+- Testing global: [TESTING.md](../../../TESTING.md)
+- Modul terkait: <mis. [recipe-bom.md](../../recipe-bom.md), [forecast.md](../../forecast.md)>

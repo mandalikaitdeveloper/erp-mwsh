@@ -43,13 +43,13 @@ export const AddressSchema = z.object({
     province: z.string(),
     postal_code: z.string().nullable(),
     is_default: z.boolean(),
-    created_at: z.coerce.date(),
-    updated_at: z.coerce.date(),
+    created_at: z.date(),
+    updated_at: z.date(),
 });
 export type AddressDTO = z.infer<typeof AddressSchema>;
 ```
 
-> diff vs BE = empty (hanya `created_at`/`updated_at` pakai `z.coerce.date()` di FE untuk konversi ke `Date`).
+> diff vs BE = empty (hanya `created_at`/`updated_at` pakai `z.date()` di FE untuk konversi ke `Date`).
 
 ### 1.2 ResponseMeProfileSchema
 
@@ -92,7 +92,7 @@ export const ResponseMeProfileSchema = z.object({
             slug: z.string(),
             division: z.object({ name: z.string() }),
         }),
-        created_at: z.coerce.date(),
+        created_at: z.date(),
     }),
     profile: z.object({
         first_name: z.string(),

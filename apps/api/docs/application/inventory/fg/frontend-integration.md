@@ -26,50 +26,50 @@ File: `app/src/features/inventory/fg/fg.schema.ts`
 import { z } from "zod";
 
 // Enums — definisi lokal, nilai harus identik dengan BE @prisma/client
-export const GENDER_VALUES   = ["WOMEN", "MEN", "UNISEX"] as const;
+export const GENDER_VALUES = ["WOMEN", "MEN", "UNISEX"] as const;
 export const FG_STATUS_VALUES = ["PENDING", "ACTIVE", "FAVOURITE"] as const;
 export type FGGender = (typeof GENDER_VALUES)[number];
 export type FGStatus = (typeof FG_STATUS_VALUES)[number];
 
 // ─── Request ──────────────────────────────────────────────────────────────
 export const RequestFGSchema = z.object({
-    code:                    z.string().min(1).max(100),
-    name:                    z.string().min(1).max(100),
-    size:                    z.coerce.number().int().min(1),
-    gender:                  z.enum(GENDER_VALUES).default("UNISEX"),
-    status:                  z.enum(FG_STATUS_VALUES).default("ACTIVE"),
-    category:                z.string().min(1),
-    unit:                    z.string().min(1).default("PCS"),
-    description:             z.string().optional(),
-    z_value:                 z.coerce.number().positive().default(1.65),
-    lead_time:               z.coerce.number().int().min(0).default(14),
-    distribution_percentage: z.coerce.number().min(0).max(100).default(0),
-    safety_percentage:       z.coerce.number().min(0).max(100).default(0),
+    code: z.string().min(1).max(100),
+    name: z.string().min(1).max(100),
+    size: z.number().int().min(1),
+    gender: z.enum(GENDER_VALUES).default("UNISEX"),
+    status: z.enum(FG_STATUS_VALUES).default("ACTIVE"),
+    category: z.string().min(1),
+    unit: z.string().min(1).default("PCS"),
+    description: z.string().optional(),
+    z_value: z.number().positive().default(1.65),
+    lead_time: z.number().int().min(0).default(14),
+    distribution_percentage: z.number().min(0).max(100).default(0),
+    safety_percentage: z.number().min(0).max(100).default(0),
 });
 export type RequestFGDTO = z.input<typeof RequestFGSchema>;
 
 // ─── Response ─────────────────────────────────────────────────────────────
 export const ForecastParamSchema = z.object({
-    z_value:                 z.number(),
-    lead_time:               z.number(),
+    z_value: z.number(),
+    lead_time: z.number(),
     distribution_percentage: z.number(),
-    safety_percentage:       z.number(),
+    safety_percentage: z.number(),
 });
 
 export const ResponseFGSchema = z.object({
-    code:           z.string(),
-    slug:           z.string(),
-    name:           z.string(),
-    gender:         z.enum(GENDER_VALUES),
-    status:         z.enum(FG_STATUS_VALUES),
-    size:           z.number().nullable(),
-    category:       z.string().nullable(),
-    unit:           z.string().nullable(),
-    description:    z.string().nullable(),
-    updated_by:     z.string().nullable(),
-    created_at:     z.coerce.date(),   // BE → string ISO; FE coerce ke Date
-    updated_at:     z.coerce.date(),
-    deleted_at:     z.coerce.date().nullable(),
+    code: z.string(),
+    slug: z.string(),
+    name: z.string(),
+    gender: z.enum(GENDER_VALUES),
+    status: z.enum(FG_STATUS_VALUES),
+    size: z.number().nullable(),
+    category: z.string().nullable(),
+    unit: z.string().nullable(),
+    description: z.string().nullable(),
+    updated_by: z.string().nullable(),
+    created_at: z.date(), // BE → string ISO; FE coerce ke Date
+    updated_at: z.date(),
+    deleted_at: z.date().nullable(),
     forecast_param: ForecastParamSchema.nullable(),
 });
 export type ResponseFGDTO = z.infer<typeof ResponseFGSchema>;
@@ -77,46 +77,50 @@ export type ResponseFGDTO = z.infer<typeof ResponseFGSchema>;
 // ─── Query ────────────────────────────────────────────────────────────────
 export const QueryFGSchema = z.object({
     category_id: z.string().optional(),
-    size_id:     z.string().optional(),
-    unit_id:     z.string().optional(),
-    gender:      z.enum(GENDER_VALUES).optional(),
-    status:      z.enum(FG_STATUS_VALUES).optional(),
-    trash:       z.coerce.boolean().optional(),
-    page:        z.coerce.number().int().min(1).default(1),
-    take:        z.coerce.number().int().min(1).max(100).default(20),
-    search:      z.string().optional(),
-    sortBy:      z.enum(["name", "code", "created_at", "updated_at"]).default("updated_at"),
-    sortOrder:   z.enum(["asc", "desc"]).default("desc"),
+    size_id: z.string().optional(),
+    unit_id: z.string().optional(),
+    gender: z.enum(GENDER_VALUES).optional(),
+    status: z.enum(FG_STATUS_VALUES).optional(),
+    trash: z.boolean().optional(),
+    page: z.number().int().min(1).default(1),
+    take: z.number().int().min(1).max(100).default(20),
+    search: z.string().optional(),
+    sortBy: z
+        .enum(["name", "code", "created_at", "updated_at"])
+        .default("updated_at"),
+    sortOrder: z.enum(["asc", "desc"]).default("desc"),
 });
 export type QueryFGDTO = z.input<typeof QueryFGSchema>;
 
 // ─── Master (untuk EnhancedCreatableCombobox) ────────────────────────────
-export const ResponseMasterSizeSchema     = z.object({ size: z.number() });
+export const ResponseMasterSizeSchema = z.object({ size: z.number() });
 export const ResponseMasterCategorySchema = z.object({ name: z.string() });
-export const ResponseMasterUnitSchema     = z.object({ name: z.string() });
-export type ResponseMasterSizeDTO     = z.infer<typeof ResponseMasterSizeSchema>;
-export type ResponseMasterCategoryDTO = z.infer<typeof ResponseMasterCategorySchema>;
-export type ResponseMasterUnitDTO     = z.infer<typeof ResponseMasterUnitSchema>;
+export const ResponseMasterUnitSchema = z.object({ name: z.string() });
+export type ResponseMasterSizeDTO = z.infer<typeof ResponseMasterSizeSchema>;
+export type ResponseMasterCategoryDTO = z.infer<
+    typeof ResponseMasterCategorySchema
+>;
+export type ResponseMasterUnitDTO = z.infer<typeof ResponseMasterUnitSchema>;
 ```
 
 ### Diff vs BE
 
-| Field | BE | FE | Match |
-|---|---|---|---|
-| `code` | `z.string()` | `z.string()` | ✅ |
-| `slug` | `z.string()` | `z.string()` | ✅ |
-| `name` | `z.string()` | `z.string()` | ✅ |
-| `gender` | `z.nativeEnum(GENDER)` | `z.enum(GENDER_VALUES)` | ✅ (nilai identik) |
-| `status` | `z.nativeEnum(FGStatus)` | `z.enum(FG_STATUS_VALUES)` | ✅ (nilai identik) |
-| `size` | `z.number().nullable()` | `z.number().nullable()` | ✅ |
-| `category` | `z.string().nullable()` | `z.string().nullable()` | ✅ |
-| `unit` | `z.string().nullable()` | `z.string().nullable()` | ✅ |
-| `description` | `z.string().nullable()` | `z.string().nullable()` | ✅ |
-| `updated_by` | `z.string().nullable()` | `z.string().nullable()` | ✅ |
-| `created_at` | `z.string().datetime()` | `z.coerce.date()` | ✅ (coerce ISO string) |
-| `updated_at` | `z.string().datetime()` | `z.coerce.date()` | ✅ (coerce ISO string) |
-| `deleted_at` | `z.string().datetime().nullable()` | `z.coerce.date().nullable()` | ✅ (coerce ISO string) |
-| `forecast_param` | `z.object({...}).nullable()` | `ForecastParamSchema.nullable()` | ✅ |
+| Field            | BE                                 | FE                               | Match                  |
+| ---------------- | ---------------------------------- | -------------------------------- | ---------------------- |
+| `code`           | `z.string()`                       | `z.string()`                     | ✅                     |
+| `slug`           | `z.string()`                       | `z.string()`                     | ✅                     |
+| `name`           | `z.string()`                       | `z.string()`                     | ✅                     |
+| `gender`         | `z.nativeEnum(GENDER)`             | `z.enum(GENDER_VALUES)`          | ✅ (nilai identik)     |
+| `status`         | `z.nativeEnum(FGStatus)`           | `z.enum(FG_STATUS_VALUES)`       | ✅ (nilai identik)     |
+| `size`           | `z.number().nullable()`            | `z.number().nullable()`          | ✅                     |
+| `category`       | `z.string().nullable()`            | `z.string().nullable()`          | ✅                     |
+| `unit`           | `z.string().nullable()`            | `z.string().nullable()`          | ✅                     |
+| `description`    | `z.string().nullable()`            | `z.string().nullable()`          | ✅                     |
+| `updated_by`     | `z.string().nullable()`            | `z.string().nullable()`          | ✅                     |
+| `created_at`     | `z.string().datetime()`            | `z.date()`                       | ✅ (coerce ISO string) |
+| `updated_at`     | `z.string().datetime()`            | `z.date()`                       | ✅ (coerce ISO string) |
+| `deleted_at`     | `z.string().datetime().nullable()` | `z.date().nullable()`            | ✅ (coerce ISO string) |
+| `forecast_param` | `z.object({...}).nullable()`       | `ForecastParamSchema.nullable()` | ✅                     |
 
 **Diff = empty ✅**
 
@@ -124,19 +128,19 @@ export type ResponseMasterUnitDTO     = z.infer<typeof ResponseMasterUnitSchema>
 
 ## 2. Endpoints
 
-| Method | Path | Status | Request | Response |
-|---|---|---|---|---|
-| GET | `/api/app/inventory/fg` | 200 | `QueryFGDTO` (query) | `{ items: ResponseFGDTO[]; total: number; page: number; take: number }` |
-| POST | `/api/app/inventory/fg` | 201 | `RequestFGDTO` (body) | `ResponseFGDTO` |
-| GET | `/api/app/inventory/fg/:slug` | 200 | — | `ResponseFGDTO` |
-| PATCH | `/api/app/inventory/fg/:slug` | 200 | `Partial<RequestFGDTO>` (body) | `ResponseFGDTO` |
-| PATCH | `/api/app/inventory/fg/status/:slug` | 200 | query `?status=FGStatus` | `ResponseFGDTO` |
-| DELETE | `/api/app/inventory/fg/:slug` | 200 | — | `{ slug: string }` |
-| PATCH | `/api/app/inventory/fg/restore/:slug` | 200 | — | `ResponseFGDTO` |
-| DELETE | `/api/app/inventory/fg/clean` | 200 | — | `{ count: number }` |
-| GET | `/api/app/master/size` | 200 | — | `ResponseMasterSizeDTO[]` |
-| GET | `/api/app/master/fg-category` | 200 | `?search=<string>` | `ResponseMasterCategoryDTO[]` |
-| GET | `/api/app/master/unit` | 200 | `?search=<string>` | `ResponseMasterUnitDTO[]` |
+| Method | Path                                  | Status | Request                        | Response                                                                |
+| ------ | ------------------------------------- | ------ | ------------------------------ | ----------------------------------------------------------------------- |
+| GET    | `/api/app/inventory/fg`               | 200    | `QueryFGDTO` (query)           | `{ items: ResponseFGDTO[]; total: number; page: number; take: number }` |
+| POST   | `/api/app/inventory/fg`               | 201    | `RequestFGDTO` (body)          | `ResponseFGDTO`                                                         |
+| GET    | `/api/app/inventory/fg/:slug`         | 200    | —                              | `ResponseFGDTO`                                                         |
+| PATCH  | `/api/app/inventory/fg/:slug`         | 200    | `Partial<RequestFGDTO>` (body) | `ResponseFGDTO`                                                         |
+| PATCH  | `/api/app/inventory/fg/status/:slug`  | 200    | query `?status=FGStatus`       | `ResponseFGDTO`                                                         |
+| DELETE | `/api/app/inventory/fg/:slug`         | 200    | —                              | `{ slug: string }`                                                      |
+| PATCH  | `/api/app/inventory/fg/restore/:slug` | 200    | —                              | `ResponseFGDTO`                                                         |
+| DELETE | `/api/app/inventory/fg/clean`         | 200    | —                              | `{ count: number }`                                                     |
+| GET    | `/api/app/master/size`                | 200    | —                              | `ResponseMasterSizeDTO[]`                                               |
+| GET    | `/api/app/master/fg-category`         | 200    | `?search=<string>`             | `ResponseMasterCategoryDTO[]`                                           |
+| GET    | `/api/app/master/unit`                | 200    | `?search=<string>`             | `ResponseMasterUnitDTO[]`                                               |
 
 ---
 
@@ -147,13 +151,17 @@ File: `app/src/features/inventory/fg/fg.service.ts`
 ```ts
 import { apiFetch } from "@/lib/api";
 import type { RequestFGDTO, ResponseFGDTO, QueryFGDTO } from "./fg.schema";
-import type { ResponseMasterSizeDTO, ResponseMasterCategoryDTO, ResponseMasterUnitDTO } from "./fg.schema";
+import type {
+    ResponseMasterSizeDTO,
+    ResponseMasterCategoryDTO,
+    ResponseMasterUnitDTO,
+} from "./fg.schema";
 
 type PaginatedFG = {
-    items:  ResponseFGDTO[];
-    total:  number;
-    page:   number;
-    take:   number;
+    items: ResponseFGDTO[];
+    total: number;
+    page: number;
+    take: number;
 };
 
 // ─── FG CRUD ──────────────────────────────────────────────────────────────
@@ -163,32 +171,48 @@ export const listFG = async (query: QueryFGDTO): Promise<PaginatedFG> => {
     Object.entries(query).forEach(([k, v]) => {
         if (v !== undefined && v !== null) params.set(k, String(v));
     });
-    const { data } = await apiFetch<{ data: PaginatedFG }>(`/api/app/inventory/fg?${params}`);
+    const { data } = await apiFetch<{ data: PaginatedFG }>(
+        `/api/app/inventory/fg?${params}`,
+    );
     return data.data;
 };
 
 export const getFG = async (slug: string): Promise<ResponseFGDTO> => {
-    const { data } = await apiFetch<{ data: ResponseFGDTO }>(`/api/app/inventory/fg/${slug}`);
+    const { data } = await apiFetch<{ data: ResponseFGDTO }>(
+        `/api/app/inventory/fg/${slug}`,
+    );
     return data.data;
 };
 
 export const createFG = async (body: RequestFGDTO): Promise<ResponseFGDTO> => {
-    const { data } = await apiFetch<{ data: ResponseFGDTO }>("/api/app/inventory/fg", {
-        method: "POST",
-        body:   JSON.stringify(body),
-    });
+    const { data } = await apiFetch<{ data: ResponseFGDTO }>(
+        "/api/app/inventory/fg",
+        {
+            method: "POST",
+            body: JSON.stringify(body),
+        },
+    );
     return data.data;
 };
 
-export const updateFG = async (slug: string, body: Partial<RequestFGDTO>): Promise<ResponseFGDTO> => {
-    const { data } = await apiFetch<{ data: ResponseFGDTO }>(`/api/app/inventory/fg/${slug}`, {
-        method: "PATCH",
-        body:   JSON.stringify(body),
-    });
+export const updateFG = async (
+    slug: string,
+    body: Partial<RequestFGDTO>,
+): Promise<ResponseFGDTO> => {
+    const { data } = await apiFetch<{ data: ResponseFGDTO }>(
+        `/api/app/inventory/fg/${slug}`,
+        {
+            method: "PATCH",
+            body: JSON.stringify(body),
+        },
+    );
     return data.data;
 };
 
-export const changeFGStatus = async (slug: string, status: string): Promise<ResponseFGDTO> => {
+export const changeFGStatus = async (
+    slug: string,
+    status: string,
+): Promise<ResponseFGDTO> => {
     const { data } = await apiFetch<{ data: ResponseFGDTO }>(
         `/api/app/inventory/fg/status/${slug}?status=${status}`,
         { method: "PATCH" },
@@ -197,34 +221,47 @@ export const changeFGStatus = async (slug: string, status: string): Promise<Resp
 };
 
 export const softDeleteFG = async (slug: string): Promise<{ slug: string }> => {
-    const { data } = await apiFetch<{ data: { slug: string } }>(`/api/app/inventory/fg/${slug}`, {
-        method: "DELETE",
-    });
+    const { data } = await apiFetch<{ data: { slug: string } }>(
+        `/api/app/inventory/fg/${slug}`,
+        {
+            method: "DELETE",
+        },
+    );
     return data.data;
 };
 
 export const restoreFG = async (slug: string): Promise<ResponseFGDTO> => {
-    const { data } = await apiFetch<{ data: ResponseFGDTO }>(`/api/app/inventory/fg/restore/${slug}`, {
-        method: "PATCH",
-    });
+    const { data } = await apiFetch<{ data: ResponseFGDTO }>(
+        `/api/app/inventory/fg/restore/${slug}`,
+        {
+            method: "PATCH",
+        },
+    );
     return data.data;
 };
 
 export const cleanFGTrash = async (): Promise<{ count: number }> => {
-    const { data } = await apiFetch<{ data: { count: number } }>("/api/app/inventory/fg/clean", {
-        method: "DELETE",
-    });
+    const { data } = await apiFetch<{ data: { count: number } }>(
+        "/api/app/inventory/fg/clean",
+        {
+            method: "DELETE",
+        },
+    );
     return data.data;
 };
 
 // ─── Master (untuk EnhancedCreatableCombobox) ────────────────────────────
 
 export const listMasterSizes = async (): Promise<ResponseMasterSizeDTO[]> => {
-    const { data } = await apiFetch<{ data: ResponseMasterSizeDTO[] }>("/api/app/master/size");
+    const { data } = await apiFetch<{ data: ResponseMasterSizeDTO[] }>(
+        "/api/app/master/size",
+    );
     return data.data;
 };
 
-export const listMasterCategories = async (search?: string): Promise<ResponseMasterCategoryDTO[]> => {
+export const listMasterCategories = async (
+    search?: string,
+): Promise<ResponseMasterCategoryDTO[]> => {
     const url = search
         ? `/api/app/master/fg-category?search=${encodeURIComponent(search)}`
         : "/api/app/master/fg-category";
@@ -232,7 +269,9 @@ export const listMasterCategories = async (search?: string): Promise<ResponseMas
     return data.data;
 };
 
-export const listMasterUnits = async (search?: string): Promise<ResponseMasterUnitDTO[]> => {
+export const listMasterUnits = async (
+    search?: string,
+): Promise<ResponseMasterUnitDTO[]> => {
     const url = search
         ? `/api/app/master/unit?search=${encodeURIComponent(search)}`
         : "/api/app/master/unit";
@@ -248,38 +287,51 @@ export const listMasterUnits = async (search?: string): Promise<ResponseMasterUn
 File: `app/src/features/inventory/fg/fg.hooks.ts`
 
 ```ts
-import { useQuery, useMutation, useQueryClient, keepPreviousData } from "@tanstack/react-query";
+import {
+    useQuery,
+    useMutation,
+    useQueryClient,
+    keepPreviousData,
+} from "@tanstack/react-query";
 import type { QueryFGDTO, RequestFGDTO } from "./fg.schema";
 import {
-    listFG, getFG, createFG, updateFG, changeFGStatus,
-    softDeleteFG, restoreFG, cleanFGTrash,
-    listMasterSizes, listMasterCategories, listMasterUnits,
+    listFG,
+    getFG,
+    createFG,
+    updateFG,
+    changeFGStatus,
+    softDeleteFG,
+    restoreFG,
+    cleanFGTrash,
+    listMasterSizes,
+    listMasterCategories,
+    listMasterUnits,
 } from "./fg.service";
 
 // ─── Query keys ──────────────────────────────────────────────────────────
 export const FG_QUERY_KEYS = {
-    list:       (q: QueryFGDTO)     => ["inventory", "fg", "list", q]     as const,
-    detail:     (slug: string)      => ["inventory", "fg", "detail", slug] as const,
-    masterSize: ()                  => ["master", "size"]                  as const,
-    masterCat:  (search?: string)   => ["master", "fg-category", search]  as const,
-    masterUnit: (search?: string)   => ["master", "unit", search]          as const,
+    list: (q: QueryFGDTO) => ["inventory", "fg", "list", q] as const,
+    detail: (slug: string) => ["inventory", "fg", "detail", slug] as const,
+    masterSize: () => ["master", "size"] as const,
+    masterCat: (search?: string) => ["master", "fg-category", search] as const,
+    masterUnit: (search?: string) => ["master", "unit", search] as const,
 };
 
 // ─── READ — list (dengan tabel state + pagination) ───────────────────────
 export const useFGList = (query: QueryFGDTO) =>
     useQuery({
-        queryKey:    FG_QUERY_KEYS.list(query),
-        queryFn:     () => listFG(query),
+        queryKey: FG_QUERY_KEYS.list(query),
+        queryFn: () => listFG(query),
         placeholderData: keepPreviousData,
-        staleTime:   30_000,
+        staleTime: 30_000,
     });
 
 // ─── READ — detail ────────────────────────────────────────────────────────
 export const useFGDetail = (slug: string) =>
     useQuery({
         queryKey: FG_QUERY_KEYS.detail(slug),
-        queryFn:  () => getFG(slug),
-        enabled:  !!slug,
+        queryFn: () => getFG(slug),
+        enabled: !!slug,
     });
 
 // ─── WRITE — create ───────────────────────────────────────────────────────
@@ -356,21 +408,21 @@ export const useCleanFGTrash = () => {
 export const useMasterSizes = () =>
     useQuery({
         queryKey: FG_QUERY_KEYS.masterSize(),
-        queryFn:  listMasterSizes,
-        staleTime: 5 * 60_000,  // jarang berubah
+        queryFn: listMasterSizes,
+        staleTime: 5 * 60_000, // jarang berubah
     });
 
 export const useMasterCategories = (search?: string) =>
     useQuery({
         queryKey: FG_QUERY_KEYS.masterCat(search),
-        queryFn:  () => listMasterCategories(search),
+        queryFn: () => listMasterCategories(search),
         staleTime: 5 * 60_000,
     });
 
 export const useMasterUnits = (search?: string) =>
     useQuery({
         queryKey: FG_QUERY_KEYS.masterUnit(search),
-        queryFn:  () => listMasterUnits(search),
+        queryFn: () => listMasterUnits(search),
         staleTime: 5 * 60_000,
     });
 ```
@@ -388,21 +440,42 @@ import type { QueryFGDTO } from "./fg.schema";
 
 export function useFGTableState() {
     const [query, setQuery] = useState<QueryFGDTO>({
-        page:      1,
-        take:      20,
-        sortBy:    "updated_at",
+        page: 1,
+        take: 20,
+        sortBy: "updated_at",
         sortOrder: "desc",
-        trash:     false,
+        trash: false,
     });
 
-    const setSearch  = (search: string) => setQuery(q => ({ ...q, search: search || undefined, page: 1 }));
-    const setPage    = (page: number)   => setQuery(q => ({ ...q, page }));
-    const setTake    = (take: number)   => setQuery(q => ({ ...q, take, page: 1 }));
-    const setGender  = (gender?: string) => setQuery(q => ({ ...q, gender: gender as QueryFGDTO["gender"], page: 1 }));
-    const setStatus  = (status?: string) => setQuery(q => ({ ...q, status: status as QueryFGDTO["status"], page: 1 }));
-    const toggleTrash = () => setQuery(q => ({ ...q, trash: !q.trash, page: 1 }));
+    const setSearch = (search: string) =>
+        setQuery((q) => ({ ...q, search: search || undefined, page: 1 }));
+    const setPage = (page: number) => setQuery((q) => ({ ...q, page }));
+    const setTake = (take: number) =>
+        setQuery((q) => ({ ...q, take, page: 1 }));
+    const setGender = (gender?: string) =>
+        setQuery((q) => ({
+            ...q,
+            gender: gender as QueryFGDTO["gender"],
+            page: 1,
+        }));
+    const setStatus = (status?: string) =>
+        setQuery((q) => ({
+            ...q,
+            status: status as QueryFGDTO["status"],
+            page: 1,
+        }));
+    const toggleTrash = () =>
+        setQuery((q) => ({ ...q, trash: !q.trash, page: 1 }));
 
-    return { query, setSearch, setPage, setTake, setGender, setStatus, toggleTrash };
+    return {
+        query,
+        setSearch,
+        setPage,
+        setTake,
+        setGender,
+        setStatus,
+        toggleTrash,
+    };
 }
 ```
 
@@ -428,7 +501,7 @@ const { data, isLoading } = useFGList(query);
 
 ```tsx
 <EnhancedCreatableCombobox
-    options={sizes?.map(s => ({ label: `${s.size} ml`, value: s.size }))}
+    options={sizes?.map((s) => ({ label: `${s.size} ml`, value: s.size }))}
     value={field.value}
     onChange={field.onChange}
     placeholder="Pilih atau buat ukuran..."
@@ -443,7 +516,7 @@ const { data, isLoading } = useFGList(query);
 
 ```tsx
 <EnhancedCreatableCombobox
-    options={categories?.map(c => ({ label: c.name, value: c.name }))}
+    options={categories?.map((c) => ({ label: c.name, value: c.name }))}
     value={field.value}
     onChange={field.onChange}
     onSearch={setSearch}
@@ -459,7 +532,7 @@ const { data, isLoading } = useFGList(query);
 
 ```tsx
 <EnhancedCreatableCombobox
-    options={units?.map(u => ({ label: u.name, value: u.name }))}
+    options={units?.map((u) => ({ label: u.name, value: u.name }))}
     value={field.value}
     onChange={field.onChange}
     onSearch={setSearch}
@@ -552,18 +625,18 @@ sequenceDiagram
 
 ## 8. Edge Cases & Peringatan FE
 
-| Kasus | Penanganan |
-|---|---|
-| `forecast_param === null` | User tidak punya `inventory:fg-forecast:read`. Guard: `if (fg.forecast_param)`. Jangan tampilkan section forecast sama sekali — bukan kosong/dash |
-| `code` duplikat | BE → 400 `"Kode FG sudah digunakan"`. Tampilkan error di field `code` |
-| Slug immutable | FE tidak boleh menampilkan field `code` sebagai editable di form Update |
-| Trash mode | List tampilkan badge "TRASH" pada `deleted_at !== null`. Button "Restore" dan "Clean" hanya aktif di trash mode |
-| Status change | PATCH `/status/:slug?status=FAVOURITE` — status dikirim via query param, bukan body |
-| Search debounce | Debounce 300ms sebelum fire request. Hindari request per keystroke |
-| Size format display | BE mengembalikan `size: 60` (number). FE bertanggung jawab format display: `"60 ml"`. Jangan hardcode satuan di BE |
-| `category` / `unit` pre-fill edit | Nilai awal combobox dari `response.category` (string nama). Match dengan option list dari master endpoint |
-| `updated_at` sort | Default sort: `sortBy=updated_at&sortOrder=desc` — terbaru di atas |
-| Pagination | Gunakan `page` + `take` (bukan `offset`). Max `take=100` |
+| Kasus                             | Penanganan                                                                                                                                        |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `forecast_param === null`         | User tidak punya `inventory:fg-forecast:read`. Guard: `if (fg.forecast_param)`. Jangan tampilkan section forecast sama sekali — bukan kosong/dash |
+| `code` duplikat                   | BE → 400 `"Kode FG sudah digunakan"`. Tampilkan error di field `code`                                                                             |
+| Slug immutable                    | FE tidak boleh menampilkan field `code` sebagai editable di form Update                                                                           |
+| Trash mode                        | List tampilkan badge "TRASH" pada `deleted_at !== null`. Button "Restore" dan "Clean" hanya aktif di trash mode                                   |
+| Status change                     | PATCH `/status/:slug?status=FAVOURITE` — status dikirim via query param, bukan body                                                               |
+| Search debounce                   | Debounce 300ms sebelum fire request. Hindari request per keystroke                                                                                |
+| Size format display               | BE mengembalikan `size: 60` (number). FE bertanggung jawab format display: `"60 ml"`. Jangan hardcode satuan di BE                                |
+| `category` / `unit` pre-fill edit | Nilai awal combobox dari `response.category` (string nama). Match dengan option list dari master endpoint                                         |
+| `updated_at` sort                 | Default sort: `sortBy=updated_at&sortOrder=desc` — terbaru di atas                                                                                |
+| Pagination                        | Gunakan `page` + `take` (bukan `offset`). Max `take=100`                                                                                          |
 
 ---
 
@@ -578,24 +651,24 @@ import { ResponseFGSchema } from "../fg.schema";
 
 // Ambil dari response BE nyata / seeding
 const SAMPLE_RESPONSE = {
-    code:        "PARFUM_ROSE_60",
-    slug:        "parfum-rose-60",
-    name:        "Rose Elegance Parfum",
-    gender:      "WOMEN",
-    status:      "ACTIVE",
-    size:        60,
-    category:    "Parfum",
-    unit:        "PCS",
+    code: "PARFUM_ROSE_60",
+    slug: "parfum-rose-60",
+    name: "Rose Elegance Parfum",
+    gender: "WOMEN",
+    status: "ACTIVE",
+    size: 60,
+    category: "Parfum",
+    unit: "PCS",
     description: null,
-    updated_by:  "seed@system.local",
-    created_at:  "2026-06-25T00:00:00.000Z",
-    updated_at:  "2026-06-25T00:00:00.000Z",
-    deleted_at:  null,
+    updated_by: "seed@system.local",
+    created_at: "2026-06-25T00:00:00.000Z",
+    updated_at: "2026-06-25T00:00:00.000Z",
+    deleted_at: null,
     forecast_param: {
-        z_value:                 1.65,
-        lead_time:               14,
+        z_value: 1.65,
+        lead_time: 14,
         distribution_percentage: 30,
-        safety_percentage:       20,
+        safety_percentage: 20,
     },
 };
 
@@ -605,7 +678,10 @@ test("ResponseFGSchema parses real BE response", () => {
 });
 
 test("ResponseFGSchema handles null forecast_param", () => {
-    const result = ResponseFGSchema.safeParse({ ...SAMPLE_RESPONSE, forecast_param: null });
+    const result = ResponseFGSchema.safeParse({
+        ...SAMPLE_RESPONSE,
+        forecast_param: null,
+    });
     expect(result.success).toBe(true);
     expect(result.data?.forecast_param).toBeNull();
 });

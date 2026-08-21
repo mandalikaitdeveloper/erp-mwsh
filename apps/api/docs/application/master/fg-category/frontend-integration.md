@@ -12,23 +12,23 @@
 import { z } from "zod";
 
 export const QueryFGCategorySchema = z.object({
-  search: z.string().trim().optional(),
-  page:   z.coerce.number().int().min(1).default(1).optional(),
-  take:   z.coerce.number().int().min(1).max(100).default(20).optional(),
+    search: z.string().trim().optional(),
+    page: z.number().int().min(1).default(1).optional(),
+    take: z.number().int().min(1).max(100).default(20).optional(),
 });
 export type QueryFGCategoryDTO = z.input<typeof QueryFGCategorySchema>;
 
 export const ResponseFGCategorySchema = z.object({
-  slug: z.string(),
-  name: z.string(),
+    slug: z.string(),
+    name: z.string(),
 });
 export type ResponseFGCategoryDTO = z.infer<typeof ResponseFGCategorySchema>;
 
 export const PaginatedFGCategorySchema = z.object({
-  items: z.array(ResponseFGCategorySchema),
-  total: z.number(),
-  page:  z.number(),
-  take:  z.number(),
+    items: z.array(ResponseFGCategorySchema),
+    total: z.number(),
+    page: z.number(),
+    take: z.number(),
 });
 export type PaginatedFGCategoryDTO = z.infer<typeof PaginatedFGCategorySchema>;
 ```
@@ -37,9 +37,9 @@ export type PaginatedFGCategoryDTO = z.infer<typeof PaginatedFGCategorySchema>;
 
 ## 2. Endpoints
 
-| Method | Path | Query | Res. Code | Response DTO |
-|---|---|---|---|---|
-| GET | `/api/app/master/fg-category` | `search?`, `page?`, `take?` | 200 | `PaginatedFGCategoryDTO` |
+| Method | Path                          | Query                       | Res. Code | Response DTO             |
+| ------ | ----------------------------- | --------------------------- | --------- | ------------------------ |
+| GET    | `/api/app/master/fg-category` | `search?`, `page?`, `take?` | 200       | `PaginatedFGCategoryDTO` |
 
 ---
 
@@ -48,16 +48,19 @@ export type PaginatedFGCategoryDTO = z.infer<typeof PaginatedFGCategorySchema>;
 ```ts
 // features/master/master.fg-category.service.ts
 import { apiFetch } from "@/lib/api";
-import type { QueryFGCategoryDTO, PaginatedFGCategoryDTO } from "./master.fg-category.schema";
+import type {
+    QueryFGCategoryDTO,
+    PaginatedFGCategoryDTO,
+} from "./master.fg-category.schema";
 
 export const listFGCategories = async (
-  params: QueryFGCategoryDTO,
+    params: QueryFGCategoryDTO,
 ): Promise<PaginatedFGCategoryDTO> => {
-  const { data } = await apiFetch<{ data: PaginatedFGCategoryDTO }>(
-    "/api/app/master/fg-category",
-    { params },
-  );
-  return data.data;
+    const { data } = await apiFetch<{ data: PaginatedFGCategoryDTO }>(
+        "/api/app/master/fg-category",
+        { params },
+    );
+    return data.data;
 };
 ```
 
@@ -73,11 +76,11 @@ import type { QueryFGCategoryDTO } from "./master.fg-category.schema";
 
 // READ — selector / dropdown
 export const useFGCategories = (params: QueryFGCategoryDTO = {}) => {
-  return useQuery({
-    queryKey: ["master.fg-category", params],
-    queryFn:  () => listFGCategories(params),
-    staleTime: 1000 * 60 * 5,
-  });
+    return useQuery({
+        queryKey: ["master.fg-category", params],
+        queryFn: () => listFGCategories(params),
+        staleTime: 1000 * 60 * 5,
+    });
 };
 
 // WRITE, ACTION, TABLE STATE, QUERY WRAPPER = N/A (read-only selector)

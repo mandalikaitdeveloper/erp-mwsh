@@ -10,13 +10,13 @@ review before `writing-plans`.
 Two prior forecast specs in this repo explicitly deferred RM demand
 derivation from FG demand because no BOM/recipe model existed:
 
-- `2026-07-24-fg-forecasting-design.md`: *"RM is explicitly out of scope (no
+- `2026-07-24-fg-forecasting-design.md`: _"RM is explicitly out of scope (no
   BOM/recipe linking FG→RM exists in this repo, so RM demand cannot be
   derived; RM's `is_can_forecast` flag stays an orphaned flag for a future,
-  separate effort)."*
-- `2026-08-05-forecast-rm-design.md`: *"This design does not derive RM
+  separate effort)."_
+- `2026-08-05-forecast-rm-design.md`: _"This design does not derive RM
   demand from FG demand via BOM (still no BOM/recipe model exists). Instead
-  it forecasts RM demand directly from RM's own consumption history."*
+  it forecasts RM demand directly from RM's own consumption history."_
 
 This module closes that gap: it introduces the FG→RM recipe/BOM link. It is
 modeled after a prior implementation (`erp-v0.1.1`'s `recipe` module and its
@@ -27,8 +27,8 @@ ids).
 ## Goal
 
 Let a user define, per Finish Good, which Raw Materials it consumes and in
-what quantity (a Bill of Materials). This is a prerequisite for a *future,
-separate* effort that derives RM forecast demand from FG forecast output —
+what quantity (a Bill of Materials). This is a prerequisite for a _future,
+separate_ effort that derives RM forecast demand from FG forecast output —
 that derivation is explicitly out of scope here (see Out of Scope).
 
 ## Product Decisions
@@ -43,7 +43,7 @@ that derivation is explicitly out of scope here (see Out of Scope).
    current recipe.
 3. **`is_others=true` FG/RM excluded**, consistent with the recent
    forecast-module exclusion work (`fix: forecast is_others handling in
-   FG/RM services and hooks`). Neither can be a recipe parent nor a recipe
+FG/RM services and hooks`). Neither can be a recipe parent nor a recipe
    item.
 4. **`use_size_calc` per recipe item**, `Boolean` default `false`. Mirrors
    the legacy concept (quantity is per-size-unit rather than flat) but
@@ -144,14 +144,14 @@ use_size_calc_default Boolean @default(false)
 
 **Index-design checklist (`backend-database`):**
 
-| Query pattern | Index |
-|---|---|
-| `FGRecipe` detail/upsert by `fg_id` | PK `@id` |
-| `FGRecipeItem` get items by `fg_id` | leftmost prefix of `@@unique([fg_id, rm_id])` |
-| `FGRecipeItem` reverse-lookup by `rm_id` | `@@index([rm_id])` |
-| List order by last-updated | `@@index([updated_at])` |
-| Search by FG name/code | existing `finish_goods_name_trgm` / `finish_goods_code_trgm` |
-| RM picker search | reuses existing `inventory/rm` list endpoint as-is |
+| Query pattern                            | Index                                                        |
+| ---------------------------------------- | ------------------------------------------------------------ |
+| `FGRecipe` detail/upsert by `fg_id`      | PK `@id`                                                     |
+| `FGRecipeItem` get items by `fg_id`      | leftmost prefix of `@@unique([fg_id, rm_id])`                |
+| `FGRecipeItem` reverse-lookup by `rm_id` | `@@index([rm_id])`                                           |
+| List order by last-updated               | `@@index([updated_at])`                                      |
+| Search by FG name/code                   | existing `finish_goods_name_trgm` / `finish_goods_code_trgm` |
+| RM picker search                         | reuses existing `inventory/rm` list endpoint as-is           |
 
 **Open verification item for implementation:** `orderBy: { recipe: { updated_at } }`
 on a nullable to-one relation from the `FinishGood` base table — confirm via
@@ -172,12 +172,12 @@ Mounted as `forecastRoute.route("/recipe", recipeRoute)` in
 `forecast/forecast.route.ts` (same pattern as `/rm`, `/settings`, `/run`) →
 final path `/forecast/recipe/*`.
 
-| Method | Path | Perm | Status | Notes |
-|---|---|---|---|---|
-| GET | `/forecast/recipe` | `forecast:recipe:read` | 200 | Paginated, FG-centric (LEFT JOIN) |
-| GET | `/forecast/recipe/:fg_slug` | `forecast:recipe:read` | 200 / 404 | 404 only if FG itself doesn't exist / is `is_others`; FG with no recipe yet returns `item_count: 0`, not 404 |
-| PUT | `/forecast/recipe/:fg_slug` | `forecast:recipe:write` | 200 / 400 / 404 | Idempotent create-or-full-replace; always 200 (no create-only state) |
-| DELETE | `/forecast/recipe/:fg_slug` | `forecast:recipe:write` | 200 / 404 | 404 if no recipe row exists for that FG |
+| Method | Path                        | Perm                    | Status          | Notes                                                                                                        |
+| ------ | --------------------------- | ----------------------- | --------------- | ------------------------------------------------------------------------------------------------------------ |
+| GET    | `/forecast/recipe`          | `forecast:recipe:read`  | 200             | Paginated, FG-centric (LEFT JOIN)                                                                            |
+| GET    | `/forecast/recipe/:fg_slug` | `forecast:recipe:read`  | 200 / 404       | 404 only if FG itself doesn't exist / is `is_others`; FG with no recipe yet returns `item_count: 0`, not 404 |
+| PUT    | `/forecast/recipe/:fg_slug` | `forecast:recipe:write` | 200 / 400 / 404 | Idempotent create-or-full-replace; always 200 (no create-only state)                                         |
+| DELETE | `/forecast/recipe/:fg_slug` | `forecast:recipe:write` | 200 / 404       | 404 if no recipe row exists for that FG                                                                      |
 
 ### Shared Schema (`packages/shared/src/forecast/recipe/recipe.schema.ts`)
 
@@ -186,18 +186,23 @@ import { z } from "zod";
 
 const RecipeItemInputSchema = z.object({
   rm_slug: z.string().trim().min(1, "RM tidak valid").max(255),
-  quantity: z.coerce.number({ message: "Kuantitas wajib berupa angka" })
+  quantity: z
+    .number({ message: "Kuantitas wajib berupa angka" })
     .positive("Kuantitas harus lebih dari 0"),
   use_size_calc: z.boolean().optional().default(false),
 });
 
 export const RequestFGRecipeSchema = z.object({
   description: z.string().trim().max(500).nullable().optional(),
-  items: z.array(RecipeItemInputSchema, { message: "Item resep tidak boleh kosong" })
+  items: z
+    .array(RecipeItemInputSchema, { message: "Item resep tidak boleh kosong" })
     .min(1, "Resep minimal punya 1 bahan baku")
-    .refine((items) => new Set(items.map((i) => i.rm_slug)).size === items.length, {
-      message: "Bahan baku tidak boleh duplikat dalam satu resep",
-    }),
+    .refine(
+      (items) => new Set(items.map((i) => i.rm_slug)).size === items.length,
+      {
+        message: "Bahan baku tidak boleh duplikat dalam satu resep",
+      },
+    ),
 });
 export type RequestFGRecipeDTO = z.input<typeof RequestFGRecipeSchema>;
 
@@ -207,25 +212,30 @@ export const ResponseFGRecipeSchema = z.object({
   fg_name: z.string(),
   fg_unit: z.string().nullable(),
   description: z.string().nullable(),
-  items: z.array(z.object({
-    rm_slug: z.string(),
-    rm_name: z.string(),
-    rm_barcode: z.string().nullable(),
-    rm_unit: z.string().nullable(),
-    quantity: z.number(),
-    use_size_calc: z.boolean(),
-  })),
+  items: z.array(
+    z.object({
+      rm_slug: z.string(),
+      rm_name: z.string(),
+      rm_barcode: z.string().nullable(),
+      rm_unit: z.string().nullable(),
+      quantity: z.number(),
+      use_size_calc: z.boolean(),
+    }),
+  ),
   item_count: z.number().int(),
   updated_by: z.string().nullable(),
-  updated_at: z.coerce.date(),
+  updated_at: z.date(),
 });
 export type ResponseFGRecipeDTO = z.infer<typeof ResponseFGRecipeSchema>;
 
 export const QueryFGRecipeSchema = z.object({
   search: z.string().optional(),
-  page: z.coerce.number().int().min(1).default(1).optional(),
-  take: z.coerce.number().int().min(1).max(500).default(25).optional(),
-  sortBy: z.enum(["fg_name", "fg_code", "updated_at"]).default("updated_at").optional(),
+  page: z.number().int().min(1).default(1).optional(),
+  take: z.number().int().min(1).max(500).default(25).optional(),
+  sortBy: z
+    .enum(["fg_name", "fg_code", "updated_at"])
+    .default("updated_at")
+    .optional(),
   sortOrder: z.enum(["asc", "desc"]).default("desc").optional(),
 });
 export type QueryFGRecipeDTO = z.input<typeof QueryFGRecipeSchema>;
@@ -258,7 +268,11 @@ import { NotFoundError, BadRequestError } from "../../../../lib/errors.js";
 import { isPrismaNotFoundError } from "../../../../lib/prisma-errors.js";
 import type { Prisma } from "@prisma/client";
 import type { PaginatedResponse } from "../../../../types/index.js";
-import type { RequestFGRecipeDTO, ResponseFGRecipeDTO, QueryFGRecipeDTO } from "./recipe.schema.js";
+import type {
+  RequestFGRecipeDTO,
+  ResponseFGRecipeDTO,
+  QueryFGRecipeDTO,
+} from "./recipe.schema.js";
 
 const FG_RECIPE_INCLUDE = {
   unit: true,
@@ -269,7 +283,9 @@ const FG_RECIPE_INCLUDE = {
   },
 } satisfies Prisma.FinishGoodInclude;
 
-type FGWithRecipe = Prisma.FinishGoodGetPayload<{ include: typeof FG_RECIPE_INCLUDE }>;
+type FGWithRecipe = Prisma.FinishGoodGetPayload<{
+  include: typeof FG_RECIPE_INCLUDE;
+}>;
 
 const mapResponse = (fg: FGWithRecipe): ResponseFGRecipeDTO => ({
   fg_slug: fg.slug,
@@ -293,7 +309,10 @@ const mapResponse = (fg: FGWithRecipe): ResponseFGRecipeDTO => ({
 export const list = async (
   query: QueryFGRecipeDTO,
 ): Promise<PaginatedResponse<ResponseFGRecipeDTO, QueryFGRecipeDTO>> => {
-  const { skip, take } = GetPagination(Number(query.page ?? 1), Number(query.take ?? 25));
+  const { skip, take } = GetPagination(
+    Number(query.page ?? 1),
+    Number(query.take ?? 25),
+  );
 
   const where: Prisma.FinishGoodWhereInput = {
     is_others: false,
@@ -309,16 +328,30 @@ export const list = async (
   const sortBy = query.sortBy ?? "updated_at";
   const sortOrder = query.sortOrder ?? "desc";
   const orderBy: Prisma.FinishGoodOrderByWithRelationInput =
-    sortBy === "fg_name" ? { name: sortOrder }
-    : sortBy === "fg_code" ? { code: sortOrder }
-    : { recipe: { updated_at: sortOrder } };
+    sortBy === "fg_name"
+      ? { name: sortOrder }
+      : sortBy === "fg_code"
+        ? { code: sortOrder }
+        : { recipe: { updated_at: sortOrder } };
 
   const [rows, total] = await Promise.all([
-    prisma.finishGood.findMany({ where, skip, take, orderBy, include: FG_RECIPE_INCLUDE }),
+    prisma.finishGood.findMany({
+      where,
+      skip,
+      take,
+      orderBy,
+      include: FG_RECIPE_INCLUDE,
+    }),
     prisma.finishGood.count({ where }),
   ]);
 
-  return { items: rows.map(mapResponse), total, page: Number(query.page ?? 1), take, query };
+  return {
+    items: rows.map(mapResponse),
+    total,
+    page: Number(query.page ?? 1),
+    take,
+    query,
+  };
 };
 
 export const detail = async (fgSlug: string): Promise<ResponseFGRecipeDTO> => {
@@ -347,14 +380,20 @@ export const upsert = async (
     select: { id: true, slug: true },
   });
   if (rms.length !== new Set(rmSlugs).size) {
-    throw new BadRequestError("Satu atau lebih bahan baku tidak ditemukan atau tidak valid");
+    throw new BadRequestError(
+      "Satu atau lebih bahan baku tidak ditemukan atau tidak valid",
+    );
   }
   const rmIdBySlug = new Map(rms.map((r) => [r.slug, r.id]));
 
   await prisma.$transaction(async (tx) => {
     await tx.fGRecipe.upsert({
       where: { fg_id: fg.id },
-      create: { fg_id: fg.id, description: data.description ?? null, updated_by: actorEmail },
+      create: {
+        fg_id: fg.id,
+        description: data.description ?? null,
+        updated_by: actorEmail,
+      },
       update: { description: data.description ?? null, updated_by: actorEmail },
     });
     await tx.fGRecipeItem.deleteMany({ where: { fg_id: fg.id } });
@@ -372,12 +411,16 @@ export const upsert = async (
 };
 
 export const destroy = async (fgSlug: string): Promise<{ message: string }> => {
-  const fg = await prisma.finishGood.findFirst({ where: { slug: fgSlug }, select: { id: true } });
+  const fg = await prisma.finishGood.findFirst({
+    where: { slug: fgSlug },
+    select: { id: true },
+  });
   if (!fg) throw new NotFoundError("FG tidak ditemukan");
   try {
     await prisma.fGRecipe.delete({ where: { fg_id: fg.id } }); // cascade → FGRecipeItem
   } catch (err) {
-    if (isPrismaNotFoundError(err)) throw new NotFoundError("Resep belum ada utk FG ini");
+    if (isPrismaNotFoundError(err))
+      throw new NotFoundError("Resep belum ada utk FG ini");
     throw err;
   }
   return { message: "Resep berhasil dihapus" };
@@ -400,7 +443,11 @@ import { sendSuccess } from "../../../../lib/api.response.js";
 import { getValidated } from "../../../../lib/validator.js";
 import { logActivity } from "../../../../lib/activity-logger.js";
 import * as recipeService from "./recipe.service.js";
-import type { RequestFGRecipeDTO, QueryFGRecipeDTO, ParamFGRecipeDTO } from "./recipe.schema.js";
+import type {
+  RequestFGRecipeDTO,
+  QueryFGRecipeDTO,
+  ParamFGRecipeDTO,
+} from "./recipe.schema.js";
 import type { RequestUser } from "../../../../types/index.js";
 
 export const listHandler = async (c: Context) => {
@@ -415,8 +462,8 @@ export const detailHandler = async (c: Context) => {
 
 export const upsertHandler = async (c: Context) => {
   const { fg_slug } = getValidated<ParamFGRecipeDTO>(c, "param");
-  const body        = getValidated<RequestFGRecipeDTO>(c, "json");
-  const actorEmail  = (c.get("user") as RequestUser).email;
+  const body = getValidated<RequestFGRecipeDTO>(c, "json");
+  const actorEmail = (c.get("user") as RequestUser).email;
   const data = await recipeService.upsert(fg_slug, body, actorEmail);
   await logActivity(c, "UPDATE", `Updated recipe for FG ${fg_slug}`);
   return sendSuccess(c, data, 200);
@@ -435,16 +482,46 @@ export const deleteHandler = async (c: Context) => {
 import { Hono } from "hono";
 import { requirePerm } from "../../../../middleware/permission.js";
 import { validate } from "../../../../lib/validator.js";
-import { QueryFGRecipeSchema, RequestFGRecipeSchema, ParamFGRecipeSchema } from "./recipe.schema.js";
-import { listHandler, detailHandler, upsertHandler, deleteHandler } from "./recipe.controller.js";
+import {
+  QueryFGRecipeSchema,
+  RequestFGRecipeSchema,
+  ParamFGRecipeSchema,
+} from "./recipe.schema.js";
+import {
+  listHandler,
+  detailHandler,
+  upsertHandler,
+  deleteHandler,
+} from "./recipe.controller.js";
 import type { RequestUser } from "../../../../types/index.js";
 
 const recipeRoute = new Hono<{ Variables: { user: RequestUser } }>();
 
-recipeRoute.get("/",         requirePerm("forecast:recipe:read"),  validate("query", QueryFGRecipeSchema), listHandler);
-recipeRoute.get("/:fg_slug", requirePerm("forecast:recipe:read"),  validate("param", ParamFGRecipeSchema), detailHandler);
-recipeRoute.put("/:fg_slug", requirePerm("forecast:recipe:write"), validate("param", ParamFGRecipeSchema), validate("json", RequestFGRecipeSchema), upsertHandler);
-recipeRoute.delete("/:fg_slug", requirePerm("forecast:recipe:write"), validate("param", ParamFGRecipeSchema), deleteHandler);
+recipeRoute.get(
+  "/",
+  requirePerm("forecast:recipe:read"),
+  validate("query", QueryFGRecipeSchema),
+  listHandler,
+);
+recipeRoute.get(
+  "/:fg_slug",
+  requirePerm("forecast:recipe:read"),
+  validate("param", ParamFGRecipeSchema),
+  detailHandler,
+);
+recipeRoute.put(
+  "/:fg_slug",
+  requirePerm("forecast:recipe:write"),
+  validate("param", ParamFGRecipeSchema),
+  validate("json", RequestFGRecipeSchema),
+  upsertHandler,
+);
+recipeRoute.delete(
+  "/:fg_slug",
+  requirePerm("forecast:recipe:write"),
+  validate("param", ParamFGRecipeSchema),
+  deleteHandler,
+);
 
 export default recipeRoute;
 ```
@@ -516,13 +593,21 @@ const BASE = "/forecast/recipe";
 export const list = (
   params: QueryFGRecipeDTO = {},
 ): Promise<PaginatedResponse<ResponseFGRecipeDTO, QueryFGRecipeDTO>> =>
-  apiFetch<PaginatedResponse<ResponseFGRecipeDTO, QueryFGRecipeDTO>>(BASE, { searchParams: params });
+  apiFetch<PaginatedResponse<ResponseFGRecipeDTO, QueryFGRecipeDTO>>(BASE, {
+    searchParams: params,
+  });
 
 export const detail = (fgSlug: string): Promise<ResponseFGRecipeDTO> =>
   apiFetch<ResponseFGRecipeDTO>(`${BASE}/${fgSlug}`);
 
-export const upsert = (fgSlug: string, body: RequestFGRecipeDTO): Promise<ResponseFGRecipeDTO> =>
-  apiFetch<ResponseFGRecipeDTO>(`${BASE}/${fgSlug}`, { method: "PUT", json: body });
+export const upsert = (
+  fgSlug: string,
+  body: RequestFGRecipeDTO,
+): Promise<ResponseFGRecipeDTO> =>
+  apiFetch<ResponseFGRecipeDTO>(`${BASE}/${fgSlug}`, {
+    method: "PUT",
+    json: body,
+  });
 
 export const destroy = (fgSlug: string): Promise<{ message: string }> =>
   apiFetch<{ message: string }>(`${BASE}/${fgSlug}`, { method: "DELETE" });
@@ -533,9 +618,15 @@ export const destroy = (fgSlug: string): Promise<{ message: string }> =>
 ```ts
 export const recipeQueries = {
   list: (params: QueryFGRecipeDTO) =>
-    queryOptions({ queryKey: ["forecast.recipes", params], queryFn: () => recipeService.list(params) }),
+    queryOptions({
+      queryKey: ["forecast.recipes", params],
+      queryFn: () => recipeService.list(params),
+    }),
   detail: (fgSlug: string) =>
-    queryOptions({ queryKey: ["forecast.recipes", fgSlug], queryFn: () => recipeService.detail(fgSlug) }),
+    queryOptions({
+      queryKey: ["forecast.recipes", fgSlug],
+      queryFn: () => recipeService.detail(fgSlug),
+    }),
 };
 ```
 
@@ -552,9 +643,9 @@ export const recipeQueries = {
   of the buggy pattern.
 - **`useFormRecipe()`** — single `upsert` mutation (not create/update split
   — one PUT endpoint serves both). `useMutation<ResponseFGRecipeDTO,
-  ApiClientError, { fgSlug: string; body: RequestFGRecipeDTO }>`.
+ApiClientError, { fgSlug: string; body: RequestFGRecipeDTO }>`.
 - **`useActionRecipe()`** — `destroy` mutation. `useMutation<{message:
-  string}, ApiClientError, string>`. Delete lives in the ACTION hook, not
+string}, ApiClientError, string>`. Delete lives in the ACTION hook, not
   WRITE — mirrors `useActionInventoryRM`'s `softDelete`/`hardDelete`
   placement.
 - **`useRecipeTableState()`** — URL-synced search/sort/page via TanStack
@@ -586,14 +677,14 @@ unrelated refactor.
   entities, not independently multi-selectable recipe records) +
   `<DataTable>`, row click opens `RecipeDialog`.
 - **`recipe-dialog.tsx`** — `react-hook-form` + `zodResolver(RequestFGRecipeSchema)`
-  + `useFieldArray` for `items`. Fetches detail on open via
-  `useRecipe(undefined, fgSlug)`. New-item default `use_size_calc` prefilled
-  from `ForecastSetting.use_size_calc_default` (cross-feature **queries**
-  import from `@/features/forecast/settings/settings.queries` — allowed per
-  FS1, queries/hooks reuse is DRY-mandated; only cross-feature **service**
-  import is banned).
+  - `useFieldArray` for `items`. Fetches detail on open via
+    `useRecipe(undefined, fgSlug)`. New-item default `use_size_calc` prefilled
+    from `ForecastSetting.use_size_calc_default` (cross-feature **queries**
+    import from `@/features/forecast/settings/settings.queries` — allowed per
+    FS1, queries/hooks reuse is DRY-mandated; only cross-feature **service**
+    import is banned).
 - **`recipe-item-row.tsx`** — relocated `RmPicker` + quantity `<Input
-  type="number">` + `use_size_calc` `<Switch>` + remove button. `control`
+type="number">` + `use_size_calc` `<Switch>` + remove button. `control`
   prop typed explicitly `Control<RequestFGRecipeDTO>` (feature-owned form,
   not a generic shadcn primitive — the `Control<any>` exception doesn't
   apply here). UI also filters out RM slugs already chosen in other rows
@@ -623,7 +714,7 @@ etc.) — no hex, no named Tailwind palettes.
 - `detail` 404 on missing/`is_others` FG
 - `destroy` cascades items; 404 via P2025 when no recipe exists
 - **Race (documented deviation from the generic "1 success + 1 error 400"
-  table):** two parallel `upsert` calls on the *same* `fg_slug` — both
+  table):** two parallel `upsert` calls on the _same_ `fg_slug` — both
   succeed (200), last-write-wins via transaction serialization, no
   deadlock. This endpoint is an idempotent PUT keyed by PK, not a
   create-by-unique-field endpoint, so the standard duplicate-race pattern
@@ -655,38 +746,38 @@ paths, 400 on empty `items`/duplicate `rm_slug`, 404 on missing slug/recipe,
 
 ### Backend (`docs/conventions/sop-design-rules.md`)
 
-| Rule (ID) | Applies? | How the design satisfies it |
-|-----------|----------|-----------------------------|
-| Schema in `@erp/shared` only — BE re-exports (R005 / CS1) | yes | Base schema in `packages/shared/src/forecast/recipe/recipe.schema.ts`; `apps/api/.../forecast/recipe/recipe.schema.ts` only `export * from "@erp/shared/forecast/recipe/recipe.schema"` |
-| Schema 4-pair + Iron Law (R005) | yes | `Request`/`Response`/`Query`/`Param` `FGRecipeSchema` + DTOs; no `RequestCreate*`/`RequestUpdate*` — one schema serves create & full-replace edit |
-| Mutation handler logActivity (R002) | yes | `upsertHandler` → `UPDATE`, `deleteHandler` → `DELETE`; GET handlers don't log |
-| ≥2 mutations → $transaction (R003) | yes | `upsert()`: `fGRecipe.upsert` + `fGRecipeItem.deleteMany` + `fGRecipeItem.createMany` in one `$transaction` |
-| Single mutation try/catch (R007) | yes | `destroy()`: single `fGRecipe.delete` → catch maps P2025 via `isPrismaNotFoundError` |
-| ApiResponse not c.json (R004) | yes | All handlers `sendSuccess(c, data, code)` |
-| Route default export (R006) | yes | `export default recipeRoute` |
-| DB-isolation — only service touches prisma (D1) | yes | Only `recipe.service.ts` imports `config/prisma.js` |
-| Layer direction / naming / cycles (L1-L3, N1/N2, B1, C1, C2, S1) | yes | `recipe.route.ts → recipe.controller.ts → recipe.service.ts → recipe.schema.ts`; standard file suffixes; no cross-feature service import (RM/FG lookup via `prisma` directly, not `fg.service.ts`/`rm.service.ts`) |
-| Index design (backend-database) | yes | See Data Model's index-design checklist |
-| Raw SQL safety (backend-service §B) | N/A | No raw SQL — all queries via Prisma ORM |
-| HTTP status codes (backend-controller-routes) | yes | 200 GET/PUT/DELETE (idempotent, no 201 — no create-only state), 404 not-found, 400 validation/business-rule |
-| Type safety — no any, Record<string, any>, bare Function (R001) | yes | No `any`/forced cast; nested relation access via typed `include` (`Prisma.FinishGoodGetPayload<...>`) |
-| Testing — unit + integration (backend-testing) | yes | See Testing Scope — Backend |
-| Import pipeline (backend-import-pipeline) | N/A | Bulk CSV import deferred to a future fase (Decision 6) |
-| Export CSV (backend-export-csv) | N/A | Export deferred to a future fase (Decision 6) |
+| Rule (ID)                                                        | Applies? | How the design satisfies it                                                                                                                                                                                        |
+| ---------------------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Schema in `@erp/shared` only — BE re-exports (R005 / CS1)        | yes      | Base schema in `packages/shared/src/forecast/recipe/recipe.schema.ts`; `apps/api/.../forecast/recipe/recipe.schema.ts` only `export * from "@erp/shared/forecast/recipe/recipe.schema"`                            |
+| Schema 4-pair + Iron Law (R005)                                  | yes      | `Request`/`Response`/`Query`/`Param` `FGRecipeSchema` + DTOs; no `RequestCreate*`/`RequestUpdate*` — one schema serves create & full-replace edit                                                                  |
+| Mutation handler logActivity (R002)                              | yes      | `upsertHandler` → `UPDATE`, `deleteHandler` → `DELETE`; GET handlers don't log                                                                                                                                     |
+| ≥2 mutations → $transaction (R003)                               | yes      | `upsert()`: `fGRecipe.upsert` + `fGRecipeItem.deleteMany` + `fGRecipeItem.createMany` in one `$transaction`                                                                                                        |
+| Single mutation try/catch (R007)                                 | yes      | `destroy()`: single `fGRecipe.delete` → catch maps P2025 via `isPrismaNotFoundError`                                                                                                                               |
+| ApiResponse not c.json (R004)                                    | yes      | All handlers `sendSuccess(c, data, code)`                                                                                                                                                                          |
+| Route default export (R006)                                      | yes      | `export default recipeRoute`                                                                                                                                                                                       |
+| DB-isolation — only service touches prisma (D1)                  | yes      | Only `recipe.service.ts` imports `config/prisma.js`                                                                                                                                                                |
+| Layer direction / naming / cycles (L1-L3, N1/N2, B1, C1, C2, S1) | yes      | `recipe.route.ts → recipe.controller.ts → recipe.service.ts → recipe.schema.ts`; standard file suffixes; no cross-feature service import (RM/FG lookup via `prisma` directly, not `fg.service.ts`/`rm.service.ts`) |
+| Index design (backend-database)                                  | yes      | See Data Model's index-design checklist                                                                                                                                                                            |
+| Raw SQL safety (backend-service §B)                              | N/A      | No raw SQL — all queries via Prisma ORM                                                                                                                                                                            |
+| HTTP status codes (backend-controller-routes)                    | yes      | 200 GET/PUT/DELETE (idempotent, no 201 — no create-only state), 404 not-found, 400 validation/business-rule                                                                                                        |
+| Type safety — no any, Record<string, any>, bare Function (R001)  | yes      | No `any`/forced cast; nested relation access via typed `include` (`Prisma.FinishGoodGetPayload<...>`)                                                                                                              |
+| Testing — unit + integration (backend-testing)                   | yes      | See Testing Scope — Backend                                                                                                                                                                                        |
+| Import pipeline (backend-import-pipeline)                        | N/A      | Bulk CSV import deferred to a future fase (Decision 6)                                                                                                                                                             |
+| Export CSV (backend-export-csv)                                  | N/A      | Export deferred to a future fase (Decision 6)                                                                                                                                                                      |
 
 ### Frontend (`docs/conventions/frontend-sop-design-rules.md`)
 
-| Rule (ID) | Applies? | How the design satisfies it |
-|-----------|----------|-----------------------------|
-| Type safety — no any, as any, Record<string, any>, bare Function (F001) | yes | No `any`; `recipe-item-row.tsx`'s `control` typed explicitly `Control<RequestFGRecipeDTO>` (feature-owned form, not a shadcn primitive) |
-| Return type `unknown` — use specific DTO (F006) | yes | Every service function returns an explicit `@erp/shared` DTO |
-| Mutation-hook naming (F002) | yes | `useFormRecipe` (upsert), `useActionRecipe` (destroy) |
-| Component ≤400 lines (F003, advisory) | yes (target) | Dialog split into `recipe-dialog.tsx` + `recipe-item-row.tsx`; `component-refactoring` if it grows |
-| useMutation explicit generic (F004) | yes | `upsert`: `useMutation<ResponseFGRecipeDTO, ApiClientError, {fgSlug,body}>`; `destroy`: `useMutation<{message:string}, ApiClientError, string>` |
-| No schema mirror — import from @erp/shared (F005, BLOCKING) | yes | No local `recipe.schema.ts`; all DTOs imported directly |
-| No cross-feature .service.ts import (FS1) | yes | Cross-feature **queries** only (`settings.queries`, and `rm.queries` via the relocated `RmPicker`) — no cross-feature service import |
-| Layer direction (FL1-FL3) | yes | `recipe.schema (shared) → recipe.service.ts → recipe.queries.ts → use.recipe.ts → components/*` |
-| Leaf-prefix naming (FN1) | yes | All files in `features/forecast/recipe/` prefixed `recipe.*` / `use.recipe.ts` |
+| Rule (ID)                                                               | Applies?     | How the design satisfies it                                                                                                                     |
+| ----------------------------------------------------------------------- | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| Type safety — no any, as any, Record<string, any>, bare Function (F001) | yes          | No `any`; `recipe-item-row.tsx`'s `control` typed explicitly `Control<RequestFGRecipeDTO>` (feature-owned form, not a shadcn primitive)         |
+| Return type `unknown` — use specific DTO (F006)                         | yes          | Every service function returns an explicit `@erp/shared` DTO                                                                                    |
+| Mutation-hook naming (F002)                                             | yes          | `useFormRecipe` (upsert), `useActionRecipe` (destroy)                                                                                           |
+| Component ≤400 lines (F003, advisory)                                   | yes (target) | Dialog split into `recipe-dialog.tsx` + `recipe-item-row.tsx`; `component-refactoring` if it grows                                              |
+| useMutation explicit generic (F004)                                     | yes          | `upsert`: `useMutation<ResponseFGRecipeDTO, ApiClientError, {fgSlug,body}>`; `destroy`: `useMutation<{message:string}, ApiClientError, string>` |
+| No schema mirror — import from @erp/shared (F005, BLOCKING)             | yes          | No local `recipe.schema.ts`; all DTOs imported directly                                                                                         |
+| No cross-feature .service.ts import (FS1)                               | yes          | Cross-feature **queries** only (`settings.queries`, and `rm.queries` via the relocated `RmPicker`) — no cross-feature service import            |
+| Layer direction (FL1-FL3)                                               | yes          | `recipe.schema (shared) → recipe.service.ts → recipe.queries.ts → use.recipe.ts → components/*`                                                 |
+| Leaf-prefix naming (FN1)                                                | yes          | All files in `features/forecast/recipe/` prefixed `recipe.*` / `use.recipe.ts`                                                                  |
 
 ## Out of Scope
 
