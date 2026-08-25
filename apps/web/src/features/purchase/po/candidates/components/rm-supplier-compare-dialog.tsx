@@ -92,7 +92,7 @@ export function RmSupplierCompareDialog({
 
     return (
         <Sheet open={open} onOpenChange={onOpenChange}>
-            <SheetContent className="w-full overflow-y-auto border-border p-0 sm:max-w-2xl">
+            <SheetContent className="w-full overflow-y-auto border-border p-0 sm:max-w-3xl lg:max-w-4xl">
                 <SheetHeader className="border-b border-border p-4 pr-12 md:p-6 md:pr-12">
                     <div className="flex items-start gap-3">
                         <div className="rounded-md bg-primary/10 p-2.5 ring-1 ring-primary/20">
@@ -127,84 +127,88 @@ export function RmSupplierCompareDialog({
                             RM ini belum ada supplier terdaftar.
                         </p>
                     ) : data ? (
-                        <div className="flex flex-col gap-4">
-                            <div className="flex items-center gap-3 rounded-md border border-border bg-muted/50 px-4 py-2.5">
+                        <div className="flex flex-col gap-5">
+                            <div className="flex flex-col gap-2 rounded-md border border-border bg-muted/50 p-4">
                                 <label
                                     htmlFor="rm-candidate-qty"
                                     className="text-[10px] font-extrabold uppercase text-muted-foreground"
                                 >
                                     Qty
                                 </label>
-                                <Input
-                                    id="rm-candidate-qty"
-                                    type="number"
-                                    min={0.01}
-                                    step="0.01"
-                                    value={qty}
-                                    onChange={(event) => setQty(Number(event.target.value))}
-                                    className="h-8 w-32 text-xs"
-                                />
-                                <span className="text-xs font-semibold text-muted-foreground">{data.uom ?? ""}</span>
+                                <div className="flex items-center gap-3">
+                                    <Input
+                                        id="rm-candidate-qty"
+                                        type="number"
+                                        min={0.01}
+                                        step="0.01"
+                                        value={qty}
+                                        onChange={(event) => setQty(Number(event.target.value))}
+                                        className="h-9 w-full text-sm sm:w-44"
+                                    />
+                                    <span className="text-xs font-semibold text-muted-foreground">{data.uom ?? ""}</span>
+                                </div>
                             </div>
-                            <Table>
-                                <TableHeader>
-                                    <TableRow>
-                                        <TableHead className="text-[9px] uppercase">Supplier</TableHead>
-                                        <TableHead className="text-[9px] uppercase">Harga</TableHead>
-                                        <TableHead className="text-[9px] uppercase">MOQ</TableHead>
-                                        <TableHead className="text-[9px] uppercase">Lead Time</TableHead>
-                                        <TableHead className="text-[9px] uppercase" />
-                                    </TableRow>
-                                </TableHeader>
-                                <TableBody>
-                                    {sortedSuppliers.map((supplier) => (
-                                        <TableRow key={supplier.supplier_slug}>
-                                            <TableCell>
-                                                <div className="flex items-center gap-2">
-                                                    <div className="flex flex-col">
-                                                        <span className="text-sm font-bold text-foreground">
-                                                            {supplier.supplier_name}
-                                                        </span>
-                                                        <span className="text-[10px] text-muted-foreground">
-                                                            {supplier.supplier_code ?? "-"}
-                                                        </span>
-                                                    </div>
-                                                    {supplier.is_preferred && (
-                                                        <Badge variant="secondary" className="ml-auto text-[9px] font-black uppercase tracking-widest">
-                                                            Utama
-                                                        </Badge>
-                                                    )}
-                                                </div>
-                                            </TableCell>
-                                            <TableCell className="font-mono tabular-nums text-sm font-bold text-foreground">
-                                                {supplier.unit_price.toLocaleString("id-ID")} {supplier.currency}
-                                            </TableCell>
-                                            <TableCell className="text-sm font-bold text-foreground">
-                                                {supplier.min_buy != null ? supplier.min_buy.toLocaleString("id-ID") : "-"}
-                                            </TableCell>
-                                            <TableCell className="text-sm">
-                                                {supplier.lead_time != null ? (
-                                                    <span className="font-bold text-foreground">{supplier.lead_time} hari</span>
-                                                ) : (
-                                                    <span className="text-muted-foreground">-</span>
-                                                )}
-                                            </TableCell>
-                                            <TableCell>
-                                                {canCreate && (
-                                                    <Button
-                                                        size="sm"
-                                                        variant="success"
-                                                        disabled={pendingSupplier === supplier.supplier_slug || qty <= 0}
-                                                        onClick={() => void handleAddToPo(supplier.supplier_slug, supplier.unit_price, supplier.currency)}
-                                                    >
-                                                        {pendingSupplier === supplier.supplier_slug ? "Menambahkan..." : "Add to PO"}
-                                                    </Button>
-                                                )}
-                                            </TableCell>
+                            <div className="overflow-hidden rounded-md border border-border">
+                                <Table>
+                                    <TableHeader>
+                                        <TableRow>
+                                            <TableHead>Supplier</TableHead>
+                                            <TableHead className="text-right">Harga</TableHead>
+                                            <TableHead className="text-right">MOQ</TableHead>
+                                            <TableHead className="text-right">Lead Time</TableHead>
+                                            <TableHead />
                                         </TableRow>
-                                    ))}
-                                </TableBody>
-                            </Table>
+                                    </TableHeader>
+                                    <TableBody>
+                                        {sortedSuppliers.map((supplier) => (
+                                            <TableRow key={supplier.supplier_slug}>
+                                                <TableCell>
+                                                    <div className="flex items-center gap-2">
+                                                        <div className="flex min-w-0 flex-col">
+                                                            <span className="truncate text-sm font-bold text-foreground">
+                                                                {supplier.supplier_name}
+                                                            </span>
+                                                            <span className="text-[10px] text-muted-foreground">
+                                                                {supplier.supplier_code ?? "-"}
+                                                            </span>
+                                                        </div>
+                                                        {supplier.is_preferred && (
+                                                            <Badge variant="secondary" className="ml-auto text-[9px] font-black uppercase tracking-widest">
+                                                                Utama
+                                                            </Badge>
+                                                        )}
+                                                    </div>
+                                                </TableCell>
+                                                <TableCell className="text-right font-mono tabular-nums text-sm font-bold text-foreground">
+                                                    {supplier.unit_price.toLocaleString("id-ID")} {supplier.currency}
+                                                </TableCell>
+                                                <TableCell className="text-right font-mono tabular-nums text-sm font-bold text-foreground">
+                                                    {supplier.min_buy != null ? supplier.min_buy.toLocaleString("id-ID") : "-"}
+                                                </TableCell>
+                                                <TableCell className="text-right text-sm">
+                                                    {supplier.lead_time != null ? (
+                                                        <span className="font-bold text-foreground">{supplier.lead_time} hari</span>
+                                                    ) : (
+                                                        <span className="text-muted-foreground">-</span>
+                                                    )}
+                                                </TableCell>
+                                                <TableCell className="text-right">
+                                                    {canCreate && (
+                                                        <Button
+                                                            size="sm"
+                                                            variant="success"
+                                                            disabled={pendingSupplier === supplier.supplier_slug || qty <= 0}
+                                                            onClick={() => void handleAddToPo(supplier.supplier_slug, supplier.unit_price, supplier.currency)}
+                                                        >
+                                                            {pendingSupplier === supplier.supplier_slug ? "Menambahkan..." : "Add to PO"}
+                                                        </Button>
+                                                    )}
+                                                </TableCell>
+                                            </TableRow>
+                                        ))}
+                                    </TableBody>
+                                </Table>
+                            </div>
                         </div>
                     ) : null}
                 </div>
