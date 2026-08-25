@@ -174,6 +174,8 @@ describe("PurchaseOrderDetail", () => {
         expect(screen.getByText("USD 100")).toBeDefined();
         expect(screen.getAllByText("USD 1.000").length).toBeGreaterThanOrEqual(2);
         expect(screen.getByText("Total IDR").nextSibling?.textContent).toBe("Rp16.250.000");
+        expect(screen.getByText("Subtotal IDR")).toBeDefined();
+        expect(screen.getAllByText("Rp16.250.000").length).toBeGreaterThanOrEqual(2);
     });
 
     test("shows rate one for IDR without duplicating an IDR-equivalent total", () => {
@@ -185,6 +187,7 @@ describe("PurchaseOrderDetail", () => {
         expect(screen.getByText("Rp100")).toBeDefined();
         expect(screen.getAllByText("Rp1.000").length).toBeGreaterThanOrEqual(2);
         expect(screen.queryByText("Total IDR")).toBeNull();
+        expect(screen.queryByText("Subtotal IDR")).toBeNull();
     });
 
     test("shows lifecycle actions for a publishable status", () => {

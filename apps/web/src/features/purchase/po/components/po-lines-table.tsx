@@ -13,6 +13,9 @@ const formatAmount = (
         ? `Rp${amount.toLocaleString("id-ID", { maximumFractionDigits: 0 })}`
         : `${currency} ${amount.toLocaleString("id-ID", { maximumFractionDigits: 2 })}`;
 
+const formatIdr = (amount: number): string =>
+    `Rp${amount.toLocaleString("id-ID", { maximumFractionDigits: 0 })}`;
+
 export function PurchaseOrderLinesTable({
     items,
     currency,
@@ -29,6 +32,9 @@ export function PurchaseOrderLinesTable({
                         <th className="py-2 pr-2 font-semibold">Open</th>
                         <th className="py-2 pr-2 font-semibold">Harga</th>
                         <th className="py-2 pr-2 font-semibold">Subtotal</th>
+                        {currency !== "IDR" && (
+                            <th className="py-2 pr-2 font-semibold">Subtotal IDR</th>
+                        )}
                         <th className="py-2 pr-2 font-semibold">Manual</th>
                     </tr>
                 </thead>
@@ -45,6 +51,9 @@ export function PurchaseOrderLinesTable({
                             <td className="py-2 pr-2 font-mono text-xs font-semibold">{item.open_qty}</td>
                             <td className="py-2 pr-2 font-mono text-xs">{formatAmount(item.unit_price, currency)}</td>
                             <td className="py-2 pr-2 font-mono text-xs">{formatAmount(item.line_total, currency)}</td>
+                            {currency !== "IDR" && (
+                                <td className="py-2 pr-2 font-mono text-xs">{formatIdr(item.line_total_idr)}</td>
+                            )}
                             <td className="py-2 pr-2 font-mono text-xs">{item.manual_qty}</td>
                         </tr>
                     ))}
