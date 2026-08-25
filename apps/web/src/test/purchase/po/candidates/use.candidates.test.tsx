@@ -113,16 +113,9 @@ describe("useActionAddRmCandidateToPo", () => {
         );
     });
 
-    test("creates a non-IDR draft with the latest exchange rate", async () => {
+    test("creates a non-IDR draft with the exchange snapshot supplied by the drawer", async () => {
         apiFetchMock
             .mockResolvedValueOnce({ items: [], total: 0, page: 1, take: 1, query: {} })
-            .mockResolvedValueOnce({
-                id: "00000000-0000-4000-8000-000000000001",
-                base: "IDR",
-                rates: { USD: 16000, CNY: 2200, EUR: 17500, JPY: 108 },
-                fetched_at: "2026-08-15T00:00:00.000Z",
-                stale: false,
-            })
             .mockResolvedValueOnce(fullDraftPoFixture);
 
         const { result } = renderHook(() => useActionAddRmCandidateToPo(), { wrapper });
@@ -132,11 +125,16 @@ describe("useActionAddRmCandidateToPo", () => {
             qty: 50,
             unit_price: 5,
             currency: "USD",
+            exchange_rate: 16000,
+            exchange_rate_date: "2026-08-15T00:00:00.000Z",
         });
 
-        expect(apiFetchMock).toHaveBeenNthCalledWith(2, "/master/exchange-rates");
+        // The old flow fetched /master/exchange-rates inside the action; the
+        // new flow must not. (A stale-query refetch of the draft list may still
+        // follow the POST — it re-requests /purchase/po, never the rate source.)
+        expect(apiFetchMock.mock.calls.map(([path]) => path)).not.toContain("/master/exchange-rates");
         expect(apiFetchMock).toHaveBeenNthCalledWith(
-            3,
+            2,
             "/purchase/po",
             expect.objectContaining({
                 method: "POST",
@@ -144,6 +142,43 @@ describe("useActionAddRmCandidateToPo", () => {
                     exchange_rate: 16000,
                     exchange_rate_date: "2026-08-15T00:00:00.000Z",
                     items: [expect.objectContaining({ rm_slug: "rm-a", unit_price: 5 })],
+                }),
+            }),
+        );
+    });
+
+    test("keeps an existing non-IDR draft exchange snapshot when appending", async () => {
+        const existingUsdDraft = {
+            ...fullDraftPoFixture,
+            currency: "USD" as const,
+            exchange_rate: 15500,
+            exchange_rate_date: new Date("2026-08-14T00:00:00.000Z"),
+            items: [],
+        };
+        apiFetchMock
+            .mockResolvedValueOnce({ items: [{ ...existingDraftListRow, currency: "USD" }], total: 1, page: 1, take: 1, query: {} })
+            .mockResolvedValueOnce(existingUsdDraft)
+            .mockResolvedValueOnce(fullDraftPoFixture);
+
+        const { result } = renderHook(() => useActionAddRmCandidateToPo(), { wrapper });
+        await result.current.mutateAsync({
+            supplier_slug: "sup-usd",
+            rm_slug: "rm-b",
+            qty: 10,
+            unit_price: 5,
+            currency: "USD",
+            exchange_rate: 16000,
+            exchange_rate_date: "2026-08-15T00:00:00.000Z",
+        });
+
+        expect(apiFetchMock).toHaveBeenNthCalledWith(
+            3,
+            "/purchase/po/po-existing",
+            expect.objectContaining({
+                method: "PUT",
+                json: expect.objectContaining({
+                    exchange_rate: 15500,
+                    exchange_rate_date: "2026-08-14T00:00:00.000Z",
                 }),
             }),
         );
