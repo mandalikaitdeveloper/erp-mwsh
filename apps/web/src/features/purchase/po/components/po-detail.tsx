@@ -204,6 +204,14 @@ export function PurchaseOrderDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
           <PurchaseOrderLinesTable
             items={po.items ?? []}
             currency={po.currency}
+            totals={{
+              ordered_qty: po.ordered_qty,
+              net_received_qty: po.net_received_qty,
+              cancelled_qty: po.cancelled_qty,
+              open_qty: po.open_qty,
+              total_amount: po.total_amount,
+              total_amount_idr: po.total_amount_idr,
+            }}
           />
         </CardContent>
       </Card>

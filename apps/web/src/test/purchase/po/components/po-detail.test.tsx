@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, test, expect, vi } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
@@ -69,10 +69,10 @@ const po: ResponsePurchaseOrderDTO = {
     created_at: new Date("2026-08-11T00:00:00.000Z"),
     updated_at: new Date("2026-08-11T00:00:00.000Z"),
     item_count: 1,
-    ordered_qty: 0,
-    net_received_qty: 0,
+    ordered_qty: 10,
+    net_received_qty: 5,
     cancelled_qty: 0,
-    open_qty: 0,
+    open_qty: 5,
     items: [{
         slug: "item-1",
         rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" },
@@ -176,6 +176,17 @@ describe("PurchaseOrderDetail", () => {
         expect(screen.getByText("Total IDR").nextSibling?.textContent).toBe("Rp16.250.000");
         expect(screen.getByText("Subtotal IDR")).toBeDefined();
         expect(screen.getAllByText("Rp16.250.000").length).toBeGreaterThanOrEqual(2);
+
+        const rows = within(screen.getByRole("table")).getAllByRole("row");
+        const footer = rows[rows.length - 1];
+        const footerCells = within(footer).getAllByRole("cell").map((cell) => cell.textContent);
+        expect(within(footer).getByText("Total")).toBeDefined();
+        expect(footerCells[1]).toBe("10");
+        expect(footerCells[2]).toBe("5");
+        expect(footerCells[3]).toBe("0");
+        expect(footerCells[4]).toBe("5");
+        expect(footerCells[6]).toBe("USD 1.000");
+        expect(footerCells[7]).toBe("Rp16.250.000");
     });
 
     test("shows rate one for IDR without duplicating an IDR-equivalent total", () => {
@@ -188,6 +199,14 @@ describe("PurchaseOrderDetail", () => {
         expect(screen.getAllByText("Rp1.000").length).toBeGreaterThanOrEqual(2);
         expect(screen.queryByText("Total IDR")).toBeNull();
         expect(screen.queryByText("Subtotal IDR")).toBeNull();
+
+        const rows = within(screen.getByRole("table")).getAllByRole("row");
+        const footer = rows[rows.length - 1];
+        const footerCells = within(footer).getAllByRole("cell").map((cell) => cell.textContent);
+        expect(within(footer).getByText("Total")).toBeDefined();
+        expect(footerCells[1]).toBe("10");
+        expect(footerCells[2]).toBe("5");
+        expect(footerCells[6]).toBe("Rp1.000");
     });
 
     test("shows lifecycle actions for a publishable status", () => {

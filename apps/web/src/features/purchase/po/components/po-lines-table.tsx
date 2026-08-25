@@ -3,6 +3,14 @@ import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema
 type PurchaseOrderLinesTableProps = {
     items: ResponsePurchaseOrderDTO["items"];
     currency: ResponsePurchaseOrderDTO["currency"];
+    totals: {
+        ordered_qty: number;
+        net_received_qty: number;
+        cancelled_qty: number;
+        open_qty: number;
+        total_amount: number;
+        total_amount_idr: number;
+    };
 };
 
 const formatAmount = (
@@ -19,6 +27,7 @@ const formatIdr = (amount: number): string =>
 export function PurchaseOrderLinesTable({
     items,
     currency,
+    totals,
 }: PurchaseOrderLinesTableProps) {
     return (
         <div className="overflow-x-auto">
@@ -58,6 +67,23 @@ export function PurchaseOrderLinesTable({
                         </tr>
                     ))}
                 </tbody>
+                <tfoot>
+                    <tr className="border-t-2 border-border bg-muted/40">
+                        <td className="py-2 pr-2 text-[10px] font-black uppercase tracking-widest text-muted-foreground">
+                            Total
+                        </td>
+                        <td className="py-2 pr-2 font-mono text-xs font-bold">{totals.ordered_qty}</td>
+                        <td className="py-2 pr-2 font-mono text-xs font-bold">{totals.net_received_qty}</td>
+                        <td className="py-2 pr-2 font-mono text-xs font-bold">{totals.cancelled_qty}</td>
+                        <td className="py-2 pr-2 font-mono text-xs font-bold">{totals.open_qty}</td>
+                        <td className="py-2 pr-2" />
+                        <td className="py-2 pr-2 font-mono text-xs font-bold">{formatAmount(totals.total_amount, currency)}</td>
+                        {currency !== "IDR" && (
+                            <td className="py-2 pr-2 font-mono text-xs font-bold">{formatIdr(totals.total_amount_idr)}</td>
+                        )}
+                        <td className="py-2 pr-2" />
+                    </tr>
+                </tfoot>
             </table>
         </div>
     );
