@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/input";
 import { SupplierPicker } from "./supplier-picker";
 import { useSupplierQuery } from "@/features/suppliers/use.supplier";
 import { useConvertToIdr } from "@/features/master/exchange-rate/use.exchange-rate";
+import { CURRENCY_SYMBOL, formatIdr } from "@/lib/utils";
 import type { ResponseSupplierDTO } from "@/features/suppliers/supplier.schema";
 import type { RequestRMDTO, RequestSupplierMaterialDTO } from "@erp/shared/inventory/rm/rm.schema";
 
@@ -15,9 +16,6 @@ const EMPTY_SUPPLIER_ROW: RequestSupplierMaterialDTO = {
     lead_time: null,
     is_preferred: false,
 };
-
-const formatIDR = (n: number) =>
-    n.toLocaleString("id-ID", { maximumFractionDigits: 0 });
 
 export function RMSupplierTable() {
     const form = useFormContext<RequestRMDTO>();
@@ -143,13 +141,13 @@ function SupplierRow({ index, supplierList, onRemove, onSetPreferred }: Supplier
                     />
                     {currency && (
                         <span className="absolute right-1.5 top-1/2 -translate-y-1/2 text-[9px] font-black uppercase text-muted-foreground bg-muted px-1.5 py-0.5 rounded border border-border pointer-events-none">
-                            {currency}
+                            {CURRENCY_SYMBOL[currency]}
                         </span>
                     )}
                 </div>
                 {showLive && (
                     <p className="mt-0.5 text-[9px] font-mono text-muted-foreground">
-                        ≈ {formatIDR(idr!)} IDR
+                        ≈ {formatIdr(idr!)}
                         {rate != null && (
                             <span className="ml-1 text-muted-foreground/60">
                                 @ {rate.toLocaleString("id-ID", { maximumFractionDigits: 2 })}
