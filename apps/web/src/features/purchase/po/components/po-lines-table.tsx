@@ -1,6 +1,22 @@
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 
-export function PurchaseOrderLinesTable({ items }: { items: ResponsePurchaseOrderDTO["items"] }) {
+type PurchaseOrderLinesTableProps = {
+    items: ResponsePurchaseOrderDTO["items"];
+    currency: ResponsePurchaseOrderDTO["currency"];
+};
+
+const formatAmount = (
+    amount: number,
+    currency: ResponsePurchaseOrderDTO["currency"],
+): string =>
+    currency === "IDR"
+        ? `Rp${amount.toLocaleString("id-ID", { maximumFractionDigits: 0 })}`
+        : `${currency} ${amount.toLocaleString("id-ID", { maximumFractionDigits: 2 })}`;
+
+export function PurchaseOrderLinesTable({
+    items,
+    currency,
+}: PurchaseOrderLinesTableProps) {
     return (
         <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
@@ -12,6 +28,7 @@ export function PurchaseOrderLinesTable({ items }: { items: ResponsePurchaseOrde
                         <th className="py-2 pr-2 font-semibold">Batal</th>
                         <th className="py-2 pr-2 font-semibold">Open</th>
                         <th className="py-2 pr-2 font-semibold">Harga</th>
+                        <th className="py-2 pr-2 font-semibold">Subtotal</th>
                         <th className="py-2 pr-2 font-semibold">Manual</th>
                     </tr>
                 </thead>
@@ -26,7 +43,8 @@ export function PurchaseOrderLinesTable({ items }: { items: ResponsePurchaseOrde
                             <td className="py-2 pr-2 font-mono text-xs">{item.net_received_qty}</td>
                             <td className="py-2 pr-2 font-mono text-xs">{item.cancelled_qty}</td>
                             <td className="py-2 pr-2 font-mono text-xs font-semibold">{item.open_qty}</td>
-                            <td className="py-2 pr-2 font-mono text-xs">{item.unit_price}</td>
+                            <td className="py-2 pr-2 font-mono text-xs">{formatAmount(item.unit_price, currency)}</td>
+                            <td className="py-2 pr-2 font-mono text-xs">{formatAmount(item.line_total, currency)}</td>
                             <td className="py-2 pr-2 font-mono text-xs">{item.manual_qty}</td>
                         </tr>
                     ))}

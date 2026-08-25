@@ -150,6 +150,43 @@ describe("PurchaseOrderDetail", () => {
         expect(screen.getByText(/v1 → v2/i)).toBeDefined();
     });
 
+    test("shows the persisted foreign-currency snapshot and IDR equivalent", () => {
+        const usdPo: ResponsePurchaseOrderDTO = {
+            ...po,
+            currency: "USD",
+            exchange_rate: 16_250,
+            exchange_rate_date: new Date("2026-08-10T00:00:00.000Z"),
+            total_amount: 1_000,
+            total_amount_idr: 16_250_000,
+            items: po.items?.map((item) => ({
+                ...item,
+                unit_price: 100,
+                line_total: 1_000,
+                line_total_idr: 16_250_000,
+            })),
+        };
+
+        render(<PurchaseOrderDetail po={usdPo} />, { wrapper });
+
+        expect(screen.getByText("Currency").nextSibling?.textContent).toBe("USD");
+        expect(screen.getByText("Kurs ke IDR").nextSibling?.textContent).toBe("Rp16.250");
+        expect(screen.getByText("Tanggal Kurs").nextSibling?.textContent).toBe("10/8/2026");
+        expect(screen.getByText("USD 100")).toBeDefined();
+        expect(screen.getAllByText("USD 1.000").length).toBeGreaterThanOrEqual(2);
+        expect(screen.getByText("Total IDR").nextSibling?.textContent).toBe("Rp16.250.000");
+    });
+
+    test("shows rate one for IDR without duplicating an IDR-equivalent total", () => {
+        render(<PurchaseOrderDetail po={po} />, { wrapper });
+
+        expect(screen.getByText("Currency").nextSibling?.textContent).toBe("IDR");
+        expect(screen.getByText("Kurs ke IDR").nextSibling?.textContent).toBe("1");
+        expect(screen.getByText("Tanggal Kurs").nextSibling?.textContent).toBe("-");
+        expect(screen.getByText("Rp100")).toBeDefined();
+        expect(screen.getAllByText("Rp1.000").length).toBeGreaterThanOrEqual(2);
+        expect(screen.queryByText("Total IDR")).toBeNull();
+    });
+
     test("shows lifecycle actions for a publishable status", () => {
         render(<PurchaseOrderDetail po={po} />, { wrapper });
         expect(screen.getByRole("button", { name: "Amend" })).toBeDefined();

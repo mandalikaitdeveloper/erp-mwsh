@@ -20,6 +20,17 @@ import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema
 type Receipt = NonNullable<ResponsePurchaseOrderDTO["receipts"]>[number];
 type ReceiptItem = Receipt["items"][number];
 
+const formatAmount = (
+  amount: number,
+  currency: ResponsePurchaseOrderDTO["currency"],
+): string =>
+  currency === "IDR"
+    ? `Rp${amount.toLocaleString("id-ID", { maximumFractionDigits: 0 })}`
+    : `${currency} ${amount.toLocaleString("id-ID", { maximumFractionDigits: 2 })}`;
+
+const formatIdr = (amount: number): string =>
+  `Rp${amount.toLocaleString("id-ID", { maximumFractionDigits: 0 })}`;
+
 export function PurchaseOrderDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
   const navigate = useNavigate();
   const [orderOpen, setOrderOpen] = useState(false);
@@ -81,11 +92,35 @@ export function PurchaseOrderDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
               </p>
             </div>
             <div>
-              <p className="text-muted-foreground">Total</p>
+              <p className="text-muted-foreground">Currency</p>
+              <p className="font-mono">{po.currency}</p>
+            </div>
+            <div>
+              <p className="text-muted-foreground">Kurs ke IDR</p>
               <p className="font-mono">
-                {po.total_amount.toLocaleString("id-ID")} {po.currency}
+                {po.currency === "IDR" ? "1" : formatIdr(po.exchange_rate)}
               </p>
             </div>
+            <div>
+              <p className="text-muted-foreground">Tanggal Kurs</p>
+              <p className="font-mono">
+                {po.exchange_rate_date
+                  ? new Date(po.exchange_rate_date).toLocaleDateString("id-ID")
+                  : "-"}
+              </p>
+            </div>
+            <div>
+              <p className="text-muted-foreground">Total</p>
+              <p className="font-mono">
+                {formatAmount(po.total_amount, po.currency)}
+              </p>
+            </div>
+            {po.currency !== "IDR" && (
+              <div>
+                <p className="text-muted-foreground">Total IDR</p>
+                <p className="font-mono">{formatIdr(po.total_amount_idr)}</p>
+              </div>
+            )}
             <div>
               <p className="text-muted-foreground">Sumber</p>
               <p className="font-mono">{po.source}</p>
@@ -166,7 +201,10 @@ export function PurchaseOrderDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
           <CardTitle className="text-sm font-bold">Baris PO</CardTitle>
         </CardHeader>
         <CardContent>
-          <PurchaseOrderLinesTable items={(po.items ?? [])} />
+          <PurchaseOrderLinesTable
+            items={po.items ?? []}
+            currency={po.currency}
+          />
         </CardContent>
       </Card>
 
