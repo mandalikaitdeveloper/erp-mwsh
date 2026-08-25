@@ -94,9 +94,9 @@ describe("RmSupplierCompareDialog", () => {
         render(<RmSupplierCompareDialog rmSlug="rm-a" defaultQty={10} open onOpenChange={() => {}} />, { wrapper });
 
         expect(await screen.findByText("USD 5")).toBeDefined();
-        expect(screen.getByText("Total USD 50")).toBeDefined();
-        expect(screen.getByText("≈ Rp80.000 / unit")).toBeDefined();
-        expect(screen.getByText("≈ Rp800.000 total")).toBeDefined();
+        expect(screen.getByText("USD 50")).toBeDefined();
+        expect(screen.getByText("≈ Rp80.000")).toBeDefined();
+        expect(screen.getByText("≈ Rp800.000")).toBeDefined();
         expect(screen.getByRole("button", { name: /add to po/i })).not.toHaveProperty("disabled", true);
     });
 
@@ -132,7 +132,7 @@ describe("RmSupplierCompareDialog", () => {
         render(<RmSupplierCompareDialog rmSlug="rm-a" defaultQty={30} open onOpenChange={() => {}} />, { wrapper });
 
         expect(await screen.findByText("Rp1.000")).toBeDefined();
-        expect(screen.getByText("Total Rp30.000")).toBeDefined();
+        expect(screen.getByText("Rp30.000")).toBeDefined();
         expect(screen.getByRole("button", { name: /add to po/i })).not.toHaveProperty("disabled", true);
     });
 
@@ -148,7 +148,7 @@ describe("RmSupplierCompareDialog", () => {
 
         render(<RmSupplierCompareDialog rmSlug="rm-a" defaultQty={30} open onOpenChange={() => {}} />, { wrapper });
         expect(await screen.findByText("Rp1.000")).toBeDefined();
-        expect(screen.getByText("Total Rp30.000")).toBeDefined();
+        expect(screen.getByText("Rp30.000")).toBeDefined();
 
         const qtyInput = await screen.findByRole("spinbutton", { name: /qty/i });
         fireEvent.change(qtyInput, { target: { value: "45" } });
