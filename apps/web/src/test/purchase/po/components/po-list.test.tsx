@@ -60,7 +60,7 @@ const usdPo: ResponsePurchaseOrderDTO = {
 };
 
 describe("PurchaseOrderListTable", () => {
-    test("shows the currency symbol column and currency-aware totals", () => {
+    test("shows currency-aware totals", () => {
         render(
             <PurchaseOrderListTable
                 rows={[usdPo, idrPo]}
@@ -72,9 +72,6 @@ describe("PurchaseOrderListTable", () => {
             />,
         );
 
-        expect(screen.getByText("Currency")).toBeDefined();
-        expect(screen.getByText("$")).toBeDefined();
-        expect(screen.getByText("Rp")).toBeDefined();
         expect(screen.getByText("$1.000")).toBeDefined();
         expect(screen.getByText("Rp16.250.000")).toBeDefined();
         expect(screen.getByText("Rp1.000")).toBeDefined();

@@ -4,7 +4,7 @@ import { Link } from "@tanstack/react-router";
 import { Eye } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DataTable } from "@/components/ui/table/data";
-import { CURRENCY_SYMBOL, formatCurrencyAmount, formatIdr } from "@/lib/utils";
+import { formatCurrencyAmount, formatIdr } from "@/lib/utils";
 import { PurchaseOrderStatusBadge } from "./po-status-badge";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 
@@ -84,15 +84,6 @@ export function PurchaseOrderListTable({
             id: "open_qty",
             header: "Open",
             cell: ({ row }) => <span className="font-mono text-sm font-bold text-info">{row.original.open_qty}</span>,
-        },
-        {
-            id: "currency",
-            header: "Currency",
-            cell: ({ row }) => (
-                <span className="font-mono text-sm font-bold text-foreground">
-                    {CURRENCY_SYMBOL[row.original.currency]}
-                </span>
-            ),
         },
         {
             id: "total_amount",
