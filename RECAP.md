@@ -45,23 +45,4 @@ Catatan untuk lanjut kerja:
 
 ### MUST FIXED
 
-export const PurchaseQuantitySchema = z.coerce
-.number()
-.finite()
-.min(0.01)
-.max(1_000_000_000)
-.refine(
-(value) => Math.abs(value _ 100 - Math.round(value _ 100)) < 1e-8,
-"Maksimal 2 angka desimal",
-);
-
-export const PurchaseExchangeRateSchema = z.coerce
-.number()
-.finite()
-.min(0.000001)
-.max(1_000_000)
-.refine(
-(value) =>
-Math.abs(value _ 1_000_000 - Math.round(value _ 1_000_000)) < 1e-6,
-"Maksimal 6 angka desimal",
-);
+Selesai — `PurchaseQuantitySchema`/`PurchaseExchangeRateSchema` sudah strict `z.number()` (bukan `z.coerce`), lihat `packages/shared/src/purchase/po/po.schema.ts`.
