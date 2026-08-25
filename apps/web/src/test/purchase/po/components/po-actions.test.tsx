@@ -97,7 +97,7 @@ describe("PO lifecycle dialogs", () => {
     test("order dialog submits expected_version", async () => {
         orderMock.mockResolvedValue({ slug: "po-a" });
         render(<OrderDialog open={open} onOpenChange={setOpen} slug="po-a" version={3} />, { wrapper });
-        fireEvent.click(screen.getByRole("button", { name: "Order" }));
+        fireEvent.click(screen.getByRole("button", { name: "Terbitkan" }));
         await waitFor(() => expect(orderMock).toHaveBeenCalledWith(
             "po-a",
             { expected_version: 3 },

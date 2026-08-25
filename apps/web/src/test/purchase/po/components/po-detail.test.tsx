@@ -187,6 +187,9 @@ describe("PurchaseOrderDetail", () => {
         expect(footerCells[4]).toBe("5");
         expect(footerCells[6]).toBe("USD 1.000");
         expect(footerCells[7]).toBe("Rp16.250.000");
+
+        expect(screen.getByText("Total PO").nextSibling?.textContent).toBe("USD 1.000");
+        expect(screen.getByText("Open Qty").nextSibling?.textContent).toBe("5");
     });
 
     test("shows rate one for IDR without duplicating an IDR-equivalent total", () => {
@@ -207,6 +210,9 @@ describe("PurchaseOrderDetail", () => {
         expect(footerCells[1]).toBe("10");
         expect(footerCells[2]).toBe("5");
         expect(footerCells[6]).toBe("Rp1.000");
+
+        expect(screen.getByText("Total PO").nextSibling?.textContent).toBe("Rp1.000");
+        expect(screen.getByText("Open Qty").nextSibling?.textContent).toBe("5");
     });
 
     test("shows lifecycle actions for a publishable status", () => {

@@ -150,20 +150,20 @@ describe("Purchase PO detail — action visibility by permission", () => {
     test("a DRAFT PO with no permissions shows no draft-editor or lifecycle actions", () => {
         render(<PurchaseOrderDetail po={basePo} />, { wrapper });
         expect(screen.queryByText("Edit Draft")).toBeNull();
-        expect(screen.queryByRole("button", { name: "Order" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Terbitkan PO" })).toBeNull();
     });
 
     test("purchase:po:create alone shows Edit Draft but not Order", () => {
         heldPermissions.add(PERMISSIONS.purchase.poCreate);
         render(<PurchaseOrderDetail po={basePo} />, { wrapper });
         expect(screen.getByRole("button", { name: "Edit Draft" })).toBeDefined();
-        expect(screen.queryByRole("button", { name: "Order" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Terbitkan PO" })).toBeNull();
     });
 
     test("purchase:po:order alone shows Order but not Edit Draft", () => {
         heldPermissions.add(PERMISSIONS.purchase.poOrder);
         render(<PurchaseOrderDetail po={basePo} />, { wrapper });
-        expect(screen.getByRole("button", { name: "Order" })).toBeDefined();
+        expect(screen.getByRole("button", { name: "Terbitkan PO" })).toBeDefined();
         expect(screen.queryByText("Edit Draft")).toBeNull();
     });
 
@@ -171,7 +171,7 @@ describe("Purchase PO detail — action visibility by permission", () => {
         heldPermissions.add(PERMISSIONS.purchase.poRead);
         render(<PurchaseOrderDetail po={basePo} />, { wrapper });
         expect(screen.queryByText("Edit Draft")).toBeNull();
-        expect(screen.queryByRole("button", { name: "Order" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Terbitkan PO" })).toBeNull();
     });
 
     test("purchase:po:order shows Amend and Cancel Sisa on an ORDERED PO", () => {

@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Send } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { PurchaseOrderStatusBadge } from "./po-status-badge";
 import { PurchaseOrderLinesTable } from "./po-lines-table";
+import { PurchaseOrderDetailSummary } from "./po-detail-summary";
 import { PurchaseOrderTimeline } from "./po-timeline";
 import { OrderDialog } from "./actions/order-dialog";
 import { AmendDialog } from "./actions/amend-dialog";
@@ -19,17 +20,6 @@ import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema
 
 type Receipt = NonNullable<ResponsePurchaseOrderDTO["receipts"]>[number];
 type ReceiptItem = Receipt["items"][number];
-
-const formatAmount = (
-  amount: number,
-  currency: ResponsePurchaseOrderDTO["currency"],
-): string =>
-  currency === "IDR"
-    ? `Rp${amount.toLocaleString("id-ID", { maximumFractionDigits: 0 })}`
-    : `${currency} ${amount.toLocaleString("id-ID", { maximumFractionDigits: 2 })}`;
-
-const formatIdr = (amount: number): string =>
-  `Rp${amount.toLocaleString("id-ID", { maximumFractionDigits: 0 })}`;
 
 export function PurchaseOrderDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
   const navigate = useNavigate();
@@ -72,66 +62,25 @@ export function PurchaseOrderDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
       </Link>
 
       <Card className="rounded-md border-border shadow-none">
-        <CardHeader className="flex flex-row items-center justify-between gap-3">
+        <CardHeader className="flex flex-row items-start justify-between gap-3">
           <div>
             <CardTitle className="text-lg font-bold uppercase">
               {po.po_number ?? `Draft ${po.slug}`}
             </CardTitle>
+            <p className="text-sm font-bold text-foreground">
+              {po.supplier.name}
+            </p>
             <p className="text-xs text-muted-foreground">
-              {po.supplier.name} · {po.currency} · v{po.version}
+              {po.supplier.code} ·{" "}
+              {new Date(po.po_date).toLocaleDateString("id-ID")}
             </p>
           </div>
           <PurchaseOrderStatusBadge status={po.status} />
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
-          <div className="grid grid-cols-2 gap-3 text-xs sm:grid-cols-4">
-            <div>
-              <p className="text-muted-foreground">Tanggal PO</p>
-              <p className="font-mono">
-                {new Date(po.po_date).toLocaleDateString("id-ID")}
-              </p>
-            </div>
-            <div>
-              <p className="text-muted-foreground">Currency</p>
-              <p className="font-mono">{po.currency}</p>
-            </div>
-            <div>
-              <p className="text-muted-foreground">Kurs ke IDR</p>
-              <p className="font-mono">
-                {po.currency === "IDR" ? "1" : formatIdr(po.exchange_rate)}
-              </p>
-            </div>
-            <div>
-              <p className="text-muted-foreground">Tanggal Kurs</p>
-              <p className="font-mono">
-                {po.exchange_rate_date
-                  ? new Date(po.exchange_rate_date).toLocaleDateString("id-ID")
-                  : "-"}
-              </p>
-            </div>
-            <div>
-              <p className="text-muted-foreground">Total</p>
-              <p className="font-mono">
-                {formatAmount(po.total_amount, po.currency)}
-              </p>
-            </div>
-            {po.currency !== "IDR" && (
-              <div>
-                <p className="text-muted-foreground">Total IDR</p>
-                <p className="font-mono">{formatIdr(po.total_amount_idr)}</p>
-              </div>
-            )}
-            <div>
-              <p className="text-muted-foreground">Sumber</p>
-              <p className="font-mono">{po.source}</p>
-            </div>
-            <div>
-              <p className="text-muted-foreground">Status</p>
-              <p className="font-mono">{po.status}</p>
-            </div>
-          </div>
+          <PurchaseOrderDetailSummary po={po} />
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 border-t border-border pt-4">
             {editable && canEdit && (
               <PurchaseOrderDrawerButton
                 open={editOpen}
@@ -153,7 +102,8 @@ export function PurchaseOrderDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
             )}
             {editable && canOrder && (
               <Button size="sm" onClick={() => setOrderOpen(true)}>
-                Order
+                <Send className="mr-1.5 h-3.5 w-3.5" aria-hidden />
+                Terbitkan PO
               </Button>
             )}
             {!editable && canOrder && (
@@ -186,13 +136,6 @@ export function PurchaseOrderDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
               </Button>
             )}
           </div>
-
-          {po.expected_delivery_date && (
-            <p className="text-xs text-muted-foreground">
-              Perkiraan pengiriman:{" "}
-              {new Date(po.expected_delivery_date).toLocaleDateString("id-ID")}
-            </p>
-          )}
         </CardContent>
       </Card>
 
