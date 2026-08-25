@@ -73,7 +73,6 @@ docs/postman/postman/
 # Migration files DI-TRACK (commit) → dibutuhkan `prisma migrate deploy` di produksi/CI.
 # Jangan ignore prisma/migrations/.
 
-.rtk/
 /src/generated/prisma
 CLAUDE.md
 .mcp.json

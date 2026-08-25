@@ -5,7 +5,7 @@ Entry point for OpenCode and other `AGENTS.md`-reading coding agents in the
 `.gemini/settings.json` externally listing multiple guideline files), nothing
 combines guideline files for you here — **also read `CLAUDE.md`** (root,
 tracked, Bun/monorepo conventions + Git Workflow + Backend SOP pointer) **and
-`.claude/CLAUDE.md`** (RTK command prefix + parallel-subagent-dispatch
+`.claude/CLAUDE.md`** (parallel-subagent-dispatch
 policy) before starting work. Don't restate what's in those files here; if
 something in this file conflicts with them, they win — this file only fills
 the gap of "which skill first."
@@ -34,8 +34,7 @@ Skills are invocable via the skill tool (see `.opencode/command/*.md` — one co
 
 **BE and FE are not sequential.** Once a feature's shared schema (`packages/shared/src/**`) is committed, `backend-dev-flow` and `frontend-dev-flow` proceed in parallel — FE only needs the schema to compile against, not a running backend. See `module-documentation` skill for the exact gate.
 
-## 3. Token-Optimized Commands & Execution Mode
+## 3. Execution Mode
 
-RTK command prefix and parallel-subagent-dispatch rules are defined in
-`.claude/CLAUDE.md` (see the note at the top of this file) — follow them as
-written there.
+Parallel-subagent-dispatch rules are defined in `.claude/CLAUDE.md` (see the
+note at the top of this file) — follow them as written there.
