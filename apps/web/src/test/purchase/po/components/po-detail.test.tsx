@@ -290,6 +290,10 @@ describe("PurchaseOrderDetail", () => {
         fireEvent.click(screen.getByRole("button", { name: "Catat Penerimaan" }));
         expect(await screen.findByText(/Posting stok RM/i)).toBeDefined();
 
+        const notes = screen.getByLabelText("Catatan") as HTMLTextAreaElement;
+        fireEvent.change(notes, { target: { value: "SJ-202608-001" } });
+        expect(notes.value).toBe("SJ-202608-001");
+
         fireEvent.keyDown(document, { key: "Escape" });
         await waitFor(() => expect(screen.queryByText(/Posting stok RM/i)).toBeNull());
 
