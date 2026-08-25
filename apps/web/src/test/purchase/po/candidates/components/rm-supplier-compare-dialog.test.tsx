@@ -93,8 +93,8 @@ describe("RmSupplierCompareDialog", () => {
 
         render(<RmSupplierCompareDialog rmSlug="rm-a" defaultQty={10} open onOpenChange={() => {}} />, { wrapper });
 
-        expect(await screen.findByText("USD 5")).toBeDefined();
-        expect(screen.getByText("USD 50")).toBeDefined();
+        expect(await screen.findByText("$5")).toBeDefined();
+        expect(screen.getByText("$50")).toBeDefined();
         expect(screen.getByText("≈ Rp80.000")).toBeDefined();
         expect(screen.getByText("≈ Rp800.000")).toBeDefined();
         expect(screen.getByRole("button", { name: /add to po/i })).not.toHaveProperty("disabled", true);

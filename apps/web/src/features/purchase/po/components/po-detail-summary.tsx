@@ -1,15 +1,5 @@
+import { CURRENCY_SYMBOL, formatCurrencyAmount, formatIdr } from "@/lib/utils";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
-
-const formatAmount = (
-  amount: number,
-  currency: ResponsePurchaseOrderDTO["currency"],
-): string =>
-  currency === "IDR"
-    ? `Rp${amount.toLocaleString("id-ID", { maximumFractionDigits: 0 })}`
-    : `${currency} ${amount.toLocaleString("id-ID", { maximumFractionDigits: 2 })}`;
-
-const formatIdr = (amount: number): string =>
-  `Rp${amount.toLocaleString("id-ID", { maximumFractionDigits: 0 })}`;
 
 export function PurchaseOrderDetailSummary({
   po,
@@ -24,7 +14,7 @@ export function PurchaseOrderDetailSummary({
             Total PO
           </dt>
           <dd className="font-mono text-2xl font-bold tabular-nums text-foreground">
-            {formatAmount(po.total_amount, po.currency)}
+            {formatCurrencyAmount(po.total_amount, po.currency)}
           </dd>
         </div>
         {po.currency !== "IDR" && (
@@ -78,7 +68,7 @@ export function PurchaseOrderDetailSummary({
           <dt className="text-[10px] font-extrabold uppercase text-muted-foreground">
             Currency
           </dt>
-          <dd className="font-mono">{po.currency}</dd>
+          <dd className="font-mono">{CURRENCY_SYMBOL[po.currency]}</dd>
         </div>
         <div>
           <dt className="text-[10px] font-extrabold uppercase text-muted-foreground">

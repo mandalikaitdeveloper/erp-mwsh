@@ -168,11 +168,11 @@ describe("PurchaseOrderDetail", () => {
 
         render(<PurchaseOrderDetail po={usdPo} />, { wrapper });
 
-        expect(screen.getByText("Currency").nextSibling?.textContent).toBe("USD");
+        expect(screen.getByText("Currency").nextSibling?.textContent).toBe("$");
         expect(screen.getByText("Kurs ke IDR").nextSibling?.textContent).toBe("Rp16.250");
         expect(screen.getByText("Tanggal Kurs").nextSibling?.textContent).toBe("10/8/2026");
-        expect(screen.getByText("USD 100")).toBeDefined();
-        expect(screen.getAllByText("USD 1.000").length).toBeGreaterThanOrEqual(2);
+        expect(screen.getByText("$100")).toBeDefined();
+        expect(screen.getAllByText("$1.000").length).toBeGreaterThanOrEqual(2);
         expect(screen.getByText("Total IDR").nextSibling?.textContent).toBe("Rp16.250.000");
         expect(screen.getByText("Subtotal IDR")).toBeDefined();
         expect(screen.getAllByText("Rp16.250.000").length).toBeGreaterThanOrEqual(2);
@@ -185,17 +185,17 @@ describe("PurchaseOrderDetail", () => {
         expect(footerCells[2]).toBe("5");
         expect(footerCells[3]).toBe("0");
         expect(footerCells[4]).toBe("5");
-        expect(footerCells[6]).toBe("USD 1.000");
+        expect(footerCells[6]).toBe("$1.000");
         expect(footerCells[7]).toBe("Rp16.250.000");
 
-        expect(screen.getByText("Total PO").nextSibling?.textContent).toBe("USD 1.000");
+        expect(screen.getByText("Total PO").nextSibling?.textContent).toBe("$1.000");
         expect(screen.getByText("Open Qty").nextSibling?.textContent).toBe("5");
     });
 
     test("shows rate one for IDR without duplicating an IDR-equivalent total", () => {
         render(<PurchaseOrderDetail po={po} />, { wrapper });
 
-        expect(screen.getByText("Currency").nextSibling?.textContent).toBe("IDR");
+        expect(screen.getByText("Currency").nextSibling?.textContent).toBe("Rp");
         expect(screen.getByText("Kurs ke IDR").nextSibling?.textContent).toBe("1");
         expect(screen.getByText("Tanggal Kurs").nextSibling?.textContent).toBe("-");
         expect(screen.getByText("Rp100")).toBeDefined();

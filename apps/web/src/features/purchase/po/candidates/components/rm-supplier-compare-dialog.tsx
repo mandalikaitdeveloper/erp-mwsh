@@ -27,18 +27,13 @@ import { exchangeRateQueries } from "@/features/master/exchange-rate/exchange-ra
 import { ApiClientError } from "@/lib/api";
 import { errorAtom, setNotificationAtom } from "@/shared/store";
 import { PERMISSIONS } from "@/shared/permissions";
+import { formatCurrencyAmount, formatIdr } from "@/lib/utils";
 import type { ResponseExchangeRateDTO } from "@erp/shared/master/exchange-rate/exchange-rate.schema";
 import {
     useActionAddRmCandidateToPo,
     useRmCandidateSuppliers,
     type AddRmCandidateToPoInput,
 } from "../use.candidates";
-
-const formatOriginal = (amount: number, currency: string): string =>
-    `${currency} ${amount.toLocaleString("id-ID", { maximumFractionDigits: 2 })}`;
-
-const formatIdr = (amount: number): string =>
-    `Rp${amount.toLocaleString("id-ID", { maximumFractionDigits: 0 })}`;
 
 type SupplierCurrency = "IDR" | "USD" | "CNY" | "EUR";
 
@@ -229,14 +224,8 @@ export function RmSupplierCompareDialog({
                                 <TableBody>
                                     {sortedSuppliers.map((supplier) => {
                                         const rate = resolveRate(rateSnapshot, supplier.currency);
-                                        const unitLabel =
-                                            supplier.currency === "IDR"
-                                                ? formatIdr(supplier.unit_price)
-                                                : formatOriginal(supplier.unit_price, supplier.currency);
-                                        const totalLabel =
-                                            supplier.currency === "IDR"
-                                                ? formatIdr(qty * supplier.unit_price)
-                                                : formatOriginal(qty * supplier.unit_price, supplier.currency);
+                                        const unitLabel = formatCurrencyAmount(supplier.unit_price, supplier.currency);
+                                        const totalLabel = formatCurrencyAmount(qty * supplier.unit_price, supplier.currency);
                                         return (
                                             <TableRow key={supplier.supplier_slug}>
                                                 <TableCell className="border-r border-border/60">
