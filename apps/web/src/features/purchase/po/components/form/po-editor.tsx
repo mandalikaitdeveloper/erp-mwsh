@@ -73,11 +73,16 @@ export function PurchaseOrderEditor({
     const items = form.watch("items");
     const isForeignCurrency = currency !== undefined && currency !== "IDR";
     const displayCurrency = currency || "IDR";
-    const grandTotal = items.reduce((total, item) => {
+    const calculatedGrandTotal = items.reduce((total, item) => {
         const quantity = item.ordered_qty;
         const price = item.unit_price;
-        return total + (typeof quantity === "number" && typeof price === "number" && Number.isFinite(quantity) && Number.isFinite(price) ? quantity * price : 0);
+        const lineTotal = typeof quantity === "number" && typeof price === "number" && Number.isFinite(quantity) && Number.isFinite(price)
+            ? quantity * price
+            : 0;
+        const nextTotal = total + lineTotal;
+        return Number.isFinite(lineTotal) && Number.isFinite(nextTotal) ? nextTotal : Number.NaN;
     }, 0);
+    const grandTotal = Number.isFinite(calculatedGrandTotal) ? calculatedGrandTotal : 0;
     const grandTotalDisplay = new Intl.NumberFormat("id-ID", {
         style: "currency",
         currency: displayCurrency,

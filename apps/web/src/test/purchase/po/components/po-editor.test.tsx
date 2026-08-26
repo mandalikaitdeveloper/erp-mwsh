@@ -181,6 +181,33 @@ describe("PurchaseOrderEditor", () => {
         expect(screen.getByText(/total po: rp\s?15\.000/i)).toBeDefined();
     });
 
+    test("formats an overflowing line subtotal and grand total as zero", async () => {
+        render(<PurchaseOrderEditor />, { wrapper });
+
+        await chooseCombobox(/^rm baris 1$/i, /RM A/i);
+        fireEvent.change(screen.getByLabelText(/^qty order$/i), { target: { value: String(Number.MAX_VALUE) } });
+        fireEvent.change(screen.getByLabelText(/^harga satuan$/i), { target: { value: "2" } });
+
+        expect(screen.queryByText(/infinity/i)).toBeNull();
+        expect(screen.getByText(/subtotal: rp\s?0/i)).toBeDefined();
+        expect(screen.getByText(/total po: rp\s?0/i)).toBeDefined();
+    });
+
+    test("formats an overflowing accumulated grand total as zero", async () => {
+        render(<PurchaseOrderEditor />, { wrapper });
+
+        await chooseCombobox(/^rm baris 1$/i, /RM A/i);
+        fireEvent.change(screen.getByLabelText(/^qty order$/i), { target: { value: String(Number.MAX_VALUE) } });
+        fireEvent.change(screen.getByLabelText(/^harga satuan$/i), { target: { value: "1" } });
+        fireEvent.click(screen.getByRole("button", { name: /tambah baris/i }));
+        await chooseCombobox(/^rm baris 2$/i, /RM B/i);
+        fireEvent.change(screen.getAllByLabelText(/^qty order$/i)[1]!, { target: { value: String(Number.MAX_VALUE) } });
+        fireEvent.change(screen.getAllByLabelText(/^harga satuan$/i)[1]!, { target: { value: "1" } });
+
+        expect(screen.queryByText(/infinity/i)).toBeNull();
+        expect(screen.getByText(/total po: rp\s?0/i)).toBeDefined();
+    });
+
     test("uses line-specific accessible names and omits the selected RM debug text", async () => {
         render(<PurchaseOrderEditor />, { wrapper });
         fireEvent.click(screen.getByRole("button", { name: /tambah baris/i }));

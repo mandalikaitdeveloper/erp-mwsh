@@ -23,9 +23,10 @@ export function PoLineEditor({
     const unitPrice = watch(`items.${index}.unit_price`);
     const { data: rms, isLoading, isError, refetch } = useInventoryRMQuery({ take: 50 });
     const selectedRm = rms.find((item) => item.slug === rm);
-    const subtotal = typeof orderedQty === "number" && typeof unitPrice === "number" && Number.isFinite(orderedQty) && Number.isFinite(unitPrice)
+    const calculatedSubtotal = typeof orderedQty === "number" && typeof unitPrice === "number" && Number.isFinite(orderedQty) && Number.isFinite(unitPrice)
         ? orderedQty * unitPrice
         : 0;
+    const subtotal = Number.isFinite(calculatedSubtotal) ? calculatedSubtotal : 0;
     const currency = watch("currency") || "IDR";
     const subtotalDisplay = new Intl.NumberFormat("id-ID", {
         style: "currency",
