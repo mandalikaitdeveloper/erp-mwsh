@@ -110,6 +110,19 @@ describe("Purchase Order draft lifecycle", () => {
         expect(result.items![0]).toMatchObject({ ordered_qty: 100, open_qty: 100, manual_qty: 100 });
     });
 
+    test("rejects a draft PO dated in a closed month", async () => {
+        const now = new Date();
+        const closedMonth = new Date(
+            Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1),
+        );
+
+        await expect(createDraft({
+            supplier_slug: "po-svc-supplier",
+            po_date: closedMonth,
+            items: [{ rm_slug: RM_SLUG, ordered_qty: 10, manual_qty: 10, unit_price: 1000, allocations: [] }],
+        }, ACTOR)).rejects.toThrow("bulan berjalan");
+    });
+
     test("creates and reads a free-sample line with zero unit_price", async () => {
         const created = await createDraft({
             supplier_slug: "po-svc-supplier",
@@ -181,6 +194,22 @@ describe("Purchase Order draft lifecycle", () => {
         expect(result.items![0]?.allocations[0]).toMatchObject({ work_order_id: workOrderId, allocated_qty: 60 });
     });
 
+    test("rejects allocation from a Work Order that is still a draft", async () => {
+        await prisma.rMWorkOrder.update({
+            where: { id: workOrderId },
+            data: { status: "DRAFT", approved_by: null, approved_at: null },
+        });
+
+        await expect(createDraft({
+            supplier_slug: "po-svc-supplier",
+            po_date: new Date("2026-08-11T00:00:00.000Z"),
+            items: [{
+                rm_slug: RM_SLUG, ordered_qty: 60, manual_qty: 0, unit_price: 1000,
+                allocations: [{ work_order_id: workOrderId, allocated_qty: 60 }],
+            }],
+        }, ACTOR)).rejects.toThrow("belum disetujui");
+    });
+
     test("rejects duplicate Work Order allocations in one draft item", async () => {
         await expect(createDraft({
             supplier_slug: "po-svc-supplier",
@@ -200,6 +229,18 @@ describe("Purchase Order draft lifecycle", () => {
             supplier_slug: "po-svc-supplier",
             po_date: new Date("2026-08-11T00:00:00.000Z"),
             items: [{ rm_slug: RM_SLUG, ordered_qty: 10, manual_qty: 10, unit_price: 900, allocations: [] }],
+        }, ACTOR)).rejects.toThrow("Perubahan harga");
+    });
+
+    test("requires an override reason when the supplier has no catalogue price for the RM", async () => {
+        await prisma.supplierMaterial.deleteMany({
+            where: { supplier_id: supplierId, raw_material_id: RM_ID },
+        });
+
+        await expect(createDraft({
+            supplier_slug: "po-svc-supplier",
+            po_date: new Date("2026-08-11T00:00:00.000Z"),
+            items: [{ rm_slug: RM_SLUG, ordered_qty: 10, manual_qty: 10, unit_price: 0, allocations: [] }],
         }, ACTOR)).rejects.toThrow("Perubahan harga");
     });
 
@@ -710,7 +751,12 @@ describe("Purchase Order amend and cancel", () => {
                 manual_cancel_qty: 40,
             }],
         }, ACTOR);
-        expect(cancelled).toMatchObject({ version: po.version + 1, status: "CANCELLED" });
+        expect(cancelled).toMatchObject({
+            version: po.version + 1,
+            status: "CANCELLED",
+            total_amount: 0,
+            total_amount_idr: 0,
+        });
         const record = await prisma.purchaseOrder.findFirstOrThrow({ where: { slug: po.slug } });
         expect(record.cancelled_by).toBe(ACTOR);
     });

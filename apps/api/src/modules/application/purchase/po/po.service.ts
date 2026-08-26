@@ -1167,8 +1167,7 @@ function validateDraftItems(
         const defaultPrice = ctx.pricesByRmId.get(rm.id);
         const unitPrice = new Prisma.Decimal(item.unit_price);
         if (
-            defaultPrice !== undefined &&
-            !unitPrice.equals(defaultPrice) &&
+            (defaultPrice === undefined || !unitPrice.equals(defaultPrice)) &&
             !item.override_reason
         ) {
             throw new ValidationError(
@@ -1253,6 +1252,12 @@ async function collectWorkOrders(
         ),
     ];
     const locked = await lockWorkOrders(tx, ids);
+    const unapproved = locked.find((row) => row.status !== "APPROVED");
+    if (unapproved) {
+        throw new ValidationError(
+            `Work Order ${unapproved.id} belum disetujui`,
+        );
+    }
     return new Map(
         locked.map((row) => [
             row.id,
@@ -1299,6 +1304,17 @@ async function assertNoActivePoLineForRm(
     if (existing) {
         throw new ValidationError(
             `RM ${existing.rm_name_snapshot} sudah masuk PO aktif ${existing.po.slug}; hapus draft PO tersebut dulu`,
+        );
+    }
+}
+
+function assertPoDateIsNotInClosedMonth(poDate: Date): void {
+    const currentMonth = new Date(
+        Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), 1),
+    );
+    if (poDate < currentMonth) {
+        throw new ValidationError(
+            "Tanggal PO tidak boleh berada sebelum bulan berjalan",
         );
     }
 }
@@ -1360,6 +1376,7 @@ export const createDraft = async (
     body: PurchaseOrderDraftInput,
     actorEmail: string,
 ): Promise<ResponsePurchaseOrderDTO> => {
+    assertPoDateIsNotInClosedMonth(new Date(body.po_date));
     const { supplier, rmsBySlug, pricesByRmId } =
         await resolveSupplierAndRms(body);
     const currency = supplier.currency as Currency;
@@ -1477,6 +1494,8 @@ export const orderPurchaseOrder = async (
                 "STALE_PURCHASE_ORDER_VERSION",
             );
         }
+
+        assertPoDateIsNotInClosedMonth(po.po_date);
 
         const items = await lockPurchaseOrderItems(tx, po.id);
         const activeSupplierRows = await tx.$queryRaw<Array<{ id: number }>>(
@@ -1865,21 +1884,34 @@ export const cancelPurchaseOrder = async (
             `);
         }
 
+        const cancelledByItemId = new Map(
+            itemUpdates.map((update) => [update.itemId, update.newCancelledQty]),
+        );
+        const finalItems = items.map((item) => ({
+            ordered: item.ordered_qty,
+            cancelled:
+                cancelledByItemId.get(item.id) ?? item.cancelled_qty,
+            netReceived:
+                coverageByItem.get(item.id)?.netReceived ?? new Prisma.Decimal(0),
+            missing:
+                coverageByItem.get(item.id)?.missing ?? new Prisma.Decimal(0),
+        }));
         const finalStatus = derivePurchaseOrderStatus(
-            items.map((item) => ({
-                ordered: item.ordered_qty.toFixed(),
-                cancelled: item.cancelled_qty
-                    .plus(
-                        (body.cancellations ?? []).find(
-                            (c) => c.item_slug === item.slug,
-                        )?.cancel_qty ?? 0,
-                    )
-                    .toFixed(),
-                netReceived: (
-                    coverageByItem.get(item.id)?.netReceived ?? new Prisma.Decimal(0)
-                ).toFixed(),
-                missing: (coverageByItem.get(item.id)?.missing ?? new Prisma.Decimal(0)).toFixed(),
+            finalItems.map((item) => ({
+                ordered: item.ordered.toFixed(),
+                cancelled: item.cancelled.toFixed(),
+                netReceived: item.netReceived.toFixed(),
+                missing: item.missing.toFixed(),
             })),
+        );
+        const totals = calculatePurchaseOrderTotals(
+            items.map((item) => ({
+                orderedQty: item.ordered_qty.minus(
+                    cancelledByItemId.get(item.id) ?? item.cancelled_qty,
+                ),
+                unitPrice: item.unit_price,
+            })),
+            po.exchange_rate,
         );
 
         const cancelled = finalStatus === "CANCELLED";
@@ -1890,6 +1922,8 @@ export const cancelPurchaseOrder = async (
                 status: finalStatus,
                 cancelled_by: cancelled ? actorEmail : null,
                 cancelled_at: cancelled ? new Date() : null,
+                total_amount: totals.totalAmount,
+                total_amount_idr: totals.totalAmountIdr,
                 updated_by: actorEmail,
             },
         });
@@ -1920,6 +1954,7 @@ export const replaceDraft = async (
     body: PurchaseOrderDraftInput & { expected_version: number },
     actorEmail: string,
 ): Promise<ResponsePurchaseOrderDTO> => {
+    assertPoDateIsNotInClosedMonth(new Date(body.po_date));
     const { supplier, rmsBySlug, pricesByRmId } =
         await resolveSupplierAndRms(body);
     const currency = supplier.currency as Currency;
