@@ -115,6 +115,30 @@ describe("handleApiFormError", () => {
     expect(calls).toHaveLength(0);
   });
 
+  it("surfaces an empty string path via onUnmappedIssue instead of setError", () => {
+    const { setError, calls } = recordSetError<PoFormValues>();
+    const onUnmappedIssue = vi.fn();
+    const error = validationError([{ path: "", message: "Nama field tidak valid" }]);
+
+    const result = handleApiFormError(error, setError, { onUnmappedIssue });
+
+    expect(result).toBe(true);
+    expect(onUnmappedIssue).toHaveBeenCalledWith("Nama field tidak valid");
+    expect(calls).toHaveLength(0);
+  });
+
+  it("surfaces dotted paths with empty segments via onUnmappedIssue instead of setError", () => {
+    const { setError, calls } = recordSetError<PoFormValues>();
+    const onUnmappedIssue = vi.fn();
+    const error = validationError([{ path: "items..qty", message: "Nama field tidak valid" }]);
+
+    const result = handleApiFormError(error, setError, { onUnmappedIssue });
+
+    expect(result).toBe(true);
+    expect(onUnmappedIssue).toHaveBeenCalledWith("Nama field tidak valid");
+    expect(calls).toHaveLength(0);
+  });
+
   it("handles a mix of mapped and unmapped issues", () => {
     const { setError, calls } = recordSetError<PoFormValues>();
     const onUnmappedIssue = vi.fn();

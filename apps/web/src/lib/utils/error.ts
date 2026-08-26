@@ -77,7 +77,7 @@ export function handleApiFormError<T extends FieldValues>(
     for (const issue of error.body.details) {
         if (!isValidationIssue(issue)) continue;
         const path = Array.isArray(issue.path) ? issue.path.join(".") : issue.path;
-        if (path && (!Array.isArray(issue.path) || issue.path.every((segment) => segment !== ""))) {
+        if (path && path.split(".").every(Boolean)) {
             setError(path as Path<T>, { type: "server", message: issue.message });
             handled = true;
         } else if (options?.onUnmappedIssue) {
