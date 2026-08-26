@@ -92,11 +92,19 @@ export function PurchaseOrderEditor({
     // of an inert summary sentence (Critical fix — spec §7.1/§8.4).
     useEffect(() => {
         if (mode !== "forecast" || initial) return;
-        if (workOrders.length === 0) {
-            replaceItems([defaultLine()]);
-            return;
-        }
-        replaceItems(workOrders.map(lineFromWorkOrder));
+        const selectedIds = new Set(workOrders.map((workOrder) => workOrder.work_order_id));
+        const currentItems = form.getValues("items");
+        const retainedItems = currentItems.filter((item) =>
+            (item.allocations.length === 0 && item.rm_slug !== "")
+            || item.allocations.some((allocation) => selectedIds.has(allocation.work_order_id)),
+        );
+        const selectedItems = workOrders.filter((workOrder) => !retainedItems.some((item) =>
+            item.allocations.some((allocation) => allocation.work_order_id === workOrder.work_order_id),
+        ));
+        const nextItems = [...retainedItems, ...selectedItems.map(lineFromWorkOrder)];
+        replaceItems(nextItems.length === 1 && nextItems[0]?.rm_slug === ""
+            ? [defaultLine()]
+            : nextItems);
         const firstSupplier = workOrders[0]?.preferred_supplier?.slug;
         if (firstSupplier && !form.getValues("supplier_slug")) {
             form.setValue("supplier_slug", firstSupplier);
@@ -281,7 +289,10 @@ export function PurchaseOrderEditor({
 
                         {mode === "forecast" && !initial && (
                             <div className="rounded-md border border-border bg-muted/40 p-3">
-                                <WorkOrderPicker onSelectionChange={setWorkOrders} />
+                                <WorkOrderPicker
+                                    supplierSlug={supplierSlug || undefined}
+                                    onSelectionChange={setWorkOrders}
+                                />
                             </div>
                         )}
 

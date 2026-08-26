@@ -65,15 +65,6 @@ export function PoLineEditor({
                     error={errors?.ordered_qty}
                 />
                 <InputForm
-                    name={`items.${index}.manual_qty`}
-                    control={control}
-                    label="Manual Qty"
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    error={errors?.manual_qty}
-                />
-                <InputForm
                     name={`items.${index}.unit_price`}
                     control={control}
                     label="Harga Satuan"

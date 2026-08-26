@@ -27,9 +27,16 @@ export const PurchaseOrderFormSchema = RequestPurchaseOrderSchema.extend({
             (sum, allocation) => sum + allocation.allocated_qty,
             0,
         );
+        if (item.ordered_qty < allocated) {
+            ctx.addIssue({
+                code: "custom",
+                path: ["items", index, "ordered_qty"],
+                message: "Qty Order tidak boleh lebih kecil dari total alokasi Work Order",
+            });
+        }
         const changed = item.supplier_overridden
             || item.price_overridden
-            || item.ordered_qty !== allocated + item.manual_qty;
+            || (item.allocations.length > 0 && item.ordered_qty !== allocated);
         if (changed && !(item.override_reason ?? "").trim()) {
             ctx.addIssue({
                 code: "custom",
