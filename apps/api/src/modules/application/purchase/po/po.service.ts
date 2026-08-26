@@ -1136,6 +1136,16 @@ function validateDraftItems(
     }
 > {
     return body.items.map((item) => {
+        const allocationWorkOrderIds = new Set<number>();
+        for (const allocation of item.allocations ?? []) {
+            if (allocationWorkOrderIds.has(allocation.work_order_id)) {
+                throw new ValidationError(
+                    "Work Order tidak boleh duplikat dalam satu item",
+                );
+            }
+            allocationWorkOrderIds.add(allocation.work_order_id);
+        }
+
         const rm = ctx.rmsBySlug.get(item.rm_slug);
         if (!rm)
             throw new ValidationError(

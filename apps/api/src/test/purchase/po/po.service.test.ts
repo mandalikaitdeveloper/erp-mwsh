@@ -181,6 +181,20 @@ describe("Purchase Order draft lifecycle", () => {
         expect(result.items![0]?.allocations[0]).toMatchObject({ work_order_id: workOrderId, allocated_qty: 60 });
     });
 
+    test("rejects duplicate Work Order allocations in one draft item", async () => {
+        await expect(createDraft({
+            supplier_slug: "po-svc-supplier",
+            po_date: new Date("2026-08-11T00:00:00.000Z"),
+            items: [{
+                rm_slug: RM_SLUG, ordered_qty: 100, manual_qty: 0, unit_price: 1000,
+                allocations: [
+                    { work_order_id: workOrderId, allocated_qty: 50 },
+                    { work_order_id: workOrderId, allocated_qty: 50 },
+                ],
+            }],
+        }, ACTOR)).rejects.toThrow("Work Order tidak boleh duplikat dalam satu item");
+    });
+
     test("rejects a price change without an override reason", async () => {
         await expect(createDraft({
             supplier_slug: "po-svc-supplier",

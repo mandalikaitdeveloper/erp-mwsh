@@ -135,6 +135,25 @@ describe("Purchase Order shared contract", () => {
     ]);
   });
 
+  test("rejects duplicate work_order_id inside one item's allocations", () => {
+    const result = RequestPurchaseOrderSchema.safeParse({
+      ...manualDraft,
+      items: [{
+        ...manualDraft.items[0],
+        ordered_qty: 20,
+        manual_qty: 0,
+        allocations: [
+          { work_order_id: 42, allocated_qty: 10 },
+          { work_order_id: 42, allocated_qty: 10 },
+        ],
+      }],
+    });
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0]?.path).toEqual([
+      "items", 0, "allocations", 1, "work_order_id",
+    ]);
+  });
+
   test("strips removed open_only and accepts every exact PO status", () => {
     expect(QueryPurchaseOrderSchema.parse({ open_only: "true", status: "RECEIVED" })).toEqual({
       status: "RECEIVED",

@@ -57,7 +57,20 @@ const PurchaseOrderItemInputSchema = z.object({
         allocated_qty: PurchaseQuantitySchema,
       }),
     )
-    .max(100),
+    .max(100)
+    .superRefine((allocations, ctx) => {
+      const seen = new Set<number>();
+      allocations.forEach((allocation, index) => {
+        if (seen.has(allocation.work_order_id)) {
+          ctx.addIssue({
+            code: "custom",
+            path: [index, "work_order_id"],
+            message: "Work Order tidak boleh duplikat dalam satu item",
+          });
+        }
+        seen.add(allocation.work_order_id);
+      });
+    }),
 });
 
 const PurchaseOrderCancellationSchema = z.object({
