@@ -26,6 +26,38 @@ import { fullDraftPoFixture } from "@/test/purchase/po/fixtures";
 
 const apiFetchMock = vi.mocked(apiFetch);
 
+const currentRates = {
+    id: "00000000-0000-4000-8000-000000000001",
+    base: "IDR" as const,
+    rates: { USD: 16000, CNY: 2200, EUR: 17500, JPY: 108 },
+    fetched_at: "2026-08-15T00:00:00.000Z",
+    stale: false,
+};
+
+type MockSupplier = {
+    supplier_slug: string;
+    supplier_code: string;
+    supplier_name: string;
+    currency: "IDR" | "USD" | "CNY" | "EUR";
+    unit_price: number;
+    min_buy: number | null;
+    lead_time: number | null;
+    is_preferred: boolean;
+};
+
+/** Route-aware mock for the dialog's two read queries (suppliers + rates). */
+function mockCompareData(suppliers: MockSupplier[], rates: typeof currentRates | Error = currentRates) {
+    apiFetchMock.mockImplementation((path) => {
+        if (path === "/purchase/po/candidates/rm-a/suppliers") {
+            return Promise.resolve({ rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG", suppliers });
+        }
+        if (path === "/master/exchange-rates") {
+            return rates instanceof Error ? Promise.reject(rates) : Promise.resolve(rates);
+        }
+        return Promise.reject(new Error(`Unexpected request: ${path}`));
+    });
+}
+
 function wrapper({ children }: { children: ReactNode }) {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
@@ -37,16 +69,10 @@ beforeEach(() => {
 
 describe("RmSupplierCompareDialog", () => {
     test("renders suppliers sorted by price with a preferred badge", async () => {
-        apiFetchMock.mockResolvedValueOnce({
-            rm_slug: "rm-a",
-            rm_code: "RM-A",
-            rm_name: "RM A",
-            uom: "KG",
-            suppliers: [
-                { supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1500, min_buy: 20, lead_time: 10, is_preferred: true },
-                { supplier_slug: "sup-b", supplier_code: "SUP-B", supplier_name: "Supplier B", currency: "IDR", unit_price: 1200, min_buy: 5, lead_time: 3, is_preferred: false },
-            ],
-        });
+        mockCompareData([
+            { supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1500, min_buy: 20, lead_time: 10, is_preferred: true },
+            { supplier_slug: "sup-b", supplier_code: "SUP-B", supplier_name: "Supplier B", currency: "IDR", unit_price: 1200, min_buy: 5, lead_time: 3, is_preferred: false },
+        ]);
         render(<RmSupplierCompareDialog rmSlug="rm-a" defaultQty={50} open onOpenChange={() => {}} />, { wrapper });
         const rows = await screen.findAllByRole("row");
         expect(rows[1]?.textContent).toContain("Supplier B");
@@ -55,9 +81,59 @@ describe("RmSupplierCompareDialog", () => {
     });
 
     test("renders empty state when the RM has no suppliers", async () => {
-        apiFetchMock.mockResolvedValueOnce({ rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG", suppliers: [] });
+        mockCompareData([]);
         render(<RmSupplierCompareDialog rmSlug="rm-a" defaultQty={50} open onOpenChange={() => {}} />, { wrapper });
         expect(await screen.findByText(/belum ada supplier/i)).toBeDefined();
+    });
+
+    test("shows original and IDR unit and quantity totals for a foreign supplier", async () => {
+        mockCompareData([
+            { supplier_slug: "sup-usd", supplier_code: "SUP-USD", supplier_name: "Supplier USD", currency: "USD", unit_price: 5, min_buy: null, lead_time: null, is_preferred: false },
+        ]);
+
+        render(<RmSupplierCompareDialog rmSlug="rm-a" defaultQty={10} open onOpenChange={() => {}} />, { wrapper });
+
+        expect(await screen.findByText("$5")).toBeDefined();
+        expect(screen.getByText("$50")).toBeDefined();
+        expect(screen.getByText("≈ Rp80.000")).toBeDefined();
+        expect(screen.getByText("≈ Rp800.000")).toBeDefined();
+        expect(screen.getByRole("button", { name: /add to po/i })).not.toHaveProperty("disabled", true);
+    });
+
+    test("keeps a stale rate usable and labels its freshness", async () => {
+        mockCompareData(
+            [{ supplier_slug: "sup-usd", supplier_code: "SUP-USD", supplier_name: "Supplier USD", currency: "USD", unit_price: 5, min_buy: null, lead_time: null, is_preferred: false }],
+            { ...currentRates, stale: true },
+        );
+
+        render(<RmSupplierCompareDialog rmSlug="rm-a" defaultQty={10} open onOpenChange={() => {}} />, { wrapper });
+
+        expect(await screen.findByText(/kurs terakhir diperbarui/i)).toBeDefined();
+        expect(screen.getByRole("button", { name: /add to po/i })).not.toHaveProperty("disabled", true);
+    });
+
+    test("disables foreign Add to PO when its exchange rate is unavailable", async () => {
+        mockCompareData(
+            [{ supplier_slug: "sup-usd", supplier_code: "SUP-USD", supplier_name: "Supplier USD", currency: "USD", unit_price: 5, min_buy: null, lead_time: null, is_preferred: false }],
+            new Error("rate service unavailable"),
+        );
+
+        render(<RmSupplierCompareDialog rmSlug="rm-a" defaultQty={10} open onOpenChange={() => {}} />, { wrapper });
+
+        expect(await screen.findByText("Kurs tidak tersedia")).toBeDefined();
+        expect(screen.getByRole("button", { name: /add to po/i })).toHaveProperty("disabled", true);
+    });
+
+    test("shows IDR original price and total for an IDR supplier", async () => {
+        mockCompareData([
+            { supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: 5, lead_time: 3, is_preferred: true },
+        ]);
+
+        render(<RmSupplierCompareDialog rmSlug="rm-a" defaultQty={30} open onOpenChange={() => {}} />, { wrapper });
+
+        expect(await screen.findByText("Rp1.000")).toBeDefined();
+        expect(screen.getByText("Rp30.000")).toBeDefined();
+        expect(screen.getByRole("button", { name: /add to po/i })).not.toHaveProperty("disabled", true);
     });
 
     test("Add to PO uses the edited quantity", async () => {
@@ -66,17 +142,22 @@ describe("RmSupplierCompareDialog", () => {
                 rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG",
                 suppliers: [{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: 5, lead_time: 3, is_preferred: true }],
             })
+            .mockResolvedValueOnce(currentRates)
             .mockResolvedValueOnce({ items: [], total: 0, page: 1, take: 1, query: {} })
             .mockResolvedValueOnce(fullDraftPoFixture);
 
         render(<RmSupplierCompareDialog rmSlug="rm-a" defaultQty={30} open onOpenChange={() => {}} />, { wrapper });
+        expect(await screen.findByText("Rp1.000")).toBeDefined();
+        expect(screen.getByText("Rp30.000")).toBeDefined();
+
         const qtyInput = await screen.findByRole("spinbutton", { name: /qty/i });
         fireEvent.change(qtyInput, { target: { value: "45" } });
         fireEvent.click(await screen.findByRole("button", { name: /add to po/i }));
 
-        await waitFor(() => expect(apiFetchMock.mock.calls.length).toBeGreaterThanOrEqual(3));
+        // Sequence: suppliers (1), exchange rates (2), draft list (3), create (4).
+        await waitFor(() => expect(apiFetchMock.mock.calls.length).toBeGreaterThanOrEqual(4));
         expect(apiFetchMock).toHaveBeenNthCalledWith(
-            3,
+            4,
             "/purchase/po",
             expect.objectContaining({
                 method: "POST",
@@ -94,6 +175,7 @@ describe("RmSupplierCompareDialog", () => {
                 rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG",
                 suppliers: [{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: 5, lead_time: 3, is_preferred: true }],
             })
+            .mockResolvedValueOnce(currentRates)
             .mockResolvedValueOnce({ items: [], total: 0, page: 1, take: 1, query: {} })
             .mockResolvedValueOnce(fullDraftPoFixture);
 

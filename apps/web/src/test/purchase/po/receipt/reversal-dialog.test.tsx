@@ -29,6 +29,7 @@ const baseItem: ReceiptItem = {
     rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" },
     type: "RECEIPT",
     qty: 5,
+    missing_qty: 0,
     over_receipt_reason: null,
     reversal_reason: null,
     reversal_of_item_slug: null,

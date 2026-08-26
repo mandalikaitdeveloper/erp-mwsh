@@ -26,7 +26,7 @@ export function TextareaForm({
         <Controller
             name={name}
             control={control}
-            render={({ field }) => (
+            render={({ field: { onChange, ...field } }) => (
                 <div className="w-full space-y-1.5">
                     {label && (
                         <label htmlFor={name} className="block uppercase text-[10px] font-extrabold text-muted-foreground">
@@ -40,6 +40,14 @@ export function TextareaForm({
                             {...props}
                             id={name}
                             maxLength={maxLength} // Pass maxLength to the Textarea component
+                            value={field.value ?? ""}
+                            onChange={(e) => {
+                                // Keep both react-hook-form and the consumer's
+                                // onChange: a consumer-supplied onChange must not
+                                // clobber field.onChange (spread order would).
+                                onChange(e);
+                                props.onChange?.(e);
+                            }}
                             className={cn(
                                 "min-h-25 border-border shadow-none text-sm pr-12 focus-visible:ring-1 focus-visible:ring-primary/40",
                                 className,

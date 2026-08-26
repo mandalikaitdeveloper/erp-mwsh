@@ -5,12 +5,12 @@ import { logActivity } from "../../../../lib/activity-logger.js";
 import * as poService from "./po.service.js";
 import type {
     CancelInput,
-    PurchaseOrderAmendInput,
     PurchaseOrderDraftInput,
 } from "./po.service.js";
 import type {
     ParamPurchaseOrderDTO,
     QueryPurchaseOrderDTO,
+    RequestPurchaseOrderDTO,
 } from "./po.schema.js";
 import type { RequestUser } from "../../../../types/index.js";
 
@@ -61,7 +61,10 @@ export const orderHandler = async (c: Context) => {
 
 export const amendHandler = async (c: Context) => {
     const { slug } = getValidated<ParamPurchaseOrderDTO>(c, "param");
-    const body = getValidated<PurchaseOrderAmendInput>(c, "json");
+    const body = getValidated<
+        Required<Pick<RequestPurchaseOrderDTO, "expected_version" | "reason">>
+        & Pick<RequestPurchaseOrderDTO, "expected_delivery_date">
+    >(c, "json");
     const actorEmail = (c.get("user") as RequestUser).email;
     const data = await poService.amendPurchaseOrder(slug, body, actorEmail);
     await logActivity(c, "UPDATE", `Purchase Order di-amend ${slug}`);

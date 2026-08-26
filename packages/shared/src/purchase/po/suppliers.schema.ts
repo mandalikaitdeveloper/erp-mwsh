@@ -16,7 +16,9 @@ export const ResponsePurchaseRmSupplierCompareSchema = z.object({
   suppliers: z.array(
     z.object({
       supplier_slug: z.string(),
-      supplier_code: z.string().nullable(),
+      // Supplier.code is `String @unique @db.VarChar(15)` — non-nullable, same
+      // as ResponsePurchaseOrderSchema.supplier.code declares it.
+      supplier_code: z.string(),
       supplier_name: z.string(),
       currency: z.enum(SupplierCurrency),
       unit_price: z.number(),

@@ -31,4 +31,21 @@ describe("suppliers schema", () => {
     };
     expect(ResponsePurchaseRmSupplierCompareSchema.parse(payload)).toEqual(payload);
   });
+
+  test("supplier_code is non-nullable, matching Supplier.code String @unique", () => {
+    const payload = {
+      rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG",
+      suppliers: [{
+        supplier_slug: "sup-a",
+        supplier_code: null,
+        supplier_name: "Supplier A",
+        currency: "IDR" as const,
+        unit_price: 1000,
+        min_buy: null,
+        lead_time: null,
+        is_preferred: false,
+      }],
+    };
+    expect(ResponsePurchaseRmSupplierCompareSchema.safeParse(payload).success).toBe(false);
+  });
 });

@@ -14,18 +14,13 @@ import { warehouseQueries } from "@/features/warehouse/warehouse.queries";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+import { RequestPurchaseReceiptSchema } from "@erp/shared/purchase/receipt/receipt.schema";
 import { useActionPurchaseReceipt } from "../use.receipt";
 
-const receiptFormSchema = z.object({
-    warehouse_slug: z.string().trim().min(1, "Gudang RM wajib diisi"),
-    receipt_date: z.string().min(1, "Tanggal penerimaan wajib diisi"),
-    notes: z.string().trim().max(2_000).optional(),
-    items: z.array(z.object({
-        po_item_slug: z.string(),
-        qty: z.number().nonnegative(),
-        over_receipt_reason: z.string().trim().optional(),
-    })).min(1),
-});
+const receiptFormSchema = RequestPurchaseReceiptSchema
+    .pick({ warehouse_slug: true, receipt_date: true, notes: true, items: true })
+    .required({ warehouse_slug: true, receipt_date: true, items: true })
+    .extend({ receipt_date: z.string().min(1, "Tanggal penerimaan wajib diisi") });
 type ReceiptVisualForm = {
     warehouse_slug: string;
     receipt_date: string;
@@ -33,8 +28,7 @@ type ReceiptVisualForm = {
 };
 
 const today = (): string => {
-    const date = new Date();
-    return date.toISOString().slice(0, 10);
+    return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(new Date());
 };
 
 export function ReceiptDialog({
@@ -59,6 +53,7 @@ export function ReceiptDialog({
     const [receiptDate, setReceiptDate] = useState(today());
     const [notes, setNotes] = useState("");
     const [quantities, setQuantities] = useState<Record<string, string>>({});
+    const [missingQuantities, setMissingQuantities] = useState<Record<string, string>>({});
     const [overReasons, setOverReasons] = useState<Record<string, string>>({});
     const [error, setError] = useState<string | null>(null);
     const form = useForm<ReceiptVisualForm>({
@@ -73,6 +68,7 @@ export function ReceiptDialog({
         setNotes("");
         form.reset({ warehouse_slug: "", receipt_date: today(), notes: "" });
         setQuantities({});
+        setMissingQuantities({});
         setOverReasons({});
         setError(null);
     }, [open, form]);
@@ -82,10 +78,11 @@ export function ReceiptDialog({
             .map((item) => ({
                 po_item_slug: item.slug,
                 qty: Number(quantities[item.slug] ?? 0),
+                missing_qty: Number(missingQuantities[item.slug] ?? 0),
                 over_receipt_reason: overReasons[item.slug]?.trim() || undefined,
                 open_qty: item.open_qty,
             }))
-            .filter((item) => item.qty > 0);
+            .filter((item) => item.qty > 0 || item.missing_qty > 0);
         const parsed = receiptFormSchema.safeParse({
             warehouse_slug: warehouseSlug,
             receipt_date: receiptDate,
@@ -93,7 +90,10 @@ export function ReceiptDialog({
             items: items.map(({ open_qty: _openQty, ...item }) => item),
         });
         if (!parsed.success) {
-            setError(parsed.error.issues[0]?.message ?? "Periksa data penerimaan");
+            const firstIssue = parsed.error.issues[0];
+            setError(firstIssue?.path[0] === "warehouse_slug"
+                ? "Pilih gudang RAW_MATERIAL terlebih dahulu"
+                : (firstIssue?.message ?? "Periksa data penerimaan"));
             return;
         }
         const overReceipt = items.find(
@@ -101,6 +101,10 @@ export function ReceiptDialog({
         );
         if (overReceipt) {
             setError("Alasan over-receipt wajib diisi");
+            return;
+        }
+        if (items.some((item) => item.missing_qty > 0 && item.qty + item.missing_qty > item.open_qty)) {
+            setError("Qty Terima dan Missing QTY tidak boleh melebihi sisa item PO");
             return;
         }
         setError(null);
@@ -192,7 +196,7 @@ export function ReceiptDialog({
                                 const qty = Number(quantities[item.slug] ?? 0);
                                 return (
                                     <div key={item.slug} className="rounded-md border border-border p-3">
-                                        <div className="flex items-start justify-between gap-3">
+                                        <div className="flex flex-col items-start justify-between gap-3 sm:flex-row">
                                             <div className="min-w-0 flex-1">
                                                 <p className="text-sm font-bold text-foreground truncate">
                                                     {item.rm.name}
@@ -201,24 +205,46 @@ export function ReceiptDialog({
                                                     Sisa: <span className="font-mono font-semibold text-foreground">{item.open_qty}</span> {item.rm.uom ?? ""}
                                                 </p>
                                             </div>
-                                            <div className="w-36 shrink-0">
-                                                <label className="block text-[10px] font-extrabold uppercase text-muted-foreground mb-1">
-                                                    Qty Terima
-                                                </label>
-                                                <input
-                                                    aria-label={`Qty ${item.rm.name}`}
-                                                    type="number"
-                                                    min="0"
-                                                    step="0.01"
-                                                    className="flex h-9 w-full rounded-md border border-border bg-transparent px-3 py-1 text-sm shadow-none transition-colors file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/40 disabled:cursor-not-allowed disabled:opacity-50"
-                                                    value={quantities[item.slug] ?? ""}
-                                                    onChange={(event) =>
-                                                        setQuantities((current) => ({
-                                                            ...current,
-                                                            [item.slug]: event.target.value,
-                                                        }))
-                                                    }
-                                                />
+                                            <div className="grid w-full shrink-0 grid-cols-2 gap-2 sm:w-72">
+                                                <div>
+                                                    <label className="mb-1 block text-[10px] font-extrabold uppercase text-muted-foreground">
+                                                        Qty Terima
+                                                    </label>
+                                                    <input
+                                                        aria-label={`Qty ${item.rm.name}`}
+                                                        type="number"
+                                                        min="0"
+                                                        step="0.01"
+                                                        className="flex h-9 w-full rounded-md border border-border bg-transparent px-3 py-1 text-sm shadow-none transition-colors file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/40 disabled:cursor-not-allowed disabled:opacity-50"
+                                                        value={quantities[item.slug] ?? ""}
+                                                        onChange={(event) =>
+                                                            setQuantities((current) => ({
+                                                                ...current,
+                                                                [item.slug]: event.target.value,
+                                                            }))
+                                                        }
+                                                    />
+                                                </div>
+                                                <div>
+                                                    <label className="mb-1 block text-[10px] font-extrabold uppercase text-muted-foreground">
+                                                        Missing QTY
+                                                    </label>
+                                                    <input
+                                                        aria-label={`Missing QTY ${item.rm.name}`}
+                                                        type="number"
+                                                        min="0"
+                                                        max={item.open_qty}
+                                                        step="0.01"
+                                                        className="flex h-9 w-full rounded-md border border-border bg-transparent px-3 py-1 text-sm shadow-none transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/40"
+                                                        value={missingQuantities[item.slug] ?? ""}
+                                                        onChange={(event) =>
+                                                            setMissingQuantities((current) => ({
+                                                                ...current,
+                                                                [item.slug]: event.target.value,
+                                                            }))
+                                                        }
+                                                    />
+                                                </div>
                                             </div>
                                         </div>
                                         {qty > item.open_qty && (

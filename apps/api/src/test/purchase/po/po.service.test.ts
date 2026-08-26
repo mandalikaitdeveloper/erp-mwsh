@@ -21,10 +21,11 @@ describe("Purchase domain invariants", () => {
         expect(derivePurchaseOrderSource([{ ordered: "10", allocated: "10" }])).toBe("FORECAST_WORK_ORDER");
         expect(derivePurchaseOrderSource([{ ordered: "10", allocated: "0" }])).toBe("MANUAL");
         expect(derivePurchaseOrderSource([{ ordered: "10", allocated: "6" }])).toBe("MIXED");
-        expect(derivePurchaseOrderStatus([{ ordered: "10", cancelled: "10", netReceived: "0" }])).toBe("CANCELLED");
-        expect(derivePurchaseOrderStatus([{ ordered: "10", cancelled: "0", netReceived: "0" }])).toBe("ORDERED");
-        expect(derivePurchaseOrderStatus([{ ordered: "10", cancelled: "0", netReceived: "4" }])).toBe("PARTIALLY_RECEIVED");
-        expect(derivePurchaseOrderStatus([{ ordered: "10", cancelled: "0", netReceived: "10" }])).toBe("RECEIVED");
+        expect(derivePurchaseOrderStatus([{ ordered: "10", cancelled: "10", netReceived: "0", missing: "0" }])).toBe("CANCELLED");
+        expect(derivePurchaseOrderStatus([{ ordered: "10", cancelled: "0", netReceived: "0", missing: "0" }])).toBe("ORDERED");
+        expect(derivePurchaseOrderStatus([{ ordered: "10", cancelled: "0", netReceived: "4", missing: "0" }])).toBe("PARTIALLY_RECEIVED");
+        expect(derivePurchaseOrderStatus([{ ordered: "10", cancelled: "0", netReceived: "10", missing: "0" }])).toBe("RECEIVED");
+        expect(derivePurchaseOrderStatus([{ ordered: "10", cancelled: "0", netReceived: "0", missing: "10" }])).toBe("RECEIVED");
     });
 
     test("requires exact cancellation distribution", () => {
@@ -109,6 +110,50 @@ describe("Purchase Order draft lifecycle", () => {
         expect(result.items![0]).toMatchObject({ ordered_qty: 100, open_qty: 100, manual_qty: 100 });
     });
 
+    test("creates and reads a free-sample line with zero unit_price", async () => {
+        const created = await createDraft({
+            supplier_slug: "po-svc-supplier",
+            po_date: new Date("2026-08-11T00:00:00.000Z"),
+            items: [{
+                rm_slug: RM_SLUG, ordered_qty: 1, manual_qty: 1, unit_price: 0,
+                override_reason: "Sampel gratis dari supplier", allocations: [],
+            }],
+        }, ACTOR);
+
+        expect(created.items?.[0]).toMatchObject({ unit_price: 0, line_total: 0 });
+        await expect(detail(created.slug)).resolves.toMatchObject({
+            items: [expect.objectContaining({ unit_price: 0, line_total: 0 })],
+        });
+    });
+
+    test("computes each item's estimated arrival from PO date and supplier lead time", async () => {
+        const created = await createDraft({
+            supplier_slug: "po-svc-supplier",
+            po_date: new Date("2026-08-11T00:00:00.000Z"),
+            expected_delivery_date: new Date("2026-09-01T00:00:00.000Z"),
+            items: [
+                { rm_slug: RM_SLUG, ordered_qty: 1, manual_qty: 1, unit_price: 1000, allocations: [] },
+                { rm_slug: RM2_SLUG, ordered_qty: 1, manual_qty: 1, unit_price: 1000, allocations: [] },
+            ],
+        }, ACTOR);
+        await prisma.supplierMaterial.updateMany({
+            where: { supplier_id: supplierId, raw_material_id: RM2_ID },
+            data: { lead_time: null },
+        });
+
+        const read = await detail(created.slug);
+        expect(read.items).toEqual(expect.arrayContaining([
+            expect.objectContaining({
+                rm: expect.objectContaining({ slug: RM_SLUG }),
+                estimated_arrival_date: new Date("2026-08-18T00:00:00.000Z"),
+            }),
+            expect.objectContaining({
+                rm: expect.objectContaining({ slug: RM2_SLUG }),
+                estimated_arrival_date: null,
+            }),
+        ]));
+    });
+
     test("rejects creating another draft for an RM already covered by an active PO", async () => {
         await createDraft({
             supplier_slug: "po-svc-supplier",
@@ -169,10 +214,195 @@ describe("Purchase Order draft lifecycle", () => {
             po_date: new Date("2026-08-11T00:00:00.000Z"),
             items: [{ rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 40, unit_price: 1000, allocations: [] }],
         }, ACTOR);
-        const listed = await list({ page: 1, take: 25 });
+        const listed = await list({ status: "DRAFT", page: 1, take: 25 });
         expect(listed.items.some((row) => row.slug === created.slug)).toBe(true);
         const read = await detail(created.slug);
         expect(read).toMatchObject({ slug: created.slug, status: "DRAFT" });
+    });
+
+    test("lists all non-draft POs by default and filters an exact status", async () => {
+        const receivedDraft = await createDraft({
+            supplier_slug: "po-svc-supplier",
+            po_date: new Date("2026-08-11T00:00:00.000Z"),
+            items: [{ rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 40, unit_price: 1000, allocations: [] }],
+        }, ACTOR);
+        const cancelledDraft = await createDraft({
+            supplier_slug: "po-svc-supplier",
+            po_date: new Date("2026-08-11T00:00:00.000Z"),
+            items: [{ rm_slug: RM2_SLUG, ordered_qty: 40, manual_qty: 40, unit_price: 1000, allocations: [] }],
+        }, ACTOR);
+        await prisma.purchaseOrder.update({ where: { slug: receivedDraft.slug }, data: { status: "RECEIVED" } });
+        await prisma.purchaseOrder.update({ where: { slug: cancelledDraft.slug }, data: { status: "CANCELLED" } });
+        await createDraft({
+            supplier_slug: "po-svc-supplier",
+            po_date: new Date("2026-08-11T00:00:00.000Z"),
+            items: [{ rm_slug: RM_SLUG, ordered_qty: 10, manual_qty: 10, unit_price: 1000, allocations: [] }],
+        }, ACTOR);
+
+        const all = await list({ status: undefined, page: 1, take: 25 });
+        expect(all.items.map((item) => item.status)).toEqual(expect.arrayContaining(["RECEIVED", "CANCELLED"]));
+        expect(all.items.some((item) => item.status === "DRAFT")).toBe(false);
+
+        const received = await list({ status: "RECEIVED", page: 1, take: 25 });
+        expect(received.items).toHaveLength(1);
+        expect(received.items[0]?.status).toBe("RECEIVED");
+    });
+
+    test("lists ordered, net received, cancelled, and open quantities after receipt reversal", async () => {
+        const draft = await createDraft({
+            supplier_slug: "po-svc-supplier",
+            po_date: new Date("2026-08-11T00:00:00.000Z"),
+            items: [{ rm_slug: RM_SLUG, ordered_qty: 100, manual_qty: 100, unit_price: 1000, allocations: [] }],
+        }, ACTOR);
+        const ordered = await orderPurchaseOrder(draft.slug, { expected_version: 1 }, ACTOR);
+        const po = await prisma.purchaseOrder.findUniqueOrThrow({
+            where: { slug: ordered.slug },
+            include: { items: true },
+        });
+        const warehouse = await prisma.warehouse.create({
+            data: { slug: "po-svc-list-warehouse", name: "PO List Warehouse", type: ["RAW_MATERIAL"], updated_by: ACTOR },
+        });
+        warehouseId = warehouse.id;
+        const receipt = await prisma.purchaseReceipt.create({
+            data: {
+                slug: "po-svc-list-receipt",
+                receipt_number: "PO-SVC-LIST-RECEIPT",
+                po_id: po.id,
+                warehouse_id: warehouse.id,
+                type: "RECEIPT",
+                receipt_date: new Date("2026-08-12T00:00:00.000Z"),
+                idempotency_key: crypto.randomUUID(),
+                request_hash: "a".repeat(64),
+                po_version: ordered.version,
+                created_by: ACTOR,
+            },
+        });
+        const receiptItem = await prisma.purchaseReceiptItem.create({
+            data: { slug: "po-svc-list-receipt-item", receipt_id: receipt.id, po_item_id: po.items[0]!.id, type: "RECEIPT", qty: 30, created_by: ACTOR },
+        });
+        const reversal = await prisma.purchaseReceipt.create({
+            data: {
+                slug: "po-svc-list-reversal",
+                receipt_number: "PO-SVC-LIST-REVERSAL",
+                po_id: po.id,
+                warehouse_id: warehouse.id,
+                type: "REVERSAL",
+                receipt_date: new Date("2026-08-13T00:00:00.000Z"),
+                idempotency_key: crypto.randomUUID(),
+                request_hash: "b".repeat(64),
+                po_version: ordered.version,
+                created_by: ACTOR,
+            },
+        });
+        await prisma.purchaseReceiptItem.create({
+            data: { slug: "po-svc-list-reversal-item", receipt_id: reversal.id, po_item_id: po.items[0]!.id, type: "REVERSAL", qty: 5, reversal_of_item_id: receiptItem.id, created_by: ACTOR },
+        });
+        await cancelPurchaseOrder(ordered.slug, {
+            expected_version: ordered.version,
+            reason: "Cancel remaining quantity for aggregate test",
+            cancellations: [{ item_slug: po.items[0]!.slug, cancel_qty: 10, allocation_cancellations: [], manual_cancel_qty: 10 }],
+        }, ACTOR);
+
+        const result = await list({ page: 1, take: 25 });
+        expect(result.items.find((item) => item.slug === ordered.slug)).toMatchObject({
+            ordered_qty: 100,
+            net_received_qty: 25,
+            cancelled_qty: 10,
+            open_qty: 65,
+        });
+    });
+
+    test("reports missing quantity as coverage without increasing net received", async () => {
+        const draft = await createDraft({
+            supplier_slug: "po-svc-supplier",
+            po_date: new Date("2026-08-11T00:00:00.000Z"),
+            items: [{ rm_slug: RM_SLUG, ordered_qty: 8000, manual_qty: 8000, unit_price: 1, override_reason: "Regression price", allocations: [] }],
+        }, ACTOR);
+        const ordered = await orderPurchaseOrder(draft.slug, { expected_version: 1 }, ACTOR);
+        const warehouse = await prisma.warehouse.create({
+            data: { slug: "po-svc-missing-warehouse", name: "PO Missing Warehouse", type: ["RAW_MATERIAL"], updated_by: ACTOR },
+        });
+        warehouseId = warehouse.id;
+        await receiptService.createReceipt(ordered.slug, {
+            expected_version: ordered.version,
+            idempotency_key: crypto.randomUUID(),
+            warehouse_slug: warehouse.slug,
+            receipt_date: new Date(),
+            items: [{ po_item_slug: ordered.items![0]!.slug, qty: 770, missing_qty: 30 }],
+            notes: null,
+        }, ACTOR);
+
+        expect(await detail(ordered.slug)).toMatchObject({
+            net_received_qty: 770,
+            missing_qty: 30,
+            open_qty: 7200,
+            items: [expect.objectContaining({ net_received_qty: 770, missing_qty: 30, open_qty: 7200 })],
+        });
+        expect((await list({ page: 1, take: 25 })).items.find((item) => item.slug === ordered.slug)).toMatchObject({
+            net_received_qty: 770,
+            missing_qty: 30,
+            open_qty: 7200,
+        });
+    });
+
+    test("reversal returns missing coverage in detail and list aggregates", async () => {
+        const draft = await createDraft({
+            supplier_slug: "po-svc-supplier",
+            po_date: new Date("2026-08-11T00:00:00.000Z"),
+            items: [{ rm_slug: RM_SLUG, ordered_qty: 800, manual_qty: 800, unit_price: 1, override_reason: "Regression price", allocations: [] }],
+        }, ACTOR);
+        const ordered = await orderPurchaseOrder(draft.slug, { expected_version: 1 }, ACTOR);
+        const warehouse = await prisma.warehouse.create({
+            data: { slug: "po-svc-reversal-missing-warehouse", name: "PO Reversal Missing Warehouse", type: ["RAW_MATERIAL"], updated_by: ACTOR },
+        });
+        warehouseId = warehouse.id;
+        const receipt = await receiptService.createReceipt(ordered.slug, {
+            expected_version: ordered.version,
+            idempotency_key: crypto.randomUUID(),
+            warehouse_slug: warehouse.slug,
+            receipt_date: new Date(),
+            items: [{ po_item_slug: ordered.items![0]!.slug, qty: 770, missing_qty: 30 }],
+            notes: null,
+        }, ACTOR);
+        await receiptService.reverseReceipt(receipt.slug, {
+            expected_version: receipt.po_version,
+            idempotency_key: crypto.randomUUID(),
+            receipt_item_slug: receipt.items[0]!.slug,
+            reason: "Koreksi Missing",
+        }, ACTOR);
+
+        expect(await detail(ordered.slug)).toMatchObject({
+            status: "ORDERED", net_received_qty: 0, missing_qty: 0, open_qty: 800,
+            items: [expect.objectContaining({ net_received_qty: 0, missing_qty: 0, open_qty: 800 })],
+        });
+        expect((await list({ page: 1, take: 25 })).items.find((item) => item.slug === ordered.slug)).toMatchObject({
+            status: "ORDERED", net_received_qty: 0, missing_qty: 0, open_qty: 800,
+        });
+    });
+
+    test("rejects amend after missing coverage completes the PO", async () => {
+        const draft = await createDraft({
+            supplier_slug: "po-svc-supplier",
+            po_date: new Date("2026-08-11T00:00:00.000Z"),
+            items: [{ rm_slug: RM_SLUG, ordered_qty: 10, manual_qty: 10, unit_price: 1, override_reason: "Regression price", allocations: [] }],
+        }, ACTOR);
+        const ordered = await orderPurchaseOrder(draft.slug, { expected_version: 1 }, ACTOR);
+        const warehouse = await prisma.warehouse.create({
+            data: { slug: "po-svc-missing-amend-warehouse", name: "PO Missing Amend Warehouse", type: ["RAW_MATERIAL"], updated_by: ACTOR },
+        });
+        warehouseId = warehouse.id;
+        const receipt = await receiptService.createReceipt(ordered.slug, {
+            expected_version: ordered.version,
+            idempotency_key: crypto.randomUUID(),
+            warehouse_slug: warehouse.slug,
+            receipt_date: new Date(),
+            items: [{ po_item_slug: ordered.items![0]!.slug, qty: 0, missing_qty: 10 }],
+            notes: null,
+        }, ACTOR);
+        await expect(amendPurchaseOrder(ordered.slug, {
+            expected_version: receipt.po_version,
+            reason: "Tidak dapat mengubah PO selesai",
+        }, ACTOR)).rejects.toMatchObject({ statusCode: 422 });
     });
 
     test("rejects a stale replace with STALE version", async () => {
@@ -268,6 +498,28 @@ describe("Purchase Order publication", () => {
             .rejects.toMatchObject({ statusCode: 422 });
     });
 
+    test("rejects ordering when its supplier was soft deleted after drafting", async () => {
+        const draft = await createDraft(draftPayload(), ACTOR);
+        await prisma.supplier.update({
+            where: { id: supplierId },
+            data: { deleted_at: new Date() },
+        });
+
+        await expect(orderPurchaseOrder(draft.slug, { expected_version: 1 }, ACTOR))
+            .rejects.toThrow("Supplier tidak ditemukan atau tidak aktif");
+    });
+
+    test("rejects ordering when an RM was soft deleted after drafting", async () => {
+        const draft = await createDraft(draftPayload(), ACTOR);
+        await prisma.rawMaterial.update({
+            where: { id: RM_ID },
+            data: { deleted_at: new Date() },
+        });
+
+        await expect(orderPurchaseOrder(draft.slug, { expected_version: 1 }, ACTOR))
+            .rejects.toThrow("Raw Material tidak ditemukan atau tidak aktif");
+    });
+
     test("returns 409 when the monthly sequence is exhausted", async () => {
         await prisma.purchaseDocumentSequence.upsert({
             where: { document_type_period_key: { document_type: "PO", period_key: "202608" } },
@@ -311,70 +563,58 @@ describe("Purchase Order amend and cancel", () => {
         return { slug: ordered.slug, version: ordered.version, itemSlug };
     }
 
-    test("amends an ordered PO with a higher quantity and writes AMENDED history", async () => {
+    test("amends only the ordered PO header and preserves notes, lines, supplier, currency, and totals", async () => {
         const po = await orderedDraft();
+        await prisma.purchaseOrder.update({
+            where: { slug: po.slug },
+            data: { notes: "Catatan PO awal" },
+        });
+        const before = await prisma.purchaseOrder.findUniqueOrThrow({
+            where: { slug: po.slug },
+            include: { items: true },
+        });
         const amended = await amendPurchaseOrder(po.slug, {
             expected_version: po.version,
-            reason: "Menambah quantity karena permintaan meningkat",
-            items: [{ item_slug: po.itemSlug, ordered_qty: 50, manual_qty: 50, unit_price: 1000, allocations: [] }],
+            reason: "Supplier mengubah jadwal kirim",
+            expected_delivery_date: new Date("2026-08-20T00:00:00.000Z"),
         }, ACTOR);
         expect(amended).toMatchObject({ version: po.version + 1, status: "ORDERED" });
-        expect(amended.items![0]).toMatchObject({ ordered_qty: 50, open_qty: 50 });
-        const record = await prisma.purchaseOrder.findFirstOrThrow({ where: { slug: po.slug }, include: { changes: true } });
+        expect(amended).toMatchObject({
+            expected_delivery_date: new Date("2026-08-20T00:00:00.000Z"),
+            notes: "Catatan PO awal",
+            supplier: before.supplier_id === supplierId ? { slug: "po-svc-supplier" } : undefined,
+            currency: before.currency,
+            total_amount: before.total_amount.toNumber(),
+            total_amount_idr: before.total_amount_idr.toNumber(),
+        });
+        expect(amended.items![0]).toMatchObject({
+            ordered_qty: before.items[0]!.ordered_qty.toNumber(),
+            unit_price: before.items[0]!.unit_price.toNumber(),
+        });
+        const record = await prisma.purchaseOrder.findFirstOrThrow({ where: { slug: po.slug }, include: { changes: true, items: true } });
+        expect(record.items[0]).toMatchObject({
+            ordered_qty: before.items[0]!.ordered_qty,
+            unit_price: before.items[0]!.unit_price,
+        });
         expect(record.changes.some((c) => c.type === "AMENDED")).toBe(true);
     });
 
-    test("forces exchange_rate=1 and exchange_rate_date=null for IDR on amend, ignoring client values", async () => {
+    test("rejects corrupt AMENDED timeline data instead of returning an invalid detail DTO", async () => {
         const po = await orderedDraft();
-        const amended = await amendPurchaseOrder(po.slug, {
-            expected_version: po.version,
-            reason: "Uji pemaksaan exchange rate IDR",
-            exchange_rate: 15800,
-            exchange_rate_date: new Date("2026-08-01T00:00:00.000Z"),
-            items: [{ item_slug: po.itemSlug, ordered_qty: 50, manual_qty: 50, unit_price: 1000, allocations: [] }],
-        }, ACTOR);
-        expect(amended.exchange_rate).toBe(1);
-        expect(amended.exchange_rate_date).toBeNull();
-    });
-
-    test("amend that increases quantity beyond net-received reopens a RECEIVED PO", async () => {
-        const po = await orderedDraft();
-        const warehouse = await prisma.warehouse.create({
-            data: { slug: "po-svc-warehouse", name: "PO Service Warehouse", type: ["RAW_MATERIAL"], updated_by: ACTOR },
+        await prisma.purchaseOrderChange.create({
+            data: {
+                po_id: (await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: po.slug } })).id,
+                type: "AMENDED",
+                reason: null,
+                before: { version: po.version, total_amount: 40000, total_amount_idr: 40000 },
+                after: { version: po.version + 1, total_amount: 50000, total_amount_idr: 50000 },
+                created_by: ACTOR,
+            },
         });
-        warehouseId = warehouse.id;
 
-        const receipt = await receiptService.createReceipt(po.slug, {
-            expected_version: po.version,
-            idempotency_key: crypto.randomUUID(),
-            warehouse_slug: warehouse.slug,
-            receipt_date: new Date(),
-            items: [{ po_item_slug: po.itemSlug, qty: 40 }],
-            notes: null,
-        }, ACTOR);
-        const receivedPo = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: po.slug } });
-        expect(receivedPo.status).toBe("RECEIVED");
-        expect(receivedPo.version).toBe(receipt.po_version);
-
-        const amended = await amendPurchaseOrder(po.slug, {
-            expected_version: receivedPo.version,
-            reason: "Menambah quantity setelah barang diterima penuh",
-            items: [{ item_slug: po.itemSlug, ordered_qty: 60, manual_qty: 60, unit_price: 1000, allocations: [] }],
-        }, ACTOR);
-        expect(amended.status).toBe("PARTIALLY_RECEIVED");
-        expect(amended.items![0]).toMatchObject({ ordered_qty: 60, net_received_qty: 40, open_qty: 20 });
-        const record = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: po.slug } });
-        expect(record.status).toBe("PARTIALLY_RECEIVED");
+        await expect(detail(po.slug)).rejects.toThrow("Timeline AMENDED wajib memiliki alasan");
     });
 
-    test("rejects reducing ordered quantity during amend", async () => {
-        const po = await orderedDraft();
-        await expect(amendPurchaseOrder(po.slug, {
-            expected_version: po.version,
-            reason: "Hanya uji pengurangan",
-            items: [{ item_slug: po.itemSlug, ordered_qty: 20, manual_qty: 20, unit_price: 1000, allocations: [] }],
-        }, ACTOR)).rejects.toThrow("tidak boleh berkurang");
-    });
 
     test("cancels the outstanding remainder and derives RECEIVED/type status", async () => {
         const po = await orderedDraft();

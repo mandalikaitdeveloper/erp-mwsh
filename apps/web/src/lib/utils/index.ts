@@ -67,6 +67,8 @@ export function formatQuantity(value?: number | null, decimals = 2) {
 
 export * from "./password";
 
+export * from "./currency";
+
 export function downloadBlob(blob: Blob, filename: string) {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");

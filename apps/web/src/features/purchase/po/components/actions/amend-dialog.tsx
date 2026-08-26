@@ -13,7 +13,6 @@ import { useActionPurchaseOrder } from "../../use.po";
 const amendSchema = z.object({
     reason: z.string().trim().min(1, "Alasan amend wajib diisi"),
     expected_delivery_date: z.string().optional(),
-    notes: z.string().optional(),
 });
 type AmendForm = z.infer<typeof amendSchema>;
 
@@ -31,11 +30,11 @@ export function AmendDialog({
     const { amend } = useActionPurchaseOrder();
     const form = useForm<AmendForm>({
         resolver: zodResolver(amendSchema),
-        defaultValues: { reason: "", expected_delivery_date: undefined, notes: undefined },
+        defaultValues: { reason: "", expected_delivery_date: undefined },
     });
 
     useEffect(() => {
-        if (open) form.reset({ reason: "", expected_delivery_date: undefined, notes: undefined });
+        if (open) form.reset({ reason: "", expected_delivery_date: undefined });
     }, [open, form]);
 
     const submit = form.handleSubmit((values) => {
@@ -46,7 +45,6 @@ export function AmendDialog({
                     expected_version: version,
                     reason: values.reason.trim(),
                     expected_delivery_date: values.expected_delivery_date || null,
-                    notes: values.notes || null,
                 },
             },
             {
@@ -62,15 +60,14 @@ export function AmendDialog({
                 <DialogHeader>
                     <DialogTitle>Amend PO</DialogTitle>
                     <DialogDescription>
-                        Ubah detail PO yang sudah dipublish dengan alasan wajib.
-                        Pengurangan qty dilakukan lewat Cancel, bukan amend.
+                        Perubahan quantity atau harga tidak tersedia di Amend; gunakan Cancel Sisa untuk pengurangan.
                     </DialogDescription>
                 </DialogHeader>
                 <Form methods={form} onSubmit={submit} className="flex flex-col gap-4">
                     <TextareaForm
                         name="reason"
                         control={form.control}
-                        label="Alasan"
+                        label="Alasan Perubahan"
                         placeholder="Alasan perubahan..."
                         error={form.formState.errors.reason}
                         maxLength={500}
@@ -78,7 +75,7 @@ export function AmendDialog({
                     <DatePickerForm
                         name="expected_delivery_date"
                         control={form.control}
-                        label="Perkiraan Pengiriman (opsional)"
+                        label="Perkiraan Pengiriman"
                     />
                     <div className="flex items-center justify-end gap-2">
                         <Button type="button" variant="outline" size="sm" onClick={() => onOpenChange(false)}>

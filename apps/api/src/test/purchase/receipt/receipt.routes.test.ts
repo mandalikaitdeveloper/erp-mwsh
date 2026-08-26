@@ -100,8 +100,23 @@ describe("receipt route auth matrix", () => {
   });
 
   test("system position bypasses permission checks", async () => {
-    const res = await postReceipt(superToken);
-    expect([404, 422]).toContain(res.status);
+    const fixture = await seedOrderedPo({ version: 1, ordered_quantities: [20] });
+    const res = await app.request(
+      `/api/app/purchase/po/${fixture.po_slug}/receipts`,
+      {
+        method: "POST",
+        headers: json(superToken),
+        body: JSON.stringify({
+          expected_version: fixture.version,
+          idempotency_key: crypto.randomUUID(),
+          warehouse_slug: fixture.warehouse_slug,
+          receipt_date: new Date().toISOString(),
+          items: [{ po_item_slug: fixture.po_item_slugs[0]!, qty: 4 }],
+          notes: null,
+        }),
+      },
+    );
+    expect(res.status).toBe(201);
   });
 });
 
@@ -118,7 +133,7 @@ describe("receipt route lifecycle", () => {
           idempotency_key: crypto.randomUUID(),
           warehouse_slug: fixture.warehouse_slug,
           receipt_date: new Date().toISOString(),
-          items: [{ po_item_slug: fixture.po_item_slugs[0]!, qty: 5 }],
+          items: [{ po_item_slug: fixture.po_item_slugs[0]!, qty: 5, missing_qty: 2 }],
           notes: null,
         }),
       },
@@ -126,6 +141,7 @@ describe("receipt route lifecycle", () => {
     expect(response.status).toBe(201);
     const body = await response.json() as { data: object };
     expect(ResponsePurchaseReceiptSchema.safeParse(body.data).success).toBe(true);
+    expect((body.data as { items: Array<{ missing_qty: number }> }).items[0]!.missing_qty).toBe(2);
     expect(body.data).not.toHaveProperty("stock_movement_id");
     expect((body.data as { items: object[] }).items[0]).not.toHaveProperty(
       "stock_movement_id",

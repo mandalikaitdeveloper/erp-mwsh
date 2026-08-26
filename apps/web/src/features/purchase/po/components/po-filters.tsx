@@ -33,9 +33,8 @@ export function PurchaseOrderFilters({ table }: { table: PurchaseOrderTableState
                 <POFilterDialog table={table} />
             </div>
             <p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">
-                {table.mode === "draft" ? "Hanya draft" : "Hanya PO open (Ordered / Sebagian)"}
+                {table.mode === "draft" ? "Hanya draft" : "Semua PO non-draft"}
             </p>
         </div>
     );
 }
-

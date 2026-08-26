@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, test, expect, vi } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
@@ -69,15 +69,17 @@ const po: ResponsePurchaseOrderDTO = {
     created_at: new Date("2026-08-11T00:00:00.000Z"),
     updated_at: new Date("2026-08-11T00:00:00.000Z"),
     item_count: 1,
-    ordered_qty: 0,
-    net_received_qty: 0,
+    ordered_qty: 10,
+    net_received_qty: 5,
+    missing_qty: 2,
     cancelled_qty: 0,
-    open_qty: 0,
+    open_qty: 5,
     items: [{
         slug: "item-1",
         rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" },
         ordered_qty: 10,
         net_received_qty: 5,
+        missing_qty: 2,
         cancelled_qty: 0,
         open_qty: 5,
         manual_qty: 10,
@@ -85,6 +87,7 @@ const po: ResponsePurchaseOrderDTO = {
         line_total: 1000,
         line_total_idr: 1000,
         expected_delivery_date: null,
+        estimated_arrival_date: new Date("2026-08-18T00:00:00.000Z"),
         notes: null,
         override_reason: null,
         allocations: [],
@@ -104,6 +107,7 @@ const po: ResponsePurchaseOrderDTO = {
             rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" },
             type: "RECEIPT",
             qty: 5,
+            missing_qty: 2,
             over_receipt_reason: "Kelebihan kirim supplier",
             reversal_reason: null,
             reversal_of_item_slug: null,
@@ -150,10 +154,142 @@ describe("PurchaseOrderDetail", () => {
         expect(screen.getByText(/v1 → v2/i)).toBeDefined();
     });
 
+    test("shows receipt-history missing quantity in the PO lines table", () => {
+        const coveredPo = {
+            ...po,
+            ordered_qty: 8000,
+            net_received_qty: 770,
+            missing_qty: 30,
+            open_qty: 7200,
+            items: po.items?.map((item) => ({
+                ...item,
+                ordered_qty: 8000,
+                net_received_qty: 770,
+                missing_qty: 30,
+                open_qty: 7200,
+            })),
+        };
+        render(<PurchaseOrderDetail po={coveredPo} />, { wrapper });
+
+        const table = screen.getByRole("table");
+        expect(within(table).getByRole("columnheader", { name: "Missing" })).toBeDefined();
+
+        const rows = within(table).getAllByRole("row");
+        expect(within(rows[1]).getByText("770")).toBeDefined();
+        expect(within(rows[1]).getByText("30")).toBeDefined();
+        expect(within(rows[1]).getByText("7200")).toBeDefined();
+        expect(within(rows[rows.length - 1]).getByText("30")).toBeDefined();
+    });
+
+    test("shows each RM's estimated arrival date or a dash", () => {
+        const mixedArrivalPo = {
+            ...po,
+            items: [
+                po.items![0]!,
+                { ...po.items![0]!, slug: "item-2", rm: { ...po.items![0]!.rm, slug: "rm-b", name: "RM B" }, estimated_arrival_date: null },
+            ],
+        };
+        render(<PurchaseOrderDetail po={mixedArrivalPo} />, { wrapper });
+
+        const table = screen.getByRole("table");
+        expect(within(table).getByRole("columnheader", { name: "Estimasi Tiba" })).toBeDefined();
+        expect(within(table).getByText("18/8/2026")).toBeDefined();
+        expect(within(table).getByText("-")).toBeDefined();
+        expect(within(table).getAllByRole("row").at(-1)?.children).toHaveLength(10);
+    });
+
+    test("shows the persisted foreign-currency snapshot and IDR equivalent", () => {
+        const usdPo: ResponsePurchaseOrderDTO = {
+            ...po,
+            currency: "USD",
+            exchange_rate: 16_250,
+            exchange_rate_date: new Date("2026-08-10T00:00:00.000Z"),
+            total_amount: 1_000,
+            total_amount_idr: 16_250_000,
+            items: po.items?.map((item) => ({
+                ...item,
+                unit_price: 100,
+                line_total: 1_000,
+                line_total_idr: 16_250_000,
+            })),
+        };
+
+        render(<PurchaseOrderDetail po={usdPo} />, { wrapper });
+
+        expect(screen.getByText("Currency").nextSibling?.textContent).toBe("$");
+        expect(screen.getByText("Kurs ke IDR").nextSibling?.textContent).toBe("Rp16.250");
+        expect(screen.getByText("Tanggal Kurs").nextSibling?.textContent).toBe("10/8/2026");
+        expect(screen.getByText("$100")).toBeDefined();
+        expect(screen.getAllByText("$1.000").length).toBeGreaterThanOrEqual(2);
+        expect(screen.getByText("Total IDR").nextSibling?.textContent).toBe("Rp16.250.000");
+        expect(screen.getByText("Subtotal IDR")).toBeDefined();
+        expect(screen.getAllByText("Rp16.250.000").length).toBeGreaterThanOrEqual(2);
+
+        const rows = within(screen.getByRole("table")).getAllByRole("row");
+        const footer = rows[rows.length - 1];
+        const footerCells = within(footer).getAllByRole("cell").map((cell) => cell.textContent);
+        expect(within(footer).getByText("Total")).toBeDefined();
+        expect(footerCells[2]).toBe("10");
+        expect(footerCells[3]).toBe("5");
+        expect(footerCells[4]).toBe("2");
+        expect(footerCells[5]).toBe("0");
+        expect(footerCells[6]).toBe("5");
+        expect(footerCells[8]).toBe("$1.000");
+        expect(footerCells[9]).toBe("Rp16.250.000");
+
+        expect(screen.getByText("Total PO").nextSibling?.textContent).toBe("$1.000");
+        expect(screen.getByText("Open Qty").nextSibling?.textContent).toBe("5");
+    });
+
+    test("shows rate one for IDR without duplicating an IDR-equivalent total", () => {
+        render(<PurchaseOrderDetail po={po} />, { wrapper });
+
+        expect(screen.getByText("Currency").nextSibling?.textContent).toBe("Rp");
+        expect(screen.getByText("Kurs ke IDR").nextSibling?.textContent).toBe("1");
+        expect(screen.getByText("Tanggal Kurs").nextSibling?.textContent).toBe("-");
+        expect(screen.getByText("Rp100")).toBeDefined();
+        expect(screen.getAllByText("Rp1.000").length).toBeGreaterThanOrEqual(2);
+        expect(screen.queryByText("Total IDR")).toBeNull();
+        expect(screen.queryByText("Subtotal IDR")).toBeNull();
+
+        const rows = within(screen.getByRole("table")).getAllByRole("row");
+        const footer = rows[rows.length - 1];
+        const footerCells = within(footer).getAllByRole("cell").map((cell) => cell.textContent);
+        expect(within(footer).getByText("Total")).toBeDefined();
+        expect(footerCells[2]).toBe("10");
+        expect(footerCells[3]).toBe("5");
+        expect(footerCells[4]).toBe("2");
+        expect(footerCells[8]).toBe("Rp1.000");
+
+        expect(screen.getByText("Total PO").nextSibling?.textContent).toBe("Rp1.000");
+        expect(screen.getByText("Open Qty").nextSibling?.textContent).toBe("5");
+    });
+
     test("shows lifecycle actions for a publishable status", () => {
         render(<PurchaseOrderDetail po={po} />, { wrapper });
         expect(screen.getByRole("button", { name: "Amend" })).toBeDefined();
         expect(screen.getByRole("button", { name: "Cancel Sisa" })).toBeDefined();
+    });
+
+    test("hides Amend on a fully RECEIVED PO", () => {
+        const received = { ...po, status: "RECEIVED" as const };
+        render(<PurchaseOrderDetail po={received} />, { wrapper });
+        expect(screen.queryByRole("button", { name: /^amend$/i })).toBeNull();
+    });
+
+    test("hides Amend on a CANCELLED PO", () => {
+        const cancelled = { ...po, status: "CANCELLED" as const };
+        render(<PurchaseOrderDetail po={cancelled} />, { wrapper });
+        expect(screen.queryByRole("button", { name: /^amend$/i })).toBeNull();
+    });
+
+    test("keeps Amend visible for live published POs (ORDERED and PARTIALLY_RECEIVED)", () => {
+        const ordered = { ...po, status: "ORDERED" as const };
+        const { rerender } = render(<PurchaseOrderDetail po={ordered} />, { wrapper });
+        expect(screen.getByRole("button", { name: /^amend$/i })).toBeDefined();
+
+        rerender(<PurchaseOrderDetail po={po} />);
+        expect(screen.getByRole("button", { name: /^amend$/i })).toBeDefined();
     });
 
     test("gates draft delete action by purchase:po:delete", () => {
@@ -179,16 +315,30 @@ describe("PurchaseOrderDetail", () => {
         expect(document.querySelector('[data-to="/purchase/po"]')).toBeNull();
     });
 
-    test("deleting a draft routes back to the draft list", async () => {
+    test("requires confirmation before deleting a draft", async () => {
         heldPermissions.add("purchase:po:delete");
         const draft = { ...po, status: "DRAFT" as const, po_number: null };
         deleteDraftMock.mockResolvedValue({ deleted_slug: draft.slug, matched_version: draft.version });
         render(<PurchaseOrderDetail po={draft} />, { wrapper });
 
         fireEvent.click(screen.getByRole("button", { name: "Hapus Draft" }));
+        expect(deleteDraftMock).not.toHaveBeenCalled();
+        fireEvent.click(await screen.findByRole("button", { name: "Ya, Hapus Draft" }));
         await waitFor(() =>
             expect(navigateMock).toHaveBeenCalledWith({ to: "/purchase/draft" }),
         );
+    });
+
+    test("shows the backend deletion error after confirmation", async () => {
+        heldPermissions.add("purchase:po:delete");
+        const draft = { ...po, status: "DRAFT" as const, po_number: null };
+        deleteDraftMock.mockRejectedValue(new Error("Draft sudah digunakan"));
+        render(<PurchaseOrderDetail po={draft} />, { wrapper });
+
+        fireEvent.click(screen.getByRole("button", { name: "Hapus Draft" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Ya, Hapus Draft" }));
+
+        expect((await screen.findByRole("alert")).textContent).toContain("Draft sudah digunakan");
     });
 
     test("does not render raw receipt JSON", () => {
@@ -203,6 +353,7 @@ describe("PurchaseOrderDetail", () => {
         expect(screen.getByText(/Gudang RM/i)).toBeDefined();
         expect(screen.getAllByText("RM A").length).toBeGreaterThan(0);
         expect(screen.getByText(/5 KG/i)).toBeDefined();
+        expect(screen.getByText(/Missing QTY: 2 KG/i)).toBeDefined();
         expect(screen.getByText(/Kelebihan kirim supplier/i)).toBeDefined();
         expect(screen.getAllByText(/receiver@test.local/i).length).toBeGreaterThan(0);
         expect(screen.queryByText(/stock_movement_id/i)).toBeNull();
@@ -225,6 +376,10 @@ describe("PurchaseOrderDetail", () => {
         fireEvent.click(screen.getByRole("button", { name: "Catat Penerimaan" }));
         expect(await screen.findByText(/Posting stok RM/i)).toBeDefined();
 
+        const notes = screen.getByLabelText("Catatan") as HTMLTextAreaElement;
+        fireEvent.change(notes, { target: { value: "SJ-202608-001" } });
+        expect(notes.value).toBe("SJ-202608-001");
+
         fireEvent.keyDown(document, { key: "Escape" });
         await waitFor(() => expect(screen.queryByText(/Posting stok RM/i)).toBeNull());
 
@@ -235,7 +390,7 @@ describe("PurchaseOrderDetail", () => {
     test("opens the amend dialog with a stale-version-capable submit", async () => {
         render(<PurchaseOrderDetail po={po} />, { wrapper });
         fireEvent.click(screen.getByRole("button", { name: "Amend" }));
-        const reason = await screen.findByLabelText("Alasan");
+        const reason = await screen.findByLabelText("Alasan Perubahan");
         expect(reason).toBeDefined();
         void waitFor;
         void detailMock;

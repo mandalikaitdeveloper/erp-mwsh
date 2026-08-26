@@ -1,13 +1,13 @@
 import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { ApiClientError } from "@/lib/api";
 import { candidatesKeys, candidatesQueries } from "./candidates.queries";
-import { exchangeRateQueries } from "@/features/master/exchange-rate/exchange-rate.queries";
 import { poQueries } from "../po.queries";
 import { useFormPurchaseOrder } from "../use.po";
 import type {
     RequestPurchaseOrderDTO,
     ResponsePurchaseOrderDTO,
 } from "@erp/shared/purchase/po/po.schema";
+import type { ResponseExchangeRateDTO } from "@erp/shared/master/exchange-rate/exchange-rate.schema";
 
 /** Per-item shape of the PO request contract; the wire schema keeps it inline. */
 type PurchaseOrderItemInputDTO = NonNullable<RequestPurchaseOrderDTO["items"]>[number];
@@ -26,13 +26,21 @@ export function useRmCandidateSuppliers(rmSlug: string | null) {
     });
 }
 
-export type AddRmCandidateToPoInput = {
+type CandidatePoBaseInput = {
     supplier_slug: string;
     rm_slug: string;
     qty: number;
     unit_price: number;
-    currency: NonNullable<RequestPurchaseOrderDTO["currency"]>;
 };
+
+type CandidateIdrPoInput = CandidatePoBaseInput & { currency: "IDR" };
+type CandidateForeignPoInput = CandidatePoBaseInput & {
+    currency: Exclude<NonNullable<RequestPurchaseOrderDTO["currency"]>, "IDR">;
+    exchange_rate: ResponseExchangeRateDTO["rates"][Exclude<NonNullable<RequestPurchaseOrderDTO["currency"]>, "IDR">];
+    exchange_rate_date: string;
+};
+
+export type AddRmCandidateToPoInput = CandidateIdrPoInput | CandidateForeignPoInput;
 
 /**
  * Composes the existing PO list/detail/create/replace hooks: appends to the
@@ -47,47 +55,50 @@ export function useActionAddRmCandidateToPo() {
     const { create, replace } = useFormPurchaseOrder();
 
     return useMutation<ResponsePurchaseOrderDTO, ApiClientError, AddRmCandidateToPoInput>({
-        mutationFn: async ({ supplier_slug, rm_slug, qty, unit_price, currency }) => {
+        mutationFn: async (input) => {
             const existing = await queryClient.fetchQuery(
-                poQueries.list({ status: "DRAFT", supplier_slug, take: 1, sort_by: "created_at", sort_order: "desc" }),
+                poQueries.list({ status: "DRAFT", supplier_slug: input.supplier_slug, take: 1, sort_by: "created_at", sort_order: "desc" }),
             );
             const draftRow = existing.items[0];
-
-            const resolveExchangeFields = async (): Promise<Pick<RequestPurchaseOrderDTO, "exchange_rate" | "exchange_rate_date">> => {
-                if (currency === "IDR") return {};
-                const rates = await queryClient.fetchQuery(exchangeRateQueries.rates());
-                return {
-                    exchange_rate: rates.rates[currency],
-                    exchange_rate_date: rates.fetched_at.toISOString(),
-                };
-            };
 
             if (!draftRow) {
                 // This flow never allocates against a Work Order, so the full
                 // qty must be declared as manual_qty — the service enforces
                 // ordered_qty === manual_qty + sum(allocations) on every item.
-                const exchangeFields = await resolveExchangeFields();
+                const exchangeFields = input.currency === "IDR"
+                    ? {}
+                    : {
+                          exchange_rate: input.exchange_rate,
+                          exchange_rate_date: input.exchange_rate_date,
+                      };
+
                 return create.mutateAsync({
-                    supplier_slug,
+                    supplier_slug: input.supplier_slug,
                     po_date: new Date().toISOString(),
                     ...exchangeFields,
-                    items: [{ rm_slug, ordered_qty: qty, manual_qty: qty, unit_price, allocations: [] }],
+                    items: [{
+                        rm_slug: input.rm_slug,
+                        ordered_qty: input.qty,
+                        manual_qty: input.qty,
+                        unit_price: input.unit_price,
+                        allocations: [],
+                    }],
                 });
             }
 
             const detail = await queryClient.fetchQuery(poQueries.detail(draftRow.slug));
-            const existingItem = (detail.items ?? []).find((item) => item.rm.slug === rm_slug);
+            const existingItem = (detail.items ?? []).find((item) => item.rm.slug === input.rm_slug);
 
             const toRequestItem = (item: NonNullable<ResponsePurchaseOrderDTO["items"]>[number]): PurchaseOrderItemInputDTO => {
-                const isMergeTarget = existingItem !== undefined && item.rm.slug === rm_slug;
+                const isMergeTarget = existingItem !== undefined && item.rm.slug === input.rm_slug;
                 return {
                     item_slug: item.slug,
                     rm_slug: item.rm.slug,
-                    ordered_qty: isMergeTarget ? item.ordered_qty + qty : item.ordered_qty,
+                    ordered_qty: isMergeTarget ? item.ordered_qty + input.qty : item.ordered_qty,
                     // Bump manual_qty by the same amount as ordered_qty so the
                     // invariant above still holds — allocations are untouched
                     // since this flow never manages Work Order allocation.
-                    manual_qty: isMergeTarget ? item.manual_qty + qty : item.manual_qty,
+                    manual_qty: isMergeTarget ? item.manual_qty + input.qty : item.manual_qty,
                     unit_price: item.unit_price,
                     allocations: item.allocations.map((a) => ({ work_order_id: a.work_order_id, allocated_qty: a.allocated_qty })),
                 };
@@ -95,7 +106,7 @@ export function useActionAddRmCandidateToPo() {
 
             const items: PurchaseOrderItemInputDTO[] = existingItem
                 ? (detail.items ?? []).map(toRequestItem)
-                : [...(detail.items ?? []).map(toRequestItem), { rm_slug, ordered_qty: qty, manual_qty: qty, unit_price, allocations: [] }];
+                : [...(detail.items ?? []).map(toRequestItem), { rm_slug: input.rm_slug, ordered_qty: input.qty, manual_qty: input.qty, unit_price: input.unit_price, allocations: [] }];
 
             return replace.mutateAsync({
                 slug: draftRow.slug,

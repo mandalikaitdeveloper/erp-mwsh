@@ -1,4 +1,4 @@
-import { queryOptions } from "@tanstack/react-query";
+import { keepPreviousData, queryOptions } from "@tanstack/react-query";
 import type {
     QueryPurchaseOrderDTO,
     ResponsePurchaseOrderDTO,
@@ -19,6 +19,7 @@ export const poQueries = {
         queryOptions({
             queryKey: purchasePoKeys.list(query),
             queryFn: () => poService.list(query),
+            placeholderData: keepPreviousData,
         }),
     detail: (slug: string) =>
         queryOptions({

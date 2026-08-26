@@ -4,10 +4,9 @@ import { Link } from "@tanstack/react-router";
 import { Eye } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DataTable } from "@/components/ui/table/data";
+import { formatCurrencyAmount, formatIdr } from "@/lib/utils";
 import { PurchaseOrderStatusBadge } from "./po-status-badge";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
-
-const formatIDR = (n: number) => n.toLocaleString("id-ID");
 
 type Row = ResponsePurchaseOrderDTO;
 
@@ -87,9 +86,20 @@ export function PurchaseOrderListTable({
             cell: ({ row }) => <span className="font-mono text-sm font-bold text-info">{row.original.open_qty}</span>,
         },
         {
-            id: "total_amount_idr",
+            id: "total_amount",
             header: "Total",
-            cell: ({ row }) => <span className="font-mono text-sm font-bold text-foreground">{formatIDR(row.original.total_amount_idr)}</span>,
+            cell: ({ row }) => (
+                <div>
+                    <span className="font-mono text-sm font-bold text-foreground">
+                        {formatCurrencyAmount(row.original.total_amount, row.original.currency)}
+                    </span>
+                    {row.original.currency !== "IDR" && (
+                        <span className="block text-[10px] text-muted-foreground">
+                            {formatIdr(row.original.total_amount_idr)}
+                        </span>
+                    )}
+                </div>
+            ),
         },
         {
             id: "actions",

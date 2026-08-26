@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { useFieldArray, useForm } from "react-hook-form";
+import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
@@ -27,7 +27,7 @@ const cancelSchema = z.object({
     reason: z.string().trim().min(1, "Alasan wajib diisi"),
     cancellations: z.array(z.object({
         item_slug: z.string(),
-        cancel_qty: z.number().positive(),
+        cancel_qty: z.number().nonnegative(),
         allocation_cancellations: z.array(z.object({
             work_order_id: z.number(),
             cancel_qty: z.number().nonnegative(),
@@ -96,7 +96,6 @@ export function CancelDialog({
         defaultValues: buildDefaults(),
     });
 
-    useFieldArray({ control: form.control, name: "cancellations" });
     const cancellations = form.watch("cancellations") ?? [];
 
     useEffect(() => {
@@ -145,8 +144,13 @@ export function CancelDialog({
     };
 
     const submit = form.handleSubmit((values) => {
+        const cancellations = values.cancellations.filter((item) => item.cancel_qty > 0);
+        if (cancellations.length === 0) {
+            form.setError("root", { message: "Pilih minimal satu baris untuk dibatalkan" });
+            return;
+        }
         cancel.mutate(
-            { slug: po.slug, body: { expected_version: po.version, reason: values.reason, cancellations: values.cancellations } },
+            { slug: po.slug, body: { expected_version: po.version, reason: values.reason, cancellations } },
             {
                 onSuccess: () => onOpenChange(false),
                 onError: (error) => handleApiFormError(error, form.setError),
@@ -172,6 +176,11 @@ export function CancelDialog({
                         error={form.formState.errors.reason}
                         maxLength={500}
                     />
+                    {form.formState.errors.root && (
+                        <p role="alert" className="text-xs text-destructive">
+                            {form.formState.errors.root.message}
+                        </p>
+                    )}
 
                     {cancellations.map((field, index) => {
                         const err = form.formState.errors.cancellations?.[index];

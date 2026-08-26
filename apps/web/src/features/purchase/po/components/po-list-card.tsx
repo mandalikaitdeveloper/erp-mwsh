@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { Eye } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { CURRENCY_SYMBOL, formatCurrencyAmount, formatIdr } from "@/lib/utils";
 import { PurchaseOrderStatusBadge } from "./po-status-badge";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 
@@ -8,13 +9,18 @@ export function PurchaseOrderListCard({ po }: { po: ResponsePurchaseOrderDTO }) 
     return (
         <article className="rounded-md border border-border bg-card p-4 shadow-none">
             <div className="flex items-center justify-between gap-2">
-                <Link
-                    to="/purchase/po/$slug"
-                    params={{ slug: po.slug }}
-                    className="font-mono text-sm font-bold text-info hover:underline"
-                >
-                    {po.po_number ?? "Draft"}
-                </Link>
+                <div className="flex items-center gap-2">
+                    <Link
+                        to="/purchase/po/$slug"
+                        params={{ slug: po.slug }}
+                        className="font-mono text-sm font-bold text-info hover:underline"
+                    >
+                        {po.po_number ?? "Draft"}
+                    </Link>
+                    <span className="rounded-full border border-border bg-muted px-2 py-0.5 text-[9px] font-black uppercase text-muted-foreground">
+                        {CURRENCY_SYMBOL[po.currency]}
+                    </span>
+                </div>
                 <PurchaseOrderStatusBadge status={po.status} />
             </div>
             <p className="mt-1 text-sm font-bold text-foreground">{po.supplier.name}</p>
@@ -39,9 +45,16 @@ export function PurchaseOrderListCard({ po }: { po: ResponsePurchaseOrderDTO }) 
                 </div>
             </dl>
             <div className="mt-3 flex items-center justify-between gap-2 pt-3 border-t border-border">
-                <span className="font-mono text-sm font-bold text-foreground">
-                    {po.total_amount_idr.toLocaleString("id-ID")}
-                </span>
+                <div>
+                    <span className="font-mono text-sm font-bold text-foreground">
+                        {formatCurrencyAmount(po.total_amount, po.currency)}
+                    </span>
+                    {po.currency !== "IDR" && (
+                        <span className="block text-[10px] text-muted-foreground">
+                            {formatIdr(po.total_amount_idr)}
+                        </span>
+                    )}
+                </div>
                 <Link to="/purchase/po/$slug" params={{ slug: po.slug }}>
                     <Button
                         variant="outline"

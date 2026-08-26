@@ -1,10 +1,9 @@
 import { useMemo, useState } from "react";
 import { useSearch } from "@tanstack/react-router";
-import { Search, Plus, AlertTriangle, FileText } from "lucide-react";
+import { Plus, AlertTriangle, FileText } from "lucide-react";
 import { usePageTitle } from "@/components/providers/page-title";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
 import { usePurchaseOrderQuery, usePurchaseOrderTableState } from "../use.po";
 import { usePermissions } from "@/features/auth/use.permissions";
@@ -15,13 +14,13 @@ import { PurchaseOrderListCard } from "./po-list-card";
 import { PurchaseOrderFilters } from "./po-filters";
 import { PurchaseOrderDrawerButton } from "./form/po-editor-drawer";
 import { RmOrderCandidatesCard } from "../candidates/components/candidates-card";
-import type { PurchaseOrderListMode, PurchaseOrderTableState } from "../use.po";
+import type { PurchaseOrderListMode } from "../use.po";
 import type { QueryPurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 
-export { PurchaseOrderCreatePage } from "./po-create-lazy";
-export { PurchaseOrderDetailPage } from "./po-detail-lazy";
-export { PurchaseOrderEditPage } from "./po-edit-lazy";
+export { PurchaseOrderCreatePage } from "./po-create";
+export { PurchaseOrderDetailPage } from "./po-detail-page";
+export { PurchaseOrderEditPage } from "./po-edit";
 
 const LIST_COPY = {
     open: {
@@ -94,7 +93,7 @@ export function PurchaseOrderListPage({
         searchValues,
         onPatch: onPatchSearch,
     });
-    const { data, meta, isLoading, isError, isFetching, refetch } = usePurchaseOrderQuery(table.queryParams);
+    const { data, meta, isLoading, isError, refetch } = usePurchaseOrderQuery(table.queryParams);
     const { has } = usePermissions();
     const canCreate = has(PERMISSIONS.purchase.poCreate) && mode === "draft";
     const [createOpen, setCreateOpen] = useState(false);
@@ -128,7 +127,7 @@ export function PurchaseOrderListPage({
                     <PurchaseOrderFilters table={table} />
                 </CardHeader>
                 <CardContent className="border-t border-border p-6">
-                    {isLoading || isFetching ? (
+                    {isLoading && rows.length === 0 ? (
                         <PurchaseOrderListSkeleton />
                     ) : isError ? (
                         <PurchaseOrderListError onRetry={refetch} />
@@ -160,19 +159,3 @@ export function PurchaseOrderListPage({
 }
 
 export { PurchaseOrderStatusBadge };
-
-export function PurchaseOrderSearch({ table }: { table: PurchaseOrderTableState }) {
-    return (
-        <InputGroup>
-            <InputGroupAddon>
-                <Search className="h-4 w-4" aria-hidden />
-            </InputGroupAddon>
-            <InputGroupInput
-                placeholder="Cari nomor / RM..."
-                value={table.search}
-                onChange={(e) => table.setSearch(e.target.value)}
-                aria-label="Cari Purchase Order"
-            />
-        </InputGroup>
-    );
-}

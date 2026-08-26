@@ -33,6 +33,7 @@ const listRow = {
     item_count: 1,
     ordered_qty: 10,
     net_received_qty: 0,
+    missing_qty: 0,
     cancelled_qty: 0,
     open_qty: 10,
 };
@@ -63,6 +64,7 @@ const po = (overrides: Partial<typeof listRow> = {}) => ({
     item_count: 0,
     ordered_qty: 0,
     net_received_qty: 0,
+    missing_qty: 0,
     cancelled_qty: 0,
     open_qty: 0,
     items: [],
@@ -79,10 +81,10 @@ describe("purchasePoService", () => {
             items: [listRow], total: 1, page: 1, take: 25,
             query: { page: 1, take: 25 },
         } as never);
-        await poService.list({ page: 1, take: 25, open_only: true });
+        await poService.list({ page: 1, take: 25, status: "RECEIVED" });
         expect(apiFetchMock).toHaveBeenCalledWith(
             "/purchase/po",
-            expect.objectContaining({ searchParams: expect.any(Object) }),
+            expect.objectContaining({ searchParams: expect.objectContaining({ status: "RECEIVED" }) }),
         );
     });
 
@@ -104,7 +106,7 @@ describe("purchasePoService", () => {
             cancelled_by: null, cancelled_at: null, created_by: "a@test.local",
             updated_by: "a@test.local", created_at: "2026-08-11T00:00:00.000Z",
             updated_at: "2026-08-11T00:00:00.000Z",
-            item_count: 0, ordered_qty: 0, net_received_qty: 0,
+            item_count: 0, ordered_qty: 0, net_received_qty: 0, missing_qty: 0,
             cancelled_qty: 0, open_qty: 0,
             items: [], receipts: [], timeline: [],
         } as never);

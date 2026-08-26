@@ -95,4 +95,74 @@ describe("Purchase persistence", () => {
     `;
     expect(movementFk).toHaveLength(1);
   });
+
+  test("indexes every column the PO list filters and sorts on", async () => {
+    const rows = await prisma.$queryRaw<Array<{ indexname: string }>>`
+      SELECT indexname
+      FROM pg_indexes
+      WHERE tablename IN ('purchase_orders', 'purchase_order_items')
+        AND indexname IN (
+          'purchase_orders_total_amount_id_idx',
+          'purchase_orders_created_at_id_idx',
+          'purchase_order_items_rm_code_snapshot_trgm_idx',
+          'purchase_order_items_rm_name_snapshot_trgm_idx'
+        )
+      ORDER BY indexname
+    `;
+    expect(rows).toEqual([
+      { indexname: "purchase_order_items_rm_code_snapshot_trgm_idx" },
+      { indexname: "purchase_order_items_rm_name_snapshot_trgm_idx" },
+      { indexname: "purchase_orders_created_at_id_idx" },
+      { indexname: "purchase_orders_total_amount_id_idx" },
+    ]);
+    const redundant = await prisma.$queryRaw<Array<{ indexname: string }>>`
+      SELECT indexname
+      FROM pg_indexes
+      WHERE tablename = 'purchase_orders' AND indexname = 'purchase_orders_created_at_idx'
+    `;
+    expect(redundant).toEqual([]);
+  });
+
+  test("uses mixed-direction PO list indexes for default and total-desc sorts", async () => {
+    const indexes = await prisma.$queryRaw<Array<{ indexname: string; indexdef: string }>>`
+      SELECT indexname, indexdef
+      FROM pg_indexes
+      WHERE tablename = 'purchase_orders'
+        AND indexname IN ('purchase_orders_created_at_id_idx', 'purchase_orders_total_amount_id_idx')
+      ORDER BY indexname
+    `;
+
+    expect(indexes).toEqual([
+      {
+        indexname: "purchase_orders_created_at_id_idx",
+        indexdef: expect.stringContaining("created_at DESC, id"),
+      },
+      {
+        indexname: "purchase_orders_total_amount_id_idx",
+        indexdef: expect.stringContaining("total_amount DESC, id"),
+      },
+    ]);
+  });
+
+  test("permits a zero-priced free-sample PO item", async () => {
+    const rm = await prisma.rawMaterial.create({
+      data: {
+        id: "po-db-free-sample-rm", slug: "po-db-free-sample-rm",
+        name: "PO DB free sample RM", is_others: false, updated_by: "po-db@test.local",
+      },
+    });
+    const po = await prisma.purchaseOrder.create({ data: {
+      slug: `${PREFIX}free-sample`, supplier_id: supplierId, source: "MANUAL",
+      currency: "IDR", exchange_rate: 1, po_date: new Date("2026-08-11T00:00:00.000Z"),
+      total_amount: 0, total_amount_idr: 0, created_by: "po-db@test.local", updated_by: "po-db@test.local",
+    } });
+
+    const item = await prisma.purchaseOrderItem.create({ data: {
+      slug: `${PREFIX}free-sample-item`, po_id: po.id, rm_id: rm.id,
+      rm_name_snapshot: rm.name, ordered_qty: 1, manual_qty: 1, unit_price: 0,
+    } });
+    expect(item.unit_price.toNumber()).toBe(0);
+    await prisma.purchaseOrderItem.delete({ where: { id: item.id } });
+    await prisma.rawMaterial.delete({ where: { id: rm.id } });
+  });
 });

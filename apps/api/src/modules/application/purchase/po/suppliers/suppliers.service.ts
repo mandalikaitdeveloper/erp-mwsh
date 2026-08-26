@@ -1,6 +1,11 @@
 import prisma from "../../../../../config/prisma.js";
 import { NotFoundError } from "../../../../../lib/errors.js";
-import type { ResponsePurchaseRmSupplierCompareDTO } from "./suppliers.schema.js";
+import {
+  ResponsePurchaseRmSupplierCompareSchema,
+  type ResponsePurchaseRmSupplierCompareDTO,
+} from "./suppliers.schema.js";
+
+const MAX_SUPPLIER_COMPARISONS = 500; // ponytail: fixed capacity; add pagination when an RM has more than one comparison view.
 
 export const listSuppliersForRm = async (rmSlug: string): Promise<ResponsePurchaseRmSupplierCompareDTO> => {
   const rm = await prisma.rawMaterial.findFirst({
@@ -10,6 +15,7 @@ export const listSuppliersForRm = async (rmSlug: string): Promise<ResponsePurcha
       supplier_materials: {
         where: { supplier: { deleted_at: null } },
         orderBy: { unit_price: "asc" },
+        take: MAX_SUPPLIER_COMPARISONS,
         select: {
           unit_price: true,
           min_buy: true,
@@ -40,11 +46,11 @@ export const listSuppliersForRm = async (rmSlug: string): Promise<ResponsePurcha
     is_preferred: supplierMaterial.is_preferred,
   }));
 
-  return {
+  return ResponsePurchaseRmSupplierCompareSchema.parse({
     rm_slug: rm.slug,
     rm_code: rm.barcode,
     rm_name: rm.name,
     uom: rm.unit?.name ?? null,
     suppliers,
-  };
+  });
 };

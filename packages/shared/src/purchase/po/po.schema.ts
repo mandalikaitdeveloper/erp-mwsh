@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { zDate, zQueryNumber, zQueryBool } from "../../lib/boundary.js";
+import { zDate, zQueryNumber } from "../../lib/boundary.js";
 import {
   PurchaseOrderSource,
   PurchaseOrderStatus,
@@ -10,6 +10,20 @@ export const PurchaseQuantitySchema = z
   .number()
   .finite()
   .min(0.01)
+  .max(1_000_000_000)
+  .refine(
+    (value) => Math.abs(value * 100 - Math.round(value * 100)) < 1e-8,
+    "Maksimal 2 angka desimal",
+  );
+
+// Money/quantity fields that may legitimately be zero: a free-sample line has
+// unit_price 0, and a fully-allocated line has manual_qty 0. Same 2-decimal
+// precision rule as PurchaseQuantitySchema (columns are Decimal(18,2)), but
+// without its min(0.01) floor.
+const PurchaseNonnegativeDecimalSchema = z
+  .number()
+  .finite()
+  .min(0)
   .max(1_000_000_000)
   .refine(
     (value) => Math.abs(value * 100 - Math.round(value * 100)) < 1e-8,
@@ -31,8 +45,8 @@ const PurchaseOrderItemInputSchema = z.object({
   item_slug: z.string().trim().min(1).max(255).optional(),
   rm_slug: z.string().trim().min(1).max(255),
   ordered_qty: PurchaseQuantitySchema,
-  manual_qty: z.number().min(0).max(1_000_000_000),
-  unit_price: PurchaseQuantitySchema,
+  manual_qty: PurchaseNonnegativeDecimalSchema,
+  unit_price: PurchaseNonnegativeDecimalSchema,
   expected_delivery_date: zDate.nullable().optional(),
   notes: z.string().trim().max(1_000).nullable().optional(),
   override_reason: z.string().trim().min(1).max(500).nullable().optional(),
@@ -56,7 +70,24 @@ const PurchaseOrderCancellationSchema = z.object({
         cancel_qty: PurchaseQuantitySchema,
       }),
     )
-    .max(100),
+    .max(100)
+    // A repeated work_order_id would be validated twice against the same
+    // starting cancelled_qty, so both entries pass even when their sum exceeds
+    // the allocation, then collide as duplicate ids in one UPDATE ... FROM
+    // (VALUES ...) where Postgres applies an arbitrary single row.
+    .superRefine((allocations, ctx) => {
+      const seen = new Set<number>();
+      allocations.forEach((allocation, index) => {
+        if (seen.has(allocation.work_order_id)) {
+          ctx.addIssue({
+            code: "custom",
+            path: [index, "work_order_id"],
+            message: "Work Order tidak boleh duplikat dalam satu item",
+          });
+        }
+        seen.add(allocation.work_order_id);
+      });
+    }),
   manual_cancel_qty: z.number().finite().min(0).max(1_000_000_000),
 });
 
@@ -75,6 +106,22 @@ export const RequestPurchaseOrderSchema = z.object({
     .array(PurchaseOrderCancellationSchema)
     .min(1)
     .max(100)
+    // Same reason as allocation_cancellations: duplicate item_slug entries are
+    // each checked against the untouched cancelled_qty, so the accumulated
+    // over-cancel slips through and the batched UPDATE keeps only one row.
+    .superRefine((cancellations, ctx) => {
+      const seen = new Set<string>();
+      cancellations.forEach((cancellation, index) => {
+        if (seen.has(cancellation.item_slug)) {
+          ctx.addIssue({
+            code: "custom",
+            path: [index, "item_slug"],
+            message: "Item PO tidak boleh duplikat dalam satu pembatalan",
+          });
+        }
+        seen.add(cancellation.item_slug);
+      });
+    })
     .optional(),
 });
 export type RequestPurchaseOrderDTO = z.input<
@@ -88,7 +135,6 @@ export const QueryPurchaseOrderSchema = z.object({
   rm_slug: z.string().trim().min(1).max(255).optional(),
   po_month: zQueryNumber.pipe(z.number().int().min(1).max(12)).optional(),
   po_year: zQueryNumber.pipe(z.number().int().min(2000).max(2100)).optional(),
-  open_only: zQueryBool.optional(),
   page: zQueryNumber.pipe(z.number().int().positive()).default(1).optional(),
   take: zQueryNumber.pipe(z.number().int().positive().max(100)).default(25).optional(),
   sort_by: z
@@ -115,13 +161,15 @@ const PurchaseOrderItemResponseSchema = z.object({
   }),
   ordered_qty: z.number().positive(),
   net_received_qty: z.number().nonnegative(),
+  missing_qty: z.number().nonnegative(),
   cancelled_qty: z.number().nonnegative(),
   open_qty: z.number().nonnegative(),
   manual_qty: z.number().nonnegative(),
-  unit_price: z.number().positive(),
+  unit_price: z.number().nonnegative(),
   line_total: z.number().nonnegative(),
   line_total_idr: z.number().nonnegative(),
   expected_delivery_date: zDate.nullable(),
+  estimated_arrival_date: zDate.nullable(),
   notes: z.string().nullable(),
   override_reason: z.string().nullable(),
   allocations: z.array(
@@ -135,7 +183,7 @@ const PurchaseOrderItemResponseSchema = z.object({
       active_qty: z.number().nonnegative(),
     }),
   ),
-});
+}).strict();
 const PurchaseOrderTimelineEntrySchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("ORDERED"),
@@ -203,7 +251,8 @@ const PurchaseOrderReceiptSummarySchema = z.object({
         uom: z.string().nullable(),
       }),
       type: z.enum(PurchaseReceiptType),
-      qty: z.number().positive(),
+      qty: z.number().nonnegative(),
+      missing_qty: z.number().nonnegative(),
       over_receipt_reason: z.string().nullable(),
       reversal_reason: z.string().nullable(),
       reversal_of_item_slug: z.string().nullable(),
@@ -243,6 +292,7 @@ export const ResponsePurchaseOrderSchema = z.object({
   item_count: z.number().int().nonnegative(),
   ordered_qty: z.number().nonnegative(),
   net_received_qty: z.number().nonnegative(),
+  missing_qty: z.number().nonnegative(),
   cancelled_qty: z.number().nonnegative(),
   open_qty: z.number().nonnegative(),
   // Detail-only collections: the list endpoint omits them to keep its payload

@@ -61,6 +61,7 @@ const po: ResponsePurchaseOrderDTO = {
     item_count: 1,
     ordered_qty: 0,
     net_received_qty: 0,
+    missing_qty: 0,
     cancelled_qty: 0,
     open_qty: 0,
     items: [{
@@ -68,6 +69,7 @@ const po: ResponsePurchaseOrderDTO = {
         rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" },
         ordered_qty: 10,
         net_received_qty: 5,
+        missing_qty: 0,
         cancelled_qty: 0,
         open_qty: 5,
         manual_qty: 10,
@@ -75,6 +77,7 @@ const po: ResponsePurchaseOrderDTO = {
         line_total: 1000,
         line_total_idr: 1000,
         expected_delivery_date: null,
+        estimated_arrival_date: null,
         notes: null,
         override_reason: null,
         allocations: [],
@@ -97,7 +100,7 @@ describe("PO lifecycle dialogs", () => {
     test("order dialog submits expected_version", async () => {
         orderMock.mockResolvedValue({ slug: "po-a" });
         render(<OrderDialog open={open} onOpenChange={setOpen} slug="po-a" version={3} />, { wrapper });
-        fireEvent.click(screen.getByRole("button", { name: "Order" }));
+        fireEvent.click(screen.getByRole("button", { name: "Terbitkan" }));
         await waitFor(() => expect(orderMock).toHaveBeenCalledWith(
             "po-a",
             { expected_version: 3 },
@@ -112,10 +115,14 @@ describe("PO lifecycle dialogs", () => {
         expect(amendMock).not.toHaveBeenCalled();
     });
 
-    test("amend dialog submits the reason without an items key", async () => {
+    test("amend dialog exposes only reason and delivery date, then submits no notes", async () => {
         amendMock.mockResolvedValue({ slug: "po-a" });
         render(<AmendDialog open={open} onOpenChange={setOpen} slug="po-a" version={3} />, { wrapper });
-        fireEvent.change(screen.getByLabelText("Alasan"), { target: { value: "Tambah lead time" } });
+        expect(screen.getByLabelText("Alasan Perubahan")).toBeDefined();
+        expect(screen.getByLabelText("Perkiraan Pengiriman")).toBeDefined();
+        expect(screen.queryByLabelText(/catatan|notes/i)).toBeNull();
+        expect(screen.getByText(/gunakan cancel sisa untuk pengurangan/i)).toBeDefined();
+        fireEvent.change(screen.getByLabelText("Alasan Perubahan"), { target: { value: "Tambah lead time" } });
         fireEvent.click(screen.getByRole("button", { name: "Simpan Amend" }));
         await waitFor(() => expect(amendMock).toHaveBeenCalled());
 
@@ -124,9 +131,9 @@ describe("PO lifecycle dialogs", () => {
             expected_version: 3,
             reason: "Tambah lead time",
             expected_delivery_date: null,
-            notes: null,
         });
         expect("items" in body).toBe(false);
+        expect("notes" in body).toBe(false);
     });
 
     test("cancel dialog requires a reason", async () => {
@@ -155,6 +162,46 @@ describe("PO lifecycle dialogs", () => {
                 }],
             },
         ));
+    });
+
+    test("cancel dialog submits only selected lines", async () => {
+        cancelMock.mockResolvedValue({ slug: "po-a" });
+        const poWithTwoLines: ResponsePurchaseOrderDTO = {
+            ...po,
+            items: [
+                ...(po.items ?? []),
+                {
+                    ...(po.items ?? [])[0]!,
+                    slug: "item-2",
+                    rm: { slug: "rm-b", code: "RM-B", name: "RM B", uom: "KG" },
+                },
+            ],
+        };
+        render(<CancelDialog open={open} onOpenChange={setOpen} po={poWithTwoLines} />, { wrapper });
+        fireEvent.change(screen.getByLabelText("Alasan"), { target: { value: "Kurangi satu" } });
+        fireEvent.click(screen.getAllByRole("checkbox", { name: /batalkan sisa \(5\)/i })[0]!);
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Cancel" }));
+        await waitFor(() => expect(cancelMock).toHaveBeenCalledWith(
+            "po-a",
+            {
+                expected_version: 3,
+                reason: "Kurangi satu",
+                cancellations: [{
+                    item_slug: "item-1",
+                    cancel_qty: 5,
+                    allocation_cancellations: [],
+                    manual_cancel_qty: 5,
+                }],
+            },
+        ));
+    });
+
+    test("cancel dialog renders an accessible error when no line is selected", async () => {
+        render(<CancelDialog open={open} onOpenChange={setOpen} po={po} />, { wrapper });
+        fireEvent.change(screen.getByLabelText("Alasan"), { target: { value: "Tidak jadi" } });
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Cancel" }));
+        expect((await screen.findByRole("alert")).textContent).toMatch(/pilih minimal satu baris/i);
+        expect(cancelMock).not.toHaveBeenCalled();
     });
 
     test("cancel-all distributes allocation-first before spilling into manual", async () => {

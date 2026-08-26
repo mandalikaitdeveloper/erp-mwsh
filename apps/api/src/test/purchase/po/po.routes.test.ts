@@ -50,7 +50,7 @@ const endpointAuthCases = [
     { name: "replace", path: () => `/api/app/purchase/po/po-route-detail-a`, method: "PUT" as const, body: (s: string) => JSON.stringify({ supplier_slug: s, po_date: "2026-08-11", expected_version: 1, items: [{ rm_slug: RM_SLUG, ordered_qty: 50, manual_qty: 50, unit_price: 1000, allocations: [] }] }), denied: () => readToken },
     { name: "delete", path: () => `/api/app/purchase/po/po-route-detail-a`, method: "DELETE" as const, body: () => JSON.stringify({ expected_version: 1 }), denied: () => createToken },
     { name: "order", path: () => `/api/app/purchase/po/po-route-detail-a/order`, method: "PATCH" as const, body: () => JSON.stringify({ expected_version: 1 }), denied: () => createToken },
-    { name: "amend", path: () => `/api/app/purchase/po/po-route-detail-a/amend`, method: "PATCH" as const, body: () => JSON.stringify({ expected_version: 2, reason: "Tambah qty", items: [{ item_slug: "po-route-item-a", rm_slug: RM_SLUG, ordered_qty: 50, manual_qty: 50, unit_price: 1000, allocations: [] }] }), denied: () => createToken },
+    { name: "amend", path: () => `/api/app/purchase/po/po-route-detail-a/amend`, method: "PATCH" as const, body: () => JSON.stringify({ expected_version: 2, reason: "Ubah jadwal kirim" }), denied: () => createToken },
     { name: "cancel", path: () => `/api/app/purchase/po/po-route-detail-a/cancel`, method: "PATCH" as const, body: () => JSON.stringify({ expected_version: 2, reason: "Batal", cancellations: [{ item_slug: "po-route-item-a", cancel_qty: 10, allocation_cancellations: [], manual_cancel_qty: 10 }] }), denied: () => createToken },
     { name: "open-by-rm", path: () => `/api/app/purchase/po/open/by-rm/rm-open-route`, method: "GET" as const, denied: () => noPermToken },
 ] as const;
@@ -163,7 +163,7 @@ describe("purchase PO HTTP lifecycle", () => {
         return body.data as { slug: string; version: number; items: Array<{ slug: string; ordered_qty: number }> };
     }
 
-    test("create -> detail -> list -> order -> amend -> cancel", async () => {
+    test("create -> detail -> list -> order -> header-only amend -> cancel", async () => {
         const draft = await createDraft();
 
         const detailRes = await app.request(`/api/app/purchase/po/${draft.slug}`, { headers: auth(readToken) });
@@ -188,13 +188,14 @@ describe("purchase PO HTTP lifecycle", () => {
             headers: json(orderToken),
             body: JSON.stringify({
                 expected_version: ordered.version,
-                reason: "Tambah quantity",
-                items: [{ item_slug: draft.items[0]!.slug, rm_slug: RM_SLUG, ordered_qty: 50, manual_qty: 50, unit_price: 1000, allocations: [] }],
+                reason: "Ubah jadwal kirim",
+                expected_delivery_date: "2026-08-20",
             }),
         });
         expect(amendRes.status).toBe(200);
         const amended = (await amendRes.json()).data;
-        expect(amended.items[0]).toMatchObject({ ordered_qty: 50 });
+        expect(amended).toMatchObject({ expected_delivery_date: "2026-08-20T00:00:00.000Z", notes: null });
+        expect(amended.items[0]).toMatchObject({ ordered_qty: 40, unit_price: 1000 });
 
         const cancelRes = await app.request(`/api/app/purchase/po/${draft.slug}/cancel`, {
             method: "PATCH",
@@ -202,7 +203,7 @@ describe("purchase PO HTTP lifecycle", () => {
             body: JSON.stringify({
                 expected_version: amended.version,
                 reason: "Tidak jadi",
-                cancellations: [{ item_slug: draft.items[0]!.slug, cancel_qty: 50, allocation_cancellations: [], manual_cancel_qty: 50 }],
+                cancellations: [{ item_slug: draft.items[0]!.slug, cancel_qty: 40, allocation_cancellations: [], manual_cancel_qty: 40 }],
             }),
         });
         expect(cancelRes.status).toBe(200);
@@ -287,6 +288,22 @@ describe("purchase PO boundary and domain errors", () => {
             body: JSON.stringify({ supplier_slug: SUP_SLUG }),
         });
         expect(missingBody.status).toBe(400);
+    });
+
+    test("amend rejects notes, item, or supplier fields with 400", async () => {
+        const ordered = await createOrdered();
+        for (const body of [
+            { expected_version: ordered.version, reason: "Tidak boleh ubah catatan", notes: "Catatan baru" },
+            { expected_version: ordered.version, reason: "Tidak boleh ubah item", items: [] },
+            { expected_version: ordered.version, reason: "Tidak boleh ubah supplier", supplier_slug: "other-supplier" },
+        ]) {
+            const res = await app.request(`/api/app/purchase/po/${ordered.slug}/amend`, {
+                method: "PATCH",
+                headers: json(orderToken),
+                body: JSON.stringify(body),
+            });
+            expect(res.status).toBe(400);
+        }
     });
 
     test("cancellation distribution mismatch returns 422", async () => {

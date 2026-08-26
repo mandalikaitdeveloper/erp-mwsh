@@ -1,4 +1,5 @@
 import { useParams } from "@tanstack/react-router";
+import { Button } from "@/components/ui/button";
 import { usePurchaseOrderDetail } from "../use.po";
 import { PurchaseOrderDetail } from "./po-detail";
 
@@ -11,7 +12,9 @@ export function PurchaseOrderDetailPage() {
         return (
             <div className="flex flex-col items-start gap-3">
                 <p className="text-sm text-destructive">Gagal memuat PO.</p>
-                <button onClick={() => refetch()}>Coba lagi</button>
+                <Button variant="outline" size="sm" onClick={() => refetch()}>
+                    Coba lagi
+                </Button>
             </div>
         );
     }

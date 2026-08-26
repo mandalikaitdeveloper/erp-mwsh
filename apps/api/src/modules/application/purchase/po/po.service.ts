@@ -32,6 +32,8 @@ export type PurchaseOrderStatusActive = Extract<
 
 export const MAX_DOCUMENT_TOTAL = new Prisma.Decimal("90000000000000.00");
 
+const MS_PER_DAY = 86_400_000;
+
 export function derivePurchaseOrderSource(
     lines: ReadonlyArray<{
         ordered: Prisma.Decimal.Value;
@@ -57,6 +59,7 @@ export function derivePurchaseOrderStatus(
         ordered: Prisma.Decimal.Value;
         cancelled: Prisma.Decimal.Value;
         netReceived: Prisma.Decimal.Value;
+        missing: Prisma.Decimal.Value;
     }>,
 ): Exclude<PurchaseOrderStatus, "DRAFT"> {
     const totalNetReceived = lines.reduce(
@@ -74,7 +77,7 @@ export function derivePurchaseOrderStatus(
             line.cancelled,
         );
         const open = Prisma.Decimal.max(
-            effective.minus(line.netReceived),
+            effective.minus(line.netReceived).minus(line.missing),
             new Prisma.Decimal(0),
         );
         return open.equals(0);
@@ -130,7 +133,6 @@ export function assertPurchaseDecimalBounds(input: {
         unitPrice: Prisma.Decimal;
     }>;
     exchangeRate: Prisma.Decimal;
-    currency: PurchaseOrderCurrency;
 }): void {
     if (
         input.exchangeRate.lessThanOrEqualTo(0) ||
@@ -327,9 +329,11 @@ export type PurchaseOrderItemPayload = {
     manual_qty: Prisma.Decimal;
     unit_price: Prisma.Decimal;
     expected_delivery_date: Date | null;
+    lead_time: number | null;
     notes: string | null;
     override_reason: string | null;
     net_received_qty: Prisma.Decimal;
+    missing_qty: Prisma.Decimal;
     line_total: Prisma.Decimal;
     line_total_idr: Prisma.Decimal;
     open_qty: Prisma.Decimal;
@@ -342,6 +346,7 @@ export type ReceiptItemPayload = {
     rm: { slug: string; code: string | null; name: string; uom: string | null };
     type: "RECEIPT" | "REVERSAL";
     qty: Prisma.Decimal;
+    missing_qty: Prisma.Decimal;
     over_receipt_reason: string | null;
     reversal_reason: string | null;
     reversal_of_item_slug: string | null;
@@ -373,6 +378,7 @@ export type PurchaseOrderDetailPayload = {
     supplier: { slug: string; code: string; name: string };
     items: PurchaseOrderItemPayload[];
     receipts: ReceiptSummaryPayload[];
+    timeline: ResponsePurchaseOrderDTO["timeline"];
 };
 
 export type TimelinePayload = Array<{
@@ -402,6 +408,10 @@ export function mapPurchaseOrderDetail(
     );
     const netReceivedQty = payload.items.reduce(
         (sum, item) => sum.plus(item.net_received_qty),
+        zero,
+    );
+    const missingQty = payload.items.reduce(
+        (sum, item) => sum.plus(item.missing_qty),
         zero,
     );
     const openQty = payload.items.reduce(
@@ -441,6 +451,7 @@ export function mapPurchaseOrderDetail(
             },
             ordered_qty: toNumber(item.ordered_qty),
             net_received_qty: toNumber(item.net_received_qty),
+            missing_qty: toNumber(item.missing_qty),
             cancelled_qty: toNumber(item.cancelled_qty),
             open_qty: toNumber(item.open_qty),
             manual_qty: toNumber(item.manual_qty),
@@ -448,6 +459,10 @@ export function mapPurchaseOrderDetail(
             line_total: toNumber(item.line_total),
             line_total_idr: toNumber(item.line_total_idr),
             expected_delivery_date: toDate(item.expected_delivery_date),
+            estimated_arrival_date:
+                item.lead_time === null
+                    ? null
+                    : new Date(payload.po.po_date.getTime() + item.lead_time * MS_PER_DAY),
             notes: item.notes,
             override_reason: item.override_reason,
             allocations: item.allocations.map((allocation) => ({
@@ -475,6 +490,7 @@ export function mapPurchaseOrderDetail(
                 rm: item.rm,
                 type: item.type,
                 qty: toNumber(item.qty),
+                missing_qty: toNumber(item.missing_qty),
                 over_receipt_reason: item.over_receipt_reason,
                 reversal_reason: item.reversal_reason,
                 reversal_of_item_slug: item.reversal_of_item_slug,
@@ -484,10 +500,11 @@ export function mapPurchaseOrderDetail(
                 created_at: item.created_at,
             })),
         })),
-        timeline: [],
+        timeline: payload.timeline,
         item_count: payload.items.length,
         ordered_qty: toNumber(orderedQty),
         net_received_qty: toNumber(netReceivedQty),
+        missing_qty: toNumber(missingQty),
         cancelled_qty: toNumber(cancelledQty),
         open_qty: toNumber(openQty),
     };
@@ -520,6 +537,7 @@ export type PurchaseOrderListRowPayload = {
     item_count: number;
     ordered_qty: Prisma.Decimal;
     net_received_qty: Prisma.Decimal;
+    missing_qty: Prisma.Decimal;
     cancelled_qty: Prisma.Decimal;
     open_qty: Prisma.Decimal;
 };
@@ -527,7 +545,7 @@ export type PurchaseOrderListRowPayload = {
 export function mapPurchaseOrderListRow(
     row: PurchaseOrderListRowPayload,
 ): ResponsePurchaseOrderDTO {
-    return {
+    return ResponsePurchaseOrderSchema.parse({
         slug: row.slug,
         po_number: row.po_number,
         supplier: row.supplier,
@@ -553,9 +571,10 @@ export function mapPurchaseOrderListRow(
         item_count: row.item_count,
         ordered_qty: toNumber(row.ordered_qty),
         net_received_qty: toNumber(row.net_received_qty),
+        missing_qty: toNumber(row.missing_qty),
         cancelled_qty: toNumber(row.cancelled_qty),
         open_qty: toNumber(row.open_qty),
-    };
+    });
 }
 
 type OrderedBefore = { status: "DRAFT"; version: number };
@@ -588,11 +607,14 @@ export function mapPurchaseOrderTimeline(
             };
         }
         if (row.type === "AMENDED") {
+            if (!row.reason?.trim()) {
+                throw new ValidationError("Timeline AMENDED wajib memiliki alasan");
+            }
             const before = row.before as AmendPayload;
             const after = row.after as AmendPayload;
             return {
                 type: "AMENDED",
-                reason: row.reason ?? "",
+                reason: row.reason,
                 actor: row.created_by,
                 created_at: row.created_at,
                 before: {
@@ -609,9 +631,12 @@ export function mapPurchaseOrderTimeline(
         }
         const before = row.before as CancelledBody;
         const after = row.after as CancelledBody;
+        if (!row.reason?.trim()) {
+            throw new ValidationError("Timeline REMAINDER_CANCELLED wajib memiliki alasan");
+        }
         return {
             type: "REMAINDER_CANCELLED",
-            reason: row.reason ?? "",
+            reason: row.reason,
             actor: row.created_by,
             created_at: row.created_at,
             before: { version: before.version, status: before.status },
@@ -704,11 +729,12 @@ async function resolveDetail(slug: string): Promise<ResponsePurchaseOrderDTO> {
                         },
                     },
                     receipts: {
-                        select: { type: true, qty: true },
+                        select: { type: true, qty: true, missing_qty: true },
                     },
                 },
             },
             receipts: {
+                orderBy: { created_at: "asc" },
                 include: {
                     warehouse: { select: { slug: true, name: true } },
                     items: {
@@ -741,6 +767,16 @@ async function resolveDetail(slug: string): Promise<ResponsePurchaseOrderDTO> {
     });
     if (!po) throw new NotFoundError("Purchase Order tidak ditemukan");
 
+    const supplierMaterials = await prisma.supplierMaterial.findMany({
+        where: {
+            supplier_id: po.supplier_id,
+            raw_material_id: { in: po.items.map((item) => item.rm_id) },
+        },
+        select: { raw_material_id: true, lead_time: true },
+    });
+    const leadTimeByRmId = new Map(
+        supplierMaterials.map((material) => [material.raw_material_id, material.lead_time]),
+    );
     const exchangeRate = new Prisma.Decimal(po.exchange_rate);
     const detailItems: PurchaseOrderItemPayload[] = po.items.map((item) => {
         const netReceivedQty = item.receipts.reduce(
@@ -752,9 +788,18 @@ async function resolveDetail(slug: string): Promise<ResponsePurchaseOrderDTO> {
                 ),
             new Prisma.Decimal(0),
         );
+        const missingQty = item.receipts.reduce(
+            (sum, receiptItem) =>
+                sum.plus(
+                    receiptItem.type === "RECEIPT"
+                        ? receiptItem.missing_qty
+                        : receiptItem.missing_qty.neg(),
+                ),
+            new Prisma.Decimal(0),
+        );
         const orderedQty = item.ordered_qty;
         const openQty = Prisma.Decimal.max(
-            orderedQty.minus(item.cancelled_qty).minus(netReceivedQty),
+            orderedQty.minus(item.cancelled_qty).minus(netReceivedQty).minus(missingQty),
             new Prisma.Decimal(0),
         );
         return {
@@ -768,9 +813,11 @@ async function resolveDetail(slug: string): Promise<ResponsePurchaseOrderDTO> {
             manual_qty: item.manual_qty,
             unit_price: item.unit_price,
             expected_delivery_date: item.expected_delivery_date,
+            lead_time: leadTimeByRmId.get(item.rm_id) ?? null,
             notes: item.notes,
             override_reason: item.override_reason,
             net_received_qty: netReceivedQty,
+            missing_qty: missingQty,
             line_total: orderedQty.mul(item.unit_price),
             line_total_idr: orderedQty.mul(item.unit_price).mul(exchangeRate),
             open_qty: openQty,
@@ -801,12 +848,13 @@ async function resolveDetail(slug: string): Promise<ResponsePurchaseOrderDTO> {
                 },
                 type: item.type,
                 qty: item.qty,
+                missing_qty: item.missing_qty,
                 over_receipt_reason: item.over_receipt_reason,
                 reversal_reason: item.reversal_reason,
                 reversal_of_item_slug: item.reversal_of?.slug ?? null,
                 reversed_by_item_slug: item.reversed_by?.slug ?? null,
                 is_reversible:
-                    item.type === "RECEIPT" && item.reversed_by === null,
+                    item.type === "RECEIPT" && item.qty.gt(0) && item.reversed_by === null,
                 created_by: item.created_by,
                 created_at: item.created_at,
             }));
@@ -832,13 +880,21 @@ async function resolveDetail(slug: string): Promise<ResponsePurchaseOrderDTO> {
         supplier: po.supplier,
         items: detailItems,
         receipts: receiptSummaries,
+        timeline: mapPurchaseOrderTimeline(po.changes),
     };
-    const result = mapPurchaseOrderDetail(payload);
-    return { ...result, timeline: mapPurchaseOrderTimeline(po.changes) };
+    return mapPurchaseOrderDetail(payload);
 }
 
 export const detail = async (slug: string): Promise<ResponsePurchaseOrderDTO> =>
     resolveDetail(slug);
+
+type PurchaseOrderListAggregateRow = {
+    po_id: string;
+    ordered_qty: Prisma.Decimal;
+    cancelled_qty: Prisma.Decimal;
+    net_received_qty: Prisma.Decimal;
+    missing_qty: Prisma.Decimal;
+};
 
 export const list = async (
     query: QueryPurchaseOrderDTO,
@@ -848,17 +904,13 @@ export const list = async (
     const page = Number(query.page ?? 1);
     const take = Number(query.take ?? 25);
     const { skip, take: limit } = GetPagination(page, take);
-    const openOnly = Boolean(query.open_only);
     const poMonth =
         query.po_month !== undefined ? Number(query.po_month) : undefined;
     const poYear =
         query.po_year !== undefined ? Number(query.po_year) : undefined;
 
     const where: Prisma.PurchaseOrderWhereInput = {
-        ...(openOnly
-            ? { status: { in: ["ORDERED", "PARTIALLY_RECEIVED"] as const } }
-            : {}),
-        ...(query.status ? { status: query.status } : {}),
+        status: query.status ?? { not: "DRAFT" },
         ...(query.supplier_slug
             ? { supplier: { slug: query.supplier_slug } }
             : {}),
@@ -942,37 +994,53 @@ export const list = async (
             include: {
                 supplier: { select: { slug: true, code: true, name: true } },
                 items: {
-                    include: {
-                        receipts: { select: { type: true, qty: true } },
-                    },
+                    select: { id: true },
                 },
             },
         }),
         prisma.purchaseOrder.count({ where }),
     ]);
 
+    const aggregates = rows.length === 0
+        ? []
+        : await prisma.$queryRaw<PurchaseOrderListAggregateRow[]>(Prisma.sql`
+            WITH receipt_totals AS (
+                SELECT
+                    pri.po_item_id,
+                    SUM(
+                        CASE
+                            WHEN pri.type = 'RECEIPT' THEN pri.qty
+                            WHEN pri.type = 'REVERSAL' THEN -pri.qty
+                            ELSE 0
+                        END
+                    ) AS net_received_qty
+                    ,SUM(CASE WHEN pri.type = 'RECEIPT' THEN pri.missing_qty WHEN pri.type = 'REVERSAL' THEN -pri.missing_qty ELSE 0 END) AS missing_qty
+                FROM purchase_receipt_items AS pri
+                JOIN purchase_order_items AS poi ON poi.id = pri.po_item_id
+                WHERE poi.po_id IN (${Prisma.join(rows.map((row) => row.id))})
+                GROUP BY pri.po_item_id
+            )
+            SELECT
+                poi.po_id,
+                COALESCE(SUM(poi.ordered_qty), 0) AS ordered_qty,
+                COALESCE(SUM(poi.cancelled_qty), 0) AS cancelled_qty,
+                COALESCE(SUM(rt.net_received_qty), 0) AS net_received_qty,
+                COALESCE(SUM(rt.missing_qty), 0) AS missing_qty
+            FROM purchase_order_items AS poi
+            LEFT JOIN receipt_totals AS rt ON rt.po_item_id = poi.id
+            WHERE poi.po_id IN (${Prisma.join(rows.map((row) => row.id))})
+            GROUP BY poi.po_id
+        `);
+    const aggregateByPoId = new Map(aggregates.map((aggregate) => [aggregate.po_id, aggregate]));
+
     const items = rows.map((row) => {
-        const orderedQty = row.items.reduce(
-            (sum, item) => sum.plus(item.ordered_qty),
-            new Prisma.Decimal(0),
-        );
-        const cancelledQty = row.items.reduce(
-            (sum, item) => sum.plus(item.cancelled_qty),
-            new Prisma.Decimal(0),
-        );
-        const netReceivedQty = row.items.reduce(
-            (sum, item) =>
-                sum.plus(
-                    item.receipts.reduce(
-                        (s, r) =>
-                            s.plus(r.type === "RECEIPT" ? r.qty : r.qty.neg()),
-                        new Prisma.Decimal(0),
-                    ),
-                ),
-            new Prisma.Decimal(0),
-        );
+        const aggregate = aggregateByPoId.get(row.id);
+        const orderedQty = aggregate?.ordered_qty ?? new Prisma.Decimal(0);
+        const cancelledQty = aggregate?.cancelled_qty ?? new Prisma.Decimal(0);
+        const netReceivedQty = aggregate?.net_received_qty ?? new Prisma.Decimal(0);
+        const missingQty = aggregate?.missing_qty ?? new Prisma.Decimal(0);
         const openQty = Prisma.Decimal.max(
-            orderedQty.minus(cancelledQty).minus(netReceivedQty),
+            orderedQty.minus(cancelledQty).minus(netReceivedQty).minus(missingQty),
             new Prisma.Decimal(0),
         );
         return mapPurchaseOrderListRow({
@@ -1001,6 +1069,7 @@ export const list = async (
             item_count: row.items.length,
             ordered_qty: orderedQty,
             net_received_qty: netReceivedQty,
+            missing_qty: missingQty,
             cancelled_qty: cancelledQty,
             open_qty: openQty,
         });
@@ -1025,17 +1094,16 @@ async function fetchReservedByWorkOrder(
         JOIN "purchase_order_items" poi ON poi.id = a.po_item_id
         JOIN "purchase_orders" po ON po.id = poi.po_id
         WHERE a.work_order_id IN (${Prisma.join(ids)})
-          AND po.status <> 'CANCELLED'
+          AND po.status IN ('DRAFT', 'ORDERED', 'PARTIALLY_RECEIVED')
           ${excludePoId ? Prisma.sql`AND poi.po_id <> ${excludePoId}` : Prisma.sql``}
         GROUP BY a.work_order_id
     `);
     return new Map(rows.map((row) => [row.work_order_id, row.total]));
 }
 
-async function validateDraftItems(
+function validateDraftItems(
     body: PurchaseOrderDraftInput,
     ctx: {
-        supplier: { id: number; currency: Currency };
         rmsBySlug: Map<
             string,
             {
@@ -1048,8 +1116,7 @@ async function validateDraftItems(
         pricesByRmId: Map<string, Prisma.Decimal>;
     },
     workOrderInfos: Map<number, { rm_id: string; quantity: Prisma.Decimal }>,
-): Promise<
-    Array<{
+): Array<{
         rm: {
             id: string;
             barcode: string | null;
@@ -1066,7 +1133,7 @@ async function validateDraftItems(
             work_order_id: number;
             allocated_qty: Prisma.Decimal;
         }>;
-    }>
+    }
 > {
     return body.items.map((item) => {
         const rm = ctx.rmsBySlug.get(item.rm_slug);
@@ -1184,17 +1251,22 @@ async function collectWorkOrders(
     );
 }
 
-type ValidatedDraftItem = Awaited<
-    ReturnType<typeof validateDraftItems>
->[number];
+type ValidatedDraftItem = ReturnType<typeof validateDraftItems>[number];
 
 async function assertNoActivePoLineForRm(
     tx: Prisma.TransactionClient,
     rmIds: readonly string[],
+    poDate: Date,
     excludePoId?: string,
 ): Promise<void> {
     const ids = [...new Set(rmIds)];
     if (ids.length === 0) return;
+    const periodStart = new Date(
+        Date.UTC(poDate.getUTCFullYear(), poDate.getUTCMonth(), 1),
+    );
+    const periodEnd = new Date(
+        Date.UTC(poDate.getUTCFullYear(), poDate.getUTCMonth() + 1, 1),
+    );
 
     await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
         SELECT id
@@ -1207,7 +1279,8 @@ async function assertNoActivePoLineForRm(
         where: {
             rm_id: { in: ids },
             po: {
-                status: { not: "CANCELLED" },
+                status: { in: ["DRAFT", "ORDERED", "PARTIALLY_RECEIVED"] },
+                po_date: { gte: periodStart, lt: periodEnd },
                 ...(excludePoId ? { id: { not: excludePoId } } : {}),
             },
         },
@@ -1291,7 +1364,6 @@ export const createDraft = async (
             unitPrice: new Prisma.Decimal(item.unit_price),
         })),
         exchangeRate,
-        currency,
     });
 
     const poSlug = makeSlug("po");
@@ -1299,12 +1371,13 @@ export const createDraft = async (
         const workOrderInfos = await collectWorkOrders(tx, body.items);
         const validated = await validateDraftItems(
             body,
-            { supplier, rmsBySlug, pricesByRmId },
+            { rmsBySlug, pricesByRmId },
             workOrderInfos,
         );
         await assertNoActivePoLineForRm(
             tx,
             validated.map((item) => item.rm.id),
+            body.po_date,
         );
 
         const workOrderIds = [...workOrderInfos.keys()];
@@ -1396,6 +1469,26 @@ export const orderPurchaseOrder = async (
         }
 
         const items = await lockPurchaseOrderItems(tx, po.id);
+        const activeSupplierRows = await tx.$queryRaw<Array<{ id: number }>>(
+            Prisma.sql`
+                SELECT id FROM "suppliers"
+                WHERE id = ${po.supplier_id} AND deleted_at IS NULL
+                FOR UPDATE
+            `,
+        );
+        if (activeSupplierRows.length !== 1) {
+            throw new ValidationError("Supplier tidak ditemukan atau tidak aktif");
+        }
+        const rmIds = [...new Set(items.map((item) => item.rm_id))].sort();
+        const activeRmRows = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+            SELECT id FROM "raw_materials"
+            WHERE id IN (${Prisma.join(rmIds)}) AND deleted_at IS NULL
+            ORDER BY id
+            FOR UPDATE
+        `);
+        if (activeRmRows.length !== rmIds.length) {
+            throw new ValidationError("Raw Material tidak ditemukan atau tidak aktif");
+        }
         const allocations = await tx.pOWorkOrderAllocation.findMany({
             where: { po_item: { po_id: po.id } },
         });
@@ -1432,7 +1525,6 @@ export const orderPurchaseOrder = async (
                 unitPrice: item.unit_price,
             })),
             exchangeRate: po.exchange_rate,
-            currency: po.currency,
         });
 
         const workOrderIds = [
@@ -1517,32 +1609,12 @@ export const orderPurchaseOrder = async (
     return resolveDetail(resultSlug);
 };
 
-export type PurchaseOrderAmendInput = {
-    expected_version: number;
-    reason: string;
-    supplier_slug?: string;
-    exchange_rate?: number;
-    exchange_rate_date?: Date | null;
-    expected_delivery_date?: Date | null;
-    notes?: string | null;
-    items: Array<{
-        item_slug: string;
-        ordered_qty: number;
-        manual_qty: number;
-        unit_price: number;
-        expected_delivery_date?: Date | null;
-        notes?: string | null;
-        override_reason?: string | null;
-        allocations: Array<{ work_order_id: number; allocated_qty: number }>;
-    }>;
-};
-
-async function loadNetReceivedByItem(
+async function loadCoverageByItem(
     tx: Prisma.TransactionClient,
     poId: string,
-): Promise<Map<string, Prisma.Decimal>> {
+): Promise<Map<string, { netReceived: Prisma.Decimal; missing: Prisma.Decimal }>> {
     const rows = await tx.$queryRaw<
-        Array<{ po_item_id: string; net: Prisma.Decimal }>
+        Array<{ po_item_id: string; net: Prisma.Decimal; missing: Prisma.Decimal }>
     >(Prisma.sql`
         SELECT r.po_item_id, COALESCE(SUM(
             CASE
@@ -1550,35 +1622,28 @@ async function loadNetReceivedByItem(
                 WHEN r.type = 'REVERSAL' THEN -r.qty
                 ELSE 0
             END
-        ), 0) AS net
+        ), 0) AS net,
+        COALESCE(SUM(CASE WHEN r.type = 'RECEIPT' THEN r.missing_qty WHEN r.type = 'REVERSAL' THEN -r.missing_qty ELSE 0 END), 0) AS missing
         FROM "purchase_receipt_items" r
         JOIN "purchase_order_items" poi ON poi.id = r.po_item_id
         WHERE poi.po_id = ${poId}
         GROUP BY r.po_item_id
     `);
-    return new Map(rows.map((row) => [row.po_item_id, row.net]));
+    return new Map(rows.map((row) => [row.po_item_id, { netReceived: row.net, missing: row.missing }]));
 }
 
 export const amendPurchaseOrder = async (
     slug: string,
-    body: PurchaseOrderAmendInput,
+    body: Required<Pick<RequestPurchaseOrderDTO, "expected_version" | "reason">>
+        & Pick<RequestPurchaseOrderDTO, "expected_delivery_date">,
     actorEmail: string,
 ): Promise<ResponsePurchaseOrderDTO> => {
     if (!body.reason.trim())
         throw new ValidationError("Alasan amend wajib diisi");
 
-    let targetSupplier: { id: number; currency: Currency } | undefined;
-    if (body.supplier_slug) {
-        const s = await prisma.supplier.findFirst({
-            where: { slug: body.supplier_slug, deleted_at: null },
-        });
-        if (!s) throw new NotFoundError("Supplier tidak ditemukan");
-        targetSupplier = { id: s.id, currency: s.currency as Currency };
-    }
-
     const resultSlug = await prisma.$transaction(async (tx) => {
         const po = await lockPurchaseOrder(tx, slug);
-        if (po.status === "DRAFT" || po.status === "CANCELLED") {
+        if (po.status !== "ORDERED" && po.status !== "PARTIALLY_RECEIVED") {
             throw new ValidationError(
                 "Purchase Order tidak dapat di-amend pada status ini",
             );
@@ -1590,177 +1655,10 @@ export const amendPurchaseOrder = async (
             );
         }
 
-        const netByItem = await loadNetReceivedByItem(tx, po.id);
-        const totalNetReceived = [...netByItem.values()].reduce(
-            (s, v) => s.plus(v),
-            new Prisma.Decimal(0),
-        );
-        if (
-            totalNetReceived.greaterThan(0) &&
-            targetSupplier &&
-            targetSupplier.id !== po.supplier_id
-        ) {
-            throw new ValidationError(
-                "Supplier/currency tidak dapat diubah karena sudah ada penerimaan",
-            );
-        }
-
-        const existingItems = await lockPurchaseOrderItems(tx, po.id);
-        const existingBySlug = new Map(
-            existingItems.map((item) => [item.slug, item]),
-        );
-
-        const revised = body.items.map((item) => {
-            const found = item.item_slug
-                ? existingBySlug.get(item.item_slug)
-                : undefined;
-            if (!found)
-                throw new NotFoundError(
-                    `Item Purchase Order tidak ditemukan: ${item.item_slug}`,
-                );
-
-            const orderedQty = new Prisma.Decimal(item.ordered_qty);
-            if (orderedQty.lessThan(found.ordered_qty)) {
-                throw new ValidationError(
-                    `Quantity item tidak boleh berkurang (${item.item_slug})`,
-                );
-            }
-            const netReceived =
-                netByItem.get(found.id) ?? new Prisma.Decimal(0);
-            if (orderedQty.lessThan(netReceived)) {
-                throw new ValidationError(
-                    `Quantity item tidak boleh kurang dari yang sudah diterima`,
-                );
-            }
-            const manualQty = new Prisma.Decimal(item.manual_qty);
-            const allocatedQty = (item.allocations ?? []).reduce(
-                (sum, a) => sum.plus(a.allocated_qty),
-                new Prisma.Decimal(0),
-            );
-            if (!orderedQty.equals(manualQty.plus(allocatedQty))) {
-                throw new ValidationError(
-                    `Quantity item ${item.item_slug} tidak sama dengan total alokasi + manual`,
-                );
-            }
-            return {
-                existing: found,
-                orderedQty,
-                manualQty,
-                unitPrice: new Prisma.Decimal(item.unit_price),
-                overrideReason: item.override_reason ?? null,
-                expectedDeliveryDate: item.expected_delivery_date
-                    ? new Date(item.expected_delivery_date)
-                    : null,
-                notes: item.notes ?? null,
-                allocations: (item.allocations ?? []).map((a) => ({
-                    work_order_id: a.work_order_id,
-                    allocated_qty: new Prisma.Decimal(a.allocated_qty),
-                })),
-            };
-        });
-
-        const currency = targetSupplier?.currency ?? po.currency;
-        const { exchangeRate, exchangeRateDate } = resolvePurchaseExchangeRate({
-            currency,
-            clientExchangeRate: body.exchange_rate,
-            clientExchangeRateDate: body.exchange_rate_date ?? null,
-            // Only carry the PO's committed rate forward when the supplier
-            // (and therefore currency) is not changing in this amend.
-            fallback: targetSupplier
-                ? undefined
-                : {
-                      exchangeRate: po.exchange_rate,
-                      exchangeRateDate: po.exchange_rate_date,
-                  },
-        });
-        assertPurchaseDecimalBounds({
-            lines: revised.map((item) => ({
-                orderedQty: item.orderedQty,
-                unitPrice: item.unitPrice,
-            })),
-            exchangeRate,
-            currency,
-        });
-        const totals = calculatePurchaseOrderTotals(
-            revised.map((item) => ({
-                orderedQty: item.orderedQty,
-                unitPrice: item.unitPrice,
-            })),
-            exchangeRate,
-        );
-
-        const workOrderIds = [
-            ...new Set(
-                revised.flatMap((item) =>
-                    item.allocations.map((a) => a.work_order_id),
-                ),
-            ),
-        ];
-        if (workOrderIds.length > 0) {
-            const lockedWorkOrders = await lockWorkOrders(tx, workOrderIds);
-            const reserved = await fetchReservedByWorkOrder(
-                tx,
-                workOrderIds,
-                po.id,
-            );
-            for (const wo of lockedWorkOrders) {
-                const newAlloc = revised
-                    .flatMap((item) => item.allocations)
-                    .filter((a) => a.work_order_id === wo.id)
-                    .reduce(
-                        (sum, a) => sum.plus(a.allocated_qty),
-                        new Prisma.Decimal(0),
-                    );
-                const otherReserved =
-                    reserved.get(wo.id) ?? new Prisma.Decimal(0);
-                if (newAlloc.plus(otherReserved).greaterThan(wo.quantity)) {
-                    throw new ConflictError(
-                        "Jumlah alokasi melebihi Work Order yang disetujui",
-                        "WORK_ORDER_ALLOCATION_OVERFLOW",
-                    );
-                }
-            }
-        }
-
-        const source = derivePurchaseOrderSource(
-            revised.map((item) => ({
-                ordered: item.orderedQty.toFixed(),
-                allocated: item.allocations
-                    .reduce(
-                        (sum, a) => sum.plus(a.allocated_qty),
-                        new Prisma.Decimal(0),
-                    )
-                    .toFixed(),
-            })),
-        );
-        // Spec §8.3: status is re-derived after every ordered-PO mutation,
-        // including amend — an amend that increases ordered quantity beyond
-        // net-received must reopen a RECEIVED PO back to PARTIALLY_RECEIVED/ORDERED.
-        const status = derivePurchaseOrderStatus(
-            revised.map((item) => ({
-                ordered: item.orderedQty.toFixed(),
-                cancelled: item.existing.cancelled_qty.toFixed(),
-                netReceived: (
-                    netByItem.get(item.existing.id) ?? new Prisma.Decimal(0)
-                ).toFixed(),
-            })),
-        );
-
         const updated = await tx.purchaseOrder.updateMany({
             where: { id: po.id, version: po.version },
             data: {
-                supplier_id: targetSupplier?.id ?? po.supplier_id,
-                currency,
-                exchange_rate: exchangeRate,
-                exchange_rate_date: exchangeRateDate,
-                expected_delivery_date: body.expected_delivery_date
-                    ? new Date(body.expected_delivery_date)
-                    : po.expected_delivery_date,
-                notes: body.notes ?? po.notes,
-                source,
-                status,
-                total_amount: totals.totalAmount,
-                total_amount_idr: totals.totalAmountIdr,
+                expected_delivery_date: body.expected_delivery_date,
                 version: po.version + 1,
                 updated_by: actorEmail,
             },
@@ -1771,49 +1669,6 @@ export const amendPurchaseOrder = async (
                 "STALE_PURCHASE_ORDER_VERSION",
             );
 
-        // Batched item update (no Prisma await inside item loop): one
-        // UPDATE ... FROM (VALUES ...) for every revised line at once.
-        const itemUpdateRows = revised.map(
-            (item) => Prisma.sql`(
-            ${item.existing.id}::text,
-            ${item.orderedQty.toFixed(2)}::numeric,
-            ${item.manualQty.toFixed(2)}::numeric,
-            ${item.unitPrice.toFixed(2)}::numeric,
-            ${item.expectedDeliveryDate}::date,
-            ${item.notes}::text,
-            ${item.overrideReason}::text
-        )`,
-        );
-        await tx.$executeRaw(Prisma.sql`
-            UPDATE "purchase_order_items" AS poi
-            SET ordered_qty = v.ordered_qty,
-                manual_qty = v.manual_qty,
-                unit_price = v.unit_price,
-                expected_delivery_date = v.expected_delivery_date,
-                notes = v.notes,
-                override_reason = v.override_reason,
-                updated_at = NOW()
-            FROM (VALUES ${Prisma.join(itemUpdateRows)}) AS v(id, ordered_qty, manual_qty, unit_price, expected_delivery_date, notes, override_reason)
-            WHERE poi.id = v.id AND poi.po_id = ${po.id}
-        `);
-
-        const revisedItemIds = revised.map((item) => item.existing.id);
-        await tx.pOWorkOrderAllocation.deleteMany({
-            where: { po_item_id: { in: revisedItemIds } },
-        });
-        const allocationRows = revised.flatMap((item) =>
-            item.allocations.map((a) => ({
-                id: makeSlug("poa"),
-                work_order_id: a.work_order_id,
-                po_item_id: item.existing.id,
-                allocated_qty: a.allocated_qty,
-                created_by: actorEmail,
-            })),
-        );
-        if (allocationRows.length > 0) {
-            await tx.pOWorkOrderAllocation.createMany({ data: allocationRows });
-        }
-
         await tx.purchaseOrderChange.create({
             data: {
                 po_id: po.id,
@@ -1821,13 +1676,13 @@ export const amendPurchaseOrder = async (
                 reason: body.reason,
                 before: {
                     version: po.version,
-                    total_amount: toNumberOr0(po.total_amount),
-                    total_amount_idr: toNumberOr0(po.total_amount_idr),
+                    total_amount: Number(po.total_amount),
+                    total_amount_idr: Number(po.total_amount_idr),
                 },
                 after: {
                     version: po.version + 1,
-                    total_amount: toNumberOr0(totals.totalAmount),
-                    total_amount_idr: toNumberOr0(totals.totalAmountIdr),
+                    total_amount: Number(po.total_amount),
+                    total_amount_idr: Number(po.total_amount_idr),
                 },
                 created_by: actorEmail,
             },
@@ -1837,9 +1692,6 @@ export const amendPurchaseOrder = async (
     });
     return resolveDetail(resultSlug);
 };
-
-const toNumberOr0 = (value: Prisma.Decimal): number =>
-    Number(value.toFixed() ?? 0);
 
 export type CancelInput = {
     expected_version: number;
@@ -1879,7 +1731,7 @@ export const cancelPurchaseOrder = async (
 
         const items = await lockPurchaseOrderItems(tx, po.id);
         const itemsBySlug = new Map(items.map((item) => [item.slug, item]));
-        const netByItem = await loadNetReceivedByItem(tx, po.id);
+        const coverageByItem = await loadCoverageByItem(tx, po.id);
         const allocations = await tx.pOWorkOrderAllocation.findMany({
             where: { po_item: { po_id: po.id } },
         });
@@ -1925,10 +1777,11 @@ export const cancelPurchaseOrder = async (
                 ),
             });
 
-            const netReceived = netByItem.get(item.id) ?? new Prisma.Decimal(0);
+            const netReceived = coverageByItem.get(item.id)?.netReceived ?? new Prisma.Decimal(0);
+            const missingQty = coverageByItem.get(item.id)?.missing ?? new Prisma.Decimal(0);
             const effectiveOrdered = item.ordered_qty.minus(item.cancelled_qty);
             const outstanding = Prisma.Decimal.max(
-                effectiveOrdered.minus(netReceived),
+                effectiveOrdered.minus(netReceived).minus(missingQty),
                 new Prisma.Decimal(0),
             );
             if (
@@ -2013,8 +1866,9 @@ export const cancelPurchaseOrder = async (
                     )
                     .toFixed(),
                 netReceived: (
-                    netByItem.get(item.id) ?? new Prisma.Decimal(0)
+                    coverageByItem.get(item.id)?.netReceived ?? new Prisma.Decimal(0)
                 ).toFixed(),
+                missing: (coverageByItem.get(item.id)?.missing ?? new Prisma.Decimal(0)).toFixed(),
             })),
         );
 
@@ -2070,7 +1924,6 @@ export const replaceDraft = async (
             unitPrice: new Prisma.Decimal(item.unit_price),
         })),
         exchangeRate,
-        currency,
     });
 
     return prisma
@@ -2092,12 +1945,13 @@ export const replaceDraft = async (
             const workOrderInfos = await collectWorkOrders(tx, body.items);
             const validated = await validateDraftItems(
                 body,
-                { supplier, rmsBySlug, pricesByRmId },
+                { rmsBySlug, pricesByRmId },
                 workOrderInfos,
             );
             await assertNoActivePoLineForRm(
                 tx,
                 validated.map((item) => item.rm.id),
+                body.po_date,
                 po.id,
             );
             const workOrderIds = [...workOrderInfos.keys()];

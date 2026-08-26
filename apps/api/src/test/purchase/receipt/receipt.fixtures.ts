@@ -33,7 +33,9 @@ export const cleanupReceiptFixtures = async (): Promise<void> => {
         where: { receipt_id: { in: receiptIds } },
         select: { stock_movement_id: true },
       });
-  const movementIds = receiptItems.map(({ stock_movement_id }) => stock_movement_id);
+  const movementIds = receiptItems.flatMap(({ stock_movement_id }) =>
+    stock_movement_id === null ? [] : [stock_movement_id]
+  );
 
   const warehouses = await prisma.warehouse.findMany({
     where: { slug: { startsWith: poPrefix } },
@@ -299,7 +301,7 @@ export const seedReceivedPo = async (): Promise<ReceivedPoFixture> => {
     receipt_item_id: item.id,
     receipt_item_slug: item.slug,
     received_qty: Number(item.qty),
-    original_movement_id: item.stock_movement_id,
+    original_movement_id: item.stock_movement_id!,
     rm_id: po.rm_ids[0]!,
     warehouse_id: po.warehouse_id,
   };
@@ -330,7 +332,7 @@ export const seedBackdatedReceivedPoWithLaterSnapshots = async (): Promise<Recei
     receipt_slug: response.slug,
     receipt_item_id: item.id,
     receipt_item_slug: item.slug,
-    original_movement_id: item.stock_movement_id,
+    original_movement_id: item.stock_movement_id!,
     received_qty: Number(item.qty),
     rm_id: po.rm_ids[0]!,
     warehouse_id: po.warehouse_id,
