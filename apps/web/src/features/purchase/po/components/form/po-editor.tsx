@@ -56,6 +56,9 @@ const buildDefaultValues = (initial?: ResponsePurchaseOrderDTO): PurchaseOrderFo
         return {
             supplier_slug: initial.supplier.slug,
             po_date: new Date(initial.po_date).toISOString(),
+            expected_delivery_date: initial.expected_delivery_date
+                ? new Date(initial.expected_delivery_date).toISOString()
+                : undefined,
             expected_version: initial.version,
             notes: initial.notes,
             currency: initial.currency,

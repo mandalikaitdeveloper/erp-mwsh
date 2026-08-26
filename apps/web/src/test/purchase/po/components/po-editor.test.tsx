@@ -394,6 +394,77 @@ describe("PurchaseOrderEditor", () => {
         expect(secondBody.expected_version).toBe(4);
     });
 
+    test("edit submit round-trips the header expected_delivery_date instead of dropping it", async () => {
+        // Regression: the header expected_delivery_date is not rendered in the
+        // editor, but buildDefaultValues must still carry it into the replace
+        // payload — otherwise every edit save silently nulls the date.
+        replaceDraftMock.mockResolvedValue({ slug: "po-edit" });
+        const initial: ResponsePurchaseOrderDTO = {
+            slug: "po-edit-date",
+            po_number: null,
+            supplier: { slug: "sup-a", code: "SUP-A", name: "Supplier A" },
+            source: "MANUAL",
+            status: "DRAFT",
+            currency: "IDR",
+            exchange_rate: 1,
+            exchange_rate_date: null,
+            version: 2,
+            po_date: new Date("2026-08-11T00:00:00.000Z"),
+            expected_delivery_date: new Date("2026-09-01T00:00:00.000Z"),
+            notes: null,
+            total_amount: 1000,
+            total_amount_idr: 1000,
+            ordered_by: null,
+            ordered_at: null,
+            cancelled_by: null,
+            cancelled_at: null,
+            created_by: "a@test.local",
+            updated_by: "a@test.local",
+            created_at: new Date("2026-08-11T00:00:00.000Z"),
+            updated_at: new Date("2026-08-11T00:00:00.000Z"),
+            item_count: 1,
+            ordered_qty: 0,
+            net_received_qty: 0,
+            missing_qty: 0,
+            cancelled_qty: 0,
+            open_qty: 0,
+            items: [{
+                slug: "item-1",
+                rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" },
+                ordered_qty: 10,
+                net_received_qty: 0,
+                missing_qty: 0,
+                cancelled_qty: 0,
+                open_qty: 10,
+                manual_qty: 10,
+                unit_price: 1000,
+                line_total: 10000,
+                line_total_idr: 10000,
+                expected_delivery_date: null,
+                estimated_arrival_date: null,
+                notes: null,
+                override_reason: null,
+                allocations: [],
+            }],
+            receipts: [],
+            timeline: [],
+        };
+
+        render(<PurchaseOrderEditor initial={initial} />, { wrapper });
+
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
+        await waitFor(() => expect(replaceDraftMock).toHaveBeenCalledTimes(1));
+
+        const [, body] = replaceDraftMock.mock.calls[0] as [string, { expected_delivery_date?: Date | string | null; expected_version: number }];
+        expect(body.expected_version).toBe(2);
+        // zodResolver returns zDate as a native Date; apiFetch serializes it to
+        // an ISO string before the request, so the wire payload is a string.
+        const receivedDate = body.expected_delivery_date instanceof Date
+            ? body.expected_delivery_date.toISOString()
+            : body.expected_delivery_date;
+        expect(receivedDate).toBe("2026-09-01T00:00:00.000Z");
+    });
+
     test("a non-IDR supplier requires an exchange rate and date before submit", async () => {
         listSuppliersMock.mockResolvedValue({
             items: [{ slug: "sup-usd", code: "SUP-USD", name: "Supplier USD", currency: "USD" }],

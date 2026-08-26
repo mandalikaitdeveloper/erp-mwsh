@@ -2014,9 +2014,17 @@ export const replaceDraft = async (
                     exchange_rate: exchangeRate,
                     exchange_rate_date: exchangeRateDate,
                     po_date: new Date(body.po_date),
-                    expected_delivery_date: body.expected_delivery_date
-                        ? new Date(body.expected_delivery_date)
-                        : null,
+                    // Header expected_delivery_date is optional on the wire and
+                    // the PO editor does not render/send it — treat `undefined`
+                    // as "keep the existing value" so a draft edit no longer
+                    // silently nulls a previously-set date (regression fix).
+                    // An explicit `null` still clears it on purpose.
+                    expected_delivery_date:
+                        body.expected_delivery_date === undefined
+                            ? po.expected_delivery_date
+                            : body.expected_delivery_date
+                              ? new Date(body.expected_delivery_date)
+                              : null,
                     notes: body.notes ?? null,
                     total_amount: totals.totalAmount,
                     total_amount_idr: totals.totalAmountIdr,

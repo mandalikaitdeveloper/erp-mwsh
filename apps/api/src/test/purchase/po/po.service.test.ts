@@ -483,6 +483,40 @@ describe("Purchase Order draft lifecycle", () => {
         expect(replaced.exchange_rate_date).toBeNull();
     });
 
+    test("replaces a draft preserving header expected_delivery_date when omitted and clearing on explicit null", async () => {
+        const created = await createDraft({
+            supplier_slug: "po-svc-supplier",
+            po_date: new Date("2026-08-11T00:00:00.000Z"),
+            expected_delivery_date: new Date("2026-09-01T00:00:00.000Z"),
+            items: [{ rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 40, unit_price: 1000, allocations: [] }],
+        }, ACTOR);
+        expect(created.expected_delivery_date).toEqual(new Date("2026-09-01T00:00:00.000Z"));
+
+        // Regression: the PO editor never renders/sends the header date, so a
+        // replace that omits it must keep the existing value instead of
+        // silently writing null — otherwise every draft edit wipes it.
+        const replaced = await replaceDraft(created.slug, {
+            supplier_slug: "po-svc-supplier",
+            po_date: new Date("2026-08-11T00:00:00.000Z"),
+            expected_version: 1,
+            items: [{ rm_slug: RM_SLUG, ordered_qty: 50, manual_qty: 50, unit_price: 1000, allocations: [] }],
+        }, ACTOR);
+        expect(replaced).toMatchObject({
+            version: 2,
+            expected_delivery_date: new Date("2026-09-01T00:00:00.000Z"),
+        });
+
+        // An explicit null still clears the date on purpose.
+        const cleared = await replaceDraft(created.slug, {
+            supplier_slug: "po-svc-supplier",
+            po_date: new Date("2026-08-11T00:00:00.000Z"),
+            expected_version: 2,
+            expected_delivery_date: null,
+            items: [{ rm_slug: RM_SLUG, ordered_qty: 60, manual_qty: 60, unit_price: 1000, allocations: [] }],
+        }, ACTOR);
+        expect(cleared.expected_delivery_date).toBeNull();
+    });
+
     test("rejects deleting a non-draft and rejects deleting a draft at a stale version", async () => {
         const created = await createDraft({
             supplier_slug: "po-svc-supplier",
