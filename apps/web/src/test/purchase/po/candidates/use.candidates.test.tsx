@@ -46,6 +46,7 @@ const existingDraftListRow = {
     item_count: 1,
     ordered_qty: 100,
     net_received_qty: 0,
+    missing_qty: 0,
     cancelled_qty: 0,
     open_qty: 100,
 };
@@ -220,6 +221,7 @@ describe("useActionAddRmCandidateToPo", () => {
                 rm: { slug: "rm-b", code: "RM-B", name: "RM B", uom: "KG" },
                 ordered_qty: 100,
                 net_received_qty: 0,
+                missing_qty: 0,
                 cancelled_qty: 0,
                 open_qty: 100,
                 manual_qty: 20,
@@ -227,6 +229,7 @@ describe("useActionAddRmCandidateToPo", () => {
                 line_total: 200000,
                 line_total_idr: 200000,
                 expected_delivery_date: null,
+                estimated_arrival_date: null,
                 notes: null,
                 override_reason: null,
                 allocations: [{ work_order_id: 1, month: 8, year: 2026, approved_qty: 80, allocated_qty: 80, cancelled_qty: 0, active_qty: 80 }],

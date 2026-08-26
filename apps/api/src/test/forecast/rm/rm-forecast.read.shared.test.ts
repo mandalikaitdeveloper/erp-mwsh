@@ -48,7 +48,7 @@ const cleanup = async (): Promise<void> => {
         : await prisma.purchaseReceiptItem.findMany({
               where: { receipt_id: { in: receiptIds } },
               select: { stock_movement_id: true },
-          }).then((rows) => rows.map(({ stock_movement_id }) => stock_movement_id));
+          }).then((rows) => rows.flatMap(({ stock_movement_id }) => stock_movement_id === null ? [] : [stock_movement_id]));
     await prisma.purchaseReceiptItem.deleteMany({ where: { receipt_id: { in: receiptIds } } });
     await prisma.purchaseReceipt.deleteMany({ where: { id: { in: receiptIds } } });
     await prisma.stockMovement.deleteMany({ where: { id: { in: movementIds } } });

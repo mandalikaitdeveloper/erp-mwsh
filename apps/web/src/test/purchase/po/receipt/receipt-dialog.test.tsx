@@ -65,6 +65,7 @@ const po: ResponsePurchaseOrderDTO = {
     item_count: 1,
     ordered_qty: 0,
     net_received_qty: 0,
+    missing_qty: 0,
     cancelled_qty: 0,
     open_qty: 0,
     items: [
@@ -73,6 +74,7 @@ const po: ResponsePurchaseOrderDTO = {
             rm: { slug: "rm-a", code: "RM-A", name: "RM Open", uom: "KG" },
             ordered_qty: 10,
             net_received_qty: 5,
+            missing_qty: 0,
             cancelled_qty: 0,
             open_qty: 5,
             manual_qty: 10,
@@ -80,6 +82,7 @@ const po: ResponsePurchaseOrderDTO = {
             line_total: 1000,
             line_total_idr: 1000,
             expected_delivery_date: null,
+            estimated_arrival_date: null,
             notes: null,
             override_reason: null,
             allocations: [],
@@ -89,6 +92,7 @@ const po: ResponsePurchaseOrderDTO = {
             rm: { slug: "rm-b", code: "RM-B", name: "RM Closed", uom: "KG" },
             ordered_qty: 4,
             net_received_qty: 0,
+            missing_qty: 0,
             cancelled_qty: 4,
             open_qty: 0,
             manual_qty: 4,
@@ -96,6 +100,7 @@ const po: ResponsePurchaseOrderDTO = {
             line_total: 400,
             line_total_idr: 400,
             expected_delivery_date: null,
+            estimated_arrival_date: null,
             notes: null,
             override_reason: null,
             allocations: [],
@@ -165,12 +170,55 @@ describe("ReceiptDialog", () => {
         }));
     });
 
+    test("defaults the receipt date using the Jakarta calendar date", () => {
+        vi.useFakeTimers();
+        try {
+            vi.setSystemTime(new Date("2026-08-11T18:00:00.000Z"));
+            renderDialog();
+
+            expect(screen.getByRole("button", { name: "Tanggal penerimaan" }).textContent).toContain("August 12th, 2026");
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
     test("requires over-receipt reason when qty exceeds current open qty", async () => {
         renderDialog();
         await fillBasicReceipt("6");
         fireEvent.click(screen.getByRole("button", { name: "Simpan penerimaan" }));
         expect(await screen.findByText(/alasan over-receipt wajib diisi/i)).toBeDefined();
         expect(createReceiptMock).not.toHaveBeenCalled();
+    });
+
+    test("asks the user to select a RAW_MATERIAL warehouse before submitting", async () => {
+        renderDialog();
+        fireEvent.change(screen.getByLabelText("Qty RM Open"), { target: { value: "5" } });
+
+        fireEvent.click(screen.getByRole("button", { name: "Simpan penerimaan" }));
+
+        expect((await screen.findByRole("alert")).textContent).toBe("Pilih gudang RAW_MATERIAL terlebih dahulu");
+        expect(createReceiptMock).not.toHaveBeenCalled();
+    });
+
+    test("submits received and missing qty separately", async () => {
+        createReceiptMock.mockResolvedValueOnce({ slug: "rcv-a", po_version: 5 });
+        renderDialog();
+        await selectWarehouse();
+
+        fireEvent.change(screen.getByLabelText("Qty RM Open"), {
+            target: { value: "3" },
+        });
+        fireEvent.change(screen.getByLabelText("Missing QTY RM Open"), {
+            target: { value: "2" },
+        });
+
+        expect((screen.getByLabelText("Qty RM Open") as HTMLInputElement).value).toBe("3");
+        expect((screen.getByLabelText("Missing QTY RM Open") as HTMLInputElement).value).toBe("2");
+        fireEvent.click(screen.getByRole("button", { name: "Simpan penerimaan" }));
+        await waitFor(() => expect(createReceiptMock).toHaveBeenCalledTimes(1));
+        expect(createReceiptMock.mock.calls[0]![1]).toMatchObject({
+            items: [{ po_item_slug: "item-open", qty: 3, missing_qty: 2 }],
+        });
     });
 
     test("reuses one idempotency key for same-open-cycle retry and preserves values on 409", async () => {

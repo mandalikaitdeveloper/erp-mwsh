@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
 import * as receiptService from "../../../modules/application/purchase/po/receipt/receipt.service.js";
+import { detail as purchaseOrderDetail } from "../../../modules/application/purchase/po/po.service.js";
 import {
   cleanupReceiptFixtures,
   currentTestPeriod,
   periodMonthsBack,
-  seedBackdatedReceivedPoWithLaterSnapshots,
   seedOrderedPo,
   seedReceivedPo,
   seedSecondPoForSameStock,
@@ -92,7 +92,7 @@ describe("normal receipt lifecycle", () => {
     }, ACTOR)).rejects.toMatchObject({ statusCode: 422 });
   });
 
-  test("over-receipt with a non-empty reason is accepted", async () => {
+  test("over-receipt up to the 10% tolerance with a non-empty reason is accepted", async () => {
     const fixture = await seedOrderedPo({ version: 1, ordered_quantities: [20] });
     const result = await receiptService.createReceipt(fixture.po_slug, {
       expected_version: 1,
@@ -101,7 +101,7 @@ describe("normal receipt lifecycle", () => {
       receipt_date: new Date(),
       items: [{
         po_item_slug: fixture.po_item_slugs[0]!,
-        qty: 25,
+        qty: 22,
         over_receipt_reason: "Kelebihan kirim dari supplier",
       }],
       notes: null,
@@ -111,6 +111,22 @@ describe("normal receipt lifecycle", () => {
       where: { receipt: { slug: result.slug } },
     });
     expect(persistence.over_receipt_reason).toBe("Kelebihan kirim dari supplier");
+  });
+
+  test("over-receipt above the 10% tolerance is rejected even with a reason", async () => {
+    const fixture = await seedOrderedPo({ version: 1, ordered_quantities: [20] });
+    await expect(receiptService.createReceipt(fixture.po_slug, {
+      expected_version: 1,
+      idempotency_key: crypto.randomUUID(),
+      warehouse_slug: fixture.warehouse_slug,
+      receipt_date: new Date(),
+      items: [{
+        po_item_slug: fixture.po_item_slugs[0]!,
+        qty: 22.01,
+        over_receipt_reason: "Kelebihan kirim dari supplier",
+      }],
+      notes: null,
+    }, ACTOR)).rejects.toMatchObject({ statusCode: 422 });
   });
 
   test("receipt against a fully cancelled line returns 422 (spec §7.6 rule 4)", async () => {
@@ -224,7 +240,119 @@ describe("normal receipt lifecycle", () => {
     const items = await prisma.purchaseReceiptItem.findMany({
       where: { receipt: { po_id: fixture.po_id } },
     });
-    expect(items.every((item) => item.stock_movement_id > 0)).toBe(true);
+    expect(items.every((item) => item.stock_movement_id !== null && item.stock_movement_id > 0)).toBe(true);
+  });
+
+  test("accepts qty plus missing qty exactly equal to the remainder and adds only received qty to RM stock", async () => {
+    const fixture = await seedOrderedPo({ version: 1, ordered_quantities: [10] });
+    const result = await receiptService.createReceipt(fixture.po_slug, {
+      expected_version: 1,
+      idempotency_key: crypto.randomUUID(),
+      warehouse_slug: fixture.warehouse_slug,
+      receipt_date: new Date(),
+      items: [{ po_item_slug: fixture.po_item_slugs[0]!, qty: 7, missing_qty: 3 }],
+      notes: null,
+    }, ACTOR);
+
+    expect(result.items[0]).toMatchObject({ qty: 7, missing_qty: 3 });
+    const stock = await prisma.rMStock.findUniqueOrThrow({
+      where: {
+        rm_stock_period_unique: {
+          rm_id: fixture.rm_ids[0]!,
+          location_id: fixture.warehouse_id,
+          period_month: currentTestPeriod(),
+        },
+      },
+    });
+    expect(Number(stock.qty)).toBe(7);
+    const [persisted] = await prisma.$queryRaw<Array<{ missing_qty: string }>>`
+      SELECT missing_qty::text
+      FROM purchase_receipt_items
+      WHERE receipt_id = (SELECT id FROM purchase_receipts WHERE slug = ${result.slug})
+    `;
+    expect(Number(persisted!.missing_qty)).toBe(3);
+  });
+
+  test("records a fully missing line without creating stock or a stock movement", async () => {
+    const fixture = await seedOrderedPo({ version: 1, ordered_quantities: [10] });
+    const movementCountBefore = await prisma.stockMovement.count();
+    const result = await receiptService.createReceipt(fixture.po_slug, {
+      expected_version: 1,
+      idempotency_key: crypto.randomUUID(),
+      warehouse_slug: fixture.warehouse_slug,
+      receipt_date: new Date(),
+      items: [{ po_item_slug: fixture.po_item_slugs[0]!, qty: 0, missing_qty: 10 }],
+      notes: null,
+    }, ACTOR);
+
+    expect(result.items[0]).toMatchObject({ qty: 0, missing_qty: 10 });
+    expect(await prisma.stockMovement.count()).toBe(movementCountBefore);
+    expect(await prisma.rMStock.count({
+      where: { rm_id: fixture.rm_ids[0]!, location_id: fixture.warehouse_id },
+    })).toBe(0);
+    const persisted = await prisma.purchaseReceiptItem.findFirstOrThrow({
+      where: { receipt: { slug: result.slug } },
+    });
+    expect(persisted.stock_movement_id).toBeNull();
+    expect(Number(persisted.missing_qty)).toBe(10);
+    expect(await prisma.purchaseOrder.findUniqueOrThrow({
+      where: { id: fixture.po_id },
+      select: { status: true },
+    })).toMatchObject({ status: "RECEIVED" });
+  });
+
+  test("nets recorded missing into coverage so a closed line cannot receive again", async () => {
+    // Line 1 closes through qty 5 + missing 5; line 2 stays untouched so the PO
+    // remains PARTIALLY_RECEIVED and the per-item remainder math is reachable
+    // (a fully RECEIVED PO would be rejected earlier by the status gate).
+    const fixture = await seedOrderedPo({ version: 1, ordered_quantities: [10, 4] });
+    const first = await receiptService.createReceipt(fixture.po_slug, {
+      expected_version: 1,
+      idempotency_key: crypto.randomUUID(),
+      warehouse_slug: fixture.warehouse_slug,
+      receipt_date: new Date(),
+      items: [{ po_item_slug: fixture.po_item_slugs[0]!, qty: 5, missing_qty: 5 }],
+      notes: null,
+    }, ACTOR);
+    expect(first.items[0]).toMatchObject({ qty: 5, missing_qty: 5 });
+
+    const detail = await purchaseOrderDetail(fixture.po_slug);
+    expect(detail.status).toBe("PARTIALLY_RECEIVED");
+    expect(detail.items?.[0]).toMatchObject({ open_qty: 0, missing_qty: 5 });
+    expect(detail.items?.[1]).toMatchObject({ open_qty: 4 });
+
+    await expect(receiptService.createReceipt(fixture.po_slug, {
+      expected_version: first.po_version,
+      idempotency_key: crypto.randomUUID(),
+      warehouse_slug: fixture.warehouse_slug,
+      receipt_date: new Date(),
+      items: [{ po_item_slug: fixture.po_item_slugs[0]!, qty: 0, missing_qty: 2 }],
+      notes: null,
+    }, ACTOR)).rejects.toMatchObject({ statusCode: 422 });
+  });
+
+  test("rejects a receipt line with no received or missing quantity", async () => {
+    const fixture = await seedOrderedPo({ version: 1, ordered_quantities: [10] });
+    await expect(receiptService.createReceipt(fixture.po_slug, {
+      expected_version: 1,
+      idempotency_key: crypto.randomUUID(),
+      warehouse_slug: fixture.warehouse_slug,
+      receipt_date: new Date(),
+      items: [{ po_item_slug: fixture.po_item_slugs[0]!, qty: 0, missing_qty: 0 }],
+      notes: null,
+    }, ACTOR)).rejects.toMatchObject({ statusCode: 422 });
+  });
+
+  test("rejects a line whose received and missing quantities exceed the remainder", async () => {
+    const fixture = await seedOrderedPo({ version: 1, ordered_quantities: [10] });
+    await expect(receiptService.createReceipt(fixture.po_slug, {
+      expected_version: 1,
+      idempotency_key: crypto.randomUUID(),
+      warehouse_slug: fixture.warehouse_slug,
+      receipt_date: new Date(),
+      items: [{ po_item_slug: fixture.po_item_slugs[0]!, qty: 7, missing_qty: 4 }],
+      notes: null,
+    }, ACTOR)).rejects.toMatchObject({ statusCode: 422 });
   });
 });
 
@@ -320,7 +448,7 @@ describe("receipt idempotency and backdated propagation", () => {
       where: { receipt: { slug: result.slug } },
     });
     const movement = await prisma.stockMovement.findUniqueOrThrow({
-      where: { id: persistedItem.stock_movement_id },
+      where: { id: persistedItem.stock_movement_id! },
     });
     expect(movement.period_month).toEqual(targetPeriod);
     expect(Number(movement.qty_before)).toBe(10);
@@ -355,6 +483,36 @@ describe("receipt idempotency and backdated propagation", () => {
     });
     expect(movements).toHaveLength(2);
     expect(Number(movements[0]!.qty_after)).toBe(Number(movements[1]!.qty_before));
+  });
+
+  test("increments a pre-existing target stock row exactly once", async () => {
+    const fixture = await seedOrderedPo({ version: 1, ordered_quantities: [20] });
+    await prisma.rMStock.create({
+      data: {
+        rm_id: fixture.rm_ids[0]!,
+        location_id: fixture.warehouse_id,
+        period_month: currentTestPeriod(),
+        qty: 3,
+        qty_before: 0,
+        updated_by: ACTOR,
+      },
+    });
+    await receiptService.createReceipt(fixture.po_slug, {
+      expected_version: 1,
+      idempotency_key: crypto.randomUUID(),
+      warehouse_slug: fixture.warehouse_slug,
+      receipt_date: new Date(),
+      items: [{ po_item_slug: fixture.po_item_slugs[0]!, qty: 4 }],
+      notes: null,
+    }, ACTOR);
+    const stock = await prisma.rMStock.findUniqueOrThrow({
+      where: { rm_stock_period_unique: {
+        rm_id: fixture.rm_ids[0]!, location_id: fixture.warehouse_id,
+        period_month: currentTestPeriod(),
+      } },
+    });
+    expect(Number(stock.qty)).toBe(7);
+    expect(Number(stock.qty_before)).toBe(3);
   });
 
   test("persists one effect for concurrent identical receipt retries", async () => {
@@ -396,6 +554,73 @@ describe("receipt idempotency and backdated propagation", () => {
   });
 });
 describe("reversal behavior", () => {
+  test("reversing mixed received and missing coverage reopens the PO without a missing stock movement", async () => {
+    const fixture = await seedOrderedPo({ version: 1, ordered_quantities: [800] });
+    const receipt = await receiptService.createReceipt(fixture.po_slug, {
+      expected_version: 1,
+      idempotency_key: crypto.randomUUID(),
+      warehouse_slug: fixture.warehouse_slug,
+      receipt_date: new Date(),
+      items: [{ po_item_slug: fixture.po_item_slugs[0]!, qty: 770, missing_qty: 30 }],
+      notes: null,
+    }, ACTOR);
+
+    expect(await prisma.purchaseOrder.findUniqueOrThrow({
+      where: { id: fixture.po_id },
+      select: { status: true },
+    })).toMatchObject({ status: "RECEIVED" });
+
+    await receiptService.reverseReceipt(receipt.slug, {
+      expected_version: receipt.po_version,
+      idempotency_key: crypto.randomUUID(),
+      receipt_item_slug: receipt.items[0]!.slug,
+      reason: "Koreksi penerimaan dan Missing",
+    }, ACTOR);
+
+    expect(await purchaseOrderDetail(fixture.po_slug)).toMatchObject({
+      net_received_qty: 0,
+      missing_qty: 0,
+      open_qty: 800,
+    });
+    expect(await prisma.purchaseOrder.findUniqueOrThrow({
+      where: { id: fixture.po_id },
+      select: { status: true },
+    })).toMatchObject({ status: "ORDERED" });
+    const stock = await prisma.rMStock.findUniqueOrThrow({
+      where: { rm_stock_period_unique: {
+        rm_id: fixture.rm_ids[0]!, location_id: fixture.warehouse_id, period_month: currentTestPeriod(),
+      } },
+      select: { qty: true },
+    });
+    expect(Number(stock.qty)).toBe(0);
+    expect(await prisma.stockMovement.count({
+      where: { entity_id: fixture.rm_ids[0]!, location_id: fixture.warehouse_id },
+    })).toBe(2);
+  });
+
+  test("rejects reversing a missing-only line with the explicit no-physical-receipt error", async () => {
+    const fixture = await seedOrderedPo({ version: 1, ordered_quantities: [10] });
+    const receipt = await receiptService.createReceipt(fixture.po_slug, {
+      expected_version: 1,
+      idempotency_key: crypto.randomUUID(),
+      warehouse_slug: fixture.warehouse_slug,
+      receipt_date: new Date(),
+      items: [{ po_item_slug: fixture.po_item_slugs[0]!, qty: 0, missing_qty: 4 }],
+      notes: null,
+    }, ACTOR);
+    expect(receipt.items[0]).toMatchObject({ qty: 0, missing_qty: 4 });
+
+    await expect(receiptService.reverseReceipt(receipt.slug, {
+      expected_version: receipt.po_version,
+      idempotency_key: crypto.randomUUID(),
+      receipt_item_slug: receipt.items[0]!.slug,
+      reason: "Salah catat missing",
+    }, ACTOR)).rejects.toMatchObject({
+      statusCode: 422,
+      message: "Receipt tanpa penerimaan fisik tidak dapat direversal",
+    });
+  });
+
   test("reverses one receipt line in full and links correction movement", async () => {
     const fixture = await seedReceivedPo();
 
@@ -426,7 +651,7 @@ describe("reversal behavior", () => {
       where: { slug: result.items[0]!.slug },
     });
     const correction = await prisma.stockMovement.findUniqueOrThrow({
-      where: { id: reversalItem.stock_movement_id },
+      where: { id: reversalItem.stock_movement_id! },
     });
 
     expect(correction.type).toBe("CORRECTION");
@@ -462,6 +687,48 @@ describe("reversal behavior", () => {
     }, ACTOR)).rejects.toMatchObject({ statusCode: 422 });
     const after = await snapshotPostingState(fixture.po_id);
     expect(after).toEqual(before);
+  });
+
+  test("rejects a reversal that would make a future stock snapshot negative without changing state", async () => {
+    const fixture = await seedReceivedPo();
+    const reversalPeriod = currentTestPeriod();
+    const laterPeriod = new Date(Date.UTC(
+      reversalPeriod.getUTCFullYear(),
+      reversalPeriod.getUTCMonth() + 1,
+      1,
+    ));
+    await prisma.rMStock.create({
+      data: {
+        rm_id: fixture.rm_id,
+        location_id: fixture.warehouse_id,
+        period_month: laterPeriod,
+        qty: 2,
+        qty_before: 2,
+        updated_by: ACTOR,
+      },
+    });
+    const beforeStocks = await prisma.rMStock.findMany({
+      where: { rm_id: fixture.rm_id, location_id: fixture.warehouse_id },
+      orderBy: { period_month: "asc" },
+      select: { period_month: true, qty: true, qty_before: true },
+    });
+
+    await expect(receiptService.reverseReceipt(fixture.receipt_slug, {
+      expected_version: fixture.po_version,
+      idempotency_key: crypto.randomUUID(),
+      receipt_item_slug: fixture.receipt_item_slug,
+      reason: "Koreksi melebihi stok periode berikutnya",
+    }, ACTOR)).rejects.toMatchObject({ statusCode: 422 });
+
+    const afterStocks = await prisma.rMStock.findMany({
+      where: { rm_id: fixture.rm_id, location_id: fixture.warehouse_id },
+      orderBy: { period_month: "asc" },
+      select: { period_month: true, qty: true, qty_before: true },
+    });
+    expect(afterStocks).toEqual(beforeStocks);
+    expect(await prisma.purchaseReceiptItem.count({
+      where: { reversal_of_item_id: fixture.receipt_item_id },
+    })).toBe(0);
   });
 
   test("double reversal returns 409", async () => {
@@ -570,8 +837,25 @@ describe("reversal behavior", () => {
     })).toBe(1);
   });
 
-  test("keeps historical snapshots and posts reversal in current period", async () => {
-    const fixture = await seedBackdatedReceivedPoWithLaterSnapshots();
+  test("posts reversal in the current period and propagates it to later snapshots", async () => {
+    const fixture = await seedReceivedPo();
+    const reversalPeriod = currentTestPeriod();
+    const laterPeriod = new Date(Date.UTC(
+      reversalPeriod.getUTCFullYear(),
+      reversalPeriod.getUTCMonth() + 1,
+      1,
+    ));
+    await prisma.rMStock.create({
+      data: {
+        rm_id: fixture.rm_id,
+        location_id: fixture.warehouse_id,
+        period_month: laterPeriod,
+        qty: 10,
+        qty_before: 0,
+        updated_by: ACTOR,
+      },
+    });
+
     const result = await receiptService.reverseReceipt(fixture.receipt_slug, {
       expected_version: fixture.po_version,
       idempotency_key: crypto.randomUUID(),
@@ -582,12 +866,14 @@ describe("reversal behavior", () => {
       where: { rm_id: fixture.rm_id, location_id: fixture.warehouse_id },
       orderBy: { period_month: "asc" },
     });
-    expect(stocks.map((stock) => Number(stock.qty))).toEqual([14, 19, 12]);
+    expect(stocks.map((stock) => Number(stock.qty))).toEqual([0, 6]);
+    expect(Number(stocks[0]!.qty_before)).toBe(4);
+    expect(Number(stocks[1]!.qty_before)).toBe(10);
     const reversalItem = await prisma.purchaseReceiptItem.findFirstOrThrow({
       where: { receipt: { slug: result.slug } },
     });
     const movement = await prisma.stockMovement.findUniqueOrThrow({
-      where: { id: reversalItem.stock_movement_id },
+      where: { id: reversalItem.stock_movement_id! },
     });
     expect(movement.period_month).toEqual(currentTestPeriod());
   });

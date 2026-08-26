@@ -33,6 +33,7 @@ const basePo = {
     item_count: 2,
     ordered_qty: 100,
     net_received_qty: 40,
+    missing_qty: 0,
     cancelled_qty: 0,
     open_qty: 60,
     receipts: [],

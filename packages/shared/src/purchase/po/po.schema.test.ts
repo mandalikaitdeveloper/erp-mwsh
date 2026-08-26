@@ -31,6 +31,27 @@ describe("Purchase Order shared contract", () => {
     }).success).toBe(false);
   });
 
+  test("accepts a zero unit_price for a free sample line", () => {
+    expect(RequestPurchaseOrderSchema.safeParse({
+      ...manualDraft,
+      items: [{ ...manualDraft.items[0], unit_price: 0 }],
+    }).success).toBe(true);
+  });
+
+  test("rejects unit_price precision above two decimals", () => {
+    expect(RequestPurchaseOrderSchema.safeParse({
+      ...manualDraft,
+      items: [{ ...manualDraft.items[0], unit_price: 45_000.001 }],
+    }).success).toBe(false);
+  });
+
+  test("rejects manual_qty precision above two decimals", () => {
+    expect(RequestPurchaseOrderSchema.safeParse({
+      ...manualDraft,
+      items: [{ ...manualDraft.items[0], manual_qty: 1.239 }],
+    }).success).toBe(false);
+  });
+
   test("rejects string numeric inputs in request body", () => {
     expect(RequestPurchaseOrderSchema.safeParse({
       ...manualDraft,
@@ -64,6 +85,67 @@ describe("Purchase Order shared contract", () => {
     }).success).toBe(true);
   });
 
+  test("derives a strict header-only amend request", () => {
+    const amend = RequestPurchaseOrderSchema.pick({
+      expected_version: true,
+      reason: true,
+      expected_delivery_date: true,
+    }).required({ expected_version: true, reason: true }).strict();
+
+    expect(amend.parse({
+      expected_version: 4,
+      reason: "Supplier mengubah jadwal kirim",
+      expected_delivery_date: "2026-08-20",
+    })).toMatchObject({ expected_version: 4, reason: "Supplier mengubah jadwal kirim" });
+    expect(amend.safeParse({ expected_version: 4, reason: "Tidak boleh", items: [] }).success).toBe(false);
+    expect(amend.safeParse({ expected_version: 4, reason: "Tidak boleh", supplier_slug: "supplier-b" }).success).toBe(false);
+    expect(amend.safeParse({ expected_version: 4, reason: "Tidak boleh", notes: "Catatan ditolak" }).success).toBe(false);
+  });
+
+  test("rejects duplicate item_slug across cancellations", () => {
+    const result = RequestPurchaseOrderSchema.safeParse({
+      expected_version: 4,
+      reason: "Supplier tidak dapat memenuhi sisa pesanan",
+      cancellations: [
+        { item_slug: "po-item-a", cancel_qty: 20, allocation_cancellations: [], manual_cancel_qty: 20 },
+        { item_slug: "po-item-a", cancel_qty: 5, allocation_cancellations: [], manual_cancel_qty: 5 },
+      ],
+    });
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0]?.path).toEqual(["cancellations", 1, "item_slug"]);
+  });
+
+  test("rejects duplicate work_order_id inside one item's allocation_cancellations", () => {
+    const result = RequestPurchaseOrderSchema.safeParse({
+      expected_version: 4,
+      reason: "Supplier tidak dapat memenuhi sisa pesanan",
+      cancellations: [{
+        item_slug: "po-item-a",
+        cancel_qty: 20,
+        allocation_cancellations: [
+          { work_order_id: 42, cancel_qty: 10 },
+          { work_order_id: 42, cancel_qty: 10 },
+        ],
+        manual_cancel_qty: 0,
+      }],
+    });
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0]?.path).toEqual([
+      "cancellations", 0, "allocation_cancellations", 1, "work_order_id",
+    ]);
+  });
+
+  test("strips removed open_only and accepts every exact PO status", () => {
+    expect(QueryPurchaseOrderSchema.parse({ open_only: "true", status: "RECEIVED" })).toEqual({
+      status: "RECEIVED",
+      page: 1,
+      take: 25,
+      sort_by: "created_at",
+      sort_order: "desc",
+    });
+    expect(QueryPurchaseOrderSchema.safeParse({ status: "CANCELLED" }).success).toBe(true);
+  });
+
   test("derives delete draft request from expected version", () => {
     const deleteDraft = RequestPurchaseOrderSchema.pick({ expected_version: true })
       .required({ expected_version: true });
@@ -73,7 +155,7 @@ describe("Purchase Order shared contract", () => {
 
   test("validates list query and public slug", () => {
     expect(QueryPurchaseOrderSchema.safeParse({
-      open_only: true, page: 1, take: 25,
+      page: 1, take: 25,
       sort_by: "created_at", sort_order: "desc",
     }).success).toBe(true);
     expect(ParamPurchaseOrderSchema.safeParse({ slug: "draft-po-a" }).success).toBe(true);
@@ -97,6 +179,7 @@ describe("Purchase Order shared contract", () => {
         rm: { slug: "alcohol-denatured-96p", code: "RM00001", name: "Alcohol Denatured 96%", uom: "L" },
         type: "RECEIPT" as const,
         qty: 10,
+        missing_qty: 2,
         over_receipt_reason: "Kelebihan kirim dari supplier",
         reversal_reason: null,
         reversal_of_item_slug: null,
@@ -109,6 +192,7 @@ describe("Purchase Order shared contract", () => {
     expect(ResponsePurchaseOrderSchema.shape.receipts.unwrap().element.parse(receipt).items[0]).toMatchObject({
       slug: "receipt-item-a", po_item_slug: "po-item-a",
       type: "RECEIPT",
+      missing_qty: 2,
       over_receipt_reason: "Kelebihan kirim dari supplier",
       reversal_reason: null,
       reversed_by_item_slug: "receipt-item-reversal-a",
@@ -144,14 +228,15 @@ describe("Purchase Order shared contract", () => {
       item_count: 1,
       ordered_qty: 100,
       net_received_qty: 0,
+      missing_qty: 0,
       cancelled_qty: 0,
       open_qty: 100,
       items: [{
         slug: "po-item-a",
         rm: { slug: "alcohol-denatured-96p", code: "RM00001", name: "Alcohol Denatured 96%", uom: "L" },
-        ordered_qty: 100, net_received_qty: 0, cancelled_qty: 0, open_qty: 100,
+        ordered_qty: 100, net_received_qty: 0, missing_qty: 0, cancelled_qty: 0, open_qty: 100,
         manual_qty: 100, unit_price: 45_000, line_total: 4_500_000, line_total_idr: 4_500_000,
-        expected_delivery_date: null, notes: null, override_reason: null,
+        expected_delivery_date: null, estimated_arrival_date: null, notes: null, override_reason: null,
         allocations: [],
       }],
       receipts: [],
@@ -166,4 +251,75 @@ describe("Purchase Order shared contract", () => {
     expect(parsed.slug).toBe("po-202608-0001");
     expect(parsed.timeline?.[0]).toMatchObject({ type: "ORDERED" });
   });
+
+  test("requires historical missing quantities in PO line and total responses", () => {
+    const response = {
+      slug: "po-missing-coverage", po_number: "PO-202608-0002",
+      supplier: { slug: "supplier-idr", code: "SUP-001", name: "Supplier IDR" },
+      source: "MANUAL" as const, status: "PARTIALLY_RECEIVED" as const,
+      currency: "IDR" as const, exchange_rate: 1, exchange_rate_date: null,
+      version: 2, po_date: new Date("2026-08-11T00:00:00.000Z"),
+      expected_delivery_date: null, notes: null, total_amount: 8_000, total_amount_idr: 8_000,
+      ordered_by: "buyer@test.local", ordered_at: new Date("2026-08-12T09:00:00.000Z"),
+      cancelled_by: null, cancelled_at: null, created_by: "buyer@test.local",
+      updated_by: "buyer@test.local", created_at: new Date("2026-08-11T08:00:00.000Z"),
+      updated_at: new Date("2026-08-12T09:00:00.000Z"), item_count: 1,
+      ordered_qty: 8_000, net_received_qty: 770, cancelled_qty: 0, open_qty: 7_200,
+      items: [{
+        slug: "po-item-missing", rm: { slug: "rm-missing", code: "RM-M", name: "RM Missing", uom: "KG" },
+        ordered_qty: 8_000, net_received_qty: 770, cancelled_qty: 0, open_qty: 7_200,
+        manual_qty: 8_000, unit_price: 1, line_total: 8_000, line_total_idr: 8_000,
+        expected_delivery_date: null, estimated_arrival_date: null, notes: null, override_reason: null, allocations: [],
+      }], receipts: [], timeline: [],
+    };
+
+    expect(ResponsePurchaseOrderSchema.safeParse({
+      ...response,
+      missing_qty: 30,
+      items: response.items.map((item) => ({ ...item, missing_qty: 30 })),
+    }).success).toBe(true);
+  });
+
+  test("parses a free-sample detail line with zero unit_price", () => {
+    const detail = ResponsePurchaseOrderSchema.parse({
+      slug: "po-free-sample", po_number: null,
+      supplier: { slug: "supplier-idr", code: "SUP-001", name: "Supplier IDR" },
+      source: "MANUAL", status: "DRAFT", currency: "IDR", exchange_rate: 1,
+      exchange_rate_date: null, version: 1, po_date: new Date("2026-08-11T00:00:00.000Z"),
+      expected_delivery_date: null, notes: null, total_amount: 0, total_amount_idr: 0,
+      ordered_by: null, ordered_at: null, cancelled_by: null, cancelled_at: null,
+      created_by: "buyer@test.local", updated_by: "buyer@test.local",
+      created_at: new Date("2026-08-11T08:00:00.000Z"),
+      updated_at: new Date("2026-08-11T08:00:00.000Z"),
+      item_count: 1, ordered_qty: 1, net_received_qty: 0, missing_qty: 0, cancelled_qty: 0, open_qty: 1,
+      items: [{
+        slug: "po-free-sample-item",
+        rm: { slug: "sample-rm", code: null, name: "Free sample", uom: "EA" },
+        ordered_qty: 1, net_received_qty: 0, missing_qty: 0, cancelled_qty: 0, open_qty: 1,
+        manual_qty: 1, unit_price: 0, line_total: 0, line_total_idr: 0,
+        expected_delivery_date: null, estimated_arrival_date: null, notes: null, override_reason: null, allocations: [],
+      }],
+      receipts: [], timeline: [],
+    });
+
+    expect(detail.items?.[0]?.unit_price).toBe(0);
+  });
+
+  test("accepts estimated arrival dates on regular PO items", () => {
+    const itemSchema = ResponsePurchaseOrderSchema.shape.items.unwrap().element;
+    const item = {
+      slug: "po-item-a",
+      rm: { slug: "alcohol-denatured-96p", code: "RM00001", name: "Alcohol Denatured 96%", uom: "L" },
+      ordered_qty: 100, net_received_qty: 0, missing_qty: 0, cancelled_qty: 0, open_qty: 100,
+      manual_qty: 100, unit_price: 45_000, line_total: 4_500_000, line_total_idr: 4_500_000,
+      expected_delivery_date: null, estimated_arrival_date: new Date("2026-08-18T00:00:00.000Z"),
+      notes: null, override_reason: null, allocations: [],
+    };
+
+    expect(itemSchema.parse(item).estimated_arrival_date).toEqual(
+      new Date("2026-08-18T00:00:00.000Z"),
+    );
+    expect(itemSchema.parse({ ...item, estimated_arrival_date: null }).estimated_arrival_date).toBeNull();
+  });
+
 });

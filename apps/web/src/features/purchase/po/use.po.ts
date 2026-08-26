@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiClientError } from "@/lib/api";
 import type {
@@ -12,6 +12,7 @@ import * as poService from "./po.service";
 import type { PaginatedResponse } from "@erp/shared";
 import { forecastRmKeys } from "../../forecast/rm/rm.queries";
 import { candidatesKeys } from "./candidates/candidates.queries";
+import { useDebounce } from "@/shared/hooks";
 
 type DeleteDraftResult = { deleted_slug: string; matched_version: number };
 
@@ -110,16 +111,34 @@ export function usePurchaseOrderTableState(params: {
     const { mode, searchValues, onPatch } = params;
     const page: number = Number(searchValues.page ?? 1);
     const take: number = Number(searchValues.take ?? 25);
+    const [search, setSearch] = useState(searchValues.search ?? "");
+    const debouncedSearch = useDebounce(search, 500);
+    const lastCommittedSearch = useRef(searchValues.search);
 
     const patch = useCallback(
         (next: Partial<QueryPurchaseOrderDTO>) => onPatch({ ...next, page: 1 }),
         [onPatch],
     );
 
+    useEffect(() => {
+        const committedSearch = debouncedSearch || undefined;
+        if (committedSearch !== lastCommittedSearch.current) {
+            lastCommittedSearch.current = committedSearch;
+            patch({ search: committedSearch });
+        }
+    }, [debouncedSearch, patch]);
+
+    useEffect(() => {
+        if (searchValues.search !== lastCommittedSearch.current) {
+            lastCommittedSearch.current = searchValues.search;
+            setSearch(searchValues.search ?? "");
+        }
+    }, [searchValues.search]);
+
     return {
         mode,
-        search: searchValues.search ?? "",
-        setSearch: useCallback((value: string) => patch({ search: value || undefined }), [patch]),
+        search,
+        setSearch,
         status: searchValues.status,
         setStatus: useCallback((status) => patch({ status: status ?? undefined }), [patch]),
         supplierSlug: searchValues.supplier_slug,
@@ -145,12 +164,14 @@ export function usePurchaseOrderTableState(params: {
             ...searchValues,
             page,
             take,
-            // Scope halaman dipaksa di sini, bukan dari URL: mode draft selalu
-            // status=DRAFT tanpa open_only, mode open selalu open_only tanpa
-            // memaksa status (user masih bisa memilih RECEIVED/CANCELLED).
+            // Draft mode pins DRAFT. Any other mode must never leak drafts:
+            // the filter UI hides DRAFT there, but the URL search is not
+            // defended — strip it so the Open list keeps its open-only scope.
             ...(mode === "draft"
-                ? { status: "DRAFT" as const, open_only: undefined }
-                : { open_only: true }),
+                ? { status: "DRAFT" as const }
+                : searchValues.status === "DRAFT"
+                  ? { status: undefined }
+                  : {}),
             sort_by: searchValues.sort_by ?? "po_date",
             sort_order: searchValues.sort_order ?? "desc",
         },

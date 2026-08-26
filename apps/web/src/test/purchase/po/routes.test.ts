@@ -3,6 +3,7 @@ import { createStore } from "jotai";
 import { isRedirect } from "@tanstack/react-router";
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { Route as PurchaseOrderListRoute } from "@/app/(application)/purchase/po/index";
+import { Route as PurchaseOrderDraftRoute } from "@/app/(application)/purchase/draft/index";
 import { Route as PurchaseOrderCreateRoute } from "@/app/(application)/purchase/po/create";
 import { Route as PurchaseOrderDetailRoute } from "@/app/(application)/purchase/po/$slug/index";
 import { Route as PurchaseOrderEditRoute } from "@/app/(application)/purchase/po/$slug/edit";
@@ -144,5 +145,19 @@ describe("purchase PO route guards", () => {
             deps: { search: { page: 1, take: 25 } },
         } as never);
         expect(listQueryMock).toHaveBeenCalledWith({ page: 1, take: 25 });
+    });
+
+    it("uses exact status searches for open POs and forces DRAFT for draft POs", () => {
+        const validateOpenSearch = PurchaseOrderListRoute.options.validateSearch;
+        const validateDraftSearch = PurchaseOrderDraftRoute.options.validateSearch;
+        if (typeof validateOpenSearch !== "function" || typeof validateDraftSearch !== "function") {
+            throw new Error("Purchase PO routes must validate search parameters with functions");
+        }
+        const openSearch = validateOpenSearch({ status: "RECEIVED" });
+        const draftSearch = validateDraftSearch({ status: "RECEIVED" });
+
+        expect(openSearch).toMatchObject({ status: "RECEIVED", page: 1 });
+        expect(openSearch).not.toHaveProperty("open_only");
+        expect(draftSearch).toMatchObject({ status: "DRAFT", page: 1 });
     });
 });

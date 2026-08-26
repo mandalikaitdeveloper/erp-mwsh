@@ -123,6 +123,32 @@ beforeEach(async () => {
 afterEach(cleanup);
 
 describe("suppliers.service", () => {
+  test("limits supplier comparisons to the module capacity", async () => {
+    const suppliers = Array.from({ length: 501 }, (_, index) => ({
+      code: `SUP-CAP-${String(index).padStart(3, "0")}`,
+      slug: `${SLUG_PREFIX}cap-${index}`,
+      name: `Supplier Cap ${String(index).padStart(3, "0")}`,
+      source: "LOCAL" as const,
+      currency: "IDR" as const,
+      updated_by: ACTOR,
+    }));
+    await prisma.supplier.createMany({ data: suppliers });
+    const created = await prisma.supplier.findMany({
+      where: { slug: { startsWith: `${SLUG_PREFIX}cap-` } },
+      select: { id: true },
+    });
+    await prisma.supplierMaterial.createMany({
+      data: created.map((supplier, index) => ({
+        supplier_id: supplier.id,
+        raw_material_id: RM_ID,
+        unit_price: index + 1,
+        is_preferred: false,
+      })),
+    });
+
+    expect((await listSuppliersForRm(RM_SLUG)).suppliers).toHaveLength(500);
+  });
+
   test("listSuppliersForRm sorts suppliers by unit_price ascending", async () => {
     const result = await listSuppliersForRm(RM_SLUG);
 

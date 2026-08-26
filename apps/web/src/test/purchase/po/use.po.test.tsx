@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { describe, test, expect, vi, beforeEach } from "vitest";
-import { renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 
@@ -169,24 +169,67 @@ describe("useActionPurchaseOrder", () => {
 });
 
 describe("usePurchaseOrderTableState scope", () => {
-    test("mode open scopes the query to open POs only", () => {
+    test("syncs the input when navigation changes the route search", () => {
+        const onPatch = vi.fn();
+        const { result, rerender } = renderHook(
+            ({ searchValues }) => usePurchaseOrderTableState({ mode: "open", searchValues, onPatch }),
+            { initialProps: { searchValues: { search: "local" } }, wrapper },
+        );
+
+        expect(result.current.search).toBe("local");
+        rerender({ searchValues: { search: "history" } });
+
+        expect(result.current.search).toBe("history");
+        expect(onPatch).not.toHaveBeenCalled();
+    });
+
+    test("debounces local input into a first-page route patch", async () => {
+        vi.useFakeTimers();
+        try {
+            const onPatch = vi.fn();
+            const { result } = renderHook(
+                () => usePurchaseOrderTableState({ mode: "open", searchValues: {}, onPatch }),
+                { wrapper },
+            );
+
+            act(() => result.current.setSearch("katun"));
+            await act(async () => vi.advanceTimersByTime(500));
+
+            expect(onPatch).toHaveBeenCalledWith({ search: "katun", page: 1 });
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    test("open mode leaves status unset without an implicit filter", () => {
         const { result } = renderHook(
             () => usePurchaseOrderTableState({ mode: "open", searchValues: {}, onPatch: vi.fn() }),
             { wrapper },
         );
         expect(result.current.mode).toBe("open");
-        expect(result.current.queryParams.open_only).toBe(true);
         expect(result.current.queryParams.status).toBeUndefined();
     });
 
-    test("mode draft scopes the query to DRAFT and drops open_only", () => {
+    test("open mode patches an exact status and clears it without open_only", () => {
+        const onPatch = vi.fn();
+        const { result } = renderHook(
+            () => usePurchaseOrderTableState({ mode: "open", searchValues: { page: 2 }, onPatch }),
+            { wrapper },
+        );
+
+        act(() => result.current.setStatus("RECEIVED"));
+        expect(onPatch).toHaveBeenCalledWith({ status: "RECEIVED", page: 1 });
+        act(() => result.current.setStatus(null));
+        expect(onPatch).toHaveBeenLastCalledWith({ status: undefined, page: 1 });
+    });
+
+    test("mode draft scopes the query to DRAFT", () => {
         const { result } = renderHook(
             () => usePurchaseOrderTableState({ mode: "draft", searchValues: {}, onPatch: vi.fn() }),
             { wrapper },
         );
         expect(result.current.mode).toBe("draft");
         expect(result.current.queryParams.status).toBe("DRAFT");
-        expect(result.current.queryParams.open_only).toBeUndefined();
     });
 
     test("mode draft ignores a status supplied through the URL search", () => {
@@ -195,6 +238,32 @@ describe("usePurchaseOrderTableState scope", () => {
                 usePurchaseOrderTableState({
                     mode: "draft",
                     searchValues: { status: "ORDERED" },
+                    onPatch: vi.fn(),
+                }),
+            { wrapper },
+        );
+        expect(result.current.queryParams.status).toBe("DRAFT");
+    });
+
+    test("open mode drops a URL-provided DRAFT status from the outgoing query params", () => {
+        const { result } = renderHook(
+            () =>
+                usePurchaseOrderTableState({
+                    mode: "open",
+                    searchValues: { status: "DRAFT" },
+                    onPatch: vi.fn(),
+                }),
+            { wrapper },
+        );
+        expect(result.current.queryParams.status).toBeUndefined();
+    });
+
+    test("mode draft keeps forcing DRAFT even when the URL supplies DRAFT", () => {
+        const { result } = renderHook(
+            () =>
+                usePurchaseOrderTableState({
+                    mode: "draft",
+                    searchValues: { status: "DRAFT" },
                     onPatch: vi.fn(),
                 }),
             { wrapper },

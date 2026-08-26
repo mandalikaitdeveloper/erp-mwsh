@@ -1,7 +1,9 @@
 import { z } from "zod";
-import { zDate, zQueryNumber } from "../../lib/boundary.js";
+import { zDate } from "../../lib/boundary.js";
 import { PurchaseReceiptType } from "../../enums.js";
 import { PurchaseQuantitySchema } from "../po/po.schema.js";
+
+const ReceiptQuantitySchema = PurchaseQuantitySchema.or(z.literal(0));
 
 export const RequestPurchaseReceiptSchema = z.object({
   expected_version: z.number().int().positive().optional(),
@@ -15,7 +17,8 @@ export const RequestPurchaseReceiptSchema = z.object({
     .array(
       z.object({
         po_item_slug: z.string().trim().min(1).max(255),
-        qty: PurchaseQuantitySchema,
+        qty: ReceiptQuantitySchema,
+        missing_qty: ReceiptQuantitySchema.optional(),
         over_receipt_reason: z.string().trim().min(1).max(500).optional(),
       }).strict(),
     )
@@ -41,7 +44,8 @@ export const ResponsePurchaseReceiptSchema = z.object({
         slug: z.string(), code: z.string().nullable(), name: z.string(), uom: z.string().nullable(),
       }),
       type: z.enum(PurchaseReceiptType),
-      qty: z.number().positive(),
+      qty: z.number().nonnegative(),
+      missing_qty: z.number().nonnegative(),
       over_receipt_reason: z.string().nullable(),
       reversal_reason: z.string().nullable(),
       reversal_of_item_slug: z.string().nullable(),
@@ -54,13 +58,6 @@ export const ResponsePurchaseReceiptSchema = z.object({
   po_version: z.number().int().positive(),
 });
 export type ResponsePurchaseReceiptDTO = z.infer<typeof ResponsePurchaseReceiptSchema>;
-
-export const QueryPurchaseReceiptSchema = z.object({
-  page: zQueryNumber.pipe(z.number().int().positive()).default(1).optional(),
-  take: zQueryNumber.pipe(z.number().int().positive().max(100)).default(25).optional(),
-  type: z.enum(PurchaseReceiptType).optional(),
-});
-export type QueryPurchaseReceiptDTO = z.infer<typeof QueryPurchaseReceiptSchema>;
 
 export const ParamPurchaseReceiptSchema = z.object({
   receipt_slug: z.string().trim().min(1).max(255),

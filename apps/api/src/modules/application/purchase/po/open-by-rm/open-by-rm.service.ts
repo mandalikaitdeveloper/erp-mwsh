@@ -1,7 +1,9 @@
 import { Prisma } from "@prisma/client";
 import prisma from "../../../../../config/prisma.js";
 import { NotFoundError } from "../../../../../lib/errors.js";
-import type {
+import {
+    ResponsePurchaseOrderOpenByRmSchema,
+    type
     ResponsePurchaseOrderOpenByRmDTO,
 } from "./open-by-rm.schema.js";
 import type { PurchaseOrderStatusActive } from "../po.service.js";
@@ -19,6 +21,8 @@ type OpenPoLineRow = {
     open_qty: Prisma.Decimal;
     uom: string | null;
 };
+
+const MAX_OPEN_PO_LINES = 500; // ponytail: fixed capacity; add pagination when an RM can exceed one operational view.
 
 const toNumber = (value: Prisma.Decimal): number => Number(value.toFixed());
 
@@ -55,7 +59,7 @@ export function mapPurchaseOrderOpenByRm(
         (sum, line) => sum.plus(line.open_qty),
         new Prisma.Decimal(0),
     );
-    return {
+    return ResponsePurchaseOrderOpenByRmSchema.parse({
         rm,
         ordered_qty: toNumber(orderedQty),
         net_received_qty: toNumber(netReceivedQty),
@@ -73,7 +77,7 @@ export function mapPurchaseOrderOpenByRm(
             open_qty: toNumber(line.open_qty),
             uom: line.uom,
         })),
-    };
+    });
 }
 
 export const getOpenByRm = async (
@@ -113,7 +117,14 @@ export const getOpenByRm = async (
                         WHEN pri.type = 'REVERSAL' THEN -pri.qty
                         ELSE 0
                     END
-                ), 0) AS net_received_qty
+                ), 0) AS net_received_qty,
+                COALESCE(SUM(
+                    CASE
+                        WHEN pri.type = 'RECEIPT' THEN pri.missing_qty
+                        WHEN pri.type = 'REVERSAL' THEN -pri.missing_qty
+                        ELSE 0
+                    END
+                ), 0) AS net_missing_qty
             FROM purchase_receipt_items pri
             JOIN scoped_items si ON si.id = pri.po_item_id
             GROUP BY pri.po_item_id
@@ -129,7 +140,8 @@ export const getOpenByRm = async (
             COALESCE(rt.net_received_qty, 0) AS net_received_qty,
             si.cancelled_qty,
             GREATEST(
-                si.ordered_qty - si.cancelled_qty - COALESCE(rt.net_received_qty, 0),
+                si.ordered_qty - si.cancelled_qty - COALESCE(rt.net_received_qty, 0)
+                - COALESCE(rt.net_missing_qty, 0),
                 0
             ) AS open_qty,
             si.rm_uom_snapshot AS uom
@@ -138,24 +150,31 @@ export const getOpenByRm = async (
         JOIN suppliers supplier ON supplier.id = po.supplier_id
         LEFT JOIN receipt_totals rt ON rt.po_item_id = si.id
         WHERE GREATEST(
-              si.ordered_qty - si.cancelled_qty - COALESCE(rt.net_received_qty, 0),
+              si.ordered_qty - si.cancelled_qty - COALESCE(rt.net_received_qty, 0)
+              - COALESCE(rt.net_missing_qty, 0),
               0
           ) > 0
         ORDER BY po.po_date ASC, po.po_number ASC, si.id ASC
+        LIMIT ${MAX_OPEN_PO_LINES}
     `);
 
-    const mappedLines: OpenByRmLinePayload[] = lines.map((row) => ({
-        po_slug: row.po_slug,
-        po_number: row.po_number ?? "",
-        po_date: row.po_date,
-        status: row.status,
-        supplier: { slug: row.supplier_slug, name: row.supplier_name },
-        ordered_qty: row.ordered_qty,
-        net_received_qty: row.net_received_qty,
-        cancelled_qty: row.cancelled_qty,
-        open_qty: row.open_qty,
-        uom: row.uom,
-    }));
+    const mappedLines: OpenByRmLinePayload[] = lines.map((row) => {
+        if (row.po_number === null) {
+            throw new Error("Invariant violation: PO aktif tanpa nomor PO");
+        }
+        return {
+            po_slug: row.po_slug,
+            po_number: row.po_number,
+            po_date: row.po_date,
+            status: row.status,
+            supplier: { slug: row.supplier_slug, name: row.supplier_name },
+            ordered_qty: row.ordered_qty,
+            net_received_qty: row.net_received_qty,
+            cancelled_qty: row.cancelled_qty,
+            open_qty: row.open_qty,
+            uom: row.uom,
+        };
+    });
 
     return mapPurchaseOrderOpenByRm(
         {

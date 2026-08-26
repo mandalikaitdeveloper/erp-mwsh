@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import * as receiptSchema from "./receipt.schema.js";
 import {
   ParamPurchaseReceiptSchema,
   RequestPurchaseReceiptSchema,
@@ -98,6 +99,7 @@ describe("Purchase Receipt shared contract", () => {
         rm: { slug: "alcohol-denatured-96p", code: "RM00001", name: "Alcohol Denatured 96%", uom: "L" },
         type: "RECEIPT",
         qty: 10,
+        missing_qty: 2,
         over_receipt_reason: "Kelebihan kirim dari supplier",
         reversal_reason: null,
         reversal_of_item_slug: null,

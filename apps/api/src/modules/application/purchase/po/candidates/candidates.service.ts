@@ -1,9 +1,12 @@
 import prisma from "../../../../../config/prisma.js";
-import { NotFoundError } from "../../../../../lib/errors.js";
-import type {
+import {
+  ResponsePurchaseRmCandidateSchema,
+  type
   QueryPurchaseRmCandidateDTO,
   ResponsePurchaseRmCandidateDTO,
 } from "./candidates.schema.js";
+
+const MAX_CANDIDATES = 500; // ponytail: fixed capacity; add pagination when candidates can exceed one selection view.
 
 export const listCandidates = async (
   query: QueryPurchaseRmCandidateDTO,
@@ -19,17 +22,25 @@ export const listCandidates = async (
       year,
       rm: {
         deleted_at: null,
-        // Once an RM has an active (non-cancelled) PO line, it's already
-        // covered by a purchase commitment — stop surfacing it as a
-        // candidate to order until that PO is cancelled/deleted.
-        purchase_order_items: { none: { po: { status: { not: "CANCELLED" } } } },
+        purchase_order_items: {
+          none: {
+            po: {
+              status: { in: ["DRAFT", "ORDERED", "PARTIALLY_RECEIVED"] },
+              po_date: {
+                gte: new Date(Date.UTC(year, month - 1, 1)),
+                lt: new Date(Date.UTC(year, month, 1)),
+              },
+            },
+          },
+        },
       },
     },
     include: { rm: { include: { unit: true } } },
     orderBy: { rm: { name: "asc" } },
+    take: MAX_CANDIDATES,
   });
 
-  return rows.map((row) => ({
+  return ResponsePurchaseRmCandidateSchema.array().parse(rows.map((row) => ({
     rm_slug: row.rm.slug,
     rm_code: row.rm.barcode,
     rm_name: row.rm.name,
@@ -37,5 +48,5 @@ export const listCandidates = async (
     month: row.month,
     year: row.year,
     approved_qty: row.quantity.toNumber(),
-  }));
+  })));
 };

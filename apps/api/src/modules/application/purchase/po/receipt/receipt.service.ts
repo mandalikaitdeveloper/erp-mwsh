@@ -19,6 +19,7 @@ import type {
 type CreateReceiptItemInput = {
   po_item_slug: string;
   qty: number;
+  missing_qty?: number;
   over_receipt_reason?: string | null;
 };
 
@@ -64,6 +65,8 @@ const periodStartUtc = (value: Date): Date =>
 
 const currentPeriodMonth = (): Date => periodStartUtc(new Date());
 
+const MAX_OVER_RECEIPT_TOLERANCE = new Prisma.Decimal("0.10");
+
 const assertWithinCorrectionWindow = (target: Date): void => {
   const current = currentPeriodMonth();
   const monthsBack =
@@ -105,6 +108,7 @@ const hashReceiptRequest = (
       .map((item) => ({
         po_item_slug: item.po_item_slug,
         qty: new Prisma.Decimal(item.qty).toFixed(2),
+        missing_qty: new Prisma.Decimal(item.missing_qty ?? 0).toFixed(2),
         over_receipt_reason: item.over_receipt_reason?.trim() || null,
       }))
       .sort((left, right) =>
@@ -164,11 +168,12 @@ const mapReceiptResponse = (
     },
     type: item.type,
     qty: Number(item.qty),
+    missing_qty: Number(item.missing_qty),
     over_receipt_reason: item.over_receipt_reason,
     reversal_reason: item.reversal_reason,
     reversal_of_item_slug: item.reversal_of?.slug ?? null,
     reversed_by_item_slug: item.reversed_by?.slug ?? null,
-    is_reversible: item.type === "RECEIPT" && item.reversed_by === null,
+    is_reversible: item.type === "RECEIPT" && item.qty.gt(0) && item.reversed_by === null,
     created_by: item.created_by,
     created_at: item.created_at,
   })),
@@ -213,6 +218,7 @@ type SelectedPoItemRow = {
   ordered_qty: Prisma.Decimal;
   cancelled_qty: Prisma.Decimal;
   net_received_qty: Prisma.Decimal;
+  net_missing_qty: Prisma.Decimal;
   supplier_deleted_at: Date | null;
   rm_deleted_at: Date | null;
 };
@@ -221,7 +227,6 @@ type StockBalance = {
   rmId: string;
   before: Prisma.Decimal;
   after: Prisma.Decimal;
-  hasExactTarget: boolean;
 };
 
 type PreparedReceiptItem = {
@@ -229,6 +234,7 @@ type PreparedReceiptItem = {
   poItemId: string;
   rmId: string;
   qty: Prisma.Decimal;
+  missingQty: Prisma.Decimal;
   qtyBefore: Prisma.Decimal;
   qtyAfter: Prisma.Decimal;
   overReceiptReason: string | null;
@@ -318,6 +324,7 @@ const postReceiptTransaction: PostReceiptTransaction = async (
           ELSE 0
         END
       ), 0)::numeric AS net_received_qty,
+      COALESCE(SUM(CASE WHEN receipt_item.type = 'RECEIPT' THEN receipt_item.missing_qty WHEN receipt_item.type = 'REVERSAL' THEN -receipt_item.missing_qty ELSE 0 END), 0)::numeric AS net_missing_qty,
       supplier.deleted_at AS supplier_deleted_at,
       rm.deleted_at AS rm_deleted_at
     FROM purchase_order_items AS item
@@ -352,30 +359,47 @@ const postReceiptTransaction: PostReceiptTransaction = async (
   for (const item of selectedItems) {
     const requestItem = requestBySlug.get(item.slug)!;
     const effectiveOrdered = item.ordered_qty.minus(item.cancelled_qty);
-    const remainder = effectiveOrdered.minus(item.net_received_qty);
+    const remainder = effectiveOrdered
+      .minus(item.net_received_qty)
+      .minus(item.net_missing_qty);
+    const receivedQty = new Prisma.Decimal(requestItem.qty);
     if (effectiveOrdered.lte(0) || remainder.lte(0)) {
       throw new ValidationError("Item PO sudah tidak memiliki sisa yang dapat diterima");
     }
-    if (
-      new Prisma.Decimal(requestItem.qty).gt(remainder)
-      && !requestItem.over_receipt_reason?.trim()
-    ) {
-      throw new ValidationError("Alasan over-receipt wajib diisi");
+    if (receivedQty.gt(remainder)) {
+      if (!requestItem.over_receipt_reason?.trim()) {
+        throw new ValidationError("Alasan over-receipt wajib diisi");
+      }
+      if (receivedQty.gt(remainder.mul(MAX_OVER_RECEIPT_TOLERANCE.plus(1)))) {
+        throw new ValidationError("Qty over-receipt melebihi toleransi 10%");
+      }
+    }
+    const missingQty = new Prisma.Decimal(requestItem.missing_qty ?? 0);
+    if (receivedQty.plus(missingQty).eq(0)) {
+      throw new ValidationError("Qty Terima atau Missing QTY wajib lebih dari 0");
+    }
+    if (missingQty.gt(0) && receivedQty.plus(missingQty).gt(remainder)) {
+      throw new ValidationError("Qty Terima dan Missing QTY tidak boleh melebihi sisa item PO");
     }
   }
 
-  const sortedRmIds = [...new Set(selectedItems.map((item) => item.rm_id))]
+  const stockItems = selectedItems.filter((item) =>
+    new Prisma.Decimal(requestBySlug.get(item.slug)!.qty).gt(0),
+  );
+  const sortedRmIds = [...new Set(stockItems.map((item) => item.rm_id))]
     .sort((left, right) => left.localeCompare(right));
 
-  await tx.$queryRaw<Array<{ id: string }>>`
-    SELECT id
-    FROM raw_materials
-    WHERE id IN (${Prisma.join(sortedRmIds)})
-    ORDER BY id
-    FOR UPDATE
-  `;
+  if (sortedRmIds.length > 0) {
+    await tx.$queryRaw<Array<{ id: string }>>`
+      SELECT id
+      FROM raw_materials
+      WHERE id IN (${Prisma.join(sortedRmIds)})
+      ORDER BY id
+      FOR UPDATE
+    `;
+  }
 
-  const lockedStocks = await tx.$queryRaw<LockedStockRow[]>`
+  const lockedStocks = sortedRmIds.length === 0 ? [] : await tx.$queryRaw<LockedStockRow[]>`
     SELECT id, rm_id, period_month, qty, qty_before
     FROM rm_stocks
     WHERE location_id = ${warehouse.id}
@@ -385,7 +409,7 @@ const postReceiptTransaction: PostReceiptTransaction = async (
     FOR UPDATE
   `;
 
-  const priorStocks = await tx.$queryRaw<Array<{
+  const priorStocks = sortedRmIds.length === 0 ? [] : await tx.$queryRaw<Array<{
     rm_id: string;
     qty: Prisma.Decimal;
   }>>`
@@ -398,7 +422,7 @@ const postReceiptTransaction: PostReceiptTransaction = async (
   `;
 
   const deltaByRm = new Map<string, Prisma.Decimal>();
-  for (const item of selectedItems) {
+  for (const item of stockItems) {
     const qty = new Prisma.Decimal(requestBySlug.get(item.slug)!.qty);
     deltaByRm.set(item.rm_id, (deltaByRm.get(item.rm_id) ?? new Prisma.Decimal(0)).plus(qty));
   }
@@ -416,7 +440,6 @@ const postReceiptTransaction: PostReceiptTransaction = async (
       rmId,
       before,
       after: before.plus(deltaByRm.get(rmId)!),
-      hasExactTarget: exact !== undefined,
     };
   });
 
@@ -426,20 +449,21 @@ const postReceiptTransaction: PostReceiptTransaction = async (
       Prisma.sql`(${rmId}, ${delta.toFixed(2)}::numeric)`,
     );
 
-  await tx.$executeRaw`
-    UPDATE rm_stocks AS stock
-    SET qty = stock.qty + delta.qty,
-        qty_before = stock.qty,
-        updated_by = ${actorEmail},
-        updated_at = NOW()
-    FROM (VALUES ${Prisma.join(deltaRows)}) AS delta(rm_id, qty)
-    WHERE stock.rm_id = delta.rm_id
-      AND stock.location_id = ${warehouse.id}
-      AND stock.period_month >= ${receiptPeriod}
-  `;
+  if (deltaRows.length > 0) {
+    await tx.$executeRaw`
+      UPDATE rm_stocks AS stock
+      SET qty = stock.qty + delta.qty,
+          qty_before = stock.qty,
+          updated_by = ${actorEmail},
+          updated_at = NOW()
+      FROM (VALUES ${Prisma.join(deltaRows)}) AS delta(rm_id, qty)
+      WHERE stock.rm_id = delta.rm_id
+        AND stock.location_id = ${warehouse.id}
+        AND stock.period_month > ${receiptPeriod}
+    `;
+  }
 
-  const missingTargetRows = balances
-    .filter((balance) => !balance.hasExactTarget)
+  const targetRows = balances
     .map((balance) => Prisma.sql`(
       ${balance.rmId},
       ${warehouse.id},
@@ -450,11 +474,17 @@ const postReceiptTransaction: PostReceiptTransaction = async (
       NOW()
     )`);
 
-  if (missingTargetRows.length > 0) {
+  if (targetRows.length > 0) {
     await tx.$executeRaw`
       INSERT INTO rm_stocks
         (rm_id, location_id, period_month, qty, qty_before, updated_by, updated_at)
-      VALUES ${Prisma.join(missingTargetRows)}
+      VALUES ${Prisma.join(targetRows)}
+      ON CONFLICT (rm_id, location_id, period_month)
+      DO UPDATE SET
+        qty = rm_stocks.qty + (EXCLUDED.qty - EXCLUDED.qty_before),
+        qty_before = rm_stocks.qty,
+        updated_by = EXCLUDED.updated_by,
+        updated_at = NOW()
     `;
   }
 
@@ -462,7 +492,8 @@ const postReceiptTransaction: PostReceiptTransaction = async (
   const preparedItems: PreparedReceiptItem[] = selectedItems.map((item) => {
     const requestItem = requestBySlug.get(item.slug)!;
     const qty = new Prisma.Decimal(requestItem.qty);
-    const qtyBefore = runningByRm.get(item.rm_id)!;
+    const missingQty = new Prisma.Decimal(requestItem.missing_qty ?? 0);
+    const qtyBefore = runningByRm.get(item.rm_id) ?? new Prisma.Decimal(0);
     const qtyAfter = qtyBefore.plus(qty);
     runningByRm.set(item.rm_id, qtyAfter);
     return {
@@ -470,6 +501,7 @@ const postReceiptTransaction: PostReceiptTransaction = async (
       poItemId: item.id,
       rmId: item.rm_id,
       qty,
+      missingQty,
       qtyBefore,
       qtyAfter,
       overReceiptReason: requestItem.over_receipt_reason?.trim() || null,
@@ -523,7 +555,8 @@ const postReceiptTransaction: PostReceiptTransaction = async (
     select: { id: true, slug: true },
   });
 
-  const movements = await tx.$queryRaw<Array<{
+  const movementItems = preparedItems.filter((item) => item.qty.gt(0));
+  const movements = movementItems.length === 0 ? [] : await tx.$queryRaw<Array<{
     ordinal: number;
     id: number;
   }>>`
@@ -531,11 +564,11 @@ const postReceiptTransaction: PostReceiptTransaction = async (
       ordinal, entity_id, qty, qty_before, qty_after
     ) AS (
       SELECT * FROM unnest(
-        ${preparedItems.map((_, index) => index)}::int[],
-        ${preparedItems.map((item) => item.rmId)}::text[],
-        ${preparedItems.map((item) => item.qty.toFixed(2))}::numeric[],
-        ${preparedItems.map((item) => item.qtyBefore.toFixed(2))}::numeric[],
-        ${preparedItems.map((item) => item.qtyAfter.toFixed(2))}::numeric[]
+        ${movementItems.map((item) => preparedItems.indexOf(item))}::int[],
+        ${movementItems.map((item) => item.rmId)}::text[],
+        ${movementItems.map((item) => item.qty.toFixed(2))}::numeric[],
+        ${movementItems.map((item) => item.qtyBefore.toFixed(2))}::numeric[],
+        ${movementItems.map((item) => item.qtyAfter.toFixed(2))}::numeric[]
       )
     ),
     numbered AS (
@@ -570,8 +603,8 @@ const postReceiptTransaction: PostReceiptTransaction = async (
   );
 
   if (
-    movementIdByOrdinal.size !== preparedItems.length
-    || preparedItems.some((_, ordinal) => !movementIdByOrdinal.has(ordinal))
+    movementIdByOrdinal.size !== movementItems.length
+    || movementItems.some((item) => !movementIdByOrdinal.has(preparedItems.indexOf(item)))
   ) {
     throw new ConflictError(
       "Gagal menghubungkan stock movement ke receipt item",
@@ -586,10 +619,11 @@ const postReceiptTransaction: PostReceiptTransaction = async (
       po_item_id: item.poItemId,
       type: "RECEIPT",
       qty: item.qty,
+      missing_qty: item.missingQty,
       over_receipt_reason: item.overReceiptReason,
       reversal_of_item_id: null,
       reversal_reason: null,
-      stock_movement_id: movementIdByOrdinal.get(index)!,
+      stock_movement_id: movementIdByOrdinal.get(index) ?? null,
       created_by: actorEmail,
     })),
   });
@@ -607,6 +641,7 @@ const postReceiptTransaction: PostReceiptTransaction = async (
   const statusRows = await tx.$queryRaw<Array<{
     effective_ordered_qty: Prisma.Decimal;
     net_received_qty: Prisma.Decimal;
+    missing_qty: Prisma.Decimal;
     open_qty: Prisma.Decimal;
   }>>`
     SELECT
@@ -618,6 +653,7 @@ const postReceiptTransaction: PostReceiptTransaction = async (
           ELSE 0
         END
       ), 0)::numeric AS net_received_qty,
+       COALESCE(SUM(CASE WHEN receipt_item.type = 'RECEIPT' THEN receipt_item.missing_qty WHEN receipt_item.type = 'REVERSAL' THEN -receipt_item.missing_qty ELSE 0 END), 0)::numeric AS missing_qty,
       GREATEST(
         item.ordered_qty - item.cancelled_qty - COALESCE(SUM(
           CASE
@@ -625,7 +661,7 @@ const postReceiptTransaction: PostReceiptTransaction = async (
             WHEN receipt_item.type = 'REVERSAL' THEN -receipt_item.qty
             ELSE 0
           END
-        ), 0),
+         ), 0) - COALESCE(SUM(CASE WHEN receipt_item.type = 'RECEIPT' THEN receipt_item.missing_qty WHEN receipt_item.type = 'REVERSAL' THEN -receipt_item.missing_qty ELSE 0 END), 0),
         0
       )::numeric AS open_qty
     FROM purchase_order_items AS item
@@ -746,12 +782,13 @@ type LockedOriginalItem = {
   po_item_id: string;
   type: "RECEIPT" | "REVERSAL";
   qty: Prisma.Decimal;
+  missing_qty: Prisma.Decimal;
   stock_movement_id: number;
   rm_id: string;
   warehouse_id: string;
   po_id: string;
   original_receipt_date: Date;
-  original_period_month: Date;
+  original_period_month: Date | null;
 };
 
 const postReversalTransaction = async (
@@ -766,6 +803,7 @@ const postReversalTransaction = async (
   const warehouseId = reversalTarget.receipt.warehouse_id;
   const sortedRmIds = [reversalTarget.po_item.rm_id].sort();
   const reversalDate = new Date();
+  // Reversals are current-period corrections, never historical repostings.
   const reversalPeriod = currentPeriodMonth();
 
   const [lockedPo] = await tx.$queryRaw<LockedPoRow[]>`
@@ -840,6 +878,7 @@ const postReversalTransaction = async (
       item.po_item_id,
       item.type,
       item.qty,
+      item.missing_qty,
       item.stock_movement_id,
       po_item.rm_id,
       receipt.warehouse_id,
@@ -849,7 +888,7 @@ const postReversalTransaction = async (
     FROM purchase_receipt_items AS item
     JOIN purchase_receipts AS receipt ON receipt.id = item.receipt_id
     JOIN purchase_order_items AS po_item ON po_item.id = item.po_item_id
-    JOIN stock_movements AS movement ON movement.id = item.stock_movement_id
+    LEFT JOIN stock_movements AS movement ON movement.id = item.stock_movement_id
     WHERE receipt.slug = ${receiptSlug}
       AND item.slug = ${data.receipt_item_slug}
       AND item.id = ${reversalTarget.id}
@@ -864,6 +903,11 @@ const postReversalTransaction = async (
   }
   if (originalItem.type !== "RECEIPT") {
     throw new ValidationError("Reversal tidak dapat dibalik kembali");
+  }
+  if (originalItem.qty.eq(0)) {
+    throw new ValidationError(
+      "Receipt tanpa penerimaan fisik tidak dapat direversal",
+    );
   }
 
   const existingReversal = await tx.purchaseReceiptItem.findUnique({
@@ -890,6 +934,11 @@ const postReversalTransaction = async (
   if (currentBalance.lessThan(originalItem.qty)) {
     throw new ValidationError("Reversal membuat stok RM menjadi negatif");
   }
+  if (lockedStocks.some(
+    (stock) => stock.period_month > reversalPeriod && stock.qty.lessThan(originalItem.qty),
+  )) {
+    throw new ValidationError("Reversal membuat stok RM periode berikutnya menjadi negatif");
+  }
 
   const reversalBalance = currentBalance.minus(originalItem.qty);
   await tx.rMStock.upsert({
@@ -912,6 +961,17 @@ const postReversalTransaction = async (
       updated_by: actorEmail,
     },
   });
+
+  await tx.$executeRaw`
+    UPDATE rm_stocks AS stock
+    SET qty = stock.qty - ${originalItem.qty},
+        qty_before = stock.qty,
+        updated_by = ${actorEmail},
+        updated_at = NOW()
+    WHERE stock.rm_id = ${originalItem.rm_id}
+      AND stock.location_id = ${warehouse.id}
+      AND stock.period_month > ${reversalPeriod}
+  `;
 
   const reversalPeriodKey = `${reversalPeriod.getUTCFullYear()}${String(
     reversalPeriod.getUTCMonth() + 1,
@@ -979,6 +1039,7 @@ const postReversalTransaction = async (
       po_item_id: originalItem.po_item_id,
       type: "REVERSAL",
       qty: originalItem.qty,
+      missing_qty: originalItem.missing_qty,
       over_receipt_reason: null,
       reversal_of_item_id: originalItem.id,
       reversal_reason: data.reason.trim(),
@@ -993,6 +1054,7 @@ const postReversalTransaction = async (
   const statusRows = await tx.$queryRaw<Array<{
     effective_ordered_qty: Prisma.Decimal;
     net_received_qty: Prisma.Decimal;
+    missing_qty: Prisma.Decimal;
     open_qty: Prisma.Decimal;
   }>>`
     SELECT
@@ -1004,6 +1066,7 @@ const postReversalTransaction = async (
           ELSE 0
         END
       ), 0)::numeric AS net_received_qty,
+       COALESCE(SUM(CASE WHEN receipt_item.type = 'RECEIPT' THEN receipt_item.missing_qty WHEN receipt_item.type = 'REVERSAL' THEN -receipt_item.missing_qty ELSE 0 END), 0)::numeric AS missing_qty,
       GREATEST(
         item.ordered_qty - item.cancelled_qty - COALESCE(SUM(
           CASE
@@ -1011,7 +1074,7 @@ const postReversalTransaction = async (
             WHEN receipt_item.type = 'REVERSAL' THEN -receipt_item.qty
             ELSE 0
           END
-        ), 0),
+         ), 0) - COALESCE(SUM(CASE WHEN receipt_item.type = 'RECEIPT' THEN receipt_item.missing_qty WHEN receipt_item.type = 'REVERSAL' THEN -receipt_item.missing_qty ELSE 0 END), 0),
         0
       )::numeric AS open_qty
     FROM purchase_order_items AS item

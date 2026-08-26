@@ -7,6 +7,7 @@ type PurchaseOrderLinesTableProps = {
     totals: {
         ordered_qty: number;
         net_received_qty: number;
+        missing_qty: number;
         cancelled_qty: number;
         open_qty: number;
         total_amount: number;
@@ -25,8 +26,10 @@ export function PurchaseOrderLinesTable({
                 <thead>
                     <tr className="border-b border-border text-[10px] uppercase tracking-wide text-muted-foreground">
                         <th className="py-2 pr-2 font-semibold">RM</th>
+                        <th className="py-2 pr-2 font-semibold">Estimasi Tiba</th>
                         <th className="py-2 pr-2 font-semibold">Order</th>
                         <th className="py-2 pr-2 font-semibold">Terima</th>
+                        <th className="py-2 pr-2 font-semibold">Missing</th>
                         <th className="py-2 pr-2 font-semibold">Batal</th>
                         <th className="py-2 pr-2 font-semibold">Open</th>
                         <th className="py-2 pr-2 font-semibold">Harga</th>
@@ -38,14 +41,18 @@ export function PurchaseOrderLinesTable({
                     </tr>
                 </thead>
                 <tbody>
-                    {(items ?? []).map((item) => (
-                        <tr key={item.slug} className="border-b border-border/60">
+                    {(items ?? []).map((item) => {
+                        const missingQty = item.missing_qty;
+
+                        return <tr key={item.slug} className="border-b border-border/60">
                             <td className="py-2 pr-2">
                                 <span className="text-xs font-medium">{item.rm.name}</span>
                                 <span className="block text-[10px] text-muted-foreground">{item.rm.code}</span>
                             </td>
+                            <td className="py-2 pr-2 font-mono text-xs">{item.estimated_arrival_date ? new Date(item.estimated_arrival_date).toLocaleDateString("id-ID") : "-"}</td>
                             <td className="py-2 pr-2 font-mono text-xs">{item.ordered_qty}</td>
                             <td className="py-2 pr-2 font-mono text-xs">{item.net_received_qty}</td>
+                            <td className={`py-2 pr-2 font-mono text-xs${missingQty > 0 ? " font-semibold text-warning" : " text-muted-foreground"}`}>{missingQty}</td>
                             <td className="py-2 pr-2 font-mono text-xs">{item.cancelled_qty}</td>
                             <td className="py-2 pr-2 font-mono text-xs font-semibold">{item.open_qty}</td>
                             <td className="py-2 pr-2 font-mono text-xs">{formatCurrencyAmount(item.unit_price, currency)}</td>
@@ -55,15 +62,17 @@ export function PurchaseOrderLinesTable({
                             )}
                             <td className="py-2 pr-2 font-mono text-xs">{item.manual_qty}</td>
                         </tr>
-                    ))}
+                    })}
                 </tbody>
                 <tfoot>
                     <tr className="border-t-2 border-border bg-muted/40">
                         <td className="py-2 pr-2 text-[10px] font-black uppercase tracking-widest text-muted-foreground">
                             Total
                         </td>
+                        <td className="py-2 pr-2" />
                         <td className="py-2 pr-2 font-mono text-xs font-bold">{totals.ordered_qty}</td>
                         <td className="py-2 pr-2 font-mono text-xs font-bold">{totals.net_received_qty}</td>
+                        <td className={`py-2 pr-2 font-mono text-xs font-bold${totals.missing_qty > 0 ? " text-warning" : " text-muted-foreground"}`}>{totals.missing_qty}</td>
                         <td className="py-2 pr-2 font-mono text-xs font-bold">{totals.cancelled_qty}</td>
                         <td className="py-2 pr-2 font-mono text-xs font-bold">{totals.open_qty}</td>
                         <td className="py-2 pr-2" />

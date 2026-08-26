@@ -33,8 +33,11 @@ const STATUS_OPTIONS = PurchaseOrderStatus.filter((status) => status !== "DRAFT"
     label: STATUS_LABELS[status],
 }));
 
+function isPurchaseOrderStatus(value: string | number): value is (typeof PurchaseOrderStatus)[number] {
+    return typeof value === "string" && PurchaseOrderStatus.some((status) => status === value);
+}
+
 interface FilterDraft {
-    status: PurchaseOrderTableState["status"];
     supplierSlug: string | undefined;
     poMonth: number | undefined;
     poYear: number | undefined;
@@ -46,7 +49,7 @@ export function POFilterDialog({ table }: { table: PurchaseOrderTableState }) {
     const canReadSupplier = has(PERMISSIONS.supplier.read);
     const suppliers = useQuery({
         ...supplierQueries.list({ take: 100, sortBy: "name", sortOrder: "asc" }),
-        enabled: canReadSupplier,
+        enabled: open && canReadSupplier,
     });
     const supplierOptions = (suppliers.data?.items ?? []).map((s) => ({
         value: s.slug,
@@ -54,7 +57,6 @@ export function POFilterDialog({ table }: { table: PurchaseOrderTableState }) {
     }));
 
     const initial = (): FilterDraft => ({
-        status: table.status,
         supplierSlug: table.supplierSlug,
         poMonth: table.poMonth,
         poYear: table.poYear,
@@ -69,7 +71,6 @@ export function POFilterDialog({ table }: { table: PurchaseOrderTableState }) {
 
     const handleApply = () => {
         table.applyFilters({
-            status: draft.status,
             supplierSlug: draft.supplierSlug ?? null,
             poMonth: draft.poMonth ?? null,
             poYear: draft.poYear ?? null,
@@ -78,8 +79,9 @@ export function POFilterDialog({ table }: { table: PurchaseOrderTableState }) {
     };
 
     const handleResetAll = () => {
-        setDraft({ status: undefined, supplierSlug: undefined, poMonth: undefined, poYear: undefined });
-        table.applyFilters({ status: null, supplierSlug: null, poMonth: null, poYear: null });
+        setDraft({ supplierSlug: undefined, poMonth: undefined, poYear: undefined });
+        table.setStatus(null);
+        table.applyFilters({ supplierSlug: null, poMonth: null, poYear: null });
         setOpen(false);
     };
 
@@ -138,13 +140,21 @@ export function POFilterDialog({ table }: { table: PurchaseOrderTableState }) {
                             <SelectFilter
                                 placeholder="Semua status"
                                 className="h-9 text-xs font-bold w-full"
-                                value={draft.status ?? null}
-                                onChange={(val) =>
-                                    setDraft({ ...draft, status: val as PurchaseOrderTableState["status"] })
-                                }
-                                onReset={() => setDraft({ ...draft, status: undefined })}
+                                value={table.status ?? null}
+                                onChange={(value) => {
+                                    if (!isPurchaseOrderStatus(value)) return;
+                                    table.setStatus(value);
+                                }}
+                                onReset={() => {
+                                    table.setStatus(null);
+                                }}
                                 options={STATUS_OPTIONS}
                             />
+                            {table.status && (
+                                <p className="text-[10px] font-bold text-muted-foreground">
+                                    Filter status aktif: {STATUS_LABELS[table.status]}
+                                </p>
+                            )}
                         </div>
                     )}
 

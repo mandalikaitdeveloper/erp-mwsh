@@ -833,7 +833,10 @@ model PurchaseOrder {
 
   @@index([status, po_date])
   @@index([supplier_id, po_date])
-  @@index([created_at])
+  // Default list order is created_at DESC, id ASC; total uses DESC by default.
+  // ASC requests use an acceptable sort cost rather than redundant reverse indexes.
+  @@index([total_amount(sort: Desc), id])
+  @@index([created_at(sort: Desc), id])
   @@map("purchase_orders")
 }
 
@@ -864,6 +867,9 @@ model PurchaseOrderItem {
   @@index([po_id])
   @@index([rm_id, po_id])
   @@index([rm_id])
+  // GIN trigram indexes on rm_code_snapshot / rm_name_snapshot (PO list search)
+  // live in migration 20260825090000_add_purchase_order_list_indexes — Prisma
+  // cannot model operator classes.
   @@map("purchase_order_items")
 }
 
@@ -940,10 +946,11 @@ model PurchaseReceiptItem {
   po_item_id          String
   type                 PurchaseReceiptType
   qty                  Decimal             @db.Decimal(18, 2)
+  missing_qty          Decimal             @default(0) @db.Decimal(18, 2)
   over_receipt_reason  String?             @db.VarChar(500)
   reversal_of_item_id  String?             @unique
   reversal_reason      String?             @db.VarChar(500)
-  stock_movement_id    Int                 @unique
+  stock_movement_id    Int?                @unique
   created_by           String              @db.VarChar(100)
   created_at           DateTime            @default(now())
 
@@ -951,7 +958,7 @@ model PurchaseReceiptItem {
   po_item        PurchaseOrderItem    @relation(fields: [po_item_id], references: [id], onDelete: Restrict)
   reversal_of    PurchaseReceiptItem? @relation("PurchaseReceiptItemReversal", fields: [reversal_of_item_id], references: [id], onDelete: Restrict)
   reversed_by    PurchaseReceiptItem? @relation("PurchaseReceiptItemReversal")
-  stock_movement StockMovement        @relation(fields: [stock_movement_id], references: [id], onDelete: Restrict)
+  stock_movement StockMovement?       @relation(fields: [stock_movement_id], references: [id], onDelete: Restrict)
 
   @@index([po_item_id])
   @@index([receipt_id])

@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import { useForm } from "react-hook-form";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useFieldArray, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useSetAtom } from "jotai";
 import { useQueryClient } from "@tanstack/react-query";
@@ -119,6 +119,11 @@ export function PurchaseOrderEditor({
         resolver: zodResolver(PurchaseOrderFormSchema),
         defaultValues,
     });
+    const { fields, append, remove, replace: replaceItems } = useFieldArray({
+        control: form.control,
+        name: "items",
+    });
+    const previousMode = useRef(mode);
     const supplierOptions = suppliers.map((supplier) => ({
         value: supplier.slug,
         label: [supplier.code, supplier.name].filter(Boolean).join(" - "),
@@ -150,24 +155,30 @@ export function PurchaseOrderEditor({
     useEffect(() => {
         if (mode !== "forecast" || initial) return;
         if (workOrders.length === 0) {
-            form.setValue("items", [defaultLine()]);
+            replaceItems([defaultLine()]);
             return;
         }
-        form.setValue("items", workOrders.map(lineFromWorkOrder));
+        replaceItems(workOrders.map(lineFromWorkOrder));
         const firstSupplier = workOrders[0]?.preferred_supplier?.slug;
         if (firstSupplier && !form.getValues("supplier_slug")) {
             form.setValue("supplier_slug", firstSupplier);
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [workOrders, mode, initial]);
+    }, [workOrders, mode, initial, replaceItems]);
+
+    useEffect(() => {
+        if (!initial && previousMode.current === "forecast" && mode === "manual") {
+            setWorkOrders([]);
+            replaceItems([defaultLine()]);
+        }
+        previousMode.current = mode;
+    }, [initial, mode, replaceItems]);
 
     const addLine = () => {
-        const items = form.getValues("items");
-        form.setValue("items", [...items, defaultLine()], { shouldValidate: false });
+        append(defaultLine());
     };
     const removeLine = (index: number) => {
-        const items = form.getValues("items").filter((_, i) => i !== index);
-        form.setValue("items", items.length > 0 ? items : [defaultLine()]);
+        if (fields.length > 1) remove(index);
     };
 
     const onSubmit = async (values: PurchaseOrderFormValues) => {
@@ -328,11 +339,11 @@ export function PurchaseOrderEditor({
 
                         <div className="flex flex-col gap-3">
                             <p className="text-[10px] font-extrabold uppercase text-muted-foreground">Baris PO</p>
-                            {form.watch("items")?.map((_, index) => (
+                            {fields.map((field, index) => (
                                 <PoLineEditor
-                                    key={index}
+                                    key={field.id}
                                     index={index}
-                                    onRemove={form.watch("items").length > 1 ? () => removeLine(index) : undefined}
+                                    onRemove={fields.length > 1 ? () => removeLine(index) : undefined}
                                 />
                             ))}
                             <Button type="button" variant="outline" size="sm" className="w-fit" onClick={addLine}>

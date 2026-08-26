@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../../config/prisma.js";
 import { listCandidates } from "../../../../modules/application/purchase/po/candidates/candidates.service.js";
+import { createDraft } from "../../../../modules/application/purchase/po/po.service.js";
 
 const PREFIX = "RM-CAND-SVC-";
 const SLUG_PREFIX = "rm-cand-svc-";
@@ -11,8 +12,22 @@ const RM_SLUG = `${SLUG_PREFIX}001`;
 const DRAFT_RM_ID = `${SLUG_PREFIX}draft`;
 
 const cleanup = async (): Promise<void> => {
-  await prisma.purchaseOrderItem.deleteMany({ where: { po: { slug: { startsWith: SLUG_PREFIX } } } });
-  await prisma.purchaseOrder.deleteMany({ where: { slug: { startsWith: SLUG_PREFIX } } });
+  await prisma.purchaseOrderItem.deleteMany({
+    where: {
+      OR: [
+        { po: { slug: { startsWith: SLUG_PREFIX } } },
+        { rm_id: { in: [RM_ID, DRAFT_RM_ID] } },
+      ],
+    },
+  });
+  await prisma.purchaseOrder.deleteMany({
+    where: {
+      OR: [
+        { slug: { startsWith: SLUG_PREFIX } },
+        { supplier: { slug: { startsWith: SLUG_PREFIX } } },
+      ],
+    },
+  });
   await prisma.supplierMaterial.deleteMany({
     where: {
       OR: [
@@ -122,6 +137,32 @@ beforeEach(async () => {
 afterEach(cleanup);
 
 describe("candidates.service", () => {
+  test("limits candidates to the module capacity", async () => {
+    const rows = Array.from({ length: 501 }, (_, index) => ({
+      id: `${SLUG_PREFIX}cap-${index}`,
+      slug: `${SLUG_PREFIX}cap-${index}`,
+      barcode: `${PREFIX}CAP-${index}`,
+      name: `RM Candidate Cap ${String(index).padStart(3, "0")}`,
+      is_others: false,
+      updated_by: ACTOR,
+    }));
+    await prisma.rawMaterial.createMany({ data: rows });
+    await prisma.rMWorkOrder.createMany({
+      data: rows.map((row) => ({
+        rm_id: row.id,
+        month: 8,
+        year: 2026,
+        quantity: 1,
+        status: "APPROVED" as const,
+        approved_by: ACTOR,
+        approved_at: new Date(),
+        created_by: ACTOR,
+      })),
+    });
+
+    expect(await listCandidates({ month: 8, year: 2026 })).toHaveLength(500);
+  });
+
   test("listCandidates returns approved work orders for the given month/year", async () => {
     const rows = await listCandidates({ month: 8, year: 2026 });
     const row = rows.find((candidate) => candidate.rm_slug === RM_SLUG);
@@ -182,5 +223,36 @@ describe("candidates.service", () => {
     await prisma.purchaseOrder.update({ where: { id: po.id }, data: { status: "CANCELLED" } });
     const rowsAfterCancel = await listCandidates({ month: 8, year: 2026 });
     expect(rowsAfterCancel.find((candidate) => candidate.rm_slug === RM_SLUG)).toBeDefined();
+  });
+
+  test("allows a later-period candidate and draft despite an active prior-period PO", async () => {
+    const supplier = await prisma.supplier.findFirstOrThrow({ where: { slug: `${SLUG_PREFIX}supplier-a` } });
+    await prisma.purchaseOrder.create({
+      data: {
+        slug: `${SLUG_PREFIX}po-august-active`,
+        supplier_id: supplier.id,
+        source: "MANUAL",
+        status: "ORDERED",
+        currency: "IDR",
+        exchange_rate: 1,
+        version: 1,
+        po_date: new Date("2026-08-01T00:00:00.000Z"),
+        total_amount: 250 * 1500,
+        total_amount_idr: 250 * 1500,
+        created_by: ACTOR,
+        updated_by: ACTOR,
+        items: { create: [{ slug: `${SLUG_PREFIX}po-item-august-active`, rm_id: RM_ID, rm_code_snapshot: `${PREFIX}001`, rm_name_snapshot: "RM Candidate Svc", rm_uom_snapshot: "KG", ordered_qty: 250, manual_qty: 250, unit_price: 1500 }] },
+      },
+    });
+    await prisma.rMWorkOrder.create({
+      data: { rm_id: RM_ID, month: 9, year: 2026, quantity: 100, status: "APPROVED", approved_by: ACTOR, approved_at: new Date(), created_by: ACTOR },
+    });
+
+    await expect(listCandidates({ month: 9, year: 2026 })).resolves.toContainEqual(expect.objectContaining({ rm_slug: RM_SLUG }));
+    await expect(createDraft({
+      supplier_slug: `${SLUG_PREFIX}supplier-a`,
+      po_date: new Date("2026-09-01T00:00:00.000Z"),
+      items: [{ rm_slug: RM_SLUG, ordered_qty: 100, manual_qty: 100, unit_price: 1500, allocations: [] }],
+    }, ACTOR)).resolves.toMatchObject({ status: "DRAFT" });
   });
 });

@@ -36,7 +36,7 @@ const currentRates = {
 
 type MockSupplier = {
     supplier_slug: string;
-    supplier_code: string | null;
+    supplier_code: string;
     supplier_name: string;
     currency: "IDR" | "USD" | "CNY" | "EUR";
     unit_price: number;
@@ -102,7 +102,7 @@ describe("RmSupplierCompareDialog", () => {
 
     test("keeps a stale rate usable and labels its freshness", async () => {
         mockCompareData(
-            [{ supplier_slug: "sup-usd", supplier_code: null, supplier_name: "Supplier USD", currency: "USD", unit_price: 5, min_buy: null, lead_time: null, is_preferred: false }],
+            [{ supplier_slug: "sup-usd", supplier_code: "SUP-USD", supplier_name: "Supplier USD", currency: "USD", unit_price: 5, min_buy: null, lead_time: null, is_preferred: false }],
             { ...currentRates, stale: true },
         );
 
@@ -114,7 +114,7 @@ describe("RmSupplierCompareDialog", () => {
 
     test("disables foreign Add to PO when its exchange rate is unavailable", async () => {
         mockCompareData(
-            [{ supplier_slug: "sup-usd", supplier_code: null, supplier_name: "Supplier USD", currency: "USD", unit_price: 5, min_buy: null, lead_time: null, is_preferred: false }],
+            [{ supplier_slug: "sup-usd", supplier_code: "SUP-USD", supplier_name: "Supplier USD", currency: "USD", unit_price: 5, min_buy: null, lead_time: null, is_preferred: false }],
             new Error("rate service unavailable"),
         );
 

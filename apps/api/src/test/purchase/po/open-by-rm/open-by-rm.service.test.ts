@@ -42,7 +42,7 @@ const cleanupOpenFixtures = async (): Promise<void> => {
         : await prisma.purchaseReceiptItem.findMany({
               where: { receipt_id: { in: receiptIds } },
               select: { stock_movement_id: true },
-          }).then((rows) => rows.map(({ stock_movement_id }) => stock_movement_id));
+          }).then((rows) => rows.flatMap(({ stock_movement_id }) => stock_movement_id === null ? [] : [stock_movement_id]));
 
     await prisma.purchaseReceiptItem.deleteMany({
         where: { receipt_id: { in: receiptIds } },
@@ -99,7 +99,9 @@ const createMovement = async (rmId: string, locationId: string, period: Date, ty
     });
 
 /** Seeds the two active open POs plus excluded DRAFT/RECEIVED/CANCELLED/over-receipt rows. */
-const seedOpenPoState = async (): Promise<OpenPoFixture> => {
+const seedOpenPoState = async (
+    options?: { withMissingCoverage?: boolean },
+): Promise<OpenPoFixture> => {
     tag = crypto.randomUUID().slice(0, 8);
     const unit = await prisma.unit.create({
         data: { slug: `${PREFIX}UNIT`.toLowerCase(), name: "L" },
@@ -176,6 +178,7 @@ const seedOpenPoState = async (): Promise<OpenPoFixture> => {
         poId: string;
         poItemId: string;
         qty: number;
+        missing_qty?: number;
         type: "RECEIPT" | "REVERSAL";
         reversalOfItemId?: string | null;
         receiptDate: Date;
@@ -202,6 +205,7 @@ const seedOpenPoState = async (): Promise<OpenPoFixture> => {
                 po_item_id: input.poItemId,
                 type: input.type,
                 qty: new Prisma.Decimal(input.qty),
+                missing_qty: new Prisma.Decimal(input.missing_qty ?? 0),
                 reversal_of_item_id: input.reversalOfItemId ?? null,
                 stock_movement_id: movement.id,
                 created_by: ACTOR,
@@ -311,6 +315,37 @@ const seedOpenPoState = async (): Promise<OpenPoFixture> => {
         receiptDate: new Date("2026-08-12T00:00:00.000Z"),
     });
 
+    // Optional missing-coverage fixtures (only for tests that assert missing netting,
+    // so the exact-aggregate assertions of the other tests stay untouched):
+    // - PO B gains a zero-qty missing line: open drops 50 -> 25.
+    // - A fully covered ORDERED PO (received 8 + missing 12 of 20) must disappear.
+    if (options?.withMissingCoverage) {
+        await makeReceipt({
+            poId: poB.id,
+            poItemId: poBItem.id,
+            qty: 0,
+            missing_qty: 25,
+            type: "RECEIPT",
+            receiptDate: new Date("2026-08-11T00:00:00.000Z"),
+        });
+        const missingFullPo = await makePo({
+            slug: "po-plan3-missing-full",
+            po_number: "PO-202608-0005",
+            supplierId: supplierA.id,
+            poDate: new Date("2026-08-09T00:00:00.000Z"),
+            status: "ORDERED",
+            ordered: 20,
+        });
+        await makeReceipt({
+            poId: missingFullPo.id,
+            poItemId: missingFullPo.items[0]!.id,
+            qty: 8,
+            missing_qty: 12,
+            type: "RECEIPT",
+            receiptDate: new Date("2026-08-13T00:00:00.000Z"),
+        });
+    }
+
     return {
         rm_id: rm.id,
         warehouse_id: warehouse.id,
@@ -328,6 +363,41 @@ afterEach(async () => {
 });
 
 describe("Purchase Open PO by RM", () => {
+    test("limits open PO lines to the module capacity", async () => {
+        const fixture = await seedOpenPoState();
+        const supplier = await prisma.supplier.findFirstOrThrow({ where: { slug: "supplier-a" } });
+        const rows = Array.from({ length: 501 }, (_, index) => ({
+            slug: `po-plan3-cap-${index}`,
+            po_number: `PO-CAP-${String(index).padStart(4, "0")}`,
+            supplier_id: supplier.id,
+            source: "MANUAL" as const,
+            status: "ORDERED" as const,
+            currency: "IDR" as const,
+            exchange_rate: new Prisma.Decimal(1),
+            version: 1,
+            po_date: new Date("2026-08-20T00:00:00.000Z"),
+            total_amount: new Prisma.Decimal(1000),
+            total_amount_idr: new Prisma.Decimal(1000),
+            created_by: ACTOR,
+            updated_by: ACTOR,
+        }));
+        await prisma.purchaseOrder.createMany({ data: rows });
+        const pos = await prisma.purchaseOrder.findMany({
+            where: { slug: { startsWith: "po-plan3-cap-" } },
+            select: { id: true, slug: true },
+        });
+        seededPoIds.push(...pos.map((po) => po.id));
+        await prisma.purchaseOrderItem.createMany({
+            data: pos.map((po) => ({
+                slug: `${po.slug}-item`, po_id: po.id, rm_id: fixture.rm_id,
+                rm_code_snapshot: `${PREFIX}${tag}`, rm_name_snapshot: "RM Plan 3", rm_uom_snapshot: "L",
+                ordered_qty: 1, manual_qty: 1, unit_price: 1000,
+            })),
+        });
+
+        expect((await getOpenByRm("rm-plan3-open")).lines).toHaveLength(500);
+    });
+
     test("aggregates active open PO lines for one RM with source-line breakdown", async () => {
         await seedOpenPoState();
 
@@ -399,9 +469,43 @@ describe("Purchase Open PO by RM", () => {
         expect(lineA?.open_qty).toBe(65);
     });
 
+    test("nets recorded missing quantity out of open quantity", async () => {
+        await seedOpenPoState({ withMissingCoverage: true });
+
+        const result = await getOpenByRm("rm-plan3-open");
+
+        // A line fully covered by received + missing disappears from results.
+        expect(result.lines.map((line) => line.po_slug)).not.toContain(
+            "po-plan3-missing-full",
+        );
+        // Partial missing reduces open_qty accordingly (50 -> 25 on PO B).
+        const lineB = result.lines.find((line) => line.po_slug === "po-202608-0001");
+        expect(lineB).toMatchObject({ net_received_qty: 25, open_qty: 25 });
+        // Totals aggregate the returned lines only: ordered 175,
+        // net received 50, cancelled 10, open 65 + 25 + 0 (hidden).
+        expect(result).toMatchObject({
+            ordered_qty: 175,
+            net_received_qty: 50,
+            cancelled_qty: 10,
+            open_qty: 90,
+        });
+    });
+
     test("returns 404 for an unknown RM", async () => {
         await expect(getOpenByRm("rm-plan3-missing")).rejects.toMatchObject({
             statusCode: 404,
         });
+    });
+
+    test("rejects an impossible active PO row without a PO number", async () => {
+        await seedOpenPoState();
+        await prisma.purchaseOrder.update({
+            where: { slug: "po-202607-0001" },
+            data: { po_number: null },
+        });
+
+        await expect(getOpenByRm("rm-plan3-open")).rejects.toThrow(
+            "PO aktif tanpa nomor PO",
+        );
     });
 });

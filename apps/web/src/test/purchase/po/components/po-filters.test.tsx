@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, test, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, renderHook, act } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import type { PurchaseOrderTableState } from "@/features/purchase/po/use.po";
@@ -43,6 +43,7 @@ vi.mock("@/components/ui/form/select", () => ({
 }));
 
 import { PurchaseOrderFilters } from "@/features/purchase/po/components/po-filters";
+import { usePurchaseOrderTableState } from "@/features/purchase/po/use.po";
 
 function wrapper({ children }: { children: ReactNode }) {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -66,7 +67,7 @@ function buildTable(overrides: Partial<PurchaseOrderTableState> = {}): PurchaseO
         setPage: vi.fn(),
         take: 25,
         setTake: vi.fn(),
-        queryParams: { page: 1, take: 25, open_only: true },
+        queryParams: { page: 1, take: 25 },
         ...overrides,
     };
 }
@@ -81,24 +82,49 @@ describe("PurchaseOrderFilters", () => {
         heldPermissions.clear();
     });
 
-    test("keeps search inline and hides the Open PO toggle", () => {
+    test("keeps search inline and describes the non-draft PO scope", () => {
         render(<PurchaseOrderFilters table={buildTable()} />, { wrapper });
         expect(screen.getByRole("textbox", { name: /cari purchase order/i })).toBeDefined();
         expect(screen.getByRole("button", { name: /filter/i })).toBeDefined();
-        expect(screen.queryByRole("checkbox", { name: /hanya po open/i })).toBeNull();
-        expect(screen.getByText(/hanya po open/i)).toBeDefined();
+        expect(screen.getByText(/semua po non-draft/i)).toBeDefined();
     });
 
-    test("status filter applies from the modal", () => {
+    test("selecting a status patches the table immediately without applying supplier filters", () => {
         const table = buildTable();
         render(<PurchaseOrderFilters table={table} />, { wrapper });
         openFilterDialog();
         fireEvent.change(screen.getByRole("combobox", { name: /semua status/i }), {
-            target: { value: "ORDERED" },
+            target: { value: "RECEIVED" },
+        });
+        expect(table.setStatus).toHaveBeenCalledWith("RECEIVED");
+        expect(table.applyFilters).not.toHaveBeenCalled();
+    });
+
+    test("applying deferred filters never overwrites a realtime status change", () => {
+        const table = buildTable({ status: "ORDERED" });
+        render(<PurchaseOrderFilters table={table} />, { wrapper });
+        openFilterDialog();
+        fireEvent.change(screen.getByRole("combobox", { name: /semua status/i }), {
+            target: { value: "RECEIVED" },
         });
         fireEvent.click(screen.getByRole("button", { name: /terapkan/i }));
+
+        expect(table.setStatus).toHaveBeenCalledWith("RECEIVED");
         expect(table.applyFilters).toHaveBeenCalledWith({
-            status: "ORDERED",
+            supplierSlug: null,
+            poMonth: null,
+            poYear: null,
+        });
+    });
+
+    test("reset clears status in realtime without passing it to deferred filters", () => {
+        const table = buildTable({ status: "ORDERED" });
+        render(<PurchaseOrderFilters table={table} />, { wrapper });
+        openFilterDialog();
+        fireEvent.click(screen.getByRole("button", { name: /reset semua/i }));
+
+        expect(table.setStatus).toHaveBeenCalledWith(null);
+        expect(table.applyFilters).toHaveBeenCalledWith({
             supplierSlug: null,
             poMonth: null,
             poYear: null,
@@ -134,6 +160,36 @@ describe("PurchaseOrderFilters", () => {
         expect(listSuppliersMock).not.toHaveBeenCalled();
     });
 
+    test("does not fetch suppliers until the filter dialog is opened", () => {
+        heldPermissions.add("supplier:read");
+        listSuppliersMock.mockResolvedValue({ items: [], total: 0, page: 1, take: 100 });
+        render(<PurchaseOrderFilters table={buildTable()} />, { wrapper });
+        expect(listSuppliersMock).not.toHaveBeenCalled();
+
+        openFilterDialog();
+        expect(listSuppliersMock).toHaveBeenCalledTimes(1);
+    });
+
+    test("debounces search URL patches and retains the full local input", () => {
+        vi.useFakeTimers();
+        const onPatch = vi.fn();
+        const { result } = renderHook(
+            () => usePurchaseOrderTableState({ mode: "open", searchValues: { page: 3 }, onPatch }),
+        );
+
+        act(() => {
+            result.current.setSearch("P");
+            result.current.setSearch("PO");
+        });
+        expect(result.current.search).toBe("PO");
+        expect(onPatch).not.toHaveBeenCalled();
+
+        act(() => vi.advanceTimersByTime(500));
+        expect(onPatch).toHaveBeenCalledTimes(1);
+        expect(onPatch).toHaveBeenCalledWith({ search: "PO", page: 1 });
+        vi.useRealTimers();
+    });
+
     test("supplier filter loads options and applies slug when supplier:read is held", async () => {
         heldPermissions.add("supplier:read");
         listSuppliersMock.mockResolvedValue({
@@ -150,7 +206,6 @@ describe("PurchaseOrderFilters", () => {
         fireEvent.change(supplierSelect, { target: { value: "sup-a" } });
         fireEvent.click(screen.getByRole("button", { name: /terapkan/i }));
         expect(table.applyFilters).toHaveBeenCalledWith({
-            status: undefined,
             supplierSlug: "sup-a",
             poMonth: null,
             poYear: null,
@@ -176,11 +231,11 @@ describe("PurchaseOrderFilters", () => {
 
     test("scope label follows the list mode", () => {
         const { unmount } = render(<PurchaseOrderFilters table={buildTable()} />, { wrapper });
-        expect(screen.getByText(/hanya po open/i)).toBeDefined();
+        expect(screen.getByText(/semua po non-draft/i)).toBeDefined();
         unmount();
 
         render(<PurchaseOrderFilters table={buildTable({ mode: "draft" })} />, { wrapper });
         expect(screen.getByText(/hanya draft/i)).toBeDefined();
-        expect(screen.queryByText(/hanya po open/i)).toBeNull();
+        expect(screen.queryByText(/semua po non-draft/i)).toBeNull();
     });
 });

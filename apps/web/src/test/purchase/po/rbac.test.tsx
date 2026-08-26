@@ -87,6 +87,7 @@ const basePo: ResponsePurchaseOrderDTO = {
     item_count: 1,
     ordered_qty: 0,
     net_received_qty: 0,
+    missing_qty: 0,
     cancelled_qty: 0,
     open_qty: 0,
     items: [{
@@ -94,6 +95,7 @@ const basePo: ResponsePurchaseOrderDTO = {
         rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" },
         ordered_qty: 10,
         net_received_qty: 0,
+        missing_qty: 0,
         cancelled_qty: 0,
         open_qty: 10,
         manual_qty: 10,
@@ -101,6 +103,7 @@ const basePo: ResponsePurchaseOrderDTO = {
         line_total: 1000,
         line_total_idr: 1000,
         expected_delivery_date: null,
+        estimated_arrival_date: null,
         notes: null,
         override_reason: null,
         allocations: [],

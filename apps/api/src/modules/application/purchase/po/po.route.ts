@@ -48,13 +48,8 @@ const replaceDraftSchema = RequestPurchaseOrderSchema.pick({
 const amendSchema = RequestPurchaseOrderSchema.pick({
     expected_version: true,
     reason: true,
-    items: true,
-    supplier_slug: true,
     expected_delivery_date: true,
-    exchange_rate: true,
-    exchange_rate_date: true,
-    notes: true,
-}).required({ expected_version: true, reason: true, items: true });
+}).required({ expected_version: true, reason: true }).strict();
 const cancelSchema = RequestPurchaseOrderSchema.pick({
     expected_version: true,
     reason: true,

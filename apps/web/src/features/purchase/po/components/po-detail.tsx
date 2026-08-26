@@ -3,6 +3,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, Send } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { PurchaseOrderStatusBadge } from "./po-status-badge";
 import { PurchaseOrderLinesTable } from "./po-lines-table";
 import { PurchaseOrderDetailSummary } from "./po-detail-summary";
@@ -91,14 +92,19 @@ export function PurchaseOrderDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
               </PurchaseOrderDrawerButton>
             )}
             {editable && canDelete && (
-              <Button
-                size="sm"
+              <ConfirmDialog
+                trigger={
+                  <Button size="sm" variant="destructive" disabled={remove.isPending}>
+                    Hapus Draft
+                  </Button>
+                }
+                title="Hapus Draft"
+                description="Draft purchase order ini akan dihapus dan tidak dapat dikembalikan."
+                confirmLabel="Ya, Hapus Draft"
                 variant="destructive"
-                disabled={remove.isPending}
-                onClick={deleteDraft}
-              >
-                Hapus Draft
-              </Button>
+                isPending={remove.isPending}
+                onConfirm={deleteDraft}
+              />
             )}
             {editable && canOrder && (
               <Button size="sm" onClick={() => setOrderOpen(true)}>
@@ -106,7 +112,8 @@ export function PurchaseOrderDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
                 Terbitkan PO
               </Button>
             )}
-            {!editable && canOrder && (
+            {(po.status === "ORDERED" || po.status === "PARTIALLY_RECEIVED") &&
+              canOrder && (
               <Button
                 size="sm"
                 variant="outline"
@@ -136,6 +143,11 @@ export function PurchaseOrderDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
               </Button>
             )}
           </div>
+          {remove.error && (
+            <p role="alert" className="rounded-md border border-destructive/25 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+              {remove.error.message}
+            </p>
+          )}
         </CardContent>
       </Card>
 
@@ -150,6 +162,7 @@ export function PurchaseOrderDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
             totals={{
               ordered_qty: po.ordered_qty,
               net_received_qty: po.net_received_qty,
+              missing_qty: po.missing_qty,
               cancelled_qty: po.cancelled_qty,
               open_qty: po.open_qty,
               total_amount: po.total_amount,
@@ -203,6 +216,11 @@ export function PurchaseOrderDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
                           {item.type} · {item.qty} {item.rm.uom ?? ""} ·{" "}
                           {item.created_by}
                         </p>
+                        {item.missing_qty > 0 && (
+                          <p className="font-semibold text-warning">
+                            {item.type === "REVERSAL" ? "Missing QTY dibalik" : "Missing QTY"}: {item.missing_qty} {item.rm.uom ?? ""}
+                          </p>
+                        )}
                         {item.over_receipt_reason && (
                           <p className="text-muted-foreground">
                             Over: {item.over_receipt_reason}

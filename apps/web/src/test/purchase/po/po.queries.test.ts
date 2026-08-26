@@ -37,6 +37,10 @@ describe("poQueries", () => {
         expect(listMock).toHaveBeenCalledWith({ page: 1, take: 25 });
     });
 
+    it("keeps prior list data visible while a changed query loads", () => {
+        expect(poQueries.list({ page: 2, take: 25 }).placeholderData).toBeTypeOf("function");
+    });
+
     it("delegates detail to the service once per slug", async () => {
         detailMock.mockResolvedValueOnce({ slug: "po-a" } as never);
         const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });

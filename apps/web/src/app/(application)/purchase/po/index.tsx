@@ -13,7 +13,6 @@ export const Route = createFileRoute("/(application)/purchase/po/")({
             sort_by: "po_date",
             sort_order: "desc",
             ...search,
-            open_only: true,
         }),
     loaderDeps: ({ search }) => ({ search }),
     beforeLoad: ({ context }) => requirePermission(context.store, PERMISSIONS.purchase.poRead),

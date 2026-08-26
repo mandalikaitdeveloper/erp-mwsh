@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, test, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { act, render, screen, fireEvent } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 
@@ -22,6 +22,7 @@ vi.mock("@tanstack/react-router", () => {
     return { Link: MockLink, useNavigate: () => vi.fn(), useSearch: () => routeSearch };
 });
 vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has: () => true }) }));
+vi.mock("@/components/ui/usage/table.skeleton", () => ({ TableSkeleton: () => <div data-testid="table-skeleton" /> }));
 
 import { apiFetch } from "@/lib/api";
 import { PurchaseOrderListPage } from "@/features/purchase/po/components";
@@ -127,6 +128,32 @@ describe("PurchaseOrderListPage", () => {
         expect(screen.getByText(/Purchase Order/i)).toBeDefined();
     });
 
+    test("keeps loaded rows visible while a replacement list query fetches", async () => {
+        listMock.mockResolvedValueOnce({
+            items: [row("po-1", "ORDERED")], total: 1, page: 1, take: 25, query: {},
+        });
+        let resolveReplacement: ((value: { items: ReturnType<typeof row>[]; total: number; page: number; take: number; query: Record<string, never> }) => void) | undefined;
+        listMock.mockImplementationOnce(() => new Promise((resolve) => { resolveReplacement = resolve; }));
+        const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        const view = render(
+            <QueryClientProvider client={qc}>
+                <PurchaseOrderListPage mode="open" onPatchSearch={patchSearchMock} />
+            </QueryClientProvider>,
+        );
+
+        expect((await screen.findAllByText(/Supplier A/i)).length).toBeGreaterThan(0);
+        routeSearch = { search: "katun" };
+        view.rerender(
+            <QueryClientProvider client={qc}>
+                <PurchaseOrderListPage mode="open" onPatchSearch={patchSearchMock} />
+            </QueryClientProvider>,
+        );
+
+        expect(screen.queryByTestId("table-skeleton")).toBeNull();
+        expect(screen.getAllByText(/Supplier A/i).length).toBeGreaterThan(0);
+        await act(async () => resolveReplacement?.({ items: [row("po-2", "ORDERED")], total: 1, page: 1, take: 25, query: {} }));
+    });
+
     test("shows the create action for users holding purchase:po:create", async () => {
         listMock.mockResolvedValue({ items: [row("po-1", "DRAFT")], total: 1, page: 1, take: 25, query: {} });
         renderList("draft");
@@ -143,19 +170,24 @@ describe("PurchaseOrderListPage", () => {
     });
 
     test("uses route search params for the list query and filter patches", async () => {
-        routeSearch = { open_only: true, page: 2, take: 10, sort_by: "po_date", sort_order: "desc" };
+        routeSearch = { page: 2, take: 10, sort_by: "po_date", sort_order: "desc" };
         listMock.mockResolvedValue({ items: [row("po-1", "ORDERED")], total: 1, page: 2, take: 10, query: routeSearch });
 
         renderList();
 
         expect((await screen.findAllByText(/Supplier A/i)).length).toBeGreaterThan(0);
         expect(listMock).toHaveBeenCalledWith(expect.objectContaining({
-            open_only: true,
             page: 2,
             take: 10,
         }));
 
-        fireEvent.change(screen.getByPlaceholderText(/cari/i), { target: { value: "katun" } });
-        expect(patchSearchMock).toHaveBeenCalledWith(expect.objectContaining({ page: 1, search: "katun" }));
+        vi.useFakeTimers();
+        try {
+            fireEvent.change(screen.getByPlaceholderText(/cari/i), { target: { value: "katun" } });
+            await act(async () => vi.advanceTimersByTime(500));
+            expect(patchSearchMock).toHaveBeenCalledWith(expect.objectContaining({ page: 1, search: "katun" }));
+        } finally {
+            vi.useRealTimers();
+        }
     });
 });

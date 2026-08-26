@@ -24,6 +24,7 @@ export const fullDraftPoFixture = {
     item_count: 0,
     ordered_qty: 0,
     net_received_qty: 0,
+    missing_qty: 0,
     cancelled_qty: 0,
     open_qty: 0,
     items: [],

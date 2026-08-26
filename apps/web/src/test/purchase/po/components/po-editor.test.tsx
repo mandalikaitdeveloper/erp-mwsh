@@ -63,6 +63,7 @@ describe("PurchaseOrderEditor", () => {
             item_count: 1,
             ordered_qty: 0,
             net_received_qty: 0,
+            missing_qty: 0,
             cancelled_qty: 0,
             open_qty: 0,
             items: [{ slug: "sup-a", code: "SUP-A", name: "Supplier A" }],
@@ -84,7 +85,7 @@ describe("PurchaseOrderEditor", () => {
         await waitFor(() => expect(listSuppliersMock).toHaveBeenCalled());
         await waitFor(() => expect(listRmMock).toHaveBeenCalled());
         fireEvent.click(await screen.findByRole("combobox", { name }));
-        fireEvent.click(await screen.findByText(option));
+        fireEvent.click(await screen.findByRole("option", { name: option }));
     }
 
     test("renders Manual and Dari Forecast Work Order source choices", () => {
@@ -184,6 +185,79 @@ describe("PurchaseOrderEditor", () => {
         expect(body.items[0]!.allocations).toEqual([{ work_order_id: 501, allocated_qty: 100 }]);
     });
 
+    test("switching from forecast back to manual removes forecast allocations before submit", async () => {
+        createDraftMock.mockResolvedValue({ slug: "po-1" });
+        listWorkOrdersMock.mockResolvedValue({
+            items: [{
+                work_order_id: 501,
+                rm_slug: "rm-a",
+                rm_code: "RM-A",
+                rm_name: "RM A",
+                uom: "KG",
+                month: 8,
+                year: 2026,
+                status: "APPROVED",
+                approved_qty: 100,
+                draft_reserved_qty: 0,
+                ordered_covered_qty: 0,
+                reserved_qty: 0,
+                remaining_qty: 100,
+                coverage: "OPEN",
+                preferred_supplier: {
+                    slug: "sup-a",
+                    code: "SUP-A",
+                    name: "Supplier A",
+                    currency: "IDR",
+                    unit_price: 5000,
+                    min_buy: null,
+                    lead_time: null,
+                },
+            }],
+            total: 1,
+            page: 1,
+            take: 100,
+            query: {},
+        });
+        render(<PurchaseOrderEditor />, { wrapper });
+
+        fireEvent.click(screen.getByRole("button", { name: "Dari Forecast Work Order" }));
+        fireEvent.click(await screen.findByRole("checkbox", { name: /pilih work order rm a 8\/2026/i }));
+        await screen.findByRole("combobox", { name: /^rm$/i });
+        fireEvent.click(screen.getByRole("button", { name: "Manual" }));
+
+        await chooseCombobox(/^rm$/i, /RM A/i);
+        fireEvent.change(screen.getByLabelText(/^qty order$/i), { target: { value: "10" } });
+        fireEvent.change(screen.getByLabelText(/^manual qty$/i), { target: { value: "10" } });
+        fireEvent.change(screen.getByLabelText(/^harga satuan$/i), { target: { value: "1000" } });
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Draft" }));
+
+        await waitFor(() => expect(createDraftMock).toHaveBeenCalledTimes(1));
+        const [body] = createDraftMock.mock.calls[0] as [{
+            items: Array<{ rm_slug: string; manual_qty: number; allocations: Array<{ work_order_id: number }> }>;
+        }];
+        expect(body.items).toEqual([expect.objectContaining({ rm_slug: "rm-a", manual_qty: 10, allocations: [] })]);
+    });
+
+    test("removing the middle line preserves the remaining line values", async () => {
+        render(<PurchaseOrderEditor />, { wrapper });
+
+        await chooseCombobox(/^supplier$/i, /Supplier A/i);
+        fireEvent.click(screen.getByRole("button", { name: /tambah baris/i }));
+        fireEvent.click(screen.getByRole("button", { name: /tambah baris/i }));
+        for (const [index, qty] of ["10", "20", "30"].entries()) {
+            const combobox = screen.getAllByRole("combobox", { name: /^rm$/i })[index]!;
+            fireEvent.click(combobox);
+            fireEvent.click(await screen.findByRole("option", { name: /RM A/i }));
+            fireEvent.change(screen.getAllByLabelText(/^qty order$/i)[index]!, { target: { value: qty } });
+            fireEvent.change(screen.getAllByLabelText(/^manual qty$/i)[index]!, { target: { value: qty } });
+            fireEvent.change(screen.getAllByLabelText(/^harga satuan$/i)[index]!, { target: { value: "1000" } });
+        }
+        fireEvent.click(screen.getAllByRole("button", { name: "Hapus" })[1]!);
+
+        expect(screen.getAllByLabelText(/^qty order$/i).map((input) => (input as HTMLInputElement).value)).toEqual(["10", "30"]);
+        expect(screen.getAllByLabelText(/^manual qty$/i).map((input) => (input as HTMLInputElement).value)).toEqual(["10", "30"]);
+    });
+
     test("reconciles manual_qty from ordered_qty minus allocations on submit, ignoring a stale manual qty input", async () => {
         // Backend invariant: ordered_qty === manual_qty + sum(allocations). The
         // Manual Qty input still shows whatever the buyer last typed (0, from
@@ -271,6 +345,7 @@ describe("PurchaseOrderEditor", () => {
             item_count: 1,
             ordered_qty: 0,
             net_received_qty: 0,
+            missing_qty: 0,
             cancelled_qty: 0,
             open_qty: 0,
             items: [{
@@ -278,6 +353,7 @@ describe("PurchaseOrderEditor", () => {
                 rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" },
                 ordered_qty: 10,
                 net_received_qty: 0,
+                missing_qty: 0,
                 cancelled_qty: 0,
                 open_qty: 10,
                 manual_qty: 10,
@@ -285,6 +361,7 @@ describe("PurchaseOrderEditor", () => {
                 line_total: 10000,
                 line_total_idr: 10000,
                 expected_delivery_date: null,
+                estimated_arrival_date: null,
                 notes: null,
                 override_reason: null,
                 allocations: [],

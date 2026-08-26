@@ -24,7 +24,6 @@ const toParams = (query: QueryPurchaseOrderDTO): QueryParams => {
         rm_slug: parsed.rm_slug,
         po_month: parsed.po_month,
         po_year: parsed.po_year,
-        open_only: parsed.open_only,
         page: parsed.page,
         take: parsed.take,
         sort_by: parsed.sort_by,
