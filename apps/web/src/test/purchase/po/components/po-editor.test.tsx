@@ -234,6 +234,39 @@ describe("PurchaseOrderEditor", () => {
         expect(createDraftMock).not.toHaveBeenCalled();
     });
 
+    test("rejects a cleared unit price with an Indonesian required error before create", async () => {
+        render(<PurchaseOrderEditor />, { wrapper });
+
+        await chooseCombobox(/^supplier$/i, /Supplier A/i);
+        await chooseCombobox(/^rm baris 1$/i, /RM A/i);
+        fireEvent.change(screen.getByLabelText(/^qty order$/i), { target: { value: "10" } });
+        const unitPrice = screen.getByLabelText(/^harga satuan$/i);
+        fireEvent.change(unitPrice, { target: { value: "1500" } });
+        fireEvent.change(unitPrice, { target: { value: "" } });
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Draft" }));
+
+        expect(await screen.findByText("Harga Satuan wajib diisi")).toBeDefined();
+        expect(createDraftMock).not.toHaveBeenCalled();
+    });
+
+    test("rejects programmatic non-finite PO numeric values", () => {
+        for (const value of [Infinity, Number.NaN]) {
+            const result = PurchaseOrderFormSchema.safeParse({
+                items: [{
+                    rm_slug: "rm-a",
+                    ordered_qty: value,
+                    manual_qty: 10,
+                    unit_price: 1000,
+                    allocations: [],
+                    supplier_overridden: false,
+                    price_overridden: false,
+                }],
+            });
+
+            expect(result.success).toBe(false);
+        }
+    });
+
     test("normalizes a cleared override reason to null before create", async () => {
         createDraftMock.mockResolvedValue({ slug: "po-1" });
         render(<PurchaseOrderEditor />, { wrapper });
