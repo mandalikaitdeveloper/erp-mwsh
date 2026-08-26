@@ -419,6 +419,40 @@ describe("Purchase Order draft lifecycle", () => {
         }, ACTOR)).rejects.toMatchObject({ statusCode: 409 });
     });
 
+    test("replaces a FORECAST_WORK_ORDER draft, clearing and rebuilding its Work Order allocations", async () => {
+        const created = await createDraft({
+            supplier_slug: "po-svc-supplier",
+            po_date: new Date("2026-08-11T00:00:00.000Z"),
+            items: [{
+                rm_slug: RM_SLUG, ordered_qty: 60, manual_qty: 0, unit_price: 1000,
+                allocations: [{ work_order_id: workOrderId, allocated_qty: 60 }],
+            }],
+        }, ACTOR);
+        expect(created.source).toBe("FORECAST_WORK_ORDER");
+
+        // Replacing must succeed (regression: it used to hit the FK Restrict on
+        // po_work_order_allocations → raw Postgres error instead of a clean replace).
+        const replaced = await replaceDraft(created.slug, {
+            supplier_slug: "po-svc-supplier",
+            po_date: new Date("2026-08-11T00:00:00.000Z"),
+            expected_version: created.version,
+            items: [{
+                rm_slug: RM_SLUG, ordered_qty: 80, manual_qty: 0, unit_price: 1000,
+                allocations: [{ work_order_id: workOrderId, allocated_qty: 80 }],
+            }],
+        }, ACTOR);
+
+        expect(replaced).toMatchObject({ status: "DRAFT", version: 2, source: "FORECAST_WORK_ORDER" });
+        expect(replaced.items![0]).toMatchObject({ ordered_qty: 80 });
+        expect(replaced.items![0]?.allocations[0]).toMatchObject({ work_order_id: workOrderId, allocated_qty: 80 });
+
+        // Exactly one allocation row remains — the old one was cleared, not duplicated.
+        const allocationCount = await prisma.pOWorkOrderAllocation.count({
+            where: { po_item: { po: { slug: created.slug } } },
+        });
+        expect(allocationCount).toBe(1);
+    });
+
     test("forces exchange_rate=1 and exchange_rate_date=null for IDR on create, ignoring client values", async () => {
         const result = await createDraft({
             supplier_slug: "po-svc-supplier",

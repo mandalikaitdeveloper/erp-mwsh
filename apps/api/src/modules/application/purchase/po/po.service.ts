@@ -1978,6 +1978,13 @@ export const replaceDraft = async (
                 }
             }
 
+            // Delete child allocations before items: po_work_order_allocations
+            // has onDelete: Restrict against purchase_order_items, so deleting
+            // an item that still has allocations raises a raw FK violation
+            // (500) instead of a business error. Same order as deleteDraft.
+            await tx.pOWorkOrderAllocation.deleteMany({
+                where: { po_item: { po_id: po.id } },
+            });
             await tx.purchaseOrderItem.deleteMany({ where: { po_id: po.id } });
             const totals = calculatePurchaseOrderTotals(
                 validated.map((item) => ({
