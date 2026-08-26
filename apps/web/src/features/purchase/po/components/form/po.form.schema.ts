@@ -5,6 +5,20 @@ import { RequestPurchaseOrderSchema } from "@erp/shared/purchase/po/po.schema";
 // `items` (array -> element) to add the form-only override flags.
 export const PurchaseOrderFormItemSchema =
     RequestPurchaseOrderSchema.shape.items.unwrap().element.extend({
+        ordered_qty: z.preprocess(
+            (value) => value === null || value === "" ? undefined : value,
+            z.number({ error: "Qty Order wajib diisi" })
+                .min(0.01, "Qty Order harus lebih dari 0"),
+        ),
+        unit_price: z.preprocess(
+            (value) => value === null || value === "" ? undefined : value,
+            z.number({ error: "Harga Satuan wajib diisi" })
+                .min(0.01, "Harga Satuan harus lebih dari 0"),
+        ),
+        override_reason: z.preprocess(
+            (value) => typeof value === "string" ? value.trim() || null : value,
+            z.string().min(1, "Alasan override wajib diisi").nullable().optional(),
+        ),
         supplier_overridden: z.boolean(),
         price_overridden: z.boolean(),
     });
@@ -70,3 +84,4 @@ export const PurchaseOrderFormSchema = RequestPurchaseOrderSchema.extend({
 });
 
 export type PurchaseOrderFormValues = z.input<typeof PurchaseOrderFormSchema>;
+export type PurchaseOrderFormOutput = z.output<typeof PurchaseOrderFormSchema>;

@@ -138,7 +138,7 @@ describe("PurchaseOrderEditor", () => {
         expect(screen.queryByPlaceholderText("supplier-slug")).toBeNull();
         expect(screen.queryByPlaceholderText("rm-slug")).toBeNull();
         await chooseCombobox(/^supplier$/i, /Supplier A/i);
-        await chooseCombobox(/^rm$/i, /RM A/i);
+        await chooseCombobox(/^rm baris 1$/i, /RM A/i);
         fireEvent.change(screen.getAllByLabelText(/^qty order$/i)[0]!, { target: { value: "10" } });
         fireEvent.change(screen.getAllByLabelText(/^harga satuan$/i)[0]!, { target: { value: "1000" } });
 
@@ -161,12 +161,68 @@ describe("PurchaseOrderEditor", () => {
         render(<PurchaseOrderEditor />, { wrapper });
 
         await chooseCombobox(/^supplier$/i, /Supplier A/i);
-        await chooseCombobox(/^rm$/i, /RM A/i);
+        await chooseCombobox(/^rm baris 1$/i, /RM A/i);
         fireEvent.change(screen.getAllByLabelText(/^qty order$/i)[0]!, { target: { value: "12" } });
         fireEvent.change(screen.getAllByLabelText(/^harga satuan$/i)[0]!, { target: { value: "1000" } });
 
         fireEvent.click(screen.getByRole("button", { name: "Simpan Draft" }));
         await waitFor(() => expect(createDraftMock).toHaveBeenCalledTimes(1));
+    });
+
+    test("shows selected RM UoM and IDR line and grand totals", async () => {
+        render(<PurchaseOrderEditor />, { wrapper });
+
+        await chooseCombobox(/^rm baris 1$/i, /RM A/i);
+        fireEvent.change(screen.getByLabelText(/^qty order$/i), { target: { value: "10" } });
+        fireEvent.change(screen.getByLabelText(/^harga satuan$/i), { target: { value: "1500" } });
+
+        expect(await screen.findByText("KG")).toBeDefined();
+        expect(screen.getByText(/subtotal: rp\s?15\.000/i)).toBeDefined();
+        expect(screen.getByText(/total po: rp\s?15\.000/i)).toBeDefined();
+    });
+
+    test("uses line-specific accessible names and omits the selected RM debug text", async () => {
+        render(<PurchaseOrderEditor />, { wrapper });
+        fireEvent.click(screen.getByRole("button", { name: /tambah baris/i }));
+
+        expect(screen.getByRole("combobox", { name: "RM baris 1" })).toBeDefined();
+        expect(screen.getByRole("combobox", { name: "RM baris 2" })).toBeDefined();
+        expect(screen.getByRole("button", { name: "Hapus baris 2" })).toBeDefined();
+        expect(screen.queryByText(/selected rm:/i)).toBeNull();
+    });
+
+    test("rejects a cleared ordered quantity with an Indonesian required error before create", async () => {
+        render(<PurchaseOrderEditor />, { wrapper });
+
+        await chooseCombobox(/^supplier$/i, /Supplier A/i);
+        await chooseCombobox(/^rm baris 1$/i, /RM A/i);
+        const quantity = screen.getByLabelText(/^qty order$/i);
+        fireEvent.change(quantity, { target: { value: "10" } });
+        fireEvent.change(quantity, { target: { value: "" } });
+        fireEvent.change(screen.getByLabelText(/^harga satuan$/i), { target: { value: "1500" } });
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Draft" }));
+
+        expect(await screen.findByText("Qty Order wajib diisi")).toBeDefined();
+        expect(screen.queryByText("Too small")).toBeNull();
+        expect(createDraftMock).not.toHaveBeenCalled();
+    });
+
+    test("normalizes a cleared override reason to null before create", async () => {
+        createDraftMock.mockResolvedValue({ slug: "po-1" });
+        render(<PurchaseOrderEditor />, { wrapper });
+
+        await chooseCombobox(/^supplier$/i, /Supplier A/i);
+        await chooseCombobox(/^rm baris 1$/i, /RM A/i);
+        fireEvent.change(screen.getByLabelText(/^qty order$/i), { target: { value: "10" } });
+        fireEvent.change(screen.getByLabelText(/^harga satuan$/i), { target: { value: "1500" } });
+        const overrideReason = screen.getByLabelText(/alasan override/i);
+        fireEvent.change(overrideReason, { target: { value: "Keterangan sementara" } });
+        fireEvent.change(overrideReason, { target: { value: "" } });
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Draft" }));
+
+        await waitFor(() => expect(createDraftMock).toHaveBeenCalledTimes(1));
+        const [body] = createDraftMock.mock.calls[0] as [{ items: Array<{ override_reason: string | null }> }];
+        expect(body.items[0]!.override_reason).toBeNull();
     });
 
     test("adds and removes line editors", () => {
@@ -178,9 +234,9 @@ describe("PurchaseOrderEditor", () => {
     test("filters a selected RM from another PO line picker", async () => {
         render(<PurchaseOrderEditor />, { wrapper });
 
-        await chooseCombobox(/^rm$/i, /RM A/i);
+        await chooseCombobox(/^rm baris 1$/i, /RM A/i);
         fireEvent.click(screen.getByRole("button", { name: /tambah baris/i }));
-        fireEvent.click(screen.getAllByRole("combobox", { name: /^rm$/i })[1]!);
+        fireEvent.click(screen.getAllByRole("combobox", { name: /^rm baris \d+$/i })[1]!);
 
         await screen.findByRole("option", { name: /RM B/i });
         expect(screen.queryByRole("option", { name: /RM A/i })).toBeNull();
@@ -189,15 +245,15 @@ describe("PurchaseOrderEditor", () => {
     test("keeps its selected RM available when reopening the same line picker", async () => {
         render(<PurchaseOrderEditor />, { wrapper });
 
-        await chooseCombobox(/^rm$/i, /RM A/i);
+        await chooseCombobox(/^rm baris 1$/i, /RM A/i);
         fireEvent.click(screen.getByRole("button", { name: /tambah baris/i }));
-        fireEvent.click(screen.getAllByRole("combobox", { name: /^rm$/i })[0]!);
+        fireEvent.click(screen.getAllByRole("combobox", { name: /^rm baris \d+$/i })[0]!);
 
         const rmAOption = await screen.findByRole("option", { name: /RM A/i });
         await screen.findByRole("option", { name: /RM B/i });
         fireEvent.click(rmAOption);
 
-        expect(screen.getAllByRole("combobox", { name: /^rm$/i })[0]!.textContent).toMatch(/RM A/i);
+        expect(screen.getAllByRole("combobox", { name: /^rm baris \d+$/i })[0]!.textContent).toMatch(/RM A/i);
     });
 
     test("selecting a Work Order pre-fills a line item with a real allocation", async () => {
@@ -240,7 +296,7 @@ describe("PurchaseOrderEditor", () => {
         fireEvent.click(checkbox);
 
         await waitFor(() => {
-            expect(screen.getByRole("combobox", { name: /^rm$/i }).textContent).toMatch(/RM A/i);
+            expect(screen.getByRole("combobox", { name: /^rm baris 1$/i }).textContent).toMatch(/RM A/i);
         });
 
         fireEvent.click(screen.getByRole("button", { name: "Simpan Draft" }));
@@ -365,7 +421,7 @@ describe("PurchaseOrderEditor", () => {
         render(<PurchaseOrderEditor />, { wrapper });
 
         await chooseCombobox(/^supplier$/i, /Supplier A/i);
-        await chooseCombobox(/^rm$/i, /RM B/i);
+        await chooseCombobox(/^rm baris 1$/i, /RM B/i);
         fireEvent.change(screen.getByLabelText(/^qty order$/i), { target: { value: "10" } });
         fireEvent.change(screen.getByLabelText(/^harga satuan$/i), { target: { value: "1000" } });
 
@@ -413,10 +469,10 @@ describe("PurchaseOrderEditor", () => {
 
         fireEvent.click(screen.getByRole("button", { name: "Dari Forecast Work Order" }));
         fireEvent.click(await screen.findByRole("checkbox", { name: /pilih work order rm a 8\/2026/i }));
-        await screen.findByRole("combobox", { name: /^rm$/i });
+        await screen.findByRole("combobox", { name: /^rm baris 1$/i });
         fireEvent.click(screen.getByRole("button", { name: "Manual" }));
 
-        await chooseCombobox(/^rm$/i, /RM A/i);
+        await chooseCombobox(/^rm baris 1$/i, /RM A/i);
         fireEvent.change(screen.getByLabelText(/^qty order$/i), { target: { value: "10" } });
         fireEvent.change(screen.getByLabelText(/^harga satuan$/i), { target: { value: "1000" } });
         fireEvent.click(screen.getByRole("button", { name: "Simpan Draft" }));
@@ -436,14 +492,14 @@ describe("PurchaseOrderEditor", () => {
         fireEvent.click(screen.getByRole("button", { name: /tambah baris/i }));
         for (const [index, qty] of ["10", "20", "30"].entries()) {
             if (index < 2) {
-                const combobox = screen.getAllByRole("combobox", { name: /^rm$/i })[index]!;
+                const combobox = screen.getAllByRole("combobox", { name: /^rm baris \d+$/i })[index]!;
                 fireEvent.click(combobox);
                 fireEvent.click(await screen.findByRole("option", { name: index === 0 ? /RM A/i : /RM B/i }));
             }
             fireEvent.change(screen.getAllByLabelText(/^qty order$/i)[index]!, { target: { value: qty } });
             fireEvent.change(screen.getAllByLabelText(/^harga satuan$/i)[index]!, { target: { value: "1000" } });
         }
-        fireEvent.click(screen.getAllByRole("button", { name: "Hapus" })[1]!);
+        fireEvent.click(screen.getAllByRole("button", { name: /^hapus baris \d+$/i })[1]!);
 
         expect(screen.getAllByLabelText(/^qty order$/i).map((input) => (input as HTMLInputElement).value)).toEqual(["10", "30"]);
         expect(screen.queryByLabelText(/^manual qty$/i)).toBeNull();
@@ -489,7 +545,7 @@ describe("PurchaseOrderEditor", () => {
         fireEvent.click(screen.getByRole("button", { name: "Dari Forecast Work Order" }));
         const checkbox = await screen.findByRole("checkbox", { name: /pilih work order rm a 8\/2026/i });
         fireEvent.click(checkbox);
-        await screen.findByRole("combobox", { name: /^rm$/i });
+        await screen.findByRole("combobox", { name: /^rm baris 1$/i });
 
         // Bump ordered_qty above the 100-unit allocation; manual_qty input
         // stays at its lineFromWorkOrder default of 0.
@@ -544,7 +600,7 @@ describe("PurchaseOrderEditor", () => {
 
         fireEvent.click(screen.getByRole("button", { name: "Dari Forecast Work Order" }));
         fireEvent.click(await screen.findByRole("checkbox", { name: /pilih work order rm a 8\/2026/i }));
-        await screen.findByRole("combobox", { name: /^rm$/i });
+        await screen.findByRole("combobox", { name: /^rm baris 1$/i });
         fireEvent.change(screen.getByLabelText(/^qty order$/i), { target: { value: "99" } });
         fireEvent.change(screen.getByLabelText(/alasan override/i), { target: { value: "Koreksi kebutuhan" } });
 
@@ -709,7 +765,7 @@ describe("PurchaseOrderEditor", () => {
         render(<PurchaseOrderEditor />, { wrapper });
 
         await chooseCombobox(/^supplier$/i, /Supplier A/i);
-        await chooseCombobox(/^rm$/i, /RM A/i);
+        await chooseCombobox(/^rm baris 1$/i, /RM A/i);
         fireEvent.change(screen.getAllByLabelText(/^qty order$/i)[0]!, { target: { value: "10" } });
         fireEvent.change(screen.getAllByLabelText(/^harga satuan$/i)[0]!, { target: { value: "1000" } });
 
@@ -822,7 +878,7 @@ describe("PurchaseOrderEditor", () => {
         await chooseCombobox(/^supplier$/i, /Supplier USD/i);
         expect(await screen.findByText(/kurs usd/i)).toBeDefined();
 
-        await chooseCombobox(/^rm$/i, /RM A/i);
+        await chooseCombobox(/^rm baris 1$/i, /RM A/i);
         fireEvent.change(screen.getAllByLabelText(/^qty order$/i)[0]!, { target: { value: "10" } });
         fireEvent.change(screen.getAllByLabelText(/^harga satuan$/i)[0]!, { target: { value: "1000" } });
 

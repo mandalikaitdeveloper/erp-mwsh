@@ -21,6 +21,7 @@ import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
 import {
     PurchaseOrderFormSchema,
+    type PurchaseOrderFormOutput,
     type PurchaseOrderFormValues,
 } from "./po.form.schema";
 import { buildDefaultValues, defaultLine, lineFromWorkOrder } from "./po-editor-defaults";
@@ -52,7 +53,7 @@ export function PurchaseOrderEditor({
 
     const defaultValues = useMemo<PurchaseOrderFormValues>(() => buildDefaultValues(initial), [initial]);
 
-    const form = useForm<PurchaseOrderFormValues>({
+    const form = useForm<PurchaseOrderFormValues, unknown, PurchaseOrderFormOutput>({
         resolver: zodResolver(PurchaseOrderFormSchema),
         defaultValues,
     });
@@ -71,6 +72,17 @@ export function PurchaseOrderEditor({
     const currency = form.watch("currency");
     const items = form.watch("items");
     const isForeignCurrency = currency !== undefined && currency !== "IDR";
+    const displayCurrency = currency || "IDR";
+    const grandTotal = items.reduce((total, item) => {
+        const quantity = item.ordered_qty;
+        const price = item.unit_price;
+        return total + (typeof quantity === "number" && typeof price === "number" && Number.isFinite(quantity) && Number.isFinite(price) ? quantity * price : 0);
+    }, 0);
+    const grandTotalDisplay = new Intl.NumberFormat("id-ID", {
+        style: "currency",
+        currency: displayCurrency,
+        maximumFractionDigits: 2,
+    }).format(grandTotal);
 
     // Currency is server-derived from the selected Supplier (spec §9.2), never
     // buyer-chosen — keep the hidden form field in sync so the exchange-rate
@@ -127,7 +139,7 @@ export function PurchaseOrderEditor({
         if (fields.length > 1) remove(index);
     };
 
-    const onSubmit = async (values: PurchaseOrderFormValues) => {
+    const onSubmit = async (values: PurchaseOrderFormOutput) => {
         const payload = {
             ...values,
             // BE distinguishes absent=keep from explicit null=clear for the header
@@ -319,6 +331,7 @@ export function PurchaseOrderEditor({
                             <Button type="button" variant="outline" size="sm" className="w-fit" onClick={addLine}>
                                 + Tambah Baris
                             </Button>
+                            <p className="text-right text-sm font-bold text-foreground">Total PO: {grandTotalDisplay}</p>
                         </div>
 
                         <TextareaForm

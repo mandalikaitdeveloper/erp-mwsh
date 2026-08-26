@@ -19,7 +19,19 @@ export function PoLineEditor({
     const { control, watch, formState } = useFormContext<PurchaseOrderFormValues>();
     const errors = formState.errors.items?.[index];
     const rm = watch(`items.${index}.rm_slug`);
+    const orderedQty = watch(`items.${index}.ordered_qty`);
+    const unitPrice = watch(`items.${index}.unit_price`);
     const { data: rms, isLoading, isError, refetch } = useInventoryRMQuery({ take: 50 });
+    const selectedRm = rms.find((item) => item.slug === rm);
+    const subtotal = typeof orderedQty === "number" && typeof unitPrice === "number" && Number.isFinite(orderedQty) && Number.isFinite(unitPrice)
+        ? orderedQty * unitPrice
+        : 0;
+    const currency = watch("currency") || "IDR";
+    const subtotalDisplay = new Intl.NumberFormat("id-ID", {
+        style: "currency",
+        currency,
+        maximumFractionDigits: 2,
+    }).format(subtotal);
     const rmOptions = rms
         .filter((item) => item.slug === rm || !selectedRmSlugs.includes(item.slug))
         .map((item) => ({
@@ -32,7 +44,7 @@ export function PoLineEditor({
             <div className="flex items-center justify-between gap-2">
                 <p className="text-sm font-bold text-foreground">Baris {index + 1}</p>
                 {onRemove && (
-                    <Button type="button" variant="ghost" size="sm" onClick={onRemove}>
+                    <Button type="button" variant="ghost" size="sm" onClick={onRemove} aria-label={`Hapus baris ${index + 1}`}>
                         Hapus
                     </Button>
                 )}
@@ -42,7 +54,7 @@ export function PoLineEditor({
                 <div className="col-span-2">
                     <EnhancedCreatableCombobox
                         name={`items.${index}.rm_slug`}
-                        label="RM"
+                        label={`RM baris ${index + 1}`}
                         placeholder="Pilih RM dari master data"
                         options={rmOptions}
                         isLoading={isLoading}
@@ -62,6 +74,8 @@ export function PoLineEditor({
                     type="number"
                     step="0.01"
                     min="0.01"
+                    blankNumberValue={null}
+                    suffix={selectedRm?.unit}
                     error={errors?.ordered_qty}
                 />
                 <InputForm
@@ -71,6 +85,7 @@ export function PoLineEditor({
                     type="number"
                     step="0.01"
                     min="0.01"
+                    blankNumberValue={null}
                     error={errors?.unit_price}
                 />
                 <div className="col-span-2">
@@ -98,7 +113,7 @@ export function PoLineEditor({
                 />
             </div>
 
-            <p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Selected RM: {rm || "-"}</p>
+            <p className="text-right text-xs font-mono text-muted-foreground">Subtotal: {subtotalDisplay}</p>
         </div>
     );
 }
