@@ -74,6 +74,20 @@ describe("handleApiFormError", () => {
     ]);
   });
 
+  it("maps valid issues when details also contains malformed entries", () => {
+    const { setError, calls } = recordSetError<PoFormValues>();
+    const error = new ApiClientError(400, "Validasi gagal", {
+      details: [null, { path: ["items", 0, "qty"], message: "Qty minimal 1" }],
+    });
+
+    const result = handleApiFormError(error, setError);
+
+    expect(result).toBe(true);
+    expect(calls).toEqual([
+      { name: "items.0.qty", error: { type: "server", message: "Qty minimal 1" } },
+    ]);
+  });
+
   it("surfaces an empty-path issue via onUnmappedIssue instead of setError", () => {
     const { setError, calls } = recordSetError<PoFormValues>();
     const onUnmappedIssue = vi.fn();
@@ -84,6 +98,20 @@ describe("handleApiFormError", () => {
     expect(result).toBe(true);
     expect(onUnmappedIssue).toHaveBeenCalledTimes(1);
     expect(onUnmappedIssue).toHaveBeenCalledWith("Minimal satu item diperlukan");
+    expect(calls).toHaveLength(0);
+  });
+
+  it("surfaces paths with empty segments via onUnmappedIssue instead of setError", () => {
+    const { setError, calls } = recordSetError<PoFormValues>();
+    const onUnmappedIssue = vi.fn();
+    const error = validationError([
+      { path: ["items", 0, ""], message: "Nama field tidak valid" },
+    ]);
+
+    const result = handleApiFormError(error, setError, { onUnmappedIssue });
+
+    expect(result).toBe(true);
+    expect(onUnmappedIssue).toHaveBeenCalledWith("Nama field tidak valid");
     expect(calls).toHaveLength(0);
   });
 

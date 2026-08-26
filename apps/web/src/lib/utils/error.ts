@@ -69,14 +69,15 @@ export function handleApiFormError<T extends FieldValues>(
     setError: UseFormSetError<T>,
     options?: { onUnmappedIssue?: (message: string) => void },
 ): boolean {
-    if (!(error instanceof ApiClientError) || error.status !== 400 || !isValidationBody(error.body)) {
+    if (!(error instanceof ApiClientError) || error.status !== 400 || !hasValidationDetails(error.body)) {
         return false;
     }
 
     let handled = false;
     for (const issue of error.body.details) {
+        if (!isValidationIssue(issue)) continue;
         const path = Array.isArray(issue.path) ? issue.path.join(".") : issue.path;
-        if (path) {
+        if (path && (!Array.isArray(issue.path) || issue.path.every((segment) => segment !== ""))) {
             setError(path as Path<T>, { type: "server", message: issue.message });
             handled = true;
         } else if (options?.onUnmappedIssue) {
@@ -89,24 +90,25 @@ export function handleApiFormError<T extends FieldValues>(
 
 type ValidationIssue = { path: string | Array<string | number>; message: string };
 
-function isValidationBody(body: unknown): body is { details: ValidationIssue[] } {
+function hasValidationDetails(body: unknown): body is { details: unknown[] } {
     if (typeof body !== "object" || body === null || !("details" in body)) {
         return false;
     }
     const details: unknown = body.details;
+    return Array.isArray(details);
+}
+
+function isValidationIssue(issue: unknown): issue is ValidationIssue {
     return (
-        Array.isArray(details) &&
-        details.every(
-            (issue): issue is ValidationIssue =>
-                typeof issue === "object" &&
-                issue !== null &&
-                "message" in issue &&
-                typeof issue.message === "string" &&
-                "path" in issue &&
-                (typeof issue.path === "string" ||
-                    (Array.isArray(issue.path) &&
-                        issue.path.every((segment: unknown) =>
-                            typeof segment === "string" || typeof segment === "number"))),
-        )
+        typeof issue === "object" &&
+        issue !== null &&
+        "message" in issue &&
+        typeof issue.message === "string" &&
+        "path" in issue &&
+        (typeof issue.path === "string" ||
+            (Array.isArray(issue.path) &&
+                issue.path.every(
+                    (segment: unknown) => typeof segment === "string" || typeof segment === "number",
+                )))
     );
 }
