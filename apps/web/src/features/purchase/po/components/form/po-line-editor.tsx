@@ -73,7 +73,7 @@ export function PoLineEditor({
                     control={control}
                     label="Qty Order"
                     type="number"
-                    step="0.01"
+                    step="any"
                     min="0.01"
                     blankNumberValue={null}
                     suffix={selectedRm?.unit}
@@ -84,8 +84,8 @@ export function PoLineEditor({
                     control={control}
                     label="Harga Satuan"
                     type="number"
-                    step="0.01"
-                    min="0.01"
+                    step="any"
+                    min="0"
                     blankNumberValue={null}
                     error={errors?.unit_price}
                 />

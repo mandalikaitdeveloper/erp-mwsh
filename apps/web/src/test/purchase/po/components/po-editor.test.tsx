@@ -252,6 +252,49 @@ describe("PurchaseOrderEditor", () => {
         expect(body.items[0]!.override_reason).toBeNull();
     });
 
+    test("submits a free-sample line with zero unit price and its override reason", async () => {
+        createDraftMock.mockResolvedValue({ slug: "po-1" });
+        render(<PurchaseOrderEditor />, { wrapper });
+
+        await chooseCombobox(/^supplier$/i, /Supplier A/i);
+        await chooseCombobox(/^rm baris 1$/i, /RM A/i);
+        fireEvent.change(screen.getByLabelText(/^qty order$/i), { target: { value: "10" } });
+        fireEvent.change(screen.getByLabelText(/^harga satuan$/i), { target: { value: "0" } });
+        fireEvent.click(screen.getByRole("checkbox", { name: "Harga diganti baris 1" }));
+        fireEvent.change(screen.getByLabelText(/alasan override/i), { target: { value: "Sampel gratis" } });
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Draft" }));
+
+        await waitFor(() => expect(createDraftMock).toHaveBeenCalledTimes(1));
+        const [body] = createDraftMock.mock.calls[0] as [{ items: Array<{ unit_price: number; override_reason: string | null }> }];
+        expect(body.items[0]).toEqual(expect.objectContaining({ unit_price: 0, override_reason: "Sampel gratis" }));
+    });
+
+    test("rejects numeric PO values with more than two decimal places before create", async () => {
+        render(<PurchaseOrderEditor />, { wrapper });
+
+        await chooseCombobox(/^supplier$/i, /Supplier A/i);
+        await chooseCombobox(/^rm baris 1$/i, /RM A/i);
+        fireEvent.change(screen.getByLabelText(/^qty order$/i), { target: { value: "1.001" } });
+        fireEvent.change(screen.getByLabelText(/^harga satuan$/i), { target: { value: "1000" } });
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Draft" }));
+
+        expect(await screen.findByText("Maksimal 2 angka desimal")).toBeDefined();
+        expect(createDraftMock).not.toHaveBeenCalled();
+    });
+
+    test("rejects numeric PO values above the shared maximum before create", async () => {
+        render(<PurchaseOrderEditor />, { wrapper });
+
+        await chooseCombobox(/^supplier$/i, /Supplier A/i);
+        await chooseCombobox(/^rm baris 1$/i, /RM A/i);
+        fireEvent.change(screen.getByLabelText(/^qty order$/i), { target: { value: "1000000001" } });
+        fireEvent.change(screen.getByLabelText(/^harga satuan$/i), { target: { value: "1000" } });
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Draft" }));
+
+        await waitFor(() => expect(createDraftMock).not.toHaveBeenCalled());
+        expect(screen.getByLabelText(/^qty order$/i)).toHaveProperty("value", "1000000001");
+    });
+
     test("adds and removes line editors", () => {
         render(<PurchaseOrderEditor />, { wrapper });
         fireEvent.click(screen.getByRole("button", { name: /tambah baris/i }));

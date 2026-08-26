@@ -3,17 +3,17 @@ import { RequestPurchaseOrderSchema } from "@erp/shared/purchase/po/po.schema";
 
 // The wire contract keeps the per-item shape inline, so unwrap it from
 // `items` (array -> element) to add the form-only override flags.
+const SharedPurchaseOrderItemSchema = RequestPurchaseOrderSchema.shape.items.unwrap().element;
+
 export const PurchaseOrderFormItemSchema =
-    RequestPurchaseOrderSchema.shape.items.unwrap().element.extend({
+    SharedPurchaseOrderItemSchema.extend({
         ordered_qty: z.preprocess(
             (value) => value === null || value === "" ? undefined : value,
-            z.number({ error: "Qty Order wajib diisi" })
-                .min(0.01, "Qty Order harus lebih dari 0"),
+            z.number({ error: "Qty Order wajib diisi" }).pipe(SharedPurchaseOrderItemSchema.shape.ordered_qty),
         ),
         unit_price: z.preprocess(
             (value) => value === null || value === "" ? undefined : value,
-            z.number({ error: "Harga Satuan wajib diisi" })
-                .min(0.01, "Harga Satuan harus lebih dari 0"),
+            z.number({ error: "Harga Satuan wajib diisi" }).pipe(SharedPurchaseOrderItemSchema.shape.unit_price),
         ),
         override_reason: z.preprocess(
             (value) => typeof value === "string" ? value.trim() || null : value,
