@@ -69,6 +69,7 @@ export function PurchaseOrderEditor({
     const supplierSlug = form.watch("supplier_slug");
     const selectedSupplier = suppliers.find((supplier) => supplier.slug === supplierSlug);
     const currency = form.watch("currency");
+    const items = form.watch("items");
     const isForeignCurrency = currency !== undefined && currency !== "IDR";
 
     // Currency is server-derived from the selected Supplier (spec §9.2), never
@@ -301,6 +302,7 @@ export function PurchaseOrderEditor({
                                     key={field.id}
                                     index={index}
                                     onRemove={fields.length > 1 ? () => removeLine(index) : undefined}
+                                    selectedRmSlugs={items.map((item) => item.rm_slug)}
                                 />
                             ))}
                             <Button type="button" variant="outline" size="sm" className="w-fit" onClick={addLine}>

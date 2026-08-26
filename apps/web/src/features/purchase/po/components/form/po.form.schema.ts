@@ -12,7 +12,17 @@ export const PurchaseOrderFormItemSchema =
 export const PurchaseOrderFormSchema = RequestPurchaseOrderSchema.extend({
     items: z.array(PurchaseOrderFormItemSchema).min(1).max(100),
 }).superRefine((value, ctx) => {
+    const seenRmSlugs = new Set<string>();
     value.items.forEach((item, index) => {
+        if (seenRmSlugs.has(item.rm_slug)) {
+            ctx.addIssue({
+                code: "custom",
+                path: ["items", index, "rm_slug"],
+                message: "Raw Material tidak boleh duplikat dalam satu PO",
+            });
+        }
+        seenRmSlugs.add(item.rm_slug);
+
         const allocated = item.allocations.reduce(
             (sum, allocation) => sum + allocation.allocated_qty,
             0,

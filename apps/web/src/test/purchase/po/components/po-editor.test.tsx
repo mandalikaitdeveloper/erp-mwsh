@@ -4,6 +4,7 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+import { PurchaseOrderFormSchema } from "@/features/purchase/po/components/form/po.form.schema";
 
 class ResizeObserverMock {
     observe() {}
@@ -51,6 +52,39 @@ function wrapper({ children }: { children: ReactNode }) {
 }
 
 describe("PurchaseOrderEditor", () => {
+    test("rejects duplicate raw materials at the second form line", () => {
+        const result = PurchaseOrderFormSchema.safeParse({
+            items: [
+                {
+                    rm_slug: "rm-a",
+                    ordered_qty: 10,
+                    manual_qty: 10,
+                    unit_price: 1000,
+                    allocations: [],
+                    supplier_overridden: false,
+                    price_overridden: false,
+                },
+                {
+                    rm_slug: "rm-a",
+                    ordered_qty: 10,
+                    manual_qty: 10,
+                    unit_price: 1000,
+                    allocations: [],
+                    supplier_overridden: false,
+                    price_overridden: false,
+                },
+            ],
+        });
+
+        expect(result.success).toBe(false);
+        if (!result.success) {
+            expect(result.error.issues).toContainEqual(expect.objectContaining({
+                path: ["items", 1, "rm_slug"],
+                message: "Raw Material tidak boleh duplikat dalam satu PO",
+            }));
+        }
+    });
+
     beforeEach(() => {
         createDraftMock.mockReset();
         replaceDraftMock.mockReset();
@@ -73,8 +107,11 @@ describe("PurchaseOrderEditor", () => {
             query: {},
         });
         listRmMock.mockResolvedValue({
-            items: [{ slug: "rm-a", barcode: "RM-A", name: "RM A", unit: "KG" }],
-            total: 1,
+            items: [
+                { slug: "rm-a", barcode: "RM-A", name: "RM A", unit: "KG" },
+                { slug: "rm-b", barcode: "RM-B", name: "RM B", unit: "KG" },
+            ],
+            total: 2,
             page: 1,
             take: 50,
             query: {},
@@ -129,6 +166,31 @@ describe("PurchaseOrderEditor", () => {
         render(<PurchaseOrderEditor />, { wrapper });
         fireEvent.click(screen.getByRole("button", { name: /tambah baris/i }));
         expect(screen.getAllByText(/baris \d/i).length).toBeGreaterThan(1);
+    });
+
+    test("filters a selected RM from another PO line picker", async () => {
+        render(<PurchaseOrderEditor />, { wrapper });
+
+        await chooseCombobox(/^rm$/i, /RM A/i);
+        fireEvent.click(screen.getByRole("button", { name: /tambah baris/i }));
+        fireEvent.click(screen.getAllByRole("combobox", { name: /^rm$/i })[1]!);
+
+        await screen.findByRole("option", { name: /RM B/i });
+        expect(screen.queryByRole("option", { name: /RM A/i })).toBeNull();
+    });
+
+    test("keeps its selected RM available when reopening the same line picker", async () => {
+        render(<PurchaseOrderEditor />, { wrapper });
+
+        await chooseCombobox(/^rm$/i, /RM A/i);
+        fireEvent.click(screen.getByRole("button", { name: /tambah baris/i }));
+        fireEvent.click(screen.getAllByRole("combobox", { name: /^rm$/i })[0]!);
+
+        const rmAOption = await screen.findByRole("option", { name: /RM A/i });
+        await screen.findByRole("option", { name: /RM B/i });
+        fireEvent.click(rmAOption);
+
+        expect(screen.getAllByRole("combobox", { name: /^rm$/i })[0]!.textContent).toMatch(/RM A/i);
     });
 
     test("selecting a Work Order pre-fills a line item with a real allocation", async () => {
@@ -245,9 +307,11 @@ describe("PurchaseOrderEditor", () => {
         fireEvent.click(screen.getByRole("button", { name: /tambah baris/i }));
         fireEvent.click(screen.getByRole("button", { name: /tambah baris/i }));
         for (const [index, qty] of ["10", "20", "30"].entries()) {
-            const combobox = screen.getAllByRole("combobox", { name: /^rm$/i })[index]!;
-            fireEvent.click(combobox);
-            fireEvent.click(await screen.findByRole("option", { name: /RM A/i }));
+            if (index < 2) {
+                const combobox = screen.getAllByRole("combobox", { name: /^rm$/i })[index]!;
+                fireEvent.click(combobox);
+                fireEvent.click(await screen.findByRole("option", { name: index === 0 ? /RM A/i : /RM B/i }));
+            }
             fireEvent.change(screen.getAllByLabelText(/^qty order$/i)[index]!, { target: { value: qty } });
             fireEvent.change(screen.getAllByLabelText(/^manual qty$/i)[index]!, { target: { value: qty } });
             fireEvent.change(screen.getAllByLabelText(/^harga satuan$/i)[index]!, { target: { value: "1000" } });

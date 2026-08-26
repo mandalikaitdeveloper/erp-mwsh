@@ -7,15 +7,25 @@ import { TextareaForm } from "@/components/ui/form/text.area";
 import { useInventoryRMQuery } from "@/features/inventory/rm/use.rm";
 import type { PurchaseOrderFormValues } from "./po.form.schema";
 
-export function PoLineEditor({ index, onRemove }: { index: number; onRemove?: () => void }) {
+export function PoLineEditor({
+    index,
+    onRemove,
+    selectedRmSlugs,
+}: {
+    index: number;
+    onRemove?: () => void;
+    selectedRmSlugs: string[];
+}) {
     const { control, watch, formState } = useFormContext<PurchaseOrderFormValues>();
     const errors = formState.errors.items?.[index];
     const rm = watch(`items.${index}.rm_slug`);
     const { data: rms, isLoading, isError, refetch } = useInventoryRMQuery({ take: 50 });
-    const rmOptions = rms.map((item) => ({
-        value: item.slug,
-        label: [item.barcode, item.name].filter(Boolean).join(" - "),
-    }));
+    const rmOptions = rms
+        .filter((item) => item.slug === rm || !selectedRmSlugs.includes(item.slug))
+        .map((item) => ({
+            value: item.slug,
+            label: [item.barcode, item.name].filter(Boolean).join(" - "),
+        }));
 
     return (
         <div className="flex flex-col gap-3 rounded-md border border-border bg-card p-4">

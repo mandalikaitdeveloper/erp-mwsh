@@ -24,6 +24,19 @@ describe("Purchase Order shared contract", () => {
     expect(RequestPurchaseOrderSchema.safeParse(manualDraft).success).toBe(true);
   });
 
+  test("rejects a raw material duplicated across PO items", () => {
+    const result = RequestPurchaseOrderSchema.safeParse({
+      ...manualDraft,
+      items: [
+        manualDraft.items[0],
+        { ...manualDraft.items[0], ordered_qty: 50, manual_qty: 50 },
+      ],
+    });
+
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0]?.path).toEqual(["items", 1, "rm_slug"]);
+  });
+
   test("rejects quantity precision above two decimals", () => {
     expect(RequestPurchaseOrderSchema.safeParse({
       ...manualDraft,

@@ -114,7 +114,24 @@ export const RequestPurchaseOrderSchema = z.object({
   notes: z.string().trim().max(2_000).nullable().optional(),
   expected_version: z.number().int().positive().optional(),
   reason: z.string().trim().min(1).max(500).optional(),
-  items: z.array(PurchaseOrderItemInputSchema).min(1).max(100).optional(),
+  items: z
+    .array(PurchaseOrderItemInputSchema)
+    .min(1)
+    .max(100)
+    .superRefine((items, ctx) => {
+      const seen = new Set<string>();
+      items.forEach((item, index) => {
+        if (seen.has(item.rm_slug)) {
+          ctx.addIssue({
+            code: "custom",
+            path: [index, "rm_slug"],
+            message: "Raw Material tidak boleh duplikat dalam satu PO",
+          });
+        }
+        seen.add(item.rm_slug);
+      });
+    })
+    .optional(),
   cancellations: z
     .array(PurchaseOrderCancellationSchema)
     .min(1)
