@@ -395,9 +395,9 @@ describe("PurchaseOrderEditor", () => {
     });
 
     test("edit submit round-trips the header expected_delivery_date instead of dropping it", async () => {
-        // Regression: the header expected_delivery_date is not rendered in the
-        // editor, but buildDefaultValues must still carry it into the replace
-        // payload — otherwise every edit save silently nulls the date.
+        // Regression: an untouched header expected_delivery_date must survive
+        // the edit round-trip — buildDefaultValues carries it into the form and
+        // onSubmit spreads it back into the replace payload verbatim.
         replaceDraftMock.mockResolvedValue({ slug: "po-edit" });
         const initial: ResponsePurchaseOrderDTO = {
             slug: "po-edit-date",
@@ -463,6 +463,41 @@ describe("PurchaseOrderEditor", () => {
             ? body.expected_delivery_date.toISOString()
             : body.expected_delivery_date;
         expect(receivedDate).toBe("2026-09-01T00:00:00.000Z");
+    });
+
+    test("create submit includes the header perkiraan pengiriman picked in the editor", async () => {
+        // Regression: "Perkiraan Pengiriman" existed in the contract and detail
+        // page but had no input in the create/edit form — the only way to set it
+        // was a post-publication Amend. The draft form must accept it directly.
+        createDraftMock.mockResolvedValue({ slug: "po-1" });
+        render(<PurchaseOrderEditor />, { wrapper });
+
+        await chooseCombobox(/^supplier$/i, /Supplier A/i);
+        await chooseCombobox(/^rm$/i, /RM A/i);
+        fireEvent.change(screen.getAllByLabelText(/^qty order$/i)[0]!, { target: { value: "10" } });
+        fireEvent.change(screen.getAllByLabelText(/^manual qty$/i)[0]!, { target: { value: "10" } });
+        fireEvent.change(screen.getAllByLabelText(/^harga satuan$/i)[0]!, { target: { value: "1000" } });
+
+        fireEvent.click(screen.getByRole("button", { name: "Perkiraan Pengiriman" }));
+        // Check + click must happen in the same synchronous block: the popover
+        // content can be re-flushed between a resolved waitFor and the next
+        // statement, which would orphan the day-button reference.
+        await waitFor(() => {
+            const day = document.querySelector('button[data-day="2026-08-21"]');
+            expect(day).not.toBeNull();
+            fireEvent.click(day!);
+        });
+
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Draft" }));
+        await waitFor(() => expect(createDraftMock).toHaveBeenCalledTimes(1));
+
+        const [body] = createDraftMock.mock.calls[0] as [{ expected_delivery_date?: Date | string | null }];
+        // zodResolver emits the parsed zDate as a native Date; apiFetch serializes
+        // it to an ISO string on the wire. Compare calendar-day equality.
+        const received = body.expected_delivery_date instanceof Date
+            ? body.expected_delivery_date.toISOString().slice(0, 10)
+            : body.expected_delivery_date;
+        expect(received).toBe("2026-08-21");
     });
 
     test("a non-IDR supplier requires an exchange rate and date before submit", async () => {
