@@ -121,6 +121,11 @@ export function PurchaseOrderEditor({
     const onSubmit = async (values: PurchaseOrderFormValues) => {
         const payload = {
             ...values,
+            // BE distinguishes absent=keep from explicit null=clear for the header
+            // expected_delivery_date (po.service.ts replaceDraft), so a freshly
+            // emptied picker must round-trip as null — spreading undefined would
+            // drop the key and the old date would survive the edit.
+            expected_delivery_date: values.expected_delivery_date ?? null,
             items: values.items.map((item) => {
                 const allocatedQty = (item.allocations ?? []).reduce(
                     (sum, allocation) => sum + Number(allocation.allocated_qty ?? 0),
@@ -223,12 +228,14 @@ export function PurchaseOrderEditor({
                             <div>
                                 {/* Optional per contract (RequestPurchaseOrderSchema): settable
                                     at draft time so it does not require a post-publication Amend;
-                                    mirrors the AmendDialog field label. */}
+                                    mirrors the AmendDialog field label. clearable because the
+                                    BE distinguishes absent=keep vs explicit null=clear. */}
                                 <DatePickerForm
                                     name="expected_delivery_date"
                                     control={form.control}
                                     label="Perkiraan Pengiriman"
                                     placeholder="Pilih tanggal (opsional)"
+                                    clearable
                                     error={form.formState.errors.expected_delivery_date}
                                 />
                             </div>
@@ -266,6 +273,7 @@ export function PurchaseOrderEditor({
                                     label="Tanggal kurs"
                                     error={form.formState.errors.exchange_rate_date}
                                     required
+                                    clearable
                                 />
                             </div>
                         )}

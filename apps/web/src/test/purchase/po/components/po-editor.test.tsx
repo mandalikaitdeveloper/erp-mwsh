@@ -500,6 +500,80 @@ describe("PurchaseOrderEditor", () => {
         expect(received).toBe("2026-08-21");
     });
 
+    test("clearing perkiraan pengiriman in edit sends an explicit null and does not preserve the old date", async () => {
+        // BE semantics (po.service.ts replaceDraft): undefined = keep, null = clear.
+        // The editor picker is clearable and onSubmit normalises an emptied value
+        // to null, so the buyer can remove a previously-set date from a draft.
+        replaceDraftMock.mockResolvedValue({ slug: "po-edit" });
+        const initial: ResponsePurchaseOrderDTO = {
+            slug: "po-edit-clear",
+            po_number: null,
+            supplier: { slug: "sup-a", code: "SUP-A", name: "Supplier A" },
+            source: "MANUAL",
+            status: "DRAFT",
+            currency: "IDR",
+            exchange_rate: 1,
+            exchange_rate_date: null,
+            version: 2,
+            po_date: new Date("2026-08-11T00:00:00.000Z"),
+            expected_delivery_date: new Date("2026-09-01T00:00:00.000Z"),
+            notes: null,
+            total_amount: 1000,
+            total_amount_idr: 1000,
+            ordered_by: null,
+            ordered_at: null,
+            cancelled_by: null,
+            cancelled_at: null,
+            created_by: "a@test.local",
+            updated_by: "a@test.local",
+            created_at: new Date("2026-08-11T00:00:00.000Z"),
+            updated_at: new Date("2026-08-11T00:00:00.000Z"),
+            item_count: 1,
+            ordered_qty: 0,
+            net_received_qty: 0,
+            missing_qty: 0,
+            cancelled_qty: 0,
+            open_qty: 0,
+            items: [{
+                slug: "item-1",
+                rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" },
+                ordered_qty: 10,
+                net_received_qty: 0,
+                missing_qty: 0,
+                cancelled_qty: 0,
+                open_qty: 10,
+                manual_qty: 10,
+                unit_price: 1000,
+                line_total: 10000,
+                line_total_idr: 10000,
+                expected_delivery_date: null,
+                estimated_arrival_date: null,
+                notes: null,
+                override_reason: null,
+                allocations: [],
+            }],
+            receipts: [],
+            timeline: [],
+        };
+
+        render(<PurchaseOrderEditor initial={initial} />, { wrapper });
+
+        const trigger = screen.getByRole("button", { name: "Perkiraan Pengiriman" });
+        // lucide-react renders the X icon as <svg class="lucide lucide-x ...">;
+        // it is scoped to this trigger so no other picker is touched.
+        const clearIcon = trigger.querySelector("svg.lucide-x");
+        expect(clearIcon).not.toBeNull();
+        fireEvent.click(clearIcon!);
+
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
+        await waitFor(() => expect(replaceDraftMock).toHaveBeenCalledTimes(1));
+
+        const [, body] = replaceDraftMock.mock.calls[0] as [string, { expected_delivery_date?: Date | string | null }];
+        // Explicit null tells the BE to overwrite the column — distinct from
+        // dropping the key, which would let the old date silently survive.
+        expect(body.expected_delivery_date).toBeNull();
+    });
+
     test("a non-IDR supplier requires an exchange rate and date before submit", async () => {
         listSuppliersMock.mockResolvedValue({
             items: [{ slug: "sup-usd", code: "SUP-USD", name: "Supplier USD", currency: "USD" }],

@@ -2015,10 +2015,10 @@ export const replaceDraft = async (
                     exchange_rate_date: exchangeRateDate,
                     po_date: new Date(body.po_date),
                     // Header expected_delivery_date is optional on the wire and
-                    // the PO editor does not render/send it — treat `undefined`
-                    // as "keep the existing value" so a draft edit no longer
-                    // silently nulls a previously-set date (regression fix).
-                    // An explicit `null` still clears it on purpose.
+                    // nullable in storage — `undefined` means "keep the existing
+                    // value", explicit `null` means "clear it on purpose".
+                    // The PO editor renders this as a clearable picker, so a
+                    // fresh edit can both set and unset it.
                     expected_delivery_date:
                         body.expected_delivery_date === undefined
                             ? po.expected_delivery_date

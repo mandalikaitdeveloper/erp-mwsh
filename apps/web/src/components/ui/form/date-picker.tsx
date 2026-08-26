@@ -17,8 +17,13 @@ interface DatePickerFormProps {
     description?: string;
     required?: boolean;
     disabled?: boolean;
+    /** Show an inline X that empties the field — opt-in because most pickers
+     * back required dates where clearing would only produce a server error. */
+    clearable?: boolean;
     error?: { message?: string };
     className?: string;
+    /** Fired only on picking a date, never on clear — clear is observable via
+     * the form field itself turning undefined. */
     onChange?: (date: string) => void;
 }
 
@@ -30,6 +35,7 @@ export function DatePickerForm({
     description,
     required,
     disabled,
+    clearable,
     error,
     className,
     onChange,
@@ -61,7 +67,23 @@ export function DatePickerForm({
                             >
                                 <CalendarIcon className="mr-2 h-4 w-4 opacity-50" />
                                 {field.value ? (
-                                    format(new Date(field.value), "PPP")
+                                    <>
+                                        {format(new Date(field.value), "PPP")}
+                                        {clearable && (
+                                            // Same bare-svg pattern as DateRangePickerFilter:
+                                            // an inner <button> would be invalid nesting
+                                            // inside the PopoverTrigger button.
+                                            <X
+                                                className="ml-2 h-4 w-4 shrink-0 cursor-pointer opacity-70 transition-opacity hover:opacity-100"
+                                                aria-label="Hapus tanggal"
+                                                onClick={(e) => {
+                                                    e.preventDefault();
+                                                    e.stopPropagation();
+                                                    field.onChange(undefined);
+                                                }}
+                                            />
+                                        )}
+                                    </>
                                 ) : (
                                     <span>{placeholder}</span>
                                 )}

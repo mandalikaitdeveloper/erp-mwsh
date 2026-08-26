@@ -76,6 +76,7 @@ export function AmendDialog({
                         name="expected_delivery_date"
                         control={form.control}
                         label="Perkiraan Pengiriman"
+                        clearable
                     />
                     <div className="flex items-center justify-end gap-2">
                         <Button type="button" variant="outline" size="sm" onClick={() => onOpenChange(false)}>

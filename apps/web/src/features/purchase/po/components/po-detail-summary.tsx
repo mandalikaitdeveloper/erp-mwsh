@@ -57,7 +57,7 @@ export function PurchaseOrderDetailSummary({
         {po.expected_delivery_date && (
           <div>
             <dt className="text-[10px] font-extrabold uppercase text-muted-foreground">
-              Estimasi Kirim
+              Perkiraan Pengiriman
             </dt>
             <dd className="font-mono">
               {new Date(po.expected_delivery_date).toLocaleDateString("id-ID")}
