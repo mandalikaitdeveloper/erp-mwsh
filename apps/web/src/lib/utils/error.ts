@@ -67,21 +67,46 @@ export function FetchError(
 export function handleApiFormError<T extends FieldValues>(
     error: unknown,
     setError: UseFormSetError<T>,
-) {
-    if (error instanceof ApiClientError && error.status === 400 && error.body) {
-        const body = error.body as { details?: Array<{ path: string[]; message: string }> };
-        if (body.details && Array.isArray(body.details)) {
-            body.details.forEach((issue) => {
-                const path = issue.path[issue.path.length - 1];
-                if (path) {
-                    setError(path as Path<T>, {
-                        type: "server",
-                        message: issue.message,
-                    });
-                }
-            });
-            return true;
+    options?: { onUnmappedIssue?: (message: string) => void },
+): boolean {
+    if (!(error instanceof ApiClientError) || error.status !== 400 || !isValidationBody(error.body)) {
+        return false;
+    }
+
+    let handled = false;
+    for (const issue of error.body.details) {
+        const path = Array.isArray(issue.path) ? issue.path.join(".") : issue.path;
+        if (path) {
+            setError(path as Path<T>, { type: "server", message: issue.message });
+            handled = true;
+        } else if (options?.onUnmappedIssue) {
+            options.onUnmappedIssue(issue.message);
+            handled = true;
         }
     }
-    return false;
+    return handled;
+}
+
+type ValidationIssue = { path: string | Array<string | number>; message: string };
+
+function isValidationBody(body: unknown): body is { details: ValidationIssue[] } {
+    if (typeof body !== "object" || body === null || !("details" in body)) {
+        return false;
+    }
+    const details: unknown = body.details;
+    return (
+        Array.isArray(details) &&
+        details.every(
+            (issue): issue is ValidationIssue =>
+                typeof issue === "object" &&
+                issue !== null &&
+                "message" in issue &&
+                typeof issue.message === "string" &&
+                "path" in issue &&
+                (typeof issue.path === "string" ||
+                    (Array.isArray(issue.path) &&
+                        issue.path.every((segment: unknown) =>
+                            typeof segment === "string" || typeof segment === "number"))),
+        )
+    );
 }
