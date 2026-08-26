@@ -218,7 +218,7 @@ describe("PurchaseOrderEditor", () => {
         expect(screen.queryByText(/selected rm:/i)).toBeNull();
     });
 
-    test("rejects a cleared ordered quantity with an Indonesian required error before create", async () => {
+    test("clearing a valid manual Qty Order blocks create with the Indonesian required error", async () => {
         render(<PurchaseOrderEditor />, { wrapper });
 
         await chooseCombobox(/^supplier$/i, /Supplier A/i);
