@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -66,6 +66,21 @@ function distributeAllocationFirst(
     return { allocation_cancellations, manual_cancel_qty: Math.max(0, remaining) };
 }
 
+function buildDefaults(po: ResponsePurchaseOrderDTO): CancelForm {
+    return {
+        reason: "",
+        cancellations: (po.items ?? []).filter((item) => item.open_qty > 0).map((item) => ({
+            item_slug: item.slug,
+            cancel_qty: 0,
+            allocation_cancellations: item.allocations.map((allocation) => ({
+                work_order_id: allocation.work_order_id,
+                cancel_qty: 0,
+            })),
+            manual_cancel_qty: 0,
+        })),
+    };
+}
+
 export function CancelDialog({
     open,
     onOpenChange,
@@ -75,32 +90,25 @@ export function CancelDialog({
     onOpenChange: (open: boolean) => void;
     po: ResponsePurchaseOrderDTO;
 }) {
-    const { cancel } = useActionPurchaseOrder();
-    const effective = (po.items ?? []).filter((item) => item.open_qty > 0);
-
-    const buildDefaults = (): CancelForm => ({
-        reason: "",
-        cancellations: effective.map((item) => ({
-            item_slug: item.slug,
-            cancel_qty: 0,
-            allocation_cancellations: item.allocations.map((a) => ({
-                work_order_id: a.work_order_id,
-                cancel_qty: 0,
-            })),
-            manual_cancel_qty: 0,
-        })),
-    });
+    const { cancel, refreshAfterConflict } = useActionPurchaseOrder();
+    const [currentPo, setCurrentPo] = useState(po);
+    const [isStale, setIsStale] = useState(false);
+    const effective = (currentPo.items ?? []).filter((item) => item.open_qty > 0);
 
     const form = useForm<CancelForm>({
         resolver: zodResolver(cancelSchema),
-        defaultValues: buildDefaults(),
+        defaultValues: buildDefaults(currentPo),
     });
 
     const cancellations = form.watch("cancellations") ?? [];
 
     useEffect(() => {
-        if (open) form.reset(buildDefaults());
-    }, [open, po]);
+        if (open) {
+            setCurrentPo(po);
+            setIsStale(false);
+            form.reset(buildDefaults(po));
+        }
+    }, [open, po, form]);
 
     /** Recompute item.cancel_qty as the sum of its allocation + manual buckets. */
     const syncCancelQty = (index: number) => {
@@ -150,13 +158,27 @@ export function CancelDialog({
             return;
         }
         cancel.mutate(
-            { slug: po.slug, body: { expected_version: po.version, reason: values.reason, cancellations } },
+            { slug: currentPo.slug, body: { expected_version: currentPo.version, reason: values.reason, cancellations } },
             {
                 onSuccess: () => onOpenChange(false),
-                onError: (error) => handleApiFormError(error, form.setError),
+                onError: (error) => {
+                    handleApiFormError(error, form.setError);
+                    if (error.status === 409) setIsStale(true);
+                },
             },
         );
     });
+
+    const reload = async () => {
+        try {
+            const latest = await refreshAfterConflict(currentPo.slug);
+            setCurrentPo(latest);
+            form.reset(buildDefaults(latest));
+            setIsStale(false);
+        } catch {
+            setIsStale(true);
+        }
+    };
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
@@ -167,6 +189,14 @@ export function CancelDialog({
                         Batalkan sisa komitmen per baris. Total alokasi + manual harus sama dengan qty batal.
                     </DialogDescription>
                 </DialogHeader>
+                {isStale && (
+                    <div role="alert" className="rounded-md border border-warning/25 bg-warning/10 p-3 text-sm text-warning">
+                        Data PO sudah berubah. Muat ulang data sebelum mencoba lagi.
+                        <Button type="button" variant="outline" size="sm" className="ml-3" onClick={() => void reload()}>
+                            Muat Ulang Data
+                        </Button>
+                    </div>
+                )}
                 <Form methods={form} onSubmit={submit} className="flex flex-col gap-4">
                     <TextareaForm
                         name="reason"
@@ -188,7 +218,7 @@ export function CancelDialog({
                         return (
                             <div key={field.item_slug ?? index} className="rounded-md border border-border p-3">
                                 <p className="text-sm font-semibold">
-                                    {(po.items ?? []).find((i) => i.slug === field.item_slug)?.rm.name ?? ""}
+                                    {(currentPo.items ?? []).find((i) => i.slug === field.item_slug)?.rm.name ?? ""}
                                 </p>
                                 <Label className="mt-2 flex items-center gap-2 text-xs">
                                     <Checkbox

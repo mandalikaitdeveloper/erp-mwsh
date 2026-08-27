@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -27,32 +27,52 @@ export function AmendDialog({
     slug: string;
     version: number;
 }) {
-    const { amend } = useActionPurchaseOrder();
+    const { amend, refreshAfterConflict } = useActionPurchaseOrder();
+    const [currentVersion, setCurrentVersion] = useState(version);
+    const [isStale, setIsStale] = useState(false);
     const form = useForm<AmendForm>({
         resolver: zodResolver(amendSchema),
         defaultValues: { reason: "", expected_delivery_date: undefined },
     });
 
     useEffect(() => {
-        if (open) form.reset({ reason: "", expected_delivery_date: undefined });
-    }, [open, form]);
+        if (open) {
+            setCurrentVersion(version);
+            setIsStale(false);
+            form.reset({ reason: "", expected_delivery_date: undefined });
+        }
+    }, [open, version, form]);
 
     const submit = form.handleSubmit((values) => {
         amend.mutate(
             {
                 slug,
                 body: {
-                    expected_version: version,
+                    expected_version: currentVersion,
                     reason: values.reason.trim(),
                     expected_delivery_date: values.expected_delivery_date || null,
                 },
             },
             {
                 onSuccess: () => onOpenChange(false),
-                onError: (error) => handleApiFormError(error, form.setError),
+                onError: (error) => {
+                    handleApiFormError(error, form.setError);
+                    if (error.status === 409) setIsStale(true);
+                },
             },
         );
     });
+
+    const reload = async () => {
+        try {
+            const latest = await refreshAfterConflict(slug);
+            setCurrentVersion(latest.version);
+            form.reset({ reason: "", expected_delivery_date: undefined });
+            setIsStale(false);
+        } catch {
+            setIsStale(true);
+        }
+    };
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
@@ -63,6 +83,14 @@ export function AmendDialog({
                         Perubahan quantity atau harga tidak tersedia di Amend; gunakan Cancel Sisa untuk pengurangan.
                     </DialogDescription>
                 </DialogHeader>
+                {isStale && (
+                    <div role="alert" className="rounded-md border border-warning/25 bg-warning/10 p-3 text-sm text-warning">
+                        Data PO sudah berubah. Muat ulang data sebelum mencoba lagi.
+                        <Button type="button" variant="outline" size="sm" className="ml-3" onClick={() => void reload()}>
+                            Muat Ulang Data
+                        </Button>
+                    </div>
+                )}
                 <Form methods={form} onSubmit={submit} className="flex flex-col gap-4">
                     <TextareaForm
                         name="reason"

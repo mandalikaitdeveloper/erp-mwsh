@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { Send } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -14,13 +15,37 @@ export function OrderDialog({
     slug: string;
     version: number;
 }) {
-    const { order } = useActionPurchaseOrder();
+    const { order, refreshAfterConflict } = useActionPurchaseOrder();
+    const [currentVersion, setCurrentVersion] = useState(version);
+    const [isStale, setIsStale] = useState(false);
+
+    useEffect(() => {
+        if (open) {
+            setCurrentVersion(version);
+            setIsStale(false);
+        }
+    }, [open, version]);
 
     const submit = () => {
         order.mutate(
-            { slug, body: { expected_version: version } },
-            { onSuccess: () => onOpenChange(false) },
+            { slug, body: { expected_version: currentVersion } },
+            {
+                onSuccess: () => onOpenChange(false),
+                onError: (error) => {
+                    if (error.status === 409) setIsStale(true);
+                },
+            },
         );
+    };
+
+    const reload = async () => {
+        try {
+            const latest = await refreshAfterConflict(slug);
+            setCurrentVersion(latest.version);
+            setIsStale(false);
+        } catch {
+            setIsStale(true);
+        }
     };
 
     return (
@@ -40,6 +65,14 @@ export function OrderDialog({
                         </DialogDescription>
                     </div>
                 </DialogHeader>
+                {isStale && (
+                    <div role="alert" className="rounded-md border border-warning/25 bg-warning/10 p-3 text-sm text-warning">
+                        Data PO sudah berubah. Muat ulang data sebelum mencoba lagi.
+                        <Button type="button" variant="outline" size="sm" className="ml-3" onClick={() => void reload()}>
+                            Muat Ulang Data
+                        </Button>
+                    </div>
+                )}
                 <div className="flex items-center justify-end gap-2">
                     <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>
                         Batal

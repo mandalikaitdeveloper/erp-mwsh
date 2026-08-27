@@ -30,7 +30,7 @@ vi.mock("jotai", async (importOriginal) => {
     return { ...actual, useSetAtom: () => vi.fn() };
 });
 
-import { purchasePoKeys } from "@/features/purchase/po/po.queries";
+import { poQueries, purchasePoKeys } from "@/features/purchase/po/po.queries";
 import {
     useActionPurchaseOrder,
     useFormPurchaseOrder,
@@ -144,15 +144,17 @@ describe("useActionPurchaseOrder", () => {
         expect(keys).toContain("forecast-rm");
     });
 
-    test("a 409 conflict invalidates the current detail without discarding variables", async () => {
+    test("a 409 conflict invalidates and refetches the current detail", async () => {
         const conflict = Object.assign(new Error("Versi PO sudah berubah"), { status: 409 });
         orderPurchaseOrderMock.mockRejectedValueOnce(conflict);
+        detailMock.mockResolvedValueOnce({ slug: "po-a", version: 2 });
         const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
         const qcWrapper = ({ children }: { children: ReactNode }) => (
             <QueryClientProvider client={qc}>{children}</QueryClientProvider>
         );
         qc.setQueryData(purchasePoKeys.detail("po-a"), { slug: "po-a" });
         const invalidateSpy = vi.spyOn(qc, "invalidateQueries");
+        const fetchQuerySpy = vi.spyOn(qc, "fetchQuery");
 
         const { result } = renderHook(() => useActionPurchaseOrder(), { wrapper: qcWrapper });
         result.current.order.mutate({ slug: "po-a", body: { expected_version: 1 } });
@@ -164,7 +166,7 @@ describe("useActionPurchaseOrder", () => {
             .filter((o) => o && typeof o === "object" && "queryKey" in o && (o as { queryKey: readonly unknown[] }).queryKey[0] === "purchase-po")
             .map((o) => (o as { queryKey: readonly unknown[] }).queryKey);
         expect(detailKeys.some((k) => k[1] === "detail")).toBe(true);
-        void detailMock;
+        expect(fetchQuerySpy).toHaveBeenCalledWith(expect.objectContaining({ queryKey: poQueries.detail("po-a").queryKey }));
     });
 });
 

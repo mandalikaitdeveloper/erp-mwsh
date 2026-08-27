@@ -15,11 +15,13 @@ vi.stubGlobal("ResizeObserver", ResizeObserverMock);
 const orderMock = vi.fn();
 const amendMock = vi.fn();
 const cancelMock = vi.fn();
+const detailMock = vi.fn();
 
 vi.mock("@/features/purchase/po/po.service", () => ({
     orderPurchaseOrder: (...args: unknown[]) => orderMock(...args),
     amendPurchaseOrder: (...args: unknown[]) => amendMock(...args),
     cancelPurchaseOrder: (...args: unknown[]) => cancelMock(...args),
+    detail: (...args: unknown[]) => detailMock(...args),
 }));
 vi.mock("jotai", async (importOriginal) => {
     const actual = await importOriginal<typeof import("jotai")>();
@@ -94,6 +96,7 @@ describe("PO lifecycle dialogs", () => {
         orderMock.mockReset();
         amendMock.mockReset();
         cancelMock.mockReset();
+        detailMock.mockReset();
         setOpen.mockReset();
     });
 
@@ -106,6 +109,23 @@ describe("PO lifecycle dialogs", () => {
             { expected_version: 3 },
         ));
         expect(setOpen).toHaveBeenCalledWith(false);
+    });
+
+    test("order conflict keeps the dialog open and reload uses the refreshed version", async () => {
+        const conflict = Object.assign(new Error("Versi PO sudah berubah"), { status: 409 });
+        orderMock.mockRejectedValueOnce(conflict).mockResolvedValueOnce({ slug: "po-a" });
+        detailMock.mockResolvedValue({ ...po, version: 4 });
+        render(<OrderDialog open={open} onOpenChange={setOpen} slug="po-a" version={3} />, { wrapper });
+
+        fireEvent.click(screen.getByRole("button", { name: "Terbitkan" }));
+        expect(await screen.findByRole("alert")).toBeDefined();
+        expect(screen.getByRole("button", { name: "Muat Ulang Data" })).toBeDefined();
+        expect(setOpen).not.toHaveBeenCalledWith(false);
+
+        fireEvent.click(screen.getByRole("button", { name: "Muat Ulang Data" }));
+        await waitFor(() => expect(detailMock).toHaveBeenCalled());
+        fireEvent.click(screen.getByRole("button", { name: "Terbitkan" }));
+        await waitFor(() => expect(orderMock).toHaveBeenLastCalledWith("po-a", { expected_version: 4 }));
     });
 
     test("amend dialog requires a trimmed reason", async () => {
@@ -136,6 +156,25 @@ describe("PO lifecycle dialogs", () => {
         expect("notes" in body).toBe(false);
     });
 
+    test("amend conflict keeps the dialog open and reload resets the form with the refreshed version", async () => {
+        const conflict = Object.assign(new Error("Versi PO sudah berubah"), { status: 409 });
+        amendMock.mockRejectedValueOnce(conflict).mockResolvedValueOnce({ slug: "po-a" });
+        detailMock.mockResolvedValue({ ...po, version: 4 });
+        render(<AmendDialog open={open} onOpenChange={setOpen} slug="po-a" version={3} />, { wrapper });
+
+        fireEvent.change(screen.getByLabelText("Alasan Perubahan"), { target: { value: "Lama" } });
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Amend" }));
+        expect(await screen.findByRole("alert")).toBeDefined();
+        expect(setOpen).not.toHaveBeenCalledWith(false);
+
+        fireEvent.click(screen.getByRole("button", { name: "Muat Ulang Data" }));
+        await waitFor(() => expect(detailMock).toHaveBeenCalled());
+        expect((screen.getByLabelText("Alasan Perubahan") as HTMLTextAreaElement).value).toBe("");
+        fireEvent.change(screen.getByLabelText("Alasan Perubahan"), { target: { value: "Baru" } });
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Amend" }));
+        await waitFor(() => expect(amendMock).toHaveBeenLastCalledWith("po-a", expect.objectContaining({ expected_version: 4, reason: "Baru" })));
+    });
+
     test("cancel dialog requires a reason", async () => {
         render(<CancelDialog open={open} onOpenChange={setOpen} po={po} />, { wrapper });
         fireEvent.click(screen.getByRole("button", { name: "Simpan Cancel" }));
@@ -162,6 +201,26 @@ describe("PO lifecycle dialogs", () => {
                 }],
             },
         ));
+    });
+
+    test("cancel conflict stays open and reload regenerates defaults from the refreshed PO", async () => {
+        const conflict = Object.assign(new Error("Versi PO sudah berubah"), { status: 409 });
+        cancelMock.mockRejectedValueOnce(conflict);
+        detailMock.mockResolvedValue({
+            ...po,
+            version: 4,
+            items: [{ ...(po.items ?? [])[0]!, open_qty: 2 }],
+        });
+        render(<CancelDialog open={open} onOpenChange={setOpen} po={po} />, { wrapper });
+
+        fireEvent.change(screen.getByLabelText("Alasan"), { target: { value: "Kurangi" } });
+        fireEvent.click(screen.getByRole("checkbox", { name: /batalkan sisa \(5\)/i }));
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Cancel" }));
+        expect(await screen.findByRole("alert")).toBeDefined();
+        expect(setOpen).not.toHaveBeenCalledWith(false);
+
+        fireEvent.click(screen.getByRole("button", { name: "Muat Ulang Data" }));
+        await waitFor(() => expect(screen.getByRole("checkbox", { name: /batalkan sisa \(2\)/i })).toBeDefined());
     });
 
     test("cancel dialog submits only selected lines", async () => {
