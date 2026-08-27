@@ -1,6 +1,6 @@
 # Purchase Order Form Usability Design
 
-**Date:** 2026-08-26  
+**Date:** 2026-08-26
 **Scope:** Findings #14–#25 in the PO buyer form and lifecycle dialogs.
 
 ## Goal

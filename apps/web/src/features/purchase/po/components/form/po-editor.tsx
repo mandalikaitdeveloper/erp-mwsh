@@ -60,7 +60,7 @@ export function PurchaseOrderEditor({
 
     const defaultValues = useMemo<PurchaseOrderFormValues>(() => buildDefaultValues(initial), [initial]);
 
-    const form = useForm<PurchaseOrderFormValues, unknown, PurchaseOrderFormOutput>({
+    const form = useForm<PurchaseOrderFormValues, undefined, PurchaseOrderFormOutput>({
         resolver: zodResolver(PurchaseOrderFormSchema),
         defaultValues,
     });

@@ -115,16 +115,16 @@ describe("purchase PO route guards", () => {
                 routeContext(makeUser()) as never,
             ),
         );
-        expectDashboardRedirect(() =>
-            PurchaseOrderEditRoute.options.beforeLoad?.(
-                routeContext(makeUser({ permissions: [PERMISSIONS.purchase.poRead] })) as never,
-            ),
-        );
         expect(() =>
             PurchaseOrderEditRoute.options.beforeLoad?.(
                 routeContext(makeUser({ permissions: [PERMISSIONS.purchase.poCreate] })) as never,
             ),
         ).not.toThrow();
+        expectDashboardRedirect(() =>
+            PurchaseOrderEditRoute.options.beforeLoad?.(
+                routeContext(makeUser({ permissions: [PERMISSIONS.purchase.poRead] })) as never,
+            ),
+        );
     });
 
     it("detail loader prefetches the exported poQueries.detail option", async () => {

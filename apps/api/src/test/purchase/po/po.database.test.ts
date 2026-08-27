@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
+import { fileURLToPath } from "node:url";
 
 const PREFIX = "PO-DB-";
 let supplierId = 0;
@@ -35,6 +36,20 @@ beforeEach(async () => {
 afterEach(cleanup);
 
 describe("Purchase persistence", () => {
+  test("migration preflights duplicate PO/RM rows before adding the unique constraint", async () => {
+    const migrationPath = fileURLToPath(new URL(
+      "../../../../prisma/migrations/20260826000000_add_purchase_order_item_rm_unique/migration.sql",
+      import.meta.url,
+    ));
+    const migration = await Bun.file(migrationPath).text();
+    expect(migration).toContain("GROUP BY po_id, rm_id");
+    expect(migration).toContain("HAVING count(*) > 1");
+    expect(migration).toContain("preserving allocations, receipts, and audit history");
+    expect(migration.indexOf("RAISE EXCEPTION")).toBeLessThan(
+      migration.indexOf("ADD CONSTRAINT \"purchase_order_items_po_id_rm_id_key\""),
+    );
+  });
+
   test("creates a DRAFT PO at version one", async () => {
     const po = await prisma.purchaseOrder.create({ data: {
       slug: `${PREFIX}defaults`, supplier_id: supplierId, source: "MANUAL",

@@ -1702,12 +1702,8 @@ describe("PurchaseOrderEditor", () => {
 
         render(<PurchaseOrderEditor initial={initial} />, { wrapper });
 
-        const trigger = screen.getByRole("button", { name: "Perkiraan Pengiriman" });
-        // lucide-react renders the X icon as <svg class="lucide lucide-x ...">;
-        // it is scoped to this trigger so no other picker is touched.
-        const clearIcon = trigger.querySelector("svg.lucide-x");
-        expect(clearIcon).not.toBeNull();
-        fireEvent.click(clearIcon!);
+        const clearButton = screen.getByRole("button", { name: "Hapus tanggal" });
+        fireEvent.click(clearButton);
 
         fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
         await waitFor(() => expect(replaceDraftMock).toHaveBeenCalledTimes(1));

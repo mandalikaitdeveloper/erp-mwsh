@@ -238,6 +238,21 @@ export async function lockWorkOrders(
     return rows;
 }
 
+async function lockActiveSupplier(
+    tx: Prisma.TransactionClient,
+    supplierSlug: string,
+): Promise<{ id: number; currency: Currency }> {
+    const rows = await tx.$queryRaw<Array<{ id: number; currency: Currency }>>(Prisma.sql`
+        SELECT id, currency
+        FROM "suppliers"
+        WHERE slug = ${supplierSlug} AND deleted_at IS NULL
+        FOR UPDATE
+    `);
+    const supplier = rows[0];
+    if (!supplier) throw new NotFoundError("Supplier tidak ditemukan");
+    return supplier;
+}
+
 const PURCHASE_ORDER_ITEM_COLUMNS = `
     id, slug, po_id, rm_id, ordered_qty, cancelled_qty, manual_qty, unit_price
 `;
@@ -1227,11 +1242,6 @@ function validateDraftItems(
 }
 
 async function resolveSupplierAndRms(body: PurchaseOrderDraftInput) {
-    const supplier = await prisma.supplier.findFirst({
-        where: { slug: body.supplier_slug, deleted_at: null },
-    });
-    if (!supplier) throw new NotFoundError("Supplier tidak ditemukan");
-
     const rmSlugs = [...new Set(body.items.map((item) => item.rm_slug))];
     const rms = await prisma.rawMaterial.findMany({
         where: { slug: { in: rmSlugs }, deleted_at: null },
@@ -1248,7 +1258,7 @@ async function resolveSupplierAndRms(body: PurchaseOrderDraftInput) {
             },
         ]),
     );
-    return { supplier, rmsBySlug };
+    return { rmsBySlug };
 }
 
 async function resolveSupplierMaterialsForDraft(
@@ -1415,15 +1425,16 @@ async function syncMasterPrices(
     tx: Prisma.TransactionClient,
     items: readonly ValidatedDraftItem[],
 ): Promise<void> {
-    await Promise.all(items.filter((item) => item.syncMasterPrice).map((item) => {
+    for (const item of items) {
+        if (!item.syncMasterPrice) continue;
         if (!item.supplierMaterialId) {
             throw new ValidationError("Supplier belum terdaftar untuk RM ini");
         }
-        return tx.supplierMaterial.update({
+        await tx.supplierMaterial.update({
             where: { id: item.supplierMaterialId },
             data: { unit_price: item.unitPrice, updated_at: new Date() },
         });
-    }));
+    }
 }
 
 export const createDraft = async (
@@ -1431,28 +1442,27 @@ export const createDraft = async (
     actorEmail: string,
 ): Promise<ResponsePurchaseOrderDTO> => {
     assertPoDateIsNotInClosedMonth(new Date(body.po_date));
-    const { supplier, rmsBySlug } =
+    const { rmsBySlug } =
         await resolveSupplierAndRms(body);
-    const currency = supplier.currency as Currency;
-    const { exchangeRate, exchangeRateDate } = resolvePurchaseExchangeRate({
-        currency,
-        clientExchangeRate: body.exchange_rate,
-        clientExchangeRateDate: body.exchange_rate_date ?? null,
-    });
-    assertPurchaseDecimalBounds({
-        lines: body.items.map((item) => ({
-            orderedQty: new Prisma.Decimal(item.ordered_qty),
-            unitPrice: new Prisma.Decimal(item.unit_price),
-        })),
-        exchangeRate,
-    });
-
     const poSlug = makeSlug("po");
     await prisma.$transaction(async (tx) => {
+        const lockedSupplier = await lockActiveSupplier(tx, body.supplier_slug);
+        const { exchangeRate, exchangeRateDate } = resolvePurchaseExchangeRate({
+            currency: lockedSupplier.currency,
+            clientExchangeRate: body.exchange_rate,
+            clientExchangeRateDate: body.exchange_rate_date ?? null,
+        });
+        assertPurchaseDecimalBounds({
+            lines: body.items.map((item) => ({
+                orderedQty: new Prisma.Decimal(item.ordered_qty),
+                unitPrice: new Prisma.Decimal(item.unit_price),
+            })),
+            exchangeRate,
+        });
         const workOrderInfos = await collectWorkOrders(tx, body.items);
         const supplierMaterialsByRmId = await resolveSupplierMaterialsForDraft(
             tx,
-            supplier.id,
+            lockedSupplier.id,
             body.items.map((item) => rmsBySlug.get(item.rm_slug)?.id ?? ""),
         );
         const validated = await validateDraftItems(
@@ -1509,10 +1519,10 @@ export const createDraft = async (
         const po = await tx.purchaseOrder.create({
             data: {
                 slug: poSlug,
-                supplier_id: supplier.id,
+                supplier_id: lockedSupplier.id,
                 source,
                 status: "DRAFT",
-                currency: supplier.currency,
+                currency: lockedSupplier.currency,
                 exchange_rate: exchangeRate,
                 exchange_rate_date: exchangeRateDate,
                 version: 1,
@@ -1621,6 +1631,10 @@ export const orderPurchaseOrder = async (
         ];
         if (workOrderIds.length > 0) {
             const lockedWorkOrders = await lockWorkOrders(tx, workOrderIds);
+            const unapproved = lockedWorkOrders.find((wo) => wo.status !== "APPROVED");
+            if (unapproved) {
+                throw new ValidationError(`Work Order ${unapproved.id} belum disetujui`);
+            }
             const reserved = await fetchReservedByWorkOrder(
                 tx,
                 workOrderIds,
@@ -2015,22 +2029,8 @@ export const replaceDraft = async (
     actorEmail: string,
 ): Promise<ResponsePurchaseOrderDTO> => {
     assertPoDateIsNotInClosedMonth(new Date(body.po_date));
-    const { supplier, rmsBySlug } =
+    const { rmsBySlug } =
         await resolveSupplierAndRms(body);
-    const currency = supplier.currency as Currency;
-    const { exchangeRate, exchangeRateDate } = resolvePurchaseExchangeRate({
-        currency,
-        clientExchangeRate: body.exchange_rate,
-        clientExchangeRateDate: body.exchange_rate_date ?? null,
-    });
-    assertPurchaseDecimalBounds({
-        lines: body.items.map((item) => ({
-            orderedQty: new Prisma.Decimal(item.ordered_qty),
-            unitPrice: new Prisma.Decimal(item.unit_price),
-        })),
-        exchangeRate,
-    });
-
     return prisma
         .$transaction(async (tx) => {
             const po = await lockPurchaseOrder(tx, slug);
@@ -2043,10 +2043,24 @@ export const replaceDraft = async (
                 );
             }
 
+            const lockedSupplier = await lockActiveSupplier(tx, body.supplier_slug);
+            const { exchangeRate, exchangeRateDate } = resolvePurchaseExchangeRate({
+                currency: lockedSupplier.currency,
+                clientExchangeRate: body.exchange_rate,
+                clientExchangeRateDate: body.exchange_rate_date ?? null,
+            });
+            assertPurchaseDecimalBounds({
+                lines: body.items.map((item) => ({
+                    orderedQty: new Prisma.Decimal(item.ordered_qty),
+                    unitPrice: new Prisma.Decimal(item.unit_price),
+                })),
+                exchangeRate,
+            });
+
             const workOrderInfos = await collectWorkOrders(tx, body.items);
             const supplierMaterialsByRmId = await resolveSupplierMaterialsForDraft(
                 tx,
-                supplier.id,
+                lockedSupplier.id,
                 body.items.map((item) => rmsBySlug.get(item.rm_slug)?.id ?? ""),
             );
             const validated = await validateDraftItems(
@@ -2115,9 +2129,9 @@ export const replaceDraft = async (
             const updated = await tx.purchaseOrder.updateMany({
                 where: { id: po.id, version: po.version },
                 data: {
-                    supplier_id: supplier.id,
+                    supplier_id: lockedSupplier.id,
                     source,
-                    currency: supplier.currency,
+                    currency: lockedSupplier.currency,
                     exchange_rate: exchangeRate,
                     exchange_rate_date: exchangeRateDate,
                     po_date: new Date(body.po_date),

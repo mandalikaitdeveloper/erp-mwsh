@@ -1,7 +1,7 @@
 # PO Draft — Sync Harga Supplier Master Design
 
-**Date:** 2026-08-27  
-**Supersedes:** `2026-08-27-po-line-rm-supplier-shortcut-design.md`  
+**Date:** 2026-08-27
+**Supersedes:** `2026-08-27-po-line-rm-supplier-shortcut-design.md`
 **Scope:** Purchase Order draft line items, shared PO request contract, and PO
 draft backend service.
 
