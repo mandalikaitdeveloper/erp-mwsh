@@ -357,6 +357,7 @@ export function PurchaseOrderEditor({
                                     currency={displayCurrency}
                                     exchangeRate={hasMasterRate ? masterRate : undefined}
                                     supplierSlug={supplierSlug || undefined}
+                                    isEditing={Boolean(initial)}
                                 />
                             ))}
                             <Button type="button" variant="outline" size="sm" className="w-fit" onClick={addLine}>

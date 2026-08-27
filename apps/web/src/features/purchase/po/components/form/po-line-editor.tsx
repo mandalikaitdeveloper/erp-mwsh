@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useFormContext } from "react-hook-form";
 import { Button } from "@/components/ui/button";
 import { EnhancedCreatableCombobox } from "@/components/ui/form/createable.combobox";
@@ -16,6 +16,7 @@ export function PoLineEditor({
     currency,
     exchangeRate,
     supplierSlug,
+    isEditing = false,
 }: {
     index: number;
     onRemove?: () => void;
@@ -23,6 +24,7 @@ export function PoLineEditor({
     currency: string;
     exchangeRate?: number;
     supplierSlug?: string;
+    isEditing?: boolean;
 }) {
     const { control, watch, setValue, formState } = useFormContext<PurchaseOrderFormValues>();
     const errors = formState.errors.items?.[index];
@@ -53,9 +55,20 @@ export function PoLineEditor({
             : rms.find((item) => item.slug === rm)
                 ?? (selectedRmOption?.supplierSlug === supplierSlug ? selectedRmOption.option : undefined)
         : undefined;
+    const appliedMasterPriceRef = useRef<string | undefined>(undefined);
     useEffect(() => {
         if (!rm) setValue(`items.${index}.sync_master_price`, false);
     }, [index, rm, setValue]);
+    useEffect(() => {
+        if (isEditing || !supplierSlug || !selectedRm || formState.dirtyFields.items?.[index]?.unit_price) return;
+        const masterPrice = selectedRm.suppliers?.find((supplier) => supplier.supplier_slug === supplierSlug)?.unit_price;
+        if (typeof masterPrice !== "number" || !Number.isFinite(masterPrice)) return;
+
+        const priceKey = `${supplierSlug}:${selectedRm.slug}`;
+        if (appliedMasterPriceRef.current === priceKey) return;
+        appliedMasterPriceRef.current = priceKey;
+        setValue(`items.${index}.unit_price`, masterPrice, { shouldDirty: false });
+    }, [formState.dirtyFields, index, isEditing, selectedRm, setValue, supplierSlug]);
     useEffect(() => {
         const selected = rms.find((item) => item.slug === rm);
         if (selected && !supplierTransitioning && supplierSlug) {

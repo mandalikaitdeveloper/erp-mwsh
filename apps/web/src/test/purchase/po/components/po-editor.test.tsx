@@ -268,8 +268,14 @@ describe("PurchaseOrderEditor", () => {
         });
         listRmMock.mockResolvedValue({
             items: [
-                { slug: "rm-a", barcode: "RM-A", name: "RM A", unit: "KG" },
-                { slug: "rm-b", barcode: "RM-B", name: "RM B", unit: "KG" },
+                {
+                    slug: "rm-a", barcode: "RM-A", name: "RM A", unit: "KG",
+                    suppliers: [{ supplier_slug: "sup-a", unit_price: 1250 }],
+                },
+                {
+                    slug: "rm-b", barcode: "RM-B", name: "RM B", unit: "KG",
+                    suppliers: [{ supplier_slug: "sup-a", unit_price: 2400 }],
+                },
             ],
             total: 2,
             page: 1,
@@ -329,6 +335,82 @@ describe("PurchaseOrderEditor", () => {
         render(<PurchaseOrderEditor />, { wrapper });
         await chooseCombobox(/^rm baris 1$/i, /RM A/i);
         expect(await screen.findByRole("checkbox", { name: /Update harga master supplier baris 1/i })).toBeDefined();
+    });
+
+    test("uses the selected supplier's RM master price for a pristine manual line", async () => {
+        render(<PurchaseOrderEditor />, { wrapper });
+
+        await chooseCombobox(/^rm baris 1$/i, /RM A/i);
+
+        await waitFor(() => expect((screen.getByLabelText(/^harga satuan$/i) as HTMLInputElement).value).toBe("1250"));
+    });
+
+    test("preserves a manually edited price when the RM changes", async () => {
+        render(<PurchaseOrderEditor />, { wrapper });
+
+        await chooseCombobox(/^rm baris 1$/i, /RM A/i);
+        const price = await screen.findByLabelText(/^harga satuan$/i);
+        fireEvent.change(price, { target: { value: "777" } });
+        await chooseCombobox(/^rm baris 1$/i, /RM B/i);
+
+        expect((price as HTMLInputElement).value).toBe("777");
+    });
+
+    test("preserves the existing PO price in edit mode", async () => {
+        const initial: ResponsePurchaseOrderDTO = {
+            slug: "po-edit-price",
+            po_number: null,
+            supplier: { slug: "sup-a", code: "SUP-A", name: "Supplier A" },
+            source: "MANUAL",
+            status: "DRAFT",
+            currency: "IDR",
+            exchange_rate: 1,
+            exchange_rate_date: null,
+            version: 1,
+            po_date: new Date("2026-08-11T00:00:00.000Z"),
+            expected_delivery_date: null,
+            notes: null,
+            total_amount: 777,
+            total_amount_idr: 777,
+            ordered_by: null,
+            ordered_at: null,
+            cancelled_by: null,
+            cancelled_at: null,
+            created_by: "a@test.local",
+            updated_by: "a@test.local",
+            created_at: new Date("2026-08-11T00:00:00.000Z"),
+            updated_at: new Date("2026-08-11T00:00:00.000Z"),
+            item_count: 1,
+            ordered_qty: 1,
+            net_received_qty: 0,
+            missing_qty: 0,
+            cancelled_qty: 0,
+            open_qty: 1,
+            items: [{
+                slug: "item-1",
+                rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" },
+                ordered_qty: 1,
+                net_received_qty: 0,
+                missing_qty: 0,
+                cancelled_qty: 0,
+                open_qty: 1,
+                manual_qty: 1,
+                unit_price: 777,
+                line_total: 777,
+                line_total_idr: 777,
+                expected_delivery_date: null,
+                estimated_arrival_date: null,
+                notes: null,
+                override_reason: null,
+                allocations: [],
+            }],
+            receipts: [],
+            timeline: [],
+        };
+
+        render(<PurchaseOrderEditor initial={initial} />, { wrapper });
+
+        expect((await screen.findByLabelText(/^harga satuan$/i) as HTMLInputElement).value).toBe("777");
     });
 
     test("submits checked and unchecked master-price flags", async () => {
