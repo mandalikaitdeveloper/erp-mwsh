@@ -309,7 +309,7 @@ export function PurchaseOrderEditor({
                                 {ratesLoading && <p className="mt-2 text-xs text-muted-foreground">Memuat kurs master...</p>}
                                 {!ratesLoading && hasMasterRate && rates && (
                                     <p className="mt-2 text-xs text-muted-foreground">
-                                        Kurs master {currency}: <span className="font-mono text-foreground">{masterRate.toLocaleString("id-ID")}</span> per IDR · {rates.fetched_at.toLocaleDateString("id-ID")}
+                                        Kurs master: <span className="font-mono text-foreground">1 {currency} = Rp{masterRate.toLocaleString("id-ID")}</span> · {rates.fetched_at.toLocaleDateString("id-ID")}
                                         {rates.stale && <span className="ml-2 text-warning">Data kurs sudah kedaluwarsa.</span>}
                                     </p>
                                 )}

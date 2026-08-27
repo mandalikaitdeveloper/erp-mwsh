@@ -1021,7 +1021,9 @@ describe("PurchaseOrderEditor", () => {
         render(<PurchaseOrderEditor />, { wrapper });
 
         await chooseCombobox(/^supplier$/i, /Supplier USD/i);
-        expect(await screen.findByText(/kurs master usd/i)).toBeDefined();
+        expect(await screen.findByText((_, element) =>
+            element?.textContent?.replace(/\u00a0/g, " ") === "1 USD = Rp16.000",
+        )).toBeDefined();
         expect(screen.queryByRole("spinbutton", { name: /kurs/i })).toBeNull();
 
         await chooseCombobox(/^rm baris 1$/i, /RM A/i);
