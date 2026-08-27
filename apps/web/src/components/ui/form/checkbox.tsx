@@ -1,38 +1,42 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import { Checkbox } from "../checkbox";
 import { cn } from "@/lib/utils";
-import { Controller } from "react-hook-form";
+import { Controller, type Control, type FieldPath, type FieldValues } from "react-hook-form";
 
-type PropsCheckboxForm = {
-    name: string;
-    control?: any;
+type PropsCheckboxForm<TFieldValues extends FieldValues> = {
+    name: FieldPath<TFieldValues>;
+    control: Control<TFieldValues>;
     label?: string;
     error?: { message?: string };
     disabled?: boolean;
     className?: string;
 };
 
-export function CheckboxForm({
+export function CheckboxForm<TFieldValues extends FieldValues>({
     name,
     control,
     label,
     error,
     disabled,
     className,
-}: PropsCheckboxForm) {
+}: PropsCheckboxForm<TFieldValues>) {
+    const errorId = `checkbox-error-${String(name).replace(/[^a-zA-Z0-9_-]/g, "-")}`;
+    const errorMessage = error?.message;
+    const hasError = Boolean(errorMessage);
     return (
         <Controller
-            name={name}
             control={control}
+            name={name}
             render={({ field }) => (
                 <div className="flex flex-col space-y-1">
                     <div className="flex items-center space-x-2">
                         <Checkbox
                             id={name}
-                            checked={field.value}
+                            checked={field.value === true}
                             onCheckedChange={field.onChange}
                             disabled={disabled}
-                            className={cn(error && "border-destructive/25")}
+                            aria-invalid={hasError}
+                            aria-describedby={hasError ? errorId : undefined}
+                            className={cn(hasError && "border-destructive/25")}
                         />
                         {label && (
                             <label
@@ -46,8 +50,8 @@ export function CheckboxForm({
                             </label>
                         )}
                     </div>
-                    {error?.message && (
-                        <p className="text-destructive text-xs mt-1">{error.message}</p>
+                    {errorMessage && (
+                        <p id={errorId} role="alert" className="text-destructive text-xs mt-1">{errorMessage}</p>
                     )}
                 </div>
             )}

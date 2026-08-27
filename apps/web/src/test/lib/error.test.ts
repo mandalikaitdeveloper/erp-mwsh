@@ -183,4 +183,20 @@ describe("handleApiFormError", () => {
     expect(result).toBe(false);
     expect(calls).toHaveLength(0);
   });
+
+  it("maps 422 validation details to a nested checkbox field", () => {
+    const { setError, calls } = recordSetError<PoFormValues>();
+    const error = new ApiClientError(422, "Supplier belum terdaftar", {
+      details: [{
+        path: ["items", 0, "sync_master_price"],
+        message: "Supplier belum terdaftar untuk RM ini",
+      }],
+    });
+
+    expect(handleApiFormError(error, setError)).toBe(true);
+    expect(calls).toEqual([{
+      name: "items.0.sync_master_price",
+      error: { type: "server", message: "Supplier belum terdaftar untuk RM ini" },
+    }]);
+  });
 });

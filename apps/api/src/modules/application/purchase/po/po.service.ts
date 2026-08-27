@@ -1248,19 +1248,35 @@ async function resolveSupplierAndRms(body: PurchaseOrderDraftInput) {
             },
         ]),
     );
-    const supplierMaterials = await prisma.supplierMaterial.findMany({
-        where: {
-            supplier_id: supplier.id,
-            raw_material_id: { in: rms.map((rm) => rm.id) },
-        },
-    });
+    return { supplier, rmsBySlug };
+}
+
+async function resolveSupplierMaterialsForDraft(
+    tx: Prisma.TransactionClient,
+    supplierId: number,
+    rawMaterialIds: readonly string[],
+): Promise<Map<string, SupplierMaterialPrice>> {
+    if (rawMaterialIds.length === 0) return new Map();
+
+    const rows = await tx.$queryRaw<Array<{
+        id: number;
+        raw_material_id: string;
+        unit_price: Prisma.Decimal;
+    }>>(Prisma.sql`
+        SELECT id, raw_material_id, unit_price
+        FROM "supplier_materials"
+        WHERE supplier_id = ${supplierId}
+          AND raw_material_id IN (${Prisma.join([...new Set(rawMaterialIds)])})
+        ORDER BY raw_material_id
+        FOR UPDATE
+    `);
     const supplierMaterialsByRmId = new Map<string, SupplierMaterialPrice>(
-        supplierMaterials.map((material) => [material.raw_material_id, {
-            id: material.id,
-            unitPrice: material.unit_price,
+        rows.map((row) => [row.raw_material_id, {
+            id: row.id,
+            unitPrice: row.unit_price,
         }]),
     );
-    return { supplier, rmsBySlug, supplierMaterialsByRmId };
+    return supplierMaterialsByRmId;
 }
 
 async function collectWorkOrders(
@@ -1415,7 +1431,7 @@ export const createDraft = async (
     actorEmail: string,
 ): Promise<ResponsePurchaseOrderDTO> => {
     assertPoDateIsNotInClosedMonth(new Date(body.po_date));
-    const { supplier, rmsBySlug, supplierMaterialsByRmId } =
+    const { supplier, rmsBySlug } =
         await resolveSupplierAndRms(body);
     const currency = supplier.currency as Currency;
     const { exchangeRate, exchangeRateDate } = resolvePurchaseExchangeRate({
@@ -1434,6 +1450,11 @@ export const createDraft = async (
     const poSlug = makeSlug("po");
     await prisma.$transaction(async (tx) => {
         const workOrderInfos = await collectWorkOrders(tx, body.items);
+        const supplierMaterialsByRmId = await resolveSupplierMaterialsForDraft(
+            tx,
+            supplier.id,
+            body.items.map((item) => rmsBySlug.get(item.rm_slug)?.id ?? ""),
+        );
         const validated = await validateDraftItems(
             body,
             { rmsBySlug, supplierMaterialsByRmId },
@@ -1994,7 +2015,7 @@ export const replaceDraft = async (
     actorEmail: string,
 ): Promise<ResponsePurchaseOrderDTO> => {
     assertPoDateIsNotInClosedMonth(new Date(body.po_date));
-    const { supplier, rmsBySlug, supplierMaterialsByRmId } =
+    const { supplier, rmsBySlug } =
         await resolveSupplierAndRms(body);
     const currency = supplier.currency as Currency;
     const { exchangeRate, exchangeRateDate } = resolvePurchaseExchangeRate({
@@ -2012,11 +2033,7 @@ export const replaceDraft = async (
 
     return prisma
         .$transaction(async (tx) => {
-            const po = await tx.purchaseOrder
-                .findUniqueOrThrow({ where: { slug } })
-                .catch(() => {
-                    throw new NotFoundError("Purchase Order tidak ditemukan");
-                });
+            const po = await lockPurchaseOrder(tx, slug);
             if (po.status !== "DRAFT")
                 throw new ValidationError("Hanya draft yang dapat diganti");
             if (po.version !== body.expected_version) {
@@ -2027,6 +2044,11 @@ export const replaceDraft = async (
             }
 
             const workOrderInfos = await collectWorkOrders(tx, body.items);
+            const supplierMaterialsByRmId = await resolveSupplierMaterialsForDraft(
+                tx,
+                supplier.id,
+                body.items.map((item) => rmsBySlug.get(item.rm_slug)?.id ?? ""),
+            );
             const validated = await validateDraftItems(
                 body,
                 { rmsBySlug, supplierMaterialsByRmId },

@@ -3,9 +3,8 @@ import { useFormContext } from "react-hook-form";
 import { Button } from "@/components/ui/button";
 import { EnhancedCreatableCombobox } from "@/components/ui/form/createable.combobox";
 import { InputForm } from "@/components/ui/form/input";
+import { CheckboxForm } from "@/components/ui/form/checkbox";
 import { TextareaForm } from "@/components/ui/form/text.area";
-import { EditRMDialog } from "@/features/inventory/rm/components/rm-form-dialog";
-import { EditRMBody } from "@/features/inventory/rm/components/form/edit";
 import { useInventoryRMQuery } from "@/features/inventory/rm/use.rm";
 import { useDebounce } from "@/shared/hooks";
 import type { PurchaseOrderFormValues } from "./po.form.schema";
@@ -23,17 +22,19 @@ export function PoLineEditor({
     currency: string;
     exchangeRate?: number;
 }) {
-    const { control, watch, formState } = useFormContext<PurchaseOrderFormValues>();
+    const { control, watch, setValue, formState } = useFormContext<PurchaseOrderFormValues>();
     const errors = formState.errors.items?.[index];
     const rm = watch(`items.${index}.rm_slug`);
     const orderedQty = watch(`items.${index}.ordered_qty`);
     const unitPrice = watch(`items.${index}.unit_price`);
     const [search, setSearch] = useState("");
-    const [rmEditOpen, setRmEditOpen] = useState(false);
     const debouncedSearch = useDebounce(search, 300);
     const { data: rms, isLoading, isError, refetch } = useInventoryRMQuery({ take: 50, search: debouncedSearch || undefined });
     const [selectedRmOption, setSelectedRmOption] = useState<(typeof rms)[number] | undefined>();
     const selectedRm = rms.find((item) => item.slug === rm) ?? selectedRmOption;
+    useEffect(() => {
+        if (!rm) setValue(`items.${index}.sync_master_price`, false);
+    }, [index, rm, setValue]);
     useEffect(() => {
         const selected = rms.find((item) => item.slug === rm);
         if (selected) setSelectedRmOption(selected);
@@ -87,12 +88,12 @@ export function PoLineEditor({
                     />
                     {rm && selectedRm && (
                         <>
-                            <Button type="button" variant="outline" size="sm" className="mt-2" onClick={() => setRmEditOpen(true)}>
-                                Update RM ↔ Supplier baris {index + 1}
-                            </Button>
-                            <EditRMDialog open={rmEditOpen} onOpenChange={setRmEditOpen}>
-                                <EditRMBody slug={selectedRm.slug} onSuccess={() => setRmEditOpen(false)} onCancel={() => setRmEditOpen(false)} />
-                            </EditRMDialog>
+                            <CheckboxForm
+                                name={`items.${index}.sync_master_price`}
+                                control={control}
+                                label={`Update harga master supplier baris ${index + 1}`}
+                                error={errors?.sync_master_price}
+                            />
                         </>
                     )}
                     {errors?.rm_slug && (

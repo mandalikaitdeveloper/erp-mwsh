@@ -1,12 +1,14 @@
 // @vitest-environment jsdom
 import { describe, test, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import type { ReactNode } from "react";
 import { FormProvider, useForm } from "react-hook-form";
+import type { ReactNode } from "react";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { PurchaseOrderFormSchema, type PurchaseOrderFormValues } from "@/features/purchase/po/components/form/po.form.schema";
 import { ApiClientError } from "@/lib/api";
+import { buildDefaultValues, defaultLine, lineFromWorkOrder } from "@/features/purchase/po/components/form/po-editor-defaults";
+import { PoLineEditor } from "@/features/purchase/po/components/form/po-line-editor";
 
 class ResizeObserverMock {
     observe() {}
@@ -38,15 +40,6 @@ vi.mock("@/features/suppliers/supplier.service", () => ({
 vi.mock("@/features/inventory/rm/rm.service", () => ({
     list: (...args: unknown[]) => listRmMock(...args),
 }));
-vi.mock("@/features/inventory/rm/components/form/edit", () => ({
-    EditRMBody: ({ slug, onSuccess, onCancel }: { slug: string; onSuccess?: () => void; onCancel?: () => void }) => (
-        <div>
-            <p>Edit RM body: {slug}</p>
-            <button type="button" onClick={onSuccess}>Simpan RM</button>
-            <button type="button" onClick={onCancel}>Batal RM</button>
-        </div>
-    ),
-}));
 vi.mock("@/features/master/exchange-rate/exchange-rate.service", () => ({
     getRates: (...args: unknown[]) => getRatesMock(...args),
 }));
@@ -61,35 +54,100 @@ vi.mock("jotai", async (importOriginal) => {
 });
 
 import { PurchaseOrderEditor } from "@/features/purchase/po/components/form/po-editor";
-import { PoLineEditor } from "@/features/purchase/po/components/form/po-line-editor";
 
 function wrapper({ children }: { children: ReactNode }) {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 0, gcTime: 0 } } });
     return <QueryClientProvider client={qc}>{children}</QueryClientProvider>;
 }
 
-function ShortcutHarness() {
+function CheckboxHarness() {
     const form = useForm<PurchaseOrderFormValues>({
-        defaultValues: {
-            items: [{
-                rm_slug: "rm-a",
-                ordered_qty: 10,
-                manual_qty: 10,
-                unit_price: 1000,
-                allocations: [],
-            }],
-        },
+        defaultValues: { items: [{ ...defaultLine(), rm_slug: "rm-a" }] },
     });
-
+    const syncValue = form.watch("items.0.sync_master_price");
     return (
         <FormProvider {...form}>
             <button type="button" onClick={() => form.setValue("items.0.rm_slug", "")}>Clear RM</button>
-            <PoLineEditor index={0} selectedRmSlugs={["rm-a"]} currency="IDR" />
+            <output aria-label="sync value">{String(syncValue)}</output>
+            <PoLineEditor index={0} selectedRmSlugs={[]} currency="IDR" />
         </FormProvider>
     );
 }
 
 describe("PurchaseOrderEditor", () => {
+    test("defaults each line's master-price sync flag to unchecked", () => {
+        expect(defaultLine().sync_master_price).toBe(false);
+        expect(lineFromWorkOrder({
+            work_order_id: 501,
+            rm_slug: "rm-a",
+            rm_code: "RM-A",
+            rm_name: "RM A",
+            uom: "KG",
+            month: 8,
+            year: 2026,
+            status: "APPROVED",
+            approved_qty: 10,
+            draft_reserved_qty: 0,
+            ordered_covered_qty: 0,
+            reserved_qty: 0,
+            remaining_qty: 10,
+            coverage: "OPEN",
+            preferred_supplier: null,
+        }).sync_master_price).toBe(false);
+        expect(buildDefaultValues().items[0]?.sync_master_price).toBe(false);
+
+        const existingPoWithoutSyncFlag: ResponsePurchaseOrderDTO = {
+            slug: "po-edit-defaults",
+            po_number: null,
+            supplier: { slug: "sup-a", code: "SUP-A", name: "Supplier A" },
+            source: "MANUAL",
+            status: "DRAFT",
+            currency: "IDR",
+            exchange_rate: 1,
+            exchange_rate_date: null,
+            version: 1,
+            po_date: new Date("2026-08-11T00:00:00.000Z"),
+            expected_delivery_date: null,
+            notes: null,
+            total_amount: 1000,
+            total_amount_idr: 1000,
+            ordered_by: null,
+            ordered_at: null,
+            cancelled_by: null,
+            cancelled_at: null,
+            created_by: "a@test.local",
+            updated_by: "a@test.local",
+            created_at: new Date("2026-08-11T00:00:00.000Z"),
+            updated_at: new Date("2026-08-11T00:00:00.000Z"),
+            item_count: 1,
+            ordered_qty: 0,
+            net_received_qty: 0,
+            missing_qty: 0,
+            cancelled_qty: 0,
+            open_qty: 0,
+            items: [{
+                slug: "item-1",
+                rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" },
+                ordered_qty: 10,
+                net_received_qty: 0,
+                missing_qty: 0,
+                cancelled_qty: 0,
+                open_qty: 10,
+                manual_qty: 10,
+                unit_price: 1000,
+                line_total: 10000,
+                line_total_idr: 10000,
+                expected_delivery_date: null,
+                estimated_arrival_date: null,
+                notes: null,
+                override_reason: null,
+                allocations: [],
+            }],
+            receipts: [],
+            timeline: [],
+        };
+        expect(buildDefaultValues(existingPoWithoutSyncFlag).items[0]?.sync_master_price).toBe(false);
+    });
     test("rejects duplicate raw materials at the second form line", () => {
         const result = PurchaseOrderFormSchema.safeParse({
             items: [
@@ -208,59 +266,64 @@ describe("PurchaseOrderEditor", () => {
         expect(screen.getByRole("button", { name: "Dari Forecast Work Order" })).toBeDefined();
     });
 
-    test("does not render removed line override checkboxes or the RM shortcut before an RM is selected", () => {
+    test("does not render the master-price checkbox before an RM is selected", () => {
         render(<PurchaseOrderEditor />, { wrapper });
 
         expect(screen.queryByRole("checkbox", { name: /Supplier diganti baris 1/i })).toBeNull();
         expect(screen.queryByRole("checkbox", { name: /Harga diganti baris 1/i })).toBeNull();
-        expect(screen.queryByRole("button", { name: /update rm ↔ supplier.*baris 1/i })).toBeNull();
+        expect(screen.queryByRole("checkbox", { name: /Update harga master supplier baris 1/i })).toBeNull();
     });
 
-    test("hides the RM shortcut after clearing a selection with a cached RM option", async () => {
-        render(<ShortcutHarness />, { wrapper });
+    test("shows the master-price checkbox only after selecting an RM", async () => {
+        render(<PurchaseOrderEditor />, { wrapper });
+        await chooseCombobox(/^rm baris 1$/i, /RM A/i);
+        expect(await screen.findByRole("checkbox", { name: /Update harga master supplier baris 1/i })).toBeDefined();
+    });
 
-        expect(await screen.findByRole("button", { name: /update rm ↔ supplier.*baris 1/i })).toBeDefined();
+    test("submits checked and unchecked master-price flags", async () => {
+        createDraftMock.mockResolvedValue({ slug: "po-1" });
+        render(<PurchaseOrderEditor />, { wrapper });
+        await chooseCombobox(/^supplier$/i, /Supplier A/i);
+        await chooseCombobox(/^rm baris 1$/i, /RM A/i);
+        const checkbox = await screen.findByRole("checkbox", { name: /Update harga master supplier baris 1/i });
+        fireEvent.click(checkbox);
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Draft" }));
+        await waitFor(() => expect(createDraftMock).toHaveBeenCalledTimes(1));
+        expect((createDraftMock.mock.calls[0]![0] as { items: Array<{ sync_master_price: boolean }> }).items[0]!.sync_master_price).toBe(true);
+
+        cleanup();
+        createDraftMock.mockReset();
+        render(<PurchaseOrderEditor />, { wrapper });
+        await chooseCombobox(/^supplier$/i, /Supplier A/i);
+        await chooseCombobox(/^rm baris 1$/i, /RM A/i);
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Draft" }));
+        await waitFor(() => expect(createDraftMock).toHaveBeenCalledTimes(1));
+        expect((createDraftMock.mock.calls[0]![0] as { items: Array<{ sync_master_price: boolean }> }).items[0]!.sync_master_price).toBe(false);
+    });
+
+    test("resets the master-price flag to unchecked in a new editor", async () => {
+        const { unmount } = render(<PurchaseOrderEditor />, { wrapper });
+        await chooseCombobox(/^rm baris 1$/i, /RM A/i);
+        const checkbox = await screen.findByRole("checkbox", { name: /Update harga master supplier baris 1/i });
+        fireEvent.click(checkbox);
+        expect(checkbox.getAttribute("data-state")).toBe("checked");
+        unmount();
+        render(<PurchaseOrderEditor />, { wrapper });
+        await chooseCombobox(/^rm baris 1$/i, /RM A/i);
+        expect((await screen.findByRole("checkbox", { name: /Update harga master supplier baris 1/i })).getAttribute("data-state")).toBe("unchecked");
+    });
+
+    test("removes a checked master-price checkbox when its RM is cleared", async () => {
+        render(<CheckboxHarness />, { wrapper });
+        const checkbox = await screen.findByRole("checkbox", { name: /Update harga master supplier baris 1/i });
+        fireEvent.click(checkbox);
+        expect(checkbox.getAttribute("data-state")).toBe("checked");
+
         fireEvent.click(screen.getByRole("button", { name: "Clear RM" }));
 
-        await waitFor(() => expect(screen.queryByRole("button", { name: /update rm ↔ supplier.*baris 1/i })).toBeNull());
-    });
-
-    test("opens the inline RM edit dialog for the selected PO line", async () => {
-        render(<PurchaseOrderEditor />, { wrapper });
-
-        await chooseCombobox(/^rm baris 1$/i, /RM A/i);
-        fireEvent.change(screen.getByLabelText(/^harga satuan$/i), { target: { value: "1500" } });
-        fireEvent.click(await screen.findByRole("button", { name: /update rm ↔ supplier.*baris 1/i }));
-
-        expect(await screen.findByText("Ubah Raw Material")).toBeDefined();
-        expect(screen.getByText("Edit RM body: rm-a")).toBeDefined();
-        expect(screen.getByLabelText(/^harga satuan$/i)).toHaveProperty("value", "1500");
-    });
-
-    test("closes the inline RM edit dialog on cancel without resetting the PO line", async () => {
-        render(<PurchaseOrderEditor />, { wrapper });
-
-        await chooseCombobox(/^rm baris 1$/i, /RM A/i);
-        fireEvent.change(screen.getByLabelText(/^harga satuan$/i), { target: { value: "1500" } });
-        fireEvent.click(await screen.findByRole("button", { name: /update rm ↔ supplier.*baris 1/i }));
-        fireEvent.click(await screen.findByRole("button", { name: "Batal RM" }));
-
-        await waitFor(() => expect(screen.queryByText("Ubah Raw Material")).toBeNull());
-        expect(screen.getByLabelText(/^harga satuan$/i)).toHaveProperty("value", "1500");
-        expect(screen.getByRole("combobox", { name: /^rm baris 1$/i })).toBeDefined();
-    });
-
-    test("closes the inline RM edit dialog after save without resetting the PO line", async () => {
-        render(<PurchaseOrderEditor />, { wrapper });
-
-        await chooseCombobox(/^rm baris 1$/i, /RM A/i);
-        fireEvent.change(screen.getByLabelText(/^harga satuan$/i), { target: { value: "1500" } });
-        fireEvent.click(await screen.findByRole("button", { name: /update rm ↔ supplier.*baris 1/i }));
-        fireEvent.click(await screen.findByRole("button", { name: "Simpan RM" }));
-
-        await waitFor(() => expect(screen.queryByText("Ubah Raw Material")).toBeNull());
-        expect(screen.getByLabelText(/^harga satuan$/i)).toHaveProperty("value", "1500");
-        expect(screen.getByRole("combobox", { name: /^rm baris 1$/i })).toBeDefined();
+        await waitFor(() => expect(screen.queryByRole("checkbox", { name: /Update harga master supplier baris 1/i })).toBeNull());
+        expect(screen.getByRole("status")).toBeDefined();
+        expect(screen.getByLabelText("sync value").textContent).toBe("false");
     });
 
     test("creates a manual draft from Qty Order without a separate Manual Qty input", async () => {
@@ -957,7 +1020,7 @@ describe("PurchaseOrderEditor", () => {
         };
         const fresh: ResponsePurchaseOrderDTO = { ...initial, version: 4, notes: "Diperbarui pengguna lain" };
 
-        replaceDraftMock.mockRejectedValueOnce(Object.assign(new Error("Versi PO sudah berubah"), { status: 409 }));
+        replaceDraftMock.mockRejectedValueOnce(new ApiClientError(409, "Versi PO sudah berubah"));
         detailMock.mockResolvedValue(fresh);
 
         render(<PurchaseOrderEditor initial={initial} />, { wrapper });
@@ -997,6 +1060,27 @@ describe("PurchaseOrderEditor", () => {
 
         expect(await screen.findByText("Alasan override wajib diisi")).toBeDefined();
         await waitFor(() => expect(setAtomMock).toHaveBeenCalledWith({ message: "Minimal satu item diperlukan" }));
+    });
+
+    test("create 422 with a missing supplier relation shows the checkbox error", async () => {
+        createDraftMock.mockRejectedValueOnce(new ApiClientError(422, "Supplier belum terdaftar", {
+            details: [{
+                path: ["items", 0, "sync_master_price"],
+                message: "Supplier belum terdaftar untuk RM ini",
+            }],
+        }));
+        render(<PurchaseOrderEditor />, { wrapper });
+
+        await chooseCombobox(/^supplier$/i, /Supplier A/i);
+        await chooseCombobox(/^rm baris 1$/i, /RM A/i);
+        fireEvent.click(await screen.findByRole("checkbox", { name: /Update harga master supplier baris 1/i }));
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Draft" }));
+
+        const errorMessage = await screen.findByText("Supplier belum terdaftar untuk RM ini");
+        const checkbox = screen.getByRole("checkbox", { name: /Update harga master supplier baris 1/i });
+        expect(checkbox.getAttribute("aria-invalid")).toBe("true");
+        expect(checkbox.getAttribute("aria-describedby")).toEqual(expect.any(String));
+        expect(document.getElementById(checkbox.getAttribute("aria-describedby")!)).toBe(errorMessage);
     });
 
     test("edit submit round-trips the header expected_delivery_date instead of dropping it", async () => {

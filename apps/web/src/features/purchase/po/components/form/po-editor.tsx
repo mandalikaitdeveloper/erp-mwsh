@@ -11,7 +11,7 @@ import { TextareaForm } from "@/components/ui/form/text.area";
 import { Card, CardContent } from "@/components/ui/card";
 import { errorAtom, notificationAtom } from "@/shared/store";
 import { handleApiFormError } from "@/lib/utils/error";
-import type { ApiClientError } from "@/lib/api";
+import { ApiClientError } from "@/lib/api";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { useFormPurchaseOrder } from "../../use.po";
 import { poQueries } from "../../po.queries";
@@ -29,6 +29,7 @@ import { buildDefaultValues, defaultLine, lineFromWorkOrder } from "./po-editor-
 import { SourceChoice, type PurchaseOrderSourceMode } from "./source-choice";
 import { WorkOrderPicker, type WorkOrderSelection } from "./work-order-picker";
 import { PoLineEditor } from "./po-line-editor";
+import { PoConflictNotice } from "./po-conflict-notice";
 
 export function PurchaseOrderEditor({
     initial,
@@ -201,6 +202,7 @@ export function PurchaseOrderEditor({
                     expected_delivery_date: item.expected_delivery_date ?? null,
                     notes: item.notes ?? null,
                     override_reason: item.override_reason ?? null,
+                    sync_master_price: item.sync_master_price,
                     allocations: item.allocations,
                 };
             }),
@@ -217,8 +219,7 @@ export function PurchaseOrderEditor({
             setNotification({ title: "Purchase Order", message: "Draft PO berhasil disimpan" });
             onSaved?.();
         } catch (error) {
-            const apiError = error as ApiClientError;
-            if (apiError.status === 409) {
+            if (error instanceof ApiClientError && error.status === 409) {
                 setConflict(true);
                 return;
             }
@@ -226,7 +227,10 @@ export function PurchaseOrderEditor({
                 onUnmappedIssue: (message) => setError({ message }),
             });
             if (!handled) {
-                setError({ message: apiError.message || "Gagal menyimpan PO" });
+                const message = error instanceof Error && error.message
+                    ? error.message
+                    : "Gagal menyimpan PO";
+                setError({ message });
             }
         }
     };
@@ -370,23 +374,7 @@ export function PurchaseOrderEditor({
                 </Card>
 
                 {conflict && (
-                    <div role="alert" className="flex flex-col gap-2 rounded-md border border-warning/40 bg-warning/10 p-3 text-xs text-warning">
-                        <p className="font-semibold">Versi PO ini sudah berubah oleh pengguna lain.</p>
-                        <p>
-                            Data akan dimuat ulang ke versi terbaru dan formulir direset. Perubahan yang belum
-                            disimpan perlu diterapkan ulang setelah data terbaru dimuat.
-                        </p>
-                        <Button
-                            type="button"
-                            size="sm"
-                            variant="outline"
-                            className="w-fit"
-                            onClick={reloadAfterConflict}
-                            disabled={reloading}
-                        >
-                            {reloading ? "Memuat ulang..." : "Muat Ulang Data"}
-                        </Button>
-                    </div>
+                    <PoConflictNotice reloading={reloading} onReload={reloadAfterConflict} />
                 )}
 
                 <div className="flex items-center justify-end gap-2">

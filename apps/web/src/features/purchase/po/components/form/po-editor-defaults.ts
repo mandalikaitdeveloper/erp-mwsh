@@ -8,6 +8,7 @@ export const defaultLine = (): PurchaseOrderFormValues["items"][number] => ({
     manual_qty: 0,
     unit_price: 0.01,
     override_reason: null,
+    sync_master_price: false,
     allocations: [],
 });
 
@@ -19,6 +20,7 @@ export const lineFromWorkOrder = (row: WorkOrderSelection): PurchaseOrderFormVal
     manual_qty: 0,
     unit_price: row.preferred_supplier?.unit_price ?? 0.01,
     override_reason: null,
+    sync_master_price: false,
     allocations: [{ work_order_id: row.work_order_id, allocated_qty: row.remaining_qty > 0 ? row.remaining_qty : 0.01 }],
 });
 
@@ -48,6 +50,7 @@ export const buildDefaultValues = (initial?: ResponsePurchaseOrderDTO): Purchase
                     : null,
                 notes: item.notes,
                 override_reason: item.override_reason,
+                sync_master_price: false,
                 allocations: item.allocations.map((a) => ({
                     work_order_id: a.work_order_id,
                     allocated_qty: a.allocated_qty,

@@ -69,7 +69,9 @@ export function handleApiFormError<T extends FieldValues>(
     setError: UseFormSetError<T>,
     options?: { onUnmappedIssue?: (message: string) => void },
 ): boolean {
-    if (!(error instanceof ApiClientError) || error.status !== 400 || !hasValidationDetails(error.body)) {
+    const isValidationStatus =
+        error instanceof ApiClientError && (error.status === 400 || error.status === 422);
+    if (!(error instanceof ApiClientError) || !isValidationStatus || !hasValidationDetails(error.body)) {
         return false;
     }
 

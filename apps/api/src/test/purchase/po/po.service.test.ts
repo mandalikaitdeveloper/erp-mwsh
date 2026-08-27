@@ -101,6 +101,10 @@ afterEach(cleanupPurchaseFixtures);
 
 describe("Purchase Order draft lifecycle", () => {
     test("createDraft syncs selected supplier material price", async () => {
+        const before = await prisma.supplierMaterial.findUniqueOrThrow({
+            where: { supplier_id_raw_material_id: { supplier_id: supplierId, raw_material_id: RM_ID } },
+        });
+        const beforeUpdatedAt = before.updated_at;
         await createDraft({
             supplier_slug: "po-svc-supplier",
             po_date: new Date("2026-08-11T00:00:00.000Z"),
@@ -115,6 +119,12 @@ describe("Purchase Order draft lifecycle", () => {
             where: { supplier_id_raw_material_id: { supplier_id: supplierId, raw_material_id: RM_ID } },
         });
         expect(Number(material.unit_price)).toBe(1500);
+        expect(material.supplier_id).toBe(before.supplier_id);
+        expect(material.raw_material_id).toBe(before.raw_material_id);
+        expect(Number(material.min_buy)).toBe(Number(before.min_buy));
+        expect(material.lead_time).toBe(before.lead_time);
+        expect(material.is_preferred).toBe(before.is_preferred);
+        expect(material.updated_at.getTime()).toBeGreaterThan(beforeUpdatedAt.getTime());
     });
 
     test("leaves supplier material price unchanged when master sync is not selected", async () => {
@@ -155,6 +165,130 @@ describe("Purchase Order draft lifecycle", () => {
             where: { supplier_id_raw_material_id: { supplier_id: supplierId, raw_material_id: RM_ID } },
         });
         expect(Number(material.unit_price)).toBe(1500);
+    });
+
+    test("replaceDraft missing selected relation leaves the existing PO and master unchanged", async () => {
+        const created = await createDraft({
+            supplier_slug: "po-svc-supplier",
+            po_date: new Date("2026-08-11T00:00:00.000Z"),
+            items: [{ rm_slug: RM_SLUG, ordered_qty: 10, manual_qty: 10, unit_price: 1000, allocations: [] }],
+        }, ACTOR);
+        await prisma.supplierMaterial.delete({
+            where: { supplier_id_raw_material_id: { supplier_id: supplierId, raw_material_id: RM_ID } },
+        });
+
+        await expect(replaceDraft(created.slug, {
+            supplier_slug: "po-svc-supplier",
+            po_date: new Date("2026-08-11T00:00:00.000Z"),
+            expected_version: created.version,
+            items: [{
+                rm_slug: RM_SLUG, ordered_qty: 20, manual_qty: 20,
+                unit_price: 1500, override_reason: "Harga terbaru",
+                sync_master_price: true, allocations: [],
+            }],
+        }, ACTOR)).rejects.toMatchObject({
+            details: [{ path: ["items", 0, "sync_master_price"] }],
+        });
+        expect(await prisma.purchaseOrder.findUnique({ where: { slug: created.slug } })).toMatchObject({ version: 1 });
+        expect(await prisma.purchaseOrderItem.count({ where: { po_id: (await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: created.slug } })).id } })).toBe(1);
+    });
+
+    test("stale replace does not synchronize the supplier material price", async () => {
+        const created = await createDraft({
+            supplier_slug: "po-svc-supplier",
+            po_date: new Date("2026-08-11T00:00:00.000Z"),
+            items: [{ rm_slug: RM_SLUG, ordered_qty: 10, manual_qty: 10, unit_price: 1000, allocations: [] }],
+        }, ACTOR);
+
+        await expect(replaceDraft(created.slug, {
+            supplier_slug: "po-svc-supplier",
+            po_date: new Date("2026-08-11T00:00:00.000Z"),
+            expected_version: 99,
+            items: [{
+                rm_slug: RM_SLUG, ordered_qty: 10, manual_qty: 10,
+                unit_price: 1500, override_reason: "Tidak boleh diterapkan",
+                sync_master_price: true, allocations: [],
+            }],
+        }, ACTOR)).rejects.toMatchObject({ statusCode: 409 });
+        const material = await prisma.supplierMaterial.findUniqueOrThrow({
+            where: { supplier_id_raw_material_id: { supplier_id: supplierId, raw_material_id: RM_ID } },
+        });
+        expect(Number(material.unit_price)).toBe(1000);
+    });
+
+    test("order path does not synchronize supplier material prices", async () => {
+        const created = await createDraft({
+            supplier_slug: "po-svc-supplier",
+            po_date: new Date("2026-08-11T00:00:00.000Z"),
+            items: [{
+                rm_slug: RM_SLUG, ordered_qty: 10, manual_qty: 10,
+                unit_price: 1500, override_reason: "PO-only override", allocations: [],
+            }],
+        }, ACTOR);
+        await orderPurchaseOrder(created.slug, { expected_version: created.version }, ACTOR);
+        const material = await prisma.supplierMaterial.findUniqueOrThrow({
+            where: { supplier_id_raw_material_id: { supplier_id: supplierId, raw_material_id: RM_ID } },
+        });
+        expect(Number(material.unit_price)).toBe(1000);
+    });
+
+    test("rolls back selected master price when createDraft hits an active PO conflict", async () => {
+        const existing = await createDraft({
+            supplier_slug: "po-svc-supplier",
+            po_date: new Date("2026-08-11T00:00:00.000Z"),
+            items: [{ rm_slug: RM_SLUG, ordered_qty: 10, manual_qty: 10, unit_price: 1000, allocations: [] }],
+        }, ACTOR);
+        await orderPurchaseOrder(existing.slug, { expected_version: existing.version }, ACTOR);
+
+        // PostgreSQL sequences are intentionally non-transactional. A test-only
+        // AFTER UPDATE trigger records that the real SupplierMaterial update
+        // executed even though the surrounding transaction rolls back.
+        await prisma.$executeRaw(Prisma.sql`
+            DROP TRIGGER IF EXISTS "po_sync_observation_trigger" ON "supplier_materials";
+            DROP FUNCTION IF EXISTS "po_sync_observation"();
+            DROP SEQUENCE IF EXISTS "po_sync_observation_seq";
+            CREATE SEQUENCE "po_sync_observation_seq" START WITH 1;
+            CREATE FUNCTION "po_sync_observation"() RETURNS trigger
+            LANGUAGE plpgsql AS $$
+            BEGIN
+                PERFORM nextval('po_sync_observation_seq');
+                RETURN NEW;
+            END;
+            $$;
+            CREATE TRIGGER "po_sync_observation_trigger"
+            AFTER UPDATE ON "supplier_materials"
+            FOR EACH ROW EXECUTE FUNCTION "po_sync_observation"();
+        `);
+
+        try {
+            await expect(createDraft({
+                supplier_slug: "po-svc-supplier",
+                po_date: new Date("2026-08-11T00:00:00.000Z"),
+                items: [{
+                    rm_slug: RM_SLUG, ordered_qty: 10, manual_qty: 10,
+                    unit_price: 1500, override_reason: "Harga supplier terbaru",
+                    sync_master_price: true, allocations: [],
+                }],
+            }, ACTOR)).rejects.toThrow("sudah masuk PO aktif");
+
+            const observations = await prisma.$queryRaw<Array<{ count: bigint }>>(Prisma.sql`
+                SELECT last_value AS count FROM "po_sync_observation_seq"
+            `);
+            // Removing or moving syncMasterPrices after the conflict check leaves
+            // the sequence at one, so this is mutation-sensitive.
+            expect(Number(observations[0]?.count)).toBe(1);
+        } finally {
+            await prisma.$executeRaw(Prisma.sql`
+                DROP TRIGGER IF EXISTS "po_sync_observation_trigger" ON "supplier_materials";
+                DROP FUNCTION IF EXISTS "po_sync_observation"();
+                DROP SEQUENCE IF EXISTS "po_sync_observation_seq";
+            `);
+        }
+        const material = await prisma.supplierMaterial.findUniqueOrThrow({
+            where: { supplier_id_raw_material_id: { supplier_id: supplierId, raw_material_id: RM_ID } },
+        });
+        expect(Number(material.unit_price)).toBe(1000);
+        expect(await prisma.purchaseOrder.count({ where: { supplier_id: supplierId } })).toBe(1);
     });
 
     test("rejects selected sync when the supplier material relation is missing", async () => {
