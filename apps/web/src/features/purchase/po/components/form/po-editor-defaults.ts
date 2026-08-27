@@ -9,8 +9,6 @@ export const defaultLine = (): PurchaseOrderFormValues["items"][number] => ({
     unit_price: 0.01,
     override_reason: null,
     allocations: [],
-    supplier_overridden: false,
-    price_overridden: false,
 });
 
 /** One PO line per selected Work Order, allocation pre-filled to its remaining
@@ -22,8 +20,6 @@ export const lineFromWorkOrder = (row: WorkOrderSelection): PurchaseOrderFormVal
     unit_price: row.preferred_supplier?.unit_price ?? 0.01,
     override_reason: null,
     allocations: [{ work_order_id: row.work_order_id, allocated_qty: row.remaining_qty > 0 ? row.remaining_qty : 0.01 }],
-    supplier_overridden: false,
-    price_overridden: false,
 });
 
 export const buildDefaultValues = (initial?: ResponsePurchaseOrderDTO): PurchaseOrderFormValues => {
@@ -56,8 +52,6 @@ export const buildDefaultValues = (initial?: ResponsePurchaseOrderDTO): Purchase
                     work_order_id: a.work_order_id,
                     allocated_qty: a.allocated_qty,
                 })),
-                supplier_overridden: false,
-                price_overridden: false,
             })),
         };
     }

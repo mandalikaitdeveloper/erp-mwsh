@@ -3,8 +3,9 @@ import { describe, test, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
+import { FormProvider, useForm } from "react-hook-form";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
-import { PurchaseOrderFormSchema } from "@/features/purchase/po/components/form/po.form.schema";
+import { PurchaseOrderFormSchema, type PurchaseOrderFormValues } from "@/features/purchase/po/components/form/po.form.schema";
 import { ApiClientError } from "@/lib/api";
 
 class ResizeObserverMock {
@@ -37,6 +38,15 @@ vi.mock("@/features/suppliers/supplier.service", () => ({
 vi.mock("@/features/inventory/rm/rm.service", () => ({
     list: (...args: unknown[]) => listRmMock(...args),
 }));
+vi.mock("@/features/inventory/rm/components/form/edit", () => ({
+    EditRMBody: ({ slug, onSuccess, onCancel }: { slug: string; onSuccess?: () => void; onCancel?: () => void }) => (
+        <div>
+            <p>Edit RM body: {slug}</p>
+            <button type="button" onClick={onSuccess}>Simpan RM</button>
+            <button type="button" onClick={onCancel}>Batal RM</button>
+        </div>
+    ),
+}));
 vi.mock("@/features/master/exchange-rate/exchange-rate.service", () => ({
     getRates: (...args: unknown[]) => getRatesMock(...args),
 }));
@@ -51,10 +61,32 @@ vi.mock("jotai", async (importOriginal) => {
 });
 
 import { PurchaseOrderEditor } from "@/features/purchase/po/components/form/po-editor";
+import { PoLineEditor } from "@/features/purchase/po/components/form/po-line-editor";
 
 function wrapper({ children }: { children: ReactNode }) {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 0, gcTime: 0 } } });
     return <QueryClientProvider client={qc}>{children}</QueryClientProvider>;
+}
+
+function ShortcutHarness() {
+    const form = useForm<PurchaseOrderFormValues>({
+        defaultValues: {
+            items: [{
+                rm_slug: "rm-a",
+                ordered_qty: 10,
+                manual_qty: 10,
+                unit_price: 1000,
+                allocations: [],
+            }],
+        },
+    });
+
+    return (
+        <FormProvider {...form}>
+            <button type="button" onClick={() => form.setValue("items.0.rm_slug", "")}>Clear RM</button>
+            <PoLineEditor index={0} selectedRmSlugs={["rm-a"]} currency="IDR" />
+        </FormProvider>
+    );
 }
 
 describe("PurchaseOrderEditor", () => {
@@ -67,8 +99,6 @@ describe("PurchaseOrderEditor", () => {
                     manual_qty: 10,
                     unit_price: 1000,
                     allocations: [],
-                    supplier_overridden: false,
-                    price_overridden: false,
                 },
                 {
                     rm_slug: "rm-a",
@@ -76,8 +106,6 @@ describe("PurchaseOrderEditor", () => {
                     manual_qty: 10,
                     unit_price: 1000,
                     allocations: [],
-                    supplier_overridden: false,
-                    price_overridden: false,
                 },
             ],
         });
@@ -89,6 +117,40 @@ describe("PurchaseOrderEditor", () => {
                 message: "Raw Material tidak boleh duplikat dalam satu PO",
             }));
         }
+    });
+
+    test("requires an override reason when Work Order allocations do not equal the order quantity", () => {
+        const result = PurchaseOrderFormSchema.safeParse({
+            items: [{
+                rm_slug: "rm-a",
+                ordered_qty: 12,
+                manual_qty: 0,
+                unit_price: 1000,
+                allocations: [{ work_order_id: 501, allocated_qty: 10 }],
+            }],
+        });
+
+        expect(result.success).toBe(false);
+        if (!result.success) {
+            expect(result.error.issues).toContainEqual(expect.objectContaining({
+                path: ["items", 0, "override_reason"],
+                message: "Alasan override wajib diisi",
+            }));
+        }
+    });
+
+    test("accepts equal Work Order allocations without an override reason", () => {
+        const result = PurchaseOrderFormSchema.safeParse({
+            items: [{
+                rm_slug: "rm-a",
+                ordered_qty: 10,
+                manual_qty: 0,
+                unit_price: 1000,
+                allocations: [{ work_order_id: 501, allocated_qty: 10 }],
+            }],
+        });
+
+        expect(result.success).toBe(true);
     });
 
     beforeEach(() => {
@@ -144,6 +206,61 @@ describe("PurchaseOrderEditor", () => {
         render(<PurchaseOrderEditor />, { wrapper });
         expect(screen.getByRole("button", { name: "Manual" })).toBeDefined();
         expect(screen.getByRole("button", { name: "Dari Forecast Work Order" })).toBeDefined();
+    });
+
+    test("does not render removed line override checkboxes or the RM shortcut before an RM is selected", () => {
+        render(<PurchaseOrderEditor />, { wrapper });
+
+        expect(screen.queryByRole("checkbox", { name: /Supplier diganti baris 1/i })).toBeNull();
+        expect(screen.queryByRole("checkbox", { name: /Harga diganti baris 1/i })).toBeNull();
+        expect(screen.queryByRole("button", { name: /update rm ↔ supplier.*baris 1/i })).toBeNull();
+    });
+
+    test("hides the RM shortcut after clearing a selection with a cached RM option", async () => {
+        render(<ShortcutHarness />, { wrapper });
+
+        expect(await screen.findByRole("button", { name: /update rm ↔ supplier.*baris 1/i })).toBeDefined();
+        fireEvent.click(screen.getByRole("button", { name: "Clear RM" }));
+
+        await waitFor(() => expect(screen.queryByRole("button", { name: /update rm ↔ supplier.*baris 1/i })).toBeNull());
+    });
+
+    test("opens the inline RM edit dialog for the selected PO line", async () => {
+        render(<PurchaseOrderEditor />, { wrapper });
+
+        await chooseCombobox(/^rm baris 1$/i, /RM A/i);
+        fireEvent.change(screen.getByLabelText(/^harga satuan$/i), { target: { value: "1500" } });
+        fireEvent.click(await screen.findByRole("button", { name: /update rm ↔ supplier.*baris 1/i }));
+
+        expect(await screen.findByText("Ubah Raw Material")).toBeDefined();
+        expect(screen.getByText("Edit RM body: rm-a")).toBeDefined();
+        expect(screen.getByLabelText(/^harga satuan$/i)).toHaveProperty("value", "1500");
+    });
+
+    test("closes the inline RM edit dialog on cancel without resetting the PO line", async () => {
+        render(<PurchaseOrderEditor />, { wrapper });
+
+        await chooseCombobox(/^rm baris 1$/i, /RM A/i);
+        fireEvent.change(screen.getByLabelText(/^harga satuan$/i), { target: { value: "1500" } });
+        fireEvent.click(await screen.findByRole("button", { name: /update rm ↔ supplier.*baris 1/i }));
+        fireEvent.click(await screen.findByRole("button", { name: "Batal RM" }));
+
+        await waitFor(() => expect(screen.queryByText("Ubah Raw Material")).toBeNull());
+        expect(screen.getByLabelText(/^harga satuan$/i)).toHaveProperty("value", "1500");
+        expect(screen.getByRole("combobox", { name: /^rm baris 1$/i })).toBeDefined();
+    });
+
+    test("closes the inline RM edit dialog after save without resetting the PO line", async () => {
+        render(<PurchaseOrderEditor />, { wrapper });
+
+        await chooseCombobox(/^rm baris 1$/i, /RM A/i);
+        fireEvent.change(screen.getByLabelText(/^harga satuan$/i), { target: { value: "1500" } });
+        fireEvent.click(await screen.findByRole("button", { name: /update rm ↔ supplier.*baris 1/i }));
+        fireEvent.click(await screen.findByRole("button", { name: "Simpan RM" }));
+
+        await waitFor(() => expect(screen.queryByText("Ubah Raw Material")).toBeNull());
+        expect(screen.getByLabelText(/^harga satuan$/i)).toHaveProperty("value", "1500");
+        expect(screen.getByRole("combobox", { name: /^rm baris 1$/i })).toBeDefined();
     });
 
     test("creates a manual draft from Qty Order without a separate Manual Qty input", async () => {
@@ -305,8 +422,6 @@ describe("PurchaseOrderEditor", () => {
                     manual_qty: 10,
                     unit_price: 1000,
                     allocations: [],
-                    supplier_overridden: false,
-                    price_overridden: false,
                 }],
             });
 
@@ -340,7 +455,6 @@ describe("PurchaseOrderEditor", () => {
         await chooseCombobox(/^rm baris 1$/i, /RM A/i);
         fireEvent.change(screen.getByLabelText(/^qty order$/i), { target: { value: "10" } });
         fireEvent.change(screen.getByLabelText(/^harga satuan$/i), { target: { value: "0" } });
-        fireEvent.click(screen.getByRole("checkbox", { name: "Harga diganti baris 1" }));
         fireEvent.change(screen.getByLabelText(/alasan override/i), { target: { value: "Sampel gratis" } });
         fireEvent.click(screen.getByRole("button", { name: "Simpan Draft" }));
 

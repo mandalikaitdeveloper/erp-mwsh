@@ -2,9 +2,10 @@ import { useState, useEffect } from "react";
 import { useFormContext } from "react-hook-form";
 import { Button } from "@/components/ui/button";
 import { EnhancedCreatableCombobox } from "@/components/ui/form/createable.combobox";
-import { CheckboxForm } from "@/components/ui/form/checkbox";
 import { InputForm } from "@/components/ui/form/input";
 import { TextareaForm } from "@/components/ui/form/text.area";
+import { EditRMDialog } from "@/features/inventory/rm/components/rm-form-dialog";
+import { EditRMBody } from "@/features/inventory/rm/components/form/edit";
 import { useInventoryRMQuery } from "@/features/inventory/rm/use.rm";
 import { useDebounce } from "@/shared/hooks";
 import type { PurchaseOrderFormValues } from "./po.form.schema";
@@ -28,6 +29,7 @@ export function PoLineEditor({
     const orderedQty = watch(`items.${index}.ordered_qty`);
     const unitPrice = watch(`items.${index}.unit_price`);
     const [search, setSearch] = useState("");
+    const [rmEditOpen, setRmEditOpen] = useState(false);
     const debouncedSearch = useDebounce(search, 300);
     const { data: rms, isLoading, isError, refetch } = useInventoryRMQuery({ take: 50, search: debouncedSearch || undefined });
     const [selectedRmOption, setSelectedRmOption] = useState<(typeof rms)[number] | undefined>();
@@ -83,6 +85,16 @@ export function PoLineEditor({
                         allowCreate={false}
                         required
                     />
+                    {rm && selectedRm && (
+                        <>
+                            <Button type="button" variant="outline" size="sm" className="mt-2" onClick={() => setRmEditOpen(true)}>
+                                Update RM ↔ Supplier baris {index + 1}
+                            </Button>
+                            <EditRMDialog open={rmEditOpen} onOpenChange={setRmEditOpen}>
+                                <EditRMBody slug={selectedRm.slug} onSuccess={() => setRmEditOpen(false)} onCancel={() => setRmEditOpen(false)} />
+                            </EditRMDialog>
+                        </>
+                    )}
                     {errors?.rm_slug && (
                         <p className="text-xs text-destructive">{errors.rm_slug.message}</p>
                     )}
@@ -118,19 +130,6 @@ export function PoLineEditor({
                         maxLength={500}
                     />
                 </div>
-            </div>
-
-            <div className="flex flex-col gap-2 rounded-md border border-border bg-muted/40 p-3 text-xs text-muted-foreground sm:flex-row sm:items-center sm:gap-4">
-                <CheckboxForm
-                    name={`items.${index}.supplier_overridden`}
-                    control={control}
-                    label={`Supplier diganti baris ${index + 1}`}
-                />
-                <CheckboxForm
-                    name={`items.${index}.price_overridden`}
-                    control={control}
-                    label={`Harga diganti baris ${index + 1}`}
-                />
             </div>
 
             <p className="text-right text-xs font-mono text-muted-foreground">Subtotal: {subtotalDisplay}{subtotalIdrDisplay && <span className="ml-2">≈ {subtotalIdrDisplay}</span>}</p>
