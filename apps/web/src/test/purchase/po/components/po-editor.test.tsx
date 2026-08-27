@@ -199,6 +199,7 @@ describe("PurchaseOrderEditor", () => {
 
         await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
         expect(setAtomMock).toHaveBeenCalledWith({ title: "Purchase Order", message: "Draft PO berhasil disimpan" });
+        expect(setAtomMock.mock.invocationCallOrder[0]).toBeLessThan(onSaved.mock.invocationCallOrder[0]!);
     });
 
     test("does not require an override reason for a normal manual quantity", async () => {
