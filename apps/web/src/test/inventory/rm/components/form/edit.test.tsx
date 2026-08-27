@@ -50,6 +50,30 @@ describe("EditRMBody — z_value field", () => {
         expect(input).toBeTruthy();
     });
 
+    test("renders the default z_value when the RM has no value", async () => {
+        detailMock.mockResolvedValue({ name: "Kain Katun", slug: "kain-katun", barcode: null, min_stock: null, unit: "Meter", raw_mat_category: null, suppliers: [], is_others: true, z_value: null });
+
+        renderDialog();
+
+        const input = await screen.findByPlaceholderText("Default 1.65") as HTMLInputElement;
+        await waitFor(() => expect(input.value).toBe("1.65"));
+    });
+
+    test("submits the default z_value when the input is cleared", async () => {
+        updateMock.mockResolvedValue({ slug: "kain-katun" });
+        renderDialog();
+
+        const input = await screen.findByPlaceholderText("Default 1.65") as HTMLInputElement;
+        await waitFor(() => expect(input.value).toBe("1.8"));
+        fireEvent.change(input, { target: { value: "" } });
+        fireEvent.click(await screen.findByRole("button", { name: "Simpan" }));
+
+        await waitFor(() => expect(updateMock).toHaveBeenCalledWith(
+            "kain-katun",
+            expect.objectContaining({ z_value: 1.65 }),
+        ));
+    });
+
     test("saves through the RM update mutation, invalidates RM queries, then calls onSuccess", async () => {
         updateMock.mockResolvedValue({ slug: "kain-katun" });
         const onSuccess = vi.fn();

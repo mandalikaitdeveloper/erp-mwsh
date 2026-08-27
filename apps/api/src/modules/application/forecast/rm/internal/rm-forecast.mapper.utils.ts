@@ -1,5 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
+import { DEFAULT_RM_Z_VALUE } from "@erp/shared/inventory/rm/rm.schema";
 import type {
     ForecastRmPeriod,
     SalesHistory,
@@ -116,7 +117,7 @@ export function buildForecastRmResponse(
         rm_slug: rm.slug,
         rm_code: rm.barcode,
         rm_name: rm.name,
-        z_value: Number(rm.forecast_param?.z_value ?? 1.65),
+        z_value: Number(rm.forecast_param?.z_value ?? DEFAULT_RM_Z_VALUE),
         lead_time: leadTime,
         moq,
         current_stock: currentStock,

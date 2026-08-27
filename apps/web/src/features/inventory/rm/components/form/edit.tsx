@@ -10,7 +10,7 @@ import { EnhancedCreatableCombobox } from "@/components/ui/form/createable.combo
 import { errorAtom } from "@/shared/store";
 import { handleApiFormError } from "@/lib/utils/error";
 import type { ApiClientError } from "@/lib/api";
-import { RequestRMSchema, type RequestRMDTO } from "@erp/shared/inventory/rm/rm.schema";
+import { DEFAULT_RM_Z_VALUE, RequestRMSchema, type RequestRMDTO } from "@erp/shared/inventory/rm/rm.schema";
 import { useFormInventoryRM, useInventoryRM } from "../../use.rm";
 import { useUnitSelector } from "@/features/master/unit/use.unit-picker";
 import { useRMCategorySelector } from "@/features/master/rm-category/use.rm-category";
@@ -44,7 +44,7 @@ export function EditRMBody({
             raw_mat_category: "",
             suppliers: [],
             is_others: false,
-            z_value: null,
+            z_value: DEFAULT_RM_Z_VALUE,
         },
     });
 
@@ -64,7 +64,7 @@ export function EditRMBody({
                     is_preferred: s.is_preferred,
                 })),
                 is_others: rm.is_others ?? false,
-                z_value: rm.z_value ?? null,
+                z_value: rm.z_value ?? DEFAULT_RM_Z_VALUE,
             });
         }
     }, [rm, form]);
@@ -126,7 +126,7 @@ export function EditRMBody({
                         min={0}
                         max={99.99}
                         placeholder="Default 1.65"
-                        {...form.register("z_value", { setValueAs: (value) => value === "" ? null : Number(value) })}
+                        {...form.register("z_value", { setValueAs: (value) => value === "" ? DEFAULT_RM_Z_VALUE : Number(value) })}
                     />
                 </Field>
                 <div className="flex items-center gap-2">

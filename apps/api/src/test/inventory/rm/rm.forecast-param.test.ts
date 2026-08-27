@@ -19,12 +19,12 @@ describe("RM z_value forecast param", () => {
         expect(Number(param?.z_value)).toBe(1.8);
     });
 
-    test("create() without z_value leaves the response z_value null and creates no param row", async () => {
+    test("create() without z_value persists and returns the default z_value", async () => {
         const created = await rmService.create({ name: "Kain Uji Tanpa Z", unit: "Meter" }, ACTOR);
-        expect(created.z_value).toBeNull();
+        expect(created.z_value).toBe(1.65);
         const rm = await prisma.rawMaterial.findUniqueOrThrow({ where: { slug: created.slug } });
         const param = await prisma.rawMaterialForecastParam.findUnique({ where: { rm_id: rm.id } });
-        expect(param).toBeNull();
+        expect(Number(param?.z_value)).toBe(1.65);
     });
 
     test("update() upserts z_value on an existing RM", async () => {
@@ -33,9 +33,24 @@ describe("RM z_value forecast param", () => {
         expect(updated.z_value).toBe(2.0);
     });
 
-    test("update() with z_value: null clears an existing override", async () => {
+    test("update() with z_value: null restores the default", async () => {
         const created = await rmService.create({ name: "Kain Uji Clear Z", unit: "Meter", z_value: 1.9 }, ACTOR);
-        const cleared = await rmService.update(created.slug, { z_value: null }, ACTOR);
-        expect(cleared.z_value).toBeNull();
+        const updated = await rmService.update(created.slug, { z_value: null }, ACTOR);
+        expect(updated.z_value).toBe(1.65);
+    });
+
+    test("update() with z_value omitted preserves the existing value", async () => {
+        const created = await rmService.create({ name: "Kain Uji Preserve Z", unit: "Meter", z_value: 1.9 }, ACTOR);
+        const updated = await rmService.update(created.slug, { name: "Kain Uji Preserve Z Updated" }, ACTOR);
+        expect(updated.z_value).toBe(1.9);
+    });
+
+    test("detail() falls back to the default when the forecast-param row is missing", async () => {
+        const created = await rmService.create({ name: "Kain Uji Missing Param", unit: "Meter" }, ACTOR);
+        const rm = await prisma.rawMaterial.findUniqueOrThrow({ where: { slug: created.slug } });
+        await prisma.rawMaterialForecastParam.delete({ where: { rm_id: rm.id } });
+
+        const detailed = await rmService.detail(created.slug);
+        expect(detailed.z_value).toBe(1.65);
     });
 });
