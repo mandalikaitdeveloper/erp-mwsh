@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -93,6 +93,8 @@ export function CancelDialog({
     const { cancel, refreshAfterConflict } = useActionPurchaseOrder();
     const [currentPo, setCurrentPo] = useState(po);
     const [isStale, setIsStale] = useState(false);
+    const [isReloading, setIsReloading] = useState(false);
+    const reloadRequest = useRef(0);
     const effective = (currentPo.items ?? []).filter((item) => item.open_qty > 0);
 
     const form = useForm<CancelForm>({
@@ -106,8 +108,10 @@ export function CancelDialog({
         if (open) {
             setCurrentPo(po);
             setIsStale(false);
+            setIsReloading(false);
             form.reset(buildDefaults(po));
         }
+        reloadRequest.current += 1;
     }, [open, po, form]);
 
     /** Recompute item.cancel_qty as the sum of its allocation + manual buckets. */
@@ -170,13 +174,19 @@ export function CancelDialog({
     });
 
     const reload = async () => {
+        const request = ++reloadRequest.current;
+        setIsReloading(true);
         try {
             const latest = await refreshAfterConflict(currentPo.slug);
-            setCurrentPo(latest);
-            form.reset(buildDefaults(latest));
-            setIsStale(false);
+            if (request === reloadRequest.current) {
+                setCurrentPo(latest);
+                form.reset(buildDefaults(latest));
+                setIsStale(false);
+            }
         } catch {
-            setIsStale(true);
+            if (request === reloadRequest.current) setIsStale(true);
+        } finally {
+            if (request === reloadRequest.current) setIsReloading(false);
         }
     };
 
@@ -192,7 +202,7 @@ export function CancelDialog({
                 {isStale && (
                     <div role="alert" className="rounded-md border border-warning/25 bg-warning/10 p-3 text-sm text-warning">
                         Data PO sudah berubah. Muat ulang data sebelum mencoba lagi.
-                        <Button type="button" variant="outline" size="sm" className="ml-3" onClick={() => void reload()}>
+                        <Button type="button" variant="outline" size="sm" className="ml-3" disabled={isReloading} onClick={() => void reload()}>
                             Muat Ulang Data
                         </Button>
                     </div>
@@ -278,7 +288,7 @@ export function CancelDialog({
                         <Button type="button" variant="outline" size="sm" onClick={() => onOpenChange(false)}>
                             Batal
                         </Button>
-                        <Button type="submit" size="sm" disabled={cancel.isPending}>
+                        <Button type="submit" size="sm" disabled={cancel.isPending || isReloading}>
                             {cancel.isPending ? "Memproses..." : "Simpan Cancel"}
                         </Button>
                     </div>

@@ -159,7 +159,7 @@ describe("useActionPurchaseOrder", () => {
 
         const { result } = renderHook(() => useActionPurchaseOrder(), { wrapper: qcWrapper });
         result.current.order.mutate({ slug: "po-a", body: { expected_version: 1 } });
-        await waitFor(() => expect(orderPurchaseOrderMock).toHaveBeenCalledTimes(1));
+        await waitFor(() => expect(fetchQuerySpy).toHaveBeenCalledTimes(1));
 
         const detailKeys = invalidateSpy.mock.calls
             .map((call) => call[0])

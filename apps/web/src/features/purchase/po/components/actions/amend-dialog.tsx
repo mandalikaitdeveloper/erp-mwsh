@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -30,6 +30,8 @@ export function AmendDialog({
     const { amend, refreshAfterConflict } = useActionPurchaseOrder();
     const [currentVersion, setCurrentVersion] = useState(version);
     const [isStale, setIsStale] = useState(false);
+    const [isReloading, setIsReloading] = useState(false);
+    const reloadRequest = useRef(0);
     const form = useForm<AmendForm>({
         resolver: zodResolver(amendSchema),
         defaultValues: { reason: "", expected_delivery_date: undefined },
@@ -39,9 +41,11 @@ export function AmendDialog({
         if (open) {
             setCurrentVersion(version);
             setIsStale(false);
+            setIsReloading(false);
             form.reset({ reason: "", expected_delivery_date: undefined });
         }
-    }, [open, version, form]);
+        reloadRequest.current += 1;
+    }, [open, slug, version, form]);
 
     const submit = form.handleSubmit((values) => {
         amend.mutate(
@@ -64,13 +68,19 @@ export function AmendDialog({
     });
 
     const reload = async () => {
+        const request = ++reloadRequest.current;
+        setIsReloading(true);
         try {
             const latest = await refreshAfterConflict(slug);
-            setCurrentVersion(latest.version);
-            form.reset({ reason: "", expected_delivery_date: undefined });
-            setIsStale(false);
+            if (request === reloadRequest.current) {
+                setCurrentVersion(latest.version);
+                form.reset({ reason: "", expected_delivery_date: undefined });
+                setIsStale(false);
+            }
         } catch {
-            setIsStale(true);
+            if (request === reloadRequest.current) setIsStale(true);
+        } finally {
+            if (request === reloadRequest.current) setIsReloading(false);
         }
     };
 
@@ -86,7 +96,7 @@ export function AmendDialog({
                 {isStale && (
                     <div role="alert" className="rounded-md border border-warning/25 bg-warning/10 p-3 text-sm text-warning">
                         Data PO sudah berubah. Muat ulang data sebelum mencoba lagi.
-                        <Button type="button" variant="outline" size="sm" className="ml-3" onClick={() => void reload()}>
+                        <Button type="button" variant="outline" size="sm" className="ml-3" disabled={isReloading} onClick={() => void reload()}>
                             Muat Ulang Data
                         </Button>
                     </div>
@@ -110,7 +120,7 @@ export function AmendDialog({
                         <Button type="button" variant="outline" size="sm" onClick={() => onOpenChange(false)}>
                             Batal
                         </Button>
-                        <Button type="submit" size="sm" disabled={amend.isPending}>
+                        <Button type="submit" size="sm" disabled={amend.isPending || isReloading}>
                             {amend.isPending ? "Memproses..." : "Simpan Amend"}
                         </Button>
                     </div>
