@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { PurchaseOrderFormSchema } from "@/features/purchase/po/components/form/po.form.schema";
+import { ApiClientError } from "@/lib/api";
 
 class ResizeObserverMock {
     observe() {}
@@ -863,6 +864,25 @@ describe("PurchaseOrderEditor", () => {
 
         const [, secondBody] = replaceDraftMock.mock.calls[1] as [string, { expected_version: number }];
         expect(secondBody.expected_version).toBe(4);
+    });
+
+    test("create 400 with a mixed mappable/unmappable issue surfaces both the field error and the global message", async () => {
+        createDraftMock.mockRejectedValueOnce(new ApiClientError(400, "Validasi gagal", {
+            details: [
+                { path: ["items", 0, "override_reason"], message: "Alasan override wajib diisi" },
+                { path: [], message: "Minimal satu item diperlukan" },
+            ],
+        }));
+        render(<PurchaseOrderEditor />, { wrapper });
+
+        await chooseCombobox(/^supplier$/i, /Supplier A/i);
+        await chooseCombobox(/^rm baris 1$/i, /RM A/i);
+        fireEvent.change(screen.getByLabelText(/^qty order$/i), { target: { value: "10" } });
+        fireEvent.change(screen.getByLabelText(/^harga satuan$/i), { target: { value: "1000" } });
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Draft" }));
+
+        expect(await screen.findByText("Alasan override wajib diisi")).toBeDefined();
+        await waitFor(() => expect(setAtomMock).toHaveBeenCalledWith({ message: "Minimal satu item diperlukan" }));
     });
 
     test("edit submit round-trips the header expected_delivery_date instead of dropping it", async () => {

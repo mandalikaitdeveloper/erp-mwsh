@@ -4,6 +4,7 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+import { ApiClientError } from "@/lib/api";
 
 class ResizeObserverMock {
     observe() {}
@@ -31,9 +32,10 @@ vi.mock("@/features/purchase/po/po.service", () => ({
     cancelPurchaseOrder: (...args: unknown[]) => cancelMock(...args),
     detail: (...args: unknown[]) => detailMock(...args),
 }));
+const setAtomMock = vi.fn();
 vi.mock("jotai", async (importOriginal) => {
     const actual = await importOriginal<typeof import("jotai")>();
-    return { ...actual, useSetAtom: () => vi.fn() };
+    return { ...actual, useSetAtom: () => setAtomMock };
 });
 
 import { OrderDialog } from "@/features/purchase/po/components/actions/order-dialog";
@@ -106,6 +108,7 @@ describe("PO lifecycle dialogs", () => {
         cancelMock.mockReset();
         detailMock.mockReset();
         setOpen.mockReset();
+        setAtomMock.mockReset();
     });
 
     test("order dialog submits expected_version", async () => {
@@ -207,6 +210,22 @@ describe("PO lifecycle dialogs", () => {
         fireEvent.change(screen.getByLabelText("Alasan Perubahan"), { target: { value: "Baru" } });
         fireEvent.click(screen.getByRole("button", { name: "Simpan Amend" }));
         await waitFor(() => expect(amendMock).toHaveBeenLastCalledWith("po-a", expect.objectContaining({ expected_version: 4, reason: "Baru" })));
+    });
+
+    test("amend 400 with a mixed mappable/unmappable issue surfaces both the field error and the global message", async () => {
+        amendMock.mockRejectedValueOnce(new ApiClientError(400, "Validasi gagal", {
+            details: [
+                { path: ["reason"], message: "Alasan tidak valid" },
+                { path: [], message: "PO tidak dapat diamend saat ini" },
+            ],
+        }));
+        render(<AmendDialog open={open} onOpenChange={setOpen} slug="po-a" version={3} />, { wrapper });
+
+        fireEvent.change(screen.getByLabelText("Alasan Perubahan"), { target: { value: "Tambah lead time" } });
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Amend" }));
+
+        expect(await screen.findByText("Alasan tidak valid")).toBeDefined();
+        await waitFor(() => expect(setAtomMock).toHaveBeenCalledWith({ message: "PO tidak dapat diamend saat ini" }));
     });
 
     test("cancel dialog requires a reason", async () => {

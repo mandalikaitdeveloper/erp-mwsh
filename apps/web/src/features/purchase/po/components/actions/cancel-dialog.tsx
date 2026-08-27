@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
+import { useSetAtom } from "jotai";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Form } from "@/components/ui/form/main";
@@ -10,6 +11,7 @@ import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
 import { handleApiFormError } from "@/lib/utils/error";
+import { errorAtom } from "@/shared/store";
 import { useActionPurchaseOrder } from "../../use.po";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 
@@ -91,6 +93,7 @@ export function CancelDialog({
     po: ResponsePurchaseOrderDTO;
 }) {
     const { cancel, refreshAfterConflict } = useActionPurchaseOrder();
+    const setError = useSetAtom(errorAtom);
     const [currentPo, setCurrentPo] = useState(po);
     const [isStale, setIsStale] = useState(false);
     const [isReloading, setIsReloading] = useState(false);
@@ -166,7 +169,9 @@ export function CancelDialog({
             {
                 onSuccess: () => onOpenChange(false),
                 onError: (error) => {
-                    handleApiFormError(error, form.setError);
+                    handleApiFormError(error, form.setError, {
+                        onUnmappedIssue: (message) => setError({ message }),
+                    });
                     if (error.status === 409) setIsStale(true);
                 },
             },

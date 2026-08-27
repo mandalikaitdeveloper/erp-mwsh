@@ -222,7 +222,10 @@ export function PurchaseOrderEditor({
                 setConflict(true);
                 return;
             }
-            if (!handleApiFormError(error, form.setError)) {
+            const handled = handleApiFormError(error, form.setError, {
+                onUnmappedIssue: (message) => setError({ message }),
+            });
+            if (!handled) {
                 setError({ message: apiError.message || "Gagal menyimpan PO" });
             }
         }
