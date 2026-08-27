@@ -50,6 +50,7 @@ const PurchaseOrderItemInputSchema = z.object({
   expected_delivery_date: zDate.nullable().optional(),
   notes: z.string().trim().max(1_000).nullable().optional(),
   override_reason: z.string().trim().min(1).max(500).nullable().optional(),
+  sync_master_price: z.boolean().optional(),
   allocations: z
     .array(
       z.object({

@@ -24,6 +24,23 @@ describe("Purchase Order shared contract", () => {
     expect(RequestPurchaseOrderSchema.safeParse(manualDraft).success).toBe(true);
   });
 
+  test("accepts sync_master_price as a boolean request command", () => {
+    const result = RequestPurchaseOrderSchema.safeParse({
+      ...manualDraft,
+      items: [{ ...manualDraft.items[0], sync_master_price: true }],
+    });
+
+    expect(result.success).toBe(true);
+    expect(result.success && result.data.items?.[0]?.sync_master_price).toBe(true);
+  });
+
+  test("rejects string sync_master_price values", () => {
+    expect(RequestPurchaseOrderSchema.safeParse({
+      ...manualDraft,
+      items: [{ ...manualDraft.items[0], sync_master_price: "true" }],
+    }).success).toBe(false);
+  });
+
   test("rejects a raw material duplicated across PO items", () => {
     const result = RequestPurchaseOrderSchema.safeParse({
       ...manualDraft,
