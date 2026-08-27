@@ -9,6 +9,7 @@ import { PurchaseOrderFormSchema, type PurchaseOrderFormValues } from "@/feature
 import { ApiClientError } from "@/lib/api";
 import { buildDefaultValues, defaultLine, lineFromWorkOrder } from "@/features/purchase/po/components/form/po-editor-defaults";
 import { PoLineEditor } from "@/features/purchase/po/components/form/po-line-editor";
+import { EnhancedCreatableCombobox } from "@/components/ui/form/createable.combobox";
 
 class ResizeObserverMock {
     observe() {}
@@ -69,7 +70,38 @@ function CheckboxHarness() {
         <FormProvider {...form}>
             <button type="button" onClick={() => form.setValue("items.0.rm_slug", "")}>Clear RM</button>
             <output aria-label="sync value">{String(syncValue)}</output>
-            <PoLineEditor index={0} selectedRmSlugs={[]} currency="IDR" />
+            <PoLineEditor index={0} selectedRmSlugs={[]} currency="IDR" supplierSlug="sup-a" />
+        </FormProvider>
+    );
+}
+
+function SupplierClearHarness() {
+    const form = useForm<PurchaseOrderFormValues>({
+        defaultValues: { supplier_slug: "sup-a", items: [{ ...defaultLine(), rm_slug: "rm-a" }] },
+    });
+    const syncValue = form.watch("items.0.sync_master_price");
+    return (
+        <FormProvider {...form}>
+            <EnhancedCreatableCombobox
+                name="supplier_slug"
+                label="Supplier"
+                options={[{ value: "sup-a", label: "SUP-A - Supplier A" }]}
+                allowCreate={false}
+            />
+            <button type="button" onClick={() => form.setValue("supplier_slug", "")}>Clear supplier</button>
+            <output aria-label="sync value">{String(syncValue)}</output>
+            <PoLineEditor index={0} selectedRmSlugs={[]} currency="IDR" supplierSlug={form.watch("supplier_slug") || undefined} />
+        </FormProvider>
+    );
+}
+
+function RmRetryHarness() {
+    const form = useForm<PurchaseOrderFormValues>({
+        defaultValues: { supplier_slug: "sup-b", items: [defaultLine()] },
+    });
+    return (
+        <FormProvider {...form}>
+            <PoLineEditor index={0} selectedRmSlugs={[]} currency="IDR" supplierSlug="sup-b" />
         </FormProvider>
     );
 }
@@ -255,7 +287,19 @@ describe("PurchaseOrderEditor", () => {
 
     async function chooseCombobox(name: RegExp, option: RegExp) {
         await waitFor(() => expect(listSuppliersMock).toHaveBeenCalled());
-        await waitFor(() => expect(listRmMock).toHaveBeenCalled());
+        if (name.source.toLowerCase().includes("rm baris")) {
+            const supplier = screen.getByRole("combobox", { name: /^supplier$/i });
+            await waitFor(() => expect(supplier).toHaveProperty("disabled", false));
+            if (supplier.textContent?.match(/Pilih supplier/i)) {
+                fireEvent.click(supplier);
+                fireEvent.click(await screen.findByRole("option", { name: /Supplier A/i }));
+            }
+            await waitFor(() => expect(supplier.textContent).toMatch(/SUP-/));
+        }
+        if (name.source.toLowerCase().includes("rm baris")) {
+            await waitFor(() => expect(listRmMock).toHaveBeenCalled());
+            await waitFor(() => expect(screen.getByRole("combobox", { name })).toHaveProperty("disabled", false));
+        }
         fireEvent.click(await screen.findByRole("combobox", { name }));
         fireEvent.click(await screen.findByRole("option", { name: option }));
     }
@@ -272,6 +316,13 @@ describe("PurchaseOrderEditor", () => {
         expect(screen.queryByRole("checkbox", { name: /Supplier diganti baris 1/i })).toBeNull();
         expect(screen.queryByRole("checkbox", { name: /Harga diganti baris 1/i })).toBeNull();
         expect(screen.queryByRole("checkbox", { name: /Update harga master supplier baris 1/i })).toBeNull();
+    });
+
+    test("does not request RMs before a supplier is selected", async () => {
+        render(<PurchaseOrderEditor />, { wrapper });
+
+        await waitFor(() => expect(listSuppliersMock).toHaveBeenCalled());
+        expect(listRmMock).not.toHaveBeenCalled();
     });
 
     test("shows the master-price checkbox only after selecting an RM", async () => {
@@ -569,6 +620,301 @@ describe("PurchaseOrderEditor", () => {
         expect(screen.queryByRole("option", { name: /RM A/i })).toBeNull();
     });
 
+    test("passes the selected supplier to the RM query and only displays its RMs", async () => {
+        listSuppliersMock.mockResolvedValue({
+            items: [
+                { slug: "sup-a", code: "SUP-A", name: "Supplier A" },
+                { slug: "sup-b", code: "SUP-B", name: "Supplier B" },
+            ],
+            total: 2,
+            page: 1,
+            take: 50,
+            query: {},
+        });
+        listRmMock.mockImplementation((params: { supplier_slug?: string }) => Promise.resolve({
+            items: params.supplier_slug === "sup-b"
+                ? [{ slug: "rm-b", barcode: "RM-B", name: "RM B", unit: "KG" }]
+                : [{ slug: "rm-a", barcode: "RM-A", name: "RM A", unit: "KG" }],
+            total: 1,
+            page: 1,
+            take: 50,
+            query: params,
+        }));
+        render(<PurchaseOrderEditor />, { wrapper });
+
+        await chooseCombobox(/^supplier$/i, /Supplier A/i);
+        await waitFor(() => expect(listRmMock.mock.calls.some(([params]) =>
+            (params as { supplier_slug?: string }).supplier_slug === "sup-a",
+        )).toBe(true));
+        fireEvent.click(screen.getByRole("combobox", { name: /^rm baris 1$/i }));
+
+        expect(await screen.findByRole("option", { name: /RM A/i })).toBeDefined();
+        expect(screen.queryByRole("option", { name: /RM B/i })).toBeNull();
+    });
+
+    test("clears an RM that is no longer compatible after changing supplier", async () => {
+        listSuppliersMock.mockResolvedValue({
+            items: [
+                { slug: "sup-a", code: "SUP-A", name: "Supplier A" },
+                { slug: "sup-b", code: "SUP-B", name: "Supplier B" },
+            ],
+            total: 2,
+            page: 1,
+            take: 50,
+            query: {},
+        });
+        listRmMock.mockImplementation((params: { supplier_slug?: string }) => Promise.resolve({
+            items: params.supplier_slug === "sup-b"
+                ? [{ slug: "rm-b", barcode: "RM-B", name: "RM B", unit: "KG" }]
+                : [{ slug: "rm-a", barcode: "RM-A", name: "RM A", unit: "KG" }],
+            total: 1,
+            page: 1,
+            take: 50,
+            query: params,
+        }));
+        render(<PurchaseOrderEditor />, { wrapper });
+
+        await chooseCombobox(/^supplier$/i, /Supplier A/i);
+        await chooseCombobox(/^rm baris 1$/i, /RM A/i);
+        await chooseCombobox(/^supplier$/i, /Supplier B/i);
+
+        await waitFor(() => expect(screen.queryByRole("checkbox", { name: /Update harga master supplier baris 1/i })).toBeNull());
+        expect(screen.getByRole("combobox", { name: /^rm baris 1$/i }).textContent).not.toMatch(/RM-A/i);
+        expect(screen.queryByRole("checkbox", { name: /Update harga master supplier baris 1/i })).toBeNull();
+    });
+
+    test("keeps a compatible RM visible after changing supplier", async () => {
+        listSuppliersMock.mockResolvedValue({
+            items: [
+                { slug: "sup-a", code: "SUP-A", name: "Supplier A" },
+                { slug: "sup-b", code: "SUP-B", name: "Supplier B" },
+            ],
+            total: 2,
+            page: 1,
+            take: 50,
+            query: {},
+        });
+        listRmMock.mockImplementation((params: { supplier_slug?: string }) => Promise.resolve({
+            items: [{ slug: "rm-a", barcode: "RM-A", name: "RM A", unit: "KG" }],
+            total: 1,
+            page: 1,
+            take: 50,
+            query: params,
+        }));
+        render(<PurchaseOrderEditor />, { wrapper });
+
+        await chooseCombobox(/^supplier$/i, /Supplier A/i);
+        await chooseCombobox(/^rm baris 1$/i, /RM A/i);
+        await chooseCombobox(/^supplier$/i, /Supplier B/i);
+
+        await waitFor(() => expect(screen.getByRole("combobox", { name: /^rm baris 1$/i }).textContent)
+            .toMatch(/RM-A/));
+    });
+
+    test("retries only the supplier-filtered RM list after an error", async () => {
+        let attempts = 0;
+        listRmMock.mockImplementation((params: { supplier_slug?: string }) => {
+            if (params.supplier_slug === "sup-b") {
+                attempts += 1;
+                return Promise.reject(new Error("RM request failed"));
+            }
+            return Promise.resolve({
+                items: [{ slug: "rm-a", barcode: "RM-A", name: "RM A", unit: "KG" }],
+                total: 1,
+                page: 1,
+                take: 50,
+                query: params,
+            });
+        });
+        render(<RmRetryHarness />, { wrapper });
+        await waitFor(() => expect(listRmMock).toHaveBeenCalledWith(expect.objectContaining({ supplier_slug: "sup-b" })));
+        await waitFor(() => expect(attempts).toBe(1));
+        await waitFor(() => expect(screen.getByRole("combobox", { name: /^rm baris 1$/i })).toHaveProperty("disabled", false));
+        fireEvent.click(screen.getByRole("combobox", { name: /^rm baris 1$/i }));
+        const retry = await screen.findByText(/Gagal memuat data/i);
+        expect(retry.tagName).toBe("BUTTON");
+        listRmMock.mockImplementation(() => Promise.resolve({
+            items: [{ slug: "rm-b", barcode: "RM-B", name: "RM B", unit: "KG" }],
+            total: 1,
+            page: 1,
+            take: 50,
+            query: { supplier_slug: "sup-b" },
+        }));
+        fireEvent.click(retry);
+
+        await waitFor(() => expect(listRmMock.mock.calls.filter(([params]) =>
+            (params as { supplier_slug?: string }).supplier_slug === "sup-b",
+        )).toHaveLength(2));
+        expect(screen.queryByText(/Missing queryFn/i)).toBeNull();
+    });
+
+    test("preserves the existing RM and sync flag when the new supplier query errors", async () => {
+        let supplierBAttempts = 0;
+        listSuppliersMock.mockResolvedValue({
+            items: [
+                { slug: "sup-a", code: "SUP-A", name: "Supplier A" },
+                { slug: "sup-b", code: "SUP-B", name: "Supplier B" },
+            ],
+            total: 2,
+            page: 1,
+            take: 50,
+            query: {},
+        });
+        listRmMock.mockImplementation((params: { supplier_slug?: string }) => {
+            if (params.supplier_slug === "sup-b") {
+                supplierBAttempts += 1;
+                if (supplierBAttempts === 1) return Promise.reject(new Error("RM request failed"));
+            }
+            return Promise.resolve({
+                items: [{ slug: "rm-a", barcode: "RM-A", name: "RM A", unit: "KG" }],
+                total: 1,
+                page: 1,
+                take: 50,
+                query: params,
+            });
+        });
+        render(<PurchaseOrderEditor />, { wrapper });
+
+        await chooseCombobox(/^supplier$/i, /Supplier A/i);
+        await chooseCombobox(/^rm baris 1$/i, /RM A/i);
+        const syncCheckbox = await screen.findByRole("checkbox", { name: /Update harga master supplier baris 1/i });
+        fireEvent.click(syncCheckbox);
+        await chooseCombobox(/^supplier$/i, /Supplier B/i);
+
+        await waitFor(() => expect(screen.getByRole("combobox", { name: /^rm baris 1$/i }).textContent).toMatch(/RM-A/));
+        expect((screen.getByRole("checkbox", { name: /Update harga master supplier baris 1/i }) as HTMLButtonElement).getAttribute("aria-checked")).toBe("true");
+        fireEvent.click(screen.getByRole("combobox", { name: /^rm baris 1$/i }));
+        const retry = await screen.findByText(/Gagal memuat data/i);
+        expect(retry.tagName).toBe("BUTTON");
+        fireEvent.click(retry);
+        await waitFor(() => expect(supplierBAttempts).toBe(2));
+    });
+
+    test("does not show the previous supplier RM while the new supplier query is pending", async () => {
+        let resolveSupplierB: ((value: {
+            items: Array<{ slug: string; barcode: string; name: string; unit: string }>;
+            total: number;
+            page: number;
+            take: number;
+            query: object;
+        }) => void) | undefined;
+        listSuppliersMock.mockResolvedValue({
+            items: [
+                { slug: "sup-a", code: "SUP-A", name: "Supplier A" },
+                { slug: "sup-b", code: "SUP-B", name: "Supplier B" },
+            ],
+            total: 2,
+            page: 1,
+            take: 50,
+            query: {},
+        });
+        listRmMock.mockImplementation((params: { supplier_slug?: string }) => {
+            if (params.supplier_slug === "sup-b") {
+                return new Promise((resolve) => { resolveSupplierB = resolve; });
+            }
+            return Promise.resolve({
+                items: [{ slug: "rm-a", barcode: "RM-A", name: "RM A", unit: "KG" }],
+                total: 1,
+                page: 1,
+                take: 50,
+                query: params,
+            });
+        });
+        render(<PurchaseOrderEditor />, { wrapper });
+
+        await chooseCombobox(/^supplier$/i, /Supplier A/i);
+        await chooseCombobox(/^rm baris 1$/i, /RM A/i);
+        await chooseCombobox(/^supplier$/i, /Supplier B/i);
+
+        await waitFor(() => expect(listRmMock.mock.calls.some(([params]) =>
+            (params as { supplier_slug?: string }).supplier_slug === "sup-b",
+        )).toBe(true));
+        expect(screen.getByRole("combobox", { name: /^rm baris 1$/i }).textContent).not.toMatch(/RM-A/i);
+        expect(screen.queryByRole("checkbox", { name: /Update harga master supplier baris 1/i })).toBeNull();
+
+        resolveSupplierB?.({
+            items: [{ slug: "rm-b", barcode: "RM-B", name: "RM B", unit: "KG" }],
+            total: 1,
+            page: 1,
+            take: 50,
+            query: { supplier_slug: "sup-b" },
+        });
+    });
+
+    test("clears the RM and sync flag when the supplier is cleared", async () => {
+        render(<SupplierClearHarness />, { wrapper });
+
+        const checkbox = await screen.findByRole("checkbox", { name: /Update harga master supplier baris 1/i });
+        fireEvent.click(checkbox);
+        fireEvent.click(screen.getByRole("button", { name: "Clear supplier" }));
+
+        await waitFor(() => expect(screen.getByRole("combobox", { name: /^rm baris 1$/i }).textContent)
+            .toMatch(/Pilih RM dari master data/i));
+        expect(screen.queryByRole("checkbox", { name: /Update harga master supplier baris 1/i })).toBeNull();
+        expect(screen.getByLabelText("sync value").textContent).toBe("false");
+    });
+
+    test("disables the supplier combobox in edit mode but not in create mode", async () => {
+        const initial: ResponsePurchaseOrderDTO = {
+            slug: "po-edit-disabled",
+            po_number: null,
+            supplier: { slug: "sup-a", code: "SUP-A", name: "Supplier A" },
+            source: "MANUAL",
+            status: "DRAFT",
+            currency: "IDR",
+            exchange_rate: 1,
+            exchange_rate_date: null,
+            version: 1,
+            po_date: new Date("2026-08-11T00:00:00.000Z"),
+            expected_delivery_date: null,
+            notes: null,
+            total_amount: 0,
+            total_amount_idr: 0,
+            ordered_by: null,
+            ordered_at: null,
+            cancelled_by: null,
+            cancelled_at: null,
+            created_by: "a@test.local",
+            updated_by: "a@test.local",
+            created_at: new Date("2026-08-11T00:00:00.000Z"),
+            updated_at: new Date("2026-08-11T00:00:00.000Z"),
+            item_count: 1,
+            ordered_qty: 0,
+            net_received_qty: 0,
+            missing_qty: 0,
+            cancelled_qty: 0,
+            open_qty: 0,
+            items: [{
+                slug: "item-1",
+                rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" },
+                ordered_qty: 1,
+                net_received_qty: 0,
+                missing_qty: 0,
+                cancelled_qty: 0,
+                open_qty: 1,
+                manual_qty: 1,
+                unit_price: 1,
+                line_total: 1,
+                line_total_idr: 1,
+                expected_delivery_date: null,
+                estimated_arrival_date: null,
+                notes: null,
+                override_reason: null,
+                allocations: [],
+            }],
+            receipts: [],
+            timeline: [],
+        };
+
+        const { unmount } = render(<PurchaseOrderEditor initial={initial} />, { wrapper });
+        await waitFor(() => expect(listSuppliersMock).toHaveBeenCalled());
+        await waitFor(() => expect(screen.getByRole("combobox", { name: /^supplier$/i })).toHaveProperty("disabled", true));
+        unmount();
+        render(<PurchaseOrderEditor />, { wrapper });
+        await waitFor(() => expect(listSuppliersMock).toHaveBeenCalledTimes(2));
+        await waitFor(() => expect(screen.getByRole("combobox", { name: /^supplier$/i })).toHaveProperty("disabled", false));
+    });
+
     test("keeps its selected RM available when reopening the same line picker", async () => {
         render(<PurchaseOrderEditor />, { wrapper });
 
@@ -849,9 +1195,10 @@ describe("PurchaseOrderEditor", () => {
         fireEvent.click(screen.getByRole("button", { name: /tambah baris/i }));
         for (const [index, qty] of ["10", "20", "30"].entries()) {
             if (index < 2) {
-                const combobox = screen.getAllByRole("combobox", { name: /^rm baris \d+$/i })[index]!;
-                fireEvent.click(combobox);
-                fireEvent.click(await screen.findByRole("option", { name: index === 0 ? /RM A/i : /RM B/i }));
+                await chooseCombobox(
+                    new RegExp(`^rm baris ${index + 1}$`, "i"),
+                    index === 0 ? /RM A/i : /RM B/i,
+                );
             }
             fireEvent.change(screen.getAllByLabelText(/^qty order$/i)[index]!, { target: { value: qty } });
             fireEvent.change(screen.getAllByLabelText(/^harga satuan$/i)[index]!, { target: { value: "1000" } });

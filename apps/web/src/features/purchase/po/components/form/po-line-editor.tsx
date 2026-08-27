@@ -15,12 +15,14 @@ export function PoLineEditor({
     selectedRmSlugs,
     currency,
     exchangeRate,
+    supplierSlug,
 }: {
     index: number;
     onRemove?: () => void;
     selectedRmSlugs: string[];
     currency: string;
     exchangeRate?: number;
+    supplierSlug?: string;
 }) {
     const { control, watch, setValue, formState } = useFormContext<PurchaseOrderFormValues>();
     const errors = formState.errors.items?.[index];
@@ -29,16 +31,58 @@ export function PoLineEditor({
     const unitPrice = watch(`items.${index}.unit_price`);
     const [search, setSearch] = useState("");
     const debouncedSearch = useDebounce(search, 300);
-    const { data: rms, isLoading, isError, refetch } = useInventoryRMQuery({ take: 50, search: debouncedSearch || undefined });
-    const [selectedRmOption, setSelectedRmOption] = useState<(typeof rms)[number] | undefined>();
-    const selectedRm = rms.find((item) => item.slug === rm) ?? selectedRmOption;
+    const rmQueryParams = supplierSlug
+        ? {
+              take: 50,
+              search: debouncedSearch || undefined,
+              supplier_slug: supplierSlug,
+          }
+        : undefined;
+    const { data: queriedRms, isLoading, isFetching, isError, refetch } = useInventoryRMQuery(rmQueryParams);
+    const rms = supplierSlug ? queriedRms : [];
+    const [selectedRmOption, setSelectedRmOption] = useState<{
+        supplierSlug: string;
+        option: (typeof rms)[number];
+    }>();
+    const [settledSupplierSlug, setSettledSupplierSlug] = useState(supplierSlug);
+    const supplierTransitioning = settledSupplierSlug !== supplierSlug;
+    const supplierQuerySettled = Boolean(supplierSlug) && !isLoading && !isFetching && !isError;
+    const selectedRm = supplierSlug && (!supplierTransitioning || isError)
+        ? isError && supplierTransitioning
+            ? selectedRmOption?.option
+            : rms.find((item) => item.slug === rm)
+                ?? (selectedRmOption?.supplierSlug === supplierSlug ? selectedRmOption.option : undefined)
+        : undefined;
     useEffect(() => {
         if (!rm) setValue(`items.${index}.sync_master_price`, false);
     }, [index, rm, setValue]);
     useEffect(() => {
         const selected = rms.find((item) => item.slug === rm);
-        if (selected) setSelectedRmOption(selected);
-    }, [rm, rms]);
+        if (selected && !supplierTransitioning && supplierSlug) {
+            setSelectedRmOption({ supplierSlug, option: selected });
+        }
+    }, [rm, rms, supplierSlug, supplierTransitioning]);
+    useEffect(() => {
+        if (!supplierSlug) {
+            setValue(`items.${index}.rm_slug`, "");
+            setValue(`items.${index}.sync_master_price`, false);
+            setSelectedRmOption(undefined);
+            setSettledSupplierSlug(undefined);
+            return;
+        }
+        if (!supplierTransitioning) return;
+        if (!supplierQuerySettled) return;
+        if (!rm || rms.some((item) => item.slug === rm)) {
+            setSettledSupplierSlug(supplierSlug);
+            return;
+        }
+        // WHY: wait for the supplier-filtered response before clearing, so a
+        // loading transition cannot erase an otherwise valid existing line.
+        setValue(`items.${index}.rm_slug`, "");
+        setValue(`items.${index}.sync_master_price`, false);
+        setSelectedRmOption(undefined);
+        setSettledSupplierSlug(supplierSlug);
+    }, [index, rm, rms, setValue, supplierQuerySettled, supplierSlug, supplierTransitioning]);
     const calculatedSubtotal = typeof orderedQty === "number" && typeof unitPrice === "number" && Number.isFinite(orderedQty) && Number.isFinite(unitPrice)
         ? orderedQty * unitPrice
         : 0;
@@ -48,7 +92,7 @@ export function PoLineEditor({
         currency,
         maximumFractionDigits: 2,
     }).format(subtotal);
-    const rmMasterOptions = rms
+    const rmMasterOptions = (supplierTransitioning ? [] : rms)
         .filter((item) => item.slug === rm || !selectedRmSlugs.includes(item.slug))
         .map((item) => ({
             value: item.slug,
@@ -84,6 +128,7 @@ export function PoLineEditor({
                         refetch={refetch}
                         onSearchChange={setSearch}
                         allowCreate={false}
+                        hideUnresolvedValue={Boolean(rm && !selectedRm)}
                         required
                     />
                     {rm && selectedRm && (

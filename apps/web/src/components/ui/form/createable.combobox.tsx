@@ -30,6 +30,8 @@ type EnhancedCreatableComboboxProps = {
     onSearchChange?: (value: string) => void;
     allowCreate?: boolean;
     valueParser?: (value: string) => string | number;
+    disabled?: boolean;
+    hideUnresolvedValue?: boolean;
 };
 
 export function EnhancedCreatableCombobox({
@@ -46,6 +48,8 @@ export function EnhancedCreatableCombobox({
     onSearchChange,
     allowCreate = true,
     valueParser,
+    disabled = false,
+    hideUnresolvedValue = false,
 }: EnhancedCreatableComboboxProps) {
     const { field, fieldState } = useController({ name });
     const [open, setOpen] = useState(false);
@@ -62,7 +66,7 @@ export function EnhancedCreatableCombobox({
     const displayValue = field.value
         ? options.find(
               (option) => String(option.value).toLowerCase() === String(field.value).toLowerCase(),
-          )?.label || field.value
+            )?.label || (hideUnresolvedValue ? "" : field.value)
         : "";
 
     const handleSelect = (value: string, id?: number) => {
@@ -105,7 +109,7 @@ export function EnhancedCreatableCombobox({
                         role="combobox"
                         aria-label={label}
                         aria-expanded={open}
-                        disabled={isLoading} // Menambahkan properti disabled saat isLoading
+                        disabled={disabled || isLoading} // Menambahkan properti disabled saat isLoading
                         className="w-full justify-between border-border shadow-none h-9 text-sm focus:ring-1 focus:ring-primary/40 font-medium"
                     >
                         <span className="truncate">
@@ -164,15 +168,6 @@ export function EnhancedCreatableCombobox({
                         )}
                         <CommandEmpty>
                             <div className="flex flex-col gap-2 py-2 px-4">
-                                {isError && refetch && (
-                                    <button
-                                        type="button"
-                                        className="text-destructive hover:underline"
-                                        onClick={() => refetch()}
-                                    >
-                                        Gagal memuat data. Coba lagi?
-                                    </button>
-                                )}
                                 {!searchValue && !isError && !isLoading && (
                                     <div className="text-muted-foreground">
                                         Ketik untuk mencari atau membuat baru
@@ -180,6 +175,17 @@ export function EnhancedCreatableCombobox({
                                 )}
                             </div>
                         </CommandEmpty>
+                        {isError && refetch && (
+                            <div className="px-4 py-2">
+                                <button
+                                    type="button"
+                                    className="text-destructive hover:underline"
+                                    onClick={() => refetch()}
+                                >
+                                    Gagal memuat data. Coba lagi?
+                                </button>
+                            </div>
+                        )}
                         {isLoading && (
                             <div className="py-4 px-4">
                                 <Skeleton className="h-8 w-full mb-2" />

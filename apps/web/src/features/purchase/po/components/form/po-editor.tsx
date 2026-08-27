@@ -275,6 +275,7 @@ export function PurchaseOrderEditor({
                                     refetch={refetchSuppliers}
                                     onSearchChange={setSupplierSearch}
                                     allowCreate={false}
+                                    disabled={Boolean(initial)}
                                     required
                                 />
                                 {form.formState.errors.supplier_slug && (
@@ -355,6 +356,7 @@ export function PurchaseOrderEditor({
                                     selectedRmSlugs={items.map((item) => item.rm_slug)}
                                     currency={displayCurrency}
                                     exchangeRate={hasMasterRate ? masterRate : undefined}
+                                    supplierSlug={supplierSlug || undefined}
                                 />
                             ))}
                             <Button type="button" variant="outline" size="sm" className="w-fit" onClick={addLine}>
