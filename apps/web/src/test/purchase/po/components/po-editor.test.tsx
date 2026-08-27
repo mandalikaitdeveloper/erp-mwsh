@@ -19,6 +19,7 @@ const detailMock = vi.fn();
 const listWorkOrdersMock = vi.fn();
 const listSuppliersMock = vi.fn();
 const listRmMock = vi.fn();
+const getRatesMock = vi.fn();
 
 vi.mock("@/features/purchase/po/po.service", () => ({
     createDraft: (...args: unknown[]) => createDraftMock(...args),
@@ -33,6 +34,9 @@ vi.mock("@/features/suppliers/supplier.service", () => ({
 }));
 vi.mock("@/features/inventory/rm/rm.service", () => ({
     list: (...args: unknown[]) => listRmMock(...args),
+}));
+vi.mock("@/features/master/exchange-rate/exchange-rate.service", () => ({
+    getRates: (...args: unknown[]) => getRatesMock(...args),
 }));
 vi.mock("@tanstack/react-router", () => ({
     Link: ({ children }: { children: ReactNode }) => <a>{children}</a>,
@@ -92,6 +96,7 @@ describe("PurchaseOrderEditor", () => {
         listWorkOrdersMock.mockReset();
         listSuppliersMock.mockReset();
         listRmMock.mockReset();
+        getRatesMock.mockReset();
         listWorkOrdersMock.mockResolvedValue({ items: [], total: 0, page: 1, take: 100, query: {} });
         listSuppliersMock.mockResolvedValue({
             item_count: 1,
@@ -115,6 +120,13 @@ describe("PurchaseOrderEditor", () => {
             page: 1,
             take: 50,
             query: {},
+        });
+        getRatesMock.mockResolvedValue({
+            id: "a4d25d16-9fd5-497f-8cd2-560291cdfb55",
+            base: "IDR",
+            rates: { USD: 16000, CNY: 2200, EUR: 18000, JPY: 110 },
+            fetched_at: new Date("2026-08-15T00:00:00.000Z"),
+            stale: false,
         });
     });
 
@@ -357,6 +369,36 @@ describe("PurchaseOrderEditor", () => {
         fireEvent.click(rmAOption);
 
         expect(screen.getAllByRole("combobox", { name: /^rm baris \d+$/i })[0]!.textContent).toMatch(/RM A/i);
+    });
+
+    test("searches supplier and RM masters beyond the initial 50 while retaining the selected options", async () => {
+        listSuppliersMock.mockImplementation((params: { search?: string }) => Promise.resolve({
+            items: params.search === "Supplier 51"
+                ? [{ slug: "sup-51", code: "SUP-51", name: "Supplier 51", currency: "IDR" }]
+                : [{ slug: "sup-a", code: "SUP-A", name: "Supplier A", currency: "IDR" }],
+            total: 51, page: 1, take: 50, query: params,
+        }));
+        listRmMock.mockImplementation((params: { search?: string }) => Promise.resolve({
+            items: params.search === "RM 51"
+                ? [{ slug: "rm-51", barcode: "RM-51", name: "RM 51", unit: "KG" }]
+                : [{ slug: "rm-a", barcode: "RM-A", name: "RM A", unit: "KG" }],
+            total: 51, page: 1, take: 50, query: params,
+        }));
+        render(<PurchaseOrderEditor />, { wrapper });
+
+        await chooseCombobox(/^supplier$/i, /Supplier A/i);
+        fireEvent.click(screen.getByRole("combobox", { name: /^supplier$/i }));
+        fireEvent.change(screen.getByPlaceholderText("Cari atau buat baru..."), { target: { value: "Supplier 51" } });
+        await waitFor(() => expect(listSuppliersMock).toHaveBeenCalledWith(expect.objectContaining({ search: "Supplier 51", take: 50 })));
+        expect(await screen.findByRole("option", { name: /Supplier A/i })).toBeDefined();
+        expect(screen.getByRole("option", { name: /Supplier 51/i })).toBeDefined();
+
+        await chooseCombobox(/^rm baris 1$/i, /RM A/i);
+        fireEvent.click(screen.getByRole("combobox", { name: /^rm baris 1$/i }));
+        fireEvent.change(screen.getByPlaceholderText("Cari atau buat baru..."), { target: { value: "RM 51" } });
+        await waitFor(() => expect(listRmMock).toHaveBeenCalledWith(expect.objectContaining({ search: "RM 51", take: 50 })));
+        expect(await screen.findByRole("option", { name: /RM A/i })).toBeDefined();
+        expect(screen.getByRole("option", { name: /RM 51/i })).toBeDefined();
     });
 
     test("selecting a Work Order pre-fills a line item with a real allocation", async () => {
@@ -968,7 +1010,7 @@ describe("PurchaseOrderEditor", () => {
         expect(body.expected_delivery_date).toBeNull();
     });
 
-    test("a non-IDR supplier requires an exchange rate and date before submit", async () => {
+    test("sources the USD rate from the master snapshot and displays IDR equivalents", async () => {
         listSuppliersMock.mockResolvedValue({
             items: [{ slug: "sup-usd", code: "SUP-USD", name: "Supplier USD", currency: "USD" }],
             total: 1,
@@ -979,30 +1021,46 @@ describe("PurchaseOrderEditor", () => {
         render(<PurchaseOrderEditor />, { wrapper });
 
         await chooseCombobox(/^supplier$/i, /Supplier USD/i);
-        expect(await screen.findByText(/kurs usd/i)).toBeDefined();
+        expect(await screen.findByText(/kurs master usd/i)).toBeDefined();
+        expect(screen.queryByRole("spinbutton", { name: /kurs/i })).toBeNull();
 
         await chooseCombobox(/^rm baris 1$/i, /RM A/i);
         fireEvent.change(screen.getAllByLabelText(/^qty order$/i)[0]!, { target: { value: "10" } });
         fireEvent.change(screen.getAllByLabelText(/^harga satuan$/i)[0]!, { target: { value: "1000" } });
-
-        fireEvent.click(screen.getByRole("button", { name: "Simpan Draft" }));
-        expect(await screen.findByText(/^kurs wajib diisi/i)).toBeDefined();
-        expect(screen.getByText(/^tanggal kurs wajib diisi/i)).toBeDefined();
-        expect(createDraftMock).not.toHaveBeenCalled();
-
-        fireEvent.change(screen.getByLabelText(/^kurs \(ke idr\)/i), { target: { value: "15800" } });
-        fireEvent.click(screen.getByRole("button", { name: /tanggal kurs/i }));
-        await waitFor(() => {
-            expect(document.querySelector('button[data-day="2026-08-15"]')).not.toBeNull();
-        });
-        const day = document.querySelector('button[data-day="2026-08-15"]')!;
-        fireEvent.click(day);
+        expect(await screen.findByText(/subtotal: us\$\s?10[.,]000[.,]00/i)).toBeDefined();
+        expect(screen.getAllByText(/≈ rp\s?160\.000\.000/i)).toHaveLength(2);
+        expect(screen.getByText(/total po: us\$\s?10[.,]000[.,]00/i)).toBeDefined();
 
         createDraftMock.mockResolvedValue({ slug: "po-usd" });
         fireEvent.click(screen.getByRole("button", { name: "Simpan Draft" }));
         await waitFor(() => expect(createDraftMock).toHaveBeenCalledTimes(1));
-        const [body] = createDraftMock.mock.calls[0] as [{ currency: string; exchange_rate: number }];
+        const [body] = createDraftMock.mock.calls[0] as [{ currency: string; exchange_rate: number; exchange_rate_date: Date }];
         expect(body.currency).toBe("USD");
-        expect(body.exchange_rate).toBe(15800);
+        expect(body.exchange_rate).toBe(16000);
+        expect(body.exchange_rate_date.toISOString()).toBe("2026-08-15T00:00:00.000Z");
+    });
+
+    test("blocks foreign PO creation when the master rate is unavailable", async () => {
+        listSuppliersMock.mockResolvedValue({
+            items: [{ slug: "sup-usd", code: "SUP-USD", name: "Supplier USD", currency: "USD" }],
+            total: 1, page: 1, take: 50, query: {},
+        });
+        getRatesMock.mockResolvedValue({
+            id: "a4d25d16-9fd5-497f-8cd2-560291cdfb55",
+            base: "IDR",
+            rates: { USD: 0, CNY: 2200, EUR: 18000, JPY: 110 },
+            fetched_at: new Date("2026-08-15T00:00:00.000Z"),
+            stale: false,
+        });
+        render(<PurchaseOrderEditor />, { wrapper });
+
+        await chooseCombobox(/^supplier$/i, /Supplier USD/i);
+        await chooseCombobox(/^rm baris 1$/i, /RM A/i);
+        fireEvent.change(screen.getByLabelText(/^qty order$/i), { target: { value: "10" } });
+        fireEvent.change(screen.getByLabelText(/^harga satuan$/i), { target: { value: "1000" } });
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Draft" }));
+
+        expect(await screen.findByText("Kurs master untuk USD tidak tersedia. Tidak dapat menyimpan PO.")).toBeDefined();
+        expect(createDraftMock).not.toHaveBeenCalled();
     });
 });

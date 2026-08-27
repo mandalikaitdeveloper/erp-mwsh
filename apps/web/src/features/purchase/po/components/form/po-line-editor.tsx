@@ -1,3 +1,4 @@
+import { useState, useEffect } from "react";
 import { useFormContext } from "react-hook-form";
 import { Button } from "@/components/ui/button";
 import { EnhancedCreatableCombobox } from "@/components/ui/form/createable.combobox";
@@ -5,40 +6,57 @@ import { CheckboxForm } from "@/components/ui/form/checkbox";
 import { InputForm } from "@/components/ui/form/input";
 import { TextareaForm } from "@/components/ui/form/text.area";
 import { useInventoryRMQuery } from "@/features/inventory/rm/use.rm";
+import { useDebounce } from "@/shared/hooks";
 import type { PurchaseOrderFormValues } from "./po.form.schema";
 
 export function PoLineEditor({
     index,
     onRemove,
     selectedRmSlugs,
+    currency,
+    exchangeRate,
 }: {
     index: number;
     onRemove?: () => void;
     selectedRmSlugs: string[];
+    currency: string;
+    exchangeRate?: number;
 }) {
     const { control, watch, formState } = useFormContext<PurchaseOrderFormValues>();
     const errors = formState.errors.items?.[index];
     const rm = watch(`items.${index}.rm_slug`);
     const orderedQty = watch(`items.${index}.ordered_qty`);
     const unitPrice = watch(`items.${index}.unit_price`);
-    const { data: rms, isLoading, isError, refetch } = useInventoryRMQuery({ take: 50 });
-    const selectedRm = rms.find((item) => item.slug === rm);
+    const [search, setSearch] = useState("");
+    const debouncedSearch = useDebounce(search, 300);
+    const { data: rms, isLoading, isError, refetch } = useInventoryRMQuery({ take: 50, search: debouncedSearch || undefined });
+    const [selectedRmOption, setSelectedRmOption] = useState<(typeof rms)[number] | undefined>();
+    const selectedRm = rms.find((item) => item.slug === rm) ?? selectedRmOption;
+    useEffect(() => {
+        const selected = rms.find((item) => item.slug === rm);
+        if (selected) setSelectedRmOption(selected);
+    }, [rm, rms]);
     const calculatedSubtotal = typeof orderedQty === "number" && typeof unitPrice === "number" && Number.isFinite(orderedQty) && Number.isFinite(unitPrice)
         ? orderedQty * unitPrice
         : 0;
     const subtotal = Number.isFinite(calculatedSubtotal) ? calculatedSubtotal : 0;
-    const currency = watch("currency") || "IDR";
     const subtotalDisplay = new Intl.NumberFormat("id-ID", {
         style: "currency",
         currency,
         maximumFractionDigits: 2,
     }).format(subtotal);
-    const rmOptions = rms
+    const rmMasterOptions = rms
         .filter((item) => item.slug === rm || !selectedRmSlugs.includes(item.slug))
         .map((item) => ({
             value: item.slug,
             label: [item.barcode, item.name].filter(Boolean).join(" - "),
         }));
+    const rmOptions = selectedRm && !rmMasterOptions.some((option) => option.value === selectedRm.slug)
+        ? [{ value: selectedRm.slug, label: [selectedRm.barcode, selectedRm.name].filter(Boolean).join(" - ") }, ...rmMasterOptions]
+        : rmMasterOptions;
+    const subtotalIdrDisplay = exchangeRate && Number.isFinite(exchangeRate)
+        ? new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 2 }).format(subtotal * exchangeRate)
+        : null;
 
     return (
         <div className="flex flex-col gap-3 rounded-md border border-border bg-card p-4">
@@ -61,6 +79,7 @@ export function PoLineEditor({
                         isLoading={isLoading}
                         isError={isError}
                         refetch={refetch}
+                        onSearchChange={setSearch}
                         allowCreate={false}
                         required
                     />
@@ -114,7 +133,7 @@ export function PoLineEditor({
                 />
             </div>
 
-            <p className="text-right text-xs font-mono text-muted-foreground">Subtotal: {subtotalDisplay}</p>
+            <p className="text-right text-xs font-mono text-muted-foreground">Subtotal: {subtotalDisplay}{subtotalIdrDisplay && <span className="ml-2">≈ {subtotalIdrDisplay}</span>}</p>
         </div>
     );
 }

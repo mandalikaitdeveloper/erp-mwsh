@@ -7,7 +7,6 @@ import { Button } from "@/components/ui/button";
 import { Form } from "@/components/ui/form/main";
 import { EnhancedCreatableCombobox } from "@/components/ui/form/createable.combobox";
 import { DatePickerForm } from "@/components/ui/form/date-picker";
-import { InputForm } from "@/components/ui/form/input";
 import { TextareaForm } from "@/components/ui/form/text.area";
 import { Card, CardContent } from "@/components/ui/card";
 import { errorAtom } from "@/shared/store";
@@ -17,6 +16,8 @@ import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema
 import { useFormPurchaseOrder } from "../../use.po";
 import { poQueries } from "../../po.queries";
 import { useSupplierQuery } from "@/features/suppliers/use.supplier";
+import { useExchangeRates } from "@/features/master/exchange-rate/use.exchange-rate";
+import { useDebounce } from "@/shared/hooks";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
 import {
@@ -41,7 +42,10 @@ export function PurchaseOrderEditor({
     const queryClient = useQueryClient();
     const { has } = usePermissions();
     const forecastAllowed = has(PERMISSIONS.forecastRm.read);
-    const { data: suppliers, isLoading: suppliersLoading, isError: suppliersError, refetch: refetchSuppliers } = useSupplierQuery({ take: 50 });
+    const [supplierSearch, setSupplierSearch] = useState("");
+    const debouncedSupplierSearch = useDebounce(supplierSearch, 300);
+    const { data: suppliers, isLoading: suppliersLoading, isError: suppliersError, refetch: refetchSuppliers } = useSupplierQuery({ take: 50, search: debouncedSupplierSearch || undefined });
+    const { rates, isLoading: ratesLoading, error: ratesError } = useExchangeRates();
     const [mode, setMode] = useState<PurchaseOrderSourceMode>("manual");
     const [workOrders, setWorkOrders] = useState<WorkOrderSelection[]>([]);
     const [conflict, setConflict] = useState(false);
@@ -50,6 +54,7 @@ export function PurchaseOrderEditor({
     // `initial` prop but is bumped after a 409 reload so a resubmit does not
     // immediately go stale again with the prop's original value.
     const [knownVersion, setKnownVersion] = useState<number | undefined>(initial?.version);
+    const [selectedSupplierOption, setSelectedSupplierOption] = useState<(typeof suppliers)[number] | undefined>();
 
     const defaultValues = useMemo<PurchaseOrderFormValues>(() => buildDefaultValues(initial), [initial]);
 
@@ -62,16 +67,22 @@ export function PurchaseOrderEditor({
         name: "items",
     });
     const previousMode = useRef(mode);
-    const supplierOptions = suppliers.map((supplier) => ({
+    const supplierMasterOptions = suppliers.map((supplier) => ({
         value: supplier.slug,
         label: [supplier.code, supplier.name].filter(Boolean).join(" - "),
     }));
 
     const supplierSlug = form.watch("supplier_slug");
-    const selectedSupplier = suppliers.find((supplier) => supplier.slug === supplierSlug);
+    const selectedSupplier = suppliers.find((supplier) => supplier.slug === supplierSlug) ?? selectedSupplierOption;
+    const supplierOptions = selectedSupplier && !supplierMasterOptions.some((option) => option.value === selectedSupplier.slug)
+        ? [{ value: selectedSupplier.slug, label: [selectedSupplier.code, selectedSupplier.name].filter(Boolean).join(" - ") }, ...supplierMasterOptions]
+        : supplierMasterOptions;
     const currency = form.watch("currency");
     const items = form.watch("items");
     const isForeignCurrency = currency !== undefined && currency !== "IDR";
+    const masterRate = isForeignCurrency && rates ? rates.rates[currency] : undefined;
+    const hasMasterRate = typeof masterRate === "number" && Number.isFinite(masterRate) && masterRate > 0;
+    const foreignRateUnavailable = isForeignCurrency && !ratesLoading && (!hasMasterRate || Boolean(ratesError));
     const displayCurrency = currency || "IDR";
     const calculatedGrandTotal = items.reduce((total, item) => {
         const quantity = item.ordered_qty;
@@ -88,11 +99,19 @@ export function PurchaseOrderEditor({
         currency: displayCurrency,
         maximumFractionDigits: 2,
     }).format(grandTotal);
+    const grandTotalIdrDisplay = hasMasterRate
+        ? new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 2 }).format(grandTotal * masterRate)
+        : null;
 
     // Currency is server-derived from the selected Supplier (spec §9.2), never
     // buyer-chosen — keep the hidden form field in sync so the exchange-rate
     // requirement below tracks whichever supplier is currently selected, and
     // clear a stale non-IDR rate/date once the supplier goes back to IDR.
+    useEffect(() => {
+        const supplier = suppliers.find((item) => item.slug === supplierSlug);
+        if (supplier) setSelectedSupplierOption(supplier);
+    }, [supplierSlug, suppliers]);
+
     useEffect(() => {
         if (!selectedSupplier) return;
         if (form.getValues("currency") === selectedSupplier.currency) return;
@@ -103,6 +122,14 @@ export function PurchaseOrderEditor({
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [selectedSupplier]);
+
+    useEffect(() => {
+        if (!isForeignCurrency) return;
+        if (hasMasterRate && rates) {
+            form.setValue("exchange_rate", masterRate);
+            form.setValue("exchange_rate_date", rates.fetched_at);
+        }
+    }, [form, hasMasterRate, isForeignCurrency, masterRate, rates]);
 
     // Selecting/deselecting Work Orders drives the line items directly so the
     // "Dari Forecast Work Order" flow always submits real allocations instead
@@ -145,6 +172,10 @@ export function PurchaseOrderEditor({
     };
 
     const onSubmit = async (values: PurchaseOrderFormOutput) => {
+        if (foreignRateUnavailable) {
+            form.setError("exchange_rate", { message: `Kurs master untuk ${currency} tidak tersedia. Tidak dapat menyimpan PO.` });
+            return;
+        }
         const payload = {
             ...values,
             // BE distinguishes absent=keep from explicit null=clear for the header
@@ -233,6 +264,7 @@ export function PurchaseOrderEditor({
                                     isLoading={suppliersLoading}
                                     isError={suppliersError}
                                     refetch={refetchSuppliers}
+                                    onSearchChange={setSupplierSearch}
                                     allowCreate={false}
                                     required
                                 />
@@ -268,39 +300,20 @@ export function PurchaseOrderEditor({
                         </div>
 
                         {isForeignCurrency && (
-                            <div className="grid grid-cols-1 gap-3 rounded-md border border-border bg-muted/40 p-3 sm:grid-cols-2">
-                                <div className="sm:col-span-2">
+                            <div className="rounded-md border border-border bg-muted/40 p-3">
+                                <div>
                                     <p className="text-[10px] font-extrabold uppercase text-muted-foreground">
                                         Kurs {currency} — supplier ini menggunakan mata uang non-IDR
                                     </p>
                                 </div>
-                                <div>
-                                    <label htmlFor="exchange_rate" className="mb-1.5 block text-[10px] font-extrabold uppercase text-muted-foreground">
-                                        Kurs (ke IDR)<span className="ml-1 text-destructive">*</span>
-                                    </label>
-                                    {/* No native `required` here on purpose: InputForm forwards it to
-                                        the underlying <input>, which triggers the browser's own HTML5
-                                        constraint validation and silently blocks the form's submit
-                                        event before React/zod ever sees it — zod (superRefine above)
-                                        is the single source of truth for this rule. */}
-                                    <InputForm
-                                        name="exchange_rate"
-                                        control={form.control}
-                                        type="number"
-                                        step="0.000001"
-                                        min="0.000001"
-                                        error={form.formState.errors.exchange_rate}
-                                        aria-required="true"
-                                    />
-                                </div>
-                                <DatePickerForm
-                                    name="exchange_rate_date"
-                                    control={form.control}
-                                    label="Tanggal kurs"
-                                    error={form.formState.errors.exchange_rate_date}
-                                    required
-                                    clearable
-                                />
+                                {ratesLoading && <p className="mt-2 text-xs text-muted-foreground">Memuat kurs master...</p>}
+                                {!ratesLoading && hasMasterRate && rates && (
+                                    <p className="mt-2 text-xs text-muted-foreground">
+                                        Kurs master {currency}: <span className="font-mono text-foreground">{masterRate.toLocaleString("id-ID")}</span> per IDR · {rates.fetched_at.toLocaleDateString("id-ID")}
+                                        {rates.stale && <span className="ml-2 text-warning">Data kurs sudah kedaluwarsa.</span>}
+                                    </p>
+                                )}
+                                {foreignRateUnavailable && <p className="mt-2 text-xs text-destructive">Kurs master untuk {currency} tidak tersedia. Tidak dapat menyimpan PO.</p>}
                             </div>
                         )}
 
@@ -331,12 +344,14 @@ export function PurchaseOrderEditor({
                                     index={index}
                                     onRemove={fields.length > 1 ? () => removeLine(index) : undefined}
                                     selectedRmSlugs={items.map((item) => item.rm_slug)}
+                                    currency={displayCurrency}
+                                    exchangeRate={hasMasterRate ? masterRate : undefined}
                                 />
                             ))}
                             <Button type="button" variant="outline" size="sm" className="w-fit" onClick={addLine}>
                                 + Tambah Baris
                             </Button>
-                            <p className="text-right text-sm font-bold text-foreground">Total PO: {grandTotalDisplay}</p>
+                            <p className="text-right text-sm font-bold text-foreground">Total PO: {grandTotalDisplay}{grandTotalIdrDisplay && <span className="ml-2 text-muted-foreground">≈ {grandTotalIdrDisplay}</span>}</p>
                         </div>
 
                         <TextareaForm
