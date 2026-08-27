@@ -7,11 +7,7 @@ import { PERMISSIONS } from "@/shared/permissions";
 
 export const Route = createFileRoute("/(application)/purchase/po/$slug/edit")({
     validateSearch: (search) => search,
-    beforeLoad: ({ context }) =>
-        requirePermission(context.store, [
-            PERMISSIONS.purchase.poCreate,
-            PERMISSIONS.purchase.poRead,
-        ]),
+    beforeLoad: ({ context }) => requirePermission(context.store, PERMISSIONS.purchase.poCreate),
     loader: ({ context, params }) =>
         context.queryClient.ensureQueryData(
             poQueries.detail(ParamPurchaseOrderSchema.parse(params).slug),

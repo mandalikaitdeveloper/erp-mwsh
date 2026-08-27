@@ -9,7 +9,7 @@ import { EnhancedCreatableCombobox } from "@/components/ui/form/createable.combo
 import { DatePickerForm } from "@/components/ui/form/date-picker";
 import { TextareaForm } from "@/components/ui/form/text.area";
 import { Card, CardContent } from "@/components/ui/card";
-import { errorAtom } from "@/shared/store";
+import { errorAtom, notificationAtom } from "@/shared/store";
 import { handleApiFormError } from "@/lib/utils/error";
 import type { ApiClientError } from "@/lib/api";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
@@ -39,6 +39,7 @@ export function PurchaseOrderEditor({
 }) {
     const { create, replace } = useFormPurchaseOrder();
     const setError = useSetAtom(errorAtom);
+    const setNotification = useSetAtom(notificationAtom);
     const queryClient = useQueryClient();
     const { has } = usePermissions();
     const forecastAllowed = has(PERMISSIONS.forecastRm.read);
@@ -213,6 +214,7 @@ export function PurchaseOrderEditor({
             } else {
                 await create.mutateAsync(payload);
             }
+            setNotification({ title: "Purchase Order", message: "Draft PO berhasil disimpan" });
             onSaved?.();
         } catch (error) {
             const apiError = error as ApiClientError;
@@ -386,7 +388,7 @@ export function PurchaseOrderEditor({
 
                 <div className="flex items-center justify-end gap-2">
                     <Button type="submit" className="bg-success text-success-foreground hover:bg-success/90" disabled={create.isPending || replace.isPending || conflict}>
-                        {initial ? "Simpan Perubahan" : "Simpan Draft"}
+                        {create.isPending || replace.isPending ? "Menyimpan..." : initial ? "Simpan Perubahan" : "Simpan Draft"}
                     </Button>
                 </div>
         </Form>

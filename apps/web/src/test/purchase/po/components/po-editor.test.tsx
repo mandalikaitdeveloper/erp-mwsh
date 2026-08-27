@@ -20,6 +20,7 @@ const listWorkOrdersMock = vi.fn();
 const listSuppliersMock = vi.fn();
 const listRmMock = vi.fn();
 const getRatesMock = vi.fn();
+const setAtomMock = vi.fn();
 
 vi.mock("@/features/purchase/po/po.service", () => ({
     createDraft: (...args: unknown[]) => createDraftMock(...args),
@@ -45,7 +46,7 @@ vi.mock("@tanstack/react-router", () => ({
 vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has: () => true }) }));
 vi.mock("jotai", async (importOriginal) => {
     const actual = await importOriginal<typeof import("jotai")>();
-    return { ...actual, useSetAtom: () => vi.fn() };
+    return { ...actual, useSetAtom: () => setAtomMock };
 });
 
 import { PurchaseOrderEditor } from "@/features/purchase/po/components/form/po-editor";
@@ -97,6 +98,7 @@ describe("PurchaseOrderEditor", () => {
         listSuppliersMock.mockReset();
         listRmMock.mockReset();
         getRatesMock.mockReset();
+        setAtomMock.mockReset();
         listWorkOrdersMock.mockResolvedValue({ items: [], total: 0, page: 1, take: 100, query: {} });
         listSuppliersMock.mockResolvedValue({
             item_count: 1,
@@ -166,6 +168,37 @@ describe("PurchaseOrderEditor", () => {
             manual_qty: 10,
             allocations: [],
         })]);
+    });
+
+    test("disables save and shows progress while a draft create is pending", async () => {
+        let resolveCreate: ((value: { slug: string }) => void) | undefined;
+        createDraftMock.mockImplementation(() => new Promise((resolve) => { resolveCreate = resolve; }));
+        render(<PurchaseOrderEditor />, { wrapper });
+
+        await chooseCombobox(/^supplier$/i, /Supplier A/i);
+        await chooseCombobox(/^rm baris 1$/i, /RM A/i);
+        fireEvent.change(screen.getByLabelText(/^qty order$/i), { target: { value: "10" } });
+        fireEvent.change(screen.getByLabelText(/^harga satuan$/i), { target: { value: "1000" } });
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Draft" }));
+
+        const button = await screen.findByRole("button", { name: "Menyimpan..." });
+        expect((button as HTMLButtonElement).disabled).toBe(true);
+        resolveCreate?.({ slug: "po-1" });
+    });
+
+    test("notifies and invokes onSaved after a successful draft create", async () => {
+        createDraftMock.mockResolvedValue({ slug: "po-1" });
+        const onSaved = vi.fn();
+        render(<PurchaseOrderEditor onSaved={onSaved} />, { wrapper });
+
+        await chooseCombobox(/^supplier$/i, /Supplier A/i);
+        await chooseCombobox(/^rm baris 1$/i, /RM A/i);
+        fireEvent.change(screen.getByLabelText(/^qty order$/i), { target: { value: "10" } });
+        fireEvent.change(screen.getByLabelText(/^harga satuan$/i), { target: { value: "1000" } });
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Draft" }));
+
+        await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
+        expect(setAtomMock).toHaveBeenCalledWith({ title: "Purchase Order", message: "Draft PO berhasil disimpan" });
     });
 
     test("does not require an override reason for a normal manual quantity", async () => {
