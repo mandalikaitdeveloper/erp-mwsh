@@ -62,18 +62,18 @@ export function PoLineEditor({
         : null;
 
     return (
-        <div className="flex flex-col gap-3 rounded-md border border-border bg-card p-4">
-            <div className="flex items-center justify-between gap-2">
-                <p className="text-sm font-bold text-foreground">Baris {index + 1}</p>
+        <article className="flex flex-col gap-4 rounded-md border border-border bg-card p-4" aria-labelledby={`po-line-${index + 1}`}>
+            <header className="flex items-center justify-between gap-2">
+                <h3 id={`po-line-${index + 1}`} className="text-sm font-bold text-foreground">Baris {index + 1}</h3>
                 {onRemove && (
                     <Button type="button" variant="ghost" size="sm" onClick={onRemove} aria-label={`Hapus baris ${index + 1}`}>
                         Hapus
                     </Button>
                 )}
-            </div>
+            </header>
 
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                <div className="col-span-2">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div className="col-span-full flex flex-col gap-3">
                     <EnhancedCreatableCombobox
                         name={`items.${index}.rm_slug`}
                         label={`RM baris ${index + 1}`}
@@ -87,14 +87,14 @@ export function PoLineEditor({
                         required
                     />
                     {rm && selectedRm && (
-                        <>
+                        <div className="w-full rounded-md border border-border bg-muted/50 p-3">
                             <CheckboxForm
                                 name={`items.${index}.sync_master_price`}
                                 control={control}
                                 label={`Update harga master supplier baris ${index + 1}`}
                                 error={errors?.sync_master_price}
                             />
-                        </>
+                        </div>
                     )}
                     {errors?.rm_slug && (
                         <p className="text-xs text-destructive">{errors.rm_slug.message}</p>
@@ -121,7 +121,7 @@ export function PoLineEditor({
                     blankNumberValue={null}
                     error={errors?.unit_price}
                 />
-                <div className="col-span-2">
+                <div className="col-span-full">
                     <TextareaForm
                         name={`items.${index}.override_reason`}
                         control={control}
@@ -134,6 +134,6 @@ export function PoLineEditor({
             </div>
 
             <p className="text-right text-xs font-mono text-muted-foreground">Subtotal: {subtotalDisplay}{subtotalIdrDisplay && <span className="ml-2">≈ {subtotalIdrDisplay}</span>}</p>
-        </div>
+        </article>
     );
 }
