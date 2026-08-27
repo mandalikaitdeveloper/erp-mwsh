@@ -290,6 +290,38 @@ describe("purchase PO boundary and domain errors", () => {
         expect(missingBody.status).toBe(400);
     });
 
+    test("missing supplier relation returns a 422 field-addressable sync error", async () => {
+        await prisma.supplierMaterial.deleteMany({
+            where: { supplier_id: supplierId, raw_material_id: RM_ID },
+        });
+
+        const res = await app.request("/api/app/purchase/po", {
+            method: "POST",
+            headers: json(createOrderToken),
+            body: JSON.stringify({
+                supplier_slug: SUP_SLUG,
+                po_date: "2026-08-11",
+                items: [{
+                    rm_slug: RM_SLUG,
+                    ordered_qty: 40,
+                    manual_qty: 40,
+                    unit_price: 1000,
+                    sync_master_price: true,
+                    allocations: [],
+                }],
+            }),
+        });
+
+        expect(res.status).toBe(422);
+        const body = await res.json() as {
+            details?: Array<{ path: Array<string | number>; message: string }>;
+        };
+        expect(body.details).toContainEqual({
+            path: ["items", 0, "sync_master_price"],
+            message: "Supplier belum terdaftar untuk RM ini",
+        });
+    });
+
     test("duplicate Work Order allocation in one PO item returns 400", async () => {
         const res = await app.request("/api/app/purchase/po", {
             method: "POST",

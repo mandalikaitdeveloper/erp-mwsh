@@ -656,6 +656,7 @@ type DraftItemInput = {
     expected_delivery_date?: Date | null;
     notes?: string | null;
     override_reason?: string | null;
+    sync_master_price?: boolean;
     allocations: Array<{ work_order_id: number; allocated_qty: number }>;
 };
 
@@ -1081,6 +1082,11 @@ export const list = async (
 
 type ReservedRow = { work_order_id: number; total: Prisma.Decimal };
 
+type SupplierMaterialPrice = {
+    id: number;
+    unitPrice: Prisma.Decimal;
+};
+
 async function fetchReservedByWorkOrder(
     tx: Prisma.TransactionClient,
     workOrderIds: readonly number[],
@@ -1113,7 +1119,7 @@ function validateDraftItems(
                 uomName: string | null;
             }
         >;
-        pricesByRmId: Map<string, Prisma.Decimal>;
+        supplierMaterialsByRmId: Map<string, SupplierMaterialPrice>;
     },
     workOrderInfos: Map<number, { rm_id: string; quantity: Prisma.Decimal }>,
 ): Array<{
@@ -1129,13 +1135,15 @@ function validateDraftItems(
         overrideReason: string | null;
         expectedDeliveryDate: Date | null;
         notes: string | null;
+        syncMasterPrice: boolean;
+        supplierMaterialId?: number;
         allocations: Array<{
             work_order_id: number;
             allocated_qty: Prisma.Decimal;
         }>;
     }
 > {
-    return body.items.map((item) => {
+    return body.items.map((item, index) => {
         const allocationWorkOrderIds = new Set<number>();
         for (const allocation of item.allocations ?? []) {
             if (allocationWorkOrderIds.has(allocation.work_order_id)) {
@@ -1164,7 +1172,17 @@ function validateDraftItems(
             );
         }
 
-        const defaultPrice = ctx.pricesByRmId.get(rm.id);
+        const supplierMaterial = ctx.supplierMaterialsByRmId.get(rm.id);
+        if (item.sync_master_price === true && !supplierMaterial) {
+            throw new ValidationError(
+                `Supplier belum terdaftar untuk RM ${item.rm_slug}`,
+                [{
+                    path: ["items", index, "sync_master_price"],
+                    message: "Supplier belum terdaftar untuk RM ini",
+                }],
+            );
+        }
+        const defaultPrice = supplierMaterial?.unitPrice;
         const unitPrice = new Prisma.Decimal(item.unit_price);
         if (
             (defaultPrice === undefined || !unitPrice.equals(defaultPrice)) &&
@@ -1194,6 +1212,8 @@ function validateDraftItems(
             manualQty,
             unitPrice,
             overrideReason: item.override_reason ?? null,
+            syncMasterPrice: item.sync_master_price === true,
+            supplierMaterialId: supplierMaterial?.id,
             expectedDeliveryDate: item.expected_delivery_date
                 ? new Date(item.expected_delivery_date)
                 : null,
@@ -1234,10 +1254,13 @@ async function resolveSupplierAndRms(body: PurchaseOrderDraftInput) {
             raw_material_id: { in: rms.map((rm) => rm.id) },
         },
     });
-    const pricesByRmId = new Map(
-        supplierMaterials.map((sm) => [sm.raw_material_id, sm.unit_price]),
+    const supplierMaterialsByRmId = new Map<string, SupplierMaterialPrice>(
+        supplierMaterials.map((material) => [material.raw_material_id, {
+            id: material.id,
+            unitPrice: material.unit_price,
+        }]),
     );
-    return { supplier, rmsBySlug, pricesByRmId };
+    return { supplier, rmsBySlug, supplierMaterialsByRmId };
 }
 
 async function collectWorkOrders(
@@ -1372,12 +1395,27 @@ async function createItemsAndAllocationsBatch(
     }
 }
 
+async function syncMasterPrices(
+    tx: Prisma.TransactionClient,
+    items: readonly ValidatedDraftItem[],
+): Promise<void> {
+    await Promise.all(items.filter((item) => item.syncMasterPrice).map((item) => {
+        if (!item.supplierMaterialId) {
+            throw new ValidationError("Supplier belum terdaftar untuk RM ini");
+        }
+        return tx.supplierMaterial.update({
+            where: { id: item.supplierMaterialId },
+            data: { unit_price: item.unitPrice, updated_at: new Date() },
+        });
+    }));
+}
+
 export const createDraft = async (
     body: PurchaseOrderDraftInput,
     actorEmail: string,
 ): Promise<ResponsePurchaseOrderDTO> => {
     assertPoDateIsNotInClosedMonth(new Date(body.po_date));
-    const { supplier, rmsBySlug, pricesByRmId } =
+    const { supplier, rmsBySlug, supplierMaterialsByRmId } =
         await resolveSupplierAndRms(body);
     const currency = supplier.currency as Currency;
     const { exchangeRate, exchangeRateDate } = resolvePurchaseExchangeRate({
@@ -1398,9 +1436,10 @@ export const createDraft = async (
         const workOrderInfos = await collectWorkOrders(tx, body.items);
         const validated = await validateDraftItems(
             body,
-            { rmsBySlug, pricesByRmId },
+            { rmsBySlug, supplierMaterialsByRmId },
             workOrderInfos,
         );
+        await syncMasterPrices(tx, validated);
         await assertNoActivePoLineForRm(
             tx,
             validated.map((item) => item.rm.id),
@@ -1955,7 +1994,7 @@ export const replaceDraft = async (
     actorEmail: string,
 ): Promise<ResponsePurchaseOrderDTO> => {
     assertPoDateIsNotInClosedMonth(new Date(body.po_date));
-    const { supplier, rmsBySlug, pricesByRmId } =
+    const { supplier, rmsBySlug, supplierMaterialsByRmId } =
         await resolveSupplierAndRms(body);
     const currency = supplier.currency as Currency;
     const { exchangeRate, exchangeRateDate } = resolvePurchaseExchangeRate({
@@ -1990,9 +2029,10 @@ export const replaceDraft = async (
             const workOrderInfos = await collectWorkOrders(tx, body.items);
             const validated = await validateDraftItems(
                 body,
-                { rmsBySlug, pricesByRmId },
+                { rmsBySlug, supplierMaterialsByRmId },
                 workOrderInfos,
             );
+            await syncMasterPrices(tx, validated);
             await assertNoActivePoLineForRm(
                 tx,
                 validated.map((item) => item.rm.id),
