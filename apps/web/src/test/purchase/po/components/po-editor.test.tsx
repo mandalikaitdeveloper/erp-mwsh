@@ -106,6 +106,17 @@ function RmRetryHarness() {
     );
 }
 
+function CurrencyHarness({ currency }: { currency: "IDR" | "USD" }) {
+    const form = useForm<PurchaseOrderFormValues>({
+        defaultValues: { items: [defaultLine()] },
+    });
+    return (
+        <FormProvider {...form}>
+            <PoLineEditor index={0} selectedRmSlugs={[]} currency={currency} />
+        </FormProvider>
+    );
+}
+
 describe("PurchaseOrderEditor", () => {
     test("defaults each line's master-price sync flag to unchecked", () => {
         expect(defaultLine().sync_master_price).toBe(false);
@@ -322,6 +333,22 @@ describe("PurchaseOrderEditor", () => {
         expect(screen.queryByRole("checkbox", { name: /Supplier diganti baris 1/i })).toBeNull();
         expect(screen.queryByRole("checkbox", { name: /Harga diganti baris 1/i })).toBeNull();
         expect(screen.queryByRole("checkbox", { name: /Update harga master supplier baris 1/i })).toBeNull();
+    });
+
+    test("shows the selected currency beside Harga Satuan", () => {
+        const view = render(
+            <CurrencyHarness currency="IDR" />,
+            { wrapper },
+        );
+
+        expect(screen.getByText("Rp")).toBeDefined();
+
+        view.rerender(
+            <CurrencyHarness currency="USD" />,
+        );
+
+        expect(screen.getByText("$")).toBeDefined();
+        expect((screen.getByLabelText(/^harga satuan$/i) as HTMLInputElement).value).toBe("0.01");
     });
 
     test("does not request RMs before a supplier is selected", async () => {

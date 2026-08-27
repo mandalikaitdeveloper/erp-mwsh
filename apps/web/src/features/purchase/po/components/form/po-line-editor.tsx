@@ -7,6 +7,8 @@ import { CheckboxForm } from "@/components/ui/form/checkbox";
 import { TextareaForm } from "@/components/ui/form/text.area";
 import { useInventoryRMQuery } from "@/features/inventory/rm/use.rm";
 import { useDebounce } from "@/shared/hooks";
+import { CURRENCY_SYMBOL } from "@/lib/utils/currency";
+import type { SupplierCurrencyDTO } from "@erp/shared";
 import type { PurchaseOrderFormValues } from "./po.form.schema";
 
 export function PoLineEditor({
@@ -21,7 +23,7 @@ export function PoLineEditor({
     index: number;
     onRemove?: () => void;
     selectedRmSlugs: string[];
-    currency: string;
+    currency: SupplierCurrencyDTO;
     exchangeRate?: number;
     supplierSlug?: string;
     isEditing?: boolean;
@@ -177,6 +179,7 @@ export function PoLineEditor({
                     step="any"
                     min="0"
                     blankNumberValue={null}
+                    suffix={CURRENCY_SYMBOL[currency]}
                     error={errors?.unit_price}
                 />
                 <div className="col-span-full">
