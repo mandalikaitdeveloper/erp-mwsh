@@ -26,7 +26,7 @@ import { usePermissions } from "@/features/auth/use.permissions";
 import { exchangeRateQueries } from "@/features/master/exchange-rate/exchange-rate.queries";
 import { ApiClientError } from "@/lib/api";
 import { errorAtom, setNotificationAtom } from "@/shared/store";
-import { PERMISSIONS } from "@/shared/permissions";
+import { PERMISSIONS, type PermissionKey } from "@/shared/permissions";
 import { formatCurrencyAmount, formatIdr } from "@/lib/utils";
 import type { ResponseExchangeRateDTO } from "@erp/shared/master/exchange-rate/exchange-rate.schema";
 import {
@@ -53,6 +53,7 @@ export type RmSupplierCompareDialogProps = {
     defaultQty: number;
     open: boolean;
     onOpenChange: (open: boolean) => void;
+    createPerm?: PermissionKey;
 };
 
 export function RmSupplierCompareDialog({
@@ -60,9 +61,10 @@ export function RmSupplierCompareDialog({
     defaultQty,
     open,
     onOpenChange,
+    createPerm = PERMISSIONS.purchase.poCreate,
 }: RmSupplierCompareDialogProps) {
     const { has } = usePermissions();
-    const canCreate = has(PERMISSIONS.purchase.poCreate);
+    const canCreate = has(createPerm);
     const { data, isLoading, isError, refetch } = useRmCandidateSuppliers(rmSlug);
     const addToPo = useActionAddRmCandidateToPo();
     const setError = useSetAtom(errorAtom);
