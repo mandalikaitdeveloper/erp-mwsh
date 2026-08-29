@@ -18,16 +18,12 @@ import { poQueries } from "../../po.queries";
 import { useSupplierQuery } from "@/features/suppliers/use.supplier";
 import { useExchangeRates } from "@/features/master/exchange-rate/use.exchange-rate";
 import { useDebounce } from "@/shared/hooks";
-import { usePermissions } from "@/features/auth/use.permissions";
-import { PERMISSIONS } from "@/shared/permissions";
 import {
     PurchaseOrderFormSchema,
     type PurchaseOrderFormOutput,
     type PurchaseOrderFormValues,
 } from "./po.form.schema";
-import { buildDefaultValues, defaultLine, lineFromWorkOrder } from "./po-editor-defaults";
-import { SourceChoice, type PurchaseOrderSourceMode } from "./source-choice";
-import { WorkOrderPicker, type WorkOrderSelection } from "./work-order-picker";
+import { buildDefaultValues, defaultLine } from "./po-editor-defaults";
 import { PoLineEditor } from "./po-line-editor";
 import { PoConflictNotice } from "./po-conflict-notice";
 import { useSupplierRmSubmitGuard } from "./use-supplier-rm-submit-guard";
@@ -43,14 +39,10 @@ export function PurchaseOrderEditor({
     const setError = useSetAtom(errorAtom);
     const setNotification = useSetAtom(notificationAtom);
     const queryClient = useQueryClient();
-    const { has } = usePermissions();
-    const forecastAllowed = has(PERMISSIONS.forecastRm.read);
     const [supplierSearch, setSupplierSearch] = useState("");
     const debouncedSupplierSearch = useDebounce(supplierSearch, 300);
     const { data: suppliers, isLoading: suppliersLoading, isError: suppliersError, refetch: refetchSuppliers } = useSupplierQuery({ take: 50, search: debouncedSupplierSearch || undefined });
     const { rates, isLoading: ratesLoading, error: ratesError } = useExchangeRates();
-    const [mode, setMode] = useState<PurchaseOrderSourceMode>("manual");
-    const [workOrders, setWorkOrders] = useState<WorkOrderSelection[]>([]);
     const [conflict, setConflict] = useState(false);
     const [reloading, setReloading] = useState(false);
     const reloadRequest = useRef(0);
@@ -66,11 +58,10 @@ export function PurchaseOrderEditor({
         resolver: zodResolver(PurchaseOrderFormSchema),
         defaultValues,
     });
-    const { fields, append, remove, replace: replaceItems } = useFieldArray({
+    const { fields, append, remove } = useFieldArray({
         control: form.control,
         name: "items",
     });
-    const previousMode = useRef(mode);
     const { onSupplierRmTransitionChange, blockSubmitWhileTransitioning } = useSupplierRmSubmitGuard(form, fields);
     const supplierMasterOptions = suppliers.map((supplier) => ({
         value: supplier.slug,
@@ -135,39 +126,6 @@ export function PurchaseOrderEditor({
             form.setValue("exchange_rate_date", rates.fetched_at);
         }
     }, [form, hasMasterRate, isForeignCurrency, masterRate, rates]);
-
-    // Selecting/deselecting Work Orders drives the line items directly so the
-    // "Dari Forecast Work Order" flow always submits real allocations instead
-    // of an inert summary sentence (Critical fix — spec §7.1/§8.4).
-    useEffect(() => {
-        if (mode !== "forecast" || initial) return;
-        const selectedIds = new Set(workOrders.map((workOrder) => workOrder.work_order_id));
-        const currentItems = form.getValues("items");
-        const retainedItems = currentItems.filter((item) =>
-            (item.allocations.length === 0 && item.rm_slug !== "")
-            || item.allocations.some((allocation) => selectedIds.has(allocation.work_order_id)),
-        );
-        const selectedItems = workOrders.filter((workOrder) => !retainedItems.some((item) =>
-            item.allocations.some((allocation) => allocation.work_order_id === workOrder.work_order_id),
-        ));
-        const nextItems = [...retainedItems, ...selectedItems.map(lineFromWorkOrder)];
-        replaceItems(nextItems.length === 1 && nextItems[0]?.rm_slug === ""
-            ? [defaultLine()]
-            : nextItems);
-        const firstSupplier = workOrders[0]?.preferred_supplier?.slug;
-        if (firstSupplier && !form.getValues("supplier_slug")) {
-            form.setValue("supplier_slug", firstSupplier);
-        }
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [workOrders, mode, initial, replaceItems]);
-
-    useEffect(() => {
-        if (!initial && previousMode.current === "forecast" && mode === "manual") {
-            setWorkOrders([]);
-            replaceItems([defaultLine()]);
-        }
-        previousMode.current = mode;
-    }, [initial, mode, replaceItems]);
 
     const addLine = () => {
         append(defaultLine());
@@ -261,14 +219,6 @@ export function PurchaseOrderEditor({
         <Form methods={form} onSubmit={form.handleSubmit(onSubmit)} className="flex flex-col gap-5">
                 <Card className="rounded-md border-border shadow-none">
                     <CardContent className="flex flex-col gap-4 p-4 md:p-6">
-                        {!initial && (
-                            <SourceChoice
-                                mode={mode}
-                                onChange={setMode}
-                                forecastAllowed={forecastAllowed}
-                            />
-                        )}
-
                         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                             <div>
                                 <EnhancedCreatableCombobox
@@ -331,25 +281,6 @@ export function PurchaseOrderEditor({
                                 )}
                                 {foreignRateUnavailable && <p className="mt-2 text-xs text-destructive">Kurs master untuk {currency} tidak tersedia. Tidak dapat menyimpan PO.</p>}
                             </div>
-                        )}
-
-                        {mode === "forecast" && !initial && (
-                            <div className="rounded-md border border-border bg-muted/40 p-3">
-                                <WorkOrderPicker
-                                    supplierSlug={supplierSlug || undefined}
-                                    onSelectionChange={setWorkOrders}
-                                />
-                            </div>
-                        )}
-
-                        {workOrders.length > 0 && mode === "forecast" && (
-                            <p className="text-xs text-muted-foreground">
-                                {workOrders.length} Work Order terpilih — sudah dibuat sebagai baris PO dengan{" "}
-                                <span className="font-mono">
-                                    {workOrders.reduce((sum, w) => sum + w.remaining_qty, 0)}
-                                </span>{" "}
-                                unit teralokasi. Qty dan harga baris dapat diubah sebelum disimpan.
-                            </p>
                         )}
 
                         <div className="flex flex-col gap-3">

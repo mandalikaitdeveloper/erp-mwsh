@@ -1,6 +1,5 @@
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import type { PurchaseOrderFormValues } from "./po.form.schema";
-import type { WorkOrderSelection } from "./work-order-picker";
 
 export const defaultLine = (): PurchaseOrderFormValues["items"][number] => ({
     rm_slug: "",
@@ -10,18 +9,6 @@ export const defaultLine = (): PurchaseOrderFormValues["items"][number] => ({
     override_reason: null,
     sync_master_price: false,
     allocations: [],
-});
-
-/** One PO line per selected Work Order, allocation pre-filled to its remaining
- * quantity (editable by the buyer afterwards) — see spec §7.1 step 4-9. */
-export const lineFromWorkOrder = (row: WorkOrderSelection): PurchaseOrderFormValues["items"][number] => ({
-    rm_slug: row.rm_slug,
-    ordered_qty: row.remaining_qty > 0 ? row.remaining_qty : 0.01,
-    manual_qty: 0,
-    unit_price: row.preferred_supplier?.unit_price ?? 0.01,
-    override_reason: null,
-    sync_master_price: false,
-    allocations: [{ work_order_id: row.work_order_id, allocated_qty: row.remaining_qty > 0 ? row.remaining_qty : 0.01 }],
 });
 
 export const buildDefaultValues = (initial?: ResponsePurchaseOrderDTO): PurchaseOrderFormValues => {

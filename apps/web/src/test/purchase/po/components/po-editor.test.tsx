@@ -7,7 +7,7 @@ import type { ReactNode } from "react";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { PurchaseOrderFormSchema, type PurchaseOrderFormValues } from "@/features/purchase/po/components/form/po.form.schema";
 import { ApiClientError } from "@/lib/api";
-import { buildDefaultValues, defaultLine, lineFromWorkOrder } from "@/features/purchase/po/components/form/po-editor-defaults";
+import { buildDefaultValues, defaultLine } from "@/features/purchase/po/components/form/po-editor-defaults";
 import { PoLineEditor } from "@/features/purchase/po/components/form/po-line-editor";
 import { EnhancedCreatableCombobox } from "@/components/ui/form/createable.combobox";
 
@@ -21,7 +21,6 @@ vi.stubGlobal("ResizeObserver", ResizeObserverMock);
 const createDraftMock = vi.fn();
 const replaceDraftMock = vi.fn();
 const detailMock = vi.fn();
-const listWorkOrdersMock = vi.fn();
 const listSuppliersMock = vi.fn();
 const listRmMock = vi.fn();
 const getRatesMock = vi.fn();
@@ -39,9 +38,6 @@ vi.mock("@/features/purchase/po/po.service", () => ({
     createDraft: (...args: unknown[]) => createDraftMock(...args),
     replaceDraft: (...args: unknown[]) => replaceDraftMock(...args),
     detail: (...args: unknown[]) => detailMock(...args),
-}));
-vi.mock("@/features/forecast/rm/rm.service", () => ({
-    listWorkOrders: (...args: unknown[]) => listWorkOrdersMock(...args),
 }));
 vi.mock("@/features/suppliers/supplier.service", () => ({
     list: (...args: unknown[]) => listSuppliersMock(...args),
@@ -128,23 +124,6 @@ function CurrencyHarness({ currency }: { currency: "IDR" | "USD" }) {
 describe("PurchaseOrderEditor", () => {
     test("defaults each line's master-price sync flag to unchecked", () => {
         expect(defaultLine().sync_master_price).toBe(false);
-        expect(lineFromWorkOrder({
-            work_order_id: 501,
-            rm_slug: "rm-a",
-            rm_code: "RM-A",
-            rm_name: "RM A",
-            uom: "KG",
-            month: 8,
-            year: 2026,
-            status: "APPROVED",
-            approved_qty: 10,
-            draft_reserved_qty: 0,
-            ordered_covered_qty: 0,
-            reserved_qty: 0,
-            remaining_qty: 10,
-            coverage: "OPEN",
-            preferred_supplier: null,
-        }).sync_master_price).toBe(false);
         expect(buildDefaultValues().items[0]?.sync_master_price).toBe(false);
 
         const existingPoWithoutSyncFlag: ResponsePurchaseOrderDTO = {
@@ -266,12 +245,10 @@ describe("PurchaseOrderEditor", () => {
         createDraftMock.mockReset();
         replaceDraftMock.mockReset();
         detailMock.mockReset();
-        listWorkOrdersMock.mockReset();
         listSuppliersMock.mockReset();
         listRmMock.mockReset();
         getRatesMock.mockReset();
         setAtomMock.mockReset();
-        listWorkOrdersMock.mockResolvedValue({ items: [], total: 0, page: 1, take: 100, query: {} });
         listSuppliersMock.mockResolvedValue({
             item_count: 1,
             ordered_qty: 0,
@@ -328,12 +305,6 @@ describe("PurchaseOrderEditor", () => {
         fireEvent.click(await screen.findByRole("combobox", { name }));
         fireEvent.click(await screen.findByRole("option", { name: option }));
     }
-
-    test("renders Manual and Dari Forecast Work Order source choices", () => {
-        render(<PurchaseOrderEditor />, { wrapper });
-        expect(screen.getByRole("button", { name: "Manual" })).toBeDefined();
-        expect(screen.getByRole("button", { name: "Dari Forecast Work Order" })).toBeDefined();
-    });
 
     test("does not render the master-price checkbox before an RM is selected", () => {
         render(<PurchaseOrderEditor />, { wrapper });
@@ -1155,234 +1126,6 @@ describe("PurchaseOrderEditor", () => {
         expect(screen.getByRole("option", { name: /RM 51/i })).toBeDefined();
     });
 
-    test("selecting a Work Order pre-fills a line item with a real allocation", async () => {
-        createDraftMock.mockResolvedValue({ slug: "po-1" });
-        listWorkOrdersMock.mockResolvedValue({
-            items: [{
-                work_order_id: 501,
-                rm_slug: "rm-a",
-                rm_code: "RM-A",
-                rm_name: "RM A",
-                uom: "KG",
-                month: 8,
-                year: 2026,
-                status: "APPROVED",
-                approved_qty: 100,
-                draft_reserved_qty: 0,
-                ordered_covered_qty: 0,
-                reserved_qty: 0,
-                remaining_qty: 100,
-                coverage: "OPEN",
-                preferred_supplier: {
-                    slug: "sup-a",
-                    code: "SUP-A",
-                    name: "Supplier A",
-                    currency: "IDR",
-                    unit_price: 5000,
-                    min_buy: null,
-                    lead_time: null,
-                },
-            }],
-            total: 1,
-            page: 1,
-            take: 100,
-            query: {},
-        });
-        render(<PurchaseOrderEditor />, { wrapper });
-
-        fireEvent.click(screen.getByRole("button", { name: "Dari Forecast Work Order" }));
-        const checkbox = await screen.findByRole("checkbox", { name: /pilih work order rm a 8\/2026/i });
-        fireEvent.click(checkbox);
-
-        await waitFor(() => {
-            expect(screen.getByRole("combobox", { name: /^rm baris 1$/i }).textContent).toMatch(/RM A/i);
-        });
-
-        fireEvent.click(screen.getByRole("button", { name: "Simpan Draft" }));
-        await waitFor(() => expect(createDraftMock).toHaveBeenCalledTimes(1));
-
-        const [body] = createDraftMock.mock.calls[0] as [{
-            supplier_slug: string;
-            items: Array<{ rm_slug: string; allocations: Array<{ work_order_id: number; allocated_qty: number }> }>;
-        }];
-        expect(body.supplier_slug).toBe("sup-a");
-        expect(body.items).toHaveLength(1);
-        expect(body.items[0]!.rm_slug).toBe("rm-a");
-        expect(body.items[0]!.allocations).toEqual([{ work_order_id: 501, allocated_qty: 100 }]);
-    });
-
-    test("prevents selecting forecast Work Orders from another supplier", async () => {
-        createDraftMock.mockResolvedValue({ slug: "po-1" });
-        listWorkOrdersMock.mockResolvedValue({
-            items: [
-                {
-                    work_order_id: 501,
-                    rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG",
-                    month: 8, year: 2026, status: "APPROVED",
-                    approved_qty: 100, draft_reserved_qty: 0, ordered_covered_qty: 0,
-                    reserved_qty: 0, remaining_qty: 100, coverage: "OPEN",
-                    preferred_supplier: {
-                        slug: "sup-a", code: "SUP-A", name: "Supplier A", currency: "IDR",
-                        unit_price: 5000, min_buy: null, lead_time: null,
-                    },
-                },
-                {
-                    work_order_id: 502,
-                    rm_slug: "rm-b", rm_code: "RM-B", rm_name: "RM B", uom: "KG",
-                    month: 8, year: 2026, status: "APPROVED",
-                    approved_qty: 50, draft_reserved_qty: 0, ordered_covered_qty: 0,
-                    reserved_qty: 0, remaining_qty: 50, coverage: "OPEN",
-                    preferred_supplier: {
-                        slug: "sup-b", code: "SUP-B", name: "Supplier B", currency: "IDR",
-                        unit_price: 9000, min_buy: null, lead_time: null,
-                    },
-                },
-            ],
-            total: 2, page: 1, take: 100, query: {},
-        });
-        render(<PurchaseOrderEditor />, { wrapper });
-
-        fireEvent.click(screen.getByRole("button", { name: "Dari Forecast Work Order" }));
-        fireEvent.click(await screen.findByRole("checkbox", { name: /pilih work order rm a 8\/2026/i }));
-        expect(screen.getByRole("checkbox", { name: /pilih work order rm b 8\/2026/i })).toHaveProperty("disabled", true);
-        fireEvent.click(screen.getByRole("button", { name: "Simpan Draft" }));
-
-        await waitFor(() => expect(createDraftMock).toHaveBeenCalledTimes(1));
-        const [body] = createDraftMock.mock.calls[0] as [{
-            supplier_slug: string;
-            items: Array<{ rm_slug: string; unit_price: number }>;
-        }];
-        expect(body.supplier_slug).toBe("sup-a");
-        expect(body.items).toEqual([expect.objectContaining({ rm_slug: "rm-a", unit_price: 5000 })]);
-    });
-
-    test("clears selected Work Orders when the PO supplier changes", async () => {
-        listSuppliersMock.mockResolvedValue({
-            items: [
-                { slug: "sup-a", code: "SUP-A", name: "Supplier A" },
-                { slug: "sup-b", code: "SUP-B", name: "Supplier B" },
-            ],
-            total: 2,
-            page: 1,
-            take: 50,
-            query: {},
-        });
-        listWorkOrdersMock.mockResolvedValue({
-            items: [{
-                work_order_id: 501, rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG",
-                month: 8, year: 2026, status: "APPROVED", approved_qty: 100,
-                draft_reserved_qty: 0, ordered_covered_qty: 0, reserved_qty: 0, remaining_qty: 100, coverage: "OPEN",
-                preferred_supplier: { slug: "sup-a", code: "SUP-A", name: "Supplier A", currency: "IDR", unit_price: 5000, min_buy: null, lead_time: null },
-            }],
-            total: 1, page: 1, take: 100, query: {},
-        });
-        render(<PurchaseOrderEditor />, { wrapper });
-
-        fireEvent.click(screen.getByRole("button", { name: "Dari Forecast Work Order" }));
-        fireEvent.click(await screen.findByRole("checkbox", { name: /pilih work order rm a 8\/2026/i }));
-        await chooseCombobox(/^supplier$/i, /Supplier B/i);
-
-        expect(screen.getByRole("checkbox", { name: /pilih work order rm a 8\/2026/i })).toHaveProperty("ariaChecked", "false");
-    });
-
-    test("preserves a manual line when selecting a Work Order", async () => {
-        listWorkOrdersMock.mockResolvedValue({
-            items: [{
-                work_order_id: 501,
-                rm_slug: "rm-a",
-                rm_code: "RM-A",
-                rm_name: "RM A",
-                uom: "KG",
-                month: 8,
-                year: 2026,
-                status: "APPROVED",
-                approved_qty: 100,
-                draft_reserved_qty: 0,
-                ordered_covered_qty: 0,
-                reserved_qty: 0,
-                remaining_qty: 100,
-                coverage: "OPEN",
-                preferred_supplier: {
-                    slug: "sup-a",
-                    code: "SUP-A",
-                    name: "Supplier A",
-                    currency: "IDR",
-                    unit_price: 5000,
-                    min_buy: null,
-                    lead_time: null,
-                },
-            }],
-            total: 1,
-            page: 1,
-            take: 100,
-            query: {},
-        });
-        render(<PurchaseOrderEditor />, { wrapper });
-
-        await chooseCombobox(/^supplier$/i, /Supplier A/i);
-        await chooseCombobox(/^rm baris 1$/i, /RM B/i);
-        fireEvent.change(screen.getByLabelText(/^qty order$/i), { target: { value: "10" } });
-        fireEvent.change(screen.getByLabelText(/^harga satuan$/i), { target: { value: "1000" } });
-
-        fireEvent.click(screen.getByRole("button", { name: "Dari Forecast Work Order" }));
-        fireEvent.click(await screen.findByRole("checkbox", { name: /pilih work order rm a 8\/2026/i }));
-
-        expect(screen.getAllByLabelText(/^qty order$/i).map((input) => (input as HTMLInputElement).value)).toEqual(["10", "100"]);
-        expect(screen.getAllByLabelText(/^harga satuan$/i).map((input) => (input as HTMLInputElement).value)).toEqual(["1000", "5000"]);
-    });
-
-    test("switching from forecast back to manual removes forecast allocations before submit", async () => {
-        createDraftMock.mockResolvedValue({ slug: "po-1" });
-        listWorkOrdersMock.mockResolvedValue({
-            items: [{
-                work_order_id: 501,
-                rm_slug: "rm-a",
-                rm_code: "RM-A",
-                rm_name: "RM A",
-                uom: "KG",
-                month: 8,
-                year: 2026,
-                status: "APPROVED",
-                approved_qty: 100,
-                draft_reserved_qty: 0,
-                ordered_covered_qty: 0,
-                reserved_qty: 0,
-                remaining_qty: 100,
-                coverage: "OPEN",
-                preferred_supplier: {
-                    slug: "sup-a",
-                    code: "SUP-A",
-                    name: "Supplier A",
-                    currency: "IDR",
-                    unit_price: 5000,
-                    min_buy: null,
-                    lead_time: null,
-                },
-            }],
-            total: 1,
-            page: 1,
-            take: 100,
-            query: {},
-        });
-        render(<PurchaseOrderEditor />, { wrapper });
-
-        fireEvent.click(screen.getByRole("button", { name: "Dari Forecast Work Order" }));
-        fireEvent.click(await screen.findByRole("checkbox", { name: /pilih work order rm a 8\/2026/i }));
-        await screen.findByRole("combobox", { name: /^rm baris 1$/i });
-        fireEvent.click(screen.getByRole("button", { name: "Manual" }));
-
-        await chooseCombobox(/^rm baris 1$/i, /RM A/i);
-        fireEvent.change(screen.getByLabelText(/^qty order$/i), { target: { value: "10" } });
-        fireEvent.change(screen.getByLabelText(/^harga satuan$/i), { target: { value: "1000" } });
-        fireEvent.click(screen.getByRole("button", { name: "Simpan Draft" }));
-
-        await waitFor(() => expect(createDraftMock).toHaveBeenCalledTimes(1));
-        const [body] = createDraftMock.mock.calls[0] as [{
-            items: Array<{ rm_slug: string; manual_qty: number; allocations: Array<{ work_order_id: number }> }>;
-        }];
-        expect(body.items).toEqual([expect.objectContaining({ rm_slug: "rm-a", manual_qty: 10, allocations: [] })]);
-    });
-
     test("removing the middle line preserves the remaining line values", async () => {
         render(<PurchaseOrderEditor />, { wrapper });
 
@@ -1403,111 +1146,6 @@ describe("PurchaseOrderEditor", () => {
 
         expect(screen.getAllByLabelText(/^qty order$/i).map((input) => (input as HTMLInputElement).value)).toEqual(["10", "30"]);
         expect(screen.queryByLabelText(/^manual qty$/i)).toBeNull();
-    });
-
-    test("reconciles manual_qty from ordered_qty minus allocations on submit, ignoring a stale manual qty input", async () => {
-        // Backend invariant: ordered_qty === manual_qty + sum(allocations).
-        // `manual_qty` is derived on submit from ordered_qty and allocations.
-        createDraftMock.mockResolvedValue({ slug: "po-1" });
-        listWorkOrdersMock.mockResolvedValue({
-            items: [{
-                work_order_id: 501,
-                rm_slug: "rm-a",
-                rm_code: "RM-A",
-                rm_name: "RM A",
-                uom: "KG",
-                month: 8,
-                year: 2026,
-                status: "APPROVED",
-                approved_qty: 100,
-                draft_reserved_qty: 0,
-                ordered_covered_qty: 0,
-                reserved_qty: 0,
-                remaining_qty: 100,
-                coverage: "OPEN",
-                preferred_supplier: {
-                    slug: "sup-a",
-                    code: "SUP-A",
-                    name: "Supplier A",
-                    currency: "IDR",
-                    unit_price: 5000,
-                    min_buy: null,
-                    lead_time: null,
-                },
-            }],
-            total: 1,
-            page: 1,
-            take: 100,
-            query: {},
-        });
-        render(<PurchaseOrderEditor />, { wrapper });
-
-        fireEvent.click(screen.getByRole("button", { name: "Dari Forecast Work Order" }));
-        const checkbox = await screen.findByRole("checkbox", { name: /pilih work order rm a 8\/2026/i });
-        fireEvent.click(checkbox);
-        await screen.findByRole("combobox", { name: /^rm baris 1$/i });
-
-        // Bump ordered_qty above the 100-unit allocation; manual_qty input
-        // stays at its lineFromWorkOrder default of 0.
-        fireEvent.change(screen.getAllByLabelText(/^qty order$/i)[0]!, { target: { value: "150" } });
-        fireEvent.change(screen.getAllByLabelText(/alasan override/i)[0]!, { target: { value: "Tambahan stok pengaman" } });
-
-        fireEvent.click(screen.getByRole("button", { name: "Simpan Draft" }));
-        await waitFor(() => expect(createDraftMock).toHaveBeenCalledTimes(1));
-
-        const [body] = createDraftMock.mock.calls[0] as [{
-            items: Array<{ ordered_qty: number; manual_qty: number; allocations: Array<{ work_order_id: number; allocated_qty: number }> }>;
-        }];
-        expect(body.items[0]!.ordered_qty).toBe(150);
-        expect(body.items[0]!.allocations).toEqual([{ work_order_id: 501, allocated_qty: 100 }]);
-        expect(body.items[0]!.manual_qty).toBe(50);
-    });
-
-    test("rejects an ordered quantity below its Work Order allocation before submit", async () => {
-        createDraftMock.mockResolvedValue({ slug: "po-1" });
-        listWorkOrdersMock.mockResolvedValue({
-            items: [{
-                work_order_id: 501,
-                rm_slug: "rm-a",
-                rm_code: "RM-A",
-                rm_name: "RM A",
-                uom: "KG",
-                month: 8,
-                year: 2026,
-                status: "APPROVED",
-                approved_qty: 100,
-                draft_reserved_qty: 0,
-                ordered_covered_qty: 0,
-                reserved_qty: 0,
-                remaining_qty: 100,
-                coverage: "OPEN",
-                preferred_supplier: {
-                    slug: "sup-a",
-                    code: "SUP-A",
-                    name: "Supplier A",
-                    currency: "IDR",
-                    unit_price: 5000,
-                    min_buy: null,
-                    lead_time: null,
-                },
-            }],
-            total: 1,
-            page: 1,
-            take: 100,
-            query: {},
-        });
-        render(<PurchaseOrderEditor />, { wrapper });
-
-        fireEvent.click(screen.getByRole("button", { name: "Dari Forecast Work Order" }));
-        fireEvent.click(await screen.findByRole("checkbox", { name: /pilih work order rm a 8\/2026/i }));
-        await screen.findByRole("combobox", { name: /^rm baris 1$/i });
-        fireEvent.change(screen.getByLabelText(/^qty order$/i), { target: { value: "99" } });
-        fireEvent.change(screen.getByLabelText(/alasan override/i), { target: { value: "Koreksi kebutuhan" } });
-
-        fireEvent.click(screen.getByRole("button", { name: "Simpan Draft" }));
-
-        expect(await screen.findByText(/qty order tidak boleh lebih kecil dari total alokasi work order/i)).toBeDefined();
-        expect(createDraftMock).not.toHaveBeenCalled();
     });
 
     test("a 409 on save blocks overwrite and lets the buyer reload before reapplying changes", async () => {
