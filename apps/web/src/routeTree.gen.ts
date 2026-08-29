@@ -42,6 +42,9 @@ import { Route as applicationInventoryIssuanceFgIndexRouteImport } from './app/(
 import { Route as applicationInventoryIssuanceRmIndexRouteImport } from './app/(application)/inventory/issuance/rm/index'
 import { Route as applicationInventoryRmImportIndexRouteImport } from './app/(application)/inventory/rm/import/index'
 import { Route as applicationInventoryRmStockIndexRouteImport } from './app/(application)/inventory/rm/stock/index'
+import { Route as applicationPurchaseCandidatesFragranceIndexRouteImport } from './app/(application)/purchase/candidates/fragrance/index'
+import { Route as applicationPurchaseCandidatesGeneralImportIndexRouteImport } from './app/(application)/purchase/candidates/general-import/index'
+import { Route as applicationPurchaseCandidatesGeneralLocalIndexRouteImport } from './app/(application)/purchase/candidates/general-local/index'
 import { Route as applicationPurchasePoSlugIndexRouteImport } from './app/(application)/purchase/po/$slug/index'
 import { Route as applicationPurchasePoSlugEditRouteImport } from './app/(application)/purchase/po/$slug/edit'
 import { Route as applicationSuppliersFragranceImportIndexRouteImport } from './app/(application)/suppliers/fragrance/import/index'
@@ -244,6 +247,24 @@ const applicationInventoryRmStockIndexRoute =
     path: '/inventory/rm/stock/',
     getParentRoute: () => applicationRouteRoute,
   } as any)
+const applicationPurchaseCandidatesFragranceIndexRoute =
+  applicationPurchaseCandidatesFragranceIndexRouteImport.update({
+    id: '/purchase/candidates/fragrance/',
+    path: '/purchase/candidates/fragrance/',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationPurchaseCandidatesGeneralImportIndexRoute =
+  applicationPurchaseCandidatesGeneralImportIndexRouteImport.update({
+    id: '/purchase/candidates/general-import/',
+    path: '/purchase/candidates/general-import/',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationPurchaseCandidatesGeneralLocalIndexRoute =
+  applicationPurchaseCandidatesGeneralLocalIndexRouteImport.update({
+    id: '/purchase/candidates/general-local/',
+    path: '/purchase/candidates/general-local/',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
 const applicationPurchasePoSlugIndexRoute =
   applicationPurchasePoSlugIndexRouteImport.update({
     id: '/purchase/po/$slug/',
@@ -345,6 +366,9 @@ export interface FileRoutesByFullPath {
   '/inventory/issuance/rm/': typeof applicationInventoryIssuanceRmIndexRoute
   '/inventory/rm/import/': typeof applicationInventoryRmImportIndexRoute
   '/inventory/rm/stock/': typeof applicationInventoryRmStockIndexRoute
+  '/purchase/candidates/fragrance/': typeof applicationPurchaseCandidatesFragranceIndexRoute
+  '/purchase/candidates/general-import/': typeof applicationPurchaseCandidatesGeneralImportIndexRoute
+  '/purchase/candidates/general-local/': typeof applicationPurchaseCandidatesGeneralLocalIndexRoute
   '/purchase/po/$slug/': typeof applicationPurchasePoSlugIndexRoute
   '/suppliers/fragrance/import/': typeof applicationSuppliersFragranceImportIndexRoute
   '/inventory/fg/stock/import/': typeof applicationInventoryFgStockImportIndexRoute
@@ -390,6 +414,9 @@ export interface FileRoutesByTo {
   '/inventory/issuance/rm': typeof applicationInventoryIssuanceRmIndexRoute
   '/inventory/rm/import': typeof applicationInventoryRmImportIndexRoute
   '/inventory/rm/stock': typeof applicationInventoryRmStockIndexRoute
+  '/purchase/candidates/fragrance': typeof applicationPurchaseCandidatesFragranceIndexRoute
+  '/purchase/candidates/general-import': typeof applicationPurchaseCandidatesGeneralImportIndexRoute
+  '/purchase/candidates/general-local': typeof applicationPurchaseCandidatesGeneralLocalIndexRoute
   '/purchase/po/$slug': typeof applicationPurchasePoSlugIndexRoute
   '/suppliers/fragrance/import': typeof applicationSuppliersFragranceImportIndexRoute
   '/inventory/fg/stock/import': typeof applicationInventoryFgStockImportIndexRoute
@@ -437,6 +464,9 @@ export interface FileRoutesById {
   '/(application)/inventory/issuance/rm/': typeof applicationInventoryIssuanceRmIndexRoute
   '/(application)/inventory/rm/import/': typeof applicationInventoryRmImportIndexRoute
   '/(application)/inventory/rm/stock/': typeof applicationInventoryRmStockIndexRoute
+  '/(application)/purchase/candidates/fragrance/': typeof applicationPurchaseCandidatesFragranceIndexRoute
+  '/(application)/purchase/candidates/general-import/': typeof applicationPurchaseCandidatesGeneralImportIndexRoute
+  '/(application)/purchase/candidates/general-local/': typeof applicationPurchaseCandidatesGeneralLocalIndexRoute
   '/(application)/purchase/po/$slug/': typeof applicationPurchasePoSlugIndexRoute
   '/(application)/suppliers/fragrance/import/': typeof applicationSuppliersFragranceImportIndexRoute
   '/(application)/inventory/fg/stock/import/': typeof applicationInventoryFgStockImportIndexRoute
@@ -484,6 +514,9 @@ export interface FileRouteTypes {
     | '/inventory/issuance/rm/'
     | '/inventory/rm/import/'
     | '/inventory/rm/stock/'
+    | '/purchase/candidates/fragrance/'
+    | '/purchase/candidates/general-import/'
+    | '/purchase/candidates/general-local/'
     | '/purchase/po/$slug/'
     | '/suppliers/fragrance/import/'
     | '/inventory/fg/stock/import/'
@@ -529,6 +562,9 @@ export interface FileRouteTypes {
     | '/inventory/issuance/rm'
     | '/inventory/rm/import'
     | '/inventory/rm/stock'
+    | '/purchase/candidates/fragrance'
+    | '/purchase/candidates/general-import'
+    | '/purchase/candidates/general-local'
     | '/purchase/po/$slug'
     | '/suppliers/fragrance/import'
     | '/inventory/fg/stock/import'
@@ -575,6 +611,9 @@ export interface FileRouteTypes {
     | '/(application)/inventory/issuance/rm/'
     | '/(application)/inventory/rm/import/'
     | '/(application)/inventory/rm/stock/'
+    | '/(application)/purchase/candidates/fragrance/'
+    | '/(application)/purchase/candidates/general-import/'
+    | '/(application)/purchase/candidates/general-local/'
     | '/(application)/purchase/po/$slug/'
     | '/(application)/suppliers/fragrance/import/'
     | '/(application)/inventory/fg/stock/import/'
@@ -825,6 +864,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof applicationInventoryRmStockIndexRouteImport
       parentRoute: typeof applicationRouteRoute
     }
+    '/(application)/purchase/candidates/fragrance/': {
+      id: '/(application)/purchase/candidates/fragrance/'
+      path: '/purchase/candidates/fragrance'
+      fullPath: '/purchase/candidates/fragrance/'
+      preLoaderRoute: typeof applicationPurchaseCandidatesFragranceIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/purchase/candidates/general-import/': {
+      id: '/(application)/purchase/candidates/general-import/'
+      path: '/purchase/candidates/general-import'
+      fullPath: '/purchase/candidates/general-import/'
+      preLoaderRoute: typeof applicationPurchaseCandidatesGeneralImportIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/purchase/candidates/general-local/': {
+      id: '/(application)/purchase/candidates/general-local/'
+      path: '/purchase/candidates/general-local'
+      fullPath: '/purchase/candidates/general-local/'
+      preLoaderRoute: typeof applicationPurchaseCandidatesGeneralLocalIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
     '/(application)/purchase/po/$slug/': {
       id: '/(application)/purchase/po/$slug/'
       path: '/purchase/po/$slug'
@@ -938,6 +998,9 @@ interface applicationRouteRouteChildren {
   applicationInventoryIssuanceRmIndexRoute: typeof applicationInventoryIssuanceRmIndexRoute
   applicationInventoryRmImportIndexRoute: typeof applicationInventoryRmImportIndexRoute
   applicationInventoryRmStockIndexRoute: typeof applicationInventoryRmStockIndexRoute
+  applicationPurchaseCandidatesFragranceIndexRoute: typeof applicationPurchaseCandidatesFragranceIndexRoute
+  applicationPurchaseCandidatesGeneralImportIndexRoute: typeof applicationPurchaseCandidatesGeneralImportIndexRoute
+  applicationPurchaseCandidatesGeneralLocalIndexRoute: typeof applicationPurchaseCandidatesGeneralLocalIndexRoute
   applicationPurchasePoSlugIndexRoute: typeof applicationPurchasePoSlugIndexRoute
   applicationSuppliersFragranceImportIndexRoute: typeof applicationSuppliersFragranceImportIndexRoute
   applicationInventoryFgStockImportIndexRoute: typeof applicationInventoryFgStockImportIndexRoute
@@ -991,6 +1054,12 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
   applicationInventoryRmImportIndexRoute:
     applicationInventoryRmImportIndexRoute,
   applicationInventoryRmStockIndexRoute: applicationInventoryRmStockIndexRoute,
+  applicationPurchaseCandidatesFragranceIndexRoute:
+    applicationPurchaseCandidatesFragranceIndexRoute,
+  applicationPurchaseCandidatesGeneralImportIndexRoute:
+    applicationPurchaseCandidatesGeneralImportIndexRoute,
+  applicationPurchaseCandidatesGeneralLocalIndexRoute:
+    applicationPurchaseCandidatesGeneralLocalIndexRoute,
   applicationPurchasePoSlugIndexRoute: applicationPurchasePoSlugIndexRoute,
   applicationSuppliersFragranceImportIndexRoute:
     applicationSuppliersFragranceImportIndexRoute,
