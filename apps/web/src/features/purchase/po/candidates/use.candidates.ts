@@ -17,6 +17,21 @@ export function useRmCandidates(month: number, year: number) {
     return useQuery(candidatesQueries.list({ month, year }));
 }
 
+/** RM candidates whose preferred supplier is a fragrance supplier (any source). */
+export function useFragranceRmCandidates(month: number, year: number) {
+    return useQuery(candidatesQueries.fragrance({ month, year }));
+}
+
+/** RM candidates whose preferred supplier is a non-fragrance LOCAL supplier. */
+export function useGeneralLocalRmCandidates(month: number, year: number) {
+    return useQuery(candidatesQueries.generalLocal({ month, year }));
+}
+
+/** RM candidates whose preferred supplier is a non-fragrance IMPORT supplier. */
+export function useGeneralImportRmCandidates(month: number, year: number) {
+    return useQuery(candidatesQueries.generalImport({ month, year }));
+}
+
 /** Supplier comparison for one RM; disabled until an `rmSlug` is selected. */
 export function useRmCandidateSuppliers(rmSlug: string | null) {
     const options = candidatesQueries.suppliers(rmSlug ?? "");
