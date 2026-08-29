@@ -18,12 +18,15 @@ let createToken: string;
 let deleteToken: string;
 let orderToken: string;
 let createOrderToken: string;
+let fragranceCreateToken: string;
 let forecastOnlyToken: string;
 
 const ACTOR = "po-route@test.local";
 const RM_ID = "rm-po-route-001";
 const RM_SLUG = "rm-po-route-001";
 const SUP_SLUG = "po-route-supplier";
+const FRAGRANCE_SUP_SLUG = "po-route-fragrance-supplier";
+const FRAGRANCE_RM_ID = "rm-po-route-fragrance-001";
 const SUP_PREFIX = "PO-ROUTE-";
 const OPEN_RM_SLUG = "rm-open-by-rm-route";
 const OPEN_RM_SUPPLIER_SLUG = "open-rm-supplier";
@@ -60,6 +63,7 @@ let workOrderId = 0;
 
 async function cleanupPurchaseFixtures() {
     await prisma.supplierMaterial.deleteMany({ where: { raw_material_id: RM_ID } });
+    await prisma.supplierMaterial.deleteMany({ where: { raw_material_id: FRAGRANCE_RM_ID } });
     if (supplierId) {
         await prisma.purchaseReceiptItem.deleteMany({ where: { po_item: { rm_id: RM_ID } } });
         await prisma.purchaseReceipt.deleteMany({ where: { po: { supplier_id: supplierId } } });
@@ -83,6 +87,10 @@ async function cleanupPurchaseFixtures() {
         workOrderId = 0;
     }
     await prisma.rawMaterial.deleteMany({ where: { id: RM_ID } });
+    await prisma.purchaseOrderItem.deleteMany({ where: { rm_id: FRAGRANCE_RM_ID } });
+    await prisma.purchaseOrder.deleteMany({ where: { supplier: { slug: FRAGRANCE_SUP_SLUG } } });
+    await prisma.rawMaterial.deleteMany({ where: { id: FRAGRANCE_RM_ID } });
+    await prisma.supplier.deleteMany({ where: { slug: FRAGRANCE_SUP_SLUG } });
     await prisma.loggingActivity.deleteMany({ where: { email: ACTOR } });
 }
 
@@ -97,6 +105,15 @@ beforeEach(async () => {
     });
     await prisma.supplierMaterial.create({
         data: { supplier_id: supplier.id, raw_material_id: rm.id, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true },
+    });
+    const fragranceSupplier = await prisma.supplier.create({
+        data: { code: "PO-ROUTE-FRG", slug: FRAGRANCE_SUP_SLUG, name: "PO Route Fragrance Supplier", source: "IMPORT", currency: "USD", is_fragrance: true, updated_by: ACTOR },
+    });
+    const fragranceRm = await prisma.rawMaterial.create({
+        data: { id: FRAGRANCE_RM_ID, slug: FRAGRANCE_RM_ID, barcode: "RM-PO-ROUTE-FRG", name: "RM PO Route Fragrance", is_others: false, updated_by: ACTOR },
+    });
+    await prisma.supplierMaterial.create({
+        data: { supplier_id: fragranceSupplier.id, raw_material_id: fragranceRm.id, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true },
     });
     const wo = await prisma.rMWorkOrder.create({
         data: { rm_id: RM_ID, month: 8, year: 2026, quantity: 100, status: "APPROVED", approved_by: ACTOR, approved_at: new Date(), created_by: ACTOR },
@@ -113,6 +130,7 @@ beforeAll(async () => {
     deleteToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:read", "purchase:po:delete"], is_system: false, email: ACTOR });
     orderToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:read", "purchase:po:order"], is_system: false, email: ACTOR });
     createOrderToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:read", "purchase:po:create", "purchase:po:order"], is_system: false, email: ACTOR });
+    fragranceCreateToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:read", "purchase:candidates:fragrance:read", "purchase:candidates:fragrance:create"], is_system: false, email: ACTOR });
     forecastOnlyToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["forecast:rm:read"], is_system: false, email: ACTOR });
 });
 
@@ -147,6 +165,51 @@ describe("purchase PO route auth matrix", () => {
 });
 
 describe("purchase PO HTTP lifecycle", () => {
+    test("fragrance candidate create permission can create and replace fragrance drafts", async () => {
+        const create = await app.request("/api/app/purchase/po", {
+            method: "POST",
+            headers: json(fragranceCreateToken),
+            body: JSON.stringify({
+                supplier_slug: FRAGRANCE_SUP_SLUG,
+                po_date: "2026-08-11",
+                currency: "USD",
+                exchange_rate: 16000,
+                exchange_rate_date: "2026-08-11",
+                items: [{ rm_slug: FRAGRANCE_RM_ID, ordered_qty: 40, manual_qty: 40, unit_price: 1000, allocations: [] }],
+            }),
+        });
+        expect(create.status).toBe(201);
+        const draft = (await create.json()).data as { slug: string; version: number };
+
+        const replace = await app.request(`/api/app/purchase/po/${draft.slug}`, {
+            method: "PUT",
+            headers: json(fragranceCreateToken),
+            body: JSON.stringify({
+                supplier_slug: FRAGRANCE_SUP_SLUG,
+                po_date: "2026-08-11",
+                currency: "USD",
+                exchange_rate: 16000,
+                exchange_rate_date: "2026-08-11",
+                expected_version: draft.version,
+                items: [{ rm_slug: FRAGRANCE_RM_ID, ordered_qty: 50, manual_qty: 50, unit_price: 1000, allocations: [] }],
+            }),
+        });
+        expect(replace.status).toBe(200);
+    });
+
+    test("fragrance candidate create permission cannot create a general PO", async () => {
+        const res = await app.request("/api/app/purchase/po", {
+            method: "POST",
+            headers: json(fragranceCreateToken),
+            body: JSON.stringify({
+                supplier_slug: SUP_SLUG,
+                po_date: "2026-08-11",
+                items: [{ rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 40, unit_price: 1000, allocations: [] }],
+            }),
+        });
+        expect(res.status).toBe(403);
+    });
+
     async function createDraft() {
         const res = await app.request("/api/app/purchase/po", {
             method: "POST",

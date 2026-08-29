@@ -28,6 +28,14 @@ describe("candidate bucket invariant", () => {
     const period = { month: 8, year: 2026 };
     const [legacy, fragrance, local, imported] = await Promise.all([listCandidates(period), listFragranceCandidates(period), listGeneralLocalCandidates(period), listGeneralImportCandidates(period)]);
     const owned = (rows: { rm_slug: string }[]) => rows.filter((row) => row.rm_slug.startsWith(prefix)).map((row) => row.rm_slug).sort();
-    expect([...owned(fragrance), ...owned(local), ...owned(imported)].sort()).toEqual(owned(legacy));
+    const bucketSlugs = [...owned(fragrance), ...owned(local), ...owned(imported)];
+    const legacySlugs = owned(legacy);
+    expect(owned(fragrance)).toEqual([`${prefix}fragrance-import`, `${prefix}fragrance-local`].sort());
+    expect(owned(local)).toEqual([`${prefix}general-local`]);
+    expect(owned(imported)).toEqual([`${prefix}general-import`]);
+    expect(bucketSlugs).toHaveLength(legacySlugs.length);
+    expect(new Set(bucketSlugs).size).toBe(bucketSlugs.length);
+    expect(bucketSlugs.sort()).toEqual(legacySlugs);
+    expect(new Set(legacySlugs).size).toBe(legacySlugs.length);
   });
 });

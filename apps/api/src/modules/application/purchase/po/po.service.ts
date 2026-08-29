@@ -268,6 +268,14 @@ async function lockActiveSupplier(
     return supplier;
 }
 
+export const isActiveFragranceSupplier = async (supplierSlug: string): Promise<boolean> => {
+    const supplier = await prisma.supplier.findUnique({
+        where: { slug: supplierSlug },
+        select: { is_fragrance: true, deleted_at: true },
+    });
+    return supplier?.deleted_at === null && supplier.is_fragrance;
+};
+
 const PURCHASE_ORDER_ITEM_COLUMNS = `
     id, slug, po_id, rm_id, ordered_qty, cancelled_qty, manual_qty, unit_price
 `;

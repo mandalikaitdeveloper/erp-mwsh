@@ -33,11 +33,21 @@ beforeEach(async () => {
 afterEach(clean);
 
 describe("candidate bucket permissions", () => {
-  test("returns 200 for each matching permission", async () => {
-    const cases = [
-      ["fragrance", fragranceToken], ["general/local", generalToken], ["general/import", generalToken],
-    ] as const;
-    for (const [path, token] of cases) expect((await app.request(`/api/app/purchase/po/candidates/${path}?month=8&year=2026`, { headers: auth(token) })).status).toBe(200);
+  test("fragrance permission returns only fragrance rows", async () => {
+    const response = await app.request("/api/app/purchase/po/candidates/fragrance?month=8&year=2026", { headers: auth(fragranceToken) });
+    expect(response.status).toBe(200);
+    expect((await response.json()).data.map((row: { rm_slug: string }) => row.rm_slug)).toEqual([`${prefix}fragrance`]);
+  });
+
+  test("general permission returns the local and import rows", async () => {
+    const local = await app.request("/api/app/purchase/po/candidates/general/local?month=8&year=2026", { headers: auth(generalToken) });
+    const imported = await app.request("/api/app/purchase/po/candidates/general/import?month=8&year=2026", { headers: auth(generalToken) });
+    expect(local.status).toBe(200);
+    expect(imported.status).toBe(200);
+    const localBody = await local.json() as { data: Array<{ rm_slug: string }> };
+    const importedBody = await imported.json() as { data: Array<{ rm_slug: string }> };
+    expect(localBody.data.map((row) => row.rm_slug)).toEqual([`${prefix}local`]);
+    expect(importedBody.data.map((row) => row.rm_slug)).toEqual([`${prefix}import`]);
   });
   test("returns 403 for missing permission and for general access to fragrance", async () => {
     expect((await app.request("/api/app/purchase/po/candidates/fragrance", { headers: auth(emptyToken) })).status).toBe(403);
