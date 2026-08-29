@@ -20,6 +20,9 @@ import receiptRoute from "./receipt/receipt.route.js";
 import candidatesRoute from "./candidates/candidates.route.js";
 import openByRmRoute from "./open-by-rm/open-by-rm.route.js";
 import suppliersRoute from "./suppliers/suppliers.route.js";
+import fragranceCandidatesRoute from "./candidates/fragrance/fragrance.route.js";
+import generalLocalCandidatesRoute from "./candidates/general-local/general-local.route.js";
+import generalImportCandidatesRoute from "./candidates/general-import/general-import.route.js";
 import type { RequestUser } from "../../../../types/index.js";
 
 const poRoute = new Hono<{ Variables: { user: RequestUser } }>();
@@ -60,6 +63,9 @@ poRoute.get("/", requirePerm("purchase:po:read"), validate("query", QueryPurchas
 poRoute.route("/", receiptRoute);
 poRoute.route("/candidates", candidatesRoute);
 poRoute.route("/candidates", suppliersRoute);
+poRoute.route("/candidates/fragrance", fragranceCandidatesRoute);
+poRoute.route("/candidates/general/local", generalLocalCandidatesRoute);
+poRoute.route("/candidates/general/import", generalImportCandidatesRoute);
 poRoute.route("/", openByRmRoute);
 poRoute.post("/", requirePerm("purchase:po:create"), validate("json", createDraftSchema, 400), createDraftHandler);
 poRoute.patch("/:slug/order", requirePerm("purchase:po:order"), validate("param", slugSchema, 400), validate("json", versionSchema, 400), orderHandler);
