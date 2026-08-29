@@ -101,6 +101,9 @@ const CATALOG = {
     poOrder: { key: "purchase:po:order", description: "Order, amend, dan cancel Purchase Order" },
     receiptCreate: { key: "purchase:receipt:create", description: "Catat penerimaan Purchase Order" },
     receiptReverse: { key: "purchase:receipt:reverse", description: "Reverse penerimaan Purchase Order" },
+    candidatesGeneralRead: { key: "purchase:candidates:general:read", description: "Lihat RM kandidat order general (local & import)" },
+    candidatesFragranceRead: { key: "purchase:candidates:fragrance:read", description: "Lihat RM kandidat order fragrance" },
+    candidatesFragranceCreate: { key: "purchase:candidates:fragrance:create", description: "Buat PO dari RM kandidat fragrance" },
   },
   user: {
     read: { key: "user:read", description: "Lihat daftar & detail user" },

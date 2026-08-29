@@ -116,3 +116,29 @@ test("forecastRecipe permission keys are registered", () => {
   expect(keys).toContain("forecast:recipe:read");
   expect(keys).toContain("forecast:recipe:write");
 });
+
+test("PERMISSIONS exposes every purchase candidates bucket permission leaf", () => {
+  expect(PERMISSIONS.purchase.candidatesGeneralRead).toBe("purchase:candidates:general:read");
+  expect(PERMISSIONS.purchase.candidatesFragranceRead).toBe("purchase:candidates:fragrance:read");
+  expect(PERMISSIONS.purchase.candidatesFragranceCreate).toBe("purchase:candidates:fragrance:create");
+});
+
+test("purchase candidates bucket permission keys are registered", () => {
+  const keys = getAllPermissionKeys();
+  for (const key of [
+    "purchase:candidates:general:read",
+    "purchase:candidates:fragrance:read",
+    "purchase:candidates:fragrance:create",
+  ] as const) {
+    expect(isValidPermissionKey(key)).toBe(true);
+    expect(keys).toContain(key);
+  }
+});
+
+test("purchase candidates permissions carry their catalog descriptions", () => {
+  expect(getAllPermissions()).toEqual(expect.arrayContaining([
+    { key: "purchase:candidates:general:read", description: "Lihat RM kandidat order general (local & import)", module: "purchase" },
+    { key: "purchase:candidates:fragrance:read", description: "Lihat RM kandidat order fragrance", module: "purchase" },
+    { key: "purchase:candidates:fragrance:create", description: "Buat PO dari RM kandidat fragrance", module: "purchase" },
+  ]));
+});
