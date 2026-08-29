@@ -50,7 +50,17 @@ export function InputForm({
                             id={name}
                             value={field.value ?? ""}
                             onChange={(e) => {
-                                const val = e.target.value;
+                                let val = e.target.value;
+                                if (props.type === "number") {
+                                    // ReactDOM membandingkan node.value != props.value secara longgar,
+                                    // jadi "05" vs 5 dianggap sama dan DOM tidak pernah di-update.
+                                    // Buang leading zero manual di sini.
+                                    const normalized = val.replace(/^(-?)0+(?=\d)/, "$1");
+                                    if (normalized !== val) {
+                                        e.target.value = normalized;
+                                        val = normalized;
+                                    }
+                                }
                                 const parsedValue = props.type === "number"
                                     ? (val === "" ? (blankNumberValue === null ? null : 0) : Number(val))
                                     : val;
