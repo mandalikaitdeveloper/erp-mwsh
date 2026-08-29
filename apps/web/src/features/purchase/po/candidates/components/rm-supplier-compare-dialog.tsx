@@ -278,6 +278,7 @@ export function RmSupplierCompareDialog({
                                                         <Button
                                                             size="sm"
                                                             variant="success"
+                                                            aria-label={`Add to PO ${supplier.supplier_name}`}
                                                             disabled={
                                                                 pendingSupplier === supplier.supplier_slug ||
                                                                 qty <= 0 ||

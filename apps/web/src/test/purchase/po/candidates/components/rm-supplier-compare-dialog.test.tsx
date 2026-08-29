@@ -136,6 +136,14 @@ describe("RmSupplierCompareDialog", () => {
         expect(screen.getByRole("button", { name: /add to po/i })).not.toHaveProperty("disabled", true);
     });
 
+    test("labels Add to PO with the supplier name", async () => {
+        mockCompareData([
+            { supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: 5, lead_time: 3, is_preferred: true },
+        ]);
+        render(<RmSupplierCompareDialog rmSlug="rm-a" defaultQty={30} open onOpenChange={() => {}} />, { wrapper });
+        expect(await screen.findByRole("button", { name: "Add to PO Supplier A" })).toBeDefined();
+    });
+
     test("Add to PO uses the edited quantity", async () => {
         apiFetchMock
             .mockResolvedValueOnce({
