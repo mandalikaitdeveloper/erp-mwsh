@@ -50,6 +50,7 @@ const PurchaseOrderItemInputSchema = z.object({
   expected_delivery_date: zDate.nullable().optional(),
   notes: z.string().trim().max(1_000).nullable().optional(),
   override_reason: z.string().trim().min(1).max(500).nullable().optional(),
+  sync_master_price: z.boolean().optional(),
   allocations: z
     .array(
       z.object({
@@ -57,7 +58,20 @@ const PurchaseOrderItemInputSchema = z.object({
         allocated_qty: PurchaseQuantitySchema,
       }),
     )
-    .max(100),
+    .max(100)
+    .superRefine((allocations, ctx) => {
+      const seen = new Set<number>();
+      allocations.forEach((allocation, index) => {
+        if (seen.has(allocation.work_order_id)) {
+          ctx.addIssue({
+            code: "custom",
+            path: [index, "work_order_id"],
+            message: "Work Order tidak boleh duplikat dalam satu item",
+          });
+        }
+        seen.add(allocation.work_order_id);
+      });
+    }),
 });
 
 const PurchaseOrderCancellationSchema = z.object({
@@ -101,7 +115,24 @@ export const RequestPurchaseOrderSchema = z.object({
   notes: z.string().trim().max(2_000).nullable().optional(),
   expected_version: z.number().int().positive().optional(),
   reason: z.string().trim().min(1).max(500).optional(),
-  items: z.array(PurchaseOrderItemInputSchema).min(1).max(100).optional(),
+  items: z
+    .array(PurchaseOrderItemInputSchema)
+    .min(1)
+    .max(100)
+    .superRefine((items, ctx) => {
+      const seen = new Set<string>();
+      items.forEach((item, index) => {
+        if (seen.has(item.rm_slug)) {
+          ctx.addIssue({
+            code: "custom",
+            path: [index, "rm_slug"],
+            message: "Raw Material tidak boleh duplikat dalam satu PO",
+          });
+        }
+        seen.add(item.rm_slug);
+      });
+    })
+    .optional(),
   cancellations: z
     .array(PurchaseOrderCancellationSchema)
     .min(1)

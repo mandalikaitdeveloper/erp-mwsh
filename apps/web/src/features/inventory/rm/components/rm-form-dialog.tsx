@@ -42,6 +42,9 @@ export function EditRMDialog({ open, onOpenChange, children }: EditProps) {
             <DialogContent className="sm:max-w-5xl max-h-[90vh] overflow-y-auto">
                 <DialogHeader>
                     <DialogTitle>Ubah Raw Material</DialogTitle>
+                    <DialogDescription>
+                        Perbarui master raw material dan hubungan suppliernya.
+                    </DialogDescription>
                 </DialogHeader>
                 {children}
             </DialogContent>

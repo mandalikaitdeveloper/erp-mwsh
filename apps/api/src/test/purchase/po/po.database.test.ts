@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
+import { fileURLToPath } from "node:url";
 
 const PREFIX = "PO-DB-";
 let supplierId = 0;
@@ -35,6 +36,20 @@ beforeEach(async () => {
 afterEach(cleanup);
 
 describe("Purchase persistence", () => {
+  test("migration preflights duplicate PO/RM rows before adding the unique constraint", async () => {
+    const migrationPath = fileURLToPath(new URL(
+      "../../../../prisma/migrations/20260826000000_add_purchase_order_item_rm_unique/migration.sql",
+      import.meta.url,
+    ));
+    const migration = await Bun.file(migrationPath).text();
+    expect(migration).toContain("GROUP BY po_id, rm_id");
+    expect(migration).toContain("HAVING count(*) > 1");
+    expect(migration).toContain("preserving allocations, receipts, and audit history");
+    expect(migration.indexOf("RAISE EXCEPTION")).toBeLessThan(
+      migration.indexOf("ADD CONSTRAINT \"purchase_order_items_po_id_rm_id_key\""),
+    );
+  });
+
   test("creates a DRAFT PO at version one", async () => {
     const po = await prisma.purchaseOrder.create({ data: {
       slug: `${PREFIX}defaults`, supplier_id: supplierId, source: "MANUAL",
@@ -55,6 +70,47 @@ describe("Purchase persistence", () => {
         } });
       })(),
     ).rejects.toThrow();
+  });
+
+  test("allows each raw material only once per PO", async () => {
+    const constraint = await prisma.$queryRaw<Array<{ indexname: string }>>`
+      SELECT indexname
+      FROM pg_indexes
+      WHERE tablename = 'purchase_order_items'
+        AND indexname = 'purchase_order_items_po_id_rm_id_key'
+    `;
+    expect(constraint).toEqual([
+      { indexname: "purchase_order_items_po_id_rm_id_key" },
+    ]);
+
+    const rm = await prisma.rawMaterial.create({
+      data: {
+        id: "po-db-unique-rm", slug: "po-db-unique-rm",
+        name: "PO DB unique RM", is_others: false, updated_by: "po-db@test.local",
+      },
+    });
+    const po = await prisma.purchaseOrder.create({ data: {
+      slug: `${PREFIX}unique-rm`, supplier_id: supplierId, source: "MANUAL",
+      currency: "IDR", exchange_rate: 1, po_date: new Date("2026-08-11T00:00:00.000Z"),
+      total_amount: 0, total_amount_idr: 0, created_by: "po-db@test.local", updated_by: "po-db@test.local",
+    } });
+    const itemData = {
+      po_id: po.id, rm_id: rm.id, rm_name_snapshot: rm.name,
+      ordered_qty: 1, manual_qty: 1, unit_price: 1,
+    };
+
+    await prisma.purchaseOrderItem.create({
+      data: { ...itemData, slug: `${PREFIX}unique-rm-a` },
+    });
+    await expect((async () => {
+      await prisma.purchaseOrderItem.create({
+        data: { ...itemData, slug: `${PREFIX}unique-rm-b` },
+      });
+    })()).rejects.toThrow();
+
+    await prisma.purchaseOrderItem.deleteMany({ where: { po_id: po.id } });
+    await prisma.purchaseOrder.delete({ where: { id: po.id } });
+    await prisma.rawMaterial.delete({ where: { id: rm.id } });
   });
 
   test("creates retry columns and keeps the stock movement relation internal", async () => {

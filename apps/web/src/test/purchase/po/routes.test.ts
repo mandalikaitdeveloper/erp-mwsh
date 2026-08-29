@@ -109,7 +109,7 @@ describe("purchase PO route guards", () => {
         ).not.toThrow();
     });
 
-    it("edit route requires purchase:po:create or purchase:po:read", () => {
+    it("edit route requires purchase:po:create (poRead alone does not substitute)", () => {
         expectDashboardRedirect(() =>
             PurchaseOrderEditRoute.options.beforeLoad?.(
                 routeContext(makeUser()) as never,
@@ -120,11 +120,11 @@ describe("purchase PO route guards", () => {
                 routeContext(makeUser({ permissions: [PERMISSIONS.purchase.poCreate] })) as never,
             ),
         ).not.toThrow();
-        expect(() =>
+        expectDashboardRedirect(() =>
             PurchaseOrderEditRoute.options.beforeLoad?.(
                 routeContext(makeUser({ permissions: [PERMISSIONS.purchase.poRead] })) as never,
             ),
-        ).not.toThrow();
+        );
     });
 
     it("detail loader prefetches the exported poQueries.detail option", async () => {

@@ -39,9 +39,13 @@ export function useInventoryRM(params?: QueryRMDTO, slug?: string) {
   return {
     rms: list.data,
     rm: detail.data,
+    listIsLoading: list.isLoading,
+    listIsError: list.isError,
+    listIsFetching: list.isFetching,
     isLoading: list.isLoading || detail.isLoading,
     isError: list.isError || detail.isError,
     isFetching: list.isFetching || detail.isFetching,
+    listRefetch: list.refetch,
     refetch: async () => {
       await Promise.all([list.refetch(), detail.refetch()]);
     },
@@ -283,7 +287,15 @@ export function useInventoryRMTableState() {
   };
 }
 
-export function useInventoryRMQuery(params: QueryRMDTO) {
+export function useInventoryRMQuery(params?: QueryRMDTO) {
   const q = useInventoryRM(params);
-  return { data: q.rms?.items ?? [], meta: q.rms, ...q };
+  return {
+    data: q.rms?.items ?? [],
+    meta: q.rms,
+    ...q,
+    isLoading: q.listIsLoading,
+    isError: q.listIsError,
+    isFetching: q.listIsFetching,
+    refetch: q.listRefetch,
+  };
 }

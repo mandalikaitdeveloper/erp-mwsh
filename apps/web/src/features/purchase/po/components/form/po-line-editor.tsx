@@ -1,46 +1,177 @@
+import { useState, useEffect, useRef } from "react";
 import { useFormContext } from "react-hook-form";
 import { Button } from "@/components/ui/button";
 import { EnhancedCreatableCombobox } from "@/components/ui/form/createable.combobox";
-import { CheckboxForm } from "@/components/ui/form/checkbox";
 import { InputForm } from "@/components/ui/form/input";
+import { CheckboxForm } from "@/components/ui/form/checkbox";
 import { TextareaForm } from "@/components/ui/form/text.area";
 import { useInventoryRMQuery } from "@/features/inventory/rm/use.rm";
+import { useDebounce } from "@/shared/hooks";
+import { CURRENCY_SYMBOL } from "@/lib/utils/currency";
+import type { SupplierCurrencyDTO } from "@erp/shared";
 import type { PurchaseOrderFormValues } from "./po.form.schema";
 
-export function PoLineEditor({ index, onRemove }: { index: number; onRemove?: () => void }) {
-    const { control, watch, formState } = useFormContext<PurchaseOrderFormValues>();
+export function PoLineEditor({
+    index,
+    onRemove,
+    selectedRmSlugs,
+    currency,
+    exchangeRate,
+    supplierSlug,
+    isEditing = false,
+    lineId,
+    onSupplierRmTransitionChange,
+}: {
+    index: number;
+    onRemove?: () => void;
+    selectedRmSlugs: string[];
+    currency: SupplierCurrencyDTO;
+    exchangeRate?: number;
+    supplierSlug?: string;
+    isEditing?: boolean;
+    lineId: string;
+    onSupplierRmTransitionChange?: (lineId: string, isBlocking: boolean) => void;
+}) {
+    const { control, watch, setValue, setError, clearErrors, formState } = useFormContext<PurchaseOrderFormValues>();
     const errors = formState.errors.items?.[index];
     const rm = watch(`items.${index}.rm_slug`);
-    const { data: rms, isLoading, isError, refetch } = useInventoryRMQuery({ take: 50 });
-    const rmOptions = rms.map((item) => ({
-        value: item.slug,
-        label: [item.barcode, item.name].filter(Boolean).join(" - "),
-    }));
+    const orderedQty = watch(`items.${index}.ordered_qty`);
+    const unitPrice = watch(`items.${index}.unit_price`);
+    const [search, setSearch] = useState("");
+    const debouncedSearch = useDebounce(search, 300);
+    const rmQueryParams = supplierSlug
+        ? {
+              take: 50,
+              search: debouncedSearch || undefined,
+              supplier_slug: supplierSlug,
+          }
+        : undefined;
+    const { data: queriedRms, isLoading, isFetching, isError, refetch } = useInventoryRMQuery(rmQueryParams);
+    const rms = supplierSlug ? queriedRms : [];
+    const [selectedRmOption, setSelectedRmOption] = useState<{
+        supplierSlug: string;
+        option: (typeof rms)[number];
+    }>();
+    const [settledSupplierSlug, setSettledSupplierSlug] = useState(supplierSlug);
+    const supplierTransitioning = settledSupplierSlug !== supplierSlug;
+    const supplierQuerySettled = Boolean(supplierSlug) && !isLoading && !isFetching && !isError;
+    const supplierRmTransitionBlocking = Boolean(rm) && supplierTransitioning && !supplierQuerySettled;
+    const selectedRm = supplierSlug && !supplierTransitioning
+        ? rms.find((item) => item.slug === rm)
+            ?? (selectedRmOption?.supplierSlug === supplierSlug ? selectedRmOption.option : undefined)
+        : undefined;
+    const appliedMasterPriceRef = useRef<string | undefined>(undefined);
+    useEffect(() => {
+        onSupplierRmTransitionChange?.(lineId, supplierRmTransitionBlocking);
+        return () => onSupplierRmTransitionChange?.(lineId, false);
+    }, [lineId, onSupplierRmTransitionChange, supplierRmTransitionBlocking]);
+    useEffect(() => {
+        if (!rm) setValue(`items.${index}.sync_master_price`, false);
+    }, [index, rm, setValue]);
+    useEffect(() => {
+        if (isEditing || !supplierSlug || !selectedRm || formState.dirtyFields.items?.[index]?.unit_price) return;
+        const masterPrice = selectedRm.suppliers?.find((supplier) => supplier.supplier_slug === supplierSlug)?.unit_price;
+        if (typeof masterPrice !== "number" || !Number.isFinite(masterPrice)) return;
+
+        const priceKey = `${supplierSlug}:${selectedRm.slug}`;
+        if (appliedMasterPriceRef.current === priceKey) return;
+        appliedMasterPriceRef.current = priceKey;
+        setValue(`items.${index}.unit_price`, masterPrice, { shouldDirty: false });
+    }, [formState.dirtyFields, index, isEditing, selectedRm, setValue, supplierSlug]);
+    useEffect(() => {
+        const selected = rms.find((item) => item.slug === rm);
+        if (selected && !supplierTransitioning && supplierSlug) {
+            setSelectedRmOption({ supplierSlug, option: selected });
+        }
+    }, [rm, rms, supplierSlug, supplierTransitioning]);
+    useEffect(() => {
+        if (!supplierSlug) {
+            setValue(`items.${index}.rm_slug`, "");
+            setValue(`items.${index}.sync_master_price`, false);
+            setSelectedRmOption(undefined);
+            setSettledSupplierSlug(undefined);
+            return;
+        }
+        if (!supplierTransitioning) return;
+        if (!supplierQuerySettled) {
+            if (rm && errors?.rm_slug?.type !== "supplier-rm-query") {
+                setError(`items.${index}.rm_slug`, {
+                    type: "supplier-rm-query",
+                    message: "Tunggu daftar RM supplier selesai dimuat sebelum menyimpan.",
+                });
+            }
+            return;
+        }
+        if (!rm || rms.some((item) => item.slug === rm)) {
+            clearErrors(`items.${index}.rm_slug`);
+            setSettledSupplierSlug(supplierSlug);
+            return;
+        }
+        // WHY: wait for the supplier-filtered response before clearing, so a
+        // loading transition cannot erase an otherwise valid existing line.
+        setValue(`items.${index}.rm_slug`, "");
+        setValue(`items.${index}.sync_master_price`, false);
+        setSelectedRmOption(undefined);
+        setSettledSupplierSlug(supplierSlug);
+    }, [clearErrors, errors?.rm_slug?.type, index, rm, rms, setError, setValue, supplierQuerySettled, supplierSlug, supplierTransitioning]);
+    const calculatedSubtotal = typeof orderedQty === "number" && typeof unitPrice === "number" && Number.isFinite(orderedQty) && Number.isFinite(unitPrice)
+        ? orderedQty * unitPrice
+        : 0;
+    const subtotal = Number.isFinite(calculatedSubtotal) ? calculatedSubtotal : 0;
+    const subtotalDisplay = new Intl.NumberFormat("id-ID", {
+        style: "currency",
+        currency,
+        maximumFractionDigits: 2,
+    }).format(subtotal);
+    const rmMasterOptions = (supplierTransitioning ? [] : rms)
+        .filter((item) => item.slug === rm || !selectedRmSlugs.includes(item.slug))
+        .map((item) => ({
+            value: item.slug,
+            label: [item.barcode, item.name].filter(Boolean).join(" - "),
+        }));
+    const rmOptions = selectedRm && !rmMasterOptions.some((option) => option.value === selectedRm.slug)
+        ? [{ value: selectedRm.slug, label: [selectedRm.barcode, selectedRm.name].filter(Boolean).join(" - ") }, ...rmMasterOptions]
+        : rmMasterOptions;
+    const subtotalIdrDisplay = exchangeRate && Number.isFinite(exchangeRate)
+        ? new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 2 }).format(subtotal * exchangeRate)
+        : null;
 
     return (
-        <div className="flex flex-col gap-3 rounded-md border border-border bg-card p-4">
-            <div className="flex items-center justify-between gap-2">
-                <p className="text-sm font-bold text-foreground">Baris {index + 1}</p>
+        <article className="flex flex-col gap-4 rounded-md border border-border bg-card p-4" aria-labelledby={`po-line-${index + 1}`}>
+            <header className="flex items-center justify-between gap-2">
+                <h3 id={`po-line-${index + 1}`} className="text-sm font-bold text-foreground">Baris {index + 1}</h3>
                 {onRemove && (
-                    <Button type="button" variant="ghost" size="sm" onClick={onRemove}>
+                    <Button type="button" variant="ghost" size="sm" onClick={onRemove} aria-label={`Hapus baris ${index + 1}`}>
                         Hapus
                     </Button>
                 )}
-            </div>
+            </header>
 
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                <div className="col-span-2">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div className="col-span-full flex flex-col gap-3">
                     <EnhancedCreatableCombobox
                         name={`items.${index}.rm_slug`}
-                        label="RM"
+                        label={`RM baris ${index + 1}`}
                         placeholder="Pilih RM dari master data"
                         options={rmOptions}
                         isLoading={isLoading}
                         isError={isError}
                         refetch={refetch}
+                        onSearchChange={setSearch}
                         allowCreate={false}
+                        hideUnresolvedValue={Boolean(rm && !selectedRm)}
                         required
                     />
+                    {rm && selectedRm && (
+                        <div className="w-full rounded-md border border-border bg-muted/50 p-3">
+                            <CheckboxForm
+                                name={`items.${index}.sync_master_price`}
+                                control={control}
+                                label={`Update harga master supplier baris ${index + 1}`}
+                                error={errors?.sync_master_price}
+                            />
+                        </div>
+                    )}
                     {errors?.rm_slug && (
                         <p className="text-xs text-destructive">{errors.rm_slug.message}</p>
                     )}
@@ -50,29 +181,24 @@ export function PoLineEditor({ index, onRemove }: { index: number; onRemove?: ()
                     control={control}
                     label="Qty Order"
                     type="number"
-                    step="0.01"
+                    step="any"
                     min="0.01"
+                    blankNumberValue={null}
+                    suffix={selectedRm?.unit}
                     error={errors?.ordered_qty}
-                />
-                <InputForm
-                    name={`items.${index}.manual_qty`}
-                    control={control}
-                    label="Manual Qty"
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    error={errors?.manual_qty}
                 />
                 <InputForm
                     name={`items.${index}.unit_price`}
                     control={control}
                     label="Harga Satuan"
                     type="number"
-                    step="0.01"
-                    min="0.01"
+                    step="any"
+                    min="0"
+                    blankNumberValue={null}
+                    suffix={CURRENCY_SYMBOL[currency]}
                     error={errors?.unit_price}
                 />
-                <div className="col-span-2">
+                <div className="col-span-full">
                     <TextareaForm
                         name={`items.${index}.override_reason`}
                         control={control}
@@ -84,20 +210,7 @@ export function PoLineEditor({ index, onRemove }: { index: number; onRemove?: ()
                 </div>
             </div>
 
-            <div className="flex flex-col gap-2 rounded-md border border-border bg-muted/40 p-3 text-xs text-muted-foreground sm:flex-row sm:items-center sm:gap-4">
-                <CheckboxForm
-                    name={`items.${index}.supplier_overridden`}
-                    control={control}
-                    label={`Supplier diganti baris ${index + 1}`}
-                />
-                <CheckboxForm
-                    name={`items.${index}.price_overridden`}
-                    control={control}
-                    label={`Harga diganti baris ${index + 1}`}
-                />
-            </div>
-
-            <p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Selected RM: {rm || "-"}</p>
-        </div>
+            <p className="text-right text-xs font-mono text-muted-foreground">Subtotal: {subtotalDisplay}{subtotalIdrDisplay && <span className="ml-2">≈ {subtotalIdrDisplay}</span>}</p>
+        </article>
     );
 }

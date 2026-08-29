@@ -24,6 +24,36 @@ describe("Purchase Order shared contract", () => {
     expect(RequestPurchaseOrderSchema.safeParse(manualDraft).success).toBe(true);
   });
 
+  test("accepts sync_master_price as a boolean request command", () => {
+    const result = RequestPurchaseOrderSchema.safeParse({
+      ...manualDraft,
+      items: [{ ...manualDraft.items[0], sync_master_price: true }],
+    });
+
+    expect(result.success).toBe(true);
+    expect(result.success && result.data.items?.[0]?.sync_master_price).toBe(true);
+  });
+
+  test("rejects string sync_master_price values", () => {
+    expect(RequestPurchaseOrderSchema.safeParse({
+      ...manualDraft,
+      items: [{ ...manualDraft.items[0], sync_master_price: "true" }],
+    }).success).toBe(false);
+  });
+
+  test("rejects a raw material duplicated across PO items", () => {
+    const result = RequestPurchaseOrderSchema.safeParse({
+      ...manualDraft,
+      items: [
+        manualDraft.items[0],
+        { ...manualDraft.items[0], ordered_qty: 50, manual_qty: 50 },
+      ],
+    });
+
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0]?.path).toEqual(["items", 1, "rm_slug"]);
+  });
+
   test("rejects quantity precision above two decimals", () => {
     expect(RequestPurchaseOrderSchema.safeParse({
       ...manualDraft,
@@ -132,6 +162,25 @@ describe("Purchase Order shared contract", () => {
     expect(result.success).toBe(false);
     expect(result.error?.issues[0]?.path).toEqual([
       "cancellations", 0, "allocation_cancellations", 1, "work_order_id",
+    ]);
+  });
+
+  test("rejects duplicate work_order_id inside one item's allocations", () => {
+    const result = RequestPurchaseOrderSchema.safeParse({
+      ...manualDraft,
+      items: [{
+        ...manualDraft.items[0],
+        ordered_qty: 20,
+        manual_qty: 0,
+        allocations: [
+          { work_order_id: 42, allocated_qty: 10 },
+          { work_order_id: 42, allocated_qty: 10 },
+        ],
+      }],
+    });
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0]?.path).toEqual([
+      "items", 0, "allocations", 1, "work_order_id",
     ]);
   });
 

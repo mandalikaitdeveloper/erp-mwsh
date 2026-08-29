@@ -2,6 +2,8 @@ import { z } from "zod";
 import { zDate, zQueryNumber } from "../../lib/boundary.js";
 import { SupplierSource, SupplierCurrency } from "../../enums.js";
 
+export const DEFAULT_RM_Z_VALUE = 1.65;
+
 const queryBool = z.preprocess((value) => {
   if (value === "true") return true;
   if (value === "false") return false;

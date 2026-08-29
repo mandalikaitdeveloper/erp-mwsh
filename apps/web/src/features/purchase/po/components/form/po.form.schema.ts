@@ -1,25 +1,51 @@
 import { z } from "zod";
 import { RequestPurchaseOrderSchema } from "@erp/shared/purchase/po/po.schema";
 
-// The wire contract keeps the per-item shape inline, so unwrap it from
-// `items` (array -> element) to add the form-only override flags.
+// The wire contract keeps the per-item shape inline, so unwrap it from `items`.
+const SharedPurchaseOrderItemSchema = RequestPurchaseOrderSchema.shape.items.unwrap().element;
+
 export const PurchaseOrderFormItemSchema =
-    RequestPurchaseOrderSchema.shape.items.unwrap().element.extend({
-        supplier_overridden: z.boolean(),
-        price_overridden: z.boolean(),
+    SharedPurchaseOrderItemSchema.extend({
+        ordered_qty: z.preprocess(
+            (value) => value === null || value === "" ? undefined : value,
+            z.number({ error: "Qty Order wajib diisi" }).pipe(SharedPurchaseOrderItemSchema.shape.ordered_qty),
+        ),
+        unit_price: z.preprocess(
+            (value) => value === null || value === "" ? undefined : value,
+            z.number({ error: "Harga Satuan wajib diisi" }).pipe(SharedPurchaseOrderItemSchema.shape.unit_price),
+        ),
+        override_reason: z.preprocess(
+            (value) => typeof value === "string" ? value.trim() || null : value,
+            z.string().min(1, "Alasan override wajib diisi").nullable().optional(),
+        ),
     });
 
 export const PurchaseOrderFormSchema = RequestPurchaseOrderSchema.extend({
     items: z.array(PurchaseOrderFormItemSchema).min(1).max(100),
 }).superRefine((value, ctx) => {
+    const seenRmSlugs = new Set<string>();
     value.items.forEach((item, index) => {
+        if (seenRmSlugs.has(item.rm_slug)) {
+            ctx.addIssue({
+                code: "custom",
+                path: ["items", index, "rm_slug"],
+                message: "Raw Material tidak boleh duplikat dalam satu PO",
+            });
+        }
+        seenRmSlugs.add(item.rm_slug);
+
         const allocated = item.allocations.reduce(
             (sum, allocation) => sum + allocation.allocated_qty,
             0,
         );
-        const changed = item.supplier_overridden
-            || item.price_overridden
-            || item.ordered_qty !== allocated + item.manual_qty;
+        if (item.ordered_qty < allocated) {
+            ctx.addIssue({
+                code: "custom",
+                path: ["items", index, "ordered_qty"],
+                message: "Qty Order tidak boleh lebih kecil dari total alokasi Work Order",
+            });
+        }
+        const changed = item.allocations.length > 0 && item.ordered_qty !== allocated;
         if (changed && !(item.override_reason ?? "").trim()) {
             ctx.addIssue({
                 code: "custom",
@@ -53,3 +79,4 @@ export const PurchaseOrderFormSchema = RequestPurchaseOrderSchema.extend({
 });
 
 export type PurchaseOrderFormValues = z.input<typeof PurchaseOrderFormSchema>;
+export type PurchaseOrderFormOutput = z.output<typeof PurchaseOrderFormSchema>;

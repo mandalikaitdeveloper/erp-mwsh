@@ -14,6 +14,7 @@ import type {
     RequestSupplierMaterialDTO,
     ResponseRMExportRowsDTO,
 } from "./rm.schema.js";
+import { DEFAULT_RM_Z_VALUE } from "./rm.schema.js";
 import ExcelJS from "exceljs";
 import { enqueueRMSheetSync } from "./sheet/sheet.queue.js";
 import {
@@ -52,7 +53,7 @@ export const mapResponse = (row: RMWithRelations): ResponseRMDTO => ({
         is_preferred:      sm.is_preferred,
     })),
     is_others: row.is_others,
-    z_value: row.forecast_param?.z_value != null ? Number(row.forecast_param.z_value) : null,
+    z_value: row.forecast_param?.z_value != null ? Number(row.forecast_param.z_value) : DEFAULT_RM_Z_VALUE,
     updated_by: row.updated_by,
     created_at: row.created_at,
     updated_at: row.updated_at,
@@ -238,11 +239,9 @@ export const create = async (data: RequestRMDTO, actorEmail: string): Promise<Re
                 await syncSuppliers(tx, created.id, data.suppliers);
             }
 
-            if (data.z_value != null) {
-                await tx.rawMaterialForecastParam.create({
-                    data: { rm_id: created.id, z_value: Number(data.z_value) },
-                });
-            }
+            await tx.rawMaterialForecastParam.create({
+                data: { rm_id: created.id, z_value: data.z_value ?? DEFAULT_RM_Z_VALUE },
+            });
 
             return tx.rawMaterial.findFirstOrThrow({
                 where:   { id: created.id },
@@ -298,7 +297,7 @@ export const update = async (
             }
 
             if (data.z_value !== undefined) {
-                const zValue = data.z_value != null ? Number(data.z_value) : null;
+                const zValue = data.z_value ?? DEFAULT_RM_Z_VALUE;
                 await tx.rawMaterialForecastParam.upsert({
                     where: { rm_id: existing.id },
                     update: { z_value: zValue },
@@ -467,7 +466,9 @@ const resolveRMExportRows = async (
             supplier:  preferred?.supplier.code         ?? "",
             price:     preferred?.unit_price.toNumber() ?? 0,
             others: rm.is_others ? "TRUE" : "FALSE",
-            zValue:    rm.forecast_param?.z_value != null ? rm.forecast_param.z_value.toNumber() : "",
+            zValue:    rm.forecast_param?.z_value != null
+                ? rm.forecast_param.z_value.toNumber()
+                : DEFAULT_RM_Z_VALUE,
             currency:  preferred?.supplier.currency     ?? "",
             priceIdr:  preferred
                 ? toIdr(preferred.unit_price.toNumber(), preferred.supplier.currency, rates)

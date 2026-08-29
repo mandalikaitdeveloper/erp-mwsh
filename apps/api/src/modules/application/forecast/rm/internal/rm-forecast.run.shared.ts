@@ -4,6 +4,7 @@ import type {
     RequestForecastRmDTO,
     ResponseForecastRmRunDTO,
 } from "@erp/shared/forecast/rm/rm-forecast.schema";
+import { DEFAULT_RM_Z_VALUE } from "@erp/shared/inventory/rm/rm.schema";
 import {
     runForecastEngine,
     type ForecastAccuracyMetric,
@@ -154,7 +155,8 @@ export const prepareRmRunCandidates = ({
         const mae = resolveMae(engineMae, firstForecastVal, lastActual);
         const mape = engineMape !== null && Number.isFinite(engineMape) ? engineMape : null;
 
-        const zValue = zValueMap.get(rm.id) ?? Number(rm.forecast_param?.z_value ?? 1.65);
+        const zValue = zValueMap.get(rm.id)
+            ?? Number(rm.forecast_param?.z_value ?? DEFAULT_RM_Z_VALUE);
         const ltFactor = leadTimeFactor(useLeadTime, leadTimeDays);
         const ssQty = fgForecastActive ? safetyStockQty(zValue, mae, ltFactor) : 0;
         const totalFc = forecasted.reduce((a, b) => a + b, 0);

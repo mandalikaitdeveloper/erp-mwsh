@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -15,8 +15,10 @@ export type WorkOrderSelection = ResponseForecastRmWorkOrderListItemDTO;
 
 export function WorkOrderPicker({
     onSelectionChange,
+    supplierSlug,
 }: {
     onSelectionChange: (rows: WorkOrderSelection[]) => void;
+    supplierSlug?: string;
 }) {
     const [selected, setSelected] = useState<Map<number, WorkOrderSelection>>(new Map());
     const { rows, isLoading, isError } = useForecastRmWorkOrders({
@@ -24,6 +26,17 @@ export function WorkOrderPicker({
         take: 100,
         status: "APPROVED",
     });
+
+    useEffect(() => {
+        if (!supplierSlug) return;
+        const compatible = new Map(
+            [...selected].filter(([, row]) => row.preferred_supplier?.slug === supplierSlug),
+        );
+        if (compatible.size !== selected.size) {
+            setSelected(compatible);
+            onSelectionChange(Array.from(compatible.values()));
+        }
+    }, [onSelectionChange, selected, supplierSlug]);
 
     const toggle = (row: ResponseForecastRmWorkOrderListItemDTO) => {
         const next = new Map(selected);
@@ -37,6 +50,8 @@ export function WorkOrderPicker({
     };
 
     const isSelected = (id: number) => selected.has(id);
+    const selectedSupplierSlug =
+        supplierSlug ?? selected.values().next().value?.preferred_supplier?.slug;
     const totalRemaining = useMemo(
         () => Array.from(selected.values()).reduce((sum, row) => sum + row.remaining_qty, 0),
         [selected],
@@ -48,7 +63,11 @@ export function WorkOrderPicker({
 
     return (
         <div className="flex flex-col gap-2">
-            {rows.map((row) => (
+            {rows.map((row) => {
+                const hasDifferentSupplier =
+                    selectedSupplierSlug !== undefined &&
+                    row.preferred_supplier?.slug !== selectedSupplierSlug;
+                return (
                 <Label
                     key={row.work_order_id}
                     className="flex items-center justify-between gap-3 rounded-md border border-border p-3"
@@ -56,6 +75,7 @@ export function WorkOrderPicker({
                     <div className="flex items-center gap-2">
                         <Checkbox
                             checked={isSelected(row.work_order_id)}
+                            disabled={hasDifferentSupplier && !isSelected(row.work_order_id)}
                             onCheckedChange={() => toggle(row)}
                             aria-label={`Pilih Work Order ${row.rm_name} ${row.month}/${row.year}`}
                         />
@@ -71,7 +91,8 @@ export function WorkOrderPicker({
                         {row.coverage}
                     </span>
                 </Label>
-            ))}
+                );
+            })}
             <p className="text-xs text-muted-foreground">
                 Total tersedia: <span className="font-mono font-semibold">{totalRemaining}</span>
             </p>

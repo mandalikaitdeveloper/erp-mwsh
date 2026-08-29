@@ -128,6 +128,17 @@ describe("rmService.detail", () => {
 });
 
 describe("rmService.create", () => {
+    test("defaults z_value to 1.65 when omitted", async () => {
+        const result = await rmService.create(BASE_RM, ACTOR);
+        expect(result.z_value).toBe(1.65);
+
+        const stored = await prisma.rawMaterialForecastParam.findFirst({
+            where: { rm: { slug: result.slug } },
+        });
+        expect(stored).not.toBeNull();
+        expect(Number(stored?.z_value)).toBe(1.65);
+    });
+
     test("defaults forecast eligibility to false", async () => {
         const result = await rmService.create(BASE_RM, ACTOR);
         expect(result.is_others).toBe(false);
@@ -240,6 +251,17 @@ describe("rmService.create", () => {
 });
 
 describe("rmService.update", () => {
+    test("persists the default z_value when explicitly cleared", async () => {
+        const rm = await rmService.create({ ...BASE_RM, z_value: 1.8 }, ACTOR);
+        const result = await rmService.update(rm.slug, { z_value: null }, ACTOR);
+
+        expect(result.z_value).toBe(1.65);
+        const stored = await prisma.rawMaterialForecastParam.findFirst({
+            where: { rm: { slug: rm.slug } },
+        });
+        expect(Number(stored?.z_value)).toBe(1.65);
+    });
+
     test("omitting eligibility preserves its current value", async () => {
         const rm = await rmService.create({ ...BASE_RM, is_others: true }, ACTOR);
         const result = await rmService.update(rm.slug, { name: "RM-TEST-Eligibility Preserved" }, ACTOR);
@@ -524,6 +546,13 @@ describe("rmService.exportRows", () => {
         const data = await rmService.exportRows({}, MOCK_RATES, { includeForecast: true });
         const row = data.rows.find((r) => r.slug === rm.slug);
         expect(row?.zValue).toBe(1.9);
+    });
+
+    test("zValue column falls back to the default when forecast_param is missing", async () => {
+        const rm = await createTestRM();
+        const data = await rmService.exportRows({}, MOCK_RATES, { includeForecast: true });
+        const row = data.rows.find((r) => r.slug === rm.slug);
+        expect(row?.zValue).toBe(1.65);
     });
 
     test("visibleColumns filters to only requested columns", async () => {

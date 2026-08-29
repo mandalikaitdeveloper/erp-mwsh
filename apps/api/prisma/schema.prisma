@@ -864,7 +864,7 @@ model PurchaseOrderItem {
   receipts    PurchaseReceiptItem[]
   changes     PurchaseOrderChange[]
 
-  @@index([po_id])
+  @@unique([po_id, rm_id])
   @@index([rm_id, po_id])
   @@index([rm_id])
   // GIN trigram indexes on rm_code_snapshot / rm_name_snapshot (PO list search)

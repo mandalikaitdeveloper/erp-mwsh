@@ -6,6 +6,7 @@ import type {
     ResponseForecastRmCountDTO,
     ResponseForecastRmMutationDTO,
 } from "@erp/shared/forecast/rm/rm-forecast.schema";
+import { DEFAULT_RM_Z_VALUE } from "@erp/shared/inventory/rm/rm.schema";
 import type { ForecastRmMutationDb } from "./rm-forecast.db.shared.js";
 import {
     calculateNeedProduce,
@@ -210,7 +211,7 @@ export const updateSafetyRatioRm = async (
                     mean_absolute_error: 0,
                     safety_stock_quantity: 0,
                     safety_stock_ratio: 0,
-                    z_value_used: 1.65,
+                    z_value_used: DEFAULT_RM_Z_VALUE,
                     additional_ratio: add_ss_ratio,
                     need_produce: needProduce,
                 },

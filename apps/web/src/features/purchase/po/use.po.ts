@@ -217,9 +217,10 @@ export function useFormPurchaseOrder() {
 export function useActionPurchaseOrder() {
     const queryClient = useQueryClient();
     const invalidate = useCallback(() => invalidatePurchaseAndForecast(queryClient), [queryClient]);
-    const onConflict = useCallback(
-        (slug: string) => {
-            void queryClient.invalidateQueries({ queryKey: purchasePoKeys.detail(slug) });
+    const refreshAfterConflict = useCallback(
+        async (slug: string): Promise<ResponsePurchaseOrderDTO> => {
+            await queryClient.invalidateQueries({ queryKey: purchasePoKeys.detail(slug) });
+            return queryClient.fetchQuery(poQueries.detail(slug));
         },
         [queryClient],
     );
@@ -228,7 +229,7 @@ export function useActionPurchaseOrder() {
         mutationFn: ({ slug, body }) => poService.orderPurchaseOrder(slug, body),
         onSuccess: () => void invalidate(),
         onError: (error, { slug }) => {
-            if (error.status === 409) onConflict(slug);
+            if (error.status === 409) void refreshAfterConflict(slug).catch(() => undefined);
         },
     });
     const amend = useMutation<
@@ -239,7 +240,7 @@ export function useActionPurchaseOrder() {
         mutationFn: ({ slug, body }) => poService.amendPurchaseOrder(slug, body),
         onSuccess: () => void invalidate(),
         onError: (error, { slug }) => {
-            if (error.status === 409) onConflict(slug);
+            if (error.status === 409) void refreshAfterConflict(slug).catch(() => undefined);
         },
     });
     const cancel = useMutation<
@@ -250,11 +251,11 @@ export function useActionPurchaseOrder() {
         mutationFn: ({ slug, body }) => poService.cancelPurchaseOrder(slug, body),
         onSuccess: () => void invalidate(),
         onError: (error, { slug }) => {
-            if (error.status === 409) onConflict(slug);
+            if (error.status === 409) void refreshAfterConflict(slug).catch(() => undefined);
         },
     });
 
-    return { order, amend, cancel };
+    return { order, amend, cancel, refreshAfterConflict };
 }
 
 export type PurchaseOrderReadData =
