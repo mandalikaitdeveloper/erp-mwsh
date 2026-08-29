@@ -50,6 +50,10 @@ export function AmendDialog({
         reloadRequest.current += 1;
     }, [open, slug, version, form]);
 
+    useEffect(() => () => {
+        reloadRequest.current += 1;
+    }, []);
+
     const submit = form.handleSubmit((values) => {
         amend.mutate(
             {

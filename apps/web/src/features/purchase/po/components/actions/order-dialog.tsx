@@ -32,6 +32,10 @@ export function OrderDialog({
         reloadRequest.current += 1;
     }, [open, slug, version]);
 
+    useEffect(() => () => {
+        reloadRequest.current += 1;
+    }, []);
+
     const submit = () => {
         order.mutate(
             { slug, body: { expected_version: currentVersion } },

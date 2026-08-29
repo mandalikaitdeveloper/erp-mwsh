@@ -30,6 +30,7 @@ import { SourceChoice, type PurchaseOrderSourceMode } from "./source-choice";
 import { WorkOrderPicker, type WorkOrderSelection } from "./work-order-picker";
 import { PoLineEditor } from "./po-line-editor";
 import { PoConflictNotice } from "./po-conflict-notice";
+import { useSupplierRmSubmitGuard } from "./use-supplier-rm-submit-guard";
 
 export function PurchaseOrderEditor({
     initial,
@@ -52,6 +53,7 @@ export function PurchaseOrderEditor({
     const [workOrders, setWorkOrders] = useState<WorkOrderSelection[]>([]);
     const [conflict, setConflict] = useState(false);
     const [reloading, setReloading] = useState(false);
+    const reloadRequest = useRef(0);
     // Authoritative `expected_version` for the next mutation. Starts from the
     // `initial` prop but is bumped after a 409 reload so a resubmit does not
     // immediately go stale again with the prop's original value.
@@ -69,6 +71,7 @@ export function PurchaseOrderEditor({
         name: "items",
     });
     const previousMode = useRef(mode);
+    const { onSupplierRmTransitionChange, blockSubmitWhileTransitioning } = useSupplierRmSubmitGuard(form, fields);
     const supplierMasterOptions = suppliers.map((supplier) => ({
         value: supplier.slug,
         label: [supplier.code, supplier.name].filter(Boolean).join(" - "),
@@ -172,8 +175,8 @@ export function PurchaseOrderEditor({
     const removeLine = (index: number) => {
         if (fields.length > 1) remove(index);
     };
-
     const onSubmit = async (values: PurchaseOrderFormOutput) => {
+        if (blockSubmitWhileTransitioning()) return;
         if (foreignRateUnavailable) {
             form.setError("exchange_rate", { message: `Kurs master untuk ${currency} tidak tersedia. Tidak dapat menyimpan PO.` });
             return;
@@ -235,19 +238,22 @@ export function PurchaseOrderEditor({
         }
     };
 
-    // A stale `expected_version` never overwrites silently: refetch the
-    // current PO, reset the form to it, and let the buyer reapply their
-    // intended changes on top (spec §12.4 409 stale-version UX).
+    useEffect(() => () => {
+        reloadRequest.current += 1;
+    }, []);
+
     const reloadAfterConflict = async () => {
         if (!initial) return;
+        const request = ++reloadRequest.current;
         setReloading(true);
         try {
             const fresh = await queryClient.fetchQuery(poQueries.detail(initial.slug));
+            if (request !== reloadRequest.current) return;
             form.reset(buildDefaultValues(fresh));
             setKnownVersion(fresh.version);
             setConflict(false);
         } finally {
-            setReloading(false);
+            if (request === reloadRequest.current) setReloading(false);
         }
     };
 
@@ -358,6 +364,8 @@ export function PurchaseOrderEditor({
                                     exchangeRate={hasMasterRate ? masterRate : undefined}
                                     supplierSlug={supplierSlug || undefined}
                                     isEditing={Boolean(initial)}
+                                    lineId={field.id}
+                                    onSupplierRmTransitionChange={onSupplierRmTransitionChange}
                                 />
                             ))}
                             <Button type="button" variant="outline" size="sm" className="w-fit" onClick={addLine}>

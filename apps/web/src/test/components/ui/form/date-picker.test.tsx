@@ -1,8 +1,22 @@
 // @vitest-environment jsdom
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { FormProvider, useForm, useWatch } from "react-hook-form";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { DatePickerForm, DateRangePickerFilter } from "@/components/ui/form/date-picker";
+
+vi.mock("@/components/ui/calendar", () => ({
+    Calendar: ({ selected }: { selected?: Date }) => (
+        <output data-testid="selected-date">
+            {selected ? `${selected.getFullYear()}-${selected.getMonth() + 1}-${selected.getDate()}` : "undefined"}
+        </output>
+    ),
+}));
+
+const originalTimezone = process.env.TZ;
+
+afterEach(() => {
+    process.env.TZ = originalTimezone;
+});
 
 type FormValues = { date?: string };
 
@@ -33,6 +47,16 @@ function DisabledHarness() {
 }
 
 describe("DatePickerForm", () => {
+    it("round-trips a date-only value as the same local calendar day west of UTC", () => {
+        process.env.TZ = "America/Los_Angeles";
+        render(<Harness />);
+
+        expect(screen.getByRole("button", { name: "Tanggal" }).textContent).toContain("August 27th, 2026");
+
+        fireEvent.click(screen.getByRole("button", { name: "Tanggal" }));
+        expect(screen.getByTestId("selected-date").textContent).toBe("2026-8-27");
+    });
+
     it.each(["Enter", " "])("clears the date with keyboard key %s without opening the calendar", async (key) => {
         render(<Harness />);
 

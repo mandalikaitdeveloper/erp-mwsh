@@ -19,6 +19,8 @@ export function PoLineEditor({
     exchangeRate,
     supplierSlug,
     isEditing = false,
+    lineId,
+    onSupplierRmTransitionChange,
 }: {
     index: number;
     onRemove?: () => void;
@@ -27,8 +29,10 @@ export function PoLineEditor({
     exchangeRate?: number;
     supplierSlug?: string;
     isEditing?: boolean;
+    lineId: string;
+    onSupplierRmTransitionChange?: (lineId: string, isBlocking: boolean) => void;
 }) {
-    const { control, watch, setValue, formState } = useFormContext<PurchaseOrderFormValues>();
+    const { control, watch, setValue, setError, clearErrors, formState } = useFormContext<PurchaseOrderFormValues>();
     const errors = formState.errors.items?.[index];
     const rm = watch(`items.${index}.rm_slug`);
     const orderedQty = watch(`items.${index}.ordered_qty`);
@@ -51,13 +55,16 @@ export function PoLineEditor({
     const [settledSupplierSlug, setSettledSupplierSlug] = useState(supplierSlug);
     const supplierTransitioning = settledSupplierSlug !== supplierSlug;
     const supplierQuerySettled = Boolean(supplierSlug) && !isLoading && !isFetching && !isError;
-    const selectedRm = supplierSlug && (!supplierTransitioning || isError)
-        ? isError && supplierTransitioning
-            ? selectedRmOption?.option
-            : rms.find((item) => item.slug === rm)
-                ?? (selectedRmOption?.supplierSlug === supplierSlug ? selectedRmOption.option : undefined)
+    const supplierRmTransitionBlocking = Boolean(rm) && supplierTransitioning && !supplierQuerySettled;
+    const selectedRm = supplierSlug && !supplierTransitioning
+        ? rms.find((item) => item.slug === rm)
+            ?? (selectedRmOption?.supplierSlug === supplierSlug ? selectedRmOption.option : undefined)
         : undefined;
     const appliedMasterPriceRef = useRef<string | undefined>(undefined);
+    useEffect(() => {
+        onSupplierRmTransitionChange?.(lineId, supplierRmTransitionBlocking);
+        return () => onSupplierRmTransitionChange?.(lineId, false);
+    }, [lineId, onSupplierRmTransitionChange, supplierRmTransitionBlocking]);
     useEffect(() => {
         if (!rm) setValue(`items.${index}.sync_master_price`, false);
     }, [index, rm, setValue]);
@@ -86,8 +93,17 @@ export function PoLineEditor({
             return;
         }
         if (!supplierTransitioning) return;
-        if (!supplierQuerySettled) return;
+        if (!supplierQuerySettled) {
+            if (rm && errors?.rm_slug?.type !== "supplier-rm-query") {
+                setError(`items.${index}.rm_slug`, {
+                    type: "supplier-rm-query",
+                    message: "Tunggu daftar RM supplier selesai dimuat sebelum menyimpan.",
+                });
+            }
+            return;
+        }
         if (!rm || rms.some((item) => item.slug === rm)) {
+            clearErrors(`items.${index}.rm_slug`);
             setSettledSupplierSlug(supplierSlug);
             return;
         }
@@ -97,7 +113,7 @@ export function PoLineEditor({
         setValue(`items.${index}.sync_master_price`, false);
         setSelectedRmOption(undefined);
         setSettledSupplierSlug(supplierSlug);
-    }, [index, rm, rms, setValue, supplierQuerySettled, supplierSlug, supplierTransitioning]);
+    }, [clearErrors, errors?.rm_slug?.type, index, rm, rms, setError, setValue, supplierQuerySettled, supplierSlug, supplierTransitioning]);
     const calculatedSubtotal = typeof orderedQty === "number" && typeof unitPrice === "number" && Number.isFinite(orderedQty) && Number.isFinite(unitPrice)
         ? orderedQty * unitPrice
         : 0;

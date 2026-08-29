@@ -45,6 +45,7 @@ const RM2_SLUG = "rm-po-service-002";
 const ACTOR = "po-service@test.local";
 
 let supplierId = 0;
+let alternateSupplierId = 0;
 let workOrderId = 0;
 let warehouseId = "";
 
@@ -72,6 +73,11 @@ async function cleanupPurchaseFixtures() {
         await prisma.purchaseOrder.deleteMany({ where: { supplier_id: supplierId } });
         await prisma.supplier.delete({ where: { id: supplierId } });
         supplierId = 0;
+    }
+    if (alternateSupplierId) {
+        await prisma.supplierMaterial.deleteMany({ where: { supplier_id: alternateSupplierId } });
+        await prisma.supplier.delete({ where: { id: alternateSupplierId } });
+        alternateSupplierId = 0;
     }
     await prisma.purchaseDocumentSequence.deleteMany({ where: { period_key: { startsWith: "202608" } } });
     if (workOrderId) {
@@ -201,6 +207,57 @@ describe("Purchase Order draft lifecycle", () => {
                 unit_price: 1000, allocations: [],
             }],
         }, ACTOR)).rejects.toThrow("Supplier tidak ditemukan");
+    });
+
+    test("replaceDraft rejects changing supplier without syncing the alternate supplier", async () => {
+        const alternate = await prisma.supplier.create({
+            data: { code: "PO-SVC-ALT", slug: "po-svc-alternate", name: "Alternate Supplier", source: "LOCAL", currency: "USD", updated_by: ACTOR },
+        });
+        alternateSupplierId = alternate.id;
+        const created = await createDraft({
+            supplier_slug: "po-svc-supplier",
+            po_date: new Date("2026-08-11T00:00:00.000Z"),
+            items: [{ rm_slug: RM_SLUG, ordered_qty: 10, manual_qty: 10, unit_price: 1000, allocations: [] }],
+        }, ACTOR);
+
+        await expect(replaceDraft(created.slug, {
+            supplier_slug: "po-svc-alternate",
+            po_date: new Date("2026-08-11T00:00:00.000Z"),
+            expected_version: created.version,
+            exchange_rate: 16000,
+            items: [{ rm_slug: RM_SLUG, ordered_qty: 10, manual_qty: 10, unit_price: 2500, override_reason: "Tidak boleh pindah supplier", sync_master_price: true, allocations: [] }],
+        }, ACTOR)).rejects.toMatchObject({
+            details: [{ path: ["supplier_slug"] }],
+        });
+
+        expect(await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: created.slug } })).toMatchObject({ supplier_id: supplierId, version: 1, currency: "IDR" });
+        expect(Number((await prisma.supplierMaterial.findUniqueOrThrow({ where: { supplier_id_raw_material_id: { supplier_id: supplierId, raw_material_id: RM_ID } } })).unit_price)).toBe(1000);
+        expect(await prisma.supplierMaterial.findFirst({ where: { supplier_id: alternate.id, raw_material_id: RM_ID } })).toBeNull();
+    });
+
+    test("createDraft rejects a raw material deleted before the transaction resolves it", async () => {
+        await prisma.rawMaterial.update({ where: { id: RM_ID }, data: { deleted_at: new Date() } });
+        await expect(createDraft({
+            supplier_slug: "po-svc-supplier",
+            po_date: new Date("2026-08-11T00:00:00.000Z"),
+            items: [{ rm_slug: RM_SLUG, ordered_qty: 10, manual_qty: 10, unit_price: 1000, allocations: [] }],
+        }, ACTOR)).rejects.toThrow("Raw Material tidak ditemukan atau tidak aktif");
+    });
+
+    test("replaceDraft rejects a raw material deleted before the transaction resolves it and preserves the PO", async () => {
+        const created = await createDraft({
+            supplier_slug: "po-svc-supplier",
+            po_date: new Date("2026-08-11T00:00:00.000Z"),
+            items: [{ rm_slug: RM_SLUG, ordered_qty: 10, manual_qty: 10, unit_price: 1000, allocations: [] }],
+        }, ACTOR);
+        await prisma.rawMaterial.update({ where: { id: RM_ID }, data: { deleted_at: new Date() } });
+        await expect(replaceDraft(created.slug, {
+            supplier_slug: "po-svc-supplier",
+            po_date: new Date("2026-08-11T00:00:00.000Z"),
+            expected_version: created.version,
+            items: [{ rm_slug: RM_SLUG, ordered_qty: 20, manual_qty: 20, unit_price: 1000, allocations: [] }],
+        }, ACTOR)).rejects.toThrow("Raw Material tidak ditemukan atau tidak aktif");
+        expect(await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: created.slug } })).toMatchObject({ version: 1 });
     });
 
     test("createDraft syncs selected supplier material price", async () => {

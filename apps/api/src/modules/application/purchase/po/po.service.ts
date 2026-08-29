@@ -219,6 +219,21 @@ export async function lockPurchaseOrder(
     return row;
 }
 
+async function lockSupplierById(
+    tx: Prisma.TransactionClient,
+    supplierId: number,
+): Promise<{ id: number; slug: string; currency: Currency }> {
+    const rows = await tx.$queryRaw<Array<{ id: number; slug: string; currency: Currency }>>(Prisma.sql`
+        SELECT id, slug, currency
+        FROM "suppliers"
+        WHERE id = ${supplierId} AND deleted_at IS NULL
+        FOR UPDATE
+    `);
+    const supplier = rows[0];
+    if (!supplier) throw new NotFoundError("Supplier tidak ditemukan");
+    return supplier;
+}
+
 export async function lockWorkOrders(
     tx: Prisma.TransactionClient,
     workOrderIds: readonly number[],
@@ -1241,10 +1256,24 @@ function validateDraftItems(
     });
 }
 
-async function resolveSupplierAndRms(body: PurchaseOrderDraftInput) {
+async function resolveRms(
+    tx: Prisma.TransactionClient,
+    body: PurchaseOrderDraftInput,
+) {
+    // Draft writes acquire locks in supplier -> raw materials -> supplier
+    // materials order. replaceDraft locks the PO first as required for its
+    // optimistic lifecycle check, then follows this shared resource order.
     const rmSlugs = [...new Set(body.items.map((item) => item.rm_slug))];
-    const rms = await prisma.rawMaterial.findMany({
-        where: { slug: { in: rmSlugs }, deleted_at: null },
+    const lockedRows = await tx.$queryRaw<Array<{ id: string; slug: string }>>(Prisma.sql`
+        SELECT id, slug
+        FROM "raw_materials"
+        WHERE slug IN (${Prisma.join(rmSlugs)}) AND deleted_at IS NULL
+        ORDER BY id
+        FOR UPDATE
+    `);
+    const lockedIds = lockedRows.map((row) => row.id);
+    const rms = lockedIds.length === 0 ? [] : await tx.rawMaterial.findMany({
+        where: { id: { in: lockedIds }, deleted_at: null },
         include: { unit: true },
     });
     const rmsBySlug = new Map(
@@ -1258,6 +1287,9 @@ async function resolveSupplierAndRms(body: PurchaseOrderDraftInput) {
             },
         ]),
     );
+    if (rms.length !== rmSlugs.length) {
+        throw new ValidationError("Raw Material tidak ditemukan atau tidak aktif");
+    }
     return { rmsBySlug };
 }
 
@@ -1442,11 +1474,10 @@ export const createDraft = async (
     actorEmail: string,
 ): Promise<ResponsePurchaseOrderDTO> => {
     assertPoDateIsNotInClosedMonth(new Date(body.po_date));
-    const { rmsBySlug } =
-        await resolveSupplierAndRms(body);
     const poSlug = makeSlug("po");
     await prisma.$transaction(async (tx) => {
         const lockedSupplier = await lockActiveSupplier(tx, body.supplier_slug);
+        const { rmsBySlug } = await resolveRms(tx, body);
         const { exchangeRate, exchangeRateDate } = resolvePurchaseExchangeRate({
             currency: lockedSupplier.currency,
             clientExchangeRate: body.exchange_rate,
@@ -2029,8 +2060,6 @@ export const replaceDraft = async (
     actorEmail: string,
 ): Promise<ResponsePurchaseOrderDTO> => {
     assertPoDateIsNotInClosedMonth(new Date(body.po_date));
-    const { rmsBySlug } =
-        await resolveSupplierAndRms(body);
     return prisma
         .$transaction(async (tx) => {
             const po = await lockPurchaseOrder(tx, slug);
@@ -2043,7 +2072,14 @@ export const replaceDraft = async (
                 );
             }
 
-            const lockedSupplier = await lockActiveSupplier(tx, body.supplier_slug);
+            const lockedSupplier = await lockSupplierById(tx, po.supplier_id);
+            if (body.supplier_slug !== lockedSupplier.slug) {
+                throw new ValidationError(
+                    "Supplier pada draft tidak dapat diubah",
+                    [{ path: ["supplier_slug"], message: "Supplier pada draft tidak dapat diubah" }],
+                );
+            }
+            const { rmsBySlug } = await resolveRms(tx, body);
             const { exchangeRate, exchangeRateDate } = resolvePurchaseExchangeRate({
                 currency: lockedSupplier.currency,
                 clientExchangeRate: body.exchange_rate,

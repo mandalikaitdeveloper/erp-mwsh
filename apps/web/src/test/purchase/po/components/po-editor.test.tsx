@@ -27,6 +27,14 @@ const listRmMock = vi.fn();
 const getRatesMock = vi.fn();
 const setAtomMock = vi.fn();
 
+function deferred<T>() {
+    let resolve!: (value: T) => void;
+    const promise = new Promise<T>((resolvePromise) => {
+        resolve = resolvePromise;
+    });
+    return { promise, resolve };
+}
+
 vi.mock("@/features/purchase/po/po.service", () => ({
     createDraft: (...args: unknown[]) => createDraftMock(...args),
     replaceDraft: (...args: unknown[]) => replaceDraftMock(...args),
@@ -70,7 +78,7 @@ function CheckboxHarness() {
         <FormProvider {...form}>
             <button type="button" onClick={() => form.setValue("items.0.rm_slug", "")}>Clear RM</button>
             <output aria-label="sync value">{String(syncValue)}</output>
-            <PoLineEditor index={0} selectedRmSlugs={[]} currency="IDR" supplierSlug="sup-a" />
+            <PoLineEditor index={0} lineId="line-1" selectedRmSlugs={[]} currency="IDR" supplierSlug="sup-a" />
         </FormProvider>
     );
 }
@@ -90,7 +98,7 @@ function SupplierClearHarness() {
             />
             <button type="button" onClick={() => form.setValue("supplier_slug", "")}>Clear supplier</button>
             <output aria-label="sync value">{String(syncValue)}</output>
-            <PoLineEditor index={0} selectedRmSlugs={[]} currency="IDR" supplierSlug={form.watch("supplier_slug") || undefined} />
+            <PoLineEditor index={0} lineId="line-1" selectedRmSlugs={[]} currency="IDR" supplierSlug={form.watch("supplier_slug") || undefined} />
         </FormProvider>
     );
 }
@@ -101,7 +109,7 @@ function RmRetryHarness() {
     });
     return (
         <FormProvider {...form}>
-            <PoLineEditor index={0} selectedRmSlugs={[]} currency="IDR" supplierSlug="sup-b" />
+            <PoLineEditor index={0} lineId="line-1" selectedRmSlugs={[]} currency="IDR" supplierSlug="sup-b" />
         </FormProvider>
     );
 }
@@ -112,7 +120,7 @@ function CurrencyHarness({ currency }: { currency: "IDR" | "USD" }) {
     });
     return (
         <FormProvider {...form}>
-            <PoLineEditor index={0} selectedRmSlugs={[]} currency={currency} />
+            <PoLineEditor index={0} lineId="line-1" selectedRmSlugs={[]} currency={currency} />
         </FormProvider>
     );
 }
@@ -857,8 +865,9 @@ describe("PurchaseOrderEditor", () => {
         expect(screen.queryByText(/Missing queryFn/i)).toBeNull();
     });
 
-    test("preserves the existing RM and sync flag when the new supplier query errors", async () => {
+    test("hides and blocks the existing RM until the new supplier query succeeds", async () => {
         let supplierBAttempts = 0;
+        let supplierBShouldFail = true;
         listSuppliersMock.mockResolvedValue({
             items: [
                 { slug: "sup-a", code: "SUP-A", name: "Supplier A" },
@@ -872,7 +881,14 @@ describe("PurchaseOrderEditor", () => {
         listRmMock.mockImplementation((params: { supplier_slug?: string }) => {
             if (params.supplier_slug === "sup-b") {
                 supplierBAttempts += 1;
-                if (supplierBAttempts === 1) return Promise.reject(new Error("RM request failed"));
+                if (supplierBShouldFail) return Promise.reject(new Error("RM request failed"));
+                return Promise.resolve({
+                    items: [{ slug: "rm-b", barcode: "RM-B", name: "RM B", unit: "KG", suppliers: [{ supplier_slug: "sup-b", unit_price: 900 }] }],
+                    total: 1,
+                    page: 1,
+                    take: 50,
+                    query: params,
+                });
             }
             return Promise.resolve({
                 items: [{ slug: "rm-a", barcode: "RM-A", name: "RM A", unit: "KG" }],
@@ -890,13 +906,84 @@ describe("PurchaseOrderEditor", () => {
         fireEvent.click(syncCheckbox);
         await chooseCombobox(/^supplier$/i, /Supplier B/i);
 
-        await waitFor(() => expect(screen.getByRole("combobox", { name: /^rm baris 1$/i }).textContent).toMatch(/RM-A/));
-        expect((screen.getByRole("checkbox", { name: /Update harga master supplier baris 1/i }) as HTMLButtonElement).getAttribute("aria-checked")).toBe("true");
+        await waitFor(() => expect(screen.getByRole("combobox", { name: /^rm baris 1$/i }).textContent).not.toMatch(/RM-A/));
+        await waitFor(() => expect(supplierBAttempts).toBe(1));
+        expect(screen.queryByRole("checkbox", { name: /Update harga master supplier baris 1/i })).toBeNull();
         fireEvent.click(screen.getByRole("combobox", { name: /^rm baris 1$/i }));
         const retry = await screen.findByText(/Gagal memuat data/i);
         expect(retry.tagName).toBe("BUTTON");
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Draft" }));
+        expect(createDraftMock).not.toHaveBeenCalled();
+        supplierBShouldFail = false;
         fireEvent.click(retry);
         await waitFor(() => expect(supplierBAttempts).toBe(2));
+        await waitFor(() => expect(screen.getByRole("combobox", { name: /^rm baris 1$/i }).textContent).toMatch(/Pilih RM/i));
+        fireEvent.click(await screen.findByRole("option", { name: /RM B/i }));
+        await waitFor(() => expect(screen.getByRole("combobox", { name: /^rm baris 1$/i }).textContent).toMatch(/RM-B/));
+        createDraftMock.mockResolvedValue({ slug: "po-1" });
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Draft" }));
+        await waitFor(() => expect(createDraftMock).toHaveBeenCalledTimes(1));
+        expect((createDraftMock.mock.calls[0]![0] as { items: Array<{ rm_slug: string }> }).items[0]!.rm_slug).toBe("rm-b");
+    });
+
+    test("removing a blocked line does not prevent submitting the remaining valid line", async () => {
+        let resolveSupplierB: ((value: {
+            items: Array<{ slug: string; barcode: string; name: string; unit: string }>;
+            total: number;
+            page: number;
+            take: number;
+            query: object;
+        }) => void) | undefined;
+        listSuppliersMock.mockResolvedValue({
+            items: [
+                { slug: "sup-a", code: "SUP-A", name: "Supplier A" },
+                { slug: "sup-b", code: "SUP-B", name: "Supplier B" },
+            ],
+            total: 2,
+            page: 1,
+            take: 50,
+            query: {},
+        });
+        listRmMock.mockImplementation((params: { supplier_slug?: string }) => {
+            if (params.supplier_slug === "sup-b") {
+                return new Promise((resolve) => { resolveSupplierB = resolve; });
+            }
+            return Promise.resolve({
+                items: [
+                    { slug: "rm-a", barcode: "RM-A", name: "RM A", unit: "KG" },
+                    { slug: "rm-b", barcode: "RM-B", name: "RM B", unit: "KG" },
+                ],
+                total: 2,
+                page: 1,
+                take: 50,
+                query: params,
+            });
+        });
+        render(<PurchaseOrderEditor />, { wrapper });
+
+        await chooseCombobox(/^supplier$/i, /Supplier A/i);
+        await chooseCombobox(/^rm baris 1$/i, /RM A/i);
+        fireEvent.click(screen.getByRole("button", { name: /tambah baris/i }));
+        await chooseCombobox(/^rm baris 2$/i, /RM B/i);
+        await chooseCombobox(/^supplier$/i, /Supplier B/i);
+
+        await waitFor(() => expect(resolveSupplierB).toBeDefined());
+        fireEvent.click(screen.getByRole("button", { name: "Hapus baris 2" }));
+        resolveSupplierB?.({
+            items: [{ slug: "rm-a", barcode: "RM-A", name: "RM A", unit: "KG" }],
+            total: 1,
+            page: 1,
+            take: 50,
+            query: { supplier_slug: "sup-b" },
+        });
+        await waitFor(() => expect(screen.queryByText(/Tunggu daftar RM supplier selesai dimuat/i)).toBeNull());
+        createDraftMock.mockResolvedValue({ slug: "po-1" });
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Draft" }));
+
+        await waitFor(() => expect(createDraftMock).toHaveBeenCalledTimes(1));
+        expect((createDraftMock.mock.calls[0]![0] as { items: Array<{ rm_slug: string }> }).items).toEqual([
+            expect.objectContaining({ rm_slug: "rm-a" }),
+        ]);
     });
 
     test("does not show the previous supplier RM while the new supplier query is pending", async () => {
@@ -1497,6 +1584,73 @@ describe("PurchaseOrderEditor", () => {
 
         const [, secondBody] = replaceDraftMock.mock.calls[1] as [string, { expected_version: number }];
         expect(secondBody.expected_version).toBe(4);
+    });
+
+    test("ignores a conflict reload completion after the editor unmounts", async () => {
+        const initial: ResponsePurchaseOrderDTO = {
+            slug: "po-edit-unmount",
+            po_number: null,
+            supplier: { slug: "sup-a", code: "SUP-A", name: "Supplier A" },
+            source: "MANUAL",
+            status: "DRAFT",
+            currency: "IDR",
+            exchange_rate: 1,
+            exchange_rate_date: null,
+            version: 3,
+            po_date: new Date("2026-08-11T00:00:00.000Z"),
+            expected_delivery_date: null,
+            notes: null,
+            total_amount: 1000,
+            total_amount_idr: 1000,
+            ordered_by: null,
+            ordered_at: null,
+            cancelled_by: null,
+            cancelled_at: null,
+            created_by: "a@test.local",
+            updated_by: "a@test.local",
+            created_at: new Date("2026-08-11T00:00:00.000Z"),
+            updated_at: new Date("2026-08-11T00:00:00.000Z"),
+            item_count: 1,
+            ordered_qty: 0,
+            net_received_qty: 0,
+            missing_qty: 0,
+            cancelled_qty: 0,
+            open_qty: 0,
+            items: [{
+                slug: "item-1",
+                rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" },
+                ordered_qty: 10,
+                net_received_qty: 0,
+                missing_qty: 0,
+                cancelled_qty: 0,
+                open_qty: 10,
+                manual_qty: 10,
+                unit_price: 1000,
+                line_total: 10000,
+                line_total_idr: 10000,
+                expected_delivery_date: null,
+                estimated_arrival_date: null,
+                notes: null,
+                override_reason: null,
+                allocations: [],
+            }],
+            receipts: [],
+            timeline: [],
+        };
+        const latest = deferred<ResponsePurchaseOrderDTO>();
+        const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+        replaceDraftMock.mockRejectedValueOnce(new ApiClientError(409, "Versi PO sudah berubah"));
+        detailMock.mockReturnValue(latest.promise);
+        const { unmount } = render(<PurchaseOrderEditor initial={initial} />, { wrapper });
+
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Muat Ulang Data" }));
+        unmount();
+        latest.resolve({ ...initial, version: 4 });
+        await latest.promise;
+
+        expect(consoleError).not.toHaveBeenCalled();
+        consoleError.mockRestore();
     });
 
     test("create 400 with a mixed mappable/unmappable issue surfaces both the field error and the global message", async () => {

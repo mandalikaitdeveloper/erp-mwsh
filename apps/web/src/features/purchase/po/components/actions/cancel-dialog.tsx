@@ -117,6 +117,10 @@ export function CancelDialog({
         reloadRequest.current += 1;
     }, [open, po, form]);
 
+    useEffect(() => () => {
+        reloadRequest.current += 1;
+    }, []);
+
     /** Recompute item.cancel_qty as the sum of its allocation + manual buckets. */
     const syncCancelQty = (index: number) => {
         const item = form.getValues(`cancellations.${index}`);
