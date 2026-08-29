@@ -53,14 +53,18 @@ export const listCandidatesForSupplierWhere = async (
         include: {
           unit: true,
           supplier_materials: {
-            where: { is_preferred: true, supplier: { deleted_at: null } },
+            where: {
+              is_preferred: true,
+              supplier: { ...supplierWhere, deleted_at: null },
+            },
+            orderBy: { id: "asc" },
             take: 1,
             select: { supplier: { select: { slug: true, name: true, source: true } } },
           },
         },
       },
     },
-    orderBy: { rm: { name: "asc" } },
+    orderBy: [{ rm: { name: "asc" } }, { rm: { slug: "asc" } }, { id: "asc" }],
     take: MAX_CANDIDATES,
   });
 
