@@ -68,6 +68,16 @@
       "key": "rm_slug",
       "value": "",
       "type": "string"
+    },
+    {
+      "key": "month",
+      "value": "8",
+      "type": "string"
+    },
+    {
+      "key": "year",
+      "value": "2026",
+      "type": "string"
     }
   ],
   "item": [
@@ -5951,6 +5961,46 @@
               "response": []
             },
             {
+              "name": "Candidates — Legacy Combined",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                      "pm.test(\"response contains candidate rows\", () => {",
+                      "  const body = pm.response.json();",
+                      "  pm.expect(body).to.have.property(\"data\");",
+                      "  pm.expect(body.data).to.be.an(\"array\");",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/po/candidates?month={{month}}&year={{year}}",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "app", "purchase", "po", "candidates"],
+                  "query": [
+                    { "key": "month", "value": "{{month}}" },
+                    { "key": "year", "value": "{{year}}" }
+                  ]
+                },
+                "description": "Retained legacy combined RM candidate list. Requires purchase:po:read."
+              },
+              "response": []
+            },
+            {
               "name": "Candidates — Fragrance",
               "request": {
                 "method": "GET",
@@ -6019,6 +6069,42 @@
                   ]
                 },
                 "description": "General IMPORT RM candidate bucket. Requires purchase:candidates:general:read."
+              },
+              "response": []
+            },
+            {
+              "name": "Candidates — Legacy Supplier Compare",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                      "pm.test(\"response contains supplier comparison\", () => {",
+                      "  const body = pm.response.json();",
+                      "  pm.expect(body).to.have.property(\"data\");",
+                      "  pm.expect(body.data).to.have.property(\"suppliers\");",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/po/candidates/{{rm_slug}}/suppliers",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "app", "purchase", "po", "candidates", "{{rm_slug}}", "suppliers"]
+                },
+                "description": "Retained legacy supplier comparison for one RM. Requires purchase:po:read."
               },
               "response": []
             },

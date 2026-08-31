@@ -6,7 +6,7 @@ This doc captures the BE→FE contract. The authoritative Zod schemas live in
 - PO: `@erp/shared/purchase/po/po.schema`
 - Receipt (Plan 2): `@erp/shared/purchase/receipt/receipt.schema`
 - Forecast Work Order list: `@erp/shared/forecast/rm/rm-forecast.schema`
-- Open-by-RM: `ResponsePurchaseOrderOpenByRmSchema` / `ResponsePurchaseOrderOpenByRmDTO` from `@erp/shared/purchase/po/po.schema`
+- Open-by-RM: `ResponsePurchaseOrderOpenByRmSchema` / `ResponsePurchaseOrderOpenByRmDTO` from `@erp/shared/purchase/po/open-by-rm.schema`
 - Candidate bucket: `@erp/shared/purchase/po/candidates.schema` + `@erp/shared/purchase/po/candidates/bucket.schema`
 - Scoped fragrance action: `@erp/shared/purchase/po/candidates/action.schema`; supplier compare response: `@erp/shared/purchase/po/suppliers.schema`
 
@@ -274,12 +274,15 @@ The 201 response is the complete `ResponsePurchaseOrderDTO`, parsed by `Response
 
 The fragrance scoped compare/add path intentionally avoids `purchase:po:read`: a fragrance buyer with fragrance read+create can complete the workflow and receives a non-linked success notification. General compare and generic PO Detail remain legacy surfaces protected by `purchase:po:read`; only holders of that permission can navigate to `/purchase/po/:slug`. Without it, candidate lists remain read-only unless the user has the matching scoped create capability.
 
-### Complete candidate frontend data layer (current code; keep synced)
+### Candidate frontend data layer (current code and replacement contract; keep synced)
 
-These are complete, executable data-layer blocks copied from the named current
-frontend files. General bucket reads use their dedicated endpoints; general and
-legacy supplier compare/add retain the generic PO flow. Fragrance compare/add
-uses only the scoped fragrance endpoints.
+The service, query, read-hook, and scoped-action blocks are executable copies of
+the named current frontend files. The general/legacy replacement block is a
+contract-complete illustration anchored to its exact source file; it makes all
+optional line fields explicit so documentation cannot accidentally endorse a
+lossy generic replacement. General bucket reads use their dedicated endpoints;
+general and legacy supplier compare/add retain the generic PO flow. Fragrance
+compare/add uses only the scoped fragrance endpoints.
 
 Source: `apps/web/src/features/purchase/po/candidates/candidates.service.ts`
 
@@ -477,8 +480,11 @@ mutation invalidates `candidatesKeys.all`; the underlying PO form mutations own
 PO-key invalidation. The scoped fragrance action above never uses that generic
 client composition.
 
-Source: `apps/web/src/features/purchase/po/candidates/use.candidates.ts`
-(complete general/legacy action block and its local types/imports):
+Source of truth: `apps/web/src/features/purchase/po/candidates/use.candidates.ts`.
+The contract-complete block below documents the general/legacy action, including
+the item fields that generic PO replacement must preserve. Existing mapped rows
+retain `expected_delivery_date`, `notes`, and `override_reason`; a newly appended
+candidate initializes those optional values to `null`.
 
 ```ts
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -554,13 +560,25 @@ export function useActionAddRmCandidateToPo() {
                     ordered_qty: isMergeTarget ? item.ordered_qty + input.qty : item.ordered_qty,
                     manual_qty: isMergeTarget ? item.manual_qty + input.qty : item.manual_qty,
                     unit_price: item.unit_price,
+                    expected_delivery_date: item.expected_delivery_date?.toISOString() ?? null,
+                    notes: item.notes,
+                    override_reason: item.override_reason,
                     allocations: item.allocations.map((a) => ({ work_order_id: a.work_order_id, allocated_qty: a.allocated_qty })),
                 };
             };
 
             const items: PurchaseOrderItemInputDTO[] = existingItem
                 ? (detail.items ?? []).map(toRequestItem)
-                : [...(detail.items ?? []).map(toRequestItem), { rm_slug: input.rm_slug, ordered_qty: input.qty, manual_qty: input.qty, unit_price: input.unit_price, allocations: [] }];
+                : [...(detail.items ?? []).map(toRequestItem), {
+                    rm_slug: input.rm_slug,
+                    ordered_qty: input.qty,
+                    manual_qty: input.qty,
+                    unit_price: input.unit_price,
+                    expected_delivery_date: null,
+                    notes: null,
+                    override_reason: null,
+                    allocations: [],
+                }];
 
             return replace.mutateAsync({
                 slug: draftRow.slug,
@@ -628,13 +646,14 @@ Minimal frontend service:
 import {
   ResponsePurchaseOrderOpenByRmSchema,
   type ResponsePurchaseOrderOpenByRmDTO,
-} from "@erp/shared/purchase/po/po.schema";
+} from "@erp/shared/purchase/po/open-by-rm.schema";
 import { apiFetch } from "@/lib/api";
 
+const BASE = "/purchase/po";
+
 export const openByRm = (rmSlug: string): Promise<ResponsePurchaseOrderOpenByRmDTO> =>
-  apiFetch(`/api/app/purchase/po/open/by-rm/${rmSlug}`, {
-    schema: ResponsePurchaseOrderOpenByRmSchema,
-  });
+  apiFetch<ResponsePurchaseOrderOpenByRmDTO>(`${BASE}/open/by-rm/${encodeURIComponent(rmSlug)}`)
+    .then((response) => ResponsePurchaseOrderOpenByRmSchema.parse(response));
 ```
 
 Query ownership:
@@ -649,7 +668,6 @@ export const poQueries = {
   openByRm: (rmSlug: string) => queryOptions({
     queryKey: purchasePoKeys.openByRm(rmSlug),
     queryFn: () => poService.openByRm(rmSlug),
-    enabled: rmSlug.length > 0,
   }),
 };
 ```

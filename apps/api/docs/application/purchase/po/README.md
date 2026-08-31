@@ -28,8 +28,11 @@
 | Fragrance candidates | `GET /purchase/po/candidates/fragrance` | `purchase:candidates:fragrance:read` | 200 |
 | General local candidates | `GET /purchase/po/candidates/general/local` | `purchase:candidates:general:read` | 200 |
 | General import candidates | `GET /purchase/po/candidates/general/import` | `purchase:candidates:general:read` | 200 |
+| Legacy combined supplier compare | `GET /purchase/po/candidates/:rm_slug/suppliers` | `purchase:po:read` | 200 |
 | Scoped fragrance supplier compare | `GET /purchase/po/candidates/fragrance/:rm_slug/suppliers` | `purchase:candidates:fragrance:read` | 200 |
 | Scoped fragrance add to draft | `POST /purchase/po/candidates/fragrance/:rm_slug/add-to-draft` | fragrance read + create | 201 |
+
+All seven candidate endpoints in this inventory are represented under Purchase → PO in the Postman collection.
 
 **Out of scope:** RFQ, AP/payment, tax/discount engine, import/export, legacy migration, purchase matrix, PDF/print.
 
@@ -54,7 +57,7 @@ flowchart LR
 
 ## DTO / Schema (SSOT)
 
-Wire contracts live in `@erp/shared/purchase/po/po.schema.ts` (PO and Open-by-RM) and `@erp/shared/purchase/receipt/receipt.schema.ts` (receipt). `apps/api/src/modules/application/purchase/po/po.schema.ts` only re-exports them. Action bodies are derived with `.pick()`/`.required()` at the route; no `RequestCreate*`/`RequestAmend*` exports.
+Wire contracts live in `@erp/shared/purchase/po/po.schema.ts` (PO), `@erp/shared/purchase/po/open-by-rm.schema.ts` (Open-by-RM), and `@erp/shared/purchase/receipt/receipt.schema.ts` (receipt). `apps/api/src/modules/application/purchase/po/po.schema.ts` only re-exports them. Action bodies are derived with `.pick()`/`.required()` at the route; no `RequestCreate*`/`RequestAmend*` exports.
 
 ### Candidate contract gates and authoritative blocks
 
@@ -276,7 +279,7 @@ Candidate-specific: list/compare/add validation errors are 400. Missing route pe
 
 ```bash
 rtk bun test src/test/purchase/po/po.database.test.ts src/test/purchase/po/po.service.test.ts src/test/purchase/po/po.routes.test.ts
-rtk bun test --cwd apps/api src/test/purchase/po/po.open.service.test.ts src/test/purchase/po/po.routes.test.ts
+rtk bun test --cwd apps/api src/test/purchase/po/open-by-rm/open-by-rm.service.test.ts src/test/purchase/po/po.routes.test.ts
 rtk bun test src/test/forecast/rm/rm-forecast.work-order.service.test.ts src/test/forecast/rm/rm-forecast.routes.test.ts
 rtk bun test --cwd apps/api src/test/purchase/po/candidates/
 rtk bun test --cwd apps/api src/test/purchase/po/candidates/buckets.routes.test.ts src/test/purchase/po/candidates/buckets.invariant.test.ts
