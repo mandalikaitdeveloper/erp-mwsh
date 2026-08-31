@@ -59,6 +59,17 @@ describe("candidates.service", () => {
         expect(apiFetchMock.mock.calls.map(([path]) => path)).not.toContain("/purchase/po");
         expect(apiFetchMock.mock.calls.some(([path]) => String(path).startsWith("/purchase/po/po-"))).toBe(false);
     });
+
+    test("scoped fragrance action rejects a malformed PO response", async () => {
+        apiFetchMock.mockResolvedValueOnce({ slug: "po-a" });
+
+        await expect(candidatesService.addFragranceCandidateToDraft("rm-a", {
+            supplier_slug: "sup-a",
+            qty: 1,
+            unit_price: 1000,
+            currency: "IDR",
+        })).rejects.toThrow();
+    });
 });
 
 describe("bucket candidate services", () => {

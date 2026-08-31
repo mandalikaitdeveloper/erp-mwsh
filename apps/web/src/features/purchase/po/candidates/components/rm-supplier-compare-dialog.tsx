@@ -69,6 +69,7 @@ export function RmSupplierCompareDialog({
 }: RmSupplierCompareDialogProps) {
     const { has } = usePermissions();
     const canCreate = has(createPerm);
+    const canReadPo = has(PERMISSIONS.purchase.poRead);
     const generalSuppliers = useRmCandidateSuppliers(scope === "general" ? rmSlug : null);
     const fragranceSuppliers = useFragranceRmCandidateSuppliers(scope === "fragrance" ? rmSlug : null);
     const { data, isLoading, isError, refetch } = scope === "fragrance" ? fragranceSuppliers : generalSuppliers;
@@ -148,11 +149,11 @@ export function RmSupplierCompareDialog({
                 : await generalAddToPo.mutateAsync(input);
             setNotification({
                 title: "RM ditambahkan ke draft PO",
-                message: (
+                message: canReadPo ? (
                     <Link to="/purchase/po/$slug" params={{ slug: po.slug }} className="underline">
                         Lihat draft {po.po_number ?? po.slug}
                     </Link>
-                ),
+                ) : `Draft ${po.po_number ?? po.slug} berhasil dibuat`,
             });
             onOpenChange(false);
         } catch (error) {

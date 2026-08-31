@@ -11,11 +11,13 @@ vi.mock("@/lib/api", async (importOriginal) => {
 
 import { apiFetch } from "@/lib/api";
 import {
+    useActionAddFragranceRmCandidateToPo,
     useActionAddRmCandidateToPo,
     useRmCandidateSuppliers,
     useRmCandidates,
 } from "@/features/purchase/po/candidates/use.candidates";
 import { candidatesKeys } from "@/features/purchase/po/candidates/candidates.queries";
+import { purchasePoKeys } from "@/features/purchase/po/po.queries";
 import { fullDraftPoFixture } from "@/test/purchase/po/fixtures";
 
 const apiFetchMock = vi.mocked(apiFetch);
@@ -292,5 +294,26 @@ describe("useActionAddRmCandidateToPo", () => {
         const keyRoots = invalidateSpy.mock.calls.map(([opts]) => (opts as { queryKey?: unknown[] }).queryKey?.[0]);
         expect(keyRoots).toContain(candidatesKeys.all[0]);
         expect(qc.getQueryState(candidatesKeys.list({ month: 8, year: 2026 }))?.isInvalidated).toBe(true);
+    });
+});
+
+describe("useActionAddFragranceRmCandidateToPo", () => {
+    test("invalidates candidate and PO roots after the scoped action succeeds", async () => {
+        apiFetchMock.mockResolvedValueOnce(fullDraftPoFixture);
+        const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        const invalidateSpy = vi.spyOn(qc, "invalidateQueries");
+        const qcWrapper = ({ children }: { children: ReactNode }) => (
+            <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+        );
+        const { result } = renderHook(() => useActionAddFragranceRmCandidateToPo(), { wrapper: qcWrapper });
+
+        await result.current.mutateAsync({
+            rmSlug: "rm-a",
+            body: { supplier_slug: "sup-a", qty: 1, unit_price: 1000, currency: "IDR" },
+        });
+
+        const roots = invalidateSpy.mock.calls.map(([options]) => options?.queryKey?.[0]);
+        expect(roots).toContain(candidatesKeys.all[0]);
+        expect(roots).toContain(purchasePoKeys.all[0]);
     });
 });
