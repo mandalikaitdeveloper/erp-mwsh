@@ -301,7 +301,7 @@ erDiagram
 - `PurchaseReceiptItem`: `type`, `qty`, `reversal_of_item_id @unique`, internal `stock_movement_id @unique` (1:1 with `StockMovement`). Public DTOs never expose `stock_movement_id`.
 - `PurchaseDocumentSequence`: composite PK `(document_type, period_key)` for atomic monthly numbering.
 
-Plan 3 Open-by-RM read model uses these relations without adding a table: `RawMaterial -> PurchaseOrderItem -> PurchaseOrder`, `PurchaseOrderItem -> PurchaseReceiptItem`, and `PurchaseOrderItem -> POWorkOrderAllocation -> RMWorkOrder`. The aggregate filters `PurchaseOrder.status IN (ORDERED, PARTIALLY_RECEIVED)` and computes `open_qty = max(ordered_qty - net_received_qty - cancelled_qty, 0)` across all PO months for one RM.
+Plan 3 Open-by-RM read model uses these relations without adding a table: `RawMaterial -> PurchaseOrderItem -> PurchaseOrder`, `PurchaseOrderItem -> PurchaseReceiptItem`, and `PurchaseOrderItem -> POWorkOrderAllocation -> RMWorkOrder`. The aggregate filters `PurchaseOrder.status IN (ORDERED, PARTIALLY_RECEIVED)` and computes `open_qty = max(ordered_qty - cancelled_qty - net_received_qty - net_missing_qty, 0)` across all PO months for one RM.
 
 ### Deletion rules
 
