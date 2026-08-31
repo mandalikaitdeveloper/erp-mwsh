@@ -296,6 +296,21 @@ it("shows inventory + FG list but not stock monitoring for an inventory:fg:read-
         expect(titles.has("Purchase Order")).toBe(false);
     });
 
+    it("shows only general candidate lists for a general-read-only purchaser", () => {
+        const titles = titlesOf(filterSidebarGroups(
+            SIDEBAR_GROUPS,
+            canFrom([PERMISSIONS.purchase.candidatesGeneralRead]),
+        ));
+
+        expect(titles.has("Purchase")).toBe(true);
+        expect(titles.has("RM Perlu Diorder")).toBe(true);
+        expect(titles.has("General Local")).toBe(true);
+        expect(titles.has("General Import")).toBe(true);
+        expect(titles.has("Fragrance")).toBe(false);
+        expect(titles.has("Purchase Draft")).toBe(false);
+        expect(titles.has("Purchase Order")).toBe(false);
+    });
+
     it("hides Purchase navigation for a forecast-only user", () => {
         const can = canFrom([PERMISSIONS.forecastRm.read]);
         const titles = titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, can));

@@ -22,6 +22,7 @@ export type RmCandidatesListProps = {
     refetch: () => void;
     readPerm: PermissionKey;
     createPerm: PermissionKey;
+    detailPerm?: PermissionKey;
 };
 
 export function RmCandidatesList({
@@ -34,6 +35,7 @@ export function RmCandidatesList({
     refetch,
     readPerm,
     createPerm,
+    detailPerm,
 }: RmCandidatesListProps) {
     const { has } = usePermissions();
     const candidates = data ?? [];
@@ -71,14 +73,16 @@ export function RmCandidatesList({
                                         <p className="text-xs text-muted-foreground">{row.rm_code ?? "-"} · {row.approved_qty} {row.uom ?? ""}</p>
                                         {row.supplier_name != null && <p className="text-[10px] text-muted-foreground">{row.supplier_name} · {row.source ?? "-"}</p>}
                                     </div>
-                                    <Button
-                                        variant="outline"
-                                        size="sm"
-                                        aria-label={`Detail ${row.rm_name}`}
-                                        onClick={() => setSelectedRm({ slug: row.rm_slug, qty: row.approved_qty })}
-                                    >
-                                        Detail
-                                    </Button>
+                                    {(detailPerm === undefined || has(detailPerm)) && (
+                                        <Button
+                                            variant="outline"
+                                            size="sm"
+                                            aria-label={`Detail ${row.rm_name}`}
+                                            onClick={() => setSelectedRm({ slug: row.rm_slug, qty: row.approved_qty })}
+                                        >
+                                            Detail
+                                        </Button>
+                                    )}
                                 </div>
                             ))}
                         </div>
