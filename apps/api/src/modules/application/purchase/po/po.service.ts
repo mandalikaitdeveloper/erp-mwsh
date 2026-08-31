@@ -1323,6 +1323,13 @@ async function resolveSupplierMaterialsForDraft(
     return supplierMaterialsByRmId;
 }
 
+async function lockSupplierMaterialClassification(
+    tx: Prisma.TransactionClient,
+): Promise<void> {
+    // ponytail: coarse table lock is the deliberate correctness ceiling; replace with DB-enforced exactly-one preferred + per-RM/advisory locking when contention is measured.
+    await tx.$executeRaw(Prisma.sql`LOCK TABLE supplier_materials IN SHARE MODE`);
+}
+
 async function assertFragranceOnlyDraftWrite(
     tx: Prisma.TransactionClient,
     supplierIsFragrance: boolean,
@@ -1519,6 +1526,7 @@ export const createDraft = async (
         }
         const { rmsBySlug } = await resolveRms(tx, body);
         if (writeAuthorization === "FRAGRANCE_ONLY") {
+            await lockSupplierMaterialClassification(tx);
             await assertFragranceOnlyDraftWrite(
                 tx,
                 lockedSupplier.is_fragrance,
@@ -2128,6 +2136,7 @@ export const replaceDraft = async (
                 throw new NotFoundError("Supplier tidak ditemukan");
             }
             if (writeAuthorization === "FRAGRANCE_ONLY") {
+                await lockSupplierMaterialClassification(tx);
                 const existingItems = await tx.purchaseOrderItem.findMany({
                     where: { po_id: po.id },
                     select: { rm_id: true },

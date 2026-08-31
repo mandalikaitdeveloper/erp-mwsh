@@ -60,6 +60,23 @@ const deferred = (): {
     return { promise, resolve };
 };
 
+async function waitForPreferredClassificationWait(): Promise<void> {
+    for (;;) {
+        const [row] = await prisma.$queryRaw<Array<{ waiting: boolean }>>(Prisma.sql`
+            SELECT EXISTS (
+                SELECT 1
+                FROM pg_stat_activity
+                WHERE pid <> pg_backend_pid()
+                  AND datname = current_database()
+                  AND wait_event_type = 'Lock'
+                  AND query LIKE '%JOIN "supplier_materials" sm%'
+            ) AS waiting
+        `);
+        if (row?.waiting) return;
+        await new Promise<void>((resolve) => setImmediate(resolve));
+    }
+}
+
 async function cleanupPurchaseFixtures() {
     await prisma.supplierMaterial.deleteMany({ where: { raw_material_id: { in: [RM_ID, RM2_ID] } } });
     if (supplierId) {
@@ -117,6 +134,80 @@ beforeEach(async () => {
 afterEach(cleanupPurchaseFixtures);
 
 describe("Purchase Order draft lifecycle", () => {
+    test("blocks a concurrent preferred-supplier classification change during restricted create", async () => {
+        await prisma.supplier.update({
+            where: { id: supplierId },
+            data: { is_fragrance: true },
+        });
+        const generalSupplier = await prisma.supplier.create({
+            data: {
+                code: "PO-SVC-GENERAL",
+                slug: "po-svc-general",
+                name: "PO Service General Supplier",
+                source: "LOCAL",
+                currency: "IDR",
+                is_fragrance: false,
+                updated_by: ACTOR,
+            },
+        });
+        alternateSupplierId = generalSupplier.id;
+        const generalMaterial = await prisma.supplierMaterial.create({
+            data: {
+                supplier_id: generalSupplier.id,
+                raw_material_id: RM_ID,
+                unit_price: 1000,
+                min_buy: 1,
+                lead_time: 7,
+                is_preferred: false,
+            },
+        });
+        const preferredMaterial = await prisma.supplierMaterial.findUniqueOrThrow({
+            where: {
+                supplier_id_raw_material_id: {
+                    supplier_id: supplierId,
+                    raw_material_id: RM_ID,
+                },
+            },
+        });
+        const preferredLockAcquired = deferred();
+        const releasePreferredLock = deferred();
+        const holder = prisma.$transaction(async (tx) => {
+            await tx.$queryRaw(Prisma.sql`
+                SELECT id FROM "supplier_materials" WHERE id = ${preferredMaterial.id} FOR UPDATE
+            `);
+            preferredLockAcquired.resolve();
+            await releasePreferredLock.promise;
+        });
+        await preferredLockAcquired.promise;
+
+        const createPromise = createDraft({
+            supplier_slug: "po-svc-supplier",
+            po_date: new Date("2026-08-11T00:00:00.000Z"),
+            items: [{
+                rm_slug: RM_SLUG,
+                ordered_qty: 10,
+                manual_qty: 10,
+                unit_price: 1000,
+                allocations: [],
+            }],
+        }, ACTOR, "FRAGRANCE_ONLY");
+        await waitForPreferredClassificationWait();
+
+        try {
+            await expect(prisma.$transaction(async (tx) => {
+                await tx.$executeRaw(Prisma.sql`SET LOCAL lock_timeout = '100ms'`);
+                await tx.supplierMaterial.update({
+                    where: { id: generalMaterial.id },
+                    data: { is_preferred: true },
+                });
+            })).rejects.toThrow("lock timeout");
+        } finally {
+            releasePreferredLock.resolve();
+            await holder;
+        }
+        await expect(createPromise).resolves.toMatchObject({ status: "DRAFT" });
+    });
+
     test("uses the supplier state read after acquiring the transaction lock", async () => {
         const supplierLockAcquired = deferred();
         const releaseSupplierLock = deferred();
