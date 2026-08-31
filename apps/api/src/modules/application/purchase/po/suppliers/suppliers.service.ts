@@ -1,3 +1,4 @@
+import type { Prisma } from "@prisma/client";
 import prisma from "../../../../../config/prisma.js";
 import { NotFoundError } from "../../../../../lib/errors.js";
 import {
@@ -7,8 +8,11 @@ import {
 
 const MAX_SUPPLIER_COMPARISONS = 500; // ponytail: fixed capacity; add pagination when an RM has more than one comparison view.
 
-export const listSuppliersForRm = async (rmSlug: string): Promise<ResponsePurchaseRmSupplierCompareDTO> => {
-  const rm = await prisma.rawMaterial.findFirst({
+export const listSuppliersForRmWithClient = async (
+  client: Prisma.TransactionClient | typeof prisma,
+  rmSlug: string,
+): Promise<ResponsePurchaseRmSupplierCompareDTO> => {
+  const rm = await client.rawMaterial.findFirst({
     where: { slug: rmSlug, deleted_at: null },
     include: {
       unit: true,
@@ -54,3 +58,6 @@ export const listSuppliersForRm = async (rmSlug: string): Promise<ResponsePurcha
     suppliers,
   });
 };
+
+export const listSuppliersForRm = (rmSlug: string): Promise<ResponsePurchaseRmSupplierCompareDTO> =>
+  listSuppliersForRmWithClient(prisma, rmSlug);

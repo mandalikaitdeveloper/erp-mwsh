@@ -1502,6 +1502,9 @@ export const createDraft = async (
             }
             throw new NotFoundError("Supplier tidak ditemukan");
         }
+        if (writeAuthorization === "FRAGRANCE_ONLY" && !lockedSupplier.is_fragrance) {
+            throw new ForbiddenError("Purchase Order draft write is not permitted");
+        }
         assertDraftWriteAuthorization(
             writeAuthorization,
             fragranceByRmId,
@@ -2108,6 +2111,9 @@ export const replaceDraft = async (
                     throw new ForbiddenError("Purchase Order draft write is not permitted");
                 }
                 throw new NotFoundError("Supplier tidak ditemukan");
+            }
+            if (writeAuthorization === "FRAGRANCE_ONLY" && !lockedSupplier.is_fragrance) {
+                throw new ForbiddenError("Purchase Order draft write is not permitted");
             }
             assertDraftWriteAuthorization(writeAuthorization, fragranceByRmId, existingItems.map((item) => item.rm_id));
             if (body.supplier_slug !== lockedSupplier.slug) {
