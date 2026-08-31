@@ -640,6 +640,8 @@ Field ownership:
 
 `net_missing_qty` is an internal receipt-history aggregation (`RECEIPT missing_qty` minus `REVERSAL missing_qty`) used in this calculation; it is not separately exposed in the public response schema.
 
+The top-level quantity fields aggregate all eligible open lines. `lines[]` is capped at 500 ordered detail rows; do not recompute or replace top-level totals from this payload when the cap is reached.
+
 The endpoint includes all PO months; Bulan PO is `po_date`, not receipt date. `DRAFT`, `RECEIVED`, and `CANCELLED` documents are excluded.
 
 Current frontend service (`apps/web/src/features/purchase/po/po.service.ts`):

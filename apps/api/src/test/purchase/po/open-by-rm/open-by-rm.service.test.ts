@@ -363,7 +363,7 @@ afterEach(async () => {
 });
 
 describe("Purchase Open PO by RM", () => {
-    test("limits open PO lines to the module capacity", async () => {
+    test("caps detail lines but aggregates every eligible open PO line", async () => {
         const fixture = await seedOpenPoState();
         const supplier = await prisma.supplier.findFirstOrThrow({ where: { slug: "supplier-a" } });
         const rows = Array.from({ length: 501 }, (_, index) => ({
@@ -395,7 +395,63 @@ describe("Purchase Open PO by RM", () => {
             })),
         });
 
-        expect((await getOpenByRm("rm-plan3-open")).lines).toHaveLength(500);
+        const tailPo = pos.find((po) => po.slug === "po-plan3-cap-500");
+        if (!tailPo) throw new Error("Tail PO fixture was not created");
+        const tailItem = await prisma.purchaseOrderItem.findFirstOrThrow({
+            where: { po_id: tailPo.id },
+            select: { id: true },
+        });
+        await prisma.purchaseOrderItem.update({
+            where: { id: tailItem.id },
+            data: {
+                ordered_qty: new Prisma.Decimal(10),
+                manual_qty: new Prisma.Decimal(10),
+                cancelled_qty: new Prisma.Decimal(2),
+            },
+        });
+        const movement = await createMovement(
+            fixture.rm_id,
+            fixture.warehouse_id,
+            new Date("2026-08-21T00:00:00.000Z"),
+            "IN",
+        );
+        const receipt = await prisma.purchaseReceipt.create({
+            data: {
+                slug: `${PREFIX}tail-receipt-${tag}`,
+                receipt_number: `${PREFIX}TAIL-${tag}`,
+                po_id: tailPo.id,
+                warehouse_id: fixture.warehouse_id,
+                type: "RECEIPT",
+                receipt_date: new Date("2026-08-21T00:00:00.000Z"),
+                idempotency_key: crypto.randomUUID(),
+                request_hash: "a".repeat(64),
+                po_version: 1,
+                created_by: ACTOR,
+            },
+        });
+        await prisma.purchaseReceiptItem.create({
+            data: {
+                slug: `${PREFIX}tail-receipt-item-${tag}`,
+                receipt_id: receipt.id,
+                po_item_id: tailItem.id,
+                type: "RECEIPT",
+                qty: new Prisma.Decimal(3),
+                missing_qty: new Prisma.Decimal(0),
+                stock_movement_id: movement.id,
+                created_by: ACTOR,
+            },
+        });
+
+        const result = await getOpenByRm("rm-plan3-open");
+
+        expect(result.lines).toHaveLength(500);
+        expect(result.lines.map((line) => line.po_slug)).not.toContain(tailPo.slug);
+        expect(result).toMatchObject({
+            ordered_qty: 685,
+            net_received_qty: 53,
+            cancelled_qty: 12,
+            open_qty: 620,
+        });
     });
 
     test("aggregates active open PO lines for one RM with source-line breakdown", async () => {
