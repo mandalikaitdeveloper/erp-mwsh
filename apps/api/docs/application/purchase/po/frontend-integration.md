@@ -640,37 +640,63 @@ Field ownership:
 
 The endpoint includes all PO months; Bulan PO is `po_date`, not receipt date. `DRAFT`, `RECEIVED`, and `CANCELLED` documents are excluded.
 
-Minimal frontend service:
+Current frontend service (`apps/web/src/features/purchase/po/po.service.ts`):
 
 ```ts
-import {
-  ResponsePurchaseOrderOpenByRmSchema,
-  type ResponsePurchaseOrderOpenByRmDTO,
-} from "@erp/shared/purchase/po/open-by-rm.schema";
 import { apiFetch } from "@/lib/api";
+import {
+    ResponsePurchaseOrderOpenByRmSchema,
+    type ResponsePurchaseOrderOpenByRmDTO,
+} from "@erp/shared/purchase/po/open-by-rm.schema";
 
 const BASE = "/purchase/po";
 
 export const openByRm = (rmSlug: string): Promise<ResponsePurchaseOrderOpenByRmDTO> =>
-  apiFetch<ResponsePurchaseOrderOpenByRmDTO>(`${BASE}/open/by-rm/${encodeURIComponent(rmSlug)}`)
-    .then((response) => ResponsePurchaseOrderOpenByRmSchema.parse(response));
+    apiFetch<ResponsePurchaseOrderOpenByRmDTO>(`${BASE}/open/by-rm/${encodeURIComponent(rmSlug)}`)
+        .then((response) => ResponsePurchaseOrderOpenByRmSchema.parse(response));
 ```
 
-Query ownership:
+Current query-options factory (`apps/web/src/features/purchase/po/po.queries.ts`):
 
 ```ts
+import { keepPreviousData, queryOptions } from "@tanstack/react-query";
+import type { ResponsePurchaseOrderOpenByRmDTO } from "@erp/shared/purchase/po/open-by-rm.schema";
+import * as poService from "./po.service";
+
 export const purchasePoKeys = {
-  all: ["purchase-po"] as const,
-  openByRm: (rmSlug: string) => [...purchasePoKeys.all, "open-by-rm", rmSlug] as const,
+    all: ["purchase-po"] as const,
+    openByRm: (rmSlug: string) => [...purchasePoKeys.all, "open-by-rm", rmSlug] as const,
 };
 
 export const poQueries = {
-  openByRm: (rmSlug: string) => queryOptions({
-    queryKey: purchasePoKeys.openByRm(rmSlug),
-    queryFn: () => poService.openByRm(rmSlug),
-  }),
+    openByRm: (rmSlug: string) =>
+        queryOptions({
+            queryKey: purchasePoKeys.openByRm(rmSlug),
+            queryFn: () => poService.openByRm(rmSlug),
+        }),
 };
+
+export type PurchasePoOpenByRmData = ResponsePurchaseOrderOpenByRmDTO;
 ```
+
+Current hook (`apps/web/src/features/purchase/po/use.po.ts`):
+
+```ts
+import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { ResponsePurchaseOrderOpenByRmDTO } from "@erp/shared/purchase/po/open-by-rm.schema";
+import { poQueries, purchasePoKeys } from "./po.queries";
+
+/** Open-by-RM aggregate, disabled unless the RM is seeded. */
+export function usePurchaseOpenByRm(rmSlug: string | null) {
+    const options = poQueries.openByRm(rmSlug ?? "");
+    return useQuery({
+        queryKey: options.queryKey,
+        queryFn: rmSlug === null ? skipToken : options.queryFn,
+    });
+}
+```
+
+Real HTTP response-parse evidence is `test("Open-by-RM requires purchase:po:read and returns schema-valid data")` in `apps/api/src/test/purchase/po/po.routes.test.ts`. It requests `GET /api/app/purchase/po/open/by-rm/${rmSlug}` and validates the real `await ok.json()` envelope with `z.object({ data: ResponsePurchaseOrderOpenByRmSchema }).safeParse(...)`. Backend service coverage is `apps/api/src/test/purchase/po/open-by-rm/open-by-rm.service.test.ts`.
 
 ## Cache Invalidation
 

@@ -207,16 +207,45 @@ Top-level scoped-add response fields are exact `ResponsePurchaseOrderSchema` fie
 Open-by-RM response uses `ResponsePurchaseOrderOpenByRmSchema` / `ResponsePurchaseOrderOpenByRmDTO`:
 
 ```ts
+import { z } from "zod";
+import { zDate } from "../../lib/boundary.js";
+
+export const ParamPurchaseOrderOpenByRmSchema = z.object({
+  rm_slug: z.string().trim().min(1).max(255),
+});
+export type ParamPurchaseOrderOpenByRmDTO = z.infer<
+  typeof ParamPurchaseOrderOpenByRmSchema
+>;
+
 export const ResponsePurchaseOrderOpenByRmSchema = z.object({
   rm: z.object({
-    slug: z.string(), code: z.string().nullable(), name: z.string(), uom: z.string().nullable(),
+    slug: z.string(),
+    code: z.string().nullable(),
+    name: z.string(),
+    uom: z.string().nullable(),
   }),
   ordered_qty: z.number().nonnegative(),
   net_received_qty: z.number().nonnegative(),
   cancelled_qty: z.number().nonnegative(),
   open_qty: z.number().nonnegative(),
-  lines: z.array(ResponsePurchaseOrderOpenByRmLineSchema),
+  lines: z.array(
+    z.object({
+      po_slug: z.string(),
+      po_number: z.string(),
+      po_date: zDate,
+      status: z.enum(["ORDERED", "PARTIALLY_RECEIVED"]),
+      supplier: z.object({ slug: z.string(), name: z.string() }),
+      ordered_qty: z.number().positive(),
+      net_received_qty: z.number().nonnegative(),
+      cancelled_qty: z.number().nonnegative(),
+      open_qty: z.number().positive(),
+      uom: z.string().nullable(),
+    }),
+  ),
 });
+export type ResponsePurchaseOrderOpenByRmDTO = z.infer<
+  typeof ResponsePurchaseOrderOpenByRmSchema
+>;
 ```
 
 Open PO formula: `open_qty = max(ordered_qty - net_received_qty - cancelled_qty, 0)`. Reversal receipt items subtract from `net_received_qty`; over-receipt never makes Open PO negative. Bulan PO is `PurchaseOrder.po_date` month/year, not receipt month.
@@ -286,6 +315,8 @@ rtk bun test --cwd apps/api src/test/purchase/po/candidates/buckets.routes.test.
 ```
 
 Candidate tests live at `apps/api/src/test/purchase/po/candidates/`: legacy service/routes, one service suite per bucket, bucket invariant, and scoped route/auth/concurrency coverage. Shared contract tests are `packages/shared/src/purchase/po/candidates/bucket.schema.test.ts` and `action.schema.test.ts`; frontend candidate tests are under `apps/web/src/test/purchase/po/candidates/`. Real PostgreSQL runs via `src/test/preload.ts`; run backend suites sequentially (shared test DB).
+
+Open-by-RM HTTP response parsing is exercised by `test("Open-by-RM requires purchase:po:read and returns schema-valid data")` in `apps/api/src/test/purchase/po/po.routes.test.ts`: it requests `GET /api/app/purchase/po/open/by-rm/${rmSlug}` and parses the real `await ok.json()` envelope with `z.object({ data: ResponsePurchaseOrderOpenByRmSchema }).safeParse(...)`. Its service coverage lives at `apps/api/src/test/purchase/po/open-by-rm/open-by-rm.service.test.ts`.
 
 ## Add-feature Checklist
 
