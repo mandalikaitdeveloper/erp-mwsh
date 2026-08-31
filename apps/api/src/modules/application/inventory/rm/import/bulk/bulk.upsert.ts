@@ -12,6 +12,34 @@ export function chunkArray<T>(arr: T[], size: number): T[][] {
 
 type UpsertedRM = { id: string; barcode: string; op: "insert" | "update" };
 
+type BulkDbClient = PrismaClient | Prisma.TransactionClient;
+
+async function lockRawMaterials(db: BulkDbClient, rmIds: readonly string[]): Promise<void> {
+    const sortedIds = [...new Set(rmIds)].sort();
+    if (sortedIds.length === 0) return;
+    await db.$queryRaw<Array<{ id: string }>>`
+        SELECT id FROM raw_materials
+        WHERE id IN (${Prisma.join(sortedIds)})
+        ORDER BY id
+        FOR UPDATE
+    `;
+}
+
+async function lockSupplierMaterialPhase(db: BulkDbClient, rmIds: readonly string[]): Promise<void> {
+    const sortedIds = [...new Set(rmIds)].sort();
+    if (sortedIds.length === 0) return;
+
+    // WHY: PO locks every RM first and then every SupplierMaterial in this exact
+    // order; imports must use the same protocol or reverse input can deadlock it.
+    await lockRawMaterials(db, sortedIds);
+    await db.$queryRaw<Array<{ id: number }>>`
+        SELECT id FROM supplier_materials
+        WHERE raw_material_id IN (${Prisma.join(sortedIds)})
+        ORDER BY raw_material_id, id
+        FOR UPDATE
+    `;
+}
+
 export type BulkUpsertRMResult = {
     upserted:      UpsertedRM[];
     skipped:       number;
@@ -36,15 +64,29 @@ export async function bulkUpsertRawMaterials(
     const chunkWarnings: string[]     = [];
     let restored = 0;
 
+    const phaseUExisting = mode === "update" && slugRows.length > 0
+        ? await db.$queryRaw<Array<{ id: string; slug: string; deleted_at: Date | null }>>`
+            SELECT id, slug, deleted_at FROM raw_materials
+            WHERE slug IN (${Prisma.join(slugRows.map((r) => r.slug!))})
+        `
+        : [];
+    const phaseIExisting = barcodeRows.length > 0
+        ? await db.$queryRaw<Array<{ id: string; barcode: string; deleted_at: Date | null }>>`
+            SELECT id, barcode, deleted_at FROM raw_materials
+            WHERE barcode IN (${Prisma.join(barcodeRows.map((r) => r.barcode))})
+        `
+        : [];
+
+    // Lock all existing affected RMs once, globally sorted, before either
+    // multi-row UPDATE or ON CONFLICT update can mutate them. New RMs have no
+    // row to lock yet and are locked after INSERT by the SupplierMaterial phase.
+    await lockRawMaterials(db, [
+        ...phaseUExisting.map((row) => row.id),
+        ...phaseIExisting.map((row) => row.id),
+    ]);
+
     // ── Phase U — rows with slug; mode=update only ───────────────────────────
     if (mode === "update" && slugRows.length > 0) {
-        const slugs = slugRows.map((r) => r.slug!);
-
-        // Pre-select to detect restores (inside same tx = consistent read)
-        const phaseUExisting = await db.$queryRaw<Array<{ slug: string; deleted_at: Date | null }>>`
-            SELECT slug, deleted_at FROM raw_materials
-            WHERE slug IN (${Prisma.join(slugs)})
-        `;
         const phaseUDeletedSet = new Set(
             phaseUExisting.filter((r) => r.deleted_at !== null).map((r) => r.slug),
         );
@@ -93,15 +135,6 @@ export async function bulkUpsertRawMaterials(
 
     // ── Phase I — rows without slug ───────────────────────────────────────────
     if (barcodeRows.length > 0) {
-        const phaseIBarcodes = barcodeRows.map((r) => r.barcode);
-
-        // Pre-select for accurate created/updated/restored classification
-        const phaseIExisting = await db.$queryRaw<
-            Array<{ barcode: string; deleted_at: Date | null }>
-        >`
-            SELECT barcode, deleted_at FROM raw_materials
-            WHERE barcode IN (${Prisma.join(phaseIBarcodes)})
-        `;
         const phaseIExistingMap = new Map(
             phaseIExisting.map((r) => [r.barcode, r.deleted_at]),
         );
@@ -202,7 +235,9 @@ export async function bulkUpsertSupplierMaterials(
 
     if (withSupplier.length === 0) return;
 
-    const rmIds = withSupplier.map((u) => u.id);
+    const rmIds = [...new Set(withSupplier.map((u) => u.id))].sort();
+
+    await lockSupplierMaterialPhase(db, rmIds);
 
     // Reset is_preferred for all supplier materials of these RMs
     await db.$executeRaw`

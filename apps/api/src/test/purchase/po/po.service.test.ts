@@ -16,6 +16,11 @@ import {
     replaceDraft,
 } from "../../../modules/application/purchase/po/po.service.js";
 import * as receiptService from "../../../modules/application/purchase/po/receipt/receipt.service.js";
+import {
+    bulkUpsertRawMaterials,
+    bulkUpsertSupplierMaterials,
+} from "../../../modules/application/inventory/rm/import/bulk/bulk.upsert.js";
+import type { RMImportPreviewRow } from "../../../modules/application/inventory/rm/import/import.schema.js";
 
 describe("Purchase domain invariants", () => {
     test("derives source and lifecycle status", () => {
@@ -73,6 +78,40 @@ const expectStillPending = async (promise: Promise<unknown>): Promise<void> => {
         new Promise<"pending">((resolve) => setTimeout(() => resolve("pending"), 50)),
     ]);
     expect(state).toBe("pending");
+};
+
+const waitForAdvisoryLockWaiter = async (client: Client, lockKey: number): Promise<void> => {
+    await withTimeout((async () => {
+        while (true) {
+            const result = await client.query<{ waiting: boolean }>(
+                `SELECT EXISTS (
+                    SELECT 1 FROM pg_locks
+                    WHERE locktype = 'advisory'
+                      AND classid = 0
+                      AND objid = $1
+                      AND granted = false
+                ) AS waiting`,
+                [lockKey],
+            );
+            if (result.rows[0]?.waiting) return;
+            await Bun.sleep(10);
+        }
+    })());
+};
+
+const waitForNonAdvisoryLockWaiter = async (client: Client): Promise<void> => {
+    await withTimeout((async () => {
+        while (true) {
+            const result = await client.query<{ waiting: boolean }>(
+                `SELECT EXISTS (
+                    SELECT 1 FROM pg_locks
+                    WHERE locktype <> 'advisory' AND granted = false
+                ) AS waiting`,
+            );
+            if (result.rows[0]?.waiting) return;
+            await Bun.sleep(10);
+        }
+    })());
 };
 
 const withRowLock = async (
@@ -217,7 +256,7 @@ describe("Purchase Order draft lifecycle", () => {
         expect(await prisma.supplierMaterial.findUniqueOrThrow({ where: { id: generalMaterial.id } })).toMatchObject({ is_preferred: true });
     });
 
-    test("two restricted master-price writes complete without deadlock", async () => {
+    test("two restricted master-price writes on the same relation serialize without deadlock", async () => {
         await expect(withTimeout(Promise.all([
             createDraft({
                 supplier_slug: "po-svc-supplier",
@@ -227,9 +266,103 @@ describe("Purchase Order draft lifecycle", () => {
             createDraft({
                 supplier_slug: "po-svc-supplier",
                 po_date: new Date("2026-09-11T00:00:00.000Z"),
-                items: [{ rm_slug: RM2_SLUG, ordered_qty: 10, manual_qty: 10, unit_price: 1600, override_reason: "Harga baru dua", sync_master_price: true, allocations: [] }],
+                items: [{ rm_slug: RM_SLUG, ordered_qty: 10, manual_qty: 10, unit_price: 1600, override_reason: "Harga baru dua", sync_master_price: true, allocations: [] }],
             }, ACTOR, "GENERAL_ONLY"),
         ]))).resolves.toHaveLength(2);
+    });
+
+    test("RM bulk upsert and reverse-order multi-RM PO complete without deadlock", async () => {
+        const advisoryLockKey = 710_042;
+        const blocker = new Client({ connectionString: process.env.DATABASE_URL });
+        await blocker.connect();
+        await blocker.query("SELECT pg_advisory_lock($1)", [advisoryLockKey]);
+        await prisma.$executeRaw(Prisma.sql`
+            CREATE OR REPLACE FUNCTION test_pause_rm_bulk_update() RETURNS trigger
+            LANGUAGE plpgsql AS $$
+            BEGIN
+                IF OLD.id = 'rm-po-service-002' THEN
+                    PERFORM pg_advisory_xact_lock(710042);
+                END IF;
+                RETURN NEW;
+            END;
+            $$;
+            CREATE TRIGGER test_pause_rm_bulk_update_trigger
+            BEFORE UPDATE ON "raw_materials"
+            FOR EACH ROW EXECUTE FUNCTION test_pause_rm_bulk_update();
+        `);
+
+        const importRows: RMImportPreviewRow[] = [
+            { slug: RM2_SLUG, barcode: "RM-PO-SVC-2", name: "Imported RM 2", category: "Import Category", unit: "KG", min_buy: 1, min_stock: 2, lead_time: 8, supplier: "PO-SVC-SUP", price: 1700, is_others: false, z_value: undefined, errors: [], warnings: [] },
+            { slug: RM_SLUG, barcode: "RM-PO-SVC", name: "Imported RM 1", category: "Import Category", unit: "KG", min_buy: 1, min_stock: 2, lead_time: 8, supplier: "PO-SVC-SUP", price: 1800, is_others: false, z_value: undefined, errors: [], warnings: [] },
+        ];
+
+        try {
+            const importPromise = prisma.$transaction(async (tx) => {
+                const result = await bulkUpsertRawMaterials(tx, importRows, "update", {}, {}, ACTOR);
+                await bulkUpsertSupplierMaterials(tx, result.upserted, importRows, { "PO-SVC-SUP": supplierId });
+                return result;
+            }, { maxWait: 5_000, timeout: 10_000 });
+            await waitForAdvisoryLockWaiter(blocker, advisoryLockKey);
+
+            const poPromise = createDraft({
+                supplier_slug: "po-svc-supplier",
+                po_date: new Date("2026-08-11T00:00:00.000Z"),
+                items: [
+                    { rm_slug: RM_SLUG, ordered_qty: 10, manual_qty: 10, unit_price: 1500, override_reason: "PO RM satu", sync_master_price: true, allocations: [] },
+                    { rm_slug: RM2_SLUG, ordered_qty: 10, manual_qty: 10, unit_price: 1600, override_reason: "PO RM dua", sync_master_price: true, allocations: [] },
+                ],
+            }, ACTOR, "GENERAL_ONLY");
+            await waitForNonAdvisoryLockWaiter(blocker);
+            await blocker.query("SELECT pg_advisory_unlock($1)", [advisoryLockKey]);
+
+            const [importResult, po] = await withTimeout(Promise.all([importPromise, poPromise]), 10_000);
+            expect(importResult.upserted).toHaveLength(2);
+            expect(po.items).toHaveLength(2);
+            const materials = await prisma.supplierMaterial.findMany({
+                where: { supplier_id: supplierId, raw_material_id: { in: [RM_ID, RM2_ID] } },
+                orderBy: { raw_material_id: "asc" },
+            });
+            expect(materials.map((material) => Number(material.unit_price))).toEqual([1500, 1600]);
+            expect((await prisma.rawMaterial.findUniqueOrThrow({ where: { id: RM_ID } })).name).toBe("Imported RM 1");
+            expect((await prisma.rawMaterial.findUniqueOrThrow({ where: { id: RM2_ID } })).name).toBe("Imported RM 2");
+        } finally {
+            await blocker.query("SELECT pg_advisory_unlock_all()");
+            await blocker.end();
+            await prisma.$executeRaw(Prisma.sql`
+                DROP TRIGGER IF EXISTS test_pause_rm_bulk_update_trigger ON "raw_materials";
+                DROP FUNCTION IF EXISTS test_pause_rm_bulk_update();
+            `);
+        }
+    });
+
+    test("supplier-material bulk phase waits for the sorted RM lock before mutation", async () => {
+        const rmLockAcquired = deferred();
+        const releaseRmLock = deferred();
+        const holder = withRowLock({
+            text: "SELECT id FROM raw_materials WHERE id = $1 FOR UPDATE",
+            values: [RM_ID],
+        }, async () => {
+            rmLockAcquired.resolve();
+            await releaseRmLock.promise;
+        });
+        await rmLockAcquired.promise;
+
+        const importMutation = prisma.$transaction((tx) => bulkUpsertSupplierMaterials(
+            tx,
+            [
+                { id: RM2_ID, barcode: "RM-PO-SVC-2", op: "update" },
+                { id: RM_ID, barcode: "RM-PO-SVC", op: "update" },
+            ],
+            [
+                { slug: RM2_SLUG, barcode: "RM-PO-SVC-2", name: "RM 2", category: "", unit: "", min_buy: 1, min_stock: 1, lead_time: 7, supplier: "PO-SVC-SUP", price: 1600, is_others: false, z_value: undefined, errors: [], warnings: [] },
+                { slug: RM_SLUG, barcode: "RM-PO-SVC", name: "RM 1", category: "", unit: "", min_buy: 1, min_stock: 1, lead_time: 7, supplier: "PO-SVC-SUP", price: 1500, is_others: false, z_value: undefined, errors: [], warnings: [] },
+            ],
+            { "PO-SVC-SUP": supplierId },
+        ));
+        await expectStillPending(importMutation);
+        releaseRmLock.resolve();
+        await holder;
+        await expect(withTimeout(importMutation)).resolves.toBeUndefined();
     });
 
     test("replace and preferred-supplier mutation serialize without deadlock", async () => {
