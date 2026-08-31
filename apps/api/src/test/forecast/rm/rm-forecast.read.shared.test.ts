@@ -69,7 +69,12 @@ const cleanup = async (): Promise<void> => {
 afterEach(cleanup);
 beforeEach(cleanup);
 
-export const seedOpenForecast = async (): Promise<{ rmA: string; rmB: string }> => {    const unit = await prisma.unit.create({ data: { slug: `${OPEN_PREFIX}UNIT`.toLowerCase(), name: "KG" } });
+export const seedOpenForecast = async (
+    options: { withMissingReversal?: boolean } = {},
+): Promise<{ rmA: string; rmB: string }> => {
+    const unit = await prisma.unit.create({
+        data: { slug: `${OPEN_PREFIX}UNIT`.toLowerCase(), name: "KG" },
+    });
     const rmA = await prisma.rawMaterial.create({
         data: {
             id: "rm-open-a",
@@ -139,7 +144,14 @@ export const seedOpenForecast = async (): Promise<{ rmA: string; rmB: string }> 
         return po;
     };
 
-    const seedReceipt = async (poId: string, poItemId: string, qty: number, date: Date) => {
+    const seedReceipt = async (
+        poId: string,
+        poItemId: string,
+        qty: number,
+        date: Date,
+        input: { missingQty?: number; type?: "RECEIPT" | "REVERSAL"; reversalOfItemId?: string } = {},
+    ) => {
+        const type = input.type ?? "RECEIPT";
         const movement = await prisma.stockMovement.create({
             data: {
                 entity_type: "RM",
@@ -160,7 +172,7 @@ export const seedOpenForecast = async (): Promise<{ rmA: string; rmB: string }> 
                 receipt_number: `${OPEN_PREFIX}RCV-${crypto.randomUUID().slice(0, 8)}`,
                 po_id: poId,
                 warehouse_id: warehouse.id,
-                type: "RECEIPT",
+                type,
                 receipt_date: date,
                 idempotency_key: crypto.randomUUID(),
                 request_hash: "b".repeat(64),
@@ -168,13 +180,15 @@ export const seedOpenForecast = async (): Promise<{ rmA: string; rmB: string }> 
                 created_by: ACTOR,
             },
         });
-        await prisma.purchaseReceiptItem.create({
+        return prisma.purchaseReceiptItem.create({
             data: {
                 slug: `${OPEN_PREFIX}rcv-item-${crypto.randomUUID()}`,
                 receipt_id: receipt.id,
                 po_item_id: poItemId,
-                type: "RECEIPT",
+                type,
                 qty: new Prisma.Decimal(qty),
+                missing_qty: new Prisma.Decimal(input.missingQty ?? 0),
+                reversal_of_item_id: input.reversalOfItemId ?? null,
                 stock_movement_id: movement.id,
                 created_by: ACTOR,
             },
@@ -190,6 +204,22 @@ export const seedOpenForecast = async (): Promise<{ rmA: string; rmB: string }> 
         poDate: new Date("2026-07-01T00:00:00.000Z"),
     });
     await seedReceipt(poA.id, poA.items[0]!.id, 20, new Date("2026-07-10T00:00:00.000Z"));
+    if (options.withMissingReversal) {
+        const missingReceipt = await seedReceipt(
+            poA.id,
+            poA.items[0]!.id,
+            0,
+            new Date("2026-08-11T00:00:00.000Z"),
+            { missingQty: 20 },
+        );
+        await seedReceipt(
+            poA.id,
+            poA.items[0]!.id,
+            0,
+            new Date("2026-08-12T00:00:00.000Z"),
+            { type: "REVERSAL", missingQty: 5, reversalOfItemId: missingReceipt.id },
+        );
+    }
 
     // RM B: 50 - 15 received = 35 open.
     const poB = await seedPo(rmB.id, {
@@ -295,5 +325,26 @@ describe("Forecast RM Open PO batched read", () => {
         expect(result.recommendation_quantity).toBe(
             Math.max(0, result.total_need - result.net_stock - 90),
         );
+    });
+
+    test("nets receipt missing quantities and reversals into Open PO availability", async () => {
+        const { rmA } = await seedOpenForecast({ withMissingReversal: true });
+        await prisma.rMForecast.update({
+            where: { rm_id_month_year: { rm_id: rmA, month: ANCHOR.month, year: ANCHOR.year } },
+            data: { base_forecast: 100, final_forecast: 100 },
+        });
+
+        const result = await getForecastRmDetail(
+            prisma,
+            "rm-open-a",
+            ANCHOR.month,
+            ANCHOR.year,
+        );
+
+        expect(rmA).toBe("rm-open-a");
+        // 100 - 10 cancelled - 20 received - (20 missing - 5 reversed) + 20 old PO.
+        expect(result.open_po_quantity).toBe(75);
+        expect(result.available_stock).toBe(75);
+        expect(result.recommendation_quantity).toBe(25);
     });
 });
