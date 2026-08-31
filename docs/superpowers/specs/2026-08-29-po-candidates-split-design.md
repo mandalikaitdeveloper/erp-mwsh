@@ -2,8 +2,8 @@
 
 **Date:** 2026-08-29
 **Branch:** `feature/po-fragrance-split`
-**Status:** Approved for planning
-**Scope:** Memecah sub-fitur "candidates" pada modul `purchase/po` menjadi tiga bucket terpisah (fragrance, general local, general import) — tiga endpoint baru, tiga halaman frontend baru dengan sub-menu sidebar, dan tiga permission key baru. Endpoint + kartu gabungan yang lama tetap hidup.
+**Status:** Implemented; contract reconciled 2026-08-31
+**Scope:** Memecah sub-fitur `candidates` menjadi tiga bucket, menambah scoped fragrance compare/add (total lima endpoint baru), tiga halaman frontend, dan tiga permission key. Endpoint serta kartu gabungan lama tetap hidup.
 
 ## 1. Executive Summary
 
@@ -96,10 +96,14 @@ candidates/general-import/general-import.{schema,service,controller,route}.ts
 | `GET /purchase/po/candidates/fragrance` | `purchase:candidates:fragrance:read` |
 | `GET /purchase/po/candidates/general/local` | `purchase:candidates:general:read` |
 | `GET /purchase/po/candidates/general/import` | `purchase:candidates:general:read` |
+| `GET /purchase/po/candidates/fragrance/:rm_slug/suppliers` | `purchase:candidates:fragrance:read` |
+| `POST /purchase/po/candidates/fragrance/:rm_slug/add-to-draft` | `purchase:candidates:fragrance:read` + `purchase:candidates:fragrance:create` |
 
 Query params **sama persis** dengan endpoint lama: `month?`, `year?` (default = bulan/tahun berjalan).
 
 Endpoint lama `GET /purchase/po/candidates` **tetap hidup** dengan permission `purchase:po:read` — tidak diubah sama sekali, karena masih dipakai kartu ringkasan di halaman `/purchase/draft`.
+
+Scoped fragrance compare memastikan RM aktif memiliki tepat satu preferred supplier aktif yang fragrance. Scoped add juga memastikan supplier terpilih aktif, terkait ke RM, dan fragrance. Kegagalan scope/classification selalu 403 generik `Fragrance candidate access is not permitted`, tanpa membocorkan eksistensi atau klasifikasi. Add mengembalikan 201, baik saat membuat draft supplier maupun memperbarui draft terbaru supplier tersebut.
 
 ### 5.2 Implementasi Query
 
@@ -158,13 +162,25 @@ File: `packages/shared/src/rbac/permissions.ts`, grup `purchase`. Preseden yang 
 - Alur "Bandingkan Supplier → tambah ke PO" di halaman **general** tetap dijaga `purchase:po:create` (key lama). Di halaman **fragrance** dijaga `purchase:candidates:fragrance:create`.
 - **Tidak ada** key create terpisah untuk general.
 
-### 7.3 Rollout Seed (langkah wajib, jangan terlewat)
+### 7.3 Kontrak Authorization Draft Final
 
-Key baru **wajib di-seed ke role yang relevan**; kalau tidak, halaman baru tidak terlihat oleh siapa pun.
+`POST /purchase/po` dan `PUT /purchase/po/:slug` menerima `purchase:po:create` atau fragrance-create pada route, lalu middleware menurunkan capability data-level:
 
-Mekanisme seed yang sudah ada: **`apps/api/prisma/seed.ts`**. Di baris 13 file itu, `ALL_PERM_KEYS = getAllPermissions().map((p) => p.key)` — di-import dari `apps/api/src/lib/permissions.ts`, yang hanya `export * from "@erp/shared/rbac/permissions"`. `ALL_PERM_KEYS` dipakai untuk meng-upsert position `superadmin` dan `developer`, sehingga kedua role sistem itu **otomatis** mendapat key baru begitu key ditambahkan di `packages/shared/src/rbac/permissions.ts` dan seed dijalankan ulang.
+| Capability | Permission efektif | Scope write |
+|---|---|---|
+| `GENERAL_ONLY` | `purchase:po:create` saja | Semua RM harus terklasifikasi non-fragrance |
+| `FRAGRANCE_ONLY` | fragrance-read + fragrance-create, tanpa `purchase:po:create` | Supplier target dan semua RM harus fragrance |
+| `BOTH` | Kedua bundle | General maupun fragrance |
 
-Position non-sistem (mis. `staff`, yang di-seed dengan `permissions: []`) dan seluruh position produksi **tidak** ikut otomatis. Pemberian key baru ke role-role tersebut dilakukan lewat manajemen Position/IAM. Ini adalah **langkah tersendiri di implementation plan** dan harus dieksekusi eksplisit.
+Service mengunci resource klasifikasi dalam transaksi sebelum memutuskan scope: RM unik diurutkan lalu `FOR UPDATE`, semua `supplier_materials` terkait diurutkan `(raw_material_id, id)` lalu `FOR UPDATE`, dan supplier terkait diurutkan `id` lalu `FOR UPDATE`. Replace mengunci gabungan RM lama dan baru. Scope yang tidak cocok/tidak dapat diklasifikasi menghasilkan 403 generik `Purchase Order draft write is not permitted`.
+
+- **General:** bucket general → compare legacy (memerlukan `purchase:po:read`) → create/replace biasa (`purchase:po:create`).
+- **Fragrance scoped:** bucket → scoped compare → scoped add; tidak memerlukan `purchase:po:read` atau `purchase:po:create`.
+- **Legacy:** combined card/list, compare lama, dan create/replace lama tetap tersedia. Pemegang kedua bundle mendapat `BOTH`.
+
+### 7.4 Role Bundles / Rollout
+
+Assignment Position non-sistem adalah operasi deployment terpisah: buyer general = general-read + `po:read` + `po:create`; buyer fragrance = fragrance-read + fragrance-create, tanpa `po:read`. Dokumen ini tidak mengklaim assignment atau manual smoke sudah dilakukan.
 
 ## 8. Scope Frontend
 
@@ -201,18 +217,18 @@ Di `apps/web/src/features/purchase/po/candidates/`:
 
 | File | Perubahan |
 |---|---|
-| `candidates.service.ts` | +3 fungsi list (satu per bucket) |
-| `candidates.queries.ts` | `queryKey` mendapat dimensi bucket |
-| `use.candidates.ts` | +3 hook tipis (satu per bucket) |
+| `candidates.service.ts` | +3 list bucket + scoped fragrance compare/add |
+| `candidates.queries.ts` | `queryKey` mendapat dimensi bucket + scoped fragrance supplier key |
+| `use.candidates.ts` | +3 read hook + scoped fragrance compare/action hook |
 | `components/candidates-list.tsx` | **Baru.** Komponen list yang di-share ketiga halaman, dibedakan lewat props `data` + props permission untuk tombol aksi. Isi baris/empty state/error state **diangkat dari** `candidates-card.tsx` yang ada sekarang — **jangan ditriplikasi** |
-| `components/rm-supplier-compare-dialog.tsx` | **Tidak berubah.** Satu dialog dipakai ketiga halaman |
+| `components/rm-supplier-compare-dialog.tsx` | Satu dialog dipakai ketiga halaman; `scope="fragrance"` memilih scoped compare/add, sedangkan default `general` mempertahankan endpoint legacy |
 | `components/candidates-card.tsx` | **Tetap ada** dan tetap dirender di `/purchase/draft` sebagai ringkasan gabungan (endpoint lama, perm `purchase:po:read`). User eksplisit minta ini dipertahankan |
 
 ## 9. Scope yang TIDAK Berubah
 
 Ditulis eksplisit agar tidak ada scope creep:
 
-- `suppliers.schema.ts` dan sub-modul `purchase/po/suppliers` (compare supplier per RM) — **tetap satu, tidak dipecah**. Alasan: itu drill-down setelah RM dipilih; bucket sudah ditentukan di layar sebelumnya, dan tujuan compare justru melihat lintas-supplier.
+- `suppliers.schema.ts` dan query inti compare supplier per RM tetap direuse. Endpoint legacy tetap ada; wrapper fragrance menambahkan scope/authorization tanpa menyalin query compare.
 - `open-by-rm.schema.ts` dan sub-modulnya.
 - `po.schema.ts`.
 - Endpoint `GET /purchase/po/candidates` yang lama.
@@ -225,8 +241,9 @@ Ditulis eksplisit agar tidak ada scope creep:
 - Penjaga invarian: jumlah hasil 3 bucket dijumlahkan **==** jumlah hasil endpoint `candidates` lama, untuk periode yang sama.
 
 **Backend (integration):**
-- 3 route × (200 dengan perm yang benar, 403 tanpa perm).
+- 3 bucket route × (200 dengan perm yang benar, 403 tanpa perm), scoped compare 200/403, dan scoped add 201/403.
 - Khusus fragrance: pastikan pemegang `purchase:candidates:general:read` **tidak** bisa mengakses endpoint fragrance.
+- Uji `GENERAL_ONLY`/`FRAGRANCE_ONLY`/`BOTH`, generic 403, dan lock-order/race klasifikasi.
 
 **Shared:**
 - Schema test per bucket, mengikuti pola `candidates.schema.test.ts`.
@@ -239,4 +256,41 @@ Ditulis eksplisit agar tidak ada scope creep:
 
 1. **Gate:** `packages/shared` (schema per bucket + RBAC keys) di-commit **lebih dulu**.
 2. Setelah gate ter-commit, `backend-dev-flow` dan `frontend-dev-flow` jalan **paralel**.
-3. Langkah seed permission (§7.3) dieksekusi sebagai langkah tersendiri sebelum fitur dianggap selesai.
+3. Assignment bundle permission (§7.4) adalah deployment step terpisah dan tetap belum terverifikasi di dokumen ini.
+
+## 12. Backend SOP Compliance
+
+| Rule (ID) | Applies? | How the design satisfies it |
+|---|---|---|
+| Schema in `@erp/shared` only — BE re-exports (R005 / CS1) | yes | Bucket/action/compare/PO wire contracts berada di `packages/shared`; BE schema hanya re-export. |
+| Schema 4-pair + Iron Law (R005) | yes | Base pairs dipakai; body PO route diturunkan dengan `.pick()`/`.required()`, tanpa export Create/Update turunan. |
+| Mutation handler logActivity (R002) | yes | Scoped add dan create/replace PO mencatat activity. |
+| ≥2 mutations → $transaction (R003) | yes | Draft create/replace transactional; classification dikunci sebelum delegated mutation. |
+| Single mutation try/catch (R007) | N/A | Tidak ada standalone single mutation baru. |
+| ApiResponse not c.json (R004) | yes | Semua controller memakai `sendSuccess`; scoped add eksplisit 201. |
+| Route default export (R006) | yes | Ketiga route bucket default-export Hono. |
+| DB-isolation — only service touches prisma (D1) | yes | Prisma hanya di candidate/PO service. |
+| Layer direction / naming / cycles (L1-L3, N1/N2, B1, C1, C2, S1) | yes | Struktur schema→service→controller→route canonical; tidak ada repository/cycle/cross-feature service import. |
+| Index design (backend-database) | N/A | Tidak ada schema/migration; relasi/index existing dipakai. |
+| Raw SQL safety (backend-service §B) | yes | Lock query tagged `Prisma.sql`, typed rows, `Prisma.join`, deterministic ordering, di dalam transaction. |
+| HTTP status codes (backend-controller-routes) | yes | Read 200, scoped add 201, validation 400, permission/scope 403. |
+| Type safety — no any, Record<string, any>, bare Function (R001) | yes | DTO konkret, `Prisma.TransactionClient`, typed raw rows; tanpa `any`/double assertion. |
+| No z.coerce.* — strict contract + shared validated boundary helpers (R009/F007) | yes | JSON strict; URL memakai `zQueryNumber`; tanpa `z.coerce.*`. |
+| Testing — unit + integration (backend-testing) | yes | Bucket partition, auth matrix, generic 403, lock/race, scoped compare/add dan 201 tercakup. |
+| Import pipeline (backend-import-pipeline) | N/A | Tidak ada import/worker. |
+| Export CSV (backend-export-csv) | N/A | Tidak ada export. |
+
+## 13. Frontend SOP Compliance
+
+| Rule (ID) | Applies? | How the design satisfies it |
+|---|---|---|
+| Type safety — no any, as any, Record<string, any>, bare Function (F001) | yes | Shared DTO dan `PermissionKey` konkret digunakan. |
+| Return type `unknown` — use specific DTO (F006) | yes | Service/action mengembalikan candidate/compare/PO DTO. |
+| Mutation-hook naming (F002) | yes | Scoped add memakai `useAction*`. |
+| Component ≤400 lines (F003, advisory) | yes | List dan compare dialog terpisah, masing-masing di bawah batas advisory. |
+| useMutation explicit generic (F004) | yes | Scoped action memiliki response/error/request generic eksplisit. |
+| No schema mirror — import from @erp/shared (F005, BLOCKING) | yes | FE import langsung bucket/action/compare/PO schema dari `@erp/shared`. |
+| No z.coerce.* — strict contract, FE converts at form boundary (F007, BLOCKING) | yes | Qty/rate dikonversi sebelum strict action parse. |
+| No cross-feature .service.ts import (FS1) | yes | Candidate feature memiliki transport sendiri. |
+| Layer direction (FL1-FL3) | yes | shared schema → service → queries → hooks → components/routes. |
+| Leaf-prefix naming (FN1) | yes | Nama leaf-local dipertahankan tanpa dotted ancestor repetition. |

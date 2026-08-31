@@ -7,6 +7,8 @@ This doc captures the BE→FE contract. The authoritative Zod schemas live in
 - Receipt (Plan 2): `@erp/shared/purchase/receipt/receipt.schema`
 - Forecast Work Order list: `@erp/shared/forecast/rm/rm-forecast.schema`
 - Open-by-RM: `ResponsePurchaseOrderOpenByRmSchema` / `ResponsePurchaseOrderOpenByRmDTO` from `@erp/shared/purchase/po/po.schema`
+- Candidate bucket: `@erp/shared/purchase/po/candidates.schema` + `@erp/shared/purchase/po/candidates/bucket.schema`
+- Scoped fragrance action: `@erp/shared/purchase/po/candidates/action.schema`; supplier compare response: `@erp/shared/purchase/po/suppliers.schema`
 
 **Fork point:** the `feat(shared): add purchase order contracts` commit is the
 official BE/FE fork. FE compiles against `@erp/shared`; it never awaits a
@@ -17,10 +19,10 @@ backend route or a running API.
 | Method | Path | Permission | Status |
 |---|---|---|---|
 | GET | `/purchase/po` | `purchase:po:read` | 200 |
-| POST | `/purchase/po` | `purchase:po:create` | 201 |
+| POST | `/purchase/po` | `purchase:po:create` OR fragrance-create; scoped by capability | 201 |
 | GET | `/purchase/po/:slug` | `purchase:po:read` | 200 |
-| PUT | `/purchase/po/:slug` | `purchase:po:create` | 200 |
-| DELETE | `/purchase/po/:slug` | `purchase:po:create` | 200 |
+| PUT | `/purchase/po/:slug` | `purchase:po:create` OR fragrance-create; scoped by capability | 200 |
+| DELETE | `/purchase/po/:slug` | `purchase:po:delete` | 200 |
 | PATCH | `/purchase/po/:slug/order` | `purchase:po:order` | 200 |
 | PATCH | `/purchase/po/:slug/amend` | `purchase:po:order` | 200 |
 | PATCH | `/purchase/po/:slug/cancel` | `purchase:po:order` | 200 |
@@ -28,22 +30,44 @@ backend route or a running API.
 | POST | `/purchase/po/:slug/receipts` | `purchase:receipt:create` | 201 |
 | POST | `/purchase/po/receipts/:receipt_slug/reverse` | `purchase:receipt:reverse` | 201 |
 | GET | `/purchase/po/open/by-rm/:rm_slug` | `purchase:po:read` | 200 |
+| GET | `/purchase/po/candidates` | `purchase:po:read` | 200 |
+| GET | `/purchase/po/candidates/fragrance` | `purchase:candidates:fragrance:read` | 200 |
+| GET | `/purchase/po/candidates/general/local` | `purchase:candidates:general:read` | 200 |
+| GET | `/purchase/po/candidates/general/import` | `purchase:candidates:general:read` | 200 |
+| GET | `/purchase/po/candidates/:rm_slug/suppliers` | `purchase:po:read` | 200 |
+| GET | `/purchase/po/candidates/fragrance/:rm_slug/suppliers` | `purchase:candidates:fragrance:read` | 200 |
+| POST | `/purchase/po/candidates/fragrance/:rm_slug/add-to-draft` | fragrance read + create | 201 |
 
 ## Permission Model
 
 | Key | Purpose |
 |---|---|
 | `purchase:po:read` | List/detail |
-| `purchase:po:create` | Create/edit/delete draft |
+| `purchase:po:create` | Create/edit draft |
+| `purchase:po:delete` | Delete draft |
 | `purchase:po:order` | Order/amend/cancel |
 | `purchase:receipt:create` | Post receipt (Plan 2) |
 | `purchase:receipt:reverse` | Reverse receipt (Plan 2) |
 | `purchase:po:read` | Forecast RM Open PO drill-down via Purchase-owned read endpoint |
 | `forecast:rm:read` | Forecast Work Order picker and Forecast RM page |
+| `purchase:candidates:general:read` | General local/import bucket pages |
+| `purchase:candidates:fragrance:read` | Fragrance bucket and scoped compare |
+| `purchase:candidates:fragrance:create` | Scoped fragrance add/create draft action; valid only with fragrance read |
 
 No non-system Position is auto-granted; assignment is an explicit Position
 management operation. Route guard / `<Can>` / sidebar all key on these keys.
 Open PO drill-down is shown only when the account has `purchase:po:read`; the Forecast RM list can still show the server-owned aggregate field without granting the drill-down.
+
+Role bundles:
+
+| Bundle | Permissions | Effective draft capability |
+|---|---|---|
+| Buyer general | `candidates:general:read` + `po:read` + `po:create` | `GENERAL_ONLY` |
+| Buyer fragrance | `candidates:fragrance:read` + `candidates:fragrance:create` | `FRAGRANCE_ONLY`; scoped compare/add needs **no `poRead` or `poCreate`** |
+| Buyer combined | Both bundles | `BOTH` on generic create/replace |
+| Legacy reader | `po:read` | Combined card/list and legacy supplier compare only |
+
+Route guards/sidebar hide unavailable surfaces, but backend service classification remains authoritative. Assignment to non-system Positions is manual deployment work, not implied by registry presence.
 
 ## Request Shapes (derived at route)
 
@@ -66,6 +90,8 @@ unit price same bounds; totals `≤ 9e13`.
   must refetch and reapply intentional edits.
 - Boundary parse failures are 400; domain rule failures are 422; not-found 404;
   permission 403.
+- Candidate scope failures are intentionally generic 403: `Fragrance candidate access is not permitted`; generic create/replace scope failures use `Purchase Order draft write is not permitted`. FE must not infer whether an RM/supplier exists or is fragrance from this response.
+- Scoped fragrance add returns 201 whether a new supplier draft is created or the latest supplier draft is updated. Refetch/invalidate candidate and PO caches after success.
 - Response quantity/status/source/totals are server-owned; the client never
   submits authoritative derived values.
 
@@ -139,6 +165,8 @@ After order/amend/cancel and receipt/reversal, invalidate:
 - `inventory-rm-stock`
 
 Purchase lifecycle and receipt mutations must invalidate both `purchase-po` and `forecast-rm`; Forecast RM available/recommendation values depend on Purchase Open PO.
+
+Scoped fragrance add also invalidates `purchase-po-candidates` (all buckets) and `purchase-po`, because adding the RM to an active draft removes it from candidate eligibility and creates/changes a draft.
 
 ## Forecast Integration
 

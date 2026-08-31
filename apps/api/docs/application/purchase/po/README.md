@@ -13,10 +13,10 @@
 | Feature | Endpoint | Permission | Success |
 |---|---|---|---|
 | List PO docs | `GET /purchase/po` | `purchase:po:read` | 200 |
-| Create PO draft | `POST /purchase/po` | `purchase:po:create` | 201 |
+| Create PO draft | `POST /purchase/po` | `purchase:po:create` OR fragrance-create; data-scoped below | 201 |
 | PO detail | `GET /purchase/po/:slug` | `purchase:po:read` | 200 |
-| Replace draft | `PUT /purchase/po/:slug` | `purchase:po:create` | 200 |
-| Delete draft | `DELETE /purchase/po/:slug` | `purchase:po:create` | 200 |
+| Replace draft | `PUT /purchase/po/:slug` | `purchase:po:create` OR fragrance-create; data-scoped below | 200 |
+| Delete draft | `DELETE /purchase/po/:slug` | `purchase:po:delete` | 200 |
 | Order (publish) | `PATCH /purchase/po/:slug/order` | `purchase:po:order` | 200 |
 | Amend ordered | `PATCH /purchase/po/:slug/amend` | `purchase:po:order` | 200 |
 | Cancel remainder | `PATCH /purchase/po/:slug/cancel` | `purchase:po:order` | 200 |
@@ -24,6 +24,12 @@
 | Post receipt | `POST /purchase/po/:slug/receipts` | `purchase:receipt:create` | 201 |
 | Reverse receipt line | `POST /purchase/po/receipts/:receipt_slug/reverse` | `purchase:receipt:reverse` | 201 |
 | Open PO by RM | `GET /purchase/po/open/by-rm/:rm_slug` | `purchase:po:read` | 200 |
+| Legacy combined RM candidates | `GET /purchase/po/candidates` | `purchase:po:read` | 200 |
+| Fragrance candidates | `GET /purchase/po/candidates/fragrance` | `purchase:candidates:fragrance:read` | 200 |
+| General local candidates | `GET /purchase/po/candidates/general/local` | `purchase:candidates:general:read` | 200 |
+| General import candidates | `GET /purchase/po/candidates/general/import` | `purchase:candidates:general:read` | 200 |
+| Scoped fragrance supplier compare | `GET /purchase/po/candidates/fragrance/:rm_slug/suppliers` | `purchase:candidates:fragrance:read` | 200 |
+| Scoped fragrance add to draft | `POST /purchase/po/candidates/fragrance/:rm_slug/add-to-draft` | fragrance read + create | 201 |
 
 **Out of scope:** RFQ, AP/payment, tax/discount engine, import/export, legacy migration, purchase matrix, PDF/print.
 
@@ -43,6 +49,8 @@ flowchart LR
 - Validation is boundary-first: every route calls `validate(target, schema, 400)`; domain rule failures return 422; stale lifecycle returns 409.
 - Receipts and reversals are immutable documents. A normal receipt posts its delta to the receipt month and every later existing `RMStock` snapshot; a reversal posts a linked `CORRECTION` only in the current active month. PO version increments once per document. Idempotency is resolved before version validation; an exact retry returns the persisted `po_version` with no writes, and a reused key with a changed payload returns 409.
 - Plan 3 Open-by-RM is the authoritative Purchase read model for Forecast drill-down. It includes all still-open `ORDERED` and `PARTIALLY_RECEIVED` PO items for one RM across all PO months; `DRAFT`, `RECEIVED`, and `CANCELLED` are excluded.
+- RM candidates are partitioned by the RM's active preferred supplier: fragrance (any source), general local, and general import. The combined legacy list/compare remain available. Fragrance compare/add uses scoped endpoints so a fragrance buyer does not need `purchase:po:read`.
+- Draft create/replace derives a data capability after route permission checks: `GENERAL_ONLY` (`purchase:po:create`), `FRAGRANCE_ONLY` (fragrance read+create only), or `BOTH`. The service rejects mixed/out-of-scope/unclassifiable data with generic 403.
 
 ## DTO / Schema (SSOT)
 
@@ -70,14 +78,21 @@ Open PO formula: `open_qty = max(ordered_qty - net_received_qty - cancelled_qty,
 | Method + Path | Permission | Status |
 |---|---|---|
 | `GET /purchase/po` | read | 200 |
-| `POST /purchase/po` | create | 201 |
+| `POST /purchase/po` | po:create OR candidates:fragrance:create; capability middleware also requires fragrance-read for fragrance scope | 201 |
 | `GET /purchase/po/:slug` | read | 200 |
-| `PUT /purchase/po/:slug` | create | 200 |
-| `DELETE /purchase/po/:slug` | create | 200 |
+| `PUT /purchase/po/:slug` | po:create OR candidates:fragrance:create; capability middleware also requires fragrance-read for fragrance scope | 200 |
+| `DELETE /purchase/po/:slug` | po:delete | 200 |
 | `PATCH /purchase/po/:slug/order` | order | 200 |
 | `PATCH /purchase/po/:slug/amend` | order | 200 |
 | `PATCH /purchase/po/:slug/cancel` | order | 200 |
 | `GET /purchase/po/open/by-rm/:rm_slug` | read | 200 |
+| `GET /purchase/po/candidates` | po:read | 200 |
+| `GET /purchase/po/candidates/fragrance` | candidates:fragrance:read | 200 |
+| `GET /purchase/po/candidates/general/local` | candidates:general:read | 200 |
+| `GET /purchase/po/candidates/general/import` | candidates:general:read | 200 |
+| `GET /purchase/po/candidates/:rm_slug/suppliers` | po:read | 200 |
+| `GET /purchase/po/candidates/fragrance/:rm_slug/suppliers` | candidates:fragrance:read | 200 |
+| `POST /purchase/po/candidates/fragrance/:rm_slug/add-to-draft` | candidates:fragrance:read + candidates:fragrance:create | 201 |
 | `POST /purchase/po/:slug/receipts` | receipt:create | 201 |
 | `POST /purchase/po/receipts/:receipt_slug/reverse` | receipt:reverse | 201 |
 
@@ -99,12 +114,15 @@ See [`docs/DATABASE.md`](../../DATABASE.md) Purchase Order section for models, i
 
 Open-by-RM specific: 400 invalid `rm_slug`, 403 missing `purchase:po:read`, 404 RM not found/inactive, 200 with zero totals when RM exists but has no open PO.
 
+Candidate-specific: list/compare/add validation errors are 400. Missing route permission is 403. Fragrance scope/classification failures deliberately return only `Fragrance candidate access is not permitted`; generic draft writes return only `Purchase Order draft write is not permitted`. These 403 responses do not distinguish missing/inactive/general RM, invalid preferred-supplier classification, or out-of-scope selected supplier. Scoped add returns 201 whether it creates a supplier draft or updates the latest one.
+
 ## Transactions & Concurrency
 
 - Draft create/replace/delete, order, amend, and cancel each run in one `$transaction`.
 - Work Orders locked ascending by id; allocations processed in stable order.
 - Monthly `PurchaseDocumentSequence` locked atomically for `PO-YYYYMM-NNNN`.
 - Guarded `updateMany WHERE version = expected_version`; zero rows → 409.
+- Draft authorization locks sorted RM rows `FOR UPDATE`, sorted SupplierMaterial rows by `(raw_material_id,id)`, then sorted Supplier rows by `id`, all in the write transaction. Replace includes both existing and requested RM IDs before deriving fragrance classification.
 
 ## Testing
 
@@ -124,6 +142,7 @@ Real PostgreSQL via `src/test/preload.ts`; run suites sequentially (shared test 
 - `logActivity` on every mutating handler.
 - `rtk bun run check:conventions` / `check:arch` / `typecheck`.
 - Update docs + Postman.
+- For candidate work: document all three buckets plus scoped fragrance compare/add; verify `GENERAL_ONLY`/`FRAGRANCE_ONLY`/`BOTH`, generic 403, and add status 201.
 
 ## Cross-references
 
