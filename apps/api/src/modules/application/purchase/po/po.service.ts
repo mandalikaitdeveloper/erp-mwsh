@@ -1338,6 +1338,16 @@ function assertDraftWriteAuthorization(
     }
 }
 
+function assertSupplierWriteAuthorization(
+    authorization: DraftWriteAuthorization,
+    isFragrance: boolean,
+): void {
+    if (authorization === "BOTH") return;
+    if ((authorization === "FRAGRANCE_ONLY") !== isFragrance) {
+        throw new ForbiddenError("Purchase Order draft write is not permitted");
+    }
+}
+
 async function collectWorkOrders(
     tx: Prisma.TransactionClient,
     items: Array<{ allocations: Array<{ work_order_id: number }> }>,
@@ -1502,9 +1512,7 @@ export const createDraft = async (
             }
             throw new NotFoundError("Supplier tidak ditemukan");
         }
-        if (writeAuthorization === "FRAGRANCE_ONLY" && !lockedSupplier.is_fragrance) {
-            throw new ForbiddenError("Purchase Order draft write is not permitted");
-        }
+        assertSupplierWriteAuthorization(writeAuthorization, lockedSupplier.is_fragrance);
         assertDraftWriteAuthorization(
             writeAuthorization,
             fragranceByRmId,
@@ -2112,9 +2120,7 @@ export const replaceDraft = async (
                 }
                 throw new NotFoundError("Supplier tidak ditemukan");
             }
-            if (writeAuthorization === "FRAGRANCE_ONLY" && !lockedSupplier.is_fragrance) {
-                throw new ForbiddenError("Purchase Order draft write is not permitted");
-            }
+            assertSupplierWriteAuthorization(writeAuthorization, lockedSupplier.is_fragrance);
             assertDraftWriteAuthorization(writeAuthorization, fragranceByRmId, existingItems.map((item) => item.rm_id));
             if (body.supplier_slug !== lockedSupplier.slug) {
                 throw new ValidationError(

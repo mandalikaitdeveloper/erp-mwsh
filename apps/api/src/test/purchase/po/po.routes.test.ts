@@ -219,6 +219,28 @@ describe("purchase PO HTTP lifecycle", () => {
         expect((await createFragranceDraft(createToken)).status).toBe(403);
     });
 
+    test("PO-create-only token cannot create with a fragrance supplier and general RM", async () => {
+        const res = await createFragranceDraft(createToken, [RM_SLUG]);
+
+        expect(res.status).toBe(403);
+        expect(await res.json()).toMatchObject({ message: "Purchase Order draft write is not permitted" });
+    });
+
+    test("PO-create-only token cannot replace with a fragrance supplier and general RM", async () => {
+        const create = await createFragranceDraft(bothCreateToken, [RM_SLUG]);
+        expect(create.status).toBe(201);
+        const draft = PurchaseOrderEnvelopeSchema.parse(await create.json()).data;
+
+        const replace = await app.request(`/api/app/purchase/po/${draft.slug}`, {
+            method: "PUT",
+            headers: json(createToken),
+            body: JSON.stringify(fragranceBody([RM_SLUG], draft.version)),
+        });
+
+        expect(replace.status).toBe(403);
+        expect(await replace.json()).toMatchObject({ message: "Purchase Order draft write is not permitted" });
+    });
+
     test("PO-create-only token cannot replace a draft with fragrance", async () => {
         const create = await createFragranceDraft(bothCreateToken, [RM_SLUG]);
         expect(create.status).toBe(201);
