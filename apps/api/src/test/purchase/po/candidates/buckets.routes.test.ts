@@ -4,7 +4,7 @@ import prisma from "../../../../config/prisma.js";
 import { encryptAccess } from "../../../../lib/paseto.js";
 import { TEST_STAFF_ID } from "../../../setup.js";
 import { z } from "zod";
-import { ResponsePurchaseRmCandidateSchema } from "@erp/shared/purchase/po/candidates.schema";
+import { ResponsePurchaseRmCandidateBucketSchema } from "@erp/shared/purchase/po/candidates/bucket.schema";
 import { ResponsePurchaseRmSupplierCompareSchema } from "@erp/shared/purchase/po/suppliers.schema";
 import { ResponsePurchaseOrderSchema } from "@erp/shared/purchase/po/po.schema";
 
@@ -19,7 +19,7 @@ let fragranceCreateOnlyToken = "";
 const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
 const BucketEnvelopeSchema = z.object({
   status: z.literal("success"),
-  data: ResponsePurchaseRmCandidateSchema.array(),
+  data: ResponsePurchaseRmCandidateBucketSchema.array(),
 });
 const SupplierEnvelopeSchema = z.object({ status: z.literal("success"), data: ResponsePurchaseRmSupplierCompareSchema });
 const PoEnvelopeSchema = z.object({ status: z.literal("success"), data: ResponsePurchaseOrderSchema });
@@ -189,7 +189,12 @@ describe("candidate bucket permissions", () => {
   test("fragrance permission returns only fragrance rows", async () => {
     const response = await app.request("/api/app/purchase/po/candidates/fragrance?month=8&year=2026", { headers: auth(fragranceToken) });
     expect(response.status).toBe(200);
-    expect(BucketEnvelopeSchema.parse(await response.json()).data.map((row) => row.rm_slug)).toEqual([`${prefix}fragrance`]);
+    expect(BucketEnvelopeSchema.parse(await response.json()).data).toMatchObject([{
+      rm_slug: `${prefix}fragrance`,
+      supplier_slug: `${prefix}supplier-fragrance`,
+      supplier_name: "fragrance",
+      source: "LOCAL",
+    }]);
   });
 
   test("general permission returns the local and import rows", async () => {
@@ -199,8 +204,18 @@ describe("candidate bucket permissions", () => {
     expect(imported.status).toBe(200);
     const localBody = BucketEnvelopeSchema.parse(await local.json());
     const importedBody = BucketEnvelopeSchema.parse(await imported.json());
-    expect(localBody.data.map((row) => row.rm_slug)).toEqual([`${prefix}local`]);
-    expect(importedBody.data.map((row) => row.rm_slug)).toEqual([`${prefix}import`]);
+    expect(localBody.data).toMatchObject([{
+      rm_slug: `${prefix}local`,
+      supplier_slug: `${prefix}supplier-local`,
+      supplier_name: "local",
+      source: "LOCAL",
+    }]);
+    expect(importedBody.data).toMatchObject([{
+      rm_slug: `${prefix}import`,
+      supplier_slug: `${prefix}supplier-import`,
+      supplier_name: "import",
+      source: "IMPORT",
+    }]);
   });
   for (const path of [
     "/api/app/purchase/po/candidates/fragrance",
