@@ -2,7 +2,7 @@
 
 - **Base path:** `/api/app/purchase/po` (+ Forecast-owned `GET /api/app/forecast/rm/workorders`)
 - **Source folder:** `apps/api/src/modules/application/purchase/po/`
-- **Tests path:** `apps/api/src/test/purchase/po/po.*.test.ts`
+- **Tests path:** `apps/api/src/test/purchase/po/po.*.test.ts` and `apps/api/src/test/purchase/po/candidates/**/*.test.ts`
 - **Prisma model:** `PurchaseOrder`, `PurchaseOrderItem`, `POWorkOrderAllocation`, `PurchaseOrderChange`, `PurchaseReceipt`, `PurchaseReceiptItem`, `PurchaseDocumentSequence`
 - **Description:** One supplier/currency Purchase Order with multiple RM lines, Forecast Work Order allocation, draft → order → amend → cancel lifecycle, atomic receipt/reversal stock posting, and Plan 3 Open-by-RM read model for Forecast RM.
 
@@ -56,6 +56,53 @@ flowchart LR
 
 Wire contracts live in `@erp/shared/purchase/po/po.schema.ts` (PO and Open-by-RM) and `@erp/shared/purchase/receipt/receipt.schema.ts` (receipt). `apps/api/src/modules/application/purchase/po/po.schema.ts` only re-exports them. Action bodies are derived with `.pick()`/`.required()` at the route; no `RequestCreate*`/`RequestAmend*` exports.
 
+Candidate bucket list rows use `ResponsePurchaseRmCandidateBucketSchema` from `@erp/shared/purchase/po/candidates/bucket.schema`:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `rm_slug` | `string` | RM public identifier |
+| `rm_code` | `string \| null` | RM barcode/code |
+| `rm_name` | `string` | RM name |
+| `uom` | `string \| null` | Unit name |
+| `month` | `integer` | Approved RM Work Order month |
+| `year` | `integer` | Approved RM Work Order year |
+| `approved_qty` | `number` | Approved quantity to order |
+| `supplier_slug` | `string` | Preferred supplier identifier |
+| `supplier_name` | `string` | Preferred supplier name |
+| `source` | `"LOCAL" \| "IMPORT"` | Preferred supplier source; fragrance accepts either source |
+
+The scoped fragrance add body is the strict discriminated union `RequestPurchaseRmCandidateDraftActionSchema` from `@erp/shared/purchase/po/candidates/action.schema`:
+
+| Discriminator | Exact request shape |
+|---|---|
+| IDR | `{ supplier_slug: string, qty: number, unit_price: number, currency: "IDR" }` |
+| Foreign | `{ supplier_slug: string, qty: number, unit_price: number, currency: "USD" \| "CNY" \| "EUR", exchange_rate: number, exchange_rate_date: ISO date input }` |
+
+Unknown fields are rejected. `qty` and `unit_price` are strict JSON numbers; foreign requests require both exchange fields, while IDR requests must not send them. `POST .../add-to-draft` returns the full `ResponsePurchaseOrderSchema` / `ResponsePurchaseOrderDTO`, not a candidate row or summary.
+
+Top-level scoped-add response fields are exact `ResponsePurchaseOrderSchema` fields:
+
+| Fields | Type |
+|---|---|
+| `slug` | `string` |
+| `po_number` | `string \| null` |
+| `supplier` | `{ slug: string, code: string, name: string }` |
+| `source`, `status`, `currency` | shared enums |
+| `exchange_rate` | positive `number` |
+| `exchange_rate_date` | date `\| null` |
+| `version` | positive integer |
+| `po_date` | date |
+| `expected_delivery_date` | date `\| null` |
+| `notes` | `string \| null` |
+| `total_amount`, `total_amount_idr` | nonnegative `number` |
+| `ordered_by`, `cancelled_by` | `string \| null` |
+| `ordered_at`, `cancelled_at` | date `\| null` |
+| `created_by`, `updated_by` | `string` |
+| `created_at`, `updated_at` | date |
+| `item_count` | nonnegative integer |
+| `ordered_qty`, `net_received_qty`, `missing_qty`, `cancelled_qty`, `open_qty` | nonnegative `number` |
+| `items`, `receipts`, `timeline` | detail collections; optional in the shared list/detail schema, present on scoped-add detail response |
+
 Open-by-RM response uses `ResponsePurchaseOrderOpenByRmSchema` / `ResponsePurchaseOrderOpenByRmDTO`:
 
 ```ts
@@ -107,6 +154,7 @@ See [`docs/DATABASE.md`](../../DATABASE.md) Purchase Order section for models, i
 | HTTP | Trigger |
 |---|---|
 | 400 | Boundary parse failure (invalid query/param/body) |
+| 401 | Missing, invalid, or expired access token after the refresh/retry flow |
 | 403 | Missing action permission |
 | 404 | PO / item / supplier / Work Order not found |
 | 409 | Stale `expected_version`, allocation overflow, sequence exhaustion |
@@ -123,6 +171,8 @@ Candidate-specific: list/compare/add validation errors are 400. Missing route pe
 - Monthly `PurchaseDocumentSequence` locked atomically for `PO-YYYYMM-NNNN`.
 - Guarded `updateMany WHERE version = expected_version`; zero rows → 409.
 - Draft authorization locks sorted RM rows `FOR UPDATE`, sorted SupplierMaterial rows by `(raw_material_id,id)`, then sorted Supplier rows by `id`, all in the write transaction. Replace includes both existing and requested RM IDs before deriving fragrance classification.
+- Scoped fragrance add is serialized per `supplier_slug` with `pg_advisory_xact_lock(hashtext(namespace), hashtext(supplier_slug))`. The lock-owning transaction uses the dedicated `advisoryLockPrisma` / `advisoryLockPool` (`max: 5`), while delegated PO create/replace keeps its existing main-pool transaction. This ownership prevents a lock waiter from starving the pool needed by the nested PO write.
+- Serialization ceiling: at most five advisory-lock transactions can own/wait concurrently per API process; the same supplier is strictly serialized, while different suppliers may proceed in parallel subject to that pool cap and database capacity. The outer lock transaction timeout is 30 seconds. This is advisory locking, not a table lock.
 
 ## Testing
 
@@ -130,9 +180,11 @@ Candidate-specific: list/compare/add validation errors are 400. Missing route pe
 rtk bun test src/test/purchase/po/po.database.test.ts src/test/purchase/po/po.service.test.ts src/test/purchase/po/po.routes.test.ts
 rtk bun test --cwd apps/api src/test/purchase/po/po.open.service.test.ts src/test/purchase/po/po.routes.test.ts
 rtk bun test src/test/forecast/rm/rm-forecast.work-order.service.test.ts src/test/forecast/rm/rm-forecast.routes.test.ts
+rtk bun test --cwd apps/api src/test/purchase/po/candidates/
+rtk bun test --cwd apps/api src/test/purchase/po/candidates/buckets.routes.test.ts src/test/purchase/po/candidates/buckets.invariant.test.ts
 ```
 
-Real PostgreSQL via `src/test/preload.ts`; run suites sequentially (shared test DB).
+Candidate tests live at `apps/api/src/test/purchase/po/candidates/`: legacy service/routes, one service suite per bucket, bucket invariant, and scoped route/auth/concurrency coverage. Shared contract tests are `packages/shared/src/purchase/po/candidates/bucket.schema.test.ts` and `action.schema.test.ts`; frontend candidate tests are under `apps/web/src/test/purchase/po/candidates/`. Real PostgreSQL runs via `src/test/preload.ts`; run backend suites sequentially (shared test DB).
 
 ## Add-feature Checklist
 
@@ -147,6 +199,8 @@ Real PostgreSQL via `src/test/preload.ts`; run suites sequentially (shared test 
 ## Cross-references
 
 - Design: `docs/superpowers/specs/2026-08-11-purchase-po-open-design.md`
+- Candidate split feature spec: [`../../../../../../docs/superpowers/specs/2026-08-29-po-candidates-split-design.md`](../../../../../../docs/superpowers/specs/2026-08-29-po-candidates-split-design.md)
+- Candidate split implementation plan: [`../../../../../../docs/superpowers/plans/2026-08-29-po-candidates-split.md`](../../../../../../docs/superpowers/plans/2026-08-29-po-candidates-split.md)
 - `docs/DATABASE.md`, `docs/ERROR_HANDLING.md`, `docs/AUTH.md`, `docs/CONVENTIONS.md`
 - Forecast RM integration: `../../forecast/rm/README.md` and `../../forecast/rm/frontend-integration.md`
-- Plans: `../../../../docs/superpowers/plans/2026-08-11-purchase-po-lifecycle.md` (+ receipt/stock, forecast/frontend)
+- Lifecycle plan: `docs/superpowers/plans/2026-08-11-purchase-po-lifecycle.md` (+ receipt/stock, forecast/frontend)

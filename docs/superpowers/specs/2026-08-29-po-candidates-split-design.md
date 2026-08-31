@@ -27,7 +27,7 @@ Selain itu tidak ada cara membatasi akses: siapa pun yang punya `purchase:po:rea
 1. Menyediakan tiga list RM kandidat yang terpisah: fragrance, general local, general import.
 2. Memisahkan hak akses fragrance dari general — termasuk hak membuat PO dari kandidat fragrance.
 3. Tidak mengubah struktur database (nol migrasi).
-4. Tidak menduplikasi logika periode/exclusion/mapping — dibagikan lewat helper internal.
+4. Tidak menduplikasi logika periode/exclusion/mapping — dibagikan lewat DB service internal `candidates.bucket.service.ts`.
 5. Mempertahankan endpoint dan kartu ringkasan gabungan yang sudah dipakai di `/purchase/draft`.
 
 ### Non-Goals (Out of Scope)
@@ -105,6 +105,8 @@ Endpoint lama `GET /purchase/po/candidates` **tetap hidup** dengan permission `p
 
 Scoped fragrance compare memastikan RM aktif memiliki tepat satu preferred supplier aktif yang fragrance. Scoped add juga memastikan supplier terpilih aktif, terkait ke RM, dan fragrance. Kegagalan scope/classification selalu 403 generik `Fragrance candidate access is not permitted`, tanpa membocorkan eksistensi atau klasifikasi. Add mengembalikan 201, baik saat membuat draft supplier maupun memperbarui draft terbaru supplier tersebut.
 
+Sejak commit `d940cd3`, scoped add diserialisasi per `supplier_slug` dengan transaction advisory lock. Lock dimiliki `advisoryLockPrisma` pada pool khusus `max: 5` per proses API (timeout transaksi luar 30 detik), sedangkan create/replace PO yang didelegasikan tetap memakai main pool. Request supplier yang sama berjalan serial; supplier berbeda dapat berjalan paralel sampai ceiling pool tersebut. Tidak ada table lock.
+
 ### 5.2 Implementasi Query
 
 Extend `where` yang sudah ada di `listCandidates` dengan filter Prisma nested pada `rm.supplier_materials`:
@@ -127,21 +129,21 @@ rm: {
 
 ### 5.3 Aturan Anti-Duplikasi
 
-Logika **filter periode + exclusion PO aktif + mapping response** harus **di-share** sebagai helper internal di `candidates/` — **jangan di-copy-paste 3x**. Satu-satunya yang berbeda antar bucket adalah **predikat supplier**.
+Logika **filter periode + exclusion PO aktif + mapping response** berada di DB service internal `candidates.bucket.service.ts` — **jangan di-copy-paste 3x**. File ini adalah service layer yang menyentuh Prisma, konsisten dengan aturan D1; ketiga bucket service hanya meneruskan predikat supplier.
 
 ## 6. Scope Shared Schema
 
-`packages/shared/src/purchase/po/candidates.schema.ts` tetap menjadi base (`QueryPurchaseRmCandidateSchema` + `ResponsePurchaseRmCandidateSchema`).
+`packages/shared/src/purchase/po/candidates.schema.ts` tetap menjadi base (`QueryPurchaseRmCandidateSchema` + `ResponsePurchaseRmCandidateSchema`). Ketiga bucket memakai satu kontrak bersama karena bentuk wire-nya identik:
 
-Tambah file di `packages/shared/src/purchase/po/candidates/` untuk tiap bucket:
+- `packages/shared/src/purchase/po/candidates/bucket.schema.ts`
+- `packages/shared/src/purchase/po/candidates/bucket.schema.test.ts`
 
-- **Query schema**: **di-reexport** dari base — bentuknya identik, jangan diduplikasi.
-- **Response schema**: meng-`.extend()` base dengan field supplier preferred:
+Schema bucket me-reexport query base apa adanya dan meng-`.extend()` response base dengan field preferred supplier:
   - `supplier_slug`
   - `supplier_name`
   - `source` (`z.enum(SupplierSource)`)
 
-Test schema ditulis mengikuti pola `packages/shared/src/purchase/po/candidates.schema.test.ts` yang sudah ada — satu file test per bucket.
+Satu test schema menguji query re-export, response untuk `LOCAL`/`IMPORT`, source invalid, dan supplier fields wajib. Predikat backend—bukan bentuk response—yang membedakan fragrance, general local, dan general import.
 
 ## 7. Scope RBAC / Permissions
 
@@ -246,7 +248,7 @@ Ditulis eksplisit agar tidak ada scope creep:
 - Uji `GENERAL_ONLY`/`FRAGRANCE_ONLY`/`BOTH`, generic 403, dan lock-order/race klasifikasi.
 
 **Shared:**
-- Schema test per bucket, mengikuti pola `candidates.schema.test.ts`.
+- Satu `candidates/bucket.schema.test.ts` untuk kontrak response bersama ketiga bucket.
 
 **Frontend:**
 - Test untuk `candidates-list`.
@@ -254,7 +256,7 @@ Ditulis eksplisit agar tidak ada scope creep:
 
 ## 11. Sequencing
 
-1. **Gate:** `packages/shared` (schema per bucket + RBAC keys) di-commit **lebih dulu**.
+1. **Gate:** `packages/shared` (satu schema bucket bersama + RBAC keys) di-commit **lebih dulu**.
 2. Setelah gate ter-commit, `backend-dev-flow` dan `frontend-dev-flow` jalan **paralel**.
 3. Assignment bundle permission (§7.4) adalah deployment step terpisah dan tetap belum terverifikasi di dokumen ini.
 

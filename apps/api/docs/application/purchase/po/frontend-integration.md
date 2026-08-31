@@ -84,14 +84,100 @@ Line item input:
 Allocation: `{ work_order_id, allocated_qty }`. Quantity is `0.01..1e9` (≤2 dp);
 unit price same bounds; totals `≤ 9e13`.
 
+## Candidate Bucket Contract
+
+All three bucket list endpoints accept the same optional query fields and return the same row schema. Bucket selection is in the path, not the query.
+
+### List request
+
+| Field | Type | Required | Rules/default |
+|---|---|---|---|
+| `month` | URL integer | no | `1..12`; current month when absent |
+| `year` | URL integer | no | `2000..2100`; current year when absent |
+
+### List response (`ResponsePurchaseRmCandidateBucketDTO[]`)
+
+| Field | Type | Nullable | Meaning |
+|---|---|---|---|
+| `rm_slug` | `string` | no | RM public identifier |
+| `rm_code` | `string` | yes | RM barcode/code |
+| `rm_name` | `string` | no | RM name |
+| `uom` | `string` | yes | Unit name |
+| `month` | `integer` | no | Approved Work Order month |
+| `year` | `integer` | no | Approved Work Order year |
+| `approved_qty` | `number` | no | Approved quantity to order |
+| `supplier_slug` | `string` | no | Preferred supplier identifier |
+| `supplier_name` | `string` | no | Preferred supplier name |
+| `source` | `"LOCAL" \| "IMPORT"` | no | Preferred supplier source |
+
+### Supplier compare response (`ResponsePurchaseRmSupplierCompareDTO`)
+
+| Field | Type |
+|---|---|
+| `rm_slug` | `string` |
+| `rm_code` | `string \| null` |
+| `rm_name` | `string` |
+| `uom` | `string \| null` |
+| `suppliers[]` | `{ supplier_slug, supplier_code, supplier_name, currency, unit_price, min_buy, lead_time, is_preferred }[]` |
+
+Within `suppliers[]`, `currency` is `IDR | USD | CNY | EUR`; `min_buy` and `lead_time` are nullable, and all other fields are required.
+
+### Scoped fragrance add request and response
+
+`RequestPurchaseRmCandidateDraftActionSchema` is strict and discriminated by `currency`:
+
+| Variant | Exact JSON body |
+|---|---|
+| IDR | `{ supplier_slug: string, qty: number, unit_price: number, currency: "IDR" }` |
+| Foreign | `{ supplier_slug: string, qty: number, unit_price: number, currency: "USD" \| "CNY" \| "EUR", exchange_rate: number, exchange_rate_date: ISO date string }` |
+
+The 201 response is the complete `ResponsePurchaseOrderDTO`, parsed by `ResponsePurchaseOrderSchema`. Unknown request fields, stringified numbers, missing foreign exchange fields, and exchange fields on the IDR variant are rejected with 400.
+
+| Response fields | Type |
+|---|---|
+| `slug` | `string` |
+| `po_number` | `string \| null` |
+| `supplier` | `{ slug: string, code: string, name: string }` |
+| `source`, `status`, `currency` | shared enums |
+| `exchange_rate` | positive `number` |
+| `exchange_rate_date` | date `\| null` |
+| `version` | positive integer |
+| `po_date` | date |
+| `expected_delivery_date` | date `\| null` |
+| `notes` | `string \| null` |
+| `total_amount`, `total_amount_idr` | nonnegative `number` |
+| `ordered_by`, `cancelled_by` | `string \| null` |
+| `ordered_at`, `cancelled_at` | date `\| null` |
+| `created_by`, `updated_by` | `string` |
+| `created_at`, `updated_at` | date |
+| `item_count` | nonnegative integer |
+| `ordered_qty`, `net_received_qty`, `missing_qty`, `cancelled_qty`, `open_qty` | nonnegative `number` |
+| `items`, `receipts`, `timeline` | optional collections in the common schema; present on this detail response |
+
+### Current frontend mapping
+
+| Endpoint | Service function | Query option | Hook |
+|---|---|---|---|
+| `GET /purchase/po/candidates` | `listCandidates` | `candidatesQueries.list` | `useRmCandidates` |
+| `GET /purchase/po/candidates/fragrance` | `listFragranceCandidates` | `candidatesQueries.fragrance` | `useFragranceRmCandidates` |
+| `GET /purchase/po/candidates/general/local` | `listGeneralLocalCandidates` | `candidatesQueries.generalLocal` | `useGeneralLocalRmCandidates` |
+| `GET /purchase/po/candidates/general/import` | `listGeneralImportCandidates` | `candidatesQueries.generalImport` | `useGeneralImportRmCandidates` |
+| `GET /purchase/po/candidates/:rm_slug/suppliers` | `listSuppliers` | `candidatesQueries.suppliers` | `useRmCandidateSuppliers` |
+| `GET /purchase/po/candidates/fragrance/:rm_slug/suppliers` | `listFragranceSuppliers` | `candidatesQueries.fragranceSuppliers` | `useFragranceRmCandidateSuppliers` |
+| `POST /purchase/po/candidates/fragrance/:rm_slug/add-to-draft` | `addFragranceCandidateToDraft` | mutation (no query option) | `useActionAddFragranceRmCandidateToPo` |
+
+`candidatesKeys.bucket(bucket, query)` separates the three bucket caches under `candidatesKeys.all`; scoped add invalidates all candidate and PO keys.
+
+The fragrance scoped compare/add path intentionally avoids `purchase:po:read`: a fragrance buyer with fragrance read+create can complete the workflow and receives a non-linked success notification. General compare and generic PO Detail remain legacy surfaces protected by `purchase:po:read`; only holders of that permission can navigate to `/purchase/po/:slug`. Without it, candidate lists remain read-only unless the user has the matching scoped create capability.
+
 ## Concurrency & Error Contract
 
 - All lifecycle mutations send `expected_version`; a 409 (stale) means the FE
   must refetch and reapply intentional edits.
-- Boundary parse failures are 400; domain rule failures are 422; not-found 404;
-  permission 403.
+- Missing/invalid authentication is 401 (the FE refreshes once, then redirects if retry fails). Boundary parse failures are 400; permission/scope failures are 403; not-found is 404; stale state is 409; domain rule failures are 422.
 - Candidate scope failures are intentionally generic 403: `Fragrance candidate access is not permitted`; generic create/replace scope failures use `Purchase Order draft write is not permitted`. FE must not infer whether an RM/supplier exists or is fragrance from this response.
 - Scoped fragrance add returns 201 whether a new supplier draft is created or the latest supplier draft is updated. Refetch/invalidate candidate and PO caches after success.
+- Scoped fragrance adds are serialized per supplier with a PostgreSQL transaction advisory lock. Lock ownership is isolated in `advisoryLockPrisma` on a dedicated pool capped at five connections; delegated PO transactions use the main pool. Therefore one supplier cannot lose concurrent additions, different suppliers can progress in parallel, and one API process can own/wait on at most five lock transactions (30-second outer transaction timeout). No table lock is used.
 - Response quantity/status/source/totals are server-owned; the client never
   submits authoritative derived values.
 
@@ -180,6 +266,23 @@ Scoped fragrance add also invalidates `purchase-po-candidates` (all buckets) and
 - No local wire-schema mirror; import `@erp/shared` directly.
 - No cross-feature service import. Forecast UI may import Purchase PO query options; Purchase UI may import Forecast query options for Work Order picker.
 - Normal receipt uses the PO `slug` (`ParamPurchaseOrderSchema`); reversal uses `receipt_slug` (`ParamPurchaseReceiptSchema`).
+
+## Candidate Verification & References
+
+```bash
+# shared contracts
+rtk bun test --cwd packages/shared src/purchase/po/candidates/bucket.schema.test.ts src/purchase/po/candidates/action.schema.test.ts
+
+# backend bucket/scoped endpoint/auth/concurrency tests
+rtk bun test --cwd apps/api src/test/purchase/po/candidates/
+
+# frontend service/hooks/routes/components
+rtk bunx --cwd apps/web vitest run src/test/purchase/po/candidates/
+```
+
+- Feature spec: [`../../../../../../docs/superpowers/specs/2026-08-29-po-candidates-split-design.md`](../../../../../../docs/superpowers/specs/2026-08-29-po-candidates-split-design.md)
+- Implementation plan: [`../../../../../../docs/superpowers/plans/2026-08-29-po-candidates-split.md`](../../../../../../docs/superpowers/plans/2026-08-29-po-candidates-split.md)
+- Backend scope and errors: [`README.md`](README.md), [`../../../ERROR_HANDLING.md`](../../../ERROR_HANDLING.md), [`../../../AUTH.md`](../../../AUTH.md)
 
 ## Receipt Contract (Plan 2)
 

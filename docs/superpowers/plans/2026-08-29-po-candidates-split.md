@@ -32,6 +32,7 @@
   | Legacy combined list/compare | `purchase:po:read` | Existing combined flow |
 
 - Draft authorization is enforced after deterministic transactional locks: sorted RM rows `FOR UPDATE`, sorted SupplierMaterial rows `(raw_material_id,id) FOR UPDATE`, then sorted Supplier rows `id FOR UPDATE`; replace covers old + requested RM sets. Never authorize solely from the request or UI.
+- Since `d940cd3`, scoped fragrance add is serialized per `supplier_slug` by `pg_advisory_xact_lock` owned through dedicated `advisoryLockPrisma`. Its dedicated pool is capped at 5 connections per API process and the outer lock transaction times out after 30 seconds; delegated PO create/replace transactions stay on the main pool. Same-supplier additions serialize, different suppliers may proceed in parallel up to that ceiling. No table lock is used.
 - Scope/classification denials return generic 403 only: `Purchase Order draft write is not permitted` or `Fragrance candidate access is not permitted`; do not reveal RM/supplier existence or classification.
 - Backend gates: shared-only wire schemas/re-export, strict JSON and shared URL boundary helpers (no `z.coerce.*`), service-only Prisma, tagged typed raw SQL, transaction for cross-table writes, thin controllers, `sendSuccess`, explicit 200/201, activity log for scoped add, default-export routes, no `any`/unsafe casts, real-DB service + route/race tests.
 - Frontend gates: direct `@erp/shared` imports (no mirror), explicit DTO return/mutation types, `useAction*` mutation naming, query key invalidation under `candidatesKeys.all`, no cross-feature service import, layer direction, accessible controls, and advisory ≤400-line components.
@@ -90,7 +91,7 @@
 
 | File | Status | Tanggung jawab |
 |---|---|---|
-| `apps/api/src/modules/application/purchase/po/candidates/candidates.shared.ts` | baru | `listCandidatesForSupplierWhere(query, supplierWhere)` — periode + exclusion PO aktif + preferred-supplier join + mapping |
+| `apps/api/src/modules/application/purchase/po/candidates/candidates.bucket.service.ts` | baru | DB service D1-consistent `listCandidatesForSupplierWhere(query, supplierWhere)` — periode + exclusion PO aktif + preferred-supplier join + mapping |
 | `apps/api/src/modules/application/purchase/po/candidates/fragrance/fragrance.schema.ts` | baru | Re-export shared bucket schema |
 | `apps/api/src/modules/application/purchase/po/candidates/fragrance/fragrance.service.ts` | baru | Bucket list + locked scoped compare/add; delegated draft write memakai `FRAGRANCE_ONLY` |
 | `apps/api/src/modules/application/purchase/po/candidates/fragrance/fragrance.controller.ts` | baru | List/compare 200; scoped add + activity log 201 |
@@ -232,7 +233,7 @@ Registry shared membuat key tersedia bagi IAM. Assignment Position non-sistem te
 
 ### Keputusan desain — satu file schema, bukan tiga
 
-Spec §6 meminta "tambah file di `packages/shared/src/purchase/po/candidates/` untuk tiap bucket". **Kita sengaja menyimpang menjadi SATU file.** Alasan: ketiga bucket punya **bentuk response yang identik byte-for-byte** — field `supplier_slug`, `supplier_name`, `source` yang sama, dari base yang sama. Membuat tiga file yang isinya identik adalah duplikasi murni tanpa manfaat: tiga file yang harus diedit bersamaan tiap kali kontrak berubah, dengan risiko drift antar bucket. Pembeda antar bucket ada di **predikat query di backend**, bukan di bentuk data. Semangat spec §5.3 ("jangan di-copy-paste 3x") diterapkan konsisten di layer shared juga.
+Spec §6 telah direkonsiliasi ke satu file karena ketiga bucket punya **bentuk response yang identik byte-for-byte** — field `supplier_slug`, `supplier_name`, `source` yang sama, dari base yang sama. Pembeda antar bucket ada di **predikat query di backend**, bukan di bentuk data.
 
 Konsekuensi: satu file `bucket.schema.ts` + satu file test, di-reexport oleh ketiga schema backend.
 
@@ -399,13 +400,11 @@ Expected output: commit dibuat, lefthook `parity` + `check-affected` lulus.
 
 ---
 
-## Task 3 — Helper bersama backend
+## Task 3 — DB service bersama backend (D1-consistent)
 
 **REQUIRED SKILL:** `backend-service`, `backend-type-safety`, `backend-testing`
 
-Ekstrak logika periode + exclusion PO aktif + mapping dari `candidates.service.ts` (52 baris, `listCandidates` dengan filter `RMWorkOrder` status `APPROVED`, exclusion PO aktif per periode, `MAX_CANDIDATES = 500`, dan mapping ke `ResponsePurchaseRmCandidateSchema`) ke satu helper yang menerima predikat supplier.
-
-Suffix `.shared.ts` **diizinkan** oleh naming gate `apps/api/src/test/arch/naming.arch.test.ts` (rule N1: `/\.(schema|service|controller|route|routes|shared|utils|worker|queue|upsert|engine)\.ts$/`).
+Tambahkan DB service `candidates.bucket.service.ts` yang memuat logika periode + exclusion PO aktif + mapping untuk bucket dan menerima predikat supplier. Nama `.service.ts` menegaskan ownership Prisma sesuai D1: hanya service layer yang mengakses database.
 
 **Endpoint lama tidak boleh berubah perilakunya.** `listCandidates` di `candidates.service.ts` masih dipakai kartu ringkasan di `/purchase/draft`, dan endpoint lama merespons dengan bentuk base (tanpa field supplier). Karena itu helper ini **ditambahkan sebagai file terpisah** dan `candidates.service.ts` **tidak disentuh sama sekali** — tidak ada refactor yang berisiko mengubah perilaku endpoint lama. Duplikasi yang tersisa hanya blok `where` periode/exclusion, dan itu sengaja: menggabungkannya berarti menambah percabangan opsional di jalur produksi yang sudah stabil, dengan imbalan yang tidak sepadan. Task 8 memasang test invarian yang mengunci kedua jalur agar tetap konsisten.
 
@@ -413,7 +412,7 @@ Verifikasi path relatif dari `apps/api/src/modules/application/purchase/po/candi
 
 ### Steps
 
-- [ ] **3.1 — Tulis file helper.** Buat file baru `apps/api/src/modules/application/purchase/po/candidates/candidates.shared.ts`.
+- [ ] **3.1 — Tulis DB service.** Buat file baru `apps/api/src/modules/application/purchase/po/candidates/candidates.bucket.service.ts`.
 
 Gaya wajib (mengikuti `apps/api/src/modules/application/purchase/po/suppliers/suppliers.service.ts`): `deleted_at: null` di root dan di relasi, `select` pada relasi nested, Decimal dikonversi `.toNumber()` (nullable → `?.toNumber() ?? null`), dan return selalu lewat `Schema.array().parse(...)`.
 
@@ -527,7 +526,7 @@ Expected output: seluruh test di `candidates.service.test.ts` (5 test) dan `cand
 - [ ] **3.4 — Commit.**
 
 ```bash
-git add apps/api/src/modules/application/purchase/po/candidates/candidates.shared.ts
+git add apps/api/src/modules/application/purchase/po/candidates/candidates.bucket.service.ts
 git commit -m "feat(purchase): helper query RM candidates per predikat supplier"
 ```
 
@@ -708,7 +707,7 @@ export * from "@erp/shared/purchase/po/candidates/bucket.schema";
 - [ ] **4.4 — Buat service.** File baru `apps/api/src/modules/application/purchase/po/candidates/fragrance/fragrance.service.ts`:
 
 ```ts
-import { listCandidatesForSupplierWhere } from "../candidates.shared.js";
+import { listCandidatesForSupplierWhere } from "../candidates.bucket.service.js";
 import type {
   QueryPurchaseRmCandidateDTO,
   ResponsePurchaseRmCandidateBucketDTO,
@@ -942,7 +941,7 @@ export * from "@erp/shared/purchase/po/candidates/bucket.schema";
 - [ ] **5.4 — Buat service.** File baru `apps/api/src/modules/application/purchase/po/candidates/general-local/general-local.service.ts`:
 
 ```ts
-import { listCandidatesForSupplierWhere } from "../candidates.shared.js";
+import { listCandidatesForSupplierWhere } from "../candidates.bucket.service.js";
 import type {
   QueryPurchaseRmCandidateDTO,
   ResponsePurchaseRmCandidateBucketDTO,
@@ -1172,7 +1171,7 @@ export * from "@erp/shared/purchase/po/candidates/bucket.schema";
 - [ ] **6.4 — Buat service.** File baru `apps/api/src/modules/application/purchase/po/candidates/general-import/general-import.service.ts`:
 
 ```ts
-import { listCandidatesForSupplierWhere } from "../candidates.shared.js";
+import { listCandidatesForSupplierWhere } from "../candidates.bucket.service.js";
 import type {
   QueryPurchaseRmCandidateDTO,
   ResponsePurchaseRmCandidateBucketDTO,
@@ -2719,6 +2718,12 @@ Expected output: commit dibuat, hook lulus.
 
 ## Task 13 — Verifikasi akhir seluruh repo
 
+**REQUIRED SKILL:** `verification-before-completion`
+
+### Status evidence
+
+Implementasi tersedia pada branch hingga commit `d940cd3` (termasuk scoped endpoints dan advisory-lock serialization), tetapi checkbox verifikasi di bawah hanya boleh dicentang dari output segar pada sesi verifikasi. Sesi rekonsiliasi dokumentasi ini menghasilkan output fresh untuk parity strict saja, jadi 13.4 dicentang; gate, typecheck, dan backend suite 13.1–13.3 tetap kosong. Assignment role dan smoke manual juga belum dilakukan dan tetap kosong.
+
 - [ ] **13.1 — Gate repo penuh.** Dari root repo:
 
 ```bash
@@ -2748,7 +2753,7 @@ bun test
 
 Expected output: seluruh suite lulus, `0 fail`. Prasyarat: database test sudah ter-migrate (`bun run test:setup`) dan Redis berjalan.
 
-- [ ] **13.4 — Parity strict.** Dari root repo:
+- [x] **13.4 — Parity strict.** Dari root repo (fresh run during final documentation reconciliation: `enum-parity: 0 error`, `module-parity: 0 error`):
 
 ```bash
 bun scripts/check-parity.ts --strict
@@ -2784,8 +2789,8 @@ Assignment role/Position belum diverifikasi dalam percakapan dokumentasi ini dan
 | §5.1 Lima endpoint + permission/status-nya | 4, 5, 6 |
 | §5.1 Endpoint lama tidak diubah | 3 (keputusan file terpisah), 3.3, 8 |
 | §5.2 Prisma query builder (bukan `$queryRaw`), include supplier preferred | 3 |
-| §5.3 Anti-duplikasi lewat helper internal | 3 |
-| §6 Shared schema per bucket | 2 (**menyimpang**: satu file, bukan tiga — alasan ditulis di Task 2) |
+| §5.3 Anti-duplikasi lewat DB service internal | 3 |
+| §6 Satu shared schema bucket + satu test untuk bentuk response bersama | 2 |
 | §7.1 Tiga permission key baru | 1 |
 | §7.2 Capability `GENERAL_ONLY` / `FRAGRANCE_ONLY` / `BOTH` dan scoped fragrance flow | Global Constraints, 4, 7, 9, 10, 12 |
 | §7.4 Role bundle sebagai langkah deployment tersendiri | 1 (catatan), 13.5 |
@@ -2827,10 +2832,10 @@ Dihitung, bukan disalin:
 
 | File | Target | Naik | Hasil |
 |---|---|---|---|
-| `modules/application/purchase/po/candidates/candidates.shared.ts` | `src/config/prisma.js` | 5 | `../../../../../config/prisma.js` — sama dengan `candidates.service.ts` baris 1 ✓ |
+| `modules/application/purchase/po/candidates/candidates.bucket.service.ts` | `src/config/prisma.js` | 5 | `../../../../../config/prisma.js` — sama dengan `candidates.service.ts` baris 1 ✓ |
 | `modules/.../candidates/<bucket>/<bucket>.controller.ts` | `src/lib/api.response.js` | 6 | `../../../../../../lib/api.response.js` — satu level lebih dalam dari `suppliers.controller.ts` (yang pakai 5) ✓ |
 | `modules/.../candidates/<bucket>/<bucket>.route.ts` | `src/lib/validator.js`, `src/middleware/permission.js`, `src/types/index.js` | 6 | `../../../../../../…` ✓ |
-| `modules/.../candidates/<bucket>/<bucket>.service.ts` | helper | 1 | `../candidates.shared.js` ✓ |
+| `modules/.../candidates/<bucket>/<bucket>.service.ts` | DB service bucket | 1 | `../candidates.bucket.service.js` ✓ |
 | `test/purchase/po/candidates/<bucket>/<bucket>.service.test.ts` | `src/config/prisma.js` | 5 | `../../../../../config/prisma.js` — satu level lebih dalam dari `candidates.service.test.ts` (yang pakai 4) ✓ |
 | `test/purchase/po/candidates/<bucket>/<bucket>.service.test.ts` | `src/modules/...` | 5 | `../../../../../modules/application/purchase/po/candidates/<bucket>/<bucket>.service.js` ✓ |
 | `test/purchase/po/candidates/buckets.routes.test.ts` | `src/app.js`, `src/config/prisma.js`, `src/lib/paseto.js` | 4 | `../../../../…` — identik dengan `candidates.routes.test.ts` ✓ |
