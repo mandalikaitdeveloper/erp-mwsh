@@ -248,7 +248,7 @@ export type ResponsePurchaseOrderOpenByRmDTO = z.infer<
 >;
 ```
 
-Open PO formula: `open_qty = max(ordered_qty - net_received_qty - cancelled_qty, 0)`. Reversal receipt items subtract from `net_received_qty`; over-receipt never makes Open PO negative. Bulan PO is `PurchaseOrder.po_date` month/year, not receipt month.
+Open PO formula: `open_qty = max(ordered_qty - cancelled_qty - net_received_qty - net_missing_qty, 0)`. `net_missing_qty` is an internal receipt-history aggregation (`RECEIPT missing_qty` minus `REVERSAL missing_qty`) used in this calculation; it is not separately exposed in the public response schema. Reversal receipt items subtract from `net_received_qty`; over-receipt never makes Open PO negative. Bulan PO is `PurchaseOrder.po_date` month/year, not receipt month.
 
 ## Routing
 

@@ -635,8 +635,10 @@ Field ownership:
 | `ordered_qty` | Purchase | Sum of ordered quantities from open PO lines |
 | `net_received_qty` | Purchase + receipt persistence | Normal receipts minus linked reversals |
 | `cancelled_qty` | Purchase | Explicit cancelled remainder |
-| `open_qty` | Purchase | `max(ordered_qty - net_received_qty - cancelled_qty, 0)` |
+| `open_qty` | Purchase | `open_qty = max(ordered_qty - cancelled_qty - net_received_qty - net_missing_qty, 0)` |
 | `lines[]` | Purchase | PO-level drill-down, ordered by PO date/number |
+
+`net_missing_qty` is an internal receipt-history aggregation (`RECEIPT missing_qty` minus `REVERSAL missing_qty`) used in this calculation; it is not separately exposed in the public response schema.
 
 The endpoint includes all PO months; Bulan PO is `po_date`, not receipt date. `DRAFT`, `RECEIVED`, and `CANCELLED` documents are excluded.
 
