@@ -56,6 +56,104 @@ flowchart LR
 
 Wire contracts live in `@erp/shared/purchase/po/po.schema.ts` (PO and Open-by-RM) and `@erp/shared/purchase/receipt/receipt.schema.ts` (receipt). `apps/api/src/modules/application/purchase/po/po.schema.ts` only re-exports them. Action bodies are derived with `.pick()`/`.required()` at the route; no `RequestCreate*`/`RequestAmend*` exports.
 
+### Candidate contract gates and authoritative blocks
+
+Candidate contracts landed as staged BE/FE gates: `2332724` added the three
+permission keys, `60d9412` added the bucket schema (the bucket-list fork), and
+`3b6a46a` added the scoped fragrance action schema (the later mutation fork).
+The blocks below are copied verbatim from the current shared sources and must be
+updated in the same commit as any source contract change.
+
+Source: `packages/shared/src/purchase/po/candidates.schema.ts`
+
+```ts
+import { z } from "zod";
+import { zQueryNumber } from "../../lib/boundary.js";
+
+export const QueryPurchaseRmCandidateSchema = z.object({
+  month: zQueryNumber.pipe(z.number().int().min(1).max(12)).optional(),
+  year: zQueryNumber.pipe(z.number().int().min(2000).max(2100)).optional(),
+});
+export type QueryPurchaseRmCandidateDTO = z.infer<typeof QueryPurchaseRmCandidateSchema>;
+
+export const ResponsePurchaseRmCandidateSchema = z.object({
+  rm_slug: z.string(),
+  rm_code: z.string().nullable(),
+  rm_name: z.string(),
+  uom: z.string().nullable(),
+  month: z.number().int(),
+  year: z.number().int(),
+  approved_qty: z.number(),
+});
+export type ResponsePurchaseRmCandidateDTO = z.infer<typeof ResponsePurchaseRmCandidateSchema>;
+```
+
+Source: `packages/shared/src/purchase/po/candidates/bucket.schema.ts`
+
+```ts
+import { z } from "zod";
+import { SupplierSource } from "../../../enums.js";
+import {
+  QueryPurchaseRmCandidateSchema,
+  ResponsePurchaseRmCandidateSchema,
+} from "../candidates.schema.js";
+
+export { QueryPurchaseRmCandidateSchema };
+export type { QueryPurchaseRmCandidateDTO } from "../candidates.schema.js";
+
+export const ResponsePurchaseRmCandidateBucketSchema = ResponsePurchaseRmCandidateSchema.extend({
+  supplier_slug: z.string(),
+  supplier_name: z.string(),
+  source: z.enum(SupplierSource),
+});
+
+export type ResponsePurchaseRmCandidateBucketDTO = z.infer<
+  typeof ResponsePurchaseRmCandidateBucketSchema
+>;
+```
+
+Source: `packages/shared/src/purchase/po/candidates/action.schema.ts`
+
+```ts
+import { z } from "zod";
+import { zDate } from "../../../lib/boundary.js";
+import { PurchaseExchangeRateSchema, PurchaseQuantitySchema } from "../po.schema.js";
+
+const CandidateDraftBase = {
+  supplier_slug: z.string().trim().min(1).max(255),
+  qty: PurchaseQuantitySchema,
+  unit_price: z
+    .number()
+    .finite()
+    .min(0)
+    .max(1_000_000_000)
+    .refine(
+      (value) => Math.abs(value * 100 - Math.round(value * 100)) < 1e-8,
+      "Maksimal 2 angka desimal",
+    ),
+};
+
+export const RequestPurchaseRmCandidateDraftActionSchema = z.discriminatedUnion(
+  "currency",
+  [
+    z.object({ ...CandidateDraftBase, currency: z.literal("IDR") }).strict(),
+    ...(["USD", "CNY", "EUR"] as const).map((currency) =>
+      z
+        .object({
+          ...CandidateDraftBase,
+          currency: z.literal(currency),
+          exchange_rate: PurchaseExchangeRateSchema,
+          exchange_rate_date: zDate,
+        })
+        .strict(),
+    ),
+  ],
+);
+export type RequestPurchaseRmCandidateDraftActionDTO = z.input<
+  typeof RequestPurchaseRmCandidateDraftActionSchema
+>;
+```
+
 Candidate bucket list rows use `ResponsePurchaseRmCandidateBucketSchema` from `@erp/shared/purchase/po/candidates/bucket.schema`:
 
 | Field | Type | Meaning |
@@ -172,7 +270,7 @@ Candidate-specific: list/compare/add validation errors are 400. Missing route pe
 - Guarded `updateMany WHERE version = expected_version`; zero rows → 409.
 - Draft authorization locks sorted RM rows `FOR UPDATE`, sorted SupplierMaterial rows by `(raw_material_id,id)`, then sorted Supplier rows by `id`, all in the write transaction. Replace includes both existing and requested RM IDs before deriving fragrance classification.
 - Scoped fragrance add is serialized per `supplier_slug` with `pg_advisory_xact_lock(hashtext(namespace), hashtext(supplier_slug))`. The lock-owning transaction uses the dedicated `advisoryLockPrisma` / `advisoryLockPool` (`max: 5`), while delegated PO create/replace keeps its existing main-pool transaction. This ownership prevents a lock waiter from starving the pool needed by the nested PO write.
-- Serialization ceiling: at most five advisory-lock transactions can own/wait concurrently per API process; the same supplier is strictly serialized, while different suppliers may proceed in parallel subject to that pool cap and database capacity. The outer lock transaction timeout is 30 seconds. This is advisory locking, not a table lock.
+- Serialization ceiling: at most five advisory-lock transactions can own/wait concurrently per API process; the same supplier is strictly serialized, while different suppliers may proceed in parallel subject to that pool cap and database capacity. The outer lock transaction timeout is 30 seconds.
 
 ## Testing
 
