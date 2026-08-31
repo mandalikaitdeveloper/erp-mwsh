@@ -3,6 +3,8 @@ import app from "../../../../app.js";
 import prisma from "../../../../config/prisma.js";
 import { encryptAccess } from "../../../../lib/paseto.js";
 import { TEST_STAFF_ID } from "../../../setup.js";
+import { z } from "zod";
+import { ResponsePurchaseRmCandidateSchema } from "@erp/shared/purchase/po/candidates.schema";
 
 const prefix = "rm-buckets-route-";
 const actor = "candidate-buckets-route@test.local";
@@ -10,6 +12,10 @@ let fragranceToken = "";
 let generalToken = "";
 let emptyToken = "";
 const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
+const BucketEnvelopeSchema = z.object({
+  status: z.literal("success"),
+  data: ResponsePurchaseRmCandidateSchema.array(),
+});
 const clean = async () => {
   await prisma.supplierMaterial.deleteMany({ where: { raw_material: { slug: { startsWith: prefix } } } });
   await prisma.rMWorkOrder.deleteMany({ where: { rm_id: { startsWith: prefix } } });
@@ -36,7 +42,7 @@ describe("candidate bucket permissions", () => {
   test("fragrance permission returns only fragrance rows", async () => {
     const response = await app.request("/api/app/purchase/po/candidates/fragrance?month=8&year=2026", { headers: auth(fragranceToken) });
     expect(response.status).toBe(200);
-    expect((await response.json()).data.map((row: { rm_slug: string }) => row.rm_slug)).toEqual([`${prefix}fragrance`]);
+    expect(BucketEnvelopeSchema.parse(await response.json()).data.map((row) => row.rm_slug)).toEqual([`${prefix}fragrance`]);
   });
 
   test("general permission returns the local and import rows", async () => {
@@ -44,11 +50,20 @@ describe("candidate bucket permissions", () => {
     const imported = await app.request("/api/app/purchase/po/candidates/general/import?month=8&year=2026", { headers: auth(generalToken) });
     expect(local.status).toBe(200);
     expect(imported.status).toBe(200);
-    const localBody = await local.json() as { data: Array<{ rm_slug: string }> };
-    const importedBody = await imported.json() as { data: Array<{ rm_slug: string }> };
+    const localBody = BucketEnvelopeSchema.parse(await local.json());
+    const importedBody = BucketEnvelopeSchema.parse(await imported.json());
     expect(localBody.data.map((row) => row.rm_slug)).toEqual([`${prefix}local`]);
     expect(importedBody.data.map((row) => row.rm_slug)).toEqual([`${prefix}import`]);
   });
+  for (const path of [
+    "/api/app/purchase/po/candidates/fragrance",
+    "/api/app/purchase/po/candidates/general/local",
+    "/api/app/purchase/po/candidates/general/import",
+  ]) {
+    test(`${path}: returns 401 without a token`, async () => {
+      expect((await app.request(path)).status).toBe(401);
+    });
+  }
   test("returns 403 for missing permission and for general access to fragrance", async () => {
     expect((await app.request("/api/app/purchase/po/candidates/fragrance", { headers: auth(emptyToken) })).status).toBe(403);
     expect((await app.request("/api/app/purchase/po/candidates/fragrance", { headers: auth(generalToken) })).status).toBe(403);

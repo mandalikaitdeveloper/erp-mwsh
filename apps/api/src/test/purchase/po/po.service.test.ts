@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { Prisma } from "@prisma/client";
+import { Client } from "pg";
 import prisma from "../../../config/prisma.js";
 import {
     amendPurchaseOrder,
@@ -60,22 +61,38 @@ const deferred = (): {
     return { promise, resolve };
 };
 
-async function waitForPreferredClassificationWait(): Promise<void> {
-    for (;;) {
-        const [row] = await prisma.$queryRaw<Array<{ waiting: boolean }>>(Prisma.sql`
-            SELECT EXISTS (
-                SELECT 1
-                FROM pg_stat_activity
-                WHERE pid <> pg_backend_pid()
-                  AND datname = current_database()
-                  AND wait_event_type = 'Lock'
-                  AND query LIKE '%JOIN "supplier_materials" sm%'
-            ) AS waiting
-        `);
-        if (row?.waiting) return;
-        await new Promise<void>((resolve) => setImmediate(resolve));
+const withTimeout = <T>(promise: Promise<T>, milliseconds = 5_000): Promise<T> =>
+    Promise.race([
+        promise,
+        new Promise<never>((_, reject) => setTimeout(() => reject(new Error("test timeout")), milliseconds)),
+    ]);
+
+const expectStillPending = async (promise: Promise<unknown>): Promise<void> => {
+    const state = await Promise.race([
+        promise.then(() => "settled", () => "settled"),
+        new Promise<"pending">((resolve) => setTimeout(() => resolve("pending"), 50)),
+    ]);
+    expect(state).toBe("pending");
+};
+
+const withRowLock = async (
+    query: { text: string; values: readonly (string | number)[] },
+    action: (client: Client) => Promise<void>,
+): Promise<void> => {
+    const client = new Client({ connectionString: process.env.DATABASE_URL });
+    await client.connect();
+    try {
+        await client.query("BEGIN");
+        await client.query(query.text, [...query.values]);
+        await action(client);
+        await client.query("COMMIT");
+    } catch (error) {
+        await client.query("ROLLBACK");
+        throw error;
+    } finally {
+        await client.end();
     }
-}
+};
 
 async function cleanupPurchaseFixtures() {
     await prisma.supplierMaterial.deleteMany({ where: { raw_material_id: { in: [RM_ID, RM2_ID] } } });
@@ -171,12 +188,14 @@ describe("Purchase Order draft lifecycle", () => {
         });
         const preferredLockAcquired = deferred();
         const releasePreferredLock = deferred();
-        const holder = prisma.$transaction(async (tx) => {
-            await tx.$queryRaw(Prisma.sql`
-                SELECT id FROM "supplier_materials" WHERE id = ${preferredMaterial.id} FOR UPDATE
-            `);
+        const holder = withRowLock({
+            text: "SELECT id FROM supplier_materials WHERE id = $1 FOR UPDATE",
+            values: [preferredMaterial.id],
+        }, async (client) => {
             preferredLockAcquired.resolve();
             await releasePreferredLock.promise;
+            await client.query("UPDATE supplier_materials SET is_preferred = false WHERE id = $1", [preferredMaterial.id]);
+            await client.query("UPDATE supplier_materials SET is_preferred = true WHERE id = $1", [generalMaterial.id]);
         });
         await preferredLockAcquired.promise;
 
@@ -191,36 +210,77 @@ describe("Purchase Order draft lifecycle", () => {
                 allocations: [],
             }],
         }, ACTOR, "FRAGRANCE_ONLY");
-        await waitForPreferredClassificationWait();
+        await expectStillPending(createPromise);
+        releasePreferredLock.resolve();
+        await holder;
+        await expect(withTimeout(createPromise)).rejects.toMatchObject({ statusCode: 403 });
+        expect(await prisma.supplierMaterial.findUniqueOrThrow({ where: { id: generalMaterial.id } })).toMatchObject({ is_preferred: true });
+    });
 
-        try {
-            await expect(prisma.$transaction(async (tx) => {
-                await tx.$executeRaw(Prisma.sql`SET LOCAL lock_timeout = '100ms'`);
-                await tx.supplierMaterial.update({
-                    where: { id: generalMaterial.id },
-                    data: { is_preferred: true },
-                });
-            })).rejects.toThrow("lock timeout");
-        } finally {
-            releasePreferredLock.resolve();
-            await holder;
-        }
-        await expect(createPromise).resolves.toMatchObject({ status: "DRAFT" });
+    test("two restricted master-price writes complete without deadlock", async () => {
+        await expect(withTimeout(Promise.all([
+            createDraft({
+                supplier_slug: "po-svc-supplier",
+                po_date: new Date("2026-08-11T00:00:00.000Z"),
+                items: [{ rm_slug: RM_SLUG, ordered_qty: 10, manual_qty: 10, unit_price: 1500, override_reason: "Harga baru satu", sync_master_price: true, allocations: [] }],
+            }, ACTOR, "GENERAL_ONLY"),
+            createDraft({
+                supplier_slug: "po-svc-supplier",
+                po_date: new Date("2026-09-11T00:00:00.000Z"),
+                items: [{ rm_slug: RM2_SLUG, ordered_qty: 10, manual_qty: 10, unit_price: 1600, override_reason: "Harga baru dua", sync_master_price: true, allocations: [] }],
+            }, ACTOR, "GENERAL_ONLY"),
+        ]))).resolves.toHaveLength(2);
+    });
+
+    test("replace and preferred-supplier mutation serialize without deadlock", async () => {
+        const created = await createDraft({
+            supplier_slug: "po-svc-supplier",
+            po_date: new Date("2026-08-11T00:00:00.000Z"),
+            items: [{ rm_slug: RM_SLUG, ordered_qty: 10, manual_qty: 10, unit_price: 1000, allocations: [] }],
+        }, ACTOR);
+        const rmLockAcquired = deferred();
+        const releaseRmLock = deferred();
+        const holder = withRowLock({
+            text: "SELECT id FROM raw_materials WHERE id = $1 FOR UPDATE",
+            values: [RM_ID],
+        }, async () => {
+            rmLockAcquired.resolve();
+            await releaseRmLock.promise;
+        });
+        await rmLockAcquired.promise;
+
+        const replace = replaceDraft(created.slug, {
+            supplier_slug: "po-svc-supplier",
+            po_date: new Date("2026-08-11T00:00:00.000Z"),
+            expected_version: created.version,
+            items: [{ rm_slug: RM_SLUG, ordered_qty: 20, manual_qty: 20, unit_price: 1000, allocations: [] }],
+        }, ACTOR, "GENERAL_ONLY");
+        const preferenceMutation = withRowLock({
+            text: "SELECT id FROM raw_materials WHERE id = $1 FOR UPDATE",
+            values: [RM_ID],
+        }, async (client) => {
+            await client.query(
+                "SELECT id FROM supplier_materials WHERE raw_material_id = $1 ORDER BY raw_material_id, id FOR UPDATE",
+                [RM_ID],
+            );
+            await client.query("UPDATE supplier_materials SET is_preferred = true WHERE raw_material_id = $1", [RM_ID]);
+        });
+        await Promise.all([expectStillPending(replace), expectStillPending(preferenceMutation)]);
+        releaseRmLock.resolve();
+        await holder;
+        await expect(withTimeout(Promise.all([replace, preferenceMutation]))).resolves.toHaveLength(2);
     });
 
     test("uses the supplier state read after acquiring the transaction lock", async () => {
         const supplierLockAcquired = deferred();
         const releaseSupplierLock = deferred();
-        const holder = prisma.$transaction(async (tx) => {
-            await tx.$queryRaw(Prisma.sql`
-                SELECT id FROM "suppliers" WHERE id = ${supplierId} FOR UPDATE
-            `);
+        const holder = withRowLock({
+            text: "SELECT id FROM suppliers WHERE id = $1 FOR UPDATE",
+            values: [supplierId],
+        }, async (client) => {
             supplierLockAcquired.resolve();
             await releaseSupplierLock.promise;
-            await tx.supplier.update({
-                where: { id: supplierId },
-                data: { currency: "USD" },
-            });
+            await client.query("UPDATE suppliers SET currency = 'USD' WHERE id = $1", [supplierId]);
         });
         await supplierLockAcquired.promise;
         const createPromise = createDraft({
@@ -254,16 +314,13 @@ describe("Purchase Order draft lifecycle", () => {
         }, ACTOR);
         const supplierLockAcquired = deferred();
         const releaseSupplierLock = deferred();
-        const holder = prisma.$transaction(async (tx) => {
-            await tx.$queryRaw(Prisma.sql`
-                SELECT id FROM "suppliers" WHERE id = ${supplierId} FOR UPDATE
-            `);
+        const holder = withRowLock({
+            text: "SELECT id FROM suppliers WHERE id = $1 FOR UPDATE",
+            values: [supplierId],
+        }, async (client) => {
             supplierLockAcquired.resolve();
             await releaseSupplierLock.promise;
-            await tx.supplier.update({
-                where: { id: supplierId },
-                data: { currency: "USD" },
-            });
+            await client.query("UPDATE suppliers SET currency = 'USD' WHERE id = $1", [supplierId]);
         });
         await supplierLockAcquired.promise;
         const replacePromise = replaceDraft(created.slug, {

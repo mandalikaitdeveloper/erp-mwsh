@@ -68,15 +68,15 @@ const cancelSchema = RequestPurchaseOrderSchema.pick({
 }).required({ expected_version: true, reason: true, cancellations: true });
 
 const deriveDraftWriteAuthorization: MiddlewareHandler<{ Variables: PoRouteVariables }> = async (c, next) => {
-    if (hasPerm(c, "purchase:po:create")) {
-        c.set("draftWriteAuthorization", "NORMAL");
-        await next();
-        return;
-    }
-    if (!hasPerm(c, "purchase:candidates:fragrance:read") || !hasPerm(c, "purchase:candidates:fragrance:create")) {
+    const canCreateGeneral = hasPerm(c, "purchase:po:create");
+    const canCreateFragrance = hasPerm(c, "purchase:candidates:fragrance:read")
+        && hasPerm(c, "purchase:candidates:fragrance:create");
+    if (!canCreateGeneral && !canCreateFragrance) {
         throw new ForbiddenError("Permission required: purchase:po:create");
     }
-    c.set("draftWriteAuthorization", "FRAGRANCE_ONLY");
+    c.set("draftWriteAuthorization", canCreateGeneral
+        ? canCreateFragrance ? "BOTH" : "GENERAL_ONLY"
+        : "FRAGRANCE_ONLY");
     await next();
 };
 

@@ -19,6 +19,7 @@ let deleteToken: string;
 let orderToken: string;
 let createOrderToken: string;
 let fragranceCreateToken: string;
+let bothCreateToken: string;
 let forecastOnlyToken: string;
 
 const ACTOR = "po-route@test.local";
@@ -44,6 +45,10 @@ const PurchaseOrderListEnvelopeSchema = z.object({
         take: z.number().int().positive(),
         query: QueryPurchaseOrderSchema,
     }),
+});
+const PurchaseOrderEnvelopeSchema = z.object({
+    status: z.literal("success"),
+    data: ResponsePurchaseOrderSchema,
 });
 
 const endpointAuthCases = [
@@ -134,6 +139,7 @@ beforeAll(async () => {
     orderToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:read", "purchase:po:order"], is_system: false, email: ACTOR });
     createOrderToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:read", "purchase:po:create", "purchase:po:order"], is_system: false, email: ACTOR });
     fragranceCreateToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:read", "purchase:candidates:fragrance:read", "purchase:candidates:fragrance:create"], is_system: false, email: ACTOR });
+    bothCreateToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:read", "purchase:po:create", "purchase:candidates:fragrance:read", "purchase:candidates:fragrance:create"], is_system: false, email: ACTOR });
     forecastOnlyToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["forecast:rm:read"], is_system: false, email: ACTOR });
 });
 
@@ -171,9 +177,10 @@ describe("purchase PO HTTP lifecycle", () => {
     const fragranceBody = (
         rmSlugs: readonly string[],
         expectedVersion?: number,
+        poDate = "2026-08-11",
     ) => ({
         supplier_slug: FRAGRANCE_SUP_SLUG,
-        po_date: "2026-08-11",
+        po_date: poDate,
         currency: "USD",
         exchange_rate: 16000,
         exchange_rate_date: "2026-08-11",
@@ -198,12 +205,58 @@ describe("purchase PO HTTP lifecycle", () => {
     test("fragrance candidate create permission can create and replace fragrance drafts", async () => {
         const create = await createFragranceDraft();
         expect(create.status).toBe(201);
-        const draft = (await create.json()).data as { slug: string; version: number };
+        const draft = PurchaseOrderEnvelopeSchema.parse(await create.json()).data;
 
         const replace = await app.request(`/api/app/purchase/po/${draft.slug}`, {
             method: "PUT",
             headers: json(fragranceCreateToken),
             body: JSON.stringify(fragranceBody([FRAGRANCE_RM_ID], draft.version)),
+        });
+        expect(replace.status).toBe(200);
+    });
+
+    test("PO-create-only token cannot create a fragrance draft", async () => {
+        expect((await createFragranceDraft(createToken)).status).toBe(403);
+    });
+
+    test("PO-create-only token cannot replace a draft with fragrance", async () => {
+        const create = await createFragranceDraft(bothCreateToken, [RM_SLUG]);
+        expect(create.status).toBe(201);
+        const draft = PurchaseOrderEnvelopeSchema.parse(await create.json()).data;
+
+        const replace = await app.request(`/api/app/purchase/po/${draft.slug}`, {
+            method: "PUT",
+            headers: json(createToken),
+            body: JSON.stringify(fragranceBody([FRAGRANCE_RM_ID], draft.version)),
+        });
+        expect(replace.status).toBe(403);
+    });
+
+    test("combined capability can create general, fragrance, and mixed drafts", async () => {
+        const general = await app.request("/api/app/purchase/po", {
+            method: "POST", headers: json(bothCreateToken),
+            body: JSON.stringify(fragranceBody([RM_SLUG], undefined, "2026-08-11")),
+        });
+        const fragrance = await app.request("/api/app/purchase/po", {
+            method: "POST", headers: json(bothCreateToken),
+            body: JSON.stringify(fragranceBody([FRAGRANCE_RM_ID], undefined, "2026-09-11")),
+        });
+        const mixed = await app.request("/api/app/purchase/po", {
+            method: "POST", headers: json(bothCreateToken),
+            body: JSON.stringify(fragranceBody([RM_SLUG, FRAGRANCE_RM_ID], undefined, "2026-10-11")),
+        });
+        expect([general.status, fragrance.status, mixed.status]).toEqual([201, 201, 201]);
+    });
+
+    test("combined capability can replace a draft with mixed items", async () => {
+        const create = await createFragranceDraft(bothCreateToken);
+        expect(create.status).toBe(201);
+        const draft = PurchaseOrderEnvelopeSchema.parse(await create.json()).data;
+
+        const replace = await app.request(`/api/app/purchase/po/${draft.slug}`, {
+            method: "PUT",
+            headers: json(bothCreateToken),
+            body: JSON.stringify(fragranceBody([RM_SLUG, FRAGRANCE_RM_ID], draft.version)),
         });
         expect(replace.status).toBe(200);
     });
@@ -230,7 +283,7 @@ describe("purchase PO HTTP lifecycle", () => {
     test("fragrance candidate writer cannot replace a fragrance draft with a general RM", async () => {
         const create = await createFragranceDraft();
         expect(create.status).toBe(201);
-        const draft = (await create.json()).data as { slug: string; version: number };
+        const draft = PurchaseOrderEnvelopeSchema.parse(await create.json()).data;
 
         const replace = await app.request(`/api/app/purchase/po/${draft.slug}`, {
             method: "PUT",
@@ -241,9 +294,9 @@ describe("purchase PO HTTP lifecycle", () => {
     });
 
     test("fragrance candidate writer cannot replace an arbitrary mixed draft", async () => {
-        const create = await createFragranceDraft(createToken, [FRAGRANCE_RM_ID, RM_SLUG]);
+        const create = await createFragranceDraft(bothCreateToken, [FRAGRANCE_RM_ID, RM_SLUG]);
         expect(create.status).toBe(201);
-        const draft = (await create.json()).data as { slug: string; version: number };
+        const draft = PurchaseOrderEnvelopeSchema.parse(await create.json()).data;
 
         const replace = await app.request(`/api/app/purchase/po/${draft.slug}`, {
             method: "PUT",
@@ -256,7 +309,7 @@ describe("purchase PO HTTP lifecycle", () => {
     test("fragrance candidate writer gets a generic forbidden response replacing an inactive supplier draft", async () => {
         const create = await createFragranceDraft();
         expect(create.status).toBe(201);
-        const draft = (await create.json()).data as { slug: string; version: number };
+        const draft = PurchaseOrderEnvelopeSchema.parse(await create.json()).data;
         await prisma.supplier.update({
             where: { slug: FRAGRANCE_SUP_SLUG },
             data: { deleted_at: new Date() },
@@ -310,9 +363,7 @@ describe("purchase PO HTTP lifecycle", () => {
             }),
         });
         expect(res.status).toBe(201);
-        const body = await res.json();
-        expect(ResponsePurchaseOrderSchema.safeParse(body.data).success).toBe(true);
-        return body.data as { slug: string; version: number; items: Array<{ slug: string; ordered_qty: number }> };
+        return PurchaseOrderEnvelopeSchema.parse(await res.json()).data;
     }
 
     test("create -> detail -> list -> order -> header-only amend -> cancel", async () => {
@@ -355,7 +406,7 @@ describe("purchase PO HTTP lifecycle", () => {
             body: JSON.stringify({
                 expected_version: amended.version,
                 reason: "Tidak jadi",
-                cancellations: [{ item_slug: draft.items[0]!.slug, cancel_qty: 40, allocation_cancellations: [], manual_cancel_qty: 40 }],
+                cancellations: [{ item_slug: draft.items?.[0]!.slug, cancel_qty: 40, allocation_cancellations: [], manual_cancel_qty: 40 }],
             }),
         });
         expect(cancelRes.status).toBe(200);
@@ -442,7 +493,7 @@ describe("purchase PO boundary and domain errors", () => {
         expect(missingBody.status).toBe(400);
     });
 
-    test("missing supplier relation returns a 422 field-addressable sync error", async () => {
+    test("general-only write with unclassifiable RM returns generic 403", async () => {
         await prisma.supplierMaterial.deleteMany({
             where: { supplier_id: supplierId, raw_material_id: RM_ID },
         });
@@ -464,14 +515,8 @@ describe("purchase PO boundary and domain errors", () => {
             }),
         });
 
-        expect(res.status).toBe(422);
-        const body = await res.json() as {
-            details?: Array<{ path: Array<string | number>; message: string }>;
-        };
-        expect(body.details).toContainEqual({
-            path: ["items", 0, "sync_master_price"],
-            message: "Supplier belum terdaftar untuk RM ini",
-        });
+        expect(res.status).toBe(403);
+        expect(await res.json()).toMatchObject({ message: "Purchase Order draft write is not permitted" });
     });
 
     test("duplicate Work Order allocation in one PO item returns 400", async () => {
@@ -612,10 +657,7 @@ describe("purchase PO boundary and domain errors", () => {
             { headers: auth(readToken) },
         );
         expect(ok.status).toBe(200);
-        const body = await ok.json() as { data: unknown };
-        expect(
-            ResponsePurchaseOrderOpenByRmSchema.safeParse(body.data).success,
-        ).toBe(true);
+        expect(z.object({ data: ResponsePurchaseOrderOpenByRmSchema }).safeParse(await ok.json()).success).toBe(true);
 
         const staticBeforeDetail = await app.request(
             "/api/app/purchase/po/open/by-rm/x",
