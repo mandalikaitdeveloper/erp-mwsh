@@ -13,6 +13,14 @@ import {
     ResponsePurchaseRmCandidateBucketSchema,
     type ResponsePurchaseRmCandidateBucketDTO,
 } from "@erp/shared/purchase/po/candidates/bucket.schema";
+import {
+    RequestPurchaseRmCandidateDraftActionSchema,
+    type RequestPurchaseRmCandidateDraftActionDTO,
+} from "@erp/shared/purchase/po/candidates/action.schema";
+import {
+    ResponsePurchaseOrderSchema,
+    type ResponsePurchaseOrderDTO,
+} from "@erp/shared/purchase/po/po.schema";
 
 const BASE = "/purchase/po/candidates";
 
@@ -55,3 +63,16 @@ export const listGeneralImportCandidates = (
 export const listSuppliers = (rmSlug: string): Promise<ResponsePurchaseRmSupplierCompareDTO> =>
     apiFetch<ResponsePurchaseRmSupplierCompareDTO>(`${BASE}/${encodeURIComponent(rmSlug)}/suppliers`)
         .then((response) => ResponsePurchaseRmSupplierCompareSchema.parse(response));
+
+export const listFragranceSuppliers = (rmSlug: string): Promise<ResponsePurchaseRmSupplierCompareDTO> =>
+    apiFetch<ResponsePurchaseRmSupplierCompareDTO>(`${BASE}/fragrance/${encodeURIComponent(rmSlug)}/suppliers`)
+        .then((response) => ResponsePurchaseRmSupplierCompareSchema.parse(response));
+
+export const addFragranceCandidateToDraft = (
+    rmSlug: string,
+    body: RequestPurchaseRmCandidateDraftActionDTO,
+): Promise<ResponsePurchaseOrderDTO> =>
+    apiFetch<ResponsePurchaseOrderDTO>(`${BASE}/fragrance/${encodeURIComponent(rmSlug)}/add-to-draft`, {
+        method: "POST",
+        json: RequestPurchaseRmCandidateDraftActionSchema.parse(body),
+    }).then((response) => ResponsePurchaseOrderSchema.parse(response));

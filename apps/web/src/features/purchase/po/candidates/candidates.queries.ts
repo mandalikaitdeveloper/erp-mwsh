@@ -9,6 +9,7 @@ export const candidatesKeys = {
     all: ["purchase-po-candidates"] as const,
     list: (query: QueryPurchaseRmCandidateDTO) => [...candidatesKeys.all, "list", query] as const,
     suppliers: (rmSlug: string) => [...candidatesKeys.all, "suppliers", rmSlug] as const,
+    fragranceSuppliers: (rmSlug: string) => [...candidatesKeys.all, "fragrance-suppliers", rmSlug] as const,
     bucket: (bucket: CandidateBucket, query: QueryPurchaseRmCandidateDTO) =>
         [...candidatesKeys.all, "bucket", bucket, query] as const,
 };
@@ -23,6 +24,11 @@ export const candidatesQueries = {
         queryOptions({
             queryKey: candidatesKeys.suppliers(rmSlug),
             queryFn: () => candidatesService.listSuppliers(rmSlug),
+        }),
+    fragranceSuppliers: (rmSlug: string) =>
+        queryOptions({
+            queryKey: candidatesKeys.fragranceSuppliers(rmSlug),
+            queryFn: () => candidatesService.listFragranceSuppliers(rmSlug),
         }),
     fragrance: (query: QueryPurchaseRmCandidateDTO) =>
         queryOptions({

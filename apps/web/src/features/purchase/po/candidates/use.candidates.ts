@@ -2,12 +2,15 @@ import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/reac
 import type { ApiClientError } from "@/lib/api";
 import { candidatesKeys, candidatesQueries } from "./candidates.queries";
 import { poQueries } from "../po.queries";
+import { purchasePoKeys } from "../po.queries";
+import * as candidatesService from "./candidates.service";
 import { useFormPurchaseOrder } from "../use.po";
 import type {
     RequestPurchaseOrderDTO,
     ResponsePurchaseOrderDTO,
 } from "@erp/shared/purchase/po/po.schema";
 import type { ResponseExchangeRateDTO } from "@erp/shared/master/exchange-rate/exchange-rate.schema";
+import type { RequestPurchaseRmCandidateDraftActionDTO } from "@erp/shared/purchase/po/candidates/action.schema";
 
 /** Per-item shape of the PO request contract; the wire schema keeps it inline. */
 type PurchaseOrderItemInputDTO = NonNullable<RequestPurchaseOrderDTO["items"]>[number];
@@ -35,6 +38,14 @@ export function useGeneralImportRmCandidates(month: number, year: number) {
 /** Supplier comparison for one RM; disabled until an `rmSlug` is selected. */
 export function useRmCandidateSuppliers(rmSlug: string | null) {
     const options = candidatesQueries.suppliers(rmSlug ?? "");
+    return useQuery({
+        queryKey: options.queryKey,
+        queryFn: rmSlug === null ? skipToken : options.queryFn,
+    });
+}
+
+export function useFragranceRmCandidateSuppliers(rmSlug: string | null) {
+    const options = candidatesQueries.fragranceSuppliers(rmSlug ?? "");
     return useQuery({
         queryKey: options.queryKey,
         queryFn: rmSlug === null ? skipToken : options.queryFn,
@@ -141,6 +152,19 @@ export function useActionAddRmCandidateToPo() {
             // The RM now has an active PO line, so the BE excludes it from
             // the candidate list — refetch so the card drops the row.
             void queryClient.invalidateQueries({ queryKey: candidatesKeys.all, type: "all" });
+        },
+    });
+}
+
+export function useActionAddFragranceRmCandidateToPo() {
+    const queryClient = useQueryClient();
+    return useMutation<ResponsePurchaseOrderDTO, ApiClientError, { rmSlug: string; body: RequestPurchaseRmCandidateDraftActionDTO }>({
+        mutationFn: ({ rmSlug, body }) => candidatesService.addFragranceCandidateToDraft(rmSlug, body),
+        onSuccess: () => {
+            void Promise.all([
+                queryClient.invalidateQueries({ queryKey: candidatesKeys.all, type: "all" }),
+                queryClient.invalidateQueries({ queryKey: purchasePoKeys.all, type: "all" }),
+            ]);
         },
     });
 }

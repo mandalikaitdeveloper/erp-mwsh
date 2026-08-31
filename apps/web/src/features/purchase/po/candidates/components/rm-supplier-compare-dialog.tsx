@@ -31,6 +31,8 @@ import { formatCurrencyAmount, formatIdr } from "@/lib/utils";
 import type { ResponseExchangeRateDTO } from "@erp/shared/master/exchange-rate/exchange-rate.schema";
 import {
     useActionAddRmCandidateToPo,
+    useActionAddFragranceRmCandidateToPo,
+    useFragranceRmCandidateSuppliers,
     useRmCandidateSuppliers,
     type AddRmCandidateToPoInput,
 } from "../use.candidates";
@@ -49,6 +51,7 @@ function resolveRate(rateSnapshot: ResponseExchangeRateDTO | undefined, currency
 }
 
 export type RmSupplierCompareDialogProps = {
+    scope?: "general" | "fragrance";
     rmSlug: string | null;
     defaultQty: number;
     open: boolean;
@@ -57,6 +60,7 @@ export type RmSupplierCompareDialogProps = {
 };
 
 export function RmSupplierCompareDialog({
+    scope = "general",
     rmSlug,
     defaultQty,
     open,
@@ -65,8 +69,11 @@ export function RmSupplierCompareDialog({
 }: RmSupplierCompareDialogProps) {
     const { has } = usePermissions();
     const canCreate = has(createPerm);
-    const { data, isLoading, isError, refetch } = useRmCandidateSuppliers(rmSlug);
-    const addToPo = useActionAddRmCandidateToPo();
+    const generalSuppliers = useRmCandidateSuppliers(scope === "general" ? rmSlug : null);
+    const fragranceSuppliers = useFragranceRmCandidateSuppliers(scope === "fragrance" ? rmSlug : null);
+    const { data, isLoading, isError, refetch } = scope === "fragrance" ? fragranceSuppliers : generalSuppliers;
+    const generalAddToPo = useActionAddRmCandidateToPo();
+    const fragranceAddToPo = useActionAddFragranceRmCandidateToPo();
     const setError = useSetAtom(errorAtom);
     const setNotification = useSetAtom(setNotificationAtom);
     const [qty, setQty] = useState(defaultQty);
@@ -119,7 +126,26 @@ export function RmSupplierCompareDialog({
 
         setPendingSupplier(supplier.supplier_slug);
         try {
-            const po = await addToPo.mutateAsync(input);
+            const po = scope === "fragrance"
+                ? await fragranceAddToPo.mutateAsync({
+                      rmSlug,
+                      body: input.currency === "IDR"
+                          ? {
+                                supplier_slug: input.supplier_slug,
+                                qty: input.qty,
+                                unit_price: input.unit_price,
+                                currency: "IDR",
+                            }
+                          : {
+                                supplier_slug: input.supplier_slug,
+                                qty: input.qty,
+                                unit_price: input.unit_price,
+                                currency: input.currency,
+                                exchange_rate: input.exchange_rate,
+                                exchange_rate_date: input.exchange_rate_date,
+                            },
+                  })
+                : await generalAddToPo.mutateAsync(input);
             setNotification({
                 title: "RM ditambahkan ke draft PO",
                 message: (

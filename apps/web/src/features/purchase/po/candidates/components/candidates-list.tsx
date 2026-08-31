@@ -13,6 +13,7 @@ export type RmCandidateRow = ResponsePurchaseRmCandidateDTO &
     Partial<Pick<ResponsePurchaseRmCandidateBucketDTO, "supplier_slug" | "supplier_name" | "source">>;
 
 export type RmCandidatesListProps = {
+    scope?: "general" | "fragrance";
     title: string;
     subtitle: string;
     data: RmCandidateRow[] | undefined;
@@ -24,6 +25,7 @@ export type RmCandidatesListProps = {
 };
 
 export function RmCandidatesList({
+    scope = "general",
     title,
     subtitle,
     data,
@@ -84,6 +86,7 @@ export function RmCandidatesList({
                 </CardContent>
             </Card>
             <RmSupplierCompareDialog
+                scope={scope}
                 rmSlug={selectedRm?.slug ?? null}
                 defaultQty={selectedRm?.qty ?? 0}
                 createPerm={createPerm}

@@ -38,6 +38,27 @@ describe("candidates.service", () => {
         expect(apiFetchMock).toHaveBeenCalledWith("/purchase/po/candidates/rm-a/suppliers");
         expect(result.suppliers[0]?.supplier_slug).toBe("sup-a");
     });
+
+    test("fragrance supplier comparison and action stay on scoped endpoints", async () => {
+        const compare = {
+            rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG",
+            suppliers: [{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: 10, lead_time: 7, is_preferred: true }],
+        };
+        apiFetchMock.mockResolvedValueOnce(compare).mockResolvedValueOnce({
+            slug: "po-a", po_number: null, supplier: { slug: "sup-a", code: "SUP-A", name: "Supplier A" }, source: "MANUAL", status: "DRAFT", currency: "IDR", exchange_rate: 1, exchange_rate_date: null, version: 1, po_date: "2026-08-31T00:00:00.000Z", expected_delivery_date: null, notes: null, total_amount: 1000, total_amount_idr: 1000, ordered_by: null, ordered_at: null, cancelled_by: null, cancelled_at: null, created_by: "buyer@test.local", updated_by: "buyer@test.local", created_at: "2026-08-31T00:00:00.000Z", updated_at: "2026-08-31T00:00:00.000Z", item_count: 1, ordered_qty: 1, net_received_qty: 0, missing_qty: 0, cancelled_qty: 0, open_qty: 1,
+        });
+
+        await candidatesService.listFragranceSuppliers("rm-a");
+        await candidatesService.addFragranceCandidateToDraft("rm-a", { supplier_slug: "sup-a", qty: 1, unit_price: 1000, currency: "IDR" });
+
+        expect(apiFetchMock).toHaveBeenNthCalledWith(1, "/purchase/po/candidates/fragrance/rm-a/suppliers");
+        expect(apiFetchMock).toHaveBeenNthCalledWith(2, "/purchase/po/candidates/fragrance/rm-a/add-to-draft", {
+            method: "POST",
+            json: { supplier_slug: "sup-a", qty: 1, unit_price: 1000, currency: "IDR" },
+        });
+        expect(apiFetchMock.mock.calls.map(([path]) => path)).not.toContain("/purchase/po");
+        expect(apiFetchMock.mock.calls.some(([path]) => String(path).startsWith("/purchase/po/po-"))).toBe(false);
+    });
 });
 
 describe("bucket candidate services", () => {
