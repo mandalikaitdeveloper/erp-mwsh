@@ -215,7 +215,73 @@ describe("useActionAddRmCandidateToPo", () => {
         );
     });
 
+    test("preserves existing line metadata and initializes appended line metadata", async () => {
+        const deliveryDate = new Date("2026-09-10T00:00:00.000Z");
+        const existingDraft = {
+            ...fullDraftPoFixture,
+            items: [{
+                slug: "poi-existing",
+                rm: { slug: "rm-a", code: "RM-A", name: "RM A", uom: "KG" },
+                ordered_qty: 100,
+                net_received_qty: 0,
+                missing_qty: 0,
+                cancelled_qty: 0,
+                open_qty: 100,
+                manual_qty: 100,
+                unit_price: 1000,
+                line_total: 100000,
+                line_total_idr: 100000,
+                expected_delivery_date: deliveryDate,
+                estimated_arrival_date: null,
+                notes: "Keep chilled",
+                override_reason: "Approved supplier quote",
+                allocations: [],
+            }],
+        };
+        apiFetchMock
+            .mockResolvedValueOnce({ items: [existingDraftListRow], total: 1, page: 1, take: 1, query: {} })
+            .mockResolvedValueOnce(existingDraft)
+            .mockResolvedValueOnce(fullDraftPoFixture);
+
+        const { result } = renderHook(() => useActionAddRmCandidateToPo(), { wrapper });
+        await result.current.mutateAsync({
+            supplier_slug: "sup-a",
+            rm_slug: "rm-b",
+            qty: 75,
+            unit_price: 2000,
+            currency: "IDR",
+        });
+
+        expect(apiFetchMock).toHaveBeenNthCalledWith(
+            3,
+            "/purchase/po/po-existing",
+            expect.objectContaining({
+                method: "PUT",
+                json: expect.objectContaining({
+                    items: [
+                        expect.objectContaining({
+                            item_slug: "poi-existing",
+                            rm_slug: "rm-a",
+                            ordered_qty: 100,
+                            manual_qty: 100,
+                            expected_delivery_date: deliveryDate.toISOString(),
+                            notes: "Keep chilled",
+                            override_reason: "Approved supplier quote",
+                        }),
+                        expect.objectContaining({
+                            rm_slug: "rm-b",
+                            expected_delivery_date: null,
+                            notes: null,
+                            override_reason: null,
+                        }),
+                    ],
+                }),
+            }),
+        );
+    });
+
     test("merges into an existing line for the same RM, bumping manual_qty by the added qty", async () => {
+        const deliveryDate = new Date("2026-09-12T00:00:00.000Z");
         const existingDraft = {
             ...fullDraftPoFixture,
             items: [{
@@ -230,10 +296,10 @@ describe("useActionAddRmCandidateToPo", () => {
                 unit_price: 2000,
                 line_total: 200000,
                 line_total_idr: 200000,
-                expected_delivery_date: null,
+                expected_delivery_date: deliveryDate,
                 estimated_arrival_date: null,
-                notes: null,
-                override_reason: null,
+                notes: "Preserve merge notes",
+                override_reason: "Preserve merge reason",
                 allocations: [{ work_order_id: 1, month: 8, year: 2026, approved_qty: 80, allocated_qty: 80, cancelled_qty: 0, active_qty: 80 }],
             }],
         };
@@ -263,6 +329,10 @@ describe("useActionAddRmCandidateToPo", () => {
                         rm_slug: "rm-b",
                         ordered_qty: 130,
                         manual_qty: 50,
+                        unit_price: 2000,
+                        expected_delivery_date: deliveryDate.toISOString(),
+                        notes: "Preserve merge notes",
+                        override_reason: "Preserve merge reason",
                         allocations: [{ work_order_id: 1, allocated_qty: 80 }],
                     })],
                 }),

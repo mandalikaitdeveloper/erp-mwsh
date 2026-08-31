@@ -126,13 +126,16 @@ export function useActionAddRmCandidateToPo() {
                     // since this flow never manages Work Order allocation.
                     manual_qty: isMergeTarget ? item.manual_qty + input.qty : item.manual_qty,
                     unit_price: item.unit_price,
+                    expected_delivery_date: item.expected_delivery_date?.toISOString() ?? null,
+                    notes: item.notes,
+                    override_reason: item.override_reason,
                     allocations: item.allocations.map((a) => ({ work_order_id: a.work_order_id, allocated_qty: a.allocated_qty })),
                 };
             };
 
             const items: PurchaseOrderItemInputDTO[] = existingItem
                 ? (detail.items ?? []).map(toRequestItem)
-                : [...(detail.items ?? []).map(toRequestItem), { rm_slug: input.rm_slug, ordered_qty: input.qty, manual_qty: input.qty, unit_price: input.unit_price, allocations: [] }];
+                : [...(detail.items ?? []).map(toRequestItem), { rm_slug: input.rm_slug, ordered_qty: input.qty, manual_qty: input.qty, unit_price: input.unit_price, expected_delivery_date: null, notes: null, override_reason: null, allocations: [] }];
 
             return replace.mutateAsync({
                 slug: draftRow.slug,
