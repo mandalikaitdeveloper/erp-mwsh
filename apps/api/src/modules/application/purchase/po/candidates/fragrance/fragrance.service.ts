@@ -2,7 +2,7 @@ import { Prisma } from "@prisma/client";
 import prisma from "../../../../../../config/prisma.js";
 import { ForbiddenError } from "../../../../../../lib/errors.js";
 import { ResponsePurchaseOrderSchema, type ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
-import { listCandidatesForSupplierWhere } from "../candidates.shared.js";
+import { listCandidatesForSupplierWhere } from "../candidates.bucket.service.js";
 import { listSuppliersForRmWithClient } from "../../suppliers/suppliers.service.js";
 import * as poService from "../../po.service.js";
 import type { PurchaseOrderDraftInput } from "../../po.service.js";

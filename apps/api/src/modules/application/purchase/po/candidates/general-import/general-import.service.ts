@@ -1,4 +1,4 @@
-import { listCandidatesForSupplierWhere } from "../candidates.shared.js";
+import { listCandidatesForSupplierWhere } from "../candidates.bucket.service.js";
 import type {
   QueryPurchaseRmCandidateDTO,
   ResponsePurchaseRmCandidateBucketDTO,
