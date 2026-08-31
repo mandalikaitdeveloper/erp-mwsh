@@ -115,6 +115,9 @@ beforeEach(async () => {
     await prisma.supplierMaterial.create({
         data: { supplier_id: fragranceSupplier.id, raw_material_id: fragranceRm.id, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true },
     });
+    await prisma.supplierMaterial.create({
+        data: { supplier_id: fragranceSupplier.id, raw_material_id: rm.id, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: false },
+    });
     const wo = await prisma.rMWorkOrder.create({
         data: { rm_id: RM_ID, month: 8, year: 2026, quantity: 100, status: "APPROVED", approved_by: ACTOR, approved_at: new Date(), created_by: ACTOR },
     });
@@ -165,36 +168,122 @@ describe("purchase PO route auth matrix", () => {
 });
 
 describe("purchase PO HTTP lifecycle", () => {
-    test("fragrance candidate create permission can create and replace fragrance drafts", async () => {
-        const create = await app.request("/api/app/purchase/po", {
+    const fragranceBody = (
+        rmSlugs: readonly string[],
+        expectedVersion?: number,
+    ) => ({
+        supplier_slug: FRAGRANCE_SUP_SLUG,
+        po_date: "2026-08-11",
+        currency: "USD",
+        exchange_rate: 16000,
+        exchange_rate_date: "2026-08-11",
+        ...(expectedVersion === undefined ? {} : { expected_version: expectedVersion }),
+        items: rmSlugs.map((rmSlug) => ({
+            rm_slug: rmSlug,
+            ordered_qty: 40,
+            manual_qty: 40,
+            unit_price: 1000,
+            allocations: [],
+        })),
+    });
+
+    async function createFragranceDraft(token = fragranceCreateToken, rmSlugs: readonly string[] = [FRAGRANCE_RM_ID]) {
+        return app.request("/api/app/purchase/po", {
             method: "POST",
-            headers: json(fragranceCreateToken),
-            body: JSON.stringify({
-                supplier_slug: FRAGRANCE_SUP_SLUG,
-                po_date: "2026-08-11",
-                currency: "USD",
-                exchange_rate: 16000,
-                exchange_rate_date: "2026-08-11",
-                items: [{ rm_slug: FRAGRANCE_RM_ID, ordered_qty: 40, manual_qty: 40, unit_price: 1000, allocations: [] }],
-            }),
+            headers: json(token),
+            body: JSON.stringify(fragranceBody(rmSlugs)),
         });
+    }
+
+    test("fragrance candidate create permission can create and replace fragrance drafts", async () => {
+        const create = await createFragranceDraft();
         expect(create.status).toBe(201);
         const draft = (await create.json()).data as { slug: string; version: number };
 
         const replace = await app.request(`/api/app/purchase/po/${draft.slug}`, {
             method: "PUT",
             headers: json(fragranceCreateToken),
-            body: JSON.stringify({
-                supplier_slug: FRAGRANCE_SUP_SLUG,
-                po_date: "2026-08-11",
-                currency: "USD",
-                exchange_rate: 16000,
-                exchange_rate_date: "2026-08-11",
-                expected_version: draft.version,
-                items: [{ rm_slug: FRAGRANCE_RM_ID, ordered_qty: 50, manual_qty: 50, unit_price: 1000, allocations: [] }],
-            }),
+            body: JSON.stringify(fragranceBody([FRAGRANCE_RM_ID], draft.version)),
         });
         expect(replace.status).toBe(200);
+    });
+
+    test("fragrance candidate writer cannot create with a general RM", async () => {
+        const res = await createFragranceDraft(fragranceCreateToken, [RM_SLUG]);
+        expect(res.status).toBe(403);
+    });
+
+    test("fragrance candidate writer cannot create with mixed fragrance and general RMs", async () => {
+        const res = await createFragranceDraft(fragranceCreateToken, [FRAGRANCE_RM_ID, RM_SLUG]);
+        expect(res.status).toBe(403);
+    });
+
+    test("fragrance candidate writer gets a generic forbidden response for an inactive supplier", async () => {
+        await prisma.supplier.update({
+            where: { slug: FRAGRANCE_SUP_SLUG },
+            data: { deleted_at: new Date() },
+        });
+        const res = await createFragranceDraft();
+        expect(res.status).toBe(403);
+    });
+
+    test("fragrance candidate writer cannot replace a fragrance draft with a general RM", async () => {
+        const create = await createFragranceDraft();
+        expect(create.status).toBe(201);
+        const draft = (await create.json()).data as { slug: string; version: number };
+
+        const replace = await app.request(`/api/app/purchase/po/${draft.slug}`, {
+            method: "PUT",
+            headers: json(fragranceCreateToken),
+            body: JSON.stringify(fragranceBody([RM_SLUG], draft.version)),
+        });
+        expect(replace.status).toBe(403);
+    });
+
+    test("fragrance candidate writer cannot replace an arbitrary mixed draft", async () => {
+        const create = await createFragranceDraft(createToken, [FRAGRANCE_RM_ID, RM_SLUG]);
+        expect(create.status).toBe(201);
+        const draft = (await create.json()).data as { slug: string; version: number };
+
+        const replace = await app.request(`/api/app/purchase/po/${draft.slug}`, {
+            method: "PUT",
+            headers: json(fragranceCreateToken),
+            body: JSON.stringify(fragranceBody([FRAGRANCE_RM_ID], draft.version)),
+        });
+        expect(replace.status).toBe(403);
+    });
+
+    test("fragrance candidate writer gets a generic forbidden response replacing an inactive supplier draft", async () => {
+        const create = await createFragranceDraft();
+        expect(create.status).toBe(201);
+        const draft = (await create.json()).data as { slug: string; version: number };
+        await prisma.supplier.update({
+            where: { slug: FRAGRANCE_SUP_SLUG },
+            data: { deleted_at: new Date() },
+        });
+
+        const replace = await app.request(`/api/app/purchase/po/${draft.slug}`, {
+            method: "PUT",
+            headers: json(fragranceCreateToken),
+            body: JSON.stringify(fragranceBody([FRAGRANCE_RM_ID], draft.version)),
+        });
+        expect(replace.status).toBe(403);
+    });
+
+    test("fragrance candidate writer has no PO lifecycle grants", async () => {
+        for (const request of [
+            { method: "PATCH", suffix: "/order", body: { expected_version: 1 } },
+            { method: "PATCH", suffix: "/amend", body: { expected_version: 1, reason: "denied" } },
+            { method: "PATCH", suffix: "/cancel", body: { expected_version: 1, reason: "denied", cancellations: [] } },
+            { method: "DELETE", suffix: "", body: { expected_version: 1 } },
+        ] as const) {
+            const res = await app.request(`/api/app/purchase/po/arbitrary${request.suffix}`, {
+                method: request.method,
+                headers: json(fragranceCreateToken),
+                body: JSON.stringify(request.body),
+            });
+            expect(res.status).toBe(403);
+        }
     });
 
     test("fragrance candidate create permission cannot create a general PO", async () => {

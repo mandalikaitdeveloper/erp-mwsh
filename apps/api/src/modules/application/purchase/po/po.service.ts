@@ -16,6 +16,7 @@ import { randomUUID } from "node:crypto";
 import type { PaginatedResponse } from "../../../../types/index.js";
 import {
     ConflictError,
+    ForbiddenError,
     NotFoundError,
     ValidationError,
 } from "../../../../lib/errors.js";
@@ -25,6 +26,7 @@ export type PurchaseOrderStatus = (typeof PurchaseOrderStatus)[number];
 export type PurchaseOrderChangeType =
     (typeof PurchaseOrderChangeType)[number];
 export type PurchaseOrderCurrency = (typeof SupplierCurrency)[number];
+export type DraftWriteAuthorization = "NORMAL" | "FRAGRANCE_ONLY";
 export type PurchaseOrderStatusActive = Extract<
     PurchaseOrderStatus,
     "ORDERED" | "PARTIALLY_RECEIVED"
@@ -222,11 +224,11 @@ export async function lockPurchaseOrder(
 async function lockSupplierById(
     tx: Prisma.TransactionClient,
     supplierId: number,
-): Promise<{ id: number; slug: string; currency: Currency }> {
-    const rows = await tx.$queryRaw<Array<{ id: number; slug: string; currency: Currency }>>(Prisma.sql`
-        SELECT id, slug, currency
+): Promise<{ id: number; slug: string; currency: Currency; is_fragrance: boolean; deleted_at: Date | null }> {
+    const rows = await tx.$queryRaw<Array<{ id: number; slug: string; currency: Currency; is_fragrance: boolean; deleted_at: Date | null }>>(Prisma.sql`
+        SELECT id, slug, currency, is_fragrance, deleted_at
         FROM "suppliers"
-        WHERE id = ${supplierId} AND deleted_at IS NULL
+        WHERE id = ${supplierId}
         FOR UPDATE
     `);
     const supplier = rows[0];
@@ -256,25 +258,17 @@ export async function lockWorkOrders(
 async function lockActiveSupplier(
     tx: Prisma.TransactionClient,
     supplierSlug: string,
-): Promise<{ id: number; currency: Currency }> {
-    const rows = await tx.$queryRaw<Array<{ id: number; currency: Currency }>>(Prisma.sql`
-        SELECT id, currency
+): Promise<{ id: number; currency: Currency; is_fragrance: boolean; deleted_at: Date | null }> {
+    const rows = await tx.$queryRaw<Array<{ id: number; currency: Currency; is_fragrance: boolean; deleted_at: Date | null }>>(Prisma.sql`
+        SELECT id, currency, is_fragrance, deleted_at
         FROM "suppliers"
-        WHERE slug = ${supplierSlug} AND deleted_at IS NULL
+        WHERE slug = ${supplierSlug}
         FOR UPDATE
     `);
     const supplier = rows[0];
     if (!supplier) throw new NotFoundError("Supplier tidak ditemukan");
     return supplier;
 }
-
-export const isActiveFragranceSupplier = async (supplierSlug: string): Promise<boolean> => {
-    const supplier = await prisma.supplier.findUnique({
-        where: { slug: supplierSlug },
-        select: { is_fragrance: true, deleted_at: true },
-    });
-    return supplier?.deleted_at === null && supplier.is_fragrance;
-};
 
 const PURCHASE_ORDER_ITEM_COLUMNS = `
     id, slug, po_id, rm_id, ordered_qty, cancelled_qty, manual_qty, unit_price
@@ -1329,6 +1323,37 @@ async function resolveSupplierMaterialsForDraft(
     return supplierMaterialsByRmId;
 }
 
+async function assertFragranceOnlyDraftWrite(
+    tx: Prisma.TransactionClient,
+    supplierIsFragrance: boolean,
+    rawMaterialIds: readonly string[],
+): Promise<void> {
+    if (!supplierIsFragrance) {
+        throw new ForbiddenError("Purchase Order draft write is not permitted");
+    }
+    const uniqueRmIds = [...new Set(rawMaterialIds)];
+    const preferredRows = uniqueRmIds.length === 0 ? [] : await tx.$queryRaw<Array<{ id: string; is_fragrance: boolean }>>(Prisma.sql`
+        SELECT rm.id, s.is_fragrance
+        FROM "raw_materials" rm
+        JOIN "supplier_materials" sm
+          ON sm.raw_material_id = rm.id
+         AND sm.is_preferred = true
+        JOIN "suppliers" s
+          ON s.id = sm.supplier_id
+         AND s.deleted_at IS NULL
+        WHERE rm.id IN (${Prisma.join(uniqueRmIds)})
+          AND rm.deleted_at IS NULL
+        ORDER BY rm.id, sm.id
+        FOR UPDATE OF rm, sm, s
+    `);
+    if (
+        new Set(preferredRows.map((row) => row.id)).size !== uniqueRmIds.length ||
+        preferredRows.some((row) => !row.is_fragrance)
+    ) {
+        throw new ForbiddenError("Purchase Order draft write is not permitted");
+    }
+}
+
 async function collectWorkOrders(
     tx: Prisma.TransactionClient,
     items: Array<{ allocations: Array<{ work_order_id: number }> }>,
@@ -1480,12 +1505,26 @@ async function syncMasterPrices(
 export const createDraft = async (
     body: PurchaseOrderDraftInput,
     actorEmail: string,
+    writeAuthorization: DraftWriteAuthorization = "NORMAL",
 ): Promise<ResponsePurchaseOrderDTO> => {
     assertPoDateIsNotInClosedMonth(new Date(body.po_date));
     const poSlug = makeSlug("po");
     await prisma.$transaction(async (tx) => {
         const lockedSupplier = await lockActiveSupplier(tx, body.supplier_slug);
+        if (lockedSupplier.deleted_at !== null) {
+            if (writeAuthorization === "FRAGRANCE_ONLY") {
+                throw new ForbiddenError("Purchase Order draft write is not permitted");
+            }
+            throw new NotFoundError("Supplier tidak ditemukan");
+        }
         const { rmsBySlug } = await resolveRms(tx, body);
+        if (writeAuthorization === "FRAGRANCE_ONLY") {
+            await assertFragranceOnlyDraftWrite(
+                tx,
+                lockedSupplier.is_fragrance,
+                [...rmsBySlug.values()].map((rm) => rm.id),
+            );
+        }
         const { exchangeRate, exchangeRateDate } = resolvePurchaseExchangeRate({
             currency: lockedSupplier.currency,
             clientExchangeRate: body.exchange_rate,
@@ -2066,6 +2105,7 @@ export const replaceDraft = async (
     slug: string,
     body: PurchaseOrderDraftInput & { expected_version: number },
     actorEmail: string,
+    writeAuthorization: DraftWriteAuthorization = "NORMAL",
 ): Promise<ResponsePurchaseOrderDTO> => {
     assertPoDateIsNotInClosedMonth(new Date(body.po_date));
     return prisma
@@ -2081,6 +2121,23 @@ export const replaceDraft = async (
             }
 
             const lockedSupplier = await lockSupplierById(tx, po.supplier_id);
+            if (lockedSupplier.deleted_at !== null) {
+                if (writeAuthorization === "FRAGRANCE_ONLY") {
+                    throw new ForbiddenError("Purchase Order draft write is not permitted");
+                }
+                throw new NotFoundError("Supplier tidak ditemukan");
+            }
+            if (writeAuthorization === "FRAGRANCE_ONLY") {
+                const existingItems = await tx.purchaseOrderItem.findMany({
+                    where: { po_id: po.id },
+                    select: { rm_id: true },
+                });
+                await assertFragranceOnlyDraftWrite(
+                    tx,
+                    lockedSupplier.is_fragrance,
+                    existingItems.map((item) => item.rm_id),
+                );
+            }
             if (body.supplier_slug !== lockedSupplier.slug) {
                 throw new ValidationError(
                     "Supplier pada draft tidak dapat diubah",
@@ -2088,6 +2145,13 @@ export const replaceDraft = async (
                 );
             }
             const { rmsBySlug } = await resolveRms(tx, body);
+            if (writeAuthorization === "FRAGRANCE_ONLY") {
+                await assertFragranceOnlyDraftWrite(
+                    tx,
+                    lockedSupplier.is_fragrance,
+                    [...rmsBySlug.values()].map((rm) => rm.id),
+                );
+            }
             const { exchangeRate, exchangeRateDate } = resolvePurchaseExchangeRate({
                 currency: lockedSupplier.currency,
                 clientExchangeRate: body.exchange_rate,
