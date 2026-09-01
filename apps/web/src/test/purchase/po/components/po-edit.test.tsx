@@ -71,6 +71,14 @@ describe("PurchaseOrderEditPage", () => {
         expect(screen.queryByRole("button", { name: /simpan draft/i })).toBeNull();
     });
 
+    test("Kembali ke Daftar targets the PO's own category open list for a non-draft PO", () => {
+        detailMock.mockReturnValue({ data: po("ORDERED"), isLoading: false, isError: false });
+
+        render(<PurchaseOrderEditPage />);
+
+        expect(screen.getByRole("link", { name: /kembali ke daftar/i }).getAttribute("href")).toBe("/purchase/po/local");
+    });
+
     test("mounts the editor for a draft PO", () => {
         detailMock.mockReturnValue({ data: po("DRAFT"), isLoading: false, isError: false });
 
