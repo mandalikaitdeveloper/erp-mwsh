@@ -1446,11 +1446,16 @@ describe("PurchaseOrderEditor", () => {
         fireEvent.change(screen.getAllByLabelText(/^harga satuan$/i)[0]!, { target: { value: "1000" } });
 
         fireEvent.click(screen.getByRole("button", { name: "Perkiraan Pengiriman" }));
+        // Pick day 15 of the picker's default (current) month — the picker has
+        // no min-date, but the target must stay in the month it opens to
+        // without navigation, so it can't be a hardcoded calendar date.
+        const now = new Date();
+        const targetDay = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-15`;
         // Check + click must happen in the same synchronous block: the popover
         // content can be re-flushed between a resolved waitFor and the next
         // statement, which would orphan the day-button reference.
         await waitFor(() => {
-            const day = document.querySelector('button[data-day="2026-08-21"]');
+            const day = document.querySelector(`button[data-day="${targetDay}"]`);
             expect(day).not.toBeNull();
             fireEvent.click(day!);
         });
@@ -1464,7 +1469,7 @@ describe("PurchaseOrderEditor", () => {
         const received = body.expected_delivery_date instanceof Date
             ? body.expected_delivery_date.toISOString().slice(0, 10)
             : body.expected_delivery_date;
-        expect(received).toBe("2026-08-21");
+        expect(received).toBe(targetDay);
     });
 
     test("clearing perkiraan pengiriman in edit sends an explicit null and does not preserve the old date", async () => {
