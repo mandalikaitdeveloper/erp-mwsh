@@ -1,5 +1,7 @@
 # Evidence Matrix — Laporan Progres ERP per 1 September 2026
 
+**Penyusun:** Mikael — Fullstack Developer; Ragel — QA & Security
+
 ## Ruang lingkup dan legenda bukti
 
 - **Cutoff repository:** 1 September 2026 pada branch `feature/po-fragrance-split`, dengan commit terakhir (HEAD) `fcfe746` tanggal 31 Agustus 2026 (`fix: Update Turbo Repo`). Riwayat yang diperiksa adalah seluruh commit yang dapat dijangkau dari HEAD tersebut, diurutkan dari commit terlama; riwayat repository yang tersedia dimulai 11 Juli 2026.

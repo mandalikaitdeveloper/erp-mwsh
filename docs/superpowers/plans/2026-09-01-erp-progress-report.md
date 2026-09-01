@@ -4,7 +4,7 @@
 
 **Goal:** Produce an editable DOCX and a share-ready PDF management report covering the ERP project from inception through the active working tree on 1 September 2026, including a module-by-status progress mind map.
 
-**Architecture:** Use one self-contained, print-styled HTML document as the canonical report source. Generate DOCX with macOS `textutil` and PDF with the already-installed headless Google Chrome, avoiding new runtime or package dependencies. Keep evidence and business-milestone scoring in a separate Markdown matrix so every management claim and percentage is traceable.
+**Architecture:** Use one self-contained, print-styled HTML document as the canonical report source. Generate the final editable DOCX as native OpenXML with a one-off Python stdlib rebuild/post-processing step so Word tables, styles, bookmark navigation, headers/footers, page fields, and content remain faithful to the canonical HTML/PDF; generate PDF with the already-installed headless Google Chrome. DOCX pagination and field results are renderer-dependent and are not required to equal the PDF. No project/runtime dependency is added. Keep evidence and business-milestone scoring in a separate Markdown matrix so every management claim and percentage is traceable.
 
 **Tech Stack:** Bahasa Indonesia, Markdown, semantic HTML/CSS, macOS `textutil`, Google Chrome headless CLI, Git/Bash verification.
 
@@ -192,6 +192,8 @@ Expected: `report-content-ok`.
 - Generate: `docs/reports/erp-progress-2026-09-01/Laporan-Progres-ERP-2026-09-01.docx`
 
 - [ ] **Step 1: Convert canonical HTML to DOCX using the native macOS tool**
+
+> **Final implementation note (release-quality):** direct `textutil` conversion was retained only as an initial compatibility experiment. The shipped DOCX is rebuilt/post-processed as native OpenXML by a one-off Python stdlib script outside the repository, using `report.html`/`evidence.md` as canonical content. It uses a static list of native bookmark hyperlinks without fixed page references; footer PAGE/NUMPAGES fields recalculate according to the active renderer. Any cached section/footer field values are non-authoritative compatibility fallbacks. This avoids dependencies while preserving editable native styles, tables, maps, bookmarks, metadata, and fields without claiming DOCX/PDF pagination equality or cross-renderer page preservation.
 
 Run:
 

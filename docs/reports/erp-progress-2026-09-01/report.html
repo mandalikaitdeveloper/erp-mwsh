@@ -40,7 +40,7 @@
 
       @bottom-center {
         content: "Halaman " counter(page) " dari " counter(pages);
-        color: #666666;
+        color: #b8860b;
         font-family: Arial, Helvetica, sans-serif;
         font-size: 8pt;
       }
@@ -103,6 +103,8 @@
 
     p {
       margin: 0 0 3mm;
+      orphans: 3;
+      widows: 3;
     }
 
     ul,
@@ -126,6 +128,8 @@
       font-weight: 700;
       letter-spacing: 0.14em;
       text-transform: uppercase;
+      break-after: avoid;
+      page-break-after: avoid;
     }
 
     .lead {
@@ -157,8 +161,8 @@
     }
 
     .status {
-      display: inline-block;
-      padding: 1mm 2.5mm;
+      display: inline;
+      padding: 0.5mm 1.5mm;
       border: 1px solid currentColor;
       border-radius: 999px;
       font-size: 8pt;
@@ -293,6 +297,40 @@
       margin: 0;
     }
 
+    .module-field {
+      margin-top: 2mm;
+    }
+
+    .module-field-label {
+      margin: 0;
+      color: var(--gold-dark);
+      font-weight: 700;
+    }
+
+    .module-field-value {
+      margin: 0;
+      font-size: 9pt;
+    }
+
+    .module-fields,
+    .module-fields tbody,
+    .module-fields tr,
+    .module-fields td {
+      display: table;
+      width: 100%;
+    }
+
+    .module-fields {
+      border: 0;
+      font-size: 9pt;
+    }
+
+    .module-fields td {
+      padding: 0;
+      border: 0;
+      background: transparent;
+    }
+
     .mind-map {
       padding-top: 2mm;
     }
@@ -343,6 +381,18 @@
     .mind-node ul {
       padding-left: 4.5mm;
       font-size: 8.8pt;
+    }
+
+    .map-status,
+    .map-capability,
+    .map-qualifier {
+      margin: 0 0 1.5mm;
+      font-size: 8.8pt;
+    }
+
+    .map-status {
+      color: var(--gold-dark);
+      font-weight: 700;
     }
 
     .timeline {
@@ -425,7 +475,7 @@
 
     .contents-list li {
       break-inside: avoid;
-      margin: 0 0 2mm;
+      margin: 0 0 1.2mm;
     }
 
     .contents-list a {
@@ -499,30 +549,42 @@
       font-size: 8.5pt;
     }
 
-    @supports (display: flex) {
+    .keep-together {
+      break-inside: avoid;
+      page-break-inside: avoid;
+      orphans: 3;
+      widows: 3;
+    }
+
+    @supports (display: grid) {
       .score-flow,
       .card-flow,
       .mind-branches,
       .risk-list,
       .next-list {
-        display: flex;
-        flex-wrap: wrap;
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 4mm;
       }
 
+      .score-flow {
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+      }
+
       .score-card {
-        width: calc(20% - 3.2mm);
+        width: auto;
       }
 
       .card-flow > .module-card,
       .mind-branches > .mind-node,
       .risk-list > li,
       .next-list > li {
-        width: calc(50% - 2mm);
+        width: auto;
       }
 
-      .mind-branches > .mind-node.wide {
-        width: 100%;
+      .mind-branches > .mind-node.wide,
+      #module-progress .card-flow > .module-card:last-child {
+        grid-column: 1 / -1;
       }
     }
 
@@ -548,6 +610,224 @@
       .document-header,
       .document-footer {
         display: none;
+      }
+
+      #scoring-appendix {
+        padding-top: 3mm;
+        font-size: 8.5pt;
+      }
+
+      #scoring-appendix h2 {
+        margin-bottom: 3mm;
+        font-size: 17pt;
+      }
+
+      #scoring-appendix .section-spaced {
+        margin-top: 3mm;
+      }
+
+      #scoring-appendix table {
+        font-size: 8pt;
+      }
+
+      #scoring-appendix th,
+      #scoring-appendix td {
+        padding: 1.5mm 2mm;
+      }
+
+      #scoring-appendix .source-list {
+        font-size: 6.8pt;
+        line-height: 1.3;
+      }
+
+      #scoring-appendix .source-list li + li {
+        margin-top: 1mm;
+      }
+
+      #scoring-appendix .callout {
+        margin: 2mm 0;
+        padding: 2.5mm 3.5mm;
+      }
+
+      #executive-summary .contents-list {
+        margin: 4mm 0;
+        padding: 3mm 6mm;
+      }
+
+      #executive-summary .score-flow {
+        margin: 3mm 0 4mm;
+      }
+
+      #conclusion {
+        padding-top: 4mm;
+        font-size: 9pt;
+      }
+
+      #conclusion h2 {
+        margin-bottom: 3mm;
+      }
+
+      #conclusion .lead,
+      #conclusion .callout {
+        break-inside: avoid;
+        page-break-inside: avoid;
+      }
+
+      #conclusion .lead {
+        font-size: 10.5pt;
+        line-height: 1.35;
+      }
+
+      #conclusion p {
+        margin-bottom: 2mm;
+      }
+
+      #conclusion .callout {
+        margin: 3mm 0;
+        padding: 3mm 4mm;
+      }
+
+      section {
+        padding: 5mm 0 3mm;
+      }
+
+      #progress-mind-map,
+      #milestone-timeline,
+      #module-progress,
+      #active-work,
+      #next-progress {
+        break-before: auto;
+        page-break-before: auto;
+      }
+
+      #next-progress {
+        break-before: page;
+        page-break-before: always;
+      }
+
+      .mind-map.roadmap {
+        break-before: auto;
+        page-break-before: auto;
+        margin-top: 4mm;
+        padding-top: 4mm;
+        border-top: 1px solid var(--gold);
+      }
+
+      .mind-page-label {
+        margin-bottom: 2mm;
+      }
+
+      .mind-root {
+        width: 35mm;
+        margin-bottom: 3mm;
+        padding: 2mm 4mm;
+        font-size: 14pt;
+      }
+
+      .mind-branches,
+      .card-flow {
+        display: block !important;
+      }
+
+      .mind-node {
+        width: auto !important;
+        margin-bottom: 2mm;
+        padding: 2.5mm 3mm;
+      }
+
+      .mind-node h3 {
+        margin-bottom: 1.5mm;
+        font-size: 11pt;
+      }
+
+      .map-status,
+      .map-capability,
+      .map-qualifier {
+        margin-bottom: 1mm;
+        font-size: 8.3pt;
+        line-height: 1.3;
+      }
+
+      .timeline li {
+        margin-bottom: 3mm;
+      }
+
+      .next-list {
+        display: block !important;
+      }
+
+      #next-progress .next-list li {
+        width: auto !important;
+        margin-bottom: 2mm;
+        padding: 8mm 4mm;
+      }
+
+      .next-list strong {
+        display: inline;
+        margin-right: 1.5mm;
+      }
+
+      #module-progress .module-card {
+        width: auto !important;
+        margin-bottom: 2mm;
+        padding: 2.5mm 3mm;
+      }
+
+      #module-progress .module-card h3 {
+        margin-bottom: 1.5mm;
+        font-size: 11pt;
+      }
+
+      #module-progress .module-card dl {
+        font-size: 8.5pt;
+        line-height: 1.35;
+      }
+
+      #module-progress .module-card dt {
+        margin-top: 1mm;
+      }
+
+      #module-progress .module-field {
+        display: block;
+        margin-top: 1mm;
+      }
+
+      #module-progress .module-field-label,
+      #module-progress .module-field-value {
+        display: block;
+        margin: 0;
+        font-size: 8.5pt;
+        line-height: 1.35;
+      }
+
+      #module-progress .module-fields,
+      #module-progress .module-fields tbody {
+        display: table !important;
+        width: 100%;
+      }
+
+      #module-progress .module-fields tr {
+        display: table-row !important;
+      }
+
+      #module-progress .module-fields td {
+        display: table-cell !important;
+        width: 100%;
+        padding: 0.8mm 0 0;
+        border: 0;
+      }
+
+      .card-flow,
+      .risk-list,
+      .next-list {
+        gap: 3mm;
+      }
+
+      .module-card,
+      .risk-list li,
+      .next-list li {
+        margin-bottom: 0;
+        padding: 3.2mm;
       }
 
       h1,
@@ -635,7 +915,7 @@
       <div class="callout">
         <p><strong>Fokus aktif:</strong> pemisahan kategori Pembelian untuk Fragrance, Impor, dan Lokal beserta akses kategori, kandidat pembelian, aturan pemasok, dan PO Terbuka berada pada perubahan lokal aktif saat ini. Seluruhnya berstatus <strong>Dalam Pengerjaan/Belum Final</strong>.</p>
       </div>
-      <p>Produksi/Manufaktur, Kendali Mutu (QC) Manufaktur, QC Penerimaan, dan Rekomendasi Pengendalian Persediaan berada pada peta jalan dengan skor <strong>N/A — Terencana</strong> dan <strong>0% implementasi</strong>. Pengujian Jaminan Mutu (QA Testing) formal dan Tinjauan Keamanan (Security Review) formal adalah pekerjaan mendatang, bukan capaian yang telah selesai.</p>
+      <p class="keep-together">Produksi/Manufaktur, Kendali Mutu (QC) Manufaktur, QC Penerimaan, dan Rekomendasi Pengendalian Persediaan berada pada peta jalan dengan skor <strong>N/A — Terencana</strong> dan <strong>0% implementasi</strong>. Pengujian Jaminan Mutu (QA Testing) formal dan Tinjauan Keamanan (Security Review) formal adalah pekerjaan mendatang, bukan capaian yang telah selesai.</p>
     </section>
 
     <section id="erp-purpose" aria-labelledby="erp-purpose-title">
@@ -736,7 +1016,7 @@
       </table>
     </section>
 
-    <section id="progress-mind-map" class="page-break" aria-labelledby="progress-mind-map-title">
+    <section id="progress-mind-map" aria-labelledby="progress-mind-map-title">
       <p class="eyebrow">04 · Modul × Status</p>
       <h2 id="progress-mind-map-title">Peta Progres Modul</h2>
       <p class="status-legend"><strong>Legenda status utama:</strong> Selesai secara implementasi · Dalam Pengerjaan/Belum Final · Terencana · Mendatang. <strong>Kualifikasi:</strong> implementasi inti tersedia dan masih memerlukan penyempurnaan atau validasi akhir.</p>
@@ -747,89 +1027,79 @@
           <ul class="mind-branches">
             <li class="mind-node">
               <h3>Fondasi &amp; Administrasi · 90%</h3>
-              <ul>
-                <li><span class="status complete">Selesai secara implementasi</span> autentikasi, sesi, pengguna, divisi, posisi, RBAC, log aktivitas, repositori terpadu, dan kontrak data bersama.</li>
-                <li><strong>Kualifikasi:</strong> validasi formal dan penerimaan pengguna belum selesai.</li>
-              </ul>
+              <p class="map-status">Status: Selesai secara implementasi</p>
+              <p class="map-capability">Kapabilitas: autentikasi, sesi, pengguna, divisi, posisi, RBAC, log aktivitas, repositori terpadu, dan kontrak data bersama.</p>
+              <p class="map-qualifier"><strong>Kualifikasi:</strong> validasi formal dan penerimaan pengguna belum selesai.</p>
             </li>
             <li class="mind-node">
               <h3>Data Induk · 90%</h3>
-              <ul>
-                <li><span class="status complete">Implementasi inti tersedia</span> FG, RM, UOM, gudang, outlet, pemasok, dan kurs.</li>
-                <li><strong>Kualifikasi:</strong> validasi data operasional akhir belum selesai.</li>
-              </ul>
+              <p class="map-status">Status: Implementasi inti tersedia</p>
+              <p class="map-capability">Kapabilitas: FG, RM, UOM, gudang, outlet, pemasok, dan kurs.</p>
+              <p class="map-qualifier"><strong>Kualifikasi:</strong> validasi data operasional akhir belum selesai.</p>
             </li>
             <li class="mind-node">
               <h3>Persediaan · 88%</h3>
-              <ul>
-                <li><span class="status complete">Implementasi inti tersedia</span> stok dan ringkasan FG/RM, riwayat stok bulanan, impor stok, pengeluaran FG/RM, serta kanal pengeluaran.</li>
-                <li><strong>Kualifikasi:</strong> validasi operasional akhir belum selesai.</li>
-              </ul>
+              <p class="map-status">Status: Implementasi inti tersedia</p>
+              <p class="map-capability">Kapabilitas: stok dan ringkasan FG/RM, riwayat stok bulanan, impor stok, pengeluaran FG/RM, serta kanal pengeluaran.</p>
+              <p class="map-qualifier"><strong>Kualifikasi:</strong> validasi operasional akhir belum selesai.</p>
             </li>
             <li class="mind-node">
               <h3>Peramalan · 88%</h3>
-              <ul>
-                <li><span class="status complete">Implementasi inti tersedia</span> peramalan FG/RM, stok pengaman, model, daftar bahan (BOM), proses, dan perencanaan perintah kerja.</li>
-                <li><strong>Kualifikasi:</strong> validasi hasil dengan data operasional belum selesai.</li>
-              </ul>
+              <p class="map-status">Status: Implementasi inti tersedia</p>
+              <p class="map-capability">Kapabilitas: peramalan FG/RM, stok pengaman, model, daftar bahan (BOM), proses, dan perencanaan perintah kerja.</p>
+              <p class="map-qualifier"><strong>Kualifikasi:</strong> validasi hasil dengan data operasional belum selesai.</p>
             </li>
             <li class="mind-node wide">
               <h3>Pembelian · 78%</h3>
-              <ul>
-                <li><span class="status complete">Implementasi inti tersedia</span> acuan dasar siklus PO, penerimaan/pembalikan, integrasi stok dan peramalan, kurs/nilai transaksi, serta perbandingan pemasok.</li>
-                <li><span class="status active">Dalam Pengerjaan/Belum Final</span> pemisahan Fragrance/Impor/Lokal, akses kategori, kandidat, aturan pemasok, dan PO Terbuka.</li>
-              </ul>
+              <p class="map-status">Status: Dalam Pengerjaan/Belum Final</p>
+              <p class="map-capability">Kapabilitas: acuan dasar siklus PO, penerimaan/pembalikan, integrasi stok dan peramalan, kurs/nilai transaksi, serta perbandingan pemasok.</p>
+              <p class="map-qualifier"><strong>Kualifikasi:</strong> pemisahan Fragrance/Impor/Lokal, akses kategori, kandidat, aturan pemasok, dan PO Terbuka masih aktif dan belum final.</p>
             </li>
           </ul>
         </div>
       </div>
 
-      <div class="mind-map roadmap page-break" aria-label="Peta jalan ERP">
+      <div class="mind-map roadmap" aria-label="Peta jalan ERP">
         <p class="mind-page-label">Peta 2 dari 2 · Peta Jalan Mendatang</p>
         <div class="mind-root">ERP</div>
         <div class="mind-flow">
           <ul class="mind-branches">
             <li class="mind-node">
               <h3>Produksi/Manufaktur</h3>
-              <ul>
-                <li><span class="status planned">Terencana</span> N/A — Terencana.</li>
-                <li>0% implementasi; implementasi utama belum dimulai.</li>
-              </ul>
+              <p class="map-status">Status: Terencana · N/A — Terencana</p>
+              <p class="map-capability">Kapabilitas: 0% implementasi; implementasi utama belum dimulai.</p>
+              <p class="map-qualifier"><strong>Kualifikasi:</strong> persetujuan ruang lingkup bukan bukti implementasi.</p>
             </li>
             <li class="mind-node">
               <h3>Kendali Mutu</h3>
-              <ul>
-                <li><span class="status planned">Terencana</span> QC Manufaktur — 0% implementasi.</li>
-                <li><span class="status planned">Terencana</span> QC Penerimaan — 0% implementasi.</li>
-              </ul>
+              <p class="map-status">Status: Terencana</p>
+              <p class="map-capability">Kapabilitas: QC Manufaktur dan QC Penerimaan — 0% implementasi.</p>
+              <p class="map-qualifier"><strong>Kualifikasi:</strong> implementasi belum dimulai.</p>
             </li>
             <li class="mind-node">
               <h3>Pengendalian Persediaan</h3>
-              <ul>
-                <li><span class="status planned">Terencana</span> Rekomendasi Pengendalian Persediaan.</li>
-                <li>N/A — Terencana; 0% implementasi.</li>
-              </ul>
+              <p class="map-status">Status: Terencana · N/A — Terencana</p>
+              <p class="map-capability">Kapabilitas: Rekomendasi Pengendalian Persediaan — 0% implementasi.</p>
+              <p class="map-qualifier"><strong>Kualifikasi:</strong> aturan rekomendasi belum dibangun.</p>
             </li>
             <li class="mind-node">
               <h3>Validasi Formal</h3>
-              <ul>
-                <li><span class="status planned">Mendatang</span> QA Testing formal.</li>
-                <li><span class="status planned">Mendatang</span> Security Review formal.</li>
-              </ul>
+              <p class="map-status">Status: Mendatang</p>
+              <p class="map-capability">Kapabilitas: QA Testing formal dan Security Review formal.</p>
+              <p class="map-qualifier"><strong>Kualifikasi:</strong> keduanya merupakan gerbang validasi mendatang.</p>
             </li>
             <li class="mind-node wide">
               <h3>Tahap Kesiapan Akhir</h3>
-              <ul>
-                <li><span class="status planned">Mendatang</span> Pengujian Penerimaan Pengguna (UAT).</li>
-                <li><span class="status planned">Mendatang</span> persiapan implementasi operasional setelah seluruh gerbang validasi terpenuhi.</li>
-              </ul>
+              <p class="map-status">Status: Mendatang</p>
+              <p class="map-capability">Kapabilitas: Pengujian Penerimaan Pengguna (UAT) dan persiapan implementasi operasional.</p>
+              <p class="map-qualifier"><strong>Kualifikasi:</strong> dimulai setelah seluruh gerbang validasi terpenuhi.</p>
             </li>
           </ul>
         </div>
       </div>
     </section>
 
-    <section id="milestone-timeline" class="page-break" aria-labelledby="milestone-timeline-title">
+    <section id="milestone-timeline" aria-labelledby="milestone-timeline-title">
       <p class="eyebrow">05 · Perjalanan Proyek</p>
       <h2 id="milestone-timeline-title">Linimasa Pencapaian Sejak Awal</h2>
       <ol class="timeline">
@@ -862,89 +1132,91 @@
       <div class="card-flow">
         <article class="module-card">
           <h3>Fondasi &amp; Administrasi</h3>
-          <dl>
-            <dt>Capaian Bisnis</dt><dd>Autentikasi, administrasi pengguna, divisi, posisi, kendali akses berbasis peran (RBAC), log aktivitas, kontrak data bersama, dan tata kelola repositori terpadu tersedia dalam kode sumber.</dd>
-            <dt>Status</dt><dd><span class="status complete">Selesai secara implementasi</span>; validasi formal mendatang.</dd>
-            <dt>Progres</dt><dd><strong>90%</strong></dd>
-            <dt>Langkah Berikutnya</dt><dd>Validasi formal, penerimaan pengguna, dan penyelesaian gerbang kesiapan akhir.</dd>
-          </dl>
+          <table class="module-fields"><tbody>
+            <tr><td><p class="module-field-label">Capaian Bisnis</p><p class="module-field-value">Autentikasi, administrasi pengguna, divisi, posisi, kendali akses berbasis peran (RBAC), log aktivitas, kontrak data bersama, dan tata kelola repositori terpadu tersedia dalam kode sumber.</p></td></tr>
+            <tr><td><p class="module-field-label">Status</p><p class="module-field-value"><span class="status complete">Selesai secara implementasi</span>; validasi formal mendatang.</p></td></tr>
+            <tr><td><p class="module-field-label">Progres</p><p class="module-field-value"><strong>90%</strong></p></td></tr>
+            <tr><td><p class="module-field-label">Langkah Berikutnya</p><p class="module-field-value">Validasi formal, penerimaan pengguna, dan penyelesaian gerbang kesiapan akhir.</p></td></tr>
+          </tbody></table>
         </article>
         <article class="module-card">
           <h3>Data Induk</h3>
-          <dl>
-            <dt>Capaian Bisnis</dt><dd>FG, RM, UOM, gudang, outlet, pemasok, dan kurs tersedia sebagai referensi transaksi.</dd>
-            <dt>Status</dt><dd><span class="status complete">Selesai secara implementasi</span></dd>
-            <dt>Progres</dt><dd><strong>90%</strong></dd>
-            <dt>Langkah Berikutnya</dt><dd>Validasi kualitas dan kelengkapan data operasional akhir bersama pemilik proses.</dd>
-          </dl>
+          <table class="module-fields"><tbody>
+            <tr><td><p class="module-field-label">Capaian Bisnis</p><p class="module-field-value">FG, RM, UOM, gudang, outlet, pemasok, dan kurs tersedia sebagai referensi transaksi.</p></td></tr>
+            <tr><td><p class="module-field-label">Status</p><p class="module-field-value"><span class="status complete">Selesai secara implementasi</span></p></td></tr>
+            <tr><td><p class="module-field-label">Progres</p><p class="module-field-value"><strong>90%</strong></p></td></tr>
+            <tr><td><p class="module-field-label">Langkah Berikutnya</p><p class="module-field-value">Validasi kualitas dan kelengkapan data operasional akhir bersama pemilik proses.</p></td></tr>
+          </tbody></table>
         </article>
         <article class="module-card">
           <h3>Persediaan</h3>
-          <dl>
-            <dt>Capaian Bisnis</dt><dd>Pemantauan dan ringkasan stok FG/RM, riwayat stok bulanan, impor stok, pengeluaran barang jadi dan bahan baku, serta kanal pengeluaran tersedia.</dd>
-            <dt>Status</dt><dd><span class="status complete">Selesai secara implementasi</span></dd>
-            <dt>Progres</dt><dd><strong>88%</strong></dd>
-            <dt>Langkah Berikutnya</dt><dd>Validasi operasional akhir dan susun aturan bisnis Rekomendasi Pengendalian Persediaan.</dd>
-          </dl>
+          <table class="module-fields"><tbody>
+            <tr><td><p class="module-field-label">Capaian Bisnis</p><p class="module-field-value">Pemantauan dan ringkasan stok FG/RM, riwayat stok bulanan, impor stok,</p></td></tr>
+            <tr><td><p class="module-field-value">pengeluaran barang jadi dan bahan baku, serta kanal pengeluaran tersedia.</p></td></tr>
+            <tr><td><p class="module-field-label">Status</p><p class="module-field-value"><span class="status complete">Selesai secara implementasi</span></p></td></tr>
+            <tr><td><p class="module-field-label">Progres</p><p class="module-field-value"><strong>88%</strong></p></td></tr>
+            <tr><td><p class="module-field-label">Langkah Berikutnya</p><p class="module-field-value">Validasi operasional akhir dan susun aturan bisnis Rekomendasi Pengendalian Persediaan.</p></td></tr>
+          </tbody></table>
         </article>
         <article class="module-card">
           <h3>Peramalan</h3>
-          <dl>
-            <dt>Capaian Bisnis</dt><dd>Peramalan FG/RM, stok pengaman, pengaturan model, resep/daftar bahan (BOM), pemantauan proses, dan perencanaan perintah kerja tersedia.</dd>
-            <dt>Status</dt><dd><span class="status complete">Selesai secara implementasi</span></dd>
-            <dt>Progres</dt><dd><strong>88%</strong></dd>
-            <dt>Langkah Berikutnya</dt><dd>Validasi hasil dengan data operasional melalui validasi formal dan UAT mendatang.</dd>
-          </dl>
+          <table class="module-fields"><tbody>
+            <tr><td><p class="module-field-label">Capaian Bisnis</p><p class="module-field-value">Peramalan FG/RM, stok pengaman, pengaturan model, resep/daftar bahan (BOM),</p></td></tr>
+            <tr><td><p class="module-field-value">pemantauan proses, dan perencanaan perintah kerja tersedia.</p></td></tr>
+            <tr><td><p class="module-field-label">Status</p><p class="module-field-value"><span class="status complete">Selesai secara implementasi</span></p></td></tr>
+            <tr><td><p class="module-field-label">Progres</p><p class="module-field-value"><strong>88%</strong></p></td></tr>
+            <tr><td><p class="module-field-label">Langkah Berikutnya</p><p class="module-field-value">Validasi hasil dengan data operasional melalui validasi formal dan UAT mendatang.</p></td></tr>
+          </tbody></table>
         </article>
         <article class="module-card">
           <h3>Pembelian</h3>
-          <dl>
-            <dt>Capaian Bisnis</dt><dd>Acuan dasar mencakup siklus PO, penerimaan/pembalikan, perbandingan pemasok, nilai/kurs transaksi, serta integrasi peramalan dan stok.</dd>
-            <dt>Status</dt><dd><span class="status active">Dalam Pengerjaan/Belum Final</span></dd>
-            <dt>Progres</dt><dd><strong>78%</strong></dd>
-            <dt>Langkah Berikutnya</dt><dd>Finalisasi pemisahan kategori dan RBAC, stabilkan alur terkait, lalu lanjutkan ke validasi formal.</dd>
-          </dl>
+          <table class="module-fields"><tbody>
+            <tr><td><p class="module-field-label">Capaian Bisnis</p><p class="module-field-value">Acuan dasar mencakup siklus PO, penerimaan/pembalikan, perbandingan pemasok, nilai/kurs transaksi, serta integrasi peramalan dan stok.</p></td></tr>
+            <tr><td><p class="module-field-label">Status</p><p class="module-field-value"><span class="status active">Dalam Pengerjaan/Belum Final</span></p></td></tr>
+            <tr><td><p class="module-field-label">Progres</p><p class="module-field-value"><strong>78%</strong></p></td></tr>
+            <tr><td><p class="module-field-label">Langkah Berikutnya</p><p class="module-field-value">Finalisasi pemisahan kategori dan RBAC, stabilkan alur terkait, lalu lanjutkan ke validasi formal.</p></td></tr>
+          </tbody></table>
         </article>
         <article class="module-card">
           <h3>Produksi/Manufaktur</h3>
-          <dl>
-            <dt>Capaian Bisnis</dt><dd>Ruang lingkup peta jalan telah disetujui; belum ada pencapaian implementasi.</dd>
-            <dt>Status</dt><dd><span class="status planned">Terencana</span>; 0% implementasi.</dd>
-            <dt>Progres</dt><dd><strong>N/A — Terencana</strong></dd>
-            <dt>Langkah Berikutnya</dt><dd>Definisikan proses, data, peran, dan kontrak bisnis sebelum implementasi utama dimulai.</dd>
-          </dl>
+          <table class="module-fields"><tbody>
+            <tr><td><p class="module-field-label">Capaian Bisnis</p><p class="module-field-value">Ruang lingkup peta jalan telah disetujui; belum ada pencapaian implementasi.</p></td></tr>
+            <tr><td><p class="module-field-label">Status</p><p class="module-field-value"><span class="status planned">Terencana</span>; 0% implementasi.</p></td></tr>
+            <tr><td><p class="module-field-label">Progres</p><p class="module-field-value"><strong>N/A — Terencana</strong></p></td></tr>
+            <tr><td><p class="module-field-label">Langkah Berikutnya</p><p class="module-field-value">Definisikan proses, data, peran, dan kontrak bisnis sebelum implementasi utama dimulai.</p></td></tr>
+          </tbody></table>
         </article>
         <article class="module-card">
           <h3>QC Manufaktur</h3>
-          <dl>
-            <dt>Capaian Bisnis</dt><dd>Ruang lingkup peta jalan telah disetujui; belum ada pencapaian implementasi.</dd>
-            <dt>Status</dt><dd><span class="status planned">Terencana</span>; 0% implementasi.</dd>
-            <dt>Progres</dt><dd><strong>N/A — Terencana</strong></dd>
-            <dt>Langkah Berikutnya</dt><dd>Definisikan titik inspeksi, keputusan mutu, data hasil, dan hubungan dengan proses manufaktur.</dd>
-          </dl>
+          <table class="module-fields"><tbody>
+            <tr><td><p class="module-field-label">Capaian Bisnis</p><p class="module-field-value">Ruang lingkup peta jalan telah disetujui; belum ada pencapaian implementasi.</p></td></tr>
+            <tr><td><p class="module-field-label">Status</p><p class="module-field-value"><span class="status planned">Terencana</span>; 0% implementasi.</p></td></tr>
+            <tr><td><p class="module-field-label">Progres</p><p class="module-field-value"><strong>N/A — Terencana</strong></p></td></tr>
+            <tr><td><p class="module-field-label">Langkah Berikutnya</p><p class="module-field-value">Definisikan titik inspeksi, keputusan mutu, data hasil, dan hubungan dengan proses manufaktur.</p></td></tr>
+          </tbody></table>
         </article>
         <article class="module-card">
           <h3>QC Penerimaan</h3>
-          <dl>
-            <dt>Capaian Bisnis</dt><dd>Ruang lingkup peta jalan telah disetujui; belum ada pencapaian implementasi.</dd>
-            <dt>Status</dt><dd><span class="status planned">Terencana</span>; 0% implementasi.</dd>
-            <dt>Progres</dt><dd><strong>N/A — Terencana</strong></dd>
-            <dt>Langkah Berikutnya</dt><dd>Definisikan kriteria penerimaan bahan, alur inspeksi, dan dampak keputusan mutu pada penerimaan.</dd>
-          </dl>
+          <table class="module-fields"><tbody>
+            <tr><td><p class="module-field-label">Capaian Bisnis</p><p class="module-field-value">Ruang lingkup peta jalan telah disetujui; belum ada pencapaian implementasi.</p></td></tr>
+            <tr><td><p class="module-field-label">Status</p><p class="module-field-value"><span class="status planned">Terencana</span>; 0% implementasi.</p></td></tr>
+            <tr><td><p class="module-field-label">Progres</p><p class="module-field-value"><strong>N/A — Terencana</strong></p></td></tr>
+            <tr><td><p class="module-field-label">Langkah Berikutnya</p><p class="module-field-value">Definisikan kriteria penerimaan bahan, alur inspeksi, dan dampak keputusan mutu pada penerimaan.</p></td></tr>
+          </tbody></table>
         </article>
         <article class="module-card">
           <h3>Rekomendasi Pengendalian Persediaan</h3>
-          <dl>
-            <dt>Capaian Bisnis</dt><dd>Tujuan peta jalan telah disetujui; aturan rekomendasi belum dibangun.</dd>
-            <dt>Status</dt><dd><span class="status planned">Terencana</span>; 0% implementasi.</dd>
-            <dt>Progres</dt><dd><strong>N/A — Terencana</strong></dd>
-            <dt>Langkah Berikutnya</dt><dd>Sepakati indikator, ambang keputusan, sumber data, dan bentuk rekomendasi yang dapat ditindaklanjuti.</dd>
-          </dl>
+          <table class="module-fields"><tbody>
+            <tr><td><p class="module-field-label">Capaian Bisnis</p><p class="module-field-value">Tujuan peta jalan telah disetujui; aturan rekomendasi belum dibangun.</p></td></tr>
+            <tr><td><p class="module-field-label">Status</p><p class="module-field-value"><span class="status planned">Terencana</span>; 0% implementasi.</p></td></tr>
+            <tr><td><p class="module-field-label">Progres</p><p class="module-field-value"><strong>N/A — Terencana</strong></p></td></tr>
+            <tr><td><p class="module-field-label">Langkah Berikutnya</p><p class="module-field-value">Sepakati indikator, ambang keputusan, sumber data, dan bentuk rekomendasi yang dapat ditindaklanjuti.</p></td></tr>
+          </tbody></table>
         </article>
       </div>
     </section>
 
-    <section id="active-work" class="page-break" aria-labelledby="active-work-title">
+    <section id="active-work" aria-labelledby="active-work-title">
       <p class="eyebrow">07 · Batas Pelaporan Aktif</p>
       <h2 id="active-work-title">Pekerjaan Aktif per 1 September 2026</h2>
       <div class="callout">
@@ -998,7 +1270,7 @@
       </ol>
     </section>
 
-    <section id="conclusion" aria-labelledby="conclusion-title">
+    <section id="conclusion" class="page-break" aria-labelledby="conclusion-title">
       <p class="eyebrow">10 · Penutup</p>
       <h2 id="conclusion-title">Kesimpulan</h2>
       <p class="lead">ERP telah mencapai fondasi yang kuat dan menyediakan alur bisnis inti dari referensi data hingga pengadaan. Skor 78–90% pada modul berjalan menunjukkan implementasi yang luas dan terintegrasi dalam kode sumber, tetapi bukan pernyataan kesiapan produksi.</p>
@@ -1008,7 +1280,7 @@
       </div>
     </section>
 
-    <section id="scoring-appendix" class="page-break" aria-labelledby="scoring-appendix-title">
+    <section id="scoring-appendix" aria-labelledby="scoring-appendix-title">
       <p class="eyebrow">11 · Lampiran</p>
       <h2 id="scoring-appendix-title">Dasar Penilaian Persentase</h2>
       <p>Skor menggunakan kesiapan pencapaian bisnis. Persentase tidak dihitung dari jumlah berkas atau catatan perubahan Git, dan tidak ada area yang dinilai 100% sebelum validasi serta penerimaan formal.</p>
@@ -1022,7 +1294,7 @@
           <tr><td>21–40%</td><td>Kontrak atau alur dasar mulai dibangun.</td></tr>
           <tr><td>41–60%</td><td>Fungsi utama tersedia sebagian.</td></tr>
           <tr><td>61–80%</td><td>Alur inti terintegrasi dan masih memerlukan penyempurnaan.</td></tr>
-          <tr><td>81–95%</td><td>Implementasi inti tersedia; validasi akhir belum selesai.</td></tr>
+          <tr><td>81–95%</td><td>Hampir siap operasional dan memerlukan validasi akhir. Implementasi inti tersedia; validasi akhir belum selesai.</td></tr>
           <tr><td>96–100%</td><td>Pencapaian bisnis selesai dan telah melewati penerimaan formal.</td></tr>
         </tbody>
       </table>

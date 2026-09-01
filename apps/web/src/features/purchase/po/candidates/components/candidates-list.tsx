@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { AlertTriangle, PackageSearch } from "lucide-react";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -24,6 +24,8 @@ export type RmCandidatesListProps = {
     readPerm: PermissionKey;
     createPerm: PermissionKey;
     detailPerm?: PermissionKey;
+    /** Right-aligned control rendered next to the title, e.g. a period filter. */
+    headerAction?: ReactNode;
 };
 
 export function RmCandidatesList({
@@ -37,6 +39,7 @@ export function RmCandidatesList({
     readPerm,
     createPerm,
     detailPerm,
+    headerAction,
 }: RmCandidatesListProps) {
     const { has } = usePermissions();
     const candidates = data ?? [];
@@ -47,9 +50,12 @@ export function RmCandidatesList({
     return (
         <>
             <Card className="rounded-md border-border shadow-none">
-                <CardHeader className="space-y-1 p-4 md:p-6">
-                    <h2 className="text-sm font-bold text-foreground">{title}</h2>
-                    <p className="text-xs text-muted-foreground">{subtitle}</p>
+                <CardHeader className="flex flex-col gap-3 p-4 md:flex-row md:items-center md:justify-between md:p-6">
+                    <div className="space-y-1">
+                        <h2 className="text-sm font-bold text-foreground">{title}</h2>
+                        <p className="text-xs text-muted-foreground">{subtitle}</p>
+                    </div>
+                    {headerAction}
                 </CardHeader>
                 <CardContent className="border-t border-border p-4 md:p-6">
                     {isLoading ? (
