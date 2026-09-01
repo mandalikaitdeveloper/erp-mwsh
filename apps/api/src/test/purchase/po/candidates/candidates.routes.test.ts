@@ -34,7 +34,7 @@ beforeAll(async () => {
   readToken = await encryptAccess({
     sub: TEST_STAFF_ID,
     role: "staff",
-    perms: ["purchase:po:read"],
+    perms: ["purchase:po:local:read"],
     is_system: false,
     email: ACTOR,
   });
@@ -96,22 +96,20 @@ beforeEach(async () => {
 
 afterEach(cleanup);
 
-describe("GET /purchase/po/candidates", () => {
-  test("200 with purchase:po:read, returns the seeded row", async () => {
+describe("removed unscoped GET /purchase/po/candidates", () => {
+  test("404 even with a category read key", async () => {
     const res = await app.request("/api/app/purchase/po/candidates?month=8&year=2026", {
       headers: auth(readToken),
     });
 
-    expect(res.status).toBe(200);
-    const body = await res.json();
-    expect(body.data.some((row: { rm_slug: string }) => row.rm_slug === RM_SLUG)).toBe(true);
+    expect(res.status).toBe(404);
   });
 
-  test("403 without purchase:po:read", async () => {
+  test("404 without a category read key", async () => {
     const res = await app.request("/api/app/purchase/po/candidates", {
       headers: auth(noPermToken),
     });
 
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(404);
   });
 });

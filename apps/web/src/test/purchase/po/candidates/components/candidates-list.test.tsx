@@ -1,0 +1,33 @@
+/** @vitest-environment jsdom */
+import { describe, test, expect, vi, beforeEach } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
+import type { ReactNode } from "react";
+import { apiFetch } from "@/lib/api";
+import { RmCandidatesList } from "@/features/purchase/po/candidates/components/candidates-list";
+import { candidatesQueries } from "@/features/purchase/po/candidates/candidates.queries";
+import { PERMISSIONS } from "@/shared/permissions";
+import type { PermissionKey } from "@/shared/permissions";
+
+vi.mock("@/lib/api", () => ({ apiFetch: vi.fn() }));
+const permissionMock = vi.hoisted(() => ({ has: vi.fn<(perm: PermissionKey) => boolean>(() => true) }));
+vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => permissionMock }));
+const apiFetchMock = vi.mocked(apiFetch);
+function Wrapper({ children }: { children: ReactNode }) { return <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{children}</QueryClientProvider>; }
+function Panel() { const query = useQuery(candidatesQueries.fragrance({ month: 8, year: 2026 })); return <RmCandidatesList scope="FRAGRANCE" title="RM Fragrance Perlu Diorder" subtitle="RM fragrance dengan Work Order disetujui periode berjalan." data={query.data} isLoading={query.isLoading} isError={query.isError} refetch={() => { void query.refetch(); }} readPerm={PERMISSIONS.purchase.fragranceRead} createPerm={PERMISSIONS.purchase.fragranceWrite} />; }
+const candidate = { rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG", month: 8, year: 2026, approved_qty: 120, supplier_slug: "sup-a", supplier_name: "Supplier A", source: "LOCAL" as const };
+function StaticPanel({ local = false, detailPerm }: { local?: boolean; detailPerm?: typeof PERMISSIONS.purchase.localRead }) { return <RmCandidatesList scope={local ? "LOCAL" : "FRAGRANCE"} title="RM Perlu Diorder" subtitle="Daftar kandidat" data={[candidate]} isLoading={false} isError={false} refetch={() => undefined} readPerm={local ? PERMISSIONS.purchase.localRead : PERMISSIONS.purchase.fragranceRead} createPerm={local ? PERMISSIONS.purchase.localWrite : PERMISSIONS.purchase.fragranceWrite} detailPerm={detailPerm} />; }
+beforeEach(() => { apiFetchMock.mockReset(); permissionMock.has.mockReset(); permissionMock.has.mockReturnValue(true); });
+describe("RmCandidatesList", () => {
+    test("local-read-only user sees the scoped Detail", () => { permissionMock.has.mockImplementation((perm) => perm === PERMISSIONS.purchase.localRead); render(<StaticPanel local detailPerm={PERMISSIONS.purchase.localRead} />, { wrapper: Wrapper }); expect(screen.getByText("RM A")).toBeDefined(); expect(screen.getByRole("button", { name: "Detail RM A" })).toBeDefined(); });
+    test("another category cannot see a local candidate list", () => { permissionMock.has.mockImplementation((perm) => perm === PERMISSIONS.purchase.importRead); render(<StaticPanel local detailPerm={PERMISSIONS.purchase.localRead} />, { wrapper: Wrapper }); expect(screen.queryByText("RM A")).toBeNull(); });
+    test("fragrance-read-only user sees scoped Detail", () => { permissionMock.has.mockImplementation((perm) => perm === PERMISSIONS.purchase.fragranceRead); render(<StaticPanel />, { wrapper: Wrapper }); expect(screen.getByRole("button", { name: "Detail RM A" })).toBeDefined(); });
+    test("renders bucket rows and supplier", async () => { apiFetchMock.mockResolvedValueOnce([{ rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG", month: 8, year: 2026, approved_qty: 120, supplier_slug: "sup-a", supplier_name: "Supplier A", source: "LOCAL" }]); render(<Panel />, { wrapper: Wrapper }); expect(await screen.findByText("RM A")).toBeDefined(); expect(screen.getByText(/Supplier A/)).toBeDefined(); });
+    test("calls fragrance endpoint", async () => { apiFetchMock.mockResolvedValueOnce([]); render(<Panel />, { wrapper: Wrapper }); await screen.findByText(/tidak ada rm/i); expect(apiFetchMock).toHaveBeenCalledWith("/purchase/po/candidates/fragrance", { searchParams: { month: 8, year: 2026 } }); });
+    test("renders error retry", async () => { apiFetchMock.mockRejectedValueOnce(new Error("network")); render(<Panel />, { wrapper: Wrapper }); expect(await screen.findByRole("button", { name: /coba lagi/i })).toBeDefined(); });
+    test("renders title, subtitle, and explicit empty state", async () => { apiFetchMock.mockResolvedValueOnce([]); render(<Panel />, { wrapper: Wrapper }); expect(screen.getByRole("heading", { name: "RM Fragrance Perlu Diorder" })).toBeDefined(); expect(screen.getByText("RM fragrance dengan Work Order disetujui periode berjalan.")).toBeDefined(); expect(await screen.findByText(/tidak ada rm/i)).toBeDefined(); });
+    test("labels each row detail action", async () => { apiFetchMock.mockResolvedValueOnce([{ rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG", month: 8, year: 2026, approved_qty: 120, supplier_slug: "sup-a", supplier_name: "Supplier A", source: "LOCAL" }]); render(<Panel />, { wrapper: Wrapper }); expect(await screen.findByRole("button", { name: "Detail RM A" })).toBeDefined(); });
+    test("fragrance detail uses scoped comparison", async () => { apiFetchMock.mockResolvedValueOnce([{ rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG", month: 8, year: 2026, approved_qty: 120, supplier_slug: "sup-a", supplier_name: "Supplier A", source: "LOCAL" }]).mockResolvedValueOnce({ rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG", suppliers: [] }).mockResolvedValueOnce({ id: "rate", base: "IDR", rates: { USD: 16000, CNY: 2200, EUR: 17500, JPY: 108 }, fetched_at: "2026-08-31T00:00:00.000Z", stale: false }); render(<Panel />, { wrapper: Wrapper }); fireEvent.click(await screen.findByRole("button", { name: "Detail RM A" })); await screen.findByText(/belum ada supplier/i); expect(apiFetchMock).toHaveBeenCalledWith("/purchase/po/candidates/fragrance/rm-a/suppliers"); expect(apiFetchMock).not.toHaveBeenCalledWith("/purchase/po/candidates/rm-a/suppliers"); });
+    test("retry action refetches the query", async () => { apiFetchMock.mockRejectedValueOnce(new Error("network")); render(<Panel />, { wrapper: Wrapper }); const retry = await screen.findByRole("button", { name: /coba lagi/i }); fireEvent.click(retry); expect(apiFetchMock).toHaveBeenCalledTimes(2); });
+});

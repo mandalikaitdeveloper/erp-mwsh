@@ -34,7 +34,7 @@ beforeAll(async () => {
   readToken = await encryptAccess({
     sub: TEST_STAFF_ID,
     role: "staff",
-    perms: ["purchase:po:read"],
+    perms: ["purchase:po:local:read"],
     is_system: false,
     email: ACTOR,
   });
@@ -96,9 +96,9 @@ beforeEach(async () => {
 
 afterEach(cleanup);
 
-describe("GET /purchase/po/candidates/:rm_slug/suppliers", () => {
-  test("200 with purchase:po:read, returns suppliers sorted by price", async () => {
-    const res = await app.request(`/api/app/purchase/po/candidates/${RM_SLUG}/suppliers`, {
+describe("GET /purchase/po/candidates/general/local/:rm_slug/suppliers", () => {
+  test("200 with Local read permission, returns suppliers sorted by price", async () => {
+    const res = await app.request(`/api/app/purchase/po/candidates/general/local/${RM_SLUG}/suppliers`, {
       headers: auth(readToken),
     });
 
@@ -110,15 +110,15 @@ describe("GET /purchase/po/candidates/:rm_slug/suppliers", () => {
   });
 
   test("404 for an unknown rm_slug", async () => {
-    const res = await app.request("/api/app/purchase/po/candidates/no-such-rm/suppliers", {
+    const res = await app.request("/api/app/purchase/po/candidates/general/local/no-such-rm/suppliers", {
       headers: auth(readToken),
     });
 
     expect(res.status).toBe(404);
   });
 
-  test("403 without purchase:po:read", async () => {
-    const res = await app.request(`/api/app/purchase/po/candidates/${RM_SLUG}/suppliers`, {
+  test("403 without Local read permission", async () => {
+    const res = await app.request(`/api/app/purchase/po/candidates/general/local/${RM_SLUG}/suppliers`, {
       headers: auth(noPermToken),
     });
 

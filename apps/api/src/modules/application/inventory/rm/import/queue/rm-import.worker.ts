@@ -106,7 +106,7 @@ export async function processRMImportJob(
             const { upserted, skipped, restored, chunkWarnings } =
                 await prisma.$transaction(async (tx) => {
                     const result = await bulkUpsertRawMaterials(
-                        tx, chunk, mode, categoryMap, unitMap, actorEmail,
+                        tx, chunk, mode, categoryMap, unitMap, actorEmail, supplierMap,
                     );
                     await bulkUpsertSupplierMaterials(tx, result.upserted, chunk, supplierMap);
                     await bulkUpsertRMForecastParams(tx, result.upserted, chunk);

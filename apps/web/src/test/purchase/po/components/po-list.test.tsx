@@ -11,11 +11,13 @@ vi.mock("@tanstack/react-router", () => ({
         <a data-to={to}>{children}</a>
     ),
 }));
+vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has: () => true }) }));
 
 const basePo = {
     slug: "po-a",
     po_number: "PO-202608-0001",
     supplier: { slug: "sup-a", code: "SUP-A", name: "Supplier A" },
+    category: "LOCAL" as const,
     source: "MANUAL" as const,
     status: "ORDERED" as const,
     version: 2,

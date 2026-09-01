@@ -6,21 +6,30 @@ This doc captures the BE→FE contract. The authoritative Zod schemas live in
 - PO: `@erp/shared/purchase/po/po.schema`
 - Receipt (Plan 2): `@erp/shared/purchase/receipt/receipt.schema`
 - Forecast Work Order list: `@erp/shared/forecast/rm/rm-forecast.schema`
-- Open-by-RM: `ResponsePurchaseOrderOpenByRmSchema` / `ResponsePurchaseOrderOpenByRmDTO` from `@erp/shared/purchase/po/po.schema`
+- Open-by-RM: `ResponsePurchaseOrderOpenByRmSchema` / `ResponsePurchaseOrderOpenByRmDTO` from `@erp/shared/purchase/po/open-by-rm.schema`
+- Candidate bucket: `@erp/shared/purchase/po/candidates.schema` + `@erp/shared/purchase/po/candidates/bucket.schema`
+- Scoped fragrance action: `@erp/shared/purchase/po/candidates/action.schema`; supplier compare response: `@erp/shared/purchase/po/suppliers.schema`
 
-**Fork point:** the `feat(shared): add purchase order contracts` commit is the
-official BE/FE fork. FE compiles against `@erp/shared`; it never awaits a
-backend route or a running API.
+**Candidate contract gates:** this feature forked in stages at the exact shared
+commits below. FE compiles against `@erp/shared`; it never waits for a backend
+route or a running API after the contract it consumes has landed.
+
+1. `2332724` — `feat(shared): add PO candidate permissions`
+2. `60d9412` — `feat(shared): add PO candidate bucket schema` (bucket list BE/FE fork)
+3. `3b6a46a` — `feat(shared): add fragrance draft action contract` (scoped add-action BE/FE fork)
+
+The staged gate is intentional: bucket reads could proceed after `60d9412`;
+the later scoped fragrance mutation could proceed only after `3b6a46a`.
 
 ## Endpoint Summary
 
 | Method | Path | Permission | Status |
 |---|---|---|---|
 | GET | `/purchase/po` | `purchase:po:read` | 200 |
-| POST | `/purchase/po` | `purchase:po:create` | 201 |
+| POST | `/purchase/po` | `purchase:po:create` OR fragrance-create; scoped by capability | 201 |
 | GET | `/purchase/po/:slug` | `purchase:po:read` | 200 |
-| PUT | `/purchase/po/:slug` | `purchase:po:create` | 200 |
-| DELETE | `/purchase/po/:slug` | `purchase:po:create` | 200 |
+| PUT | `/purchase/po/:slug` | `purchase:po:create` OR fragrance-create; scoped by capability | 200 |
+| DELETE | `/purchase/po/:slug` | `purchase:po:delete` | 200 |
 | PATCH | `/purchase/po/:slug/order` | `purchase:po:order` | 200 |
 | PATCH | `/purchase/po/:slug/amend` | `purchase:po:order` | 200 |
 | PATCH | `/purchase/po/:slug/cancel` | `purchase:po:order` | 200 |
@@ -28,22 +37,44 @@ backend route or a running API.
 | POST | `/purchase/po/:slug/receipts` | `purchase:receipt:create` | 201 |
 | POST | `/purchase/po/receipts/:receipt_slug/reverse` | `purchase:receipt:reverse` | 201 |
 | GET | `/purchase/po/open/by-rm/:rm_slug` | `purchase:po:read` | 200 |
+| GET | `/purchase/po/candidates` | `purchase:po:read` | 200 |
+| GET | `/purchase/po/candidates/fragrance` | `purchase:candidates:fragrance:read` | 200 |
+| GET | `/purchase/po/candidates/general/local` | `purchase:candidates:general:read` | 200 |
+| GET | `/purchase/po/candidates/general/import` | `purchase:candidates:general:read` | 200 |
+| GET | `/purchase/po/candidates/:rm_slug/suppliers` | `purchase:po:read` | 200 |
+| GET | `/purchase/po/candidates/fragrance/:rm_slug/suppliers` | `purchase:candidates:fragrance:read` | 200 |
+| POST | `/purchase/po/candidates/fragrance/:rm_slug/add-to-draft` | fragrance read + create | 201 |
 
 ## Permission Model
 
 | Key | Purpose |
 |---|---|
 | `purchase:po:read` | List/detail |
-| `purchase:po:create` | Create/edit/delete draft |
+| `purchase:po:create` | Create/edit draft |
+| `purchase:po:delete` | Delete draft |
 | `purchase:po:order` | Order/amend/cancel |
 | `purchase:receipt:create` | Post receipt (Plan 2) |
 | `purchase:receipt:reverse` | Reverse receipt (Plan 2) |
 | `purchase:po:read` | Forecast RM Open PO drill-down via Purchase-owned read endpoint |
 | `forecast:rm:read` | Forecast Work Order picker and Forecast RM page |
+| `purchase:candidates:general:read` | General local/import bucket pages |
+| `purchase:candidates:fragrance:read` | Fragrance bucket and scoped compare |
+| `purchase:candidates:fragrance:create` | Scoped fragrance add/create draft action; valid only with fragrance read |
 
 No non-system Position is auto-granted; assignment is an explicit Position
 management operation. Route guard / `<Can>` / sidebar all key on these keys.
 Open PO drill-down is shown only when the account has `purchase:po:read`; the Forecast RM list can still show the server-owned aggregate field without granting the drill-down.
+
+Role bundles:
+
+| Bundle | Permissions | Effective draft capability |
+|---|---|---|
+| Buyer general | `candidates:general:read` + `po:read` + `po:create` | `GENERAL_ONLY` |
+| Buyer fragrance | `candidates:fragrance:read` + `candidates:fragrance:create` | `FRAGRANCE_ONLY`; scoped compare/add needs **no `poRead` or `poCreate`** |
+| Buyer combined | Both bundles | `BOTH` on generic create/replace |
+| Legacy reader | `po:read` | Combined card/list and legacy supplier compare only |
+
+Route guards/sidebar hide unavailable surfaces, but backend service classification remains authoritative. Assignment to non-system Positions is manual deployment work, not implied by registry presence.
 
 ## Request Shapes (derived at route)
 
@@ -60,12 +91,524 @@ Line item input:
 Allocation: `{ work_order_id, allocated_qty }`. Quantity is `0.01..1e9` (≤2 dp);
 unit price same bounds; totals `≤ 9e13`.
 
+## Candidate Bucket Contract
+
+All three bucket list endpoints accept the same optional query fields and return the same row schema. Bucket selection is in the path, not the query.
+
+### Authoritative shared schema blocks (verbatim; keep synced)
+
+The following blocks are copied verbatim from the current shared sources. They
+are self-contained together: `bucket.schema.ts` extends the base declarations
+from `candidates.schema.ts`. Any shared-schema change must update these blocks
+in the same documentation commit.
+
+Source: `packages/shared/src/purchase/po/candidates.schema.ts`
+
+```ts
+import { z } from "zod";
+import { zQueryNumber } from "../../lib/boundary.js";
+
+export const QueryPurchaseRmCandidateSchema = z.object({
+  month: zQueryNumber.pipe(z.number().int().min(1).max(12)).optional(),
+  year: zQueryNumber.pipe(z.number().int().min(2000).max(2100)).optional(),
+});
+export type QueryPurchaseRmCandidateDTO = z.infer<typeof QueryPurchaseRmCandidateSchema>;
+
+export const ResponsePurchaseRmCandidateSchema = z.object({
+  rm_slug: z.string(),
+  rm_code: z.string().nullable(),
+  rm_name: z.string(),
+  uom: z.string().nullable(),
+  month: z.number().int(),
+  year: z.number().int(),
+  approved_qty: z.number(),
+});
+export type ResponsePurchaseRmCandidateDTO = z.infer<typeof ResponsePurchaseRmCandidateSchema>;
+```
+
+Source: `packages/shared/src/purchase/po/candidates/bucket.schema.ts`
+
+```ts
+import { z } from "zod";
+import { SupplierSource } from "../../../enums.js";
+import {
+  QueryPurchaseRmCandidateSchema,
+  ResponsePurchaseRmCandidateSchema,
+} from "../candidates.schema.js";
+
+export { QueryPurchaseRmCandidateSchema };
+export type { QueryPurchaseRmCandidateDTO } from "../candidates.schema.js";
+
+export const ResponsePurchaseRmCandidateBucketSchema = ResponsePurchaseRmCandidateSchema.extend({
+  supplier_slug: z.string(),
+  supplier_name: z.string(),
+  source: z.enum(SupplierSource),
+});
+
+export type ResponsePurchaseRmCandidateBucketDTO = z.infer<
+  typeof ResponsePurchaseRmCandidateBucketSchema
+>;
+```
+
+Source: `packages/shared/src/purchase/po/candidates/action.schema.ts`
+
+```ts
+import { z } from "zod";
+import { zDate } from "../../../lib/boundary.js";
+import { PurchaseExchangeRateSchema, PurchaseQuantitySchema } from "../po.schema.js";
+
+const CandidateDraftBase = {
+  supplier_slug: z.string().trim().min(1).max(255),
+  qty: PurchaseQuantitySchema,
+  unit_price: z
+    .number()
+    .finite()
+    .min(0)
+    .max(1_000_000_000)
+    .refine(
+      (value) => Math.abs(value * 100 - Math.round(value * 100)) < 1e-8,
+      "Maksimal 2 angka desimal",
+    ),
+};
+
+export const RequestPurchaseRmCandidateDraftActionSchema = z.discriminatedUnion(
+  "currency",
+  [
+    z.object({ ...CandidateDraftBase, currency: z.literal("IDR") }).strict(),
+    ...(["USD", "CNY", "EUR"] as const).map((currency) =>
+      z
+        .object({
+          ...CandidateDraftBase,
+          currency: z.literal(currency),
+          exchange_rate: PurchaseExchangeRateSchema,
+          exchange_rate_date: zDate,
+        })
+        .strict(),
+    ),
+  ],
+);
+export type RequestPurchaseRmCandidateDraftActionDTO = z.input<
+  typeof RequestPurchaseRmCandidateDraftActionSchema
+>;
+```
+
+### List request
+
+| Field | Type | Required | Rules/default |
+|---|---|---|---|
+| `month` | URL integer | no | `1..12`; current month when absent |
+| `year` | URL integer | no | `2000..2100`; current year when absent |
+
+### List response (`ResponsePurchaseRmCandidateBucketDTO[]`)
+
+| Field | Type | Nullable | Meaning |
+|---|---|---|---|
+| `rm_slug` | `string` | no | RM public identifier |
+| `rm_code` | `string` | yes | RM barcode/code |
+| `rm_name` | `string` | no | RM name |
+| `uom` | `string` | yes | Unit name |
+| `month` | `integer` | no | Approved Work Order month |
+| `year` | `integer` | no | Approved Work Order year |
+| `approved_qty` | `number` | no | Approved quantity to order |
+| `supplier_slug` | `string` | no | Preferred supplier identifier |
+| `supplier_name` | `string` | no | Preferred supplier name |
+| `source` | `"LOCAL" \| "IMPORT"` | no | Preferred supplier source |
+
+### Supplier compare response (`ResponsePurchaseRmSupplierCompareDTO`)
+
+| Field | Type |
+|---|---|
+| `rm_slug` | `string` |
+| `rm_code` | `string \| null` |
+| `rm_name` | `string` |
+| `uom` | `string \| null` |
+| `suppliers[]` | `{ supplier_slug, supplier_code, supplier_name, currency, unit_price, min_buy, lead_time, is_preferred }[]` |
+
+Within `suppliers[]`, `currency` is `IDR | USD | CNY | EUR`; `min_buy` and `lead_time` are nullable, and all other fields are required.
+
+### Scoped fragrance add request and response
+
+`RequestPurchaseRmCandidateDraftActionSchema` is strict and discriminated by `currency`:
+
+| Variant | Exact JSON body |
+|---|---|
+| IDR | `{ supplier_slug: string, qty: number, unit_price: number, currency: "IDR" }` |
+| Foreign | `{ supplier_slug: string, qty: number, unit_price: number, currency: "USD" \| "CNY" \| "EUR", exchange_rate: number, exchange_rate_date: ISO date string }` |
+
+The 201 response is the complete `ResponsePurchaseOrderDTO`, parsed by `ResponsePurchaseOrderSchema`. Unknown request fields, stringified numbers, missing foreign exchange fields, and exchange fields on the IDR variant are rejected with 400.
+
+| Response fields | Type |
+|---|---|
+| `slug` | `string` |
+| `po_number` | `string \| null` |
+| `supplier` | `{ slug: string, code: string, name: string }` |
+| `source`, `status`, `currency` | shared enums |
+| `exchange_rate` | positive `number` |
+| `exchange_rate_date` | date `\| null` |
+| `version` | positive integer |
+| `po_date` | date |
+| `expected_delivery_date` | date `\| null` |
+| `notes` | `string \| null` |
+| `total_amount`, `total_amount_idr` | nonnegative `number` |
+| `ordered_by`, `cancelled_by` | `string \| null` |
+| `ordered_at`, `cancelled_at` | date `\| null` |
+| `created_by`, `updated_by` | `string` |
+| `created_at`, `updated_at` | date |
+| `item_count` | nonnegative integer |
+| `ordered_qty`, `net_received_qty`, `missing_qty`, `cancelled_qty`, `open_qty` | nonnegative `number` |
+| `items`, `receipts`, `timeline` | optional collections in the common schema; present on this detail response |
+
+### Current frontend mapping
+
+| Endpoint | Service function | Query option | Hook |
+|---|---|---|---|
+| `GET /purchase/po/candidates` | `listCandidates` | `candidatesQueries.list` | `useRmCandidates` |
+| `GET /purchase/po/candidates/fragrance` | `listFragranceCandidates` | `candidatesQueries.fragrance` | `useFragranceRmCandidates` |
+| `GET /purchase/po/candidates/general/local` | `listGeneralLocalCandidates` | `candidatesQueries.generalLocal` | `useGeneralLocalRmCandidates` |
+| `GET /purchase/po/candidates/general/import` | `listGeneralImportCandidates` | `candidatesQueries.generalImport` | `useGeneralImportRmCandidates` |
+| `GET /purchase/po/candidates/:rm_slug/suppliers` | `listSuppliers` | `candidatesQueries.suppliers` | `useRmCandidateSuppliers` |
+| `GET /purchase/po/candidates/fragrance/:rm_slug/suppliers` | `listFragranceSuppliers` | `candidatesQueries.fragranceSuppliers` | `useFragranceRmCandidateSuppliers` |
+| `POST /purchase/po/candidates/fragrance/:rm_slug/add-to-draft` | `addFragranceCandidateToDraft` | mutation (no query option) | `useActionAddFragranceRmCandidateToPo` |
+
+`candidatesKeys.bucket(bucket, query)` separates the three bucket caches under `candidatesKeys.all`; scoped add invalidates all candidate and PO keys.
+
+The fragrance scoped compare/add path intentionally avoids `purchase:po:read`: a fragrance buyer with fragrance read+create can complete the workflow and receives a non-linked success notification. General compare and generic PO Detail remain legacy surfaces protected by `purchase:po:read`; only holders of that permission can navigate to `/purchase/po/:slug`. Without it, candidate lists remain read-only unless the user has the matching scoped create capability.
+
+### Candidate frontend data layer (current code and replacement contract; keep synced)
+
+The service, query, read-hook, and scoped-action blocks are executable copies of
+the named current frontend files. The general/legacy replacement block is a
+contract-complete illustration anchored to its exact source file; it makes all
+optional line fields explicit so documentation cannot accidentally endorse a
+lossy generic replacement. General bucket reads use their dedicated endpoints;
+general and legacy supplier compare/add retain the generic PO flow. Fragrance
+compare/add uses only the scoped fragrance endpoints.
+
+Source: `apps/web/src/features/purchase/po/candidates/candidates.service.ts`
+
+```ts
+import { apiFetch } from "@/lib/api";
+import {
+    QueryPurchaseRmCandidateSchema,
+    ResponsePurchaseRmCandidateSchema,
+    type QueryPurchaseRmCandidateDTO,
+    type ResponsePurchaseRmCandidateDTO,
+} from "@erp/shared/purchase/po/candidates.schema";
+import {
+    ResponsePurchaseRmSupplierCompareSchema,
+    type ResponsePurchaseRmSupplierCompareDTO,
+} from "@erp/shared/purchase/po/suppliers.schema";
+import {
+    ResponsePurchaseRmCandidateBucketSchema,
+    type ResponsePurchaseRmCandidateBucketDTO,
+} from "@erp/shared/purchase/po/candidates/bucket.schema";
+import {
+    RequestPurchaseRmCandidateDraftActionSchema,
+    type RequestPurchaseRmCandidateDraftActionDTO,
+} from "@erp/shared/purchase/po/candidates/action.schema";
+import {
+    ResponsePurchaseOrderSchema,
+    type ResponsePurchaseOrderDTO,
+} from "@erp/shared/purchase/po/po.schema";
+
+const BASE = "/purchase/po/candidates";
+
+export const listCandidates = (
+    query: QueryPurchaseRmCandidateDTO,
+): Promise<ResponsePurchaseRmCandidateDTO[]> => {
+    const { month, year } = QueryPurchaseRmCandidateSchema.parse(query);
+    return apiFetch<ResponsePurchaseRmCandidateDTO[]>(BASE, {
+        searchParams: { month, year },
+    }).then((response) => ResponsePurchaseRmCandidateSchema.array().parse(response));
+};
+
+export const listFragranceCandidates = (
+    query: QueryPurchaseRmCandidateDTO,
+): Promise<ResponsePurchaseRmCandidateBucketDTO[]> => {
+    const { month, year } = QueryPurchaseRmCandidateSchema.parse(query);
+    return apiFetch<ResponsePurchaseRmCandidateBucketDTO[]>(`${BASE}/fragrance`, {
+        searchParams: { month, year },
+    }).then((response) => ResponsePurchaseRmCandidateBucketSchema.array().parse(response));
+};
+
+export const listGeneralLocalCandidates = (
+    query: QueryPurchaseRmCandidateDTO,
+): Promise<ResponsePurchaseRmCandidateBucketDTO[]> => {
+    const { month, year } = QueryPurchaseRmCandidateSchema.parse(query);
+    return apiFetch<ResponsePurchaseRmCandidateBucketDTO[]>(`${BASE}/general/local`, {
+        searchParams: { month, year },
+    }).then((response) => ResponsePurchaseRmCandidateBucketSchema.array().parse(response));
+};
+
+export const listGeneralImportCandidates = (
+    query: QueryPurchaseRmCandidateDTO,
+): Promise<ResponsePurchaseRmCandidateBucketDTO[]> => {
+    const { month, year } = QueryPurchaseRmCandidateSchema.parse(query);
+    return apiFetch<ResponsePurchaseRmCandidateBucketDTO[]>(`${BASE}/general/import`, {
+        searchParams: { month, year },
+    }).then((response) => ResponsePurchaseRmCandidateBucketSchema.array().parse(response));
+};
+
+export const listSuppliers = (rmSlug: string): Promise<ResponsePurchaseRmSupplierCompareDTO> =>
+    apiFetch<ResponsePurchaseRmSupplierCompareDTO>(`${BASE}/${encodeURIComponent(rmSlug)}/suppliers`)
+        .then((response) => ResponsePurchaseRmSupplierCompareSchema.parse(response));
+
+export const listFragranceSuppliers = (rmSlug: string): Promise<ResponsePurchaseRmSupplierCompareDTO> =>
+    apiFetch<ResponsePurchaseRmSupplierCompareDTO>(`${BASE}/fragrance/${encodeURIComponent(rmSlug)}/suppliers`)
+        .then((response) => ResponsePurchaseRmSupplierCompareSchema.parse(response));
+
+export const addFragranceCandidateToDraft = (
+    rmSlug: string,
+    body: RequestPurchaseRmCandidateDraftActionDTO,
+): Promise<ResponsePurchaseOrderDTO> =>
+    apiFetch<ResponsePurchaseOrderDTO>(`${BASE}/fragrance/${encodeURIComponent(rmSlug)}/add-to-draft`, {
+        method: "POST",
+        json: RequestPurchaseRmCandidateDraftActionSchema.parse(body),
+    }).then((response) => ResponsePurchaseOrderSchema.parse(response));
+```
+
+Source: `apps/web/src/features/purchase/po/candidates/candidates.queries.ts`
+
+```ts
+import { queryOptions } from "@tanstack/react-query";
+import type { QueryPurchaseRmCandidateDTO } from "@erp/shared/purchase/po/candidates.schema";
+import * as candidatesService from "./candidates.service";
+
+export type CandidateBucket = "fragrance" | "general-local" | "general-import";
+
+export const candidatesKeys = {
+    all: ["purchase-po-candidates"] as const,
+    list: (query: QueryPurchaseRmCandidateDTO) => [...candidatesKeys.all, "list", query] as const,
+    suppliers: (rmSlug: string) => [...candidatesKeys.all, "suppliers", rmSlug] as const,
+    fragranceSuppliers: (rmSlug: string) => [...candidatesKeys.all, "fragrance-suppliers", rmSlug] as const,
+    bucket: (bucket: CandidateBucket, query: QueryPurchaseRmCandidateDTO) =>
+        [...candidatesKeys.all, "bucket", bucket, query] as const,
+};
+
+export const candidatesQueries = {
+    list: (query: QueryPurchaseRmCandidateDTO) => queryOptions({
+        queryKey: candidatesKeys.list(query),
+        queryFn: () => candidatesService.listCandidates(query),
+    }),
+    suppliers: (rmSlug: string) => queryOptions({
+        queryKey: candidatesKeys.suppliers(rmSlug),
+        queryFn: () => candidatesService.listSuppliers(rmSlug),
+    }),
+    fragranceSuppliers: (rmSlug: string) => queryOptions({
+        queryKey: candidatesKeys.fragranceSuppliers(rmSlug),
+        queryFn: () => candidatesService.listFragranceSuppliers(rmSlug),
+    }),
+    fragrance: (query: QueryPurchaseRmCandidateDTO) => queryOptions({
+        queryKey: candidatesKeys.bucket("fragrance", query),
+        queryFn: () => candidatesService.listFragranceCandidates(query),
+    }),
+    generalLocal: (query: QueryPurchaseRmCandidateDTO) => queryOptions({
+        queryKey: candidatesKeys.bucket("general-local", query),
+        queryFn: () => candidatesService.listGeneralLocalCandidates(query),
+    }),
+    generalImport: (query: QueryPurchaseRmCandidateDTO) => queryOptions({
+        queryKey: candidatesKeys.bucket("general-import", query),
+        queryFn: () => candidatesService.listGeneralImportCandidates(query),
+    }),
+};
+```
+
+Source: `apps/web/src/features/purchase/po/candidates/use.candidates.ts` (the
+complete current read/query-wrapper hooks and scoped action/invalidation; the
+general add implementation remains in this same source file and composes
+`poQueries` + `useFormPurchaseOrder` rather than calling the scoped endpoint):
+
+```ts
+import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { ApiClientError } from "@/lib/api";
+import { candidatesKeys, candidatesQueries } from "./candidates.queries";
+import { purchasePoKeys } from "../po.queries";
+import * as candidatesService from "./candidates.service";
+import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+import type { RequestPurchaseRmCandidateDraftActionDTO } from "@erp/shared/purchase/po/candidates/action.schema";
+
+export function useRmCandidates(month: number, year: number) {
+    return useQuery(candidatesQueries.list({ month, year }));
+}
+
+export function useFragranceRmCandidates(month: number, year: number) {
+    return useQuery(candidatesQueries.fragrance({ month, year }));
+}
+
+export function useGeneralLocalRmCandidates(month: number, year: number) {
+    return useQuery(candidatesQueries.generalLocal({ month, year }));
+}
+
+export function useGeneralImportRmCandidates(month: number, year: number) {
+    return useQuery(candidatesQueries.generalImport({ month, year }));
+}
+
+export function useRmCandidateSuppliers(rmSlug: string | null) {
+    const options = candidatesQueries.suppliers(rmSlug ?? "");
+    return useQuery({
+        queryKey: options.queryKey,
+        queryFn: rmSlug === null ? skipToken : options.queryFn,
+    });
+}
+
+export function useFragranceRmCandidateSuppliers(rmSlug: string | null) {
+    const options = candidatesQueries.fragranceSuppliers(rmSlug ?? "");
+    return useQuery({
+        queryKey: options.queryKey,
+        queryFn: rmSlug === null ? skipToken : options.queryFn,
+    });
+}
+
+export function useActionAddFragranceRmCandidateToPo() {
+    const queryClient = useQueryClient();
+    return useMutation<ResponsePurchaseOrderDTO, ApiClientError, { rmSlug: string; body: RequestPurchaseRmCandidateDraftActionDTO }>({
+        mutationFn: ({ rmSlug, body }) => candidatesService.addFragranceCandidateToDraft(rmSlug, body),
+        onSuccess: () => {
+            void Promise.all([
+                queryClient.invalidateQueries({ queryKey: candidatesKeys.all, type: "all" }),
+                queryClient.invalidateQueries({ queryKey: purchasePoKeys.all, type: "all" }),
+            ]);
+        },
+    });
+}
+```
+
+General/legacy add is deliberately not re-described as a fragrance action: the
+current `useActionAddRmCandidateToPo` below fetches the latest general supplier
+draft through `poQueries`, then calls generic PO create/replace. Its successful
+mutation invalidates `candidatesKeys.all`; the underlying PO form mutations own
+PO-key invalidation. The scoped fragrance action above never uses that generic
+client composition.
+
+Source of truth: `apps/web/src/features/purchase/po/candidates/use.candidates.ts`.
+The contract-complete block below documents the general/legacy action, including
+the item fields that generic PO replacement must preserve. Existing mapped rows
+retain `expected_delivery_date`, `notes`, and `override_reason`; a newly appended
+candidate initializes those optional values to `null`.
+
+```ts
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import type { ApiClientError } from "@/lib/api";
+import { candidatesKeys } from "./candidates.queries";
+import { poQueries } from "../po.queries";
+import { useFormPurchaseOrder } from "../use.po";
+import type {
+    RequestPurchaseOrderDTO,
+    ResponsePurchaseOrderDTO,
+} from "@erp/shared/purchase/po/po.schema";
+import type { ResponseExchangeRateDTO } from "@erp/shared/master/exchange-rate/exchange-rate.schema";
+
+type PurchaseOrderItemInputDTO = NonNullable<RequestPurchaseOrderDTO["items"]>[number];
+
+type CandidatePoBaseInput = {
+    supplier_slug: string;
+    rm_slug: string;
+    qty: number;
+    unit_price: number;
+};
+
+type CandidateIdrPoInput = CandidatePoBaseInput & { currency: "IDR" };
+type CandidateForeignPoInput = CandidatePoBaseInput & {
+    currency: Exclude<NonNullable<RequestPurchaseOrderDTO["currency"]>, "IDR">;
+    exchange_rate: ResponseExchangeRateDTO["rates"][Exclude<NonNullable<RequestPurchaseOrderDTO["currency"]>, "IDR">];
+    exchange_rate_date: string;
+};
+
+export type AddRmCandidateToPoInput = CandidateIdrPoInput | CandidateForeignPoInput;
+
+export function useActionAddRmCandidateToPo() {
+    const queryClient = useQueryClient();
+    const { create, replace } = useFormPurchaseOrder();
+
+    return useMutation<ResponsePurchaseOrderDTO, ApiClientError, AddRmCandidateToPoInput>({
+        mutationFn: async (input) => {
+            const existing = await queryClient.fetchQuery(
+                poQueries.list({ status: "DRAFT", supplier_slug: input.supplier_slug, take: 1, sort_by: "created_at", sort_order: "desc" }),
+            );
+            const draftRow = existing.items[0];
+
+            if (!draftRow) {
+                const exchangeFields = input.currency === "IDR"
+                    ? {}
+                    : {
+                          exchange_rate: input.exchange_rate,
+                          exchange_rate_date: input.exchange_rate_date,
+                      };
+
+                return create.mutateAsync({
+                    supplier_slug: input.supplier_slug,
+                    po_date: new Date().toISOString(),
+                    ...exchangeFields,
+                    items: [{
+                        rm_slug: input.rm_slug,
+                        ordered_qty: input.qty,
+                        manual_qty: input.qty,
+                        unit_price: input.unit_price,
+                        allocations: [],
+                    }],
+                });
+            }
+
+            const detail = await queryClient.fetchQuery(poQueries.detail(draftRow.slug));
+            const existingItem = (detail.items ?? []).find((item) => item.rm.slug === input.rm_slug);
+
+            const toRequestItem = (item: NonNullable<ResponsePurchaseOrderDTO["items"]>[number]): PurchaseOrderItemInputDTO => {
+                const isMergeTarget = existingItem !== undefined && item.rm.slug === input.rm_slug;
+                return {
+                    item_slug: item.slug,
+                    rm_slug: item.rm.slug,
+                    ordered_qty: isMergeTarget ? item.ordered_qty + input.qty : item.ordered_qty,
+                    manual_qty: isMergeTarget ? item.manual_qty + input.qty : item.manual_qty,
+                    unit_price: item.unit_price,
+                    expected_delivery_date: item.expected_delivery_date?.toISOString() ?? null,
+                    notes: item.notes,
+                    override_reason: item.override_reason,
+                    allocations: item.allocations.map((a) => ({ work_order_id: a.work_order_id, allocated_qty: a.allocated_qty })),
+                };
+            };
+
+            const items: PurchaseOrderItemInputDTO[] = existingItem
+                ? (detail.items ?? []).map(toRequestItem)
+                : [...(detail.items ?? []).map(toRequestItem), {
+                    rm_slug: input.rm_slug,
+                    ordered_qty: input.qty,
+                    manual_qty: input.qty,
+                    unit_price: input.unit_price,
+                    expected_delivery_date: null,
+                    notes: null,
+                    override_reason: null,
+                    allocations: [],
+                }];
+
+            return replace.mutateAsync({
+                slug: draftRow.slug,
+                body: {
+                    supplier_slug: detail.supplier.slug,
+                    po_date: detail.po_date.toISOString(),
+                    ...(detail.currency === "IDR" ? {} : {
+                        exchange_rate: detail.exchange_rate,
+                        exchange_rate_date: detail.exchange_rate_date?.toISOString() ?? null,
+                    }),
+                    expected_version: detail.version,
+                    items,
+                },
+            });
+        },
+        onSuccess: () => {
+            void queryClient.invalidateQueries({ queryKey: candidatesKeys.all, type: "all" });
+        },
+    });
+}
+```
+
 ## Concurrency & Error Contract
 
 - All lifecycle mutations send `expected_version`; a 409 (stale) means the FE
   must refetch and reapply intentional edits.
-- Boundary parse failures are 400; domain rule failures are 422; not-found 404;
-  permission 403.
+- Missing/invalid authentication is 401 (the FE refreshes once, then redirects if retry fails). Boundary parse failures are 400; permission/scope failures are 403; not-found is 404; stale state is 409; domain rule failures are 422.
+- Candidate scope failures are intentionally generic 403: `Fragrance candidate access is not permitted`; generic create/replace scope failures use `Purchase Order draft write is not permitted`. FE must not infer whether an RM/supplier exists or is fragrance from this response.
+- Scoped fragrance add returns 201 whether a new supplier draft is created or the latest supplier draft is updated. Refetch/invalidate candidate and PO caches after success.
+- Scoped fragrance adds are serialized per supplier with `pg_advisory_xact_lock(hashtext("purchase:po:fragrance-draft"), hashtext(supplier_slug))`. Lock ownership is isolated in `advisoryLockPrisma` on a dedicated pool capped at five connections; delegated PO transactions use the main pool. Therefore one supplier cannot lose concurrent additions, different suppliers can progress in parallel, and one API process can own/wait on at most five lock transactions (30-second outer transaction timeout).
 - Response quantity/status/source/totals are server-owned; the client never
   submits authoritative derived values.
 
@@ -92,42 +635,72 @@ Field ownership:
 | `ordered_qty` | Purchase | Sum of ordered quantities from open PO lines |
 | `net_received_qty` | Purchase + receipt persistence | Normal receipts minus linked reversals |
 | `cancelled_qty` | Purchase | Explicit cancelled remainder |
-| `open_qty` | Purchase | `max(ordered_qty - net_received_qty - cancelled_qty, 0)` |
+| `open_qty` | Purchase | `open_qty = max(ordered_qty - cancelled_qty - net_received_qty - net_missing_qty, 0)` |
 | `lines[]` | Purchase | PO-level drill-down, ordered by PO date/number |
+
+`net_missing_qty` is an internal receipt-history aggregation (`RECEIPT missing_qty` minus `REVERSAL missing_qty`) used in this calculation; it is not separately exposed in the public response schema.
+
+The top-level quantity fields aggregate all eligible open lines. `lines[]` is capped at 500 ordered detail rows; do not recompute or replace top-level totals from this payload when the cap is reached.
 
 The endpoint includes all PO months; Bulan PO is `po_date`, not receipt date. `DRAFT`, `RECEIVED`, and `CANCELLED` documents are excluded.
 
-Minimal frontend service:
+Current frontend service (`apps/web/src/features/purchase/po/po.service.ts`):
 
 ```ts
-import {
-  ResponsePurchaseOrderOpenByRmSchema,
-  type ResponsePurchaseOrderOpenByRmDTO,
-} from "@erp/shared/purchase/po/po.schema";
 import { apiFetch } from "@/lib/api";
+import {
+    ResponsePurchaseOrderOpenByRmSchema,
+    type ResponsePurchaseOrderOpenByRmDTO,
+} from "@erp/shared/purchase/po/open-by-rm.schema";
+
+const BASE = "/purchase/po";
 
 export const openByRm = (rmSlug: string): Promise<ResponsePurchaseOrderOpenByRmDTO> =>
-  apiFetch(`/api/app/purchase/po/open/by-rm/${rmSlug}`, {
-    schema: ResponsePurchaseOrderOpenByRmSchema,
-  });
+    apiFetch<ResponsePurchaseOrderOpenByRmDTO>(`${BASE}/open/by-rm/${encodeURIComponent(rmSlug)}`)
+        .then((response) => ResponsePurchaseOrderOpenByRmSchema.parse(response));
 ```
 
-Query ownership:
+Current query-options factory (`apps/web/src/features/purchase/po/po.queries.ts`):
 
 ```ts
+import { keepPreviousData, queryOptions } from "@tanstack/react-query";
+import type { ResponsePurchaseOrderOpenByRmDTO } from "@erp/shared/purchase/po/open-by-rm.schema";
+import * as poService from "./po.service";
+
 export const purchasePoKeys = {
-  all: ["purchase-po"] as const,
-  openByRm: (rmSlug: string) => [...purchasePoKeys.all, "open-by-rm", rmSlug] as const,
+    all: ["purchase-po"] as const,
+    openByRm: (rmSlug: string) => [...purchasePoKeys.all, "open-by-rm", rmSlug] as const,
 };
 
 export const poQueries = {
-  openByRm: (rmSlug: string) => queryOptions({
-    queryKey: purchasePoKeys.openByRm(rmSlug),
-    queryFn: () => poService.openByRm(rmSlug),
-    enabled: rmSlug.length > 0,
-  }),
+    openByRm: (rmSlug: string) =>
+        queryOptions({
+            queryKey: purchasePoKeys.openByRm(rmSlug),
+            queryFn: () => poService.openByRm(rmSlug),
+        }),
 };
+
+export type PurchasePoOpenByRmData = ResponsePurchaseOrderOpenByRmDTO;
 ```
+
+Current hook (`apps/web/src/features/purchase/po/use.po.ts`):
+
+```ts
+import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { ResponsePurchaseOrderOpenByRmDTO } from "@erp/shared/purchase/po/open-by-rm.schema";
+import { poQueries, purchasePoKeys } from "./po.queries";
+
+/** Open-by-RM aggregate, disabled unless the RM is seeded. */
+export function usePurchaseOpenByRm(rmSlug: string | null) {
+    const options = poQueries.openByRm(rmSlug ?? "");
+    return useQuery({
+        queryKey: options.queryKey,
+        queryFn: rmSlug === null ? skipToken : options.queryFn,
+    });
+}
+```
+
+Real HTTP response-parse evidence is `test("Open-by-RM requires purchase:po:read and returns schema-valid data")` in `apps/api/src/test/purchase/po/po.routes.test.ts`. It requests `GET /api/app/purchase/po/open/by-rm/${rmSlug}` and validates the real `await ok.json()` envelope with `z.object({ data: ResponsePurchaseOrderOpenByRmSchema }).safeParse(...)`. Backend service coverage is `apps/api/src/test/purchase/po/open-by-rm/open-by-rm.service.test.ts`.
 
 ## Cache Invalidation
 
@@ -139,6 +712,8 @@ After order/amend/cancel and receipt/reversal, invalidate:
 - `inventory-rm-stock`
 
 Purchase lifecycle and receipt mutations must invalidate both `purchase-po` and `forecast-rm`; Forecast RM available/recommendation values depend on Purchase Open PO.
+
+Scoped fragrance add also invalidates `purchase-po-candidates` (all buckets) and `purchase-po`, because adding the RM to an active draft removes it from candidate eligibility and creates/changes a draft.
 
 ## Forecast Integration
 
@@ -152,6 +727,23 @@ Purchase lifecycle and receipt mutations must invalidate both `purchase-po` and 
 - No local wire-schema mirror; import `@erp/shared` directly.
 - No cross-feature service import. Forecast UI may import Purchase PO query options; Purchase UI may import Forecast query options for Work Order picker.
 - Normal receipt uses the PO `slug` (`ParamPurchaseOrderSchema`); reversal uses `receipt_slug` (`ParamPurchaseReceiptSchema`).
+
+## Candidate Verification & References
+
+```bash
+# shared contracts
+rtk bun test --cwd packages/shared src/purchase/po/candidates/bucket.schema.test.ts src/purchase/po/candidates/action.schema.test.ts
+
+# backend bucket/scoped endpoint/auth/concurrency tests
+rtk bun test --cwd apps/api src/test/purchase/po/candidates/
+
+# frontend service/hooks/routes/components
+rtk bunx --cwd apps/web vitest run src/test/purchase/po/candidates/
+```
+
+- Feature spec: [`../../../../../../docs/superpowers/specs/2026-08-29-po-candidates-split-design.md`](../../../../../../docs/superpowers/specs/2026-08-29-po-candidates-split-design.md)
+- Implementation plan: [`../../../../../../docs/superpowers/plans/2026-08-29-po-candidates-split.md`](../../../../../../docs/superpowers/plans/2026-08-29-po-candidates-split.md)
+- Backend scope and errors: [`README.md`](README.md), [`../../../ERROR_HANDLING.md`](../../../ERROR_HANDLING.md), [`../../../AUTH.md`](../../../AUTH.md)
 
 ## Receipt Contract (Plan 2)
 

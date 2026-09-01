@@ -51,6 +51,8 @@ function wrapper({ children }: { children: ReactNode }) {
 }
 
 function buildTable(overrides: Partial<PurchaseOrderTableState> = {}): PurchaseOrderTableState {
+    const poMonth = overrides.poMonth ?? undefined;
+    const poYear = overrides.poYear ?? undefined;
     return {
         mode: "open",
         search: "",
@@ -59,8 +61,9 @@ function buildTable(overrides: Partial<PurchaseOrderTableState> = {}): PurchaseO
         setStatus: vi.fn(),
         supplierSlug: undefined,
         setSupplierSlug: vi.fn(),
-        poMonth: undefined,
-        poYear: undefined,
+        poMonth,
+        poYear,
+        period: poMonth !== undefined && poYear !== undefined ? { month: poMonth, year: poYear } : undefined,
         setPoPeriod: vi.fn(),
         applyFilters: vi.fn(),
         page: 1,

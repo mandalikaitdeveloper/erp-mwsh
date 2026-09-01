@@ -1,83 +1,54 @@
-import { useState } from "react";
-import { AlertTriangle, PackageSearch } from "lucide-react";
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
+import { useQuery } from "@tanstack/react-query";
+import { candidatesQueries } from "../candidates.queries";
+import { RmCandidatesList } from "./candidates-list";
+import { MonthPicker } from "@/components/ui/form/month-picker";
 import { usePermissions } from "@/features/auth/use.permissions";
-import { PERMISSIONS } from "@/shared/permissions";
-import { useRmCandidates } from "../use.candidates";
-import { RmSupplierCompareDialog } from "./rm-supplier-compare-dialog";
+import { poPermission, type PurchaseOrderCategory } from "../../po-permissions";
 
-export function RmOrderCandidatesCard() {
+const config: Record<PurchaseOrderCategory, {
+    query: typeof candidatesQueries.fragrance;
+}> = {
+    FRAGRANCE: { query: candidatesQueries.fragrance },
+    IMPORT: { query: candidatesQueries.generalImport },
+    LOCAL: { query: candidatesQueries.generalLocal },
+};
+
+export function PurchaseOrderCandidatesCard({
+    category,
+    period,
+    onPeriodChange,
+}: {
+    category: PurchaseOrderCategory;
+    period: { month: number; year: number } | undefined;
+    onPeriodChange: (month: number, year: number) => void;
+}) {
+    const item = config[category];
+    const query = useQuery(item.query(period ?? {}));
+    const readPermission = poPermission(category, "read");
     const { has } = usePermissions();
-    const now = new Date();
-    const { data, isLoading, isError, refetch } = useRmCandidates(now.getMonth() + 1, now.getFullYear());
-    const candidates = data ?? [];
-    const [selectedRm, setSelectedRm] = useState<{ slug: string; qty: number } | null>(null);
 
-    if (!has(PERMISSIONS.purchase.poRead)) return null;
+    if (!has(readPermission)) return null;
 
     return (
-        <>
-            <Card className="rounded-md border-border shadow-none">
-                <CardHeader className="space-y-1 p-4 md:p-6">
-                    <h2 className="text-sm font-bold text-foreground">RM Perlu Diorder Bulan Ini</h2>
-                    <p className="text-xs text-muted-foreground">RM dengan Work Order disetujui periode berjalan.</p>
-                </CardHeader>
-                <CardContent className="border-t border-border p-4 md:p-6">
-                    {isLoading ? (
-                        <div className="flex flex-col gap-2">
-                            <Skeleton className="h-10 w-full" />
-                            <Skeleton className="h-10 w-full" />
-                        </div>
-                    ) : isError ? (
-                        <div className="flex flex-col items-center gap-2 py-6 text-center">
-                            <AlertTriangle className="h-8 w-8 text-destructive" aria-hidden />
-                            <p className="text-sm font-semibold">Gagal memuat RM candidates</p>
-                            <Button variant="outline" size="sm" onClick={() => refetch()}>
-                                Coba lagi
-                            </Button>
-                        </div>
-                    ) : candidates.length === 0 ? (
-                        <div className="flex flex-col items-center gap-2 py-6 text-center">
-                            <PackageSearch className="h-8 w-8 text-muted-foreground" aria-hidden />
-                            <p className="text-sm text-muted-foreground">Tidak ada RM yang perlu di-order bulan ini.</p>
-                        </div>
-                    ) : (
-                        <div className="flex flex-col gap-2">
-                            {candidates.map((row) => (
-                                <div
-                                    key={row.rm_slug}
-                                    className="flex items-center justify-between gap-3 rounded-md border border-border p-3"
-                                >
-                                    <div>
-                                        <p className="text-sm font-semibold text-foreground">{row.rm_name}</p>
-                                        <p className="text-xs text-muted-foreground">
-                                            {row.rm_code ?? "-"} · {row.approved_qty} {row.uom ?? ""}
-                                        </p>
-                                    </div>
-                                    <Button
-                                        variant="outline"
-                                        size="sm"
-                                        onClick={() => setSelectedRm({ slug: row.rm_slug, qty: row.approved_qty })}
-                                    >
-                                        Detail
-                                    </Button>
-                                </div>
-                            ))}
-                        </div>
-                    )}
-                </CardContent>
-            </Card>
-
-            <RmSupplierCompareDialog
-                rmSlug={selectedRm?.slug ?? null}
-                defaultQty={selectedRm?.qty ?? 0}
-                open={selectedRm !== null}
-                onOpenChange={(open) => {
-                    if (!open) setSelectedRm(null);
-                }}
-            />
-        </>
+        <RmCandidatesList
+            scope={category}
+            title="Kandidat RM Work Order"
+            subtitle="RM dengan Work Order disetujui pada periode terpilih yang dapat ditambahkan ke Draft kategori ini."
+            headerAction={
+                <MonthPicker
+                    value={period}
+                    onChange={(v) => onPeriodChange(v.month, v.year)}
+                    placeholder="Pilih bulan"
+                    className="w-40 shrink-0"
+                />
+            }
+            data={query.data}
+            isLoading={query.isLoading}
+            isError={query.isError}
+            refetch={query.refetch}
+            readPerm={readPermission}
+            createPerm={poPermission(category, "write")}
+            detailPerm={readPermission}
+        />
     );
 }

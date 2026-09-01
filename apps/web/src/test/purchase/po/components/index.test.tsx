@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
 const listMock = vi.fn();
 const patchSearchMock = vi.fn();
 let routeSearch: Record<string, unknown> = {};
+const heldPermissions = new Set<string>();
 
 vi.mock("@/features/purchase/po/po.service", () => ({
     list: (...args: unknown[]) => listMock(...args),
@@ -21,7 +22,10 @@ vi.mock("@tanstack/react-router", () => {
     );
     return { Link: MockLink, useNavigate: () => vi.fn(), useSearch: () => routeSearch };
 });
-vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has: () => true }) }));
+vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({
+    has: (permission: string) => heldPermissions.has(permission),
+    hasAny: (permissions: string[]) => permissions.some((permission) => heldPermissions.has(permission)),
+}) }));
 vi.mock("@/components/ui/usage/table.skeleton", () => ({ TableSkeleton: () => <div data-testid="table-skeleton" /> }));
 
 import { apiFetch } from "@/lib/api";
@@ -33,6 +37,7 @@ const row = (slug: string, status: string) => ({
     slug,
     po_number: null,
     supplier: { slug: "sup-a", code: "SUP-A", name: "Supplier A" },
+    category: "LOCAL",
     source: "MANUAL",
     status,
     currency: "IDR",
@@ -50,11 +55,11 @@ const row = (slug: string, status: string) => ({
     open_qty: 10,
 });
 
-function renderList(mode: "open" | "draft" = "open") {
+function renderList(mode: "open" | "draft" = "open", category: "FRAGRANCE" | "IMPORT" | "LOCAL" = "LOCAL") {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     return render(
         <QueryClientProvider client={qc}>
-            <PurchaseOrderListPage mode={mode} onPatchSearch={patchSearchMock} />
+            <PurchaseOrderListPage mode={mode} category={mode === "draft" ? category : undefined} onPatchSearch={patchSearchMock} />
         </QueryClientProvider>,
     );
 }
@@ -66,6 +71,9 @@ describe("PurchaseOrderListPage", () => {
         apiFetchMock.mockResolvedValue([]);
         patchSearchMock.mockReset();
         routeSearch = {};
+        heldPermissions.clear();
+        heldPermissions.add("purchase:po:local:read");
+        heldPermissions.add("purchase:po:local:write");
     });
 
     test("renders the empty Open PO state when there are no rows", async () => {
@@ -81,25 +89,46 @@ describe("PurchaseOrderListPage", () => {
         expect(await screen.findByText(/belum ada/i)).toBeDefined();
         expect(screen.getByRole("heading", { name: /purchase draft/i })).toBeDefined();
         expect(screen.getByPlaceholderText(/cari/i)).toBeDefined();
-        expect(screen.getByRole("button", { name: /buat po/i })).toBeDefined();
+        expect(screen.getByRole("button", { name: /buat draft/i })).toBeDefined();
     });
 
-    test("renders the RM order candidates card on the draft page", async () => {
-        listMock.mockResolvedValue({ items: [], total: 0, page: 1, take: 25, query: {} });
-        apiFetchMock.mockResolvedValueOnce([]);
-        renderList("draft");
-
-        expect(await screen.findByText(/RM Perlu Diorder Bulan Ini/i)).toBeDefined();
-        expect(await screen.findByText(/Tidak ada RM yang perlu di-order/i)).toBeDefined();
-    });
-
-    test("hides the RM candidates card and create button on the open PO page", async () => {
+    test("hides the Work Order candidate card and create button on the open PO page", async () => {
         listMock.mockResolvedValue({ items: [], total: 0, page: 1, take: 25, query: {} });
         renderList("open");
 
         expect(await screen.findByText(/belum ada/i)).toBeDefined();
-        expect(screen.queryByText(/RM Perlu Diorder Bulan Ini/i)).toBeNull();
+        expect(screen.queryByText(/Kandidat RM Work Order/i)).toBeNull();
         expect(screen.queryByRole("button", { name: /buat po/i })).toBeNull();
+    });
+
+    test("embeds the matching Work Order candidate card on a category Draft page", async () => {
+        listMock.mockResolvedValue({ items: [], total: 0, page: 1, take: 25, query: {} });
+        renderList("draft", "LOCAL");
+
+        expect(await screen.findByText(/Kandidat RM Work Order/i)).toBeDefined();
+        expect(screen.queryByText(/^RM Perlu Diorder$/i)).toBeNull();
+    });
+
+    test("changing the month in the candidates card patches the shared po_month/po_year filter", async () => {
+        listMock.mockResolvedValue({ items: [], total: 0, page: 1, take: 25, query: {} });
+        renderList("draft", "LOCAL");
+        await screen.findByText(/Kandidat RM Work Order/i);
+        const now = new Date();
+
+        const pickers = screen.getAllByRole("button", { name: /pilih bulan/i });
+        fireEvent.click(pickers[0]);
+        fireEvent.click(screen.getByRole("button", { name: /^agu$/i }));
+
+        expect(patchSearchMock).toHaveBeenCalledWith({ po_month: 8, po_year: now.getFullYear(), page: 1 });
+    });
+
+    test("both month pickers show the same active period from the URL", async () => {
+        listMock.mockResolvedValue({ items: [], total: 0, page: 1, take: 25, query: {} });
+        routeSearch = { po_month: 8, po_year: 2026 };
+        renderList("draft", "LOCAL");
+        await screen.findByText(/Kandidat RM Work Order/i);
+
+        expect(screen.getAllByRole("button", { name: /agustus 2026/i }).length).toBe(2);
     });
 
     test("draft page uses its own heading and empty state", async () => {
@@ -108,7 +137,7 @@ describe("PurchaseOrderListPage", () => {
 
         expect(await screen.findByRole("heading", { name: /purchase draft/i })).toBeDefined();
         expect(await screen.findByText(/belum ada draft/i)).toBeDefined();
-        expect(screen.getByRole("button", { name: /buat po/i })).toBeDefined();
+        expect(screen.getByRole("button", { name: /buat draft/i })).toBeDefined();
     });
 
     test("renders an error state with retry on failure", async () => {
@@ -154,10 +183,18 @@ describe("PurchaseOrderListPage", () => {
         await act(async () => resolveReplacement?.({ items: [row("po-2", "ORDERED")], total: 1, page: 1, take: 25, query: {} }));
     });
 
-    test("shows the create action for users holding purchase:po:create", async () => {
+    test("shows create only for the draft page's exact category write permission", async () => {
         listMock.mockResolvedValue({ items: [row("po-1", "DRAFT")], total: 1, page: 1, take: 25, query: {} });
-        renderList("draft");
-        expect(await screen.findByRole("button", { name: /buat po/i })).toBeDefined();
+        heldPermissions.clear();
+        heldPermissions.add("purchase:po:import:write");
+        const view = renderList("draft", "LOCAL");
+        expect(await screen.findByRole("heading", { name: /purchase draft/i })).toBeDefined();
+        expect(screen.queryByRole("button", { name: /buat draft/i })).toBeNull();
+
+        heldPermissions.add("purchase:po:local:write");
+        view.unmount();
+        renderList("draft", "LOCAL");
+        expect(await screen.findByRole("button", { name: /buat draft/i })).toBeDefined();
     });
 
     test("filters include search input and a Filter button", async () => {

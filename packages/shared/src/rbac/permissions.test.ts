@@ -28,12 +28,28 @@ test("PERMISSIONS exposes flat string leaves matching the catalog keys", () => {
   expect(PERMISSIONS.inventory.rmIssuanceLock).toBe("inventory:rm-issuance:lock");
   expect(PERMISSIONS.inventory.rmIssuanceExport).toBe("inventory:rm-issuance:export");
   expect(PERMISSIONS.inventory.rmIssuanceImport).toBe("inventory:rm-issuance:import");
-  expect(PERMISSIONS.purchase.poDelete).toBe("purchase:po:delete");
+  expect(PERMISSIONS.purchase.localDelete).toBe("purchase:po:local:delete");
 });
 
-test("purchase PO delete permission key is registered", () => {
-  expect(isValidPermissionKey("purchase:po:delete")).toBe(true);
-  expect(getAllPermissionKeys()).toContain("purchase:po:delete");
+test("registry has only category-scoped PO lifecycle permissions", () => {
+  expect(PERMISSIONS.purchase.fragranceRead).toBe("purchase:po:fragrance:read");
+  expect(PERMISSIONS.purchase.importReceive).toBe("purchase:po:import:receive");
+  expect(PERMISSIONS.purchase.localReverse).toBe("purchase:po:local:reverse");
+  expect(getAllPermissionKeys().filter((key) => key.startsWith("purchase:po:"))).toHaveLength(18);
+
+  for (const legacy of [
+    "purchase:po:read",
+    "purchase:po:create",
+    "purchase:po:delete",
+    "purchase:po:order",
+    "purchase:receipt:create",
+    "purchase:receipt:reverse",
+    "purchase:candidates:general:read",
+    "purchase:candidates:fragrance:read",
+    "purchase:candidates:fragrance:create",
+  ]) {
+    expect(isValidPermissionKey(legacy)).toBe(false);
+  }
 });
 
 test("PERMISSIONS exposes every forecast permission leaf", () => {
@@ -115,4 +131,12 @@ test("forecastRecipe permission keys are registered", () => {
   const keys = getAllPermissionKeys();
   expect(keys).toContain("forecast:recipe:read");
   expect(keys).toContain("forecast:recipe:write");
+});
+
+test("purchase permissions carry three independent catalog groups", () => {
+  expect(getAllPermissions()).toEqual(expect.arrayContaining([
+    expect.objectContaining({ key: "purchase:po:fragrance:read", group: "Purchase Order — Fragrance" }),
+    expect.objectContaining({ key: "purchase:po:import:read", group: "Purchase Order — Import" }),
+    expect.objectContaining({ key: "purchase:po:local:read", group: "Purchase Order — Local" }),
+  ]));
 });

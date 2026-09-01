@@ -2,6 +2,7 @@ export const fullDraftPoFixture = {
     slug: "po-new",
     po_number: null,
     supplier: { slug: "sup-a", code: "SUP-A", name: "Supplier A" },
+    category: "LOCAL",
     source: "MANUAL",
     status: "DRAFT",
     currency: "IDR",

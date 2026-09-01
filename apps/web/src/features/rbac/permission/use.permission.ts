@@ -27,19 +27,23 @@ function moduleLabel(perm: ResponsePermissionItemDTO): string {
     return perm.module;
 }
 
+export function groupPermissions(items: ResponsePermissionItemDTO[]): PermissionGroup[] {
+    const map = new Map<string, ResponsePermissionItemDTO[]>();
+    for (const permission of items) {
+        const label = permission.group ?? moduleLabel(permission);
+        const group = map.get(label) ?? [];
+        group.push(permission);
+        map.set(label, group);
+    }
+    return Array.from(map, ([module, groupItems]) => ({ module, items: groupItems }));
+}
+
 /** Read-only permission catalog, split into display groups for checkbox sections. */
 export function usePermissionCatalog() {
     const q = useQuery(permissionQueries.catalog());
 
     const grouped = useMemo<PermissionGroup[]>(() => {
-        const map = new Map<string, ResponsePermissionItemDTO[]>();
-        for (const p of q.data ?? []) {
-            const label = moduleLabel(p);
-            const arr = map.get(label) ?? [];
-            arr.push(p);
-            map.set(label, arr);
-        }
-        return Array.from(map, ([module, items]) => ({ module, items }));
+        return groupPermissions(q.data ?? []);
     }, [q.data]);
 
     return {

@@ -85,6 +85,9 @@ export type PurchaseOrderTableState = {
     // before this hook sees them, so table state uses their runtime shape.
     poMonth: number | undefined;
     poYear: number | undefined;
+    // Derived from poMonth/poYear (both-or-neither) — the single source both
+    // MonthPicker consumers (filters bar, candidates card) read from.
+    period: { month: number; year: number } | undefined;
     setPoPeriod: (month: number | null, year: number | null) => void;
     applyFilters: (next: {
         status?: QueryPurchaseOrderDTO["status"] | null;
@@ -135,6 +138,9 @@ export function usePurchaseOrderTableState(params: {
         }
     }, [searchValues.search]);
 
+    const poMonth = searchValues.po_month === undefined ? undefined : Number(searchValues.po_month);
+    const poYear = searchValues.po_year === undefined ? undefined : Number(searchValues.po_year);
+
     return {
         mode,
         search,
@@ -143,8 +149,9 @@ export function usePurchaseOrderTableState(params: {
         setStatus: useCallback((status) => patch({ status: status ?? undefined }), [patch]),
         supplierSlug: searchValues.supplier_slug,
         setSupplierSlug: useCallback((slug) => patch({ supplier_slug: slug ?? undefined }), [patch]),
-        poMonth: searchValues.po_month === undefined ? undefined : Number(searchValues.po_month),
-        poYear: searchValues.po_year === undefined ? undefined : Number(searchValues.po_year),
+        poMonth,
+        poYear,
+        period: poMonth !== undefined && poYear !== undefined ? { month: poMonth, year: poYear } : undefined,
         setPoPeriod: useCallback((month, year) => patch({ po_month: month ?? undefined, po_year: year ?? undefined }), [patch]),
         applyFilters: useCallback(
             (next) =>
@@ -164,6 +171,14 @@ export function usePurchaseOrderTableState(params: {
             ...searchValues,
             page,
             take,
+            po_month:
+                searchValues.po_month !== undefined && searchValues.po_year !== undefined
+                    ? Number(searchValues.po_month)
+                    : undefined,
+            po_year:
+                searchValues.po_month !== undefined && searchValues.po_year !== undefined
+                    ? Number(searchValues.po_year)
+                    : undefined,
             // Draft mode pins DRAFT. Any other mode must never leak drafts:
             // the filter UI hides DRAFT there, but the URL search is not
             // defended — strip it so the Open list keeps its open-only scope.

@@ -16,7 +16,7 @@ import { ReceiptDialog } from "../receipt/components/receipt-dialog";
 import { ReversalDialog } from "../receipt/components/reversal-dialog";
 import { useFormPurchaseOrder } from "../use.po";
 import { usePermissions } from "@/features/auth/use.permissions";
-import { PERMISSIONS } from "@/shared/permissions";
+import { poPermission, purchaseOrderDraftRoute } from "../po-permissions";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 
 type Receipt = NonNullable<ResponsePurchaseOrderDTO["receipts"]>[number];
@@ -36,13 +36,15 @@ export function PurchaseOrderDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
   const { has } = usePermissions();
   const { remove } = useFormPurchaseOrder();
 
-  const canEdit = has(PERMISSIONS.purchase.poCreate);
-  const canDelete = has(PERMISSIONS.purchase.poDelete);
-  const canOrder = has(PERMISSIONS.purchase.poOrder);
-  const canReceive = has(PERMISSIONS.purchase.receiptCreate);
-  const canReverse = has(PERMISSIONS.purchase.receiptReverse);
+  // The server-derived category is a UX hint only; the backend rechecks the
+  // Supplier's current classification when each mutation arrives.
+  const canEdit = has(poPermission(po.category, "write"));
+  const canDelete = has(poPermission(po.category, "delete"));
+  const canOrder = has(poPermission(po.category, "order"));
+  const canReceive = has(poPermission(po.category, "receive"));
+  const canReverse = has(poPermission(po.category, "reverse"));
   const editable = po.status === "DRAFT";
-  const listRoute = po.status === "DRAFT" ? "/purchase/draft" : "/purchase/po";
+  const listRoute = po.status === "DRAFT" ? purchaseOrderDraftRoute[po.category] : "/purchase/po";
   const receivable =
     (po.status === "ORDERED" || po.status === "PARTIALLY_RECEIVED") &&
     (po.items ?? []).some((item) => item.open_qty > 0);

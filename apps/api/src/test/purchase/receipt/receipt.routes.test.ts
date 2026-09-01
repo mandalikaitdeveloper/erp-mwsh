@@ -25,14 +25,14 @@ beforeAll(async () => {
   receiptCreateToken = await encryptAccess({
     sub: TEST_STAFF_ID,
     role: "staff",
-    perms: ["purchase:receipt:create"],
+    perms: ["purchase:po:local:receive"],
     is_system: false,
     email: ACTOR,
   });
   receiptReverseToken = await encryptAccess({
     sub: TEST_STAFF_ID,
     role: "staff",
-    perms: ["purchase:receipt:reverse"],
+    perms: ["purchase:po:local:reverse"],
     is_system: false,
     email: ACTOR,
   });
@@ -53,16 +53,17 @@ beforeAll(async () => {
 });
 
 describe("receipt route auth matrix", () => {
-  async function postReceipt(token: string, path = "/api/app/purchase/po/prcv-route-po/receipts") {
-    return app.request(path, {
+  async function postReceipt(token: string) {
+    const fixture = await seedOrderedPo({ version: 1, ordered_quantities: [20] });
+    return app.request(`/api/app/purchase/po/${fixture.po_slug}/receipts`, {
       method: "POST",
       headers: json(token),
       body: JSON.stringify({
-        expected_version: 1,
+        expected_version: fixture.version,
         idempotency_key: crypto.randomUUID(),
-        warehouse_slug: "prcv-route-wh",
+        warehouse_slug: fixture.warehouse_slug,
         receipt_date: new Date().toISOString(),
-        items: [{ po_item_slug: "prcv-route-item", qty: 4 }],
+        items: [{ po_item_slug: fixture.po_item_slugs[0]!, qty: 4 }],
         notes: null,
       }),
     });
@@ -73,7 +74,7 @@ describe("receipt route auth matrix", () => {
     expect(res.status).toBe(401);
   });
 
-  test("POST receipt 403 without purchase:receipt:create", async () => {
+  test("POST receipt 403 without Local receive permission", async () => {
     const res = await postReceipt(receiptReverseToken);
     expect(res.status).toBe(403);
   });
@@ -91,10 +92,11 @@ describe("receipt route auth matrix", () => {
     expect(res.status).toBe(401);
   });
 
-  test("reverse 403 without purchase:receipt:reverse", async () => {
+  test("reverse 403 without Local reverse permission", async () => {
+    const fixture = await seedReceivedPo();
     const res = await app.request(
-      "/api/app/purchase/po/receipts/prcv-route-receipt/reverse",
-      { method: "POST", headers: json(receiptCreateToken), body: JSON.stringify({ expected_version: 1, idempotency_key: crypto.randomUUID(), receipt_item_slug: "prcv-route-item", reason: "Batal" }) },
+      `/api/app/purchase/po/receipts/${fixture.receipt_slug}/reverse`,
+      { method: "POST", headers: json(receiptCreateToken), body: JSON.stringify({ expected_version: fixture.po_version, idempotency_key: crypto.randomUUID(), receipt_item_slug: fixture.receipt_item_slug, reason: "Batal" }) },
     );
     expect(res.status).toBe(403);
   });

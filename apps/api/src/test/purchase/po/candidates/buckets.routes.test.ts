@@ -1,0 +1,241 @@
+import { afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import app from "../../../../app.js";
+import prisma from "../../../../config/prisma.js";
+import { encryptAccess } from "../../../../lib/paseto.js";
+import { TEST_STAFF_ID } from "../../../setup.js";
+import { z } from "zod";
+import { ResponsePurchaseRmCandidateBucketSchema } from "@erp/shared/purchase/po/candidates/bucket.schema";
+import { ResponsePurchaseRmSupplierCompareSchema } from "@erp/shared/purchase/po/suppliers.schema";
+import { ResponsePurchaseOrderSchema } from "@erp/shared/purchase/po/po.schema";
+
+const prefix = "rm-buckets-route-";
+const actor = "candidate-buckets-route@test.local";
+let fragranceToken = "";
+let generalToken = "";
+let emptyToken = "";
+let fragranceCreateToken = "";
+let fragranceReadOnlyToken = "";
+let fragranceCreateOnlyToken = "";
+const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
+const BucketEnvelopeSchema = z.object({
+  status: z.literal("success"),
+  data: ResponsePurchaseRmCandidateBucketSchema.array(),
+});
+const SupplierEnvelopeSchema = z.object({ status: z.literal("success"), data: ResponsePurchaseRmSupplierCompareSchema });
+const PoEnvelopeSchema = z.object({ status: z.literal("success"), data: ResponsePurchaseOrderSchema });
+const forbiddenMessage = "Fragrance candidate access is not permitted";
+const clean = async () => {
+  await prisma.loggingActivity.deleteMany({ where: { email: actor } });
+  await prisma.purchaseOrderItem.deleteMany({ where: { po: { supplier: { slug: { startsWith: prefix } } } } });
+  await prisma.purchaseOrder.deleteMany({ where: { supplier: { slug: { startsWith: prefix } } } });
+  await prisma.supplierMaterial.deleteMany({ where: { raw_material: { slug: { startsWith: prefix } } } });
+  await prisma.rMWorkOrder.deleteMany({ where: { rm_id: { startsWith: prefix } } });
+  await prisma.rawMaterial.deleteMany({ where: { slug: { startsWith: prefix } } });
+  await prisma.supplier.deleteMany({ where: { slug: { startsWith: prefix } } });
+};
+beforeAll(async () => {
+  fragranceToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:fragrance:read"], is_system: false, email: actor });
+  generalToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:local:read", "purchase:po:import:read"], is_system: false, email: actor });
+  emptyToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: [], is_system: false, email: actor });
+  fragranceCreateToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:fragrance:read", "purchase:po:fragrance:write"], is_system: false, email: actor });
+  fragranceReadOnlyToken = fragranceToken;
+  fragranceCreateOnlyToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:fragrance:write"], is_system: false, email: actor });
+});
+
+describe("fragrance candidate scoped workflow", () => {
+  const fragranceRm = `${prefix}fragrance`;
+  const fragranceSupplier = `${prefix}supplier-fragrance`;
+  const generalRm = `${prefix}local`;
+  const generalSupplier = `${prefix}supplier-local`;
+  const comparePath = (rmSlug: string) => `/api/app/purchase/po/candidates/fragrance/${rmSlug}/suppliers`;
+  const addPath = (rmSlug: string) => `/api/app/purchase/po/candidates/fragrance/${rmSlug}/add-to-draft`;
+  const body = (supplier_slug: string, qty = 2) => ({ supplier_slug, qty, unit_price: 1, currency: "IDR" as const });
+  const add = (rmSlug: string, requestBody: object) => app.request(addPath(rmSlug), {
+    method: "POST",
+    headers: { ...auth(fragranceCreateToken), "Content-Type": "application/json" },
+    body: JSON.stringify(requestBody),
+  });
+
+  test("fragrance token compares suppliers without a Local or Import read grant", async () => {
+    const response = await app.request(comparePath(fragranceRm), { headers: auth(fragranceCreateToken) });
+    expect(response.status).toBe(200);
+    expect(SupplierEnvelopeSchema.parse(await response.json()).data.rm_slug).toBe(fragranceRm);
+  });
+
+  test("scoped comparison hides classification and enforces authentication/read", async () => {
+    expect((await app.request(comparePath(generalRm), { headers: auth(fragranceCreateToken) })).status).toBe(403);
+    expect((await app.request(comparePath(fragranceRm))).status).toBe(401);
+    expect((await app.request(comparePath(fragranceRm), { headers: auth(fragranceCreateOnlyToken) })).status).toBe(403);
+  });
+
+  test("add-to-draft creates then merges into one fragrance draft with exact category grants", async () => {
+    const created = await add(fragranceRm, body(fragranceSupplier, 2));
+    expect(created.status).toBe(201);
+    const first = PoEnvelopeSchema.parse(await created.json()).data;
+    expect(first.items?.[0]?.ordered_qty).toBe(2);
+
+    const merged = await add(fragranceRm, body(fragranceSupplier, 3));
+    expect(merged.status).toBe(201);
+    const second = PoEnvelopeSchema.parse(await merged.json()).data;
+    expect(second.slug).toBe(first.slug);
+    expect(second.items?.[0]?.ordered_qty).toBe(5);
+    expect(await prisma.purchaseOrder.count({ where: { supplier: { slug: fragranceSupplier }, status: "DRAFT" } })).toBe(1);
+    expect(await prisma.loggingActivity.count({ where: { email: actor, activity: "CREATE", description: { contains: fragranceRm } } })).toBe(2);
+  });
+
+  test("concurrent additions create one supplier draft containing both fragrance RMs", async () => {
+    const secondRmSlug = `${prefix}fragrance-second`;
+    const supplier = await prisma.supplier.findUniqueOrThrow({ where: { slug: fragranceSupplier } });
+    const secondRm = await prisma.rawMaterial.create({ data: { id: secondRmSlug, slug: secondRmSlug, name: "fragrance second", is_others: false, updated_by: actor } });
+    await prisma.supplierMaterial.create({ data: { raw_material_id: secondRm.id, supplier_id: supplier.id, unit_price: 1, min_buy: 1, lead_time: 1, is_preferred: true } });
+
+    const responses = await Promise.all([
+      add(fragranceRm, body(fragranceSupplier, 2)),
+      add(secondRmSlug, body(fragranceSupplier, 3)),
+    ]);
+
+    expect(responses.map((response) => response.status)).toEqual([201, 201]);
+    const drafts = await prisma.purchaseOrder.findMany({
+      where: { supplier_id: supplier.id, status: "DRAFT" },
+      include: { items: { include: { rm: { select: { slug: true } } } } },
+    });
+    expect(drafts).toHaveLength(1);
+    expect(drafts[0]?.items.map((item) => [item.rm.slug, item.ordered_qty.toNumber()]).sort()).toEqual([
+      [fragranceRm, 2],
+      [secondRmSlug, 3],
+    ]);
+  });
+
+  test("concurrent additions to an existing draft preserve both quantities", async () => {
+    expect((await add(fragranceRm, body(fragranceSupplier, 2))).status).toBe(201);
+
+    const responses = await Promise.all([
+      add(fragranceRm, body(fragranceSupplier, 3)),
+      add(fragranceRm, body(fragranceSupplier, 4)),
+    ]);
+
+    expect(responses.map((response) => response.status)).toEqual([201, 201]);
+    const draft = await prisma.purchaseOrder.findFirstOrThrow({
+      where: { supplier: { slug: fragranceSupplier }, status: "DRAFT" },
+      include: { items: true },
+    });
+    expect(draft.items).toHaveLength(1);
+    expect(draft.items[0]?.ordered_qty.toNumber()).toBe(9);
+  });
+
+  test("add-to-draft rejects general RM, general supplier, and missing create permission", async () => {
+    for (const [rmSlug, supplierSlug, token, message] of [
+      [generalRm, generalSupplier, fragranceCreateToken, "Candidate access is not permitted"],
+      [fragranceRm, generalSupplier, fragranceCreateToken, forbiddenMessage],
+      [fragranceRm, fragranceSupplier, fragranceReadOnlyToken, null],
+    ] as const) {
+      const response = await app.request(addPath(rmSlug), {
+        method: "POST",
+        headers: { ...auth(token), "Content-Type": "application/json" },
+        body: JSON.stringify(body(supplierSlug)),
+      });
+      expect(response.status).toBe(403);
+      if (message) expect((await response.json()).message).toBe(message);
+    }
+  });
+
+  test("add-to-draft rejects malformed and non-strict JSON bodies", async () => {
+    const malformed = await app.request(addPath(fragranceRm), {
+      method: "POST",
+      headers: { ...auth(fragranceCreateToken), "Content-Type": "application/json" },
+      body: "{",
+    });
+    const nonStrict = await add(fragranceRm, { ...body(fragranceSupplier), unexpected: true });
+
+    expect(malformed.status).toBe(400);
+    expect(nonStrict.status).toBe(400);
+  });
+
+  test("add-to-draft authorizes the selected Supplier even when a draft has mixed RM history", async () => {
+    const fragranceSupplierRow = await prisma.supplier.findUniqueOrThrow({ where: { slug: fragranceSupplier } });
+    const generalRmRow = await prisma.rawMaterial.findUniqueOrThrow({ where: { slug: generalRm } });
+    await prisma.purchaseOrder.create({
+      data: {
+        id: `${prefix}mixed-po`, slug: `${prefix}mixed-po`, supplier_id: fragranceSupplierRow.id,
+        status: "DRAFT", source: "MANUAL", currency: "IDR", exchange_rate: 1, version: 1,
+        po_date: new Date(), total_amount: 1, total_amount_idr: 1, created_by: actor, updated_by: actor,
+        items: { create: { id: `${prefix}mixed-item`, slug: `${prefix}mixed-item`, rm_id: generalRmRow.id, rm_name_snapshot: generalRmRow.name, ordered_qty: 1, manual_qty: 1, unit_price: 1 } },
+      },
+    });
+
+    const response = await app.request(addPath(fragranceRm), {
+      method: "POST",
+      headers: { ...auth(fragranceCreateToken), "Content-Type": "application/json" },
+      body: JSON.stringify(body(fragranceSupplier)),
+    });
+    expect(response.status).toBe(422);
+  });
+});
+beforeEach(async () => {
+  await clean();
+  for (const [key, isFragrance, source] of [["fragrance", true, "LOCAL"], ["local", false, "LOCAL"], ["import", false, "IMPORT"]] as const) {
+    const rm = await prisma.rawMaterial.create({ data: { id: `${prefix}${key}`, slug: `${prefix}${key}`, name: key, is_others: false, updated_by: actor } });
+    const supplier = await prisma.supplier.create({ data: { code: `BKT-${key}`, slug: `${prefix}supplier-${key}`, name: key, source, currency: source === "IMPORT" ? "USD" : "IDR", is_fragrance: isFragrance, updated_by: actor } });
+    await prisma.supplierMaterial.create({ data: { raw_material_id: rm.id, supplier_id: supplier.id, unit_price: 1, min_buy: 1, lead_time: 1, is_preferred: true } });
+    await prisma.rMWorkOrder.create({ data: { rm_id: rm.id, month: 8, year: 2026, quantity: 1, status: "APPROVED", approved_by: actor, approved_at: new Date(), created_by: actor } });
+  }
+});
+afterEach(clean);
+
+describe("candidate bucket permissions", () => {
+  test("fragrance permission returns only fragrance rows", async () => {
+    const response = await app.request("/api/app/purchase/po/candidates/fragrance?month=8&year=2026", { headers: auth(fragranceToken) });
+    expect(response.status).toBe(200);
+    expect(BucketEnvelopeSchema.parse(await response.json()).data).toMatchObject([{
+      rm_slug: `${prefix}fragrance`,
+      supplier_slug: `${prefix}supplier-fragrance`,
+      supplier_name: "fragrance",
+      source: "LOCAL",
+    }]);
+  });
+
+  test("general permission returns the local and import rows", async () => {
+    const local = await app.request("/api/app/purchase/po/candidates/general/local?month=8&year=2026", { headers: auth(generalToken) });
+    const imported = await app.request("/api/app/purchase/po/candidates/general/import?month=8&year=2026", { headers: auth(generalToken) });
+    expect(local.status).toBe(200);
+    expect(imported.status).toBe(200);
+    const localBody = BucketEnvelopeSchema.parse(await local.json());
+    const importedBody = BucketEnvelopeSchema.parse(await imported.json());
+    expect(localBody.data).toMatchObject([{
+      rm_slug: `${prefix}local`,
+      supplier_slug: `${prefix}supplier-local`,
+      supplier_name: "local",
+      source: "LOCAL",
+    }]);
+    expect(importedBody.data).toMatchObject([{
+      rm_slug: `${prefix}import`,
+      supplier_slug: `${prefix}supplier-import`,
+      supplier_name: "import",
+      source: "IMPORT",
+    }]);
+  });
+  for (const path of [
+    "/api/app/purchase/po/candidates/fragrance",
+    "/api/app/purchase/po/candidates/general/local",
+    "/api/app/purchase/po/candidates/general/import",
+  ]) {
+    test(`${path}: returns 401 without a token`, async () => {
+      expect((await app.request(path)).status).toBe(401);
+    });
+  }
+  test("returns 403 for missing permission and for general access to fragrance", async () => {
+    expect((await app.request("/api/app/purchase/po/candidates/fragrance", { headers: auth(emptyToken) })).status).toBe(403);
+    expect((await app.request("/api/app/purchase/po/candidates/fragrance", { headers: auth(generalToken) })).status).toBe(403);
+    expect((await app.request("/api/app/purchase/po/candidates/general/local", { headers: auth(fragranceToken) })).status).toBe(403);
+  });
+  test("each category read key is isolated from both other candidate buckets", async () => {
+    const localToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:local:read"], is_system: false, email: actor });
+    const importToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:import:read"], is_system: false, email: actor });
+    expect((await app.request("/api/app/purchase/po/candidates/general/local", { headers: auth(localToken) })).status).toBe(200);
+    expect((await app.request("/api/app/purchase/po/candidates/general/import", { headers: auth(localToken) })).status).toBe(403);
+    expect((await app.request("/api/app/purchase/po/candidates/fragrance", { headers: auth(localToken) })).status).toBe(403);
+    expect((await app.request("/api/app/purchase/po/candidates/general/import", { headers: auth(importToken) })).status).toBe(200);
+    expect((await app.request("/api/app/purchase/po/candidates/general/local", { headers: auth(importToken) })).status).toBe(403);
+    expect((await app.request("/api/app/purchase/po/candidates/fragrance", { headers: auth(importToken) })).status).toBe(403);
+  });
+});

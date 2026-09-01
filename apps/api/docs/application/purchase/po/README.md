@@ -2,7 +2,7 @@
 
 - **Base path:** `/api/app/purchase/po` (+ Forecast-owned `GET /api/app/forecast/rm/workorders`)
 - **Source folder:** `apps/api/src/modules/application/purchase/po/`
-- **Tests path:** `apps/api/src/test/purchase/po/po.*.test.ts`
+- **Tests path:** `apps/api/src/test/purchase/po/po.*.test.ts` and `apps/api/src/test/purchase/po/candidates/**/*.test.ts`
 - **Prisma model:** `PurchaseOrder`, `PurchaseOrderItem`, `POWorkOrderAllocation`, `PurchaseOrderChange`, `PurchaseReceipt`, `PurchaseReceiptItem`, `PurchaseDocumentSequence`
 - **Description:** One supplier/currency Purchase Order with multiple RM lines, Forecast Work Order allocation, draft → order → amend → cancel lifecycle, atomic receipt/reversal stock posting, and Plan 3 Open-by-RM read model for Forecast RM.
 
@@ -13,10 +13,10 @@
 | Feature | Endpoint | Permission | Success |
 |---|---|---|---|
 | List PO docs | `GET /purchase/po` | `purchase:po:read` | 200 |
-| Create PO draft | `POST /purchase/po` | `purchase:po:create` | 201 |
+| Create PO draft | `POST /purchase/po` | `purchase:po:create` OR fragrance-create; data-scoped below | 201 |
 | PO detail | `GET /purchase/po/:slug` | `purchase:po:read` | 200 |
-| Replace draft | `PUT /purchase/po/:slug` | `purchase:po:create` | 200 |
-| Delete draft | `DELETE /purchase/po/:slug` | `purchase:po:create` | 200 |
+| Replace draft | `PUT /purchase/po/:slug` | `purchase:po:create` OR fragrance-create; data-scoped below | 200 |
+| Delete draft | `DELETE /purchase/po/:slug` | `purchase:po:delete` | 200 |
 | Order (publish) | `PATCH /purchase/po/:slug/order` | `purchase:po:order` | 200 |
 | Amend ordered | `PATCH /purchase/po/:slug/amend` | `purchase:po:order` | 200 |
 | Cancel remainder | `PATCH /purchase/po/:slug/cancel` | `purchase:po:order` | 200 |
@@ -24,6 +24,15 @@
 | Post receipt | `POST /purchase/po/:slug/receipts` | `purchase:receipt:create` | 201 |
 | Reverse receipt line | `POST /purchase/po/receipts/:receipt_slug/reverse` | `purchase:receipt:reverse` | 201 |
 | Open PO by RM | `GET /purchase/po/open/by-rm/:rm_slug` | `purchase:po:read` | 200 |
+| Legacy combined RM candidates | `GET /purchase/po/candidates` | `purchase:po:read` | 200 |
+| Fragrance candidates | `GET /purchase/po/candidates/fragrance` | `purchase:candidates:fragrance:read` | 200 |
+| General local candidates | `GET /purchase/po/candidates/general/local` | `purchase:candidates:general:read` | 200 |
+| General import candidates | `GET /purchase/po/candidates/general/import` | `purchase:candidates:general:read` | 200 |
+| Legacy combined supplier compare | `GET /purchase/po/candidates/:rm_slug/suppliers` | `purchase:po:read` | 200 |
+| Scoped fragrance supplier compare | `GET /purchase/po/candidates/fragrance/:rm_slug/suppliers` | `purchase:candidates:fragrance:read` | 200 |
+| Scoped fragrance add to draft | `POST /purchase/po/candidates/fragrance/:rm_slug/add-to-draft` | fragrance read + create | 201 |
+
+All seven candidate endpoints in this inventory are represented under Purchase → PO in the Postman collection.
 
 **Out of scope:** RFQ, AP/payment, tax/discount engine, import/export, legacy migration, purchase matrix, PDF/print.
 
@@ -43,41 +52,226 @@ flowchart LR
 - Validation is boundary-first: every route calls `validate(target, schema, 400)`; domain rule failures return 422; stale lifecycle returns 409.
 - Receipts and reversals are immutable documents. A normal receipt posts its delta to the receipt month and every later existing `RMStock` snapshot; a reversal posts a linked `CORRECTION` only in the current active month. PO version increments once per document. Idempotency is resolved before version validation; an exact retry returns the persisted `po_version` with no writes, and a reused key with a changed payload returns 409.
 - Plan 3 Open-by-RM is the authoritative Purchase read model for Forecast drill-down. It includes all still-open `ORDERED` and `PARTIALLY_RECEIVED` PO items for one RM across all PO months; `DRAFT`, `RECEIVED`, and `CANCELLED` are excluded.
+- RM candidates are partitioned by the RM's active preferred supplier: fragrance (any source), general local, and general import. The combined legacy list/compare remain available. Fragrance compare/add uses scoped endpoints so a fragrance buyer does not need `purchase:po:read`.
+- Draft create/replace derives a data capability after route permission checks: `GENERAL_ONLY` (`purchase:po:create`), `FRAGRANCE_ONLY` (fragrance read+create only), or `BOTH`. The service rejects mixed/out-of-scope/unclassifiable data with generic 403.
 
 ## DTO / Schema (SSOT)
 
-Wire contracts live in `@erp/shared/purchase/po/po.schema.ts` (PO and Open-by-RM) and `@erp/shared/purchase/receipt/receipt.schema.ts` (receipt). `apps/api/src/modules/application/purchase/po/po.schema.ts` only re-exports them. Action bodies are derived with `.pick()`/`.required()` at the route; no `RequestCreate*`/`RequestAmend*` exports.
+Wire contracts live in `@erp/shared/purchase/po/po.schema.ts` (PO), `@erp/shared/purchase/po/open-by-rm.schema.ts` (Open-by-RM), and `@erp/shared/purchase/receipt/receipt.schema.ts` (receipt). `apps/api/src/modules/application/purchase/po/po.schema.ts` only re-exports them. Action bodies are derived with `.pick()`/`.required()` at the route; no `RequestCreate*`/`RequestAmend*` exports.
+
+### Candidate contract gates and authoritative blocks
+
+Candidate contracts landed as staged BE/FE gates: `2332724` added the three
+permission keys, `60d9412` added the bucket schema (the bucket-list fork), and
+`3b6a46a` added the scoped fragrance action schema (the later mutation fork).
+The blocks below are copied verbatim from the current shared sources and must be
+updated in the same commit as any source contract change.
+
+Source: `packages/shared/src/purchase/po/candidates.schema.ts`
+
+```ts
+import { z } from "zod";
+import { zQueryNumber } from "../../lib/boundary.js";
+
+export const QueryPurchaseRmCandidateSchema = z.object({
+  month: zQueryNumber.pipe(z.number().int().min(1).max(12)).optional(),
+  year: zQueryNumber.pipe(z.number().int().min(2000).max(2100)).optional(),
+});
+export type QueryPurchaseRmCandidateDTO = z.infer<typeof QueryPurchaseRmCandidateSchema>;
+
+export const ResponsePurchaseRmCandidateSchema = z.object({
+  rm_slug: z.string(),
+  rm_code: z.string().nullable(),
+  rm_name: z.string(),
+  uom: z.string().nullable(),
+  month: z.number().int(),
+  year: z.number().int(),
+  approved_qty: z.number(),
+});
+export type ResponsePurchaseRmCandidateDTO = z.infer<typeof ResponsePurchaseRmCandidateSchema>;
+```
+
+Source: `packages/shared/src/purchase/po/candidates/bucket.schema.ts`
+
+```ts
+import { z } from "zod";
+import { SupplierSource } from "../../../enums.js";
+import {
+  QueryPurchaseRmCandidateSchema,
+  ResponsePurchaseRmCandidateSchema,
+} from "../candidates.schema.js";
+
+export { QueryPurchaseRmCandidateSchema };
+export type { QueryPurchaseRmCandidateDTO } from "../candidates.schema.js";
+
+export const ResponsePurchaseRmCandidateBucketSchema = ResponsePurchaseRmCandidateSchema.extend({
+  supplier_slug: z.string(),
+  supplier_name: z.string(),
+  source: z.enum(SupplierSource),
+});
+
+export type ResponsePurchaseRmCandidateBucketDTO = z.infer<
+  typeof ResponsePurchaseRmCandidateBucketSchema
+>;
+```
+
+Source: `packages/shared/src/purchase/po/candidates/action.schema.ts`
+
+```ts
+import { z } from "zod";
+import { zDate } from "../../../lib/boundary.js";
+import { PurchaseExchangeRateSchema, PurchaseQuantitySchema } from "../po.schema.js";
+
+const CandidateDraftBase = {
+  supplier_slug: z.string().trim().min(1).max(255),
+  qty: PurchaseQuantitySchema,
+  unit_price: z
+    .number()
+    .finite()
+    .min(0)
+    .max(1_000_000_000)
+    .refine(
+      (value) => Math.abs(value * 100 - Math.round(value * 100)) < 1e-8,
+      "Maksimal 2 angka desimal",
+    ),
+};
+
+export const RequestPurchaseRmCandidateDraftActionSchema = z.discriminatedUnion(
+  "currency",
+  [
+    z.object({ ...CandidateDraftBase, currency: z.literal("IDR") }).strict(),
+    ...(["USD", "CNY", "EUR"] as const).map((currency) =>
+      z
+        .object({
+          ...CandidateDraftBase,
+          currency: z.literal(currency),
+          exchange_rate: PurchaseExchangeRateSchema,
+          exchange_rate_date: zDate,
+        })
+        .strict(),
+    ),
+  ],
+);
+export type RequestPurchaseRmCandidateDraftActionDTO = z.input<
+  typeof RequestPurchaseRmCandidateDraftActionSchema
+>;
+```
+
+Candidate bucket list rows use `ResponsePurchaseRmCandidateBucketSchema` from `@erp/shared/purchase/po/candidates/bucket.schema`:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `rm_slug` | `string` | RM public identifier |
+| `rm_code` | `string \| null` | RM barcode/code |
+| `rm_name` | `string` | RM name |
+| `uom` | `string \| null` | Unit name |
+| `month` | `integer` | Approved RM Work Order month |
+| `year` | `integer` | Approved RM Work Order year |
+| `approved_qty` | `number` | Approved quantity to order |
+| `supplier_slug` | `string` | Preferred supplier identifier |
+| `supplier_name` | `string` | Preferred supplier name |
+| `source` | `"LOCAL" \| "IMPORT"` | Preferred supplier source; fragrance accepts either source |
+
+The scoped fragrance add body is the strict discriminated union `RequestPurchaseRmCandidateDraftActionSchema` from `@erp/shared/purchase/po/candidates/action.schema`:
+
+| Discriminator | Exact request shape |
+|---|---|
+| IDR | `{ supplier_slug: string, qty: number, unit_price: number, currency: "IDR" }` |
+| Foreign | `{ supplier_slug: string, qty: number, unit_price: number, currency: "USD" \| "CNY" \| "EUR", exchange_rate: number, exchange_rate_date: ISO date input }` |
+
+Unknown fields are rejected. `qty` and `unit_price` are strict JSON numbers; foreign requests require both exchange fields, while IDR requests must not send them. `POST .../add-to-draft` returns the full `ResponsePurchaseOrderSchema` / `ResponsePurchaseOrderDTO`, not a candidate row or summary.
+
+Top-level scoped-add response fields are exact `ResponsePurchaseOrderSchema` fields:
+
+| Fields | Type |
+|---|---|
+| `slug` | `string` |
+| `po_number` | `string \| null` |
+| `supplier` | `{ slug: string, code: string, name: string }` |
+| `source`, `status`, `currency` | shared enums |
+| `exchange_rate` | positive `number` |
+| `exchange_rate_date` | date `\| null` |
+| `version` | positive integer |
+| `po_date` | date |
+| `expected_delivery_date` | date `\| null` |
+| `notes` | `string \| null` |
+| `total_amount`, `total_amount_idr` | nonnegative `number` |
+| `ordered_by`, `cancelled_by` | `string \| null` |
+| `ordered_at`, `cancelled_at` | date `\| null` |
+| `created_by`, `updated_by` | `string` |
+| `created_at`, `updated_at` | date |
+| `item_count` | nonnegative integer |
+| `ordered_qty`, `net_received_qty`, `missing_qty`, `cancelled_qty`, `open_qty` | nonnegative `number` |
+| `items`, `receipts`, `timeline` | detail collections; optional in the shared list/detail schema, present on scoped-add detail response |
 
 Open-by-RM response uses `ResponsePurchaseOrderOpenByRmSchema` / `ResponsePurchaseOrderOpenByRmDTO`:
 
 ```ts
+import { z } from "zod";
+import { zDate } from "../../lib/boundary.js";
+
+export const ParamPurchaseOrderOpenByRmSchema = z.object({
+  rm_slug: z.string().trim().min(1).max(255),
+});
+export type ParamPurchaseOrderOpenByRmDTO = z.infer<
+  typeof ParamPurchaseOrderOpenByRmSchema
+>;
+
 export const ResponsePurchaseOrderOpenByRmSchema = z.object({
   rm: z.object({
-    slug: z.string(), code: z.string().nullable(), name: z.string(), uom: z.string().nullable(),
+    slug: z.string(),
+    code: z.string().nullable(),
+    name: z.string(),
+    uom: z.string().nullable(),
   }),
   ordered_qty: z.number().nonnegative(),
   net_received_qty: z.number().nonnegative(),
   cancelled_qty: z.number().nonnegative(),
   open_qty: z.number().nonnegative(),
-  lines: z.array(ResponsePurchaseOrderOpenByRmLineSchema),
+  lines: z.array(
+    z.object({
+      po_slug: z.string(),
+      po_number: z.string(),
+      po_date: zDate,
+      status: z.enum(["ORDERED", "PARTIALLY_RECEIVED"]),
+      supplier: z.object({ slug: z.string(), name: z.string() }),
+      ordered_qty: z.number().positive(),
+      net_received_qty: z.number().nonnegative(),
+      cancelled_qty: z.number().nonnegative(),
+      open_qty: z.number().positive(),
+      uom: z.string().nullable(),
+    }),
+  ),
 });
+export type ResponsePurchaseOrderOpenByRmDTO = z.infer<
+  typeof ResponsePurchaseOrderOpenByRmSchema
+>;
 ```
 
-Open PO formula: `open_qty = max(ordered_qty - net_received_qty - cancelled_qty, 0)`. Reversal receipt items subtract from `net_received_qty`; over-receipt never makes Open PO negative. Bulan PO is `PurchaseOrder.po_date` month/year, not receipt month.
+Open PO formula: `open_qty = max(ordered_qty - cancelled_qty - net_received_qty - net_missing_qty, 0)`. `net_missing_qty` is an internal receipt-history aggregation (`RECEIPT missing_qty` minus `REVERSAL missing_qty`) used in this calculation; it is not separately exposed in the public response schema. Reversal receipt items subtract from `net_received_qty`; over-receipt never makes Open PO negative. Bulan PO is `PurchaseOrder.po_date` month/year, not receipt month.
+
+Top-level quantity totals aggregate every eligible open line. `lines` remains the first 500 lines in PO date/number order for drill-down, so its displayed subtotals are not authoritative when the cap is reached.
 
 ## Routing
 
 | Method + Path | Permission | Status |
 |---|---|---|
 | `GET /purchase/po` | read | 200 |
-| `POST /purchase/po` | create | 201 |
+| `POST /purchase/po` | po:create OR candidates:fragrance:create; capability middleware also requires fragrance-read for fragrance scope | 201 |
 | `GET /purchase/po/:slug` | read | 200 |
-| `PUT /purchase/po/:slug` | create | 200 |
-| `DELETE /purchase/po/:slug` | create | 200 |
+| `PUT /purchase/po/:slug` | po:create OR candidates:fragrance:create; capability middleware also requires fragrance-read for fragrance scope | 200 |
+| `DELETE /purchase/po/:slug` | po:delete | 200 |
 | `PATCH /purchase/po/:slug/order` | order | 200 |
 | `PATCH /purchase/po/:slug/amend` | order | 200 |
 | `PATCH /purchase/po/:slug/cancel` | order | 200 |
 | `GET /purchase/po/open/by-rm/:rm_slug` | read | 200 |
+| `GET /purchase/po/candidates` | po:read | 200 |
+| `GET /purchase/po/candidates/fragrance` | candidates:fragrance:read | 200 |
+| `GET /purchase/po/candidates/general/local` | candidates:general:read | 200 |
+| `GET /purchase/po/candidates/general/import` | candidates:general:read | 200 |
+| `GET /purchase/po/candidates/:rm_slug/suppliers` | po:read | 200 |
+| `GET /purchase/po/candidates/fragrance/:rm_slug/suppliers` | candidates:fragrance:read | 200 |
+| `POST /purchase/po/candidates/fragrance/:rm_slug/add-to-draft` | candidates:fragrance:read + candidates:fragrance:create | 201 |
 | `POST /purchase/po/:slug/receipts` | receipt:create | 201 |
 | `POST /purchase/po/receipts/:receipt_slug/reverse` | receipt:reverse | 201 |
 
@@ -92,6 +286,7 @@ See [`docs/DATABASE.md`](../../DATABASE.md) Purchase Order section for models, i
 | HTTP | Trigger |
 |---|---|
 | 400 | Boundary parse failure (invalid query/param/body) |
+| 401 | Missing, invalid, or expired access token after the refresh/retry flow |
 | 403 | Missing action permission |
 | 404 | PO / item / supplier / Work Order not found |
 | 409 | Stale `expected_version`, allocation overflow, sequence exhaustion |
@@ -99,22 +294,31 @@ See [`docs/DATABASE.md`](../../DATABASE.md) Purchase Order section for models, i
 
 Open-by-RM specific: 400 invalid `rm_slug`, 403 missing `purchase:po:read`, 404 RM not found/inactive, 200 with zero totals when RM exists but has no open PO.
 
+Candidate-specific: list/compare/add validation errors are 400. Missing route permission is 403. Fragrance scope/classification failures deliberately return only `Fragrance candidate access is not permitted`; generic draft writes return only `Purchase Order draft write is not permitted`. These 403 responses do not distinguish missing/inactive/general RM, invalid preferred-supplier classification, or out-of-scope selected supplier. Scoped add returns 201 whether it creates a supplier draft or updates the latest one.
+
 ## Transactions & Concurrency
 
 - Draft create/replace/delete, order, amend, and cancel each run in one `$transaction`.
 - Work Orders locked ascending by id; allocations processed in stable order.
 - Monthly `PurchaseDocumentSequence` locked atomically for `PO-YYYYMM-NNNN`.
 - Guarded `updateMany WHERE version = expected_version`; zero rows → 409.
+- Draft authorization locks sorted RM rows `FOR UPDATE`, sorted SupplierMaterial rows by `(raw_material_id,id)`, then sorted Supplier rows by `id`, all in the write transaction. Replace includes both existing and requested RM IDs before deriving fragrance classification.
+- Scoped fragrance add is serialized per `supplier_slug` with `pg_advisory_xact_lock(hashtext(namespace), hashtext(supplier_slug))`. The lock-owning transaction uses the dedicated `advisoryLockPrisma` / `advisoryLockPool` (`max: 5`), while delegated PO create/replace keeps its existing main-pool transaction. This ownership prevents a lock waiter from starving the pool needed by the nested PO write.
+- Serialization ceiling: at most five advisory-lock transactions can own/wait concurrently per API process; the same supplier is strictly serialized, while different suppliers may proceed in parallel subject to that pool cap and database capacity. The outer lock transaction timeout is 30 seconds.
 
 ## Testing
 
 ```bash
 rtk bun test src/test/purchase/po/po.database.test.ts src/test/purchase/po/po.service.test.ts src/test/purchase/po/po.routes.test.ts
-rtk bun test --cwd apps/api src/test/purchase/po/po.open.service.test.ts src/test/purchase/po/po.routes.test.ts
+rtk bun test --cwd apps/api src/test/purchase/po/open-by-rm/open-by-rm.service.test.ts src/test/purchase/po/po.routes.test.ts
 rtk bun test src/test/forecast/rm/rm-forecast.work-order.service.test.ts src/test/forecast/rm/rm-forecast.routes.test.ts
+rtk bun test --cwd apps/api src/test/purchase/po/candidates/
+rtk bun test --cwd apps/api src/test/purchase/po/candidates/buckets.routes.test.ts src/test/purchase/po/candidates/buckets.invariant.test.ts
 ```
 
-Real PostgreSQL via `src/test/preload.ts`; run suites sequentially (shared test DB).
+Candidate tests live at `apps/api/src/test/purchase/po/candidates/`: legacy service/routes, one service suite per bucket, bucket invariant, and scoped route/auth/concurrency coverage. Shared contract tests are `packages/shared/src/purchase/po/candidates/bucket.schema.test.ts` and `action.schema.test.ts`; frontend candidate tests are under `apps/web/src/test/purchase/po/candidates/`. Real PostgreSQL runs via `src/test/preload.ts`; run backend suites sequentially (shared test DB).
+
+Open-by-RM HTTP response parsing is exercised by `test("Open-by-RM requires purchase:po:read and returns schema-valid data")` in `apps/api/src/test/purchase/po/po.routes.test.ts`: it requests `GET /api/app/purchase/po/open/by-rm/${rmSlug}` and parses the real `await ok.json()` envelope with `z.object({ data: ResponsePurchaseOrderOpenByRmSchema }).safeParse(...)`. Its service coverage lives at `apps/api/src/test/purchase/po/open-by-rm/open-by-rm.service.test.ts`.
 
 ## Add-feature Checklist
 
@@ -124,10 +328,13 @@ Real PostgreSQL via `src/test/preload.ts`; run suites sequentially (shared test 
 - `logActivity` on every mutating handler.
 - `rtk bun run check:conventions` / `check:arch` / `typecheck`.
 - Update docs + Postman.
+- For candidate work: document all three buckets plus scoped fragrance compare/add; verify `GENERAL_ONLY`/`FRAGRANCE_ONLY`/`BOTH`, generic 403, and add status 201.
 
 ## Cross-references
 
 - Design: `docs/superpowers/specs/2026-08-11-purchase-po-open-design.md`
+- Candidate split feature spec: [`../../../../../../docs/superpowers/specs/2026-08-29-po-candidates-split-design.md`](../../../../../../docs/superpowers/specs/2026-08-29-po-candidates-split-design.md)
+- Candidate split implementation plan: [`../../../../../../docs/superpowers/plans/2026-08-29-po-candidates-split.md`](../../../../../../docs/superpowers/plans/2026-08-29-po-candidates-split.md)
 - `docs/DATABASE.md`, `docs/ERROR_HANDLING.md`, `docs/AUTH.md`, `docs/CONVENTIONS.md`
 - Forecast RM integration: `../../forecast/rm/README.md` and `../../forecast/rm/frontend-integration.md`
-- Plans: `../../../../docs/superpowers/plans/2026-08-11-purchase-po-lifecycle.md` (+ receipt/stock, forecast/frontend)
+- Lifecycle plan: `docs/superpowers/plans/2026-08-11-purchase-po-lifecycle.md` (+ receipt/stock, forecast/frontend)

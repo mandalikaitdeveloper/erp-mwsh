@@ -2,7 +2,8 @@
 import { describe, test, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import type { ReactNode } from "react";
+import { isValidElement, type ReactNode } from "react";
+import { getDefaultStore } from "jotai";
 
 class ResizeObserverMock {
     observe() {}
@@ -16,13 +17,16 @@ vi.mock("@/lib/api", async (importOriginal) => {
     const actual = await importOriginal<typeof import("@/lib/api")>();
     return { ...actual, apiFetch: vi.fn() };
 });
+let grantedPermissions = new Set<string>();
 vi.mock("@/features/auth/use.permissions", () => ({
-    usePermissions: () => ({ has: () => true }),
+    usePermissions: () => ({ has: (permission: string) => grantedPermissions.has(permission) }),
 }));
 
 import { apiFetch } from "@/lib/api";
 import { RmSupplierCompareDialog } from "@/features/purchase/po/candidates/components/rm-supplier-compare-dialog";
 import { fullDraftPoFixture } from "@/test/purchase/po/fixtures";
+import { notificationAtom } from "@/shared/store";
+import { PERMISSIONS } from "@/shared/permissions";
 
 const apiFetchMock = vi.mocked(apiFetch);
 
@@ -48,7 +52,7 @@ type MockSupplier = {
 /** Route-aware mock for the dialog's two read queries (suppliers + rates). */
 function mockCompareData(suppliers: MockSupplier[], rates: typeof currentRates | Error = currentRates) {
     apiFetchMock.mockImplementation((path) => {
-        if (path === "/purchase/po/candidates/rm-a/suppliers") {
+        if (path === "/purchase/po/candidates/general/local/rm-a/suppliers") {
             return Promise.resolve({ rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG", suppliers });
         }
         if (path === "/master/exchange-rates") {
@@ -65,9 +69,79 @@ function wrapper({ children }: { children: ReactNode }) {
 
 beforeEach(() => {
     apiFetchMock.mockReset();
+    grantedPermissions = new Set([PERMISSIONS.purchase.localWrite, PERMISSIONS.purchase.fragranceWrite]);
+    getDefaultStore().set(notificationAtom, { title: "", message: "" });
 });
 
 describe("RmSupplierCompareDialog", () => {
+    test("hides Add to PO without the configured create permission", async () => {
+        grantedPermissions.clear();
+        apiFetchMock.mockImplementation((path) => {
+            if (path === "/purchase/po/candidates/fragrance/rm-a/suppliers") return Promise.resolve({ rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG", suppliers: [{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: 5, lead_time: 3, is_preferred: true }] });
+            if (path === "/master/exchange-rates") return Promise.resolve(currentRates);
+            return Promise.reject(new Error(`Unexpected request: ${path}`));
+        });
+        render(<RmSupplierCompareDialog scope="FRAGRANCE" rmSlug="rm-a" defaultQty={30} open onOpenChange={() => {}} createPerm={PERMISSIONS.purchase.fragranceWrite} />, { wrapper });
+        expect(await screen.findByText("Supplier A")).toBeDefined();
+        expect(screen.queryByRole("button", { name: /add to po/i })).toBeNull();
+    });
+    test("keeps Add to PO visible with create permission but without PO read", async () => {
+        grantedPermissions = new Set([PERMISSIONS.purchase.fragranceWrite]);
+        apiFetchMock.mockImplementation((path) => {
+            if (path === "/purchase/po/candidates/fragrance/rm-a/suppliers") return Promise.resolve({ rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG", suppliers: [{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: 5, lead_time: 3, is_preferred: true }] });
+            if (path === "/master/exchange-rates") return Promise.resolve(currentRates);
+            return Promise.reject(new Error(`Unexpected request: ${path}`));
+        });
+
+        render(<RmSupplierCompareDialog scope="FRAGRANCE" rmSlug="rm-a" defaultQty={30} open onOpenChange={() => {}} createPerm={PERMISSIONS.purchase.fragranceWrite} />, { wrapper });
+
+        expect(await screen.findByRole("button", { name: "Add to PO Supplier A" })).toBeDefined();
+    });
+    test("notifies a fragrance creator without PO read using plain draft text", async () => {
+        grantedPermissions = new Set([PERMISSIONS.purchase.fragranceWrite]);
+        apiFetchMock.mockImplementation((path) => {
+            if (path === "/purchase/po/candidates/fragrance/rm-a/suppliers") return Promise.resolve({ rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG", suppliers: [{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: 5, lead_time: 3, is_preferred: true }] });
+            if (path === "/master/exchange-rates") return Promise.resolve(currentRates);
+            if (path === "/purchase/po/candidates/fragrance/rm-a/add-to-draft") return Promise.resolve(fullDraftPoFixture);
+            return Promise.reject(new Error(`Unexpected request: ${path}`));
+        });
+        render(<RmSupplierCompareDialog scope="FRAGRANCE" rmSlug="rm-a" defaultQty={30} open onOpenChange={() => {}} createPerm={PERMISSIONS.purchase.fragranceWrite} />, { wrapper });
+
+        fireEvent.click(await screen.findByRole("button", { name: /add to po/i }));
+
+        await waitFor(() => expect(getDefaultStore().get(notificationAtom).message).toBe(`Draft ${fullDraftPoFixture.po_number ?? fullDraftPoFixture.slug} berhasil dibuat`));
+    });
+    test("links the created draft when the user can read POs", async () => {
+        grantedPermissions = new Set([PERMISSIONS.purchase.fragranceWrite, PERMISSIONS.purchase.fragranceRead]);
+        apiFetchMock.mockImplementation((path) => {
+            if (path === "/purchase/po/candidates/fragrance/rm-a/suppliers") return Promise.resolve({ rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG", suppliers: [{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: 5, lead_time: 3, is_preferred: true }] });
+            if (path === "/master/exchange-rates") return Promise.resolve(currentRates);
+            if (path === "/purchase/po/candidates/fragrance/rm-a/add-to-draft") return Promise.resolve(fullDraftPoFixture);
+            return Promise.reject(new Error(`Unexpected request: ${path}`));
+        });
+        render(<RmSupplierCompareDialog scope="FRAGRANCE" rmSlug="rm-a" defaultQty={30} open onOpenChange={() => {}} createPerm={PERMISSIONS.purchase.fragranceWrite} />, { wrapper });
+
+        fireEvent.click(await screen.findByRole("button", { name: /add to po/i }));
+
+        await waitFor(() => {
+            const message = getDefaultStore().get(notificationAtom).message;
+            expect(isValidElement(message)).toBe(true);
+            expect(message).toMatchObject({ props: { to: "/purchase/po/$slug", params: { slug: fullDraftPoFixture.slug } } });
+        });
+    });
+    test("fragrance mode adds through the scoped action without PO list/detail", async () => {
+        apiFetchMock.mockImplementation((path) => {
+            if (path === "/purchase/po/candidates/fragrance/rm-a/suppliers") return Promise.resolve({ rm_slug: "rm-a", rm_code: "RM-A", rm_name: "RM A", uom: "KG", suppliers: [{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: 5, lead_time: 3, is_preferred: true }] });
+            if (path === "/master/exchange-rates") return Promise.resolve(currentRates);
+            if (path === "/purchase/po/candidates/fragrance/rm-a/add-to-draft") return Promise.resolve(fullDraftPoFixture);
+            return Promise.reject(new Error(`Unexpected request: ${path}`));
+        });
+        render(<RmSupplierCompareDialog scope="FRAGRANCE" rmSlug="rm-a" defaultQty={30} open onOpenChange={() => {}} createPerm={PERMISSIONS.purchase.fragranceWrite} />, { wrapper });
+        fireEvent.click(await screen.findByRole("button", { name: /add to po/i }));
+        await waitFor(() => expect(apiFetchMock).toHaveBeenCalledWith("/purchase/po/candidates/fragrance/rm-a/add-to-draft", expect.objectContaining({ method: "POST" })));
+        expect(apiFetchMock.mock.calls.some(([path]) => path === "/purchase/po")).toBe(false);
+        expect(apiFetchMock.mock.calls.some(([path]) => path === "/purchase/po/po-existing")).toBe(false);
+    });
     test("renders suppliers sorted by price with a preferred badge", async () => {
         mockCompareData([
             { supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1500, min_buy: 20, lead_time: 10, is_preferred: true },
@@ -136,6 +210,14 @@ describe("RmSupplierCompareDialog", () => {
         expect(screen.getByRole("button", { name: /add to po/i })).not.toHaveProperty("disabled", true);
     });
 
+    test("labels Add to PO with the supplier name", async () => {
+        mockCompareData([
+            { supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: 5, lead_time: 3, is_preferred: true },
+        ]);
+        render(<RmSupplierCompareDialog rmSlug="rm-a" defaultQty={30} open onOpenChange={() => {}} />, { wrapper });
+        expect(await screen.findByRole("button", { name: "Add to PO Supplier A" })).toBeDefined();
+    });
+
     test("Add to PO uses the edited quantity", async () => {
         apiFetchMock
             .mockResolvedValueOnce({
@@ -143,7 +225,6 @@ describe("RmSupplierCompareDialog", () => {
                 suppliers: [{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: 5, lead_time: 3, is_preferred: true }],
             })
             .mockResolvedValueOnce(currentRates)
-            .mockResolvedValueOnce({ items: [], total: 0, page: 1, take: 1, query: {} })
             .mockResolvedValueOnce(fullDraftPoFixture);
 
         render(<RmSupplierCompareDialog rmSlug="rm-a" defaultQty={30} open onOpenChange={() => {}} />, { wrapper });
@@ -154,15 +235,15 @@ describe("RmSupplierCompareDialog", () => {
         fireEvent.change(qtyInput, { target: { value: "45" } });
         fireEvent.click(await screen.findByRole("button", { name: /add to po/i }));
 
-        // Sequence: suppliers (1), exchange rates (2), draft list (3), create (4).
-        await waitFor(() => expect(apiFetchMock.mock.calls.length).toBeGreaterThanOrEqual(4));
+        // Sequence: suppliers (1), exchange rates (2), scoped add-to-draft (3).
+        await waitFor(() => expect(apiFetchMock.mock.calls.length).toBeGreaterThanOrEqual(3));
         expect(apiFetchMock).toHaveBeenNthCalledWith(
-            4,
-            "/purchase/po",
+            3,
+            "/purchase/po/candidates/general/local/rm-a/add-to-draft",
             expect.objectContaining({
                 method: "POST",
                 json: expect.objectContaining({
-                    items: [expect.objectContaining({ rm_slug: "rm-a", ordered_qty: 45 })],
+                    qty: 45,
                 }),
             }),
         );
@@ -176,7 +257,6 @@ describe("RmSupplierCompareDialog", () => {
                 suppliers: [{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: 5, lead_time: 3, is_preferred: true }],
             })
             .mockResolvedValueOnce(currentRates)
-            .mockResolvedValueOnce({ items: [], total: 0, page: 1, take: 1, query: {} })
             .mockResolvedValueOnce(fullDraftPoFixture);
 
         render(<RmSupplierCompareDialog rmSlug="rm-a" defaultQty={30} open onOpenChange={onOpenChange} />, { wrapper });

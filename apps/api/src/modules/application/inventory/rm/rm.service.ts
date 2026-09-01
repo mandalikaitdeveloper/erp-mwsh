@@ -5,7 +5,7 @@ import { getOrCreateUnit, getOrCreateRMCategory } from "../../../../lib/get-or-c
 import { BadRequestError, NotFoundError } from "../../../../lib/errors.js";
 import { isPrismaUniqueError, isPrismaNotFoundError } from "../../../../lib/prisma-errors.js";
 import { workbookToCsvBuffer } from "../../../../lib/csv.js";
-import type { Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import type { PaginatedResponse } from "../../../../types/index.js";
 import type {
     RequestRMDTO,
@@ -172,6 +172,16 @@ const syncSuppliers = async (
     rawMaterialId: string,
     suppliers: RequestSupplierMaterialDTO[],
 ): Promise<void> => {
+    await tx.$queryRaw(Prisma.sql`
+        SELECT id FROM "raw_materials" WHERE id = ${rawMaterialId} FOR UPDATE
+    `);
+    await tx.$queryRaw(Prisma.sql`
+        SELECT sm.id
+        FROM "supplier_materials" sm
+        WHERE sm.raw_material_id = ${rawMaterialId}
+        ORDER BY sm.raw_material_id, sm.id
+        FOR UPDATE OF sm
+    `);
     const resolvedIds: number[] = [];
 
     if (suppliers.some((entry) => entry.is_preferred)) {

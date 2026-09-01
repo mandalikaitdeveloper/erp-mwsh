@@ -45,6 +45,9 @@ export const FORECAST_HISTORY_ACTION = ["CREATE", "UPDATE", "DELETE", "CONFIRM"]
 
 export const PurchaseOrderStatus = ["DRAFT", "ORDERED", "PARTIALLY_RECEIVED", "RECEIVED", "CANCELLED"] as const;
 export const PurchaseOrderSource = ["FORECAST_WORK_ORDER", "MANUAL", "MIXED"] as const;
+// Wire-only authorization category derived from the current Supplier. This is
+// intentionally not a Prisma enum or PurchaseOrder column.
+export const PurchaseOrderCategory = ["FRAGRANCE", "IMPORT", "LOCAL"] as const;
 export const PurchaseOrderChangeType = ["ORDERED", "AMENDED", "REMAINDER_CANCELLED"] as const;
 export const PurchaseReceiptType = ["RECEIPT", "REVERSAL"] as const;
 
@@ -77,6 +80,7 @@ export const ForecastHistoryEntityEnumSchema = z.enum(FORECAST_HISTORY_ENTITY);
 export const ForecastHistoryActionEnumSchema = z.enum(FORECAST_HISTORY_ACTION);
 export const PurchaseOrderStatusEnumSchema = z.enum(PurchaseOrderStatus);
 export const PurchaseOrderSourceEnumSchema = z.enum(PurchaseOrderSource);
+export const PurchaseOrderCategoryEnumSchema = z.enum(PurchaseOrderCategory);
 export const PurchaseOrderChangeTypeEnumSchema = z.enum(PurchaseOrderChangeType);
 export const PurchaseReceiptTypeEnumSchema = z.enum(PurchaseReceiptType);
 
@@ -101,5 +105,6 @@ export type ForecastHistoryEntityDTO = z.infer<typeof ForecastHistoryEntityEnumS
 export type ForecastHistoryActionDTO = z.infer<typeof ForecastHistoryActionEnumSchema>;
 export type PurchaseOrderStatusDTO = z.infer<typeof PurchaseOrderStatusEnumSchema>;
 export type PurchaseOrderSourceDTO = z.infer<typeof PurchaseOrderSourceEnumSchema>;
+export type PurchaseOrderCategoryDTO = z.infer<typeof PurchaseOrderCategoryEnumSchema>;
 export type PurchaseOrderChangeTypeDTO = z.infer<typeof PurchaseOrderChangeTypeEnumSchema>;
 export type PurchaseReceiptTypeDTO = z.infer<typeof PurchaseReceiptTypeEnumSchema>;

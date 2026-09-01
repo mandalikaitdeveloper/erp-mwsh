@@ -313,19 +313,27 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
       {
         title: "Purchase",
         icon: ShoppingCart,
-        perm: [PERMISSIONS.purchase.poRead],
+        perm: [
+          PERMISSIONS.purchase.fragranceRead,
+          PERMISSIONS.purchase.importRead,
+          PERMISSIONS.purchase.localRead,
+        ],
         items: [
           {
             title: "Purchase Draft",
-            url: "/purchase/draft",
             icon: FileEdit,
-            perm: PERMISSIONS.purchase.poRead,
+            perm: [PERMISSIONS.purchase.fragranceRead, PERMISSIONS.purchase.importRead, PERMISSIONS.purchase.localRead],
+            items: [
+              { title: "Fragrance", url: "/purchase/draft/fragrance", icon: FlaskConical, perm: PERMISSIONS.purchase.fragranceRead },
+              { title: "Import", url: "/purchase/draft/import", icon: TruckElectric, perm: PERMISSIONS.purchase.importRead },
+              { title: "Local", url: "/purchase/draft/local", icon: Store, perm: PERMISSIONS.purchase.localRead },
+            ],
           },
           {
             title: "Purchase Order",
             url: "/purchase/po",
             icon: ClipboardList,
-            perm: PERMISSIONS.purchase.poRead,
+            perm: [PERMISSIONS.purchase.fragranceRead, PERMISSIONS.purchase.importRead, PERMISSIONS.purchase.localRead],
           },
         ],
       },

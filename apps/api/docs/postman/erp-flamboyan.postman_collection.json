@@ -68,6 +68,16 @@
       "key": "rm_slug",
       "value": "",
       "type": "string"
+    },
+    {
+      "key": "month",
+      "value": "8",
+      "type": "string"
+    },
+    {
+      "key": "year",
+      "value": "2026",
+      "type": "string"
     }
   ],
   "item": [
@@ -5949,6 +5959,214 @@
                 }
               },
               "response": []
+            },
+            {
+              "name": "Candidates — Legacy Combined",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                      "pm.test(\"response contains candidate rows\", () => {",
+                      "  const body = pm.response.json();",
+                      "  pm.expect(body).to.have.property(\"data\");",
+                      "  pm.expect(body.data).to.be.an(\"array\");",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/po/candidates?month={{month}}&year={{year}}",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "app", "purchase", "po", "candidates"],
+                  "query": [
+                    { "key": "month", "value": "{{month}}" },
+                    { "key": "year", "value": "{{year}}" }
+                  ]
+                },
+                "description": "Retained legacy combined RM candidate list. Requires purchase:po:read."
+              },
+              "response": []
+            },
+            {
+              "name": "Candidates — Fragrance",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/po/candidates/fragrance?month=8&year=2026",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "app", "purchase", "po", "candidates", "fragrance"],
+                  "query": [
+                    { "key": "month", "value": "8" },
+                    { "key": "year", "value": "2026" }
+                  ]
+                },
+                "description": "Fragrance RM candidate bucket. Requires purchase:candidates:fragrance:read."
+              },
+              "response": []
+            },
+            {
+              "name": "Candidates — General Local",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/po/candidates/general/local?month=8&year=2026",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "app", "purchase", "po", "candidates", "general", "local"],
+                  "query": [
+                    { "key": "month", "value": "8" },
+                    { "key": "year", "value": "2026" }
+                  ]
+                },
+                "description": "General LOCAL RM candidate bucket. Requires purchase:candidates:general:read."
+              },
+              "response": []
+            },
+            {
+              "name": "Candidates — General Import",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/po/candidates/general/import?month=8&year=2026",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "app", "purchase", "po", "candidates", "general", "import"],
+                  "query": [
+                    { "key": "month", "value": "8" },
+                    { "key": "year", "value": "2026" }
+                  ]
+                },
+                "description": "General IMPORT RM candidate bucket. Requires purchase:candidates:general:read."
+              },
+              "response": []
+            },
+            {
+              "name": "Candidates — Legacy Supplier Compare",
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"status is 200\", () => pm.response.to.have.status(200));",
+                      "pm.test(\"response contains supplier comparison\", () => {",
+                      "  const body = pm.response.json();",
+                      "  pm.expect(body).to.have.property(\"data\");",
+                      "  pm.expect(body.data).to.have.property(\"suppliers\");",
+                      "});"
+                    ]
+                  }
+                }
+              ],
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/po/candidates/{{rm_slug}}/suppliers",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "app", "purchase", "po", "candidates", "{{rm_slug}}", "suppliers"]
+                },
+                "description": "Retained legacy supplier comparison for one RM. Requires purchase:po:read."
+              },
+              "response": []
+            },
+            {
+              "name": "Candidates — Fragrance Supplier Compare (Scoped)",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/po/candidates/fragrance/{{rm_slug}}/suppliers",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "app", "purchase", "po", "candidates", "fragrance", "{{rm_slug}}", "suppliers"]
+                },
+                "description": "Scoped fragrance supplier comparison. Requires purchase:candidates:fragrance:read; no purchase:po:read required. Out-of-scope classification returns a generic 403."
+              },
+              "response": []
+            },
+            {
+              "name": "Candidates — Add Fragrance to Draft (Scoped)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/po/candidates/fragrance/{{rm_slug}}/add-to-draft",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "app", "purchase", "po", "candidates", "fragrance", "{{rm_slug}}", "add-to-draft"]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"supplier_slug\": \"supplier-fragrance\",\n  \"qty\": 10,\n  \"unit_price\": 45000,\n  \"currency\": \"IDR\"\n}"
+                },
+                "description": "Scoped fragrance draft action. Requires purchase:candidates:fragrance:read + purchase:candidates:fragrance:create; no purchase:po:read/create required. Returns generic 403 for scope failures and 201 on success."
+              },
+              "response": [],
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"status is 201\", () => pm.response.to.have.status(201));"
+                    ]
+                  }
+                }
+              ]
             },
             {
               "name": "Open PO by RM",

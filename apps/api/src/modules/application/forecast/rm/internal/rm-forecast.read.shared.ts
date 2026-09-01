@@ -51,7 +51,14 @@ const fetchOpenPoQuantityMap = async (
                         WHEN pri.type = 'REVERSAL' THEN -pri.qty
                         ELSE 0
                     END
-                ), 0) AS net_received_qty
+                ), 0) AS net_received_qty,
+                COALESCE(SUM(
+                    CASE
+                        WHEN pri.type = 'RECEIPT' THEN pri.missing_qty
+                        WHEN pri.type = 'REVERSAL' THEN -pri.missing_qty
+                        ELSE 0
+                    END
+                ), 0) AS net_missing_qty
             FROM purchase_receipt_items pri
             JOIN scoped_items si ON si.id = pri.po_item_id
             GROUP BY pri.po_item_id
@@ -59,7 +66,8 @@ const fetchOpenPoQuantityMap = async (
         SELECT
             si.rm_id,
             COALESCE(SUM(GREATEST(
-                si.ordered_qty - si.cancelled_qty - COALESCE(rt.net_received_qty, 0),
+                si.ordered_qty - si.cancelled_qty - COALESCE(rt.net_received_qty, 0)
+                - COALESCE(rt.net_missing_qty, 0),
                 0
             )), 0) AS open_po_quantity
         FROM scoped_items si

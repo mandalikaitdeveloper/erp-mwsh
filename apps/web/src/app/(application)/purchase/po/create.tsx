@@ -1,9 +1,7 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { PurchaseOrderCreatePage } from "@/features/purchase/po/components";
-import { requirePermission } from "@/features/auth/require-permission";
-import { PERMISSIONS } from "@/shared/permissions";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
 export const Route = createFileRoute("/(application)/purchase/po/create")({
-    beforeLoad: ({ context }) => requirePermission(context.store, PERMISSIONS.purchase.poCreate),
-    component: PurchaseOrderCreatePage,
+    beforeLoad: () => {
+        throw redirect({ to: "/purchase/po" });
+    },
 });

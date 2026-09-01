@@ -1,9 +1,14 @@
 import { Prisma } from "@prisma/client";
 import prisma from "../../../config/prisma.js";
-import * as receiptService from "../../../modules/application/purchase/po/receipt/receipt.service.js";
+import * as receiptServiceModule from "../../../modules/application/purchase/po/receipt/receipt.service.js";
+import type { RequestUser } from "../../../types/index.js";
 
 export const RECEIPT_PREFIX = "PRCV-TST-";
 const FIXTURE_ACTOR = "purchase-receipt-fixture@test.local";
+const SYSTEM_ACTOR: RequestUser = { id: "test", role: "system", perms: [], email: FIXTURE_ACTOR, is_system: true };
+const receiptService = {
+  createReceipt: (slug: string, data: Parameters<typeof receiptServiceModule.createReceipt>[1], email: string) => receiptServiceModule.createReceipt(slug, data, email, SYSTEM_ACTOR),
+};
 
 export const currentTestPeriod = (): Date => {
   const now = new Date();

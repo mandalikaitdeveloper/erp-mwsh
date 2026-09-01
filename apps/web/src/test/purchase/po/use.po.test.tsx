@@ -324,4 +324,17 @@ describe("usePurchaseOrderTableState scope", () => {
         );
         expect(result.current.queryParams.status).toBe("DRAFT");
     });
+
+    test.each([
+        { po_month: 8 },
+        { po_year: 2026 },
+    ])("drops an incomplete PO period from outgoing query params", (searchValues) => {
+        const { result } = renderHook(
+            () => usePurchaseOrderTableState({ mode: "draft", searchValues, onPatch: vi.fn() }),
+            { wrapper },
+        );
+
+        expect(result.current.queryParams.po_month).toBeUndefined();
+        expect(result.current.queryParams.po_year).toBeUndefined();
+    });
 });

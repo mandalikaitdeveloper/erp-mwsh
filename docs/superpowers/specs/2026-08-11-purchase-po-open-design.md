@@ -253,9 +253,12 @@ For each PO line:
 
 ```text
 net_received_qty = sum(normal receipt qty) - sum(reversed receipt qty)
-effective_ordered_qty = ordered_qty - cancelled_qty
-open_qty = max(effective_ordered_qty - net_received_qty, 0)
+open_qty = max(ordered_qty - cancelled_qty - net_received_qty - net_missing_qty, 0)
 ```
+
+`net_missing_qty` is an internal receipt-history aggregation: `RECEIPT missing_qty`
+minus `REVERSAL missing_qty`. It participates in the server-side Open PO calculation
+but is not a separately public response field.
 
 Rules:
 
@@ -562,6 +565,10 @@ Clicking the Forecast RM Open PO value opens a drawer/dialog that calls `/purcha
 - ordered, received, cancelled, and open quantities;
 - UOM; and
 - link to Purchase PO detail.
+
+The endpoint's top-level quantity totals aggregate every eligible open line. Its returned
+`lines` detail remains capped at 500 operational rows, so those totals are not limited to
+the displayed detail rows.
 
 The aggregate remains visible to users with `forecast:rm:read`. Source-line drill-down requires `purchase:po:read`; without it, Forecast renders the value as non-interactive. The Purchase endpoint never accepts Forecast permission as a substitute.
 

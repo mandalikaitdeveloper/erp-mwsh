@@ -4,19 +4,23 @@ import { Button } from "@/components/ui/button";
 import { CURRENCY_SYMBOL, formatCurrencyAmount, formatIdr } from "@/lib/utils";
 import { PurchaseOrderStatusBadge } from "./po-status-badge";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+import { usePermissions } from "@/features/auth/use.permissions";
+import { poPermission } from "../po-permissions";
 
 export function PurchaseOrderListCard({ po }: { po: ResponsePurchaseOrderDTO }) {
+    const { has } = usePermissions();
+    const canRead = has(poPermission(po.category, "read"));
     return (
         <article className="rounded-md border border-border bg-card p-4 shadow-none">
             <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                    <Link
+                    {canRead ? <Link
                         to="/purchase/po/$slug"
                         params={{ slug: po.slug }}
                         className="font-mono text-sm font-bold text-info hover:underline"
                     >
                         {po.po_number ?? "Draft"}
-                    </Link>
+                    </Link> : null}
                     <span className="rounded-full border border-border bg-muted px-2 py-0.5 text-[9px] font-black uppercase text-muted-foreground">
                         {CURRENCY_SYMBOL[po.currency]}
                     </span>
@@ -55,7 +59,7 @@ export function PurchaseOrderListCard({ po }: { po: ResponsePurchaseOrderDTO }) 
                         </span>
                     )}
                 </div>
-                <Link to="/purchase/po/$slug" params={{ slug: po.slug }}>
+                {canRead ? <Link to="/purchase/po/$slug" params={{ slug: po.slug }}>
                     <Button
                         variant="outline"
                         size="sm"
@@ -63,7 +67,7 @@ export function PurchaseOrderListCard({ po }: { po: ResponsePurchaseOrderDTO }) 
                     >
                         <Eye className="h-3.5 w-3.5 mr-1" /> Detail
                     </Button>
-                </Link>
+                </Link> : null}
             </div>
         </article>
     );

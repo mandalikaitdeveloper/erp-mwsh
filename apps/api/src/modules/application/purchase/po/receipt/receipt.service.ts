@@ -15,6 +15,9 @@ import type {
   RequestPurchaseReceiptDTO,
   ResponsePurchaseReceiptDTO,
 } from "./receipt.schema.js";
+import type { RequestUser } from "../../../../../types/index.js";
+import { assertPurchaseOrderPermission } from "../po.service.js";
+
 
 type CreateReceiptItemInput = {
   po_item_slug: string;
@@ -50,6 +53,8 @@ type LockedPoRow = {
   slug: string;
   status: PurchaseOrderStatus;
   version: number;
+  supplier_source: "LOCAL" | "IMPORT";
+  supplier_is_fragrance: boolean;
 };
 
 type LockedStockRow = {
@@ -91,6 +96,7 @@ type PostReceiptTransaction = (
   receiptPeriod: Date,
   data: CreateReceiptInput,
   actorEmail: string,
+  actor: RequestUser,
 ) => Promise<ResponsePurchaseReceiptDTO>;
 
 const hashReceiptRequest = (
@@ -249,17 +255,24 @@ const postReceiptTransaction: PostReceiptTransaction = async (
   receiptPeriod,
   data,
   actorEmail,
+  actor,
 ) => {
   const [lockedPo] = await tx.$queryRaw<LockedPoRow[]>`
-    SELECT id, slug, status, version
-    FROM purchase_orders
-    WHERE id = ${poId}
-    FOR UPDATE
+    SELECT po.id, po.slug, po.status, po.version,
+      supplier.source AS supplier_source, supplier.is_fragrance AS supplier_is_fragrance
+    FROM purchase_orders po
+    JOIN suppliers supplier ON supplier.id = po.supplier_id
+    WHERE po.id = ${poId}
+    FOR UPDATE OF po, supplier
   `;
 
   if (!lockedPo) {
     throw new NotFoundError("PO tidak ditemukan", "PURCHASE_PO_NOT_FOUND");
   }
+  assertPurchaseOrderPermission(actor, {
+    source: lockedPo.supplier_source,
+    is_fragrance: lockedPo.supplier_is_fragrance,
+  }, "receive");
 
   const exactRetry = await resolveExistingReceipt(
     tx,
@@ -717,6 +730,7 @@ export const createReceipt = async (
   poSlug: string,
   data: CreateReceiptInput,
   actorEmail: string,
+  actor: RequestUser,
 ): Promise<ResponsePurchaseReceiptDTO> => {
   const poIdentity = await prisma.purchaseOrder.findUnique({
     where: { slug: poSlug },
@@ -728,14 +742,6 @@ export const createReceipt = async (
 
   const poId = poIdentity.id;
   const requestHash = hashReceiptRequest(poSlug, data);
-  const existing = await resolveExistingReceipt(
-    prisma,
-    poId,
-    data.idempotency_key,
-    requestHash,
-  );
-  if (existing) return existing;
-
   const receiptDate = new Date(data.receipt_date);
   const receiptPeriod = periodStartUtc(receiptDate);
   assertWithinCorrectionWindow(receiptPeriod);
@@ -750,6 +756,7 @@ export const createReceipt = async (
       receiptPeriod,
       data,
       actorEmail,
+      actor,
     ),
     {
       isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted,
@@ -798,6 +805,7 @@ const postReversalTransaction = async (
   requestHash: string,
   data: ReverseReceiptInput,
   actorEmail: string,
+  actor: RequestUser,
 ): Promise<ResponsePurchaseReceiptDTO> => {
   const poId = reversalTarget.receipt.po_id;
   const warehouseId = reversalTarget.receipt.warehouse_id;
@@ -807,14 +815,20 @@ const postReversalTransaction = async (
   const reversalPeriod = currentPeriodMonth();
 
   const [lockedPo] = await tx.$queryRaw<LockedPoRow[]>`
-    SELECT id, slug, status, version
-    FROM purchase_orders
-    WHERE id = ${poId}
-    FOR UPDATE
+    SELECT po.id, po.slug, po.status, po.version,
+      supplier.source AS supplier_source, supplier.is_fragrance AS supplier_is_fragrance
+    FROM purchase_orders po
+    JOIN suppliers supplier ON supplier.id = po.supplier_id
+    WHERE po.id = ${poId}
+    FOR UPDATE OF po, supplier
   `;
   if (!lockedPo) {
     throw new NotFoundError("PO tidak ditemukan", "PURCHASE_PO_NOT_FOUND");
   }
+  assertPurchaseOrderPermission(actor, {
+    source: lockedPo.supplier_source,
+    is_fragrance: lockedPo.supplier_is_fragrance,
+  }, "reverse");
 
   const exactRetry = await resolveExistingReceipt(
     tx,
@@ -1126,6 +1140,7 @@ export const reverseReceipt = async (
   receiptSlug: string,
   data: ReverseReceiptInput,
   actorEmail: string,
+  actor: RequestUser,
 ): Promise<ResponsePurchaseReceiptDTO> => {
   const reversalTarget = await prisma.purchaseReceiptItem.findFirst({
     where: {
@@ -1145,14 +1160,6 @@ export const reverseReceipt = async (
     );
   }
   const requestHash = hashReversalRequest(receiptSlug, data);
-  const existing = await resolveExistingReceipt(
-    prisma,
-    reversalTarget.receipt.po_id,
-    data.idempotency_key,
-    requestHash,
-  );
-  if (existing) return existing;
-
   return prisma.$transaction(
     (tx) => postReversalTransaction(
       tx,
@@ -1161,6 +1168,7 @@ export const reverseReceipt = async (
       requestHash,
       data,
       actorEmail,
+      actor,
     ),
     {
       isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted,
