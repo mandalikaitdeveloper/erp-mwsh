@@ -43,6 +43,7 @@ const po: ResponsePurchaseOrderDTO = {
     slug: "po-a",
     po_number: "PO-202608-0001",
     supplier: { slug: "sup-a", code: "SUP-A", name: "Supplier A" },
+    category: "LOCAL",
     source: "MANUAL",
     status: "PARTIALLY_RECEIVED",
     currency: "IDR",
@@ -137,7 +138,7 @@ describe("ReceiptDialog", () => {
         createReceiptMock.mockReset();
         warehouseListMock.mockReset();
         heldPermissions.clear();
-        heldPermissions.add("purchase:receipt:create");
+        heldPermissions.add("purchase:po:local:receive");
         heldPermissions.add("warehouse:read");
         warehouseListMock.mockResolvedValue({
             items: [{

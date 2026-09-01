@@ -8,12 +8,13 @@ import type { PermissionKey } from "@/shared/permissions";
 import type { ResponsePurchaseRmCandidateDTO } from "@erp/shared/purchase/po/candidates.schema";
 import type { ResponsePurchaseRmCandidateBucketDTO } from "@erp/shared/purchase/po/candidates/bucket.schema";
 import { RmSupplierCompareDialog } from "./rm-supplier-compare-dialog";
+import type { PurchaseOrderCategory } from "../../po-permissions";
 
 export type RmCandidateRow = ResponsePurchaseRmCandidateDTO &
     Partial<Pick<ResponsePurchaseRmCandidateBucketDTO, "supplier_slug" | "supplier_name" | "source">>;
 
 export type RmCandidatesListProps = {
-    scope?: "general" | "fragrance";
+    scope?: PurchaseOrderCategory;
     title: string;
     subtitle: string;
     data: RmCandidateRow[] | undefined;
@@ -26,7 +27,7 @@ export type RmCandidatesListProps = {
 };
 
 export function RmCandidatesList({
-    scope = "general",
+    scope = "LOCAL",
     title,
     subtitle,
     data,

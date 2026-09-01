@@ -3,8 +3,20 @@ import type {
   QueryPurchaseRmCandidateDTO,
   ResponsePurchaseRmCandidateBucketDTO,
 } from "./general-local.schema.js";
+import prisma from "../../../../../../config/prisma.js";
+import { listSuppliersForRmWithClient } from "../../suppliers/suppliers.service.js";
+import type { ResponsePurchaseRmSupplierCompareDTO } from "../../suppliers/suppliers.schema.js";
+import { addCandidateToDraft } from "../candidate-draft.service.js";
+import type { RequestPurchaseRmCandidateDraftActionDTO } from "../fragrance/fragrance.schema.js";
+import type { RequestUser } from "../../../../../../types/index.js";
 
 export const listGeneralLocalCandidates = (
   query: QueryPurchaseRmCandidateDTO,
 ): Promise<ResponsePurchaseRmCandidateBucketDTO[]> =>
   listCandidatesForSupplierWhere(query, { is_fragrance: false, source: "LOCAL" });
+
+export const listGeneralLocalSuppliers = (rmSlug: string): Promise<ResponsePurchaseRmSupplierCompareDTO> =>
+  listSuppliersForRmWithClient(prisma, rmSlug, { is_fragrance: false, source: "LOCAL" });
+
+export const addGeneralLocalCandidateToDraft = (rmSlug: string, body: RequestPurchaseRmCandidateDraftActionDTO, actorEmail: string, actor: RequestUser) =>
+  addCandidateToDraft(rmSlug, body, actorEmail, actor, { is_fragrance: false, source: "LOCAL" });

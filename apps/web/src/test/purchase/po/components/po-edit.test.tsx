@@ -18,6 +18,7 @@ vi.mock("@tanstack/react-router", () => ({
     useNavigate: () => vi.fn(),
     useParams: () => ({ slug: "po-a" }),
 }));
+vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has: () => true }) }));
 
 import { PurchaseOrderEditPage } from "@/features/purchase/po/components/po-edit";
 
@@ -25,6 +26,7 @@ const po = (status: ResponsePurchaseOrderDTO["status"]): ResponsePurchaseOrderDT
     slug: "po-a",
     po_number: "PO-202608-0001",
     supplier: { slug: "sup-a", code: "SUP-A", name: "Supplier A" },
+    category: "LOCAL",
     source: "MANUAL",
     status,
     currency: "IDR",
@@ -75,5 +77,6 @@ describe("PurchaseOrderEditPage", () => {
         render(<PurchaseOrderEditPage />);
 
         expect(screen.getByTestId("po-editor")).toBeDefined();
+        expect(screen.getByRole("link", { name: /kembali ke daftar/i }).getAttribute("href")).toBe("/purchase/draft/local");
     });
 });

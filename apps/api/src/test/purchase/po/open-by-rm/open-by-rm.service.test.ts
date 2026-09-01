@@ -3,9 +3,11 @@ import { Prisma } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
 import { getOpenByRm } from "../../../../modules/application/purchase/po/open-by-rm/open-by-rm.service.js";
 import type { ResponsePurchaseOrderOpenByRmDTO } from "@erp/shared/purchase/po/open-by-rm.schema";
+import type { RequestUser } from "../../../../types/index.js";
 
 const PREFIX = "PLN3-";
 const ACTOR = "po-open@test.local";
+const SYSTEM_ACTOR: RequestUser = { id: "test", role: "system", perms: [], email: ACTOR, is_system: true };
 
 const openPoLine = (
     partial: Partial<ResponsePurchaseOrderOpenByRmDTO["lines"][number]>,
@@ -442,7 +444,7 @@ describe("Purchase Open PO by RM", () => {
             },
         });
 
-        const result = await getOpenByRm("rm-plan3-open");
+        const result = await getOpenByRm("rm-plan3-open", SYSTEM_ACTOR);
 
         expect(result.lines).toHaveLength(500);
         expect(result.lines.map((line) => line.po_slug)).not.toContain(tailPo.slug);
@@ -457,7 +459,7 @@ describe("Purchase Open PO by RM", () => {
     test("aggregates active open PO lines for one RM with source-line breakdown", async () => {
         await seedOpenPoState();
 
-        const result = await getOpenByRm("rm-plan3-open");
+        const result = await getOpenByRm("rm-plan3-open", SYSTEM_ACTOR);
 
         expect(result).toEqual({
             rm: { slug: "rm-plan3-open", code: `${PREFIX}${tag}`, name: "RM Plan 3", uom: "L" },
@@ -497,7 +499,7 @@ describe("Purchase Open PO by RM", () => {
     test("excludes DRAFT, RECEIVED, and CANCELLED POs and clamps over-receipt open to zero", async () => {
         await seedOpenPoState();
 
-        const result = await getOpenByRm("rm-plan3-open");
+        const result = await getOpenByRm("rm-plan3-open", SYSTEM_ACTOR);
 
         const slugs = result.lines.map((line) => line.po_slug);
         expect(slugs).not.toContain("po-plan3-draft");
@@ -519,7 +521,7 @@ describe("Purchase Open PO by RM", () => {
         );
         expect(net).toBe(25);
 
-        const result = await getOpenByRm("rm-plan3-open");
+        const result = await getOpenByRm("rm-plan3-open", SYSTEM_ACTOR);
         const lineA = result.lines.find((line) => line.po_slug === "po-202607-0001");
         expect(lineA?.net_received_qty).toBe(25);
         expect(lineA?.open_qty).toBe(65);
@@ -528,7 +530,7 @@ describe("Purchase Open PO by RM", () => {
     test("nets recorded missing quantity out of open quantity", async () => {
         await seedOpenPoState({ withMissingCoverage: true });
 
-        const result = await getOpenByRm("rm-plan3-open");
+        const result = await getOpenByRm("rm-plan3-open", SYSTEM_ACTOR);
 
         // A line fully covered by received + missing disappears from results.
         expect(result.lines.map((line) => line.po_slug)).not.toContain(
@@ -548,7 +550,7 @@ describe("Purchase Open PO by RM", () => {
     });
 
     test("returns 404 for an unknown RM", async () => {
-        await expect(getOpenByRm("rm-plan3-missing")).rejects.toMatchObject({
+        await expect(getOpenByRm("rm-plan3-missing", SYSTEM_ACTOR)).rejects.toMatchObject({
             statusCode: 404,
         });
     });
@@ -560,7 +562,7 @@ describe("Purchase Open PO by RM", () => {
             data: { po_number: null },
         });
 
-        await expect(getOpenByRm("rm-plan3-open")).rejects.toThrow(
+        await expect(getOpenByRm("rm-plan3-open", SYSTEM_ACTOR)).rejects.toThrow(
             "PO aktif tanpa nomor PO",
         );
     });

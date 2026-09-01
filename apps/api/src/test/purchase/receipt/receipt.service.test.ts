@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
-import * as receiptService from "../../../modules/application/purchase/po/receipt/receipt.service.js";
-import { detail as purchaseOrderDetail } from "../../../modules/application/purchase/po/po.service.js";
+import * as receiptServiceModule from "../../../modules/application/purchase/po/receipt/receipt.service.js";
+import { detail as purchaseOrderDetailService } from "../../../modules/application/purchase/po/po.service.js";
 import {
   cleanupReceiptFixtures,
   currentTestPeriod,
@@ -10,8 +10,16 @@ import {
   seedReceivedPo,
   seedSecondPoForSameStock,
 } from "./receipt.fixtures.js";
+import type { RequestUser } from "../../../types/index.js";
 
 const ACTOR = "purchase-receipt-service@test.local";
+const SYSTEM_ACTOR: RequestUser = { id: "test", role: "system", perms: [], email: ACTOR, is_system: true };
+const receiptService = {
+  ...receiptServiceModule,
+  createReceipt: (slug: string, data: Parameters<typeof receiptServiceModule.createReceipt>[1], email: string, actor: RequestUser = SYSTEM_ACTOR) => receiptServiceModule.createReceipt(slug, data, email, actor),
+  reverseReceipt: (slug: string, data: Parameters<typeof receiptServiceModule.reverseReceipt>[1], email: string, actor: RequestUser = SYSTEM_ACTOR) => receiptServiceModule.reverseReceipt(slug, data, email, actor),
+};
+const purchaseOrderDetail = (slug: string) => purchaseOrderDetailService(slug, SYSTEM_ACTOR);
 
 afterEach(cleanupReceiptFixtures);
 

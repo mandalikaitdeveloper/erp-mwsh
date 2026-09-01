@@ -34,12 +34,12 @@ const clean = async () => {
   await prisma.supplier.deleteMany({ where: { slug: { startsWith: prefix } } });
 };
 beforeAll(async () => {
-  fragranceToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:candidates:fragrance:read"], is_system: false, email: actor });
-  generalToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:candidates:general:read"], is_system: false, email: actor });
+  fragranceToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:fragrance:read"], is_system: false, email: actor });
+  generalToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:local:read", "purchase:po:import:read"], is_system: false, email: actor });
   emptyToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: [], is_system: false, email: actor });
-  fragranceCreateToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:candidates:fragrance:read", "purchase:candidates:fragrance:create"], is_system: false, email: actor });
+  fragranceCreateToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:fragrance:read", "purchase:po:fragrance:write"], is_system: false, email: actor });
   fragranceReadOnlyToken = fragranceToken;
-  fragranceCreateOnlyToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:candidates:fragrance:create"], is_system: false, email: actor });
+  fragranceCreateOnlyToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:fragrance:write"], is_system: false, email: actor });
 });
 
 describe("fragrance candidate scoped workflow", () => {
@@ -56,7 +56,7 @@ describe("fragrance candidate scoped workflow", () => {
     body: JSON.stringify(requestBody),
   });
 
-  test("two-key fragrance token compares suppliers without purchase:po:read", async () => {
+  test("fragrance token compares suppliers without a Local or Import read grant", async () => {
     const response = await app.request(comparePath(fragranceRm), { headers: auth(fragranceCreateToken) });
     expect(response.status).toBe(200);
     expect(SupplierEnvelopeSchema.parse(await response.json()).data.rm_slug).toBe(fragranceRm);
@@ -68,7 +68,7 @@ describe("fragrance candidate scoped workflow", () => {
     expect((await app.request(comparePath(fragranceRm), { headers: auth(fragranceCreateOnlyToken) })).status).toBe(403);
   });
 
-  test("add-to-draft creates then merges into one fragrance draft without purchase:po:read", async () => {
+  test("add-to-draft creates then merges into one fragrance draft with exact category grants", async () => {
     const created = await add(fragranceRm, body(fragranceSupplier, 2));
     expect(created.status).toBe(201);
     const first = PoEnvelopeSchema.parse(await created.json()).data;
@@ -124,10 +124,10 @@ describe("fragrance candidate scoped workflow", () => {
   });
 
   test("add-to-draft rejects general RM, general supplier, and missing create permission", async () => {
-    for (const [rmSlug, supplierSlug, token] of [
-      [generalRm, generalSupplier, fragranceCreateToken],
-      [fragranceRm, generalSupplier, fragranceCreateToken],
-      [fragranceRm, fragranceSupplier, fragranceReadOnlyToken],
+    for (const [rmSlug, supplierSlug, token, message] of [
+      [generalRm, generalSupplier, fragranceCreateToken, "Candidate access is not permitted"],
+      [fragranceRm, generalSupplier, fragranceCreateToken, forbiddenMessage],
+      [fragranceRm, fragranceSupplier, fragranceReadOnlyToken, null],
     ] as const) {
       const response = await app.request(addPath(rmSlug), {
         method: "POST",
@@ -135,9 +135,7 @@ describe("fragrance candidate scoped workflow", () => {
         body: JSON.stringify(body(supplierSlug)),
       });
       expect(response.status).toBe(403);
-      if (token === fragranceCreateToken) {
-        expect((await response.json()).message).toBe(forbiddenMessage);
-      }
+      if (message) expect((await response.json()).message).toBe(message);
     }
   });
 
@@ -153,7 +151,7 @@ describe("fragrance candidate scoped workflow", () => {
     expect(nonStrict.status).toBe(400);
   });
 
-  test("add-to-draft rejects a crafted mixed draft", async () => {
+  test("add-to-draft authorizes the selected Supplier even when a draft has mixed RM history", async () => {
     const fragranceSupplierRow = await prisma.supplier.findUniqueOrThrow({ where: { slug: fragranceSupplier } });
     const generalRmRow = await prisma.rawMaterial.findUniqueOrThrow({ where: { slug: generalRm } });
     await prisma.purchaseOrder.create({
@@ -170,8 +168,7 @@ describe("fragrance candidate scoped workflow", () => {
       headers: { ...auth(fragranceCreateToken), "Content-Type": "application/json" },
       body: JSON.stringify(body(fragranceSupplier)),
     });
-    expect(response.status).toBe(403);
-    expect((await response.json()).message).toBe(forbiddenMessage);
+    expect(response.status).toBe(422);
   });
 });
 beforeEach(async () => {
@@ -230,5 +227,15 @@ describe("candidate bucket permissions", () => {
     expect((await app.request("/api/app/purchase/po/candidates/fragrance", { headers: auth(emptyToken) })).status).toBe(403);
     expect((await app.request("/api/app/purchase/po/candidates/fragrance", { headers: auth(generalToken) })).status).toBe(403);
     expect((await app.request("/api/app/purchase/po/candidates/general/local", { headers: auth(fragranceToken) })).status).toBe(403);
+  });
+  test("each category read key is isolated from both other candidate buckets", async () => {
+    const localToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:local:read"], is_system: false, email: actor });
+    const importToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:import:read"], is_system: false, email: actor });
+    expect((await app.request("/api/app/purchase/po/candidates/general/local", { headers: auth(localToken) })).status).toBe(200);
+    expect((await app.request("/api/app/purchase/po/candidates/general/import", { headers: auth(localToken) })).status).toBe(403);
+    expect((await app.request("/api/app/purchase/po/candidates/fragrance", { headers: auth(localToken) })).status).toBe(403);
+    expect((await app.request("/api/app/purchase/po/candidates/general/import", { headers: auth(importToken) })).status).toBe(200);
+    expect((await app.request("/api/app/purchase/po/candidates/general/local", { headers: auth(importToken) })).status).toBe(403);
+    expect((await app.request("/api/app/purchase/po/candidates/fragrance", { headers: auth(importToken) })).status).toBe(403);
   });
 });

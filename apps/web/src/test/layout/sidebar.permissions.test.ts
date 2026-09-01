@@ -271,44 +271,56 @@ it("shows inventory + FG list but not stock monitoring for an inventory:fg:read-
         for (const url of oldUrls) expect(urls).not.toContain(url);
     });
 
-    it("shows Purchase navigation only for a purchase:po:read holder", () => {
+    it("shows Purchase navigation for a category read holder", () => {
         const denied = titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, canFrom([])));
         expect(denied.has("Purchase")).toBe(false);
         expect(denied.has("Purchase Order")).toBe(false);
 
-        const granted = titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.purchase.poRead])));
+        const granted = titlesOf(filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.purchase.localRead])));
         expect(granted.has("Purchase")).toBe(true);
         expect(granted.has("Purchase Order")).toBe(true);
     });
 
-    it("shows only fragrance candidates for a fragrance-read-only purchaser", () => {
-        const titles = titlesOf(filterSidebarGroups(
-            SIDEBAR_GROUPS,
-            canFrom([PERMISSIONS.purchase.candidatesFragranceRead]),
-        ));
+    it("configures Purchase Draft as exactly three category-scoped children", () => {
+        const purchase = SIDEBAR_GROUPS.flatMap((group) => group.items).find((item) => item.title === "Purchase");
+        const drafts = purchase?.items?.find((item) => item.title === "Purchase Draft");
 
-        expect(titles.has("Purchase")).toBe(true);
-        expect(titles.has("RM Perlu Diorder")).toBe(true);
-        expect(titles.has("Fragrance")).toBe(true);
-        expect(titles.has("General Local")).toBe(false);
-        expect(titles.has("General Import")).toBe(false);
-        expect(titles.has("Purchase Draft")).toBe(false);
-        expect(titles.has("Purchase Order")).toBe(false);
+        expect(drafts?.url).toBeUndefined();
+        expect(drafts?.items).toEqual([
+            expect.objectContaining({ title: "Fragrance", url: "/purchase/draft/fragrance", perm: PERMISSIONS.purchase.fragranceRead }),
+            expect.objectContaining({ title: "Import", url: "/purchase/draft/import", perm: PERMISSIONS.purchase.importRead }),
+            expect.objectContaining({ title: "Local", url: "/purchase/draft/local", perm: PERMISSIONS.purchase.localRead }),
+        ]);
     });
 
-    it("shows only general candidate lists for a general-read-only purchaser", () => {
+    it("shows only the fragrance Draft child and no standalone candidate group", () => {
         const titles = titlesOf(filterSidebarGroups(
             SIDEBAR_GROUPS,
-            canFrom([PERMISSIONS.purchase.candidatesGeneralRead]),
+            canFrom([PERMISSIONS.purchase.fragranceRead]),
         ));
 
         expect(titles.has("Purchase")).toBe(true);
-        expect(titles.has("RM Perlu Diorder")).toBe(true);
-        expect(titles.has("General Local")).toBe(true);
-        expect(titles.has("General Import")).toBe(true);
+        expect(titles.has("RM Perlu Diorder")).toBe(false);
+        expect(titles.has("Fragrance")).toBe(true);
+        expect(titles.has("Local")).toBe(false);
+        expect(titles.has("Import")).toBe(false);
+        expect(titles.has("Purchase Draft")).toBe(true);
+        expect(titles.has("Purchase Order")).toBe(true);
+    });
+
+    it("shows only the local Draft child and no standalone candidate group", () => {
+        const titles = titlesOf(filterSidebarGroups(
+            SIDEBAR_GROUPS,
+            canFrom([PERMISSIONS.purchase.localRead]),
+        ));
+
+        expect(titles.has("Purchase")).toBe(true);
+        expect(titles.has("RM Perlu Diorder")).toBe(false);
+        expect(titles.has("Local")).toBe(true);
+        expect(titles.has("Import")).toBe(false);
         expect(titles.has("Fragrance")).toBe(false);
-        expect(titles.has("Purchase Draft")).toBe(false);
-        expect(titles.has("Purchase Order")).toBe(false);
+        expect(titles.has("Purchase Draft")).toBe(true);
+        expect(titles.has("Purchase Order")).toBe(true);
     });
 
     it("hides Purchase navigation for a forecast-only user", () => {

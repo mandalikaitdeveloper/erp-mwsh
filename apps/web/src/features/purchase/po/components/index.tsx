@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { useSearch } from "@tanstack/react-router";
+import { useNavigate, useSearch } from "@tanstack/react-router";
 import { Plus, AlertTriangle, FileText } from "lucide-react";
 import { usePageTitle } from "@/components/providers/page-title";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
@@ -7,18 +7,17 @@ import { Button } from "@/components/ui/button";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
 import { usePurchaseOrderQuery, usePurchaseOrderTableState } from "../use.po";
 import { usePermissions } from "@/features/auth/use.permissions";
-import { PERMISSIONS } from "@/shared/permissions";
 import { PurchaseOrderStatusBadge } from "./po-status-badge";
 import { PurchaseOrderListTable } from "./po-list-table";
 import { PurchaseOrderListCard } from "./po-list-card";
 import { PurchaseOrderFilters } from "./po-filters";
 import { PurchaseOrderDrawerButton } from "./form/po-editor-drawer";
-import { RmOrderCandidatesCard } from "../candidates/components/candidates-card";
+import { PurchaseOrderCandidatesCard } from "../candidates/components/candidates-card";
 import type { PurchaseOrderListMode } from "../use.po";
 import type { QueryPurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+import { poPermission, purchaseOrderDraftRoute, type PurchaseOrderCategory } from "../po-permissions";
 
-export { PurchaseOrderCreatePage } from "./po-create";
 export { PurchaseOrderDetailPage } from "./po-detail-page";
 export { PurchaseOrderEditPage } from "./po-edit";
 
@@ -80,9 +79,11 @@ export function PurchaseOrderListSkeleton() {
 
 export function PurchaseOrderListPage({
     mode,
+    category,
     onPatchSearch,
 }: {
     mode: PurchaseOrderListMode;
+    category?: PurchaseOrderCategory;
     onPatchSearch: (next: Partial<QueryPurchaseOrderDTO>) => void;
 }) {
     const copy = LIST_COPY[mode];
@@ -95,7 +96,8 @@ export function PurchaseOrderListPage({
     });
     const { data, meta, isLoading, isError, refetch } = usePurchaseOrderQuery(table.queryParams);
     const { has } = usePermissions();
-    const canCreate = has(PERMISSIONS.purchase.poCreate) && mode === "draft";
+    const navigate = useNavigate();
+    const canCreate = mode === "draft" && category !== undefined && has(poPermission(category, "write"));
     const [createOpen, setCreateOpen] = useState(false);
 
     const rows = useMemo(() => (data ?? []) as ResponsePurchaseOrderDTO[], [data]);
@@ -113,14 +115,21 @@ export function PurchaseOrderListPage({
                     </p>
                 </div>
                 {canCreate && (
-                    <PurchaseOrderDrawerButton open={createOpen} onOpenChange={setCreateOpen}>
+                    <PurchaseOrderDrawerButton
+                        open={createOpen}
+                        onOpenChange={setCreateOpen}
+                        category={category}
+                        onSaved={(po) => void navigate({ to: purchaseOrderDraftRoute[po.category] })}
+                    >
                         <Plus className="mr-1.5 h-4 w-4" aria-hidden />
-                        Buat PO
+                        Buat Draft
                     </PurchaseOrderDrawerButton>
                 )}
             </div>
 
-            {mode === "draft" && <RmOrderCandidatesCard />}
+            {mode === "draft" && category !== undefined && (
+                <PurchaseOrderCandidatesCard category={category} />
+            )}
 
             <Card className="rounded-md border-border shadow-none">
                 <CardHeader className="space-y-4 p-4 md:p-6">

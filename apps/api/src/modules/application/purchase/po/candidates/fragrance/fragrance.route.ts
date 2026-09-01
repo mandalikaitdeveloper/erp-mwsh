@@ -16,20 +16,19 @@ import {
 const fragranceCandidatesRoute = new Hono<{ Variables: { user: RequestUser } }>();
 fragranceCandidatesRoute.get(
   "/",
-  requirePerm("purchase:candidates:fragrance:read"),
+  requirePerm("purchase:po:fragrance:read"),
   validate("query", QueryPurchaseRmCandidateSchema, 400),
   listFragranceCandidatesHandler,
 );
 fragranceCandidatesRoute.get(
   "/:rm_slug/suppliers",
-  requirePerm("purchase:candidates:fragrance:read"),
+  requirePerm("purchase:po:fragrance:read"),
   validate("param", ParamPurchaseRmSupplierCompareSchema, 400),
   listFragranceSuppliersHandler,
 );
 fragranceCandidatesRoute.post(
   "/:rm_slug/add-to-draft",
-  requirePerm("purchase:candidates:fragrance:read"),
-  requirePerm("purchase:candidates:fragrance:create"),
+  requirePerm("purchase:po:fragrance:write"),
   validate("param", ParamPurchaseRmSupplierCompareSchema, 400),
   validate("json", RequestPurchaseRmCandidateDraftActionSchema, 400),
   addFragranceCandidateToDraftHandler,

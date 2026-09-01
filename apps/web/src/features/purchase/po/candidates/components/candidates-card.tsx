@@ -1,10 +1,21 @@
-import { PERMISSIONS } from "@/shared/permissions";
-import { useRmCandidates } from "../use.candidates";
+import { useQuery } from "@tanstack/react-query";
+import { candidatesQueries } from "../candidates.queries";
 import { RmCandidatesList } from "./candidates-list";
+import { poPermission, type PurchaseOrderCategory } from "../../po-permissions";
 
-export function RmOrderCandidatesCard() {
+const config: Record<PurchaseOrderCategory, {
+    query: typeof candidatesQueries.fragrance;
+}> = {
+    FRAGRANCE: { query: candidatesQueries.fragrance },
+    IMPORT: { query: candidatesQueries.generalImport },
+    LOCAL: { query: candidatesQueries.generalLocal },
+};
+
+export function PurchaseOrderCandidatesCard({ category }: { category: PurchaseOrderCategory }) {
     const now = new Date();
-    const { data, isLoading, isError, refetch } = useRmCandidates(now.getMonth() + 1, now.getFullYear());
+    const item = config[category];
+    const query = useQuery(item.query({ month: now.getMonth() + 1, year: now.getFullYear() }));
+    const readPermission = poPermission(category, "read");
 
-    return <RmCandidatesList title="RM Perlu Diorder Bulan Ini" subtitle="RM dengan Work Order disetujui periode berjalan." data={data} isLoading={isLoading} isError={isError} refetch={refetch} readPerm={PERMISSIONS.purchase.poRead} createPerm={PERMISSIONS.purchase.poCreate} detailPerm={PERMISSIONS.purchase.poRead} />;
+    return <RmCandidatesList scope={category} title="Kandidat RM Work Order" subtitle="RM dengan Work Order disetujui periode berjalan yang dapat ditambahkan ke Draft kategori ini." data={query.data} isLoading={query.isLoading} isError={query.isError} refetch={query.refetch} readPerm={readPermission} createPerm={poPermission(category, "write")} detailPerm={readPermission} />;
 }

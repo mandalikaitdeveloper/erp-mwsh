@@ -11,13 +11,15 @@ import type {
 } from "./receipt.service.js";
 import * as receiptService from "./receipt.service.js";
 
-export const createReceiptHandler = async (c: Context) => {
+type PurchaseContext = Context<{ Variables: { user: RequestUser } }>;
+
+export const createReceiptHandler = async (c: PurchaseContext) => {
   const { slug: poSlug } = getValidated<
     Pick<ParamPurchaseOrderDTO, "slug">
   >(c, "param");
   const body = getValidated<CreateReceiptInput>(c, "json");
-  const actorEmail = (c.get("user") as RequestUser).email;
-  const data = await receiptService.createReceipt(poSlug, body, actorEmail);
+  const actor = c.get("user");
+  const data = await receiptService.createReceipt(poSlug, body, actor.email, actor);
 
   await logActivity(
     c,
@@ -27,16 +29,17 @@ export const createReceiptHandler = async (c: Context) => {
   return sendSuccess(c, data, 201);
 };
 
-export const reverseReceiptHandler = async (c: Context) => {
+export const reverseReceiptHandler = async (c: PurchaseContext) => {
   const { receipt_slug } = getValidated<
     Pick<ParamPurchaseReceiptDTO, "receipt_slug">
   >(c, "param");
   const body = getValidated<ReverseReceiptInput>(c, "json");
-  const actorEmail = (c.get("user") as RequestUser).email;
+  const actor = c.get("user");
   const data = await receiptService.reverseReceipt(
     receipt_slug,
     body,
-    actorEmail,
+    actor.email,
+    actor,
   );
 
   await logActivity(

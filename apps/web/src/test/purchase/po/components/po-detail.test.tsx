@@ -49,6 +49,7 @@ const po: ResponsePurchaseOrderDTO = {
     slug: "po-a",
     po_number: "PO-202608-0001",
     supplier: { slug: "sup-a", code: "SUP-A", name: "Supplier A" },
+    category: "LOCAL",
     source: "MANUAL" as const,
     status: "PARTIALLY_RECEIVED" as const,
     currency: "IDR" as const,
@@ -135,10 +136,10 @@ function wrapper({ children }: { children: ReactNode }) {
 describe("PurchaseOrderDetail", () => {
     beforeEach(() => {
         heldPermissions.clear();
-        heldPermissions.add("purchase:po:create");
-        heldPermissions.add("purchase:po:order");
-        heldPermissions.add("purchase:receipt:create");
-        heldPermissions.add("purchase:receipt:reverse");
+        heldPermissions.add("purchase:po:local:write");
+        heldPermissions.add("purchase:po:local:order");
+        heldPermissions.add("purchase:po:local:receive");
+        heldPermissions.add("purchase:po:local:reverse");
         heldPermissions.add("warehouse:read");
         createReceiptMock.mockReset();
         reverseReceiptMock.mockReset();
@@ -292,12 +293,12 @@ describe("PurchaseOrderDetail", () => {
         expect(screen.getByRole("button", { name: /^amend$/i })).toBeDefined();
     });
 
-    test("gates draft delete action by purchase:po:delete", () => {
+    test("gates draft delete action by the PO category delete permission", () => {
         const draft = { ...po, status: "DRAFT" as const, po_number: null };
         const { rerender } = render(<PurchaseOrderDetail po={draft} />, { wrapper });
         expect(screen.queryByRole("button", { name: "Hapus Draft" })).toBeNull();
 
-        heldPermissions.add("purchase:po:delete");
+        heldPermissions.add("purchase:po:local:delete");
         rerender(<PurchaseOrderDetail po={draft} />);
         expect(screen.getByRole("button", { name: "Hapus Draft" })).toBeDefined();
     });
@@ -311,12 +312,12 @@ describe("PurchaseOrderDetail", () => {
     test("back link targets the draft list for a DRAFT PO", () => {
         const draft = { ...po, status: "DRAFT" as const, po_number: null };
         render(<PurchaseOrderDetail po={draft} />, { wrapper });
-        expect(document.querySelector('[data-to="/purchase/draft"]')).not.toBeNull();
+        expect(document.querySelector('[data-to="/purchase/draft/local"]')).not.toBeNull();
         expect(document.querySelector('[data-to="/purchase/po"]')).toBeNull();
     });
 
     test("requires confirmation before deleting a draft", async () => {
-        heldPermissions.add("purchase:po:delete");
+        heldPermissions.add("purchase:po:local:delete");
         const draft = { ...po, status: "DRAFT" as const, po_number: null };
         deleteDraftMock.mockResolvedValue({ deleted_slug: draft.slug, matched_version: draft.version });
         render(<PurchaseOrderDetail po={draft} />, { wrapper });
@@ -325,12 +326,12 @@ describe("PurchaseOrderDetail", () => {
         expect(deleteDraftMock).not.toHaveBeenCalled();
         fireEvent.click(await screen.findByRole("button", { name: "Ya, Hapus Draft" }));
         await waitFor(() =>
-            expect(navigateMock).toHaveBeenCalledWith({ to: "/purchase/draft" }),
+            expect(navigateMock).toHaveBeenCalledWith({ to: "/purchase/draft/local" }),
         );
     });
 
     test("shows the backend deletion error after confirmation", async () => {
-        heldPermissions.add("purchase:po:delete");
+        heldPermissions.add("purchase:po:local:delete");
         const draft = { ...po, status: "DRAFT" as const, po_number: null };
         deleteDraftMock.mockRejectedValue(new Error("Draft sudah digunakan"));
         render(<PurchaseOrderDetail po={draft} />, { wrapper });
@@ -364,8 +365,8 @@ describe("PurchaseOrderDetail", () => {
         expect(screen.getByRole("button", { name: "Catat Penerimaan" })).toBeDefined();
         expect(screen.getByRole("button", { name: "Reverse receipt line RM A" })).toBeDefined();
 
-        heldPermissions.delete("purchase:receipt:create");
-        heldPermissions.delete("purchase:receipt:reverse");
+        heldPermissions.delete("purchase:po:local:receive");
+        heldPermissions.delete("purchase:po:local:reverse");
         rerender(<PurchaseOrderDetail po={po} />);
         expect(screen.queryByRole("button", { name: "Catat Penerimaan" })).toBeNull();
         expect(screen.queryByRole("button", { name: "Reverse receipt line RM A" })).toBeNull();

@@ -95,15 +95,24 @@ const CATALOG = {
     restore: { key: "outlet:restore", description: "Restore outlet dari trash" },
   },
   purchase: {
-    poRead: { key: "purchase:po:read", description: "Lihat daftar, detail, dan Open PO" },
-    poCreate: { key: "purchase:po:create", description: "Buat dan edit draft Purchase Order" },
-    poDelete: { key: "purchase:po:delete", description: "Hapus draft Purchase Order" },
-    poOrder: { key: "purchase:po:order", description: "Order, amend, dan cancel Purchase Order" },
-    receiptCreate: { key: "purchase:receipt:create", description: "Catat penerimaan Purchase Order" },
-    receiptReverse: { key: "purchase:receipt:reverse", description: "Reverse penerimaan Purchase Order" },
-    candidatesGeneralRead: { key: "purchase:candidates:general:read", description: "Lihat RM kandidat order general (local & import)" },
-    candidatesFragranceRead: { key: "purchase:candidates:fragrance:read", description: "Lihat RM kandidat order fragrance" },
-    candidatesFragranceCreate: { key: "purchase:candidates:fragrance:create", description: "Buat PO dari RM kandidat fragrance" },
+    fragranceRead: { key: "purchase:po:fragrance:read", description: "Lihat Purchase Order fragrance", group: "Purchase Order — Fragrance" },
+    fragranceWrite: { key: "purchase:po:fragrance:write", description: "Buat dan edit draft Purchase Order fragrance", group: "Purchase Order — Fragrance" },
+    fragranceDelete: { key: "purchase:po:fragrance:delete", description: "Hapus draft Purchase Order fragrance", group: "Purchase Order — Fragrance" },
+    fragranceOrder: { key: "purchase:po:fragrance:order", description: "Order, amend, dan cancel Purchase Order fragrance", group: "Purchase Order — Fragrance" },
+    fragranceReceive: { key: "purchase:po:fragrance:receive", description: "Catat penerimaan Purchase Order fragrance", group: "Purchase Order — Fragrance" },
+    fragranceReverse: { key: "purchase:po:fragrance:reverse", description: "Reverse penerimaan Purchase Order fragrance", group: "Purchase Order — Fragrance" },
+    importRead: { key: "purchase:po:import:read", description: "Lihat Purchase Order import", group: "Purchase Order — Import" },
+    importWrite: { key: "purchase:po:import:write", description: "Buat dan edit draft Purchase Order import", group: "Purchase Order — Import" },
+    importDelete: { key: "purchase:po:import:delete", description: "Hapus draft Purchase Order import", group: "Purchase Order — Import" },
+    importOrder: { key: "purchase:po:import:order", description: "Order, amend, dan cancel Purchase Order import", group: "Purchase Order — Import" },
+    importReceive: { key: "purchase:po:import:receive", description: "Catat penerimaan Purchase Order import", group: "Purchase Order — Import" },
+    importReverse: { key: "purchase:po:import:reverse", description: "Reverse penerimaan Purchase Order import", group: "Purchase Order — Import" },
+    localRead: { key: "purchase:po:local:read", description: "Lihat Purchase Order local", group: "Purchase Order — Local" },
+    localWrite: { key: "purchase:po:local:write", description: "Buat dan edit draft Purchase Order local", group: "Purchase Order — Local" },
+    localDelete: { key: "purchase:po:local:delete", description: "Hapus draft Purchase Order local", group: "Purchase Order — Local" },
+    localOrder: { key: "purchase:po:local:order", description: "Order, amend, dan cancel Purchase Order local", group: "Purchase Order — Local" },
+    localReceive: { key: "purchase:po:local:receive", description: "Catat penerimaan Purchase Order local", group: "Purchase Order — Local" },
+    localReverse: { key: "purchase:po:local:reverse", description: "Reverse penerimaan Purchase Order local", group: "Purchase Order — Local" },
   },
   user: {
     read: { key: "user:read", description: "Lihat daftar & detail user" },
@@ -121,7 +130,7 @@ type Catalog = typeof CATALOG;
 type FlattenGroup<G> = { [L in keyof G]: G[L] extends { key: infer K } ? K : never };
 type Flatten<C> = { [M in keyof C]: FlattenGroup<C[M]> };
 
-function flattenCatalog<C extends Record<string, Record<string, { key: string }>>>(
+function flattenCatalog<C extends Record<string, Record<string, { key: string; group?: string }>>>(
   catalog: C,
 ): Flatten<C> {
   return Object.fromEntries(
@@ -140,9 +149,14 @@ export type PermissionKey = {
   }[keyof Catalog[M]];
 }[keyof Catalog];
 
-export function getAllPermissions(): Array<{ key: string; description: string; module: string }> {
+export function getAllPermissions(): Array<{ key: string; description: string; module: string; group?: string }> {
   return Object.entries(CATALOG).flatMap(([module, leaves]) =>
-    Object.values(leaves).map((v) => ({ key: v.key, description: v.description, module })),
+    Object.values(leaves).map((v) => ({
+      key: v.key,
+      description: v.description,
+      module,
+      ...("group" in v ? { group: v.group } : {}),
+    })),
   );
 }
 

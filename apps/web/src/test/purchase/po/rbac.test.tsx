@@ -9,6 +9,7 @@ import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema
 import { PERMISSIONS } from "@/shared/permissions";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import type { AuthUser } from "@/features/auth/auth.schema";
+import { poPermission } from "@/features/purchase/po/po-permissions";
 
 /**
  * Real gating tests for the Purchase PO frontend, replacing a prior version
@@ -65,6 +66,7 @@ const basePo: ResponsePurchaseOrderDTO = {
     slug: "po-a",
     po_number: null,
     supplier: { slug: "sup-a", code: "SUP-A", name: "Supplier A" },
+    category: "LOCAL",
     source: "MANUAL",
     status: "DRAFT",
     currency: "IDR",
@@ -156,35 +158,42 @@ describe("Purchase PO detail — action visibility by permission", () => {
         expect(screen.queryByRole("button", { name: "Terbitkan PO" })).toBeNull();
     });
 
-    test("purchase:po:create alone shows Edit Draft but not Order", () => {
-        heldPermissions.add(PERMISSIONS.purchase.poCreate);
+    test("the PO category selects the lifecycle permission exhaustively", () => {
+        expect(poPermission("FRAGRANCE", "receive")).toBe(PERMISSIONS.purchase.fragranceReceive);
+        expect(poPermission("IMPORT", "delete")).toBe(PERMISSIONS.purchase.importDelete);
+        expect(poPermission("LOCAL", "order")).toBe(PERMISSIONS.purchase.localOrder);
+    });
+
+    test("local write alone shows Edit Draft but not Order", () => {
+        heldPermissions.add(PERMISSIONS.purchase.localWrite);
         render(<PurchaseOrderDetail po={basePo} />, { wrapper });
         expect(screen.getByRole("button", { name: "Edit Draft" })).toBeDefined();
         expect(screen.queryByRole("button", { name: "Terbitkan PO" })).toBeNull();
     });
 
-    test("purchase:po:order alone shows Order but not Edit Draft", () => {
-        heldPermissions.add(PERMISSIONS.purchase.poOrder);
+    test("local order alone shows Order but not Edit Draft", () => {
+        heldPermissions.add(PERMISSIONS.purchase.localOrder);
         render(<PurchaseOrderDetail po={basePo} />, { wrapper });
         expect(screen.getByRole("button", { name: "Terbitkan PO" })).toBeDefined();
         expect(screen.queryByText("Edit Draft")).toBeNull();
     });
 
-    test("purchase:po:read alone (no create/order) grants neither draft nor lifecycle actions", () => {
-        heldPermissions.add(PERMISSIONS.purchase.poRead);
+    test("another category's lifecycle permissions do not unlock a local PO", () => {
+        heldPermissions.add(PERMISSIONS.purchase.importWrite);
+        heldPermissions.add(PERMISSIONS.purchase.fragranceOrder);
         render(<PurchaseOrderDetail po={basePo} />, { wrapper });
         expect(screen.queryByText("Edit Draft")).toBeNull();
         expect(screen.queryByRole("button", { name: "Terbitkan PO" })).toBeNull();
     });
 
-    test("purchase:po:order shows Amend and Cancel Sisa on an ORDERED PO", () => {
-        heldPermissions.add(PERMISSIONS.purchase.poOrder);
+    test("local order shows Amend and Cancel Sisa on an ORDERED PO", () => {
+        heldPermissions.add(PERMISSIONS.purchase.localOrder);
         render(<PurchaseOrderDetail po={orderedPo} />, { wrapper });
         expect(screen.getByRole("button", { name: "Amend" })).toBeDefined();
         expect(screen.getByRole("button", { name: "Cancel Sisa" })).toBeDefined();
     });
 
-    test("without purchase:po:order, Amend and Cancel Sisa stay hidden on an ORDERED PO", () => {
+    test("without local order, Amend and Cancel Sisa stay hidden on an ORDERED PO", () => {
         render(<PurchaseOrderDetail po={orderedPo} />, { wrapper });
         expect(screen.queryByRole("button", { name: "Amend" })).toBeNull();
         expect(screen.queryByRole("button", { name: "Cancel Sisa" })).toBeNull();
@@ -192,7 +201,7 @@ describe("Purchase PO detail — action visibility by permission", () => {
 });
 
 describe("Purchase PO routes — beforeLoad guard", () => {
-    test("forecast:rm:read alone never substitutes for purchase:po:read on the list route", () => {
+    test("forecast:rm:read alone never substitutes for a PO category read on the list route", () => {
         expectDashboardRedirect(() =>
             PurchaseOrderListRoute.options.beforeLoad?.(
                 routeContext(makeUser({ permissions: [PERMISSIONS.forecastRm.read] })) as never,
@@ -200,10 +209,10 @@ describe("Purchase PO routes — beforeLoad guard", () => {
         );
     });
 
-    test("purchase:po:read alone does not unlock the create route", () => {
+    test("the legacy generic create route always redirects to category Draft navigation", () => {
         expectDashboardRedirect(() =>
             PurchaseOrderCreateRoute.options.beforeLoad?.(
-                routeContext(makeUser({ permissions: [PERMISSIONS.purchase.poRead] })) as never,
+                routeContext(makeUser({ permissions: [PERMISSIONS.purchase.localRead] })) as never,
             ),
         );
     });

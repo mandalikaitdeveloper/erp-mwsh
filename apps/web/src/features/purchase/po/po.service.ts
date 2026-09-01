@@ -4,8 +4,11 @@ import {
     QueryPurchaseOrderSchema,
     ResponsePurchaseOrderSchema,
     type QueryPurchaseOrderDTO,
+    type QueryPurchaseOrderSupplierOptionDTO,
     type RequestPurchaseOrderDTO,
     type ResponsePurchaseOrderDTO,
+    ResponsePurchaseOrderSupplierOptionSchema,
+    type ResponsePurchaseOrderSupplierOptionDTO,
 } from "@erp/shared/purchase/po/po.schema";
 import {
     ResponsePurchaseOrderOpenByRmSchema,
@@ -20,6 +23,7 @@ const toParams = (query: QueryPurchaseOrderDTO): QueryParams => {
     return {
         search: parsed.search,
         status: parsed.status,
+        category: parsed.category,
         supplier_slug: parsed.supplier_slug,
         rm_slug: parsed.rm_slug,
         po_month: parsed.po_month,
@@ -40,6 +44,13 @@ export const list = (
         ...response,
         items: ResponsePurchaseOrderSchema.array().parse(response.items),
     }));
+
+export const listSupplierOptions = (
+    query: QueryPurchaseOrderSupplierOptionDTO,
+): Promise<ResponsePurchaseOrderSupplierOptionDTO[]> =>
+    apiFetch<ResponsePurchaseOrderSupplierOptionDTO[]>(`${BASE}/supplier-options`, {
+        searchParams: query,
+    }).then((response) => ResponsePurchaseOrderSupplierOptionSchema.array().parse(response));
 
 export const detail = (slug: string): Promise<ResponsePurchaseOrderDTO> =>
     apiFetch<ResponsePurchaseOrderDTO>(`${BASE}/${encodeURIComponent(slug)}`)

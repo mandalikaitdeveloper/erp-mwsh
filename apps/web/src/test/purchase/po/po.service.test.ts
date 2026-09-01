@@ -11,6 +11,7 @@ const listRow = {
     slug: "po-a",
     po_number: null,
     supplier: { slug: "sup-a", code: "SUP-A", name: "Supplier A" },
+    category: "LOCAL",
     source: "MANUAL",
     status: "DRAFT",
     currency: "IDR",
@@ -42,6 +43,7 @@ const po = (overrides: Partial<typeof listRow> = {}) => ({
     slug: "po-a",
     po_number: "PO-202608-0001",
     supplier: { slug: "sup-a", code: "SUP-A", name: "Supplier A" },
+    category: "LOCAL",
     source: "MANUAL",
     status: "ORDERED",
     currency: "IDR",
@@ -88,6 +90,30 @@ describe("purchasePoService", () => {
         );
     });
 
+    test("list() sends the exact category Draft scope", async () => {
+        apiFetchMock.mockResolvedValue({ items: [], total: 0, page: 1, take: 25, query: {} } as never);
+        await poService.list({ page: 1, take: 25, status: "DRAFT", category: "IMPORT" });
+        expect(apiFetchMock).toHaveBeenCalledWith(
+            "/purchase/po",
+            expect.objectContaining({
+                searchParams: expect.objectContaining({ status: "DRAFT", category: "IMPORT" }),
+            }),
+        );
+    });
+
+    test("listSupplierOptions() uses the Purchase-owned exact category endpoint", async () => {
+        apiFetchMock.mockResolvedValue([{
+            slug: "sup-local", code: "SUP-L", name: "Supplier Local",
+            source: "LOCAL", currency: "IDR", is_fragrance: false,
+        }] as never);
+        const result = await poService.listSupplierOptions({ category: "LOCAL", search: "Supplier" });
+        expect(result[0]?.slug).toBe("sup-local");
+        expect(apiFetchMock).toHaveBeenCalledWith(
+            "/purchase/po/supplier-options",
+            { searchParams: { category: "LOCAL", search: "Supplier" } },
+        );
+    });
+
     test("list() rejects rows that violate the shared list schema", async () => {
         apiFetchMock.mockResolvedValue({
             items: [{ slug: "broken" }], total: 1, page: 1, take: 25, query: {},
@@ -99,6 +125,7 @@ describe("purchasePoService", () => {
         apiFetchMock.mockResolvedValue({
             slug: "po-a", po_number: null,
             supplier: { slug: "sup-a", code: "SUP-A", name: "Supplier A" },
+            category: "LOCAL",
             source: "MANUAL", status: "DRAFT", currency: "IDR", exchange_rate: 1,
             exchange_rate_date: null, version: 1, po_date: "2026-08-11T00:00:00.000Z",
             expected_delivery_date: null, notes: null, total_amount: 1000,

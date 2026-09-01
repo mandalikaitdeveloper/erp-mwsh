@@ -6,7 +6,7 @@ import {
   type ResponsePurchaseRmCandidateBucketDTO,
 } from "@erp/shared/purchase/po/candidates/bucket.schema";
 
-const MAX_CANDIDATES = 500; // ponytail: fixed capacity, mirrors candidates.service.ts; add pagination when a single bucket can exceed one selection view.
+const MAX_CANDIDATES = 500; // ponytail: fixed capacity; add pagination when a single bucket can exceed one selection view.
 
 /**
  * Shared query for every candidates bucket: approved RM Work Orders for the

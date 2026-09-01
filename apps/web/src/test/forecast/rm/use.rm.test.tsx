@@ -54,7 +54,8 @@ describe("useActionForecastRmWorkOrder", () => {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     // Populate both caches so an invalidation is observable as isInvalidated.
     qc.setQueryData(forecastRmKeys.workOrders({ page: 1, take: 25 } as never), { items: [] });
-    qc.setQueryData(candidatesKeys.list({ month: 8, year: 2026 }), []);
+    const candidatesKey = candidatesKeys.bucket("LOCAL", { month: 8, year: 2026 });
+    qc.setQueryData(candidatesKey, []);
     const invalidateSpy = vi.spyOn(qc, "invalidateQueries");
 
     approveWorkOrderMock.mockResolvedValue({ status: "APPROVED", quantity: 50 });
@@ -71,7 +72,7 @@ describe("useActionForecastRmWorkOrder", () => {
     // purchase candidates invalidation is explicit queryKey-based.
     expect(opts.some((o) => o.queryKey?.[0] === candidatesKeys.all[0])).toBe(true);
     expect(qc.getQueryState(forecastRmKeys.workOrders({ page: 1, take: 25 } as never) as never)?.isInvalidated).toBe(true);
-    expect(qc.getQueryState(candidatesKeys.list({ month: 8, year: 2026 }) as never)?.isInvalidated).toBe(true);
+    expect(qc.getQueryState(candidatesKey as never)?.isInvalidated).toBe(true);
   });
 });
 

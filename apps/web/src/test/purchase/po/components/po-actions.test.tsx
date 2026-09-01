@@ -51,6 +51,7 @@ const po: ResponsePurchaseOrderDTO = {
     slug: "po-a",
     po_number: "PO-202608-0001",
     supplier: { slug: "sup-a", code: "SUP-A", name: "Supplier A" },
+    category: "LOCAL",
     source: "MANUAL" as const,
     status: "PARTIALLY_RECEIVED" as const,
     currency: "IDR" as const,

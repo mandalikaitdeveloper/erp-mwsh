@@ -22,6 +22,7 @@ const createDraftMock = vi.fn();
 const replaceDraftMock = vi.fn();
 const detailMock = vi.fn();
 const listSuppliersMock = vi.fn();
+const listSupplierOptionsMock = vi.fn();
 const listRmMock = vi.fn();
 const getRatesMock = vi.fn();
 const setAtomMock = vi.fn();
@@ -38,6 +39,7 @@ vi.mock("@/features/purchase/po/po.service", () => ({
     createDraft: (...args: unknown[]) => createDraftMock(...args),
     replaceDraft: (...args: unknown[]) => replaceDraftMock(...args),
     detail: (...args: unknown[]) => detailMock(...args),
+    listSupplierOptions: (...args: unknown[]) => listSupplierOptionsMock(...args),
 }));
 vi.mock("@/features/suppliers/supplier.service", () => ({
     list: (...args: unknown[]) => listSuppliersMock(...args),
@@ -130,6 +132,7 @@ describe("PurchaseOrderEditor", () => {
             slug: "po-edit-defaults",
             po_number: null,
             supplier: { slug: "sup-a", code: "SUP-A", name: "Supplier A" },
+            category: "LOCAL",
             source: "MANUAL",
             status: "DRAFT",
             currency: "IDR",
@@ -246,6 +249,7 @@ describe("PurchaseOrderEditor", () => {
         replaceDraftMock.mockReset();
         detailMock.mockReset();
         listSuppliersMock.mockReset();
+        listSupplierOptionsMock.mockReset();
         listRmMock.mockReset();
         getRatesMock.mockReset();
         setAtomMock.mockReset();
@@ -256,12 +260,20 @@ describe("PurchaseOrderEditor", () => {
             missing_qty: 0,
             cancelled_qty: 0,
             open_qty: 0,
-            items: [{ slug: "sup-a", code: "SUP-A", name: "Supplier A" }],
+            items: [
+                { slug: "sup-a", code: "SUP-A", name: "Supplier A", source: "LOCAL", is_fragrance: false, currency: "IDR" },
+                { slug: "sup-import", code: "SUP-I", name: "Supplier Import", source: "IMPORT", is_fragrance: false, currency: "USD" },
+            ],
             total: 1,
             page: 1,
             take: 50,
             query: {},
         });
+        listSupplierOptionsMock.mockImplementation(({ category }: { category: "FRAGRANCE" | "IMPORT" | "LOCAL" }) => Promise.resolve({
+            FRAGRANCE: [{ slug: "sup-fragrance", code: "SUP-F", name: "Supplier Fragrance", source: "IMPORT", is_fragrance: true, currency: "USD" }],
+            IMPORT: [{ slug: "sup-import", code: "SUP-I", name: "Supplier Import", source: "IMPORT", is_fragrance: false, currency: "USD" }],
+            LOCAL: [{ slug: "sup-a", code: "SUP-A", name: "Supplier A", source: "LOCAL", is_fragrance: false, currency: "IDR" }],
+        }[category]));
         listRmMock.mockResolvedValue({
             items: [
                 {
@@ -312,6 +324,20 @@ describe("PurchaseOrderEditor", () => {
         expect(screen.queryByRole("checkbox", { name: /Supplier diganti baris 1/i })).toBeNull();
         expect(screen.queryByRole("checkbox", { name: /Harga diganti baris 1/i })).toBeNull();
         expect(screen.queryByRole("checkbox", { name: /Update harga master supplier baris 1/i })).toBeNull();
+    });
+
+    test.each([
+        ["FRAGRANCE", /Supplier Fragrance/i, /Supplier A|Supplier Import/i],
+        ["IMPORT", /Supplier Import/i, /Supplier A|Supplier Fragrance/i],
+        ["LOCAL", /Supplier A/i, /Supplier Import|Supplier Fragrance/i],
+    ] as const)("restricts %s draft supplier options by dynamic Supplier classification", async (category, allowed, denied) => {
+        render(<PurchaseOrderEditor category={category} />, { wrapper });
+        await waitFor(() => expect(listSupplierOptionsMock).toHaveBeenCalledWith(expect.objectContaining({ category })));
+        const supplier = screen.getByRole("combobox", { name: /^supplier$/i });
+        await waitFor(() => expect(supplier).toHaveProperty("disabled", false));
+        fireEvent.click(supplier);
+        expect(await screen.findByRole("option", { name: allowed })).toBeDefined();
+        expect(screen.queryByRole("option", { name: denied })).toBeNull();
     });
 
     test("shows the selected currency beside Harga Satuan", () => {
@@ -367,6 +393,7 @@ describe("PurchaseOrderEditor", () => {
             slug: "po-edit-price",
             po_number: null,
             supplier: { slug: "sup-a", code: "SUP-A", name: "Supplier A" },
+            category: "LOCAL",
             source: "MANUAL",
             status: "DRAFT",
             currency: "IDR",
@@ -507,7 +534,7 @@ describe("PurchaseOrderEditor", () => {
     });
 
     test("notifies and invokes onSaved after a successful draft create", async () => {
-        createDraftMock.mockResolvedValue({ slug: "po-1" });
+        createDraftMock.mockResolvedValue({ slug: "po-1", category: "IMPORT" });
         const onSaved = vi.fn();
         render(<PurchaseOrderEditor onSaved={onSaved} />, { wrapper });
 
@@ -517,7 +544,7 @@ describe("PurchaseOrderEditor", () => {
         fireEvent.change(screen.getByLabelText(/^harga satuan$/i), { target: { value: "1000" } });
         fireEvent.click(screen.getByRole("button", { name: "Simpan Draft" }));
 
-        await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
+        await waitFor(() => expect(onSaved).toHaveBeenCalledWith(expect.objectContaining({ slug: "po-1", category: "IMPORT" })));
         expect(setAtomMock).toHaveBeenCalledWith({ title: "Purchase Order", message: "Draft PO berhasil disimpan" });
         expect(setAtomMock.mock.invocationCallOrder[0]).toBeLessThan(onSaved.mock.invocationCallOrder[0]!);
     });
@@ -1026,6 +1053,7 @@ describe("PurchaseOrderEditor", () => {
             slug: "po-edit-disabled",
             po_number: null,
             supplier: { slug: "sup-a", code: "SUP-A", name: "Supplier A" },
+            category: "LOCAL",
             source: "MANUAL",
             status: "DRAFT",
             currency: "IDR",
@@ -1153,6 +1181,7 @@ describe("PurchaseOrderEditor", () => {
             slug: "po-edit",
             po_number: null,
             supplier: { slug: "sup-a", code: "SUP-A", name: "Supplier A" },
+            category: "LOCAL",
             source: "MANUAL",
             status: "DRAFT",
             currency: "IDR",
@@ -1229,6 +1258,7 @@ describe("PurchaseOrderEditor", () => {
             slug: "po-edit-unmount",
             po_number: null,
             supplier: { slug: "sup-a", code: "SUP-A", name: "Supplier A" },
+            category: "LOCAL",
             source: "MANUAL",
             status: "DRAFT",
             currency: "IDR",
@@ -1340,6 +1370,7 @@ describe("PurchaseOrderEditor", () => {
             slug: "po-edit-date",
             po_number: null,
             supplier: { slug: "sup-a", code: "SUP-A", name: "Supplier A" },
+            category: "LOCAL",
             source: "MANUAL",
             status: "DRAFT",
             currency: "IDR",
@@ -1445,6 +1476,7 @@ describe("PurchaseOrderEditor", () => {
             slug: "po-edit-clear",
             po_number: null,
             supplier: { slug: "sup-a", code: "SUP-A", name: "Supplier A" },
+            category: "LOCAL",
             source: "MANUAL",
             status: "DRAFT",
             currency: "IDR",

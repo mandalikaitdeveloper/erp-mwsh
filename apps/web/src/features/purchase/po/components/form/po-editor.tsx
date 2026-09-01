@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useFieldArray, useForm } from "react-hook-form";
+import { useFieldArray, useForm, type UseFormReturn } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useSetAtom } from "jotai";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Form } from "@/components/ui/form/main";
 import { EnhancedCreatableCombobox } from "@/components/ui/form/createable.combobox";
@@ -15,7 +15,7 @@ import { ApiClientError } from "@/lib/api";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { useFormPurchaseOrder } from "../../use.po";
 import { poQueries } from "../../po.queries";
-import { useSupplierQuery } from "@/features/suppliers/use.supplier";
+import { supplierQueries } from "@/features/suppliers/supplier.queries";
 import { useExchangeRates } from "@/features/master/exchange-rate/use.exchange-rate";
 import { useDebounce } from "@/shared/hooks";
 import {
@@ -27,22 +27,99 @@ import { buildDefaultValues, defaultLine } from "./po-editor-defaults";
 import { PoLineEditor } from "./po-line-editor";
 import { PoConflictNotice } from "./po-conflict-notice";
 import { useSupplierRmSubmitGuard } from "./use-supplier-rm-submit-guard";
+import { supplierMatchesPurchaseOrderCategory, type PurchaseOrderCategory } from "../../po-permissions";
+
+type SupplierOption = {
+    slug: string;
+    code: string | null;
+    name: string;
+    currency: NonNullable<PurchaseOrderFormValues["currency"]>;
+    is_fragrance: boolean;
+    source: "LOCAL" | "IMPORT";
+};
+
+function useSupplierCurrencySync(
+    form: UseFormReturn<PurchaseOrderFormValues, undefined, PurchaseOrderFormOutput>,
+    category?: PurchaseOrderCategory,
+) {
+    const [supplierSearch, setSupplierSearch] = useState("");
+    const [selectedSupplierOption, setSelectedSupplierOption] = useState<SupplierOption>();
+    const debouncedSupplierSearch = useDebounce(supplierSearch, 300);
+    const supplierParams = { take: 50, search: debouncedSupplierSearch || undefined };
+    const generalSuppliers = useQuery({ ...supplierQueries.list(supplierParams), enabled: category === undefined });
+    const scopedSuppliers = useQuery({
+        ...poQueries.supplierOptions({ category: category ?? "LOCAL", search: debouncedSupplierSearch || undefined }),
+        enabled: category !== undefined,
+    });
+    const suppliers = useMemo<SupplierOption[]>(() => {
+        const general = (generalSuppliers.data?.items ?? []).map((supplier) => ({ ...supplier, is_fragrance: false }));
+        const available = category ? scopedSuppliers.data ?? [] : general;
+        return category ? available.filter((supplier) => supplierMatchesPurchaseOrderCategory(supplier, category)) : available;
+    }, [category, generalSuppliers.data?.items, scopedSuppliers.data]);
+    const supplierSlug = form.watch("supplier_slug");
+    const selectedSupplier = suppliers.find((supplier) => supplier.slug === supplierSlug) ?? selectedSupplierOption;
+    const currency = form.watch("currency");
+    const { rates, isLoading: ratesLoading, error: ratesError } = useExchangeRates();
+    const isForeignCurrency = currency !== undefined && currency !== "IDR";
+    const rateCandidate = isForeignCurrency && rates ? rates.rates[currency] : undefined;
+    const masterRate = typeof rateCandidate === "number" && Number.isFinite(rateCandidate) && rateCandidate > 0
+        ? rateCandidate
+        : undefined;
+    const hasMasterRate = masterRate !== undefined;
+
+    useEffect(() => {
+        const supplier = suppliers.find((item) => item.slug === supplierSlug);
+        if (supplier) setSelectedSupplierOption(supplier);
+    }, [supplierSlug, suppliers]);
+
+    // Currency is supplier-derived; clear stale exchange data when returning to IDR.
+    useEffect(() => {
+        if (!selectedSupplier || form.getValues("currency") === selectedSupplier.currency) return;
+        form.setValue("currency", selectedSupplier.currency);
+        if (selectedSupplier.currency === "IDR") {
+            form.setValue("exchange_rate", undefined);
+            form.setValue("exchange_rate_date", null);
+        }
+    }, [form, selectedSupplier]);
+
+    useEffect(() => {
+        if (isForeignCurrency && hasMasterRate && rates) {
+            form.setValue("exchange_rate", masterRate);
+            form.setValue("exchange_rate_date", rates.fetched_at);
+        }
+    }, [form, hasMasterRate, isForeignCurrency, masterRate, rates]);
+
+    return {
+        suppliers,
+        selectedSupplier,
+        suppliersLoading: category ? scopedSuppliers.isLoading : generalSuppliers.isLoading,
+        suppliersError: category ? scopedSuppliers.isError : generalSuppliers.isError,
+        refetchSuppliers: category ? scopedSuppliers.refetch : generalSuppliers.refetch,
+        setSupplierSearch,
+        supplierSlug,
+        currency,
+        rates,
+        ratesLoading,
+        ratesError,
+        isForeignCurrency,
+        masterRate,
+        hasMasterRate,
+    };
+}
 
 export function PurchaseOrderEditor({
     initial,
+    category,
     onSaved,
 }: {
     initial?: ResponsePurchaseOrderDTO;
-    onSaved?: () => void;
+    category?: PurchaseOrderCategory;
+    onSaved?: (po: ResponsePurchaseOrderDTO) => void;
 }) {
     const { create, replace } = useFormPurchaseOrder();
     const setError = useSetAtom(errorAtom);
     const setNotification = useSetAtom(notificationAtom);
     const queryClient = useQueryClient();
-    const [supplierSearch, setSupplierSearch] = useState("");
-    const debouncedSupplierSearch = useDebounce(supplierSearch, 300);
-    const { data: suppliers, isLoading: suppliersLoading, isError: suppliersError, refetch: refetchSuppliers } = useSupplierQuery({ take: 50, search: debouncedSupplierSearch || undefined });
-    const { rates, isLoading: ratesLoading, error: ratesError } = useExchangeRates();
     const [conflict, setConflict] = useState(false);
     const [reloading, setReloading] = useState(false);
     const reloadRequest = useRef(0);
@@ -50,14 +127,17 @@ export function PurchaseOrderEditor({
     // `initial` prop but is bumped after a 409 reload so a resubmit does not
     // immediately go stale again with the prop's original value.
     const [knownVersion, setKnownVersion] = useState<number | undefined>(initial?.version);
-    const [selectedSupplierOption, setSelectedSupplierOption] = useState<(typeof suppliers)[number] | undefined>();
-
     const defaultValues = useMemo<PurchaseOrderFormValues>(() => buildDefaultValues(initial), [initial]);
 
     const form = useForm<PurchaseOrderFormValues, undefined, PurchaseOrderFormOutput>({
         resolver: zodResolver(PurchaseOrderFormSchema),
         defaultValues,
     });
+    const {
+        suppliers, selectedSupplier, suppliersLoading, suppliersError, refetchSuppliers, setSupplierSearch,
+        supplierSlug, currency, rates, ratesLoading, ratesError, isForeignCurrency,
+        masterRate, hasMasterRate,
+    } = useSupplierCurrencySync(form, category);
     const { fields, append, remove } = useFieldArray({
         control: form.control,
         name: "items",
@@ -68,16 +148,10 @@ export function PurchaseOrderEditor({
         label: [supplier.code, supplier.name].filter(Boolean).join(" - "),
     }));
 
-    const supplierSlug = form.watch("supplier_slug");
-    const selectedSupplier = suppliers.find((supplier) => supplier.slug === supplierSlug) ?? selectedSupplierOption;
     const supplierOptions = selectedSupplier && !supplierMasterOptions.some((option) => option.value === selectedSupplier.slug)
         ? [{ value: selectedSupplier.slug, label: [selectedSupplier.code, selectedSupplier.name].filter(Boolean).join(" - ") }, ...supplierMasterOptions]
         : supplierMasterOptions;
-    const currency = form.watch("currency");
     const items = form.watch("items");
-    const isForeignCurrency = currency !== undefined && currency !== "IDR";
-    const masterRate = isForeignCurrency && rates ? rates.rates[currency] : undefined;
-    const hasMasterRate = typeof masterRate === "number" && Number.isFinite(masterRate) && masterRate > 0;
     const foreignRateUnavailable = isForeignCurrency && !ratesLoading && (!hasMasterRate || Boolean(ratesError));
     const displayCurrency = currency || "IDR";
     const calculatedGrandTotal = items.reduce((total, item) => {
@@ -95,37 +169,9 @@ export function PurchaseOrderEditor({
         currency: displayCurrency,
         maximumFractionDigits: 2,
     }).format(grandTotal);
-    const grandTotalIdrDisplay = hasMasterRate
+    const grandTotalIdrDisplay = masterRate !== undefined
         ? new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 2 }).format(grandTotal * masterRate)
         : null;
-
-    // Currency is server-derived from the selected Supplier (spec §9.2), never
-    // buyer-chosen — keep the hidden form field in sync so the exchange-rate
-    // requirement below tracks whichever supplier is currently selected, and
-    // clear a stale non-IDR rate/date once the supplier goes back to IDR.
-    useEffect(() => {
-        const supplier = suppliers.find((item) => item.slug === supplierSlug);
-        if (supplier) setSelectedSupplierOption(supplier);
-    }, [supplierSlug, suppliers]);
-
-    useEffect(() => {
-        if (!selectedSupplier) return;
-        if (form.getValues("currency") === selectedSupplier.currency) return;
-        form.setValue("currency", selectedSupplier.currency);
-        if (selectedSupplier.currency === "IDR") {
-            form.setValue("exchange_rate", undefined);
-            form.setValue("exchange_rate_date", null);
-        }
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [selectedSupplier]);
-
-    useEffect(() => {
-        if (!isForeignCurrency) return;
-        if (hasMasterRate && rates) {
-            form.setValue("exchange_rate", masterRate);
-            form.setValue("exchange_rate_date", rates.fetched_at);
-        }
-    }, [form, hasMasterRate, isForeignCurrency, masterRate, rates]);
 
     const addLine = () => {
         append(defaultLine());
@@ -169,16 +215,14 @@ export function PurchaseOrderEditor({
             }),
         };
         try {
-            if (initial) {
-                await replace.mutateAsync({
+            const saved = initial
+                ? await replace.mutateAsync({
                     slug: initial.slug,
                     body: { ...payload, expected_version: knownVersion ?? initial.version },
-                });
-            } else {
-                await create.mutateAsync(payload);
-            }
+                })
+                : await create.mutateAsync(payload);
             setNotification({ title: "Purchase Order", message: "Draft PO berhasil disimpan" });
-            onSaved?.();
+            onSaved?.(saved);
         } catch (error) {
             if (error instanceof ApiClientError && error.status === 409) {
                 setConflict(true);
@@ -273,7 +317,7 @@ export function PurchaseOrderEditor({
                                     </p>
                                 </div>
                                 {ratesLoading && <p className="mt-2 text-xs text-muted-foreground">Memuat kurs master...</p>}
-                                {!ratesLoading && hasMasterRate && rates && (
+                                {!ratesLoading && masterRate !== undefined && rates && (
                                     <p className="mt-2 text-xs text-muted-foreground">
                                         Kurs master: <span className="font-mono text-foreground">1 {currency} = Rp{masterRate.toLocaleString("id-ID")}</span> · {rates.fetched_at.toLocaleDateString("id-ID")}
                                         {rates.stale && <span className="ml-2 text-warning">Data kurs sudah kedaluwarsa.</span>}

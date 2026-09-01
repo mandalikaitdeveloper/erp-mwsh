@@ -77,8 +77,7 @@ export function OrderDialog({
                             Terbitkan PO
                         </DialogTitle>
                         <DialogDescription className="text-[11px] text-muted-foreground">
-                            Terbitkan draft PO ini dan beri nomor resmi. Aksi ini membutuhkan izin{" "}
-                            <code className="font-mono">purchase:po:order</code>.
+                            Terbitkan draft PO ini dan beri nomor resmi. Aksi ini membutuhkan izin order sesuai kategori PO.
                         </DialogDescription>
                     </div>
                 </DialogHeader>

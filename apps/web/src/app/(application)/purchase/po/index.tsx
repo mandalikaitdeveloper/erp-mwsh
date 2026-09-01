@@ -3,7 +3,7 @@ import { QueryPurchaseOrderSchema } from "@erp/shared/purchase/po/po.schema";
 import { poQueries } from "@/features/purchase/po/po.queries";
 import { PurchaseOrderListPage } from "@/features/purchase/po/components";
 import { requirePermission } from "@/features/auth/require-permission";
-import { PERMISSIONS } from "@/shared/permissions";
+import { PURCHASE_ORDER_READ_PERMISSIONS } from "@/features/purchase/po/po-permissions";
 
 export const Route = createFileRoute("/(application)/purchase/po/")({
     validateSearch: (search) =>
@@ -15,7 +15,7 @@ export const Route = createFileRoute("/(application)/purchase/po/")({
             ...search,
         }),
     loaderDeps: ({ search }) => ({ search }),
-    beforeLoad: ({ context }) => requirePermission(context.store, PERMISSIONS.purchase.poRead),
+    beforeLoad: ({ context }) => requirePermission(context.store, PURCHASE_ORDER_READ_PERMISSIONS),
     loader: ({ context, deps }) =>
         context.queryClient.ensureQueryData(poQueries.list(deps.search)),
     component: OpenPoListPage,

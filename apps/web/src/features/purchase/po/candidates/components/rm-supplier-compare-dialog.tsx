@@ -26,16 +26,16 @@ import { usePermissions } from "@/features/auth/use.permissions";
 import { exchangeRateQueries } from "@/features/master/exchange-rate/exchange-rate.queries";
 import { ApiClientError } from "@/lib/api";
 import { errorAtom, setNotificationAtom } from "@/shared/store";
-import { PERMISSIONS, type PermissionKey } from "@/shared/permissions";
+import type { PermissionKey } from "@/shared/permissions";
 import { formatCurrencyAmount, formatIdr } from "@/lib/utils";
 import type { ResponseExchangeRateDTO } from "@erp/shared/master/exchange-rate/exchange-rate.schema";
 import {
     useActionAddRmCandidateToPo,
-    useActionAddFragranceRmCandidateToPo,
-    useFragranceRmCandidateSuppliers,
     useRmCandidateSuppliers,
-    type AddRmCandidateToPoInput,
 } from "../use.candidates";
+import type { CandidateScope } from "../candidates.service";
+import type { RequestPurchaseRmCandidateDraftActionDTO } from "@erp/shared/purchase/po/candidates/action.schema";
+import { poPermission } from "../../po-permissions";
 
 type SupplierCurrency = "IDR" | "USD" | "CNY" | "EUR";
 
@@ -51,7 +51,7 @@ function resolveRate(rateSnapshot: ResponseExchangeRateDTO | undefined, currency
 }
 
 export type RmSupplierCompareDialogProps = {
-    scope?: "general" | "fragrance";
+    scope?: CandidateScope;
     rmSlug: string | null;
     defaultQty: number;
     open: boolean;
@@ -60,21 +60,18 @@ export type RmSupplierCompareDialogProps = {
 };
 
 export function RmSupplierCompareDialog({
-    scope = "general",
+    scope = "LOCAL",
     rmSlug,
     defaultQty,
     open,
     onOpenChange,
-    createPerm = PERMISSIONS.purchase.poCreate,
+    createPerm = poPermission(scope, "write"),
 }: RmSupplierCompareDialogProps) {
     const { has } = usePermissions();
     const canCreate = has(createPerm);
-    const canReadPo = has(PERMISSIONS.purchase.poRead);
-    const generalSuppliers = useRmCandidateSuppliers(scope === "general" ? rmSlug : null);
-    const fragranceSuppliers = useFragranceRmCandidateSuppliers(scope === "fragrance" ? rmSlug : null);
-    const { data, isLoading, isError, refetch } = scope === "fragrance" ? fragranceSuppliers : generalSuppliers;
-    const generalAddToPo = useActionAddRmCandidateToPo();
-    const fragranceAddToPo = useActionAddFragranceRmCandidateToPo();
+    const canReadPo = has(poPermission(scope, "read"));
+    const { data, isLoading, isError, refetch } = useRmCandidateSuppliers(scope, rmSlug);
+    const addToPo = useActionAddRmCandidateToPo(scope);
     const setError = useSetAtom(errorAtom);
     const setNotification = useSetAtom(setNotificationAtom);
     const [qty, setQty] = useState(defaultQty);
@@ -103,20 +100,18 @@ export function RmSupplierCompareDialog({
     const handleAddToPo = async (supplier: (typeof sortedSuppliers)[number], rate: number | null) => {
         if (!rmSlug || qty <= 0) return;
 
-        let input: AddRmCandidateToPoInput;
+        let body: RequestPurchaseRmCandidateDraftActionDTO;
         if (supplier.currency === "IDR") {
-            input = {
+            body = {
                 supplier_slug: supplier.supplier_slug,
-                rm_slug: rmSlug,
                 qty,
                 unit_price: supplier.unit_price,
                 currency: "IDR",
             };
         } else {
             if (rate == null || !rateSnapshot) return;
-            input = {
+            body = {
                 supplier_slug: supplier.supplier_slug,
-                rm_slug: rmSlug,
                 qty,
                 unit_price: supplier.unit_price,
                 currency: supplier.currency,
@@ -127,26 +122,7 @@ export function RmSupplierCompareDialog({
 
         setPendingSupplier(supplier.supplier_slug);
         try {
-            const po = scope === "fragrance"
-                ? await fragranceAddToPo.mutateAsync({
-                      rmSlug,
-                      body: input.currency === "IDR"
-                          ? {
-                                supplier_slug: input.supplier_slug,
-                                qty: input.qty,
-                                unit_price: input.unit_price,
-                                currency: "IDR",
-                            }
-                          : {
-                                supplier_slug: input.supplier_slug,
-                                qty: input.qty,
-                                unit_price: input.unit_price,
-                                currency: input.currency,
-                                exchange_rate: input.exchange_rate,
-                                exchange_rate_date: input.exchange_rate_date,
-                            },
-                  })
-                : await generalAddToPo.mutateAsync(input);
+            const po = await addToPo.mutateAsync({ rmSlug, body });
             setNotification({
                 title: "RM ditambahkan ke draft PO",
                 message: canReadPo ? (
@@ -215,114 +191,114 @@ export function RmSupplierCompareDialog({
                                 >
                                     Qty
                                 </label>
-                            <div className="flex items-center gap-3">
-                                <Input
-                                    id="rm-candidate-qty"
-                                    type="number"
-                                    min={0.01}
-                                    step="0.01"
-                                    value={qty}
-                                    onChange={(event) => setQty(Number(event.target.value))}
-                                    className="h-9 w-full text-sm sm:w-44"
-                                />
-                                <span className="text-xs font-semibold text-muted-foreground">{data.uom ?? ""}</span>
+                                <div className="flex items-center gap-3">
+                                    <Input
+                                        id="rm-candidate-qty"
+                                        type="number"
+                                        min={0.01}
+                                        step="0.01"
+                                        value={qty}
+                                        onChange={(event) => setQty(Number(event.target.value))}
+                                        className="h-9 w-full text-sm sm:w-44"
+                                    />
+                                    <span className="text-xs font-semibold text-muted-foreground">{data.uom ?? ""}</span>
+                                </div>
                             </div>
-                        </div>
-                        {hasForeignSupplier &&
-                            (isRateLoading ? (
-                                <p className="text-[10px] text-muted-foreground">Memuat kurs…</p>
-                            ) : !hasUsableRate ? (
-                                <p className="text-[10px] text-destructive">Kurs tidak tersedia</p>
-                            ) : rateSnapshot?.stale ? (
-                                <p className="text-[10px] text-warning">
-                                    Kurs terakhir diperbarui {rateSnapshot.fetched_at.toLocaleString("id-ID")}
-                                </p>
-                            ) : null)}
-                        <div className="overflow-hidden rounded-md border border-border">
-                            <Table>
-                                <TableHeader>
-                                    <TableRow>
-                                        <TableHead>Supplier</TableHead>
-                                        <TableHead className="border-r border-border/60 text-right">Harga/Unit</TableHead>
-                                        <TableHead className="border-r border-border/60 text-right">Total</TableHead>
-                                        <TableHead className="border-r border-border/60 text-right">MOQ</TableHead>
-                                        <TableHead className="border-r border-border/60 text-right">Lead Time</TableHead>
-                                        <TableHead className="text-right" aria-label="Aksi" />
-                                    </TableRow>
-                                </TableHeader>
-                                <TableBody>
-                                    {sortedSuppliers.map((supplier) => {
-                                        const rate = resolveRate(rateSnapshot, supplier.currency);
-                                        const unitLabel = formatCurrencyAmount(supplier.unit_price, supplier.currency);
-                                        const totalLabel = formatCurrencyAmount(qty * supplier.unit_price, supplier.currency);
-                                        return (
-                                            <TableRow key={supplier.supplier_slug}>
-                                                <TableCell className="border-r border-border/60">
-                                                    <div className="flex items-center gap-2">
-                                                        <div className="flex min-w-0 flex-col">
-                                                            <span className="truncate text-sm font-bold text-foreground">
-                                                                {supplier.supplier_name}
-                                                            </span>
-                                                            <span className="text-[10px] text-muted-foreground">
-                                                                {supplier.supplier_code ?? "-"}
-                                                            </span>
+                            {hasForeignSupplier &&
+                                (isRateLoading ? (
+                                    <p className="text-[10px] text-muted-foreground">Memuat kurs…</p>
+                                ) : !hasUsableRate ? (
+                                    <p className="text-[10px] text-destructive">Kurs tidak tersedia</p>
+                                ) : rateSnapshot?.stale ? (
+                                    <p className="text-[10px] text-warning">
+                                        Kurs terakhir diperbarui {rateSnapshot.fetched_at.toLocaleString("id-ID")}
+                                    </p>
+                                ) : null)}
+                            <div className="overflow-hidden rounded-md border border-border">
+                                <Table>
+                                    <TableHeader>
+                                        <TableRow>
+                                            <TableHead>Supplier</TableHead>
+                                            <TableHead className="border-r border-border/60 text-right">Harga/Unit</TableHead>
+                                            <TableHead className="border-r border-border/60 text-right">Total</TableHead>
+                                            <TableHead className="border-r border-border/60 text-right">MOQ</TableHead>
+                                            <TableHead className="border-r border-border/60 text-right">Lead Time</TableHead>
+                                            <TableHead className="text-right" aria-label="Aksi" />
+                                        </TableRow>
+                                    </TableHeader>
+                                    <TableBody>
+                                        {sortedSuppliers.map((supplier) => {
+                                            const rate = resolveRate(rateSnapshot, supplier.currency);
+                                            const unitLabel = formatCurrencyAmount(supplier.unit_price, supplier.currency);
+                                            const totalLabel = formatCurrencyAmount(qty * supplier.unit_price, supplier.currency);
+                                            return (
+                                                <TableRow key={supplier.supplier_slug}>
+                                                    <TableCell className="border-r border-border/60">
+                                                        <div className="flex items-center gap-2">
+                                                            <div className="flex min-w-0 flex-col">
+                                                                <span className="truncate text-sm font-bold text-foreground">
+                                                                    {supplier.supplier_name}
+                                                                </span>
+                                                                <span className="text-[10px] text-muted-foreground">
+                                                                    {supplier.supplier_code ?? "-"}
+                                                                </span>
+                                                            </div>
+                                                            {supplier.is_preferred && (
+                                                                <Badge variant="secondary" className="ml-auto shrink-0 text-[9px] font-black uppercase tracking-widest">
+                                                                    Utama
+                                                                </Badge>
+                                                            )}
                                                         </div>
-                                                        {supplier.is_preferred && (
-                                                            <Badge variant="secondary" className="ml-auto shrink-0 text-[9px] font-black uppercase tracking-widest">
-                                                                Utama
-                                                            </Badge>
+                                                    </TableCell>
+                                                    <TableCell className="border-r border-border/60 text-right font-mono tabular-nums">
+                                                        <p className="text-sm font-bold text-foreground">{unitLabel}</p>
+                                                        {supplier.currency !== "IDR" && (
+                                                            <p className="text-[10px] text-muted-foreground">
+                                                                {rate != null ? `≈ ${formatIdr(supplier.unit_price * rate)}` : "–"}
+                                                            </p>
                                                         )}
-                                                    </div>
-                                                </TableCell>
-                                                <TableCell className="border-r border-border/60 text-right font-mono tabular-nums">
-                                                    <p className="text-sm font-bold text-foreground">{unitLabel}</p>
-                                                    {supplier.currency !== "IDR" && (
-                                                        <p className="text-[10px] text-muted-foreground">
-                                                            {rate != null ? `≈ ${formatIdr(supplier.unit_price * rate)}` : "–"}
-                                                        </p>
-                                                    )}
-                                                </TableCell>
-                                                <TableCell className="border-r border-border/60 text-right font-mono tabular-nums">
-                                                    <p className="text-sm font-bold text-foreground">{totalLabel}</p>
-                                                    {supplier.currency !== "IDR" && (
-                                                        <p className="text-[10px] text-muted-foreground">
-                                                            {rate != null ? `≈ ${formatIdr(qty * supplier.unit_price * rate)}` : "–"}
-                                                        </p>
-                                                    )}
-                                                </TableCell>
-                                                <TableCell className="border-r border-border/60 text-right font-mono tabular-nums text-sm font-bold text-foreground">
-                                                    {supplier.min_buy != null ? supplier.min_buy.toLocaleString("id-ID") : "-"}
-                                                </TableCell>
-                                                <TableCell className="border-r border-border/60 text-right text-sm">
-                                                    {supplier.lead_time != null ? (
-                                                        <span className="font-bold text-foreground">{supplier.lead_time} hari</span>
-                                                    ) : (
-                                                        <span className="text-muted-foreground">-</span>
-                                                    )}
-                                                </TableCell>
-                                                <TableCell className="text-right">
-                                                    {canCreate && (
-                                                        <Button
-                                                            size="sm"
-                                                            variant="success"
-                                                            aria-label={`Add to PO ${supplier.supplier_name}`}
-                                                            disabled={
-                                                                pendingSupplier === supplier.supplier_slug ||
-                                                                qty <= 0 ||
-                                                                (supplier.currency !== "IDR" && (isRateLoading || rate == null))
-                                                            }
-                                                            onClick={() => void handleAddToPo(supplier, rate)}
-                                                        >
-                                                            {pendingSupplier === supplier.supplier_slug ? "Menambahkan..." : "Add to PO"}
-                                                        </Button>
-                                                    )}
-                                                </TableCell>
-                                            </TableRow>
-                                        );
-                                    })}
-                                </TableBody>
-                            </Table>
-                        </div>
+                                                    </TableCell>
+                                                    <TableCell className="border-r border-border/60 text-right font-mono tabular-nums">
+                                                        <p className="text-sm font-bold text-foreground">{totalLabel}</p>
+                                                        {supplier.currency !== "IDR" && (
+                                                            <p className="text-[10px] text-muted-foreground">
+                                                                {rate != null ? `≈ ${formatIdr(qty * supplier.unit_price * rate)}` : "–"}
+                                                            </p>
+                                                        )}
+                                                    </TableCell>
+                                                    <TableCell className="border-r border-border/60 text-right font-mono tabular-nums text-sm font-bold text-foreground">
+                                                        {supplier.min_buy != null ? supplier.min_buy.toLocaleString("id-ID") : "-"}
+                                                    </TableCell>
+                                                    <TableCell className="border-r border-border/60 text-right text-sm">
+                                                        {supplier.lead_time != null ? (
+                                                            <span className="font-bold text-foreground">{supplier.lead_time} hari</span>
+                                                        ) : (
+                                                            <span className="text-muted-foreground">-</span>
+                                                        )}
+                                                    </TableCell>
+                                                    <TableCell className="text-right">
+                                                        {canCreate && (
+                                                            <Button
+                                                                size="sm"
+                                                                variant="success"
+                                                                aria-label={`Add to PO ${supplier.supplier_name}`}
+                                                                disabled={
+                                                                    pendingSupplier === supplier.supplier_slug ||
+                                                                    qty <= 0 ||
+                                                                    (supplier.currency !== "IDR" && (isRateLoading || rate == null))
+                                                                }
+                                                                onClick={() => void handleAddToPo(supplier, rate)}
+                                                            >
+                                                                {pendingSupplier === supplier.supplier_slug ? "Menambahkan..." : "Add to PO"}
+                                                            </Button>
+                                                        )}
+                                                    </TableCell>
+                                                </TableRow>
+                                            );
+                                        })}
+                                    </TableBody>
+                                </Table>
+                            </div>
                         </div>
                     ) : null}
                 </div>

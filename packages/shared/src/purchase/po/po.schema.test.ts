@@ -3,6 +3,8 @@ import {
   ParamPurchaseOrderSchema,
   QueryPurchaseOrderSchema,
   RequestPurchaseOrderSchema,
+  QueryPurchaseOrderSupplierOptionSchema,
+  ResponsePurchaseOrderSupplierOptionSchema,
   ResponsePurchaseOrderSchema,
 } from "./po.schema.js";
 
@@ -20,6 +22,12 @@ const manualDraft = {
 };
 
 describe("Purchase Order shared contract", () => {
+  test("requires a Supplier-derived category only in PO responses", () => {
+    expect(ResponsePurchaseOrderSchema.shape.category.safeParse("LOCAL").success).toBe(true);
+    expect(ResponsePurchaseOrderSchema.shape.category.safeParse("GENERAL").success).toBe(false);
+    expect("category" in RequestPurchaseOrderSchema.shape).toBe(false);
+  });
+
   test("accepts an IDR manual draft", () => {
     expect(RequestPurchaseOrderSchema.safeParse(manualDraft).success).toBe(true);
   });
@@ -210,6 +218,26 @@ describe("Purchase Order shared contract", () => {
     expect(ParamPurchaseOrderSchema.safeParse({ slug: "draft-po-a" }).success).toBe(true);
   });
 
+  test("accepts only exact Supplier-derived category list filters", () => {
+    expect(QueryPurchaseOrderSchema.parse({ category: "FRAGRANCE" }).category).toBe("FRAGRANCE");
+    expect(QueryPurchaseOrderSchema.parse({ category: "IMPORT" }).category).toBe("IMPORT");
+    expect(QueryPurchaseOrderSchema.parse({ category: "LOCAL" }).category).toBe("LOCAL");
+    expect(QueryPurchaseOrderSchema.safeParse({ category: "GENERAL" }).success).toBe(false);
+  });
+
+  test("defines category-scoped Purchase Supplier options", () => {
+    expect(QueryPurchaseOrderSupplierOptionSchema.safeParse({ category: "LOCAL", search: "supplier" }).success).toBe(true);
+    expect(QueryPurchaseOrderSupplierOptionSchema.safeParse({ category: "GENERAL" }).success).toBe(false);
+    expect(ResponsePurchaseOrderSupplierOptionSchema.safeParse({
+      slug: "supplier-local",
+      code: "SUP-001",
+      name: "Supplier Local",
+      source: "LOCAL",
+      currency: "IDR",
+      is_fragrance: false,
+    }).success).toBe(true);
+  });
+
   test("parses pagination from URL query strings", () => {
     expect(QueryPurchaseOrderSchema.parse({ page: "2", take: "50" })).toMatchObject({
       page: 2,
@@ -255,6 +283,7 @@ describe("Purchase Order shared contract", () => {
       slug: "po-202608-0001",
       po_number: "PO-202608-0001",
       supplier: { slug: "supplier-idr", code: "SUP-001", name: "Supplier IDR" },
+      category: "LOCAL" as const,
       source: "MANUAL" as const,
       status: "ORDERED" as const,
       currency: "IDR" as const,
@@ -305,6 +334,7 @@ describe("Purchase Order shared contract", () => {
     const response = {
       slug: "po-missing-coverage", po_number: "PO-202608-0002",
       supplier: { slug: "supplier-idr", code: "SUP-001", name: "Supplier IDR" },
+      category: "LOCAL" as const,
       source: "MANUAL" as const, status: "PARTIALLY_RECEIVED" as const,
       currency: "IDR" as const, exchange_rate: 1, exchange_rate_date: null,
       version: 2, po_date: new Date("2026-08-11T00:00:00.000Z"),
@@ -333,6 +363,7 @@ describe("Purchase Order shared contract", () => {
     const detail = ResponsePurchaseOrderSchema.parse({
       slug: "po-free-sample", po_number: null,
       supplier: { slug: "supplier-idr", code: "SUP-001", name: "Supplier IDR" },
+      category: "LOCAL",
       source: "MANUAL", status: "DRAFT", currency: "IDR", exchange_rate: 1,
       exchange_rate_date: null, version: 1, po_date: new Date("2026-08-11T00:00:00.000Z"),
       expected_delivery_date: null, notes: null, total_amount: 0, total_amount_idr: 0,

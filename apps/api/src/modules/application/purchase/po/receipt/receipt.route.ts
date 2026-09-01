@@ -1,6 +1,5 @@
 import { Hono } from "hono";
 import { validate } from "../../../../../lib/validator.js";
-import { requirePerm } from "../../../../../middleware/permission.js";
 import type { RequestUser } from "../../../../../types/index.js";
 import { ParamPurchaseOrderSchema } from "../po.schema.js";
 import {
@@ -11,6 +10,8 @@ import {
   createReceiptHandler,
   reverseReceiptHandler,
 } from "./receipt.controller.js";
+import { requireAnyPerm } from "../../../../../middleware/permission.js";
+import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 
 const receiptRoute = new Hono<{ Variables: { user: RequestUser } }>();
 
@@ -55,7 +56,7 @@ const ReverseReceiptSchema = RequestPurchaseReceiptSchema.pick({
 
 receiptRoute.post(
   "/:slug/receipts",
-  requirePerm("purchase:receipt:create"),
+  requireAnyPerm(PERMISSIONS.purchase.fragranceReceive, PERMISSIONS.purchase.importReceive, PERMISSIONS.purchase.localReceive),
   validate(
     "param",
     ParamPurchaseOrderSchema.pick({ slug: true }).required({ slug: true }),
@@ -67,7 +68,7 @@ receiptRoute.post(
 
 receiptRoute.post(
   "/receipts/:receipt_slug/reverse",
-  requirePerm("purchase:receipt:reverse"),
+  requireAnyPerm(PERMISSIONS.purchase.fragranceReverse, PERMISSIONS.purchase.importReverse, PERMISSIONS.purchase.localReverse),
   validate(
     "param",
     ParamPurchaseReceiptSchema.pick({ receipt_slug: true }).required({

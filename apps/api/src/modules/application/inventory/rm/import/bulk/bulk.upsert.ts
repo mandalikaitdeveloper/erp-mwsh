@@ -25,6 +25,22 @@ async function lockRawMaterials(db: BulkDbClient, rmIds: readonly string[]): Pro
     `;
 }
 
+// WHY: PO's lockDraftResources locks Supplier before RM. The later multi-row
+// INSERT INTO supplier_materials (bulkUpsertSupplierMaterials) implicitly takes
+// a FOR KEY SHARE lock on its referenced supplier row via the FK constraint —
+// if RM were locked first, that implicit lock would invert PO's order and
+// deadlock against a concurrent createDraft. Lock suppliers first here too.
+async function lockSuppliers(db: BulkDbClient, supplierIds: readonly number[]): Promise<void> {
+    const sortedIds = [...new Set(supplierIds)].sort((a, b) => a - b);
+    if (sortedIds.length === 0) return;
+    await db.$queryRaw<Array<{ id: number }>>`
+        SELECT id FROM suppliers
+        WHERE id IN (${Prisma.join(sortedIds)})
+        ORDER BY id
+        FOR UPDATE
+    `;
+}
+
 async function lockSupplierMaterialPhase(db: BulkDbClient, rmIds: readonly string[]): Promise<void> {
     const sortedIds = [...new Set(rmIds)].sort();
     if (sortedIds.length === 0) return;
@@ -54,6 +70,7 @@ export async function bulkUpsertRawMaterials(
     categoryMap: Record<string, number>,
     unitMap: Record<string, number>,
     actorEmail: string,
+    supplierMap: Record<string, number> = {},
 ): Promise<BulkUpsertRMResult> {
     if (chunk.length === 0) return { upserted: [], skipped: 0, restored: 0, chunkWarnings: [] };
 
@@ -63,6 +80,11 @@ export async function bulkUpsertRawMaterials(
     const upserted:      UpsertedRM[] = [];
     const chunkWarnings: string[]     = [];
     let restored = 0;
+
+    const supplierIds = [...new Set(
+        chunk.map((r) => (r.supplier != null ? supplierMap[r.supplier] : undefined)).filter((id): id is number => id != null),
+    )];
+    await lockSuppliers(db, supplierIds);
 
     const phaseUExisting = mode === "update" && slugRows.length > 0
         ? await db.$queryRaw<Array<{ id: string; slug: string; deleted_at: Date | null }>>`

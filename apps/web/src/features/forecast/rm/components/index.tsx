@@ -59,8 +59,12 @@ export function ForecastRmList() {
     usePageTitle("Forecast RM");
     const table = useForecastRmTableState();
     const { data: forecasts, meta, isLoading, isError } = useForecastRmQuery(table.queryParams);
-    const { has } = usePermissions();
-    const canReadPurchasePo = has(PERMISSIONS.purchase.poRead);
+    const { hasAny } = usePermissions();
+    const canReadPurchasePo = hasAny([
+        PERMISSIONS.purchase.fragranceRead,
+        PERMISSIONS.purchase.importRead,
+        PERMISSIONS.purchase.localRead,
+    ]);
     const { data: settings } = useGlobalSettings();
     const fgForecastActive = settings?.fg_forecast_active ?? true;
     const safetyWindowMonths = settings?.safety_window_months ?? 4;

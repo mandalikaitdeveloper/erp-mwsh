@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../../config/prisma.js";
 import { NotFoundError } from "../../../../lib/errors.js";
-import { listSuppliersForRm } from "../../../../modules/application/purchase/po/suppliers/suppliers.service.js";
+import { listSuppliersForRmWithClient } from "../../../../modules/application/purchase/po/suppliers/suppliers.service.js";
+
+const listSuppliersForRm = (rmSlug: string) => listSuppliersForRmWithClient(prisma, rmSlug);
 
 const PREFIX = "RM-SUP-SVC-";
 const SLUG_PREFIX = "rm-sup-svc-";

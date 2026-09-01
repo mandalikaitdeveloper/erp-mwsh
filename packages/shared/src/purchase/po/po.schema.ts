@@ -1,10 +1,12 @@
 import { z } from "zod";
 import { zDate, zQueryNumber } from "../../lib/boundary.js";
 import {
+  PurchaseOrderCategory,
   PurchaseOrderSource,
   PurchaseOrderStatus,
   PurchaseReceiptType,
   SupplierCurrency,
+  SupplierSource,
 } from "../../enums.js";
 export const PurchaseQuantitySchema = z
   .number()
@@ -162,6 +164,7 @@ export type RequestPurchaseOrderDTO = z.input<
 export const QueryPurchaseOrderSchema = z.object({
   search: z.string().trim().max(100).optional(),
   status: z.enum(PurchaseOrderStatus).optional(),
+  category: z.enum(PurchaseOrderCategory).optional(),
   supplier_slug: z.string().trim().min(1).max(255).optional(),
   rm_slug: z.string().trim().min(1).max(255).optional(),
   po_month: zQueryNumber.pipe(z.number().int().min(1).max(12)).optional(),
@@ -175,6 +178,26 @@ export const QueryPurchaseOrderSchema = z.object({
   sort_order: z.enum(["asc", "desc"]).default("desc").optional(),
 });
 export type QueryPurchaseOrderDTO = z.infer<typeof QueryPurchaseOrderSchema>;
+
+export const QueryPurchaseOrderSupplierOptionSchema = z.object({
+  category: z.enum(PurchaseOrderCategory),
+  search: z.string().trim().max(100).optional(),
+});
+export type QueryPurchaseOrderSupplierOptionDTO = z.infer<
+  typeof QueryPurchaseOrderSupplierOptionSchema
+>;
+
+export const ResponsePurchaseOrderSupplierOptionSchema = z.object({
+  slug: z.string(),
+  code: z.string(),
+  name: z.string(),
+  source: z.enum(SupplierSource),
+  currency: z.enum(SupplierCurrency),
+  is_fragrance: z.boolean(),
+});
+export type ResponsePurchaseOrderSupplierOptionDTO = z.infer<
+  typeof ResponsePurchaseOrderSupplierOptionSchema
+>;
 
 export const ParamPurchaseOrderSchema = z.object({
   slug: z.string().trim().min(1).max(255),
@@ -298,6 +321,7 @@ export const ResponsePurchaseOrderSchema = z.object({
   slug: z.string(),
   po_number: z.string().nullable(),
   supplier: z.object({ slug: z.string(), code: z.string(), name: z.string() }),
+  category: z.enum(PurchaseOrderCategory),
   source: z.enum(PurchaseOrderSource),
   status: z.enum(PurchaseOrderStatus),
   currency: z.enum(SupplierCurrency),

@@ -17,11 +17,15 @@ export function PurchaseOrderEditorDrawer({
     open,
     onOpenChange,
     initial,
+    category,
+    onSaved,
 }: {
     children: ReactNode;
     open: boolean;
     onOpenChange: (open: boolean) => void;
     initial?: ResponsePurchaseOrderDTO;
+    category?: ResponsePurchaseOrderDTO["category"];
+    onSaved?: (po: ResponsePurchaseOrderDTO) => void;
 }) {
     const editing = Boolean(initial);
 
@@ -45,7 +49,10 @@ export function PurchaseOrderEditorDrawer({
                     </div>
                 </SheetHeader>
                 <div className="p-4 md:p-6">
-                    <PurchaseOrderEditor initial={initial} onSaved={() => onOpenChange(false)} />
+                    <PurchaseOrderEditor initial={initial} category={category} onSaved={(po) => {
+                        onOpenChange(false);
+                        onSaved?.(po);
+                    }} />
                 </div>
             </SheetContent>
         </Sheet>
@@ -57,14 +64,18 @@ export function PurchaseOrderDrawerButton({
     open,
     onOpenChange,
     initial,
+    category,
+    onSaved,
 }: {
     children: ReactNode;
     open: boolean;
     onOpenChange: (open: boolean) => void;
     initial?: ResponsePurchaseOrderDTO;
+    category?: ResponsePurchaseOrderDTO["category"];
+    onSaved?: (po: ResponsePurchaseOrderDTO) => void;
 }) {
     return (
-        <PurchaseOrderEditorDrawer open={open} onOpenChange={onOpenChange} initial={initial}>
+        <PurchaseOrderEditorDrawer open={open} onOpenChange={onOpenChange} initial={initial} category={category} onSaved={onSaved}>
             <Button size="sm" variant={initial ? "outline" : "default"} className={!initial ? "font-bold" : undefined}>
                 {children}
             </Button>

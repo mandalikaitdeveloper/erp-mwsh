@@ -7,7 +7,9 @@ vi.mock("@tanstack/react-router", () => ({
     useNavigate: () => vi.fn(),
     useSearch: () => ({}),
 }));
-vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has: () => true }) }));
+vi.mock("@/features/auth/use.permissions", () => ({
+    usePermissions: () => ({ has: () => true, hasAny: () => true }),
+}));
 vi.mock("@/features/forecast/settings/settings.service", () => ({
     getGlobalSettings: vi.fn().mockResolvedValue({
         forecast_method: "AUTO",

@@ -136,8 +136,13 @@ describe("updatePositionPermissions", () => {
         const updated = await updatePositionPermissions(pos.id, [
             "system:division:manage",
             "system:position:manage",
+            "purchase:po:local:read",
         ]);
-        expect(updated.permissions).toEqual(["system:division:manage", "system:position:manage"]);
+        expect(updated.permissions).toEqual([
+            "system:division:manage",
+            "system:position:manage",
+            "purchase:po:local:read",
+        ]);
     });
 
     test("throws ValidationError on invalid permission key", async () => {

@@ -7,6 +7,9 @@ import {
     ResponsePurchaseOrderOpenByRmDTO,
 } from "./open-by-rm.schema.js";
 import type { PurchaseOrderStatusActive } from "../po.service.js";
+import { purchaseOrderCategoriesForAction } from "../po.service.js";
+import type { RequestUser } from "../../../../../types/index.js";
+
 
 type OpenPoLineRow = {
     po_slug: string | null;
@@ -83,6 +86,7 @@ export function mapPurchaseOrderOpenByRm(
 
 export const getOpenByRm = async (
     rmSlug: string,
+    actor: RequestUser,
 ): Promise<ResponsePurchaseOrderOpenByRmDTO> => {
     const rm = await prisma.rawMaterial.findFirst({
         where: { slug: rmSlug, deleted_at: null },
@@ -95,6 +99,10 @@ export const getOpenByRm = async (
         },
     });
     if (!rm) throw new NotFoundError("RM tidak ditemukan");
+    const categories = purchaseOrderCategoriesForAction(actor, "read");
+    const canFragrance = categories.includes("FRAGRANCE");
+    const canImport = categories.includes("IMPORT");
+    const canLocal = categories.includes("LOCAL");
 
     const lines = await prisma.$queryRaw<OpenPoLineRow[]>(Prisma.sql`
         WITH scoped_items AS (
@@ -157,6 +165,11 @@ export const getOpenByRm = async (
                   - COALESCE(rt.net_missing_qty, 0),
                   0
               ) > 0
+              AND (
+                (${canFragrance} AND supplier.is_fragrance = TRUE)
+                OR (${canImport} AND supplier.is_fragrance = FALSE AND supplier.source = 'IMPORT')
+                OR (${canLocal} AND supplier.is_fragrance = FALSE AND supplier.source = 'LOCAL')
+              )
         ),
         aggregate_totals AS (
             SELECT

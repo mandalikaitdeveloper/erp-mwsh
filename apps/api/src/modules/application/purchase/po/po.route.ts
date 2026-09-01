@@ -1,11 +1,9 @@
 import { Hono } from "hono";
-import type { MiddlewareHandler } from "hono";
-import { requireAnyPerm, requirePerm } from "../../../../middleware/permission.js";
-import { hasPerm, validate } from "../../../../lib/validator.js";
-import { ForbiddenError } from "../../../../lib/errors.js";
+import { validate } from "../../../../lib/validator.js";
 import {
     ParamPurchaseOrderSchema,
     QueryPurchaseOrderSchema,
+    QueryPurchaseOrderSupplierOptionSchema,
     RequestPurchaseOrderSchema,
 } from "./po.schema.js";
 import {
@@ -15,25 +13,29 @@ import {
     deleteDraftHandler,
     detailHandler,
     listHandler,
+    listSupplierOptionsHandler,
     orderHandler,
     replaceDraftHandler,
 } from "./po.controller.js";
 import receiptRoute from "./receipt/receipt.route.js";
-import candidatesRoute from "./candidates/candidates.route.js";
 import openByRmRoute from "./open-by-rm/open-by-rm.route.js";
-import suppliersRoute from "./suppliers/suppliers.route.js";
 import fragranceCandidatesRoute from "./candidates/fragrance/fragrance.route.js";
 import generalLocalCandidatesRoute from "./candidates/general-local/general-local.route.js";
 import generalImportCandidatesRoute from "./candidates/general-import/general-import.route.js";
 import type { RequestUser } from "../../../../types/index.js";
-import type { DraftWriteAuthorization } from "./po.service.js";
+import { requireAnyPerm } from "../../../../middleware/permission.js";
+import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 
 type PoRouteVariables = {
     user: RequestUser;
-    draftWriteAuthorization: DraftWriteAuthorization;
 };
 
 const poRoute = new Hono<{ Variables: PoRouteVariables }>();
+
+const readPermissions = [PERMISSIONS.purchase.fragranceRead, PERMISSIONS.purchase.importRead, PERMISSIONS.purchase.localRead] as const;
+const writePermissions = [PERMISSIONS.purchase.fragranceWrite, PERMISSIONS.purchase.importWrite, PERMISSIONS.purchase.localWrite] as const;
+const deletePermissions = [PERMISSIONS.purchase.fragranceDelete, PERMISSIONS.purchase.importDelete, PERMISSIONS.purchase.localDelete] as const;
+const orderPermissions = [PERMISSIONS.purchase.fragranceOrder, PERMISSIONS.purchase.importOrder, PERMISSIONS.purchase.localOrder] as const;
 
 const slugSchema = ParamPurchaseOrderSchema.pick({ slug: true }).required({ slug: true });
 const versionSchema = RequestPurchaseOrderSchema.pick({ expected_version: true }).required({ expected_version: true });
@@ -67,33 +69,22 @@ const cancelSchema = RequestPurchaseOrderSchema.pick({
     cancellations: true,
 }).required({ expected_version: true, reason: true, cancellations: true });
 
-const deriveDraftWriteAuthorization: MiddlewareHandler<{ Variables: PoRouteVariables }> = async (c, next) => {
-    const canCreateGeneral = hasPerm(c, "purchase:po:create");
-    const canCreateFragrance = hasPerm(c, "purchase:candidates:fragrance:read")
-        && hasPerm(c, "purchase:candidates:fragrance:create");
-    if (!canCreateGeneral && !canCreateFragrance) {
-        throw new ForbiddenError("Permission required: purchase:po:create");
-    }
-    c.set("draftWriteAuthorization", canCreateGeneral
-        ? canCreateFragrance ? "BOTH" : "GENERAL_ONLY"
-        : "FRAGRANCE_ONLY");
-    await next();
-};
-
-poRoute.get("/", requirePerm("purchase:po:read"), validate("query", QueryPurchaseOrderSchema, 400), listHandler);
+poRoute.get("/", requireAnyPerm(...readPermissions), validate("query", QueryPurchaseOrderSchema, 400), listHandler);
+poRoute.get("/supplier-options", requireAnyPerm(...writePermissions), validate("query", QueryPurchaseOrderSupplierOptionSchema, 400), listSupplierOptionsHandler);
 poRoute.route("/", receiptRoute);
-poRoute.route("/candidates", candidatesRoute);
-poRoute.route("/candidates", suppliersRoute);
 poRoute.route("/candidates/fragrance", fragranceCandidatesRoute);
 poRoute.route("/candidates/general/local", generalLocalCandidatesRoute);
 poRoute.route("/candidates/general/import", generalImportCandidatesRoute);
+// Explicit 404: without this, "/candidates" falls through to GET "/:slug" below,
+// which requires PO-read permission and leaks a 403 instead of a clean 404.
+poRoute.get("/candidates", (c) => c.notFound());
 poRoute.route("/", openByRmRoute);
-poRoute.post("/", requireAnyPerm("purchase:po:create", "purchase:candidates:fragrance:create"), validate("json", createDraftSchema, 400), deriveDraftWriteAuthorization, createDraftHandler);
-poRoute.patch("/:slug/order", requirePerm("purchase:po:order"), validate("param", slugSchema, 400), validate("json", versionSchema, 400), orderHandler);
-poRoute.patch("/:slug/amend", requirePerm("purchase:po:order"), validate("param", slugSchema, 400), validate("json", amendSchema, 400), amendHandler);
-poRoute.patch("/:slug/cancel", requirePerm("purchase:po:order"), validate("param", slugSchema, 400), validate("json", cancelSchema, 400), cancelHandler);
-poRoute.get("/:slug", requirePerm("purchase:po:read"), validate("param", slugSchema, 400), detailHandler);
-poRoute.put("/:slug", requireAnyPerm("purchase:po:create", "purchase:candidates:fragrance:create"), validate("param", slugSchema, 400), validate("json", replaceDraftSchema, 400), deriveDraftWriteAuthorization, replaceDraftHandler);
-poRoute.delete("/:slug", requirePerm("purchase:po:delete"), validate("param", slugSchema, 400), validate("json", versionSchema, 400), deleteDraftHandler);
+poRoute.post("/", requireAnyPerm(...writePermissions), validate("json", createDraftSchema, 400), createDraftHandler);
+poRoute.patch("/:slug/order", requireAnyPerm(...orderPermissions), validate("param", slugSchema, 400), validate("json", versionSchema, 400), orderHandler);
+poRoute.patch("/:slug/amend", requireAnyPerm(...orderPermissions), validate("param", slugSchema, 400), validate("json", amendSchema, 400), amendHandler);
+poRoute.patch("/:slug/cancel", requireAnyPerm(...orderPermissions), validate("param", slugSchema, 400), validate("json", cancelSchema, 400), cancelHandler);
+poRoute.get("/:slug", requireAnyPerm(...readPermissions), validate("param", slugSchema, 400), detailHandler);
+poRoute.put("/:slug", requireAnyPerm(...writePermissions), validate("param", slugSchema, 400), validate("json", replaceDraftSchema, 400), replaceDraftHandler);
+poRoute.delete("/:slug", requireAnyPerm(...deletePermissions), validate("param", slugSchema, 400), validate("json", versionSchema, 400), deleteDraftHandler);
 
 export default poRoute;

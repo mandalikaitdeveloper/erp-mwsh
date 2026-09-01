@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../../config/prisma.js";
-import { listCandidates } from "../../../../modules/application/purchase/po/candidates/candidates.service.js";
 import { listFragranceCandidates } from "../../../../modules/application/purchase/po/candidates/fragrance/fragrance.service.js";
 import { listGeneralLocalCandidates } from "../../../../modules/application/purchase/po/candidates/general-local/general-local.service.js";
 import { listGeneralImportCandidates } from "../../../../modules/application/purchase/po/candidates/general-import/general-import.service.js";
@@ -24,18 +23,21 @@ beforeEach(async () => {
 });
 afterEach(clean);
 describe("candidate bucket invariant", () => {
-  test("three bucket rows equal legacy candidates for the same period", async () => {
+  test("three category buckets are mutually exclusive and complete", async () => {
     const period = { month: 8, year: 2026 };
-    const [legacy, fragrance, local, imported] = await Promise.all([listCandidates(period), listFragranceCandidates(period), listGeneralLocalCandidates(period), listGeneralImportCandidates(period)]);
+    const [fragrance, local, imported] = await Promise.all([listFragranceCandidates(period), listGeneralLocalCandidates(period), listGeneralImportCandidates(period)]);
     const owned = (rows: { rm_slug: string }[]) => rows.filter((row) => row.rm_slug.startsWith(prefix)).map((row) => row.rm_slug).sort();
     const bucketSlugs = [...owned(fragrance), ...owned(local), ...owned(imported)];
-    const legacySlugs = owned(legacy);
     expect(owned(fragrance)).toEqual([`${prefix}fragrance-import`, `${prefix}fragrance-local`].sort());
     expect(owned(local)).toEqual([`${prefix}general-local`]);
     expect(owned(imported)).toEqual([`${prefix}general-import`]);
-    expect(bucketSlugs).toHaveLength(legacySlugs.length);
+    expect(bucketSlugs).toHaveLength(4);
     expect(new Set(bucketSlugs).size).toBe(bucketSlugs.length);
-    expect(bucketSlugs.sort()).toEqual(legacySlugs);
-    expect(new Set(legacySlugs).size).toBe(legacySlugs.length);
+    expect(bucketSlugs.sort()).toEqual([
+      `${prefix}fragrance-import`,
+      `${prefix}fragrance-local`,
+      `${prefix}general-import`,
+      `${prefix}general-local`,
+    ].sort());
   });
 });

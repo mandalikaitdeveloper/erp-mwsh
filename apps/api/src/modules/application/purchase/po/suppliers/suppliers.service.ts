@@ -11,13 +11,14 @@ const MAX_SUPPLIER_COMPARISONS = 500; // ponytail: fixed capacity; add paginatio
 export const listSuppliersForRmWithClient = async (
   client: Prisma.TransactionClient | typeof prisma,
   rmSlug: string,
+  supplierWhere: Prisma.SupplierWhereInput = {},
 ): Promise<ResponsePurchaseRmSupplierCompareDTO> => {
   const rm = await client.rawMaterial.findFirst({
     where: { slug: rmSlug, deleted_at: null },
     include: {
       unit: true,
       supplier_materials: {
-        where: { supplier: { deleted_at: null } },
+        where: { supplier: { deleted_at: null, ...supplierWhere } },
         orderBy: { unit_price: "asc" },
         take: MAX_SUPPLIER_COMPARISONS,
         select: {
@@ -58,6 +59,3 @@ export const listSuppliersForRmWithClient = async (
     suppliers,
   });
 };
-
-export const listSuppliersForRm = (rmSlug: string): Promise<ResponsePurchaseRmSupplierCompareDTO> =>
-  listSuppliersForRmWithClient(prisma, rmSlug);

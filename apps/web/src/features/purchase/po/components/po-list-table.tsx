@@ -7,6 +7,8 @@ import { DataTable } from "@/components/ui/table/data";
 import { formatCurrencyAmount, formatIdr } from "@/lib/utils";
 import { PurchaseOrderStatusBadge } from "./po-status-badge";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+import { usePermissions } from "@/features/auth/use.permissions";
+import { poPermission } from "../po-permissions";
 
 type Row = ResponsePurchaseOrderDTO;
 
@@ -25,18 +27,19 @@ export function PurchaseOrderListTable({
     onPageChange: (page: number) => void;
     onPageSizeChange: (size: number) => void;
 }) {
+    const { has } = usePermissions();
     const columns = useMemo<ColumnDef<Row>[]>(() => [
         {
             id: "po_number",
             header: "Nomor",
             cell: ({ row }) => (
-                <Link
+                has(poPermission(row.original.category, "read")) ? <Link
                     to="/purchase/po/$slug"
                     params={{ slug: row.original.slug }}
                     className="font-mono text-sm font-bold text-info hover:underline"
                 >
                     {row.original.po_number ?? "Draft"}
-                </Link>
+                </Link> : null
             ),
         },
         {
@@ -105,7 +108,7 @@ export function PurchaseOrderListTable({
             id: "actions",
             header: "",
             cell: ({ row }) => (
-                <div className="flex justify-end">
+                has(poPermission(row.original.category, "read")) ? <div className="flex justify-end">
                     <Link to="/purchase/po/$slug" params={{ slug: row.original.slug }}>
                         <Button
                             variant="outline"
@@ -115,10 +118,10 @@ export function PurchaseOrderListTable({
                             <Eye className="h-3.5 w-3.5 mr-1" /> Detail
                         </Button>
                     </Link>
-                </div>
+                </div> : null
             ),
         },
-    ], []);
+    ], [has]);
 
     return (
         <DataTable
