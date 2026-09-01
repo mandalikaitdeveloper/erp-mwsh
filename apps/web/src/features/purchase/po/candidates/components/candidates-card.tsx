@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { candidatesQueries } from "../candidates.queries";
 import { RmCandidatesList } from "./candidates-list";
@@ -14,11 +13,17 @@ const config: Record<PurchaseOrderCategory, {
     LOCAL: { query: candidatesQueries.generalLocal },
 };
 
-export function PurchaseOrderCandidatesCard({ category }: { category: PurchaseOrderCategory }) {
-    const now = new Date();
-    const [period, setPeriod] = useState({ month: now.getMonth() + 1, year: now.getFullYear() });
+export function PurchaseOrderCandidatesCard({
+    category,
+    period,
+    onPeriodChange,
+}: {
+    category: PurchaseOrderCategory;
+    period: { month: number; year: number } | undefined;
+    onPeriodChange: (month: number, year: number) => void;
+}) {
     const item = config[category];
-    const query = useQuery(item.query(period));
+    const query = useQuery(item.query(period ?? {}));
     const readPermission = poPermission(category, "read");
     const { has } = usePermissions();
 
@@ -32,7 +37,7 @@ export function PurchaseOrderCandidatesCard({ category }: { category: PurchaseOr
             headerAction={
                 <MonthPicker
                     value={period}
-                    onChange={setPeriod}
+                    onChange={(v) => onPeriodChange(v.month, v.year)}
                     placeholder="Pilih bulan"
                     className="w-40 shrink-0"
                 />

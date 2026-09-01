@@ -109,6 +109,28 @@ describe("PurchaseOrderListPage", () => {
         expect(screen.queryByText(/^RM Perlu Diorder$/i)).toBeNull();
     });
 
+    test("changing the month in the candidates card patches the shared po_month/po_year filter", async () => {
+        listMock.mockResolvedValue({ items: [], total: 0, page: 1, take: 25, query: {} });
+        renderList("draft", "LOCAL");
+        await screen.findByText(/Kandidat RM Work Order/i);
+        const now = new Date();
+
+        const pickers = screen.getAllByRole("button", { name: /pilih bulan/i });
+        fireEvent.click(pickers[0]);
+        fireEvent.click(screen.getByRole("button", { name: /^agu$/i }));
+
+        expect(patchSearchMock).toHaveBeenCalledWith({ po_month: 8, po_year: now.getFullYear(), page: 1 });
+    });
+
+    test("both month pickers show the same active period from the URL", async () => {
+        listMock.mockResolvedValue({ items: [], total: 0, page: 1, take: 25, query: {} });
+        routeSearch = { po_month: 8, po_year: 2026 };
+        renderList("draft", "LOCAL");
+        await screen.findByText(/Kandidat RM Work Order/i);
+
+        expect(screen.getAllByRole("button", { name: /agustus 2026/i }).length).toBe(2);
+    });
+
     test("draft page uses its own heading and empty state", async () => {
         listMock.mockResolvedValue({ items: [], total: 0, page: 1, take: 25, query: {} });
         renderList("draft");

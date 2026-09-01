@@ -128,7 +128,15 @@ export function PurchaseOrderListPage({
             </div>
 
             {mode === "draft" && category !== undefined && (
-                <PurchaseOrderCandidatesCard category={category} />
+                <PurchaseOrderCandidatesCard
+                    category={category}
+                    period={
+                        table.poMonth !== undefined && table.poYear !== undefined
+                            ? { month: table.poMonth, year: table.poYear }
+                            : undefined
+                    }
+                    onPeriodChange={table.setPoPeriod}
+                />
             )}
 
             <Card className="rounded-md border-border shadow-none">
