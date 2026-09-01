@@ -331,9 +331,13 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
           },
           {
             title: "Purchase Order",
-            url: "/purchase/po",
             icon: ClipboardList,
             perm: [PERMISSIONS.purchase.fragranceRead, PERMISSIONS.purchase.importRead, PERMISSIONS.purchase.localRead],
+            items: [
+              { title: "Fragrance", url: "/purchase/po/fragrance", icon: FlaskConical, perm: PERMISSIONS.purchase.fragranceRead },
+              { title: "Import", url: "/purchase/po/import", icon: TruckElectric, perm: PERMISSIONS.purchase.importRead },
+              { title: "Local", url: "/purchase/po/local", icon: Store, perm: PERMISSIONS.purchase.localRead },
+            ],
           },
         ],
       },
