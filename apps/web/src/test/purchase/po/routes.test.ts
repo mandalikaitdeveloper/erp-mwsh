@@ -7,6 +7,9 @@ import { Route as PurchaseOrderDraftRoute } from "@/app/(application)/purchase/d
 import { Route as FragranceDraftRoute } from "@/app/(application)/purchase/draft/fragrance/index";
 import { Route as ImportDraftRoute } from "@/app/(application)/purchase/draft/import/index";
 import { Route as LocalDraftRoute } from "@/app/(application)/purchase/draft/local/index";
+import { Route as FragranceOpenRoute } from "@/app/(application)/purchase/po/fragrance/index";
+import { Route as ImportOpenRoute } from "@/app/(application)/purchase/po/import/index";
+import { Route as LocalOpenRoute } from "@/app/(application)/purchase/po/local/index";
 import { Route as PurchaseOrderCreateRoute } from "@/app/(application)/purchase/po/create";
 import { Route as PurchaseOrderDetailRoute } from "@/app/(application)/purchase/po/$slug/index";
 import { Route as PurchaseOrderEditRoute } from "@/app/(application)/purchase/po/$slug/edit";
@@ -68,22 +71,31 @@ describe("purchase PO route guards", () => {
         detailQueryMock.mockReset();
     });
 
-    it("list route requires any category read permission", () => {
-        expectDashboardRedirect(() =>
-            PurchaseOrderListRoute.options.beforeLoad?.(
-                routeContext(makeUser()) as never,
-            ),
-        );
-        expectDashboardRedirect(() =>
-            PurchaseOrderListRoute.options.beforeLoad?.(
-                routeContext(makeUser({ permissions: [PERMISSIONS.forecastRm.read] })) as never,
-            ),
-        );
-        expect(() =>
+    it("index route redirects to the first readable category (FRAGRANCE > IMPORT > LOCAL)", () => {
+        try {
+            PurchaseOrderListRoute.options.beforeLoad?.(routeContext(makeUser()) as never);
+            expect.fail("Expected route guard to throw a redirect");
+        } catch (error) {
+            expect(error).toMatchObject({ options: { to: "/" } });
+        }
+        try {
             PurchaseOrderListRoute.options.beforeLoad?.(
                 routeContext(makeUser({ permissions: [PERMISSIONS.purchase.localRead] })) as never,
-            ),
-        ).not.toThrow();
+            );
+            expect.fail("Expected route guard to throw a redirect");
+        } catch (error) {
+            expect(error).toMatchObject({ options: { to: "/purchase/po/local" } });
+        }
+        try {
+            PurchaseOrderListRoute.options.beforeLoad?.(
+                routeContext(makeUser({
+                    permissions: [PERMISSIONS.purchase.localRead, PERMISSIONS.purchase.fragranceRead],
+                })) as never,
+            );
+            expect.fail("Expected route guard to throw a redirect");
+        } catch (error) {
+            expect(error).toMatchObject({ options: { to: "/purchase/po/fragrance" } });
+        }
     });
 
     it("legacy generic create route redirects because creation lives on category Draft pages", () => {
@@ -140,16 +152,6 @@ describe("purchase PO route guards", () => {
         expect(detailQueryMock).toHaveBeenCalledWith("po-a");
     });
 
-    it("list loader prefetches the exported poQueries.list option", async () => {
-        const loader = PurchaseOrderListRoute.options.loader;
-        if (typeof loader !== "function") return;
-        await loader({
-            context: { queryClient: { ensureQueryData: (option: unknown) => option } },
-            deps: { search: { page: 1, take: 25 } },
-        } as never);
-        expect(listQueryMock).toHaveBeenCalledWith({ page: 1, take: 25 });
-    });
-
     it.each([
         [FragranceDraftRoute, "FRAGRANCE", PERMISSIONS.purchase.fragranceRead],
         [ImportDraftRoute, "IMPORT", PERMISSIONS.purchase.importRead],
@@ -174,13 +176,34 @@ describe("purchase PO route guards", () => {
         ).not.toThrow();
     });
 
-    it("uses exact status searches for open POs", () => {
-        const validateOpenSearch = PurchaseOrderListRoute.options.validateSearch;
-        if (typeof validateOpenSearch !== "function") throw new Error("Purchase PO route must validate search");
-        const openSearch = validateOpenSearch({ status: "RECEIVED" });
+    it.each([
+        [FragranceOpenRoute, "FRAGRANCE", PERMISSIONS.purchase.fragranceRead],
+        [ImportOpenRoute, "IMPORT", PERMISSIONS.purchase.importRead],
+        [LocalOpenRoute, "LOCAL", PERMISSIONS.purchase.localRead],
+    ] as const)("forces %s scope without pinning status and requires its exact read permission", (route, category, permission) => {
+        const validateSearch = route.options.validateSearch;
+        if (typeof validateSearch !== "function") throw new Error("Open PO route must validate search");
 
-        expect(openSearch).toMatchObject({ status: "RECEIVED", page: 1 });
-        expect(openSearch).not.toHaveProperty("open_only");
+        expect(validateSearch({ status: "RECEIVED" })).toMatchObject({ status: "RECEIVED", category, page: 1 });
+        expect(validateSearch({})).toMatchObject({ category });
+
+        const wrongPermission = category === "LOCAL" ? PERMISSIONS.purchase.fragranceRead : PERMISSIONS.purchase.localRead;
+        expectDashboardRedirect(() =>
+            route.options.beforeLoad?.(routeContext(makeUser({ permissions: [wrongPermission] })) as never),
+        );
+        expect(() =>
+            route.options.beforeLoad?.(routeContext(makeUser({ permissions: [permission] })) as never),
+        ).not.toThrow();
+    });
+
+    it("open category route loader prefetches the exported poQueries.list option", async () => {
+        const loader = FragranceOpenRoute.options.loader;
+        if (typeof loader !== "function") throw new Error("Open PO route must define a loader");
+        await loader({
+            context: { queryClient: { ensureQueryData: (option: unknown) => option } },
+            deps: { search: { page: 1, take: 25, category: "FRAGRANCE" } },
+        } as never);
+        expect(listQueryMock).toHaveBeenCalledWith({ page: 1, take: 25, category: "FRAGRANCE" });
     });
 
     it("keeps the legacy draft route redirect-only to the PO list", () => {

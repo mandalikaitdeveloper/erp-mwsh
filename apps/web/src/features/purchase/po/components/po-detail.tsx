@@ -16,7 +16,7 @@ import { ReceiptDialog } from "../receipt/components/receipt-dialog";
 import { ReversalDialog } from "../receipt/components/reversal-dialog";
 import { useFormPurchaseOrder } from "../use.po";
 import { usePermissions } from "@/features/auth/use.permissions";
-import { poPermission, purchaseOrderDraftRoute } from "../po-permissions";
+import { poPermission, purchaseOrderDraftRoute, purchaseOrderOpenRoute } from "../po-permissions";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 
 type Receipt = NonNullable<ResponsePurchaseOrderDTO["receipts"]>[number];
@@ -44,7 +44,7 @@ export function PurchaseOrderDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
   const canReceive = has(poPermission(po.category, "receive"));
   const canReverse = has(poPermission(po.category, "reverse"));
   const editable = po.status === "DRAFT";
-  const listRoute = po.status === "DRAFT" ? purchaseOrderDraftRoute[po.category] : "/purchase/po";
+  const listRoute = po.status === "DRAFT" ? purchaseOrderDraftRoute[po.category] : purchaseOrderOpenRoute[po.category];
   const receivable =
     (po.status === "ORDERED" || po.status === "PARTIALLY_RECEIVED") &&
     (po.items ?? []).some((item) => item.open_qty > 0);

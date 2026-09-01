@@ -9,7 +9,7 @@ import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema
 import { PERMISSIONS } from "@/shared/permissions";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import type { AuthUser } from "@/features/auth/auth.schema";
-import { poPermission } from "@/features/purchase/po/po-permissions";
+import { firstReadablePurchaseOrderCategory, poPermission } from "@/features/purchase/po/po-permissions";
 
 /**
  * Real gating tests for the Purchase PO frontend, replacing a prior version
@@ -215,5 +215,38 @@ describe("Purchase PO routes — beforeLoad guard", () => {
                 routeContext(makeUser({ permissions: [PERMISSIONS.purchase.localRead] })) as never,
             ),
         );
+    });
+});
+
+describe("firstReadablePurchaseOrderCategory", () => {
+    test("returns null for an unauthenticated store", () => {
+        const store = createStore();
+        expect(firstReadablePurchaseOrderCategory(store)).toBeNull();
+    });
+
+    test("returns null for a user with no PO category read permission", () => {
+        const store = createStore();
+        store.set(currentUserAtom, makeUser());
+        expect(firstReadablePurchaseOrderCategory(store)).toBeNull();
+    });
+
+    test("prefers FRAGRANCE over IMPORT and LOCAL when the user holds all three", () => {
+        const store = createStore();
+        store.set(currentUserAtom, makeUser({
+            permissions: [PERMISSIONS.purchase.localRead, PERMISSIONS.purchase.fragranceRead, PERMISSIONS.purchase.importRead],
+        }));
+        expect(firstReadablePurchaseOrderCategory(store)).toBe("FRAGRANCE");
+    });
+
+    test("falls back to the only category the user holds", () => {
+        const store = createStore();
+        store.set(currentUserAtom, makeUser({ permissions: [PERMISSIONS.purchase.localRead] }));
+        expect(firstReadablePurchaseOrderCategory(store)).toBe("LOCAL");
+    });
+
+    test("bypasses to FRAGRANCE for a super-admin (is_system) user", () => {
+        const store = createStore();
+        store.set(currentUserAtom, makeUser({ is_system: true }));
+        expect(firstReadablePurchaseOrderCategory(store)).toBe("FRAGRANCE");
     });
 });

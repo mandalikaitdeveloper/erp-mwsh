@@ -293,6 +293,18 @@ it("shows inventory + FG list but not stock monitoring for an inventory:fg:read-
         ]);
     });
 
+    it("configures Purchase Order as exactly three category-scoped children", () => {
+        const purchase = SIDEBAR_GROUPS.flatMap((group) => group.items).find((item) => item.title === "Purchase");
+        const openPo = purchase?.items?.find((item) => item.title === "Purchase Order");
+
+        expect(openPo?.url).toBeUndefined();
+        expect(openPo?.items).toEqual([
+            expect.objectContaining({ title: "Fragrance", url: "/purchase/po/fragrance", perm: PERMISSIONS.purchase.fragranceRead }),
+            expect.objectContaining({ title: "Import", url: "/purchase/po/import", perm: PERMISSIONS.purchase.importRead }),
+            expect.objectContaining({ title: "Local", url: "/purchase/po/local", perm: PERMISSIONS.purchase.localRead }),
+        ]);
+    });
+
     it("shows only the fragrance Draft child and no standalone candidate group", () => {
         const titles = titlesOf(filterSidebarGroups(
             SIDEBAR_GROUPS,

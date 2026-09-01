@@ -303,9 +303,10 @@ describe("PurchaseOrderDetail", () => {
         expect(screen.getByRole("button", { name: "Hapus Draft" })).toBeDefined();
     });
 
-    test("back link targets the open list for a non-draft PO", () => {
+    test("back link targets the PO's own category open list for a non-draft PO", () => {
         render(<PurchaseOrderDetail po={po} />, { wrapper });
-        expect(document.querySelector('[data-to="/purchase/po"]')).not.toBeNull();
+        expect(document.querySelector('[data-to="/purchase/po/local"]')).not.toBeNull();
+        expect(document.querySelector('[data-to="/purchase/po"]')).toBeNull();
         expect(document.querySelector('[data-to="/purchase/draft"]')).toBeNull();
     });
 
