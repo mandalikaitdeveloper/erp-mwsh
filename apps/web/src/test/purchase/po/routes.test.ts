@@ -7,6 +7,9 @@ import { Route as PurchaseOrderDraftRoute } from "@/app/(application)/purchase/d
 import { Route as FragranceDraftRoute } from "@/app/(application)/purchase/draft/fragrance/index";
 import { Route as ImportDraftRoute } from "@/app/(application)/purchase/draft/import/index";
 import { Route as LocalDraftRoute } from "@/app/(application)/purchase/draft/local/index";
+import { Route as FragranceOpenRoute } from "@/app/(application)/purchase/po/fragrance/index";
+import { Route as ImportOpenRoute } from "@/app/(application)/purchase/po/import/index";
+import { Route as LocalOpenRoute } from "@/app/(application)/purchase/po/local/index";
 import { Route as PurchaseOrderCreateRoute } from "@/app/(application)/purchase/po/create";
 import { Route as PurchaseOrderDetailRoute } from "@/app/(application)/purchase/po/$slug/index";
 import { Route as PurchaseOrderEditRoute } from "@/app/(application)/purchase/po/$slug/edit";
@@ -172,6 +175,36 @@ describe("purchase PO route guards", () => {
         expect(() =>
             route.options.beforeLoad?.(routeContext(makeUser({ permissions: [permission] })) as never),
         ).not.toThrow();
+    });
+
+    it.each([
+        [FragranceOpenRoute, "FRAGRANCE", PERMISSIONS.purchase.fragranceRead],
+        [ImportOpenRoute, "IMPORT", PERMISSIONS.purchase.importRead],
+        [LocalOpenRoute, "LOCAL", PERMISSIONS.purchase.localRead],
+    ] as const)("forces %s scope without pinning status and requires its exact read permission", (route, category, permission) => {
+        const validateSearch = route.options.validateSearch;
+        if (typeof validateSearch !== "function") throw new Error("Open PO route must validate search");
+
+        expect(validateSearch({ status: "RECEIVED" })).toMatchObject({ status: "RECEIVED", category, page: 1 });
+        expect(validateSearch({})).toMatchObject({ category });
+
+        const wrongPermission = category === "LOCAL" ? PERMISSIONS.purchase.fragranceRead : PERMISSIONS.purchase.localRead;
+        expectDashboardRedirect(() =>
+            route.options.beforeLoad?.(routeContext(makeUser({ permissions: [wrongPermission] })) as never),
+        );
+        expect(() =>
+            route.options.beforeLoad?.(routeContext(makeUser({ permissions: [permission] })) as never),
+        ).not.toThrow();
+    });
+
+    it("open category route loader prefetches the exported poQueries.list option", async () => {
+        const loader = FragranceOpenRoute.options.loader;
+        if (typeof loader !== "function") throw new Error("Open PO route must define a loader");
+        await loader({
+            context: { queryClient: { ensureQueryData: (option: unknown) => option } },
+            deps: { search: { page: 1, take: 25, category: "FRAGRANCE" } },
+        } as never);
+        expect(listQueryMock).toHaveBeenCalledWith({ page: 1, take: 25, category: "FRAGRANCE" });
     });
 
     it("uses exact status searches for open POs", () => {
