@@ -1,5 +1,10 @@
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { PERMISSIONS, type PermissionKey } from "@/shared/permissions";
+import { isServer } from "@/lib/ssr";
+import type { jotaiStore } from "@/lib/store";
+import { currentUserAtom, isSuperAdminAtom } from "@/features/auth/auth.store";
+
+type Store = typeof jotaiStore;
 
 export type PurchaseOrderPermissionAction = "read" | "write" | "delete" | "order" | "receive" | "reverse";
 export type PurchaseOrderCategory = ResponsePurchaseOrderDTO["category"];
@@ -53,6 +58,24 @@ export const purchaseOrderDraftRoute: Record<PurchaseOrderCategory, string> = {
     IMPORT: "/purchase/draft/import",
     LOCAL: "/purchase/draft/local",
 };
+
+export const purchaseOrderOpenRoute: Record<PurchaseOrderCategory, string> = {
+    FRAGRANCE: "/purchase/po/fragrance",
+    IMPORT: "/purchase/po/import",
+    LOCAL: "/purchase/po/local",
+};
+
+const CATEGORY_PRIORITY: PurchaseOrderCategory[] = ["FRAGRANCE", "IMPORT", "LOCAL"];
+
+/** First PO category the current user can read, in sidebar priority order. */
+export function firstReadablePurchaseOrderCategory(store: Store): PurchaseOrderCategory | null {
+    if (isServer) return null;
+    const user = store.get(currentUserAtom);
+    if (!user) return null;
+    if (store.get(isSuperAdminAtom)) return CATEGORY_PRIORITY[0]!;
+    const perms = user.permissions ?? [];
+    return CATEGORY_PRIORITY.find((category) => perms.includes(poPermission(category, "read"))) ?? null;
+}
 
 export const supplierMatchesPurchaseOrderCategory = (
     supplier: { is_fragrance: boolean; source: "LOCAL" | "IMPORT" },
