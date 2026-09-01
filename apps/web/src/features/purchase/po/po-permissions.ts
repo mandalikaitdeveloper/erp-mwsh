@@ -65,14 +65,14 @@ export const purchaseOrderOpenRoute: Record<PurchaseOrderCategory, string> = {
     LOCAL: "/purchase/po/local",
 };
 
-const CATEGORY_PRIORITY: PurchaseOrderCategory[] = ["FRAGRANCE", "IMPORT", "LOCAL"];
+const CATEGORY_PRIORITY = ["FRAGRANCE", "IMPORT", "LOCAL"] as const satisfies PurchaseOrderCategory[];
 
 /** First PO category the current user can read, in sidebar priority order. */
 export function firstReadablePurchaseOrderCategory(store: Store): PurchaseOrderCategory | null {
     if (isServer) return null;
     const user = store.get(currentUserAtom);
     if (!user) return null;
-    if (store.get(isSuperAdminAtom)) return CATEGORY_PRIORITY[0]!;
+    if (store.get(isSuperAdminAtom)) return CATEGORY_PRIORITY[0];
     const perms = user.permissions ?? [];
     return CATEGORY_PRIORITY.find((category) => perms.includes(poPermission(category, "read"))) ?? null;
 }
