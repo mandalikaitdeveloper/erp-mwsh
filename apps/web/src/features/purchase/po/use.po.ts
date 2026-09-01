@@ -164,6 +164,14 @@ export function usePurchaseOrderTableState(params: {
             ...searchValues,
             page,
             take,
+            po_month:
+                searchValues.po_month !== undefined && searchValues.po_year !== undefined
+                    ? Number(searchValues.po_month)
+                    : undefined,
+            po_year:
+                searchValues.po_month !== undefined && searchValues.po_year !== undefined
+                    ? Number(searchValues.po_year)
+                    : undefined,
             // Draft mode pins DRAFT. Any other mode must never leak drafts:
             // the filter UI hides DRAFT there, but the URL search is not
             // defended — strip it so the Open list keeps its open-only scope.
