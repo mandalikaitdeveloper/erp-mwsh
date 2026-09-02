@@ -20,6 +20,7 @@ export function PoConflictNotice({ reloading, onReload }: PoConflictNoticeProps)
                 className="w-fit"
                 onClick={onReload}
                 disabled={reloading}
+                aria-label="Muat Ulang Data"
             >
                 {reloading ? "Memuat ulang..." : "Muat Ulang Data"}
             </Button>

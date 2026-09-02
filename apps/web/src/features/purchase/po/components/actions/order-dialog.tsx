@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Send } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { useActionPurchaseOrder } from "../../use.po";
+import { PoConflictNotice } from "../form/po-conflict-notice";
+import { useConflictReload } from "./use-conflict-reload";
 
 export function OrderDialog({
     open,
@@ -16,25 +18,11 @@ export function OrderDialog({
     version: number;
 }) {
     const { order, refreshAfterConflict } = useActionPurchaseOrder();
-    const [currentVersion, setCurrentVersion] = useState(version);
-    const [isStale, setIsStale] = useState(false);
-    const [isReloading, setIsReloading] = useState(false);
+    const { currentVersion, isStale, isReloading, markStale, reload } = useConflictReload({ open, slug, version, refreshAfterConflict });
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
-    const reloadRequest = useRef(0);
-
     useEffect(() => {
-        if (open) {
-            setCurrentVersion(version);
-            setIsStale(false);
-            setIsReloading(false);
-            setErrorMessage(null);
-        }
-        reloadRequest.current += 1;
+        if (open) setErrorMessage(null);
     }, [open, slug, version]);
-
-    useEffect(() => () => {
-        reloadRequest.current += 1;
-    }, []);
 
     const submit = () => {
         order.mutate(
@@ -42,27 +30,11 @@ export function OrderDialog({
             {
                 onSuccess: () => onOpenChange(false),
                 onError: (error) => {
-                    if (error.status === 409) setIsStale(true);
+                    if (error.status === 409) markStale();
                     else setErrorMessage(error.message);
                 },
             },
         );
-    };
-
-    const reload = async () => {
-        const request = ++reloadRequest.current;
-        setIsReloading(true);
-        try {
-            const latest = await refreshAfterConflict(slug);
-            if (request === reloadRequest.current) {
-                setCurrentVersion(latest.version);
-                setIsStale(false);
-            }
-        } catch {
-            if (request === reloadRequest.current) setIsStale(true);
-        } finally {
-            if (request === reloadRequest.current) setIsReloading(false);
-        }
     };
 
     return (
@@ -81,14 +53,7 @@ export function OrderDialog({
                         </DialogDescription>
                     </div>
                 </DialogHeader>
-                {isStale && (
-                    <div role="alert" className="rounded-md border border-warning/25 bg-warning/10 p-3 text-sm text-warning">
-                        Data PO sudah berubah. Muat ulang data sebelum mencoba lagi.
-                        <Button type="button" variant="outline" size="sm" className="ml-3" disabled={isReloading} onClick={() => void reload()}>
-                            Muat Ulang Data
-                        </Button>
-                    </div>
-                )}
+                {isStale && <PoConflictNotice reloading={isReloading} onReload={() => void reload().catch(() => undefined)} />}
                 {errorMessage && <p role="alert" className="text-sm text-destructive">{errorMessage}</p>}
                 <div className="flex items-center justify-end gap-2">
                     <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -11,6 +11,8 @@ import { TextareaForm } from "@/components/ui/form/text.area";
 import { handleApiFormError } from "@/lib/utils/error";
 import { errorAtom } from "@/shared/store";
 import { useActionPurchaseOrder } from "../../use.po";
+import { PoConflictNotice } from "../form/po-conflict-notice";
+import { useConflictReload } from "./use-conflict-reload";
 
 const amendSchema = z.object({
     reason: z.string().trim().min(1, "Alasan amend wajib diisi"),
@@ -31,10 +33,7 @@ export function AmendDialog({
 }) {
     const { amend, refreshAfterConflict } = useActionPurchaseOrder();
     const setError = useSetAtom(errorAtom);
-    const [currentVersion, setCurrentVersion] = useState(version);
-    const [isStale, setIsStale] = useState(false);
-    const [isReloading, setIsReloading] = useState(false);
-    const reloadRequest = useRef(0);
+    const { currentVersion, isStale, isReloading, markStale, reload } = useConflictReload({ open, slug, version, refreshAfterConflict });
     const form = useForm<AmendForm>({
         resolver: zodResolver(amendSchema),
         defaultValues: { reason: "", expected_delivery_date: undefined },
@@ -42,17 +41,9 @@ export function AmendDialog({
 
     useEffect(() => {
         if (open) {
-            setCurrentVersion(version);
-            setIsStale(false);
-            setIsReloading(false);
             form.reset({ reason: "", expected_delivery_date: undefined });
         }
-        reloadRequest.current += 1;
-    }, [open, slug, version, form]);
-
-    useEffect(() => () => {
-        reloadRequest.current += 1;
-    }, []);
+    }, [open, form]);
 
     const submit = form.handleSubmit((values) => {
         amend.mutate(
@@ -70,28 +61,11 @@ export function AmendDialog({
                     handleApiFormError(error, form.setError, {
                         onUnmappedIssue: (message) => setError({ message }),
                     });
-                    if (error.status === 409) setIsStale(true);
+                    if (error.status === 409) markStale();
                 },
             },
         );
     });
-
-    const reload = async () => {
-        const request = ++reloadRequest.current;
-        setIsReloading(true);
-        try {
-            const latest = await refreshAfterConflict(slug);
-            if (request === reloadRequest.current) {
-                setCurrentVersion(latest.version);
-                form.reset({ reason: "", expected_delivery_date: undefined });
-                setIsStale(false);
-            }
-        } catch {
-            if (request === reloadRequest.current) setIsStale(true);
-        } finally {
-            if (request === reloadRequest.current) setIsReloading(false);
-        }
-    };
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
@@ -102,14 +76,7 @@ export function AmendDialog({
                         Perubahan quantity atau harga tidak tersedia di Amend; gunakan Cancel Sisa untuk pengurangan.
                     </DialogDescription>
                 </DialogHeader>
-                {isStale && (
-                    <div role="alert" className="rounded-md border border-warning/25 bg-warning/10 p-3 text-sm text-warning">
-                        Data PO sudah berubah. Muat ulang data sebelum mencoba lagi.
-                        <Button type="button" variant="outline" size="sm" className="ml-3" disabled={isReloading} onClick={() => void reload()}>
-                            Muat Ulang Data
-                        </Button>
-                    </div>
-                )}
+                {isStale && <PoConflictNotice reloading={isReloading} onReload={() => void reload().then(() => form.reset({ reason: "", expected_delivery_date: undefined })).catch(() => undefined)} />}
                 <Form methods={form} onSubmit={submit} className="flex flex-col gap-4">
                     <TextareaForm
                         name="reason"
