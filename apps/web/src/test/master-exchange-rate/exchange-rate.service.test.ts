@@ -5,6 +5,7 @@ vi.mock("@/lib/api", () => ({ apiFetch: vi.fn() }));
 import { apiFetch } from "@/lib/api";
 import * as svc from "@/features/master/exchange-rate/exchange-rate.service";
 import { ResponseExchangeRateSchema } from "@/features/master/exchange-rate/exchange-rate.schema";
+import { exchangeRateQueries } from "@/features/master/exchange-rate/exchange-rate.queries";
 
 const apiFetchMock = vi.mocked(apiFetch);
 afterEach(() => apiFetchMock.mockReset());
@@ -12,7 +13,7 @@ afterEach(() => apiFetchMock.mockReset());
 // A flamboyan /master/exchange-rates row (id uuid, USD/CNY/EUR/JPY).
 const sample = {
     id: "3f1a6c2e-9b4d-4a8e-8c11-2f7b9e0a1c33",
-    base: "IDR",
+    base: "IDR" as const,
     rates: { USD: 16250, CNY: 2240, EUR: 17600, JPY: 108 },
     fetched_at: "2026-06-22T06:00:00.000Z",
     stale: false,
@@ -42,5 +43,11 @@ describe("ResponseExchangeRateSchema", () => {
 
     it("requires JPY (BE returns it since BI JPY support)", () => {
         expect("JPY" in ResponseExchangeRateSchema.shape.rates.shape).toBe(true);
+    });
+
+    it("normalizes exchange-rate data at the query boundary", () => {
+        const select = exchangeRateQueries.rates().select;
+        expect(select).toBeDefined();
+        expect(select?.(ResponseExchangeRateSchema.parse(sample)).fetched_at).toBeInstanceOf(Date);
     });
 });
