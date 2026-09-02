@@ -941,22 +941,7 @@ async function main() {
     await prisma.fGIssuance.createMany({ data: fgIssuanceRows, skipDuplicates: true });
     console.log("  FG Issuance rows: %d", fgIssuanceRows.length);
 
-    await prisma.rMIssuance.deleteMany({ where: { rm_id: { in: seededRms.map((r) => r.id) } } });
-    const rmIssuanceRows = seededRms.flatMap((rm) =>
-        ISSUANCE_MONTHS.flatMap((period) =>
-            pickRandomSubset(issuanceChannels, 1, 3).map((channel) => ({
-                rm_id: rm.id,
-                channel_id: channel.id,
-                year: period.year,
-                month: period.month,
-                qty: randInt(5, 300),
-                created_by: "system@flamboyan.local",
-                updated_by: "system@flamboyan.local",
-            })),
-        ),
-    );
-    await prisma.rMIssuance.createMany({ data: rmIssuanceRows, skipDuplicates: true });
-    console.log("  RM Issuance rows: %d", rmIssuanceRows.length);
+    // RM Issuance skipped: seeded RM have is_others=false, no issuance needed.
 
     console.log("Seed complete.");
 }
