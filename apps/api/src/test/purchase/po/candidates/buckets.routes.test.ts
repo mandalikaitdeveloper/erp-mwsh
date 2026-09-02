@@ -23,7 +23,7 @@ const BucketEnvelopeSchema = z.object({
 });
 const SupplierEnvelopeSchema = z.object({ status: z.literal("success"), data: ResponsePurchaseRmSupplierCompareSchema });
 const PoEnvelopeSchema = z.object({ status: z.literal("success"), data: ResponsePurchaseOrderSchema });
-const forbiddenMessage = "Fragrance candidate access is not permitted";
+const forbiddenMessage = "Candidate access is not permitted";
 const clean = async () => {
   await prisma.loggingActivity.deleteMany({ where: { email: actor } });
   await prisma.purchaseOrderItem.deleteMany({ where: { po: { supplier: { slug: { startsWith: prefix } } } } });
