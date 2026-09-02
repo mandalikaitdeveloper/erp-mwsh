@@ -1,0 +1,113 @@
+import { describe, expect, test, vi } from "vitest";
+import { printPurchaseOrder } from "@/features/purchase/po/components/po-print";
+import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+
+const mockPo: ResponsePurchaseOrderDTO = {
+    slug: "po-a",
+    po_number: "PO-202609-0001",
+    supplier: { slug: "sup-a", code: "SUP-A", name: "Supplier Aroma" },
+    category: "LOCAL",
+    source: "MANUAL",
+    status: "ORDERED",
+    currency: "USD",
+    exchange_rate: 16000,
+    exchange_rate_date: new Date("2026-09-01T00:00:00.000Z"),
+    version: 2,
+    po_date: new Date("2026-09-01T00:00:00.000Z"),
+    expected_delivery_date: new Date("2026-09-10T00:00:00.000Z"),
+    notes: "Kirim pagi hari",
+    total_amount: 500,
+    total_amount_idr: 8_000_000,
+    ordered_by: "buyer@test.local",
+    ordered_at: new Date("2026-09-01T00:00:00.000Z"),
+    cancelled_by: null,
+    cancelled_at: null,
+    created_by: "buyer@test.local",
+    updated_by: "buyer@test.local",
+    created_at: new Date("2026-09-01T00:00:00.000Z"),
+    updated_at: new Date("2026-09-01T00:00:00.000Z"),
+    item_count: 1,
+    ordered_qty: 5,
+    net_received_qty: 0,
+    missing_qty: 0,
+    cancelled_qty: 0,
+    open_qty: 5,
+    items: [{
+        slug: "item-1",
+        rm: { slug: "rm-a", code: "RM-A", name: "Rose Absolute", uom: "KG" },
+        ordered_qty: 5,
+        net_received_qty: 0,
+        missing_qty: 0,
+        cancelled_qty: 0,
+        open_qty: 5,
+        manual_qty: 0,
+        unit_price: 100,
+        line_total: 500,
+        line_total_idr: 8_000_000,
+        expected_delivery_date: null,
+        estimated_arrival_date: new Date("2026-09-10T00:00:00.000Z"),
+        notes: null,
+        override_reason: null,
+        allocations: [],
+    }],
+};
+
+function mockPopup() {
+    let writtenHtml = "";
+    const mockWin = {
+        document: {
+            open: vi.fn(),
+            write: vi.fn((html: string) => { writtenHtml = html; }),
+            close: vi.fn(),
+        },
+    };
+    const originalOpen = globalThis.window?.open;
+    if (!globalThis.window) (globalThis as any).window = {};
+    globalThis.window.open = vi.fn().mockReturnValue(mockWin) as any;
+    return { mockWin, getHtml: () => writtenHtml, restore: () => { if (originalOpen) globalThis.window.open = originalOpen; } };
+}
+
+describe("po-print (Purchase Order document print)", () => {
+    test("returns false when the popup is blocked", () => {
+        const originalOpen = globalThis.window?.open;
+        if (!globalThis.window) (globalThis as any).window = {};
+        globalThis.window.open = vi.fn().mockReturnValue(null) as any;
+
+        expect(printPurchaseOrder(mockPo)).toBe(false);
+
+        if (originalOpen) globalThis.window.open = originalOpen;
+    });
+
+    test("opens window and writes the PO document with header, items, total, and signatures", () => {
+        const { mockWin, getHtml, restore } = mockPopup();
+
+        const result = printPurchaseOrder(mockPo);
+        expect(result).toBe(true);
+        expect(mockWin.document.open).toHaveBeenCalled();
+        expect(mockWin.document.write).toHaveBeenCalled();
+        expect(mockWin.document.close).toHaveBeenCalled();
+
+        const html = getHtml();
+        expect(html).toContain("PO-202609-0001");
+        expect(html).toContain("Supplier Aroma");
+        expect(html).toContain("Rose Absolute");
+        expect(html).toContain("TOTAL");
+        expect(html).toContain("Subtotal IDR");
+        expect(html).toContain("Dibuat Oleh:");
+        expect(html).toContain("( PPIC )");
+        expect(html).toContain("Disetujui Oleh:");
+        expect(html).toContain("( Direktur / COO )");
+
+        restore();
+    });
+
+    test("omits the IDR column for an IDR-denominated PO", () => {
+        const idrPo = { ...mockPo, currency: "IDR" as const };
+        const { getHtml, restore } = mockPopup();
+
+        printPurchaseOrder(idrPo);
+        expect(getHtml()).not.toContain("Subtotal IDR");
+
+        restore();
+    });
+});
