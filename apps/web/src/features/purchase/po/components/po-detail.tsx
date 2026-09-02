@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, Send } from "lucide-react";
+import { ArrowLeft, Printer, Send } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
@@ -14,6 +14,7 @@ import { CancelDialog } from "./actions/cancel-dialog";
 import { PurchaseOrderDrawerButton } from "./form/po-editor-drawer";
 import { ReceiptDialog } from "../receipt/components/receipt-dialog";
 import { ReversalDialog } from "../receipt/components/reversal-dialog";
+import { printPurchaseOrder } from "./po-print";
 import { useFormPurchaseOrder } from "../use.po";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { poPermission, purchaseOrderDraftRoute, purchaseOrderOpenRoute } from "../po-permissions";
@@ -29,6 +30,7 @@ export function PurchaseOrderDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
   const [cancelOpen, setCancelOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [receiptOpen, setReceiptOpen] = useState(false);
+  const [printBlocked, setPrintBlocked] = useState(false);
   const [reversalTarget, setReversalTarget] = useState<{
     receipt: Receipt;
     item: ReceiptItem;
@@ -84,6 +86,14 @@ export function PurchaseOrderDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
           <PurchaseOrderDetailSummary po={po} />
 
           <div className="flex flex-wrap items-center gap-2 border-t border-border pt-4">
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => setPrintBlocked(!printPurchaseOrder(po))}
+            >
+              <Printer className="mr-1.5 h-3.5 w-3.5" aria-hidden />
+              Cetak PDF
+            </Button>
             {editable && canEdit && (
               <PurchaseOrderDrawerButton
                 open={editOpen}
@@ -148,6 +158,11 @@ export function PurchaseOrderDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
           {remove.error && (
             <p role="alert" className="rounded-md border border-destructive/25 bg-destructive/10 px-3 py-2 text-xs text-destructive">
               {remove.error.message}
+            </p>
+          )}
+          {printBlocked && (
+            <p role="alert" className="rounded-md border border-destructive/25 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+              Popup diblokir browser. Izinkan popup untuk situs ini lalu coba lagi.
             </p>
           )}
         </CardContent>

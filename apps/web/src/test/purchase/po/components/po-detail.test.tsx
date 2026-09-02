@@ -42,6 +42,10 @@ vi.mock("jotai", async (importOriginal) => {
     const actual = await importOriginal<typeof import("jotai")>();
     return { ...actual, useSetAtom: () => vi.fn() };
 });
+const printMock = vi.fn();
+vi.mock("@/features/purchase/po/components/po-print", () => ({
+    printPurchaseOrder: (...args: unknown[]) => printMock(...args),
+}));
 
 import { PurchaseOrderDetail } from "@/features/purchase/po/components/po-detail";
 
@@ -145,6 +149,7 @@ describe("PurchaseOrderDetail", () => {
         reverseReceiptMock.mockReset();
         deleteDraftMock.mockReset();
         navigateMock.mockReset();
+        printMock.mockReset();
     });
 
     test("renders header, line balances, and typed timeline", () => {
@@ -396,5 +401,30 @@ describe("PurchaseOrderDetail", () => {
         expect(reason).toBeDefined();
         void waitFor;
         void detailMock;
+    });
+
+    test("prints the PO document when Cetak PDF is clicked", () => {
+        printMock.mockReturnValue(true);
+        render(<PurchaseOrderDetail po={po} />, { wrapper });
+
+        fireEvent.click(screen.getByRole("button", { name: "Cetak PDF" }));
+
+        expect(printMock).toHaveBeenCalledWith(po);
+        expect(screen.queryByText(/Popup diblokir/i)).toBeNull();
+    });
+
+    test("shows an inline alert when the print popup is blocked", () => {
+        printMock.mockReturnValue(false);
+        render(<PurchaseOrderDetail po={po} />, { wrapper });
+
+        fireEvent.click(screen.getByRole("button", { name: "Cetak PDF" }));
+
+        expect(screen.getByText(/Popup diblokir/i)).toBeDefined();
+    });
+
+    test("shows Cetak PDF for a DRAFT PO too", () => {
+        const draft = { ...po, status: "DRAFT" as const, po_number: null };
+        render(<PurchaseOrderDetail po={draft} />, { wrapper });
+        expect(screen.getByRole("button", { name: "Cetak PDF" })).toBeDefined();
     });
 });
