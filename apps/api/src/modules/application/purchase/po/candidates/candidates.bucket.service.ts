@@ -10,7 +10,7 @@ const MAX_CANDIDATES = 500; // ponytail: fixed capacity; add pagination when a s
 
 /**
  * Shared query for every candidates bucket: approved RM Work Orders for the
- * period, minus RMs that already sit on an active PO in that period, joined to
+ * period, minus RMs that already sit on any active PO, joined to
  * the RM's preferred supplier. The ONLY thing a bucket varies is
  * `supplierWhere` — the predicate applied to that preferred supplier.
  *
@@ -36,10 +36,6 @@ export const listCandidatesForSupplierWhere = async (
           none: {
             po: {
               status: { in: ["DRAFT", "ORDERED", "PARTIALLY_RECEIVED"] },
-              po_date: {
-                gte: new Date(Date.UTC(year, month - 1, 1)),
-                lt: new Date(Date.UTC(year, month, 1)),
-              },
             },
           },
         },

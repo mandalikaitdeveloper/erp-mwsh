@@ -5,6 +5,8 @@ import { listFragranceCandidates } from "../../../../../modules/application/purc
 const prefix = "rm-fragrance-svc-";
 const actor = "fragrance-candidates@test.local";
 const clean = async () => {
+  await prisma.purchaseOrderItem.deleteMany({ where: { rm: { slug: { startsWith: prefix } } } });
+  await prisma.purchaseOrder.deleteMany({ where: { supplier: { slug: { startsWith: prefix } } } });
   await prisma.supplierMaterial.deleteMany({ where: { raw_material: { slug: { startsWith: prefix } } } });
   await prisma.rMWorkOrder.deleteMany({ where: { rm_id: { startsWith: prefix } } });
   await prisma.rawMaterial.deleteMany({ where: { slug: { startsWith: prefix } } });
@@ -39,5 +41,40 @@ describe("fragrance candidates service", () => {
     }
     const rows = await listFragranceCandidates({ month: 8, year: 2026 });
     expect(rows.map((row) => row.rm_slug)).toEqual([`${prefix}rm`]);
+  });
+
+  test("excludes a candidate when its RM is on an active PO from another period", async () => {
+    const rm = await prisma.rawMaterial.findUniqueOrThrow({ where: { slug: `${prefix}rm` } });
+    const supplier = await prisma.supplier.findUniqueOrThrow({ where: { slug: `${prefix}supplier` } });
+    const po = await prisma.purchaseOrder.create({
+      data: {
+        slug: `${prefix}po`,
+        supplier_id: supplier.id,
+        source: "MANUAL",
+        status: "DRAFT",
+        currency: "USD",
+        exchange_rate: 1,
+        exchange_rate_date: new Date("2026-09-01"),
+        po_date: new Date("2026-09-01"),
+        total_amount: 5,
+        total_amount_idr: 5,
+        created_by: actor,
+        updated_by: actor,
+        items: {
+          create: {
+            slug: `${prefix}po-item`,
+            rm_id: rm.id,
+            rm_name_snapshot: rm.name,
+            ordered_qty: 5,
+            manual_qty: 5,
+            unit_price: 1,
+          },
+        },
+      },
+    });
+
+    expect(po.status).toBe("DRAFT");
+    const rows = await listFragranceCandidates({ month: 8, year: 2026 });
+    expect(rows.map((row) => row.rm_slug)).not.toContain(`${prefix}rm`);
   });
 });
