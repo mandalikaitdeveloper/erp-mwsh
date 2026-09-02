@@ -289,8 +289,11 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
           },
         ],
       },
-
-      { label: "Purchasing" },
+    ],
+  },
+  {
+    label: "Purchasing",
+    items: [
       {
         title: "Suppliers",
         icon: TruckElectric,
@@ -322,21 +325,59 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
           {
             title: "Purchase Draft",
             icon: FileEdit,
-            perm: [PERMISSIONS.purchase.fragranceRead, PERMISSIONS.purchase.importRead, PERMISSIONS.purchase.localRead],
+            perm: [
+              PERMISSIONS.purchase.fragranceRead,
+              PERMISSIONS.purchase.importRead,
+              PERMISSIONS.purchase.localRead,
+            ],
             items: [
-              { title: "Fragrance", url: "/purchase/draft/fragrance", icon: FlaskConical, perm: PERMISSIONS.purchase.fragranceRead },
-              { title: "Import", url: "/purchase/draft/import", icon: TruckElectric, perm: PERMISSIONS.purchase.importRead },
-              { title: "Local", url: "/purchase/draft/local", icon: Store, perm: PERMISSIONS.purchase.localRead },
+              {
+                title: "Fragrance",
+                url: "/purchase/draft/fragrance",
+                icon: FlaskConical,
+                perm: PERMISSIONS.purchase.fragranceRead,
+              },
+              {
+                title: "Import",
+                url: "/purchase/draft/import",
+                icon: TruckElectric,
+                perm: PERMISSIONS.purchase.importRead,
+              },
+              {
+                title: "Local",
+                url: "/purchase/draft/local",
+                icon: Store,
+                perm: PERMISSIONS.purchase.localRead,
+              },
             ],
           },
           {
             title: "Purchase Order",
             icon: ClipboardList,
-            perm: [PERMISSIONS.purchase.fragranceRead, PERMISSIONS.purchase.importRead, PERMISSIONS.purchase.localRead],
+            perm: [
+              PERMISSIONS.purchase.fragranceRead,
+              PERMISSIONS.purchase.importRead,
+              PERMISSIONS.purchase.localRead,
+            ],
             items: [
-              { title: "Fragrance", url: "/purchase/po/fragrance", icon: FlaskConical, perm: PERMISSIONS.purchase.fragranceRead },
-              { title: "Import", url: "/purchase/po/import", icon: TruckElectric, perm: PERMISSIONS.purchase.importRead },
-              { title: "Local", url: "/purchase/po/local", icon: Store, perm: PERMISSIONS.purchase.localRead },
+              {
+                title: "Fragrance",
+                url: "/purchase/po/fragrance",
+                icon: FlaskConical,
+                perm: PERMISSIONS.purchase.fragranceRead,
+              },
+              {
+                title: "Import",
+                url: "/purchase/po/import",
+                icon: TruckElectric,
+                perm: PERMISSIONS.purchase.importRead,
+              },
+              {
+                title: "Local",
+                url: "/purchase/po/local",
+                icon: Store,
+                perm: PERMISSIONS.purchase.localRead,
+              },
             ],
           },
         ],
