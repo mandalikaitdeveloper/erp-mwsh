@@ -94,7 +94,7 @@ describe("po-print (Purchase Order document print)", () => {
         expect(html).toContain("TOTAL");
         expect(html).toContain("Subtotal IDR");
         expect(html).toContain("Dibuat Oleh:");
-        expect(html).toContain("( PPIC )");
+        expect(html).toContain("( Purchase )");
         expect(html).toContain("Disetujui Oleh:");
         expect(html).toContain("( Direktur / COO )");
 

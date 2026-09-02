@@ -233,7 +233,7 @@ function renderPurchaseOrderPrintHtml(po: ResponsePurchaseOrderDTO): string {
         <div class="sig-box">
             <p class="sig-title">Dibuat Oleh:</p>
             <div class="sig-line"></div>
-            <p class="sig-role">( PPIC )</p>
+            <p class="sig-role">( Purchase )</p>
         </div>
         <div class="sig-box">
             <p class="sig-title">Diketahui Oleh:</p>
