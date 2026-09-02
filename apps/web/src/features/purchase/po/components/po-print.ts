@@ -2,20 +2,20 @@ import { formatCurrencyAmount, formatIdr } from "@/lib/utils";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 
 function escapeHtml(s: string | number | null | undefined): string {
-    if (s == null) return "";
-    return String(s)
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;")
-        .replace(/'/g, "&#39;");
+  if (s == null) return "";
+  return String(s)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
 }
 
 function formatPrintDate(value: Date | string | null | undefined): string {
-    if (!value) return "-";
-    const date = value instanceof Date ? value : new Date(value);
-    if (Number.isNaN(date.getTime())) return "-";
-    return date.toLocaleDateString("id-ID", { dateStyle: "long" });
+  if (!value) return "-";
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return "-";
+  return date.toLocaleDateString("id-ID", { dateStyle: "long" });
 }
 
 /**
@@ -25,31 +25,44 @@ function formatPrintDate(value: Date | string | null | undefined): string {
  * yang dipakai 5+ caller lain; PO detail adalah dokumen, bukan list.
  */
 function renderPurchaseOrderPrintHtml(po: ResponsePurchaseOrderDTO): string {
-    const items = po.items ?? [];
-    const showIdr = po.currency !== "IDR";
-    const poLabel = po.po_number ?? `Draft ${po.slug}`;
-    const now = new Date().toLocaleString("id-ID", { dateStyle: "long", timeStyle: "short" });
+  const items = po.items ?? [];
+  const showIdr = po.currency !== "IDR";
+  const poLabel = po.po_number ?? `Draft ${String(po.slug).toUpperCase()}`;
+  const now = new Date().toLocaleString("id-ID", {
+    dateStyle: "long",
+    timeStyle: "short",
+  });
 
-    const infoRows: Array<[string, string]> = [
-        ["No. PO", poLabel],
-        ["Tanggal PO", formatPrintDate(po.po_date)],
-        ["Status", po.status],
-        ["Supplier", `${po.supplier.name} (${po.supplier.code})`],
-        ["Mata Uang", po.currency],
-    ];
-    if (showIdr) infoRows.push(["Kurs", po.exchange_rate.toLocaleString("id-ID")]);
-    if (po.expected_delivery_date) infoRows.push(["Estimasi Kirim", formatPrintDate(po.expected_delivery_date)]);
-    if (po.notes) infoRows.push(["Catatan", po.notes]);
+  const infoRows: Array<[string, string]> = [
+    ["No. PO", poLabel],
+    ["Tanggal PO", formatPrintDate(po.po_date)],
+    ["Status", po.status],
+    ["Supplier", `${po.supplier.name} (${po.supplier.code})`],
+    ["Mata Uang", po.currency],
+  ];
+  if (showIdr)
+    infoRows.push(["Kurs", po.exchange_rate.toLocaleString("id-ID")]);
+  if (po.expected_delivery_date)
+    infoRows.push([
+      "Estimasi Kirim",
+      formatPrintDate(po.expected_delivery_date),
+    ]);
+  if (po.notes) infoRows.push(["Catatan", po.notes]);
 
-    const infoHtml = infoRows
-        .map(([label, value]) => `<div class="info-row"><span class="info-label">${escapeHtml(label)}</span><span class="info-value">${escapeHtml(value)}</span></div>`)
-        .join("");
+  const infoHtml = infoRows
+    .map(
+      ([label, value]) =>
+        `<div class="info-row"><span class="info-label">${escapeHtml(label)}</span><span class="info-value">${escapeHtml(value)}</span></div>`,
+    )
+    .join("");
 
-    const idrHeaderCell = showIdr ? "<th>Subtotal IDR</th>" : "";
-    const tbody = items
-        .map((item, i) => {
-            const idrCell = showIdr ? `<td class="num">${escapeHtml(formatIdr(item.line_total_idr))}</td>` : "";
-            return `<tr>
+  const idrHeaderCell = showIdr ? "<th>Subtotal IDR</th>" : "";
+  const tbody = items
+    .map((item, i) => {
+      const idrCell = showIdr
+        ? `<td class="num">${escapeHtml(formatIdr(item.line_total_idr))}</td>`
+        : "";
+      return `<tr>
                 <td class="num">${i + 1}</td>
                 <td>${escapeHtml(item.rm.name)}<span class="rm-code">${escapeHtml(item.rm.code ?? "-")}</span></td>
                 <td>${escapeHtml(item.rm.uom ?? "-")}</td>
@@ -59,12 +72,14 @@ function renderPurchaseOrderPrintHtml(po: ResponsePurchaseOrderDTO): string {
                 <td class="num">${escapeHtml(formatCurrencyAmount(item.line_total, po.currency))}</td>
                 ${idrCell}
             </tr>`;
-        })
-        .join("");
+    })
+    .join("");
 
-    const totalIdrCell = showIdr ? `<td class="num">${escapeHtml(formatIdr(po.total_amount_idr))}</td>` : "";
+  const totalIdrCell = showIdr
+    ? `<td class="num">${escapeHtml(formatIdr(po.total_amount_idr))}</td>`
+    : "";
 
-    return `<!doctype html>
+  return `<!doctype html>
 <html lang="id">
 <head>
     <meta charset="utf-8" />
@@ -196,7 +211,7 @@ function renderPurchaseOrderPrintHtml(po: ResponsePurchaseOrderDTO): string {
     <div class="header">
         <div class="header-left">
             <h1>Purchase Order - ERP SYSTEM</h1>
-            <p class="subtitle">${escapeHtml(poLabel)}</p>
+            <p class="subtitle">${escapeHtml(poLabel.toUpperCase())}</p>
         </div>
         <div class="header-right">
             <p class="print-date">Tanggal Cetak: ${escapeHtml(now)}</p>
@@ -262,11 +277,11 @@ function renderPurchaseOrderPrintHtml(po: ResponsePurchaseOrderDTO): string {
  * blocker aktif agar caller bisa tampilkan warning inline.
  */
 export function printPurchaseOrder(po: ResponsePurchaseOrderDTO): boolean {
-    const win = window.open("", "_blank", "width=1024,height=720");
-    if (!win) return false;
+  const win = window.open("", "_blank", "width=1024,height=720");
+  if (!win) return false;
 
-    win.document.open();
-    win.document.write(renderPurchaseOrderPrintHtml(po));
-    win.document.close();
-    return true;
+  win.document.open();
+  win.document.write(renderPurchaseOrderPrintHtml(po));
+  win.document.close();
+  return true;
 }
