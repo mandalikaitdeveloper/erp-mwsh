@@ -11,7 +11,7 @@ class ResizeObserverMock {
     unobserve() {}
     disconnect() {}
 }
-vi.stubGlobal("ResizeObserver", ResizeObserverMock);
+globalThis.ResizeObserver = ResizeObserverMock;
 
 const orderMock = vi.fn();
 const amendMock = vi.fn();
@@ -33,8 +33,8 @@ vi.mock("@/features/purchase/po/po.service", () => ({
     detail: (...args: unknown[]) => detailMock(...args),
 }));
 const setAtomMock = vi.fn();
-vi.mock("jotai", async (importOriginal) => {
-    const actual = await importOriginal<typeof import("jotai")>();
+vi.mock("jotai", async () => {
+    const actual = await vi.importActual<typeof import("jotai")>("jotai");
     return { ...actual, useSetAtom: () => setAtomMock };
 });
 

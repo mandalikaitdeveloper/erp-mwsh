@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -14,6 +14,8 @@ import { handleApiFormError } from "@/lib/utils/error";
 import { errorAtom } from "@/shared/store";
 import { useActionPurchaseOrder } from "../../use.po";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+import { PoConflictNotice } from "../form/po-conflict-notice";
+import { useConflictReload } from "./use-conflict-reload";
 
 type CancelForm = {
     reason: string;
@@ -95,9 +97,12 @@ export function CancelDialog({
     const { cancel, refreshAfterConflict } = useActionPurchaseOrder();
     const setError = useSetAtom(errorAtom);
     const [currentPo, setCurrentPo] = useState(po);
-    const [isStale, setIsStale] = useState(false);
-    const [isReloading, setIsReloading] = useState(false);
-    const reloadRequest = useRef(0);
+    const { currentVersion, isStale, isReloading, markStale, reload } = useConflictReload({
+        open,
+        slug: po.slug,
+        version: po.version,
+        refreshAfterConflict,
+    });
     const effective = (currentPo.items ?? []).filter((item) => item.open_qty > 0);
 
     const form = useForm<CancelForm>({
@@ -110,16 +115,9 @@ export function CancelDialog({
     useEffect(() => {
         if (open) {
             setCurrentPo(po);
-            setIsStale(false);
-            setIsReloading(false);
             form.reset(buildDefaults(po));
         }
-        reloadRequest.current += 1;
     }, [open, po, form]);
-
-    useEffect(() => () => {
-        reloadRequest.current += 1;
-    }, []);
 
     /** Recompute item.cancel_qty as the sum of its allocation + manual buckets. */
     const syncCancelQty = (index: number) => {
@@ -169,35 +167,18 @@ export function CancelDialog({
             return;
         }
         cancel.mutate(
-            { slug: currentPo.slug, body: { expected_version: currentPo.version, reason: values.reason, cancellations } },
+            { slug: currentPo.slug, body: { expected_version: currentVersion, reason: values.reason, cancellations } },
             {
                 onSuccess: () => onOpenChange(false),
                 onError: (error) => {
                     handleApiFormError(error, form.setError, {
                         onUnmappedIssue: (message) => setError({ message }),
                     });
-                    if (error.status === 409) setIsStale(true);
+                    if (error.status === 409) markStale();
                 },
             },
         );
     });
-
-    const reload = async () => {
-        const request = ++reloadRequest.current;
-        setIsReloading(true);
-        try {
-            const latest = await refreshAfterConflict(currentPo.slug);
-            if (request === reloadRequest.current) {
-                setCurrentPo(latest);
-                form.reset(buildDefaults(latest));
-                setIsStale(false);
-            }
-        } catch {
-            if (request === reloadRequest.current) setIsStale(true);
-        } finally {
-            if (request === reloadRequest.current) setIsReloading(false);
-        }
-    };
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
@@ -209,12 +190,15 @@ export function CancelDialog({
                     </DialogDescription>
                 </DialogHeader>
                 {isStale && (
-                    <div role="alert" className="rounded-md border border-warning/25 bg-warning/10 p-3 text-sm text-warning">
-                        Data PO sudah berubah. Muat ulang data sebelum mencoba lagi.
-                        <Button type="button" variant="outline" size="sm" className="ml-3" disabled={isReloading} onClick={() => void reload()}>
-                            Muat Ulang Data
-                        </Button>
-                    </div>
+                    <PoConflictNotice
+                        reloading={isReloading}
+                        onReload={() => void reload().then((latest) => {
+                            if (latest) {
+                                setCurrentPo(latest);
+                                form.reset(buildDefaults(latest));
+                            }
+                        }).catch(() => undefined)}
+                    />
                 )}
                 <Form methods={form} onSubmit={submit} className="flex flex-col gap-4">
                     <TextareaForm

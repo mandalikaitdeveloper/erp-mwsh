@@ -10,6 +10,7 @@ import {
     ResponsePurchaseOrderSchema,
     ResponsePurchaseOrderSupplierOptionSchema,
 } from "@erp/shared/purchase/po/po.schema";
+import { z } from "zod";
 import type {
     QueryPurchaseOrderDTO,
     QueryPurchaseOrderSupplierOptionDTO,
@@ -687,22 +688,18 @@ export function mapPurchaseOrderListRow(
     });
 }
 
-type OrderedBefore = { status: "DRAFT"; version: number };
-type OrderedAfter = { status: "ORDERED"; version: number; po_number: string };
-type AmendPayload = {
-    version: number;
-    total_amount: number;
-    total_amount_idr: number;
-};
-type CancelledBody = { version: number; status: PurchaseOrderStatus };
+const OrderedBeforeSchema = z.object({ status: z.literal("DRAFT"), version: z.number() });
+const OrderedAfterSchema = z.object({ status: z.literal("ORDERED"), version: z.number(), po_number: z.string() });
+const AmendPayloadSchema = z.object({ version: z.number(), total_amount: z.number(), total_amount_idr: z.number() });
+const CancelledBodySchema = z.object({ version: z.number(), status: z.enum(PurchaseOrderStatus) });
 
 export function mapPurchaseOrderTimeline(
     rows: TimelinePayload,
 ): ResponsePurchaseOrderDTO["timeline"] {
     return rows.map((row) => {
         if (row.type === "ORDERED") {
-            const before = row.before as OrderedBefore;
-            const after = row.after as OrderedAfter;
+            const before = OrderedBeforeSchema.parse(row.before);
+            const after = OrderedAfterSchema.parse(row.after);
             return {
                 type: "ORDERED",
                 reason: null,
@@ -720,8 +717,8 @@ export function mapPurchaseOrderTimeline(
             if (!row.reason?.trim()) {
                 throw new ValidationError("Timeline AMENDED wajib memiliki alasan");
             }
-            const before = row.before as AmendPayload;
-            const after = row.after as AmendPayload;
+            const before = AmendPayloadSchema.parse(row.before);
+            const after = AmendPayloadSchema.parse(row.after);
             return {
                 type: "AMENDED",
                 reason: row.reason,
@@ -739,8 +736,8 @@ export function mapPurchaseOrderTimeline(
                 },
             };
         }
-        const before = row.before as CancelledBody;
-        const after = row.after as CancelledBody;
+        const before = CancelledBodySchema.parse(row.before);
+        const after = CancelledBodySchema.parse(row.after);
         if (!row.reason?.trim()) {
             throw new ValidationError("Timeline REMAINDER_CANCELLED wajib memiliki alasan");
         }

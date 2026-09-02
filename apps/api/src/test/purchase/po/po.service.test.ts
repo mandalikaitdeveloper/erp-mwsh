@@ -15,6 +15,7 @@ import {
     detail as detailService,
     list as listService,
     listSupplierOptions,
+    mapPurchaseOrderTimeline,
     orderPurchaseOrder as orderPurchaseOrderService,
     replaceDraft as replaceDraftService,
 } from "../../../modules/application/purchase/po/po.service.js";
@@ -25,6 +26,19 @@ import {
 } from "../../../modules/application/inventory/rm/import/bulk/bulk.upsert.js";
 import type { RMImportPreviewRow } from "../../../modules/application/inventory/rm/import/import.schema.js";
 import type { RequestUser } from "../../../types/index.js";
+
+describe("mapPurchaseOrderTimeline", () => {
+    test("rejects malformed historical JSON instead of silently mapping it", () => {
+        expect(() => mapPurchaseOrderTimeline([{
+            type: "ORDERED",
+            reason: null,
+            before: { version: "not-a-number" },
+            after: { status: "ORDERED", version: 2, po_number: "PO-001" },
+            created_by: "actor@test.local",
+            created_at: new Date(),
+        }])).toThrow();
+    });
+});
 
 // Fixture dates are relative to "now" (not hardcoded to a fixed month) so this
 // file doesn't start failing assertPoDateIsNotInClosedMonth once the wall

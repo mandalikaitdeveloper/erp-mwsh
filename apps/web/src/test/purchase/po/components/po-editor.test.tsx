@@ -16,7 +16,7 @@ class ResizeObserverMock {
     unobserve() {}
     disconnect() {}
 }
-vi.stubGlobal("ResizeObserver", ResizeObserverMock);
+globalThis.ResizeObserver = ResizeObserverMock;
 
 const createDraftMock = vi.fn();
 const replaceDraftMock = vi.fn();
@@ -55,8 +55,8 @@ vi.mock("@tanstack/react-router", () => ({
     useNavigate: () => vi.fn(),
 }));
 vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has: () => true }) }));
-vi.mock("jotai", async (importOriginal) => {
-    const actual = await importOriginal<typeof import("jotai")>();
+vi.mock("jotai", async () => {
+    const actual = await vi.importActual<typeof import("jotai")>("jotai");
     return { ...actual, useSetAtom: () => setAtomMock };
 });
 
