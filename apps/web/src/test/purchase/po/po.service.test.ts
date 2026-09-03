@@ -167,6 +167,7 @@ describe("purchasePoService", () => {
         apiFetchMock.mockResolvedValue({
             items: [{
                 po_slug: "po-a", po_number: "PO-A", po_date: "2026-08-11T00:00:00.000Z",
+                estimated_arrival_date: "2026-08-25T00:00:00.000Z",
                 status: "ORDERED", supplier: { slug: "sup-a", name: "Supplier A" },
                 rm: { slug: "rm-a", code: "RM-A", name: "RM A" }, uom: "KG",
                 ordered_qty: 120, net_received_qty: 40, open_qty: 80,
@@ -175,6 +176,7 @@ describe("purchasePoService", () => {
         } as never);
         const result = await poService.listOpenLines({ category: "LOCAL", page: 1, take: 25 });
         expect(result.items[0]?.po_date).toBeInstanceOf(Date);
+        expect(result.items[0]?.estimated_arrival_date).toBeInstanceOf(Date);
         expect(apiFetchMock).toHaveBeenCalledWith("/purchase/po/open-lines", {
             searchParams: expect.objectContaining({ category: "LOCAL", page: 1, take: 25 }),
         });

@@ -716,7 +716,7 @@ Real HTTP response-parse evidence is `test("Open-by-RM requires purchase:po:read
 | `page`, `take` | defaults `1`/`25`; take max `100` |
 | `sort_by`, `sort_order` | `po_date \| po_number`, `asc \| desc`; defaults `po_date desc` |
 
-Each response item is `{ po_slug, po_number, po_date, status, supplier: { slug, name }, rm: { slug, code, name }, uom, ordered_qty, net_received_qty, open_qty }`. Status is always `ORDERED` or `PARTIALLY_RECEIVED`; only rows with `open_qty > 0` are emitted. `cancelled_qty`, `net_missing_qty`, item IDs, and database foreign keys are internal and not sent.
+Each response item is `{ po_slug, po_number, po_date, estimated_arrival_date, status, supplier: { slug, name }, rm: { slug, code, name }, uom, ordered_qty, net_received_qty, open_qty }`. Status is always `ORDERED` or `PARTIALLY_RECEIVED`; only rows with `open_qty > 0` are emitted. `estimated_arrival_date` is `po_date + lead_time` from the PO supplier's RM material row (`null` when the lead time is not registered). `cancelled_qty`, `net_missing_qty`, item IDs, and database foreign keys are internal and not sent.
 
 Frontend mapping:
 
