@@ -14,6 +14,7 @@ type OpenLineRow = {
     po_slug: string;
     po_number: string | null;
     po_date: Date;
+    estimated_arrival_date: Date | null;
     status: "ORDERED" | "PARTIALLY_RECEIVED";
     supplier_slug: string;
     supplier_name: string;
@@ -100,11 +101,15 @@ const eligibleLinesCte = (query: QueryPurchaseOrderOpenLinesDTO): Prisma.Sql => 
                     - COALESCE(rt.net_missing_qty, 0),
                     0
                 ) AS open_qty,
-                si.rm_uom_snapshot AS uom
+                si.rm_uom_snapshot AS uom,
+                (po.po_date + sm.lead_time) AS estimated_arrival_date
             FROM scoped_items si
             JOIN purchase_orders po ON po.id = si.po_id
             JOIN suppliers supplier ON supplier.id = po.supplier_id
             JOIN raw_materials rm ON rm.id = si.rm_id AND rm.deleted_at IS NULL
+            LEFT JOIN supplier_materials sm
+                   ON sm.supplier_id = po.supplier_id
+                  AND sm.raw_material_id = si.rm_id
             LEFT JOIN receipt_totals rt ON rt.po_item_id = si.id
             WHERE GREATEST(
                     si.ordered_qty - si.cancelled_qty - COALESCE(rt.net_received_qty, 0)
@@ -124,6 +129,7 @@ const mapRow = (row: OpenLineRow): ResponsePurchaseOrderOpenLineDTO => {
         po_slug: row.po_slug,
         po_number: row.po_number,
         po_date: row.po_date,
+        estimated_arrival_date: row.estimated_arrival_date,
         status: row.status,
         supplier: { slug: row.supplier_slug, name: row.supplier_name },
         rm: { slug: row.rm_slug, code: row.rm_code, name: row.rm_name },
@@ -152,7 +158,7 @@ export const listOpenLines = async (
     const [rows, counts] = await Promise.all([
         prisma.$queryRaw<OpenLineRow[]>(Prisma.sql`
             ${cte}
-            SELECT po_slug, po_number, po_date, status, supplier_slug, supplier_name,
+            SELECT po_slug, po_number, po_date, estimated_arrival_date, status, supplier_slug, supplier_name,
                    rm_slug, rm_code, rm_name, ordered_qty, net_received_qty, open_qty, uom
             FROM eligible_lines
             ORDER BY ${sortColumn} ${sortDirection}, line_id ASC

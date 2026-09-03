@@ -108,6 +108,19 @@ const seedOpenLinesState = async (): Promise<void> => {
         data: { code: `${PREFIX}L`, name: "Local Supplier A", slug: "open-lines-local-a", source: "LOCAL", is_fragrance: false, updated_by: ACTOR },
     });
 
+    // Register a 14-day lead time for the LOCAL supplier + RM-OPEN-A so the
+    // estimated-arrival assertions below can resolve a concrete date.
+    await prisma.supplierMaterial.create({
+        data: {
+            supplier_id: localSupplier.id,
+            raw_material_id: rmOpen.id,
+            unit_price: new Prisma.Decimal(1000),
+            min_buy: new Prisma.Decimal(1),
+            lead_time: 14,
+            is_preferred: true,
+        },
+    });
+
     const makePo = async (input: {
         slug: string;
         po_number: string | null;
@@ -363,5 +376,17 @@ describe("listOpenLines", () => {
         expect(second.items).toHaveLength(1);
         expect(new Set([...first.items, ...second.items].map((line) => line.po_slug)).size).toBe(2);
         expect(first.items[0]?.rm.slug).toBe(second.items[0]?.rm.slug);
+    });
+
+    test("maps supplier lead time onto each line and returns null without a material row", async () => {
+        await seedOpenLinesState();
+        const local = await listOpenLines({ category: "LOCAL", page: 1, take: 25 }, SYSTEM_ACTOR);
+        // PO-LOCAL-B is dated 2026-08-01; +14 lead days = 2026-08-15.
+        expect(local.items.find((line) => line.po_number === "PO-LOCAL-B")).toMatchObject({
+            estimated_arrival_date: new Date("2026-08-15T00:00:00.000Z"),
+        });
+        const imported = await listOpenLines({ category: "IMPORT", page: 1, take: 25 }, SYSTEM_ACTOR);
+        expect(imported.items[0]?.po_number).toBe("PO-IMPORT-A");
+        expect(imported.items[0]?.estimated_arrival_date).toBeNull();
     });
 });
