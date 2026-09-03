@@ -14,6 +14,7 @@ const cancelPurchaseOrderMock = vi.fn();
 const listMock = vi.fn();
 const detailMock = vi.fn();
 const openByRmMock = vi.fn();
+const listOpenLinesMock = vi.fn();
 
 vi.mock("@/features/purchase/po/po.service", () => ({
     list: (...args: unknown[]) => listMock(...args),
@@ -25,6 +26,7 @@ vi.mock("@/features/purchase/po/po.service", () => ({
     amendPurchaseOrder: (...args: unknown[]) => amendPurchaseOrderMock(...args),
     cancelPurchaseOrder: (...args: unknown[]) => cancelPurchaseOrderMock(...args),
     openByRm: (...args: unknown[]) => openByRmMock(...args),
+    listOpenLines: (...args: unknown[]) => listOpenLinesMock(...args),
 }));
 vi.mock("jotai", async (importOriginal) => {
     const actual = await importOriginal<typeof import("jotai")>();
@@ -36,6 +38,7 @@ import {
     useActionPurchaseOrder,
     useFormPurchaseOrder,
     usePurchaseOpenByRm,
+    usePurchaseOrderOpenLinesQuery,
     usePurchaseOrder,
     usePurchaseOrderDetail,
     usePurchaseOrderTableState,
@@ -75,6 +78,24 @@ describe("conditional PO reads", () => {
         const { result } = renderHook(() => usePurchaseOpenByRm(null), { wrapper });
         await result.current.refetch();
         expect(openByRmMock).not.toHaveBeenCalled();
+    });
+});
+
+describe("usePurchaseOrderOpenLinesQuery", () => {
+    beforeEach(() => listOpenLinesMock.mockReset());
+
+    test("exposes rows and pagination through the shared option", async () => {
+        listOpenLinesMock.mockResolvedValue({
+            items: [{ po_slug: "po-a", rm: { slug: "rm-a" } }],
+            total: 1, page: 1, take: 25, query: { category: "LOCAL" },
+        });
+        const { result } = renderHook(
+            () => usePurchaseOrderOpenLinesQuery({ category: "LOCAL", page: 1, take: 25 }),
+            { wrapper },
+        );
+        await waitFor(() => expect(result.current.data).toHaveLength(1));
+        expect(result.current.meta?.total).toBe(1);
+        expect(listOpenLinesMock).toHaveBeenCalledWith({ category: "LOCAL", page: 1, take: 25 });
     });
 });
 

@@ -7,6 +7,7 @@ import type {
     ResponsePurchaseOrderDTO,
 } from "@erp/shared/purchase/po/po.schema";
 import type { ResponsePurchaseOrderOpenByRmDTO } from "@erp/shared/purchase/po/open-by-rm.schema";
+import type { QueryPurchaseOrderOpenLinesDTO } from "@erp/shared/purchase/po/open-lines.schema";
 import { poQueries, purchasePoKeys } from "./po.queries";
 import * as poService from "./po.service";
 import type { PaginatedResponse } from "@erp/shared";
@@ -42,6 +43,19 @@ export function usePurchaseOrder(query: QueryPurchaseOrderDTO) {
 /** Rows + pagination envelope for a PO list page. */
 export function usePurchaseOrderQuery(query: QueryPurchaseOrderDTO) {
     const queryResult = useQuery(poQueries.list(query));
+    return {
+        data: queryResult.data?.items ?? [],
+        meta: queryResult.data,
+        isLoading: queryResult.isLoading,
+        isError: queryResult.isError,
+        isFetching: queryResult.isFetching,
+        refetch: queryResult.refetch,
+    };
+}
+
+/** Rows + pagination envelope for the flat RM+PO Open page list. */
+export function usePurchaseOrderOpenLinesQuery(query: QueryPurchaseOrderOpenLinesDTO) {
+    const queryResult = useQuery(poQueries.openLines(query));
     return {
         data: queryResult.data?.items ?? [],
         meta: queryResult.data,

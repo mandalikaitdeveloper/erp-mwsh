@@ -5,6 +5,7 @@ vi.mock("@/features/purchase/po/po.service", () => ({
     list: vi.fn(),
     detail: vi.fn(),
     openByRm: vi.fn(),
+    listOpenLines: vi.fn(),
 }));
 
 import * as poService from "@/features/purchase/po/po.service";
@@ -13,11 +14,13 @@ import { poQueries, purchasePoKeys } from "@/features/purchase/po/po.queries";
 const listMock = vi.mocked(poService.list);
 const detailMock = vi.mocked(poService.detail);
 const openByRmMock = vi.mocked(poService.openByRm);
+const listOpenLinesMock = vi.mocked(poService.listOpenLines);
 
 beforeEach(() => {
     listMock.mockReset();
     detailMock.mockReset();
     openByRmMock.mockReset();
+    listOpenLinesMock.mockReset();
 });
 
 describe("purchasePoKeys", () => {
@@ -55,5 +58,15 @@ describe("poQueries", () => {
         await qc.fetchQuery(poQueries.openByRm("rm-a"));
         expect(openByRmMock).toHaveBeenCalledTimes(1);
         expect(openByRmMock).toHaveBeenCalledWith("rm-a");
+    });
+
+    it("builds and delegates the stable open-line query option", async () => {
+        const query = { category: "LOCAL" as const, page: 1, take: 25 };
+        listOpenLinesMock.mockResolvedValueOnce({ items: [], total: 0, page: 1, take: 25, query } as never);
+        expect(purchasePoKeys.openLines(query)).toEqual(["purchase-po", "open-lines", query]);
+        expect(poQueries.openLines(query).placeholderData).toBeTypeOf("function");
+        const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        await qc.fetchQuery(poQueries.openLines(query));
+        expect(poService.listOpenLines).toHaveBeenCalledWith(query);
     });
 });
