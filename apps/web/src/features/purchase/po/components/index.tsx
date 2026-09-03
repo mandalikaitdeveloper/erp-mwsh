@@ -33,22 +33,16 @@ const LIST_COPY = {
         pageTitle: "Purchase Order",
         heading: "Purchase Order",
         subheading: "RM yang masih memiliki PO open, satu baris per (RM, PO).",
-        emptyTitle: "Belum ada Purchase Order",
-        emptyHint: "PO akan muncul di sini setelah draft di-order.",
     },
     draft: {
         pageTitle: "Purchase Draft",
         heading: "Purchase Draft",
         subheading: "Susun draft PO sebelum dikirim ke supplier.",
-        emptyTitle: "Belum ada draft",
-        emptyHint: "Buat draft PO baru atau sesuaikan filter.",
     },
 } as const satisfies Record<PurchaseOrderListMode, {
     pageTitle: string;
     heading: string;
     subheading: string;
-    emptyTitle: string;
-    emptyHint: string;
 }>;
 
 export function PurchaseOrderEmptyState({
