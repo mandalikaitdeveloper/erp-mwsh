@@ -36,7 +36,7 @@ export type PurchaseOrderChangeType =
 export type PurchaseOrderCurrency = (typeof SupplierCurrency)[number];
 export type PurchaseOrderAction = "read" | "write" | "delete" | "order" | "receive" | "reverse";
 
-const PURCHASE_ORDER_PERMISSIONS: Record<PurchaseOrderCategoryDTO, Record<PurchaseOrderAction, PermissionKey>> = {
+export const PURCHASE_ORDER_PERMISSIONS: Record<PurchaseOrderCategoryDTO, Record<PurchaseOrderAction, PermissionKey>> = {
     FRAGRANCE: {
         read: PERMISSIONS.purchase.fragranceRead, write: PERMISSIONS.purchase.fragranceWrite,
         delete: PERMISSIONS.purchase.fragranceDelete, order: PERMISSIONS.purchase.fragranceOrder,
