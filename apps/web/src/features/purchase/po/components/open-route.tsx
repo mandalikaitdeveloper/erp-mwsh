@@ -1,10 +1,13 @@
 import { useNavigate } from "@tanstack/react-router";
-import { QueryPurchaseOrderSchema, type QueryPurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+import {
+    QueryPurchaseOrderOpenLinesSchema,
+    type QueryPurchaseOrderOpenLinesDTO,
+} from "@erp/shared/purchase/po/open-lines.schema";
 import { PurchaseOrderListPage } from ".";
 import { purchaseOrderOpenRoute, type PurchaseOrderCategory } from "../po-permissions";
 
 export const validatePurchaseOrderOpenSearch = (category: PurchaseOrderCategory, search: Record<string, unknown>) =>
-    QueryPurchaseOrderSchema.parse({ page: 1, take: 25, sort_by: "po_date", sort_order: "desc", ...search, category });
+    QueryPurchaseOrderOpenLinesSchema.parse({ page: 1, take: 25, sort_by: "po_date", sort_order: "desc", ...search, category });
 
 export function PurchaseOrderOpenPage({ category }: { category: PurchaseOrderCategory }) {
     const navigate = useNavigate();
@@ -15,7 +18,7 @@ export function PurchaseOrderOpenPage({ category }: { category: PurchaseOrderCat
             onPatchSearch={(next) =>
                 void navigate({
                     to: purchaseOrderOpenRoute[category],
-                    search: (current) => QueryPurchaseOrderSchema.parse({ ...current, ...next, category }) as QueryPurchaseOrderDTO,
+                    search: (current) => QueryPurchaseOrderOpenLinesSchema.parse({ ...current, ...next, category }) satisfies QueryPurchaseOrderOpenLinesDTO,
                 })
             }
         />

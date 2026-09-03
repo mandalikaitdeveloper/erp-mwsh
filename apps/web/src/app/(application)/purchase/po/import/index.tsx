@@ -8,6 +8,6 @@ export const Route = createFileRoute("/(application)/purchase/po/import/")({
     validateSearch: (search) => validatePurchaseOrderOpenSearch("IMPORT", search),
     loaderDeps: ({ search }) => ({ search }),
     beforeLoad: ({ context }) => requirePermission(context.store, poPermission("IMPORT", "read")),
-    loader: ({ context, deps }) => context.queryClient.ensureQueryData(poQueries.list(deps.search)),
+    loader: ({ context, deps }) => context.queryClient.ensureQueryData(poQueries.openLines(deps.search)),
     component: () => <PurchaseOrderOpenPage category="IMPORT" />,
 });

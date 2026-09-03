@@ -1,21 +1,28 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { Plus, AlertTriangle, FileText } from "lucide-react";
 import { usePageTitle } from "@/components/providers/page-title";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
-import { usePurchaseOrderQuery, usePurchaseOrderTableState } from "../use.po";
+import {
+    usePurchaseOrderOpenLinesQuery,
+    usePurchaseOrderQuery,
+    usePurchaseOrderTableState,
+} from "../use.po";
+import type { PurchaseOrderListMode, PurchaseOrderTableState } from "../use.po";
 import { usePermissions } from "@/features/auth/use.permissions";
-import { PurchaseOrderStatusBadge } from "./po-status-badge";
 import { PurchaseOrderListTable } from "./po-list-table";
 import { PurchaseOrderListCard } from "./po-list-card";
+import { PurchaseOrderOpenLinesTable } from "./po-open-lines-table";
+import { PurchaseOrderOpenLinesCard } from "./po-open-lines-card";
 import { PurchaseOrderFilters } from "./po-filters";
 import { PurchaseOrderDrawerButton } from "./form/po-editor-drawer";
 import { PurchaseOrderCandidatesCard } from "../candidates/components/candidates-card";
-import type { PurchaseOrderListMode } from "../use.po";
 import type { QueryPurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
-import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+import type {
+    QueryPurchaseOrderOpenLinesDTO,
+} from "@erp/shared/purchase/po/open-lines.schema";
 import { poPermission, purchaseOrderDraftRoute, type PurchaseOrderCategory } from "../po-permissions";
 
 export { PurchaseOrderDetailPage } from "./po-detail-page";
@@ -25,7 +32,7 @@ const LIST_COPY = {
     open: {
         pageTitle: "Purchase Order",
         heading: "Purchase Order",
-        subheading: "Kelola komitmen pembelian ke supplier.",
+        subheading: "RM yang masih memiliki PO open, satu baris per (RM, PO).",
         emptyTitle: "Belum ada Purchase Order",
         emptyHint: "PO akan muncul di sini setelah draft di-order.",
     },
@@ -77,31 +84,56 @@ export function PurchaseOrderListSkeleton() {
     return <TableSkeleton />;
 }
 
-export function PurchaseOrderListPage({
+type PurchaseOrderListPageProps =
+    | {
+        mode: "open";
+        category: PurchaseOrderCategory;
+        onPatchSearch: (next: Partial<QueryPurchaseOrderOpenLinesDTO>) => void;
+    }
+    | {
+        mode: "draft";
+        category: PurchaseOrderCategory;
+        onPatchSearch: (next: Partial<QueryPurchaseOrderDTO>) => void;
+    };
+
+/**
+ * Hook-free dispatcher. Each list page owns its own search cast + table state,
+ * so Open and Draft never share a query type by accident.
+ */
+export function PurchaseOrderListPage(props: PurchaseOrderListPageProps) {
+    if (props.mode === "open") {
+        return (
+            <PurchaseOrderOpenListPage
+                category={props.category}
+                onPatchSearch={props.onPatchSearch}
+            />
+        );
+    }
+    return (
+        <PurchaseOrderDraftListPage
+            category={props.category}
+            onPatchSearch={props.onPatchSearch}
+        />
+    );
+}
+
+function PurchaseOrderListLayout({
     mode,
     category,
-    onPatchSearch,
+    table,
+    children,
 }: {
     mode: PurchaseOrderListMode;
-    category?: PurchaseOrderCategory;
-    onPatchSearch: (next: Partial<QueryPurchaseOrderDTO>) => void;
+    category: PurchaseOrderCategory;
+    table: PurchaseOrderTableState;
+    children: ReactNode;
 }) {
     const copy = LIST_COPY[mode];
     usePageTitle(copy.pageTitle);
-    const searchValues = useSearch({ strict: false }) as QueryPurchaseOrderDTO;
-    const table = usePurchaseOrderTableState({
-        mode,
-        searchValues,
-        onPatch: onPatchSearch,
-    });
-    const { data, meta, isLoading, isError, refetch } = usePurchaseOrderQuery(table.queryParams);
     const { has } = usePermissions();
     const navigate = useNavigate();
-    const canCreate = mode === "draft" && category !== undefined && has(poPermission(category, "write"));
+    const canCreate = mode === "draft" && has(poPermission(category, "write"));
     const [createOpen, setCreateOpen] = useState(false);
-
-    const rows = useMemo(() => (data ?? []) as ResponsePurchaseOrderDTO[], [data]);
-    const total = meta?.total ?? 0;
 
     return (
         <div className="flex w-full flex-col gap-5">
@@ -127,7 +159,7 @@ export function PurchaseOrderListPage({
                 )}
             </div>
 
-            {mode === "draft" && category !== undefined && (
+            {mode === "draft" && (
                 <PurchaseOrderCandidatesCard
                     category={category}
                     period={table.period}
@@ -140,35 +172,114 @@ export function PurchaseOrderListPage({
                     <PurchaseOrderFilters table={table} />
                 </CardHeader>
                 <CardContent className="border-t border-border p-6">
-                    {isLoading && rows.length === 0 ? (
-                        <PurchaseOrderListSkeleton />
-                    ) : isError ? (
-                        <PurchaseOrderListError onRetry={refetch} />
-                    ) : rows.length === 0 ? (
-                        <PurchaseOrderEmptyState title={copy.emptyTitle} hint={copy.emptyHint} />
-                    ) : (
-                        <>
-                            <div className="hidden lg:block">
-                                <PurchaseOrderListTable
-                                    rows={rows}
-                                    total={total}
-                                    page={table.page}
-                                    pageSize={table.take}
-                                    onPageChange={table.setPage}
-                                    onPageSizeChange={table.setTake}
-                                />
-                            </div>
-                            <div className="grid gap-3 lg:hidden">
-                                {rows.map((po) => (
-                                    <PurchaseOrderListCard key={po.slug} po={po} />
-                                ))}
-                            </div>
-                        </>
-                    )}
+                    {children}
                 </CardContent>
             </Card>
         </div>
     );
 }
 
-export { PurchaseOrderStatusBadge };
+function PurchaseOrderOpenListPage({
+    category,
+    onPatchSearch,
+}: {
+    category: PurchaseOrderCategory;
+    onPatchSearch: (next: Partial<QueryPurchaseOrderOpenLinesDTO>) => void;
+}) {
+    const searchValues = useSearch({ strict: false }) as QueryPurchaseOrderOpenLinesDTO;
+    const table = usePurchaseOrderTableState({ mode: "open", searchValues, onPatch: onPatchSearch });
+    return (
+        <PurchaseOrderListLayout mode="open" category={category} table={table}>
+            <PurchaseOrderOpenLineList query={table.queryParams} table={table} />
+        </PurchaseOrderListLayout>
+    );
+}
+
+function PurchaseOrderDraftListPage({
+    category,
+    onPatchSearch,
+}: {
+    category: PurchaseOrderCategory;
+    onPatchSearch: (next: Partial<QueryPurchaseOrderDTO>) => void;
+}) {
+    const searchValues = useSearch({ strict: false }) as QueryPurchaseOrderDTO;
+    const table = usePurchaseOrderTableState({ mode: "draft", searchValues, onPatch: onPatchSearch });
+    return (
+        <PurchaseOrderListLayout mode="draft" category={category} table={table}>
+            <PurchaseOrderDocumentList query={table.queryParams} table={table} />
+        </PurchaseOrderListLayout>
+    );
+}
+
+/** Draft rows, unchanged: one PO document per row with an item_count. */
+function PurchaseOrderDocumentList({
+    query,
+    table,
+}: {
+    query: QueryPurchaseOrderDTO;
+    table: PurchaseOrderTableState;
+}) {
+    const { data, meta, isLoading, isError, refetch } = usePurchaseOrderQuery(query);
+    const rows = useMemo(() => data ?? [], [data]);
+    const total = meta?.total ?? 0;
+
+    if (isLoading && rows.length === 0) return <PurchaseOrderListSkeleton />;
+    if (isError) return <PurchaseOrderListError onRetry={refetch} />;
+    if (rows.length === 0) {
+        return <PurchaseOrderEmptyState title="Belum ada draft" hint="Buat draft PO baru atau sesuaikan filter." />;
+    }
+    return (
+        <>
+            <div className="hidden lg:block">
+                <PurchaseOrderListTable
+                    rows={rows}
+                    total={total}
+                    page={table.page}
+                    pageSize={table.take}
+                    onPageChange={table.setPage}
+                    onPageSizeChange={table.setTake}
+                />
+            </div>
+            <div className="grid gap-3 lg:hidden">
+                {rows.map((po) => (
+                    <PurchaseOrderListCard key={po.slug} po={po} />
+                ))}
+            </div>
+        </>
+    );
+}
+
+/** Open rows: one RM+PO line per row, flat across every open PO of the category. */
+function PurchaseOrderOpenLineList({
+    query,
+    table,
+}: {
+    query: QueryPurchaseOrderOpenLinesDTO;
+    table: PurchaseOrderTableState;
+}) {
+    const { data, meta, isLoading, isError, refetch } = usePurchaseOrderOpenLinesQuery(query);
+    if (isLoading && data.length === 0) return <PurchaseOrderListSkeleton />;
+    if (isError) return <PurchaseOrderListError onRetry={refetch} />;
+    if (data.length === 0) {
+        return <PurchaseOrderEmptyState title="Tidak ada RM dengan PO Open" hint="Sesuaikan pencarian atau filter." />;
+    }
+    return (
+        <>
+            <div className="hidden lg:block">
+                <PurchaseOrderOpenLinesTable
+                    rows={data}
+                    total={meta?.total ?? 0}
+                    page={table.page}
+                    pageSize={table.take}
+                    onPageChange={table.setPage}
+                    onPageSizeChange={table.setTake}
+                />
+            </div>
+            <div className="grid gap-3 lg:hidden">
+                {data.map((line) => (
+                    <PurchaseOrderOpenLinesCard key={`${line.po_slug}:${line.rm.slug}`} line={line} />
+                ))}
+            </div>
+        </>
+    );
+}
