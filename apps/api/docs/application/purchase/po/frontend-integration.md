@@ -7,6 +7,7 @@ This doc captures the BE→FE contract. The authoritative Zod schemas live in
 - Receipt (Plan 2): `@erp/shared/purchase/receipt/receipt.schema`
 - Forecast Work Order list: `@erp/shared/forecast/rm/rm-forecast.schema`
 - Open-by-RM: `ResponsePurchaseOrderOpenByRmSchema` / `ResponsePurchaseOrderOpenByRmDTO` from `@erp/shared/purchase/po/open-by-rm.schema`
+- Open-lines: `QueryPurchaseOrderOpenLinesSchema` / `QueryPurchaseOrderOpenLinesDTO` + `ResponsePurchaseOrderOpenLineSchema` / `ResponsePurchaseOrderOpenLineDTO` from `@erp/shared/purchase/po/open-lines.schema`
 - Candidate bucket: `@erp/shared/purchase/po/candidates.schema` + `@erp/shared/purchase/po/candidates/bucket.schema`
 - Scoped fragrance action: `@erp/shared/purchase/po/candidates/action.schema`; supplier compare response: `@erp/shared/purchase/po/suppliers.schema`
 
@@ -701,6 +702,29 @@ export function usePurchaseOpenByRm(rmSlug: string | null) {
 ```
 
 Real HTTP response-parse evidence is `test("Open-by-RM requires purchase:po:read and returns schema-valid data")` in `apps/api/src/test/purchase/po/po.routes.test.ts`. It requests `GET /api/app/purchase/po/open/by-rm/${rmSlug}` and validates the real `await ok.json()` envelope with `z.object({ data: ResponsePurchaseOrderOpenByRmSchema }).safeParse(...)`. Backend service coverage is `apps/api/src/test/purchase/po/open-by-rm/open-by-rm.service.test.ts`.
+
+## Flat Open-Line Contract
+
+`GET /purchase/po/open-lines` accepts `QueryPurchaseOrderOpenLinesDTO` and returns `PaginatedResponse<ResponsePurchaseOrderOpenLineDTO, QueryPurchaseOrderOpenLinesDTO>`.
+
+| Query field | Rules |
+|---|---|
+| `category` | required `FRAGRANCE \| IMPORT \| LOCAL`; exact read permission enforced |
+| `search` | optional RM name/code or PO number |
+| `supplier_slug` | optional exact supplier slug |
+| `po_month`, `po_year` | optional validated URL integers; month `1..12`, year `>=2000` |
+| `page`, `take` | defaults `1`/`25`; take max `100` |
+| `sort_by`, `sort_order` | `po_date \| po_number`, `asc \| desc`; defaults `po_date desc` |
+
+Each response item is `{ po_slug, po_number, po_date, status, supplier: { slug, name }, rm: { slug, code, name }, uom, ordered_qty, net_received_qty, open_qty }`. Status is always `ORDERED` or `PARTIALLY_RECEIVED`; only rows with `open_qty > 0` are emitted. `cancelled_qty`, `net_missing_qty`, item IDs, and database foreign keys are internal and not sent.
+
+Frontend mapping:
+
+| Endpoint | Service | Query option | Hook |
+|---|---|---|---|
+| `GET /purchase/po/open-lines` | `poService.listOpenLines` | `poQueries.openLines` | `usePurchaseOrderOpenLinesQuery` |
+
+The three Open category route loaders and their page hooks consume the same `poQueries.openLines` option. Draft routes continue to use `poQueries.list`.
 
 ## Cache Invalidation
 
