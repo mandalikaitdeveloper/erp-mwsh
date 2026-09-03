@@ -28,7 +28,7 @@ export function PurchaseOrderFilters({ table }: { table: PurchaseOrderTableState
                 <POFilterDialog table={table} />
             </div>
             <p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">
-                {table.mode === "draft" ? "Hanya draft" : "Semua PO non-draft"}
+                {table.mode === "draft" ? "Hanya draft" : "RM dengan PO open"}
             </p>
         </div>
     );

@@ -10,6 +10,10 @@ import {
     ResponsePurchaseOrderSchema,
 } from "@erp/shared/purchase/po/po.schema";
 import { ResponsePurchaseOrderOpenByRmSchema } from "@erp/shared/purchase/po/open-by-rm.schema";
+import {
+    QueryPurchaseOrderOpenLinesSchema,
+    ResponsePurchaseOrderOpenLineSchema,
+} from "@erp/shared/purchase/po/open-lines.schema";
 
 let superToken: string;
 let noPermToken: string;
@@ -54,14 +58,15 @@ const PurchaseOrderEnvelopeSchema = z.object({
 
 const endpointAuthCases = [
     { name: "list", path: "/api/app/purchase/po", method: "GET" as const, denied: () => noPermToken },
-    { name: "create", path: "/api/app/purchase/po", method: "POST" as const, body: (s: string) => JSON.stringify({ supplier_slug: s, po_date: "2026-08-11", items: [{ rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 40, unit_price: 1000, allocations: [] }] }), denied: () => readToken },
+    { name: "create", path: "/api/app/purchase/po", method: "POST" as const, body: (s: string) => JSON.stringify({ supplier_slug: s, po_date: "2026-09-11", items: [{ rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 40, unit_price: 1000, allocations: [] }] }), denied: () => readToken },
     { name: "detail", path: () => `/api/app/purchase/po/po-route-detail-a`, method: "GET" as const, denied: () => noPermToken },
-    { name: "replace", path: () => `/api/app/purchase/po/po-route-detail-a`, method: "PUT" as const, body: (s: string) => JSON.stringify({ supplier_slug: s, po_date: "2026-08-11", expected_version: 1, items: [{ rm_slug: RM_SLUG, ordered_qty: 50, manual_qty: 50, unit_price: 1000, allocations: [] }] }), denied: () => readToken },
+    { name: "replace", path: () => `/api/app/purchase/po/po-route-detail-a`, method: "PUT" as const, body: (s: string) => JSON.stringify({ supplier_slug: s, po_date: "2026-09-11", expected_version: 1, items: [{ rm_slug: RM_SLUG, ordered_qty: 50, manual_qty: 50, unit_price: 1000, allocations: [] }] }), denied: () => readToken },
     { name: "delete", path: () => `/api/app/purchase/po/po-route-detail-a`, method: "DELETE" as const, body: () => JSON.stringify({ expected_version: 1 }), denied: () => createToken },
     { name: "order", path: () => `/api/app/purchase/po/po-route-detail-a/order`, method: "PATCH" as const, body: () => JSON.stringify({ expected_version: 1 }), denied: () => createToken },
     { name: "amend", path: () => `/api/app/purchase/po/po-route-detail-a/amend`, method: "PATCH" as const, body: () => JSON.stringify({ expected_version: 2, reason: "Ubah jadwal kirim" }), denied: () => createToken },
     { name: "cancel", path: () => `/api/app/purchase/po/po-route-detail-a/cancel`, method: "PATCH" as const, body: () => JSON.stringify({ expected_version: 2, reason: "Batal", cancellations: [{ item_slug: "po-route-item-a", cancel_qty: 10, allocation_cancellations: [], manual_cancel_qty: 10 }] }), denied: () => createToken },
     { name: "open-by-rm", path: () => `/api/app/purchase/po/open/by-rm/rm-open-route`, method: "GET" as const, denied: () => noPermToken },
+    { name: "open-lines", path: "/api/app/purchase/po/open-lines?category=LOCAL", method: "GET" as const, denied: () => noPermToken },
     { name: "supplier-options", path: "/api/app/purchase/po/supplier-options?category=LOCAL", method: "GET" as const, denied: () => readToken },
 ] as const;
 
@@ -81,7 +86,7 @@ async function cleanupPurchaseFixtures() {
         await prisma.supplier.delete({ where: { id: supplierId } });
         supplierId = 0;
     }
-    await prisma.purchaseDocumentSequence.deleteMany({ where: { period_key: { startsWith: "202608" } } });
+    await prisma.purchaseDocumentSequence.deleteMany({ where: { period_key: { startsWith: "202609" } } });
     await prisma.purchaseReceiptItem.deleteMany({ where: { po_item: { po: { slug: OPEN_RM_PO_SLUG } } } });
     await prisma.purchaseReceipt.deleteMany({ where: { po: { slug: OPEN_RM_PO_SLUG } } });
     await prisma.purchaseOrderChange.deleteMany({ where: { po: { slug: OPEN_RM_PO_SLUG } } });
@@ -126,7 +131,7 @@ beforeEach(async () => {
         data: { supplier_id: fragranceSupplier.id, raw_material_id: rm.id, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: false },
     });
     const wo = await prisma.rMWorkOrder.create({
-        data: { rm_id: RM_ID, month: 8, year: 2026, quantity: 100, status: "APPROVED", approved_by: ACTOR, approved_at: new Date(), created_by: ACTOR },
+        data: { rm_id: RM_ID, month: 9, year: 2026, quantity: 100, status: "APPROVED", approved_by: ACTOR, approved_at: new Date(), created_by: ACTOR },
     });
     workOrderId = wo.id;
 });
@@ -209,7 +214,7 @@ describe("purchase PO HTTP lifecycle", () => {
             headers: json(createToken),
             body: JSON.stringify({
                 supplier_slug: SUP_SLUG,
-                po_date: "2026-08-11",
+                po_date: "2026-09-11",
                 items: [{ rm_slug: RM_SLUG, ordered_qty: 4, manual_qty: 4, unit_price: 1000, allocations: [] }],
             }),
         });
@@ -225,13 +230,13 @@ describe("purchase PO HTTP lifecycle", () => {
     const fragranceBody = (
         rmSlugs: readonly string[],
         expectedVersion?: number,
-        poDate = "2026-08-11",
+        poDate = "2026-09-11",
     ) => ({
         supplier_slug: FRAGRANCE_SUP_SLUG,
         po_date: poDate,
         currency: "USD",
         exchange_rate: 16000,
-        exchange_rate_date: "2026-08-11",
+        exchange_rate_date: "2026-09-11",
         ...(expectedVersion === undefined ? {} : { expected_version: expectedVersion }),
         items: rmSlugs.map((rmSlug) => ({
             rm_slug: rmSlug,
@@ -305,15 +310,15 @@ describe("purchase PO HTTP lifecycle", () => {
     test("combined capability can create general, fragrance, and mixed drafts", async () => {
         const general = await app.request("/api/app/purchase/po", {
             method: "POST", headers: json(bothCreateToken),
-            body: JSON.stringify(fragranceBody([RM_SLUG], undefined, "2026-08-11")),
+            body: JSON.stringify(fragranceBody([RM_SLUG], undefined, "2026-09-11")),
         });
         const fragrance = await app.request("/api/app/purchase/po", {
             method: "POST", headers: json(bothCreateToken),
-            body: JSON.stringify(fragranceBody([FRAGRANCE_RM_ID], undefined, "2026-09-11")),
+            body: JSON.stringify(fragranceBody([FRAGRANCE_RM_ID], undefined, "2026-10-11")),
         });
         const mixed = await app.request("/api/app/purchase/po", {
             method: "POST", headers: json(bothCreateToken),
-            body: JSON.stringify(fragranceBody([RM_SLUG, FRAGRANCE_RM_ID], undefined, "2026-10-11")),
+            body: JSON.stringify(fragranceBody([RM_SLUG, FRAGRANCE_RM_ID], undefined, "2026-11-11")),
         });
         expect([general.status, fragrance.status, mixed.status]).toEqual([201, 201, 201]);
     });
@@ -415,7 +420,7 @@ describe("purchase PO HTTP lifecycle", () => {
             headers: json(fragranceCreateToken),
             body: JSON.stringify({
                 supplier_slug: SUP_SLUG,
-                po_date: "2026-08-11",
+                po_date: "2026-09-11",
                 items: [{ rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 40, unit_price: 1000, allocations: [] }],
             }),
         });
@@ -428,7 +433,7 @@ describe("purchase PO HTTP lifecycle", () => {
             headers: json(createOrderToken),
             body: JSON.stringify({
                 supplier_slug: SUP_SLUG,
-                po_date: "2026-08-11",
+                po_date: "2026-09-11",
                 items: [{ rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 40, unit_price: 1000, allocations: [] }],
             }),
         });
@@ -454,7 +459,7 @@ describe("purchase PO HTTP lifecycle", () => {
         });
         expect(orderRes.status).toBe(200);
         const ordered = (await orderRes.json()).data;
-        expect(ordered).toMatchObject({ status: "ORDERED", po_number: "PO-202608-0001" });
+        expect(ordered).toMatchObject({ status: "ORDERED", po_number: "PO-202609-0001" });
 
         const amendRes = await app.request(`/api/app/purchase/po/${draft.slug}/amend`, {
             method: "PATCH",
@@ -462,12 +467,12 @@ describe("purchase PO HTTP lifecycle", () => {
             body: JSON.stringify({
                 expected_version: ordered.version,
                 reason: "Ubah jadwal kirim",
-                expected_delivery_date: "2026-08-20",
+                expected_delivery_date: "2026-09-20",
             }),
         });
         expect(amendRes.status).toBe(200);
         const amended = (await amendRes.json()).data;
-        expect(amended).toMatchObject({ expected_delivery_date: "2026-08-20T00:00:00.000Z", notes: null });
+        expect(amended).toMatchObject({ expected_delivery_date: "2026-09-20T00:00:00.000Z", notes: null });
         expect(amended.items[0]).toMatchObject({ ordered_qty: 40, unit_price: 1000 });
 
         const cancelRes = await app.request(`/api/app/purchase/po/${draft.slug}/cancel`, {
@@ -535,7 +540,7 @@ describe("purchase PO boundary and domain errors", () => {
             headers: json(createOrderToken),
             body: JSON.stringify({
                 supplier_slug: SUP_SLUG,
-                po_date: "2026-08-11",
+                po_date: "2026-09-11",
                 items: [{ rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 40, unit_price: 1000, allocations: [] }],
             }),
         });
@@ -573,7 +578,7 @@ describe("purchase PO boundary and domain errors", () => {
             headers: json(createOrderToken),
             body: JSON.stringify({
                 supplier_slug: SUP_SLUG,
-                po_date: "2026-08-11",
+                po_date: "2026-09-11",
                 items: [{
                     rm_slug: RM_SLUG,
                     ordered_qty: 40,
@@ -594,7 +599,7 @@ describe("purchase PO boundary and domain errors", () => {
             headers: json(createOrderToken),
             body: JSON.stringify({
                 supplier_slug: SUP_SLUG,
-                po_date: "2026-08-11",
+                po_date: "2026-09-11",
                 items: [{
                     rm_slug: RM_SLUG,
                     ordered_qty: 100,
@@ -648,7 +653,7 @@ describe("purchase PO boundary and domain errors", () => {
             headers: json(createOrderToken),
             body: JSON.stringify({
                 supplier_slug: SUP_SLUG,
-                po_date: "2026-08-11",
+                po_date: "2026-09-11",
                 items: [{
                     rm_slug: RM_SLUG, ordered_qty: 60, manual_qty: 0, unit_price: 1000,
                     allocations: [{ work_order_id: workOrderId, allocated_qty: 60 }],
@@ -733,6 +738,42 @@ describe("purchase PO boundary and domain errors", () => {
             { headers: auth(readToken) },
         );
         expect(staticBeforeDetail.status).toBe(404);
+    });
+
+    test("Open lines validates category, enforces exact read permission, and returns a schema-valid page", async () => {
+        const malformed = await app.request(
+            "/api/app/purchase/po/open-lines?category=LOCAL&po_month=13",
+            { headers: auth(readToken) },
+        );
+        expect(malformed.status).toBe(400);
+
+        const wrongCategory = await app.request(
+            "/api/app/purchase/po/open-lines?category=IMPORT",
+            { headers: auth(readToken) },
+        );
+        expect(wrongCategory.status).toBe(403);
+
+        const ok = await app.request(
+            "/api/app/purchase/po/open-lines?category=LOCAL&page=1&take=25",
+            { headers: auth(readToken) },
+        );
+        expect(ok.status).toBe(200);
+        const parsed = z.object({
+            data: z.object({
+                items: ResponsePurchaseOrderOpenLineSchema.array(),
+                total: z.number().int().nonnegative(),
+                page: z.number().int().positive(),
+                take: z.number().int().positive(),
+                query: QueryPurchaseOrderOpenLinesSchema,
+            }),
+        }).safeParse(await ok.json());
+        expect(parsed.success).toBe(true);
+
+        const staticBeforeDetail = await app.request(
+            "/api/app/purchase/po/open-lines?category=LOCAL",
+            { headers: auth(readToken) },
+        );
+        expect(staticBeforeDetail.status).toBe(200);
     });
 
     test("receipt routes are mounted from Plan 2 and reject malformed create", async () => {

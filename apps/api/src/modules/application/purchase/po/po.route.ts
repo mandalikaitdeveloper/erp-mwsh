@@ -19,6 +19,7 @@ import {
 } from "./po.controller.js";
 import receiptRoute from "./receipt/receipt.route.js";
 import openByRmRoute from "./open-by-rm/open-by-rm.route.js";
+import openLinesRoute from "./open-lines/open-lines.route.js";
 import fragranceCandidatesRoute from "./candidates/fragrance/fragrance.route.js";
 import generalLocalCandidatesRoute from "./candidates/general-local/general-local.route.js";
 import generalImportCandidatesRoute from "./candidates/general-import/general-import.route.js";
@@ -78,6 +79,7 @@ poRoute.route("/candidates/general/import", generalImportCandidatesRoute);
 // Explicit 404: without this, "/candidates" falls through to GET "/:slug" below,
 // which requires PO-read permission and leaks a 403 instead of a clean 404.
 poRoute.get("/candidates", (c) => c.notFound());
+poRoute.route("/", openLinesRoute);
 poRoute.route("/", openByRmRoute);
 poRoute.post("/", requireAnyPerm(...writePermissions), validate("json", createDraftSchema, 400), createDraftHandler);
 poRoute.patch("/:slug/order", requireAnyPerm(...orderPermissions), validate("param", slugSchema, 400), validate("json", versionSchema, 400), orderHandler);

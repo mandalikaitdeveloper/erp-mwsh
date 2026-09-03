@@ -15,27 +15,7 @@ import { useQuery } from "@tanstack/react-query";
 import { supplierQueries } from "@/features/suppliers/supplier.queries";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
-import { PurchaseOrderStatus } from "@erp/shared/enums";
 import type { PurchaseOrderTableState } from "../use.po";
-
-const STATUS_LABELS: Record<(typeof PurchaseOrderStatus)[number], string> = {
-    DRAFT: "Draft",
-    ORDERED: "Ordered",
-    PARTIALLY_RECEIVED: "Sebagian Diterima",
-    RECEIVED: "Diterima",
-    CANCELLED: "Dibatalkan",
-};
-
-// DRAFT punya halamannya sendiri (/purchase/draft), jadi tidak lagi bisa
-// dipilih dari filter halaman PO open.
-const STATUS_OPTIONS = PurchaseOrderStatus.filter((status) => status !== "DRAFT").map((status) => ({
-    value: status,
-    label: STATUS_LABELS[status],
-}));
-
-function isPurchaseOrderStatus(value: string | number): value is (typeof PurchaseOrderStatus)[number] {
-    return typeof value === "string" && PurchaseOrderStatus.some((status) => status === value);
-}
 
 interface FilterDraft {
     supplierSlug: string | undefined;
@@ -80,13 +60,11 @@ export function POFilterDialog({ table }: { table: PurchaseOrderTableState }) {
 
     const handleResetAll = () => {
         setDraft({ supplierSlug: undefined, poMonth: undefined, poYear: undefined });
-        table.setStatus(null);
         table.applyFilters({ supplierSlug: null, poMonth: null, poYear: null });
         setOpen(false);
     };
 
     const activeCount = [
-        table.mode === "open" ? table.status : undefined,
         table.supplierSlug,
         table.poMonth,
         table.poYear,
@@ -126,38 +104,12 @@ export function POFilterDialog({ table }: { table: PurchaseOrderTableState }) {
                             Filter Purchase Order
                         </DialogTitle>
                         <p className="text-[11px] text-muted-foreground">
-                            Saring berdasarkan status atau supplier
+                            Saring berdasarkan supplier
                         </p>
                     </div>
                 </DialogHeader>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 py-4">
-                    {table.mode === "open" && (
-                        <div className="flex flex-col gap-1.5">
-                            <label className="uppercase text-[10px] font-extrabold text-muted-foreground">
-                                Status
-                            </label>
-                            <SelectFilter
-                                placeholder="Semua status"
-                                className="h-9 text-xs font-bold w-full"
-                                value={table.status ?? null}
-                                onChange={(value) => {
-                                    if (!isPurchaseOrderStatus(value)) return;
-                                    table.setStatus(value);
-                                }}
-                                onReset={() => {
-                                    table.setStatus(null);
-                                }}
-                                options={STATUS_OPTIONS}
-                            />
-                            {table.status && (
-                                <p className="text-[10px] font-bold text-muted-foreground">
-                                    Filter status aktif: {STATUS_LABELS[table.status]}
-                                </p>
-                            )}
-                        </div>
-                    )}
-
+                <div className="flex flex-col gap-4 py-4">
                     {canReadSupplier && (
                         <div className="flex flex-col gap-1.5">
                             <label className="uppercase text-[10px] font-extrabold text-muted-foreground">

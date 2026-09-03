@@ -24,6 +24,7 @@
 | Post receipt | `POST /purchase/po/:slug/receipts` | `purchase:receipt:create` | 201 |
 | Reverse receipt line | `POST /purchase/po/receipts/:receipt_slug/reverse` | `purchase:receipt:reverse` | 201 |
 | Open PO by RM | `GET /purchase/po/open/by-rm/:rm_slug` | `purchase:po:read` | 200 |
+| Flat Open PO RM lines | `GET /purchase/po/open-lines` | exact `purchase:po:{category}:read` | 200 |
 | Legacy combined RM candidates | `GET /purchase/po/candidates` | `purchase:po:read` | 200 |
 | Fragrance candidates | `GET /purchase/po/candidates/fragrance` | `purchase:candidates:fragrance:read` | 200 |
 | General local candidates | `GET /purchase/po/candidates/general/local` | `purchase:candidates:general:read` | 200 |
@@ -52,6 +53,7 @@ flowchart LR
 - Validation is boundary-first: every route calls `validate(target, schema, 400)`; domain rule failures return 422; stale lifecycle returns 409.
 - Receipts and reversals are immutable documents. A normal receipt posts its delta to the receipt month and every later existing `RMStock` snapshot; a reversal posts a linked `CORRECTION` only in the current active month. PO version increments once per document. Idempotency is resolved before version validation; an exact retry returns the persisted `po_version` with no writes, and a reused key with a changed payload returns 409.
 - Plan 3 Open-by-RM is the authoritative Purchase read model for Forecast drill-down. It includes all still-open `ORDERED` and `PARTIALLY_RECEIVED` PO items for one RM across all PO months; `DRAFT`, `RECEIVED`, and `CANCELLED` are excluded.
+- Open Lines is the category-scoped, paginated Purchase-page read model: one row per still-open `(RM, PO item)` line. It uses the same receipt/reversal/missing netting formula as Open-by-RM, supports RM/PO search plus supplier and PO-month filters, and never changes the document-oriented `GET /purchase/po` used by Draft.
 - RM candidates are partitioned by the RM's active preferred supplier: fragrance (any source), general local, and general import. The combined legacy list/compare remain available. Fragrance compare/add uses scoped endpoints so a fragrance buyer does not need `purchase:po:read`.
 - Draft create/replace derives a data capability after route permission checks: `GENERAL_ONLY` (`purchase:po:create`), `FRAGRANCE_ONLY` (fragrance read+create only), or `BOTH`. The service rejects mixed/out-of-scope/unclassifiable data with generic 403.
 
@@ -265,6 +267,7 @@ Top-level quantity totals aggregate every eligible open line. `lines` remains th
 | `PATCH /purchase/po/:slug/amend` | order | 200 |
 | `PATCH /purchase/po/:slug/cancel` | order | 200 |
 | `GET /purchase/po/open/by-rm/:rm_slug` | read | 200 |
+| `GET /purchase/po/open-lines` | exact `purchase:po:{category}:read` | 200 |
 | `GET /purchase/po/candidates` | po:read | 200 |
 | `GET /purchase/po/candidates/fragrance` | candidates:fragrance:read | 200 |
 | `GET /purchase/po/candidates/general/local` | candidates:general:read | 200 |
@@ -294,6 +297,8 @@ See [`docs/DATABASE.md`](../../DATABASE.md) Purchase Order section for models, i
 
 Open-by-RM specific: 400 invalid `rm_slug`, 403 missing `purchase:po:read`, 404 RM not found/inactive, 200 with zero totals when RM exists but has no open PO.
 
+Open-lines specific: 400 invalid query params (e.g. `po_month` out of 1–12), 403 when the actor lacks the exact requested `purchase:po:{category}:read`, 200 with an empty page when no RM currently has an open PO in that category/filter combination. Like every static PO path, `GET /open-lines` is registered before the dynamic `/:slug` detail route.
+
 Candidate-specific: list/compare/add validation errors are 400. Missing route permission is 403. Fragrance scope/classification failures deliberately return only `Fragrance candidate access is not permitted`; generic draft writes return only `Purchase Order draft write is not permitted`. These 403 responses do not distinguish missing/inactive/general RM, invalid preferred-supplier classification, or out-of-scope selected supplier. Scoped add returns 201 whether it creates a supplier draft or updates the latest one.
 
 ## Transactions & Concurrency
@@ -311,6 +316,8 @@ Candidate-specific: list/compare/add validation errors are 400. Missing route pe
 ```bash
 rtk bun test src/test/purchase/po/po.database.test.ts src/test/purchase/po/po.service.test.ts src/test/purchase/po/po.routes.test.ts
 rtk bun test --cwd apps/api src/test/purchase/po/open-by-rm/open-by-rm.service.test.ts src/test/purchase/po/po.routes.test.ts
+rtk bun test --cwd apps/api src/test/purchase/po/open-lines/open-lines.service.test.ts
+rtk bun test --cwd apps/api src/test/purchase/po/po.routes.test.ts --test-name-pattern="open-lines|Open lines"
 rtk bun test src/test/forecast/rm/rm-forecast.work-order.service.test.ts src/test/forecast/rm/rm-forecast.routes.test.ts
 rtk bun test --cwd apps/api src/test/purchase/po/candidates/
 rtk bun test --cwd apps/api src/test/purchase/po/candidates/buckets.routes.test.ts src/test/purchase/po/candidates/buckets.invariant.test.ts

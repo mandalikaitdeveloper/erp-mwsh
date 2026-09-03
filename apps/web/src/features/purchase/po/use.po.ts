@@ -7,6 +7,7 @@ import type {
     ResponsePurchaseOrderDTO,
 } from "@erp/shared/purchase/po/po.schema";
 import type { ResponsePurchaseOrderOpenByRmDTO } from "@erp/shared/purchase/po/open-by-rm.schema";
+import type { QueryPurchaseOrderOpenLinesDTO } from "@erp/shared/purchase/po/open-lines.schema";
 import { poQueries, purchasePoKeys } from "./po.queries";
 import * as poService from "./po.service";
 import type { PaginatedResponse } from "@erp/shared";
@@ -52,6 +53,19 @@ export function usePurchaseOrderQuery(query: QueryPurchaseOrderDTO) {
     };
 }
 
+/** Rows + pagination envelope for the flat RM+PO Open page list. */
+export function usePurchaseOrderOpenLinesQuery(query: QueryPurchaseOrderOpenLinesDTO) {
+    const queryResult = useQuery(poQueries.openLines(query));
+    return {
+        data: queryResult.data?.items ?? [],
+        meta: queryResult.data,
+        isLoading: queryResult.isLoading,
+        isError: queryResult.isError,
+        isFetching: queryResult.isFetching,
+        refetch: queryResult.refetch,
+    };
+}
+
 /** Detail read, disabled when the PO is inactive. */
 export function usePurchaseOrderDetail(slug: string | null) {
     const options = poQueries.detail(slug ?? "");
@@ -73,12 +87,9 @@ export function usePurchaseOpenByRm(rmSlug: string | null) {
 /** Scope halaman daftar PO. UI-only — bukan bagian wire contract. */
 export type PurchaseOrderListMode = "open" | "draft";
 
-export type PurchaseOrderTableState = {
-    mode: PurchaseOrderListMode;
+type PurchaseOrderTableStateBase = {
     search: string;
     setSearch: (value: string) => void;
-    status: QueryPurchaseOrderDTO["status"];
-    setStatus: (status: QueryPurchaseOrderDTO["status"] | null) => void;
     supplierSlug: string | undefined;
     setSupplierSlug: (slug: string | null) => void;
     // The route's `validateSearch` parses `po_month`/`po_year` into numbers
@@ -90,7 +101,6 @@ export type PurchaseOrderTableState = {
     period: { month: number; year: number } | undefined;
     setPoPeriod: (month: number | null, year: number | null) => void;
     applyFilters: (next: {
-        status?: QueryPurchaseOrderDTO["status"] | null;
         supplierSlug?: string | null;
         poMonth?: number | null;
         poYear?: number | null;
@@ -99,19 +109,41 @@ export type PurchaseOrderTableState = {
     setPage: (page: number) => void;
     take: number;
     setTake: (take: number) => void;
-    queryParams: QueryPurchaseOrderDTO;
 };
+
+export type PurchaseOrderTableState = PurchaseOrderTableStateBase & (
+    | { mode: "open"; queryParams: QueryPurchaseOrderOpenLinesDTO }
+    | { mode: "draft"; queryParams: QueryPurchaseOrderDTO }
+);
+
+type PurchaseOrderTableStateParams =
+    | {
+        mode: "open";
+        searchValues: QueryPurchaseOrderOpenLinesDTO;
+        onPatch: (next: Partial<QueryPurchaseOrderOpenLinesDTO>) => void;
+    }
+    | {
+        mode: "draft";
+        searchValues: Partial<QueryPurchaseOrderDTO>;
+        onPatch: (next: Partial<QueryPurchaseOrderDTO>) => void;
+    };
+
+// Every patchable field overlaps between the Open-line and PO-document query
+// DTOs, so one shared next shape keeps the two `onPatch` callers type-safe.
+type PurchaseOrderTablePatch = Partial<QueryPurchaseOrderOpenLinesDTO> & Partial<QueryPurchaseOrderDTO>;
+
+type PurchaseOrderTableStateOpen = Extract<PurchaseOrderTableState, { mode: "open" }>;
+type PurchaseOrderTableStateDraft = Extract<PurchaseOrderTableState, { mode: "draft" }>;
 
 /**
  * URL-backed table state for the PO list. Callers bind `queryParams` to the
- * route search so debounced filters and pagination stay shareable.
+ * route search so debounced filters and pagination stay shareable. Open mode
+ * has no status state at all: open-ness is implied by the endpoint.
  */
-export function usePurchaseOrderTableState(params: {
-    mode: PurchaseOrderListMode;
-    searchValues: Partial<QueryPurchaseOrderDTO>;
-    onPatch: (next: Partial<QueryPurchaseOrderDTO>) => void;
-}): PurchaseOrderTableState {
-    const { mode, searchValues, onPatch } = params;
+export function usePurchaseOrderTableState(params: PurchaseOrderTableStateParams & { mode: "open" }): PurchaseOrderTableStateOpen;
+export function usePurchaseOrderTableState(params: PurchaseOrderTableStateParams & { mode: "draft" }): PurchaseOrderTableStateDraft;
+export function usePurchaseOrderTableState(params: PurchaseOrderTableStateParams): PurchaseOrderTableState {
+    const { searchValues, onPatch } = params;
     const page: number = Number(searchValues.page ?? 1);
     const take: number = Number(searchValues.take ?? 25);
     const [search, setSearch] = useState(searchValues.search ?? "");
@@ -119,7 +151,7 @@ export function usePurchaseOrderTableState(params: {
     const lastCommittedSearch = useRef(searchValues.search);
 
     const patch = useCallback(
-        (next: Partial<QueryPurchaseOrderDTO>) => onPatch({ ...next, page: 1 }),
+        (next: PurchaseOrderTablePatch) => onPatch({ ...next, page: 1 }),
         [onPatch],
     );
 
@@ -140,13 +172,14 @@ export function usePurchaseOrderTableState(params: {
 
     const poMonth = searchValues.po_month === undefined ? undefined : Number(searchValues.po_month);
     const poYear = searchValues.po_year === undefined ? undefined : Number(searchValues.po_year);
+    // The period filter is both-or-neither: a lone month or year never reaches
+    // the outgoing query params.
+    const periodMonth = poMonth !== undefined && poYear !== undefined ? poMonth : undefined;
+    const periodYear = poMonth !== undefined && poYear !== undefined ? poYear : undefined;
 
-    return {
-        mode,
+    const commonState: PurchaseOrderTableStateBase = {
         search,
         setSearch,
-        status: searchValues.status,
-        setStatus: useCallback((status) => patch({ status: status ?? undefined }), [patch]),
         supplierSlug: searchValues.supplier_slug,
         setSupplierSlug: useCallback((slug) => patch({ supplier_slug: slug ?? undefined }), [patch]),
         poMonth,
@@ -156,7 +189,6 @@ export function usePurchaseOrderTableState(params: {
         applyFilters: useCallback(
             (next) =>
                 patch({
-                    status: next.status ?? undefined,
                     supplier_slug: next.supplierSlug ?? undefined,
                     po_month: next.poMonth ?? undefined,
                     po_year: next.poYear ?? undefined,
@@ -167,28 +199,39 @@ export function usePurchaseOrderTableState(params: {
         setPage: useCallback((p: number) => onPatch({ page: p }), [onPatch]),
         take,
         setTake: useCallback((t: number) => patch({ take: t }), [patch]),
+    };
+
+    if (params.mode === "open") {
+        return {
+            ...commonState,
+            mode: "open",
+            queryParams: {
+                category: params.searchValues.category,
+                search: params.searchValues.search,
+                supplier_slug: params.searchValues.supplier_slug,
+                po_month: periodMonth,
+                po_year: periodYear,
+                page,
+                take,
+                sort_by: params.searchValues.sort_by ?? "po_date",
+                sort_order: params.searchValues.sort_order ?? "desc",
+            },
+        };
+    }
+
+    return {
+        ...commonState,
+        mode: "draft",
         queryParams: {
-            ...searchValues,
+            ...params.searchValues,
             page,
             take,
-            po_month:
-                searchValues.po_month !== undefined && searchValues.po_year !== undefined
-                    ? Number(searchValues.po_month)
-                    : undefined,
-            po_year:
-                searchValues.po_month !== undefined && searchValues.po_year !== undefined
-                    ? Number(searchValues.po_year)
-                    : undefined,
-            // Draft mode pins DRAFT. Any other mode must never leak drafts:
-            // the filter UI hides DRAFT there, but the URL search is not
-            // defended — strip it so the Open list keeps its open-only scope.
-            ...(mode === "draft"
-                ? { status: "DRAFT" as const }
-                : searchValues.status === "DRAFT"
-                  ? { status: undefined }
-                  : {}),
-            sort_by: searchValues.sort_by ?? "po_date",
-            sort_order: searchValues.sort_order ?? "desc",
+            po_month: periodMonth,
+            po_year: periodYear,
+            // Draft mode pins DRAFT; the Open endpoint derives open-ness itself.
+            status: "DRAFT",
+            sort_by: params.searchValues.sort_by ?? "po_date",
+            sort_order: params.searchValues.sort_order ?? "desc",
         },
     };
 }

@@ -14,6 +14,7 @@ const cancelPurchaseOrderMock = vi.fn();
 const listMock = vi.fn();
 const detailMock = vi.fn();
 const openByRmMock = vi.fn();
+const listOpenLinesMock = vi.fn();
 
 vi.mock("@/features/purchase/po/po.service", () => ({
     list: (...args: unknown[]) => listMock(...args),
@@ -25,6 +26,7 @@ vi.mock("@/features/purchase/po/po.service", () => ({
     amendPurchaseOrder: (...args: unknown[]) => amendPurchaseOrderMock(...args),
     cancelPurchaseOrder: (...args: unknown[]) => cancelPurchaseOrderMock(...args),
     openByRm: (...args: unknown[]) => openByRmMock(...args),
+    listOpenLines: (...args: unknown[]) => listOpenLinesMock(...args),
 }));
 vi.mock("jotai", async (importOriginal) => {
     const actual = await importOriginal<typeof import("jotai")>();
@@ -36,6 +38,7 @@ import {
     useActionPurchaseOrder,
     useFormPurchaseOrder,
     usePurchaseOpenByRm,
+    usePurchaseOrderOpenLinesQuery,
     usePurchaseOrder,
     usePurchaseOrderDetail,
     usePurchaseOrderTableState,
@@ -75,6 +78,24 @@ describe("conditional PO reads", () => {
         const { result } = renderHook(() => usePurchaseOpenByRm(null), { wrapper });
         await result.current.refetch();
         expect(openByRmMock).not.toHaveBeenCalled();
+    });
+});
+
+describe("usePurchaseOrderOpenLinesQuery", () => {
+    beforeEach(() => listOpenLinesMock.mockReset());
+
+    test("exposes rows and pagination through the shared option", async () => {
+        listOpenLinesMock.mockResolvedValue({
+            items: [{ po_slug: "po-a", rm: { slug: "rm-a" } }],
+            total: 1, page: 1, take: 25, query: { category: "LOCAL" },
+        });
+        const { result } = renderHook(
+            () => usePurchaseOrderOpenLinesQuery({ category: "LOCAL", page: 1, take: 25 }),
+            { wrapper },
+        );
+        await waitFor(() => expect(result.current.data).toHaveLength(1));
+        expect(result.current.meta?.total).toBe(1);
+        expect(listOpenLinesMock).toHaveBeenCalledWith({ category: "LOCAL", page: 1, take: 25 });
     });
 });
 
@@ -226,12 +247,16 @@ describe("usePurchaseOrderTableState scope", () => {
     test("syncs the input when navigation changes the route search", () => {
         const onPatch = vi.fn();
         const { result, rerender } = renderHook(
-            ({ searchValues }) => usePurchaseOrderTableState({ mode: "open", searchValues, onPatch }),
-            { initialProps: { searchValues: { search: "local" } }, wrapper },
+            ({ searchValues }: { searchValues: { category: "LOCAL" | "IMPORT" | "FRAGRANCE"; search: string } }) =>
+                usePurchaseOrderTableState({ mode: "open", searchValues, onPatch }),
+            {
+                initialProps: { searchValues: { category: "LOCAL", search: "local" } },
+                wrapper,
+            },
         );
 
         expect(result.current.search).toBe("local");
-        rerender({ searchValues: { search: "history" } });
+        rerender({ searchValues: { category: "LOCAL", search: "history" } });
 
         expect(result.current.search).toBe("history");
         expect(onPatch).not.toHaveBeenCalled();
@@ -242,7 +267,7 @@ describe("usePurchaseOrderTableState scope", () => {
         try {
             const onPatch = vi.fn();
             const { result } = renderHook(
-                () => usePurchaseOrderTableState({ mode: "open", searchValues: {}, onPatch }),
+                () => usePurchaseOrderTableState({ mode: "open", searchValues: { category: "LOCAL" }, onPatch }),
                 { wrapper },
             );
 
@@ -255,26 +280,14 @@ describe("usePurchaseOrderTableState scope", () => {
         }
     });
 
-    test("open mode leaves status unset without an implicit filter", () => {
+    test("open mode builds the Open-line query without a status field", () => {
         const { result } = renderHook(
-            () => usePurchaseOrderTableState({ mode: "open", searchValues: {}, onPatch: vi.fn() }),
+            () => usePurchaseOrderTableState({ mode: "open", searchValues: { category: "LOCAL", page: 2 }, onPatch: vi.fn() }),
             { wrapper },
         );
         expect(result.current.mode).toBe("open");
-        expect(result.current.queryParams.status).toBeUndefined();
-    });
-
-    test("open mode patches an exact status and clears it without open_only", () => {
-        const onPatch = vi.fn();
-        const { result } = renderHook(
-            () => usePurchaseOrderTableState({ mode: "open", searchValues: { page: 2 }, onPatch }),
-            { wrapper },
-        );
-
-        act(() => result.current.setStatus("RECEIVED"));
-        expect(onPatch).toHaveBeenCalledWith({ status: "RECEIVED", page: 1 });
-        act(() => result.current.setStatus(null));
-        expect(onPatch).toHaveBeenLastCalledWith({ status: undefined, page: 1 });
+        expect(result.current.queryParams).toMatchObject({ category: "LOCAL", page: 2, take: 25 });
+        expect("status" in result.current.queryParams).toBe(false);
     });
 
     test("mode draft scopes the query to DRAFT", () => {
@@ -297,19 +310,6 @@ describe("usePurchaseOrderTableState scope", () => {
             { wrapper },
         );
         expect(result.current.queryParams.status).toBe("DRAFT");
-    });
-
-    test("open mode drops a URL-provided DRAFT status from the outgoing query params", () => {
-        const { result } = renderHook(
-            () =>
-                usePurchaseOrderTableState({
-                    mode: "open",
-                    searchValues: { status: "DRAFT" },
-                    onPatch: vi.fn(),
-                }),
-            { wrapper },
-        );
-        expect(result.current.queryParams.status).toBeUndefined();
     });
 
     test("mode draft keeps forcing DRAFT even when the URL supplies DRAFT", () => {

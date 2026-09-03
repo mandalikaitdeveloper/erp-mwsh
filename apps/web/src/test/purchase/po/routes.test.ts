@@ -19,6 +19,7 @@ import type { AuthUser } from "@/features/auth/auth.schema";
 
 const listQueryMock = vi.fn();
 const detailQueryMock = vi.fn();
+const openLinesQueryMock = vi.fn();
 
 vi.mock("@/features/purchase/po/po.queries", async (importOriginal) => {
     const actual = await importOriginal<typeof import("@/features/purchase/po/po.queries")>();
@@ -33,6 +34,10 @@ vi.mock("@/features/purchase/po/po.queries", async (importOriginal) => {
             detail: (slug: string) => {
                 detailQueryMock(slug);
                 return { queryKey: ["purchase-po", "detail", slug], queryFn: vi.fn() };
+            },
+            openLines: (query: unknown) => {
+                openLinesQueryMock(query);
+                return { queryKey: ["purchase-po", "open-lines", query], queryFn: vi.fn() };
             },
         },
     };
@@ -69,6 +74,7 @@ describe("purchase PO route guards", () => {
     beforeEach(() => {
         listQueryMock.mockReset();
         detailQueryMock.mockReset();
+        openLinesQueryMock.mockReset();
     });
 
     it("index route redirects to the first readable category (FRAGRANCE > IMPORT > LOCAL)", () => {
@@ -180,11 +186,17 @@ describe("purchase PO route guards", () => {
         [FragranceOpenRoute, "FRAGRANCE", PERMISSIONS.purchase.fragranceRead],
         [ImportOpenRoute, "IMPORT", PERMISSIONS.purchase.importRead],
         [LocalOpenRoute, "LOCAL", PERMISSIONS.purchase.localRead],
-    ] as const)("forces %s scope without pinning status and requires its exact read permission", (route, category, permission) => {
+    ] as const)("parses %s scope with Open-line defaults and strips the obsolete status filter", (route, category, permission) => {
         const validateSearch = route.options.validateSearch;
         if (typeof validateSearch !== "function") throw new Error("Open PO route must validate search");
 
-        expect(validateSearch({ status: "RECEIVED" })).toMatchObject({ status: "RECEIVED", category, page: 1 });
+        expect(validateSearch({ status: "RECEIVED", category: "LOCAL" })).toEqual({
+            category,
+            page: 1,
+            take: 25,
+            sort_by: "po_date",
+            sort_order: "desc",
+        });
         expect(validateSearch({})).toMatchObject({ category });
 
         const wrongPermission = category === "LOCAL" ? PERMISSIONS.purchase.fragranceRead : PERMISSIONS.purchase.localRead;
@@ -196,14 +208,21 @@ describe("purchase PO route guards", () => {
         ).not.toThrow();
     });
 
-    it("open category route loader prefetches the exported poQueries.list option", async () => {
+    it("open category route loader prefetches the exported poQueries.openLines option", async () => {
         const loader = FragranceOpenRoute.options.loader;
         if (typeof loader !== "function") throw new Error("Open PO route must define a loader");
         await loader({
             context: { queryClient: { ensureQueryData: (option: unknown) => option } },
-            deps: { search: { page: 1, take: 25, category: "FRAGRANCE" } },
+            deps: { search: { category: "FRAGRANCE", page: 1, take: 25, sort_by: "po_date", sort_order: "desc" } },
         } as never);
-        expect(listQueryMock).toHaveBeenCalledWith({ page: 1, take: 25, category: "FRAGRANCE" });
+        expect(openLinesQueryMock).toHaveBeenCalledWith({
+            category: "FRAGRANCE",
+            page: 1,
+            take: 25,
+            sort_by: "po_date",
+            sort_order: "desc",
+        });
+        expect(listQueryMock).not.toHaveBeenCalled();
     });
 
     it("keeps the legacy draft route redirect-only to the PO list", () => {
