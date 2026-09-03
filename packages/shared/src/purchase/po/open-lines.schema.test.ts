@@ -39,6 +39,7 @@ describe("Purchase Order open-lines contract", () => {
       po_slug: "po-202608-0001",
       po_number: "PO-202608-0001",
       po_date: "2026-08-11T00:00:00.000Z",
+      estimated_arrival_date: "2026-08-25T00:00:00.000Z",
       status: "PARTIALLY_RECEIVED",
       supplier: { slug: "supplier-a", name: "Supplier A" },
       rm: { slug: "rm-a", code: "RM-A", name: "RM A" },
@@ -48,7 +49,42 @@ describe("Purchase Order open-lines contract", () => {
       open_qty: 80,
     });
     expect(parsed.po_date).toBeInstanceOf(Date);
+    expect(parsed.estimated_arrival_date).toBeInstanceOf(Date);
     expect(parsed.open_qty).toBe(80);
     expect("cancelled_qty" in parsed).toBe(false);
+  });
+
+  test("accepts a line without a registered lead time (null estimated arrival)", () => {
+    const parsed = ResponsePurchaseOrderOpenLineSchema.parse({
+      po_slug: "po-a",
+      po_number: "PO-A",
+      po_date: "2026-08-11T00:00:00.000Z",
+      estimated_arrival_date: null,
+      status: "ORDERED",
+      supplier: { slug: "supplier-a", name: "Supplier A" },
+      rm: { slug: "rm-a", code: null, name: "RM A" },
+      uom: null,
+      ordered_qty: 10,
+      net_received_qty: 0,
+      open_qty: 10,
+    });
+    expect(parsed.estimated_arrival_date).toBeNull();
+  });
+
+  test("rejects a response row that omits estimated_arrival_date", () => {
+    expect(
+      ResponsePurchaseOrderOpenLineSchema.safeParse({
+        po_slug: "po-a",
+        po_number: "PO-A",
+        po_date: "2026-08-11T00:00:00.000Z",
+        status: "ORDERED",
+        supplier: { slug: "supplier-a", name: "Supplier A" },
+        rm: { slug: "rm-a", code: null, name: "RM A" },
+        uom: null,
+        ordered_qty: 10,
+        net_received_qty: 0,
+        open_qty: 10,
+      }).success
+    ).toBe(false);
   });
 });

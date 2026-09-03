@@ -19,6 +19,7 @@ export const ResponsePurchaseOrderOpenLineSchema = z.object({
   po_slug: z.string(),
   po_number: z.string(),
   po_date: zDate,
+  estimated_arrival_date: zDate.nullable(),
   status: z.enum(["ORDERED", "PARTIALLY_RECEIVED"]),
   supplier: z.object({ slug: z.string(), name: z.string() }),
   rm: z.object({ slug: z.string(), code: z.string().nullable(), name: z.string() }),
