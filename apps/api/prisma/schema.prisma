@@ -48,6 +48,8 @@ enum PurchaseOrderChangeType {
   ORDERED
   AMENDED
   REMAINDER_CANCELLED
+  PAYMENT_TERMS_AMENDED
+  PAYMENT_TERM_PAID
 }
 
 enum PurchaseReceiptType {

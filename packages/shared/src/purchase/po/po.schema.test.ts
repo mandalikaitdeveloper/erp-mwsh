@@ -1,12 +1,26 @@
 import { describe, expect, test } from "bun:test";
 import {
   ParamPurchaseOrderSchema,
+  ParamPurchaseOrderPaymentTermSchema,
   QueryPurchaseOrderSchema,
   RequestPurchaseOrderSchema,
+  RequestPurchaseOrderPaymentTermPaySchema,
+  PurchaseOrderChargeInputSchema,
+  PurchaseOrderPaymentTermInputSchema,
+  PurchaseOrderChargeResponseSchema,
+  PurchaseOrderPaymentTermResponseSchema,
+  PurchaseOrderTimelineEntrySchema,
   QueryPurchaseOrderSupplierOptionSchema,
   ResponsePurchaseOrderSupplierOptionSchema,
   ResponsePurchaseOrderSchema,
 } from "./po.schema.js";
+import {
+  PurchaseOrderChargeTypeEnumSchema,
+  PurchaseOrderPaymentStatusEnumSchema,
+  PurchaseOrderPaymentTermStatusEnumSchema,
+  PurchaseOrderChangeTypeEnumSchema,
+} from "../../enums.js";
+import { PERMISSIONS } from "../../rbac/permissions.js";
 
 const manualDraft = {
   supplier_slug: "supplier-idr",
@@ -292,9 +306,12 @@ describe("Purchase Order shared contract", () => {
       version: 2,
       po_date: new Date("2026-08-11T00:00:00.000Z"),
       expected_delivery_date: null,
-      notes: null,
-      total_amount: 4_500_000,
-      total_amount_idr: 4_500_000,
+       notes: null,
+       subtotal_amount: 4_500_000,
+       subtotal_amount_idr: 4_500_000,
+       total_amount: 4_500_000,
+       total_amount_idr: 4_500_000,
+       payment_status: "UNPAID" as const,
       ordered_by: "buyer@test.local",
       ordered_at: new Date("2026-08-12T09:00:00.000Z"),
       cancelled_by: null,
@@ -337,8 +354,9 @@ describe("Purchase Order shared contract", () => {
       category: "LOCAL" as const,
       source: "MANUAL" as const, status: "PARTIALLY_RECEIVED" as const,
       currency: "IDR" as const, exchange_rate: 1, exchange_rate_date: null,
-      version: 2, po_date: new Date("2026-08-11T00:00:00.000Z"),
-      expected_delivery_date: null, notes: null, total_amount: 8_000, total_amount_idr: 8_000,
+       version: 2, po_date: new Date("2026-08-11T00:00:00.000Z"),
+       expected_delivery_date: null, notes: null, subtotal_amount: 8_000, subtotal_amount_idr: 8_000,
+       total_amount: 8_000, total_amount_idr: 8_000, payment_status: "UNPAID" as const,
       ordered_by: "buyer@test.local", ordered_at: new Date("2026-08-12T09:00:00.000Z"),
       cancelled_by: null, cancelled_at: null, created_by: "buyer@test.local",
       updated_by: "buyer@test.local", created_at: new Date("2026-08-11T08:00:00.000Z"),
@@ -366,7 +384,8 @@ describe("Purchase Order shared contract", () => {
       category: "LOCAL",
       source: "MANUAL", status: "DRAFT", currency: "IDR", exchange_rate: 1,
       exchange_rate_date: null, version: 1, po_date: new Date("2026-08-11T00:00:00.000Z"),
-      expected_delivery_date: null, notes: null, total_amount: 0, total_amount_idr: 0,
+       expected_delivery_date: null, notes: null, subtotal_amount: 0, subtotal_amount_idr: 0,
+       total_amount: 0, total_amount_idr: 0, payment_status: "UNPAID" as const,
       ordered_by: null, ordered_at: null, cancelled_by: null, cancelled_at: null,
       created_by: "buyer@test.local", updated_by: "buyer@test.local",
       created_at: new Date("2026-08-11T08:00:00.000Z"),
@@ -402,4 +421,110 @@ describe("Purchase Order shared contract", () => {
     expect(itemSchema.parse({ ...item, estimated_arrival_date: null }).estimated_arrival_date).toBeNull();
   });
 
+});
+
+describe("purchase order charge & payment enums", () => {
+  test("charge type accepts PERCENT and FIXED only", () => {
+    expect(PurchaseOrderChargeTypeEnumSchema.safeParse("PERCENT").success).toBe(true);
+    expect(PurchaseOrderChargeTypeEnumSchema.safeParse("FIXED").success).toBe(true);
+    expect(PurchaseOrderChargeTypeEnumSchema.safeParse("DISCOUNT").success).toBe(false);
+  });
+
+  test("aggregate payment status has three states", () => {
+    for (const value of ["UNPAID", "PARTIALLY_PAID", "PAID"]) {
+      expect(PurchaseOrderPaymentStatusEnumSchema.safeParse(value).success).toBe(true);
+    }
+    expect(PurchaseOrderPaymentStatusEnumSchema.safeParse("OVERDUE").success).toBe(false);
+  });
+
+  test("per-term status has two states", () => {
+    expect(PurchaseOrderPaymentTermStatusEnumSchema.safeParse("UNPAID").success).toBe(true);
+    expect(PurchaseOrderPaymentTermStatusEnumSchema.safeParse("PAID").success).toBe(true);
+    expect(PurchaseOrderPaymentTermStatusEnumSchema.safeParse("PARTIALLY_PAID").success).toBe(false);
+  });
+
+  test("change type gains the two new audit kinds", () => {
+    expect(PurchaseOrderChangeTypeEnumSchema.safeParse("PAYMENT_TERMS_AMENDED").success).toBe(true);
+    expect(PurchaseOrderChangeTypeEnumSchema.safeParse("PAYMENT_TERM_PAID").success).toBe(true);
+  });
+});
+
+describe("PurchaseOrderChargeInputSchema", () => {
+  const percentCharge = { label: "PPN", charge_type: "PERCENT", percent_value: 11 };
+  const fixedCharge = { label: "Ongkir", charge_type: "FIXED", fixed_amount: 250000 };
+
+  test("accepts percent and fixed charges", () => {
+    expect(PurchaseOrderChargeInputSchema.safeParse(percentCharge).success).toBe(true);
+    expect(PurchaseOrderChargeInputSchema.safeParse(fixedCharge).success).toBe(true);
+  });
+
+  test("rejects invalid charge shape", () => {
+    expect(PurchaseOrderChargeInputSchema.safeParse({ ...percentCharge, label: "   " }).success).toBe(false);
+    expect(PurchaseOrderChargeInputSchema.safeParse({ label: "PPN", charge_type: "PERCENT" }).success).toBe(false);
+    expect(PurchaseOrderChargeInputSchema.safeParse({ ...percentCharge, fixed_amount: 1000 }).success).toBe(false);
+    expect(PurchaseOrderChargeInputSchema.safeParse({ ...fixedCharge, fixed_amount: 0 }).success).toBe(false);
+  });
+});
+
+describe("PurchaseOrderPaymentTermInputSchema", () => {
+  const base = {
+    supplier_slug: "sup-1",
+    items: [{ rm_slug: "rm-1", ordered_qty: 10, manual_qty: 10, unit_price: 1000, allocations: [] }],
+  };
+
+  test("requires a positive percent and absolute due date", () => {
+    expect(PurchaseOrderPaymentTermInputSchema.safeParse({ percent_of_total: 30, due_date: "2026-10-01" }).success).toBe(true);
+    expect(PurchaseOrderPaymentTermInputSchema.safeParse({ percent_of_total: 0, due_date: "2026-10-01" }).success).toBe(false);
+    expect(PurchaseOrderPaymentTermInputSchema.safeParse({ percent_of_total: 30 }).success).toBe(false);
+  });
+
+  test("payment terms must total exactly 100 percent when supplied", () => {
+    expect(RequestPurchaseOrderSchema.safeParse({ ...base, payment_terms: [
+      { percent_of_total: 30, due_date: "2026-10-01" },
+      { percent_of_total: 70, due_date: "2026-11-01" },
+    ] }).success).toBe(true);
+    expect(RequestPurchaseOrderSchema.safeParse({ ...base, payment_terms: [
+      { percent_of_total: 30, due_date: "2026-10-01" },
+    ] }).success).toBe(false);
+    expect(RequestPurchaseOrderSchema.safeParse(base).success).toBe(true);
+  });
+});
+
+describe("pay endpoint and response contracts", () => {
+  test("validates pay params, body, and payment status query", () => {
+    expect(ParamPurchaseOrderPaymentTermSchema.safeParse({ slug: "po-1", term_slug: "pot-1" }).success).toBe(true);
+    expect(ParamPurchaseOrderPaymentTermSchema.safeParse({ slug: "po-1" }).success).toBe(false);
+    expect(RequestPurchaseOrderPaymentTermPaySchema.safeParse({ expected_version: 3 }).success).toBe(true);
+    expect(RequestPurchaseOrderPaymentTermPaySchema.safeParse({}).success).toBe(false);
+    expect(QueryPurchaseOrderSchema.safeParse({ payment_status: "UNPAID" }).success).toBe(true);
+    expect(QueryPurchaseOrderSchema.safeParse({ payment_status: "OVERDUE" }).success).toBe(false);
+  });
+
+  test("parses charge and payment term responses", () => {
+    expect(PurchaseOrderChargeResponseSchema.parse({
+      slug: "poc-1", label: "PPN", charge_type: "PERCENT", percent_value: 11,
+      amount: 110000, amount_idr: 110000,
+    }).amount).toBe(110000);
+    expect(PurchaseOrderPaymentTermResponseSchema.parse({
+      slug: "pot-1", percent_of_total: 30, due_date: "2026-10-01", amount: 330000,
+      amount_idr: 330000, status: "UNPAID", paid_at: null,
+    }).status).toBe("UNPAID");
+  });
+
+  test("parses new timeline entries using the existing timeline wire shape", () => {
+    expect(PurchaseOrderTimelineEntrySchema.parse({
+      type: "PAYMENT_TERMS_AMENDED", reason: "reschedule", actor: "ops@test", created_at: "2026-09-03T00:00:00.000Z",
+      before: { version: 1 }, after: { version: 2 },
+    }).type).toBe("PAYMENT_TERMS_AMENDED");
+    expect(PurchaseOrderTimelineEntrySchema.parse({
+      type: "PAYMENT_TERM_PAID", reason: null, actor: "ops@test", created_at: "2026-09-03T00:00:00.000Z",
+      before: { version: 1 }, after: { version: 2 },
+    }).type).toBe("PAYMENT_TERM_PAID");
+  });
+
+  test("provides category-specific pay permissions", () => {
+    expect(PERMISSIONS.purchase.fragrancePay).toBe("purchase:po:fragrance:pay");
+    expect(PERMISSIONS.purchase.importPay).toBe("purchase:po:import:pay");
+    expect(PERMISSIONS.purchase.localPay).toBe("purchase:po:local:pay");
+  });
 });

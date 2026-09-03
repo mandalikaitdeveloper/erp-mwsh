@@ -48,7 +48,10 @@ export const PurchaseOrderSource = ["FORECAST_WORK_ORDER", "MANUAL", "MIXED"] as
 // Wire-only authorization category derived from the current Supplier. This is
 // intentionally not a Prisma enum or PurchaseOrder column.
 export const PurchaseOrderCategory = ["FRAGRANCE", "IMPORT", "LOCAL"] as const;
-export const PurchaseOrderChangeType = ["ORDERED", "AMENDED", "REMAINDER_CANCELLED"] as const;
+export const PurchaseOrderChangeType = ["ORDERED", "AMENDED", "REMAINDER_CANCELLED", "PAYMENT_TERMS_AMENDED", "PAYMENT_TERM_PAID"] as const;
+export const PurchaseOrderChargeType = ["PERCENT", "FIXED"] as const;
+export const PurchaseOrderPaymentStatus = ["UNPAID", "PARTIALLY_PAID", "PAID"] as const;
+export const PurchaseOrderPaymentTermStatus = ["UNPAID", "PAID"] as const;
 export const PurchaseReceiptType = ["RECEIPT", "REVERSAL"] as const;
 
 // z.enum wrappers + DTOs
@@ -82,6 +85,9 @@ export const PurchaseOrderStatusEnumSchema = z.enum(PurchaseOrderStatus);
 export const PurchaseOrderSourceEnumSchema = z.enum(PurchaseOrderSource);
 export const PurchaseOrderCategoryEnumSchema = z.enum(PurchaseOrderCategory);
 export const PurchaseOrderChangeTypeEnumSchema = z.enum(PurchaseOrderChangeType);
+export const PurchaseOrderChargeTypeEnumSchema = z.enum(PurchaseOrderChargeType);
+export const PurchaseOrderPaymentStatusEnumSchema = z.enum(PurchaseOrderPaymentStatus);
+export const PurchaseOrderPaymentTermStatusEnumSchema = z.enum(PurchaseOrderPaymentTermStatus);
 export const PurchaseReceiptTypeEnumSchema = z.enum(PurchaseReceiptType);
 
 export type StatusEnumDTO = z.infer<typeof StatusEnumSchema>;
@@ -107,4 +113,7 @@ export type PurchaseOrderStatusDTO = z.infer<typeof PurchaseOrderStatusEnumSchem
 export type PurchaseOrderSourceDTO = z.infer<typeof PurchaseOrderSourceEnumSchema>;
 export type PurchaseOrderCategoryDTO = z.infer<typeof PurchaseOrderCategoryEnumSchema>;
 export type PurchaseOrderChangeTypeDTO = z.infer<typeof PurchaseOrderChangeTypeEnumSchema>;
+export type PurchaseOrderChargeTypeDTO = z.infer<typeof PurchaseOrderChargeTypeEnumSchema>;
+export type PurchaseOrderPaymentStatusDTO = z.infer<typeof PurchaseOrderPaymentStatusEnumSchema>;
+export type PurchaseOrderPaymentTermStatusDTO = z.infer<typeof PurchaseOrderPaymentTermStatusEnumSchema>;
 export type PurchaseReceiptTypeDTO = z.infer<typeof PurchaseReceiptTypeEnumSchema>;
