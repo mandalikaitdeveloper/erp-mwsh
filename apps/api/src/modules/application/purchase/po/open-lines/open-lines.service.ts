@@ -30,6 +30,10 @@ type CountRow = { total: bigint };
 
 const toNumber = (value: Prisma.Decimal): number => Number(value.toFixed());
 
+// Raw-SQL searches must not let user `%`/`_` act as wildcards (see the same
+// helper in inventory issuance services).
+const escapeLike = (value: string): string => value.replace(/[\\%_]/g, (c) => `\\${c}`);
+
 const categoryPredicate = (
     category: QueryPurchaseOrderOpenLinesDTO["category"],
 ): Prisma.Sql =>
@@ -40,7 +44,7 @@ const categoryPredicate = (
           : Prisma.sql`supplier.is_fragrance = FALSE AND supplier.source = 'LOCAL'`;
 
 const eligibleLinesCte = (query: QueryPurchaseOrderOpenLinesDTO): Prisma.Sql => {
-    const search = query.search ? `%${query.search}%` : null;
+    const search = query.search ? `%${escapeLike(query.search)}%` : null;
     const supplierSlug = query.supplier_slug ?? null;
     const poMonth = query.po_month ?? null;
     const poYear = query.po_year ?? null;
@@ -107,7 +111,7 @@ const eligibleLinesCte = (query: QueryPurchaseOrderOpenLinesDTO): Prisma.Sql => 
                     - COALESCE(rt.net_missing_qty, 0),
                     0
                 ) > 0
-              AND (${search}::text IS NULL OR rm.name ILIKE ${search} OR rm.barcode ILIKE ${search} OR po.po_number ILIKE ${search})
+              AND (${search}::text IS NULL OR rm.name ILIKE ${search} ESCAPE '\\' OR rm.barcode ILIKE ${search} ESCAPE '\\' OR po.po_number ILIKE ${search} ESCAPE '\\')
         )
     `;
 };

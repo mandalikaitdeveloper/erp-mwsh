@@ -130,7 +130,7 @@ beforeEach(async () => {
     await prisma.supplierMaterial.create({
         data: { supplier_id: fragranceSupplier.id, raw_material_id: rm.id, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: false },
     });
-    const wo =     await prisma.rMWorkOrder.create({
+    const wo = await prisma.rMWorkOrder.create({
         data: { rm_id: RM_ID, month: 9, year: 2026, quantity: 100, status: "APPROVED", approved_by: ACTOR, approved_at: new Date(), created_by: ACTOR },
     });
     workOrderId = wo.id;
