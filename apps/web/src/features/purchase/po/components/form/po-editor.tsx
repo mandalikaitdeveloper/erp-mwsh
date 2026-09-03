@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useFieldArray, useForm, type UseFormReturn } from "react-hook-form";
+import { useFieldArray, useForm, useWatch, type UseFormReturn } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useSetAtom } from "jotai";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -27,6 +27,8 @@ import { buildDefaultValues, defaultLine } from "./po-editor-defaults";
 import { PoLineEditor } from "./po-line-editor";
 import { PoConflictNotice } from "./po-conflict-notice";
 import { useSupplierRmSubmitGuard } from "./use-supplier-rm-submit-guard";
+import { POChargesEditor } from "./po-charges-editor";
+import { POPaymentTermsEditor } from "./po-payment-terms-editor";
 import { supplierMatchesPurchaseOrderCategory, type PurchaseOrderCategory } from "../../po-permissions";
 
 type SupplierOption = {
@@ -152,6 +154,7 @@ export function PurchaseOrderEditor({
         ? [{ value: selectedSupplier.slug, label: [selectedSupplier.code, selectedSupplier.name].filter(Boolean).join(" - ") }, ...supplierMasterOptions]
         : supplierMasterOptions;
     const items = form.watch("items");
+    const watchedCharges = useWatch({ control: form.control, name: "charges" }) ?? [];
     const foreignRateUnavailable = isForeignCurrency && !ratesLoading && (!hasMasterRate || Boolean(ratesError));
     const displayCurrency = currency || "IDR";
     const calculatedGrandTotal = items.reduce((total, item) => {
@@ -163,7 +166,10 @@ export function PurchaseOrderEditor({
         const nextTotal = total + lineTotal;
         return Number.isFinite(lineTotal) && Number.isFinite(nextTotal) ? nextTotal : Number.NaN;
     }, 0);
-    const grandTotal = Number.isFinite(calculatedGrandTotal) ? calculatedGrandTotal : 0;
+    const subtotal = Number.isFinite(calculatedGrandTotal) ? calculatedGrandTotal : 0;
+    const roundHalfUp2 = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
+    const chargeTotal = watchedCharges.reduce((sum, charge) => sum + roundHalfUp2(charge.charge_type === "FIXED" ? Number(charge.fixed_amount ?? 0) : subtotal * Number(charge.percent_value ?? 0) / 100), 0);
+    const grandTotal = roundHalfUp2(subtotal + (Number.isFinite(chargeTotal) ? chargeTotal : 0));
     const grandTotalDisplay = new Intl.NumberFormat("id-ID", {
         style: "currency",
         currency: displayCurrency,
@@ -192,6 +198,17 @@ export function PurchaseOrderEditor({
             // emptied picker must round-trip as null — spreading undefined would
             // drop the key and the old date would survive the edit.
             expected_delivery_date: values.expected_delivery_date ?? null,
+            charges: values.charges?.map((charge) => ({
+                label: charge.label,
+                charge_type: charge.charge_type,
+                ...(charge.charge_type === "PERCENT"
+                    ? { percent_value: Number(charge.percent_value ?? 0) }
+                    : { fixed_amount: Number(charge.fixed_amount ?? 0) }),
+            })),
+            payment_terms: values.payment_terms?.map(({ slug: _slug, ...term }) => ({
+                ...term,
+                percent_of_total: Number(term.percent_of_total),
+            })),
             items: values.items.map((item) => {
                 const allocatedQty = (item.allocations ?? []).reduce(
                     (sum, allocation) => sum + Number(allocation.allocated_qty ?? 0),
@@ -346,6 +363,8 @@ export function PurchaseOrderEditor({
                             <Button type="button" variant="outline" size="sm" className="w-fit" onClick={addLine}>
                                 + Tambah Baris
                             </Button>
+                            <POChargesEditor subtotal={subtotal} currency={displayCurrency} />
+                            <POPaymentTermsEditor grandTotal={grandTotal} currency={displayCurrency} />
                             <p className="text-right text-sm font-bold text-foreground">Total PO: {grandTotalDisplay}{grandTotalIdrDisplay && <span className="ml-2 text-muted-foreground">≈ {grandTotalIdrDisplay}</span>}</p>
                         </div>
 

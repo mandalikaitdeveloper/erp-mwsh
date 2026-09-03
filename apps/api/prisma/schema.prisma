@@ -52,6 +52,22 @@ enum PurchaseOrderChangeType {
   PAYMENT_TERM_PAID
 }
 
+enum PurchaseOrderChargeType {
+  PERCENT
+  FIXED
+}
+
+enum PurchaseOrderPaymentStatus {
+  UNPAID
+  PARTIALLY_PAID
+  PAID
+}
+
+enum PurchaseOrderPaymentTermStatus {
+  UNPAID
+  PAID
+}
+
 enum PurchaseReceiptType {
   RECEIPT
   REVERSAL
@@ -819,6 +835,9 @@ model PurchaseOrder {
   notes                  String?             @db.Text
   total_amount           Decimal             @db.Decimal(18, 2)
   total_amount_idr       Decimal             @db.Decimal(18, 2)
+  subtotal_amount        Decimal             @default(0) @db.Decimal(18, 2)
+  subtotal_amount_idr    Decimal             @default(0) @db.Decimal(18, 2)
+  payment_status         PurchaseOrderPaymentStatus @default(UNPAID)
   created_by             String              @db.VarChar(100)
   updated_by             String              @db.VarChar(100)
   ordered_by             String?             @db.VarChar(100)
@@ -832,6 +851,8 @@ model PurchaseOrder {
   items    PurchaseOrderItem[]
   changes  PurchaseOrderChange[]
   receipts PurchaseReceipt[]
+  charges  PurchaseOrderCharge[]
+  payment_terms PurchaseOrderPaymentTerm[]
 
   @@index([status, po_date])
   @@index([supplier_id, po_date])
@@ -839,6 +860,7 @@ model PurchaseOrder {
   // ASC requests use an acceptable sort cost rather than redundant reverse indexes.
   @@index([total_amount(sort: Desc), id])
   @@index([created_at(sort: Desc), id])
+  @@index([payment_status, po_date])
   @@map("purchase_orders")
 }
 
@@ -873,6 +895,45 @@ model PurchaseOrderItem {
   // live in migration 20260825090000_add_purchase_order_list_indexes — Prisma
   // cannot model operator classes.
   @@map("purchase_order_items")
+}
+
+model PurchaseOrderCharge {
+  id String @id @default(uuid())
+  slug String @unique
+  po_id String
+  label String @db.VarChar(120)
+  charge_type PurchaseOrderChargeType
+  percent_value Decimal? @db.Decimal(6, 2)
+  amount Decimal @db.Decimal(18, 2)
+  amount_idr Decimal @db.Decimal(18, 2)
+  sort_order Int
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+  po PurchaseOrder @relation(fields: [po_id], references: [id], onDelete: Cascade)
+  @@unique([po_id, sort_order])
+  @@index([po_id])
+  @@map("purchase_order_charges")
+}
+
+model PurchaseOrderPaymentTerm {
+  id String @id @default(uuid())
+  slug String @unique
+  po_id String
+  percent_of_total Decimal @db.Decimal(6, 2)
+  due_date DateTime @db.Date
+  amount Decimal @db.Decimal(18, 2)
+  amount_idr Decimal @db.Decimal(18, 2)
+  status PurchaseOrderPaymentTermStatus @default(UNPAID)
+  paid_at DateTime?
+  paid_by String?
+  sort_order Int
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+  po PurchaseOrder @relation(fields: [po_id], references: [id], onDelete: Cascade)
+  @@unique([po_id, sort_order])
+  @@index([po_id])
+  @@index([po_id, status])
+  @@map("purchase_order_payment_terms")
 }
 
 model POWorkOrderAllocation {

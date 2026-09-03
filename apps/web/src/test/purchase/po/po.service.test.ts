@@ -96,6 +96,23 @@ describe("purchasePoService", () => {
         );
     });
 
+    test("list() forwards payment status", async () => {
+        apiFetchMock.mockResolvedValue({ items: [], total: 0, page: 1, take: 25, query: {} } as never);
+        await poService.list({ page: 1, take: 25, payment_status: "UNPAID" });
+        expect(apiFetchMock).toHaveBeenCalledWith("/purchase/po", expect.objectContaining({
+            searchParams: expect.objectContaining({ payment_status: "UNPAID" }),
+        }));
+    });
+
+    test("pay term PATCHes an encoded endpoint", async () => {
+        apiFetchMock.mockResolvedValue(po({ payment_status: "PAID" }) as never);
+        await poService.payPurchaseOrderPaymentTerm("po-1", "term 1", { expected_version: 2 });
+        expect(apiFetchMock).toHaveBeenCalledWith(
+            "/purchase/po/po-1/payment-terms/term%201/pay",
+            { method: "PATCH", json: { expected_version: 2 } },
+        );
+    });
+
     test("list() sends the exact category Draft scope", async () => {
         apiFetchMock.mockResolvedValue({ items: [], total: 0, page: 1, take: 25, query: {} } as never);
         await poService.list({ page: 1, take: 25, status: "DRAFT", category: "IMPORT" });
@@ -139,9 +156,10 @@ describe("purchasePoService", () => {
             cancelled_by: null, cancelled_at: null, created_by: "a@test.local",
             updated_by: "a@test.local", created_at: "2026-08-11T00:00:00.000Z",
             updated_at: "2026-08-11T00:00:00.000Z",
-            item_count: 0, ordered_qty: 0, net_received_qty: 0, missing_qty: 0,
-            cancelled_qty: 0, open_qty: 0,
-            items: [], receipts: [], timeline: [],
+             item_count: 0, ordered_qty: 0, net_received_qty: 0, missing_qty: 0,
+             cancelled_qty: 0, open_qty: 0, subtotal_amount: 1000,
+             subtotal_amount_idr: 1000, payment_status: "UNPAID",
+             items: [], receipts: [], timeline: [],
         } as never);
         const result = await poService.detail("po-a");
         expect(result.slug).toBe("po-a");

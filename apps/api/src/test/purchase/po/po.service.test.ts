@@ -38,6 +38,34 @@ describe("mapPurchaseOrderTimeline", () => {
             created_at: new Date(),
         }])).toThrow();
     });
+
+    test("maps payment timeline details required by the shared contract", () => {
+        const timeline = mapPurchaseOrderTimeline([
+            {
+                type: "PAYMENT_TERMS_AMENDED", reason: "Updated schedule",
+                before: { version: 1, term_count: 1 }, after: { version: 2, term_count: 2 },
+                created_by: "actor@test.local", created_at: new Date(),
+            },
+            {
+                type: "PAYMENT_TERM_PAID", reason: null,
+                before: { version: 2 }, after: { version: 3, term_slug: "pot-1", amount: 330000 },
+                created_by: "actor@test.local", created_at: new Date(),
+            },
+        ]);
+
+        expect(timeline).toMatchObject([
+            { type: "PAYMENT_TERMS_AMENDED", before: { term_count: 1 }, after: { term_count: 2 } },
+            { type: "PAYMENT_TERM_PAID", after: { term_slug: "pot-1", amount: 330000 } },
+        ]);
+    });
+
+    test("rejects an empty payment-terms amendment reason", () => {
+        expect(() => mapPurchaseOrderTimeline([{
+            type: "PAYMENT_TERMS_AMENDED", reason: " ",
+            before: { version: 1, term_count: 1 }, after: { version: 2, term_count: 2 },
+            created_by: "actor@test.local", created_at: new Date(),
+        }])).toThrow("Timeline PAYMENT_TERMS_AMENDED wajib memiliki alasan");
+    });
 });
 
 // Fixture dates are relative to "now" (not hardcoded to a fixed month) so this

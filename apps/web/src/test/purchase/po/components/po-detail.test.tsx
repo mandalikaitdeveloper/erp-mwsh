@@ -231,8 +231,8 @@ describe("PurchaseOrderDetail", () => {
         expect(screen.getByText("Currency").nextSibling?.textContent).toBe("$");
         expect(screen.getByText("Kurs ke IDR").nextSibling?.textContent).toBe("Rp16.250");
         expect(screen.getByText("Tanggal Kurs").nextSibling?.textContent).toBe("10/8/2026");
-        expect(screen.getByText("$100")).toBeDefined();
-        expect(screen.getAllByText("$1.000").length).toBeGreaterThanOrEqual(2);
+        expect(screen.getByText("$100,00")).toBeDefined();
+        expect(screen.getAllByText("$1.000,00").length).toBeGreaterThanOrEqual(2);
         expect(screen.getByText("Total IDR").nextSibling?.textContent).toBe("Rp16.250.000");
         expect(screen.getByText("Subtotal IDR")).toBeDefined();
         expect(screen.getAllByText("Rp16.250.000").length).toBeGreaterThanOrEqual(2);
@@ -246,10 +246,10 @@ describe("PurchaseOrderDetail", () => {
         expect(footerCells[4]).toBe("2");
         expect(footerCells[5]).toBe("0");
         expect(footerCells[6]).toBe("5");
-        expect(footerCells[8]).toBe("$1.000");
+        expect(footerCells[8]).toBe("$1.000,00");
         expect(footerCells[9]).toBe("Rp16.250.000");
 
-        expect(screen.getByText("Total PO").nextSibling?.textContent).toBe("$1.000");
+        expect(screen.getByText("Total PO").nextSibling?.textContent).toBe("$1.000,00");
         expect(screen.getByText("Open Qty").nextSibling?.textContent).toBe("5");
     });
 

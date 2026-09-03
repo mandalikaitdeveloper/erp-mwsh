@@ -11,6 +11,12 @@ import {
   PurchaseOrderPaymentStatusEnumSchema,
   PurchaseOrderPaymentTermStatusEnumSchema,
 } from "../../enums.js";
+const PurchaseOrderPaymentTermAuditSchema = z.object({
+  slug: z.string().nullable(), percent_of_total: z.number(), due_date: zDate,
+  amount: z.number().nonnegative(), amount_idr: z.number().nonnegative(),
+  status: PurchaseOrderPaymentTermStatusEnumSchema, paid_at: zDate.nullable(),
+  paid_by: z.string().nullable(), sort_order: z.number().int().nonnegative(),
+});
 export const PurchaseQuantitySchema = z
   .number()
   .finite()
@@ -74,7 +80,7 @@ const PurchaseOrderPaymentTermsInputArraySchema = z
   .max(20, "Maksimal 20 termin pembayaran")
   .superRefine((terms, ctx) => {
     const totalBps = terms.reduce((sum, term) => sum + Math.round(term.percent_of_total * 100), 0);
-    if (totalBps !== 10_000) ctx.addIssue({ code: "custom", message: "Total persentase termin pembayaran harus tepat 100%" });
+    if (terms.length > 0 && totalBps !== 10_000) ctx.addIssue({ code: "custom", message: "Total persentase termin pembayaran harus tepat 100%" });
   });
 
 const PurchaseOrderItemInputSchema = z.object({
@@ -346,11 +352,13 @@ export const PurchaseOrderTimelineEntrySchema = z.discriminatedUnion("type", [
   }),
   z.object({
     type: z.literal("PAYMENT_TERMS_AMENDED"), reason: z.string().min(1), actor: z.string(), created_at: zDate,
-    before: z.object({ version: z.number().int().positive() }), after: z.object({ version: z.number().int().positive() }),
+    before: z.object({ version: z.number().int().positive(), term_count: z.number().int().nonnegative().optional(), terms: z.array(PurchaseOrderPaymentTermAuditSchema).optional() }),
+    after: z.object({ version: z.number().int().positive(), term_count: z.number().int().nonnegative().optional(), terms: z.array(PurchaseOrderPaymentTermAuditSchema).optional() }),
   }),
   z.object({
     type: z.literal("PAYMENT_TERM_PAID"), reason: z.null(), actor: z.string(), created_at: zDate,
-    before: z.object({ version: z.number().int().positive() }), after: z.object({ version: z.number().int().positive() }),
+    before: z.object({ version: z.number().int().positive() }),
+    after: z.object({ version: z.number().int().positive(), term_slug: z.string(), amount: z.number().nonnegative() }),
   }),
 ]);
 const PurchaseOrderReceiptSummarySchema = z.object({

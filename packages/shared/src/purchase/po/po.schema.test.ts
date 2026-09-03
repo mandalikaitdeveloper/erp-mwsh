@@ -514,11 +514,11 @@ describe("pay endpoint and response contracts", () => {
   test("parses new timeline entries using the existing timeline wire shape", () => {
     expect(PurchaseOrderTimelineEntrySchema.parse({
       type: "PAYMENT_TERMS_AMENDED", reason: "reschedule", actor: "ops@test", created_at: "2026-09-03T00:00:00.000Z",
-      before: { version: 1 }, after: { version: 2 },
+      before: { version: 1, term_count: 1 }, after: { version: 2, term_count: 2 },
     }).type).toBe("PAYMENT_TERMS_AMENDED");
     expect(PurchaseOrderTimelineEntrySchema.parse({
       type: "PAYMENT_TERM_PAID", reason: null, actor: "ops@test", created_at: "2026-09-03T00:00:00.000Z",
-      before: { version: 1 }, after: { version: 2 },
+      before: { version: 1 }, after: { version: 2, term_slug: "pot-1", amount: 330000 },
     }).type).toBe("PAYMENT_TERM_PAID");
   });
 

@@ -61,6 +61,7 @@ function buildTable(overrides: Partial<PurchaseOrderTableState> = {}): PurchaseO
         setSupplierSlug: vi.fn(),
         poMonth,
         poYear,
+        paymentStatus: undefined,
         period: poMonth !== undefined && poYear !== undefined ? { month: poMonth, year: poYear } : undefined,
         setPoPeriod: vi.fn(),
         applyFilters: vi.fn(),
@@ -90,7 +91,7 @@ describe("PurchaseOrderFilters", () => {
         expect(screen.getByText(/rm dengan po open/i)).toBeDefined();
     });
 
-    test("applying deferred filters never touches a status control that no longer exists", () => {
+    test("applying deferred filters never touches a status control in open mode", () => {
         const table = buildTable();
         render(<PurchaseOrderFilters table={table} />, { wrapper });
         openFilterDialog();
@@ -197,14 +198,14 @@ describe("PurchaseOrderFilters", () => {
         });
     });
 
-    test("status control is absent in both Open and Draft modes", () => {
+    test("status control is only available in Draft mode", () => {
         const { unmount } = render(<PurchaseOrderFilters table={buildTable({ mode: "open" })} />, { wrapper });
         openFilterDialog();
-        expect(screen.queryByRole("combobox", { name: /status/i })).toBeNull();
+        expect(screen.queryByRole("combobox", { name: /status pembayaran/i })).toBeNull();
         unmount();
-        render(<PurchaseOrderFilters table={buildTable({ mode: "draft" })} />, { wrapper });
+        render(<PurchaseOrderFilters table={buildTable({ mode: "draft", queryParams: { page: 1, take: 25 } })} />, { wrapper });
         openFilterDialog();
-        expect(screen.queryByRole("combobox", { name: /status/i })).toBeNull();
+        expect(screen.getByRole("combobox", { name: /status pembayaran/i })).toBeDefined();
     });
 
     test("scope label follows the list mode", () => {

@@ -1,8 +1,23 @@
 import { z } from "zod";
-import { RequestPurchaseOrderSchema } from "@erp/shared/purchase/po/po.schema";
+import {
+    PurchaseOrderChargeInputSchema,
+    PurchaseOrderPaymentTermInputSchema,
+    RequestPurchaseOrderSchema,
+} from "@erp/shared/purchase/po/po.schema";
 
 // The wire contract keeps the per-item shape inline, so unwrap it from `items`.
 const SharedPurchaseOrderItemSchema = RequestPurchaseOrderSchema.shape.items.unwrap().element;
+const numberText = z.preprocess((value) => typeof value === "string" ? (value.trim() ? Number(value) : undefined) : value, z.number());
+export const PurchaseOrderFormChargeSchema = z.object({
+    label: z.string().trim().min(1, "Label biaya wajib diisi").max(120),
+    charge_type: z.enum(["PERCENT", "FIXED"]),
+    percent_value: numberText.optional(),
+    fixed_amount: numberText.optional(),
+});
+export const PurchaseOrderFormPaymentTermSchema = z.object({
+    slug: z.string().optional(), percent_of_total: numberText,
+    due_date: z.string().min(1, "Tanggal jatuh tempo wajib diisi"),
+});
 
 export const PurchaseOrderFormItemSchema =
     SharedPurchaseOrderItemSchema.extend({
@@ -22,6 +37,8 @@ export const PurchaseOrderFormItemSchema =
 
 export const PurchaseOrderFormSchema = RequestPurchaseOrderSchema.extend({
     items: z.array(PurchaseOrderFormItemSchema).min(1).max(100),
+    charges: z.array(PurchaseOrderFormChargeSchema).max(20).optional(),
+    payment_terms: z.array(PurchaseOrderFormPaymentTermSchema).max(20).optional(),
 }).superRefine((value, ctx) => {
     const seenRmSlugs = new Set<string>();
     value.items.forEach((item, index) => {
@@ -75,6 +92,24 @@ export const PurchaseOrderFormSchema = RequestPurchaseOrderSchema.extend({
                 message: "Tanggal kurs wajib diisi untuk supplier non-IDR",
             });
         }
+    }
+    if (value.charges?.length) {
+        value.charges.forEach((charge, index) => {
+            const result = PurchaseOrderChargeInputSchema.safeParse(charge);
+            if (!result.success) for (const issue of result.error.issues) {
+                ctx.addIssue({ code: "custom", path: ["charges", index, ...issue.path], message: issue.message });
+            }
+        });
+    }
+    if (value.payment_terms?.length) {
+        const total = value.payment_terms.reduce((sum, term) => sum + Math.round(term.percent_of_total * 100), 0);
+        if (total !== 10000) ctx.addIssue({ code: "custom", path: ["payment_terms"], message: "Total persentase termin pembayaran harus tepat 100%" });
+        value.payment_terms.forEach((term, index) => {
+            const result = PurchaseOrderPaymentTermInputSchema.safeParse(term);
+            if (!result.success) for (const issue of result.error.issues) {
+                ctx.addIssue({ code: "custom", path: ["payment_terms", index, ...issue.path], message: issue.message });
+            }
+        });
     }
 });
 

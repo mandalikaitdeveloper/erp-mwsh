@@ -1,5 +1,6 @@
 import { formatCurrencyAmount, formatIdr } from "@/lib/utils";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+import type { PurchaseOrderChargeResponseDTO } from "@erp/shared/purchase/po/po.schema";
 
 type PurchaseOrderLinesTableProps = {
     items: ResponsePurchaseOrderDTO["items"];
@@ -12,13 +13,16 @@ type PurchaseOrderLinesTableProps = {
         open_qty: number;
         total_amount: number;
         total_amount_idr: number;
+        subtotal_amount: number;
+        subtotal_amount_idr: number;
     };
+    charges?: PurchaseOrderChargeResponseDTO[];
 };
 
 export function PurchaseOrderLinesTable({
     items,
     currency,
-    totals,
+    totals, charges = [],
 }: PurchaseOrderLinesTableProps) {
     return (
         <div className="overflow-x-auto">
@@ -65,23 +69,17 @@ export function PurchaseOrderLinesTable({
                     })}
                 </tbody>
                 <tfoot>
-                    <tr className="border-t-2 border-border bg-muted/40">
-                        <td className="py-2 pr-2 text-[10px] font-black uppercase tracking-widest text-muted-foreground">
-                            Total
-                        </td>
+                    <tr className="border-t border-border bg-muted/30">
+                        <td colSpan={8} className="py-2 pr-2 text-right text-[10px] font-black uppercase tracking-widest text-muted-foreground">Subtotal</td>
                         <td className="py-2 pr-2" />
-                        <td className="py-2 pr-2 font-mono text-xs font-bold">{totals.ordered_qty}</td>
-                        <td className="py-2 pr-2 font-mono text-xs font-bold">{totals.net_received_qty}</td>
-                        <td className={`py-2 pr-2 font-mono text-xs font-bold${totals.missing_qty > 0 ? " text-warning" : " text-muted-foreground"}`}>{totals.missing_qty}</td>
-                        <td className="py-2 pr-2 font-mono text-xs font-bold">{totals.cancelled_qty}</td>
-                        <td className="py-2 pr-2 font-mono text-xs font-bold">{totals.open_qty}</td>
-                        <td className="py-2 pr-2" />
-                        <td className="py-2 pr-2 font-mono text-xs font-bold">{formatCurrencyAmount(totals.total_amount, currency)}</td>
+                        <td className="py-2 pr-2 font-mono text-xs font-bold">{formatCurrencyAmount(totals.subtotal_amount, currency)}</td>
                         {currency !== "IDR" && (
-                            <td className="py-2 pr-2 font-mono text-xs font-bold">{formatIdr(totals.total_amount_idr)}</td>
+                            <td className="py-2 pr-2 font-mono text-xs font-bold">{formatIdr(totals.subtotal_amount_idr)}</td>
                         )}
                         <td className="py-2 pr-2" />
                     </tr>
+                    {charges.map((charge) => <tr key={charge.slug} className="bg-muted/10"><td colSpan={8} className="py-1.5 pr-2 text-right text-[10px] font-bold text-muted-foreground">{charge.label}{charge.percent_value !== null ? ` (${charge.percent_value}%)` : ""}</td><td className="py-1.5 pr-2 font-mono text-xs font-bold">{formatCurrencyAmount(charge.amount, currency)}</td>{currency !== "IDR" && <td className="py-1.5 pr-2 font-mono text-xs font-bold">{formatIdr(charge.amount_idr)}</td>}<td /></tr>)}
+                    <tr className="border-t-2 border-border bg-muted/40"><td className="py-2 pr-2 text-[10px] font-black uppercase tracking-widest text-muted-foreground"><span>Total</span><span> PO</span></td><td /><td className="py-2 pr-2 font-mono text-xs font-bold">{totals.ordered_qty}</td><td className="py-2 pr-2 font-mono text-xs font-bold">{totals.net_received_qty}</td><td className="py-2 pr-2 font-mono text-xs font-bold">{totals.missing_qty}</td><td className="py-2 pr-2 font-mono text-xs font-bold">{totals.cancelled_qty}</td><td className="py-2 pr-2 font-mono text-xs font-bold">{totals.open_qty}</td><td /><td className="py-2 pr-2 font-mono text-xs font-bold">{formatCurrencyAmount(totals.total_amount, currency)}</td>{currency !== "IDR" && <td className="py-2 pr-2 font-mono text-xs font-bold">{formatIdr(totals.total_amount_idr)}</td>}<td /></tr>
                 </tfoot>
             </table>
         </div>

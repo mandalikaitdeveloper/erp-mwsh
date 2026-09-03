@@ -1,0 +1,20 @@
+import { describe, expect, test } from "bun:test";
+import { Prisma } from "@prisma/client";
+import { calculatePurchaseOrderPaymentTerms } from "../../../modules/application/purchase/po/po.service.js";
+
+const d = (value: string): Prisma.Decimal => new Prisma.Decimal(value);
+const dueDate = new Date("2026-10-01T00:00:00.000Z");
+
+describe("purchase order payment-term calculations", () => {
+    test("last term absorbs the rounding residual in both currencies", () => {
+        const terms = calculatePurchaseOrderPaymentTerms(d("1000.01"), d("16000"), [
+            { percent_of_total: 33.33, due_date: dueDate },
+            { percent_of_total: 33.33, due_date: dueDate },
+            { percent_of_total: 33.34, due_date: dueDate },
+        ]);
+
+        expect(terms.map((term) => term.amount.toFixed(2))).toEqual(["333.30", "333.30", "333.41"]);
+        expect(terms.reduce((sum, term) => sum.add(term.amount), d("0")).toFixed(2)).toBe("1000.01");
+        expect(terms.reduce((sum, term) => sum.add(term.amountIdr), d("0")).toFixed(2)).toBe("16000160.00");
+    });
+});

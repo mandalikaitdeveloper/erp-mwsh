@@ -12,6 +12,8 @@ import type {
     QueryPurchaseOrderDTO,
     QueryPurchaseOrderSupplierOptionDTO,
     RequestPurchaseOrderDTO,
+    ParamPurchaseOrderPaymentTermDTO,
+    RequestPurchaseOrderPaymentTermPayDTO,
 } from "./po.schema.js";
 import type { RequestUser } from "../../../../types/index.js";
 
@@ -71,11 +73,20 @@ export const amendHandler = async (c: PurchaseContext) => {
     const { slug } = getValidated<ParamPurchaseOrderDTO>(c, "param");
     const body = getValidated<
         Required<Pick<RequestPurchaseOrderDTO, "expected_version" | "reason">>
-        & Pick<RequestPurchaseOrderDTO, "expected_delivery_date">
+        & Pick<RequestPurchaseOrderDTO, "expected_delivery_date" | "payment_terms">
     >(c, "json");
     const actor = c.get("user");
     const data = await poService.amendPurchaseOrder(slug, body, actor.email, actor);
     await logActivity(c, "UPDATE", `Purchase Order di-amend ${slug}`);
+    return sendSuccess(c, data, 200);
+};
+
+export const payHandler = async (c: PurchaseContext) => {
+    const { slug, term_slug } = getValidated<ParamPurchaseOrderPaymentTermDTO>(c, "param");
+    const body = getValidated<RequestPurchaseOrderPaymentTermPayDTO>(c, "json");
+    const actor = c.get("user");
+    const data = await poService.payPurchaseOrderPaymentTerm(slug, term_slug, body, actor.email, actor);
+    await logActivity(c, "UPDATE", `Termin Purchase Order dibayar ${term_slug}`);
     return sendSuccess(c, data, 200);
 };
 

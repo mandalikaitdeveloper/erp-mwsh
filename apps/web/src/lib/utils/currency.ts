@@ -15,6 +15,7 @@ export const formatCurrencyAmount = (
     currency: SupplierCurrencyDTO,
 ): string =>
     `${CURRENCY_SYMBOL[currency]}${amount.toLocaleString("id-ID", {
+        minimumFractionDigits: currency === "IDR" ? 0 : 2,
         maximumFractionDigits: currency === "IDR" ? 0 : 2,
     })}`;
 

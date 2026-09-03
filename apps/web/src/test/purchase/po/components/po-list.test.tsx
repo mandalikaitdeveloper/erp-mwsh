@@ -81,7 +81,7 @@ describe("PurchaseOrderListTable", () => {
             />,
         );
 
-        expect(screen.getByText("$1.000")).toBeDefined();
+        expect(screen.getByText("$1.000,00")).toBeDefined();
         expect(screen.getByText("Rp16.250.000")).toBeDefined();
         expect(screen.getByText("Rp1.000")).toBeDefined();
     });
@@ -92,7 +92,7 @@ describe("PurchaseOrderListCard", () => {
         render(<PurchaseOrderListCard po={usdPo} />);
 
         expect(screen.getByText("$")).toBeDefined();
-        expect(screen.getByText("$1.000")).toBeDefined();
+        expect(screen.getByText("$1.000,00")).toBeDefined();
         expect(screen.getByText("Rp16.250.000")).toBeDefined();
     });
 });

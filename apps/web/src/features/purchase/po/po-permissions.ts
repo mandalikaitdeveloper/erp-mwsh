@@ -6,7 +6,7 @@ import { currentUserAtom, isSuperAdminAtom } from "@/features/auth/auth.store";
 
 type Store = typeof jotaiStore;
 
-export type PurchaseOrderPermissionAction = "read" | "write" | "delete" | "order" | "receive" | "reverse";
+export type PurchaseOrderPermissionAction = "read" | "write" | "delete" | "order" | "receive" | "reverse" | "pay";
 export type PurchaseOrderCategory = ResponsePurchaseOrderDTO["category"];
 
 const permissions: Record<PurchaseOrderCategory, Record<PurchaseOrderPermissionAction, PermissionKey>> = {
@@ -17,6 +17,7 @@ const permissions: Record<PurchaseOrderCategory, Record<PurchaseOrderPermissionA
         order: PERMISSIONS.purchase.fragranceOrder,
         receive: PERMISSIONS.purchase.fragranceReceive,
         reverse: PERMISSIONS.purchase.fragranceReverse,
+        pay: PERMISSIONS.purchase.fragrancePay,
     },
     IMPORT: {
         read: PERMISSIONS.purchase.importRead,
@@ -25,6 +26,7 @@ const permissions: Record<PurchaseOrderCategory, Record<PurchaseOrderPermissionA
         order: PERMISSIONS.purchase.importOrder,
         receive: PERMISSIONS.purchase.importReceive,
         reverse: PERMISSIONS.purchase.importReverse,
+        pay: PERMISSIONS.purchase.importPay,
     },
     LOCAL: {
         read: PERMISSIONS.purchase.localRead,
@@ -33,6 +35,7 @@ const permissions: Record<PurchaseOrderCategory, Record<PurchaseOrderPermissionA
         order: PERMISSIONS.purchase.localOrder,
         receive: PERMISSIONS.purchase.localReceive,
         reverse: PERMISSIONS.purchase.localReverse,
+        pay: PERMISSIONS.purchase.localPay,
     },
 };
 

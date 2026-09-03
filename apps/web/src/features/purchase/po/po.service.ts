@@ -6,6 +6,7 @@ import {
     type QueryPurchaseOrderDTO,
     type QueryPurchaseOrderSupplierOptionDTO,
     type RequestPurchaseOrderDTO,
+    type RequestPurchaseOrderPaymentTermPayDTO,
     type ResponsePurchaseOrderDTO,
     ResponsePurchaseOrderSupplierOptionSchema,
     type ResponsePurchaseOrderSupplierOptionDTO,
@@ -38,6 +39,7 @@ const toParams = (query: QueryPurchaseOrderDTO): QueryParams => {
         take: parsed.take,
         sort_by: parsed.sort_by,
         sort_order: parsed.sort_order,
+        payment_status: parsed.payment_status,
     };
 };
 
@@ -119,3 +121,13 @@ export const amendPurchaseOrder = (slug: string, body: RequestPurchaseOrderDTO):
 export const cancelPurchaseOrder = (slug: string, body: RequestPurchaseOrderDTO): Promise<ResponsePurchaseOrderDTO> =>
     apiFetch<ResponsePurchaseOrderDTO>(`${BASE}/${encodeURIComponent(slug)}/cancel`, { method: "PATCH", json: body })
         .then((response) => ResponsePurchaseOrderSchema.parse(response));
+
+export const payPurchaseOrderPaymentTerm = (
+    slug: string,
+    termSlug: string,
+    body: RequestPurchaseOrderPaymentTermPayDTO,
+): Promise<ResponsePurchaseOrderDTO> =>
+    apiFetch<ResponsePurchaseOrderDTO>(
+        `${BASE}/${encodeURIComponent(slug)}/payment-terms/${encodeURIComponent(termSlug)}/pay`,
+        { method: "PATCH", json: body },
+    ).then((response) => ResponsePurchaseOrderSchema.parse(response));
