@@ -61,6 +61,7 @@ const openLine = {
     po_slug: "po-a",
     po_number: "PO-202608-0001",
     po_date: new Date("2026-08-11T00:00:00.000Z"),
+    estimated_arrival_date: new Date("2026-08-25T00:00:00.000Z"),
     status: "PARTIALLY_RECEIVED",
     supplier: { slug: "sup-a", name: "Supplier A" },
     rm: { slug: "rm-a", code: "RM-001", name: "Alcohol" },
@@ -112,6 +113,7 @@ describe("PurchaseOrderListPage", () => {
         expect(screen.getAllByText("RM-001").length).toBeGreaterThan(0);
         expect(screen.getAllByText("120 / 40 / 80 KG").length).toBeGreaterThan(0);
         expect(screen.getAllByText("PO-202608-0001").length).toBeGreaterThan(0);
+        expect(screen.getAllByRole("link", { name: /detail/i }).length).toBeGreaterThan(0);
     });
 
     test("keeps page controls visible when the Open PO list is empty", async () => {

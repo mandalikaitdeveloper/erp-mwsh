@@ -1,8 +1,12 @@
 import { useMemo } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Link } from "@tanstack/react-router";
+import { Eye } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { DataTable } from "@/components/ui/table/data";
+import { cn } from "@/lib/utils";
 import type { ResponsePurchaseOrderOpenLineDTO } from "@erp/shared/purchase/po/open-lines.schema";
+import { formatOpenLineEta, isOpenLineEtaOverdue } from "./po-open-lines-eta";
 import { PurchaseOrderStatusBadge } from "./po-status-badge";
 
 type Row = ResponsePurchaseOrderOpenLineDTO;
@@ -69,9 +73,46 @@ export function PurchaseOrderOpenLinesTable({
             ),
         },
         {
+            id: "estimated_arrival",
+            header: "Estimasi Tiba",
+            cell: ({ row }) => {
+                const eta = row.original.estimated_arrival_date;
+                if (eta === null) {
+                    return <span className="text-[9px] font-semibold text-muted-foreground">—</span>;
+                }
+                return (
+                    <div className="flex flex-col">
+                        <span className="text-[9px] font-semibold text-muted-foreground">
+                            {eta.toLocaleDateString("id-ID")}
+                        </span>
+                        <span className={cn("text-[9px] font-bold", isOpenLineEtaOverdue(eta) ? "text-destructive" : "text-info")}>
+                            {formatOpenLineEta(eta)}
+                        </span>
+                    </div>
+                );
+            },
+        },
+        {
             id: "quantity",
             header: "Order / Terima / Open",
             cell: ({ row }) => <span className="font-mono text-sm font-bold text-info">{quantityText(row.original)}</span>,
+        },
+        {
+            id: "actions",
+            header: "",
+            cell: ({ row }) => (
+                <div className="flex justify-end">
+                    <Link to="/purchase/po/$slug" params={{ slug: row.original.po_slug }}>
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            className="h-7 text-[10px] px-2 py-0 font-black uppercase text-foreground hover:bg-muted border-border"
+                        >
+                            <Eye className="h-3.5 w-3.5 mr-1" /> Detail
+                        </Button>
+                    </Link>
+                </div>
+            ),
         },
     ], []);
 
