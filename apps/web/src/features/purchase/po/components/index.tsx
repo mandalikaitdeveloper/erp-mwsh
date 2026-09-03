@@ -19,9 +19,13 @@ import { PurchaseOrderOpenLinesCard } from "./po-open-lines-card";
 import { PurchaseOrderFilters } from "./po-filters";
 import { PurchaseOrderDrawerButton } from "./form/po-editor-drawer";
 import { PurchaseOrderCandidatesCard } from "../candidates/components/candidates-card";
-import type { QueryPurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
-import type {
-    QueryPurchaseOrderOpenLinesDTO,
+import {
+    QueryPurchaseOrderSchema,
+    type QueryPurchaseOrderDTO,
+} from "@erp/shared/purchase/po/po.schema";
+import {
+    QueryPurchaseOrderOpenLinesSchema,
+    type QueryPurchaseOrderOpenLinesDTO,
 } from "@erp/shared/purchase/po/open-lines.schema";
 import { poPermission, purchaseOrderDraftRoute, type PurchaseOrderCategory } from "../po-permissions";
 
@@ -180,7 +184,10 @@ function PurchaseOrderOpenListPage({
     category: PurchaseOrderCategory;
     onPatchSearch: (next: Partial<QueryPurchaseOrderOpenLinesDTO>) => void;
 }) {
-    const searchValues = useSearch({ strict: false }) as QueryPurchaseOrderOpenLinesDTO;
+    const searchValues = QueryPurchaseOrderOpenLinesSchema.parse({
+        ...useSearch({ strict: false }),
+        category,
+    });
     const table = usePurchaseOrderTableState({ mode: "open", searchValues, onPatch: onPatchSearch });
     return (
         <PurchaseOrderListLayout mode="open" category={category} table={table}>
@@ -196,7 +203,11 @@ function PurchaseOrderDraftListPage({
     category: PurchaseOrderCategory;
     onPatchSearch: (next: Partial<QueryPurchaseOrderDTO>) => void;
 }) {
-    const searchValues = useSearch({ strict: false }) as QueryPurchaseOrderDTO;
+    const searchValues = QueryPurchaseOrderSchema.parse({
+        ...useSearch({ strict: false }),
+        category,
+        status: "DRAFT",
+    });
     const table = usePurchaseOrderTableState({ mode: "draft", searchValues, onPatch: onPatchSearch });
     return (
         <PurchaseOrderListLayout mode="draft" category={category} table={table}>

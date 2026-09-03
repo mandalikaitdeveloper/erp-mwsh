@@ -38,15 +38,11 @@ export function PurchaseOrderOpenLinesCard({ line }: { line: ResponsePurchaseOrd
                 <p className="font-mono text-sm font-bold text-info">{quantity}</p>
             </div>
             <div className="mt-3 flex justify-end border-t border-border pt-3">
-                <Link to="/purchase/po/$slug" params={{ slug: line.po_slug }}>
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        className="h-7 text-[10px] px-2 py-0 font-black uppercase text-foreground hover:bg-muted border-border"
-                    >
-                        <Eye className="h-3.5 w-3.5 mr-1" /> Detail
-                    </Button>
-                </Link>
+                <Button asChild variant="outline" size="sm" className="h-7 px-2 py-0 text-[10px] font-black uppercase text-foreground hover:bg-muted border-border">
+                    <Link to="/purchase/po/$slug" params={{ slug: line.po_slug }}>
+                        <Eye className="mr-1 h-3.5 w-3.5" aria-hidden /> Detail
+                    </Link>
+                </Button>
             </div>
         </article>
     );

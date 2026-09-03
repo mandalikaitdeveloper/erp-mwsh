@@ -102,15 +102,11 @@ export function PurchaseOrderOpenLinesTable({
             header: "",
             cell: ({ row }) => (
                 <div className="flex justify-end">
-                    <Link to="/purchase/po/$slug" params={{ slug: row.original.po_slug }}>
-                        <Button
-                            variant="outline"
-                            size="sm"
-                            className="h-7 text-[10px] px-2 py-0 font-black uppercase text-foreground hover:bg-muted border-border"
-                        >
-                            <Eye className="h-3.5 w-3.5 mr-1" /> Detail
-                        </Button>
-                    </Link>
+                    <Button asChild variant="outline" size="sm" className="h-7 px-2 py-0 text-[10px] font-black uppercase text-foreground hover:bg-muted border-border">
+                        <Link to="/purchase/po/$slug" params={{ slug: row.original.po_slug }}>
+                            <Eye className="mr-1 h-3.5 w-3.5" aria-hidden /> Detail
+                        </Link>
+                    </Button>
                 </div>
             ),
         },
