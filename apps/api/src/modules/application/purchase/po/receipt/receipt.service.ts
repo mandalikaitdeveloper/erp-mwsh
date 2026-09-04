@@ -955,6 +955,10 @@ const postReversalTransaction = async (
   }
 
   const reversalBalance = currentBalance.minus(originalItem.qty);
+  // The PO, RM, and all current/future stock rows are locked above in the
+  // shared lock order. A concurrent writer therefore cannot create the same
+  // period row between the lookup and this upsert; P2002/P2025 are not
+  // reachable here, and the surrounding transaction rolls back any FK error.
   await tx.rMStock.upsert({
     where: { rm_stock_period_unique: {
       rm_id: originalItem.rm_id,
@@ -1012,6 +1016,9 @@ const postReversalTransaction = async (
   const reversalSlug = `receipt-${crypto.randomUUID()}`;
   const reversalItemSlug = `receipt-item-${crypto.randomUUID()}`;
 
+  // The locked original item proves the correction target and its referenced
+  // RM/warehouse exist; this create cannot reach P2003 without an invariant
+  // violation, so no catch would add a meaningful application mapping.
   const correctionMovement = await tx.stockMovement.create({
     data: {
       entity_type: "RM",
@@ -1028,6 +1035,8 @@ const postReversalTransaction = async (
     },
   });
 
+  // UUID slugs and the serialized document sequence make P2002 unreachable;
+  // the locked PO/warehouse preserve the FK invariants for this create.
   const reversalReceipt = await tx.purchaseReceipt.create({
     data: {
       slug: reversalSlug,
@@ -1046,6 +1055,9 @@ const postReversalTransaction = async (
     },
   });
 
+  // The reversal receipt, original item, and PO item were all created or
+  // locked in this transaction, so this FK-backed create has no reachable
+  // Prisma error branch to translate.
   await tx.purchaseReceiptItem.create({
     data: {
       slug: reversalItemSlug,

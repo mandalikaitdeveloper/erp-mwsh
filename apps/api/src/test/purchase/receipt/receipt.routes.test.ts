@@ -169,8 +169,13 @@ describe("receipt route lifecycle", () => {
     const body = await response.json() as { data: object };
     expect(ResponsePurchaseReceiptSchema.safeParse(body.data).success).toBe(true);
     expect((body.data as { type: string }).type).toBe("REVERSAL");
-    const logged = await prisma.loggingActivity.count({ where: { email: ACTOR } });
-    expect(logged).toBeGreaterThan(0);
+    const logged = await prisma.loggingActivity.findFirstOrThrow({
+      where: {
+        email: ACTOR,
+        description: { contains: "Reversed purchase receipt line" },
+      },
+    });
+    expect(logged.activity).toBe("UPDATE");
   });
 
   test("400 when the request contains a client is_over_receipt flag", async () => {

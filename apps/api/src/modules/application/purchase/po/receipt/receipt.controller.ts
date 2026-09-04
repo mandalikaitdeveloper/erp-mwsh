@@ -44,7 +44,7 @@ export const reverseReceiptHandler = async (c: PurchaseContext) => {
 
   await logActivity(
     c,
-    "CREATE",
+    "UPDATE",
     `Reversed purchase receipt line as ${data.receipt_number} for PO ${data.po_slug}`,
   );
   return sendSuccess(c, data, 201);
