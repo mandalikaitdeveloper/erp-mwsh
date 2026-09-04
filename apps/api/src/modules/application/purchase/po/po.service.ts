@@ -615,8 +615,8 @@ export type PurchaseOrderDetailPayload = {
 export type TimelinePayload = Array<{
     type: PurchaseOrderChangeType;
     reason: string | null;
-    before: unknown;
-    after: unknown;
+    before: Prisma.JsonValue;
+    after: Prisma.JsonValue;
     created_by: string;
     created_at: Date;
 }>;
@@ -979,6 +979,8 @@ export const updateDraftFinancials = async (
     await tx.purchaseOrderCharge.deleteMany({ where: { po_id: po.id } });
     await tx.purchaseOrderPaymentTerm.deleteMany({ where: { po_id: po.id } });
     await createChargesAndPaymentTerms(tx, po.id, totals.resolvedCharges, terms);
+    // The PO row is held by lockPurchaseOrder for this transaction, so this
+    // single-record update cannot reach P2025 without an invariant violation.
     await tx.purchaseOrder.update({ where: { id: po.id }, data: { total_amount: totals.totalAmount, total_amount_idr: totals.totalAmountIdr, subtotal_amount: totals.subtotalAmount, subtotal_amount_idr: totals.subtotalAmountIdr, version: { increment: 1 }, updated_by: actorEmail } });
     return po.slug;
 }).then((resultSlug) => resolveDetail(resultSlug, actor, false));
@@ -1837,16 +1839,22 @@ async function syncMasterPrices(
     tx: Prisma.TransactionClient,
     items: readonly ValidatedDraftItem[],
 ): Promise<void> {
-    for (const item of items) {
-        if (!item.syncMasterPrice) continue;
+    const writes = items.filter((item) => item.syncMasterPrice).map((item) => {
         if (!item.supplierMaterialId) {
             throw new ValidationError("Supplier belum terdaftar untuk RM ini");
         }
-        await tx.supplierMaterial.update({
-            where: { id: item.supplierMaterialId },
-            data: { unit_price: item.unitPrice, updated_at: new Date() },
-        });
-    }
+        return Prisma.sql`(${item.supplierMaterialId}::integer, ${item.unitPrice.toFixed(2)}::numeric)`;
+    });
+    if (writes.length === 0) return;
+
+    // Supplier materials are locked by lockDraftResources before this write;
+    // one statement keeps all selected prices in the same locked update set.
+    await tx.$executeRaw(Prisma.sql`
+        UPDATE supplier_materials AS sm
+        SET unit_price = v.unit_price, updated_at = NOW()
+        FROM (VALUES ${Prisma.join(writes)}) AS v(id, unit_price)
+        WHERE sm.id = v.id
+    `);
 }
 
 export const createDraft = async (
@@ -2276,6 +2284,8 @@ export const payPurchaseOrderPaymentTerm = async (
         const term = await lockPurchaseOrderPaymentTerm(tx, po.id, termSlug);
         if (!term) throw new NotFoundError("Termin pembayaran tidak ditemukan");
         if (term.status === "PAID") throw new BadRequestError("Termin pembayaran sudah dibayar", "PAYMENT_TERM_ALREADY_PAID");
+        // lockPurchaseOrderPaymentTerm proves the term exists and remains
+        // locked, so P2025 is not reachable for this update.
         await tx.purchaseOrderPaymentTerm.update({ where: { id: term.id }, data: { status: "PAID", paid_at: new Date(), paid_by: actor.id } });
         const terms = await tx.purchaseOrderPaymentTerm.findMany({ where: { po_id: po.id }, select: { status: true } });
         const paidCount = terms.filter((row) => row.status === "PAID").length;
@@ -2710,6 +2720,8 @@ export const deleteDraft = async (
             where: { po_item: { po_id: po.id } },
         });
         await tx.purchaseOrderItem.deleteMany({ where: { po_id: po.id } });
+        // The locked PO exists for the duration of this transaction; its
+        // dependent rows are removed first, so P2025/P2003 are not reachable.
         await tx.purchaseOrder.delete({ where: { id: po.id } });
     });
     return {

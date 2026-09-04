@@ -59,6 +59,22 @@ describe("mapPurchaseOrderTimeline", () => {
         ]);
     });
 
+    test("accepts persisted JSON values at the timeline boundary and narrows them", () => {
+        const timeline = mapPurchaseOrderTimeline([{
+            type: "ORDERED",
+            reason: null,
+            before: { status: "DRAFT", version: 1 },
+            after: { status: "ORDERED", version: 2, po_number: "PO-JSON-001" },
+            created_by: "actor@test.local",
+            created_at: new Date(),
+        }]);
+
+        expect(timeline?.[0]).toMatchObject({
+            before: { status: "DRAFT", version: 1 },
+            after: { status: "ORDERED", version: 2, po_number: "PO-JSON-001" },
+        });
+    });
+
     test("rejects an empty payment-terms amendment reason", () => {
         expect(() => mapPurchaseOrderTimeline([{
             type: "PAYMENT_TERMS_AMENDED", reason: " ",
@@ -1037,6 +1053,34 @@ describe("Purchase Order draft lifecycle", () => {
         });
         expect(Number(material.unit_price)).toBe(1000);
         expect(await prisma.purchaseOrder.count({ where: { supplier_id: supplierId } })).toBe(0);
+    });
+
+    test("syncs every selected master price in a multi-item draft", async () => {
+        await createDraft({
+            supplier_slug: "po-svc-supplier",
+            po_date: inMonth(0, 11),
+            items: [
+                {
+                    rm_slug: RM_SLUG, ordered_qty: 10, manual_qty: 10,
+                    unit_price: 1500, override_reason: "Harga RM pertama",
+                    sync_master_price: true, allocations: [],
+                },
+                {
+                    rm_slug: RM2_SLUG, ordered_qty: 10, manual_qty: 10,
+                    unit_price: 1600, override_reason: "Harga RM kedua",
+                    sync_master_price: true, allocations: [],
+                },
+            ],
+        }, ACTOR);
+
+        const materials = await prisma.supplierMaterial.findMany({
+            where: { supplier_id: supplierId, raw_material_id: { in: [RM_ID, RM2_ID] } },
+            select: { raw_material_id: true, unit_price: true },
+        });
+        expect(Object.fromEntries(materials.map((material) => [material.raw_material_id, Number(material.unit_price)]))).toEqual({
+            [RM_ID]: 1500,
+            [RM2_ID]: 1600,
+        });
     });
 
     test("does not let selected sync bypass override reason validation", async () => {
