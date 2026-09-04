@@ -13,32 +13,18 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { handleApiFormError } from "@/lib/utils/error";
 import { errorAtom } from "@/shared/store";
 import { useActionPurchaseOrder } from "../../use.po";
-import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+import {
+    RequestPurchaseOrderSchema,
+    type ResponsePurchaseOrderDTO,
+} from "@erp/shared/purchase/po/po.schema";
 import { PoConflictNotice } from "../form/po-conflict-notice";
 import { useConflictReload } from "./use-conflict-reload";
 
-type CancelForm = {
-    reason: string;
-    cancellations: Array<{
-        item_slug: string;
-        cancel_qty: number;
-        allocation_cancellations: Array<{ work_order_id: number; cancel_qty: number }>;
-        manual_cancel_qty: number;
-    }>;
-};
-
-const cancelSchema = z.object({
-    reason: z.string().trim().min(1, "Alasan wajib diisi"),
-    cancellations: z.array(z.object({
-        item_slug: z.string(),
-        cancel_qty: z.number().nonnegative(),
-        allocation_cancellations: z.array(z.object({
-            work_order_id: z.number(),
-            cancel_qty: z.number().nonnegative(),
-        })),
-        manual_cancel_qty: z.number().nonnegative(),
-    })).superRefine((items, ctx) => {
-        items.forEach((item, index) => {
+const cancelSchema = RequestPurchaseOrderSchema
+    .pick({ reason: true, cancellations: true })
+    .required({ reason: true, cancellations: true })
+    .superRefine(({ cancellations }, ctx) => {
+        cancellations.forEach((item, index) => {
             const alloc = item.allocation_cancellations.reduce((sum, a) => sum + a.cancel_qty, 0);
             if (Math.abs(item.cancel_qty - (alloc + item.manual_cancel_qty)) > 1e-6) {
                 ctx.addIssue({
@@ -48,8 +34,8 @@ const cancelSchema = z.object({
                 });
             }
         });
-    }),
-});
+    });
+type CancelForm = z.input<typeof cancelSchema>;
 
 /**
  * Allocation-first distribution: fill each allocation's cancel_qty up to its

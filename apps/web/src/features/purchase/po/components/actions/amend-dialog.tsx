@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
+import { RequestPurchaseOrderSchema } from "@erp/shared/purchase/po/po.schema";
 import { useSetAtom } from "jotai";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -15,10 +16,12 @@ import { useActionPurchaseOrder } from "../../use.po";
 import { PoConflictNotice } from "../form/po-conflict-notice";
 import { useConflictReload } from "./use-conflict-reload";
 
-const amendSchema = z.object({
-    reason: z.string().trim().min(1, "Alasan amend wajib diisi"),
-    expected_delivery_date: z.string().optional(),
-});
+const amendSchema = RequestPurchaseOrderSchema
+    .pick({ reason: true, expected_delivery_date: true })
+    .required({ reason: true })
+    // The date picker owns a YYYY-MM-DD string; conversion to the wire Date
+    // happens when the mutation payload is built.
+    .extend({ expected_delivery_date: z.string().optional() });
 type AmendForm = z.infer<typeof amendSchema>;
 type AmendTerm = { slug: string; percent_of_total: number; due_date: string; locked: boolean };
 const toTerms = (terms: Array<{ slug: string; percent_of_total: number; due_date: Date | string; status: "PAID" | "UNPAID" }>): AmendTerm[] => terms.map((term) => ({ slug: term.slug, percent_of_total: term.percent_of_total, due_date: new Date(term.due_date).toISOString().slice(0, 10), locked: term.status === "PAID" }));

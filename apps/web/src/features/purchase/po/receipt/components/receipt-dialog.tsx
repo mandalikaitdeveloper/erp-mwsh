@@ -21,11 +21,10 @@ const receiptFormSchema = RequestPurchaseReceiptSchema
     .pick({ warehouse_slug: true, receipt_date: true, notes: true, items: true })
     .required({ warehouse_slug: true, receipt_date: true, items: true })
     .extend({ receipt_date: z.string().min(1, "Tanggal penerimaan wajib diisi") });
-type ReceiptVisualForm = {
-    warehouse_slug: string;
-    receipt_date: string;
-    notes: string;
-};
+type ReceiptVisualForm = Pick<
+    z.input<typeof receiptFormSchema>,
+    "warehouse_slug" | "receipt_date" | "notes"
+>;
 
 const today = (): string => {
     return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(new Date());
