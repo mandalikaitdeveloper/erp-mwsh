@@ -8,11 +8,12 @@ import {
 // The wire contract keeps the per-item shape inline, so unwrap it from `items`.
 const SharedPurchaseOrderItemSchema = RequestPurchaseOrderSchema.shape.items.unwrap().element;
 const numberText = z.preprocess((value) => typeof value === "string" ? (value.trim() ? Number(value) : undefined) : value, z.number());
+const optionalNumberText = z.preprocess((value) => typeof value === "string" ? (value.trim() ? Number(value) : undefined) : value, z.number().optional());
 export const PurchaseOrderFormChargeSchema = z.object({
     label: z.string().trim().min(1, "Label biaya wajib diisi").max(120),
     charge_type: z.enum(["PERCENT", "FIXED"]),
-    percent_value: numberText.optional(),
-    fixed_amount: numberText.optional(),
+    percent_value: optionalNumberText,
+    fixed_amount: optionalNumberText,
 });
 export const PurchaseOrderFormPaymentTermSchema = z.object({
     slug: z.string().optional(), percent_of_total: numberText,
@@ -115,3 +116,40 @@ export const PurchaseOrderFormSchema = RequestPurchaseOrderSchema.extend({
 
 export type PurchaseOrderFormValues = z.input<typeof PurchaseOrderFormSchema>;
 export type PurchaseOrderFormOutput = z.output<typeof PurchaseOrderFormSchema>;
+
+const validateChargeValues = (charge: z.infer<typeof PurchaseOrderFormChargeSchema>, ctx: z.RefinementCtx): void => {
+    if (charge.charge_type === "PERCENT") {
+        if (charge.percent_value === undefined) {
+            ctx.addIssue({ code: "custom", path: ["percent_value"], message: "Persentase wajib diisi" });
+        } else if (charge.percent_value < 0.01 || charge.percent_value > 100) {
+            ctx.addIssue({ code: "custom", path: ["percent_value"], message: "Persentase harus antara 0.01 dan 100" });
+        }
+        if (charge.fixed_amount !== undefined) {
+            ctx.addIssue({ code: "custom", path: ["fixed_amount"], message: "Nominal tetap tidak boleh diisi untuk biaya persentase" });
+        }
+        return;
+    }
+    if (charge.fixed_amount === undefined || charge.fixed_amount <= 0) {
+        ctx.addIssue({ code: "custom", path: ["fixed_amount"], message: "Nominal tetap wajib lebih dari 0" });
+    }
+    if (charge.percent_value !== undefined) {
+        ctx.addIssue({ code: "custom", path: ["percent_value"], message: "Persentase tidak boleh diisi untuk biaya nominal tetap" });
+    }
+};
+
+export const PurchaseOrderChargesFormSchema = z.object({
+    charges: z.array(PurchaseOrderFormChargeSchema.superRefine(validateChargeValues)).max(20).default([]),
+});
+export type PurchaseOrderChargesFormValues = z.input<typeof PurchaseOrderChargesFormSchema>;
+export type PurchaseOrderChargesFormOutput = z.output<typeof PurchaseOrderChargesFormSchema>;
+
+export const PurchaseOrderPaymentTermsFormSchema = z.object({
+    payment_terms: z.array(PurchaseOrderFormPaymentTermSchema).max(20).default([]),
+}).superRefine((value, ctx) => {
+    const total = value.payment_terms.reduce((sum, term) => sum + Math.round(term.percent_of_total * 100), 0);
+    if (value.payment_terms.length > 0 && total !== 10000) {
+        ctx.addIssue({ code: "custom", path: ["payment_terms"], message: "Total persentase termin pembayaran harus tepat 100%" });
+    }
+});
+export type PurchaseOrderPaymentTermsFormValues = z.input<typeof PurchaseOrderPaymentTermsFormSchema>;
+export type PurchaseOrderPaymentTermsFormOutput = z.output<typeof PurchaseOrderPaymentTermsFormSchema>;

@@ -27,8 +27,6 @@ import { buildDefaultValues, defaultLine } from "./po-editor-defaults";
 import { PoLineEditor } from "./po-line-editor";
 import { PoConflictNotice } from "./po-conflict-notice";
 import { useSupplierRmSubmitGuard } from "./use-supplier-rm-submit-guard";
-import { POChargesEditor } from "./po-charges-editor";
-import { POPaymentTermsEditor } from "./po-payment-terms-editor";
 import { supplierMatchesPurchaseOrderCategory, type PurchaseOrderCategory } from "../../po-permissions";
 
 type SupplierOption = {
@@ -363,8 +361,6 @@ export function PurchaseOrderEditor({
                             <Button type="button" variant="outline" size="sm" className="w-fit" onClick={addLine}>
                                 + Tambah Baris
                             </Button>
-                            <POChargesEditor subtotal={subtotal} currency={displayCurrency} />
-                            <POPaymentTermsEditor grandTotal={grandTotal} currency={displayCurrency} />
                             <p className="text-right text-sm font-bold text-foreground">Total PO: {grandTotalDisplay}{grandTotalIdrDisplay && <span className="ml-2 text-muted-foreground">≈ {grandTotalIdrDisplay}</span>}</p>
                         </div>
 

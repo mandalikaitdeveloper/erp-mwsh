@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useSetAtom } from "jotai";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, Printer, Send } from "lucide-react";
+import { ArrowLeft, Calculator, CalendarClock, Printer, Send } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
@@ -15,6 +15,7 @@ import { OrderDialog } from "./actions/order-dialog";
 import { AmendDialog } from "./actions/amend-dialog";
 import { CancelDialog } from "./actions/cancel-dialog";
 import { PurchaseOrderDrawerButton } from "./form/po-editor-drawer";
+import { PurchaseOrderSubformDrawer } from "./form/po-subform-drawer";
 import { ReceiptDialog } from "../receipt/components/receipt-dialog";
 import { ReversalDialog } from "../receipt/components/reversal-dialog";
 import { printPurchaseOrder } from "./po-print";
@@ -33,6 +34,7 @@ export function PurchaseOrderDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
   const [amendOpen, setAmendOpen] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
+  const [subformMode, setSubformMode] = useState<"charges" | "payment_terms" | null>(null);
   const [receiptOpen, setReceiptOpen] = useState(false);
   const [printBlocked, setPrintBlocked] = useState(false);
   const [reversalTarget, setReversalTarget] = useState<{
@@ -63,6 +65,10 @@ export function PurchaseOrderDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
       { onSuccess: () => void navigate({ to: listRoute }) },
     );
   };
+  const openSubform = (mode: "charges" | "payment_terms") => {
+    setEditOpen(false);
+    setSubformMode(mode);
+  };
 
   return (
     <div className="flex flex-col gap-5">
@@ -92,7 +98,7 @@ export function PurchaseOrderDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
         <CardContent className="flex flex-col gap-4">
           <PurchaseOrderDetailSummary po={po} />
 
-          <div className="flex flex-wrap items-center gap-2 border-t border-border pt-4">
+          <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border pt-4">
             <Button
               size="sm"
               variant="outline"
@@ -109,6 +115,18 @@ export function PurchaseOrderDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
               >
                 Edit Draft
               </PurchaseOrderDrawerButton>
+            )}
+            {editable && canEdit && (
+              <>
+                <Button size="sm" variant="outline" onClick={() => openSubform("charges")}>
+                  <Calculator className="mr-1.5 h-3.5 w-3.5" aria-hidden />
+                  Kelola Biaya
+                </Button>
+                <Button size="sm" variant="outline" onClick={() => openSubform("payment_terms")}>
+                  <CalendarClock className="mr-1.5 h-3.5 w-3.5" aria-hidden />
+                  Kelola Termin
+                </Button>
+              </>
             )}
             {editable && canDelete && (
               <ConfirmDialog
@@ -324,6 +342,16 @@ export function PurchaseOrderDetail({ po }: { po: ResponsePurchaseOrderDTO }) {
           receipt={reversalTarget.receipt}
           item={reversalTarget.item}
           expectedVersion={po.version}
+        />
+      )}
+      {editable && canEdit && subformMode && (
+        <PurchaseOrderSubformDrawer
+          po={po}
+          mode={subformMode}
+          open
+          onOpenChange={(open) => {
+            if (!open) setSubformMode(null);
+          }}
         />
       )}
     </div>

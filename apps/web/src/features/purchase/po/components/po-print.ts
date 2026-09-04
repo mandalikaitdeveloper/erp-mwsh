@@ -78,6 +78,12 @@ function renderPurchaseOrderPrintHtml(po: ResponsePurchaseOrderDTO): string {
   const totalIdrCell = showIdr
     ? `<td class="num">${escapeHtml(formatIdr(po.total_amount_idr))}</td>`
     : "";
+  const chargesHtml = (po.charges ?? []).length > 0
+    ? `<section class="financial-section"><h2>Biaya Tambahan</h2><table><thead><tr><th>Biaya</th><th>Tipe</th><th>Nilai</th><th>Jumlah</th></tr></thead><tbody>${(po.charges ?? []).map((charge) => `<tr><td>${escapeHtml(charge.label)}</td><td>${charge.percent_value === null ? "Nominal" : "Persentase"}</td><td class="num">${escapeHtml(charge.percent_value === null ? formatCurrencyAmount(charge.amount, po.currency) : `${charge.percent_value}%`)}</td><td class="num">${escapeHtml(formatCurrencyAmount(charge.amount, po.currency))}</td></tr>`).join("")}</tbody></table></section>`
+    : "";
+  const paymentTermsHtml = (po.payment_terms ?? []).length > 0
+    ? `<section class="financial-section"><h2>Termin Pembayaran</h2><table><thead><tr><th>Termin</th><th>Jatuh Tempo</th><th>Status</th><th>Jumlah</th></tr></thead><tbody>${(po.payment_terms ?? []).map((term, index) => `<tr><td>Termin ${index + 1} (${escapeHtml(term.percent_of_total)}%)</td><td>${escapeHtml(formatPrintDate(term.due_date))}</td><td>${escapeHtml(term.status)}</td><td class="num">${escapeHtml(formatCurrencyAmount(term.amount, po.currency))}</td></tr>`).join("")}</tbody></table></section>`
+    : "";
 
   return `<!doctype html>
 <html lang="id">
@@ -151,6 +157,8 @@ function renderPurchaseOrderPrintHtml(po: ResponsePurchaseOrderDTO): string {
         .rm-code { display: block; font-size: 9px; color: #64748b; }
         tfoot .total-row td { font-weight: 900; background: #f1f5f9; }
         .total-label { text-transform: uppercase; font-size: 10px; letter-spacing: 0.05em; }
+        .financial-section { margin-top: 18px; break-inside: avoid; page-break-inside: avoid; }
+        .financial-section h2 { margin: 0 0 6px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; }
 
         .signature-area {
             margin-top: 32px;
@@ -243,6 +251,9 @@ function renderPurchaseOrderPrintHtml(po: ResponsePurchaseOrderDTO): string {
             </tr>
         </tfoot>
     </table>
+
+    ${chargesHtml}
+    ${paymentTermsHtml}
 
     <div class="signature-area">
         <div class="sig-box">

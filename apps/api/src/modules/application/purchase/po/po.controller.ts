@@ -51,6 +51,15 @@ export const replaceDraftHandler = async (c: PurchaseContext) => {
     return sendSuccess(c, data, 200);
 };
 
+export const updateDraftFinancialsHandler = async (c: PurchaseContext) => {
+    const { slug } = getValidated<ParamPurchaseOrderDTO>(c, "param");
+    const body = getValidated<{ expected_version: number; charges?: PurchaseOrderDraftInput["charges"]; payment_terms?: PurchaseOrderDraftInput["payment_terms"] }>(c, "json");
+    const actor = c.get("user");
+    const data = await poService.updateDraftFinancials(slug, body, actor.email, actor);
+    await logActivity(c, "UPDATE", `Biaya/termin Purchase Order draft diubah ${slug}`);
+    return sendSuccess(c, data, 200);
+};
+
 export const deleteDraftHandler = async (c: PurchaseContext) => {
     const { slug } = getValidated<ParamPurchaseOrderDTO>(c, "param");
     const body = getValidated<{ expected_version: number }>(c, "json");

@@ -269,12 +269,16 @@ export function useFormPurchaseOrder() {
             }
         },
     });
+    const updateFinancials = useMutation<ResponsePurchaseOrderDTO, ApiClientError, { slug: string; body: Pick<RequestPurchaseOrderDTO, "expected_version" | "charges" | "payment_terms"> }>({
+        mutationFn: ({ slug, body }) => poService.updateDraftFinancials(slug, body),
+        onSuccess: (_data, { slug }) => { void queryClient.invalidateQueries({ queryKey: purchasePoKeys.detail(slug) }); void invalidate(); },
+    });
     const remove = useMutation<DeleteDraftResult, ApiClientError, { slug: string; expected_version: number }>({
         mutationFn: ({ slug, expected_version }) => poService.deleteDraft(slug, { expected_version }),
         onSuccess: () => void invalidate(),
     });
 
-    return { create, replace, remove };
+    return { create, replace, updateFinancials, remove };
 }
 
 /** Lifecycle actions: order, amend, cancel. */

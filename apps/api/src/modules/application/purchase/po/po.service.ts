@@ -949,6 +949,38 @@ export type PurchaseOrderDraftInput = {
     payment_terms?: PaymentTermInput[];
 };
 
+export const updateDraftFinancials = async (
+    slug: string,
+    body: {
+        expected_version: number;
+        charges?: ChargeInput[];
+        payment_terms?: PaymentTermInput[];
+    },
+    actorEmail: string,
+    actor: RequestUser,
+): Promise<ResponsePurchaseOrderDTO> => prisma.$transaction(async (tx) => {
+    const po = await lockPurchaseOrder(tx, slug);
+    assertPurchaseOrderPermission(actor, supplierFromLockedPo(po), "write");
+    if (po.status !== "DRAFT") throw new ValidationError("Hanya draft yang dapat diubah");
+    if (po.version !== body.expected_version) throw new ConflictError("Purchase Order telah berubah; muat ulang data terbaru", "STALE_PURCHASE_ORDER_VERSION");
+
+    const items = await tx.purchaseOrderItem.findMany({ where: { po_id: po.id }, select: { ordered_qty: true, unit_price: true } });
+    const charges = body.charges ?? chargeInputsFromRows(await tx.purchaseOrderCharge.findMany({ where: { po_id: po.id }, orderBy: { sort_order: "asc" } }));
+    const totals = calculatePurchaseOrderTotals(items.map((item) => ({ orderedQty: item.ordered_qty, unitPrice: item.unit_price })), po.exchange_rate, charges);
+    const terms = body.payment_terms === undefined
+        ? calculatePurchaseOrderPaymentTerms(totals.totalAmount, po.exchange_rate, await tx.purchaseOrderPaymentTerm.findMany({ where: { po_id: po.id }, orderBy: { sort_order: "asc" } }).then((rows) => rows.map((term) => ({ percent_of_total: term.percent_of_total.toNumber(), due_date: term.due_date }))))
+        : calculatePurchaseOrderPaymentTerms(totals.totalAmount, po.exchange_rate, body.payment_terms);
+
+    // Financial totals are coupled: charges change the base used for payment
+    // term amounts. Replace both child collections atomically while leaving PO
+    // items and allocations untouched.
+    await tx.purchaseOrderCharge.deleteMany({ where: { po_id: po.id } });
+    await tx.purchaseOrderPaymentTerm.deleteMany({ where: { po_id: po.id } });
+    await createChargesAndPaymentTerms(tx, po.id, totals.resolvedCharges, terms);
+    await tx.purchaseOrder.update({ where: { id: po.id }, data: { total_amount: totals.totalAmount, total_amount_idr: totals.totalAmountIdr, subtotal_amount: totals.subtotalAmount, subtotal_amount_idr: totals.subtotalAmountIdr, version: { increment: 1 }, updated_by: actorEmail } });
+    return po.slug;
+}).then((resultSlug) => resolveDetail(resultSlug, actor, false));
+
 const makeSlug = (prefix: string): string =>
     `${prefix}-${randomUUID().slice(0, 12)}`;
 

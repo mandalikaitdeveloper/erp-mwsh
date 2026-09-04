@@ -101,6 +101,13 @@ export const replaceDraft = (slug: string, body: RequestPurchaseOrderDTO): Promi
     apiFetch<ResponsePurchaseOrderDTO>(`${BASE}/${encodeURIComponent(slug)}`, { method: "PUT", json: body })
         .then((response) => ResponsePurchaseOrderSchema.parse(response));
 
+export const updateDraftFinancials = (
+    slug: string,
+    body: Pick<RequestPurchaseOrderDTO, "expected_version" | "charges" | "payment_terms">,
+): Promise<ResponsePurchaseOrderDTO> =>
+    apiFetch<ResponsePurchaseOrderDTO>(`${BASE}/${encodeURIComponent(slug)}/financials`, { method: "PATCH", json: body })
+        .then((response) => ResponsePurchaseOrderSchema.parse(response));
+
 export const deleteDraft = (
     slug: string,
     body: Required<Pick<RequestPurchaseOrderDTO, "expected_version">>,
