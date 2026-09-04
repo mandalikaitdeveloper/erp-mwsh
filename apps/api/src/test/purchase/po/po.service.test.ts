@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { Prisma } from "@prisma/client";
+import { ZodError } from "zod";
 import { Client } from "pg";
 import prisma from "../../../config/prisma.js";
 import {
@@ -17,7 +18,9 @@ import {
     listSupplierOptions,
     mapPurchaseOrderTimeline,
     orderPurchaseOrder as orderPurchaseOrderService,
+    payPurchaseOrderPaymentTerm as payPurchaseOrderPaymentTermService,
     replaceDraft as replaceDraftService,
+    updateDraftFinancials as updateDraftFinancialsService,
 } from "../../../modules/application/purchase/po/po.service.js";
 import * as receiptServiceModule from "../../../modules/application/purchase/po/receipt/receipt.service.js";
 import {
@@ -36,7 +39,7 @@ describe("mapPurchaseOrderTimeline", () => {
             after: { status: "ORDERED", version: 2, po_number: "PO-001" },
             created_by: "actor@test.local",
             created_at: new Date(),
-        }])).toThrow();
+        }])).toThrow(ZodError);
     });
 
     test("maps payment timeline details required by the shared contract", () => {
@@ -144,6 +147,8 @@ const amendPurchaseOrder = (slug: string, data: Parameters<typeof amendPurchaseO
 const cancelPurchaseOrder = (slug: string, data: Parameters<typeof cancelPurchaseOrderService>[1], email: string, actor: RequestUser = systemActor) => cancelPurchaseOrderService(slug, data, email, actor);
 const replaceDraft = (slug: string, data: Parameters<typeof replaceDraftService>[1], email: string, actor: RequestUser = systemActor) => replaceDraftService(slug, data, email, actor);
 const deleteDraft = (slug: string, data: Parameters<typeof deleteDraftService>[1], email: string, actor: RequestUser = systemActor) => deleteDraftService(slug, data, email, actor);
+const updateDraftFinancials = (slug: string, data: Parameters<typeof updateDraftFinancialsService>[1], email: string, actor: RequestUser = systemActor) => updateDraftFinancialsService(slug, data, email, actor);
+const payPurchaseOrderPaymentTerm = (slug: string, termSlug: string, data: Parameters<typeof payPurchaseOrderPaymentTermService>[2], email: string, actor: RequestUser = systemActor) => payPurchaseOrderPaymentTermService(slug, termSlug, data, email, actor);
 const receiptService = {
     createReceipt: (slug: string, data: Parameters<typeof receiptServiceModule.createReceipt>[1], email: string, actor: RequestUser = systemActor) => receiptServiceModule.createReceipt(slug, data, email, actor),
     reverseReceipt: (slug: string, data: Parameters<typeof receiptServiceModule.reverseReceipt>[1], email: string, actor: RequestUser = systemActor) => receiptServiceModule.reverseReceipt(slug, data, email, actor),
@@ -1575,6 +1580,32 @@ describe("Purchase Order draft lifecycle", () => {
         const deleted = await deleteDraft(created.slug, { expected_version: 1 }, ACTOR);
         expect(deleted).toEqual({ deleted_slug: created.slug, matched_version: 1 });
         await expect(detail(created.slug)).rejects.toMatchObject({ statusCode: 404 });
+    });
+
+    // The reviewed PO writes are protected by lockPurchaseOrder (and payment
+    // terms by lockPurchaseOrderPaymentTerm), so their P2002/P2003/P2025
+    // branches are unreachable. These tests cover the externally observable
+    // not-found paths that run before those invariant-protected writes.
+    test("maps a missing draft to the service not-found error before mutation", async () => {
+        await expect(deleteDraft("po-svc-missing-draft", { expected_version: 1 }, ACTOR))
+            .rejects.toMatchObject({ statusCode: 404 });
+        await expect(updateDraftFinancials("po-svc-missing-draft", { expected_version: 1 }, ACTOR))
+            .rejects.toMatchObject({ statusCode: 404 });
+    });
+
+    test("maps a missing payment term to the service not-found error before update", async () => {
+        const created = await createDraft({
+            supplier_slug: "po-svc-supplier",
+            po_date: inMonth(0, 11),
+            items: [{ rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 40, unit_price: 1000, allocations: [] }],
+        }, ACTOR);
+
+        await expect(payPurchaseOrderPaymentTerm(
+            created.slug,
+            "po-svc-missing-term",
+            { expected_version: created.version },
+            ACTOR,
+        )).rejects.toMatchObject({ statusCode: 404 });
     });
 });
 
