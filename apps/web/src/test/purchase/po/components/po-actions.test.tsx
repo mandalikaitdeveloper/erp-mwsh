@@ -3,7 +3,10 @@ import { describe, test, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
-import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+import type {
+    RequestPurchaseOrderDTO,
+    ResponsePurchaseOrderDTO,
+} from "@erp/shared/purchase/po/po.schema";
 import { ApiClientError } from "@/lib/api";
 
 class ResizeObserverMock {
@@ -101,6 +104,12 @@ const po: ResponsePurchaseOrderDTO = {
     receipts: [],
     timeline: [],
 };
+
+type AmendPurchaseOrderPayload = Required<Pick<RequestPurchaseOrderDTO, "expected_version" | "reason">>
+    & Pick<RequestPurchaseOrderDTO, "expected_delivery_date">
+    & {
+        payment_terms?: Array<NonNullable<RequestPurchaseOrderDTO["payment_terms"]>[number] & { slug?: string }>;
+    };
 
 describe("PO lifecycle dialogs", () => {
     const open = true;
@@ -205,7 +214,7 @@ describe("PO lifecycle dialogs", () => {
         fireEvent.click(screen.getByRole("button", { name: "Simpan Amend" }));
         await waitFor(() => expect(amendMock).toHaveBeenCalled());
 
-        const [, body] = amendMock.mock.calls[0] as [string, Record<string, unknown>];
+        const [, body] = amendMock.mock.calls[0] as [string, AmendPurchaseOrderPayload];
         expect(body).toEqual({
             expected_version: 3,
             reason: "Tambah lead time",
@@ -226,7 +235,7 @@ describe("PO lifecycle dialogs", () => {
         fireEvent.click(screen.getByRole("button", { name: "Simpan Amend" }));
 
         await waitFor(() => expect(amendMock).toHaveBeenCalled());
-        const [, body] = amendMock.mock.calls[0] as [string, { payment_terms: Array<Record<string, unknown>> }];
+        const [, body] = amendMock.mock.calls[0] as [string, AmendPurchaseOrderPayload];
         expect(body.payment_terms).toEqual([
             { slug: "term-unpaid", percent_of_total: 60, due_date: "2026-09-15" },
             { slug: "term-paid", percent_of_total: 40, due_date: "2026-10-15" },
