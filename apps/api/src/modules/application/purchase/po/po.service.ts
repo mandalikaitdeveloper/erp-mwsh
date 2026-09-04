@@ -2559,6 +2559,7 @@ export const replaceDraft = async (
                     unitPrice: new Prisma.Decimal(item.unit_price),
                 })),
                 exchangeRate,
+                charges: body.charges,
             });
 
             const workOrderInfos = await collectWorkOrders(tx, body.items);
