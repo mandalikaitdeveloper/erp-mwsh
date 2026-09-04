@@ -135,13 +135,16 @@ describe("fragrance candidate scoped workflow", () => {
       body: JSON.stringify({
         expected_version: first.version,
         charges: [{ label: "Handling", charge_type: "FIXED", fixed_amount: 7.5 }],
-        payment_terms: [{ percent_of_total: 100, due_date: dueDate }],
+        payment_terms: [
+          { percent_of_total: 50, due_date: dueDate },
+          { percent_of_total: 50, due_date: "2026-10-30T00:00:00.000Z" },
+        ],
       }),
     });
     expect(financials.status).toBe(200);
     const financialDraft = PoEnvelopeSchema.parse(await financials.json()).data;
     expect(financialDraft.charges).toHaveLength(1);
-    expect(financialDraft.payment_terms).toHaveLength(1);
+    expect(financialDraft.payment_terms).toHaveLength(2);
     expect(financialDraft.total_amount).toBe(9.5);
 
     const merged = await add(fragranceRm, body(fragranceSupplier, 3));
@@ -154,7 +157,8 @@ describe("fragrance candidate scoped workflow", () => {
       { label: "Handling", amount: 7.5 },
     ]);
     expect(result.payment_terms?.map(({ percent_of_total, due_date, amount }) => ({ percent_of_total, due_date, amount }))).toEqual([
-      { percent_of_total: 100, due_date: new Date(dueDate), amount: 12.5 },
+      { percent_of_total: 50, due_date: new Date(dueDate), amount: 6.25 },
+      { percent_of_total: 50, due_date: new Date("2026-10-30T00:00:00.000Z"), amount: 6.25 },
     ]);
   });
 
