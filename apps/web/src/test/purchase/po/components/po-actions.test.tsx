@@ -215,6 +215,24 @@ describe("PO lifecycle dialogs", () => {
         expect("notes" in body).toBe(false);
     });
 
+    test("amend dialog preserves every payment term slug in the payload", async () => {
+        amendMock.mockResolvedValue({ slug: "po-a" });
+        render(<AmendDialog open={open} onOpenChange={setOpen} slug="po-a" version={3} paymentTerms={[
+            { slug: "term-unpaid", percent_of_total: 60, due_date: "2026-09-15", status: "UNPAID" },
+            { slug: "term-paid", percent_of_total: 40, due_date: "2026-10-15", status: "PAID" },
+        ]} />, { wrapper });
+
+        fireEvent.change(screen.getByLabelText("Alasan Perubahan"), { target: { value: "Perbarui termin" } });
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Amend" }));
+
+        await waitFor(() => expect(amendMock).toHaveBeenCalled());
+        const [, body] = amendMock.mock.calls[0] as [string, { payment_terms: Array<Record<string, unknown>> }];
+        expect(body.payment_terms).toEqual([
+            { slug: "term-unpaid", percent_of_total: 60, due_date: "2026-09-15" },
+            { slug: "term-paid", percent_of_total: 40, due_date: "2026-10-15" },
+        ]);
+    });
+
     test("amend conflict keeps the dialog open and reload resets the form with the refreshed version", async () => {
         const conflict = Object.assign(new Error("Versi PO sudah berubah"), { status: 409 });
         amendMock.mockRejectedValueOnce(conflict).mockResolvedValueOnce({ slug: "po-a" });

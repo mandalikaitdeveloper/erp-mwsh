@@ -63,7 +63,7 @@ export function AmendDialog({
                     expected_version: currentVersion,
                     reason: values.reason.trim(),
                     expected_delivery_date: values.expected_delivery_date || null,
-                    ...(terms.length > 0 ? { payment_terms: terms.map((term) => ({ ...(term.locked ? { slug: term.slug } : {}), percent_of_total: term.percent_of_total, due_date: term.due_date })) } : {}),
+                    ...(terms.length > 0 ? { payment_terms: terms.map((term) => ({ slug: term.slug, percent_of_total: term.percent_of_total, due_date: term.due_date })) } : {}),
                 },
             },
             {
