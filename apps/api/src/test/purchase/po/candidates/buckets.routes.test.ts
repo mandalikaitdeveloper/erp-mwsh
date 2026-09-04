@@ -284,6 +284,8 @@ describe("candidate bucket permissions", () => {
     expect((await app.request("/api/app/purchase/po/candidates/fragrance", { headers: auth(importToken) })).status).toBe(403);
   });
   test("supplier comparisons reject an RM from the other general scope", async () => {
+    expect((await app.request(`/api/app/purchase/po/candidates/general/local/${prefix}local/suppliers`, { headers: auth(localToken) })).status).toBe(200);
+    expect((await app.request(`/api/app/purchase/po/candidates/general/import/${prefix}import/suppliers`, { headers: auth(importToken) })).status).toBe(200);
     expect((await app.request(`/api/app/purchase/po/candidates/general/local/${prefix}import/suppliers`, { headers: auth(localToken) })).status).toBe(403);
     expect((await app.request(`/api/app/purchase/po/candidates/general/import/${prefix}local/suppliers`, { headers: auth(importToken) })).status).toBe(403);
   });
