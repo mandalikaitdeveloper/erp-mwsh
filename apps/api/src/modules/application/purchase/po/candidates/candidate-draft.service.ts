@@ -130,6 +130,13 @@ export const addCandidateToDraft = async (
         exchange_rate_date: detail.exchange_rate_date,
         notes: detail.notes,
         expected_version: detail.version,
+        charges: (detail.charges ?? []).map((charge) => charge.percent_value === null
+          ? { label: charge.label, charge_type: "FIXED" as const, fixed_amount: charge.amount }
+          : { label: charge.label, charge_type: "PERCENT" as const, percent_value: charge.percent_value }),
+        payment_terms: (detail.payment_terms ?? []).map((term) => ({
+          percent_of_total: term.percent_of_total,
+          due_date: term.due_date,
+        })),
         items,
     }, actorEmail, actor));
   });

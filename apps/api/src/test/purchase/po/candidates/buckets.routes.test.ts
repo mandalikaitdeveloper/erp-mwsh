@@ -123,6 +123,41 @@ describe("fragrance candidate scoped workflow", () => {
     expect(draft.items[0]?.ordered_qty.toNumber()).toBe(9);
   });
 
+  test("add-to-draft preserves charges and payment terms on an existing draft", async () => {
+    const created = await add(fragranceRm, body(fragranceSupplier, 2));
+    expect(created.status).toBe(201);
+    const first = PoEnvelopeSchema.parse(await created.json()).data;
+    const dueDate = "2026-09-30T00:00:00.000Z";
+
+    const financials = await app.request(`/api/app/purchase/po/${first.slug}/financials`, {
+      method: "PATCH",
+      headers: { ...auth(fragranceCreateToken), "Content-Type": "application/json" },
+      body: JSON.stringify({
+        expected_version: first.version,
+        charges: [{ label: "Handling", charge_type: "FIXED", fixed_amount: 7.5 }],
+        payment_terms: [{ percent_of_total: 100, due_date: dueDate }],
+      }),
+    });
+    expect(financials.status).toBe(200);
+    const financialDraft = PoEnvelopeSchema.parse(await financials.json()).data;
+    expect(financialDraft.charges).toHaveLength(1);
+    expect(financialDraft.payment_terms).toHaveLength(1);
+    expect(financialDraft.total_amount).toBe(9.5);
+
+    const merged = await add(fragranceRm, body(fragranceSupplier, 3));
+    expect(merged.status).toBe(201);
+    const result = PoEnvelopeSchema.parse(await merged.json()).data;
+
+    expect(result.items?.[0]?.ordered_qty).toBe(5);
+    expect(result.total_amount).toBe(12.5);
+    expect(result.charges?.map(({ label, amount }) => ({ label, amount }))).toEqual([
+      { label: "Handling", amount: 7.5 },
+    ]);
+    expect(result.payment_terms?.map(({ percent_of_total, due_date, amount }) => ({ percent_of_total, due_date, amount }))).toEqual([
+      { percent_of_total: 100, due_date: new Date(dueDate), amount: 12.5 },
+    ]);
+  });
+
   test("add-to-draft rejects general RM, general supplier, and missing create permission", async () => {
     for (const [rmSlug, supplierSlug, token, message] of [
       [generalRm, generalSupplier, fragranceCreateToken, "Candidate access is not permitted"],
