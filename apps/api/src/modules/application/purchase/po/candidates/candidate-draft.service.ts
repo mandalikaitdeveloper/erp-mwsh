@@ -48,6 +48,23 @@ export const assertCandidateScope = async (
   return { rmId: rm.id };
 };
 
+const assertCandidateSupplierScope = async (
+  tx: Prisma.TransactionClient,
+  rmSlug: string,
+  supplierSlug: string,
+  supplierWhere: { is_fragrance: boolean; source?: "LOCAL" | "IMPORT" },
+): Promise<void> => {
+  const { rmId } = await assertCandidateScope(tx, rmSlug, supplierWhere);
+  const selected = await tx.supplierMaterial.findFirst({
+    where: {
+      raw_material_id: rmId,
+      supplier: { slug: supplierSlug, deleted_at: null, ...supplierWhere },
+    },
+    select: { id: true },
+  });
+  if (!selected) throw new ForbiddenError(forbiddenMessage);
+};
+
 export const addCandidateToDraft = async (
   rmSlug: string,
   body: RequestPurchaseRmCandidateDraftActionDTO,
@@ -56,18 +73,6 @@ export const addCandidateToDraft = async (
   supplierWhere: { is_fragrance: boolean; source?: "LOCAL" | "IMPORT" },
 ): Promise<ResponsePurchaseOrderDTO> =>
   withSupplierDraftLock(body.supplier_slug, async () => {
-    await prisma.$transaction(async (tx) => {
-        const { rmId } = await assertCandidateScope(tx, rmSlug, supplierWhere);
-        const selected = await tx.supplierMaterial.findFirst({
-          where: {
-            raw_material_id: rmId,
-            supplier: { slug: body.supplier_slug, deleted_at: null, ...supplierWhere },
-          },
-          select: { id: true },
-        });
-        if (!selected) throw new ForbiddenError(forbiddenMessage);
-      });
-
       const draft = await prisma.purchaseOrder.findFirst({
         where: { status: "DRAFT", supplier: { slug: body.supplier_slug } },
         orderBy: [{ created_at: "desc" }, { id: "asc" }],
@@ -89,7 +94,7 @@ export const addCandidateToDraft = async (
             unit_price: body.unit_price,
             allocations: [],
           }],
-        }, actorEmail, actor));
+        }, actorEmail, actor, (tx) => assertCandidateSupplierScope(tx, rmSlug, body.supplier_slug, supplierWhere)));
       }
 
       const detail = await poService.detailForWrite(draft.slug, actor);
@@ -138,5 +143,5 @@ export const addCandidateToDraft = async (
           due_date: term.due_date,
         })),
         items,
-    }, actorEmail, actor));
+    }, actorEmail, actor, (tx) => assertCandidateSupplierScope(tx, rmSlug, body.supplier_slug, supplierWhere)));
   });

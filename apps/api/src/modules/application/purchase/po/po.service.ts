@@ -949,6 +949,8 @@ export type PurchaseOrderDraftInput = {
     payment_terms?: PaymentTermInput[];
 };
 
+export type DraftCandidateScopeAssertion = (tx: Prisma.TransactionClient) => Promise<void>;
+
 export const updateDraftFinancials = async (
     slug: string,
     body: {
@@ -1851,6 +1853,7 @@ export const createDraft = async (
     body: PurchaseOrderDraftInput,
     actorEmail: string,
     actor: RequestUser,
+    candidateScopeAssertion?: DraftCandidateScopeAssertion,
 ): Promise<ResponsePurchaseOrderDTO> => {
     assertPoDateIsNotInClosedMonth(new Date(body.po_date));
     const poSlug = makeSlug("po");
@@ -1860,6 +1863,7 @@ export const createDraft = async (
         if (lockedSupplier.deleted_at !== null) {
             throw new NotFoundError("Supplier tidak ditemukan");
         }
+        await candidateScopeAssertion?.(tx);
         assertPurchaseOrderPermission(actor, lockedSupplier, "write");
         const { exchangeRate, exchangeRateDate } = resolvePurchaseExchangeRate({
             currency: lockedSupplier.currency,
@@ -2517,12 +2521,12 @@ export const replaceDraft = async (
     body: PurchaseOrderDraftInput & { expected_version: number },
     actorEmail: string,
     actor: RequestUser,
+    candidateScopeAssertion?: DraftCandidateScopeAssertion,
 ): Promise<ResponsePurchaseOrderDTO> => {
     assertPoDateIsNotInClosedMonth(new Date(body.po_date));
     return prisma
         .$transaction(async (tx) => {
             const po = await lockPurchaseOrder(tx, slug);
-            assertPurchaseOrderPermission(actor, supplierFromLockedPo(po), "write");
             if (po.status !== "DRAFT")
                 throw new ValidationError("Hanya draft yang dapat diganti");
             if (po.version !== body.expected_version) {
@@ -2548,6 +2552,8 @@ export const replaceDraft = async (
                     [{ path: ["supplier_slug"], message: "Supplier pada draft tidak dapat diubah" }],
                 );
             }
+            await candidateScopeAssertion?.(tx);
+            assertPurchaseOrderPermission(actor, supplierFromLockedPo(po), "write");
             const { exchangeRate, exchangeRateDate } = resolvePurchaseExchangeRate({
                 currency: lockedSupplier.currency,
                 clientExchangeRate: body.exchange_rate,

@@ -18,6 +18,8 @@ let fragranceReadOnlyToken = "";
 let fragranceCreateOnlyToken = "";
 let localToken = "";
 let importToken = "";
+let localCreateToken = "";
+let importCreateToken = "";
 const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
 const BucketEnvelopeSchema = z.object({
   status: z.literal("success"),
@@ -44,6 +46,8 @@ beforeAll(async () => {
   fragranceCreateOnlyToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:fragrance:write"], is_system: false, email: actor });
   localToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:local:read"], is_system: false, email: actor });
   importToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:import:read"], is_system: false, email: actor });
+  localCreateToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:local:read", "purchase:po:local:write"], is_system: false, email: actor });
+  importCreateToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:import:read", "purchase:po:import:write"], is_system: false, email: actor });
 });
 
 describe("fragrance candidate scoped workflow", () => {
@@ -288,5 +292,25 @@ describe("candidate bucket permissions", () => {
     expect((await app.request(`/api/app/purchase/po/candidates/general/import/${prefix}import/suppliers`, { headers: auth(importToken) })).status).toBe(200);
     expect((await app.request(`/api/app/purchase/po/candidates/general/local/${prefix}import/suppliers`, { headers: auth(localToken) })).status).toBe(403);
     expect((await app.request(`/api/app/purchase/po/candidates/general/import/${prefix}local/suppliers`, { headers: auth(importToken) })).status).toBe(403);
+  });
+  test("direct general add-to-draft enforces matching RM scope", async () => {
+    const localBody = { supplier_slug: `${prefix}supplier-local`, qty: 1, unit_price: 1, currency: "IDR" };
+    const localMatch = await app.request(`/api/app/purchase/po/candidates/general/local/${prefix}local/add-to-draft`, {
+      method: "POST", headers: { ...auth(localCreateToken), "Content-Type": "application/json" }, body: JSON.stringify(localBody),
+    });
+    const importMatch = await app.request(`/api/app/purchase/po/candidates/general/import/${prefix}import/add-to-draft`, {
+      method: "POST", headers: { ...auth(importCreateToken), "Content-Type": "application/json" },
+      body: JSON.stringify({ ...localBody, supplier_slug: `${prefix}supplier-import`, currency: "USD", exchange_rate: 1, exchange_rate_date: "2026-09-04" }),
+    });
+    const localCross = await app.request(`/api/app/purchase/po/candidates/general/local/${prefix}import/add-to-draft`, {
+      method: "POST", headers: { ...auth(localCreateToken), "Content-Type": "application/json" }, body: JSON.stringify(localBody),
+    });
+    const importCross = await app.request(`/api/app/purchase/po/candidates/general/import/${prefix}local/add-to-draft`, {
+      method: "POST", headers: { ...auth(importCreateToken), "Content-Type": "application/json" }, body: JSON.stringify(localBody),
+    });
+    expect(localMatch.status).toBe(201);
+    expect(importMatch.status).toBe(201);
+    expect(localCross.status).toBe(403);
+    expect(importCross.status).toBe(403);
   });
 });
