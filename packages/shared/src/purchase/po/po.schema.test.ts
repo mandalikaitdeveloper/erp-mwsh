@@ -36,6 +36,17 @@ const manualDraft = {
 };
 
 describe("Purchase Order shared contract", () => {
+  test("accepts and retains an existing payment-term slug", () => {
+    const result = PurchaseOrderPaymentTermInputSchema.safeParse({
+      slug: "pot-existing-paid",
+      percent_of_total: 100,
+      due_date: "2026-09-20",
+    });
+
+    expect(result.success).toBe(true);
+    expect(result.success && result.data.slug).toBe("pot-existing-paid");
+  });
+
   test("requires a Supplier-derived category only in PO responses", () => {
     expect(ResponsePurchaseOrderSchema.shape.category.safeParse("LOCAL").success).toBe(true);
     expect(ResponsePurchaseOrderSchema.shape.category.safeParse("GENERAL").success).toBe(false);

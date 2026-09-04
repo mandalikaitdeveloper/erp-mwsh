@@ -72,6 +72,7 @@ export const PurchaseOrderChargeInputSchema = z.object({
 });
 
 export const PurchaseOrderPaymentTermInputSchema = z.object({
+  slug: z.string().trim().min(1).max(255).optional(),
   percent_of_total: PurchasePercentSchema,
   due_date: zDate,
 });
