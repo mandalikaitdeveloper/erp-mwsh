@@ -178,6 +178,33 @@ describe("receipt route lifecycle", () => {
     expect(logged.activity).toBe("UPDATE");
   });
 
+  test("exact reversal retry returns the original 201 response", async () => {
+    const fixture = await seedReceivedPo();
+    const idempotencyKey = crypto.randomUUID();
+    const body = {
+      expected_version: fixture.po_version,
+      idempotency_key: idempotencyKey,
+      receipt_item_slug: fixture.receipt_item_slug,
+      reason: "Koreksi retry",
+    };
+    const first = await app.request(
+      `/api/app/purchase/po/receipts/${fixture.receipt_slug}/reverse`,
+      { method: "POST", headers: json(receiptReverseToken), body: JSON.stringify(body) },
+    );
+    const firstBody = await first.json() as { data: { slug: string } };
+
+    const retry = await app.request(
+      `/api/app/purchase/po/receipts/${fixture.receipt_slug}/reverse`,
+      { method: "POST", headers: json(receiptReverseToken), body: JSON.stringify(body) },
+    );
+    const retryBody = await retry.json() as { data: { slug: string } };
+
+    expect(first.status).toBe(201);
+    expect(retry.status).toBe(201);
+    expect(retryBody.data.slug).toBe(firstBody.data.slug);
+    expect(await prisma.purchaseReceipt.count({ where: { po_id: fixture.po_id } })).toBe(2);
+  });
+
   test("400 when the request contains a client is_over_receipt flag", async () => {
     const fixture = await seedOrderedPo({ version: 1, ordered_quantities: [20] });
     const response = await app.request(
@@ -238,5 +265,55 @@ describe("receipt route lifecycle", () => {
       },
     );
     expect(response.status).toBe(404);
+  });
+
+  test("exact receipt retry returns the original 201 response without duplicating the receipt", async () => {
+    const fixture = await seedOrderedPo({ version: 1, ordered_quantities: [20] });
+    const idempotencyKey = crypto.randomUUID();
+    const body = {
+      expected_version: fixture.version,
+      idempotency_key: idempotencyKey,
+      warehouse_slug: fixture.warehouse_slug,
+      receipt_date: new Date().toISOString(),
+      items: [{ po_item_slug: fixture.po_item_slugs[0]!, qty: 5 }],
+      notes: null,
+    };
+
+    const first = await app.request(`/api/app/purchase/po/${fixture.po_slug}/receipts`, {
+      method: "POST",
+      headers: json(receiptCreateToken),
+      body: JSON.stringify(body),
+    });
+    const firstBody = await first.json() as { data: { slug: string } };
+
+    const retry = await app.request(`/api/app/purchase/po/${fixture.po_slug}/receipts`, {
+      method: "POST",
+      headers: json(receiptCreateToken),
+      body: JSON.stringify(body),
+    });
+    const retryBody = await retry.json() as { data: { slug: string } };
+
+    expect(first.status).toBe(201);
+    expect(retry.status).toBe(201);
+    expect(retryBody.data.slug).toBe(firstBody.data.slug);
+    expect(await prisma.purchaseReceipt.count({ where: { po_id: fixture.po_id } })).toBe(1);
+  });
+
+  test("receipt rejects a stale PO version with 409", async () => {
+    const fixture = await seedOrderedPo({ version: 2, ordered_quantities: [20] });
+    const response = await app.request(`/api/app/purchase/po/${fixture.po_slug}/receipts`, {
+      method: "POST",
+      headers: json(receiptCreateToken),
+      body: JSON.stringify({
+        expected_version: 1,
+        idempotency_key: crypto.randomUUID(),
+        warehouse_slug: fixture.warehouse_slug,
+        receipt_date: new Date().toISOString(),
+        items: [{ po_item_slug: fixture.po_item_slugs[0]!, qty: 5 }],
+        notes: null,
+      }),
+    });
+
+    expect(response.status).toBe(409);
   });
 });

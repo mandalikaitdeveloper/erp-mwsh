@@ -531,6 +531,22 @@ describe("purchase PO HTTP lifecycle", () => {
         expect(res.status).toBe(200);
         expect((await res.json()).data).toEqual({ deleted_slug: draft.slug, matched_version: draft.version });
     });
+
+    test("draft replace rejects a stale version with 409", async () => {
+        const draft = await createDraft();
+        const res = await app.request(`/api/app/purchase/po/${draft.slug}`, {
+            method: "PUT",
+            headers: json(createOrderToken),
+            body: JSON.stringify({
+                supplier_slug: SUP_SLUG,
+                po_date: "2026-09-11",
+                expected_version: draft.version + 1,
+                items: [{ rm_slug: RM_SLUG, ordered_qty: 50, manual_qty: 50, unit_price: 1000, allocations: [] }],
+            }),
+        });
+
+        expect(res.status).toBe(409);
+    });
 });
 
 describe("purchase PO boundary and domain errors", () => {
