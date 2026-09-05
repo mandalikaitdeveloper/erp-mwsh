@@ -213,7 +213,7 @@ describe("receipt route lifecycle", () => {
     expect(retryData).toEqual(firstData);
     expect(await prisma.purchaseReceipt.count({ where: { po_id: fixture.po_id } })).toBe(2);
     expect(activityCountAfterFirst).toBe(activityCountBefore + 1);
-    expect(activityCountAfterRetry).toBe(activityCountAfterFirst + 1);
+    expect(activityCountAfterRetry).toBe(activityCountAfterFirst);
   });
 
   test("400 when the request contains a client is_over_receipt flag", async () => {
@@ -314,14 +314,18 @@ describe("receipt route lifecycle", () => {
     expect(retryData).toEqual(firstData);
     expect(await prisma.purchaseReceipt.count({ where: { po_id: fixture.po_id } })).toBe(1);
     expect(activityCountAfterFirst).toBe(activityCountBefore + 1);
-    expect(activityCountAfterRetry).toBe(activityCountAfterFirst + 1);
+    expect(activityCountAfterRetry).toBe(activityCountAfterFirst);
   });
 
   test("receipt rejects a stale PO version with 409", async () => {
     const fixture = await seedOrderedPo({ version: 2, ordered_quantities: [20] });
     const beforePo = await prisma.purchaseOrder.findUniqueOrThrow({
       where: { id: fixture.po_id },
-      include: { items: { orderBy: { created_at: "asc" } } },
+      include: {
+        items: { orderBy: { created_at: "asc" } },
+        charges: { orderBy: { sort_order: "asc" } },
+        payment_terms: { orderBy: { sort_order: "asc" } },
+      },
     });
     const beforeReceiptCount = await prisma.purchaseReceipt.count({ where: { po_id: fixture.po_id } });
     const beforeChangeCount = await prisma.purchaseOrderChange.count({ where: { po_id: fixture.po_id } });
@@ -349,7 +353,11 @@ describe("receipt route lifecycle", () => {
     expect(response.status).toBe(409);
     const afterPo = await prisma.purchaseOrder.findUniqueOrThrow({
       where: { id: fixture.po_id },
-      include: { items: { orderBy: { created_at: "asc" } } },
+      include: {
+        items: { orderBy: { created_at: "asc" } },
+        charges: { orderBy: { sort_order: "asc" } },
+        payment_terms: { orderBy: { sort_order: "asc" } },
+      },
     });
     expect(afterPo).toEqual(beforePo);
     expect(await prisma.purchaseReceipt.count({ where: { po_id: fixture.po_id } })).toBe(beforeReceiptCount);
