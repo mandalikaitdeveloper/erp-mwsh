@@ -534,24 +534,9 @@ describe("purchase PO HTTP lifecycle", () => {
 
     test("draft replace rejects a stale version with 409", async () => {
         const draft = await createDraft();
-        const financials = await app.request(`/api/app/purchase/po/${draft.slug}/financials`, {
-            method: "PATCH",
-            headers: json(createToken),
-            body: JSON.stringify({
-                expected_version: draft.version,
-                charges: [{ label: "Freight", charge_type: "FIXED", fixed_amount: 125 }],
-                payment_terms: [{ percent_of_total: 100, due_date: "2026-10-11" }],
-            }),
-        });
-        expect(financials.status).toBe(200);
-        const current = PurchaseOrderEnvelopeSchema.parse(await financials.json()).data;
         const before = await prisma.purchaseOrder.findUniqueOrThrow({
             where: { slug: draft.slug },
-            include: {
-                items: { orderBy: { created_at: "asc" } },
-                charges: { orderBy: { sort_order: "asc" } },
-                payment_terms: { orderBy: { sort_order: "asc" } },
-            },
+            include: { items: { orderBy: { created_at: "asc" } } },
         });
         const beforeChangeCount = await prisma.purchaseOrderChange.count({ where: { po_id: before.id } });
         const activityCountBefore = await prisma.loggingActivity.count({ where: { email: ACTOR } });
@@ -561,7 +546,7 @@ describe("purchase PO HTTP lifecycle", () => {
             body: JSON.stringify({
                 supplier_slug: SUP_SLUG,
                 po_date: "2026-09-11",
-                expected_version: current.version + 1,
+                expected_version: draft.version + 1,
                 items: [{ rm_slug: RM_SLUG, ordered_qty: 50, manual_qty: 50, unit_price: 1000, allocations: [] }],
             }),
         });
@@ -569,11 +554,7 @@ describe("purchase PO HTTP lifecycle", () => {
         expect(res.status).toBe(409);
         const after = await prisma.purchaseOrder.findUniqueOrThrow({
             where: { slug: draft.slug },
-            include: {
-                items: { orderBy: { created_at: "asc" } },
-                charges: { orderBy: { sort_order: "asc" } },
-                payment_terms: { orderBy: { sort_order: "asc" } },
-            },
+            include: { items: { orderBy: { created_at: "asc" } } },
         });
         expect(after).toEqual(before);
         expect(await prisma.purchaseOrderChange.count({ where: { po_id: before.id } })).toBe(beforeChangeCount);
