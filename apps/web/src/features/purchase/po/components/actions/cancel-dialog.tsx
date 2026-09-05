@@ -13,16 +13,28 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { handleApiFormError } from "@/lib/utils/error";
 import { errorAtom } from "@/shared/store";
 import { useActionPurchaseOrder } from "../../use.po";
-import {
-    RequestPurchaseOrderSchema,
-    type ResponsePurchaseOrderDTO,
-} from "@erp/shared/purchase/po/po.schema";
+import { type ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { PoConflictNotice } from "../form/po-conflict-notice";
 import { useConflictReload } from "./use-conflict-reload";
 
-const cancelSchema = RequestPurchaseOrderSchema
-    .pick({ reason: true, cancellations: true })
-    .required({ reason: true, cancellations: true })
+// Local schema, not the shared wire one: unchecked lines sit in the form at
+// cancel_qty 0 (buildDefaults seeds every eligible line), so this must allow
+// 0 — the shared PurchaseQuantitySchema (min 0.01) is for the filtered
+// submit payload only. Duplicate item_slug/work_order_id guards from the
+// shared schema are skipped: this array is always built from po.items/
+// allocations, which are already unique — the UI has no path to duplicate a row.
+const cancelSchema = z.object({
+    reason: z.string().trim().min(1, "Alasan wajib diisi").max(500),
+    cancellations: z.array(z.object({
+        item_slug: z.string().trim().min(1).max(255),
+        cancel_qty: z.number().finite().min(0).max(1_000_000_000),
+        allocation_cancellations: z.array(z.object({
+            work_order_id: z.number().int().positive(),
+            cancel_qty: z.number().finite().min(0).max(1_000_000_000),
+        })),
+        manual_cancel_qty: z.number().finite().min(0).max(1_000_000_000),
+    })).min(1),
+})
     .superRefine(({ cancellations }, ctx) => {
         cancellations.forEach((item, index) => {
             const alloc = item.allocation_cancellations.reduce((sum, a) => sum + a.cancel_qty, 0);

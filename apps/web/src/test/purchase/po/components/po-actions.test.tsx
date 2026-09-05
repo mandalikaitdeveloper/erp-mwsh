@@ -46,7 +46,7 @@ import { AmendDialog } from "@/features/purchase/po/components/actions/amend-dia
 import { CancelDialog } from "@/features/purchase/po/components/actions/cancel-dialog";
 
 function wrapper({ children }: { children: ReactNode }) {
-    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
     return <QueryClientProvider client={qc}>{children}</QueryClientProvider>;
 }
 
