@@ -152,6 +152,7 @@ describe("receipt route lifecycle", () => {
 
   test("201 reversal parses the shared schema and persists activity", async () => {
     const fixture = await seedReceivedPo();
+    const activityCountBefore = await prisma.loggingActivity.count({ where: { email: ACTOR } });
     const response = await app.request(
       `/api/app/purchase/po/receipts/${fixture.receipt_slug}/reverse`,
       {
@@ -169,13 +170,16 @@ describe("receipt route lifecycle", () => {
     const body = await response.json() as { data: object };
     expect(ResponsePurchaseReceiptSchema.safeParse(body.data).success).toBe(true);
     expect((body.data as { type: string }).type).toBe("REVERSAL");
-    const logged = await prisma.loggingActivity.findFirstOrThrow({
+    const activities = await prisma.loggingActivity.findMany({
       where: {
         email: ACTOR,
         description: { contains: "Reversed purchase receipt line" },
       },
+      orderBy: { created_at: "desc" },
     });
-    expect(logged.activity).toBe("UPDATE");
+    expect(activities).toHaveLength(1);
+    expect(activities[0]!.activity).toBe("UPDATE");
+    expect(await prisma.loggingActivity.count({ where: { email: ACTOR } })).toBe(activityCountBefore + 1);
   });
 
   test("exact reversal retry returns the original 201 response", async () => {
@@ -191,17 +195,19 @@ describe("receipt route lifecycle", () => {
       `/api/app/purchase/po/receipts/${fixture.receipt_slug}/reverse`,
       { method: "POST", headers: json(receiptReverseToken), body: JSON.stringify(body) },
     );
-    const firstBody = await first.json() as { data: { slug: string } };
+    const firstBody = await first.json() as { data: unknown };
+    const firstData = ResponsePurchaseReceiptSchema.parse(firstBody.data);
 
     const retry = await app.request(
       `/api/app/purchase/po/receipts/${fixture.receipt_slug}/reverse`,
       { method: "POST", headers: json(receiptReverseToken), body: JSON.stringify(body) },
     );
-    const retryBody = await retry.json() as { data: { slug: string } };
+    const retryBody = await retry.json() as { data: unknown };
+    const retryData = ResponsePurchaseReceiptSchema.parse(retryBody.data);
 
     expect(first.status).toBe(201);
     expect(retry.status).toBe(201);
-    expect(retryBody.data.slug).toBe(firstBody.data.slug);
+    expect(retryData).toEqual(firstData);
     expect(await prisma.purchaseReceipt.count({ where: { po_id: fixture.po_id } })).toBe(2);
   });
 
@@ -284,23 +290,37 @@ describe("receipt route lifecycle", () => {
       headers: json(receiptCreateToken),
       body: JSON.stringify(body),
     });
-    const firstBody = await first.json() as { data: { slug: string } };
+    const firstBody = await first.json() as { data: unknown };
+    const firstData = ResponsePurchaseReceiptSchema.parse(firstBody.data);
 
     const retry = await app.request(`/api/app/purchase/po/${fixture.po_slug}/receipts`, {
       method: "POST",
       headers: json(receiptCreateToken),
       body: JSON.stringify(body),
     });
-    const retryBody = await retry.json() as { data: { slug: string } };
+    const retryBody = await retry.json() as { data: unknown };
+    const retryData = ResponsePurchaseReceiptSchema.parse(retryBody.data);
 
     expect(first.status).toBe(201);
     expect(retry.status).toBe(201);
-    expect(retryBody.data.slug).toBe(firstBody.data.slug);
+    expect(retryData).toEqual(firstData);
     expect(await prisma.purchaseReceipt.count({ where: { po_id: fixture.po_id } })).toBe(1);
   });
 
   test("receipt rejects a stale PO version with 409", async () => {
     const fixture = await seedOrderedPo({ version: 2, ordered_quantities: [20] });
+    const beforePo = await prisma.purchaseOrder.findUniqueOrThrow({
+      where: { id: fixture.po_id },
+      include: { items: { orderBy: { created_at: "asc" } } },
+    });
+    const beforeReceiptCount = await prisma.purchaseReceipt.count({ where: { po_id: fixture.po_id } });
+    const beforeMovementCount = await prisma.stockMovement.count({
+      where: { entity_id: fixture.rm_ids[0]!, location_id: fixture.warehouse_id },
+    });
+    const beforeStock = await prisma.rMStock.findMany({
+      where: { rm_id: fixture.rm_ids[0]!, location_id: fixture.warehouse_id },
+      orderBy: { period_month: "asc" },
+    });
     const response = await app.request(`/api/app/purchase/po/${fixture.po_slug}/receipts`, {
       method: "POST",
       headers: json(receiptCreateToken),
@@ -315,5 +335,18 @@ describe("receipt route lifecycle", () => {
     });
 
     expect(response.status).toBe(409);
+    const afterPo = await prisma.purchaseOrder.findUniqueOrThrow({
+      where: { id: fixture.po_id },
+      include: { items: { orderBy: { created_at: "asc" } } },
+    });
+    expect(afterPo).toEqual(beforePo);
+    expect(await prisma.purchaseReceipt.count({ where: { po_id: fixture.po_id } })).toBe(beforeReceiptCount);
+    expect(await prisma.stockMovement.count({
+      where: { entity_id: fixture.rm_ids[0]!, location_id: fixture.warehouse_id },
+    })).toBe(beforeMovementCount);
+    expect(await prisma.rMStock.findMany({
+      where: { rm_id: fixture.rm_ids[0]!, location_id: fixture.warehouse_id },
+      orderBy: { period_month: "asc" },
+    })).toEqual(beforeStock);
   });
 });

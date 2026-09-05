@@ -534,6 +534,10 @@ describe("purchase PO HTTP lifecycle", () => {
 
     test("draft replace rejects a stale version with 409", async () => {
         const draft = await createDraft();
+        const before = await prisma.purchaseOrder.findUniqueOrThrow({
+            where: { slug: draft.slug },
+            include: { items: { orderBy: { created_at: "asc" } } },
+        });
         const res = await app.request(`/api/app/purchase/po/${draft.slug}`, {
             method: "PUT",
             headers: json(createOrderToken),
@@ -546,6 +550,11 @@ describe("purchase PO HTTP lifecycle", () => {
         });
 
         expect(res.status).toBe(409);
+        const after = await prisma.purchaseOrder.findUniqueOrThrow({
+            where: { slug: draft.slug },
+            include: { items: { orderBy: { created_at: "asc" } } },
+        });
+        expect(after).toEqual(before);
     });
 });
 
