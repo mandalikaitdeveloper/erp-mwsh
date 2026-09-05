@@ -317,6 +317,37 @@ describe("receipt route lifecycle", () => {
     expect(activityCountAfterRetry).toBe(activityCountAfterFirst);
   });
 
+  test("rolls back a new receipt when its transactional audit cannot be written", async () => {
+    const fixture = await seedOrderedPo({ version: 1, ordered_quantities: [20] });
+    const oversizedActor = `${"a".repeat(101)}@test.local`;
+    const oversizedActorToken = await encryptAccess({
+      sub: TEST_STAFF_ID,
+      role: "staff",
+      perms: ["purchase:po:local:receive"],
+      is_system: false,
+      email: oversizedActor,
+    });
+    const receiptCountBefore = await prisma.purchaseReceipt.count({ where: { po_id: fixture.po_id } });
+    const activityCountBefore = await prisma.loggingActivity.count({ where: { email: oversizedActor } });
+
+    const response = await app.request(`/api/app/purchase/po/${fixture.po_slug}/receipts`, {
+      method: "POST",
+      headers: json(oversizedActorToken),
+      body: JSON.stringify({
+        expected_version: fixture.version,
+        idempotency_key: crypto.randomUUID(),
+        warehouse_slug: fixture.warehouse_slug,
+        receipt_date: new Date().toISOString(),
+        items: [{ po_item_slug: fixture.po_item_slugs[0]!, qty: 5 }],
+        notes: null,
+      }),
+    });
+
+    expect(response.status).toBe(500);
+    expect(await prisma.purchaseReceipt.count({ where: { po_id: fixture.po_id } })).toBe(receiptCountBefore);
+    expect(await prisma.loggingActivity.count({ where: { email: oversizedActor } })).toBe(activityCountBefore);
+  });
+
   test("receipt rejects a stale PO version with 409", async () => {
     const fixture = await seedOrderedPo({ version: 2, ordered_quantities: [20] });
     const beforePo = await prisma.purchaseOrder.findUniqueOrThrow({

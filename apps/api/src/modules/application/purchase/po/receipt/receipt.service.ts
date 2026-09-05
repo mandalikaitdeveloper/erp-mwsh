@@ -11,6 +11,7 @@ import {
   NotFoundError,
   ValidationError,
 } from "../../../../../lib/errors.js";
+import { logActivityForTransaction } from "../../../../../lib/activity-logger.js";
 import type {
   RequestPurchaseReceiptDTO,
   ResponsePurchaseReceiptDTO,
@@ -280,7 +281,7 @@ const postReceiptTransaction: PostReceiptTransaction = async (
     data.idempotency_key,
     requestHash,
   );
-  if (exactRetry) return { data: exactRetry, created: false };
+  if (exactRetry) return { data: exactRetry, created: false, auditLogged: false };
 
   if (lockedPo.version !== Number(data.expected_version)) {
     throw new ConflictError(
@@ -723,13 +724,22 @@ const postReceiptTransaction: PostReceiptTransaction = async (
     where: { id: receipt.id },
     include: receiptResponseInclude,
   });
-  return { data: mapReceiptResponse(persisted, resultingVersion), created: true };
+  await logActivityForTransaction(
+    tx,
+    actorEmail,
+    "CREATE",
+    `Posted purchase receipt ${persisted.receipt_number} for PO ${persisted.po.slug}`,
+  );
+  return {
+    data: mapReceiptResponse(persisted, resultingVersion),
+    created: true,
+    auditLogged: true,
+  };
 };
 
-export type ReceiptPostResult = {
-  data: ResponsePurchaseReceiptDTO;
-  created: boolean;
-};
+export type ReceiptPostResult =
+  | { data: ResponsePurchaseReceiptDTO; created: false; auditLogged: false }
+  | { data: ResponsePurchaseReceiptDTO; created: true; auditLogged: true };
 
 export const createReceipt = async (
   poSlug: string,
@@ -851,7 +861,7 @@ const postReversalTransaction = async (
     data.idempotency_key,
     requestHash,
   );
-  if (exactRetry) return { data: exactRetry, created: false };
+  if (exactRetry) return { data: exactRetry, created: false, auditLogged: false };
   if (lockedPo.version !== Number(data.expected_version)) {
     throw new ConflictError(
       "Versi PO sudah berubah; muat ulang data",
@@ -1070,6 +1080,13 @@ const postReversalTransaction = async (
     },
   });
 
+  await logActivityForTransaction(
+    tx,
+    actorEmail,
+    "UPDATE",
+    `Reversed purchase receipt line as ${reversalNumber} for PO ${lockedPo.slug}`,
+  );
+
   // The reversal receipt, original item, and PO item were all created or
   // locked in this transaction, so this FK-backed create has no reachable
   // Prisma error branch to translate.
@@ -1160,7 +1177,11 @@ const postReversalTransaction = async (
     where: { id: reversalReceipt.id },
     include: receiptResponseInclude,
   });
-  return { data: mapReceiptResponse(persistedReversal, reversalReceipt.po_version), created: true };
+  return {
+    data: mapReceiptResponse(persistedReversal, reversalReceipt.po_version),
+    created: true,
+    auditLogged: true,
+  };
 };
 
 export const reverseReceipt = async (
