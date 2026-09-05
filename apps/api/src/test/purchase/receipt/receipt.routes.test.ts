@@ -185,6 +185,7 @@ describe("receipt route lifecycle", () => {
   test("exact reversal retry returns the original 201 response", async () => {
     const fixture = await seedReceivedPo();
     const idempotencyKey = crypto.randomUUID();
+    const activityCountBefore = await prisma.loggingActivity.count({ where: { email: ACTOR } });
     const body = {
       expected_version: fixture.po_version,
       idempotency_key: idempotencyKey,
@@ -197,6 +198,7 @@ describe("receipt route lifecycle", () => {
     );
     const firstBody = await first.json() as { data: unknown };
     const firstData = ResponsePurchaseReceiptSchema.parse(firstBody.data);
+    const activityCountAfterFirst = await prisma.loggingActivity.count({ where: { email: ACTOR } });
 
     const retry = await app.request(
       `/api/app/purchase/po/receipts/${fixture.receipt_slug}/reverse`,
@@ -204,11 +206,14 @@ describe("receipt route lifecycle", () => {
     );
     const retryBody = await retry.json() as { data: unknown };
     const retryData = ResponsePurchaseReceiptSchema.parse(retryBody.data);
+    const activityCountAfterRetry = await prisma.loggingActivity.count({ where: { email: ACTOR } });
 
     expect(first.status).toBe(201);
     expect(retry.status).toBe(201);
     expect(retryData).toEqual(firstData);
     expect(await prisma.purchaseReceipt.count({ where: { po_id: fixture.po_id } })).toBe(2);
+    expect(activityCountAfterFirst).toBe(activityCountBefore + 1);
+    expect(activityCountAfterRetry).toBe(activityCountAfterFirst + 1);
   });
 
   test("400 when the request contains a client is_over_receipt flag", async () => {
@@ -276,6 +281,7 @@ describe("receipt route lifecycle", () => {
   test("exact receipt retry returns the original 201 response without duplicating the receipt", async () => {
     const fixture = await seedOrderedPo({ version: 1, ordered_quantities: [20] });
     const idempotencyKey = crypto.randomUUID();
+    const activityCountBefore = await prisma.loggingActivity.count({ where: { email: ACTOR } });
     const body = {
       expected_version: fixture.version,
       idempotency_key: idempotencyKey,
@@ -292,6 +298,7 @@ describe("receipt route lifecycle", () => {
     });
     const firstBody = await first.json() as { data: unknown };
     const firstData = ResponsePurchaseReceiptSchema.parse(firstBody.data);
+    const activityCountAfterFirst = await prisma.loggingActivity.count({ where: { email: ACTOR } });
 
     const retry = await app.request(`/api/app/purchase/po/${fixture.po_slug}/receipts`, {
       method: "POST",
@@ -300,11 +307,14 @@ describe("receipt route lifecycle", () => {
     });
     const retryBody = await retry.json() as { data: unknown };
     const retryData = ResponsePurchaseReceiptSchema.parse(retryBody.data);
+    const activityCountAfterRetry = await prisma.loggingActivity.count({ where: { email: ACTOR } });
 
     expect(first.status).toBe(201);
     expect(retry.status).toBe(201);
     expect(retryData).toEqual(firstData);
     expect(await prisma.purchaseReceipt.count({ where: { po_id: fixture.po_id } })).toBe(1);
+    expect(activityCountAfterFirst).toBe(activityCountBefore + 1);
+    expect(activityCountAfterRetry).toBe(activityCountAfterFirst + 1);
   });
 
   test("receipt rejects a stale PO version with 409", async () => {
@@ -314,6 +324,8 @@ describe("receipt route lifecycle", () => {
       include: { items: { orderBy: { created_at: "asc" } } },
     });
     const beforeReceiptCount = await prisma.purchaseReceipt.count({ where: { po_id: fixture.po_id } });
+    const beforeChangeCount = await prisma.purchaseOrderChange.count({ where: { po_id: fixture.po_id } });
+    const activityCountBefore = await prisma.loggingActivity.count({ where: { email: ACTOR } });
     const beforeMovementCount = await prisma.stockMovement.count({
       where: { entity_id: fixture.rm_ids[0]!, location_id: fixture.warehouse_id },
     });
@@ -341,6 +353,8 @@ describe("receipt route lifecycle", () => {
     });
     expect(afterPo).toEqual(beforePo);
     expect(await prisma.purchaseReceipt.count({ where: { po_id: fixture.po_id } })).toBe(beforeReceiptCount);
+    expect(await prisma.purchaseOrderChange.count({ where: { po_id: fixture.po_id } })).toBe(beforeChangeCount);
+    expect(await prisma.loggingActivity.count({ where: { email: ACTOR } })).toBe(activityCountBefore);
     expect(await prisma.stockMovement.count({
       where: { entity_id: fixture.rm_ids[0]!, location_id: fixture.warehouse_id },
     })).toBe(beforeMovementCount);

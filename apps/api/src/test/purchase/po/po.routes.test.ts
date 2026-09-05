@@ -538,6 +538,8 @@ describe("purchase PO HTTP lifecycle", () => {
             where: { slug: draft.slug },
             include: { items: { orderBy: { created_at: "asc" } } },
         });
+        const beforeChangeCount = await prisma.purchaseOrderChange.count({ where: { po_id: before.id } });
+        const activityCountBefore = await prisma.loggingActivity.count({ where: { email: ACTOR } });
         const res = await app.request(`/api/app/purchase/po/${draft.slug}`, {
             method: "PUT",
             headers: json(createOrderToken),
@@ -555,6 +557,8 @@ describe("purchase PO HTTP lifecycle", () => {
             include: { items: { orderBy: { created_at: "asc" } } },
         });
         expect(after).toEqual(before);
+        expect(await prisma.purchaseOrderChange.count({ where: { po_id: before.id } })).toBe(beforeChangeCount);
+        expect(await prisma.loggingActivity.count({ where: { email: ACTOR } })).toBe(activityCountBefore);
     });
 });
 
