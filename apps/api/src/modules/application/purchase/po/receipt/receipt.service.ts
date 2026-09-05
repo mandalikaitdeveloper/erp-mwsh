@@ -97,7 +97,7 @@ type PostReceiptTransaction = (
   data: CreateReceiptInput,
   actorEmail: string,
   actor: RequestUser,
-) => Promise<ResponsePurchaseReceiptDTO>;
+) => Promise<ReceiptPostResult>;
 
 const hashReceiptRequest = (
   poSlug: string,
@@ -256,7 +256,7 @@ const postReceiptTransaction: PostReceiptTransaction = async (
   data,
   actorEmail,
   actor,
-) => {
+): Promise<ReceiptPostResult> => {
   const [lockedPo] = await tx.$queryRaw<LockedPoRow[]>`
     SELECT po.id, po.slug, po.status, po.version,
       supplier.source AS supplier_source, supplier.is_fragrance AS supplier_is_fragrance
@@ -280,7 +280,7 @@ const postReceiptTransaction: PostReceiptTransaction = async (
     data.idempotency_key,
     requestHash,
   );
-  if (exactRetry) return exactRetry;
+  if (exactRetry) return { data: exactRetry, created: false };
 
   if (lockedPo.version !== Number(data.expected_version)) {
     throw new ConflictError(
@@ -723,7 +723,12 @@ const postReceiptTransaction: PostReceiptTransaction = async (
     where: { id: receipt.id },
     include: receiptResponseInclude,
   });
-  return mapReceiptResponse(persisted, resultingVersion);
+  return { data: mapReceiptResponse(persisted, resultingVersion), created: true };
+};
+
+export type ReceiptPostResult = {
+  data: ResponsePurchaseReceiptDTO;
+  created: boolean;
 };
 
 export const createReceipt = async (
@@ -732,6 +737,16 @@ export const createReceipt = async (
   actorEmail: string,
   actor: RequestUser,
 ): Promise<ResponsePurchaseReceiptDTO> => {
+  const result = await createReceiptWithReplayInfo(poSlug, data, actorEmail, actor);
+  return result.data;
+};
+
+export const createReceiptWithReplayInfo = async (
+  poSlug: string,
+  data: CreateReceiptInput,
+  actorEmail: string,
+  actor: RequestUser,
+): Promise<ReceiptPostResult> => {
   const poIdentity = await prisma.purchaseOrder.findUnique({
     where: { slug: poSlug },
     select: { id: true },
@@ -806,7 +821,7 @@ const postReversalTransaction = async (
   data: ReverseReceiptInput,
   actorEmail: string,
   actor: RequestUser,
-): Promise<ResponsePurchaseReceiptDTO> => {
+): Promise<ReceiptPostResult> => {
   const poId = reversalTarget.receipt.po_id;
   const warehouseId = reversalTarget.receipt.warehouse_id;
   const sortedRmIds = [reversalTarget.po_item.rm_id].sort();
@@ -836,7 +851,7 @@ const postReversalTransaction = async (
     data.idempotency_key,
     requestHash,
   );
-  if (exactRetry) return exactRetry;
+  if (exactRetry) return { data: exactRetry, created: false };
   if (lockedPo.version !== Number(data.expected_version)) {
     throw new ConflictError(
       "Versi PO sudah berubah; muat ulang data",
@@ -1145,7 +1160,7 @@ const postReversalTransaction = async (
     where: { id: reversalReceipt.id },
     include: receiptResponseInclude,
   });
-  return mapReceiptResponse(persistedReversal, reversalReceipt.po_version);
+  return { data: mapReceiptResponse(persistedReversal, reversalReceipt.po_version), created: true };
 };
 
 export const reverseReceipt = async (
@@ -1154,6 +1169,16 @@ export const reverseReceipt = async (
   actorEmail: string,
   actor: RequestUser,
 ): Promise<ResponsePurchaseReceiptDTO> => {
+  const result = await reverseReceiptWithReplayInfo(receiptSlug, data, actorEmail, actor);
+  return result.data;
+};
+
+export const reverseReceiptWithReplayInfo = async (
+  receiptSlug: string,
+  data: ReverseReceiptInput,
+  actorEmail: string,
+  actor: RequestUser,
+): Promise<ReceiptPostResult> => {
   const reversalTarget = await prisma.purchaseReceiptItem.findFirst({
     where: {
       slug: data.receipt_item_slug,
