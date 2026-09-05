@@ -49,6 +49,9 @@ const idrPo: ResponsePurchaseOrderDTO = {
     exchange_rate_date: null,
     total_amount: 1_000,
     total_amount_idr: 1_000,
+    subtotal_amount: 1_000,
+    subtotal_amount_idr: 1_000,
+    payment_status: "UNPAID",
 };
 
 const usdPo: ResponsePurchaseOrderDTO = {
@@ -60,6 +63,9 @@ const usdPo: ResponsePurchaseOrderDTO = {
     exchange_rate_date: new Date("2026-08-10T00:00:00.000Z"),
     total_amount: 1_000,
     total_amount_idr: 16_250_000,
+    subtotal_amount: 1_000,
+    subtotal_amount_idr: 16_250_000,
+    payment_status: "UNPAID",
 };
 
 describe("PurchaseOrderListTable", () => {
@@ -75,7 +81,7 @@ describe("PurchaseOrderListTable", () => {
             />,
         );
 
-        expect(screen.getByText("$1.000")).toBeDefined();
+        expect(screen.getByText("$1.000,00")).toBeDefined();
         expect(screen.getByText("Rp16.250.000")).toBeDefined();
         expect(screen.getByText("Rp1.000")).toBeDefined();
     });
@@ -86,7 +92,7 @@ describe("PurchaseOrderListCard", () => {
         render(<PurchaseOrderListCard po={usdPo} />);
 
         expect(screen.getByText("$")).toBeDefined();
-        expect(screen.getByText("$1.000")).toBeDefined();
+        expect(screen.getByText("$1.000,00")).toBeDefined();
         expect(screen.getByText("Rp16.250.000")).toBeDefined();
     });
 });

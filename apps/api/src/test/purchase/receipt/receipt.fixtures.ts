@@ -87,6 +87,9 @@ export const cleanupReceiptFixtures = async (): Promise<void> => {
   await prisma.purchaseDocumentSequence.deleteMany({
     where: { period_key: { startsWith: currentTestPeriod().getUTCFullYear().toString() } },
   });
+  await prisma.loggingActivity.deleteMany({
+    where: { email: { in: [FIXTURE_ACTOR, "receipt-route@test.local"] } },
+  });
 };
 
 export type OrderedPoFixture = {

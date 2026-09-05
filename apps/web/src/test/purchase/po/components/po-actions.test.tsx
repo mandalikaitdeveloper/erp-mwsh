@@ -3,7 +3,10 @@ import { describe, test, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
-import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+import type {
+    RequestPurchaseOrderDTO,
+    ResponsePurchaseOrderDTO,
+} from "@erp/shared/purchase/po/po.schema";
 import { ApiClientError } from "@/lib/api";
 
 class ResizeObserverMock {
@@ -43,7 +46,7 @@ import { AmendDialog } from "@/features/purchase/po/components/actions/amend-dia
 import { CancelDialog } from "@/features/purchase/po/components/actions/cancel-dialog";
 
 function wrapper({ children }: { children: ReactNode }) {
-    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
     return <QueryClientProvider client={qc}>{children}</QueryClientProvider>;
 }
 
@@ -63,6 +66,9 @@ const po: ResponsePurchaseOrderDTO = {
     notes: null,
     total_amount: 1000,
     total_amount_idr: 1000,
+    subtotal_amount: 1000,
+    subtotal_amount_idr: 1000,
+    payment_status: "UNPAID",
     ordered_by: null,
     ordered_at: null,
     cancelled_by: null,
@@ -98,6 +104,12 @@ const po: ResponsePurchaseOrderDTO = {
     receipts: [],
     timeline: [],
 };
+
+type AmendPurchaseOrderPayload = Required<Pick<RequestPurchaseOrderDTO, "expected_version" | "reason">>
+    & Pick<RequestPurchaseOrderDTO, "expected_delivery_date">
+    & {
+        payment_terms?: Array<NonNullable<RequestPurchaseOrderDTO["payment_terms"]>[number] & { slug?: string }>;
+    };
 
 describe("PO lifecycle dialogs", () => {
     const open = true;
@@ -202,7 +214,7 @@ describe("PO lifecycle dialogs", () => {
         fireEvent.click(screen.getByRole("button", { name: "Simpan Amend" }));
         await waitFor(() => expect(amendMock).toHaveBeenCalled());
 
-        const [, body] = amendMock.mock.calls[0] as [string, Record<string, unknown>];
+        const [, body] = amendMock.mock.calls[0] as [string, AmendPurchaseOrderPayload];
         expect(body).toEqual({
             expected_version: 3,
             reason: "Tambah lead time",
@@ -210,6 +222,24 @@ describe("PO lifecycle dialogs", () => {
         });
         expect("items" in body).toBe(false);
         expect("notes" in body).toBe(false);
+    });
+
+    test("amend dialog preserves every payment term slug in the payload", async () => {
+        amendMock.mockResolvedValue({ slug: "po-a" });
+        render(<AmendDialog open={open} onOpenChange={setOpen} slug="po-a" version={3} paymentTerms={[
+            { slug: "term-unpaid", percent_of_total: 60, due_date: "2026-09-15", status: "UNPAID" },
+            { slug: "term-paid", percent_of_total: 40, due_date: "2026-10-15", status: "PAID" },
+        ]} />, { wrapper });
+
+        fireEvent.change(screen.getByLabelText("Alasan Perubahan"), { target: { value: "Perbarui termin" } });
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Amend" }));
+
+        await waitFor(() => expect(amendMock).toHaveBeenCalled());
+        const [, body] = amendMock.mock.calls[0] as [string, AmendPurchaseOrderPayload];
+        expect(body.payment_terms).toEqual([
+            { slug: "term-unpaid", percent_of_total: 60, due_date: "2026-09-15" },
+            { slug: "term-paid", percent_of_total: 40, due_date: "2026-10-15" },
+        ]);
     });
 
     test("amend conflict keeps the dialog open and reload resets the form with the refreshed version", async () => {

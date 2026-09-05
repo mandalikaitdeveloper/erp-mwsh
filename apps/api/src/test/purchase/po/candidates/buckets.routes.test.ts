@@ -16,6 +16,10 @@ let emptyToken = "";
 let fragranceCreateToken = "";
 let fragranceReadOnlyToken = "";
 let fragranceCreateOnlyToken = "";
+let localToken = "";
+let importToken = "";
+let localCreateToken = "";
+let importCreateToken = "";
 const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
 const BucketEnvelopeSchema = z.object({
   status: z.literal("success"),
@@ -40,6 +44,10 @@ beforeAll(async () => {
   fragranceCreateToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:fragrance:read", "purchase:po:fragrance:write"], is_system: false, email: actor });
   fragranceReadOnlyToken = fragranceToken;
   fragranceCreateOnlyToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:fragrance:write"], is_system: false, email: actor });
+  localToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:local:read"], is_system: false, email: actor });
+  importToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:import:read"], is_system: false, email: actor });
+  localCreateToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:local:read", "purchase:po:local:write"], is_system: false, email: actor });
+  importCreateToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:import:read", "purchase:po:import:write"], is_system: false, email: actor });
 });
 
 describe("fragrance candidate scoped workflow", () => {
@@ -121,6 +129,49 @@ describe("fragrance candidate scoped workflow", () => {
     });
     expect(draft.items).toHaveLength(1);
     expect(draft.items[0]?.ordered_qty.toNumber()).toBe(9);
+  });
+
+  test("add-to-draft preserves charges and payment terms on an existing draft", async () => {
+    const created = await add(fragranceRm, body(fragranceSupplier, 2));
+    expect(created.status).toBe(201);
+    const first = PoEnvelopeSchema.parse(await created.json()).data;
+    const dueDate = "2026-09-30T00:00:00.000Z";
+
+    const financials = await app.request(`/api/app/purchase/po/${first.slug}/financials`, {
+      method: "PATCH",
+      headers: { ...auth(fragranceCreateToken), "Content-Type": "application/json" },
+      body: JSON.stringify({
+        expected_version: first.version,
+        charges: [
+          { label: "Handling", charge_type: "FIXED", fixed_amount: 7.5 },
+          { label: "Insurance", charge_type: "PERCENT", percent_value: 10 },
+        ],
+        payment_terms: [
+          { percent_of_total: 50, due_date: dueDate },
+          { percent_of_total: 50, due_date: "2026-10-30T00:00:00.000Z" },
+        ],
+      }),
+    });
+    expect(financials.status).toBe(200);
+    const financialDraft = PoEnvelopeSchema.parse(await financials.json()).data;
+    expect(financialDraft.charges).toHaveLength(2);
+    expect(financialDraft.payment_terms).toHaveLength(2);
+    expect(financialDraft.total_amount).toBe(9.7);
+
+    const merged = await add(fragranceRm, body(fragranceSupplier, 3));
+    expect(merged.status).toBe(201);
+    const result = PoEnvelopeSchema.parse(await merged.json()).data;
+
+    expect(result.items?.[0]?.ordered_qty).toBe(5);
+    expect(result.total_amount).toBe(13);
+    expect(result.charges?.map(({ label, charge_type, percent_value, amount }) => ({ label, charge_type, percent_value, amount }))).toEqual([
+      { label: "Handling", charge_type: "FIXED", percent_value: null, amount: 7.5 },
+      { label: "Insurance", charge_type: "PERCENT", percent_value: 10, amount: 0.5 },
+    ]);
+    expect(result.payment_terms?.map(({ percent_of_total, due_date, amount }) => ({ percent_of_total, due_date, amount }))).toEqual([
+      { percent_of_total: 50, due_date: new Date(dueDate), amount: 6.5 },
+      { percent_of_total: 50, due_date: new Date("2026-10-30T00:00:00.000Z"), amount: 6.5 },
+    ]);
   });
 
   test("add-to-draft rejects general RM, general supplier, and missing create permission", async () => {
@@ -229,13 +280,37 @@ describe("candidate bucket permissions", () => {
     expect((await app.request("/api/app/purchase/po/candidates/general/local", { headers: auth(fragranceToken) })).status).toBe(403);
   });
   test("each category read key is isolated from both other candidate buckets", async () => {
-    const localToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:local:read"], is_system: false, email: actor });
-    const importToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:import:read"], is_system: false, email: actor });
     expect((await app.request("/api/app/purchase/po/candidates/general/local", { headers: auth(localToken) })).status).toBe(200);
     expect((await app.request("/api/app/purchase/po/candidates/general/import", { headers: auth(localToken) })).status).toBe(403);
     expect((await app.request("/api/app/purchase/po/candidates/fragrance", { headers: auth(localToken) })).status).toBe(403);
     expect((await app.request("/api/app/purchase/po/candidates/general/import", { headers: auth(importToken) })).status).toBe(200);
     expect((await app.request("/api/app/purchase/po/candidates/general/local", { headers: auth(importToken) })).status).toBe(403);
     expect((await app.request("/api/app/purchase/po/candidates/fragrance", { headers: auth(importToken) })).status).toBe(403);
+  });
+  test("supplier comparisons reject an RM from the other general scope", async () => {
+    expect((await app.request(`/api/app/purchase/po/candidates/general/local/${prefix}local/suppliers`, { headers: auth(localToken) })).status).toBe(200);
+    expect((await app.request(`/api/app/purchase/po/candidates/general/import/${prefix}import/suppliers`, { headers: auth(importToken) })).status).toBe(200);
+    expect((await app.request(`/api/app/purchase/po/candidates/general/local/${prefix}import/suppliers`, { headers: auth(localToken) })).status).toBe(403);
+    expect((await app.request(`/api/app/purchase/po/candidates/general/import/${prefix}local/suppliers`, { headers: auth(importToken) })).status).toBe(403);
+  });
+  test("direct general add-to-draft enforces matching RM scope", async () => {
+    const localBody = { supplier_slug: `${prefix}supplier-local`, qty: 1, unit_price: 1, currency: "IDR" };
+    const localMatch = await app.request(`/api/app/purchase/po/candidates/general/local/${prefix}local/add-to-draft`, {
+      method: "POST", headers: { ...auth(localCreateToken), "Content-Type": "application/json" }, body: JSON.stringify(localBody),
+    });
+    const importMatch = await app.request(`/api/app/purchase/po/candidates/general/import/${prefix}import/add-to-draft`, {
+      method: "POST", headers: { ...auth(importCreateToken), "Content-Type": "application/json" },
+      body: JSON.stringify({ ...localBody, supplier_slug: `${prefix}supplier-import`, currency: "USD", exchange_rate: 1, exchange_rate_date: "2026-09-04" }),
+    });
+    const localCross = await app.request(`/api/app/purchase/po/candidates/general/local/${prefix}import/add-to-draft`, {
+      method: "POST", headers: { ...auth(localCreateToken), "Content-Type": "application/json" }, body: JSON.stringify(localBody),
+    });
+    const importCross = await app.request(`/api/app/purchase/po/candidates/general/import/${prefix}local/add-to-draft`, {
+      method: "POST", headers: { ...auth(importCreateToken), "Content-Type": "application/json" }, body: JSON.stringify(localBody),
+    });
+    expect(localMatch.status).toBe(201);
+    expect(importMatch.status).toBe(201);
+    expect(localCross.status).toBe(403);
+    expect(importCross.status).toBe(403);
   });
 });

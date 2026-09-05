@@ -16,11 +16,13 @@ import { supplierQueries } from "@/features/suppliers/supplier.queries";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
 import type { PurchaseOrderTableState } from "../use.po";
+import type { PurchaseOrderPaymentStatusDTO } from "@erp/shared/enums";
 
 interface FilterDraft {
     supplierSlug: string | undefined;
     poMonth: number | undefined;
     poYear: number | undefined;
+    paymentStatus: PurchaseOrderPaymentStatusDTO | undefined;
 }
 
 export function POFilterDialog({ table }: { table: PurchaseOrderTableState }) {
@@ -40,6 +42,7 @@ export function POFilterDialog({ table }: { table: PurchaseOrderTableState }) {
         supplierSlug: table.supplierSlug,
         poMonth: table.poMonth,
         poYear: table.poYear,
+        paymentStatus: table.paymentStatus,
     });
 
     const [draft, setDraft] = useState<FilterDraft>(initial);
@@ -54,13 +57,14 @@ export function POFilterDialog({ table }: { table: PurchaseOrderTableState }) {
             supplierSlug: draft.supplierSlug ?? null,
             poMonth: draft.poMonth ?? null,
             poYear: draft.poYear ?? null,
+            ...(table.mode === "draft" && draft.paymentStatus ? { paymentStatus: draft.paymentStatus } : {}),
         });
         setOpen(false);
     };
 
     const handleResetAll = () => {
-        setDraft({ supplierSlug: undefined, poMonth: undefined, poYear: undefined });
-        table.applyFilters({ supplierSlug: null, poMonth: null, poYear: null });
+        setDraft({ supplierSlug: undefined, poMonth: undefined, poYear: undefined, paymentStatus: undefined });
+        table.applyFilters({ supplierSlug: null, poMonth: null, poYear: null, ...(table.mode === "draft" ? { paymentStatus: null } : {}) });
         setOpen(false);
     };
 
@@ -68,6 +72,7 @@ export function POFilterDialog({ table }: { table: PurchaseOrderTableState }) {
         table.supplierSlug,
         table.poMonth,
         table.poYear,
+        ...(table.mode === "draft" ? [table.paymentStatus] : []),
     ].filter((v) => v !== undefined && v !== null).length;
 
     return (
@@ -129,6 +134,7 @@ export function POFilterDialog({ table }: { table: PurchaseOrderTableState }) {
                             />
                         </div>
                     )}
+                    {table.mode === "draft" && <div className="flex flex-col gap-1.5"><label className="uppercase text-[10px] font-extrabold text-muted-foreground">Status Pembayaran</label><SelectFilter placeholder="Status pembayaran" value={draft.paymentStatus ?? null} onChange={(value) => setDraft({ ...draft, paymentStatus: value ? String(value) as PurchaseOrderPaymentStatusDTO : undefined })} onReset={() => setDraft({ ...draft, paymentStatus: undefined })} options={[{ value: "UNPAID", label: "Belum Dibayar" }, { value: "PARTIALLY_PAID", label: "Dibayar Sebagian" }, { value: "PAID", label: "Lunas" }]} /></div>}
                 </div>
 
                 <DialogFooter className="flex flex-row items-center justify-between gap-2 border-t pt-4 mt-2 sm:justify-between">

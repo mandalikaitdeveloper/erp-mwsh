@@ -19,9 +19,10 @@ export const createReceiptHandler = async (c: PurchaseContext) => {
   >(c, "param");
   const body = getValidated<CreateReceiptInput>(c, "json");
   const actor = c.get("user");
-  const data = await receiptService.createReceipt(poSlug, body, actor.email, actor);
+  const result = await receiptService.createReceiptWithReplayInfo(poSlug, body, actor.email, actor);
+  const data = result.data;
 
-  await logActivity(
+  if (result.created && !result.auditLogged) await logActivity(
     c,
     "CREATE",
     `Posted purchase receipt ${data.receipt_number} for PO ${data.po_slug}`,
@@ -35,16 +36,17 @@ export const reverseReceiptHandler = async (c: PurchaseContext) => {
   >(c, "param");
   const body = getValidated<ReverseReceiptInput>(c, "json");
   const actor = c.get("user");
-  const data = await receiptService.reverseReceipt(
+  const result = await receiptService.reverseReceiptWithReplayInfo(
     receipt_slug,
     body,
     actor.email,
     actor,
   );
 
-  await logActivity(
+  const data = result.data;
+  if (result.created && !result.auditLogged) await logActivity(
     c,
-    "CREATE",
+    "UPDATE",
     `Reversed purchase receipt line as ${data.receipt_number} for PO ${data.po_slug}`,
   );
   return sendSuccess(c, data, 201);

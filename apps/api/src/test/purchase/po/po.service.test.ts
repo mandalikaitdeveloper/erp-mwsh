@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { Prisma } from "@prisma/client";
+import { ZodError } from "zod";
 import { Client } from "pg";
 import prisma from "../../../config/prisma.js";
 import {
@@ -17,7 +18,9 @@ import {
     listSupplierOptions,
     mapPurchaseOrderTimeline,
     orderPurchaseOrder as orderPurchaseOrderService,
+    payPurchaseOrderPaymentTerm as payPurchaseOrderPaymentTermService,
     replaceDraft as replaceDraftService,
+    updateDraftFinancials as updateDraftFinancialsService,
 } from "../../../modules/application/purchase/po/po.service.js";
 import * as receiptServiceModule from "../../../modules/application/purchase/po/receipt/receipt.service.js";
 import {
@@ -36,7 +39,51 @@ describe("mapPurchaseOrderTimeline", () => {
             after: { status: "ORDERED", version: 2, po_number: "PO-001" },
             created_by: "actor@test.local",
             created_at: new Date(),
-        }])).toThrow();
+        }])).toThrow(ZodError);
+    });
+
+    test("maps payment timeline details required by the shared contract", () => {
+        const timeline = mapPurchaseOrderTimeline([
+            {
+                type: "PAYMENT_TERMS_AMENDED", reason: "Updated schedule",
+                before: { version: 1, term_count: 1 }, after: { version: 2, term_count: 2 },
+                created_by: "actor@test.local", created_at: new Date(),
+            },
+            {
+                type: "PAYMENT_TERM_PAID", reason: null,
+                before: { version: 2 }, after: { version: 3, term_slug: "pot-1", amount: 330000 },
+                created_by: "actor@test.local", created_at: new Date(),
+            },
+        ]);
+
+        expect(timeline).toMatchObject([
+            { type: "PAYMENT_TERMS_AMENDED", before: { term_count: 1 }, after: { term_count: 2 } },
+            { type: "PAYMENT_TERM_PAID", after: { term_slug: "pot-1", amount: 330000 } },
+        ]);
+    });
+
+    test("accepts persisted JSON values at the timeline boundary and narrows them", () => {
+        const timeline = mapPurchaseOrderTimeline([{
+            type: "ORDERED",
+            reason: null,
+            before: { status: "DRAFT", version: 1 },
+            after: { status: "ORDERED", version: 2, po_number: "PO-JSON-001" },
+            created_by: "actor@test.local",
+            created_at: new Date(),
+        }]);
+
+        expect(timeline?.[0]).toMatchObject({
+            before: { status: "DRAFT", version: 1 },
+            after: { status: "ORDERED", version: 2, po_number: "PO-JSON-001" },
+        });
+    });
+
+    test("rejects an empty payment-terms amendment reason", () => {
+        expect(() => mapPurchaseOrderTimeline([{
+            type: "PAYMENT_TERMS_AMENDED", reason: " ",
+            before: { version: 1, term_count: 1 }, after: { version: 2, term_count: 2 },
+            created_by: "actor@test.local", created_at: new Date(),
+        }])).toThrow("Timeline PAYMENT_TERMS_AMENDED wajib memiliki alasan");
     });
 });
 
@@ -100,6 +147,8 @@ const amendPurchaseOrder = (slug: string, data: Parameters<typeof amendPurchaseO
 const cancelPurchaseOrder = (slug: string, data: Parameters<typeof cancelPurchaseOrderService>[1], email: string, actor: RequestUser = systemActor) => cancelPurchaseOrderService(slug, data, email, actor);
 const replaceDraft = (slug: string, data: Parameters<typeof replaceDraftService>[1], email: string, actor: RequestUser = systemActor) => replaceDraftService(slug, data, email, actor);
 const deleteDraft = (slug: string, data: Parameters<typeof deleteDraftService>[1], email: string, actor: RequestUser = systemActor) => deleteDraftService(slug, data, email, actor);
+const updateDraftFinancials = (slug: string, data: Parameters<typeof updateDraftFinancialsService>[1], email: string, actor: RequestUser = systemActor) => updateDraftFinancialsService(slug, data, email, actor);
+const payPurchaseOrderPaymentTerm = (slug: string, termSlug: string, data: Parameters<typeof payPurchaseOrderPaymentTermService>[2], email: string, actor: RequestUser = systemActor) => payPurchaseOrderPaymentTermService(slug, termSlug, data, email, actor);
 const receiptService = {
     createReceipt: (slug: string, data: Parameters<typeof receiptServiceModule.createReceipt>[1], email: string, actor: RequestUser = systemActor) => receiptServiceModule.createReceipt(slug, data, email, actor),
     reverseReceipt: (slug: string, data: Parameters<typeof receiptServiceModule.reverseReceipt>[1], email: string, actor: RequestUser = systemActor) => receiptServiceModule.reverseReceipt(slug, data, email, actor),
@@ -1011,6 +1060,34 @@ describe("Purchase Order draft lifecycle", () => {
         expect(await prisma.purchaseOrder.count({ where: { supplier_id: supplierId } })).toBe(0);
     });
 
+    test("syncs every selected master price in a multi-item draft", async () => {
+        await createDraft({
+            supplier_slug: "po-svc-supplier",
+            po_date: inMonth(0, 11),
+            items: [
+                {
+                    rm_slug: RM_SLUG, ordered_qty: 10, manual_qty: 10,
+                    unit_price: 1500, override_reason: "Harga RM pertama",
+                    sync_master_price: true, allocations: [],
+                },
+                {
+                    rm_slug: RM2_SLUG, ordered_qty: 10, manual_qty: 10,
+                    unit_price: 1600, override_reason: "Harga RM kedua",
+                    sync_master_price: true, allocations: [],
+                },
+            ],
+        }, ACTOR);
+
+        const materials = await prisma.supplierMaterial.findMany({
+            where: { supplier_id: supplierId, raw_material_id: { in: [RM_ID, RM2_ID] } },
+            select: { raw_material_id: true, unit_price: true },
+        });
+        expect(Object.fromEntries(materials.map((material) => [material.raw_material_id, Number(material.unit_price)]))).toEqual({
+            [RM_ID]: 1500,
+            [RM2_ID]: 1600,
+        });
+    });
+
     test("does not let selected sync bypass override reason validation", async () => {
         await expect(createDraft({
             supplier_slug: "po-svc-supplier",
@@ -1503,6 +1580,32 @@ describe("Purchase Order draft lifecycle", () => {
         const deleted = await deleteDraft(created.slug, { expected_version: 1 }, ACTOR);
         expect(deleted).toEqual({ deleted_slug: created.slug, matched_version: 1 });
         await expect(detail(created.slug)).rejects.toMatchObject({ statusCode: 404 });
+    });
+
+    // The reviewed PO writes are protected by lockPurchaseOrder (and payment
+    // terms by lockPurchaseOrderPaymentTerm), so their P2002/P2003/P2025
+    // branches are unreachable. These tests cover the externally observable
+    // not-found paths that run before those invariant-protected writes.
+    test("maps a missing draft to the service not-found error before mutation", async () => {
+        await expect(deleteDraft("po-svc-missing-draft", { expected_version: 1 }, ACTOR))
+            .rejects.toMatchObject({ statusCode: 404 });
+        await expect(updateDraftFinancials("po-svc-missing-draft", { expected_version: 1 }, ACTOR))
+            .rejects.toMatchObject({ statusCode: 404 });
+    });
+
+    test("maps a missing payment term to the service not-found error before update", async () => {
+        const created = await createDraft({
+            supplier_slug: "po-svc-supplier",
+            po_date: inMonth(0, 11),
+            items: [{ rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 40, unit_price: 1000, allocations: [] }],
+        }, ACTOR);
+
+        await expect(payPurchaseOrderPaymentTerm(
+            created.slug,
+            "po-svc-missing-term",
+            { expected_version: created.version },
+            ACTOR,
+        )).rejects.toMatchObject({ statusCode: 404 });
     });
 });
 

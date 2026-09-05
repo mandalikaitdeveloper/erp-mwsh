@@ -18,6 +18,9 @@ const mockPo: ResponsePurchaseOrderDTO = {
     notes: "Kirim pagi hari",
     total_amount: 500,
     total_amount_idr: 8_000_000,
+    subtotal_amount: 500,
+    subtotal_amount_idr: 8_000_000,
+    payment_status: "UNPAID",
     ordered_by: "buyer@test.local",
     ordered_at: new Date("2026-09-01T00:00:00.000Z"),
     cancelled_by: null,
@@ -49,6 +52,23 @@ const mockPo: ResponsePurchaseOrderDTO = {
         notes: null,
         override_reason: null,
         allocations: [],
+    }],
+    charges: [{
+        slug: "charge-1",
+        label: "PPN",
+        charge_type: "PERCENT",
+        percent_value: 11,
+        amount: 55,
+        amount_idr: 880_000,
+    }],
+    payment_terms: [{
+        slug: "term-1",
+        percent_of_total: 100,
+        due_date: new Date("2026-09-30T00:00:00.000Z"),
+        amount: 500,
+        amount_idr: 8_000_000,
+        status: "UNPAID",
+        paid_at: null,
     }],
 };
 
@@ -92,6 +112,10 @@ describe("po-print (Purchase Order document print)", () => {
         expect(html).toContain("Supplier Aroma");
         expect(html).toContain("Rose Absolute");
         expect(html).toContain("TOTAL");
+        expect(html).toContain("Biaya Tambahan");
+        expect(html).toContain("PPN");
+        expect(html).toContain("Termin Pembayaran");
+        expect(html).toContain("Jatuh Tempo");
         expect(html).toContain("Subtotal IDR");
         expect(html).toContain("Dibuat Oleh:");
         expect(html).toContain("( Purchase )");

@@ -11,6 +11,7 @@ import {
   NotFoundError,
   ValidationError,
 } from "../../../../../lib/errors.js";
+import { logActivityForTransaction } from "../../../../../lib/activity-logger.js";
 import type {
   RequestPurchaseReceiptDTO,
   ResponsePurchaseReceiptDTO,
@@ -97,7 +98,7 @@ type PostReceiptTransaction = (
   data: CreateReceiptInput,
   actorEmail: string,
   actor: RequestUser,
-) => Promise<ResponsePurchaseReceiptDTO>;
+) => Promise<ReceiptPostResult>;
 
 const hashReceiptRequest = (
   poSlug: string,
@@ -256,7 +257,7 @@ const postReceiptTransaction: PostReceiptTransaction = async (
   data,
   actorEmail,
   actor,
-) => {
+): Promise<ReceiptPostResult> => {
   const [lockedPo] = await tx.$queryRaw<LockedPoRow[]>`
     SELECT po.id, po.slug, po.status, po.version,
       supplier.source AS supplier_source, supplier.is_fragrance AS supplier_is_fragrance
@@ -280,7 +281,7 @@ const postReceiptTransaction: PostReceiptTransaction = async (
     data.idempotency_key,
     requestHash,
   );
-  if (exactRetry) return exactRetry;
+  if (exactRetry) return { data: exactRetry, created: false, auditLogged: false };
 
   if (lockedPo.version !== Number(data.expected_version)) {
     throw new ConflictError(
@@ -723,8 +724,22 @@ const postReceiptTransaction: PostReceiptTransaction = async (
     where: { id: receipt.id },
     include: receiptResponseInclude,
   });
-  return mapReceiptResponse(persisted, resultingVersion);
+  await logActivityForTransaction(
+    tx,
+    actorEmail,
+    "CREATE",
+    `Posted purchase receipt ${persisted.receipt_number} for PO ${persisted.po.slug}`,
+  );
+  return {
+    data: mapReceiptResponse(persisted, resultingVersion),
+    created: true,
+    auditLogged: true,
+  };
 };
+
+export type ReceiptPostResult =
+  | { data: ResponsePurchaseReceiptDTO; created: false; auditLogged: false }
+  | { data: ResponsePurchaseReceiptDTO; created: true; auditLogged: true };
 
 export const createReceipt = async (
   poSlug: string,
@@ -732,6 +747,16 @@ export const createReceipt = async (
   actorEmail: string,
   actor: RequestUser,
 ): Promise<ResponsePurchaseReceiptDTO> => {
+  const result = await createReceiptWithReplayInfo(poSlug, data, actorEmail, actor);
+  return result.data;
+};
+
+export const createReceiptWithReplayInfo = async (
+  poSlug: string,
+  data: CreateReceiptInput,
+  actorEmail: string,
+  actor: RequestUser,
+): Promise<ReceiptPostResult> => {
   const poIdentity = await prisma.purchaseOrder.findUnique({
     where: { slug: poSlug },
     select: { id: true },
@@ -806,7 +831,7 @@ const postReversalTransaction = async (
   data: ReverseReceiptInput,
   actorEmail: string,
   actor: RequestUser,
-): Promise<ResponsePurchaseReceiptDTO> => {
+): Promise<ReceiptPostResult> => {
   const poId = reversalTarget.receipt.po_id;
   const warehouseId = reversalTarget.receipt.warehouse_id;
   const sortedRmIds = [reversalTarget.po_item.rm_id].sort();
@@ -836,7 +861,7 @@ const postReversalTransaction = async (
     data.idempotency_key,
     requestHash,
   );
-  if (exactRetry) return exactRetry;
+  if (exactRetry) return { data: exactRetry, created: false, auditLogged: false };
   if (lockedPo.version !== Number(data.expected_version)) {
     throw new ConflictError(
       "Versi PO sudah berubah; muat ulang data",
@@ -955,6 +980,10 @@ const postReversalTransaction = async (
   }
 
   const reversalBalance = currentBalance.minus(originalItem.qty);
+  // The PO, RM, and all current/future stock rows are locked above in the
+  // shared lock order. A concurrent writer therefore cannot create the same
+  // period row between the lookup and this upsert; P2002/P2025 are not
+  // reachable here, and the surrounding transaction rolls back any FK error.
   await tx.rMStock.upsert({
     where: { rm_stock_period_unique: {
       rm_id: originalItem.rm_id,
@@ -1012,6 +1041,9 @@ const postReversalTransaction = async (
   const reversalSlug = `receipt-${crypto.randomUUID()}`;
   const reversalItemSlug = `receipt-item-${crypto.randomUUID()}`;
 
+  // The locked original item proves the correction target and its referenced
+  // RM/warehouse exist; this create cannot reach P2003 without an invariant
+  // violation, so no catch would add a meaningful application mapping.
   const correctionMovement = await tx.stockMovement.create({
     data: {
       entity_type: "RM",
@@ -1028,6 +1060,8 @@ const postReversalTransaction = async (
     },
   });
 
+  // UUID slugs and the serialized document sequence make P2002 unreachable;
+  // the locked PO/warehouse preserve the FK invariants for this create.
   const reversalReceipt = await tx.purchaseReceipt.create({
     data: {
       slug: reversalSlug,
@@ -1046,6 +1080,16 @@ const postReversalTransaction = async (
     },
   });
 
+  await logActivityForTransaction(
+    tx,
+    actorEmail,
+    "UPDATE",
+    `Reversed purchase receipt line as ${reversalNumber} for PO ${lockedPo.slug}`,
+  );
+
+  // The reversal receipt, original item, and PO item were all created or
+  // locked in this transaction, so this FK-backed create has no reachable
+  // Prisma error branch to translate.
   await tx.purchaseReceiptItem.create({
     data: {
       slug: reversalItemSlug,
@@ -1133,7 +1177,11 @@ const postReversalTransaction = async (
     where: { id: reversalReceipt.id },
     include: receiptResponseInclude,
   });
-  return mapReceiptResponse(persistedReversal, reversalReceipt.po_version);
+  return {
+    data: mapReceiptResponse(persistedReversal, reversalReceipt.po_version),
+    created: true,
+    auditLogged: true,
+  };
 };
 
 export const reverseReceipt = async (
@@ -1142,6 +1190,16 @@ export const reverseReceipt = async (
   actorEmail: string,
   actor: RequestUser,
 ): Promise<ResponsePurchaseReceiptDTO> => {
+  const result = await reverseReceiptWithReplayInfo(receiptSlug, data, actorEmail, actor);
+  return result.data;
+};
+
+export const reverseReceiptWithReplayInfo = async (
+  receiptSlug: string,
+  data: ReverseReceiptInput,
+  actorEmail: string,
+  actor: RequestUser,
+): Promise<ReceiptPostResult> => {
   const reversalTarget = await prisma.purchaseReceiptItem.findFirst({
     where: {
       slug: data.receipt_item_slug,

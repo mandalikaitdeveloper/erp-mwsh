@@ -7,7 +7,16 @@ import {
   PurchaseReceiptType,
   SupplierCurrency,
   SupplierSource,
+  PurchaseOrderChargeTypeEnumSchema,
+  PurchaseOrderPaymentStatusEnumSchema,
+  PurchaseOrderPaymentTermStatusEnumSchema,
 } from "../../enums.js";
+const PurchaseOrderPaymentTermAuditSchema = z.object({
+  slug: z.string().nullable(), percent_of_total: z.number(), due_date: zDate,
+  amount: z.number().nonnegative(), amount_idr: z.number().nonnegative(),
+  status: PurchaseOrderPaymentTermStatusEnumSchema, paid_at: zDate.nullable(),
+  paid_by: z.string().nullable(), sort_order: z.number().int().nonnegative(),
+});
 export const PurchaseQuantitySchema = z
   .number()
   .finite()
@@ -42,6 +51,38 @@ export const PurchaseExchangeRateSchema = z
       Math.abs(value * 1_000_000 - Math.round(value * 1_000_000)) < 1e-6,
     "Maksimal 6 angka desimal",
   );
+
+export const PurchasePercentSchema = z
+  .number().finite().min(0.01, "Persentase minimal 0.01").max(100, "Persentase maksimal 100")
+  .refine((value) => Number.isInteger(Math.round(value * 100)), "Maksimal 2 angka di belakang koma");
+
+export const PurchaseOrderChargeInputSchema = z.object({
+  label: z.string().trim().min(1, "Label biaya wajib diisi").max(120),
+  charge_type: PurchaseOrderChargeTypeEnumSchema,
+  percent_value: PurchasePercentSchema.optional(),
+  fixed_amount: PurchaseNonnegativeDecimalSchema.optional(),
+}).superRefine((value, ctx) => {
+  if (value.charge_type === "PERCENT") {
+    if (value.percent_value === undefined) ctx.addIssue({ code: "custom", path: ["percent_value"], message: "Persentase wajib diisi" });
+    if (value.fixed_amount !== undefined) ctx.addIssue({ code: "custom", path: ["fixed_amount"], message: "Nominal tetap tidak boleh diisi untuk biaya persentase" });
+  } else {
+    if (value.fixed_amount === undefined || value.fixed_amount <= 0) ctx.addIssue({ code: "custom", path: ["fixed_amount"], message: "Nominal tetap wajib lebih dari 0" });
+    if (value.percent_value !== undefined) ctx.addIssue({ code: "custom", path: ["percent_value"], message: "Persentase tidak boleh diisi untuk biaya nominal tetap" });
+  }
+});
+
+export const PurchaseOrderPaymentTermInputSchema = z.object({
+  slug: z.string().trim().min(1).max(255).optional(),
+  percent_of_total: PurchasePercentSchema,
+  due_date: zDate,
+});
+const PurchaseOrderPaymentTermsInputArraySchema = z
+  .array(PurchaseOrderPaymentTermInputSchema)
+  .max(20, "Maksimal 20 termin pembayaran")
+  .superRefine((terms, ctx) => {
+    const totalBps = terms.reduce((sum, term) => sum + Math.round(term.percent_of_total * 100), 0);
+    if (terms.length > 0 && totalBps !== 10_000) ctx.addIssue({ code: "custom", message: "Total persentase termin pembayaran harus tepat 100%" });
+  });
 
 const PurchaseOrderItemInputSchema = z.object({
   item_slug: z.string().trim().min(1).max(255).optional(),
@@ -156,6 +197,8 @@ export const RequestPurchaseOrderSchema = z.object({
       });
     })
     .optional(),
+  charges: z.array(PurchaseOrderChargeInputSchema).max(20, "Maksimal 20 biaya tambahan").optional(),
+  payment_terms: PurchaseOrderPaymentTermsInputArraySchema.optional(),
 });
 export type RequestPurchaseOrderDTO = z.input<
   typeof RequestPurchaseOrderSchema
@@ -176,6 +219,7 @@ export const QueryPurchaseOrderSchema = z.object({
     .default("created_at")
     .optional(),
   sort_order: z.enum(["asc", "desc"]).default("desc").optional(),
+  payment_status: PurchaseOrderPaymentStatusEnumSchema.optional(),
 });
 export type QueryPurchaseOrderDTO = z.infer<typeof QueryPurchaseOrderSchema>;
 
@@ -204,6 +248,17 @@ export const ParamPurchaseOrderSchema = z.object({
   rm_slug: z.string().trim().min(1).max(255).optional(),
 });
 export type ParamPurchaseOrderDTO = z.infer<typeof ParamPurchaseOrderSchema>;
+
+export const ParamPurchaseOrderPaymentTermSchema = z.object({
+  slug: z.string().min(1),
+  term_slug: z.string().min(1),
+});
+export type ParamPurchaseOrderPaymentTermDTO = z.infer<typeof ParamPurchaseOrderPaymentTermSchema>;
+
+export const RequestPurchaseOrderPaymentTermPaySchema = z.object({
+  expected_version: z.number().int(),
+});
+export type RequestPurchaseOrderPaymentTermPayDTO = z.input<typeof RequestPurchaseOrderPaymentTermPaySchema>;
 
 const PurchaseOrderItemResponseSchema = z.object({
   slug: z.string(),
@@ -238,7 +293,19 @@ const PurchaseOrderItemResponseSchema = z.object({
     }),
   ),
 }).strict();
-const PurchaseOrderTimelineEntrySchema = z.discriminatedUnion("type", [
+export const PurchaseOrderChargeResponseSchema = z.object({
+  slug: z.string(), label: z.string(), charge_type: PurchaseOrderChargeTypeEnumSchema,
+  percent_value: z.number().nullable(), amount: z.number(), amount_idr: z.number(),
+}).strict();
+export type PurchaseOrderChargeResponseDTO = z.infer<typeof PurchaseOrderChargeResponseSchema>;
+
+export const PurchaseOrderPaymentTermResponseSchema = z.object({
+  slug: z.string(), percent_of_total: z.number(), due_date: zDate, amount: z.number(), amount_idr: z.number(),
+  status: PurchaseOrderPaymentTermStatusEnumSchema, paid_at: zDate.nullable(),
+}).strict();
+export type PurchaseOrderPaymentTermResponseDTO = z.infer<typeof PurchaseOrderPaymentTermResponseSchema>;
+
+export const PurchaseOrderTimelineEntrySchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("ORDERED"),
     reason: z.null(),
@@ -283,6 +350,16 @@ const PurchaseOrderTimelineEntrySchema = z.discriminatedUnion("type", [
       version: z.number().int().positive(),
       status: z.enum(PurchaseOrderStatus),
     }),
+  }),
+  z.object({
+    type: z.literal("PAYMENT_TERMS_AMENDED"), reason: z.string().min(1), actor: z.string(), created_at: zDate,
+    before: z.object({ version: z.number().int().positive(), term_count: z.number().int().nonnegative().optional(), terms: z.array(PurchaseOrderPaymentTermAuditSchema).optional() }),
+    after: z.object({ version: z.number().int().positive(), term_count: z.number().int().nonnegative().optional(), terms: z.array(PurchaseOrderPaymentTermAuditSchema).optional() }),
+  }),
+  z.object({
+    type: z.literal("PAYMENT_TERM_PAID"), reason: z.null(), actor: z.string(), created_at: zDate,
+    before: z.object({ version: z.number().int().positive() }),
+    after: z.object({ version: z.number().int().positive(), term_slug: z.string(), amount: z.number().nonnegative() }),
   }),
 ]);
 const PurchaseOrderReceiptSummarySchema = z.object({
@@ -333,6 +410,9 @@ export const ResponsePurchaseOrderSchema = z.object({
   notes: z.string().nullable(),
   total_amount: z.number().nonnegative(),
   total_amount_idr: z.number().nonnegative(),
+  subtotal_amount: z.number().nonnegative(),
+  subtotal_amount_idr: z.number().nonnegative(),
+  payment_status: PurchaseOrderPaymentStatusEnumSchema,
   ordered_by: z.string().nullable(),
   ordered_at: zDate.nullable(),
   cancelled_by: z.string().nullable(),
@@ -355,6 +435,8 @@ export const ResponsePurchaseOrderSchema = z.object({
   items: z.array(PurchaseOrderItemResponseSchema).optional(),
   receipts: z.array(PurchaseOrderReceiptSummarySchema).optional(),
   timeline: z.array(PurchaseOrderTimelineEntrySchema).optional(),
+  charges: z.array(PurchaseOrderChargeResponseSchema).optional(),
+  payment_terms: z.array(PurchaseOrderPaymentTermResponseSchema).optional(),
 });
 export type ResponsePurchaseOrderDTO = z.infer<
   typeof ResponsePurchaseOrderSchema

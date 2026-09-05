@@ -1,4 +1,7 @@
 
+Communication rules (reply style) and CodeGraph guidance live in root
+`CLAUDE.md` — they apply here too and are not repeated in this file.
+
 ## Execution Mode: Parallel by Default
 
 When executing any multi-task plan (superpowers `executing-plans`, `subagent-driven-development`, or ad-hoc TaskCreate batches), **default to parallel dispatch**. Spawn independent tasks as concurrent subagents via a single message with multiple `Agent` tool calls.

@@ -4,8 +4,10 @@ import { ApiClientError } from "@/lib/api";
 import type {
     QueryPurchaseOrderDTO,
     RequestPurchaseOrderDTO,
+    RequestPurchaseOrderPaymentTermPayDTO,
     ResponsePurchaseOrderDTO,
 } from "@erp/shared/purchase/po/po.schema";
+import type { PurchaseOrderPaymentStatusDTO } from "@erp/shared/enums";
 import type { ResponsePurchaseOrderOpenByRmDTO } from "@erp/shared/purchase/po/open-by-rm.schema";
 import type { QueryPurchaseOrderOpenLinesDTO } from "@erp/shared/purchase/po/open-lines.schema";
 import { poQueries, purchasePoKeys } from "./po.queries";
@@ -104,7 +106,9 @@ type PurchaseOrderTableStateBase = {
         supplierSlug?: string | null;
         poMonth?: number | null;
         poYear?: number | null;
+        paymentStatus?: PurchaseOrderPaymentStatusDTO | null;
     }) => void;
+    paymentStatus: PurchaseOrderPaymentStatusDTO | undefined;
     page: number;
     setPage: (page: number) => void;
     take: number;
@@ -184,6 +188,7 @@ export function usePurchaseOrderTableState(params: PurchaseOrderTableStateParams
         setSupplierSlug: useCallback((slug) => patch({ supplier_slug: slug ?? undefined }), [patch]),
         poMonth,
         poYear,
+        paymentStatus: params.mode === "draft" && "payment_status" in searchValues ? searchValues.payment_status : undefined,
         period: poMonth !== undefined && poYear !== undefined ? { month: poMonth, year: poYear } : undefined,
         setPoPeriod: useCallback((month, year) => patch({ po_month: month ?? undefined, po_year: year ?? undefined }), [patch]),
         applyFilters: useCallback(
@@ -192,6 +197,7 @@ export function usePurchaseOrderTableState(params: PurchaseOrderTableStateParams
                     supplier_slug: next.supplierSlug ?? undefined,
                     po_month: next.poMonth ?? undefined,
                     po_year: next.poYear ?? undefined,
+                    payment_status: next.paymentStatus ?? undefined,
                 }),
             [patch],
         ),
@@ -263,12 +269,16 @@ export function useFormPurchaseOrder() {
             }
         },
     });
+    const updateFinancials = useMutation<ResponsePurchaseOrderDTO, ApiClientError, { slug: string; body: Pick<RequestPurchaseOrderDTO, "expected_version" | "charges" | "payment_terms"> }>({
+        mutationFn: ({ slug, body }) => poService.updateDraftFinancials(slug, body),
+        onSuccess: (_data, { slug }) => { void queryClient.invalidateQueries({ queryKey: purchasePoKeys.detail(slug) }); void invalidate(); },
+    });
     const remove = useMutation<DeleteDraftResult, ApiClientError, { slug: string; expected_version: number }>({
         mutationFn: ({ slug, expected_version }) => poService.deleteDraft(slug, { expected_version }),
         onSuccess: () => void invalidate(),
     });
 
-    return { create, replace, remove };
+    return { create, replace, updateFinancials, remove };
 }
 
 /** Lifecycle actions: order, amend, cancel. */
@@ -314,6 +324,21 @@ export function useActionPurchaseOrder() {
     });
 
     return { order, amend, cancel, refreshAfterConflict };
+}
+
+export function useActionPurchaseOrderPayTerm() {
+    const queryClient = useQueryClient();
+    const invalidate = useCallback(() => invalidatePurchaseAndForecast(queryClient), [queryClient]);
+    const refreshAfterConflict = useCallback(async (slug: string): Promise<ResponsePurchaseOrderDTO> => {
+        await queryClient.invalidateQueries({ queryKey: purchasePoKeys.detail(slug) });
+        return queryClient.fetchQuery(poQueries.detail(slug));
+    }, [queryClient]);
+    const payTerm = useMutation<ResponsePurchaseOrderDTO, ApiClientError, { slug: string; termSlug: string; body: RequestPurchaseOrderPaymentTermPayDTO }>({
+        mutationFn: ({ slug, termSlug, body }) => poService.payPurchaseOrderPaymentTerm(slug, termSlug, body),
+        onSuccess: (_data, { slug }) => { void queryClient.invalidateQueries({ queryKey: purchasePoKeys.detail(slug) }); void invalidate(); },
+        onError: (error, { slug }) => { if (error.status === 409) void refreshAfterConflict(slug).catch(() => undefined); },
+    });
+    return { payTerm, refreshAfterConflict };
 }
 
 export type PurchaseOrderReadData =

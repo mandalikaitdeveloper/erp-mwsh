@@ -1,0 +1,146 @@
+import { zodResolver } from "@hookform/resolvers/zod";
+import { Calculator, CalendarClock, Plus, Trash2 } from "lucide-react";
+import { useMemo } from "react";
+import { useFieldArray, useForm, useFormContext, useWatch, type FieldErrors, type SubmitErrorHandler } from "react-hook-form";
+import { useSetAtom } from "jotai";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { DatePickerForm } from "@/components/ui/form/date-picker";
+import { Form } from "@/components/ui/form/main";
+import { InputForm } from "@/components/ui/form/input";
+import { SelectForm } from "@/components/ui/form/select";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { ApiClientError } from "@/lib/api";
+import { handleApiFormError } from "@/lib/utils/error";
+import { formatCurrencyAmount } from "@/lib/utils";
+import { notificationAtom } from "@/shared/store";
+import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+import { useFormPurchaseOrder } from "../../use.po";
+import {
+    PurchaseOrderChargesFormSchema,
+    PurchaseOrderPaymentTermsFormSchema,
+    type PurchaseOrderChargesFormOutput,
+    type PurchaseOrderChargesFormValues,
+    type PurchaseOrderPaymentTermsFormOutput,
+    type PurchaseOrderPaymentTermsFormValues,
+} from "./po.form.schema";
+import { buildDefaultValues, defaultCharge, defaultPaymentTerm } from "./po-editor-defaults";
+
+type SubformMode = "charges" | "payment_terms";
+type Currency = ResponsePurchaseOrderDTO["currency"];
+
+const numeric = (value: unknown): number => Number.isFinite(Number(value ?? "")) ? Number(value) : 0;
+
+const toChargesPayload = (values: PurchaseOrderChargesFormOutput) => values.charges.map((charge) => ({
+    label: charge.label,
+    charge_type: charge.charge_type,
+    ...(charge.charge_type === "PERCENT"
+        ? { percent_value: Number(charge.percent_value ?? 0) }
+        : { fixed_amount: Number(charge.fixed_amount ?? 0) }),
+}));
+
+const toPaymentTermsPayload = (values: PurchaseOrderPaymentTermsFormOutput) => values.payment_terms.map(({ slug: _slug, ...term }) => ({
+    ...term,
+    percent_of_total: Number(term.percent_of_total),
+}));
+
+function ChargesFields({ currency, subtotal, errors }: { currency: Currency; subtotal: number; errors: FieldErrors<PurchaseOrderChargesFormValues> }) {
+    const { control, setValue } = useFormContext<PurchaseOrderChargesFormValues>();
+    const { fields, append, remove } = useFieldArray({ control, name: "charges" });
+    const charges = useWatch({ control, name: "charges" }) ?? [];
+    return <div className="flex flex-col gap-3">
+        {fields.map((field, index) => {
+            const row = charges[index];
+            const valueName = row?.charge_type === "FIXED" ? "fixed_amount" : "percent_value";
+            const amount = row?.charge_type === "FIXED" ? numeric(row.fixed_amount) : subtotal * numeric(row?.percent_value) / 100;
+            return <Card key={field.id} className="rounded-md border-border shadow-none"><CardContent className="grid gap-3 p-4 sm:grid-cols-[minmax(0,1fr)_140px_120px_auto] sm:items-end">
+                <InputForm name={`charges.${index}.label`} control={control} label="Label biaya" error={errors.charges?.[index]?.label} />
+                <SelectForm name={`charges.${index}.charge_type`} control={control} label="Tipe biaya" error={errors.charges?.[index]?.charge_type} options={[{ value: "PERCENT", label: "Persentase" }, { value: "FIXED", label: "Nominal" }]} onValueChange={(type) => { setValue(`charges.${index}.percent_value`, type === "PERCENT" ? row?.percent_value ?? "" : ""); setValue(`charges.${index}.fixed_amount`, type === "FIXED" ? row?.fixed_amount ?? "" : ""); }} />
+                <InputForm name={`charges.${index}.${valueName}`} control={control} label={row?.charge_type === "FIXED" ? "Nominal" : "Persentase"} error={errors.charges?.[index]?.[valueName]} inputMode="decimal" />
+                <div className="flex items-center justify-between gap-2 sm:justify-end"><span className="text-xs font-black tabular-nums">{formatCurrencyAmount(amount, currency)}</span><Button type="button" variant="ghost" size="icon" aria-label={`Hapus biaya ${index + 1}`} onClick={() => remove(index)}><Trash2 className="size-4" /></Button></div>
+            </CardContent></Card>;
+        })}
+        <Button type="button" variant="outline" className="w-fit" onClick={() => append(defaultCharge())}><Plus className="mr-1.5 size-4" />Tambah Biaya</Button>
+    </div>;
+}
+
+function TermsFields({ currency, grandTotal, errors }: { currency: Currency; grandTotal: number; errors: FieldErrors<PurchaseOrderPaymentTermsFormValues> }) {
+    const { control } = useFormContext<PurchaseOrderPaymentTermsFormValues>();
+    const { fields, append, remove } = useFieldArray({ control, name: "payment_terms" });
+    const terms = useWatch({ control, name: "payment_terms" }) ?? [];
+    return <div className="flex flex-col gap-3">
+        {fields.map((field, index) => <Card key={field.id} className="rounded-md border-border shadow-none"><CardContent className="grid gap-3 p-4 sm:grid-cols-[120px_minmax(0,1fr)_auto] sm:items-end">
+            <InputForm name={`payment_terms.${index}.percent_of_total`} control={control} label="Persentase" error={errors.payment_terms?.[index]?.percent_of_total} inputMode="decimal" />
+            <DatePickerForm name={`payment_terms.${index}.due_date`} control={control} label={`Jatuh tempo termin ${index + 1}`} error={errors.payment_terms?.[index]?.due_date} placeholder="Pilih tanggal" />
+            <div className="flex items-center justify-between gap-2 sm:justify-end"><span className="text-xs font-black tabular-nums">{formatCurrencyAmount(grandTotal * numeric(terms[index]?.percent_of_total) / 100, currency)}</span><Button type="button" variant="ghost" size="icon" aria-label={`Hapus termin ${index + 1}`} onClick={() => remove(index)}><Trash2 className="size-4" /></Button></div>
+        </CardContent></Card>)}
+        {errors.payment_terms?.message && <p className="text-xs font-bold text-destructive">{String(errors.payment_terms.message)}</p>}
+        <Button type="button" variant="outline" className="w-fit" onClick={() => append(defaultPaymentTerm())}><Plus className="mr-1.5 size-4" />Tambah Termin</Button>
+    </div>;
+}
+
+function ChargesDrawerForm({ po, subtotal, currency, onOpenChange }: { po: ResponsePurchaseOrderDTO; subtotal: number; currency: Currency; onOpenChange: (open: boolean) => void }) {
+    const { updateFinancials } = useFormPurchaseOrder();
+    const setNotification = useSetAtom(notificationAtom);
+    const defaults = useMemo(() => ({ charges: buildDefaultValues(po).charges ?? [] }), [po]);
+    const form = useForm<PurchaseOrderChargesFormValues, undefined, PurchaseOrderChargesFormOutput>({ resolver: zodResolver(PurchaseOrderChargesFormSchema), defaultValues: defaults });
+    const onInvalid: SubmitErrorHandler<PurchaseOrderChargesFormValues> = (errors) => {
+        const chargeErrors = Array.isArray(errors.charges) ? errors.charges : [];
+        const firstError = chargeErrors.find((charge) => charge && Object.keys(charge).length > 0);
+        const message = firstError?.label?.message
+            ?? firstError?.charge_type?.message
+            ?? firstError?.percent_value?.message
+            ?? firstError?.fixed_amount?.message
+            ?? "Periksa kembali data biaya sebelum menyimpan.";
+        const visibleMessage = String(message);
+        form.setError("root.serverError", { type: "validation", message: visibleMessage });
+    };
+    const onSubmit = async (values: PurchaseOrderChargesFormOutput) => {
+        try {
+            await updateFinancials.mutateAsync({ slug: po.slug, body: { expected_version: po.version, charges: toChargesPayload(values) } });
+            setNotification({ title: "Purchase Order", message: "Biaya berhasil disimpan" });
+            onOpenChange(false);
+        } catch (error) {
+            if (!handleApiFormError(error, form.setError)) {
+                const message = error instanceof ApiClientError ? error.message : "Gagal menyimpan biaya";
+                form.setError("root.serverError", { type: "server", message });
+            }
+        }
+    };
+    return <Form methods={form} onSubmit={form.handleSubmit(onSubmit, onInvalid)} className="flex flex-col gap-5 p-4 md:p-6">{form.formState.errors.root?.serverError?.message && <p role="alert" className="rounded-md border border-destructive/25 bg-destructive/10 px-3 py-2 text-xs font-semibold text-destructive">{form.formState.errors.root.serverError.message}</p>}<ChargesFields currency={currency} subtotal={subtotal} errors={form.formState.errors} /><div className="flex justify-end"><Button type="submit" className="bg-success text-success-foreground hover:bg-success/90" disabled={updateFinancials.isPending}>{updateFinancials.isPending ? "Menyimpan..." : "Simpan Biaya"}</Button></div></Form>;
+}
+
+function TermsDrawerForm({ po, grandTotal, currency, onOpenChange }: { po: ResponsePurchaseOrderDTO; grandTotal: number; currency: Currency; onOpenChange: (open: boolean) => void }) {
+    const { updateFinancials } = useFormPurchaseOrder();
+    const setNotification = useSetAtom(notificationAtom);
+    const defaults = useMemo(() => ({ payment_terms: buildDefaultValues(po).payment_terms ?? [] }), [po]);
+    const form = useForm<PurchaseOrderPaymentTermsFormValues, undefined, PurchaseOrderPaymentTermsFormOutput>({ resolver: zodResolver(PurchaseOrderPaymentTermsFormSchema), defaultValues: defaults });
+    const onInvalid: SubmitErrorHandler<PurchaseOrderPaymentTermsFormValues> = (errors) => {
+        const termErrors = Array.isArray(errors.payment_terms) ? errors.payment_terms : [];
+        const firstError = termErrors.find((term) => term && Object.keys(term).length > 0);
+        const message = firstError?.percent_of_total?.message
+            ?? firstError?.due_date?.message
+            ?? errors.payment_terms?.message
+            ?? "Periksa kembali data termin sebelum menyimpan.";
+        const visibleMessage = String(message);
+        form.setError("root.serverError", { type: "validation", message: visibleMessage });
+    };
+    const onSubmit = async (values: PurchaseOrderPaymentTermsFormOutput) => {
+        try {
+            await updateFinancials.mutateAsync({ slug: po.slug, body: { expected_version: po.version, payment_terms: toPaymentTermsPayload(values) } });
+            setNotification({ title: "Purchase Order", message: "Termin berhasil disimpan" });
+            onOpenChange(false);
+        } catch (error) {
+            if (!handleApiFormError(error, form.setError)) {
+                const message = error instanceof ApiClientError ? error.message : "Gagal menyimpan termin";
+                form.setError("root.serverError", { type: "server", message });
+            }
+        }
+    };
+    return <Form methods={form} onSubmit={form.handleSubmit(onSubmit, onInvalid)} className="flex flex-col gap-5 p-4 md:p-6">{form.formState.errors.root?.serverError?.message && <p role="alert" className="rounded-md border border-destructive/25 bg-destructive/10 px-3 py-2 text-xs font-semibold text-destructive">{form.formState.errors.root.serverError.message}</p>}<TermsFields currency={currency} grandTotal={grandTotal} errors={form.formState.errors} /><div className="flex justify-end"><Button type="submit" className="bg-success text-success-foreground hover:bg-success/90" disabled={updateFinancials.isPending}>{updateFinancials.isPending ? "Menyimpan..." : "Simpan Termin"}</Button></div></Form>;
+}
+
+export function PurchaseOrderSubformDrawer({ po, mode, open, onOpenChange }: { po: ResponsePurchaseOrderDTO; mode: SubformMode; open: boolean; onOpenChange: (open: boolean) => void }) {
+    const title = mode === "charges" ? "Kelola Biaya Tambahan" : "Kelola Termin Pembayaran";
+    return <Sheet open={open} onOpenChange={onOpenChange}><SheetContent className="w-full overflow-y-auto border-border p-0 sm:max-w-2xl"><SheetHeader className="border-b border-border p-4 pr-12 md:p-6 md:pr-12"><div className="flex items-start gap-3"><div className="rounded-md bg-primary/10 p-2.5">{mode === "charges" ? <Calculator className="size-5 text-primary" aria-hidden /> : <CalendarClock className="size-5 text-primary" aria-hidden />}</div><div><SheetTitle className="text-base font-bold text-foreground">{title}</SheetTitle><SheetDescription className="text-[11px] text-muted-foreground">{po.po_number ?? `Draft ${po.slug}`} · {po.supplier.name}</SheetDescription></div></div></SheetHeader>{mode === "charges" ? <ChargesDrawerForm po={po} subtotal={numeric(po.subtotal_amount)} currency={po.currency} onOpenChange={onOpenChange} /> : <TermsDrawerForm po={po} grandTotal={numeric(po.total_amount)} currency={po.currency} onOpenChange={onOpenChange} />}</SheetContent></Sheet>;
+}

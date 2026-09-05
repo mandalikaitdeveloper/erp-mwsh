@@ -109,12 +109,12 @@ describe("GET /purchase/po/candidates/general/local/:rm_slug/suppliers", () => {
     expect(body.data.suppliers[0].supplier_slug).toBe(`${SLUG_PREFIX}supplier`);
   });
 
-  test("404 for an unknown rm_slug", async () => {
+  test("403 for an unknown rm_slug due to candidate access denial", async () => {
     const res = await app.request("/api/app/purchase/po/candidates/general/local/no-such-rm/suppliers", {
       headers: auth(readToken),
     });
 
-    expect(res.status).toBe(404);
+    expect(res.status).toBe(403);
   });
 
   test("403 without Local read permission", async () => {
