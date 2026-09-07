@@ -2312,6 +2312,7 @@ export const payPurchaseOrderPaymentTerm = async (
     await prisma.$transaction(async (tx) => {
         const po = await lockPurchaseOrder(tx, slug);
         assertPurchaseOrderPermission(actor, supplierFromLockedPo(po), "pay");
+        if (po.status === "DRAFT") throw new ValidationError("Purchase Order DRAFT belum dapat dibayar");
         if (po.version !== body.expected_version) throw new ConflictError("Purchase Order telah berubah; muat ulang data terbaru", "STALE_PURCHASE_ORDER_VERSION");
         const term = await lockPurchaseOrderPaymentTerm(tx, po.id, termSlug);
         if (!term) throw new NotFoundError("Termin pembayaran tidak ditemukan");

@@ -21,6 +21,7 @@ let readToken: string;
 let createToken: string;
 let deleteToken: string;
 let orderToken: string;
+let payToken: string;
 let createOrderToken: string;
 let fragranceCreateToken: string;
 let bothCreateToken: string;
@@ -144,6 +145,7 @@ beforeAll(async () => {
     createToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:local:read", "purchase:po:local:write"], is_system: false, email: ACTOR });
     deleteToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:local:read", "purchase:po:local:delete"], is_system: false, email: ACTOR });
     orderToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:local:read", "purchase:po:local:order"], is_system: false, email: ACTOR });
+    payToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:local:read", "purchase:po:local:pay"], is_system: false, email: ACTOR });
     createOrderToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:local:read", "purchase:po:local:write", "purchase:po:local:order"], is_system: false, email: ACTOR });
     fragranceCreateToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:fragrance:read", "purchase:po:fragrance:write"], is_system: false, email: ACTOR });
     bothCreateToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:local:read", "purchase:po:local:write", "purchase:po:fragrance:read", "purchase:po:fragrance:write"], is_system: false, email: ACTOR });
@@ -578,6 +580,30 @@ describe("purchase PO HTTP lifecycle", () => {
         expect(after).toEqual(before);
         expect(await prisma.purchaseOrderChange.count({ where: { po_id: before.id } })).toBe(beforeChangeCount);
         expect(await prisma.loggingActivity.count({ where: { email: ACTOR } })).toBe(activityCountBefore);
+    });
+
+    test("payment on a DRAFT returns 422 before version or term lookup", async () => {
+        const draft = await createDraft();
+        const before = await prisma.purchaseOrder.findUniqueOrThrow({
+            where: { slug: draft.slug },
+            include: { payment_terms: true, changes: true },
+        });
+
+        for (const expected_version of [draft.version, draft.version + 99]) {
+            const res = await app.request(`/api/app/purchase/po/${draft.slug}/payment-terms/missing-term/pay`, {
+                method: "PATCH",
+                headers: json(payToken),
+                body: JSON.stringify({ expected_version }),
+            });
+            expect(res.status).toBe(422);
+            expect(await res.json()).toMatchObject({ message: "Purchase Order DRAFT belum dapat dibayar" });
+        }
+
+        const after = await prisma.purchaseOrder.findUniqueOrThrow({
+            where: { slug: draft.slug },
+            include: { payment_terms: true, changes: true },
+        });
+        expect(after).toEqual(before);
     });
 });
 

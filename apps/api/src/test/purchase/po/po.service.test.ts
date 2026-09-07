@@ -1710,7 +1710,7 @@ describe("Purchase Order draft lifecycle", () => {
             .rejects.toMatchObject({ statusCode: 404 });
     });
 
-    test("maps a missing payment term to the service not-found error before update", async () => {
+    test("rejects payment on a DRAFT before checking whether the term exists", async () => {
         const created = await createDraft({
             supplier_slug: "po-svc-supplier",
             po_date: inMonth(0, 11),
@@ -1722,7 +1722,29 @@ describe("Purchase Order draft lifecycle", () => {
             "po-svc-missing-term",
             { expected_version: created.version },
             ACTOR,
-        )).rejects.toMatchObject({ statusCode: 404 });
+        )).rejects.toMatchObject({ statusCode: 422, message: "Purchase Order DRAFT belum dapat dibayar" });
+    });
+
+    test.each([
+        { name: "the current version and a missing term", expected_version: 1, termSlug: "po-svc-missing-term" },
+        { name: "a stale version and a missing term", expected_version: 99, termSlug: "po-svc-missing-term" },
+    ])("rejects payment on a DRAFT before %s lookup or mutation", async ({ expected_version, termSlug }) => {
+        const created = await createDraft({
+            supplier_slug: "po-svc-supplier",
+            po_date: inMonth(0, 11),
+            items: [{ rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 40, unit_price: 1000, allocations: [] }],
+        }, ACTOR);
+        const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: created.slug }, select: { id: true } });
+        const before = await snapshotPurchaseOrder(po.id);
+
+        await expect(payPurchaseOrderPaymentTerm(
+            created.slug,
+            termSlug,
+            { expected_version },
+            ACTOR,
+        )).rejects.toMatchObject({ statusCode: 422, message: "Purchase Order DRAFT belum dapat dibayar" });
+
+        expect(await snapshotPurchaseOrder(po.id)).toEqual(before);
     });
 });
 
