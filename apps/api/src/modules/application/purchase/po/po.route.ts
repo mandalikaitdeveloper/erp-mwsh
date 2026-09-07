@@ -24,9 +24,7 @@ import {
 import receiptRoute from "./receipt/receipt.route.js";
 import openByRmRoute from "./open-by-rm/open-by-rm.route.js";
 import openLinesRoute from "./open-lines/open-lines.route.js";
-import fragranceCandidatesRoute from "./candidates/fragrance/fragrance.route.js";
-import generalLocalCandidatesRoute from "./candidates/general-local/general-local.route.js";
-import generalImportCandidatesRoute from "./candidates/general-import/general-import.route.js";
+import candidatesRoute from "./candidates/candidates.route.js";
 import type { RequestUser } from "../../../../types/index.js";
 import { requireAnyPerm } from "../../../../middleware/permission.js";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
@@ -97,9 +95,7 @@ const cancelSchema = RequestPurchaseOrderSchema.pick({
 poRoute.get("/", requireAnyPerm(...readPermissions), validate("query", QueryPurchaseOrderSchema, 400), listHandler);
 poRoute.get("/supplier-options", requireAnyPerm(...writePermissions), validate("query", QueryPurchaseOrderSupplierOptionSchema, 400), listSupplierOptionsHandler);
 poRoute.route("/", receiptRoute);
-poRoute.route("/candidates/fragrance", fragranceCandidatesRoute);
-poRoute.route("/candidates/general/local", generalLocalCandidatesRoute);
-poRoute.route("/candidates/general/import", generalImportCandidatesRoute);
+poRoute.route("/candidates", candidatesRoute);
 // Explicit 404: without this, "/candidates" falls through to GET "/:slug" below,
 // which requires PO-read permission and leaks a 403 instead of a clean 404.
 poRoute.get("/candidates", (c) => c.notFound());

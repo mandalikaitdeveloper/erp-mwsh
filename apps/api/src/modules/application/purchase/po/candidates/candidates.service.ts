@@ -11,10 +11,40 @@ import type {
 import { ResponsePurchaseRmCandidateBucketSchema } from "./candidates.schema.js";
 import * as poService from "../po.service.js";
 import type { RequestUser } from "../../../../../types/index.js";
+import { listSuppliersForRmWithClient } from "../suppliers/suppliers.service.js";
+import type { ResponsePurchaseRmSupplierCompareDTO } from "../suppliers/suppliers.schema.js";
 
 const MAX_CANDIDATES = 500; // ponytail: fixed capacity; add pagination when a single bucket can exceed one selection view.
 const DRAFT_LOCK_NAMESPACE = "purchase:po:candidate-draft";
 const forbiddenMessage = "Candidate access is not permitted";
+
+type CandidateCategory = "FRAGRANCE" | "LOCAL" | "IMPORT";
+
+const supplierWhereFor = (category: CandidateCategory): { is_fragrance: boolean; source?: "LOCAL" | "IMPORT" } => {
+  switch (category) {
+    case "FRAGRANCE": return { is_fragrance: true };
+    case "LOCAL": return { is_fragrance: false, source: "LOCAL" };
+    case "IMPORT": return { is_fragrance: false, source: "IMPORT" };
+  }
+};
+
+export const listCandidates = (category: CandidateCategory, query: QueryPurchaseRmCandidateDTO) =>
+  listCandidatesForSupplierWhere(query, supplierWhereFor(category));
+
+export const listSuppliers = (category: CandidateCategory, rmSlug: string): Promise<ResponsePurchaseRmSupplierCompareDTO> =>
+  prisma.$transaction(async (tx) => {
+    const supplierWhere = supplierWhereFor(category);
+    await assertCandidateScope(tx, rmSlug, supplierWhere);
+    return listSuppliersForRmWithClient(tx, rmSlug, supplierWhere);
+  });
+
+export const addToDraft = (
+  category: CandidateCategory,
+  rmSlug: string,
+  body: RequestPurchaseRmCandidateDraftActionDTO,
+  actor: RequestUser,
+  actorEmail: string,
+): Promise<ResponsePurchaseOrderDTO> => addCandidateToDraft(rmSlug, body, actorEmail, actor, supplierWhereFor(category));
 
 export const listCandidatesForSupplierWhere = async (
   query: QueryPurchaseRmCandidateDTO,
