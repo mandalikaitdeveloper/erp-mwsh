@@ -86,7 +86,7 @@ Karena `@erp/shared` adalah dependency `apps/web` dan gate root/Turbo membangun 
 
 - Modify: `po.schema.ts`, `po.service.ts`, `po.controller.ts`, `po.route.ts`.
 - Create consolidated: `candidates/candidates.schema.ts`, `.service.ts`, `.controller.ts`, `.route.ts`.
-- Delete after merge: category candidate folders, `candidates.bucket.service.ts`, `candidate-draft.service.ts`, dan `suppliers/`.
+- Delete after merge: category candidate folders, `candidates.bucket.service.ts`, dan `candidate-draft.service.ts`. Pertahankan `suppliers/suppliers.service.ts` sebagai owner reusable untuk supplier comparison.
 - Delete Open implementation: seluruh `open-lines/` dan `open-by-rm/`.
 
 ### Tests
@@ -101,7 +101,7 @@ Karena `@erp/shared` adalah dependency `apps/web` dan gate root/Turbo membangun 
 
 `Task 1 → Task 2 → (Task 3, Task 4, Task 5 dapat dikerjakan berurutan karena menyentuh po.service.ts) → Task 6 → Task 7 → Task 8 → Task 9 → Task 10 → Task 11 → Task 12`.
 
-Task 3–5 secara domain independen tetapi **jangan diparalelkan** karena semuanya mengubah `po.service.ts`/test fixture yang sama. Task dokumentasi dapat disiapkan setelah behavior final tetapi commit sesudah test behavior agar referensi sesuai source akhir.
+Task 3–6 secara domain independen tetapi **jangan diparalelkan** karena semuanya mengubah `po.service.ts`/test fixture yang sama. Task dokumentasi dapat disiapkan setelah behavior final tetapi commit sesudah test behavior agar referensi sesuai source akhir.
 
 ### TASK 1: Relokasi helper PO dan konsolidasi kontrak candidate secara kompatibel
 **REQUIRED SKILL:** `backend-schema-dto`, `backend-type-safety`, `backend-testing`
@@ -127,14 +127,24 @@ Task 3–5 secara domain independen tetapi **jangan diparalelkan** karena semuan
 Tambahkan ke `po.schema.test.ts` assertion presisi yang membedakan bug lama:
 
 ```ts
-import { PurchasePercentSchema } from "./po.schema.js";
+import { PurchaseOrderChargeInputSchema, PurchaseOrderPaymentTermInputSchema } from "./po.schema.js";
 
-test.each([0.01, 33.33, 100])("PurchasePercentSchema menerima %p", (value) => {
-  expect(PurchasePercentSchema.safeParse(value).success).toBe(true);
+test.each([0.01, 33.33, 100])("public PO percentage consumers menerima %p", (value) => {
+  expect(PurchaseOrderChargeInputSchema.safeParse({
+    label: "Diskon", charge_type: "PERCENT", percent_value: value,
+  }).success).toBe(true);
+  expect(PurchaseOrderPaymentTermInputSchema.safeParse({
+    percent_of_total: value, due_date: "2026-09-30T00:00:00.000Z",
+  }).success).toBe(true);
 });
 
-test.each([0.001, 33.333, 99.999])("PurchasePercentSchema menolak %p", (value) => {
-  expect(PurchasePercentSchema.safeParse(value).success).toBe(false);
+test.each([0.001, 33.333, 99.999])("public PO percentage consumers menolak %p", (value) => {
+  expect(PurchaseOrderChargeInputSchema.safeParse({
+    label: "Diskon", charge_type: "PERCENT", percent_value: value,
+  }).success).toBe(false);
+  expect(PurchaseOrderPaymentTermInputSchema.safeParse({
+    percent_of_total: value, due_date: "2026-09-30T00:00:00.000Z",
+  }).success).toBe(false);
 });
 ```
 
@@ -181,11 +191,11 @@ Run:
 bun test packages/shared/src/purchase/po/po.schema.test.ts packages/shared/src/purchase/po/candidates/candidates.schema.test.ts
 ```
 
-Expected: FAIL karena `PurchasePercentSchema` belum diekspor dari `po.schema.ts` dan canonical `candidates/candidates.schema.ts` belum ada.
+Expected: FAIL karena precision implementation publik yang mengonsumsi persen masih menerima nilai tiga desimal dan canonical `candidates/candidates.schema.ts` belum ada.
 
 - [ ] **Step 3: Pindahkan helper numerik ke PO schema dengan precision fix**
 
-Di `po.schema.ts`, hapus import `./po.helpers.js` dan definisikan/export helper sebelum consumer:
+Di `po.schema.ts`, hapus import `./po.helpers.js` dan definisikan helper private sebelum consumer:
 
 ```ts
 const hasPrecision = (scale: number) => (value: number): boolean =>
@@ -195,9 +205,11 @@ export const PurchaseQuantitySchema = z.number().finite().min(0.01).max(1_000_00
   .refine(hasPrecision(100), "Maksimal 2 angka desimal");
 export const PurchaseExchangeRateSchema = z.number().finite().min(0.000001).max(1_000_000)
   .refine(hasPrecision(1_000_000), "Maksimal 6 angka desimal");
-export const PurchasePercentSchema = z.number().finite().min(0.01).max(100)
+const PurchasePercentSchema = z.number().finite().min(0.01).max(100)
   .refine(hasPrecision(100), "Maksimal 2 angka desimal");
 ```
+
+`PurchasePercentSchema` tetap private; hanya `PurchaseOrderChargeInputSchema` dan `PurchaseOrderPaymentTermInputSchema` yang menjadi public consumers melalui field schema masing-masing. `PurchaseQuantitySchema` dan `PurchaseExchangeRateSchema` boleh tetap diekspor karena dipakai oleh receipt/candidate contract lintas file. Jangan mengekspor `PurchasePercentSchema` atau membuat public percent helper baru.
 
 Ubah receipt import menjadi:
 
@@ -264,22 +276,23 @@ git commit -m "refactor(purchase): consolidate PO candidate contracts"
 - Delete: `apps/api/src/modules/application/purchase/po/candidates/fragrance/fragrance.schema.ts`
 - Delete: `apps/api/src/modules/application/purchase/po/candidates/general-local/general-local.schema.ts`
 - Delete: `apps/api/src/modules/application/purchase/po/candidates/general-import/general-import.schema.ts`
-- Delete: `apps/api/src/modules/application/purchase/po/suppliers/suppliers.schema.ts`
+- Keep: `apps/api/src/modules/application/purchase/po/suppliers/suppliers.schema.ts` sebagai re-export boundary reusable supplier comparison selama frontend compatibility path masih dibutuhkan
 - Test: `apps/api/src/test/arch/purchase-po-contract-boundary.test.ts`
 
 - [ ] **Step 1: Tulis failing architecture test untuk canonical boundary**
 
-Test membaca source files dengan `Bun.file` dan memastikan hanya dua backend schema canonical yang tersisa:
+Test membaca source files dengan `Bun.file` dan memastikan backend memakai tiga boundary schema yang sesuai tanggung jawab: PO, candidate, dan reusable supplier comparison:
 
 ```ts
 test("purchase PO backend memakai canonical shared schema tanpa category barrels", async () => {
   const candidate = await Bun.file("src/modules/application/purchase/po/candidates/candidates.schema.ts").text();
   expect(candidate.trim()).toBe('export * from "@erp/shared/purchase/po/candidates/candidates.schema";');
+  expect((await Bun.file("src/modules/application/purchase/po/suppliers/suppliers.schema.ts").text()).trim())
+    .toBe('export * from "@erp/shared/purchase/po/suppliers.schema";');
   for (const path of [
     "src/modules/application/purchase/po/candidates/fragrance/fragrance.schema.ts",
     "src/modules/application/purchase/po/candidates/general-local/general-local.schema.ts",
     "src/modules/application/purchase/po/candidates/general-import/general-import.schema.ts",
-    "src/modules/application/purchase/po/suppliers/suppliers.schema.ts",
   ]) expect(await Bun.file(path).exists()).toBe(false);
 });
 ```
@@ -308,7 +321,7 @@ Pastikan `po.schema.ts` tetap hanya:
 export * from "@erp/shared/purchase/po/po.schema";
 ```
 
-Semua candidate backend sementara mengimpor query/param/request/response dari `../candidates.schema.js` atau `./candidates.schema.js` sesuai lokasi; lalu hapus empat barrel backend lama.
+Semua candidate backend sementara mengimpor query/param/request/response dari `../candidates.schema.js` atau `./candidates.schema.js` sesuai lokasi; supplier comparison tetap mengimpor schema dari `../suppliers/suppliers.schema.js`, dan category barrel backend dihapus.
 
 - [ ] **Step 4: Jalankan GREEN dan typecheck API**
 
@@ -333,7 +346,7 @@ git commit -m "refactor(purchase): canonicalize PO schema boundaries"
 **Files:**
 - Modify: `apps/api/src/modules/application/purchase/po/po.service.ts:980–1015,1538,1670,1920–2030,2333–2376,2589–2785`
 - Modify: `apps/api/src/modules/application/purchase/po/po.controller.ts:1–109`
-- Modify: `apps/api/src/modules/application/purchase/po/candidates/candidate-draft.service.ts:1–147` (sementara; akan digabung Task 6)
+- Modify: `apps/api/src/modules/application/purchase/po/candidates/candidate-draft.service.ts:1–147` (sementara; akan digabung Task 7)
 - Test: `apps/api/src/test/arch/purchase-po-contract-boundary.test.ts`
 
 - [ ] **Step 1: Tambahkan failing static assertions**
@@ -689,16 +702,17 @@ git commit -m "fix(purchase): reject payment on draft orders"
 - Modify: `apps/api/src/test/purchase/po/candidates/buckets.routes.test.ts`
 - Delete: `apps/api/src/modules/application/purchase/po/candidates/candidates.bucket.service.ts`
 - Delete: `apps/api/src/modules/application/purchase/po/candidates/candidate-draft.service.ts`
-- Delete: `apps/api/src/modules/application/purchase/po/suppliers/suppliers.service.ts`
-- Delete old category service tests after merge
+- Keep: `apps/api/src/modules/application/purchase/po/suppliers/suppliers.service.ts` sebagai reusable supplier-comparison owner
+- Keep: `apps/api/src/modules/application/purchase/po/suppliers/suppliers.schema.ts` sebagai backend re-export boundary
+- Delete old category candidate service tests after merge; retain `apps/api/src/test/purchase/po/suppliers/suppliers.service.test.ts`
 
-- [ ] **Step 1: Gabungkan existing service tests ke target test file sebelum implementation**
+- [ ] **Step 1: Gabungkan existing candidate service tests ke target test file sebelum implementation**
 
-Pindahkan semua assertions dari fragrance/local/import service tests, bucket invariant, dan supplier service test ke `candidates.service.test.ts`. Ubah test memanggil API target:
+Pindahkan assertions dari fragrance/local/import service tests dan bucket invariant ke `candidates.service.test.ts`. Jangan memindahkan supplier comparison service test: pertahankan `apps/api/src/test/purchase/po/suppliers/suppliers.service.test.ts` untuk reusable `listSuppliersForRmWithClient`, lalu tambahkan hanya assertion integration yang memastikan candidate scope memasok predicate yang benar. Ubah test memanggil API target:
 
 ```ts
 await candidatesService.listCandidates("FRAGRANCE", { month: 9, year: 2026 });
-await candidatesService.listSuppliers("LOCAL", "rm-local");
+await suppliersService.listSuppliersForRmWithClient(prisma, "rm-local", { is_fragrance: false, source: "LOCAL" });
 await candidatesService.addToDraft("IMPORT", "rm-import", body, actor, actor.email);
 ```
 
@@ -722,26 +736,26 @@ Run:
 bun test --cwd apps/api src/test/purchase/po/candidates/candidates.service.test.ts
 ```
 
-Expected: FAIL karena `candidates.service.ts` dan exports `listCandidates`, `listSuppliers`, `addToDraft` belum ada.
+Expected: FAIL karena `candidates.service.ts` dan exports `listCandidates`/`addToDraft` belum ada; supplier comparison tetap berasal dari `suppliers.service.ts:listSuppliersForRmWithClient`.
 
 - [ ] **Step 3: Implementasikan satu category mapping private**
 
 Gunakan exhaustive switch yang menghasilkan exact permission dan Prisma predicate:
 
 ```ts
-const scopeFor = (category: PurchaseOrderCategory): {
+const scopeFor = (category: PurchaseOrderCategory, action: "read" | "write"): {
   permission: string;
   supplierWhere: Prisma.SupplierWhereInput;
 } => {
   switch (category) {
-    case "FRAGRANCE": return { permission: PERMISSIONS.purchase.fragranceWrite, supplierWhere: { is_fragrance: true } };
-    case "LOCAL": return { permission: PERMISSIONS.purchase.localWrite, supplierWhere: { is_fragrance: false, source: "LOCAL" } };
-    case "IMPORT": return { permission: PERMISSIONS.purchase.importWrite, supplierWhere: { is_fragrance: false, source: "IMPORT" } };
+    case "FRAGRANCE": return { permission: action === "read" ? PERMISSIONS.purchase.fragranceRead : PERMISSIONS.purchase.fragranceWrite, supplierWhere: { is_fragrance: true } };
+    case "LOCAL": return { permission: action === "read" ? PERMISSIONS.purchase.localRead : PERMISSIONS.purchase.localWrite, supplierWhere: { is_fragrance: false, source: "LOCAL" } };
+    case "IMPORT": return { permission: action === "read" ? PERMISSIONS.purchase.importRead : PERMISSIONS.purchase.importWrite, supplierWhere: { is_fragrance: false, source: "IMPORT" } };
   }
 };
 ```
 
-`listCandidates` menggabungkan query bucket lama; `listSuppliers` menggabungkan compare lama; keduanya parse response dengan canonical shared schema. Jangan memakai loop-`await`.
+`listCandidates(category, query, actor)` memakai `scopeFor(category, "read")` untuk exact service authorization dan menggabungkan query bucket lama. Candidate comparison handler memanggil `suppliers/suppliers.service.ts:listSuppliersForRmWithClient` sebagai reusable owner dengan category predicate dari candidate orchestration; jangan membuat `listSuppliers` duplicate di `candidates.service.ts`. Jangan memakai loop-`await`.
 
 - [ ] **Step 4: Implementasikan candidate add dengan advisory lock dan public PO boundary**
 
@@ -756,22 +770,23 @@ export const addToDraft = async (
   actorEmail: string,
 ): Promise<ResponsePurchaseOrderDTO> =>
   withSupplierDraftLock(body.supplier_slug, async () => {
-    const scope = scopeFor(category);
-    await assertCandidateSupplierScope(rmSlug, body.supplier_slug, scope.supplierWhere);
+    const scope = scopeFor(category, "write");
     const draft = await prisma.purchaseOrder.findFirst({
       where: { status: "DRAFT", supplier: { slug: body.supplier_slug } },
       orderBy: [{ created_at: "desc" }, { id: "asc" }],
       select: { slug: true },
     });
     return draft
-      ? replaceCandidateDraft(draft.slug, rmSlug, body, actor, actorEmail, scope.supplierWhere)
-      : createCandidateDraft(rmSlug, body, actor, actorEmail, scope.supplierWhere);
+      ? poService.replaceDraft(draft.slug, buildReplacementBody(draft.slug, rmSlug, body), actor, actorEmail)
+      : poService.createDraft(buildCreateBody(rmSlug, body), actor, actorEmail, async (tx) => {
+          await assertCandidateSupplierScope(tx, rmSlug, body.supplier_slug, scope.supplierWhere);
+        });
   });
 ```
 
-Di bawah lock: assert exact scope selected supplier, cari Draft terbaru supplier, parse payload PO consumer, lalu panggil `poService.createDraft` atau `poService.replaceDraft`. Candidate service tidak boleh diimpor oleh core PO service.
+Definisikan `assertCandidateSupplierScope(tx, rmSlug, supplierSlug, supplierWhere)` sebagai private helper bertipe `(tx: Prisma.TransactionClient, rmSlug: string, supplierSlug: string, supplierWhere: Prisma.SupplierWhereInput) => Promise<void>` yang mengunci/mengecek RM aktif dan relasi supplier aktif sesuai scope, lalu melempar `ForbiddenError` stabil bila tidak cocok. Definisikan `buildCreateBody(rmSlug, body)` dan `buildReplacementBody(draftSlug, rmSlug, body)` sebagai private functions yang mengembalikan object hasil `RequestPurchaseOrderSchema` consumer parse; replacement harus mempertahankan header, charges, payment terms, dan allocation existing seperti flow saat ini. Di bawah lock: assert exact scope selected supplier, cari Draft terbaru supplier, parse payload PO consumer, lalu panggil `poService.createDraft` atau `poService.replaceDraft`. Candidate service tidak boleh diimpor oleh core PO service.
 
-- [ ] **Step 5: Hapus service lama dan jalankan GREEN**
+- [ ] **Step 5: Hapus service candidate lama, pertahankan supplier service, dan jalankan GREEN**
 
 Run:
 
@@ -779,7 +794,7 @@ Run:
 bun test --cwd apps/api src/test/purchase/po/candidates/candidates.service.test.ts src/test/purchase/po/candidates/buckets.routes.test.ts && bun run --cwd apps/api typecheck
 ```
 
-Expected: PASS; concurrency dan RBAC tetap preserved, tidak ada import service lama.
+Expected: PASS; concurrency dan RBAC tetap preserved, tidak ada import `candidates.bucket.service.ts` atau `candidate-draft.service.ts`, dan `suppliers.service.ts` tetap menjadi owner supplier comparison.
 
 - [ ] **Step 6: Commit**
 
@@ -805,11 +820,11 @@ Gunakan `app.request()` dan token dari `encryptAccess` dengan `TEST_SUPERADMIN_I
 
 ```ts
 expect((await request(path)).status).toBe(401); // tanpa token
-expect((await request(path, tokenWithoutExactWrite)).status).toBe(403);
+expect((await request(path, tokenWithoutExactRead)).status).toBe(403);
 expect((await request(path, systemToken)).status).toBe(200);
 ```
 
-GET list dan supplier compare memakai exact category **write** sesuai approved endpoint matrix. POST add memakai exact write dan 201. Tambahkan malformed query/param/body = 400, cross-bucket = 403, dan spy/activity row hanya untuk POST sukses.
+GET list dan supplier compare memakai exact category **read** sesuai approved endpoint matrix. Hanya POST add-to-draft memakai exact category **write** dan mengembalikan 201. Tambahkan malformed query/param/body = 400, cross-bucket = 403, dan spy/activity row hanya untuk POST sukses.
 
 - [ ] **Step 2: Jalankan RED**
 
@@ -819,7 +834,7 @@ Run:
 bun test --cwd apps/api src/test/purchase/po/candidates/buckets.routes.test.ts
 ```
 
-Expected: FAIL karena current GET candidate routes memakai `read`, file masih terpisah, dan target consolidated route belum mounted.
+Expected: FAIL karena file masih terpisah dan target consolidated route belum mounted; test juga memastikan GET read tetap berhasil untuk token read-only sementara POST write tetap digate write.
 
 - [ ] **Step 3: Buat thin consolidated controller**
 
@@ -842,8 +857,8 @@ GET tidak log. Controller tidak mengimpor Prisma atau type service.
 Daftarkan sembilan route category eksplisit agar permission terlihat pada setiap route. Pola:
 
 ```ts
-candidatesRoute.get("/fragrance", requirePerm(PERMISSIONS.purchase.fragranceWrite), validate("query", QueryPurchaseRmCandidateSchema, 400), listFragranceHandler);
-candidatesRoute.get("/fragrance/:rm_slug/suppliers", requirePerm(PERMISSIONS.purchase.fragranceWrite), validate("param", ParamPurchaseRmCandidateSchema, 400), listFragranceSuppliersHandler);
+candidatesRoute.get("/fragrance", requirePerm(PERMISSIONS.purchase.fragranceRead), validate("query", QueryPurchaseRmCandidateSchema, 400), listFragranceHandler);
+candidatesRoute.get("/fragrance/:rm_slug/suppliers", requirePerm(PERMISSIONS.purchase.fragranceRead), validate("param", ParamPurchaseRmCandidateSchema, 400), listFragranceSuppliersHandler);
 candidatesRoute.post("/fragrance/:rm_slug/add-to-draft", requirePerm(PERMISSIONS.purchase.fragranceWrite), validate("param", ParamPurchaseRmCandidateSchema, 400), validate("json", RequestPurchaseRmCandidateDraftActionSchema, 400), addFragranceHandler);
 ```
 
@@ -1021,7 +1036,7 @@ Hapus klaim bahwa open-lines/open-by-RM masih merupakan API operasional backend.
 
 - [ ] **Step 2: Selaraskan permission candidate dengan contract disetujui**
 
-Ubah dokumentasi candidate list/compare dari category `read` menjadi exact category `write`, konsisten dengan endpoint matrix spec dan route target. Jangan mengubah permission receipt/reversal atau detail/list PO.
+Pertahankan dokumentasi candidate list/compare pada exact category `read`, dan dokumentasikan hanya add-to-draft dengan exact category `write`, konsisten dengan endpoint matrix spec dan route target. Jangan mengubah permission receipt/reversal atau detail/list PO.
 
 - [ ] **Step 3: Catat phase boundary shared tanpa menyatakan target akhir selesai**
 
@@ -1105,7 +1120,7 @@ Expected: working tree clean; tidak ada whitespace error; commit atomic terlihat
 
 | Rule (ID) | Applies? | Pemenuhan plan |
 |---|---|---|
-| Schema in `@erp/shared` only — BE re-exports (R005 / CS1) | yes | Task 1 membuat canonical shared contract; Task 2 memastikan backend re-export only. Shim lama hanya re-export canonical, bukan mirror. |
+| Schema in `@erp/shared` only — BE re-exports (R005 / CS1) | yes | Task 1 membuat canonical shared contract; Task 2 memastikan backend re-export only. Shim lama hanya re-export canonical, bukan mirror. Helper numeric PO tetap private dan tidak menjadi public export. |
 | Schema 4-pair + Iron Law (R005) | yes | PO base pair dipertahankan; candidate pair aktual dikonsolidasikan; route derivative lokal; named Draft derivative dihapus dan dicek arch test. |
 | Mutation handler `logActivity` (R002) | yes | Task 8 mempertahankan log setelah service sukses untuk candidate POST; Task 12 mengaudit semua mutation PO. Tombstone/GET tidak log. |
 | ≥2 mutations → `$transaction` (R003) | yes | Task 4–7 mengunci paid-term, totals, payment, dan candidate orchestration dalam transaction existing; snapshot tests membuktikan rollback. |
@@ -1138,7 +1153,7 @@ Gate integrasi wajib menjalankan `bun run gate` dari root. Sampai gate itu diker
 ## Self-Review Plan
 
 - **Spec coverage:** helper relocation/pairs/private percent/precision, candidate+supplier consolidation, backend category re-export canonical, manual Draft type removal, actor ordering, authorization ordering, 90T+rollback, paid-Draft guard, pay DRAFT 422, candidate concurrency/RBAC, validated controller, route ordering/log, generic list, Open tombstone, receipt/forecast regression, docs consistency, review/security/verification seluruhnya memiliki task.
-- **Gap disengaja dan terlihat:** physical deletion shared Open/candidate old paths ditunda karena 20 import frontend aktif dan root dependency gate; tidak ada frontend edit diselipkan. Target akhir dan exact deletion ownership dicatat pada Integration Gate.
+- **Gap disengaja dan terlihat:** physical deletion shared Open/candidate old paths ditunda karena 20 import frontend aktif dan root dependency gate; tidak ada frontend edit diselipkan. Target akhir dan exact deletion ownership dicatat pada Integration Gate. `suppliers.service.ts` sengaja tetap menjadi reusable owner, sesuai arsitektur approved.
 - **Placeholder scan:** bersih; setiap perubahan behavior memiliki snippet, command, dan expected result. Conditional no-op hanya di Task 10 dan tidak membuat empty commit.
-- **Type consistency:** canonical param adalah `ParamPurchaseRmCandidateSchema/DTO`; alias supplier compare hanya kompatibilitas wire. Service target memakai `listCandidates`, `listSuppliers`, `addToDraft`; controller dan test memakai nama yang sama. PO consumer memakai inline `z.output<typeof RequestPurchaseOrderSchema>` tanpa named Draft replacement.
+- **Type consistency:** canonical param adalah `ParamPurchaseRmCandidateSchema/DTO`; alias supplier compare hanya kompatibilitas wire. Candidate service target memakai `listCandidates` dan `addToDraft`; reusable `suppliers.service.ts` tetap memakai `listSuppliersForRmWithClient`; controller dan test memakai nama yang sama. PO consumer memakai inline `z.output<typeof RequestPurchaseOrderSchema>` tanpa named Draft replacement.
 - **Intermediate commit safety:** Task 1 mempertahankan shim sebelum path canonical dipakai backend; backend deletion Open tidak menghapus shared contracts; setiap task menjalankan typecheck/check sebelum commit.
