@@ -1,10 +1,10 @@
 import { Prisma } from "@prisma/client";
 import prisma, { advisoryLockPrisma } from "../../../../../config/prisma.js";
 import { ForbiddenError } from "../../../../../lib/errors.js";
-import { ResponsePurchaseOrderSchema, type ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+import { RequestPurchaseOrderSchema, ResponsePurchaseOrderSchema, type ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+import { z } from "zod";
 import type { RequestPurchaseRmCandidateDraftActionDTO } from "./candidates.schema.js";
 import * as poService from "../po.service.js";
-import type { PurchaseOrderDraftInput } from "../po.service.js";
 import type { RequestUser } from "../../../../../types/index.js";
 
 const DRAFT_LOCK_NAMESPACE = "purchase:po:candidate-draft";
@@ -83,7 +83,8 @@ export const addCandidateToDraft = async (
         : { exchange_rate: body.exchange_rate, exchange_rate_date: new Date(body.exchange_rate_date) };
 
       if (!draft) {
-        return ResponsePurchaseOrderSchema.parse(await poService.createDraft({
+        const createBody = RequestPurchaseOrderSchema.pick({ supplier_slug: true, po_date: true, expected_delivery_date: true, exchange_rate: true, exchange_rate_date: true, notes: true, items: true, charges: true, payment_terms: true })
+          .required({ supplier_slug: true, po_date: true, items: true }).parse({
           supplier_slug: body.supplier_slug,
           po_date: new Date(),
           ...exchangeFields,
@@ -94,13 +95,14 @@ export const addCandidateToDraft = async (
             unit_price: body.unit_price,
             allocations: [],
           }],
-        }, actorEmail, actor, (tx) => assertCandidateSupplierScope(tx, rmSlug, body.supplier_slug, supplierWhere)));
+        });
+        return ResponsePurchaseOrderSchema.parse(await poService.createDraft(createBody, actor, (tx) => assertCandidateSupplierScope(tx, rmSlug, body.supplier_slug, supplierWhere), actorEmail));
       }
 
       const detail = await poService.detailForWrite(draft.slug, actor);
       const currentItems = detail.items ?? [];
       const existing = currentItems.find((item) => item.rm.slug === rmSlug);
-      const items: PurchaseOrderDraftInput["items"] = currentItems.map((item) => ({
+      const items: NonNullable<z.output<typeof RequestPurchaseOrderSchema>["items"]> = currentItems.map((item) => ({
         item_slug: item.slug,
         rm_slug: item.rm.slug,
         ordered_qty: item.ordered_qty + (item.rm.slug === rmSlug ? body.qty : 0),
@@ -127,7 +129,8 @@ export const addCandidateToDraft = async (
         });
       }
 
-    return ResponsePurchaseOrderSchema.parse(await poService.replaceDraft(draft.slug, {
+    const replaceBody = RequestPurchaseOrderSchema.pick({ supplier_slug: true, po_date: true, expected_delivery_date: true, exchange_rate: true, exchange_rate_date: true, notes: true, expected_version: true, charges: true, payment_terms: true, items: true })
+      .required({ supplier_slug: true, po_date: true, expected_version: true, items: true }).parse({
         supplier_slug: detail.supplier.slug,
         po_date: detail.po_date,
         expected_delivery_date: detail.expected_delivery_date,
@@ -143,5 +146,6 @@ export const addCandidateToDraft = async (
           due_date: term.due_date,
         })),
         items,
-    }, actorEmail, actor, (tx) => assertCandidateSupplierScope(tx, rmSlug, body.supplier_slug, supplierWhere)));
+    });
+    return ResponsePurchaseOrderSchema.parse(await poService.replaceDraft(draft.slug, replaceBody, actor, (tx) => assertCandidateSupplierScope(tx, rmSlug, body.supplier_slug, supplierWhere), actorEmail));
   });

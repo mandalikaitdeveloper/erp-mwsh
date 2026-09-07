@@ -7,6 +7,7 @@ import {
     SupplierCurrency,
 } from "@erp/shared/enums";
 import {
+    RequestPurchaseOrderSchema,
     ResponsePurchaseOrderSchema,
     ResponsePurchaseOrderSupplierOptionSchema,
 } from "@erp/shared/purchase/po/po.schema";
@@ -977,41 +978,14 @@ export function mapPurchaseOrderTimeline(
 
 type Currency = "IDR" | "USD" | "CNY" | "EUR" | "JPY";
 
-type DraftItemInput = {
-    rm_slug: string;
-    ordered_qty: number;
-    manual_qty: number;
-    unit_price: number;
-    expected_delivery_date?: Date | null;
-    notes?: string | null;
-    override_reason?: string | null;
-    sync_master_price?: boolean;
-    allocations: Array<{ work_order_id: number; allocated_qty: number }>;
-};
-
-export type PurchaseOrderDraftInput = {
-    supplier_slug: string;
-    po_date: Date;
-    expected_delivery_date?: Date | null;
-    exchange_rate?: number;
-    exchange_rate_date?: Date | null;
-    notes?: string | null;
-    items: DraftItemInput[];
-    charges?: ChargeInput[];
-    payment_terms?: PaymentTermInput[];
-};
-
 export type DraftCandidateScopeAssertion = (tx: Prisma.TransactionClient) => Promise<void>;
 
 export const updateDraftFinancials = async (
     slug: string,
-    body: {
-        expected_version: number;
-        charges?: ChargeInput[];
-        payment_terms?: PaymentTermInput[];
-    },
-    actorEmail: string,
+    body: Required<Pick<z.output<typeof RequestPurchaseOrderSchema>, "expected_version">>
+        & Pick<z.output<typeof RequestPurchaseOrderSchema>, "charges" | "payment_terms">,
     actor: RequestUser,
+    actorEmail: string,
 ): Promise<ResponsePurchaseOrderDTO> => prisma.$transaction(async (tx) => {
     const po = await lockPurchaseOrder(tx, slug);
     assertPurchaseOrderPermission(actor, supplierFromLockedPo(po), "write");
@@ -1535,7 +1509,8 @@ async function fetchReservedByWorkOrder(
 }
 
 function validateDraftItems(
-    body: PurchaseOrderDraftInput,
+    body: Required<Pick<z.output<typeof RequestPurchaseOrderSchema>, "supplier_slug" | "po_date" | "items">>
+        & Pick<z.output<typeof RequestPurchaseOrderSchema>, "expected_delivery_date" | "exchange_rate" | "exchange_rate_date" | "notes" | "charges" | "payment_terms">,
     ctx: {
         rmsBySlug: Map<
             string,
@@ -1667,7 +1642,8 @@ type LockedDraftResources = {
 
 async function lockDraftResources(
     tx: Prisma.TransactionClient,
-    body: PurchaseOrderDraftInput,
+    body: Required<Pick<z.output<typeof RequestPurchaseOrderSchema>, "supplier_slug" | "po_date" | "items">>
+        & Pick<z.output<typeof RequestPurchaseOrderSchema>, "expected_delivery_date" | "exchange_rate" | "exchange_rate_date" | "notes" | "charges" | "payment_terms">,
     supplier: { slug: string } | { id: number },
     existingRmIds: readonly string[] = [],
 ): Promise<LockedDraftResources> {
@@ -1918,10 +1894,11 @@ async function syncMasterPrices(
 }
 
 export const createDraft = async (
-    body: PurchaseOrderDraftInput,
-    actorEmail: string,
+    body: Required<Pick<z.output<typeof RequestPurchaseOrderSchema>, "supplier_slug" | "po_date" | "items">>
+        & Pick<z.output<typeof RequestPurchaseOrderSchema>, "expected_delivery_date" | "exchange_rate" | "exchange_rate_date" | "notes" | "charges" | "payment_terms">,
     actor: RequestUser,
-    candidateScopeAssertion?: DraftCandidateScopeAssertion,
+    candidateScopeAssertion: DraftCandidateScopeAssertion | undefined,
+    actorEmail: string,
 ): Promise<ResponsePurchaseOrderDTO> => {
     assertPoDateIsNotInClosedMonth(new Date(body.po_date));
     const poSlug = makeSlug("po");
@@ -2037,8 +2014,8 @@ const formatPeriodKey = (date: Date): string =>
 export const orderPurchaseOrder = async (
     slug: string,
     body: Required<Pick<RequestPurchaseOrderDTO, "expected_version">>,
-    actorEmail: string,
     actor: RequestUser,
+    actorEmail: string,
 ): Promise<ResponsePurchaseOrderDTO> => {
     const expectedVersion = Number(body.expected_version);
     const resultSlug = await prisma.$transaction(async (tx) => {
@@ -2234,8 +2211,8 @@ export const amendPurchaseOrder = async (
     body: Required<Pick<RequestPurchaseOrderDTO, "expected_version" | "reason">>
         & Pick<RequestPurchaseOrderDTO, "expected_delivery_date">
         & { payment_terms?: Array<{ slug?: string; percent_of_total: number; due_date: Date | string }> },
-    actorEmail: string,
     actor: RequestUser,
+    actorEmail: string,
 ): Promise<ResponsePurchaseOrderDTO> => {
     if (!body.reason.trim())
         throw new ValidationError("Alasan amend wajib diisi");
@@ -2334,8 +2311,8 @@ export const payPurchaseOrderPaymentTerm = async (
     slug: string,
     termSlug: string,
     body: { expected_version: number },
-    actorEmail: string,
     actor: RequestUser,
+    actorEmail: string,
 ): Promise<ResponsePurchaseOrderDTO> => {
     await prisma.$transaction(async (tx) => {
         const po = await lockPurchaseOrder(tx, slug);
@@ -2357,25 +2334,11 @@ export const payPurchaseOrderPaymentTerm = async (
     return resolveDetail(slug, actor, false);
 };
 
-export type CancelInput = {
-    expected_version: number;
-    reason: string;
-    cancellations: Array<{
-        item_slug: string;
-        cancel_qty: number;
-        allocation_cancellations: Array<{
-            work_order_id: number;
-            cancel_qty: number;
-        }>;
-        manual_cancel_qty: number;
-    }>;
-};
-
 export const cancelPurchaseOrder = async (
     slug: string,
-    body: CancelInput,
-    actorEmail: string,
+    body: Required<Pick<z.output<typeof RequestPurchaseOrderSchema>, "expected_version" | "reason" | "cancellations">>,
     actor: RequestUser,
+    actorEmail: string,
 ): Promise<ResponsePurchaseOrderDTO> => {
     if (!body.reason?.trim())
         throw new ValidationError("Alasan pembatalan wajib diisi");
@@ -2588,10 +2551,11 @@ export const cancelPurchaseOrder = async (
 
 export const replaceDraft = async (
     slug: string,
-    body: PurchaseOrderDraftInput & { expected_version: number },
-    actorEmail: string,
+    body: Required<Pick<z.output<typeof RequestPurchaseOrderSchema>, "supplier_slug" | "po_date" | "items" | "expected_version">>
+        & Pick<z.output<typeof RequestPurchaseOrderSchema>, "expected_delivery_date" | "exchange_rate" | "exchange_rate_date" | "notes" | "charges" | "payment_terms">,
     actor: RequestUser,
-    candidateScopeAssertion?: DraftCandidateScopeAssertion,
+    candidateScopeAssertion: DraftCandidateScopeAssertion | undefined,
+    actorEmail: string,
 ): Promise<ResponsePurchaseOrderDTO> => {
     assertPoDateIsNotInClosedMonth(new Date(body.po_date));
     return prisma
@@ -2758,8 +2722,8 @@ export const replaceDraft = async (
 export const deleteDraft = async (
     slug: string,
     body: Required<Pick<RequestPurchaseOrderDTO, "expected_version">>,
-    actorEmail: string,
     actor: RequestUser,
+    actorEmail: string,
 ): Promise<{ deleted_slug: string; matched_version: number }> => {
     await prisma.$transaction(async (tx) => {
         // Route through the shared row-level lock helper like every other
