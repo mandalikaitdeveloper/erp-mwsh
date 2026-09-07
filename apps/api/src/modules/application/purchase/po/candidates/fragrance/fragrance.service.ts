@@ -1,8 +1,7 @@
 import prisma from "../../../../../../config/prisma.js";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
-import { listCandidatesForSupplierWhere } from "../candidates.bucket.service.js";
+import { listCandidatesForSupplierWhere, assertCandidateScope, addCandidateToDraft } from "../candidates.service.js";
 import { listSuppliersForRmWithClient } from "../../suppliers/suppliers.service.js";
-import { assertCandidateScope, addCandidateToDraft } from "../candidate-draft.service.js";
 import type { RequestUser } from "../../../../../../types/index.js";
 import type {
   QueryPurchaseRmCandidateDTO,

@@ -14,7 +14,7 @@ test("purchase PO backend memakai canonical shared schema tanpa category barrels
 
 test("PO Draft consumer memakai z.output inline dan tidak mengekspor derivative type", async () => {
   const service = await Bun.file("src/modules/application/purchase/po/po.service.ts").text();
-  const candidate = await Bun.file("src/modules/application/purchase/po/candidates/candidate-draft.service.ts").text();
+  const candidate = await Bun.file("src/modules/application/purchase/po/candidates/candidates.service.ts").text();
   const controller = await Bun.file("src/modules/application/purchase/po/po.controller.ts").text();
   expect(service).not.toMatch(/DraftItemInput|PurchaseOrderDraftInput|DraftInput|DraftDTO/);
   expect(candidate).not.toMatch(/PurchaseOrderDraftInput|DraftInput|DraftDTO/);
