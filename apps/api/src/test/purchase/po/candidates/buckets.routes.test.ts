@@ -174,6 +174,32 @@ describe("fragrance candidate scoped workflow", () => {
     ]);
   });
 
+  test("add-to-draft rejects a legacy PAID Draft without changing its snapshot", async () => {
+    const created = await add(fragranceRm, body(fragranceSupplier, 2));
+    expect(created.status).toBe(201);
+    const first = PoEnvelopeSchema.parse(await created.json()).data;
+    const financials = await app.request(`/api/app/purchase/po/${first.slug}/financials`, {
+      method: "PATCH",
+      headers: { ...auth(fragranceCreateToken), "Content-Type": "application/json" },
+      body: JSON.stringify({ expected_version: first.version, payment_terms: [{ percent_of_total: 100, due_date: "2026-09-30T00:00:00.000Z" }] }),
+    });
+    expect(financials.status).toBe(200);
+    const term = await prisma.purchaseOrderPaymentTerm.findFirstOrThrow({ where: { po: { slug: first.slug } } });
+    await prisma.purchaseOrderPaymentTerm.update({ where: { id: term.id }, data: { status: "PAID", paid_at: new Date(), paid_by: actor } });
+    const before = await prisma.purchaseOrder.findUniqueOrThrow({
+      where: { slug: first.slug },
+      include: { items: { include: { allocations: true } }, charges: true, payment_terms: true, changes: true },
+    });
+
+    const merged = await add(fragranceRm, body(fragranceSupplier, 3));
+    expect(merged.status).toBe(422);
+    const after = await prisma.purchaseOrder.findUniqueOrThrow({
+      where: { slug: first.slug },
+      include: { items: { include: { allocations: true } }, charges: true, payment_terms: true, changes: true },
+    });
+    expect(JSON.parse(JSON.stringify(after))).toEqual(JSON.parse(JSON.stringify(before)));
+  });
+
   test("add-to-draft rejects general RM, general supplier, and missing create permission", async () => {
     for (const [rmSlug, supplierSlug, token, message] of [
       [generalRm, generalSupplier, fragranceCreateToken, "Candidate access is not permitted"],

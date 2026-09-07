@@ -980,6 +980,21 @@ type Currency = "IDR" | "USD" | "CNY" | "EUR" | "JPY";
 
 export type DraftCandidateScopeAssertion = (tx: Prisma.TransactionClient) => Promise<void>;
 
+const assertDraftPaymentTermsMutable = async (
+    tx: Prisma.TransactionClient,
+    poId: string,
+): Promise<void> => {
+    const paid = await tx.purchaseOrderPaymentTerm.findFirst({
+        where: { po_id: poId, status: "PAID" },
+        select: { id: true },
+    });
+    if (paid) {
+        throw new ValidationError(
+            "Termin PAID pada Purchase Order DRAFT harus diselesaikan sebelum draft diubah",
+        );
+    }
+};
+
 export const updateDraftFinancials = async (
     slug: string,
     body: Required<Pick<z.output<typeof RequestPurchaseOrderSchema>, "expected_version">>
@@ -990,6 +1005,7 @@ export const updateDraftFinancials = async (
     const po = await lockPurchaseOrder(tx, slug);
     assertPurchaseOrderPermission(actor, supplierFromLockedPo(po), "write");
     if (po.status !== "DRAFT") throw new ValidationError("Hanya draft yang dapat diubah");
+    await assertDraftPaymentTermsMutable(tx, po.id);
     if (po.version !== body.expected_version) throw new ConflictError("Purchase Order telah berubah; muat ulang data terbaru", "STALE_PURCHASE_ORDER_VERSION");
 
     const items = await tx.purchaseOrderItem.findMany({ where: { po_id: po.id }, select: { ordered_qty: true, unit_price: true } });
@@ -2561,8 +2577,10 @@ export const replaceDraft = async (
     return prisma
         .$transaction(async (tx) => {
             const po = await lockPurchaseOrder(tx, slug);
+            assertPurchaseOrderPermission(actor, supplierFromLockedPo(po), "write");
             if (po.status !== "DRAFT")
                 throw new ValidationError("Hanya draft yang dapat diganti");
+            await assertDraftPaymentTermsMutable(tx, po.id);
             if (po.version !== body.expected_version) {
                 throw new ConflictError(
                     "Purchase Order telah berubah; muat ulang data terbaru",
@@ -2734,6 +2752,7 @@ export const deleteDraft = async (
         assertPurchaseOrderPermission(actor, supplierFromLockedPo(po), "delete");
         if (po.status !== "DRAFT")
             throw new ValidationError("Hanya draft yang dapat dihapus");
+        await assertDraftPaymentTermsMutable(tx, po.id);
         if (po.version !== body.expected_version) {
             throw new ConflictError(
                 "Purchase Order telah berubah; muat ulang data terbaru",

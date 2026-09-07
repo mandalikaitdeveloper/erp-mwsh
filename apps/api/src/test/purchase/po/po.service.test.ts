@@ -149,6 +149,19 @@ const replaceDraft = (slug: string, data: Parameters<typeof replaceDraftService>
 const deleteDraft = (slug: string, data: Parameters<typeof deleteDraftService>[1], email: string, actor: RequestUser = systemActor) => deleteDraftService(slug, data, actor, email);
 const updateDraftFinancials = (slug: string, data: Parameters<typeof updateDraftFinancialsService>[1], email: string, actor: RequestUser = systemActor) => updateDraftFinancialsService(slug, data, actor, email);
 const payPurchaseOrderPaymentTerm = (slug: string, termSlug: string, data: Parameters<typeof payPurchaseOrderPaymentTermService>[2], email: string, actor: RequestUser = systemActor) => payPurchaseOrderPaymentTermService(slug, termSlug, data, actor, email);
+const PAID_DRAFT_MESSAGE = "Termin PAID pada Purchase Order DRAFT harus diselesaikan sebelum draft diubah";
+const snapshotPurchaseOrder = async (poId: string): Promise<unknown> => {
+    const snapshot = await prisma.purchaseOrder.findUniqueOrThrow({
+        where: { id: poId },
+        include: {
+            items: { orderBy: { id: "asc" }, include: { allocations: { orderBy: { id: "asc" } } } },
+            charges: { orderBy: { sort_order: "asc" } },
+            payment_terms: { orderBy: { sort_order: "asc" } },
+            changes: { orderBy: { created_at: "asc" } },
+        },
+    });
+    return JSON.parse(JSON.stringify(snapshot));
+};
 const receiptService = {
     createReceipt: (slug: string, data: Parameters<typeof receiptServiceModule.createReceipt>[1], email: string, actor: RequestUser = systemActor) => receiptServiceModule.createReceipt(slug, data, email, actor),
     reverseReceipt: (slug: string, data: Parameters<typeof receiptServiceModule.reverseReceipt>[1], email: string, actor: RequestUser = systemActor) => receiptServiceModule.reverseReceipt(slug, data, email, actor),
@@ -298,6 +311,47 @@ beforeEach(async () => {
 afterEach(cleanupPurchaseFixtures);
 
 describe("Purchase Order draft lifecycle", () => {
+    const seedLegacyPaidDraft = async (suffix: string) => {
+        const created = await createDraft({
+            supplier_slug: "po-svc-supplier",
+            po_date: inMonth(0, 11),
+            items: [{ rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 40, unit_price: 1000, allocations: [] }],
+            payment_terms: [
+                { percent_of_total: 100, due_date: inMonth(1, 1) },
+            ],
+            notes: suffix,
+        }, ACTOR);
+        const persisted = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: created.slug }, select: { id: true } });
+        await prisma.purchaseOrderPaymentTerm.updateMany({
+            where: { po_id: persisted.id },
+            data: { status: "PAID", paid_at: new Date(), paid_by: ACTOR },
+        });
+        return { ...created, id: persisted.id };
+    };
+
+    test.each(["replace", "financials", "delete"] as const)(
+        "%s menolak legacy PAID Draft tanpa perubahan apa pun",
+        async (operation) => {
+            const fixture = await seedLegacyPaidDraft(operation);
+            const before = await snapshotPurchaseOrder(fixture.id);
+            const action = operation === "replace"
+                ? replaceDraft(fixture.slug, {
+                    supplier_slug: "po-svc-supplier", po_date: inMonth(0, 11),
+                    expected_version: fixture.version,
+                    items: [{ rm_slug: RM_SLUG, ordered_qty: 41, manual_qty: 41, unit_price: 1000, allocations: [] }],
+                }, ACTOR)
+                : operation === "financials"
+                    ? updateDraftFinancials(fixture.slug, {
+                        expected_version: fixture.version,
+                        charges: [{ label: "Handling", charge_type: "FIXED", fixed_amount: 1 }],
+                    }, ACTOR)
+                    : deleteDraft(fixture.slug, { expected_version: fixture.version }, ACTOR);
+
+            await expect(action).rejects.toThrow(PAID_DRAFT_MESSAGE);
+            expect(await snapshotPurchaseOrder(fixture.id)).toEqual(before);
+        },
+    );
+
     test("Supplier changes dynamically reclassify an existing PO", async () => {
         const po = await createDraft({
             supplier_slug: "po-svc-supplier",
