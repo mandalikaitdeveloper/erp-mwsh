@@ -377,21 +377,7 @@ export const calculatePurchaseOrderPaymentTerms = (
     });
 };
 
-export function assertPurchaseDecimalBounds(input: {
-    lines: ReadonlyArray<{
-        orderedQty: Prisma.Decimal;
-        unitPrice: Prisma.Decimal;
-    }>;
-    exchangeRate: Prisma.Decimal;
-    charges?: ChargeInput[];
-}): void {
-    if (
-        input.exchangeRate.lessThanOrEqualTo(0) ||
-        input.exchangeRate.greaterThan(1_000_000)
-    ) {
-        throw new ValidationError("Exchange rate tidak valid");
-    }
-    const totals = calculatePurchaseOrderTotals(input.lines, input.exchangeRate, input.charges ?? []);
+const assertPurchaseTotalsWithinBounds = (totals: PurchaseOrderTotals): void => {
     if (
         totals.totalAmount.greaterThan(MAX_DOCUMENT_TOTAL) ||
         totals.totalAmountIdr.greaterThan(MAX_DOCUMENT_TOTAL)
@@ -400,7 +386,13 @@ export function assertPurchaseDecimalBounds(input: {
             "Total Purchase Order melebihi batas yang diizinkan",
         );
     }
-}
+};
+
+const assertPurchaseExchangeRate = (exchangeRate: Prisma.Decimal): void => {
+    if (exchangeRate.lessThanOrEqualTo(0) || exchangeRate.greaterThan(1_000_000)) {
+        throw new ValidationError("Exchange rate tidak valid");
+    }
+};
 
 export type LockedPurchaseOrderRow = {
     id: string;
@@ -1011,6 +1003,7 @@ export const updateDraftFinancials = async (
     const items = await tx.purchaseOrderItem.findMany({ where: { po_id: po.id }, select: { ordered_qty: true, unit_price: true } });
     const charges = body.charges ?? chargeInputsFromRows(await tx.purchaseOrderCharge.findMany({ where: { po_id: po.id }, orderBy: { sort_order: "asc" } }));
     const totals = calculatePurchaseOrderTotals(items.map((item) => ({ orderedQty: item.ordered_qty, unitPrice: item.unit_price })), po.exchange_rate, charges);
+    assertPurchaseTotalsWithinBounds(totals);
     const terms = body.payment_terms === undefined
         ? calculatePurchaseOrderPaymentTerms(totals.totalAmount, po.exchange_rate, await tx.purchaseOrderPaymentTerm.findMany({ where: { po_id: po.id }, orderBy: { sort_order: "asc" } }).then((rows) => rows.map((term) => ({ percent_of_total: term.percent_of_total.toNumber(), due_date: term.due_date }))))
         : calculatePurchaseOrderPaymentTerms(totals.totalAmount, po.exchange_rate, body.payment_terms);
@@ -1931,21 +1924,13 @@ export const createDraft = async (
             clientExchangeRate: body.exchange_rate,
             clientExchangeRateDate: body.exchange_rate_date ?? null,
         });
-        assertPurchaseDecimalBounds({
-            lines: body.items.map((item) => ({
-                orderedQty: new Prisma.Decimal(item.ordered_qty),
-                unitPrice: new Prisma.Decimal(item.unit_price),
-            })),
-            exchangeRate,
-            charges: body.charges,
-        });
+        assertPurchaseExchangeRate(exchangeRate);
         const workOrderInfos = await collectWorkOrders(tx, body.items);
         const validated = await validateDraftItems(
             body,
             { rmsBySlug, supplierMaterialsByRmId },
             workOrderInfos,
         );
-        await syncMasterPrices(tx, validated);
         await assertNoActivePoLineForRm(
             tx,
             validated.map((item) => item.rm.id),
@@ -1980,7 +1965,9 @@ export const createDraft = async (
             exchangeRate,
             body.charges,
         );
+        assertPurchaseTotalsWithinBounds(totals);
         const terms = calculatePurchaseOrderPaymentTerms(totals.totalAmount, exchangeRate, body.payment_terms ?? []);
+        await syncMasterPrices(tx, validated);
         const source = derivePurchaseOrderSource(
             validated.map((item) => ({
                 ordered: item.orderedQty.toFixed(),
@@ -1992,7 +1979,6 @@ export const createDraft = async (
                     .toFixed(),
             })),
         );
-
         const po = await tx.purchaseOrder.create({
             data: {
                 slug: poSlug,
@@ -2102,15 +2088,8 @@ export const orderPurchaseOrder = async (
             po.exchange_rate,
             chargeInputsFromRows(await tx.purchaseOrderCharge.findMany({ where: { po_id: po.id }, orderBy: { sort_order: "asc" } })),
         );
-        assertPurchaseDecimalBounds({
-            lines: items.map((item) => ({
-                orderedQty: item.ordered_qty,
-                unitPrice: item.unit_price,
-            })),
-            exchangeRate: po.exchange_rate,
-            charges: chargeInputsFromRows(await tx.purchaseOrderCharge.findMany({ where: { po_id: po.id }, orderBy: { sort_order: "asc" } })),
-        });
-
+        assertPurchaseExchangeRate(po.exchange_rate);
+        assertPurchaseTotalsWithinBounds(totals);
         const workOrderIds = [
             ...new Set(allocations.map((a) => a.work_order_id)),
         ];
@@ -2611,14 +2590,7 @@ export const replaceDraft = async (
                 clientExchangeRate: body.exchange_rate,
                 clientExchangeRateDate: body.exchange_rate_date ?? null,
             });
-            assertPurchaseDecimalBounds({
-                lines: body.items.map((item) => ({
-                    orderedQty: new Prisma.Decimal(item.ordered_qty),
-                    unitPrice: new Prisma.Decimal(item.unit_price),
-                })),
-                exchangeRate,
-                charges: body.charges,
-            });
+            assertPurchaseExchangeRate(exchangeRate);
 
             const workOrderInfos = await collectWorkOrders(tx, body.items);
             const validated = await validateDraftItems(
@@ -2626,7 +2598,6 @@ export const replaceDraft = async (
                 { rmsBySlug, supplierMaterialsByRmId },
                 workOrderInfos,
             );
-            await syncMasterPrices(tx, validated);
             await assertNoActivePoLineForRm(
                 tx,
                 validated.map((item) => item.rm.id),
@@ -2657,6 +2628,18 @@ export const replaceDraft = async (
                 }
             }
 
+            const totals = calculatePurchaseOrderTotals(
+                validated.map((item) => ({
+                    orderedQty: item.orderedQty,
+                    unitPrice: item.unitPrice,
+                })),
+                exchangeRate,
+                body.charges,
+            );
+            assertPurchaseTotalsWithinBounds(totals);
+            const terms = calculatePurchaseOrderPaymentTerms(totals.totalAmount, exchangeRate, body.payment_terms ?? []);
+            await syncMasterPrices(tx, validated);
+
             // Delete child allocations before items: po_work_order_allocations
             // has onDelete: Restrict against purchase_order_items, so deleting
             // an item that still has allocations raises a raw FK violation
@@ -2667,15 +2650,6 @@ export const replaceDraft = async (
             await tx.purchaseOrderItem.deleteMany({ where: { po_id: po.id } });
             await tx.purchaseOrderCharge.deleteMany({ where: { po_id: po.id } });
             await tx.purchaseOrderPaymentTerm.deleteMany({ where: { po_id: po.id } });
-            const totals = calculatePurchaseOrderTotals(
-                validated.map((item) => ({
-                    orderedQty: item.orderedQty,
-                    unitPrice: item.unitPrice,
-                })),
-                exchangeRate,
-                body.charges,
-            );
-            const terms = calculatePurchaseOrderPaymentTerms(totals.totalAmount, exchangeRate, body.payment_terms ?? []);
             const source = derivePurchaseOrderSource(
                 validated.map((item) => ({
                     ordered: item.orderedQty.toFixed(),

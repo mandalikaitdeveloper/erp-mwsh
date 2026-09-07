@@ -1625,6 +1625,69 @@ describe("Purchase Order draft lifecycle", () => {
         expect(cleared.expected_delivery_date).toBeNull();
     });
 
+    test("accepts a total amount of exactly 90 trillion", async () => {
+        const created = await createDraft({
+            supplier_slug: "po-svc-supplier",
+            po_date: inMonth(0, 11),
+            items: [{ rm_slug: RM_SLUG, ordered_qty: 900_000_000, manual_qty: 900_000_000, unit_price: 100_000, override_reason: "Large approved order", allocations: [] }],
+        }, ACTOR);
+
+        expect(await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: created.slug } }))
+            .toMatchObject({ total_amount: new Prisma.Decimal("90000000000000.00"), total_amount_idr: new Prisma.Decimal("90000000000000.00") });
+    });
+
+    test.each(["create", "replace", "financials"] as const)(
+        "rejects a total amount overflow on %s without persisting it",
+        async (operation) => {
+            const base = {
+                supplier_slug: "po-svc-supplier",
+                po_date: inMonth(0, 11),
+                items: [{ rm_slug: RM_SLUG, ordered_qty: 900_000_000, manual_qty: 900_000_000, unit_price: 100_000, override_reason: "Large approved order", allocations: [] }],
+            };
+            if (operation === "create") {
+                await expect(createDraft({ ...base, items: [{ ...base.items[0]!, unit_price: 100_001 }] }, ACTOR))
+                    .rejects.toThrow("Total Purchase Order melebihi batas yang diizinkan");
+                expect(await prisma.purchaseOrder.count({ where: { supplier_id: supplierId } })).toBe(0);
+                return;
+            }
+
+            const created = await createDraft(base, ACTOR);
+            const before = await snapshotPurchaseOrder((await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: created.slug }, select: { id: true } })).id);
+            const action = operation === "replace"
+                ? replaceDraft(created.slug, { ...base, expected_version: created.version, items: [{ ...base.items[0]!, unit_price: 100_001 }] }, ACTOR)
+                : updateDraftFinancials(created.slug, { expected_version: created.version, charges: [{ label: "Overflow", charge_type: "FIXED", fixed_amount: 1_000_000_000 }] }, ACTOR);
+            await expect(action).rejects.toThrow("Total Purchase Order melebihi batas yang diizinkan");
+            const persisted = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: created.slug }, select: { id: true } });
+            expect(await snapshotPurchaseOrder(persisted.id)).toEqual(before);
+        },
+    );
+
+    test.each(["create", "replace", "financials"] as const)(
+        "rejects an IDR-converted total overflow on %s",
+        async (operation) => {
+            await prisma.supplier.update({ where: { id: supplierId }, data: { currency: "USD" } });
+            const base = {
+                supplier_slug: "po-svc-supplier",
+                po_date: inMonth(0, 11),
+                exchange_rate: 2.1,
+                items: [{ rm_slug: RM_SLUG, ordered_qty: 430_000_000, manual_qty: 430_000_000, unit_price: 100_000, override_reason: "Large converted order", allocations: [] }],
+            };
+            if (operation === "create") {
+                await expect(createDraft(base, ACTOR)).rejects.toThrow("Total Purchase Order melebihi batas yang diizinkan");
+                return;
+            }
+
+            const created = await createDraft({ ...base, exchange_rate: 2.1, items: [{ ...base.items[0]!, ordered_qty: 428_000_000, manual_qty: 428_000_000 }] }, ACTOR);
+            const before = await snapshotPurchaseOrder((await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: created.slug }, select: { id: true } })).id);
+            const action = operation === "replace"
+                ? replaceDraft(created.slug, { ...base, expected_version: created.version }, ACTOR)
+                : updateDraftFinancials(created.slug, { expected_version: created.version, charges: [{ label: "IDR overflow", charge_type: "PERCENT", percent_value: 1 }] }, ACTOR);
+            await expect(action).rejects.toThrow("Total Purchase Order melebihi batas yang diizinkan");
+            const persisted = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: created.slug }, select: { id: true } });
+            expect(await snapshotPurchaseOrder(persisted.id)).toEqual(before);
+        },
+    );
+
     test("rejects deleting a non-draft and rejects deleting a draft at a stale version", async () => {
         const created = await createDraft({
             supplier_slug: "po-svc-supplier",
