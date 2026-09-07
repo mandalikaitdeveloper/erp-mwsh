@@ -1,0 +1,442 @@
+# Business Flow — Module Purchase (level service)
+
+> Pendamping [`PRD.md`](./PRD.md). Dokumen ini menjelaskan **urutan langkah, guard, dan efek data** setiap operasi bisnis — bukan arsitektur folder, schema/DTO, kode service, route, atau controller.
+>
+> Cara membaca: setiap flow ditulis sebagai urutan guard (**ditolak jika …**) lalu efek (**yang berubah**). Urutan guard itu sendiri adalah kontrak: pesan error yang pertama kali dilihat user bergantung pada urutan ini.
+>
+> Sumber: kode produksi per **2026-09-07**. **[Pasti]** kecuali diberi label lain.
+
+---
+
+## 1. Peta Perjalanan Bisnis
+
+```mermaid
+flowchart TD
+    WO[Work Order APPROVED] --> CAND[Candidates per bucket]
+    CAND -->|tambah ke draft| DRAFT
+    MANUAL[Input manual] --> DRAFT[PO DRAFT]
+    DRAFT -->|replace / ubah biaya-termin| DRAFT
+    DRAFT -->|hapus| GONE([hilang])
+    DRAFT -->|publish| ORDERED[PO ORDERED + nomor PO]
+    ORDERED -->|receipt sebagian| PARTIAL[PARTIALLY_RECEIVED]
+    ORDERED -->|receipt penuh| RECEIVED
+    PARTIAL -->|receipt lanjutan| RECEIVED
+    PARTIAL -->|batalkan sisa| RECEIVED
+    ORDERED -->|batalkan seluruh sisa| CANCELLED
+    RECEIVED -->|reversal| PARTIAL
+    ORDERED -->|amend| ORDERED
+    PARTIAL -->|amend| PARTIAL
+```
+
+Jalur pembayaran berjalan **paralel** terhadap jalur barang: termin bisa dilunasi kapan saja setelah PO punya termin, tidak menunggu barang datang, dan tidak mengubah status PO.
+
+---
+
+## 2. State Machine PO
+
+```mermaid
+stateDiagram-v2
+    [*] --> DRAFT: create draft
+    DRAFT --> DRAFT: replace / ubah biaya & termin
+    DRAFT --> [*]: hapus draft
+    DRAFT --> ORDERED: publish (terbit nomor PO)
+    ORDERED --> PARTIALLY_RECEIVED: hitung ulang setelah receipt
+    ORDERED --> RECEIVED: hitung ulang setelah receipt
+    ORDERED --> CANCELLED: batalkan seluruh sisa (belum ada penerimaan)
+    PARTIALLY_RECEIVED --> RECEIVED: hitung ulang
+    PARTIALLY_RECEIVED --> PARTIALLY_RECEIVED: receipt / reversal
+    RECEIVED --> PARTIALLY_RECEIVED: reversal
+    ORDERED --> ORDERED: amend / bayar termin
+    PARTIALLY_RECEIVED --> PARTIALLY_RECEIVED: amend / bayar termin
+    CANCELLED --> [*]
+```
+
+**Yang membedakan DRAFT dari sisanya:** DRAFT belum punya nomor PO, belum jadi komitmen, boleh diganti seluruhnya, dan boleh dihapus. Setelah ORDERED, tidak ada penghapusan — hanya pembatalan sisa yang meninggalkan jejak.
+
+**Status setelah DRAFT tidak pernah ditulis langsung.** Setiap operasi (receipt, reversal, cancel) menghitung ulang status dari seluruh item memakai formula di [PRD §4.1](./PRD.md#41-status-po), lalu menuliskan hasilnya. Ini alasan RECEIVED bisa kembali ke PARTIALLY_RECEIVED.
+
+---
+
+## 3. Flow: Candidates → Draft
+
+Tiga bucket terpisah dengan aturan identik, hanya beda filter supplier: **FRAGRANCE**, **GENERAL/LOCAL**, **GENERAL/IMPORT**.
+
+### 3.1 Melihat kandidat
+
+**Ditolak jika:** user tidak punya permission `write` untuk bucket tsb.
+
+**Sebuah RM muncul sebagai kandidat bila semua terpenuhi:**
+
+1. ada Work Order berstatus **APPROVED** untuk bulan & tahun yang diminta;
+2. RM tsb **belum berada di PO aktif** (DRAFT/ORDERED/PARTIALLY_RECEIVED);
+3. RM punya **tepat satu** supplier preferred yang aktif dan masuk bucket tsb.
+
+Batas hasil: **500 kandidat**. Syarat "tepat satu preferred supplier" berarti RM dengan dua preferred supplier di bucket yang sama **hilang diam-diam** dari daftar — **[Kemungkinan Besar]** ini perlu jadi peringatan eksplisit di desain baru, bukan penyaringan senyap.
+
+### 3.2 Membandingkan supplier untuk satu RM
+
+Menampilkan seluruh supplier yang menjual RM tsb: harga satuan, minimum buy, lead time, penanda preferred, mata uang. Urut harga naik, maksimal 500 baris.
+
+### 3.3 Menambahkan kandidat ke draft
+
+```mermaid
+sequenceDiagram
+    participant U as User
+    participant S as Service
+    participant L as Advisory lock (per supplier)
+    participant DB as Database
+
+    U->>S: tambah RM ke draft (bucket, rm, supplier, qty)
+    S->>S: cek permission write bucket
+    S->>L: kunci per-supplier (timeout 30s)
+    S->>S: pastikan RM punya tepat 1 preferred supplier di bucket ini
+    S->>DB: cari DRAFT terbaru untuk supplier tsb
+    alt draft ada
+        alt RM sudah ada di draft
+            S->>DB: tambahkan qty ke item yang ada
+        else
+            S->>DB: tambahkan item baru
+        end
+    else draft tidak ada
+        S->>DB: buat draft baru (lewat flow create draft penuh)
+    end
+    S->>L: lepas kunci (akhir transaksi)
+    S-->>U: detail PO draft
+```
+
+**Ditolak jika:** RM tidak punya tepat satu preferred supplier aktif di bucket tsb → akses kandidat ditolak (403). Selebihnya mengikuti seluruh guard *create draft* di §4.1, termasuk BR-1 (satu RM per PO aktif per bulan).
+
+**Kenapa dikunci per supplier:** tanpa itu, dua operator yang menambah kandidat berbeda untuk supplier yang sama secara bersamaan akan menghasilkan **dua draft terpisah** untuk supplier yang sama.
+
+---
+
+## 4. Flow: Siklus Draft
+
+### 4.1 Membuat draft
+
+```mermaid
+flowchart TD
+    A[Terima payload draft] --> B{po_date >= bulan berjalan?}
+    B -->|tidak| X1[Tolak: tanggal PO sebelum bulan berjalan]
+    B -->|ya| C[Kunci supplier, lalu RM, lalu supplier-material]
+    C --> D{supplier aktif?}
+    D -->|tidak| X2[404 supplier tidak ditemukan]
+    D -->|ya| E{permission write kategori supplier?}
+    E -->|tidak| X3[403]
+    E -->|ya| F[Resolusi exchange rate server-authoritative]
+    F --> G{total dalam batas?}
+    G -->|tidak| X4[Tolak: total melebihi batas]
+    G -->|ya| H[Validasi tiap item]
+    H --> I[Sinkron harga master bila diminta]
+    I --> J{RM sudah ada di PO aktif bulan ini?}
+    J -->|ya| X5[Tolak: RM sudah masuk PO aktif ...]
+    J -->|tidak| K{alokasi melebihi qty Work Order?}
+    K -->|ya| X6[409 WORK_ORDER_ALLOCATION_OVERFLOW]
+    K -->|tidak| L[Hitung subtotal, charge, total, termin, source]
+    L --> M[Simpan PO + item + alokasi + charge + termin]
+```
+
+**Validasi per item, berurutan:**
+
+1. Work Order tidak boleh duplikat dalam satu item;
+2. RM harus ada dan aktif;
+3. `ordered_qty` harus sama persis dengan `manual_qty + Σ allocated_qty`;
+4. `sync_master_price` hanya boleh bila supplier-material terdaftar;
+5. harga satuan berbeda dari harga master **atau** supplier-material belum terdaftar → `override_reason` wajib;
+6. setiap Work Order yang dialokasikan harus ada dan RM-nya harus cocok dengan item.
+
+**Yang berubah:** PO baru berstatus DRAFT, versi 1, tanpa nomor PO; item + alokasi; charge + termin; opsional harga master supplier ikut diperbarui.
+
+**Catatan urutan kunci:** supplier dikunci lebih dulu, baru RM (terurut). Urutan ini wajib dipertahankan di semua flow agar tidak deadlock.
+
+### 4.2 Mengganti draft (replace penuh)
+
+Semantiknya **replace**, bukan patch: seluruh item dan alokasi lama dihapus, lalu dibuat ulang dari payload.
+
+**Ditolak jika:** status bukan DRAFT; versi tidak cocok (409); atau salah satu guard §4.1 gagal — dengan satu perbedaan: pemeriksaan BR-1 **mengecualikan PO ini sendiri**, sehingga RM yang memang sudah ada di draft ini tidak dianggap bentrok.
+
+**Yang berubah:** versi naik; item, alokasi, charge, termin, total, dan source dihitung ulang seluruhnya.
+
+### 4.3 Mengubah biaya & termin draft
+
+Operasi terpisah dari replace, khusus untuk sisi finansial. Charge dan termin **selalu diganti berpasangan** karena charge mengubah total, dan total adalah basis nominal termin. Item dan alokasi tidak disentuh.
+
+**Ditolak jika:** status bukan DRAFT; versi tidak cocok; permission `write` tidak dimiliki.
+
+**Yang berubah:** charge dan termin diganti seluruhnya; subtotal & total dihitung ulang; versi naik.
+
+**Perilaku bila salah satu bagian tidak dikirim:** bagian yang tidak dikirim dihitung ulang dari nilai yang tersimpan (persen termin lama dipakai ulang terhadap total yang baru). Jadi mengubah charge saja **tetap menggeser nominal semua termin**.
+
+### 4.4 Menghapus draft
+
+**Ditolak jika:** status bukan DRAFT; versi tidak cocok; permission `delete` tidak dimiliki.
+
+**Yang berubah:** alokasi, item, dan PO dihapus permanen (bukan soft delete). Tidak ada jejak timeline — draft yang dihapus tidak meninggalkan riwayat. **[Kemungkinan Besar]** dapat diterima karena draft bukan komitmen; konfirmasi ulang di desain baru bila audit menuntut jejak.
+
+---
+
+## 5. Flow: Publish (DRAFT → ORDERED)
+
+```mermaid
+sequenceDiagram
+    participant U as User
+    participant S as Service
+    participant DB as Database
+
+    U->>S: publish (slug, expected_version)
+    S->>DB: kunci PO + supplier
+    S->>S: cek permission order
+    S->>S: status harus DRAFT
+    S->>S: versi harus cocok, jika tidak 409
+    S->>S: po_date >= bulan berjalan
+    S->>DB: kunci item PO
+    S->>DB: pastikan supplier masih aktif
+    S->>DB: kunci RM, pastikan semua aktif
+    S->>DB: baca alokasi Work Order
+    S->>S: hitung ulang source (MANUAL / FORECAST_WORK_ORDER / MIXED)
+    S->>S: hitung ulang subtotal, charge, total; cek batas nominal
+    S->>DB: kunci Work Order terkait
+    S->>S: setiap WO harus APPROVED
+    S->>S: alokasi + reservasi PO lain <= qty WO, jika tidak 409
+    S->>DB: ambil nomor urut periode -> terbitkan PO-YYYYMM-NNNN
+    S->>DB: set status ORDERED, simpan total, source, penerbit, versi+1
+    S->>DB: tulis timeline ORDERED
+```
+
+**Kenapa validasi diulang di sini padahal sudah divalidasi saat draft:** antara pembuatan draft dan publish, Work Order bisa berubah status, supplier/RM bisa dinonaktifkan, dan PO lain bisa memakan kuota alokasi WO yang sama. Publish adalah titik komitmen, jadi seluruh prasyarat diperiksa ulang di bawah kunci.
+
+**Yang berubah:** status ORDERED; `po_number` terbit; source dikunci; subtotal & total ditulis ulang; penerbit & waktu terbit dicatat; versi naik; timeline `ORDERED` bertambah.
+
+**Penomoran:** nomor diambil dari penghitung per (tipe dokumen, periode `YYYYMM`) di bawah kunci baris, sehingga berurutan tanpa lubang dalam kondisi normal. Kuota habis di 9999 per bulan → `PURCHASE_DOCUMENT_SEQUENCE_EXHAUSTED`.
+
+---
+
+## 6. Flow: Amend
+
+Amend hanya menyentuh **tanggal kirim yang diharapkan** dan **susunan termin pembayaran**. Qty, harga, item, dan supplier **tidak bisa diubah** setelah ORDERED.
+
+**Ditolak jika:** alasan kosong; permission `order` tidak dimiliki; status bukan ORDERED/PARTIALLY_RECEIVED; versi tidak cocok.
+
+**Guard khusus termin (bila termin dikirim):**
+
+1. setiap termin yang berstatus PAID **wajib hadir kembali** di payload dengan persen dan due date identik → jika tidak, `PAID_PAYMENT_TERM_LOCKED`;
+2. setelah nominal dihitung ulang terhadap total saat ini, nominal termin yang sudah PAID **harus sama persis** dengan nominal tersimpan → jika tidak, `PAID_PAYMENT_TERM_AMOUNT_LOCKED`.
+
+Guard kedua adalah konsekuensi langsung dari aturan "termin terakhir menyerap sisa": mengubah termin lain bisa menggeser nominal termin yang sudah dibayar, dan itu dilarang.
+
+**Yang berubah:** tanggal kirim; seluruh termin diganti (termin lama yang dikenali mempertahankan identitas, status lunas, dan waktu bayarnya); payment status dihitung ulang; versi naik; timeline `AMENDED` dan — bila termin diubah — `PAYMENT_TERMS_AMENDED` (menyimpan snapshot termin sebelum dan sesudah) bertambah.
+
+**Catatan perilaku:** timeline `AMENDED` mencatat total sebelum dan sesudah, padahal amend tidak pernah mengubah total. Nilainya selalu identik — **jejak audit yang tidak informatif**, kandidat perbaikan.
+
+---
+
+## 7. Flow: Batalkan Sisa (cancel)
+
+Bukan "batalkan PO", melainkan **membatalkan qty outstanding per item**, dengan distribusi eksplisit ke alokasi Work Order.
+
+```mermaid
+flowchart TD
+    A[Payload: alasan + daftar pembatalan per item] --> B{alasan terisi?}
+    B -->|tidak| X1[Tolak]
+    B -->|ya| C[Kunci PO + supplier, cek permission order]
+    C --> D{status bukan DRAFT dan bukan CANCELLED?}
+    D -->|gagal| X2[Tolak: tidak dapat dibatalkan pada status ini]
+    D -->|ya| E{versi cocok?}
+    E -->|tidak| X3[409]
+    E -->|ya| F[Kunci item, baca cakupan penerimaan, baca alokasi]
+    F --> G[Untuk tiap pembatalan: validasi]
+    G --> G1{cancel_qty = alokasi + manual?}
+    G1 -->|tidak| X4[Tolak: distribusi tidak sama]
+    G1 -->|ya| G2{cancel_qty <= outstanding?}
+    G2 -->|tidak| X5[Tolak: melebihi sisa outstanding]
+    G2 -->|ya| G3{pembatalan alokasi <= qty alokasi?}
+    G3 -->|tidak| X6[Tolak: melebihi nilai alokasi WO]
+    G3 -->|ya| H[Terapkan seluruh pembatalan sekaligus]
+    H --> I[Hitung ulang status dan total]
+    I --> J[Simpan; jika CANCELLED catat pembatal dan waktunya]
+    J --> K[Tulis timeline REMAINDER_CANCELLED]
+```
+
+Definisi outstanding: `max(ordered − cancelled − netReceived − netMissing, 0)`.
+
+**Yang berubah:** `cancelled_qty` item dan alokasi bertambah; total dihitung ulang **atas qty efektif** (`ordered − cancelled`) sehingga nilai PO turun; status dihitung ulang; bila hasilnya CANCELLED, pembatal & waktunya dicatat; versi naik; timeline `REMAINDER_CANCELLED` (alasan wajib) bertambah.
+
+**Efek lintas modul:** pembatalan alokasi mengembalikan kuota Work Order, sehingga RM tsb bisa dialokasikan lagi di PO lain.
+
+---
+
+## 8. Flow: Pembayaran Termin
+
+Alur paling sederhana, sengaja satu termin per aksi.
+
+**Ditolak jika:** permission `pay` tidak dimiliki; versi PO tidak cocok; termin tidak ditemukan; termin sudah PAID (`PAYMENT_TERM_ALREADY_PAID`).
+
+**Yang berubah:** termin menjadi PAID dengan waktu dan pembayarnya; payment status PO dihitung ulang dari jumlah termin lunas; versi PO naik; timeline `PAYMENT_TERM_PAID` bertambah.
+
+**Yang tidak berubah:** status PO. Barang dan uang adalah dua jalur terpisah — PO bisa PAID sementara barang belum datang, dan sebaliknya.
+
+**Tidak ada pembatalan pembayaran (v1).** Termin yang salah ditandai lunas hanya bisa diperbaiki lewat amend, dan amend justru mengunci termin yang sudah lunas. **Ini jalan buntu operasional** — satu-satunya jalan keluar di v1 adalah tulis langsung ke DB.
+
+### 8.1 Batalkan pelunasan termin — kontrak v2
+
+Sudah diputuskan; kontrak lengkapnya di [`PRD.md` §12.1](./PRD.md). Bentuk flow-nya cermin dari pembayaran:
+
+**Ditolak jika:** permission `pay` tidak dimiliki (gerbang yang sama dengan pembayaran, bukan key baru); versi PO tidak cocok; termin tidak ditemukan; termin **belum** PAID (`PAYMENT_TERM_NOT_PAID`); alasan kosong.
+
+**Yang berubah:** termin kembali UNPAID dengan waktu dan pembayarnya dikosongkan; payment status PO dihitung ulang dengan formula §4.3 yang sama; versi PO naik; timeline `PAYMENT_TERM_UNPAID` bertambah beserta alasannya.
+
+**Yang tidak berubah:** status PO — sama seperti pembayaran, jalur barang dan jalur uang tetap terpisah. Status PO juga **bukan prasyarat**: termin pada PO CANCELLED tetap boleh dibatalkan pelunasannya, karena justru di situ ralat paling dibutuhkan.
+
+**Efek yang dituju:** begitu termin kembali UNPAID, penguncian amend (BR-15) tidak lagi berlaku untuknya. Jalan buntu di atas hilang tanpa melonggarkan BR-15 sedikit pun.
+
+---
+
+## 9. Flow: Penerimaan Barang (Receipt)
+
+```mermaid
+sequenceDiagram
+    participant U as User
+    participant S as Service
+    participant DB as Database
+
+    U->>S: posting receipt (idempotency_key, expected_version, tanggal, item[])
+    S->>S: tanggal dalam jendela koreksi 0-6 bulan?
+    S->>S: hitung hash kanonik payload
+    S->>DB: kunci PO + supplier
+    S->>S: cek permission receive
+    S->>DB: cari receipt dengan idempotency_key sama
+    alt ada, hash sama
+        S-->>U: kembalikan receipt lama (tanpa efek, tanpa log baru)
+    else ada, hash berbeda
+        S-->>U: 409 IDEMPOTENCY_CONFLICT
+    end
+    S->>S: versi cocok? status ORDERED / PARTIALLY_RECEIVED?
+    S->>DB: kunci gudang; harus aktif dan mendukung RAW_MATERIAL
+    S->>DB: kunci item PO; validasi tiap baris penerimaan
+    S->>DB: kunci RM (terurut), lalu baris stok periode >= periode receipt
+    S->>DB: ambil nomor RCV-YYYYMM-NNNN
+    S->>DB: simpan receipt + receipt item
+    S->>DB: upsert stok periode receipt, propagasi delta ke periode berikutnya
+    S->>DB: tulis stock movement tipe IN, tautkan ke receipt item
+    S->>S: hitung ulang status PO dari seluruh item
+    S->>DB: simpan status + versi+1
+    S-->>U: detail receipt
+```
+
+**Validasi per baris penerimaan, berurutan:**
+
+1. item PO harus ada, supplier & RM masih aktif;
+2. sisa item (`ordered − cancelled − netReceived − netMissing`) harus > 0;
+3. `qty + missing_qty` harus > 0;
+4. bila `qty` melebihi sisa: **alasan over-receipt wajib**, dan kelebihannya maksimal **10%** dari sisa;
+5. bila `missing_qty` > 0: `qty + missing` tidak boleh melebihi sisa.
+
+**Efek stok:** qty diterima ditambahkan ke saldo RM pada periode receipt di gudang tujuan, lalu **delta yang sama dipropagasikan ke seluruh baris periode setelahnya** agar saldo periode berjalan tetap konsisten dengan penerimaan yang dicatat mundur. `missing_qty` **tidak** menambah stok — ia hanya menutup sisa item PO.
+
+**Jendela koreksi:** penerimaan boleh dicatat untuk periode berjalan sampai 6 bulan ke belakang, tidak pernah ke bulan depan.
+
+---
+
+## 10. Flow: Reversal Penerimaan
+
+Membatalkan **satu receipt item**, bukan satu receipt utuh.
+
+**Ditolak jika:**
+
+1. permission `reverse` tidak dimiliki, atau versi PO tidak cocok;
+2. receipt item tidak ditemukan;
+3. receipt item bertipe REVERSAL (`Reversal tidak dapat dibalik kembali`);
+4. qty fisiknya 0 — baris murni missing tidak bisa direversal;
+5. sudah pernah direversal (`PURCHASE_RECEIPT_ALREADY_REVERSED`);
+6. PO/gudang/RM target berubah selama transaksi (`PURCHASE_RECEIPT_REVERSAL_TARGET_CHANGED`);
+7. reversal membuat saldo **periode berjalan** menjadi negatif;
+8. reversal membuat saldo **salah satu periode berikutnya** menjadi negatif.
+
+**Yang berubah:** dokumen receipt baru bertipe REVERSAL dengan nomornya sendiri, menyimpan tanggal dan periode receipt asal; saldo stok berkurang **di periode berjalan** (bukan periode asal) lalu dipropagasi ke periode setelahnya; stock movement bertipe `CORRECTION` yang menunjuk movement asal; status PO dihitung ulang (bisa turun dari RECEIVED ke PARTIALLY_RECEIVED); versi PO naik.
+
+**Kenapa reversal selalu di periode berjalan:** memposting balik di periode asal akan mengubah angka periode yang sudah dilaporkan/ditutup. Menempatkan koreksi di periode berjalan menjaga laporan historis tetap utuh dan membuat koreksi terlihat sebagai peristiwa bulan ini.
+
+**Reversal juga idempotent** dengan mekanisme key + hash yang sama seperti receipt.
+
+---
+
+## 11. Flow: Pandangan Operasional (read)
+
+### 11.1 Daftar PO
+
+Filter: status, payment status, supplier, bulan/tahun `po_date`, pencarian nomor PO. **Hasil otomatis disaring ke kategori yang boleh dibaca user** — user tanpa permission apa pun mendapat daftar kosong, bukan 403.
+
+### 11.2 Detail PO
+
+Menyatukan: header PO, item beserta alokasi Work Order-nya, charge, termin dengan status bayar, seluruh receipt beserta itemnya, dan timeline audit. Slug yang tidak ada → **404**; PO yang ada tapi di luar kategori user → **403**. Jalur tulis (publish/amend/cancel/bayar) melewatkan cek `read` ini karena sudah memvalidasi permission yang lebih kuat pada supplier yang sama.
+
+Timeline menampilkan lima jenis peristiwa: `ORDERED`, `AMENDED`, `PAYMENT_TERMS_AMENDED`, `PAYMENT_TERM_PAID`, `REMAINDER_CANCELLED`. Tiga di antaranya (AMENDED, PAYMENT_TERMS_AMENDED, REMAINDER_CANCELLED) **wajib memiliki alasan** — baris timeline tanpa alasan dianggap data rusak dan ditolak saat dibaca. v2 menambah `PAYMENT_TERM_UNPAID`, yang juga wajib beralasan (§8.1).
+
+### 11.3 Open lines per kategori
+
+Semua baris PO yang masih punya sisa terbuka pada kategori tertentu, dengan **estimasi tanggal tiba** = `po_date + lead_time` supplier-material. Butuh permission `read` kategori tsb secara eksplisit (403 bila tidak punya). Mendukung filter supplier, periode, pencarian nama/barcode RM dan nomor PO, serta paginasi.
+
+### 11.4 Open PO per RM
+
+Untuk satu RM: seluruh PO terbuka yang memuatnya, plus **total agregat** (dipesan, diterima bersih, dibatalkan, terbuka). Baris disaring ke kategori yang boleh dibaca user; agregat dihitung atas baris yang tersaring itu. Detail dipotong di **500 baris**, sementara agregat tetap menghitung seluruh baris.
+
+### 11.5 Laporan selisih pengiriman — kontrak v2
+
+Belum ada di v1. Kontrak lengkapnya di [`PRD.md` §12.2](./PRD.md); pandangan **read-only**, tanpa workflow klaim.
+
+Satu baris = satu **PO item** yang net missing-nya > 0 (`Σ missing RECEIPT − Σ missing REVERSAL`) dalam jendela **tanggal receipt** yang dipilih. Baris yang hasilnya ≤ 0 tidak muncul — reversal yang meralat salah input menghapus baris itu, bukan meninggalkan klaim hantu. Butuh permission `read` kategori secara eksplisit, seperti open lines.
+
+Identitas RM diambil dari **snapshot di PO item**, bukan master RM: klaim menyatakan apa yang dipesan, dan RM yang sudah di-soft-delete tetap muncul. Nilai selisih memakai harga satuan PO dan kurs otoritatif PO; total agregat hanya dalam **IDR**. Tidak ada filter status PO — selisih pada PO RECEIVED justru alasan laporan ini ada. Sama seperti §11.4, detail dipotong sementara agregat dihitung sebelum pemotongan.
+
+---
+
+## 12. Urutan Kunci & Kegagalan Bersamaan
+
+Semua mutasi memakai urutan kunci yang sama. Menyimpang dari urutan ini menyebabkan deadlock:
+
+```
+1. PO + supplier (bersama, dalam satu pernyataan)
+2. item PO
+3. Raw Material — diurutkan konsisten
+4. baris stok RM — periode >= periode target
+5. Work Order (hanya pada publish)
+6. penghitung nomor dokumen (paling akhir, sesaat sebelum menulis)
+```
+
+Penghitung nomor dokumen dikunci **sedekat mungkin dengan penulisan** agar tidak menahan transaksi lain selama validasi berjalan.
+
+| Skenario bersamaan | Hasil |
+|---|---|
+| Dua user mengubah PO yang sama | Yang kedua mendapat 409 versi basi |
+| Dua user memasukkan RM sama ke PO berbeda di bulan yang sama | Yang kedua ditolak oleh BR-1 |
+| Dua user mengalokasikan Work Order yang sama sampai melebihi kuota | Yang kedua mendapat 409 overflow |
+| Retry receipt karena jaringan putus | Replay: mengembalikan receipt yang sama, tanpa efek ganda |
+| Dua tab menambah kandidat ke supplier yang sama | Diserialisasi advisory lock → satu draft, bukan dua |
+| Dua reversal atas receipt item yang sama | Yang kedua ditolak `ALREADY_REVERSED` |
+
+---
+
+## 13. Ringkasan Guard per Operasi
+
+| Operasi | Permission | Status yang diizinkan | Versi | Alasan wajib | Idempotent |
+|---|---|---|---|---|---|
+| Buat draft | `write` | — | — | tidak | tidak |
+| Ganti draft | `write` | DRAFT | ya | tidak | tidak |
+| Ubah biaya & termin | `write` | DRAFT | ya | tidak | tidak |
+| Hapus draft | `delete` | DRAFT | ya | tidak | tidak |
+| Publish | `order` | DRAFT | ya | tidak | tidak |
+| Amend | `order` | ORDERED, PARTIALLY_RECEIVED | ya | **ya** | tidak |
+| Batalkan sisa | `order` | selain DRAFT & CANCELLED | ya | **ya** | tidak |
+| Bayar termin | `pay` | semua | ya | tidak | tidak |
+| Batalkan pelunasan *(v2, §8.1)* | `pay` | semua | ya | **ya** | tidak |
+| Receipt | `receive` | ORDERED, PARTIALLY_RECEIVED | ya | hanya over-receipt | **ya** |
+| Reversal | `reverse` | (mengikuti receipt asal) | ya | tidak | **ya** |
+| Baca list/detail | `read` | semua | — | — | — |
+
+---
+
+## 14. Referensi
+
+- Aturan bisnis, invarian, katalog error, dan daftar perbaikan: [`PRD.md`](./PRD.md)
+- Keputusan kontrak untuk v2 (unpay termin, laporan selisih): [`PRD.md` §12](./PRD.md)
+- Konvensi backend: [`../conventions/sop-design-rules.md`](../conventions/sop-design-rules.md)
