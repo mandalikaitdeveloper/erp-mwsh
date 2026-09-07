@@ -63,7 +63,7 @@ Tiga bucket terpisah dengan aturan identik, hanya beda filter supplier: **FRAGRA
 
 ### 3.1 Melihat kandidat
 
-**Ditolak jika:** user tidak punya permission `write` untuk bucket tsb.
+**Ditolak jika:** user tidak punya permission `read` untuk kategori tsb.
 
 **Sebuah RM muncul sebagai kandidat bila semua terpenuhi:**
 
@@ -104,7 +104,7 @@ sequenceDiagram
     S-->>U: detail PO draft
 ```
 
-**Ditolak jika:** RM tidak punya tepat satu preferred supplier aktif di bucket tsb → akses kandidat ditolak (403). Selebihnya mengikuti seluruh guard *create draft* di §4.1, termasuk BR-1 (satu RM per PO aktif per bulan).
+**Ditolak jika:** RM tidak punya tepat satu preferred supplier aktif di kategori tsb → akses kandidat ditolak (403). Selebihnya mengikuti seluruh guard *create draft* di §4.1, termasuk BR-1 (satu RM per PO aktif per bulan). Daftar kandidat dan perbandingan supplier adalah GET dengan `read` kategori; hanya penambahan kandidat ke draft yang memakai `write` kategori.
 
 **Kenapa dikunci per supplier:** tanpa itu, dua operator yang menambah kandidat berbeda untuk supplier yang sama secara bersamaan akan menghasilkan **dua draft terpisah** untuk supplier yang sama.
 
@@ -366,6 +366,8 @@ Membatalkan **satu receipt item**, bukan satu receipt utuh.
 
 Filter: status, payment status, supplier, bulan/tahun `po_date`, pencarian nomor PO. **Hasil otomatis disaring ke kategori yang boleh dibaca user** — user tanpa permission apa pun mendapat daftar kosong, bukan 403.
 
+Daftar PO generik ini adalah jalur baca untuk pandangan kategori/status, termasuk PO yang masih terbuka. Endpoint lama `/open-lines` dan `/open/by-rm/:rm_slug` sudah dipensiunkan dari backend dan dipertahankan sebagai **tombstone 404 selama satu release kompatibilitas**; keduanya bukan API operasional baru maupun target akhir.
+
 ### 11.2 Detail PO
 
 Menyatukan: header PO, item beserta alokasi Work Order-nya, charge, termin dengan status bayar, seluruh receipt beserta itemnya, dan timeline audit. Slug yang tidak ada → **404**; PO yang ada tapi di luar kategori user → **403**. Jalur tulis (publish/amend/cancel/bayar) melewatkan cek `read` ini karena sudah memvalidasi permission yang lebih kuat pada supplier yang sama.
@@ -374,11 +376,11 @@ Timeline menampilkan lima jenis peristiwa: `ORDERED`, `AMENDED`, `PAYMENT_TERMS_
 
 ### 11.3 Open lines per kategori
 
-Semua baris PO yang masih punya sisa terbuka pada kategori tertentu, dengan **estimasi tanggal tiba** = `po_date + lead_time` supplier-material. Butuh permission `read` kategori tsb secara eksplisit (403 bila tidak punya). Mendukung filter supplier, periode, pencarian nama/barcode RM dan nomor PO, serta paginasi.
+Konsep pandangan baris terbuka tetap dipenuhi melalui daftar PO generik dengan filter kategori/status. Endpoint backend khusus `/open-lines` sudah retired dan selalu mengembalikan 404 sebagai tombstone kompatibilitas; kontrak Open di `@erp/shared` dan consumer frontend lama masih dipertahankan sementara sampai frontend menghapus consumer tersebut secara atomik. Ini fase kompatibilitas backend-only, bukan target akhir atau API baru.
 
 ### 11.4 Open PO per RM
 
-Untuk satu RM: seluruh PO terbuka yang memuatnya, plus **total agregat** (dipesan, diterima bersih, dibatalkan, terbuka). Baris disaring ke kategori yang boleh dibaca user; agregat dihitung atas baris yang tersaring itu. Detail dipotong di **500 baris**, sementara agregat tetap menghitung seluruh baris.
+Endpoint backend khusus `/open/by-rm/:rm_slug` sudah retired dan selalu mengembalikan 404 sebagai tombstone kompatibilitas. Shared Open-by-RM contract dan consumer frontend lama masih dipertahankan sementara dalam fase kompatibilitas backend-only sampai consumer frontend dihapus secara atomik; shim candidate/supplier lama juga tetap sementara karena consumer frontend masih aktif. Ini bukan target akhir atau API baru. Pandangan operasional akhirnya memakai jalur PO generik yang tersedia, bukan endpoint Open-by-RM.
 
 ### 11.5 Laporan selisih pengiriman — kontrak v2
 

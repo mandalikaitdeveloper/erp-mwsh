@@ -63,7 +63,7 @@ Aturan yang mengikat:
 - **`order` merangkap tiga aksi.** Publish, amend, dan cancel sisa semuanya memakai permission `order`. Ini menggabungkan "menerbitkan komitmen" dengan "mengubah/membatalkan komitmen" — **kandidat untuk dipisah pada desain baru** (mis. `amend`/`cancel` sendiri).
 - **`is_system` bypass total.** Aktor dengan `is_system = true` melewati seluruh cek permission. Fixture test yang menguji 403 wajib `is_system: false`.
 - **Otorisasi dievaluasi setelah supplier di-lock**, bukan dari payload klien — user tidak bisa mengklaim kategori lain.
-- **Listing = filter, bukan penolakan.** Untuk endpoint list lintas kategori, kategori yang tidak dipunyai user **disaring dari hasil**, bukan memicu 403. Endpoint yang mewajibkan satu kategori eksplisit (mis. supplier options, open lines) menolak dengan 403.
+- **Listing = filter, bukan penolakan.** Untuk endpoint list lintas kategori, kategori yang tidak dipunyai user **disaring dari hasil**, bukan memicu 403. Endpoint yang mewajibkan satu kategori eksplisit (mis. supplier options) menolak dengan 403.
 - **Detail PO di luar kategori user → 403**, sedangkan slug yang tidak ada → 404. Artinya user bisa membedakan "PO ini ada tapi bukan hak saya" dari "PO ini tidak ada". Perbedaan perilaku ini tidak konsisten dengan pendekatan menyaring-diam di listing — **kandidat keputusan ulang** di desain baru (seragamkan menjadi 404, atau terima kebocoran keberadaan ini secara sadar).
 
 ---
@@ -204,9 +204,9 @@ Dua mekanisme berbeda, keduanya wajib dipertahankan:
 | Lihat daftar PO | `read` (difilter per kategori yang dimiliki) | Filter status, payment status, supplier, periode, pencarian nomor PO |
 | Lihat detail PO | `read` kategori PO | Item, alokasi WO, charge, termin, receipt, timeline audit |
 | Pilihan supplier | `write` kategori terpilih | Maks 50 supplier aktif per kategori, urut nama |
-| Candidates per bucket | `write` bucket | RM dari WO APPROVED periode tertentu yang belum masuk PO aktif dan punya tepat satu preferred supplier di bucket itu |
-| Perbandingan supplier per RM | `write` bucket | Harga, min buy, lead time, preferred, currency — urut harga naik, maks 500 |
-| Tambah kandidat ke draft | `write` bucket | Menempel ke draft terbaru supplier tsb, atau membuat draft baru |
+| Candidates per bucket | `read` kategori | RM dari WO APPROVED periode tertentu yang belum masuk PO aktif dan punya tepat satu preferred supplier di bucket itu |
+| Perbandingan supplier per RM | `read` kategori | Harga, min buy, lead time, preferred, currency — urut harga naik, maks 500 |
+| Tambah kandidat ke draft | `write` kategori | Menempel ke draft terbaru supplier tsb, atau membuat draft baru |
 | CRUD draft | `write` / `delete` | Create, replace penuh, hapus |
 | Ubah biaya & termin draft | `write` | Charge dan termin diganti atomik (keduanya saling terkait) |
 | Publish PO | `order` | Terbitkan `po_number`, kunci source, validasi ulang WO & batas nominal |
@@ -216,9 +216,10 @@ Dua mekanisme berbeda, keduanya wajib dipertahankan:
 | **Batalkan pelunasan termin** *(v2, §12.1)* | `pay` | Satu termin per aksi, alasan wajib, membuka kembali termin dari penguncian amend |
 | Posting penerimaan | `receive` | Multi-item, multi-gudang, dengan missing qty & over-receipt |
 | Reversal penerimaan | `reverse` | Membalik satu receipt item di periode berjalan |
-| Open lines per kategori | `read` kategori | Semua baris PO yang masih punya sisa terbuka + estimasi tanggal tiba |
-| Open PO per RM | `read` (difilter) | Semua PO terbuka untuk satu RM + total agregat, maks 500 baris detail |
+| Pandangan PO per kategori/status | `read` (difilter) | Daftar PO generik dengan filter kategori dan status; dipakai untuk pandangan PO yang masih terbuka |
 | **Laporan selisih pengiriman** *(v2, §12.2)* | `read` kategori | Baris PO dengan net missing > 0 dalam jendela receipt + total nilai IDR, read-only |
+
+**Batas fase kompatibilitas backend-only:** backend Open sudah retired; shared Open contracts serta shim candidate/supplier lama dipertahankan sementara karena consumer frontend masih aktif. Itu bukan target akhir dan bukan API baru; semuanya dihapus ketika consumer frontend dimigrasikan secara atomik.
 
 ---
 
@@ -276,7 +277,7 @@ Sisanya, masih terbuka:
 3. **Dua kode error untuk satu kondisi** (`STALE_PURCHASE_ORDER_VERSION` vs `PURCHASE_PO_STALE_VERSION`). Klien harus menangani dua-duanya hari ini. v2: satu kode saja.
 4. **Permission `order` merangkap publish + amend + cancel.** Tiga aksi dengan risiko bisnis berbeda berbagi satu gerbang.
 5. **PO tanpa termin tidak bisa berstatus PAID.** Perlu keputusan produk eksplisit.
-6. **Batas keras tanpa paginasi**: open-PO-per-RM dipotong di 500 baris, candidates di 500, supplier options di 50. Aman untuk skala sekarang; harus dijadikan paginasi jika volume naik.
+6. **Batas keras tanpa paginasi**: candidates dipotong di 500, supplier options di 50. Aman untuk skala sekarang; harus dijadikan paginasi jika volume naik.
 7. **Amend hanya menyentuh tanggal kirim dan termin.** Perubahan qty/harga setelah ORDERED hanya bisa lewat cancel sisa + PO baru. Konfirmasikan apakah ini memang keinginan bisnis atau keterbatasan implementasi.
 
 ---
@@ -311,7 +312,7 @@ keputusan produk soal klaim, bukan mendahuluinya.
 
 | Aspek | Keputusan | Alasan |
 |---|---|---|
-| Permission | **Reuse `read`** per kategori | Ini pandangan operasional, sekelas open-lines (§8) |
+| Permission | **Reuse `read`** per kategori | Ini pandangan operasional read-only, sekelas daftar PO generik (§8) |
 | Satuan baris | Satu **PO item** dengan net missing > 0 | Klaim dilayangkan per RM per PO, bukan per receipt |
 | Perhitungan selisih | `Σ missing_qty(RECEIPT) − Σ missing_qty(REVERSAL)`, baris dengan hasil ≤ 0 tidak muncul | Formula yang sama persis dipakai derivasi status (§4.1). Reversal yang meralat salah input menghapus baris dari laporan, bukan meninggalkan klaim hantu |
 | Jendela periode | Difilter pada **tanggal receipt**, bukan tanggal PO | Selisih diakui saat receipt diposting, dan itu tanggal dasar klaim |
