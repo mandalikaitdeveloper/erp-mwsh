@@ -17,7 +17,10 @@ import type {
   ResponsePurchaseReceiptDTO,
 } from "./receipt.schema.js";
 import type { RequestUser } from "../../../../../types/index.js";
-import { assertPurchaseOrderPermission } from "../po.service.js";
+import {
+  assertPurchaseOrderPermission,
+  derivePurchaseOrderStatusFromDb,
+} from "../po.service.js";
 
 
 type CreateReceiptItemInput = {
@@ -643,64 +646,7 @@ const postReceiptTransaction: PostReceiptTransaction = async (
     })),
   });
 
-  // NOTE: this CASE/GREATEST formula duplicates the spec §8.3 status-derivation
-  // logic also implemented (against already-loaded Decimal values, not live SQL)
-  // in po.service.ts#derivePurchaseOrderStatus, used from po.service.ts's
-  // order/amend/cancel. Left un-deduplicated deliberately: unifying a raw-SQL
-  // aggregate that runs mid-transaction here with an in-memory TS formula there
-  // would require either exporting this fragment as a reusable Prisma.Sql (adding
-  // a runtime coupling between receipt and po.service) or moving po.service.ts's
-  // amend/cancel onto raw SQL too — deferred to avoid destabilizing the amend
-  // status-recalc fix landed alongside this comment. Same duplication repeats
-  // below in postReversalTransaction.
-  const statusRows = await tx.$queryRaw<Array<{
-    effective_ordered_qty: Prisma.Decimal;
-    net_received_qty: Prisma.Decimal;
-    missing_qty: Prisma.Decimal;
-    open_qty: Prisma.Decimal;
-  }>>`
-    SELECT
-      item.ordered_qty - item.cancelled_qty AS effective_ordered_qty,
-      COALESCE(SUM(
-        CASE
-          WHEN receipt_item.type = 'RECEIPT' THEN receipt_item.qty
-          WHEN receipt_item.type = 'REVERSAL' THEN -receipt_item.qty
-          ELSE 0
-        END
-      ), 0)::numeric AS net_received_qty,
-       COALESCE(SUM(CASE WHEN receipt_item.type = 'RECEIPT' THEN receipt_item.missing_qty WHEN receipt_item.type = 'REVERSAL' THEN -receipt_item.missing_qty ELSE 0 END), 0)::numeric AS missing_qty,
-      GREATEST(
-        item.ordered_qty - item.cancelled_qty - COALESCE(SUM(
-          CASE
-            WHEN receipt_item.type = 'RECEIPT' THEN receipt_item.qty
-            WHEN receipt_item.type = 'REVERSAL' THEN -receipt_item.qty
-            ELSE 0
-          END
-         ), 0) - COALESCE(SUM(CASE WHEN receipt_item.type = 'RECEIPT' THEN receipt_item.missing_qty WHEN receipt_item.type = 'REVERSAL' THEN -receipt_item.missing_qty ELSE 0 END), 0),
-        0
-      )::numeric AS open_qty
-    FROM purchase_order_items AS item
-    LEFT JOIN purchase_receipt_items AS receipt_item
-      ON receipt_item.po_item_id = item.id
-    WHERE item.po_id = ${lockedPo.id}
-    GROUP BY item.id
-    ORDER BY item.id
-  `;
-
-  const totalNetReceived = statusRows.reduce(
-    (sum, row) => sum.plus(row.net_received_qty),
-    new Prisma.Decimal(0),
-  );
-  const everyEffectiveZero = statusRows.every((row) => row.effective_ordered_qty.eq(0));
-  const everyOpenZero = statusRows.every((row) => row.open_qty.eq(0));
-  const derivedStatus: PurchaseOrderStatus =
-    totalNetReceived.eq(0) && everyEffectiveZero
-      ? "CANCELLED"
-      : everyOpenZero
-        ? "RECEIVED"
-        : totalNetReceived.gt(0)
-          ? "PARTIALLY_RECEIVED"
-          : "ORDERED";
+  const derivedStatus = await derivePurchaseOrderStatusFromDb(tx, lockedPo.id);
 
   const versionUpdate = await tx.purchaseOrder.updateMany({
     where: {
@@ -1108,57 +1054,7 @@ const postReversalTransaction = async (
     },
   });
 
-  // NOTE: duplicates postReceiptTransaction's status-derivation fragment above,
-  // which itself duplicates po.service.ts#derivePurchaseOrderStatus —
-  // see the comment there for why this wasn't deduplicated.
-  const statusRows = await tx.$queryRaw<Array<{
-    effective_ordered_qty: Prisma.Decimal;
-    net_received_qty: Prisma.Decimal;
-    missing_qty: Prisma.Decimal;
-    open_qty: Prisma.Decimal;
-  }>>`
-    SELECT
-      item.ordered_qty - item.cancelled_qty AS effective_ordered_qty,
-      COALESCE(SUM(
-        CASE
-          WHEN receipt_item.type = 'RECEIPT' THEN receipt_item.qty
-          WHEN receipt_item.type = 'REVERSAL' THEN -receipt_item.qty
-          ELSE 0
-        END
-      ), 0)::numeric AS net_received_qty,
-       COALESCE(SUM(CASE WHEN receipt_item.type = 'RECEIPT' THEN receipt_item.missing_qty WHEN receipt_item.type = 'REVERSAL' THEN -receipt_item.missing_qty ELSE 0 END), 0)::numeric AS missing_qty,
-      GREATEST(
-        item.ordered_qty - item.cancelled_qty - COALESCE(SUM(
-          CASE
-            WHEN receipt_item.type = 'RECEIPT' THEN receipt_item.qty
-            WHEN receipt_item.type = 'REVERSAL' THEN -receipt_item.qty
-            ELSE 0
-          END
-         ), 0) - COALESCE(SUM(CASE WHEN receipt_item.type = 'RECEIPT' THEN receipt_item.missing_qty WHEN receipt_item.type = 'REVERSAL' THEN -receipt_item.missing_qty ELSE 0 END), 0),
-        0
-      )::numeric AS open_qty
-    FROM purchase_order_items AS item
-    LEFT JOIN purchase_receipt_items AS receipt_item
-      ON receipt_item.po_item_id = item.id
-    WHERE item.po_id = ${lockedPo.id}
-    GROUP BY item.id
-    ORDER BY item.id
-  `;
-
-  const totalNetReceived = statusRows.reduce(
-    (sum, row) => sum.plus(row.net_received_qty),
-    new Prisma.Decimal(0),
-  );
-  const everyEffectiveZero = statusRows.every((row) => row.effective_ordered_qty.eq(0));
-  const everyOpenZero = statusRows.every((row) => row.open_qty.eq(0));
-  const derivedStatus: PurchaseOrderStatus =
-    totalNetReceived.eq(0) && everyEffectiveZero
-      ? "CANCELLED"
-      : everyOpenZero
-        ? "RECEIVED"
-        : totalNetReceived.gt(0)
-          ? "PARTIALLY_RECEIVED"
-          : "ORDERED";
+  const derivedStatus = await derivePurchaseOrderStatusFromDb(tx, lockedPo.id);
 
   const reversalVersionUpdate = await tx.purchaseOrder.updateMany({
     where: { id: lockedPo.id, version: Number(data.expected_version) },

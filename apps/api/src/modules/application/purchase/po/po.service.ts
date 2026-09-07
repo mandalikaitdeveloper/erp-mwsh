@@ -199,6 +199,54 @@ export function derivePurchaseOrderStatus(
     return "ORDERED";
 }
 
+/**
+ * Single source of truth for recomputing a PO's status from persisted rows.
+ * Reads the per-item coverage under the caller's transaction, then defers the
+ * decision to derivePurchaseOrderStatus so the receipt/reversal paths and the
+ * order/amend/cancel paths cannot drift apart.
+ */
+export async function derivePurchaseOrderStatusFromDb(
+    tx: Prisma.TransactionClient,
+    poId: string,
+): Promise<Exclude<PurchaseOrderStatus, "DRAFT">> {
+    const rows = await tx.$queryRaw<Array<{
+        ordered: Prisma.Decimal;
+        cancelled: Prisma.Decimal;
+        net_received: Prisma.Decimal;
+        missing: Prisma.Decimal;
+    }>>(Prisma.sql`
+        SELECT
+            item.ordered_qty AS ordered,
+            item.cancelled_qty AS cancelled,
+            COALESCE(SUM(
+                CASE
+                    WHEN receipt_item.type = 'RECEIPT' THEN receipt_item.qty
+                    WHEN receipt_item.type = 'REVERSAL' THEN -receipt_item.qty
+                    ELSE 0
+                END
+            ), 0)::numeric AS net_received,
+            COALESCE(SUM(
+                CASE
+                    WHEN receipt_item.type = 'RECEIPT' THEN receipt_item.missing_qty
+                    WHEN receipt_item.type = 'REVERSAL' THEN -receipt_item.missing_qty
+                    ELSE 0
+                END
+            ), 0)::numeric AS missing
+        FROM "purchase_order_items" AS item
+        LEFT JOIN "purchase_receipt_items" AS receipt_item
+            ON receipt_item.po_item_id = item.id
+        WHERE item.po_id = ${poId}
+        GROUP BY item.id
+        ORDER BY item.id
+    `);
+    return derivePurchaseOrderStatus(rows.map((row) => ({
+        ordered: row.ordered,
+        cancelled: row.cancelled,
+        netReceived: row.net_received,
+        missing: row.missing,
+    })));
+}
+
 export function assertCancellationDistribution(input: {
     itemCancelQty: Prisma.Decimal;
     allocationCancelQty: Prisma.Decimal;
