@@ -161,7 +161,9 @@ export const ResponseForecastRmResetSchema = z.object({
 export type ResponseForecastRmResetDTO = z.infer<typeof ResponseForecastRmResetSchema>;
 
 export const RMWorkOrderStatusSchema = z.enum(["DRAFT", "APPROVED"]);
+export type RMWorkOrderStatusDTO = z.infer<typeof RMWorkOrderStatusSchema>;
 export const RMWorkOrderCoverageSchema = z.enum(["OPEN", "RESERVED", "COVERED"]);
+export type RMWorkOrderCoverageDTO = z.infer<typeof RMWorkOrderCoverageSchema>;
 export const ForecastRmWorkOrderQuerySchema = QueryForecastRmSchema.omit({ status: true, sortBy: true }).extend({
   status: RMWorkOrderStatusSchema.optional(),
   coverage: RMWorkOrderCoverageSchema.optional(),

@@ -317,8 +317,12 @@ export const calculatePurchaseOrderPaymentTerms = (
     return terms.map((term, sortOrder) => {
         const percentOfTotal = new Prisma.Decimal(term.percent_of_total);
         const last = sortOrder === terms.length - 1;
-        const amount = last ? totalAmount.sub(allocated) : round2(totalAmount.mul(percentOfTotal).div(100));
-        const amountIdr = last ? totalAmountIdr.sub(allocatedIdr) : round2(totalAmountIdr.mul(percentOfTotal).div(100));
+        const amount = last ? totalAmount.sub(allocated) : Prisma.Decimal.min(
+            round2(totalAmount.mul(percentOfTotal).div(100)), totalAmount.sub(allocated),
+        );
+        const amountIdr = last ? totalAmountIdr.sub(allocatedIdr) : Prisma.Decimal.min(
+            round2(totalAmountIdr.mul(percentOfTotal).div(100)), totalAmountIdr.sub(allocatedIdr),
+        );
         allocated = allocated.add(amount); allocatedIdr = allocatedIdr.add(amountIdr);
         return { percentOfTotal, dueDate: term.due_date, amount, amountIdr, sortOrder };
     });
@@ -1296,44 +1300,6 @@ export const list = async (
                     },
                 }
               : {}),
-        ...(query.search
-            ? {
-                  OR: [
-                      {
-                          po_number: {
-                              contains: query.search,
-                              mode: "insensitive" as const,
-                          },
-                      },
-                      {
-                          slug: {
-                              contains: query.search,
-                              mode: "insensitive" as const,
-                          },
-                      },
-                      {
-                          items: {
-                              some: {
-                                  rm_code_snapshot: {
-                                      contains: query.search,
-                                      mode: "insensitive" as const,
-                                  },
-                              },
-                          },
-                      },
-                      {
-                          items: {
-                              some: {
-                                  rm_name_snapshot: {
-                                      contains: query.search,
-                                      mode: "insensitive" as const,
-                                  },
-                              },
-                          },
-                      },
-                  ],
-              }
-              : {}),
         ...(query.payment_status === undefined ? {} : { payment_status: query.payment_status }),
     };
 
@@ -1350,10 +1316,56 @@ export const list = async (
         { id: "asc" },
     ];
 
+    // Prisma's cross-relation OR scans all POs. Resolve the UNION and count in
+    // SQL; only one bounded page of IDs crosses into JS for existing hydration.
+    let searchPage: { id: string | null; total: bigint }[] | undefined;
+    if (query.search) {
+        // Preserve Prisma contains/ILIKE wildcard behavior (unlike open-lines).
+        const pattern = `%${query.search}%`;
+        const categorySql = Prisma.join(categories.map((category) => category === "FRAGRANCE"
+            ? Prisma.sql`supplier.is_fragrance = TRUE`
+            : category === "IMPORT"
+              ? Prisma.sql`(supplier.is_fragrance = FALSE AND supplier.source = 'IMPORT')`
+              : Prisma.sql`(supplier.is_fragrance = FALSE AND supplier.source = 'LOCAL')`), " OR ");
+        const dateFilter = poYear === undefined ? Prisma.empty : Prisma.sql`
+            AND po.po_date >= ${new Date(Date.UTC(poYear, (poMonth ?? 1) - 1, 1))}
+            AND po.po_date < ${new Date(Date.UTC(poMonth === undefined ? poYear + 1 : poYear, poMonth ?? 0, 1))}`;
+        const sortColumn = sortBy === "po_date" ? Prisma.sql`po_date`
+            : sortBy === "po_number" ? Prisma.sql`po_number`
+            : sortBy === "total_amount" ? Prisma.sql`total_amount` : Prisma.sql`created_at`;
+        const direction = sortOrder === "asc" ? Prisma.sql`ASC` : Prisma.sql`DESC`;
+        searchPage = await prisma.$queryRaw<{ id: string | null; total: bigint }[]>(Prisma.sql`
+            WITH matched_ids AS (
+                SELECT id FROM purchase_orders WHERE po_number ILIKE ${pattern}
+                UNION SELECT id FROM purchase_orders WHERE slug ILIKE ${pattern}
+                UNION SELECT po_id FROM purchase_order_items WHERE rm_code_snapshot ILIKE ${pattern}
+                UNION SELECT po_id FROM purchase_order_items WHERE rm_name_snapshot ILIKE ${pattern}
+            ), filtered AS (
+                SELECT po.id, po.po_date, po.po_number, po.total_amount, po.created_at
+                FROM matched_ids matched
+                JOIN purchase_orders po ON po.id = matched.id
+                JOIN suppliers supplier ON supplier.id = po.supplier_id
+                WHERE (${categorySql})
+                  AND ${query.status === undefined ? Prisma.sql`po.status <> 'DRAFT'`
+                    : Prisma.sql`po.status = ${query.status}::"PurchaseOrderStatus"`}
+                  ${query.supplier_slug ? Prisma.sql`AND supplier.slug = ${query.supplier_slug}` : Prisma.empty}
+                  ${query.rm_slug ? Prisma.sql`AND EXISTS (
+                      SELECT 1 FROM purchase_order_items item JOIN raw_materials rm ON rm.id = item.rm_id
+                      WHERE item.po_id = po.id AND rm.slug = ${query.rm_slug}
+                  )` : Prisma.empty}
+                  ${dateFilter}
+                  ${query.payment_status === undefined ? Prisma.empty
+                    : Prisma.sql`AND po.payment_status = ${query.payment_status}::"PurchaseOrderPaymentStatus"`}
+            ), totals AS (SELECT COUNT(*) AS total FROM filtered), page AS (
+                SELECT id FROM filtered ORDER BY ${sortColumn} ${direction}, id ASC LIMIT ${limit} OFFSET ${skip}
+            )
+            SELECT page.id, totals.total FROM totals LEFT JOIN page ON TRUE
+        `);
+    }
     const [rows, total] = await Promise.all([
         prisma.purchaseOrder.findMany({
-            where,
-            skip,
+            where: searchPage ? { ...where, id: { in: searchPage.flatMap((row) => row.id === null ? [] : [row.id]) } } : where,
+            skip: searchPage ? 0 : skip,
             take: limit,
             orderBy,
             include: {
@@ -1363,7 +1375,7 @@ export const list = async (
                 },
             },
         }),
-        prisma.purchaseOrder.count({ where }),
+        searchPage ? Number(searchPage[0]?.total ?? 0n) : prisma.purchaseOrder.count({ where }),
     ]);
 
     const aggregates = rows.length === 0

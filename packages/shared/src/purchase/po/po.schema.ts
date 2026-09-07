@@ -11,21 +11,13 @@ import {
   PurchaseOrderPaymentStatusEnumSchema,
   PurchaseOrderPaymentTermStatusEnumSchema,
 } from "../../enums.js";
+import { PurchaseExchangeRateSchema, PurchasePercentSchema, PurchaseQuantitySchema } from "./po.helpers.js";
 const PurchaseOrderPaymentTermAuditSchema = z.object({
   slug: z.string().nullable(), percent_of_total: z.number(), due_date: zDate,
   amount: z.number().nonnegative(), amount_idr: z.number().nonnegative(),
   status: PurchaseOrderPaymentTermStatusEnumSchema, paid_at: zDate.nullable(),
   paid_by: z.string().nullable(), sort_order: z.number().int().nonnegative(),
 });
-export const PurchaseQuantitySchema = z
-  .number()
-  .finite()
-  .min(0.01)
-  .max(1_000_000_000)
-  .refine(
-    (value) => Math.abs(value * 100 - Math.round(value * 100)) < 1e-8,
-    "Maksimal 2 angka desimal",
-  );
 
 // Money/quantity fields that may legitimately be zero: a free-sample line has
 // unit_price 0, and a fully-allocated line has manual_qty 0. Same 2-decimal
@@ -41,21 +33,6 @@ const PurchaseNonnegativeDecimalSchema = z
     "Maksimal 2 angka desimal",
   );
 
-export const PurchaseExchangeRateSchema = z
-  .number()
-  .finite()
-  .min(0.000001)
-  .max(1_000_000)
-  .refine(
-    (value) =>
-      Math.abs(value * 1_000_000 - Math.round(value * 1_000_000)) < 1e-6,
-    "Maksimal 6 angka desimal",
-  );
-
-export const PurchasePercentSchema = z
-  .number().finite().min(0.01, "Persentase minimal 0.01").max(100, "Persentase maksimal 100")
-  .refine((value) => Number.isInteger(Math.round(value * 100)), "Maksimal 2 angka di belakang koma");
-
 export const PurchaseOrderChargeInputSchema = z.object({
   label: z.string().trim().min(1, "Label biaya wajib diisi").max(120),
   charge_type: PurchaseOrderChargeTypeEnumSchema,
@@ -70,12 +47,14 @@ export const PurchaseOrderChargeInputSchema = z.object({
     if (value.percent_value !== undefined) ctx.addIssue({ code: "custom", path: ["percent_value"], message: "Persentase tidak boleh diisi untuk biaya nominal tetap" });
   }
 });
+export type PurchaseOrderChargeInputDTO = z.input<typeof PurchaseOrderChargeInputSchema>;
 
 export const PurchaseOrderPaymentTermInputSchema = z.object({
   slug: z.string().trim().min(1).max(255).optional(),
   percent_of_total: PurchasePercentSchema,
   due_date: zDate,
 });
+export type PurchaseOrderPaymentTermInputDTO = z.input<typeof PurchaseOrderPaymentTermInputSchema>;
 const PurchaseOrderPaymentTermsInputArraySchema = z
   .array(PurchaseOrderPaymentTermInputSchema)
   .max(20, "Maksimal 20 termin pembayaran")
@@ -362,6 +341,7 @@ export const PurchaseOrderTimelineEntrySchema = z.discriminatedUnion("type", [
     after: z.object({ version: z.number().int().positive(), term_slug: z.string(), amount: z.number().nonnegative() }),
   }),
 ]);
+export type PurchaseOrderTimelineEntryDTO = z.infer<typeof PurchaseOrderTimelineEntrySchema>;
 const PurchaseOrderReceiptSummarySchema = z.object({
   slug: z.string(),
   receipt_number: z.string(),

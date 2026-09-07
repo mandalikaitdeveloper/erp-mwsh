@@ -7,7 +7,7 @@ import prisma from "../../../../../../config/prisma.js";
 import { listSuppliersForRmWithClient } from "../../suppliers/suppliers.service.js";
 import type { ResponsePurchaseRmSupplierCompareDTO } from "../../suppliers/suppliers.schema.js";
 import { addCandidateToDraft, assertCandidateScope } from "../candidate-draft.service.js";
-import type { RequestPurchaseRmCandidateDraftActionDTO } from "../fragrance/fragrance.schema.js";
+import type { RequestPurchaseRmCandidateDraftActionDTO } from "./general-local.schema.js";
 import type { RequestUser } from "../../../../../../types/index.js";
 
 export const listGeneralLocalCandidates = (

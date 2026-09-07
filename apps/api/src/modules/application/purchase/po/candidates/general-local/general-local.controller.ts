@@ -5,7 +5,7 @@ import type { QueryPurchaseRmCandidateDTO } from "./general-local.schema.js";
 import * as generalLocalService from "./general-local.service.js";
 import type { ParamPurchaseRmSupplierCompareDTO } from "../../suppliers/suppliers.schema.js";
 import type { RequestUser } from "../../../../../../types/index.js";
-import type { RequestPurchaseRmCandidateDraftActionDTO } from "../fragrance/fragrance.schema.js";
+import type { RequestPurchaseRmCandidateDraftActionDTO } from "./general-local.schema.js";
 import { logActivity } from "../../../../../../lib/activity-logger.js";
 
 type PurchaseContext = Context<{ Variables: { user: RequestUser } }>;

@@ -202,9 +202,10 @@ const seedOpenPoState = async (
         });
         const item = await prisma.purchaseReceiptItem.create({
             data: {
-                slug: `${PREFIX}rcv-item-${crypto.randomUUID()}`,
-                receipt_id: receipt.id,
-                po_item_id: input.poItemId,
+                 slug: `${PREFIX}rcv-item-${crypto.randomUUID()}`,
+                 receipt_id: receipt.id,
+                 po_id: input.poId,
+                 po_item_id: input.poItemId,
                 type: input.type,
                 qty: new Prisma.Decimal(input.qty),
                 missing_qty: new Prisma.Decimal(input.missing_qty ?? 0),
@@ -433,9 +434,10 @@ describe("Purchase Open PO by RM", () => {
         });
         await prisma.purchaseReceiptItem.create({
             data: {
-                slug: `${PREFIX}tail-receipt-item-${tag}`,
-                receipt_id: receipt.id,
-                po_item_id: tailItem.id,
+                 slug: `${PREFIX}tail-receipt-item-${tag}`,
+                 receipt_id: receipt.id,
+                 po_id: tailPo.id,
+                 po_item_id: tailItem.id,
                 type: "RECEIPT",
                 qty: new Prisma.Decimal(3),
                 missing_qty: new Prisma.Decimal(0),

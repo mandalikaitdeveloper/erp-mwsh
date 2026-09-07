@@ -630,6 +630,7 @@ const postReceiptTransaction: PostReceiptTransaction = async (
     data: preparedItems.map((item, index) => ({
       slug: item.receiptItemSlug,
       receipt_id: receipt.id,
+      po_id: lockedPo.id,
       po_item_id: item.poItemId,
       type: "RECEIPT",
       qty: item.qty,
@@ -1094,6 +1095,7 @@ const postReversalTransaction = async (
     data: {
       slug: reversalItemSlug,
       receipt_id: reversalReceipt.id,
+      po_id: lockedPo.id,
       po_item_id: originalItem.po_item_id,
       type: "REVERSAL",
       qty: originalItem.qty,

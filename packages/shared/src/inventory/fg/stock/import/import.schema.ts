@@ -103,6 +103,7 @@ export const FGStockImportJobPayloadSchema = z.object({
     .string()
     .regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Format YYYY-MM"),
 });
+export type FGStockImportJobPayloadDTO = z.infer<typeof FGStockImportJobPayloadSchema>;
 export type FGStockImportJobPayload = z.infer<
   typeof FGStockImportJobPayloadSchema
 >;

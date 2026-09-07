@@ -1332,7 +1332,7 @@ describe("Purchase Order draft lifecycle", () => {
             },
         });
         const receiptItem = await prisma.purchaseReceiptItem.create({
-            data: { slug: "po-svc-list-receipt-item", receipt_id: receipt.id, po_item_id: po.items[0]!.id, type: "RECEIPT", qty: 30, created_by: ACTOR },
+             data: { slug: "po-svc-list-receipt-item", receipt_id: receipt.id, po_id: po.id, po_item_id: po.items[0]!.id, type: "RECEIPT", qty: 30, created_by: ACTOR },
         });
         const reversal = await prisma.purchaseReceipt.create({
             data: {
@@ -1349,7 +1349,7 @@ describe("Purchase Order draft lifecycle", () => {
             },
         });
         await prisma.purchaseReceiptItem.create({
-            data: { slug: "po-svc-list-reversal-item", receipt_id: reversal.id, po_item_id: po.items[0]!.id, type: "REVERSAL", qty: 5, reversal_of_item_id: receiptItem.id, created_by: ACTOR },
+             data: { slug: "po-svc-list-reversal-item", receipt_id: reversal.id, po_id: po.id, po_item_id: po.items[0]!.id, type: "REVERSAL", qty: 5, reversal_of_item_id: receiptItem.id, created_by: ACTOR },
         });
         await cancelPurchaseOrder(ordered.slug, {
             expected_version: ordered.version,

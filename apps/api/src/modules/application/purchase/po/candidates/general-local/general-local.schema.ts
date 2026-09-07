@@ -1,1 +1,1 @@
-export * from "@erp/shared/purchase/po/candidates/bucket.schema";
+export * from "@erp/shared/purchase/po/candidates/general-local.schema";

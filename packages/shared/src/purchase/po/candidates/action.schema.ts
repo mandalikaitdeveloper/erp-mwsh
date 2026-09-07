@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { zDate } from "../../../lib/boundary.js";
-import { PurchaseExchangeRateSchema, PurchaseQuantitySchema } from "../po.schema.js";
+import { PurchaseExchangeRateSchema, PurchaseQuantitySchema } from "../po.helpers.js";
 
 const CandidateDraftBase = {
   supplier_slug: z.string().trim().min(1).max(255),

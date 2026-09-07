@@ -49,6 +49,22 @@ const eligibleLinesCte = (query: QueryPurchaseOrderOpenLinesDTO): Prisma.Sql => 
     const supplierSlug = query.supplier_slug ?? null;
     const poMonth = query.po_month ?? null;
     const poYear = query.po_year ?? null;
+    // Resolve matches before materializing items/receipts. Keep the optional
+    // search outside SQL OR so PostgreSQL can plan an indexed semijoin.
+    const searchPredicate = search === null ? Prisma.empty : Prisma.sql`
+        AND poi.id IN (
+            SELECT matched_item.id
+            FROM raw_materials matched_rm
+            JOIN purchase_order_items matched_item ON matched_item.rm_id = matched_rm.id
+            WHERE matched_rm.name ILIKE ${search} ESCAPE '\\'
+               OR matched_rm.barcode ILIKE ${search} ESCAPE '\\'
+            UNION
+            SELECT matched_item.id
+            FROM purchase_orders matched_po
+            JOIN purchase_order_items matched_item ON matched_item.po_id = matched_po.id
+            WHERE matched_po.po_number ILIKE ${search} ESCAPE '\\'
+        )
+    `;
     return Prisma.sql`
         WITH scoped_items AS (
             SELECT poi.id, poi.po_id, poi.rm_id, poi.ordered_qty, poi.cancelled_qty, poi.rm_uom_snapshot
@@ -60,6 +76,7 @@ const eligibleLinesCte = (query: QueryPurchaseOrderOpenLinesDTO): Prisma.Sql => 
               AND (${supplierSlug}::text IS NULL OR supplier.slug = ${supplierSlug})
               AND (${poMonth}::int IS NULL OR EXTRACT(MONTH FROM po.po_date) = ${poMonth})
               AND (${poYear}::int IS NULL OR EXTRACT(YEAR FROM po.po_date) = ${poYear})
+              ${searchPredicate}
         ),
         receipt_totals AS (
             SELECT
@@ -116,7 +133,6 @@ const eligibleLinesCte = (query: QueryPurchaseOrderOpenLinesDTO): Prisma.Sql => 
                     - COALESCE(rt.net_missing_qty, 0),
                     0
                 ) > 0
-              AND (${search}::text IS NULL OR rm.name ILIKE ${search} ESCAPE '\\' OR rm.barcode ILIKE ${search} ESCAPE '\\' OR po.po_number ILIKE ${search} ESCAPE '\\')
         )
     `;
 };

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { zDate } from "../../lib/boundary.js";
 import { PurchaseReceiptType } from "../../enums.js";
-import { PurchaseQuantitySchema } from "../po/po.schema.js";
+import { PurchaseQuantitySchema } from "../po/po.helpers.js";
 
 const ReceiptQuantitySchema = PurchaseQuantitySchema.or(z.literal(0));
 

@@ -674,16 +674,16 @@ model RawMaterial {
   updated_at            DateTime? @updatedAt
   deleted_at            DateTime?
 
-  unit               Unit?                     @relation(fields: [unit_id], references: [id], onDelete: SetNull)
-  raw_mat_category   RawMatCategories?         @relation(fields: [raw_mat_categories_id], references: [id], onDelete: Restrict)
-  supplier_materials SupplierMaterial[]
-  rm_stocks          RMStock[]
-  rm_issuances       RMIssuance[]
-  forecast_param     RawMaterialForecastParam?
-  rm_forecasts       RMForecast[]
-  rm_safety_stocks   RMSafetyStock[]
-  recipe_items       FGRecipeItem[]
-  work_orders        RMWorkOrder[]
+  unit                 Unit?                     @relation(fields: [unit_id], references: [id], onDelete: SetNull)
+  raw_mat_category     RawMatCategories?         @relation(fields: [raw_mat_categories_id], references: [id], onDelete: Restrict)
+  supplier_materials   SupplierMaterial[]
+  rm_stocks            RMStock[]
+  rm_issuances         RMIssuance[]
+  forecast_param       RawMaterialForecastParam?
+  rm_forecasts         RMForecast[]
+  rm_safety_stocks     RMSafetyStock[]
+  recipe_items         FGRecipeItem[]
+  work_orders          RMWorkOrder[]
   purchase_order_items PurchaseOrderItem[]
 
   @@index([deleted_at])
@@ -694,6 +694,8 @@ model RawMaterial {
   @@index([name])
   @@index([deleted_at, updated_at])
   @@index([is_others, deleted_at])
+  @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "raw_materials_name_trgm_idx")
+  @@index([barcode(ops: raw("gin_trgm_ops"))], type: Gin, map: "raw_materials_barcode_trgm_idx")
   @@map("raw_materials")
 }
 
@@ -820,38 +822,38 @@ model SupplierMaterial {
 }
 
 model PurchaseOrder {
-  id                     String              @id @default(uuid())
-  slug                   String              @unique @db.VarChar(255)
-  po_number              String?             @unique @db.VarChar(20)
+  id                     String                     @id @default(uuid())
+  slug                   String                     @unique @db.VarChar(255)
+  po_number              String?                    @unique @db.VarChar(20)
   supplier_id            Int
   source                 PurchaseOrderSource
-  status                 PurchaseOrderStatus @default(DRAFT)
+  status                 PurchaseOrderStatus        @default(DRAFT)
   currency               SupplierCurrency
-  exchange_rate          Decimal             @db.Decimal(18, 6)
-  exchange_rate_date     DateTime?           @db.Date
-  version                Int                 @default(1)
-  po_date                DateTime            @db.Date
-  expected_delivery_date DateTime?           @db.Date
-  notes                  String?             @db.Text
-  total_amount           Decimal             @db.Decimal(18, 2)
-  total_amount_idr       Decimal             @db.Decimal(18, 2)
-  subtotal_amount        Decimal             @default(0) @db.Decimal(18, 2)
-  subtotal_amount_idr    Decimal             @default(0) @db.Decimal(18, 2)
+  exchange_rate          Decimal                    @db.Decimal(18, 6)
+  exchange_rate_date     DateTime?                  @db.Date
+  version                Int                        @default(1)
+  po_date                DateTime                   @db.Date
+  expected_delivery_date DateTime?                  @db.Date
+  notes                  String?                    @db.Text
+  total_amount           Decimal                    @db.Decimal(18, 2)
+  total_amount_idr       Decimal                    @db.Decimal(18, 2)
+  subtotal_amount        Decimal                    @default(0) @db.Decimal(18, 2)
+  subtotal_amount_idr    Decimal                    @default(0) @db.Decimal(18, 2)
   payment_status         PurchaseOrderPaymentStatus @default(UNPAID)
-  created_by             String              @db.VarChar(100)
-  updated_by             String              @db.VarChar(100)
-  ordered_by             String?             @db.VarChar(100)
+  created_by             String                     @db.VarChar(100)
+  updated_by             String                     @db.VarChar(100)
+  ordered_by             String?                    @db.VarChar(100)
   ordered_at             DateTime?
-  cancelled_by           String?             @db.VarChar(100)
+  cancelled_by           String?                    @db.VarChar(100)
   cancelled_at           DateTime?
-  created_at             DateTime            @default(now())
-  updated_at             DateTime            @updatedAt
+  created_at             DateTime                   @default(now())
+  updated_at             DateTime                   @updatedAt
 
-  supplier Supplier              @relation(fields: [supplier_id], references: [id], onDelete: Restrict)
-  items    PurchaseOrderItem[]
-  changes  PurchaseOrderChange[]
-  receipts PurchaseReceipt[]
-  charges  PurchaseOrderCharge[]
+  supplier      Supplier                   @relation(fields: [supplier_id], references: [id], onDelete: Restrict)
+  items         PurchaseOrderItem[]
+  changes       PurchaseOrderChange[]
+  receipts      PurchaseReceipt[]
+  charges       PurchaseOrderCharge[]
   payment_terms PurchaseOrderPaymentTerm[]
 
   @@index([status, po_date])
@@ -861,77 +863,78 @@ model PurchaseOrder {
   @@index([total_amount(sort: Desc), id])
   @@index([created_at(sort: Desc), id])
   @@index([payment_status, po_date])
+  @@index([po_number(ops: raw("gin_trgm_ops"))], type: Gin, map: "purchase_orders_po_number_trgm_idx")
+  @@index([slug(ops: raw("gin_trgm_ops"))], type: Gin, map: "purchase_orders_slug_trgm_idx")
   @@map("purchase_orders")
 }
 
 model PurchaseOrderItem {
-  id                     String   @id @default(uuid())
-  slug                   String   @unique @db.VarChar(255)
+  id                     String    @id @default(uuid())
+  slug                   String    @unique @db.VarChar(255)
   po_id                  String
-  rm_id                  String   @db.VarChar(36)
-  rm_code_snapshot       String?  @db.VarChar(50)
-  rm_name_snapshot       String   @db.VarChar(255)
-  rm_uom_snapshot        String?  @db.VarChar(100)
-  ordered_qty            Decimal  @db.Decimal(18, 2)
-  cancelled_qty          Decimal  @default(0) @db.Decimal(18, 2)
-  manual_qty             Decimal  @default(0) @db.Decimal(18, 2)
-  unit_price             Decimal  @db.Decimal(18, 2)
+  rm_id                  String    @db.VarChar(36)
+  rm_code_snapshot       String?   @db.VarChar(50)
+  rm_name_snapshot       String    @db.VarChar(255)
+  rm_uom_snapshot        String?   @db.VarChar(100)
+  ordered_qty            Decimal   @db.Decimal(18, 2)
+  cancelled_qty          Decimal   @default(0) @db.Decimal(18, 2)
+  manual_qty             Decimal   @default(0) @db.Decimal(18, 2)
+  unit_price             Decimal   @db.Decimal(18, 2)
   expected_delivery_date DateTime? @db.Date
-  notes                  String?  @db.Text
-  override_reason        String?  @db.VarChar(500)
-  created_at             DateTime @default(now())
-  updated_at             DateTime @updatedAt
+  notes                  String?   @db.Text
+  override_reason        String?   @db.VarChar(500)
+  created_at             DateTime  @default(now())
+  updated_at             DateTime  @updatedAt
 
-  po          PurchaseOrder            @relation(fields: [po_id], references: [id], onDelete: Restrict)
-  rm          RawMaterial              @relation(fields: [rm_id], references: [id], onDelete: Restrict)
+  po          PurchaseOrder           @relation(fields: [po_id], references: [id], onDelete: Restrict)
+  rm          RawMaterial             @relation(fields: [rm_id], references: [id], onDelete: Restrict)
   allocations POWorkOrderAllocation[]
   receipts    PurchaseReceiptItem[]
   changes     PurchaseOrderChange[]
 
   @@unique([po_id, rm_id])
+  @@unique([id, po_id], name: "purchase_order_items_id_po_id_key")
   @@index([rm_id, po_id])
-  @@index([rm_id])
-  // GIN trigram indexes on rm_code_snapshot / rm_name_snapshot (PO list search)
-  // live in migration 20260825090000_add_purchase_order_list_indexes — Prisma
-  // cannot model operator classes.
+  @@index([rm_code_snapshot(ops: raw("gin_trgm_ops"))], type: Gin, map: "purchase_order_items_rm_code_snapshot_trgm_idx")
+  @@index([rm_name_snapshot(ops: raw("gin_trgm_ops"))], type: Gin, map: "purchase_order_items_rm_name_snapshot_trgm_idx")
   @@map("purchase_order_items")
 }
 
 model PurchaseOrderCharge {
-  id String @id @default(uuid())
-  slug String @unique
-  po_id String
-  label String @db.VarChar(120)
-  charge_type PurchaseOrderChargeType
-  percent_value Decimal? @db.Decimal(6, 2)
-  amount Decimal @db.Decimal(18, 2)
-  amount_idr Decimal @db.Decimal(18, 2)
-  sort_order Int
-  created_at DateTime @default(now())
-  updated_at DateTime @updatedAt
-  po PurchaseOrder @relation(fields: [po_id], references: [id], onDelete: Cascade)
+  id            String                  @id @default(uuid())
+  slug          String                  @unique
+  po_id         String
+  label         String                  @db.VarChar(120)
+  charge_type   PurchaseOrderChargeType
+  percent_value Decimal?                @db.Decimal(6, 2)
+  amount        Decimal                 @db.Decimal(18, 2)
+  amount_idr    Decimal                 @db.Decimal(18, 2)
+  sort_order    Int
+  created_at    DateTime                @default(now())
+  updated_at    DateTime                @updatedAt
+  po            PurchaseOrder           @relation(fields: [po_id], references: [id], onDelete: Cascade)
+
   @@unique([po_id, sort_order])
-  @@index([po_id])
   @@map("purchase_order_charges")
 }
 
 model PurchaseOrderPaymentTerm {
-  id String @id @default(uuid())
-  slug String @unique
-  po_id String
-  percent_of_total Decimal @db.Decimal(6, 2)
-  due_date DateTime @db.Date
-  amount Decimal @db.Decimal(18, 2)
-  amount_idr Decimal @db.Decimal(18, 2)
-  status PurchaseOrderPaymentTermStatus @default(UNPAID)
-  paid_at DateTime?
-  paid_by String?
-  sort_order Int
-  created_at DateTime @default(now())
-  updated_at DateTime @updatedAt
-  po PurchaseOrder @relation(fields: [po_id], references: [id], onDelete: Cascade)
+  id               String                         @id @default(uuid())
+  slug             String                         @unique
+  po_id            String
+  percent_of_total Decimal                        @db.Decimal(6, 2)
+  due_date         DateTime                       @db.Date
+  amount           Decimal                        @db.Decimal(18, 2)
+  amount_idr       Decimal                        @db.Decimal(18, 2)
+  status           PurchaseOrderPaymentTermStatus @default(UNPAID)
+  paid_at          DateTime?
+  paid_by          String?
+  sort_order       Int
+  created_at       DateTime                       @default(now())
+  updated_at       DateTime                       @updatedAt
+  po               PurchaseOrder                  @relation(fields: [po_id], references: [id], onDelete: Cascade)
+
   @@unique([po_id, sort_order])
-  @@index([po_id])
   @@index([po_id, status])
   @@map("purchase_order_payment_terms")
 }
@@ -951,7 +954,6 @@ model POWorkOrderAllocation {
   po_item    PurchaseOrderItem @relation(fields: [po_item_id], references: [id], onDelete: Restrict)
 
   @@unique([work_order_id, po_item_id])
-  @@index([work_order_id])
   @@index([po_item_id])
   @@map("po_work_order_allocations")
 }
@@ -976,27 +978,28 @@ model PurchaseOrderChange {
 }
 
 model PurchaseReceipt {
-  id                       String              @id @default(uuid())
-  slug                     String              @unique @db.VarChar(255)
-  receipt_number           String              @unique @db.VarChar(20)
-  po_id                    String
-  warehouse_id             String              @db.VarChar(255)
-  type                     PurchaseReceiptType
-  receipt_date             DateTime            @db.Date
-  original_receipt_date    DateTime?           @db.Date
-  original_period_month    DateTime?           @db.Date
-  idempotency_key          String              @db.Uuid
-  request_hash             String              @db.VarChar(64)
-  po_version               Int
-  notes                    String?             @db.Text
-  created_by               String              @db.VarChar(100)
-  created_at               DateTime            @default(now())
+  id                    String              @id @default(uuid())
+  slug                  String              @unique @db.VarChar(255)
+  receipt_number        String              @unique @db.VarChar(20)
+  po_id                 String
+  warehouse_id          String              @db.VarChar(255)
+  type                  PurchaseReceiptType
+  receipt_date          DateTime            @db.Date
+  original_receipt_date DateTime?           @db.Date
+  original_period_month DateTime?           @db.Date
+  idempotency_key       String              @db.Uuid
+  request_hash          String              @db.VarChar(64)
+  po_version            Int
+  notes                 String?             @db.Text
+  created_by            String              @db.VarChar(100)
+  created_at            DateTime            @default(now())
 
   po        PurchaseOrder         @relation(fields: [po_id], references: [id], onDelete: Restrict)
   warehouse Warehouse             @relation(fields: [warehouse_id], references: [id], onDelete: Restrict)
   items     PurchaseReceiptItem[]
 
-  @@unique([po_id, idempotency_key], name: "purchase_receipt_po_idempotency_unique")
+  @@unique([po_id, idempotency_key], name: "purchase_receipt_po_idempotency_unique", map: "purchase_receipt_po_idempotency_unique")
+  @@unique([id, po_id], name: "purchase_receipts_id_po_id_key")
   @@index([po_id, receipt_date])
   @@index([warehouse_id, receipt_date])
   @@map("purchase_receipts")
@@ -1006,25 +1009,27 @@ model PurchaseReceiptItem {
   id                  String              @id @default(uuid())
   slug                String              @unique @db.VarChar(255)
   receipt_id          String
+  po_id               String
   po_item_id          String
-  type                 PurchaseReceiptType
-  qty                  Decimal             @db.Decimal(18, 2)
-  missing_qty          Decimal             @default(0) @db.Decimal(18, 2)
-  over_receipt_reason  String?             @db.VarChar(500)
-  reversal_of_item_id  String?             @unique
-  reversal_reason      String?             @db.VarChar(500)
-  stock_movement_id    Int?                @unique
-  created_by           String              @db.VarChar(100)
-  created_at           DateTime            @default(now())
+  type                PurchaseReceiptType
+  qty                 Decimal             @db.Decimal(18, 2)
+  missing_qty         Decimal             @default(0) @db.Decimal(18, 2)
+  over_receipt_reason String?             @db.VarChar(500)
+  reversal_of_item_id String?             @unique
+  reversal_reason     String?             @db.VarChar(500)
+  stock_movement_id   Int?                @unique
+  created_by          String              @db.VarChar(100)
+  created_at          DateTime            @default(now())
 
-  receipt        PurchaseReceipt      @relation(fields: [receipt_id], references: [id], onDelete: Restrict)
-  po_item        PurchaseOrderItem    @relation(fields: [po_item_id], references: [id], onDelete: Restrict)
+  receipt        PurchaseReceipt      @relation(fields: [receipt_id, po_id], references: [id, po_id], onDelete: Restrict, map: "purchase_receipt_items_receipt_po_id_fkey")
+  po_item        PurchaseOrderItem    @relation(fields: [po_item_id, po_id], references: [id, po_id], onDelete: Restrict, map: "purchase_receipt_items_po_item_po_id_fkey")
   reversal_of    PurchaseReceiptItem? @relation("PurchaseReceiptItemReversal", fields: [reversal_of_item_id], references: [id], onDelete: Restrict)
   reversed_by    PurchaseReceiptItem? @relation("PurchaseReceiptItemReversal")
   stock_movement StockMovement?       @relation(fields: [stock_movement_id], references: [id], onDelete: Restrict)
 
   @@index([po_item_id])
   @@index([receipt_id])
+  @@index([po_id])
   @@map("purchase_receipt_items")
 }
 

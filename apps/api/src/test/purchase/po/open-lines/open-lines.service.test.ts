@@ -198,9 +198,10 @@ const seedOpenLinesState = async (): Promise<void> => {
         });
         const item = await prisma.purchaseReceiptItem.create({
             data: {
-                slug: `${PREFIX}rcv-item-${crypto.randomUUID()}`,
-                receipt_id: receipt.id,
-                po_item_id: input.poItemId,
+                 slug: `${PREFIX}rcv-item-${crypto.randomUUID()}`,
+                 receipt_id: receipt.id,
+                 po_id: input.poId,
+                 po_item_id: input.poItemId,
                 type: input.type,
                 qty: new Prisma.Decimal(input.qty),
                 missing_qty: new Prisma.Decimal(input.missing_qty ?? 0),
