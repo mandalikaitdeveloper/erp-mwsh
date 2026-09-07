@@ -9,11 +9,6 @@ import {
     QueryPurchaseOrderSchema,
     ResponsePurchaseOrderSchema,
 } from "@erp/shared/purchase/po/po.schema";
-import { ResponsePurchaseOrderOpenByRmSchema } from "@erp/shared/purchase/po/open-by-rm.schema";
-import {
-    QueryPurchaseOrderOpenLinesSchema,
-    ResponsePurchaseOrderOpenLineSchema,
-} from "@erp/shared/purchase/po/open-lines.schema";
 
 let superToken: string;
 let noPermToken: string;
@@ -35,9 +30,6 @@ const SUP_SLUG = "po-route-supplier";
 const FRAGRANCE_SUP_SLUG = "po-route-fragrance-supplier";
 const FRAGRANCE_RM_ID = "rm-po-route-fragrance-001";
 const SUP_PREFIX = "PO-ROUTE-";
-const OPEN_RM_SLUG = "rm-open-by-rm-route";
-const OPEN_RM_SUPPLIER_SLUG = "open-rm-supplier";
-const OPEN_RM_PO_SLUG = "po-open-by-rm-route";
 
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
 const json = (t: string) => ({ ...auth(t), "content-type": "application/json" });
@@ -66,8 +58,6 @@ const endpointAuthCases = [
     { name: "order", path: () => `/api/app/purchase/po/po-route-detail-a/order`, method: "PATCH" as const, body: () => JSON.stringify({ expected_version: 1 }), denied: () => createToken },
     { name: "amend", path: () => `/api/app/purchase/po/po-route-detail-a/amend`, method: "PATCH" as const, body: () => JSON.stringify({ expected_version: 2, reason: "Ubah jadwal kirim" }), denied: () => createToken },
     { name: "cancel", path: () => `/api/app/purchase/po/po-route-detail-a/cancel`, method: "PATCH" as const, body: () => JSON.stringify({ expected_version: 2, reason: "Batal", cancellations: [{ item_slug: "po-route-item-a", cancel_qty: 10, allocation_cancellations: [], manual_cancel_qty: 10 }] }), denied: () => createToken },
-    { name: "open-by-rm", path: () => `/api/app/purchase/po/open/by-rm/rm-open-route`, method: "GET" as const, denied: () => noPermToken },
-    { name: "open-lines", path: "/api/app/purchase/po/open-lines?category=LOCAL", method: "GET" as const, denied: () => noPermToken },
     { name: "supplier-options", path: "/api/app/purchase/po/supplier-options?category=LOCAL", method: "GET" as const, denied: () => readToken },
 ] as const;
 
@@ -88,13 +78,6 @@ async function cleanupPurchaseFixtures() {
         supplierId = 0;
     }
     await prisma.purchaseDocumentSequence.deleteMany({ where: { period_key: { startsWith: "202609" } } });
-    await prisma.purchaseReceiptItem.deleteMany({ where: { po_item: { po: { slug: OPEN_RM_PO_SLUG } } } });
-    await prisma.purchaseReceipt.deleteMany({ where: { po: { slug: OPEN_RM_PO_SLUG } } });
-    await prisma.purchaseOrderChange.deleteMany({ where: { po: { slug: OPEN_RM_PO_SLUG } } });
-    await prisma.purchaseOrderItem.deleteMany({ where: { po: { slug: OPEN_RM_PO_SLUG } } });
-    await prisma.purchaseOrder.deleteMany({ where: { slug: OPEN_RM_PO_SLUG } });
-    await prisma.supplier.deleteMany({ where: { slug: OPEN_RM_SUPPLIER_SLUG } });
-    await prisma.rawMaterial.deleteMany({ where: { id: OPEN_RM_SLUG } });
     if (workOrderId) {
         await prisma.rMWorkOrder.deleteMany({ where: { id: workOrderId } });
         workOrderId = 0;
@@ -743,111 +726,16 @@ describe("purchase PO boundary and domain errors", () => {
         expect(statuses.some((s) => s === 409 || s === 422)).toBe(true);
     });
 
-    test("Open-by-RM requires matching category read and returns schema-valid data", async () => {
-        const rmSlug = "rm-open-by-rm-route";
-        const supplier = await prisma.supplier.create({
-            data: { code: "OPEN-RM-SUP", slug: "open-rm-supplier", name: "Open RM Supplier", currency: "IDR", updated_by: ACTOR },
-        });
-        const rm = await prisma.rawMaterial.create({
-            data: { id: rmSlug, slug: rmSlug, barcode: "OPEN-RM", name: "Open RM", updated_by: ACTOR },
-        });
-        await prisma.purchaseOrder.create({
-            data: {
-                slug: "po-open-by-rm-route",
-                po_number: "PO-202608-0099",
-                supplier_id: supplier.id,
-                source: "MANUAL",
-                status: "ORDERED",
-                currency: "IDR",
-                exchange_rate: new Prisma.Decimal(1),
-                version: 2,
-                po_date: new Date("2026-08-01T00:00:00.000Z"),
-                total_amount: new Prisma.Decimal(40000),
-                total_amount_idr: new Prisma.Decimal(40000),
-                created_by: ACTOR,
-                updated_by: ACTOR,
-                items: {
-                    create: [{
-                        slug: "po-open-by-rm-route-item",
-                        rm_id: rm.id,
-                        rm_code_snapshot: rm.barcode,
-                        rm_name_snapshot: rm.name,
-                        rm_uom_snapshot: "KG",
-                        ordered_qty: new Prisma.Decimal(40),
-                        cancelled_qty: new Prisma.Decimal(0),
-                        manual_qty: new Prisma.Decimal(40),
-                        unit_price: new Prisma.Decimal(1000),
-                    }],
-                },
-            },
-        });
-
-        const forbidden = await app.request(
-            `/api/app/purchase/po/open/by-rm/${rmSlug}`,
-            { headers: auth(forecastOnlyToken) },
-        );
-        expect(forbidden.status).toBe(403);
-
-        const malformed = await app.request(
-            "/api/app/purchase/po/open/by-rm/%20%20",
-            { headers: auth(readToken) },
-        );
-        expect(malformed.status).toBe(400);
-
-        const missing = await app.request(
+    test("retired open endpoints return stable 404 before dynamic PO routes", async () => {
+        for (const path of [
+            "/api/app/purchase/po/candidates",
+            "/api/app/purchase/po/open-lines",
             "/api/app/purchase/po/open/by-rm/rm-does-not-exist",
-            { headers: auth(readToken) },
-        );
-        expect(missing.status).toBe(404);
-
-        const ok = await app.request(
-            `/api/app/purchase/po/open/by-rm/${rmSlug}`,
-            { headers: auth(readToken) },
-        );
-        expect(ok.status).toBe(200);
-        expect(z.object({ data: ResponsePurchaseOrderOpenByRmSchema }).safeParse(await ok.json()).success).toBe(true);
-
-        const staticBeforeDetail = await app.request(
-            "/api/app/purchase/po/open/by-rm/x",
-            { headers: auth(readToken) },
-        );
-        expect(staticBeforeDetail.status).toBe(404);
-    });
-
-    test("Open lines validates category, enforces exact read permission, and returns a schema-valid page", async () => {
-        const malformed = await app.request(
-            "/api/app/purchase/po/open-lines?category=LOCAL&po_month=13",
-            { headers: auth(readToken) },
-        );
-        expect(malformed.status).toBe(400);
-
-        const wrongCategory = await app.request(
-            "/api/app/purchase/po/open-lines?category=IMPORT",
-            { headers: auth(readToken) },
-        );
-        expect(wrongCategory.status).toBe(403);
-
-        const ok = await app.request(
-            "/api/app/purchase/po/open-lines?category=LOCAL&page=1&take=25",
-            { headers: auth(readToken) },
-        );
-        expect(ok.status).toBe(200);
-        const parsed = z.object({
-            data: z.object({
-                items: ResponsePurchaseOrderOpenLineSchema.array(),
-                total: z.number().int().nonnegative(),
-                page: z.number().int().positive(),
-                take: z.number().int().positive(),
-                query: QueryPurchaseOrderOpenLinesSchema,
-            }),
-        }).safeParse(await ok.json());
-        expect(parsed.success).toBe(true);
-
-        const staticBeforeDetail = await app.request(
-            "/api/app/purchase/po/open-lines?category=LOCAL",
-            { headers: auth(readToken) },
-        );
-        expect(staticBeforeDetail.status).toBe(200);
+            "/api/app/purchase/po/open/by-rm/po-route-detail-a",
+        ]) {
+            expect((await app.request(path, { headers: auth(noPermToken) })).status).toBe(404);
+            expect((await app.request(path, { headers: auth(superToken) })).status).toBe(404);
+        }
     });
 
     test("receipt routes are mounted from Plan 2 and reject malformed create", async () => {

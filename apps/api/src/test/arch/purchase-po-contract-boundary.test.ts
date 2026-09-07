@@ -22,3 +22,12 @@ test("PO Draft consumer memakai z.output inline dan tidak mengekspor derivative 
   expect(service).toContain('z.output<typeof RequestPurchaseOrderSchema>');
   expect(candidate).toContain('z.output<typeof RequestPurchaseOrderSchema>');
 });
+
+test("retired PO Open endpoint implementations are absent", async () => {
+  for (const directory of [
+    "src/modules/application/purchase/po/open-lines",
+    "src/modules/application/purchase/po/open-by-rm",
+  ]) {
+    expect(await Bun.file(directory).exists()).toBe(false);
+  }
+});
