@@ -13,8 +13,10 @@ async function cleanup(): Promise<void> {
   await prisma.purchaseOrderItem.deleteMany({ where: { po: { slug: { startsWith: PREFIX } } } });
   await prisma.purchaseOrder.deleteMany({ where: { slug: { startsWith: PREFIX } } });
   await prisma.purchaseDocumentSequence.deleteMany({ where: { period_key: { startsWith: "202608" } } });
+  await prisma.supplierMaterial.deleteMany({ where: { raw_material: { slug: { startsWith: "po-db-" } } } });
+  await prisma.rawMaterial.deleteMany({ where: { slug: { startsWith: "po-db-" } } });
+  await prisma.supplier.deleteMany({ where: { slug: { startsWith: PREFIX.toLowerCase() } } });
   if (supplierId) {
-    await prisma.supplier.delete({ where: { id: supplierId } });
     supplierId = 0;
   }
 }
@@ -111,6 +113,37 @@ describe("Purchase persistence", () => {
     await prisma.purchaseOrderItem.deleteMany({ where: { po_id: po.id } });
     await prisma.purchaseOrder.delete({ where: { id: po.id } });
     await prisma.rawMaterial.delete({ where: { id: rm.id } });
+  });
+
+  test("enforces one preferred supplier per raw material with the applied partial unique index", async () => {
+    const indexes = await prisma.$queryRaw<Array<{ indexname: string; indexdef: string }>>`
+      SELECT indexname, indexdef FROM pg_indexes
+      WHERE schemaname = current_schema()
+        AND tablename = 'supplier_materials'
+        AND indexname = 'supplier_materials_one_preferred_per_rm'
+    `;
+    expect(indexes).toEqual([{
+      indexname: "supplier_materials_one_preferred_per_rm",
+      indexdef: expect.stringContaining("UNIQUE INDEX supplier_materials_one_preferred_per_rm"),
+    }]);
+    expect(indexes[0]?.indexdef).toContain("WHERE (is_preferred = true)");
+
+    const rm = await prisma.rawMaterial.create({
+      data: { id: "po-db-preferred-rm", slug: "po-db-preferred-rm", name: "PO DB preferred RM", is_others: false, updated_by: "po-db@test.local" },
+    });
+    const secondSupplier = await prisma.supplier.create({
+      data: { code: "PO-DB-SUP-2", name: "Purchase DB second supplier", slug: `${PREFIX.toLowerCase()}supplier-second`, source: "LOCAL", currency: "IDR", is_fragrance: false, updated_by: "po-db@test.local" },
+    });
+    await prisma.supplierMaterial.create({ data: { supplier_id: supplierId, raw_material_id: rm.id, unit_price: 1, is_preferred: true } });
+    await expect((async () => {
+      await prisma.supplierMaterial.create({
+        data: { supplier_id: secondSupplier.id, raw_material_id: rm.id, unit_price: 1, is_preferred: true },
+      });
+    })()).rejects.toMatchObject({ code: "P2002" });
+
+    await prisma.supplierMaterial.deleteMany({ where: { raw_material_id: rm.id } });
+    await prisma.rawMaterial.delete({ where: { id: rm.id } });
+    await prisma.supplier.delete({ where: { id: secondSupplier.id } });
   });
 
   test("creates retry columns and keeps the stock movement relation internal", async () => {

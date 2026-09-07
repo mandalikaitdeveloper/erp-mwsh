@@ -1,12 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
-import { Prisma } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
 import {
   addToDraft,
   listCandidates,
   listSuppliers,
-  mapCandidateAdvisoryLockError,
 } from "../../../../modules/application/purchase/po/candidates/candidates.service.js";
 import type { RequestUser } from "../../../../types/index.js";
 
@@ -140,24 +138,50 @@ describe("purchase PO candidate service", () => {
     });
   });
 
-  test("maps only an expired interactive transaction to a 409 lock conflict", () => {
-    const expired = new Prisma.PrismaClientKnownRequestError(
-      "Transaction API error: A query cannot be executed on an expired transaction.",
-      { code: "P2028", clientVersion: Prisma.prismaVersion.client, meta: { operation: "query", timeout: 30_000, timeTaken: 30_001 } },
-    );
+  test("cross-bucket candidate targeting a supplier with a legacy PAID Draft is forbidden without mutation", async () => {
+    const rm = await prisma.rawMaterial.findUniqueOrThrow({ where: { slug: `${prefix}general-local` } });
+    const supplier = await prisma.supplier.findUniqueOrThrow({ where: { slug: `${prefix}supplier-general-local` } });
+    const draft = await prisma.purchaseOrder.create({
+      data: {
+        slug: `${prefix}paid-draft`, supplier_id: supplier.id, source: "MANUAL", status: "DRAFT",
+        currency: "IDR", exchange_rate: 1, version: 1, po_date: new Date("2026-08-01"),
+        total_amount: 1, total_amount_idr: 1, created_by: actorEmail, updated_by: actorEmail,
+        items: { create: { slug: `${prefix}paid-item`, rm_id: rm.id, rm_name_snapshot: rm.name, ordered_qty: 1, manual_qty: 1, unit_price: 1 } },
+        payment_terms: { create: { slug: `${prefix}paid-term`, percent_of_total: 100, due_date: new Date("2026-08-31"), amount: 1, amount_idr: 1, status: "PAID", paid_at: new Date(), paid_by: actorEmail, sort_order: 0 } },
+      },
+    });
+    const snapshot = () => prisma.purchaseOrder.findUniqueOrThrow({
+      where: { id: draft.id },
+      include: { items: { include: { allocations: true } }, charges: true, payment_terms: true, changes: true },
+    });
+    const before = await snapshot();
 
-    expect(() => mapCandidateAdvisoryLockError(expired)).toThrow(expect.objectContaining({
-      statusCode: 409,
-      code: "PURCHASE_PO_CANDIDATE_LOCK_TIMEOUT",
-    }));
+    await expect(addToDraft(
+      "FRAGRANCE",
+      rm.slug,
+      { supplier_slug: supplier.slug, qty: 1, unit_price: 1, currency: "IDR" },
+      actorWith(PERMISSIONS.purchase.fragranceWrite),
+      actorEmail,
+    )).rejects.toMatchObject({ statusCode: 403, message: "Candidate access is not permitted" });
+
+    expect(JSON.parse(JSON.stringify(await snapshot()))).toEqual(JSON.parse(JSON.stringify(before)));
   });
 
-  test("rethrows unrelated Prisma transaction errors unchanged", () => {
-    const unrelated = new Prisma.PrismaClientKnownRequestError(
-      "Transaction API error: Transaction already closed.",
-      { code: "P2028", clientVersion: Prisma.prismaVersion.client },
-    );
+  test("installed Prisma reports deterministic interactive transaction expiry metadata", async () => {
+    const startedAt = Date.now();
+    let caught: unknown;
+    try {
+      await prisma.$transaction(async (tx) => {
+        await tx.$queryRaw<Array<{ slept: string }>>`SELECT pg_sleep(0.1)::text AS slept`;
+      }, { timeout: 50 });
+    } catch (error) {
+      caught = error;
+    }
 
-    expect(() => mapCandidateAdvisoryLockError(unrelated)).toThrow(unrelated);
+    expect(Date.now() - startedAt).toBeLessThan(2_000);
+    expect(caught).toMatchObject({
+      code: "P2028",
+      meta: { operation: "commit", timeout: 50, timeTaken: expect.any(Number) },
+    });
   });
 });

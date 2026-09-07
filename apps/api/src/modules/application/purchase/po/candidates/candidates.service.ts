@@ -67,10 +67,14 @@ export const addToDraft = async (
   actorEmail: string,
 ): Promise<ResponsePurchaseOrderDTO> => {
   assertCategoryPermission(category, "write", actor);
-  return addCandidateToDraft(rmSlug, body, actorEmail, actor, supplierWhereFor(category));
+  const supplierWhere = supplierWhereFor(category);
+  return withSupplierDraftLock(body.supplier_slug, async () => {
+    await prisma.$transaction((tx) => assertCandidateSupplierScope(tx, rmSlug, body.supplier_slug, supplierWhere));
+    return addCandidateToDraft(rmSlug, body, actorEmail, actor, supplierWhere);
+  });
 };
 
-export const listCandidatesForSupplierWhere = async (
+const listCandidatesForSupplierWhere = async (
   query: QueryPurchaseRmCandidateDTO,
   supplierWhere: Prisma.SupplierWhereInput,
 ): Promise<ResponsePurchaseRmCandidateBucketDTO[]> => {
@@ -100,6 +104,7 @@ export const listCandidatesForSupplierWhere = async (
           supplier_materials: {
             where: { is_preferred: true, supplier: { ...supplierWhere, deleted_at: null } },
             orderBy: { id: "asc" },
+            // DB invariant: supplier_materials_one_preferred_per_rm is a partial unique index.
             take: 1,
             select: { supplier: { select: { slug: true, name: true, source: true } } },
           },
@@ -128,7 +133,7 @@ export const listCandidatesForSupplierWhere = async (
   }));
 };
 
-export const mapCandidateAdvisoryLockError = (error: unknown): never => {
+const mapCandidateAdvisoryLockError = (error: unknown): never => {
   if (
     error instanceof Prisma.PrismaClientKnownRequestError
     && error.code === "P2028"
@@ -163,7 +168,7 @@ const withSupplierDraftLock = async <T>(supplierSlug: string, action: () => Prom
   }
 };
 
-export const assertCandidateScope = async (
+const assertCandidateScope = async (
   tx: Prisma.TransactionClient,
   rmSlug: string,
   supplierWhere: { is_fragrance: boolean; source?: "LOCAL" | "IMPORT" },
@@ -201,14 +206,13 @@ const assertCandidateSupplierScope = async (
   if (!selected) throw new ForbiddenError(forbiddenMessage);
 };
 
-export const addCandidateToDraft = async (
+const addCandidateToDraft = async (
   rmSlug: string,
   body: RequestPurchaseRmCandidateDraftActionDTO,
   actorEmail: string,
   actor: RequestUser,
   supplierWhere: { is_fragrance: boolean; source?: "LOCAL" | "IMPORT" },
-): Promise<ResponsePurchaseOrderDTO> =>
-  withSupplierDraftLock(body.supplier_slug, async () => {
+): Promise<ResponsePurchaseOrderDTO> => {
     const draft = await prisma.purchaseOrder.findFirst({
       where: { status: "DRAFT", supplier: { slug: body.supplier_slug } },
       orderBy: [{ created_at: "desc" }, { id: "asc" }],
@@ -261,4 +265,4 @@ export const addCandidateToDraft = async (
         items,
       });
     return ResponsePurchaseOrderSchema.parse(await poService.replaceDraft(draft.slug, replaceBody, actor, (tx) => assertCandidateSupplierScope(tx, rmSlug, body.supplier_slug, supplierWhere), actorEmail));
-  });
+};

@@ -200,6 +200,31 @@ describe("fragrance candidate scoped workflow", () => {
     expect(JSON.parse(JSON.stringify(after))).toEqual(JSON.parse(JSON.stringify(before)));
   });
 
+  test("cross-bucket RM targeting a supplier with a legacy PAID Draft returns stable 403 without mutation", async () => {
+    const supplier = await prisma.supplier.findUniqueOrThrow({ where: { slug: generalSupplier } });
+    const rm = await prisma.rawMaterial.findUniqueOrThrow({ where: { slug: generalRm } });
+    const draft = await prisma.purchaseOrder.create({
+      data: {
+        slug: `${prefix}cross-bucket-paid`, supplier_id: supplier.id, source: "MANUAL", status: "DRAFT",
+        currency: "IDR", exchange_rate: 1, version: 1, po_date: new Date("2026-08-01"),
+        total_amount: 1, total_amount_idr: 1, created_by: actor, updated_by: actor,
+        items: { create: { slug: `${prefix}cross-bucket-paid-item`, rm_id: rm.id, rm_name_snapshot: rm.name, ordered_qty: 1, manual_qty: 1, unit_price: 1 } },
+        payment_terms: { create: { slug: `${prefix}cross-bucket-paid-term`, percent_of_total: 100, due_date: new Date("2026-08-31"), amount: 1, amount_idr: 1, status: "PAID", paid_at: new Date(), paid_by: actor, sort_order: 0 } },
+      },
+    });
+    const snapshot = () => prisma.purchaseOrder.findUniqueOrThrow({
+      where: { id: draft.id },
+      include: { items: { include: { allocations: true } }, charges: true, payment_terms: true, changes: true },
+    });
+    const before = await snapshot();
+
+    const response = await add(generalRm, body(generalSupplier));
+
+    expect(response.status).toBe(403);
+    expect((await response.json()).message).toBe(forbiddenMessage);
+    expect(JSON.parse(JSON.stringify(await snapshot()))).toEqual(JSON.parse(JSON.stringify(before)));
+  });
+
   test("add-to-draft rejects general RM, general supplier, and missing create permission", async () => {
     for (const [rmSlug, supplierSlug, token, message] of [
       [generalRm, generalSupplier, fragranceCreateToken, "Candidate access is not permitted"],

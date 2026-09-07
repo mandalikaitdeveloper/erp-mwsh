@@ -31,3 +31,20 @@ test("retired PO Open endpoint implementations are absent", async () => {
     expect(await Bun.file(directory).exists()).toBe(false);
   }
 });
+
+test("candidate service exposes only category-authorized entry points", async () => {
+  const directory = "src/modules/application/purchase/po/candidates";
+  for (const path of [
+    `${directory}/candidate-draft.service.ts`,
+    `${directory}/candidates.bucket.service.ts`,
+    `${directory}/fragrance/fragrance.service.ts`,
+    `${directory}/general-local/general-local.service.ts`,
+    `${directory}/general-import/general-import.service.ts`,
+  ]) expect(await Bun.file(path).exists()).toBe(false);
+
+  const source = await Bun.file(`${directory}/candidates.service.ts`).text();
+  const exportedFunctions = [...source.matchAll(/export const (\w+)\s*=/g)].map((match) => match[1]).sort();
+  expect(exportedFunctions).toEqual(["addToDraft", "listCandidates", "listSuppliers"]);
+  for (const helper of ["listCandidatesForSupplierWhere", "assertCandidateScope", "addCandidateToDraft"])
+    expect(source).not.toContain(`export const ${helper}`);
+});
