@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { SupplierSource } from "@erp/shared";
+import { SupplierCurrency, SupplierSource } from "@erp/shared";
 
 import {
     SUPPLIER_SORT_KEYS,
@@ -39,7 +39,7 @@ export {
 };
 
 export const SUPPLIER_SOURCE_VALUES = SupplierSource;
-export const SUPPLIER_CURRENCY_VALUES = ["IDR", "USD", "CNY", "EUR"] as const;
+export const SUPPLIER_CURRENCY_VALUES = SupplierCurrency;
 
 export const SUPPLIER_EXPORT_COLUMN_KEYS = [
     "slug",

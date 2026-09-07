@@ -20,7 +20,7 @@ export const RequestPurchaseRmCandidateDraftActionSchema = z.discriminatedUnion(
   "currency",
   [
     z.object({ ...CandidateDraftBase, currency: z.literal("IDR") }).strict(),
-    ...(["USD", "CNY", "EUR"] as const).map((currency) =>
+    ...(["USD", "CNY", "EUR", "JPY"] as const).map((currency) =>
       z
         .object({
           ...CandidateDraftBase,

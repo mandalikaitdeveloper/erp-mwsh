@@ -181,7 +181,7 @@ export const ResponseForecastRmWorkOrderListItemSchema = z.object({
   remaining_qty: z.number().nonnegative(), coverage: RMWorkOrderCoverageSchema,
   preferred_supplier: z.object({
     slug: z.string(), code: z.string(), name: z.string(),
-    currency: z.enum(["IDR", "USD", "CNY", "EUR"]),
+    currency: z.enum(["IDR", "USD", "CNY", "EUR", "JPY"]),
     unit_price: z.number().nonnegative(), min_buy: z.number().nonnegative().nullable(),
     lead_time: z.number().int().nonnegative().nullable(),
   }).nullable(),

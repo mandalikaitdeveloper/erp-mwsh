@@ -23,6 +23,7 @@ enum SupplierCurrency {
   USD
   CNY
   EUR
+  JPY
 }
 
 enum RMWorkOrderStatus {

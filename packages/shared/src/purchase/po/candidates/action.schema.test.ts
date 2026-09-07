@@ -39,6 +39,19 @@ describe("RequestPurchaseRmCandidateDraftActionSchema", () => {
     ).toBe(true);
   });
 
+  test("accepts JPY with an exchange snapshot", () => {
+    expect(
+      RequestPurchaseRmCandidateDraftActionSchema.safeParse({
+        supplier_slug: "supplier-jpy",
+        qty: 10,
+        unit_price: 500,
+        currency: "JPY",
+        exchange_rate: 110,
+        exchange_rate_date: "2026-08-31T00:00:00.000Z",
+      }).success,
+    ).toBe(true);
+  });
+
   test("rejects coercion, IDR exchange fields, and unknown fields", () => {
     for (const input of [
       { supplier_slug: "supplier-a", qty: "10", unit_price: 1_000, currency: "IDR" },

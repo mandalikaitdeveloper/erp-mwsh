@@ -37,7 +37,7 @@ import type { CandidateScope } from "../candidates.service";
 import type { RequestPurchaseRmCandidateDraftActionDTO } from "@erp/shared/purchase/po/candidates/action.schema";
 import { poPermission } from "../../po-permissions";
 
-type SupplierCurrency = "IDR" | "USD" | "CNY" | "EUR";
+type SupplierCurrency = "IDR" | "USD" | "CNY" | "EUR" | "JPY";
 
 /**
  * Positive-finite rate for a supplier currency from the loaded snapshot.

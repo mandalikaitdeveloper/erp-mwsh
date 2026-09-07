@@ -975,7 +975,7 @@ export function mapPurchaseOrderTimeline(
 }
 
 
-type Currency = "IDR" | "USD" | "CNY" | "EUR";
+type Currency = "IDR" | "USD" | "CNY" | "EUR" | "JPY";
 
 type DraftItemInput = {
     rm_slug: string;
