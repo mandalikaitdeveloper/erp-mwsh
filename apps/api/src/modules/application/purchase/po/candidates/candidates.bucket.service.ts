@@ -4,7 +4,7 @@ import {
   ResponsePurchaseRmCandidateBucketSchema,
   type QueryPurchaseRmCandidateDTO,
   type ResponsePurchaseRmCandidateBucketDTO,
-} from "@erp/shared/purchase/po/candidates/bucket.schema";
+} from "./candidates.schema.js";
 
 const MAX_CANDIDATES = 500; // ponytail: fixed capacity; add pagination when a single bucket can exceed one selection view.
 

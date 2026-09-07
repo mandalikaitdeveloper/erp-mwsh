@@ -2,12 +2,12 @@ import { listCandidatesForSupplierWhere } from "../candidates.bucket.service.js"
 import type {
   QueryPurchaseRmCandidateDTO,
   ResponsePurchaseRmCandidateBucketDTO,
-} from "./general-import.schema.js";
+} from "../candidates.schema.js";
 import prisma from "../../../../../../config/prisma.js";
 import { listSuppliersForRmWithClient } from "../../suppliers/suppliers.service.js";
 import type { ResponsePurchaseRmSupplierCompareDTO } from "../../suppliers/suppliers.schema.js";
 import { addCandidateToDraft, assertCandidateScope } from "../candidate-draft.service.js";
-import type { RequestPurchaseRmCandidateDraftActionDTO } from "./general-import.schema.js";
+import type { RequestPurchaseRmCandidateDraftActionDTO } from "../candidates.schema.js";
 import type { RequestUser } from "../../../../../../types/index.js";
 
 export const listGeneralImportCandidates = (

@@ -7,7 +7,7 @@ import type {
   ParamPurchaseRmSupplierCompareDTO,
   QueryPurchaseRmCandidateDTO,
   RequestPurchaseRmCandidateDraftActionDTO,
-} from "./fragrance.schema.js";
+} from "../candidates.schema.js";
 import * as fragranceService from "./fragrance.service.js";
 
 type PurchaseContext = Context<{ Variables: { user: RequestUser } }>;

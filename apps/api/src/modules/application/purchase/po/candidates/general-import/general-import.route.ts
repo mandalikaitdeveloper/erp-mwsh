@@ -3,8 +3,7 @@ import { validate } from "../../../../../../lib/validator.js";
 import { requirePerm } from "../../../../../../middleware/permission.js";
 import type { RequestUser } from "../../../../../../types/index.js";
 import { ParamPurchaseRmSupplierCompareSchema } from "../../suppliers/suppliers.schema.js";
-import { RequestPurchaseRmCandidateDraftActionSchema } from "./general-import.schema.js";
-import { QueryPurchaseRmCandidateSchema } from "./general-import.schema.js";
+import { RequestPurchaseRmCandidateDraftActionSchema, QueryPurchaseRmCandidateSchema } from "../candidates.schema.js";
 import { addGeneralImportCandidateToDraftHandler, listGeneralImportCandidatesHandler, listGeneralImportSuppliersHandler } from "./general-import.controller.js";
 
 const generalImportCandidatesRoute = new Hono<{ Variables: { user: RequestUser } }>();

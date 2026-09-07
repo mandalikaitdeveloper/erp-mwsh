@@ -1,11 +1,11 @@
 import type { Context } from "hono";
 import { sendSuccess } from "../../../../../../lib/api.response.js";
 import { getValidated } from "../../../../../../lib/validator.js";
-import type { QueryPurchaseRmCandidateDTO } from "./general-local.schema.js";
+import type { QueryPurchaseRmCandidateDTO } from "../candidates.schema.js";
 import * as generalLocalService from "./general-local.service.js";
 import type { ParamPurchaseRmSupplierCompareDTO } from "../../suppliers/suppliers.schema.js";
 import type { RequestUser } from "../../../../../../types/index.js";
-import type { RequestPurchaseRmCandidateDraftActionDTO } from "./general-local.schema.js";
+import type { RequestPurchaseRmCandidateDraftActionDTO } from "../candidates.schema.js";
 import { logActivity } from "../../../../../../lib/activity-logger.js";
 
 type PurchaseContext = Context<{ Variables: { user: RequestUser } }>;

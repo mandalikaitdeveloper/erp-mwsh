@@ -9,7 +9,7 @@ import type {
   RequestPurchaseRmCandidateDraftActionDTO,
   ResponsePurchaseRmCandidateBucketDTO,
   ResponsePurchaseRmSupplierCompareDTO,
-} from "./fragrance.schema.js";
+} from "../candidates.schema.js";
 
 export const listFragranceCandidates = (
   query: QueryPurchaseRmCandidateDTO,

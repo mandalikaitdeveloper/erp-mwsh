@@ -4,7 +4,7 @@ import prisma from "../../../../config/prisma.js";
 import { encryptAccess } from "../../../../lib/paseto.js";
 import { TEST_STAFF_ID } from "../../../setup.js";
 import { z } from "zod";
-import { ResponsePurchaseRmCandidateBucketSchema } from "@erp/shared/purchase/po/candidates/bucket.schema";
+import { ResponsePurchaseRmCandidateBucketSchema } from "@erp/shared/purchase/po/candidates/candidates.schema";
 import { ResponsePurchaseRmSupplierCompareSchema } from "@erp/shared/purchase/po/suppliers.schema";
 import { ResponsePurchaseOrderSchema } from "@erp/shared/purchase/po/po.schema";
 

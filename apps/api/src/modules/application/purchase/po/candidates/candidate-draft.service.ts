@@ -2,7 +2,7 @@ import { Prisma } from "@prisma/client";
 import prisma, { advisoryLockPrisma } from "../../../../../config/prisma.js";
 import { ForbiddenError } from "../../../../../lib/errors.js";
 import { ResponsePurchaseOrderSchema, type ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
-import type { RequestPurchaseRmCandidateDraftActionDTO } from "@erp/shared/purchase/po/candidates/action.schema";
+import type { RequestPurchaseRmCandidateDraftActionDTO } from "./candidates.schema.js";
 import * as poService from "../po.service.js";
 import type { PurchaseOrderDraftInput } from "../po.service.js";
 import type { RequestUser } from "../../../../../types/index.js";

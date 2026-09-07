@@ -6,7 +6,7 @@ import {
   ParamPurchaseRmSupplierCompareSchema,
   QueryPurchaseRmCandidateSchema,
   RequestPurchaseRmCandidateDraftActionSchema,
-} from "./fragrance.schema.js";
+} from "../candidates.schema.js";
 import {
   addFragranceCandidateToDraftHandler,
   listFragranceCandidatesHandler,
