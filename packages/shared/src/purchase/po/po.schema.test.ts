@@ -524,6 +524,8 @@ describe("pay endpoint and response contracts", () => {
     expect(ParamPurchaseOrderPaymentTermSchema.safeParse({ slug: "po-1", term_slug: "pot-1" }).success).toBe(true);
     expect(ParamPurchaseOrderPaymentTermSchema.safeParse({ slug: "po-1" }).success).toBe(false);
     expect(RequestPurchaseOrderPaymentTermPaySchema.safeParse({ expected_version: 3 }).success).toBe(true);
+    expect(RequestPurchaseOrderPaymentTermPaySchema.safeParse({ expected_version: 0 }).success).toBe(false);
+    expect(RequestPurchaseOrderPaymentTermPaySchema.safeParse({ expected_version: -1 }).success).toBe(false);
     expect(RequestPurchaseOrderPaymentTermPaySchema.safeParse({}).success).toBe(false);
     expect(QueryPurchaseOrderSchema.safeParse({ payment_status: "UNPAID" }).success).toBe(true);
     expect(QueryPurchaseOrderSchema.safeParse({ payment_status: "OVERDUE" }).success).toBe(false);

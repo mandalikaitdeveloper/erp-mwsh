@@ -244,7 +244,7 @@ export const ParamPurchaseOrderPaymentTermSchema = z.object({
 export type ParamPurchaseOrderPaymentTermDTO = z.infer<typeof ParamPurchaseOrderPaymentTermSchema>;
 
 export const RequestPurchaseOrderPaymentTermPaySchema = z.object({
-  expected_version: z.number().int(),
+  expected_version: z.number().int().positive(),
 });
 export type RequestPurchaseOrderPaymentTermPayDTO = z.input<typeof RequestPurchaseOrderPaymentTermPaySchema>;
 

@@ -2319,7 +2319,7 @@ export const payPurchaseOrderPaymentTerm = async (
         if (term.status === "PAID") throw new BadRequestError("Termin pembayaran sudah dibayar", "PAYMENT_TERM_ALREADY_PAID");
         // lockPurchaseOrderPaymentTerm proves the term exists and remains
         // locked, so P2025 is not reachable for this update.
-        await tx.purchaseOrderPaymentTerm.update({ where: { id: term.id }, data: { status: "PAID", paid_at: new Date(), paid_by: actor.id } });
+        await tx.purchaseOrderPaymentTerm.update({ where: { id: term.id }, data: { status: "PAID", paid_at: new Date(), paid_by: actorEmail } });
         const terms = await tx.purchaseOrderPaymentTerm.findMany({ where: { po_id: po.id }, select: { status: true } });
         const paidCount = terms.filter((row) => row.status === "PAID").length;
         const paymentStatus = paidCount === 0 ? "UNPAID" : paidCount === terms.length ? "PAID" : "PARTIALLY_PAID";

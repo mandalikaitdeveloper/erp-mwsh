@@ -1746,6 +1746,22 @@ describe("Purchase Order draft lifecycle", () => {
 
         expect(await snapshotPurchaseOrder(po.id)).toEqual(before);
     });
+
+    test("records the payment actor email in the payment-term audit field", async () => {
+        const created = await createDraft({
+            supplier_slug: "po-svc-supplier",
+            po_date: inMonth(0, 11),
+            items: [{ rm_slug: RM_SLUG, ordered_qty: 40, manual_qty: 40, unit_price: 1000, allocations: [] }],
+            payment_terms: [{ percent_of_total: 100, due_date: inMonth(1, 1) }],
+        }, ACTOR);
+        const ordered = await orderPurchaseOrder(created.slug, { expected_version: created.version }, ACTOR);
+        const term = await prisma.purchaseOrderPaymentTerm.findFirstOrThrow({ where: { po_id: (await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: ordered.slug }, select: { id: true } })).id } });
+
+        await payPurchaseOrderPaymentTerm(ordered.slug, term.slug, { expected_version: ordered.version }, ACTOR);
+
+        const paid = await prisma.purchaseOrderPaymentTerm.findUniqueOrThrow({ where: { id: term.id }, select: { paid_by: true } });
+        expect(paid.paid_by).toBe(ACTOR);
+    });
 });
 
 describe("Purchase Order publication", () => {
